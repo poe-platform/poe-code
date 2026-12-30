@@ -203,11 +203,11 @@ test.each([
 test("unchanged Lissajous example uses the first wire as the last two islands' reference", () => {
   const circuit = parseCircuit("$ 1 5.0E-6 52.86996988945491 50 5.0 50\n118 160 208 160 80 0 1 100.0 5.0 0.0 0.0 0.5\n118 160 400 160 256 0 1 104.0 5.0 0.0 0.0 0.5\nw 160 80 208 80 0\nw 160 208 208 208 0\nw 160 256 208 256 0\nw 160 400 208 400 0\np 208 80 208 208 0\np 208 256 208 400 0\n118 288 208 288 80 0 1 40.0 5.0 0.0 0.0 0.5\n118 288 400 288 256 0 1 101.0 5.0 0.0 0.0 0.5\nw 288 80 336 80 0\nw 288 208 336 208 0\nw 288 256 336 256 0\nw 288 400 336 400 0\nw 416 256 464 256 0\nw 416 80 464 80 0\nw 416 208 464 208 0\nw 416 400 464 400 0\n118 416 208 416 80 0 1 91.0 5.0 0.0 0.0 0.5\n118 416 400 416 256 0 1 30.0 5.0 0.0 0.0 0.5\np 336 80 336 208 0\np 336 256 336 400 0\np 464 80 464 208 0\np 464 256 464 400 0\no 6 64 0 226 5.0 6.4 0 7\no 20 64 0 226 5.0 6.4 1 21\no 22 64 0 226 5.0 6.4 2 23\n");
   const state = new CircuitSimulation(circuit).advance(.00002);
-  for (const i of [14, 15]) expect(state.elements[i]!.voltages[0]).toBe(0);
+  for (const i of [14, 15]) expect(state.elements[i]!.voltages[0]).toBeCloseTo(0, 12);
   for (const i of [18, 19]) {
     expect(state.elements[i]!.voltages[0]).toBeLessThan(0);
-    expect(state.elements[i]!.voltages[1]).toBe(0);
+    expect(state.elements[i]!.voltages[1]).toBeCloseTo(0, 12);
   }
-  expect(state.elements[0]!.voltages[0]).toBe(0);
+  expect(state.elements[0]!.voltages[0]).toBeCloseTo(0, 12);
   expect(state.elements[0]!.voltages[1]).toBeGreaterThan(0);
 });

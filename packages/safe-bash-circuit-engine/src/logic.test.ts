@@ -69,9 +69,9 @@ test("decade counter advances one-hot on clock edges and resets", () => {
 
 test("555 control pin supplies its divider voltage and changes comparator thresholds", () => {
   const source = "165 176 96 192 96 0 0\nR 240 64 208 64 0 0 40 5 0\nR 176 192 144 192 0 0 40 1.2 0\nR 176 224 144 224 0 0 40 0 0";
-  const normal = new CircuitSimulation(parseCircuit(source)).step().elements[0]!;
-  expect(normal.voltages[4]).toBeCloseTo(10 / 3, 8);
-  expect(normal.voltage).toBe(5);
+  const normal = new CircuitSimulation(parseCircuit(source)).advance(.00001).elements[0]!;
+  expect(normal.voltages[4]).toBeCloseTo(3.333222225925803, 10);
+  expect(normal.voltage).toBeCloseTo(4.999999950000001, 10);
   const controlled = new CircuitSimulation(parseCircuit(`${source}\nR 240 256 208 256 0 0 40 2 0`)).step().elements[0]!;
   expect(controlled.voltages[4]).toBe(2);
   expect(controlled.voltage).toBe(0);
@@ -86,9 +86,10 @@ R 272 256 272 288 0 0 40 2 0
 R 304 128 336 128 0 0 40 ${reset} 0
 R 176 192 144 192 0 0 40 3 0
 R 176 224 144 224 0 0 40 2 0`;
-  const state = new CircuitSimulation(parseCircuit(source)).step().elements[0]!;
-  expect(state.voltage).toBe(output);
-  expect(state.voltages[5]).toBe(2 + output);
+  const state = new CircuitSimulation(parseCircuit(source)).advance(.00001).elements[0]!;
+  // The otherwise unconnected output has a 100 MΩ reference to global ground.
+  expect(state.voltage).toBeCloseTo((2 + output) / (1 + 1e-8) - 2, 10);
+  expect(state.voltages[5]).toBeCloseTo((2 + output) / (1 + 1e-8), 10);
   expect(state.currents.reduce((sum, current) => sum + current, 0)).toBeCloseTo(0, 10);
 });
 

@@ -181,6 +181,7 @@ export class CircuitSimulation {
   private readonly nodes: readonly (readonly number[])[];
   private readonly sourceIndices: readonly number[];
   private readonly nodeCount: number;
+  private readonly weakGroundNodes: readonly number[];
   private readonly capacitorResistance: readonly number[];
   private readonly size: number;
   private state: CircuitState;
@@ -244,8 +245,14 @@ export class CircuitSimulation {
         if (pins.length === 4) connect(pins[1]!, pins[3]!);
         continue;
       }
+      if (e.kind === "timer") {
+        // Live terminal probes show no connectivity through the IC when
+        // selecting references, even though its divider is stamped below.
+        for (const pin of pins) connect(pin, pin);
+        continue;
+      }
       for (const pin of pins) connect(pins[0]!, pin);
-      if (["rail", "sweep", "logic-input", "opamp", "inverter", "and", "nand", "or", "nor", "xor", "decade"].includes(e.kind) || (e.kind === "timer" && !(e.flags & 4)))
+      if (["rail", "sweep", "logic-input", "opamp", "inverter", "and", "nand", "or", "nor", "xor", "decade"].includes(e.kind))
         connect(pins[0]!, ground);
     }
     const visited = new Set<string>();
@@ -253,6 +260,7 @@ export class CircuitSimulation {
     // the fallback reference. Additional floating islands use file node order.
     const firstSource = circuit.elements.some(e => ["ground", "rail", "sweep", "logic-input"].includes(e.kind))
       ? undefined : circuit.elements.find(e => e.kind === "voltage");
+    const weakGrounds: string[] = [];
     const references = firstSource ? [firstSource, ...circuit.elements] : circuit.elements;
     for (const point of references.flatMap(e => elementPins(e, circuit.flags))) {
       const candidate = root(key(point));
@@ -264,7 +272,10 @@ export class CircuitSimulation {
           visited.add(neighbor); island.push(neighbor);
         }
       }
-      if (!island.includes(ground)) union(candidate, ground);
+      if (!island.includes(ground)) {
+        if (firstSource && candidate === root(key(firstSource.start))) union(candidate, ground);
+        else weakGrounds.push(candidate);
+      }
     }
     const ids = new Map<string, number>([[root("ground"), -1]]);
     const node = (point: Point): number => {
@@ -274,6 +285,7 @@ export class CircuitSimulation {
     };
     this.nodes = circuit.elements.map(e => elementPins(e, circuit.flags).map(node));
     this.nodeCount = ids.size - 1;
+    this.weakGroundNodes = weakGrounds.map(point => ids.get(root(point))!);
     if (this.nodeCount > this.limits.maxNodes) throw new Error("circuit node limit exceeded");
     // Ideal voltage branches and capacitors cannot impose conflicting saved
     // voltages around a lossless loop. Match the imported simulator's 0.1 Ω
@@ -298,14 +310,14 @@ export class CircuitSimulation {
     this.capacitorResistance = series;
     let size = this.nodeCount;
     this.sourceIndices = circuit.elements.map(e => {
-      const count = e.kind === "decade" ? e.params[0]! : ["voltage", "rail", "sweep", "opamp", "logic-input", "inverter", "and", "nand", "or", "nor", "xor", "timer"].includes(e.kind) ? 1 : 0;
+      const count = e.kind === "decade" ? e.params[0]! : ["voltage", "rail", "sweep", "opamp", "logic-input", "inverter", "and", "nand", "or", "nor", "xor"].includes(e.kind) ? 1 : 0;
       const offset = size; size += count; return count ? offset : -1;
     });
     this.size = size;
     if (size > this.limits.maxMatrixSize) throw new Error("circuit matrix size limit exceeded");
     this.state = this.initialState();
     this.solution = new Float64Array(size);
-    this.initialDigital = circuit.elements.map(e => e.kind === "decade" ? Math.max(0, e.params.slice(1).findIndex(v => v > 2.5)) : e.kind === "timer" && e.params[0]! > 2.5 ? 1 : 0);
+    this.initialDigital = circuit.elements.map(e => e.kind === "decade" ? Math.max(0, e.params.slice(1).findIndex(v => v > 2.5)) : 0);
     this.digital = [...this.initialDigital];
     // A high clock on load is an initial level, not a rising edge.
     this.clockHigh = circuit.elements.map(() => true);
@@ -399,6 +411,7 @@ export class CircuitSimulation {
       add(positive, k, 1); add(negative, k, -1); add(k, positive, 1); add(k, negative, -1); rhs[k] = value;
     };
     const at = (node: number): number => node < 0 ? 0 : solution[node]!;
+    for (const node of this.weakGroundNodes) conductance(node, -1, 1e-8);
     let channelLimited = false;
     for (const [i, e] of this.circuit.elements.entries()) {
       const [a = -1, b = -1, output = -1] = this.nodes[i]!, previous = this.state.elements[i]!;
@@ -483,20 +496,21 @@ export class CircuitSimulation {
         }
         voltageSource(pins.at(-1)!, -1, this.sourceIndices[i]!, target);
       } else if (e.kind === "timer") {
-        const pins = this.nodes[i]!, [discharge, trigger, threshold, supply, control, out] = pins as [number, number, number, number, number, number];
+        const pins = this.nodes[i]!, [discharge, , , supply, control, out] = pins as [number, number, number, number, number, number];
         const ground = pins[7] ?? -1, reset = pins[6];
         conductance(supply, control, 1 / 5000);
         conductance(control, ground, 1 / 10000);
-        const vcc = at(supply) - at(ground);
-        if (vcc > 0) {
-          const thresholdVoltage = at(control) - at(ground);
-          if (at(threshold) - at(ground) >= thresholdVoltage) digital[i] = 0;
-          if (at(trigger) - at(ground) < thresholdVoltage / 2) digital[i] = 1;
-          if (reset !== undefined && at(reset) - at(ground) < 0.7) digital[i] = 0;
+        // The latch samples completed terminal voltages once per timestep.
+        // Re-evaluating it during Newton iterations moves oscillator edges early.
+        if (iteration === 0) {
+          const saved = previous.voltages, groundVoltage = saved[7] ?? 0;
+          const thresholdVoltage = saved[4]! - groundVoltage;
+          if (saved[2]! - groundVoltage >= thresholdVoltage) digital[i] = 0;
+          if (saved[1]! - groundVoltage < thresholdVoltage / 2) digital[i] = 1;
+          if (reset !== undefined && saved[6]! - groundVoltage < 0.7) digital[i] = 0;
         }
-        // Off-state junction leakage also permits an intentionally unused pin.
-        conductance(discharge, ground, digital[i] ? 1e-12 : 0.1);
-        voltageSource(out, digital[i] ? supply : ground, this.sourceIndices[i]!, 0);
+        if (!digital[i]) conductance(discharge, ground, 0.1);
+        conductance(out, digital[i] ? supply : ground, 1);
       } else if (e.kind === "decade") {
         const pins = this.nodes[i]!;
         const count = e.params[0]!, enable = pins[count + 2];
@@ -633,15 +647,15 @@ export class CircuitSimulation {
       }
       else if (outputDevice) currents[currents.length - 1] = amperes;
       else if (e.kind === "timer") {
-        amperes = solution[this.sourceIndices[i]!]!;
         const ground = voltages[7] ?? 0;
-        currents[0] = (voltages[0]! - ground) * (digital[i] ? 1e-12 : 0.1);
+        const outputCurrent = voltages[5]! - (digital[i] ? voltages[3]! : ground);
+        currents[0] = digital[i] ? 0 : (voltages[0]! - ground) * 0.1;
         const upper = (voltages[3]! - voltages[4]!) / 5000;
         const lower = (voltages[4]! - ground) / 10000;
-        currents[3] = upper - (digital[i] ? amperes : 0);
+        currents[3] = upper - (digital[i] ? outputCurrent : 0);
         currents[4] = lower - upper;
-        currents[5] = amperes;
-        if (currents.length > 7) currents[7] = -lower - currents[0]! - (digital[i] ? 0 : amperes);
+        currents[5] = outputCurrent;
+        if (currents.length > 7) currents[7] = -lower - currents[0]! - (digital[i] ? 0 : outputCurrent);
       } else if (e.kind === "decade") {
         for (let pin = 2; pin < e.params[0]! + 2; pin++) currents[pin] = solution[this.sourceIndices[i]! + pin - 2]!;
         amperes = currents.reduce((sum, value) => sum + value, 0);

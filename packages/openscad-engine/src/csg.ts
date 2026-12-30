@@ -1,5 +1,6 @@
 import { cross, dot, meshBounds, normalize, subtract, type Color, type Mesh, type Vec3 } from "./mesh.js";
 import type { GeometryBudget } from "./geometry-budget.js";
+import { cube } from "./primitives.js";
 
 interface Plane { normal: Vec3; distance: number }
 interface Polygon { points: Vec3[]; plane: Plane; color?: Color }
@@ -174,6 +175,75 @@ export function* booleanMesh(operation: "union" | "difference" | "intersection",
     }
     if (indices[0] === indices.at(-1)) indices.pop();
     if (indices.length >= 3) { budget.allocate(0, 1); result.faces.push({ vertices: indices, ...(polygon.color ? { color: polygon.color } : {}) }); }
+  }
+  return result;
+}
+
+/** The solid leaves of its boundary BSP partition a polyhedron into convex
+ * cells. Minkowski sums distribute over this union, including concave inputs. */
+export function* convexCells(mesh: Mesh, budget: GeometryBudget): Generator<void, Vec3[][]> {
+  if (!mesh.faces.length) return [];
+  const bounds = meshBounds(mesh), span = subtract(bounds.max, bounds.min);
+  const epsilon = Math.max(...span.map(n => n * 1e-9), ...bounds.min.map(n => Math.abs(n) * Number.EPSILON * 16), ...bounds.max.map(n => Math.abs(n) * Number.EPSILON * 16));
+  const boundary = polygons(mesh);
+  let convex = true;
+  for (const polygon of boundary) {
+    for (const point of mesh.vertices) {
+      if (budget.step()) yield;
+      if (dot(polygon.plane.normal, point) - polygon.plane.distance > epsilon) { convex = false; break; }
+    }
+    if (!convex) break;
+  }
+  if (convex) return [mesh.vertices];
+  const tree: BspNode = { polygons: [] };
+  yield* build(tree, boundary, epsilon, budget);
+  const box = cube(span, false, budget);
+  for (const point of box.vertices) for (const axis of [0, 1, 2] as const) point[axis] += bounds.min[axis];
+  const pending: { tree: BspNode; cell: Polygon[] }[] = [{ tree, cell: polygons(box) }], result: Vec3[][] = [];
+  const points = (cell: Polygon[]): Vec3[] => {
+    const unique = new Map<string, Vec3>();
+    for (const polygon of cell) for (const point of polygon.points) unique.set(point.map((n, axis) => Math.round((n - bounds.min[axis]!) / epsilon)).join(","), point);
+    return [...unique.values()];
+  };
+  while (pending.length) {
+    const { tree, cell } = pending.pop()!;
+    if (!tree.plane) continue;
+    const plane = tree.plane, vertices = points(cell);
+    let front = false, back = false;
+    for (const point of vertices) {
+      if (budget.step()) yield;
+      const distance = dot(plane.normal, point) - plane.distance;
+      if (distance > epsilon) front = true;
+      if (distance < -epsilon) back = true;
+    }
+    let frontCell: Polygon[] = [], backCell: Polygon[] = [];
+    if (!front) backCell = cell;
+    else if (!back) frontCell = cell;
+    else {
+      const capPoints = new Map<string, Vec3>();
+      for (const polygon of cell) {
+        if (budget.step(polygon.points.length)) yield;
+        const split = partition(polygon, plane, epsilon, budget);
+        for (const p of split.front) frontCell.push(p);
+        for (const p of split.back) backCell.push(p);
+        for (const p of [...split.front, ...split.back]) for (const point of p.points) if (Math.abs(dot(plane.normal, point) - plane.distance) <= epsilon)
+          capPoints.set(point.map((n, axis) => Math.round((n - bounds.min[axis]!) / epsilon)).join(","), point);
+      }
+      const cap = [...capPoints.values()], center: Vec3 = [0, 0, 0];
+      for (const point of cap) for (const axis of [0, 1, 2] as const) center[axis] += point[axis] / cap.length;
+      const u = normalize(cross(Math.abs(plane.normal[2]) < 0.9 ? [0, 0, 1] : [0, 1, 0], plane.normal)), v = cross(plane.normal, u);
+      cap.sort((a, b) => Math.atan2(dot(subtract(a, center), v), dot(subtract(a, center), u)) - Math.atan2(dot(subtract(b, center), v), dot(subtract(b, center), u)));
+      if (cap.length >= 3) {
+        budget.allocate(0, 2);
+        backCell.push({ points: cap, plane });
+        frontCell.push({ points: [...cap].reverse(), plane: { normal: [-plane.normal[0], -plane.normal[1], -plane.normal[2]], distance: -plane.distance } });
+      }
+    }
+    if (frontCell.length && tree.front) pending.push({ tree: tree.front, cell: frontCell });
+    if (backCell.length) {
+      if (tree.back) pending.push({ tree: tree.back, cell: backCell });
+      else { const vertices = points(backCell); budget.allocate(vertices.length, 0); result.push(vertices); }
+    }
   }
   return result;
 }

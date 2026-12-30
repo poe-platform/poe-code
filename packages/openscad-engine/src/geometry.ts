@@ -1,3 +1,5 @@
+import { loadAssets, type AssetOptions, type GeometryAsset } from "./assets.js";
+import { importMesh } from "./import.js";
 import { booleanMesh } from "./csg.js";
 import { GeometryBudget, type GeometryOptions } from "./geometry-budget.js";
 import { sinDegrees, cosDegrees, fragments } from "./math.js";
@@ -5,13 +7,18 @@ import { booleanRegion, transformRegion } from "./regions.js";
 import { linearExtrude, rotateExtrude } from "./extrude.js";
 import { convexHull } from "./hull.js";
 import { namedColors } from "./named-colors.js";
-import { triangulateFace, weldMesh } from "./topology.js";
+import { offsetRegion } from "./offset.js";
+import { projectMesh } from "./projection.js";
+import { minkowski } from "./minkowski.js";
+import { conformMesh, triangulateFace, weldMesh } from "./topology.js";
 import { cube, cylinder, sphere } from "./primitives.js";
-import { normalize, transformMesh, type Color, type Geometry, type Matrix, type Mesh, type Vec2, type Vec3 } from "./mesh.js";
+import { meshBounds, normalize, transformMesh, type Color, type Geometry, type Matrix, type Mesh, type Vec2, type Vec3 } from "./mesh.js";
 import type { SceneNode } from "./scene.js";
 import type { ScadValue } from "./values.js";
 
 export type { GeometryOptions } from "./geometry-budget.js";
+export interface BuildGeometryOptions extends GeometryOptions, AssetOptions {}
+interface BuildContext { budget: GeometryBudget; assets: Map<SceneNode, GeometryAsset> }
 export type { Geometry, Mesh, Region, Face, Vec2, Vec3, Color } from "./mesh.js";
 
 function number(value: ScadValue, fallback: number): number {
@@ -52,10 +59,11 @@ function matrix(node: SceneNode): Matrix {
   return [[rows[0]![0]!, rows[1]![0]!, rows[2]![0]!], [rows[0]![1]!, rows[1]![1]!, rows[2]![1]!], [rows[0]![2]!, rows[1]![2]!, rows[2]![2]!], [rows[0]![3]!, rows[1]![3]!, rows[2]![3]!]];
 }
 
-function* combine(nodes: readonly SceneNode[], operation: "union" | "difference" | "intersection", budget: GeometryBudget, depth: number): Generator<void, Geometry | undefined> {
+function* combine(nodes: readonly SceneNode[], operation: "union" | "difference" | "intersection", context: BuildContext, depth: number): Generator<void, Geometry | undefined> {
+  const { budget } = context;
   let result: Geometry | undefined;
   for (const node of nodes) {
-    const geometry = yield* build(node, budget, depth);
+    const geometry = yield* build(node, context, depth);
     if (!geometry) continue;
     if (!result) result = geometry;
     else if (result.dimension === 3 && geometry.dimension === 3) result = yield* booleanMesh(operation, result, geometry, budget);
@@ -65,13 +73,15 @@ function* combine(nodes: readonly SceneNode[], operation: "union" | "difference"
   return result;
 }
 
-function* build(node: SceneNode, budget: GeometryBudget, depth: number): Generator<void, Geometry | undefined> {
+function* build(node: SceneNode, context: BuildContext, depth: number): Generator<void, Geometry | undefined> {
+  const { budget } = context;
   if (budget.step()) yield;
   if (depth > 512) throw new RangeError("geometry depth limit exceeded");
   if (node.modifiers.includes("%") || node.modifiers.includes("*")) return undefined;
   const p = node.parameters;
   const quality: [number, number, number] = [number(p.$fn, 0), number(p.$fa, 12), number(p.$fs, 2)];
   switch (node.operation) {
+    case "import": return yield* importMesh(context.assets.get(node)!, budget);
     case "square": {
       const [x, y] = vector(p.size, [1, 1, 0], true);
       if (![x, y].every(n => Number.isFinite(n) && n > 0)) return { dimension: 2, contours: [] };
@@ -116,14 +126,14 @@ function* build(node: SceneNode, budget: GeometryBudget, depth: number): Generat
       return yield* booleanRegion("union", { dimension: 2, contours }, { dimension: 2, contours: [] }, budget);
     }
     case "linear_extrude": {
-      const child = yield* combine(node.children, "union", budget, depth + 1);
+      const child = yield* combine(node.children, "union", context, depth + 1);
       if (!child) return undefined;
       if (child.dimension !== 2) throw new TypeError("linear_extrude requires 2D geometry");
       const scale = vector(p.scale, [1, 1, 1], true), twist = number(p.twist, 0);
       return yield* linearExtrude(child, number(p.height, 100), p.center === true, twist, number(p.slices, Math.max(1, Math.ceil(Math.abs(twist) / 12))), [scale[0], scale[1]], p.segments === undefined ? undefined : number(p.segments, 0), quality, budget);
     }
     case "rotate_extrude": {
-      const child = yield* combine(node.children, "union", budget, depth + 1);
+      const child = yield* combine(node.children, "union", context, depth + 1);
       if (!child) return undefined;
       if (child.dimension !== 2) throw new TypeError("rotate_extrude requires 2D geometry");
       let radius = 0;
@@ -151,11 +161,19 @@ function* build(node: SceneNode, budget: GeometryBudget, depth: number): Generat
     }
     case "hull": {
       const children: Geometry[] = [];
-      for (const child of node.children) { const geometry = yield* build(child, budget, depth + 1); if (geometry) children.push(geometry); }
+      for (const child of node.children) { const geometry = yield* build(child, context, depth + 1); if (geometry) children.push(geometry); }
       return yield* convexHull(children, budget);
     }
+    case "minkowski": {
+      let result: Geometry | undefined;
+      for (const child of node.children) {
+        const geometry = yield* build(child, context, depth + 1);
+        if (geometry) result = result ? yield* minkowski(result, geometry, budget) : geometry;
+      }
+      return result;
+    }
     case "color": {
-      const child = yield* combine(node.children, "union", budget, depth + 1);
+      const child = yield* combine(node.children, "union", context, depth + 1);
       if (!child) return undefined;
       let color: Color | undefined;
       if (Array.isArray(p.c) && p.c.length >= 3 && p.c.every(n => typeof n === "number" && Number.isFinite(n)))
@@ -172,6 +190,34 @@ function* build(node: SceneNode, budget: GeometryBudget, depth: number): Generat
       for (const face of child.faces) { if (budget.step()) yield; faces.push({ ...face, color: face.color ?? color }); }
       return { ...child, faces };
     }
+    case "offset": {
+      const child = yield* combine(node.children, "union", context, depth + 1);
+      if (!child) return undefined;
+      if (child.dimension !== 2) throw new TypeError("offset requires 2D geometry");
+      return yield* offsetRegion(child, p.r === undefined ? number(p.delta, 1) : number(p.r, 1), p.r !== undefined || p.delta === undefined, p.chamfer === true, quality, budget);
+    }
+    case "projection": {
+      const child = yield* combine(node.children, "union", context, depth + 1);
+      if (!child) return undefined;
+      if (child.dimension !== 3) throw new TypeError("projection requires 3D geometry");
+      return yield* projectMesh(child, p.cut === true, budget);
+    }
+    case "resize": {
+      const child = yield* combine(node.children, "union", context, depth + 1);
+      if (!child) return undefined;
+      const bounds = child.dimension === 3 ? meshBounds(child) : { min: [Infinity, Infinity, 0], max: [-Infinity, -Infinity, 0] };
+      if (child.dimension === 2) for (const contour of child.contours) for (const point of contour) {
+        if (budget.step()) yield;
+        for (const axis of [0, 1] as const) { bounds.min[axis] = Math.min(bounds.min[axis]!, point[axis]); bounds.max[axis] = Math.max(bounds.max[axis]!, point[axis]); }
+      }
+      const size = vector(p.newsize, [0, 0, 0]);
+      const factors: Vec3 = [1, 1, 1]; let automatic = 1;
+      for (const axis of [0, 1, 2] as const) if (size[axis] > 0 && bounds.max[axis]! > bounds.min[axis]!) factors[axis] = size[axis] / (bounds.max[axis]! - bounds.min[axis]!);
+      const first = size.findIndex(n => n > 0); if (first >= 0) automatic = factors[first]!;
+      for (const axis of [0, 1, 2] as const) if (size[axis] === 0 && (p.auto === true || Array.isArray(p.auto) && p.auto[axis] === true)) factors[axis] = automatic;
+      const transform: Matrix = [[factors[0], 0, 0], [0, factors[1], 0], [0, 0, factors[2]], [0, 0, 0]];
+      return child.dimension === 2 ? yield* transformRegion(child, transform, budget) : yield* transformMesh(child, transform, budget);
+    }
     case "cube": return cube(vector(p.size, [1, 1, 1], true), p.center === true, budget);
     case "sphere": return yield* sphere(p.d === undefined ? number(p.r, 1) : number(p.d, 2) / 2, quality, budget);
     case "cylinder": {
@@ -180,10 +226,10 @@ function* build(node: SceneNode, budget: GeometryBudget, depth: number): Generat
       const top = p.d2 === undefined ? number(p.r2, common) : number(p.d2, 2) / 2;
       return yield* cylinder(number(p.h, 1), bottom, top, p.center === true, quality, budget);
     }
-    case "union": case "difference": case "intersection": return yield* combine(node.children, node.operation, budget, depth + 1);
-    case "render": return yield* combine(node.children, "union", budget, depth + 1);
+    case "union": case "difference": case "intersection": return yield* combine(node.children, node.operation, context, depth + 1);
+    case "render": return yield* combine(node.children, "union", context, depth + 1);
     case "translate": case "rotate": case "scale": case "mirror": case "multmatrix": {
-      const child = yield* combine(node.children, "union", budget, depth + 1);
+      const child = yield* combine(node.children, "union", context, depth + 1);
       if (!child) return undefined;
       return child.dimension === 2 ? yield* transformRegion(child, matrix(node), budget) : yield* transformMesh(child, matrix(node), budget);
     }
@@ -191,9 +237,13 @@ function* build(node: SceneNode, budget: GeometryBudget, depth: number): Generat
   }
 }
 
-export async function buildGeometry(scene: readonly SceneNode[], options: GeometryOptions = {}): Promise<Geometry | undefined> {
+export async function buildGeometry(scene: readonly SceneNode[], options: BuildGeometryOptions = {}): Promise<Geometry | undefined> {
   const budget = new GeometryBudget(options);
-  const execution = combine(scene, "union", budget, 0);
+  const assets = await loadAssets(scene, options, budget);
+  const execution = (function* (): Generator<void, Geometry | undefined> {
+    const result = yield* combine(scene, "union", { budget, assets }, 0);
+    return result?.dimension === 3 ? yield* conformMesh(result, budget) : result;
+  })();
   try {
     for (;;) {
       options.signal?.throwIfAborted();

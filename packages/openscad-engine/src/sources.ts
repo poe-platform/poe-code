@@ -1,5 +1,6 @@
 import { ScadSyntaxError, type Statement } from "./ast.js";
 import { parseScad, type ParseOptions } from "./parser.js";
+import { resolvePath, readFileWithSignal } from "./files.js";
 
 export interface SourceOptions extends ParseOptions {
   readFile?: (filename: string) => Promise<Uint8Array>;
@@ -11,17 +12,6 @@ export interface SourceOptions extends ParseOptions {
 export interface LoadedSources {
   statements: Statement[];
   imports: Map<Statement, Statement[]>;
-}
-
-function resolve(directory: string, filename: string): string {
-  const combined = filename.startsWith("/") ? filename : directory + "/" + filename;
-  const parts: string[] = [];
-  for (const part of combined.split("/")) {
-    if (!part || part === ".") continue;
-    if (part === ".." && parts.length && parts.at(-1) !== "..") parts.pop();
-    else if (part !== ".." || !combined.startsWith("/")) parts.push(part);
-  }
-  return (combined.startsWith("/") ? "/" : "") + parts.join("/");
 }
 
 /** OpenSCAD also treats a standalone legacy Latin-1 NBSP byte as whitespace. */
@@ -58,7 +48,7 @@ export async function loadSources(source: string, options: SourceOptions): Promi
         const from = statement.location.file;
         const slash = from.lastIndexOf("/");
         const directory = slash < 0 ? "." : from.slice(0, slash) || "/";
-        const candidates = [...new Set([resolve(directory, statement.path), ...(options.libraryPaths ?? []).map(path => resolve(path, statement.path))])];
+        const candidates = [...new Set([resolvePath(directory, statement.path), ...(options.libraryPaths ?? []).map(path => resolvePath(path, statement.path))])];
         let found = false;
         for (const path of candidates) {
           let document = cache.get(path);
@@ -66,19 +56,7 @@ export async function loadSources(source: string, options: SourceOptions): Promi
             if (cache.size >= maxFiles) throw new ScadSyntaxError("source file limit exceeded", statement.location);
             let bytes: Uint8Array;
             try {
-              const pending = options.readFile(path);
-              const signal = options.signal;
-              if (!signal) bytes = await pending;
-              else {
-                let abort: () => void = () => {};
-                const cancelled = new Promise<never>((_resolve, reject) => {
-                  abort = () => reject(signal.reason);
-                  signal.addEventListener("abort", abort, { once: true });
-                  if (signal.aborted) abort();
-                });
-                try { bytes = await Promise.race([pending, cancelled]); }
-                finally { signal.removeEventListener("abort", abort); }
-              }
+              bytes = await readFileWithSignal(options.readFile, path, options.signal);
             }
             catch (error) {
               options.signal?.throwIfAborted();

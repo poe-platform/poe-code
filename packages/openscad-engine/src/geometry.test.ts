@@ -133,3 +133,51 @@ test("joins disjoint high-resolution meshes without quadratic BSP work", async (
   const result = await buildGeometry(scene, {maxOperations:10000});
   expect(result?.dimension).toBe(3);
 });
+
+test("resizes selected axes with optional proportional scaling", async () => {
+  const fixed = await mesh("resize([8,0,0]) cube([2,3,4]);");
+  expect(meshBounds(fixed)).toEqual({min:[0,0,0],max:[8,3,4]});
+  const proportional = await mesh("resize([8,0,0],auto=true) cube([2,3,4]);");
+  expect(meshBounds(proportional)).toEqual({min:[0,0,0],max:[8,12,16]});
+});
+
+test("projects silhouettes and planar cross sections including holes", async () => {
+  const shape = "difference(){cube(4,center=true);cylinder(r=1,h=8,center=true,$fn=4);}";
+  const cut = await mesh(`linear_extrude(2) projection(cut=true) ${shape}`);
+  expect(meshVolume(cut)).toBeCloseTo(28,8);
+  expectClosed(cut);
+  const shadow = await mesh("linear_extrude(2) projection() rotate([45,0,0])cube(2,center=true);");
+  expect(meshVolume(shadow)).toBeCloseTo(8*Math.SQRT2,8);
+});
+
+test("offsets polygon boundaries and removes eroded-away regions", async () => {
+  expect(meshVolume(await mesh("linear_extrude(2) offset(delta=1) square(2);"))).toBeCloseTo(32,8);
+  expect(meshVolume(await mesh("linear_extrude(2) offset(delta=-0.5) square(2);"))).toBeCloseTo(2,8);
+  expect(meshVolume(await mesh("linear_extrude(2) offset(delta=-2) square(2);"))).toBeCloseTo(0,8);
+  const rounded = await mesh("linear_extrude(2) offset(r=1,$fn=8) square(2);");
+  expect(meshVolume(rounded)).toBeCloseTo(24+4*Math.SQRT2,8);
+});
+
+test("computes Minkowski sums for convex solids and concave regions", async () => {
+  const solid = await mesh("minkowski(){cube(2);cube(1);}");
+  expectClosed(solid);
+  expect(meshVolume(solid)).toBeCloseTo(27,8);
+  const flat = await mesh("linear_extrude(2) minkowski(){polygon([[0,0],[3,0],[3,1],[1,1],[1,3],[0,3]]);square(1);}");
+  expect(meshVolume(flat)).toBeCloseTo(24,8);
+});
+
+test("decomposes concave solids for Minkowski sums", async () => {
+  const result = await mesh("minkowski(){linear_extrude(1)polygon([[0,0],[3,0],[3,1],[1,1],[1,3],[0,3]]);cube(1);}");
+  expect(meshVolume(result)).toBeCloseTo(24,8);
+});
+
+test("uses native square joins for chamfered offsets", async () => {
+  // Native square joins cut the miter at one offset radius from the corner.
+  const result = await mesh("linear_extrude(2) offset(delta=1,chamfer=true) square(2);");
+  expect(meshVolume(result)).toBeCloseTo(30.6274169979695,8);
+});
+
+test("repairs Boolean intersection edges into a closed indexed surface", async () => {
+  expectClosed(await mesh("difference(){cube([4,4,2],center=true);cylinder(r=1,h=4,center=true,$fn=9);}"));
+  expectClosed(await mesh("union(){cube(2);translate([1,0.5,0.5])cube(2);}"));
+});

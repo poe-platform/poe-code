@@ -24,7 +24,9 @@ const geometry = await buildGeometry(scene);
   matrix arithmetic, and evaluated module children.
 - Include/use libraries loaded only through your supplied `readFile` callback.
 - Independent polygon and solid Boolean operations, primitives, affine
-  transforms, polyhedra, convex hulls, linear extrusion and revolved profiles.
+  transforms, resizing, polyhedra, convex hulls, linear extrusion and revolved
+  profiles; offsets, projection, cross sections and concave Minkowski sums.
+- STL, OFF and OBJ assets read through your supplied filesystem callback.
 - PNG images with model colors, depth testing and configurable cameras.
 - STL, OFF, OBJ, AMF, SVG and DXF export, plus an interactive single-file HTML
   viewer with orbit, zoom, projection controls and image download.
@@ -58,6 +60,11 @@ region with polygon contours (`dimension: 2`). It accepts `signal`,
 two million vertices, one million faces and twenty million operations,
 including intermediate geometry. Unsupported modeling operations throw an
 explicit error. `meshBounds` and `meshVolume` inspect a generated solid.
+For `import()`, pass `readFile` and optional `libraryPaths` to `buildGeometry`.
+Relative asset paths resolve from the SCAD file that contains the import.
+Asset loading defaults to 64 MiB total and 1,024 distinct files; configure
+`maxAssetBytes` and `maxAssetFiles` to lower these limits. Repeated imports share
+the loaded bytes. Cancellation also interrupts pending asset reads.
 
 Render or share the same geometry without installing a native renderer:
 

@@ -229,7 +229,8 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       if (element.flags & 1) label = measurement.voltage > threshold * 1.5 ? "2" : measurement.voltage > threshold * 0.5 ? "1" : "0";
       else label = measurement.voltage >= threshold ? (element.flags & 2 ? "1" : "H") : (element.flags & 2 ? "0" : "L");
     }
-    if ((circuit.flags ?? 1) & 16 && !["logic-input", "logic-output", "probe", "wire"].includes(element.kind)) label = "";
+    if ((circuit.flags ?? 1) & 16 && !["logic-input", "logic-output", "probe", "wire"].includes(element.kind)
+      && !(element.kind === "rail" && element.params[0] === 0)) label = "";
     if (label) {
       const vertical = Math.abs(dy) > Math.abs(dx);
       const halfWidth = Array.from(label).length * 3.5 + 3, mx = (x + ex) / 2, my = (y + ey) / 2;

@@ -21,3 +21,15 @@ test("DC sources retain their voltage label", () => {
   expect(svg).toContain(">5 V</text>");
   expect(svg).not.toContain("Hz</text>");
 });
+
+test.each(["R 0 0 0 -40 0 0 40 5 0", "172 0 0 0 -40 0 7 3.5 5 0 0 .5 Voltage"])("hidden component values preserve DC supply labels: %s", source => {
+  const circuit = parseCircuit(`$ 17 .000005 1 50 5\n${source}\nr 0 0 0 80 0 1000\ng 0 80 0 100 0`);
+  const svg = renderCircuit(circuit, new CircuitSimulation(circuit).step());
+  expect(svg).toContain(source.startsWith("172") ? ">3.5 V</text>" : ">5 V</text>");
+  expect(svg).not.toContain(">1 kΩ</text>");
+});
+
+test.each(["R", "v"])("hidden values still hide %s AC frequency labels", type => {
+  const circuit = parseCircuit(`$ 17 .000005 1 50 5\n${type} 0 0 0 -40 0 1 60 5 0\nr 0 0 0 -40 0 1000`);
+  expect(renderCircuit(circuit, new CircuitSimulation(circuit).step())).not.toContain(">60 Hz</text>");
+});

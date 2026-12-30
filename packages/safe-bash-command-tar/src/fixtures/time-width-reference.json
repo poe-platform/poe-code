@@ -1,0 +1,200 @@
+{
+  "reference": "GNU tar 1.35; LC_ALL=C; TZ=UTC",
+  "fixtures": [
+    {
+      "name": "fraction-then-integer",
+      "archive": "H4sIAAAAAAAA/+3VPQ6CQBCG4ak9BSfAmXWBysTS0isQRUOBGn4Sjm9ATWi0Awm+TzObbXazmW82XIfr3SFt91l6ykoZhT59qqqbwbrbN3UaS9DKBJqqTktRlf/kfFDUeZFtLXm/f2guWv36XpjGOS+reuQzuqaKve+qJZG9qhtk3sR85HySqO/zbxqbBDpl/pvq+/i7lLfmLoszyYzFbFXZ8XY9zSn/1uW////J//jIPwAAAAAAAAAAAADIIjwATMjIYQAoAAA=",
+      "cases": [
+        {
+          "args": [
+            "-tvf",
+            "-",
+            "--full-time"
+          ],
+          "stdout": "-rw-r--r-- user/group        1 2023-11-14 22:13:20.125 first\n-rw-r--r-- user/group        1 2023-11-14 22:13:21     second\n"
+        },
+        {
+          "args": [
+            "-tvf",
+            "-"
+          ],
+          "stdout": "-rw-r--r-- user/group        1 2023-11-14 22:13 first\n-rw-r--r-- user/group        1 2023-11-14 22:13 second\n"
+        },
+        {
+          "args": [
+            "-tvf",
+            "-",
+            "--full-time",
+            "second"
+          ],
+          "stdout": "-rw-r--r-- user/group        1 2023-11-14 22:13:21 second\n"
+        },
+        {
+          "args": [
+            "-tvf",
+            "-",
+            "--full-time",
+            "--exclude=first"
+          ],
+          "stdout": "-rw-r--r-- user/group        1 2023-11-14 22:13:21 second\n"
+        }
+      ]
+    },
+    {
+      "name": "integer-fraction-integer",
+      "archive": "H4sIAAAAAAAA/+3WsQ6CMBDG8Zt9Cp4A7mqhk4mjo69ApCoDYgokPL4BMXGRRBOKge+3HCEMXf49zrmrapoWM3OidTfFxDJM1b9/EhIdK20Ma2ZiEU6EAiYPmqpOHTE3lXVj311c2dxpcdq5DwCzCqMw2h/T9mDTbDyA3w2Rf5rM27fnvn9WnFDQ+uyf1knpoKjzwu7EvO7iUFS8mftc4EdlT+Ut+6f9L93+7/vH/p8e9v+61dfcTZz/l/2r/v9fo38v0D8AAAAAAAAAAAAAAAAtygM2qhqYACgAAA==",
+      "cases": [
+        {
+          "args": [
+            "-tvf",
+            "-",
+            "--full-time"
+          ],
+          "stdout": "-rw-r--r-- user/group        1 2023-11-14 22:13:20 first\n-rw-r--r-- user/group        1 2023-11-14 22:13:21.125 second\n-rw-r--r-- user/group        1 2023-11-14 22:13:22     third\n"
+        },
+        {
+          "args": [
+            "-tvf",
+            "-"
+          ],
+          "stdout": "-rw-r--r-- user/group        1 2023-11-14 22:13 first\n-rw-r--r-- user/group        1 2023-11-14 22:13 second\n-rw-r--r-- user/group        1 2023-11-14 22:13 third\n"
+        },
+        {
+          "args": [
+            "-tvf",
+            "-",
+            "--full-time",
+            "second"
+          ],
+          "stdout": "-rw-r--r-- user/group        1 2023-11-14 22:13:21.125 second\n"
+        },
+        {
+          "args": [
+            "-tvf",
+            "-",
+            "--full-time",
+            "--exclude=first"
+          ],
+          "stdout": "-rw-r--r-- user/group        1 2023-11-14 22:13:21.125 second\n-rw-r--r-- user/group        1 2023-11-14 22:13:22     third\n"
+        }
+      ]
+    },
+    {
+      "name": "short-then-long",
+      "archive": "H4sIAAAAAAAA/+3WTQ6CMBAF4Fl7Ck5QZsZSViYuXXoFIqgs/EmBxOMbUKPRaOKCSuR9myFs2hBeX01s4vkyOy2KLC889YIv3k1mdffn9r2wypSiEwXQVHXmiZnGSTXa1eWumEl6+/4mmfx6VxDKuvRV3fMa7U/lrG2npIlcpz5kXkhsojZN2Xb5F3ZCEYfMf1N9Pv42/tAc6e8EOWNhsMwQ+n/KL/3PDv0fgtrn/hcjihvAWFTF6rDPh9T/0vZ/l3/0f//Q/+NWb0vfc/y/zL9293+L/AeB/AMAAAAAAAAAAADQXzoDUHtMPgAoAAA=",
+      "cases": [
+        {
+          "args": [
+            "-tvf",
+            "-",
+            "--full-time"
+          ],
+          "stdout": "-rw-r--r-- user/group        1 2023-11-14 22:13:20.5 first\n-rw-r--r-- user/group        1 2023-11-14 22:13:21.125 second\n-rw-r--r-- user/group        1 2023-11-14 22:13:22     third\n"
+        },
+        {
+          "args": [
+            "-tvf",
+            "-"
+          ],
+          "stdout": "-rw-r--r-- user/group        1 2023-11-14 22:13 first\n-rw-r--r-- user/group        1 2023-11-14 22:13 second\n-rw-r--r-- user/group        1 2023-11-14 22:13 third\n"
+        },
+        {
+          "args": [
+            "-tvf",
+            "-",
+            "--full-time",
+            "second"
+          ],
+          "stdout": "-rw-r--r-- user/group        1 2023-11-14 22:13:21.125 second\n"
+        },
+        {
+          "args": [
+            "-tvf",
+            "-",
+            "--full-time",
+            "--exclude=first"
+          ],
+          "stdout": "-rw-r--r-- user/group        1 2023-11-14 22:13:21.125 second\n-rw-r--r-- user/group        1 2023-11-14 22:13:22     third\n"
+        }
+      ]
+    },
+    {
+      "name": "long-then-short",
+      "archive": "H4sIAAAAAAAA/+3VTQ6CMBAF4Fl7Ck5QZsbSrkxcuvQKRFFZ+JMCicc3+JMYjS5MqATet5mGDaThzTOpSefL/Lwo8nURqBN882kyT5/O7XNhZUfJmSJoqjoPxEzjpDbZ1+W+mIl/3L8RzSb//i6IY1OGqu74He1P5axtp/hM7lOfMi8kNlPrPdtr/oWdUMIx899U39ffNhybEw1OlB0LvWX60P/q3vpfpuj/GFRf+18M2n88qmJ1PKz71P/a9r+yR//HgP4ft3pXho7j/0v+2TrkPwbkHwAAAAAAAAAAAIAG6QL0aji4ACgAAA==",
+      "cases": [
+        {
+          "args": [
+            "-tvf",
+            "-",
+            "--full-time"
+          ],
+          "stdout": "-rw-r--r-- user/group        1 2023-11-14 22:13:20.125 first\n-rw-r--r-- user/group        1 2023-11-14 22:13:21.5   second\n-rw-r--r-- user/group        1 2023-11-14 22:13:22     third\n"
+        },
+        {
+          "args": [
+            "-tvf",
+            "-"
+          ],
+          "stdout": "-rw-r--r-- user/group        1 2023-11-14 22:13 first\n-rw-r--r-- user/group        1 2023-11-14 22:13 second\n-rw-r--r-- user/group        1 2023-11-14 22:13 third\n"
+        },
+        {
+          "args": [
+            "-tvf",
+            "-",
+            "--full-time",
+            "second"
+          ],
+          "stdout": "-rw-r--r-- user/group        1 2023-11-14 22:13:21.5 second\n"
+        },
+        {
+          "args": [
+            "-tvf",
+            "-",
+            "--full-time",
+            "--exclude=first"
+          ],
+          "stdout": "-rw-r--r-- user/group        1 2023-11-14 22:13:21.5 second\n-rw-r--r-- user/group        1 2023-11-14 22:13:22   third\n"
+        }
+      ]
+    },
+    {
+      "name": "integer-only",
+      "archive": "H4sIAAAAAAAA/+3TMQ7CMAxGYR+FI/yO0uQ8VSmoC0VJI3F8VGBmowX0vsWS5cHLO02lLvZZkpRiXKfnzl8zPPZPbh67EHNWlEzuSm4H2QZaXfpiUqtjeXd3LnO72t+57f0AdlXHYb4cv6l/X/sPSvS/BfoHAAAAAAAAAAAAAACwn3YH+r8awgAoAAA=",
+      "cases": [
+        {
+          "args": [
+            "-tvf",
+            "-",
+            "--full-time"
+          ],
+          "stdout": "-rw-r--r-- user/group        1 2023-11-14 22:13:20 first\n-rw-r--r-- user/group        1 2023-11-14 22:13:21 second\n"
+        },
+        {
+          "args": [
+            "-tvf",
+            "-"
+          ],
+          "stdout": "-rw-r--r-- user/group        1 2023-11-14 22:13 first\n-rw-r--r-- user/group        1 2023-11-14 22:13 second\n"
+        },
+        {
+          "args": [
+            "-tvf",
+            "-",
+            "--full-time",
+            "second"
+          ],
+          "stdout": "-rw-r--r-- user/group        1 2023-11-14 22:13:21 second\n"
+        },
+        {
+          "args": [
+            "-tvf",
+            "-",
+            "--full-time",
+            "--exclude=first"
+          ],
+          "stdout": "-rw-r--r-- user/group        1 2023-11-14 22:13:21 second\n"
+        }
+      ]
+    }
+  ]
+}

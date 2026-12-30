@@ -190,6 +190,7 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
   const zone = options.verbose ? new TimeZone(options.utc ? "UTC" : ownEnvironment(context, "TZ") ?? "UTC") : undefined;
   // GNU tar retains the combined owner/size byte width of displayed rows.
   let ownerSizeWidth = 18;
+  let timestampWidth = 0;
   function verbose(entry: ReadEntry): string {
     const type = entry.type === "5" || entry.type === "D" ? "d" : entry.type === "2" ? "l" : entry.type === "1" ? "h" : entry.type === "6" ? "p" : entry.type === "3" ? "c" : entry.type === "4" ? "b" : entry.type === "V" ? "V" : "-";
     let permissions = "";
@@ -217,7 +218,8 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
     const sizeText = String(displaySize);
     ownerSizeWidth = Math.max(ownerSizeWidth, ownerBytes + sizeText.length);
     const size = sizeText.padStart(ownerSizeWidth - ownerBytes);
-    return `${type}${permissions} ${owner} ${size} ${timestamp} ${quoteName(entry.name, options.quotingStyle, context.env)}${suffix}\n`;
+    timestampWidth = Math.max(timestampWidth, timestamp.length);
+    return `${type}${permissions} ${owner} ${size} ${timestamp.padEnd(timestampWidth)} ${quoteName(entry.name, options.quotingStyle, context.env)}${suffix}\n`;
   }
   const reader = new Reader(source, context.signal);
   const exclusions = new Exclusions(options.excludes, budget.limits.maxPatternSteps);

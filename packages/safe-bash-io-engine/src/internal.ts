@@ -69,6 +69,8 @@ export function options(
   onValue?: (key: string, index: number, offset: number) => void,
   // Returning false finishes parsing immediately; other results are ignored.
   onOption?: (key: string, value: string | undefined) => unknown,
+  // Supplying a handler defers syntax errors; command callback errors still throw.
+  onError: (error: UsageError) => void = error => { throw error; },
 ): ParsedOptions {
   const flags = new Set<string>();
   const values = new Map<string, string[]>();
@@ -99,24 +101,36 @@ export function options(
       let name = argument.slice(2, equals < 0 ? undefined : equals);
       if (name && !Object.hasOwn(long, name)) {
         const matches = Object.keys(long).filter(option => option.startsWith(name));
-        if (matches.length > 1 && matches.some(option => long[option] === false || long[option] !== long[matches[0]!])) throw new UsageError(`option '${argument}' is ambiguous; possibilities: ${matches.map(option => `'--${option}'`).join(" ")}`);
+        if (matches.length > 1 && matches.some(option => long[option] === false || long[option] !== long[matches[0]!])) {
+          onError(new UsageError(`option '${argument}' is ambiguous; possibilities: ${matches.map(option => `'--${option}'`).join(" ")}`));
+          continue;
+        }
         if (matches.length) name = matches[0]!;
       }
       const alias = long[name];
       const optionalValue = typeof alias === "string" && alias.endsWith("::");
       const longValue = typeof alias === "string" && alias.endsWith(":");
       const key = alias === false ? name : longValue ? alias.slice(0, optionalValue ? -2 : -1) : alias;
-      if (!key || (alias !== false && !longValue && !specifications.has(key))) throw new UsageError(`unrecognized option '${argument}'`);
+      if (!key || (alias !== false && !longValue && !specifications.has(key))) {
+        onError(new UsageError(`unrecognized option '${argument}'`));
+        continue;
+      }
       let optionValue: string | undefined;
       if (optionalValue ? equals >= 0 : longValue || specifications.get(key)) {
         const value = equals >= 0 ? argument.slice(equals + 1) : args[++index];
-        if (value === undefined) throw new UsageError(`option '--${name}' requires an argument`);
+        if (value === undefined) {
+          onError(new UsageError(`option '--${name}' requires an argument`));
+          continue;
+        }
         optionValue = value;
         onValue?.(key, index, equals >= 0 ? equals + 1 : 0);
         const list = values.get(key);
         if (list) list.push(value);
         else values.set(key, [value]);
-      } else if (equals >= 0) throw new UsageError(`option '--${name}' does not take an argument`);
+      } else if (equals >= 0) {
+        onError(new UsageError(`option '--${name}' does not take an argument`));
+        continue;
+      }
       flags.add(key);
       if (onOption?.(key, optionValue) === false) return { flags, values, operands };
       continue;
@@ -124,11 +138,15 @@ export function options(
     for (let offset = 1; offset < argument.length; offset++) {
       const key = argument[offset]!;
       if (!specifications.has(key)) {
-        throw new UsageError(`invalid option -- '${String.fromCodePoint(argument.codePointAt(offset)!)}'`);
+        onError(new UsageError(`invalid option -- '${String.fromCodePoint(argument.codePointAt(offset)!)}'`));
+        continue;
       }
       if (specifications.get(key)) {
         const value = argument.slice(offset + 1) || args[++index];
-        if (value === undefined) throw new UsageError(`option requires an argument -- '${key}'`);
+        if (value === undefined) {
+          onError(new UsageError(`option requires an argument -- '${key}'`));
+          break;
+        }
         onValue?.(key, index, offset + 1 < argument.length ? offset + 1 : 0);
         const list = values.get(key);
         if (list) list.push(value);

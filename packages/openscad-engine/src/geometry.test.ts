@@ -2,12 +2,77 @@ import { expect, test } from "vitest";
 import { evaluateScad } from "./evaluate.js";
 import { buildGeometry, type Mesh } from "./geometry.js";
 import { meshVolume, meshBounds } from "./mesh.js";
+import { booleanRegion, regionArea } from "./regions.js";
+import { GeometryBudget } from "./geometry-budget.js";
 
 async function mesh(source: string): Promise<Mesh> {
   const result = await buildGeometry((await evaluateScad(source)).scene);
   if (result?.dimension !== 3) throw new Error("Expected a solid");
   return result;
 }
+
+test("joins projection triangles when coincident endpoints straddle a precision-grid boundary", () => {
+  const first: [number, number][] = [[1.385823,2.074027],[1.469911,2.199874],[-1.148049,2.771641]];
+  const second: [number, number][] = [[1.469911,2.199874],[1.678458,2.045204],[1.758312,2.142507]];
+  const third: [number, number][] = [[1.758312,2.142507],[1.539843,2.304535],[1.469911,2.199874]];
+  const execution = booleanRegion("union", { dimension: 2, contours: [first, second] }, { dimension: 2, contours: [third] }, new GeometryBudget({}));
+  for (;;) {
+    const step = execution.next();
+    if (!step.done) continue;
+    expect(step.value.contours.reduce((sum, contour) => sum + regionArea(contour), 0)).toBeCloseTo([first, second, third].reduce((sum, contour) => sum + regionArea(contour), 0), 8);
+    break;
+  }
+});
+
+test("projects a tessellated sphere within a bounded planar work budget", async () => {
+  const scene = (await evaluateScad("projection()sphere(r=5,$fn=48);")).scene;
+  const result = await buildGeometry(scene, { maxOperations: 1_000_000 });
+  if (result?.dimension !== 2) throw new Error("Expected a projected region");
+  const radius = 5 * Math.cos(Math.PI / 48);
+  expect(result.contours.reduce((area, contour) => area + regionArea(contour), 0)).toBeCloseTo(24 * radius * radius * Math.sin(Math.PI / 24), 8);
+});
+
+test("keeps touching triangle endpoints when near-parallel intersection arithmetic drifts", () => {
+  const left: [number, number][][] = [[[0.138617,-0.25933],[0.223976,-0.54072],[0.275897,-0.516163]],[[0.163368,-1.658686],[0.275897,-1.387017],[0.223976,-1.125991]]];
+  const right: [number, number][][] = [[[0.169898,-0.854121],[0.223976,-1.125991],[0.252798,-0.833356]],[[0.138617,1.407381],[0.275897,1.387018],[0.325162,1.634686]]];
+  const execution = booleanRegion("union", { dimension: 2, contours: left }, { dimension: 2, contours: right }, new GeometryBudget({}));
+  for (;;) {
+    const step = execution.next();
+    if (!step.done) continue;
+    expect(step.value.contours.reduce((sum, contour) => sum + regionArea(contour), 0)).toBeCloseTo([...left, ...right].reduce((sum, contour) => sum + Math.abs(regionArea(contour)), 0), 8);
+    break;
+  }
+});
+
+test("retains thin exposed slivers when classifying planar Boolean boundaries", () => {
+  const left: [number, number][][] = [[[0.294054,2.985554],[0.000002,3],[0.085361,2.985554]]];
+  const right: [number, number][][] = [[[0,10],[0.000006,-10],[0.615789,-2.121321]],[[0.371296,-2.942356],[0.3456067444310038,-2.9483626926952904],[0.34590113244,-2.942356]]];
+  const execution = booleanRegion("union", { dimension: 2, contours: left }, { dimension: 2, contours: right }, new GeometryBudget({}));
+  for (;;) {
+    const step = execution.next();
+    if (!step.done) continue;
+    expect(step.value.contours.reduce((sum, contour) => sum + regionArea(contour), 0)).toBeCloseTo(Math.abs(regionArea(right[0]!)) - Math.abs(regionArea(right[1]!)), 8);
+    break;
+  }
+});
+
+test("classifies nearly horizontal shared edges consistently", () => {
+  const a: [number, number][] = [[-0.9117873692686449,-0.652630447974305],[-1.098614,-0.870853],[-0.8905007522311503,-0.8708529999999985]];
+  const b: [number, number][] = [[-0.833354,-0.870853],[-1.098614,-0.870853],[-1.060658,-1.14805]];
+  const execution = booleanRegion("union", { dimension: 2, contours: [a] }, { dimension: 2, contours: [b] }, new GeometryBudget({}));
+  for (;;) {
+    const step = execution.next();
+    if (!step.done) continue;
+    expect(step.value.contours.reduce((sum, contour) => sum + regionArea(contour), 0)).toBeCloseTo(Math.abs(regionArea(a)) + Math.abs(regionArea(b)), 8);
+    break;
+  }
+});
+
+test("extrudes holes with almost identical horizontal levels without losing side walls", async () => {
+  const result = await mesh("linear_extrude(2) polygon(points=[[-15,-15],[15,-15],[15,15],[-15,15],[0,10],[0.000006,9.999999999999998],[-10,-0.000001999999999946489]],paths=[[0,1,2,3],[4,5,6]]);");
+  expect(meshVolume(result)).toBeCloseTo(1799.99994, 7);
+  expectClosed(result);
+});
 
 test("tessellates primitives with outward faces and exact dimensions", async () => {
   const cube = await mesh("cube([2,3,4],center=true);");

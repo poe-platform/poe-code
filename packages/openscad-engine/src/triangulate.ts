@@ -20,8 +20,19 @@ export function* triangulateRegion(region: Region, budget: GeometryBudget): Gene
   }
   if (!edges.length) return mesh;
   const epsilon = Math.max((maxX - minX) * 1e-12, (maxY - minY) * 1e-12, magnitude * Number.EPSILON * 8);
-  const ys = [...heights].sort((a, b) => a - b), levels = ys.map(() => new Set<number>()), slabs: Slab[] = [];
-  const levelIndex = new Map(ys.map((y, i) => [y, i]));
+  const ys: number[] = [], levelIndex = new Map<number, number>();
+  for (const y of [...heights].sort((a, b) => a - b)) {
+    if (budget.step()) yield;
+    if (!ys.length || y - ys.at(-1)! > epsilon) ys.push(y);
+    levelIndex.set(y, ys.length - 1);
+  }
+  // Levels closer than the vertex weld tolerance must share a slab boundary;
+  // otherwise their collapsed triangles can overwrite real perimeter edges.
+  for (const edge of edges) {
+    edge.a = [edge.a[0], ys[levelIndex.get(edge.a[1])!]!];
+    edge.b = [edge.b[0], ys[levelIndex.get(edge.b[1])!]!];
+  }
+  const levels = ys.map(() => new Set<number>()), slabs: Slab[] = [];
   for (const contour of region.contours) for (const [x, y] of contour) levels[levelIndex.get(y)!]!.add(x);
   const xAt = (edge: Edge, y: number): number => {
     if (y === edge.a[1]) return edge.a[0];

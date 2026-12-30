@@ -75,7 +75,8 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       connections.set(key, { x: point[0], y: point[1], count: (previous?.count ?? 0) + 1 });
     }
     const name = element.kind === "transistor" ? element.params[0] === 1 ? "NPN" : "PNP"
-      : element.kind === "mosfet" ? element.flags & 1 ? "P-MOSFET" : "N-MOSFET" : element.kind;
+      : element.kind === "mosfet" ? element.flags & 1 ? "P-MOSFET" : "N-MOSFET"
+        : element.kind === "jfet" ? element.flags & 1 ? "P-JFET" : "N-JFET" : element.kind;
     emit(`<g data-element="${index}" data-kind="${element.kind}" stroke="${color}"><title>${escape(`${name}: ${formatQuantity(measurement.voltage, "V")}, ${formatQuantity(measurement.current, "A")}`)}</title>`);
     if (element.kind === "timer" || element.kind === "decade" || element.kind === "current-conveyor") {
       const spacing = element.flags & 1 ? 16 : 32, timer = element.kind === "timer", conveyor = element.kind === "current-conveyor";
@@ -145,6 +146,13 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       const ax = center + 3, ay = (8 + 13 * 8 / 22) * orientation;
       const bx = ax - polarity * ux * 8, by = ay - polarity * uy * 8;
       emit(`<path d="M${f(ax)} ${f(ay)}L${f(bx - uy * 3)} ${f(by + ux * 3)}L${f(bx + uy * 3)} ${f(by - ux * 3)}Z" fill="${emitterColor}" stroke="${emitterColor}"/>`);
+    } else if (element.kind === "jfet") {
+      const sourceY = 16 * (element.flags & 8 ? -1 : 1) * Math.sign(dy || dx);
+      emit(`<path d="M0 0H${f(center)}M${f(center)} -16V16"/>`);
+      for (const [pin, offset] of [[1, sourceY], [2, -sourceY]])
+        emit(`<path d="M${f(center)} ${offset}H${f(length)}" stroke="${voltageColor(measurement.voltages[pin!]!)}"/>`);
+      const tip = center - (element.flags & 1 ? 12 : 2), back = center - (element.flags & 1 ? 2 : 12);
+      emit(`<path d="M${f(tip)} 0L${f(back)} -4V4Z" fill="${color}"/>`);
     } else if (element.kind === "mosfet") {
       const orientation = (element.flags & 8 ? -1 : 1) * Math.sign(dy || dx), sourceY = 16 * orientation;
       const gate = center - 8, channel = center, pChannel = !!(element.flags & 1), digital = !!(element.flags & 4);
@@ -246,7 +254,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         emit(uprightText(leadLength - 4, -12, "+"));
       } else emit(`<path d="M0 0H${f(length)}"/><circle cx="${f(length)}" cy="0" r="3" fill="${palette.surface}"/>`);
     }
-    if (Math.abs(measurement.current) > 1e-10 && length > 40 && !["transistor", "mosfet", "opamp", "inverter", "and", "nand", "or", "nor", "xor"].includes(element.kind)) {
+    if (Math.abs(measurement.current) > 1e-10 && length > 40 && !["transistor", "mosfet", "jfet", "opamp", "inverter", "and", "nand", "or", "nor", "xor"].includes(element.kind)) {
       const phase = ((measurement.charge * 50_000) % 1 + 1) % 1;
       emit(`<circle cx="${f(4 + phase * Math.max(4, left - 8))}" cy="0" r="2.5" fill="${palette.accent}" stroke="none"/>`);
     }
@@ -270,7 +278,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     if (element.kind === "current") label = formatQuantity(measurement.current, "A");
     if (element.kind === "diode") label = element.type === "z" ? `${formatQuantity(element.params[1]!, "V")} Zener` : "Diode";
     if (element.kind === "led") label = "LED";
-    if (element.kind === "mosfet" && element.flags & 2) label = formatQuantity(element.params[0]! * (element.flags & 1 ? -1 : 1), "V");
+    if ((element.kind === "mosfet" || element.kind === "jfet") && element.flags & 2) label = formatQuantity(element.params[0]! * (element.flags & 1 ? -1 : 1), "V");
     if (element.kind === "logic-input") label = element.flags & 3 ? String(element.params[0]) : element.params[0] ? "H" : "L";
     if (element.kind === "logic-output") {
       const threshold = element.params[0]!;
@@ -283,7 +291,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       const vertical = Math.abs(dy) > Math.abs(dx);
       const halfWidth = Array.from(label).length * 3.5 + 3, mx = (x + ex) / 2, my = (y + ey) / 2;
       const clearance = element.kind === "led" || ((element.kind === "voltage" || element.kind === "rail") && element.params[0]! > 0) ? 32 : 18;
-      const candidates = element.kind === "mosfet"
+      const candidates = element.kind === "mosfet" || element.kind === "jfet"
         ? [[ex + halfWidth + (vertical ? 24 : 12), ey + 4], [ex - halfWidth - (vertical ? 24 : 12), ey + 4]]
         : vertical
         ? [[mx + halfWidth + clearance, my + 4], [mx - halfWidth - clearance, my + 4]]
@@ -291,7 +299,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       const sides = [...candidates];
       for (const shift of [-20, 20, -40, 40]) for (const side of sides) {
         candidates.push([side[0]!, side[1]! + shift]);
-        if (element.kind === "mosfet" || element.kind === "potentiometer") candidates.push([side[0]! + shift, side[1]!]);
+        if (element.kind === "mosfet" || element.kind === "jfet" || element.kind === "potentiometer") candidates.push([side[0]! + shift, side[1]!]);
       }
       let position = candidates[0]!, best = Infinity;
       for (const candidate of candidates) {
@@ -305,7 +313,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
             const cy = terminal ? other.end[1] : (other.start[1] + other.end[1]) / 2;
             if (intersects(cx - 20, cy - 20, cx + 20, cy + 20)) penalty += 4;
           }
-          if ((other === element && !["mosfet", "potentiometer"].includes(element.kind)) || other.kind === "text") continue;
+          if ((other === element && !["mosfet", "jfet", "potentiometer"].includes(element.kind)) || other.kind === "text") continue;
           const pins = [other.start, other.end, ...elementPins(other, circuit.flags)];
           const xs = pins.map(p => p[0]), ys = pins.map(p => p[1]);
           if (intersects(Math.min(...xs) - 3, Math.min(...ys) - 3, Math.max(...xs) + 3, Math.max(...ys) + 3)) penalty += other.kind === "wire" ? 1 : 4;

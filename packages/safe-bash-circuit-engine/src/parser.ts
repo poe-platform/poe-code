@@ -4,7 +4,7 @@ import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, t
 const kinds: Readonly<Record<string, ElementKind>> = {
   w: "wire", g: "ground", r: "resistor", c: "capacitor", pc: "capacitor", l: "inductor", cr: "crystal",
   v: "voltage", R: "rail", "172": "rail", "170": "sweep", i: "current", s: "switch", S: "switch", O: "probe", p: "probe", x: "text", ln: "label",
-  "174": "potentiometer", "179": "current-conveyor", "159": "analog-switch", "160": "analog-switch", d: "diode", z: "diode", "162": "led", a: "opamp", f: "mosfet", L: "logic-input", M: "logic-output", I: "inverter",
+  "174": "potentiometer", "179": "current-conveyor", "159": "analog-switch", "160": "analog-switch", d: "diode", z: "diode", "162": "led", a: "opamp", f: "mosfet", j: "jfet", L: "logic-input", M: "logic-output", I: "inverter",
   "150": "and", "151": "nand", "152": "or", "153": "nor", "154": "xor", "165": "timer", "163": "decade", t: "transistor"
 };
 
@@ -114,10 +114,10 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       if (params[0] !== 1 && params[0] !== -1) fail("transistor polarity must be 1 or -1");
       if (params[3]! <= 0) fail("transistor beta must be positive");
       if (words[10] !== undefined && words[10] !== "default") fail(`unsupported transistor model '${words[10]}'`);
-    } else if (kind === "mosfet") {
-      params = [number(6, 1.5), number(7, 0.02)];
+    } else if (kind === "mosfet" || kind === "jfet") {
+      params = [number(6, kind === "jfet" ? -4 : 1.5), number(7, kind === "jfet" ? .00125 : 0.02)];
       if (xml && words[8] !== undefined) params.push(number(8), number(9));
-      if (params[1]! <= 0) fail("MOSFET beta must be positive");
+      if (params[1]! <= 0) fail("FET beta must be positive");
     } else if (kind === "diode") {
       params = [(words[6] === "default" || type === "z" && words[6] === "default-zener") ? 0.805904783 : number(6, 0.805904783)];
       if (params[0]! <= 0) fail("expected positive diode forward voltage");

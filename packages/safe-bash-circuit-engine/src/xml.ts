@@ -115,6 +115,15 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): string
     }
     else if (name === "d") params = [get("mo", "default")];
     else if (name === "t") params = [get("pn", "1"), get("vBC", "0"), get("vBE", "0"), get("be", "100"), get("mo", "default")];
+    else if (name === "j") {
+      const model = get("mo");
+      params = [get("vt", "-4"), get("be", "0.00125")];
+      if (model) {
+        if (model !== "default-jfet") throw new Error(`unsupported JFET model '${model}'`);
+        params = ["-4", "0.00125"];
+      }
+      get("vG"); get("vS"); get("vD");
+    }
     else if (name === "f") {
       const model = get("mo");
       params = [get("vt", "1.5"), get("be", "0.02")];

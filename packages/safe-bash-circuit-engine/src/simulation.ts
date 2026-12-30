@@ -102,7 +102,8 @@ function bipolar(voltages: readonly number[], polarity: number, beta: number): {
 
 /** Bidirectional square-law channel. Terminal order is gate, source, drain;
  * the lower polarity-adjusted potential acts as the channel's source. */
-function mosfet(voltages: readonly number[], flags: number, threshold: number, beta: number): { current: number; currents: number[]; conductances: number[][] } {
+function fieldEffect(voltages: readonly number[], element: CircuitElement): { current: number; currents: number[]; conductances: number[][] } {
+  const { flags, params: [threshold = 0, beta = 0] } = element;
   const polarity = flags & 1 ? -1 : 1;
   const source = polarity * voltages[1]! <= polarity * voltages[2]! ? 1 : 2, drain = 3 - source;
   const vds = polarity * (voltages[drain]! - voltages[source]!);
@@ -121,11 +122,11 @@ function mosfet(voltages: readonly number[], flags: number, threshold: number, b
   conductances[drain]![0] = gm; conductances[drain]![source] = -gm - gd; conductances[drain]![drain] = gd;
   conductances[source] = conductances[drain]!.map(g => -g);
   const channelCurrent = currents[2]!;
-  if (flags & 32) {
-    const body = voltages.length === 4 ? 3 : polarity === 1 ? 1 : 2;
-    for (const pin of [1, 2]) {
+  if (element.kind === "jfet" || flags & 32) {
+    const body = element.kind === "jfet" ? 0 : voltages.length === 4 ? 3 : polarity === 1 ? 1 : 2;
+    for (const pin of element.kind === "jfet" ? [1] : [1, 2]) {
       if (pin === body) continue;
-      // Default body junction: ideality 2, 300 K, one ampere at 0.805904783 V.
+      // Default body/gate junction: ideality 2, 300 K, one ampere at 0.805904783 V.
       const saturation = 1 / Math.expm1(0.805904783 / (2 * 0.025865));
       const exponential = Math.exp(Math.min(80, polarity * (voltages[body]! - voltages[pin]!) / (2 * 0.025865)));
       const diodeCurrent = polarity * saturation * (exponential - 1), g = saturation * exponential / (2 * 0.025865);
@@ -257,8 +258,8 @@ export class CircuitSimulation {
         connect(pins.at(-1)!, pins.at(-1)!); // The control draws no current.
         continue;
       }
-      if (e.kind === "mosfet") {
-        connect(pins[0]!, pins[0]!); // The insulated gate has no DC channel path.
+      if (e.kind === "mosfet" || e.kind === "jfet") {
+        connect(pins[0]!, e.kind === "jfet" ? pins[1]! : pins[0]!); // JFET gate-source junction; insulated MOS gate.
         connect(pins[1]!, pins[2]!);
         if (pins.length === 4) connect(pins[1]!, pins[3]!);
         continue;
@@ -392,10 +393,10 @@ export class CircuitSimulation {
     // Gates and sampled switches do not request nonlinear iterations. A purely
     // linear circuit propagates one stage per step; analog devices can request
     // further solves that propagate those outputs within the same timestep.
-    const nonlinear = this.circuit.elements.some(e => ["diode", "led", "transistor", "mosfet", "opamp", "decade"].includes(e.kind));
+    const nonlinear = this.circuit.elements.some(e => ["diode", "led", "transistor", "mosfet", "jfet", "opamp", "decade"].includes(e.kind));
     const hasLogic = this.circuit.elements.some(e => ["and", "nand", "or", "nor", "xor", "timer", "decade"].includes(e.kind));
     const junctionOnly = !hasLogic && !this.circuit.elements.some(e => e.kind === "opamp");
-    const hasMosfet = this.circuit.elements.some(e => e.kind === "mosfet");
+    const hasFet = this.circuit.elements.some(e => e.kind === "mosfet" || e.kind === "jfet");
     let solution: Float64Array<ArrayBufferLike> = this.solution.slice(), converged = !nonlinear;
     if (this.steps === 1) {
       // Saved gate outputs break the symmetric, unstable solution of latches.
@@ -413,18 +414,18 @@ export class CircuitSimulation {
     }
     const digital = [...this.digital];
     const time = this.state.time + timeStep;
-    const channelVoltages = this.circuit.elements.map((e, i) => e.kind === "mosfet"
+    const channelVoltages = this.circuit.elements.map((e, i) => (e.kind === "mosfet" || e.kind === "jfet")
       ? this.nodes[i]!.map(node => node < 0 ? 0 : this.solution[node]!) : []);
     const bipolarVoltages = this.circuit.elements.map((e, i) => e.kind === "transistor"
       ? [1, 2].map(pin => e.params[0]! * (this.steps === 1 ? e.params[pin]!
         : (this.solution[this.nodes[i]![0]!] ?? 0) - (this.solution[this.nodes[i]![pin]!] ?? 0))) : []);
     for (let iteration = 0; iteration < (nonlinear ? this.limits.maxIterations : 1); iteration++) {
-    const recoverBipolar = !hasMosfet && iteration >= Math.floor(this.limits.maxIterations / 2)
+    const recoverBipolar = !hasFet && iteration >= Math.floor(this.limits.maxIterations / 2)
       && bipolarVoltages.some(voltages => voltages.length > 0);
     // At a hysteresis knee the previous operating point can trap Newton's
     // method. Try the opposite transistor bias within the remaining budget;
     // the guess must still solve the original circuit equations.
-    if (!hasMosfet && iteration > 0 && iteration === Math.floor(this.limits.maxIterations / 2)) {
+    if (!hasFet && iteration > 0 && iteration === Math.floor(this.limits.maxIterations / 2)) {
       for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "transistor") {
         const [base = -1, , emitter = -1] = this.nodes[i]!, previous = this.state.elements[i]!.voltages;
         const conducting = e.params[0]! * (previous[0]! - previous[2]!) > .6;
@@ -492,7 +493,7 @@ export class CircuitSimulation {
         const model = junction(voltage, e);
         conductance(a, b, model.conductance);
         current(a, b, model.current - model.conductance * voltage);
-      } else if (e.kind === "transistor" || e.kind === "mosfet") {
+      } else if (e.kind === "transistor" || e.kind === "mosfet" || e.kind === "jfet") {
         const pins = this.nodes[i]!, voltages = pins.map(at);
         if (e.kind === "transistor" && this.steps === 1 && iteration === 0) {
           voltages[1] = voltages[0]! - e.params[1]!;
@@ -510,14 +511,14 @@ export class CircuitSimulation {
         }
         // Approach source/drain bias gradually while the gate follows its
         // driving signal. This avoids jumping onto an unstable latch solution.
-        if (e.kind === "mosfet") for (let pin = 1; pin < 3; pin++) {
+        if (e.kind === "mosfet" || e.kind === "jfet") for (let pin = 1; pin < 3; pin++) {
           const previous = channelVoltages[i]![pin]!;
           const bound = Math.max(0.5, 0.1 * Math.abs(previous));
           channelLimited ||= Math.abs(voltages[pin]! - previous) > bound;
           voltages[pin] = previous + Math.max(-bound, Math.min(bound, voltages[pin]! - previous));
           channelVoltages[i]![pin] = voltages[pin]!;
         }
-        const model = e.kind === "transistor" ? bipolar(voltages, e.params[0]!, e.params[3]!) : mosfet(voltages, e.flags, e.params[0]!, e.params[1]!);
+        const model = e.kind === "transistor" ? bipolar(voltages, e.params[0]!, e.params[3]!) : fieldEffect(voltages, e);
         for (let row = 0; row < pins.length; row++) {
           let offset = model.currents[row]!;
           for (let column = 0; column < pins.length; column++) {
@@ -598,7 +599,7 @@ export class CircuitSimulation {
         return (before > e.params[0]!) === (after > e.params[0]!)
           && (before < e.params[1]!) === (after < e.params[1]!);
       }
-      if (e.kind === "transistor" || e.kind === "mosfet") {
+      if (e.kind === "transistor" || e.kind === "mosfet" || e.kind === "jfet") {
         const pins = this.nodes[i]!, before = pins.map(at), after = pins.map(node => node < 0 ? 0 : next[node]!);
         if (e.kind === "transistor") {
           // Imported junction voltages seed the first linearization. Live
@@ -610,8 +611,8 @@ export class CircuitSimulation {
           return [1, 2].every(pin => Math.abs((after[0]! - after[pin]!) - (before[0]! - before[pin]!)) < .01);
         }
         for (let pin = 1; pin < 3; pin++) before[pin] = channelVoltages[i]![pin]!;
-        const model = mosfet(before, e.flags, e.params[0]!, e.params[1]!);
-        const actual = mosfet(after, e.flags, e.params[0]!, e.params[1]!);
+        const model = fieldEffect(before, e);
+        const actual = fieldEffect(after, e);
         return actual.currents.every((value, row) => {
           const linear = model.currents[row]! + model.conductances[row]!.reduce((sum, g, col) => sum + g * (after[col]! - before[col]!), 0);
           return Math.abs(value - linear) <= 1e-12 + 1e-8 * Math.abs(value);
@@ -627,12 +628,12 @@ export class CircuitSimulation {
     });
     if (!nonlinear || (!channelLimited && (delta < 1e-8 || devicesConverged))) { solution = next; converged = true; break; }
     // Damping bounds junction voltage changes while Newton finds the operating point.
-    let damping = recoverBipolar || hasMosfet || junctionOnly ? 1 : Math.min(1, 0.5 / delta);
+    let damping = recoverBipolar || hasFet || junctionOnly ? 1 : Math.min(1, 0.5 / delta);
     // Keep the normal startup path that resolves symmetric CMOS latches. If
-    // it stalls, use the remaining iteration budget to damp all MOS terminals
+    // it stalls, use the remaining iteration budget to damp all FET terminals
     // together: floating gate guesses can otherwise jump between remote bias
     // points despite the source/drain stamp limits.
-    if (hasMosfet && iteration >= Math.floor(this.limits.maxIterations / 2)) for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "mosfet") {
+    if (hasFet && iteration >= Math.floor(this.limits.maxIterations / 2)) for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "mosfet" || e.kind === "jfet") {
       for (const node of this.nodes[i]!) if (node >= 0 && next[node] !== solution[node])
         damping = Math.min(damping, (0.5 + 0.1 * Math.abs(solution[node]!)) / Math.abs(next[node]! - solution[node]!));
     }
@@ -648,12 +649,12 @@ export class CircuitSimulation {
     }
     for (const [i, e] of this.circuit.elements.entries()) {
       const pins = this.nodes[i]!;
-      const count = (e.kind === "transistor" && !recoverBipolar) || (e.kind === "mosfet" && e.flags & 32) ? 3 : e.kind === "diode" || e.kind === "led" ? 2 : 0;
+      const count = (e.kind === "transistor" && !recoverBipolar) || (e.kind === "mosfet" && e.flags & 32) ? 3 : e.kind === "jfet" || e.kind === "diode" || e.kind === "led" ? 2 : 0;
       const body = e.kind === "mosfet" ? pins.length === 4 ? 3 : e.flags & 1 ? 2 : 1 : 0;
       for (let pin = 1; pin < count; pin++) {
         if (pin === body) continue;
         const a = pins[body]!, b = pins[pin]!;
-        const polarity = e.kind === "transistor" ? e.params[0]! : e.kind === "mosfet" && e.flags & 1 ? -1 : 1;
+        const polarity = e.kind === "transistor" ? e.params[0]! : (e.kind === "mosfet" || e.kind === "jfet") && e.flags & 1 ? -1 : 1;
         const oldVoltage = polarity * (e.kind === "transistor" && this.steps === 1 && iteration === 0 ? e.params[pin]! : at(a) - at(b));
         const newVoltage = polarity * ((a < 0 ? 0 : next[a]!) - (b < 0 ? 0 : next[b]!));
         // Reverse-biased junctions can move freely. Bound forward excursions
@@ -699,7 +700,7 @@ export class CircuitSimulation {
       if (outputDevice || e.kind === "logic-input") amperes = solution[this.sourceIndices[i]!]!;
       if (e.kind === "diode" || e.kind === "led") amperes = junction(voltage, e).current;
       if (!Number.isFinite(amperes)) throw new Error("circuit numerical overflow");
-      const channel = e.kind === "mosfet" ? mosfet(voltages, e.flags, e.params[0]!, e.params[1]!) : undefined;
+      const channel = (e.kind === "mosfet" || e.kind === "jfet") ? fieldEffect(voltages, e) : undefined;
       const currents = e.kind === "transistor" ? bipolar(voltages, e.params[0]!, e.params[3]!).currents
         : channel ? channel.currents : voltages.map(() => 0);
       if (e.kind === "transistor") amperes = currents[1]!;

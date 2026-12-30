@@ -256,3 +256,5 @@ export * from "./commands/zcmp/index.js";
 export * from "./commands/zless/index.js";
 export * from "./commands/zmore/index.js";
 
+
+export { createOpenScadCommand, createOpenScadCommands, openScadCommands, type OpenScadCommandsOptions, type OpenScadLimits } from "./lazy-optional.js";

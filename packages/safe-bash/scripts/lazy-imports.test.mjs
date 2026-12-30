@@ -42,6 +42,8 @@ test("root import cannot statically evaluate optional spreadsheet, PDF, media, G
   for (const path of eager) {
     assert.ok(
       ![
+        "openscad-engine/",
+        "safe-bash-command-openscad/",
         "spreadsheet-engine/",
         "graphviz-ast/",
         "safe-bash-command-svgo/",

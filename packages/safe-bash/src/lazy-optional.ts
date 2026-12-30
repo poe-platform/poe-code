@@ -13,6 +13,28 @@ import type { VirtualShellPlugin } from "./contracts/plugin.js";
 
 // Static metadata keeps registration and discovery independent of engine evaluation.
 
+type openScadModule = typeof import("./commands/openscad/index.js");
+const loadOpenScad = /* @__PURE__ */ createLazyCommandLoader(() => import("./commands/openscad/index.js"));
+const openScadMetadata = [{
+  name: "openscad", description: "Build SCAD models, render PNG images and export offline HTML viewers"
+}] as const;
+export const createOpenScadCommands: openScadModule["createOpenScadCommands"] = (options = {}) => {
+  const captured = {
+    ...options,
+    ...(options.limits === undefined ? {} : { limits: { ...options.limits } }),
+    ...(options.defines === undefined ? {} : { defines: structuredClone(options.defines) }),
+    ...(options.libraryPaths === undefined ? {} : { libraryPaths: [...options.libraryPaths] })
+  };
+  return createLazyCommands(openScadMetadata, async () => {
+    const module = await loadOpenScad();
+    return () => module.createOpenScadCommands(captured);
+  }, captured);
+};
+export const createOpenScadCommand: openScadModule["createOpenScadCommand"] = options => createOpenScadCommands(options)[0]!;
+export const openScadCommands: openScadModule["openScadCommands"] = (options = {}) =>
+  lazyCommandPlugin("openscad-commands", createOpenScadCommands(options), options.replace ?? false);
+export type { OpenScadCommandsOptions, OpenScadLimits } from "./commands/openscad/index.js";
+
 type exiftoolModule = typeof import("./commands/exiftool/index.js");
 const loadExiftool = /* @__PURE__ */ createLazyCommandLoader(() => import("./commands/exiftool/index.js"));
 export const createExiftoolCommands: exiftoolModule["createExiftoolCommands"] = (options = {}) => {
@@ -671,6 +693,7 @@ export {
 export type { LazyCommandMetadata, LazyCommandFactory } from "./plugins/lazy-command.js";
 
 export interface OptionalCommandConfiguration {
+  readonly openscad?: Parameters<openScadModule["createOpenScadCommands"]>[0];
   readonly gh?: Parameters<typeof createGhCommands>[0];
   readonly ffmpeg?: Parameters<ffmpegModule["createFfmpegCommands"]>[0];
   readonly git?: Parameters<gitModule["createGitCommands"]>[0];
@@ -699,6 +722,10 @@ export interface OptionalCommandsOptions {
 }
 
 const optionalFamilies = {
+  openscad: {
+    metadata: openScadMetadata,
+    create: (options: OptionalCommandConfiguration) => createOpenScadCommands(options.openscad)
+  },
   ffmpeg: {
     metadata: ffmpegMetadata,
     create: (options: OptionalCommandConfiguration) => createFfmpegCommands(options.ffmpeg)

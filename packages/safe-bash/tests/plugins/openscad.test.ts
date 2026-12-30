@@ -1,0 +1,45 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
+import { Shell } from "../../src/shell/shell.js";
+import { agentCommands } from "../../src/plugins/index.js";
+import * as core from "../../src/core.js";
+
+test("default agent renders a virtual SCAD model to mesh, PNG and offline HTML", async context => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/model.scad", new TextEncoder().encode("cube([2,3,4]);"));
+  const shell = new Shell({ fs });
+  context.after(() => shell.dispose());
+  shell.use(agentCommands());
+  const result = await shell.exec("openscad /model.scad -o /model.stl -o /model.png -o /model.html --imgsize=64,48");
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal((await readFuseFile(fs, "/model.stl")).length, 84 + 12 * 50);
+  const png = await readFuseFile(fs, "/model.png");
+  assert.deepEqual([...png.subarray(0, 8)], [137,80,78,71,13,10,26,10]);
+  assert.equal(new DataView(png.buffer, png.byteOffset).getUint32(16), 64);
+  const html = new TextDecoder().decode(await readFuseFile(fs, "/model.html"));
+  assert.ok(html.includes('<!doctype html>'));
+  assert.ok(html.includes('id="model"'));
+  assert.ok(!html.includes('<script src='));
+});
+
+for (const factory of ["command", "commands", "plugin", "family"] as const) {
+  test(`OpenSCAD ${factory} retains configured limits across lazy loading`, async context => {
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/model.scad", new TextEncoder().encode("cube();"));
+    const shell = new Shell({ fs });
+    context.after(() => shell.dispose());
+    const limits = { maxOutputBytes: 1 };
+    if (factory === "plugin") shell.use(core.openScadCommands({ limits }));
+    else for (const command of factory === "command" ? [core.createOpenScadCommand({ limits })]
+      : factory === "commands" ? core.createOpenScadCommands({ limits })
+      : core.createOptionalCommands({ families: ["openscad"], configuration: { openscad: { limits } } })) shell.register(command);
+    limits.maxOutputBytes = 100000;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const result = await shell.exec("openscad /model.scad -o /model.stl");
+      assert.equal(result.exitCode, 1);
+      assert.ok(result.stderr.includes("output byte limit exceeded"), result.stderr);
+    }
+  });
+}

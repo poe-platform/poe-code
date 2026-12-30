@@ -18,14 +18,6 @@ function escape(value: string): string {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&apos;");
 }
 
-function labelLines(label: string): string[] {
-  return label.split("\n").flatMap(line => {
-    const characters = Array.from(line), result: string[] = [];
-    for (let i = 0; i < characters.length; i += 60) result.push(characters.slice(i, i + 60).join(""));
-    return result.length ? result : [""];
-  });
-}
-
 export function renderCircuit(circuit: Circuit, state: CircuitState, options: CircuitRenderOptions = {}): string {
   const limits = circuitLimits(options.limits);
   const dark = options.theme === "dark";
@@ -42,7 +34,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       labelBoxes.push({ left: x - (dx < 0 ? width : dx ? 0 : width / 2), right: x + (dx > 0 ? width : dx ? 0 : width / 2), top: y - 12, bottom: y + 3 });
     }
     if (e.kind !== "text") return [e.start, e.end, ...elementPins(e)];
-    const lines = labelLines(e.label), font = Math.min(24, Math.max(10, e.params[0]!));
+    const lines = e.label.split("\n"), font = Math.min(24, Math.max(10, e.params[0]!));
     const width = Math.max(...lines.map(line => Array.from(line).length)) * font * 0.65;
     labelBoxes.push({ left: e.start[0], top: e.start[1] - font, right: e.start[0] + width,
       bottom: e.start[1] + (lines.length - 1) * font * 1.4 + font * .3 });
@@ -74,7 +66,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     const color = voltageColor(measurement.voltages[0] ?? 0);
     if (element.kind === "text") {
       const font = Math.min(24, Math.max(10, element.params[0]!));
-      labelLines(element.label).forEach((line, i) => emit(text(x, y + i * font * 1.4, line, palette.text, font, "start", !!(element.flags & 2))));
+      element.label.split("\n").forEach((line, i) => emit(text(x, y + i * font * 1.4, line, palette.text, font, "start", !!(element.flags & 2))));
       continue;
     }
     for (const point of elementPins(element)) {

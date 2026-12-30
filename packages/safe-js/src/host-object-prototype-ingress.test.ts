@@ -121,7 +121,7 @@ it("still enforces the mutable primary prototype graph during held calls", async
   }
 });
 
-it("still charges a linked capability's own expando graph on ingress", async () => {
+it("counts a linked capability's expando graph once and enforces its later growth", async () => {
   const { realm, budget } = fixture(40000);
   expect(
     await realm.evaluate(
@@ -130,9 +130,13 @@ it("still charges a linked capability's own expando graph on ingress", async () 
   ).toMatchObject({ ok: true });
   const release = budget.deferReconciliation();
   try {
+    expect(await realm.evaluate("for(let i=0;i<20;i++)direct();return direct().ownPayload.length"))
+      .toMatchObject({ok: true, returnValue: 8192});
+    expect(budget.currentDataSize).toBeGreaterThanOrEqual(16384);
+    expect(budget.currentDataSize).toBeLessThan(40000);
     expect(
       await realm
-        .evaluate("for(let i=0;i<4;i++)direct();return 1")
+        .evaluate('try{direct().ownPayload="x".repeat(35000)}catch(error){}return 1')
         .catch((error) => ({ ok: false, error }))
     ).toMatchObject({
       ok: false,

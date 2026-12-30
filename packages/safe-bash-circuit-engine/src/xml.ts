@@ -12,7 +12,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): string
   const settings = new Map(root.attributes.map(a => [a.name, a.value]));
   const records: string[][] = [["$", settings.get("f") ?? "1", settings.get("ts") ?? "0.000005"]];
   const aliases: Readonly<Record<string, string>> = {
-    And: "150", Nand: "151", Or: "152", Nor: "153", Xor: "154", DFlipFlop: "155", JKFlipFlop: "156", LED: "162", VarRail: "172", sw: "170", as: "159", as2: "160", pt: "174", CC2: "179", tl: "171", dd: "419"
+    And: "150", Nand: "151", Or: "152", Nor: "153", Xor: "154", DFlipFlop: "155", JKFlipFlop: "156", LED: "162", VarRail: "172", sw: "170", as: "159", as2: "160", pt: "174", CC2: "179", tl: "171", dd: "419", ctr: "164"
   };
   const zenerModels = new Map<string, string[]>();
   const mosModels = new Map<string, { flags: number; params: string[] }>();
@@ -77,6 +77,11 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): string
       params = [get("ma", "1000"), get("po", "0.5")]; get("sl");
     } else if (name === "M") params = [get("th", "2.5")];
     else if (name === "dd") params = [get("bc", "4"), get("dm", "0")];
+    else if (name === "ctr") {
+      const bits = get("bi", "4"), count = Number(bits);
+      if (!Number.isInteger(count) || count < 1 || count > 32) throw new Error("counter bit count must be 1..32");
+      params = [bits, ...Array.from({ length: count }, (_, bit) => get(`v${bit + 2}`, "0")), get("in", "false"), get("mo", "0")];
+    }
     else if (name === "r") params = [get("r", "1000")];
     else if (name === "m") params = [get("ron", "100"), get("rof", "16000"), get("do", "0"), get("to", "1e-8"), get("mo", "1e-10")];
     else if (name === "c" || name === "pc") {

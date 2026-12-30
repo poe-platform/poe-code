@@ -8,6 +8,13 @@ export function elementPins(element: CircuitElement, circuitFlags = 0): readonly
     return Array.from({ length: count }, (_, bit): Point => [x + (element.flags & 1024 ? 4 * spacing : 0),
       y + (element.flags & 2048 ? bit : count - 1 - bit) * spacing]);
   }
+  if (element.kind === "binary-counter") {
+    const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32, count = element.params[0]!;
+    const point = (column: number, row: number): Point => [x + (element.flags & 1024 ? 3 - column : column) * spacing,
+      y + (element.flags & 2048 ? count - 1 - row : row) * spacing];
+    return [point(0, 0), point(0, count - 1), ...Array.from({ length: count }, (_, bit) => point(3, bit)),
+      ...(element.flags & 4 ? [point(0, count - 2)] : [])];
+  }
   if (element.kind === "flip-flop") {
     const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32;
     const point = (a: number, b: number): Point => [x + (element.flags & 1024 ? 3 - a : a) * spacing,

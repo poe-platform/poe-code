@@ -199,6 +199,7 @@ export class CircuitSimulation {
   private readonly nodes: readonly (readonly number[])[];
   private readonly amplifierNodes: readonly (readonly number[])[];
   private readonly junctionNodes: readonly (readonly number[])[];
+  private readonly initialCapacitorVoltages: readonly number[];
   private readonly sourceIndices: readonly number[];
   private readonly nodeCount: number;
   private readonly weakGroundNodes: readonly number[];
@@ -389,6 +390,12 @@ export class CircuitSimulation {
       while (idealParents[id] !== id) { idealParents[id] = idealParents[idealParents[id]!]!; id = idealParents[id]!; }
       return id;
     };
+    for (const [i, e] of circuit.elements.entries()) if (e.kind === "ammeter")
+      idealParents[idealRoot(this.nodes[i]![0]!)] = idealRoot(this.nodes[i]![1]!);
+    // A pure short discharges an ideal capacitor on import. Explicit series
+    // resistance preserves its stored charge and permits a finite discharge.
+    this.initialCapacitorVoltages = circuit.elements.map((e, i) => e.kind === "capacitor"
+      ? !e.params[2] && idealRoot(this.nodes[i]![0]!) === idealRoot(this.nodes[i]![1]!) ? 0 : e.params[1]! : 0);
     for (const [i, e] of circuit.elements.entries()) {
       if (["voltage", "rail", "sweep", "am-source", "fm-source", "logic-input"].includes(e.kind) && !e.params[6])
         idealParents[idealRoot(this.nodes[i]![0]!)] = idealRoot(this.nodes[i]![1] ?? -1);
@@ -403,7 +410,7 @@ export class CircuitSimulation {
     this.capacitorResistance = series;
     let size = this.nodeCount;
     this.sourceIndices = circuit.elements.map(e => {
-      const count = e.kind === "vco" ? 3 : e.kind === "flip-flop" ? 2 : (e.kind === "decade" || e.kind === "binary-counter") ? e.params[0]! : ["voltage", "rail", "sweep", "am-source", "fm-source", "opamp", "comparator", "phase-comparator", "current-conveyor", "logic-input", "inverter", "schmitt", "and", "nand", "or", "nor", "xor"].includes(e.kind) ? 1 : 0;
+      const count = e.kind === "vco" ? 3 : e.kind === "flip-flop" ? 2 : (e.kind === "decade" || e.kind === "binary-counter") ? e.params[0]! : ["ammeter", "voltage", "rail", "sweep", "am-source", "fm-source", "opamp", "comparator", "phase-comparator", "current-conveyor", "logic-input", "inverter", "schmitt", "and", "nand", "or", "nor", "xor"].includes(e.kind) ? 1 : 0;
       const offset = size; size += count; return count ? offset : -1;
     });
     this.size = size;
@@ -441,7 +448,7 @@ export class CircuitSimulation {
     return { time: 0, elements: this.circuit.elements.map((e, i) => ({
       ...(e.kind === "memristor" ? { dopedWidth: e.params[2]!,
         resistance: e.params[0]! * (e.params[2]! / e.params[3]!) + e.params[1]! * (1 - e.params[2]! / e.params[3]!) } : {}),
-      voltage: e.kind === "capacitor" ? e.params[1]! : e.kind === "crystal" ? e.params[4]! : 0,
+      voltage: e.kind === "capacitor" ? this.initialCapacitorVoltages[i]! : e.kind === "crystal" ? e.params[4]! : 0,
       ...(e.kind === "relay" ? { relayPosition: this.relays.get(i)!.position } : {}),
       current: e.kind === "relay" ? e.params[2]! : e.kind === "inductor" ? this.initialInductorCurrents[i]! : 0,
       voltages: elementPins(e, this.circuit.flags).map(() => 0), currents: e.kind === "transformer" ? [e.params[2]!, e.params[3]!, -e.params[2]!, -e.params[3]!] : elementPins(e, this.circuit.flags).map(() => 0), charge: 0
@@ -686,6 +693,8 @@ export class CircuitSimulation {
           ? e.params[2]! / 2 * (1 + Math.sin(2 * Math.PI * e.params[1]! * this.state.time)) * Math.sin(2 * Math.PI * e.params[0]! * this.state.time)
           : e.kind === "sweep" ? e.params[2]! * Math.sin(this.sweeps.get(i)!.phase) : this.noise.get(i) ?? waveform(e.params, this.state.time));
         if (e.kind !== "sweep") add(k, k, -(e.params[6] ?? 0));
+      } else if (e.kind === "ammeter") {
+        voltageSource(a, b, this.sourceIndices[i]!, 0);
       } else if (e.kind === "diode" || e.kind === "led") {
         const [a = -1, b = -1] = this.junctionNodes[i]!, series = this.junctionNodes[i] !== this.nodes[i];
         let voltage = at(a) - at(b);
@@ -1024,6 +1033,7 @@ export class CircuitSimulation {
         amperes = (voltage - previous.voltage + (series - (trapezoidal ? resistance : 0)) * previous.current) / (resistance + series);
       }
       if (e.kind === "inductor") amperes = previous.current + timeStep / ((trapezoidal ? 2 : 1) * e.params[0]!) * (voltage + (trapezoidal ? previous.voltage : 0));
+      if (e.kind === "ammeter") amperes = solution[this.sourceIndices[i]!]!;
       if (e.kind === "current") amperes = e.params[0]!;
       if (e.kind === "voltage" || e.kind === "rail" || e.kind === "sweep" || e.kind === "am-source" || e.kind === "fm-source") amperes = solution[this.sourceIndices[i]!]! * (e.kind === "voltage" || e.kind === "am-source" || e.kind === "fm-source" ? -1 : 1);
       if (outputDevice || e.kind === "logic-input") amperes = solution[this.sourceIndices[i]!]!;

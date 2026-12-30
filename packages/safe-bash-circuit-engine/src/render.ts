@@ -399,6 +399,16 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         lead(); emit(`<circle cx="${f(left)}" cy="0" r="2.5"/><circle cx="${f(right)}" cy="0" r="2.5"/><path d="M${f(left)} 0L${f(right)} ${element.params[0] ? -14 : 0}"/>`);
       }
     } else if (element.kind === "audio-output") emit(`<path d="M0 0H${f(length)}"/>`);
+    else if (element.kind === "ammeter") {
+      if (element.flags & 2) {
+        emit(`<path d="M0 0H${f(Math.max(0, center - 14))}M${f(Math.min(length, center + 14))} 0H${f(length)}"/>`);
+        emit(`<circle cx="${f(center)}" cy="0" r="14" fill="${palette.surface}" stroke="${palette.muted}"/>`);
+        emit(uprightText(center, 0, "A"));
+        emit(uprightText(center - 20, 12, "+", 10));
+      } else {
+        emit(`<path d="M0 0H${f(length)}M${f(center - 7)} -6L${f(center + 7)} 0L${f(center - 7)} 6Z" fill="${palette.muted}"/>`);
+      }
+    }
     else if (element.kind === "probe") {
       if (element.type === "p") {
         const meter = !!(element.flags & 2);
@@ -437,6 +447,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     if ((element.kind === "voltage" || element.kind === "rail") && element.params[0]! > 0) label = element.params[0] === 6 ? "Noise" : formatQuantity(element.params[1]!, "Hz");
     if (element.kind === "am-source" || element.kind === "fm-source") label = formatQuantity(element.params[0]!, "Hz");
     if (element.kind === "sweep") label = `${formatQuantity(element.params[0]!, "Hz")}–${formatQuantity(element.params[1]!, "Hz")}`;
+    if (element.kind === "ammeter") label = `${element.label ? `${element.label} ` : ""}${formatQuantity(measurement.current, "A")}`;
     if (element.kind === "current") label = formatQuantity(measurement.current, "A");
     if (element.kind === "diode") label = element.type === "z" ? `${formatQuantity(element.params[1]!, "V")} Zener` : "Diode";
     if (element.kind === "led") label = "LED";
@@ -447,7 +458,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       if (element.flags & 1) label = measurement.voltage > threshold * 1.5 ? "2" : measurement.voltage > threshold * 0.5 ? "1" : "0";
       else label = measurement.voltage >= threshold ? (element.flags & 2 ? "1" : "H") : (element.flags & 2 ? "0" : "L");
     }
-    if ((circuit.flags ?? 1) & 16 && !["logic-input", "logic-output", "probe", "wire", "potentiometer"].includes(element.kind)
+    if ((circuit.flags ?? 1) & 16 && !["logic-input", "logic-output", "probe", "ammeter", "wire", "potentiometer"].includes(element.kind)
       && !(element.kind === "rail" && element.params[0] === 0)) label = "";
     if (label) {
       const vertical = Math.abs(dy) > Math.abs(dx);

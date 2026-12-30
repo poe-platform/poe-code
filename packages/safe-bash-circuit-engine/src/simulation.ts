@@ -118,14 +118,41 @@ export class CircuitSimulation {
     };
     const union = (a: string, b: string): void => { parent.set(root(a), root(b)); };
     root("ground");
-    const hasGround = circuit.elements.some(e => e.kind === "ground" || e.kind === "rail" || e.kind === "logic-input");
     for (const element of circuit.elements) {
       if (element.kind === "wire" || (element.kind === "switch" && !element.params[0])) union(key(element.start), key(element.end));
       if (element.kind === "ground") union(key(element.start), "ground");
     }
-    if (!hasGround) {
-      const reference = circuit.elements.find(e => e.kind === "voltage") ?? circuit.elements.find(e => e.kind !== "text");
-      if (reference) union(key(reference.start), "ground");
+    // Coordinate unions above represent ideal conductors. This separate graph
+    // finds electrical islands without shorting their component branches.
+    const adjacency = new Map<string, Set<string>>();
+    const connect = (a: string, b: string): void => {
+      if (!adjacency.has(a)) adjacency.set(a, new Set());
+      if (!adjacency.has(b)) adjacency.set(b, new Set());
+      adjacency.get(a)!.add(b); adjacency.get(b)!.add(a);
+    };
+    const ground = root("ground");
+    for (const e of circuit.elements) {
+      if (["text", "probe", "logic-output"].includes(e.kind) || (e.kind === "switch" && e.params[0])) continue;
+      const pins = elementPins(e).map(point => root(key(point)));
+      for (const pin of pins) connect(pins[0]!, pin);
+      if (["rail", "logic-input", "opamp", "inverter", "and", "nand", "or", "nor", "xor", "decade"].includes(e.kind))
+        connect(pins[0]!, ground);
+    }
+    const visited = new Set<string>();
+    // Prefer a voltage source's negative terminal so legacy single-loop
+    // examples retain their existing reference, independently in each island.
+    const references = [...circuit.elements.filter(e => e.kind === "voltage"), ...circuit.elements];
+    for (const e of references) {
+      const candidate = root(key(e.start));
+      if (!adjacency.has(candidate) || visited.has(candidate)) continue;
+      const island = [candidate]; visited.add(candidate);
+      for (let i = 0; i < island.length; i++) {
+        for (const neighbor of adjacency.get(island[i]!) ?? []) {
+          if (visited.has(neighbor)) continue;
+          visited.add(neighbor); island.push(neighbor);
+        }
+      }
+      if (!island.includes(ground)) union(candidate, ground);
     }
     const ids = new Map<string, number>([[root("ground"), -1]]);
     const node = (point: Point): number => {

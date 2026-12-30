@@ -55,3 +55,37 @@ test("differential probes measure both terminals without loading either rail", (
   expect(state.elements[2]!.currents).toHaveLength(2);
   for (const current of state.elements[2]!.currents) expect(Math.abs(current)).toBe(0);
 });
+
+test("independent floating RC loops retain their own branch physics", () => {
+  // The three unchanged loops in the public capmultcaps.txt example.
+  const loops = [
+    "v 176 96 176 32 0 1 80.0 5.0 0.0\nr 176 32 336 32 0 200.0\nc 336 32 336 96 0 7.999999999999999E-5 -0.5102063628995691\nw 176 96 336 96 0",
+    "v 176 192 176 128 0 1 80.0 5.0 0.0\nr 176 128 336 128 0 200.0\nw 176 192 336 192 0\nc 336 128 336 192 0 1.0E-5 -3.485547023514335",
+    "v 176 288 176 224 0 1 80.0 5.0 0.0\nw 176 288 336 288 0\nc 336 224 336 288 0 1.0E-6 -3.321428082201859\nr 176 224 336 224 0 200.0"
+  ];
+  const separate = loops.map(source => new CircuitSimulation(parseCircuit(source)));
+  const combined = new CircuitSimulation(parseCircuit(loops.join("\n")));
+  for (let step = 0; step < 40; step++) {
+    const actual = combined.step();
+    for (const [loop, simulation] of separate.entries()) {
+      for (const [index, expected] of simulation.step().elements.entries()) {
+        expect(actual.elements[loop * 4 + index]!.voltage).toBeCloseTo(expected.voltage, 9);
+        expect(actual.elements[loop * 4 + index]!.current).toBeCloseTo(expected.current, 9);
+      }
+    }
+  }
+});
+
+test("a grounded circuit can coexist with a floating voltage-source loop", () => {
+  const source = `${divider}\nv 200 80 200 0 0 0 40 6 0\nr 200 0 200 80 0 2000`;
+  const state = new CircuitSimulation(parseCircuit(source)).step();
+  expect(state.elements.at(-1)!.current).toBeCloseTo(0.003, 10);
+  expect(state.elements[1]!.current).toBeCloseTo(0.005, 10);
+});
+
+test("floating references do not conceal conflicting sources or missing current return paths", () => {
+  for (const source of [
+    "v 200 80 200 0 0 0 40 6 0\nv 200 80 200 0 0 0 40 7 0",
+    "i 200 80 200 0 0 0.01"
+  ]) expect(() => new CircuitSimulation(parseCircuit(`${divider}\n${source}`)).step()).toThrow("singular");
+});

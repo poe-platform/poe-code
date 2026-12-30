@@ -122,6 +122,14 @@ export function elementPins(element: CircuitElement, circuitFlags = 0): readonly
     return x === ex ? [[x + width, y], [ex + width, ey], element.start, element.end]
       : [[x, y + width], [ex, ey + width], element.start, element.end];
   }
+  if (element.kind === "tapped-transformer") {
+    const [x, y] = element.start, dx = element.end[0] - x, dy = element.end[1] - y, length = Math.hypot(dx, dy);
+    if (!length) throw new Error(`line ${element.line}: tapped transformer requires a direction`);
+    const direction = element.flags & 1 ? -1 : 1;
+    const post = (point: Point, offset: number): Point => [point[0] + Math.round(-dy / length * offset * direction),
+      point[1] + Math.round(dx / length * offset * direction)];
+    return [element.start, post(element.start, 64), element.end, post(element.end, 32), post(element.end, 64)];
+  }
   if (element.kind === "transformer") {
     const [x, y] = element.start, right = element.end[0], bottom = y + element.params[5]!;
     return [[x, y], [right, element.flags & 4 ? bottom : y], [x, bottom], [right, element.flags & 4 ? y : bottom]];

@@ -2,6 +2,8 @@ import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, t
 import { ScopeHistory } from "./scope-history.js";
 import { elementPins } from "./geometry.js";
 
+const tappedWindings = [[0, 1], [2, 3], [3, 4]] as const;
+
 /** Partial-pivot Gaussian elimination for the modified nodal equations. */
 function solve(matrix: Float64Array[], rhs: Float64Array): Float64Array {
   const n = rhs.length;
@@ -333,6 +335,10 @@ export class CircuitSimulation {
         connect(pins[0]!, pins[1]!); connect(pins[2]!, pins[3]!);
         continue;
       }
+      if (e.kind === "tapped-transformer") {
+        for (const [a, b] of tappedWindings) connect(pins[a]!, pins[b]!);
+        continue;
+      }
       if (e.kind === "transformer" || e.kind === "gyrator") {
         connect(pins[0]!, pins[2]!); connect(pins[1]!, pins[3]!);
         continue;
@@ -546,9 +552,11 @@ export class CircuitSimulation {
       ...(e.kind === "relay" ? { relayPosition: this.relays.get(i)!.position } : {}),
       current: e.kind === "relay" ? e.params[2]! : e.kind === "inductor" ? this.initialCurrents[i]! : 0,
       voltages: elementPins(e, this.circuit.flags).map(() => 0),
-      // Live analysis clears both saved winding currents when any terminal
+      // Live analysis clears saved winding currents when any terminal
       // shares the ground node. A zero-volt rail retains a separate node.
-      currents: e.kind === "transformer" && !this.nodes[i]!.includes(-1)
+      currents: e.kind === "tapped-transformer" && !this.nodes[i]!.includes(-1)
+        ? [e.params[2]!, -e.params[2]!, e.params[3]!, e.params[4]! - e.params[3]!, -e.params[4]!]
+        : e.kind === "transformer" && !this.nodes[i]!.includes(-1)
         ? [e.params[2]!, e.params[3]!, -e.params[2]!, -e.params[3]!] : elementPins(e, this.circuit.flags).map(() => 0), charge: 0
     })) };
   }
@@ -649,6 +657,19 @@ export class CircuitSimulation {
       const contact = target !== previous.target || position > 0 && position < 1 ? 2 : position;
       const inductive = e.params[1]! / timeStep, conductance = 1 / (inductive + e.params[6]!);
       return [i, { position, target, contact, conductance, source: this.state.elements[i]!.current * inductive * conductance }] as const;
+    }));
+    const tappedTransformers = new Map(this.circuit.elements.flatMap((e, i) => {
+      if (e.kind !== "tapped-transformer") return [];
+      const coupling = e.params[5]!, previous = this.state.elements[i]!, trapezoidal = !(e.flags & 2);
+      const turns = [1, e.params[1]! / 2, e.params[1]! / 2];
+      // Invert L = D * ((1-k)I + kJ) * D, with D containing each winding's
+      // square-root inductance. Both secondary halves have half the turns.
+      const factor = timeStep / ((trapezoidal ? 2 : 1) * e.params[0]! * (1 - coupling) * (1 + 2 * coupling));
+      const conductances = turns.map((a, row) => turns.map((b, col) => factor * (row === col ? 1 + coupling : -coupling) / (a * b)));
+      const history = [previous.currents[0]!, previous.currents[2]!, -previous.currents[4]!];
+      const sources = conductances.map((row, winding) => history[winding]! + (trapezoidal
+        ? row.reduce((sum, g, port) => sum + g * (previous.voltages[tappedWindings[port]![0]]! - previous.voltages[tappedWindings[port]![1]]!), 0) : 0));
+      return [[i, { conductances, sources }] as const];
     }));
     const transformers = new Map(this.circuit.elements.flatMap((e, i) => {
       if (e.kind !== "transformer") return [];
@@ -833,6 +854,16 @@ export class CircuitSimulation {
           conductance(pins[port + 2]!, pins[port]!, 1 / e.params[1]!);
           current(pins[port]!, pins[port + 2]!, line.incoming[port]! / e.params[1]!);
         }
+      } else if (e.kind === "tapped-transformer") {
+        const t = tappedTransformers.get(i)!, pins = this.nodes[i]!;
+        tappedWindings.forEach(([a, b], winding) => {
+          current(pins[a]!, pins[b]!, t.sources[winding]!);
+          tappedWindings.forEach(([c, d], port) => {
+            const g = t.conductances[winding]![port]!;
+            add(pins[a]!, pins[c]!, g); add(pins[a]!, pins[d]!, -g);
+            add(pins[b]!, pins[c]!, -g); add(pins[b]!, pins[d]!, g);
+          });
+        });
       } else if (e.kind === "transformer") {
         const t = transformers.get(i)!, pins = this.nodes[i]!;
         conductance(pins[0]!, pins[2]!, t.primary); conductance(pins[1]!, pins[3]!, t.secondary);
@@ -1345,6 +1376,14 @@ export class CircuitSimulation {
           currents[common] = currents[common]! + branch;
           currents[post] = -branch + (e.flags & 16 ? voltages[post]! / e.params[4]! : 0);
         }
+      }
+      else if (e.kind === "tapped-transformer") {
+        const t = tappedTransformers.get(i)!;
+        tappedWindings.forEach(([a, b], winding) => {
+          const current = t.sources[winding]! + t.conductances[winding]!.reduce((sum, g, port) =>
+            sum + g * (voltages[tappedWindings[port]![0]]! - voltages[tappedWindings[port]![1]]!), 0);
+          currents[a] = currents[a]! + current; currents[b] = currents[b]! - current;
+        });
       }
       else if (e.kind === "transformer") {
         const t = transformers.get(i)!, v1 = voltages[0]! - voltages[2]!, v2 = voltages[1]! - voltages[3]!;

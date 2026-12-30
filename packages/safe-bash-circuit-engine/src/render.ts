@@ -243,6 +243,26 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       }
       emit("</g>"); continue;
     }
+    if (element.kind === "tapped-transformer") {
+      const direction = element.flags & 1 ? -1 : 1, pins = elementPins(element, circuit.flags);
+      const point = (a: number, b: number): Point => [x + (dx * a - dy * b) / length, y + (dy * a + dx * b) / length];
+      for (const [pin, offset] of [[0, 0], [1, 64], [2, 0], [3, 32], [4, 64]]) {
+        const [px, py] = pins[pin!]!, [cx, cy] = point(center + (pin! < 2 ? -10 : 10), offset! * direction);
+        emit(`<path d="M${px} ${py}L${f(cx)} ${f(cy)}" stroke="${voltageColor(measurement.voltages[pin!]!)}"/>`);
+      }
+      emit(`<g transform="translate(${x} ${y}) rotate(${angle}) scale(1 ${direction})">`);
+      for (const winding of [0, 1]) {
+        const coil = center + (winding ? 10 : -10), bulge = winding ? -8 : 8;
+        let path = `M${f(coil)} 0`;
+        for (let turn = 0; turn < 6; turn++) {
+          const y1 = turn * 64 / 6, y2 = (turn + 1) * 64 / 6;
+          path += `C${f(coil + bulge)} ${f(y1)} ${f(coil + bulge)} ${f(y2)} ${f(coil)} ${f(y2)}`;
+        }
+        emit(`<path d="${path}" stroke="${voltageColor(measurement.voltages[winding ? 2 : 0]!)}"/>`);
+      }
+      emit(`<path d="M${f(center - 2)} 0v64M${f(center + 2)} 0v64" stroke="${palette.muted}"/>`);
+      emit("</g></g>"); continue;
+    }
     if (element.kind === "transformer") {
       const pins = elementPins(element, circuit.flags), span = element.params[5]!, width = ex - x;
       const middle = (x + ex) / 2;

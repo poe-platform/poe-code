@@ -1,5 +1,5 @@
 import {promiseContinuations, thenableResolvers} from "./interp/promise-continuations.js";
-import {hostInputStates, resolveHostInputObject, type HostInputProgress, type HostInputIdentity} from "./interp/host-input-state.js";
+import {hostInputStates, reconnectHostInput, resolveHostInputObject, type HostInputProgress, type HostInputIdentity} from "./interp/host-input-state.js";
 import {restore as restoreExecution} from "./snapshot/restore.js";
 import type {SerializedSnapshot} from "./snapshot/serialize.js";
 import {getGeneratorOrigin} from "./interp/closure-origin.js";
@@ -279,14 +279,15 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
             for (const id of inputHostCalls.inputPromiseOrder()) createInputPromiseBinding(undefined, id,
               {budget, compileOwner: operation.owner, hostCalls: inputHostCalls, signal: options.signal, lifecycle});
             const heap = inputSnapshot.heap as NonNullable<SerializedSnapshot["heap"]>;
-            const frame = heap[String(inputReference!.id)];
-            if (frame.kind !== "host-input") throw new TypeError("Missing host input frame.");
-            for (const [native, guest] of frame.copies) {
-              const closure = typeof guest === "object" && guest !== null && "kind" in guest && guest.kind === "ref" ? heap[String(guest.id)] : undefined;
-              if (closure?.kind !== "host-function") continue;
-              if (!("id" in native) || options.hostInputIdentity === undefined) throw new TypeError("Restoring this input requires hostInputIdentity.");
-              const value = resolveHostInputObject(native.id, options.hostInputIdentity, inputObjects);
-              reconnectHostInputFunction(value, closure.capability, {budget, compileOwner: operation.owner, hostCalls: inputHostCalls, signal: options.signal, lifecycle});
+            for (const frame of Object.values(heap)) {
+              if (frame.kind !== "host-input") continue;
+              for (const [native, guest] of frame.copies) {
+                const closure = typeof guest === "object" && guest !== null && "kind" in guest && guest.kind === "ref" ? heap[String(guest.id)] : undefined;
+                if (closure?.kind !== "host-function") continue;
+                if (!("id" in native) || options.hostInputIdentity === undefined) throw new TypeError("Restoring this input requires hostInputIdentity.");
+                const value = resolveHostInputObject(native.id, options.hostInputIdentity, inputObjects);
+                reconnectHostInputFunction(value, closure.capability, {budget, compileOwner: operation.owner, hostCalls: inputHostCalls, signal: options.signal, lifecycle});
+              }
             }
           }
           restored = restoreExecution({sourceHash: preparingSnapshot.sourceHash,
@@ -309,7 +310,11 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
         if (inputSnapshot !== undefined) {
           if (!execution.found || !hostInputStates.has(execution.value as object)) throw new TypeError("Missing host input frame.");
           initialInput = execution.value as unknown as HostInputProgress;
-          hostInputStates.get(initialInput)!.objects = inputObjects;
+          for (const frame of [initialInput, initialInput.previous as unknown as HostInputProgress | undefined]) {
+            if (frame === undefined) continue;
+            hostInputStates.get(frame)!.objects = inputObjects;
+            reconnectHostInput(frame, options.hostInputIdentity);
+          }
         } else {
           if (!execution.found || !dynamicCompilations.has(execution.value as object)) throw new TypeError("Missing initial compiler frame.");
           initialCompilation = execution.value as unknown as DynamicCompilationProgress;
@@ -416,6 +421,13 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
             clock: options.clock
           }) : {};
           const nativePromises = new WeakMap<object, SandboxPromise>();
+          if (inputSnapshot !== undefined) {
+            for (const frame of [initialInput, initialInput.previous as unknown as HostInputProgress | undefined]) {
+              if (frame === undefined) continue;
+              for (const [native, guest] of hostInputStates.get(frame)!.seen)
+                if (isSandboxPromise(guest)) nativePromises.set(native, guest);
+            }
+          }
           const inputPromiseReplacements = new WeakMap<SandboxPromise, SandboxPromise>();
           const restoredInputPromises = new Map<SandboxPromise, string>();
           const prepareInputPromise = (promise: SandboxPromise | undefined, id: string): SandboxPromise => {
@@ -466,21 +478,38 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
               required.has(name) && Object.getOwnPropertyDescriptor(suppliedBindings!, name)?.enumerable
                 ? [[name, suppliedBindings![name]]] : []));
           }
+          const legacyInputs = restoredSnapshot?.initialInputs;
+          const copyInput = (value: unknown, name: string) => copyHostValueToSandbox(value, [], {
+            budget, compileOwner: operation.owner, hostCalls, signal: options.signal, lifecycle, nativePromises,
+            registerCapabilities: true, moduleId: "<bindings>", capabilityPath: [name], dataOnly: true,
+            prepareInputPromise: (create, id) => prepareInputPromise(create(), JSON.stringify(JSON.parse(id).slice(1)))
+          }, {seen: new WeakMap()}, "<root>");
           let callerBindings: Record<string, SandboxValue>;
-          try {callerBindings = convertInitialInput(() =>
-            suppliedBindings === undefined && inputSnapshot === undefined
-              ? {}
-              : wrapCallerInjectedBindings(suppliedBindings ?? {}, {
-                  budget,
-                  compileOwner: operation.owner,
-                  hostCalls,
-                  moduleId: "<bindings>",
-                  signal: options.signal,
-                  lifecycle,
-                  nativePromises,
+          let importMeta: Record<string, SandboxValue>;
+          try {
+            callerBindings = initialInput.section === "importMeta"
+              ? (initialInput.previous as unknown as HostInputProgress).copied as Record<string, SandboxValue>
+              : convertInitialInput(() => suppliedBindings === undefined && inputSnapshot === undefined ? {}
+                : wrapCallerInjectedBindings(suppliedBindings ?? {}, {
+                  budget, compileOwner: operation.owner, hostCalls, moduleId: "<bindings>",
+                  signal: options.signal, lifecycle, nativePromises,
                   prepareInputPromise: durable ? undefined : (create, id) => prepareInputPromise(create(), id)
-                }, initialInput, options.hostInputIdentity)
-          );} catch (error) {
+                }, initialInput, options.hostInputIdentity));
+            if (restoredSnapshot === undefined) {
+              if (initialInput.section !== "importMeta") {
+                const previous = initialInput;
+                initialInput = {section: "importMeta", previous: previous as unknown as SandboxValue,
+                  index: 0, copied: {}, frames: [], copies: []};
+                hostInputStates.set(initialInput, {seen: new Map(), identity: options.hostInputIdentity});
+              }
+              importMeta = convertInitialInput(() => wrapCallerInjectedBindings({importMeta: (options.importMeta ?? {}) as CallerInjectedBinding}, {
+                budget, compileOwner: operation.owner, hostCalls, signal: options.signal, lifecycle, nativePromises,
+                moduleId: "<bindings>", dataOnly: true,
+                prepareInputPromise: (create, id) => prepareInputPromise(create(), JSON.stringify(JSON.parse(id).slice(1)))
+              }, initialInput, options.hostInputIdentity).importMeta as Record<string, SandboxValue>);
+            } else importMeta = convertInitialInput(() => durable && legacyInputs === undefined ? {}
+              : copyInput(options.importMeta ?? {}, "importMeta") as Record<string, SandboxValue>);
+          } catch (error) {
             if (isFatalSandboxError(error) && error.code === "budgetExceeded") {
               const snapshot: RunSnapshot = {version: DUMP_FORMAT_VERSION, executionSemantics, sourceHash,
                 ...(sourceType === undefined ? {} : {sourceType}), bindings: {}, execution: initialInput,
@@ -493,14 +522,8 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
             }
             throw error;
           }
-          const legacyInputs = restoredSnapshot?.initialInputs;
-          const copyInput = (value: unknown, name: string) => copyHostValueToSandbox(value, [], {
-            budget, compileOwner: operation.owner, hostCalls, signal: options.signal, lifecycle, nativePromises,
-            registerCapabilities: true, moduleId: "<bindings>", capabilityPath: [name], dataOnly: true,
-            prepareInputPromise: (create, id) => prepareInputPromise(create(), JSON.stringify(JSON.parse(id).slice(1)))
-          }, {seen: new WeakMap()}, "<root>");
-          const importMeta = convertInitialInput(() => durable && legacyInputs === undefined ? {}
-            : copyInput(options.importMeta ?? {}, "importMeta") as Record<string, SandboxValue>);
+          hostInputStates.delete(initialInput);
+          if (initialInput.previous !== undefined) hostInputStates.delete(initialInput.previous as object);
           if (restoredSnapshot?.migration !== undefined) {
             if (Object.hasOwn(importMeta, "migration"))
               throw new TypeError(

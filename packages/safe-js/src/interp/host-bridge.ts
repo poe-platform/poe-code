@@ -285,10 +285,10 @@ export function wrapCallerInjectedBindings(
         saved!.reading = false;
       }
       if (state.mutableReferences && (proxyBindings || !("value" in descriptor))) allocation.refresh();
-      if (progress !== undefined && typeof value === "function") {
+      if (progress !== undefined && typeof value === "function" && !options.dataOnly) {
         state.depth = 1;
       }
-      const binding = typeof value === "function" && !isLiveCapability(value)
+      const binding = typeof value === "function" && !isLiveCapability(value) && !options.dataOnly
         ? wrapCallerInjectedFunction(name, value, { ...options, capabilityPath: [name] }, state, undefined, false, progress?.frames[0])
         : copyHostValueToSandbox(value, [], { ...options, operation: name, capabilityPath: [name] }, state, "<root>");
       if (progress !== undefined) {progress.frames.length = 0; state.depth = 0;}
@@ -301,7 +301,6 @@ export function wrapCallerInjectedBindings(
     if (progress !== undefined) {
       state.seen = new WeakMap(hostInputStates.get(progress)!.seen);
       state.progress = undefined;
-      hostInputStates.delete(progress);
     }
     return copied;
   } finally {

@@ -112,6 +112,7 @@ const writtenArrayParameter = Symbol("writtenArrayParameter");
 const scalarAssignmentIndices = new WeakMap<WordPart, LiteralIndex>();
 const indexedAssignmentIndices = new WeakMap<WordPart, LiteralIndex>();
 const scalarNamerefTransform = Symbol("scalarNamerefTransform");
+const elementNameref = Symbol("elementNameref");
 export const defaultParameterOperators = ["-", "+", "=", "?", ":-", ":+", ":=", ":?"];
 async function signedLong(argument: string, budget: Budget, signal: AbortSignal): Promise<bigint | "overflow" | undefined> {
   const checkpoint = async (): Promise<void> => {
@@ -12794,6 +12795,7 @@ export class Runtime {
         }
       } else if (!selector && target.subscript !== undefined) {
         setArraySelector(resolved, { kind: "element", index: this.parameterSubscript(original, target.subscript, state) });
+        Object.assign(resolved, { [elementNameref]: true });
       }
       part = resolved;
     }
@@ -13056,6 +13058,8 @@ export class Runtime {
       copyArraySelector(part, parameter);
       await this.valuePart(parameter, state, io);
     }
+    // A scalar element nameref does not inherit its containing array's attributes.
+    if (part.transform === "a" && !part.zshType && elementNameref in part) return "";
     const baseName = this.referenceName(state, part.name);
     const name = part.indirect ? shellValueText(state.variables[baseName] ?? "") : baseName;
     const binding = arrayStore(state)?.get(name);

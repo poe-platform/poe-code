@@ -31,7 +31,7 @@ Supported records: wires (`w`), grounds (`g`), resistors (`r`), memristors (`m`)
 inductors (`l`), linear transformers (`T`), transmission lines (`171`, XML `<tl>`), three-terminal potentiometers (`174`), current conveyors (`179`, XML `<CC2>`), voltage/current sources (`v`, `R`, `i`), variable rails (`172`), frequency sweeps (`170`, XML `<sw>`), switches (`s`, `S`), analog switches (`159`, `160`, XML `<as>`, `<as2>`), probes
 (`O`, `p`), text (`x`), silicon diodes (`d`), Zener diodes (`z`), LEDs (`162`), op-amps (`a`), logic
 binary/ternary inputs and outputs (`L`, `M`), inverters (`I`), AND/NAND/OR/NOR/XOR (`150`–`154`), D/JK flip-flops (`155`, `156`, XML `<DFlipFlop>`, `<JKFlipFlop>`),
-555 timers (`165`), ring counters (`163`), bipolar transistors (`t`), MOSFETs (`f`), and JFETs (`j`). Header timestep and saved
+555 timers (`165`), ring counters (`163`), decimal/hexadecimal/octal displays (`419`, XML `<dd>`), bipolar transistors (`t`), MOSFETs (`f`), and JFETs (`j`). Header timestep and saved
 capacitor voltage/inductor current are respected, along with the saved hide-values
 setting for dense schematics. Legacy decimal character codes (such as `82` for `R`,
 `118` for `v`, and `38` for adjustment records) are accepted. Wires retain their requested current and voltage labels. Display-only scope, slider,
@@ -129,7 +129,7 @@ iterations when nonlinear devices are present. This is not a transistor-level ti
 model. Other custom diode models and unsupported component types are not
 silently approximated. A 555 uses its control-voltage divider, supply-relative comparators, reset
 and discharge leakage. A ring counter advances on rising edges, preserves its
-saved count on load, and has active-low reset and optional clock enable. Ideal wire-loop circulating current is indeterminate; the reported currents
+saved count on load, and has active-low reset and optional clock enable. Numeric displays support 1–32 independent inputs, small/mirrored layouts, and a strict 2.5 V logic threshold. Their `displayValue` samples inputs before each solve, preserving the one-step display delay in linear circuits. Ideal wire-loop circulating current is indeterminate; the reported currents
 satisfy KCL using a spanning tree.
 
 Coincident terminals and exactly matching labeled nodes connect. Crossing wires without a shared terminal do

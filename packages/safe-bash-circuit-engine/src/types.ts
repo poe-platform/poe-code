@@ -1,7 +1,7 @@
 export type Point = readonly [number, number];
 export type ElementKind = "wire" | "ground" | "resistor" | "memristor" | "potentiometer" | "current-conveyor" | "capacitor" | "inductor" | "transformer" | "transmission-line" | "crystal" |
   "voltage" | "rail" | "sweep" | "current" | "analog-switch" | "switch" | "probe" | "text" | "label" | "diode" | "led" | "opamp" |
-  "logic-input" | "logic-output" | "inverter" | "and" | "nand" | "or" | "nor" | "xor" | "flip-flop" | "timer" | "decade" | "transistor" | "mosfet" | "jfet";
+  "logic-input" | "logic-output" | "decimal-display" | "inverter" | "and" | "nand" | "or" | "nor" | "xor" | "flip-flop" | "timer" | "decade" | "transistor" | "mosfet" | "jfet";
 
 export interface CircuitElement {
   readonly kind: ElementKind;
@@ -60,6 +60,8 @@ export interface ElementState {
   /** Memristor resistance used for this step and doped width for the next step. */
   readonly resistance?: number;
   readonly dopedWidth?: number;
+  /** Logic display value sampled before the last solve. */
+  readonly displayValue?: number;
   /** Integrated conventional charge, used to animate current continuously. */
   readonly charge: number;
 }

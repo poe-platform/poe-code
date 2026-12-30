@@ -28,6 +28,12 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
   // Fixed source annotations reserve their space before automatic values are placed.
   const labelBoxes: { left: number; top: number; right: number; bottom: number }[] = [];
   const points = circuit.elements.flatMap(e => {
+    if (e.kind === "decimal-display") {
+      const spacing = e.flags & 1 ? 16 : 32;
+      return [e.start, e.end, ...elementPins(e, circuit.flags),
+        [e.start[0] + 3.5 * spacing, e.start[1] - spacing / 2] as const,
+        [e.start[0] + 3.5 * spacing, e.start[1] + (e.params[0]! - .5) * spacing] as const];
+    }
     if (e.kind === "label") {
       const dx = e.end[0] - e.start[0], dy = e.end[1] - e.start[1], width = Array.from(e.label.startsWith("/") ? e.label.slice(1) : e.label).length * 7.8;
       const x = e.end[0] + Math.sign(dx) * 8, y = e.end[1] + (dx ? 4 : dy > 0 ? 18 : -8);
@@ -116,6 +122,21 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         emit(`<circle cx="${f(coilX + (winding ? 7 : -7))}" cy="${f(py + Math.sign(qy - py) * 5)}" r="2" fill="${palette.muted}" stroke="none"/>`);
       }
       emit(`<path d="M${f(middle - 2)} ${f(y)}v${f(span)}M${f(middle + 2)} ${f(y)}v${f(span)}" stroke="${palette.muted}"/>`);
+      emit("</g>"); continue;
+    }
+    if (element.kind === "decimal-display") {
+      const spacing = element.flags & 1 ? 16 : 32, mirrored = Boolean(element.flags & 1024);
+      const bodyX = x + spacing / 2, bodyY = y - spacing / 2, width = 3 * spacing, height = element.params[0]! * spacing;
+      emit(`<rect x="${bodyX}" y="${bodyY}" width="${width}" height="${height}" rx="8" fill="${palette.surface}" stroke="${palette.border}"/>`);
+      const value = (measurement.displayValue ?? 0).toString(element.params[1] === 1 ? 16 : element.params[1] === 2 ? 8 : 10).toUpperCase();
+      const size = Math.min(24, spacing * 1.6 / (value.length * .65));
+      emit(text(bodyX + (mirrored ? 1 : 2) * spacing, bodyY + height / 2 + size / 3, value, palette.text, size));
+      elementPins(element, circuit.flags).forEach(([px, py], bit) => {
+        const bx = mirrored ? bodyX + width : bodyX, direction = mirrored ? -1 : 1;
+        emit(`<path d="M${px} ${py}H${bx}" stroke="${voltageColor(measurement.voltages[bit]!)}"/>`);
+        emit(text(bx + direction * spacing / 2, py + 3, `I${bit}`, palette.muted, 9));
+        emit(`<circle cx="${px}" cy="${py}" r="2.5" fill="${measurement.voltages[bit]! > 2.5 ? palette.accent : palette.surface}"/>`);
+      });
       emit("</g>"); continue;
     }
     if (element.kind === "timer" || element.kind === "decade" || element.kind === "current-conveyor" || element.kind === "flip-flop") {

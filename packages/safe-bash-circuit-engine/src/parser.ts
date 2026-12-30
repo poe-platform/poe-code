@@ -5,7 +5,7 @@ const kinds: Readonly<Record<string, ElementKind>> = {
   w: "wire", g: "ground", r: "resistor", m: "memristor", c: "capacitor", pc: "capacitor", l: "inductor", T: "transformer", cr: "crystal",
   v: "voltage", R: "rail", "172": "rail", "170": "sweep", i: "current", s: "switch", S: "switch", O: "probe", p: "probe", x: "text", ln: "label",
   "171": "transmission-line", "174": "potentiometer", "179": "current-conveyor", "159": "analog-switch", "160": "analog-switch", d: "diode", z: "diode", "162": "led", a: "opamp", f: "mosfet", j: "jfet", L: "logic-input", M: "logic-output", I: "inverter",
-  "150": "and", "151": "nand", "152": "or", "153": "nor", "154": "xor", "155": "flip-flop", "156": "flip-flop", "165": "timer", "163": "decade", t: "transistor"
+  "150": "and", "151": "nand", "152": "or", "153": "nor", "154": "xor", "155": "flip-flop", "156": "flip-flop", "165": "timer", "163": "decade", "419": "decimal-display", t: "transistor"
 };
 
 function tokens(line: string): string[] {
@@ -163,6 +163,12 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       params = [words[6] === "true" ? 0 : words[6] === "false" ? 1 : number(6, 0), number(8, 5), number(9, 0)];
       if (!Number.isInteger(params[0]) || params[0]! < 0 || params[0]! > (flags & 1 ? 2 : 1)) fail("invalid logic input position");
     } else if (kind === "logic-output") params = [number(6, 2.5)];
+    else if (kind === "decimal-display") {
+      params = [number(6, 4), number(7, 0)];
+      if (!Number.isInteger(params[0]) || params[0]! < 1 || params[0]! > 32) fail("display bit count must be 1..32");
+      if (![0, 1, 2].includes(params[1]!)) fail("unsupported display mode");
+      if (flags & ~3079) fail("unsupported display flags");
+    }
     else if (["and", "nand", "or", "nor", "xor"].includes(kind!)) {
       params = [number(6, 2), number(7, 0), number(8, 5)];
       if (!Number.isInteger(params[0]) || params[0]! < 1 || params[0]! > 16) fail("logic gate input count must be 1..16");

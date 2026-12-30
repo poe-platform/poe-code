@@ -288,7 +288,7 @@ export class CircuitSimulation {
         pins.forEach((pin, i) => connect(pin, i === output || i === output + 1 ? ground : pin));
         continue;
       }
-      if (e.kind === "timer" || e.kind === "transmission-line") {
+      if (e.kind === "timer" || e.kind === "transmission-line" || e.kind === "decimal-display") {
         // Live terminal probes show no connectivity through the IC when
         // selecting references, even though its divider is stamped below.
         for (const pin of pins) connect(pin, pin);
@@ -668,6 +668,8 @@ export class CircuitSimulation {
           target = Math.max(previous.voltage - change, Math.min(previous.voltage + change, target));
         }
         voltageSource(pins.at(-1)!, -1, this.sourceIndices[i]!, target);
+      } else if (e.kind === "decimal-display") {
+        digital[i] = this.nodes[i]!.reduce((value, node, bit) => value + (node >= 0 && sampled[node]! > 2.5 ? 2 ** bit : 0), 0);
       } else if (e.kind === "flip-flop") {
         const pins = this.nodes[i]!, d = e.type === "155", clock = d ? 3 : 1, output = d ? 1 : 3;
         // Saved outputs and the initial clock level survive the first step.
@@ -901,7 +903,8 @@ export class CircuitSimulation {
         currents[0] = amperes; if (currents.length > 1) currents[1] = -amperes;
       }
       if (![amperes, ...currents].every(Number.isFinite)) throw new Error("circuit numerical overflow");
-      return { voltage, current: amperes, voltages, currents, charge: 0, ...memristors.get(i) };
+      return { voltage, current: amperes, voltages, currents, charge: 0, ...memristors.get(i),
+        ...(e.kind === "decimal-display" ? { displayValue: digital[i]! } : {}) };
     });
     connectorCurrents(this.circuit, elements);
     for (let i = 0; i < elements.length; i++) {

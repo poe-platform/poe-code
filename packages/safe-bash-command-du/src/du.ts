@@ -269,7 +269,7 @@ class Walker {
           this.budget.text(fragment);
           // Admit both the copied fragments and the eventual joined record.
           this.memory.reserve(fragment.length * 2 + 64);
-          fragments.push(fragment.slice());
+          fragments.push(new Uint8Array(fragment));
           if (newline < 0) break;
           finishPattern();
           start = newline + 1;
@@ -318,7 +318,7 @@ class Walker {
           length += item.value.length;
           this.budget.check(length, maxBytes, "operand file bytes");
           input.reserve(item.value.length + 64);
-          chunks.push(item.value.slice());
+          chunks.push(new Uint8Array(item.value));
         }
       } finally { await reader.return(undefined); }
       this.budget.step(length * 2 + 1);

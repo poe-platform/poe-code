@@ -362,6 +362,9 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       if (element.type === "176") {
         emit(`<path d="M${f(left)} 0H${f(center - 14)}M${f(center + 10)} 0H${f(right)}M${f(center - 14)} -11L${f(center + 2)} 0L${f(center - 14)} 11Z" fill="${palette.surface}"/>`);
         emit(`<path data-varactor-plates="true" d="M${f(center + 2)} -12V12M${f(center + 10)} -12V12"/>`);
+      } else if (element.type === "175") {
+        emit(`<path d="M${f(left)} 0H${f(center - 10)}M${f(center + 10)} 0H${f(right)}M${f(center - 10)} -11L${f(center + 10)} 0L${f(center - 10)} 11Z" fill="${palette.surface}"/>`);
+        emit(`<path data-tunnel-cathode="true" d="M${f(center + 5)} -12H${f(center + 10)}V12H${f(center + 5)}"/>`);
       } else
       emit(`<path d="M${f(left)} 0H${f(center - 10)}M${f(center + 10)} 0H${f(right)}M${f(center - 10)} -11L${f(center + 10)} 0L${f(center - 10)} 11ZM${f(center + 10)} -12V12${element.type === "z" ? `h-5m5 -24h5` : ""}" fill="${glow ? ledColor : palette.surface}"/>`);
       if (element.kind === "led") emit(`<path d="M${f(center + 2)} -17l8 -8m-5 0h5v5M${f(center + 12)} -14l8 -8m-5 0h5v5"/>`);
@@ -531,7 +534,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     if (element.kind === "sweep") label = `${formatQuantity(element.params[0]!, "Hz")}–${formatQuantity(element.params[1]!, "Hz")}`;
     if (element.kind === "ammeter") label = `${element.label ? `${element.label} ` : ""}${formatQuantity(measurement.current, "A")}`;
     if (element.kind === "current") label = formatQuantity(measurement.current, "A");
-    if (element.kind === "diode") label = element.type === "176" ? `${formatQuantity(element.params[2]!, "F")} Varactor` : element.type === "z" ? `${formatQuantity(element.params[1]!, "V")} Zener` : "Diode";
+    if (element.kind === "diode") label = element.type === "175" ? "Tunnel diode" : element.type === "176" ? `${formatQuantity(element.params[2]!, "F")} Varactor` : element.type === "z" ? `${formatQuantity(element.params[1]!, "V")} Zener` : "Diode";
     if (element.kind === "led") label = "LED";
     if ((element.kind === "mosfet" || element.kind === "jfet") && element.flags & 2) label = formatQuantity(element.params[0]! * (element.flags & 1 ? -1 : 1), "V");
     if (element.kind === "logic-input") label = element.flags & 3 ? String(element.params[0]) : element.params[0] ? "H" : "L";

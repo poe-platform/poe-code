@@ -47,6 +47,18 @@ function waveform(params: readonly number[], time: number): number {
 /** Legacy junctions use ideality 2 at 300 K and a saved one-ampere voltage.
  * Modern LEDs also have an internal series resistor in their measured I/V curve. */
 function junction(voltage: number, element: CircuitElement, resistance = element.params[6] ?? 0): { current: number; conductance: number } {
+  if (element.type === "175") {
+    // Measured tunnel peak: 4.7 mA at 0.1 V. The excess and forward
+    // branches give a valley followed by ordinary forward conduction.
+    const forward = .0047 * Math.exp((voltage - .525) / .026);
+    const tunnel = .047 * Math.exp(1 - voltage / .1);
+    const excess = .00037 * Math.exp(voltage - .37);
+    return {
+      current: .0047 * Math.exp(-.525 / .026) * Math.expm1(voltage / .026)
+        + tunnel * voltage + .00037 * Math.exp(-.37) * Math.expm1(voltage),
+      conductance: forward / .026 + tunnel * (1 - voltage / .1) + excess
+    };
+  }
   const thermal = element.params[4] ?? 2 * 0.025865;
   const saturation = element.params[5] ?? 1 / Math.expm1(element.params[0]! / thermal);
   if (element.type === "z") {
@@ -664,6 +676,18 @@ export class CircuitSimulation {
     const diodeVoltages = this.junctionNodes.map(([a = -1, b = -1]) =>
       (a < 0 ? 0 : solution[a]!) - (b < 0 ? 0 : solution[b]!));
     for (let iteration = 0; iteration < (nonlinear ? this.limits.maxIterations : 1); iteration++) {
+    // A tunnel junction loses its operating point at either hysteresis knee.
+    // Newton can cycle there indefinitely. Try the farther conducting branch
+    // within the existing budget, then solve the unchanged circuit equations.
+    if (iteration > 0 && iteration === Math.floor(this.limits.maxIterations / 2)) {
+      for (const [i, e] of this.circuit.elements.entries()) if (e.type === "175") {
+        const [a = -1, b = -1] = this.junctionNodes[i]!;
+        const target = this.state.elements[i]!.voltage < .525 / 2 ? .525 : 0;
+        if (b >= 0) solution[b] = (a < 0 ? 0 : solution[a]!) - target;
+        else if (a >= 0) solution[a] = target;
+        diodeVoltages[i] = target;
+      }
+    }
     const recoverBipolar = !hasFet && iteration >= Math.floor(this.limits.maxIterations / 2)
       && bipolarVoltages.some(voltages => voltages.length > 0);
     // At a hysteresis knee the previous operating point can trap Newton's
@@ -797,7 +821,13 @@ export class CircuitSimulation {
         if (capacitor) { conductance(a, b, capacitor.conductance); current(a, b, capacitor.source); }
         let voltage = at(a) - at(b);
         if (series) conductance(a, this.nodes[i]![0]!, 1 / e.params[6]!);
-        if (e.type !== "z") {
+        if (e.type === "175") {
+          const previous = diodeVoltages[i]!;
+          const limited = Math.max(previous - 1, Math.min(previous + 1, voltage));
+          if (limited !== voltage) junctionLimited = true;
+          voltage = limited; diodeVoltages[i] = voltage;
+        }
+        else if (e.type !== "z") {
           // Standard PN-junction limiting bounds an exponential Newton jump.
           // Keep the resistor and junction as separate branches: collapsing
           // their DC curve changes the sampled transient linearization.
@@ -815,7 +845,7 @@ export class CircuitSimulation {
         const model = junction(voltage, e, series ? 0 : e.params[6] ?? 0);
         // Measured transient probes identify this tangent regularization;
         // it does not add leakage to the physical junction current.
-        if (e.type !== "z") model.conductance += .01 * (e.params[5] ?? 1 / Math.expm1(e.params[0]! / (2 * .025865)));
+        if (e.type !== "z" && e.type !== "175") model.conductance += .01 * (e.params[5] ?? 1 / Math.expm1(e.params[0]! / (2 * .025865)));
         conductance(a, b, model.conductance);
         current(a, b, model.current - model.conductance * voltage);
       } else if (e.kind === "transistor" || e.kind === "mosfet" || e.kind === "jfet") {
@@ -1156,7 +1186,7 @@ export class CircuitSimulation {
       // Standalone PN junctions limit their own stamp. With coupled transistor
       // branches retain the shared forward bound so the other node guesses
       // approach saturation together (including transformer-driven startup).
-      if (this.junctionNodes[i] !== this.nodes[i] || !hasBipolar && (e.type === "d" || e.kind === "led")) continue;
+      if (e.type === "175" || this.junctionNodes[i] !== this.nodes[i] || !hasBipolar && (e.type === "d" || e.kind === "led")) continue;
       const pins = this.junctionNodes[i]!;
       const count = (e.kind === "mosfet" && e.flags & 32) ? 3 : e.kind === "jfet" || e.kind === "diode" || e.kind === "led" ? 2 : 0;
       const body = e.kind === "mosfet" ? pins.length === 4 ? 3 : e.flags & 1 ? 2 : 1 : 0;

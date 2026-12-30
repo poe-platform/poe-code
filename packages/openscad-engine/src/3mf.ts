@@ -108,8 +108,9 @@ export function* import3mf(asset: GeometryAsset, budget: GeometryBudget): Genera
         if (localName(triangle) !== "triangle") continue;
         const p = triangle.attributes, vertices = [index(p.v1), index(p.v2), index(p.v3)];
         if (vertices.some(i => i >= result.vertices.length)) throw new TypeError("3MF triangle index out of bounds");
-        if ((p.p2 !== undefined && p.p2 !== p.p1) || (p.p3 !== undefined && p.p3 !== p.p1)) throw new TypeError("3MF per-vertex color interpolation is not implemented");
-        const tint = paint(p.pid ?? resource.attributes.pid, p.p1 ?? resource.attributes.pindex);
+        const selected = p.p1 ?? resource.attributes.pindex;
+        if ((p.p2 !== undefined && index(p.p2) !== index(selected)) || (p.p3 !== undefined && index(p.p3) !== index(selected))) throw new TypeError("3MF per-vertex color interpolation is not implemented");
+        const tint = paint(p.pid ?? resource.attributes.pid, selected);
         budget.allocate(0, 1); result.faces.push({ vertices, ...(tint ? { color: tint } : {}) });
       }
     }

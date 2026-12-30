@@ -178,7 +178,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     if (element.kind === "capacitor") label = formatQuantity(element.params[0]!, "F");
     if (element.kind === "inductor") label = formatQuantity(element.params[0]!, "H");
     if (element.kind === "voltage" || element.kind === "rail" || element.kind === "probe") label = formatQuantity(element.kind === "voltage" ? -measurement.voltage : measurement.voltage, "V");
-    if (element.kind === "sweep") label = `${formatQuantity(element.params[0]!, "").trim()}–${formatQuantity(element.params[1]!, "Hz")}`;
+    if (element.kind === "sweep") label = `${formatQuantity(element.params[0]!, "Hz")}–${formatQuantity(element.params[1]!, "Hz")}`;
     if (element.kind === "current") label = formatQuantity(measurement.current, "A");
     if (element.kind === "diode") label = "Diode";
     if (element.kind === "led") label = "LED";

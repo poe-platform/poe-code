@@ -25,7 +25,7 @@ test.each([
       }
       sim.reset();
     }
-    expect(renderCircuit(circuit, sim.step())).toContain("10–150 Hz");
+    expect(renderCircuit(circuit, sim.step())).toContain("10 Hz–150 Hz");
   }
 });
 

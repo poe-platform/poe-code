@@ -6,6 +6,8 @@ import type {PrimitiveConversionState} from "./string-coercion.js";
 import type {SandboxCallContext,SandboxClosure,SandboxValue} from "./values.js";
 
 export const reflectionPaths = {
+  "Temporal.PlainTime.from": ["PlainTime", "from"],
+  "Temporal.PlainTime.with": ["PlainTime", "prototype", "with"],
   "Temporal.PlainDate.from": ["PlainDate", "from"],
   "Temporal.PlainDate.with": ["PlainDate", "prototype", "with"],
   "Temporal.PlainDateTime.from": ["PlainDateTime", "from"],
@@ -359,6 +361,7 @@ export const reflectionPaths = {
 export type ReflectionOperation=keyof typeof reflectionPaths | "Host.await" | "Proxy.apply" | "Proxy.construct" | "Bound.construct" | "Class.construct" | "Function.construct" | "Import" | "Promise.fulfill" | "Promise.aggregate" | "Promise.finally" | "AsyncCleanup" | "Scope.dispose" | "Class.heritage" | "Class.key" | "AsyncGenerator.resume";
 // These operations retain their own progress when a step limit interrupts native work.
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
+  "Temporal.PlainTime.from", "Temporal.PlainTime.with",
   "Temporal.PlainDate.from", "Temporal.PlainDate.with",
   "Temporal.PlainDateTime.from", "Temporal.PlainDateTime.with",
   "Temporal.PlainMonthDay.from", "Temporal.PlainMonthDay.with",

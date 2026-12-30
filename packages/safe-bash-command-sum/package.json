@@ -37,6 +37,6 @@
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.920.tgz",
     "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.57",
     "safe-bash-byte-input-engine": "npm:@poe-platform/safe-bash-byte-input-engine@0.0.46",
-    "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.121"
+    "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.129"
   }
 }

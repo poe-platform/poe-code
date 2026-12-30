@@ -346,10 +346,6 @@ async function tryFastGrepAsciiAsync(
         context.signal.throwIfAborted();
         if ((++linesScanned & 4095) === 0) await yieldTurn(context.signal);
         const line = batch[b]!;
-        if (unicode && !binary && hasNulOrNonAscii(line.bytes, 0, line.bytes.length)) {
-          subjectLedger ??= new EreLedger({ maxExpansionBytes: Infinity, maxExpansionFields: Infinity });
-          binary = await isBinarySubject(line.bytes, subjectLedger, context.signal);
-        }
         const chunk = line.chunk ?? line.bytes;
         const lStart = line.chunk ? line.start! : 0;
         const lEnd = line.chunk ? line.searchEnd! : chunk.length;
@@ -381,6 +377,10 @@ async function tryFastGrepAsciiAsync(
           }
         }
         if (!matched) continue;
+        if (unicode && !binary && hasNulOrNonAscii(line.bytes, 0, line.bytes.length)) {
+          subjectLedger ??= new EreLedger({ maxExpansionBytes: Infinity, maxExpansionFields: Infinity });
+          binary = await isBinarySubject(line.bytes, subjectLedger, context.signal);
+        }
         anySelected = true;
         if (binary) {
           const named = fileArg === undefined || fileArg === "-" ? "(standard input)" : fileArg;

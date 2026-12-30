@@ -1014,9 +1014,11 @@ export class Evaluator {
       }
       const groups = inputs.every(input => input.isDocumentRoot) ? [inputs] : inputs.map(input => [input]);
       for (const group of groups) {
-        for (const item of await next(expression.source, group, false)) {
-          await bind(item);
-          output.push(...await this.run(expression.body, group, create, depth + 1, omitMissing, scoped));
+        const items = await next(expression.source, group, false, true);
+        // An empty binding still evaluates its body without changing the outer scope.
+        for (const item of items.length ? items : [undefined]) {
+          if (item) await bind(item);
+          output.push(...await this.run(expression.body, group, create, depth + 1, omitMissing, item ? scoped : variables));
         }
       }
       this.work.node(output.length);

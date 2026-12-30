@@ -1,6 +1,7 @@
 import { getCommandArguments, isFsError, writeBytes, type CommandDefinition, type CommandContext } from "safe-bash-contracts";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { escapeText, quoteShellOperand } from "safe-bash-contracts/escaping";
+import { gnuInformationSync } from "safe-bash-io-engine/gnu-information";
 import { argument, type Budget, command, compare, empty, encode, fail, Inputs, settings, type OrderMode, type RecordReader, type TableTextCommandsOptions } from "safe-bash-table-text-engine/table-text/internal";
 
 interface Field { readonly file: number; readonly index: number }
@@ -41,7 +42,7 @@ function number(value: string, kind: "field" | "file" = "field"): bigint {
   return result;
 }
 
-async function parse(context: CommandContext, budget: Budget, utf8: boolean): Promise<Options> {
+async function parse(context: CommandContext, budget: Budget, utf8: boolean): Promise<Options | undefined> {
   const options: Options = { files: [], fields: [0, 0], unpaired: new Set(), paired: true, separator: 10, delimiter: undefined, whole: false, utf8, replacement: empty, format: undefined, fold: false, header: false, order: "default" };
   const optionError = (message: string): never => {
     throw new PublicDiagnostic(`${message}\nTry 'join --help' for more information.`);
@@ -153,6 +154,10 @@ async function parse(context: CommandContext, budget: Budget, utf8: boolean): Pr
       const option = matches[0];
       if (!option) optionError(`unrecognized option '${token}'`);
       if (token.includes("=")) optionError(`option '${option}' doesn't allow an argument`);
+      if (option === "--help" || option === "--version") {
+        await budget.output([encode(gnuInformationSync("join", [option])!)]);
+        return undefined;
+      }
       if (option === "--header") options.header = true;
       else if (option === "--check-order") options.order = "check";
       else if (option === "--nocheck-order") options.order = "none";
@@ -339,6 +344,7 @@ export function createJoinCommand(factory: TableTextCommandsOptions = {}): Comma
   return command("join", limits, async (context, budget) => {
     const { utf8, compareKeys } = localeSettings(context.env);
     const options = await parse(context, budget, utf8);
+    if (!options) return { exitCode: 0 };
     const inputs = new Inputs(context, budget, options.separator);
     const terminator = Uint8Array.of(options.separator), delimiter = options.delimiter ?? Uint8Array.of(32);
     const orderFailure = Symbol("join order failure");

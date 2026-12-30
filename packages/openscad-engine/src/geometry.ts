@@ -1,5 +1,6 @@
 import { loadAssets, type AssetOptions, type GeometryAsset } from "./assets.js";
 import { importMesh } from "./import.js";
+import { importSvg } from "./svg.js";
 import { textRegion } from "./text.js";
 import { TrueTypeFont } from "./truetype.js";
 import { surfaceMesh } from "./surface.js";
@@ -107,7 +108,10 @@ function* build(node: SceneNode, context: BuildContext, depth: number): Generato
   const quality: [number, number, number] = [number(p.$fn, 0), number(p.$fa, 12), number(p.$fs, 2)];
   switch (node.operation) {
     case "text": return yield* textRegion({ text: typeof p.text === "string" ? p.text : "", size: number(p.size, 10), spacing: number(p.spacing, 1), halign: typeof p.halign === "string" ? p.halign : "left", valign: typeof p.valign === "string" ? p.valign : "baseline", direction: typeof p.direction === "string" ? p.direction : "ltr", font: typeof p.font === "string" ? p.font : "Liberation Sans", quality }, context.fonts, budget);
-    case "import": return yield* importMesh(context.assets.get(node)!, budget);
+    case "import": {
+      const asset = context.assets.get(node)!;
+      return asset.filename.toLowerCase().endsWith(".svg") ? yield* importSvg(asset, p, budget) : yield* importMesh(asset, budget);
+    }
     case "surface": return yield* surfaceMesh(context.assets.get(node)!, p.center === true, p.invert === true, budget);
     case "square": {
       const [x, y] = vector(p.size, [1, 1, 0], true);

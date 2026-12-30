@@ -26,7 +26,9 @@ const geometry = await buildGeometry(scene, { fonts });
 - Independent polygon and solid Boolean operations, primitives, affine
   transforms, resizing, polyhedra, convex hulls, linear extrusion and revolved
   profiles; offsets, projection, cross sections and concave Minkowski sums.
-- STL, OFF and OBJ assets read through your supplied filesystem callback.
+- STL, OFF, OBJ and SVG assets read through your supplied filesystem callback.
+  SVG supports paths, curves, strokes, transforms, internal references and
+  selection by ID or Inkscape layer, with OpenSCAD's closed-path fill rules.
 - Text outlines with a bundled Liberation Sans Regular font, kerning,
   horizontal/vertical alignment and extrusion of curved letters and counters.
 - Height-map surfaces from numeric grids and PNG images, including inversion,

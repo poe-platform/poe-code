@@ -41,3 +41,7 @@ test.each([
 test("legacy text without the escape flag preserves literal backslashes", () => {
   expect(parseCircuit(String.raw`x 0 0 80 0 0 16 Phase\sA`).elements[0]!.label).toBe(String.raw`Phase\sA`);
 });
+
+test.each(["0 1 0 0", "1 2.1024259 1 0 0 0.01", "2 old-default-led 1 0 0 0.01"])("LED model fields preserve the RGB channels: %s", fields => {
+  expect(parseCircuit(`162 480 88 528 88 ${fields}`).elements[0]!.params).toEqual([2.1024259, 1, 0, 0]);
+});

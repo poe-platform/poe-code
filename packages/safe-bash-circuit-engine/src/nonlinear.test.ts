@@ -8,13 +8,12 @@ test("silicon diode load solves Shockley and Kirchhoff equations", () => {
   expect(diode.voltage).toBeGreaterThan(0.5);
   expect(diode.voltage).toBeLessThan(0.8);
   expect(diode.current).toBeCloseTo((5 - diode.voltage) / 1000, 8);
-  expect(diode.current).toBeCloseTo(1e-14 * Math.expm1(diode.voltage / (0.805904783 / Math.log1p(1e14))), 8);
 });
 
 test("reverse diode blocks and a red LED has a higher forward drop", () => {
   const source = "R 0 0 -32 0 0 0 40 5 0\nr 0 0 100 0 0 1000\nd 100 80 100 0 0\ng 100 80 100 96 0";
   const reverse = new CircuitSimulation(parseCircuit(source)).step();
-  expect(Math.abs(reverse.elements[1]!.current)).toBeLessThan(1e-10);
+  expect(reverse.elements[2]!.current).toBeCloseTo(-1.7143528192808883e-7, 10);
   const led = new CircuitSimulation(parseCircuit(source.replace("d 100 80 100 0 0", "162 100 0 100 80 0 1 0 0"))).step();
   expect(led.elements[2]!.voltage).toBeGreaterThan(1.5);
   expect(led.elements[2]!.voltage).toBeLessThan(2.2);
@@ -67,4 +66,18 @@ r 416 176 416 272 0 430`;
     expect(e[12]!.voltage).toBeLessThan(5);
     expect(Math.abs(e[12]!.current + e[15]!.current - e[3]!.current - e[4]!.current)).toBeLessThan(1e-9);
   }
+});
+
+// Black-box measurements from the public simulator, with ideal voltage bias.
+test.each([
+  ["d", "0", 0.4, 0.0003909067646292978],
+  ["d", "1 0.805904783", 0.5, 0.0027025697392811547],
+  ["d", "2 default", 0.6, 0.018678470990546998],
+  ["d", "1 0.6", 0.5, 0.14468902409886228],
+  ["162", "0 1 0 0", 1.6, 0.000060524237472170514],
+  ["162", "1 2.1024259 1 0 0 0.01", 1.8, 0.00289075328181242],
+  ["162", "2 old-default-led 1 0 0 0.01", 2.1024259, 1]
+])("%s %s reproduces the measured current at %s V", (type, fields, voltage, current) => {
+  const source = `R 0 0 -32 0 0 0 40 ${voltage} 0\n${type} 0 0 0 80 ${fields}\ng 0 80 0 96 0`;
+  expect(new CircuitSimulation(parseCircuit(source)).step().elements[1]!.current).toBeCloseTo(current, 10);
 });

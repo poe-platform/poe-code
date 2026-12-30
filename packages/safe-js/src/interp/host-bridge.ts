@@ -42,7 +42,7 @@ import { activeCancellation, awaitSandboxValue } from "./cancel.js";
 import { ordinaryHasInstance } from "./instanceof.js";
 import { attachErrorSpan, replaceErrorStack, type ErrorSourceSpan } from "../error/shape.js";
 import { SandboxError, type Budget, type CompileOwner } from "./budget.js";
-import { CompileScope } from "./regex/compile-guard.js";
+import { CompileScope, regexCompiledData } from "./regex/compile-guard.js";
 import { arrayBufferDataProperties, arrayBufferLength, arrayBufferOptions, copyArrayBufferStorage, isSandboxArrayBuffer } from "./array-buffer.js";
 import { isSandboxSharedArrayBuffer, sharedArrayBufferStorage } from "./shared-array-buffer.js";
 import { copyDataViewStorage, dataViewBuffer, dataViewDataProperties, isSandboxDataView } from "./data-view.js";
@@ -77,6 +77,7 @@ import {
   getPromiseProperties,
   createSandboxRegex,
   getRegexProperties,
+  getSandboxRegexPattern,
   isSandboxRegex,
   createSandboxSet,
   deepCopyFromSandbox,
@@ -222,9 +223,10 @@ export function wrapCallerInjectedBindings(
   options: HostBridgeOptions
 ): Record<string, SandboxValue> {
   const operation = options.budget.acquireCompileOwner(false, options.compileOwner);
+  const allocation = new HostCopyAllocation(options.budget, operation.owner);
   options = { ...options, resources: options.resources ?? runResources.getStore(), registerCapabilities: true, compileOwner: operation.owner };
   try {
-    const state: HostCopyState = { seen: new WeakMap<object, SandboxValue>() };
+    const state: HostCopyState = { seen: new WeakMap<object, SandboxValue>(), allocation };
     const copied: Record<string, SandboxValue> = {};
     let mutableSize: number | undefined;
     const proxyBindings = types.isProxy(bindings);
@@ -233,7 +235,7 @@ export function wrapCallerInjectedBindings(
         const descriptor = Object.getOwnPropertyDescriptor(bindings, name);
         if (proxyBindings && state.mutableReferences) {
           mutableSize = measureSandboxData(Object.values(copied));
-          options.budget.checkDataUsage(options.budget.currentDataSize + mutableSize);
+          allocation.check(mutableSize);
         }
         if (!descriptor?.enumerable) continue;
         const value = bindings[name];
@@ -247,16 +249,17 @@ export function wrapCallerInjectedBindings(
           mutableSize = mutableSize !== undefined && !proxyBindings && "value" in descriptor &&
             (binding === null || binding === undefined || typeof binding === "string" || typeof binding === "number" || typeof binding === "boolean")
             ? mutableSize + measureSandboxData([binding]) : measureSandboxData(Object.values(copied));
-          options.budget.checkDataUsage(options.budget.currentDataSize + mutableSize);
+          allocation.check(mutableSize);
         } else {
           yield binding;
         }
       }
     }
-    const size = measureSandboxData(copyBindings(), defaultDataMeasurementOptions, options.budget);
-    options.budget.chargeDataUsage(mutableSize ?? size);
+    const size = measureSandboxData(copyBindings(), defaultDataMeasurementOptions, size => allocation.check(size));
+    allocation.commit(mutableSize ?? size);
     return copied;
   } finally {
+    allocation.dispose();
     operation.release();
   }
 }
@@ -453,12 +456,12 @@ function wrapCallerInjectedFunction(
           const result = invokeHostCallback(callOperation, options);
           if (awaitResult) {
             return wrapHostPromiseWithSignal(Promise.resolve(result), options.signal)
-              .then(value => copyHostResultToSandbox(value, stackFrames, options), error => {
+              .then(value => copyHostValueToSandbox(value, stackFrames, {...options, registerCapabilities: false}, {seen: new WeakMap()}, "<root>"), error => {
                 if (isFatalBridgeError(error)) throw error;
-                throw createHostErrorValue(error, stackFrames, options.budget, context?.span);
+                throw createHostErrorValue(error, stackFrames, options, context?.span);
               });
           }
-          return copyHostResultToSandbox(result, stackFrames, options);
+          return copyHostValueToSandbox(result, stackFrames, {...options, registerCapabilities: false}, {seen: new WeakMap()}, "<root>");
         }
 
         const sharedArguments:SharedArrayBuffer[]=[];
@@ -630,7 +633,7 @@ function wrapCallerInjectedFunction(
           throw error;
         }
 
-        throw createHostErrorValue(error, context?.stack ?? [], options.budget, context?.span);
+        throw createHostErrorValue(error, context?.stack ?? [], options, context?.span);
       } finally {
         try { captured?.rollback(); }
         finally {
@@ -800,14 +803,14 @@ function executeHostCall(
       throw error;
     }
 
-    const reason = createHostErrorValue(error, stackFrames, options.budget, span);
+    const reason = createHostErrorValue(error, stackFrames, options, span);
     hostCalls.settle(record, { status: "rejected", reason });
     throw error;
   }
 
   if (!isPromiseLike(result)) {
     record.asynchronous = false;
-    const value = copyHostResultToSandbox(result, stackFrames, options);
+    const value = copyHostValueToSandbox(result, stackFrames, {...options, registerCapabilities: false}, {seen: new WeakMap()}, "<root>");
     hostCalls.settle(record, { status: "fulfilled", value });
     hostCalls.consume(record);
     return value;
@@ -823,7 +826,7 @@ function executeHostCall(
       try {
         return {
           status: "fulfilled",
-          value: copyHostResultToSandbox(value, stackFrames, options)
+          value: copyHostValueToSandbox(value, stackFrames, {...options, registerCapabilities: false}, {seen: new WeakMap()}, "<root>")
         };
       } catch (error) {
         if (isFatalBridgeError(error)) {
@@ -832,7 +835,7 @@ function executeHostCall(
 
         return {
           status: "rejected",
-          reason: createHostErrorValue(error, stackFrames, options.budget, span)
+          reason: createHostErrorValue(error, stackFrames, options, span)
         };
       }
     },
@@ -844,8 +847,8 @@ function executeHostCall(
       return {
         status: "rejected",
         reason: record.moduleId === "<inputs>"
-          ? copyHostResultToSandbox(error, stackFrames, options)
-          : createHostErrorValue(error, stackFrames, options.budget, span)
+          ? copyHostValueToSandbox(error, stackFrames, {...options, registerCapabilities: false}, {seen: new WeakMap()}, "<root>")
+          : createHostErrorValue(error, stackFrames, options, span)
       };
     }
   );
@@ -914,32 +917,15 @@ function isAbortReason(reason: SandboxValue): boolean {
   );
 }
 
-function copyHostResultToSandbox(
-  result: unknown,
-  stackFrames: readonly string[],
-  options: HostBridgeOptions
-): SandboxValue {
-  const value = copyHostValueToSandbox(
-    result,
-    stackFrames,
-    { ...options, registerCapabilities: false },
-    {
-      seen: new WeakMap()
-    },
-    "<root>"
-  );
-  options.budget.chargeDataUsage(measureSandboxData([value], { ...defaultDataMeasurementOptions, ignoreHostObjectPrototypes: true }));
-  return value;
-}
-
 function createHostErrorValue(
   reason: unknown,
   stackFrames: readonly string[],
-  budget: Budget,
+  options: Pick<HostBridgeOptions, "budget" | "compileOwner">,
   span?: ErrorSourceSpan,
   state: HostCopyState = { seen: new WeakMap() },
   chargeBudget = false
 ): SandboxObject {
+  const {budget} = options;
   const proxy = types.isProxy(reason);
   const nativeError = !proxy && (types.isNativeError(reason) || reason instanceof Error);
   if (nativeError) {
@@ -972,12 +958,11 @@ function createHostErrorValue(
       const copied = copyHostValueToSandbox(
         data,
         stackFrames,
-        { budget, errorData: true },
+        { ...options, errorData: true },
         state,
         "<error>"
       ) as SandboxObject;
       Object.defineProperties(error, Object.getOwnPropertyDescriptors(copied));
-      chargeHostCopyData(error, budget, state);
     }
   }
 
@@ -1312,15 +1297,65 @@ function wrapHostPromiseWithSignal<TValue>(
   });
 }
 
+// A copy owns temporary storage until its complete graph is admitted. Keep
+// that storage visible to compiler scratch checks without charging it again
+// when the caller measures the graph. Unrelated jobs retain their own charges.
+class HostCopyAllocation {
+  readonly compilation: CompileScope;
+  readonly references = new WeakSet<object>();
+  readonly symbols = new Set<symbol>();
+  scratch = 0;
+  staged = 0;
+  compiled = 0;
+
+  constructor(readonly budget: Budget, owner: CompileOwner) {
+    this.compilation = new CompileScope(owner);
+  }
+
+  stage(units: number): void {
+    this.budget.setRetainedDataUsage(this, this.staged + units);
+    this.staged += units;
+  }
+
+  stageSymbol(value: symbol): void {
+    if (this.symbols.has(value)) return;
+    const description = value.description;
+    if (description !== undefined) this.budget.allocateString(description);
+    this.stage(1 + (description?.length ?? 0));
+    this.symbols.add(value);
+  }
+
+  check(size: number): void {
+    const staged = size - this.compiled;
+    this.budget.setRetainedDataUsage(this, staged);
+    this.staged = staged;
+  }
+
+  commit(size: number): void {
+    this.check(size);
+    this.budget.setRetainedDataUsage(this, 0);
+    this.staged = 0;
+    const retained = this.budget.reconciliationDeferred ? this.compiled : 0;
+    this.compilation.dispose();
+    this.budget.chargeDataUsage(size - retained - (this.budget.reconciliationDeferred ? 0 : this.scratch));
+    this.compiled = 0;
+  }
+
+  dispose(): void {
+    this.budget.setRetainedDataUsage(this, 0);
+    this.staged = 0;
+    this.compilation.dispose();
+    this.symbols.clear();
+  }
+}
+
 type HostCopyState = {
   seen: WeakMap<object, SandboxValue>;
   mutableReferences?: boolean;
   float32Buffers?: WeakMap<ArrayBufferLike, ArrayBufferLike>;
   promiseIdentities?: WeakMap<object, SandboxValue>;
-  bufferDataSize?: number;
   sharedBufferSizes?: WeakMap<object, number>;
-  bufferAllocations?: WeakMap<object, {units: number}>;
-  bufferSourceAllocations?: WeakMap<object, {units: number}>;
+  allocation?: HostCopyAllocation;
 };
 
 function checkHostBufferAllocation(buffer: ArrayBufferLike, view: object | undefined, budget: Budget, state: HostCopyState): void {
@@ -1330,32 +1365,8 @@ function checkHostBufferAllocation(buffer: ArrayBufferLike, view: object | undef
   const copied = state.float32Buffers?.has(buffer) === true;
   const storageUnits = shared === undefined ? copied ? 0 : length
     : length - (state.sharedBufferSizes?.get(shared.block) ?? 0);
-  const size = (state.bufferDataSize ?? 0) + (view === undefined ? 0 : 1) + (copied ? 0 : 1) + storageUnits;
-  budget.checkDataUsage(budget.currentDataSize + size);
-  state.bufferDataSize = size;
-  const allocations = state.bufferAllocations ??= new WeakMap();
-  const sources = state.bufferSourceAllocations ??= new WeakMap();
-  if (view !== undefined) sources.set(view, {units: 1});
-  if (!copied) sources.set(buffer, {units: 1 + (shared === undefined ? length : 0)});
-  if (shared !== undefined) {
-    (state.sharedBufferSizes ??= new WeakMap()).set(shared.block, length);
-    const allocation = allocations.get(shared.block);
-    if (allocation === undefined) allocations.set(shared.block, {units: storageUnits});
-    else allocation.units += storageUnits;
-  }
-}
-
-function chargeHostCopyData(value: SandboxValue, budget: Budget, state: HostCopyState): void {
-  const included = state.bufferDataSize ? new Set<object>() : undefined;
-  budget.chargeDataUsage(measureSandboxData([value], {...defaultDataMeasurementOptions, bufferAllocations: included}));
-  // A completed subtree now owns these storage charges. Only its measured
-  // identities leave the pending copy total; sibling allocations stay pending.
-  for (const allocation of included ?? []) {
-    const pending = state.bufferAllocations?.get(allocation);
-    if (pending === undefined) continue;
-    state.bufferDataSize! -= pending.units;
-    pending.units = 0;
-  }
+  state.allocation!.stage((view === undefined ? 0 : 1) + (copied ? 0 : 1) + storageUnits);
+  if (shared !== undefined) (state.sharedBufferSizes ??= new WeakMap()).set(shared.block, length);
 }
 
 export function copyHostValueToSandbox(
@@ -1365,7 +1376,21 @@ export function copyHostValueToSandbox(
   state: HostCopyState,
   path: string
 ): SandboxValue {
-  return runDataCopy(copyHostValueNode(value, stackFrames, options, state, path));
+  if (state.allocation !== undefined)
+    return runDataCopy(copyHostValueNode(value, stackFrames, options, state, path));
+  const cached = ((typeof value === "object" && value !== null) || typeof value === "function") && state.seen.has(value);
+  const operation = options.budget.acquireCompileOwner(false, options.compileOwner);
+  const allocation = new HostCopyAllocation(options.budget, operation.owner);
+  state.allocation = allocation;
+  try {
+    const copied = runDataCopy(copyHostValueNode(value, stackFrames, {...options, compileOwner: operation.owner}, state, path));
+    if (!cached) allocation.commit(measureSandboxData([copied], {...defaultDataMeasurementOptions, ignoreHostObjectPrototypes: true, excludedValues: allocation.references}));
+    return copied;
+  } finally {
+    allocation.dispose();
+    state.allocation = undefined;
+    operation.release();
+  }
 }
 
 function* copyHostValueNode(
@@ -1380,7 +1405,9 @@ function* copyHostValueNode(
   if (isLiveCapability(value)) {
     if (options.realm === undefined || options.errorData) throw new TypeError("Live capabilities are not portable replay or error data.");
     state.mutableReferences = true;
-    return importHostCapability(value as object, options.realm.owner);
+    const reference = importHostCapability(value as object, options.realm.owner);
+    if (typeof reference === "object" && reference !== null) state.allocation!.references.add(reference);
+    return reference;
   }
 
   assertNativeProxyCopyable(value);
@@ -1396,13 +1423,16 @@ function* copyHostValueNode(
   }
 
   if (typeof value === "string") {
-    return options.budget.allocateString(value);
+    budget.allocateString(value);
+    state.allocation!.stage(value.length);
+    return value;
   }
 
   if (typeof value === "symbol") {
     if (options.proofFunctions !== undefined)
       throw new TypeError(`Unsupported proof value at ${path}: symbol`);
     if (value.description !== undefined) budget.allocateString(value.description);
+    state.allocation!.stageSymbol(value);
     return value;
   }
 
@@ -1420,17 +1450,16 @@ function* copyHostValueNode(
       if (typeof key === "symbol" && internalSymbols.has(key)) continue;
       const descriptor = Object.getOwnPropertyDescriptor(value, key)!;
       if (!("value" in descriptor)) throw new TypeError("Error accessor properties cannot be copied as data.");
-      if (typeof key === "symbol" && key.description !== undefined) budget.allocateString(key.description);
+      if (typeof key === "symbol") state.allocation!.stageSymbol(key);
       Object.defineProperty(copy, typeof key === "string" ? budget.allocateString(key) : key, {...descriptor,
         value: yield copyHostValueNode(descriptor.value, stackFrames, options, state, joinPath(path, String(key)))});
     }
     if (!Object.isExtensible(value)) Object.preventExtensions(copy);
-    chargeHostCopyData(copy, budget, state);
     return copy;
   }
 
   if (types.isNativeError(value) || value instanceof Error) {
-    return createHostErrorValue(value, stackFrames, budget, undefined, state, true);
+    return createHostErrorValue(value, stackFrames, options, undefined, state, true);
   }
 
   if (
@@ -1463,7 +1492,7 @@ function* copyHostValueNode(
       for (const key of Reflect.ownKeys(properties)) {
         const descriptor = Object.getOwnPropertyDescriptor(properties, key)!;
         if (!("value" in descriptor)) throw new TypeError("Imported Promise accessors require an explicit capability.");
-        if (typeof key === "symbol" && key.description !== undefined) budget.allocateString(key.description);
+        if (typeof key === "symbol") state.allocation!.stageSymbol(key);
         Object.defineProperty(getPromiseProperties(copied), typeof key === "string" ? budget.allocateString(key) : key, { ...descriptor,
           value: yield copyHostValueNode(descriptor.value, stackFrames, options, state, joinPath(path, String(key))) });
       }
@@ -1496,6 +1525,13 @@ function* copyHostValueNode(
     const compilation = new CompileScope(options.compileOwner);
     try {
       const copy = createSandboxRegex(source, flags, 0, compilation);
+      const retained = regexCompiledData(getSandboxRegexPattern(copy)).units + 7 + source.length + flags.length;
+      for (const ticket of compilation.tickets) {
+        const usage = budget.compileTicketUsage(ticket);
+        state.allocation!.compiled += usage;
+        state.allocation!.scratch += Math.max(0, usage - retained);
+      }
+      compilation.forward(compilation.tickets, state.allocation!.compilation);
       state.seen.set(value, copy);
       const properties = sandbox ? getRegexProperties(value) : value;
       for (const key of Reflect.ownKeys(properties)) {
@@ -1510,7 +1546,6 @@ function* copyHostValueNode(
         });
       }
       if (!Object.isExtensible(properties)) Object.preventExtensions(getRegexProperties(copy));
-      chargeHostCopyData(copy, budget, state);
       return copy;
     } finally {
       compilation.dispose();
@@ -1523,11 +1558,13 @@ function* copyHostValueNode(
       if (sourceClosure === undefined)
         throw new TypeError(`Unsupported proof value at ${path}: function`);
       state.mutableReferences = true;
+      state.allocation!.references.add(sourceClosure);
       return sourceClosure;
     }
     const sourceClosure = options.hostCalls?.nativeClosures.get(value);
     if (sourceClosure !== undefined) {
       state.mutableReferences = true;
+      state.allocation!.references.add(sourceClosure);
       return sourceClosure;
     }
     const callable = value as (...args: readonly unknown[]) => unknown;
@@ -1557,7 +1594,8 @@ function* copyHostValueNode(
     if (existing !== undefined) return existing;
     const copy = createSandboxBox(primitive);
     state.seen.set(original, copy);
-    chargeHostCopyData(copy, budget, state);
+    state.allocation!.stage(1 + (typeof primitive === "symbol" ? 0 : typeof primitive === "string" ? primitive.length : 8));
+    if (typeof primitive === "symbol") state.allocation!.stageSymbol(primitive);
     const descriptors = runResources.getStore()?.hostDataMetadata === false
       ? boxedDataProperties(original) : boxedDataProperties(original, true);
     const hasSymbols = descriptors.some(([key]) => typeof key === "symbol");
@@ -1565,7 +1603,7 @@ function* copyHostValueNode(
       const segment = hasSymbols
         ? JSON.stringify(typeof key === "symbol" ? ["symbol", index] : ["property", key]) : key as string;
       if (!("value" in descriptor)) throw new TypeError(`Unsupported sandbox value at ${joinPath(path, segment)}: accessor property`);
-      if (typeof key === "symbol" && key.description !== undefined) budget.allocateString(key.description);
+      if (typeof key === "symbol") state.allocation!.stageSymbol(key);
       Object.defineProperty(copy, typeof key === "string" ? budget.allocateString(key) : key, {
         ...descriptor,
         value: yield copyHostValueNode(descriptor.value, stackFrames,
@@ -1604,7 +1642,7 @@ function* copyHostValueNode(
                   ? createSandboxTemporalPlainYearMonth(yearMonthFields)
                   : createSandboxTemporalZonedDateTime(zonedFields!);
     state.seen.set(original, copy);
-    chargeHostCopyData(copy, budget, state);
+    state.allocation!.stage(measureSandboxData([copy]));
     if (Object.getPrototypeOf(original) === null) setSandboxPrototype(copy, null);
     for (const key of Reflect.ownKeys(original)) {
       if (typeof key !== "string") throw new TypeError("Host Temporal symbol properties require an explicit capability path.");
@@ -1622,7 +1660,7 @@ function* copyHostValueNode(
   if (date !== undefined) {
     const existing = state.seen.get(value as object);
     if (existing !== undefined) return existing;
-    budget.chargeDataUsage(9);
+    state.allocation!.stage(9);
     state.seen.set(value as object, date);
     return date;
   }
@@ -1633,8 +1671,6 @@ function* copyHostValueNode(
     const buffer = dataViewBuffer(value);
     checkHostBufferAllocation(buffer, value, budget, state);
     const copy = copyDataViewStorage(value, state);
-    state.bufferAllocations!.set(copy, state.bufferSourceAllocations!.get(value)!);
-    state.bufferAllocations!.set(dataViewBuffer(copy), state.bufferSourceAllocations!.get(buffer)!);
     state.seen.set(value, copy);
     yield copyHostValueNode(buffer, stackFrames,
       { ...options, capabilityPath: [...(options.capabilityPath ?? []), "buffer"] }, state, `${path}.buffer`);
@@ -1653,7 +1689,6 @@ function* copyHostValueNode(
     if (existing !== undefined) return existing;
     checkHostBufferAllocation(value, undefined, budget, state);
     const copy = copyArrayBufferStorage(value, state);
-    state.bufferAllocations!.set(copy, state.bufferSourceAllocations!.get(value)!);
     state.seen.set(value, copy);
     if (isSandboxSharedArrayBuffer(copy)) {
       state.mutableReferences = true;
@@ -1675,8 +1710,6 @@ function* copyHostValueNode(
     const storage = typedArrayStorage(value);
     checkHostBufferAllocation(storage.buffer, value, budget, state);
     const copy = copyTypedArrayStorage(value, state, true);
-    state.bufferAllocations!.set(copy, state.bufferSourceAllocations!.get(value)!);
-    state.bufferAllocations!.set(typedArrayStorage(copy).buffer, state.bufferSourceAllocations!.get(storage.buffer)!);
     state.seen.set(value, copy);
     yield copyHostValueNode(typedArrayStorage(value).buffer, stackFrames,
       { ...options, capabilityPath: [...(options.capabilityPath ?? []), "buffer"] }, state, `${path}.buffer`);
@@ -1703,7 +1736,10 @@ function* copyHostValueNode(
       ? options.nativePromises ?? options.realm?.inputPromises ?? new WeakMap<object, SandboxValue>() : new WeakMap<object, SandboxValue>();
     const existing = state.seen.get(value) ?? promiseIdentities.get(value);
     if (existing !== undefined) {
-      if (!state.seen.has(value)) state.mutableReferences = true;
+      if (!state.seen.has(value)) {
+        state.mutableReferences = true;
+        if (typeof existing === "object" && existing !== null) state.allocation!.references.add(existing);
+      }
       if (isSandboxPromise(existing) && existing.hostCall === undefined && options.registerCapabilities && options.realm?.prepareInputPromise !== undefined) {
         const path = options.moduleId === undefined
           ? ["bindings", ...(options.capabilityPath ?? [])]
@@ -1742,7 +1778,7 @@ function* copyHostValueNode(
               return Promise.reject(error);
             }
 
-            return Promise.reject(createHostErrorValue(error, stackFrames, budget));
+            return Promise.reject(createHostErrorValue(error, stackFrames, options));
           }
         },
         (reason) => {
@@ -1752,7 +1788,7 @@ function* copyHostValueNode(
 
           return Promise.reject(options.registerCapabilities
             ? copyHostValueToSandbox(reason, stackFrames, options, {seen: new WeakMap(), promiseIdentities}, "<root>")
-            : createHostErrorValue(reason, stackFrames, budget));
+            : createHostErrorValue(reason, stackFrames, options));
         }
       );
       imported = createSandboxPromise(promise, { importCompileOwner: options.compileOwner });
@@ -1774,7 +1810,7 @@ function* copyHostValueNode(
       const properties = getPromiseProperties(sandboxPromise);
       const hasSymbols = descriptors.some(([key]) => typeof key === "symbol");
       for (const [index, [key, descriptor]] of descriptors.entries()) {
-        if (typeof key === "symbol" && key.description !== undefined) budget.allocateString(key.description);
+        if (typeof key === "symbol") state.allocation!.stageSymbol(key);
         const segment = hasSymbols
           ? JSON.stringify(typeof key === "symbol" ? ["symbol", index] : ["property", key]) : key as string;
         Object.defineProperty(properties, typeof key === "string" ? budget.allocateString(key) : key, { ...descriptor,
@@ -1797,9 +1833,10 @@ function* copyHostValueNode(
       return existing;
     }
 
+    budget.allocateArrayLength(value.length);
+    state.allocation!.stage(1 + value.length);
     const copy = new Array(value.length) as SandboxValue[];
     state.seen.set(value, copy);
-    budget.allocateArrayLength(value.length);
 
     const descriptors = Object.getOwnPropertyDescriptors(value);
     const keys = runResources.getStore()?.hostDataMetadata === false ? Object.keys(descriptors) : Reflect.ownKeys(descriptors);
@@ -1814,7 +1851,7 @@ function* copyHostValueNode(
       if (!("value" in descriptor)) {
         throw new TypeError(`Unsupported sandbox value at ${entryPath}: accessor property`);
       }
-      if (typeof key === "symbol" && key.description !== undefined) budget.allocateString(key.description);
+      if (typeof key === "symbol") state.allocation!.stageSymbol(key);
       defineOwnDataProperty(
         copy,
         typeof key === "symbol" || indexed ? key : budget.allocateString(key),
@@ -1932,6 +1969,7 @@ function* copyHostValueNode(
       return existing;
     }
 
+    state.allocation!.stage(1);
     const copy = Object.getPrototypeOf(value) === null ? Object.create(null) : {};
     if (runResources.getStore()?.hostDataMetadata !== false &&
         (hasNullObjectPrototype(value) || (!copiedPlainObjects.has(value) && !hasExplicitSandboxPrototype(value) && Object.getPrototypeOf(value) === null)))
@@ -1952,7 +1990,7 @@ function* copyHostValueNode(
           `Unsupported sandbox value at ${joinPath(path, segment)}: accessor property`
         );
       }
-      if (typeof key === "symbol" && key.description !== undefined) budget.allocateString(key.description);
+      if (typeof key === "symbol") state.allocation!.stageSymbol(key);
       Object.defineProperty(copy, typeof key === "string" ? budget.allocateString(key) : key, {
         enumerable: true,
         configurable: true,
@@ -2035,9 +2073,7 @@ function copyFunctionProperties(
   callable: (...args: readonly unknown[]) => unknown,
   stackFrames: readonly string[],
   options: HostBridgeOptions,
-  state: {
-    seen: WeakMap<object, SandboxValue>;
-  },
+  state: HostCopyState,
   path: string
 ): SandboxObject | undefined {
   const properties = createIntrinsicObject({});

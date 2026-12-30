@@ -3,7 +3,6 @@ import type { Budget } from "./budget.js";
 import { createNumberFormatter, numberFormatterOptions, numberFormatterResult } from "./numberformat-backend.js";
 import { canonicalizeGuestLocales, convertIntlOption, intlOptionsObject, readIntlProperty, type IntlOptionState, type LocaleListState } from "./intl-options.js";
 import { retainValues } from "./resources.js";
-import { sandboxString } from "./string-coercion.js";
 import { readIntlDigitOptions, type IntlDigitOptionsState } from "./intl-digit-options.js";
 import type { SandboxCallContext, SandboxValue } from "./values.js";
 
@@ -53,16 +52,8 @@ export async function readNumberFormatOptions(inputValue: SandboxValue, locales:
       }
       if (state.current !== undefined) {
         if (key === "useGrouping" && (state.current === true || !state.current)) options[key] = Boolean(state.current);
-        else if (type !== undefined) options[key] = await convertIntlOption(state.current, key, type, budget, context,
+        else options[key] = await convertIntlOption(state.current, key, type, budget, context,
           undefined, state.option ??= {cursor: 0});
-        else {
-          const option = state.option ??= {cursor: 0};
-          option.text ??= await sandboxString(state.current, budget, context, new Set(),
-            option.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
-          delete option.conversion;
-          while (option.cursor < option.text.length) {budget.visitNode(); option.cursor++;}
-          options[key] = option.text;
-        }
       }
       if (key === "currency") {
         const currency = options.currency as string | undefined;

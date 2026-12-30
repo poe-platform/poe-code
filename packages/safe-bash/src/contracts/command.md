@@ -186,7 +186,9 @@ capabilities and budgets to query this target themselves.
 
 When available, `position` is the retained descriptor's current byte offset,
 `seek(position, options)` moves that cursor without writing, and
-`sync(dataOnly, options)` synchronizes that open descriptor. These operations borrow
+`sync(dataOnly, options)` synchronizes that open descriptor. `enableAppend()` makes
+subsequent writes append, including writes through duplicates, without moving the
+cursor until a write occurs. These operations borrow
 the shell-owned descriptor; commands must not reopen the pathname or close its
 owner. Read/write redirections share the cursor with reads. Append writes still
 append, and a backend that cannot report the resulting offset leaves `position`

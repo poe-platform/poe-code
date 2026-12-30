@@ -14,6 +14,12 @@ for (const [script, expected] of [
   ["{ printf ab; dd if=/input bs=1 seek=2 status=none; printf Z; } >/output", "ab\0\0XYZ"],
   ["dd if=/input bs=1 seek=2 status=none >>/output", "abcdefghXY"],
   ["dd if=/input bs=1 seek=100 count=0 status=none 1<>/output", "abcdefgh"],
+  ["dd if=/input bs=2 count=1 conv=notrunc oflag=append status=none 1<>/output", "abcdefghXY"],
+  ["{ printf P >&3; dd if=/input bs=2 seek=1 conv=notrunc oflag=append status=none >&3; printf Z >&3; } 3<>/output", "PbcdefghXYZ"],
+  ["{ dd if=/input count=0 oflag=append status=none >&3; printf Z >&3; } 3<>/output", "abcdefghZ"],
+  ["{ dd if=/input count=0 seek=1 oflag=append status=none >&3; printf Z >&3; } 3<>/output", "abcdefghZ"],
+  ["{ dd if=/input bs=2 oflag=append status=none >&3; printf Z >&3; } 3>>/output", "abcdefghXYZ"],
+  ["{ printf ab; dd if=/input bs=2 seek=1 oflag=append status=none; printf Z; } >/output", "abXYZ"],
 ] as const) test(`bundled dd retains stdout descriptor: ${script}`, async t => {
   const fs = createMemoryFuseFileSystem();
   const shell = new Shell({ fs, limits: { maxOutputBytes: 5 } }).use(ddCommands()).use(printfCommands());
@@ -47,7 +53,7 @@ for (const conversion of ["fsync", "fdatasync"]) test(`bundled dd synchronizes t
 });
 
 // Replacing the pathname must not replace the descriptor borrowed by dd.
-test("stdout seek and sync retain the opened inode after pathname replacement", async t => {
+for (const append of [false, true]) test(`stdout seek, sync and append=${append} retain the opened inode after pathname replacement`, async t => {
   const fs = createMemoryFuseFileSystem();
   const shell = new Shell({ fs }).use(ddCommands()).use(printfCommands());
   t.after(async () => { await shell.dispose(); await fs.destroy(); });
@@ -58,10 +64,29 @@ test("stdout seek and sync retain the opened inode after pathname replacement", 
     await writeFuseFile(fs, "/output", bytes("replacement"));
     return { exitCode: 0 };
   } });
-  const result = await shell.exec("{ replace; dd if=/input bs=1 seek=2 conv=notrunc,fsync status=none; printf Z; } 1<>/output");
+  const result = await shell.exec(`{ replace; dd if=/input bs=1 seek=2 conv=notrunc,fsync ${append ? "oflag=append" : ""} status=none; printf Z; } 1<>/output`);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "");
   assert.equal(result.stderr, "");
-  assert.deepEqual(await readFuseFile(fs, "/retained"), bytes("abXYZfgh"));
+  assert.deepEqual(await readFuseFile(fs, "/retained"), bytes(append ? "abcdefghXYZ" : "abXYZfgh"));
+  assert.deepEqual(await readFuseFile(fs, "/output"), bytes("replacement"));
+});
+
+test("sparse stdout metadata and extension retain the opened inode after pathname replacement", async t => {
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs }).use(ddCommands()).use(printfCommands());
+  t.after(async () => { await shell.dispose(); await fs.destroy(); });
+  await writeFuseFile(fs, "/input", bytes("\0".repeat(12)));
+  await writeFuseFile(fs, "/output", bytes("abcdefgh"));
+  shell.register({ name: "replace", async execute() {
+    await renameFusePath(fs, "/output", "/retained");
+    await writeFuseFile(fs, "/output", bytes("replacement"));
+    return { exitCode: 0 };
+  } });
+  const result = await shell.exec("{ replace; dd if=/input bs=2 conv=sparse status=none >&3; printf Z >&3; } 3<>/output");
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, "");
+  assert.equal(result.stderr, "");
+  assert.deepEqual(await readFuseFile(fs, "/retained"), bytes("abcdefgh\0\0\0\0Z"));
   assert.deepEqual(await readFuseFile(fs, "/output"), bytes("replacement"));
 });

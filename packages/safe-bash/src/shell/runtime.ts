@@ -7244,20 +7244,27 @@ export class Runtime {
           const file = prepared.options.descriptor;
           if (readwrite && file) Object.assign(finalize, { descriptor: file });
           if (file) descriptorFileSystems.set(file, descriptorFs);
+          let appendOutput = false;
           const output = readwrite && file ? this.budget.sink({ async write(chunk) {
             // Reads can buffer ahead; writes must start at the consumed position.
             const positioned = input.seek !== undefined;
             let offset = 0;
             while (offset < chunk.length) {
-              const written = await file.write(BigInt(input.position), chunk.subarray(offset), options);
+              const receipt = appendOutput ? await file.append(chunk.subarray(offset), options) : undefined;
+              const written = receipt?.count ?? await file.write(BigInt(input.position), chunk.subarray(offset), options);
               if (written === 0) throw new FsError("EIO", { path, syscall: "write" });
-              if (positioned) await input.seek!(input.position + written, options.signal);
+              if (positioned) {
+                const position = receipt ? receipt.position : BigInt(input.position + written);
+                if (position === undefined || position > BigInt(Number.MAX_SAFE_INTEGER)) throw new FsError("ENOTSUP", { path, syscall: "seek" });
+                await input.seek!(Number(position), options.signal);
+              }
               offset += written;
             }
           } }, this.commandSignal) : undefined;
           if (output && file) budgetedSinks.get(output)!.file = Object.freeze({
             path, seekable: input.seek !== undefined,
             get position() { return BigInt(input.position); },
+            enableAppend() { options.signal?.throwIfAborted(); appendOutput = true; },
             async seek(position: bigint, controls: FsOptions = {}) {
               if (!input.seek) throw new FsError("ESPIPE", { path, syscall: "seek" });
               if (position < 0n || position > BigInt(Number.MAX_SAFE_INTEGER)) throw new FsError("EINVAL", { path, syscall: "seek" });
@@ -7362,6 +7369,7 @@ export class Runtime {
           budgetedSinks.get(output)!.file = Object.freeze({
             path,
             get position() { return fileOutput.position; },
+            enableAppend: fileOutput.enableAppend,
             seek: fileOutput.seek, sync: fileOutput.descriptor.fsync,
           });
           const binding: Descriptor = { output, lifetime, ...(fileOutput.descriptor ? { file: fileOutput.descriptor } : {}) };

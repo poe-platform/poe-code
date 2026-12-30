@@ -254,6 +254,10 @@ export async function openDdFile(context: CommandContext, request: DdFileRequest
 
   if (path === undefined) {
     const output = context.stdoutFile;
+    if (request.flags.has("append") && output) {
+      if (!output.enableAppend) throw new DdError("append: Operation not supported by the filesystem stream adapter");
+      output.enableAppend();
+    }
     const start = output?.position;
     let closed = false;
     return {

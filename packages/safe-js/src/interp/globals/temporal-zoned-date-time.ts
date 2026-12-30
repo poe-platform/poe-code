@@ -1,3 +1,4 @@
+import { formatTemporalLocale } from "./temporal-locale.js";
 import { reflectionMethods } from "../reflection-frame.js";
 import type { TemporalInputState } from "./temporal-input-state.js";
 import { rejectNonIanaTimeZone } from "../time-zone-identifier.js";
@@ -5,8 +6,6 @@ import { Temporal as Backend } from "temporal-polyfill/full/implementation";
 import type { Budget } from "../budget.js";
 import { accessorAdapter } from "../accessors.js";
 import { createDataCheckpoint } from "../data-checkpoint.js";
-import { readDateTimeFormatOptions } from "../date-locale.js";
-import { canonicalizeGuestLocales } from "../intl-options.js";
 import { getFunctionRealmPrototype, registerRealmPrototype } from "../function-realm.js";
 import { sandboxGetProperty } from "../guest-proxy-get.js";
 import { createIntrinsicObject, getSandboxPrototype, materializeFunctionProperties, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype } from "../object-model.js";
@@ -319,17 +318,16 @@ export function createTemporalZonedDateTimeConstructor(realmBudget: Budget, inst
     call: async (args, context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const fields = temporalZonedDateTimeFields(context?.thisValue);
-      let locales: string[] = [];
-      let options: Record<string, string | number | boolean> = Object.create(null);
-      const release = retainValues(budget, () => [fields, ...args, locales, options]);
+      const release = retainValues(budget, () => [fields, ...args]);
       try {
-        locales = await canonicalizeGuestLocales(args[0], budget, context);
-        options = await readDateTimeFormatOptions(args[1], budget, context, true);
-        const value = new Backend.ZonedDateTime(fields.epochNanoseconds, fields.timeZone, fields.calendar);
-        return budget.allocateString(value.toLocaleString(locales, options as Intl.DateTimeFormatOptions));
+        return await formatTemporalLocale(args,budget,context,(locales,options)=>{
+          const value = new Backend.ZonedDateTime(fields.epochNanoseconds, fields.timeZone, fields.calendar);
+          return value.toLocaleString(locales, options as Intl.DateTimeFormatOptions);
+        },true);
       } finally { release(); }
     }
   });
+  reflectionMethods.set(toLocaleString,"Temporal.ZonedDateTime.toLocaleString");
   Object.defineProperty(prototype, "toLocaleString", { value: toLocaleString, writable: true, configurable: true });
   methods.push(toLocaleString);
   for (const name of ["toString", "toJSON"] as const) {

@@ -79,6 +79,7 @@ export function createTemporalPlainTimeConstructor(realmBudget: Budget, duration
       return formatTemporalPlainTimeLocale(temporalPlainTimeFields(context?.thisValue), args, budget, context);
     }
   });
+  reflectionMethods.set(toLocaleString,"Temporal.PlainTime.toLocaleString");
   Object.defineProperty(prototype, "toLocaleString", { value: toLocaleString, writable: true, configurable: true });
   const round = createSandboxClosure({ guest: true, sandbox: true, name: "round", length: 1,
     call: async ([options], context) => {

@@ -1,3 +1,4 @@
+import { formatTemporalLocale } from "./temporal-locale.js";
 import { reflectionMethods } from "../reflection-frame.js";
 import type { TemporalInputState } from "./temporal-input-state.js";
 import { validateTemporalEra } from "./temporal-calendar-identifier.js";
@@ -15,8 +16,6 @@ import { createSandboxTemporalPlainMonthDay, temporalPlainMonthDayFields } from 
 import { createSandboxClosure, type SandboxClosure, type SandboxObject, type SandboxValue } from "../values.js";
 import { readTemporalPlainMonthDay } from "./temporal-plain-month-day-input.js";
 import { createSandboxTemporalPlainDate, hostTemporalPlainDateFields } from "../temporal-plain-date.js";
-import { readDateTimeFormatOptions } from "../date-locale.js";
-import { canonicalizeGuestLocales } from "../intl-options.js";
 
 export function createTemporalPlainMonthDayConstructor(realmBudget: Budget, plainDatePrototype: object, prototype: SandboxObject): SandboxClosure {
   const constructor: SandboxClosure = createSandboxClosure({
@@ -75,23 +74,22 @@ export function createTemporalPlainMonthDayConstructor(realmBudget: Budget, plai
     call: async (args, context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const fields = temporalPlainMonthDayFields(context?.thisValue);
-      let locales: string[] = [];
-      let options: Record<string, string | number | boolean> = Object.create(null);
-      const release = retainValues(budget, () => [fields, ...args, locales, options]);
+      const release = retainValues(budget, () => [fields, ...args]);
       try {
-        locales = await canonicalizeGuestLocales(args[0], budget, context);
-        options = await readDateTimeFormatOptions(args[1], budget, context);
-        // Validate the requested zone in guest order, then format the owned
-        // calendar date without shifting its month/day by that zone.
-        delete options.timeZone;
-        const value = new Backend.PlainMonthDay(fields.isoMonth, fields.isoDay, fields.calendar, fields.isoYear);
-        const result = value.toLocaleString(locales, options as Intl.DateTimeFormatOptions);
-        return budget.allocateString(recoverMissingIsoMonth(result, locales, { ...options, timeZone: "UTC" }, "format", () => [
-          new Backend.PlainDate(fields.isoYear, fields.isoMonth, fields.isoDay).toZonedDateTime("UTC").epochMilliseconds
-        ]));
+        return await formatTemporalLocale(args,budget,context,(locales,options)=>{
+          // Validate the requested zone in guest order, then format the owned
+          // calendar date without shifting its month/day by that zone.
+          delete options.timeZone;
+          const value = new Backend.PlainMonthDay(fields.isoMonth, fields.isoDay, fields.calendar, fields.isoYear);
+          const result = value.toLocaleString(locales, options as Intl.DateTimeFormatOptions);
+          return recoverMissingIsoMonth(result, locales, { ...options, timeZone: "UTC" }, "format", () => [
+            new Backend.PlainDate(fields.isoYear, fields.isoMonth, fields.isoDay).toZonedDateTime("UTC").epochMilliseconds
+          ]);
+        });
       } finally { release(); }
     }
   });
+  reflectionMethods.set(toLocaleString,"Temporal.PlainMonthDay.toLocaleString");
   Object.defineProperty(prototype, "toLocaleString", { value: toLocaleString, writable: true, configurable: true });
   methods.push(toLocaleString);
   const toPlainDate = createSandboxClosure({ guest: true, sandbox: true, name: "toPlainDate", length: 1,

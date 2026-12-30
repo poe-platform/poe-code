@@ -3918,7 +3918,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     const listConstructor = node.operation === "Intl.ListFormat.create";
     const segmenterConstructor = node.operation === "Intl.Segmenter.create";
     const intlConstructor = node.operation === "Intl.DateTimeFormat.create" || collatorConstructor || displayNamesConstructor || numberConstructor || pluralConstructor || listConstructor || relativeConstructor || segmenterConstructor;
-    const dateLocale = ["Date.toLocaleString", "Date.toLocaleDateString", "Date.toLocaleTimeString", "Temporal.Instant.toLocaleString"].includes(String(node.operation));
+    const temporalLocale = ["Temporal.PlainTime.toLocaleString", "Temporal.PlainDate.toLocaleString", "Temporal.PlainDateTime.toLocaleString", "Temporal.PlainMonthDay.toLocaleString", "Temporal.PlainYearMonth.toLocaleString", "Temporal.ZonedDateTime.toLocaleString"].includes(String(node.operation));
+    const dateLocale = temporalLocale || ["Date.toLocaleString", "Date.toLocaleDateString", "Date.toLocaleTimeString", "Temporal.Instant.toLocaleString"].includes(String(node.operation));
     const numericLocale = node.operation === "Number.toLocaleString" || node.operation === "BigInt.toLocaleString";
     validateIntlLocales();
     function validateIntlLocales(): void {
@@ -4071,14 +4072,14 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (progress.locales !== undefined || node.call !== undefined) throw new TypeError("Unexpected DateTimeFormat installation state.");
         } else if (progress.result !== undefined || progress.lookup !== undefined) throw new TypeError("Unexpected DateTimeFormat result.");
       } else if (!stringCompare) {
-        fields(progress, ["phase", "time"], ["locales", "options", "result"]);
-        if (!["step", "locales", "options", "result"].includes(phase) ||
-            !(typeof progress.time === "number" && Number.isInteger(progress.time) && Math.abs(progress.time) <= 8.64e15 ||
+        fields(progress, temporalLocale ? ["phase"] : ["phase", "time"], ["locales", "options", "result"]);
+        if (!["step", "locales", "options", "result"].includes(phase) || temporalLocale && phase === "step" ||
+            !temporalLocale && !(typeof progress.time === "number" && Number.isInteger(progress.time) && Math.abs(progress.time) <= 8.64e15 ||
               node.operation !== "Temporal.Instant.toLocaleString" && typeof progress.time === "object" && progress.time !== null && record(progress.time).kind === "number" && record(progress.time).value === "NaN"))
           throw new TypeError("Invalid Date locale progress.");
         if (phase === "result" ? typeof progress.result !== "string" || progress.locales !== undefined || node.call !== undefined : progress.result !== undefined)
           throw new TypeError("Invalid Date locale result.");
-        if (phase === "result" && typeof progress.time !== "number" && progress.result !== "Invalid Date")
+        if (phase === "result" && !temporalLocale && typeof progress.time !== "number" && progress.result !== "Invalid Date")
           throw new TypeError("Invalid Date locale text.");
         if (phase === "step" && (progress.locales !== undefined || node.call !== undefined)) throw new TypeError("Unexpected Date locale state.");
       }

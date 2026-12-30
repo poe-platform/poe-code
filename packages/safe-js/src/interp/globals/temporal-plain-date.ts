@@ -108,35 +108,64 @@ export function createTemporalPlainDateConstructor(realmBudget: Budget, duration
     call: async ([input], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const fields = temporalPlainDateFields(context?.thisValue);
-      let zoneLike: SandboxValue = input;
-      let timeLike: SandboxValue;
-      let timeZone: string | undefined;
-      let result: SandboxValue;
-      const release = retainValues(budget, () => [fields, input, zoneLike, timeLike, timeZone, result]);
+      const frame = context?.reflectionFrame;
+      const state = (frame?.state ?? {phase: "zone-get", cursor: 0, readTime: false,
+        input: {phase: "init", index: 0, cursor: 0, normalized: Object.create(null)}}) as {
+        phase: "zone-get" | "zone-input" | "cost" | "zone" | "time-get" | "time" | "install";
+        cursor: number; readTime: boolean; zoneLike?: SandboxValue; source?: string; timeZone?: string; timeLike?: SandboxValue;
+        input: TemporalInputState<TemporalPlainTimeFields>; property?: PropertyOperationState;
+        result?: SandboxValue; lookup?: {value?: SandboxValue; depth?: number};
+      };
+      if (frame !== undefined) frame.state = state as unknown as SandboxValue;
+      const release = retainValues(budget, () => [fields, input, state]);
       try {
-        let readTime = false;
-        if (input !== null && typeof input === "object") {
-          zoneLike = await sandboxGetProperty(input, "timeZone", input, budget, context);
-          if (zoneLike === undefined) zoneLike = input;
-          else readTime = true;
+        if (state.phase === "zone-get") {
+          state.zoneLike = input;
+          if (input !== null && typeof input === "object") {
+            const zone = await sandboxGetProperty(input, "timeZone", input, budget, context, undefined, state.property ??= {phase: "init"});
+            if (zone !== undefined) {state.zoneLike = zone; state.readTime = true;}
+          }
+          delete state.property;
+          state.phase = "zone-input";
         }
-        if (isSandboxTemporalZonedDateTime(zoneLike)) timeZone = temporalZonedDateTimeFields(zoneLike).timeZone;
-        else {
-          if (typeof zoneLike !== "string") throw new TypeError("Time zone must be a string or ZonedDateTime.");
-          budget.visitNode(zoneLike.length);
-          timeZone = budget.allocateString(new Backend.ZonedDateTime(0n, parseTemporalTimeZoneString(zoneLike)).timeZoneId);
+        if (state.phase === "zone-input") {
+          if (isSandboxTemporalZonedDateTime(state.zoneLike)) {
+            state.timeZone = temporalZonedDateTimeFields(state.zoneLike).timeZone;
+            state.phase = "time-get";
+          } else {
+            if (typeof state.zoneLike !== "string") throw new TypeError("Time zone must be a string or ZonedDateTime.");
+            state.source = state.zoneLike;
+            state.phase = "cost";
+          }
+          delete state.zoneLike;
         }
-        if (readTime) timeLike = await sandboxGetProperty(input, "plainTime", input, budget, context);
-        const time = timeLike === undefined ? undefined : await readTemporalPlainTime(timeLike, undefined, budget, context);
-        const date = new Backend.PlainDate(fields.isoYear, fields.isoMonth, fields.isoDay, fields.calendar);
-        const zoned = date.toZonedDateTime({ timeZone, plainTime: time });
-        result = createSandboxTemporalZonedDateTime({ epochNanoseconds: zoned.epochNanoseconds, timeZone, calendar: fields.calendar });
-        setSandboxPrototype(result, zonedDateTimePrototype, budget);
-        createDataCheckpoint(budget, context)(result, 0, true);
-        return result;
+        if (state.phase === "cost") {
+          while (state.cursor < state.source!.length) {budget.visitNode(); state.cursor++;}
+          state.timeZone = new Backend.ZonedDateTime(0n, parseTemporalTimeZoneString(state.source!)).timeZoneId;
+          delete state.source; state.cursor = 0; state.phase = "zone";
+        }
+        if (state.phase === "zone") {budget.allocateString(state.timeZone!); state.phase = "time-get";}
+        if (state.phase === "time-get") {
+          state.timeLike = state.readTime ? await sandboxGetProperty(input, "plainTime", input, budget, context, undefined, state.property ??= {phase: "init"}) : undefined;
+          delete state.property; state.phase = "time";
+        }
+        if (state.phase === "time") {
+          const time = state.timeLike === undefined ? undefined : await readTemporalPlainTime(state.timeLike, undefined, budget, context, undefined, state.input);
+          const date = new Backend.PlainDate(fields.isoYear, fields.isoMonth, fields.isoDay, fields.calendar);
+          const zoned = date.toZonedDateTime({ timeZone: state.timeZone!, plainTime: time });
+          state.result = createSandboxTemporalZonedDateTime({ epochNanoseconds: zoned.epochNanoseconds, timeZone: state.timeZone!, calendar: fields.calendar });
+          state.phase = "install";
+        }
+        setSandboxPrototype(state.result as object, zonedDateTimePrototype, budget, true, state.lookup ??= {});
+        createDataCheckpoint(budget, context)(state.result!, 0, true);
+        return state.result!;
+      } catch (error) {
+        if (frame?.state === state && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+        throw error;
       } finally { release(); }
     }
   });
+  reflectionMethods.set(toZonedDateTime, "Temporal.PlainDate.toZonedDateTime");
   Object.defineProperty(prototype, "toZonedDateTime", { value: toZonedDateTime, writable: true, configurable: true });
   methods.push(toZonedDateTime);
   const from = createSandboxClosure({ guest: true, sandbox: true, name: "from", length: 1,

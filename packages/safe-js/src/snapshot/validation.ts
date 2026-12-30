@@ -374,7 +374,7 @@ function validateDumpReferences(
       role === "heap-node" && ((record.kind === "thenable-resolver" && key === "continuation") ||
         (record.kind === "pending-promise" && key === "thenable")),
       role === "heap-node" && ["guest-function", "guest-class", "guest-generator", "guest-array"].includes(String(record.kind)) && key === "dynamicSource",
-      key === "execution" && (role === "root" || role === "property-map") && (heap[String((entry as {id?: number})?.id)] as {kind?: string})?.kind === "host-input" ? "host-input" :
+      ((key === "execution" && (role === "root" || role === "property-map")) || (role === "heap-node" && record.kind === "host-input" && key === "previous")) && (heap[String((entry as {id?: number})?.id)] as {kind?: string})?.kind === "host-input" ? "host-input" :
       entry === state.compilationRoot || role === "heap-node" && record.kind === "reflection-frame" && record.operation === "Eval.parse" && key === "state" ||
         state.compilationStates?.has(record) && key === "compilation" ? "dynamic-compilation"
         : (role === "continuation-call" || role === "expression" && (record.kind === "call" || record.kind === "tagged" || record.kind === "new")) && key === "consumer" ? "iterator-consumer"

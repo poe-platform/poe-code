@@ -300,7 +300,13 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     return target;
   };
   if (node.kind === "host-input") {
-    fields(node, ["kind", "index", "copied", "frames", "copies"], ["names"]);
+    fields(node, ["kind", "index", "copied", "frames", "copies"], ["names", "section", "previous"]);
+    if (node.section !== undefined) {
+      if (node.section !== "importMeta") throw new TypeError("Invalid host input section.");
+      const previous = reference(node.previous, ["host-input"]);
+      if (previous.section !== undefined || previous.index !== array(previous.names ?? []).length || array(previous.frames).length !== 0)
+        throw new TypeError("Incomplete preceding host inputs.");
+    } else if (node.previous !== undefined) throw new TypeError("Unexpected preceding host inputs.");
     const names = node.names === undefined ? [] : array(node.names);
     if (!names.every(name => typeof name === "string") || new Set(names).size !== names.length || integer(node.index) > names.length)
       throw new TypeError("Invalid host input binding position.");

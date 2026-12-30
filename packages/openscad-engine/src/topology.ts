@@ -90,6 +90,14 @@ export function* triangulateFace(mesh: Mesh, face: Face, budget: GeometryBudget)
     const edgeError = tolerance * (Math.abs(q[0]-p[0]) + Math.abs(q[1]-p[1]) + Math.abs(r[0]-p[0]) + Math.abs(r[1]-p[1]));
     return Math.abs(value) <= Math.max(error, edgeError) ? 0 : sign * value;
   };
+  let convex = true;
+  for (let i = 0; i < face.vertices.length && convex; i++) {
+    const a = face.vertices[i]!, b = face.vertices[(i + 1) % face.vertices.length]!;
+    for (const point of face.vertices) {
+      if (budget.step()) yield;
+      if (turn(a, b, point) < 0) { convex = false; break; }
+    }
+  }
   const remaining = [...face.vertices], result: Face[] = [];
   while (remaining.length > 3) {
     let removed = false;
@@ -97,14 +105,23 @@ export function* triangulateFace(mesh: Mesh, face: Face, budget: GeometryBudget)
       const a = remaining[(i + remaining.length - 1) % remaining.length]!, b = remaining[i]!, c = remaining[(i + 1) % remaining.length]!;
       if (turn(a, b, c) <= 0) continue;
       let blocked = false;
-      for (const p of remaining) {
+      for (const p of convex ? [] : remaining) {
         if (budget.step()) yield;
-        if (p !== a && p !== b && p !== c && turn(a, b, p) >= 0 && turn(b, c, p) >= 0 && turn(c, a, p) >= 0) { blocked = true; break; }
+        const point = points.get(p)!;
+        // A very thin, slightly nonplanar face can project two boundary
+        // vertices to the same corner. That corner does not obstruct an ear.
+        if ([a, b, c].some(index => { const corner = points.get(index)!; return point[0] === corner[0] && point[1] === corner[1]; })) continue;
+        if (turn(a, b, p) >= 0 && turn(b, c, p) >= 0 && turn(c, a, p) >= 0) { blocked = true; break; }
       }
       if (blocked) continue;
       budget.allocate(0, 1); result.push({ ...face, vertices: [a, b, c] }); remaining.splice(i, 1); removed = true; break;
     }
-    if (!removed) throw new TypeError("Polyhedron face is self-intersecting or degenerate");
+    if (!removed) {
+      if (!convex) throw new TypeError("Polyhedron face is self-intersecting or degenerate");
+      // The remaining convex boundary can be collinear within mesh precision.
+      // Keep its directed edges even when a triangle has negligible area.
+      budget.allocate(0, 1); result.push({ ...face, vertices: remaining.slice(0, 3) }); remaining.splice(1, 1);
+    }
   }
   if (remaining.length === 3) { budget.allocate(0, 1); result.push({ ...face, vertices: remaining }); }
   return result;

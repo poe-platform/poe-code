@@ -53,6 +53,19 @@ export function elementPins(element: CircuitElement, circuitFlags = 0): readonly
     return Array.from({ length: count }, (_, bit): Point => [x + (element.flags & 1024 ? 4 * spacing : 0),
       y + (element.flags & 2048 ? bit : count - 1 - bit) * spacing]);
   }
+  if (element.kind === "shift-register") {
+    const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32, count = element.params[0]!, parallel = element.type === "PisoShift";
+    const span = count + (parallel ? 3 : 2), rotated = Boolean(element.flags & 4096);
+    const point = (column: number, row: number): Point => {
+      let a = rotated ? row + 1 : column, b = rotated ? column - 1 : row;
+      if (element.flags & 1024) a = (rotated ? 4 : span) - a;
+      if (element.flags & 2048) b = (rotated ? span - 2 : 2) - b;
+      return [x + a * spacing, y + b * spacing];
+    };
+    return parallel ? [point(0, 1), point(0, 2), point(span, 1), ...(element.flags & 2 ? [point(0, 0)] : []),
+      ...Array.from({ length: count }, (_, bit) => point(count + 1 - bit, -1))]
+      : [point(0, 1), point(0, 2), ...Array.from({ length: count }, (_, bit) => point(bit + 2, -1))];
+  }
   if (element.kind === "latch") {
     const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32, count = element.params[0]!;
     const height = count + (element.flags & 8 ? 1 : 0);

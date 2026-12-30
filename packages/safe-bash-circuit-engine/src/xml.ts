@@ -128,6 +128,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): { reco
     else if (name === "mux" || name === "dmux") params = [get("se", "2"), get("im", "0")];
     else if (name === "ssd") { params = [get("ba", "7"), get("ex", "0"), get("di", "0")]; get("bi"); }
     else if (name === "SevenSegDecoder") params = [get("bi", "4"), get("sgt", "0")];
+    else if (name === "SipoShift" || name === "PisoShift") params = [get("bi", "8"), get("dt", "0"), name === "PisoShift" ? get("v2", "0") : "0"];
     else if (name === "Latch") {
       const bits = get("bi", "4"), count = Number(bits);
       if (!Number.isInteger(count) || count < 1 || count > 32) throw new Error("latch bit count must be 1..32");

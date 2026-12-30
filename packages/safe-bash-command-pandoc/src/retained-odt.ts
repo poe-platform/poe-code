@@ -11,7 +11,7 @@ import {BackedText, emptyText, type TextRange} from "./backed-text.js";
 import type {BackedJson} from "./backed-json.js";
 import type {ExecutionContext} from "./execution.js";
 import type {ConversionOptions, WorkingStorageOptions} from "./types.js";
-import {PandocError} from "./errors.js";
+import {PandocError, PandocWarningsError} from "./errors.js";
 import {readJsonNumber} from "./json-number.js";
 import {odtMime, odtNamespaces as ns} from "./odt-package.js";
 import {odtBaseStyles, odtDocumentNamespaces, odtStylesDocument} from "./odt-styles.js";
@@ -233,7 +233,7 @@ export async function writeRetainedOdt(tree: BackedJson, context: ExecutionConte
     await putXml("META-INF/manifest.xml", [`<?xml version="1.0"?><manifest:manifest xmlns:manifest="${ns.manifest}" manifest:version="1.3"><manifest:file-entry manifest:full-path="/" manifest:media-type="${odtMime}"/>`, mediaManifest, ...["content.xml", "styles.xml", "meta.xml"].map(name => `<manifest:file-entry manifest:full-path="${name}" manifest:media-type="text/xml"/>`), "</manifest:manifest>"]);
     const output = await archive.prepare();
     const diagnostics = context.snapshotDiagnostics();
-    if (options.failIfWarnings && diagnostics.length) {const first=diagnostics[0]!; throw new PandocError("E_WARNINGS", "convert", `Warnings rejected: ${first.code}: ${first.message}`, first.format, first.location);}
+    if (options.failIfWarnings && diagnostics.length) {throw new PandocWarningsError("convert", diagnostics);}
     context.bound("outputBytes", output.size);
     context.charge("retainedBytes", output.size);
     await emitRetainedOutput(output.read(), context);

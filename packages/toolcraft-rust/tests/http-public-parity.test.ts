@@ -51,6 +51,42 @@ it("Native hosted HTTP normalizes paths and preserves arbitrary failures",async(
   const api=await native();async function inspect(module){const outcomes=[];for(const path of [undefined,"mcp","/mcp","/mcp/","/wrong","mcp//","",null]){fixture();const server=await module.createHTTPMCPServer("roots",{oauth:{kind:"hosted"}});try{outcomes.push(await server.listenHttp({path}));}catch(error){outcomes.push([error.name,error.message]);}}fixture({missing:true});await assert.rejects(module.createHTTPMCPServer("roots",{}),{message:"Toolcraft HTTP MCP server was not created."});const failure=Symbol("failure");fixture({failure});await assert.rejects(module.createHTTPMCPServer("roots",{}),error=>error===failure);return outcomes;}assert.deepEqual(await inspect(api),await inspect(reference));
 });
 
+it("Native hosted HTTP preserves stateful options and filesystem factory getter order",async()=>{
+  const api=await native();
+  async function inspect(module){
+    const results=[];
+    for(const stateful of [undefined,false,true,"true"]){
+      for(const session of [{},{sessionIdGenerator:undefined},{sessionIdGenerator:()=>"session"}]){
+        const f=fixture(),trace=[],requestFs=()=>({});
+        const tracked=(value,label)=>new Proxy(value,{get(target,key,receiver){trace.push([label,String(key)]);return Reflect.get(target,key,receiver);}});
+        const options=tracked({...session,requestFs,oauth:tracked({kind:"hosted",advanced:tracked({stateful},"advanced")},"oauth")},"options");
+        await module.createHTTPMCPServer("roots",options);
+        assert.equal(f.transport.requestFs,requestFs);
+        results.push({trace,supportsStreaming:f.transport.supportsStreaming,hasSession:Object.hasOwn(f.forwarded,"sessionIdGenerator"),sessionIsUndefined:f.forwarded.sessionIdGenerator===undefined});
+      }
+    }
+    return results;
+  }
+  assert.deepEqual(await inspect(api),await inspect(reference));
+});
+
+it("Native hosted HTTP delegates unhandled requests to the application",async()=>{
+  const api=await native();
+  async function inspect(module){
+    const trace=[],f=fixture(),request={},response={};let handled=false;
+    f.hosted.requestHandler=async function(req,res){assert.equal(this,f.hosted);assert.equal(req,request);assert.equal(res,response);trace.push("hosted");return handled;};
+    const options={oauth:{kind:"hosted"},async requestHandler(req,res){assert.equal(this,options);assert.equal(req,request);assert.equal(res,response);trace.push("application");return true;}};
+    await module.createHTTPMCPServer("roots",options);
+    assert.equal(await f.forwarded.requestHandler(request,response),true);
+    handled=true;
+    assert.equal(await f.forwarded.requestHandler(request,response),true);
+    handled=false;delete options.requestHandler;
+    assert.equal(await f.forwarded.requestHandler(request,response),false);
+    return trace;
+  }
+  assert.deepEqual(await inspect(api),await inspect(reference));
+});
+
 it("Native HTTP run enables source maps before startup and forwards listener options",async()=>{
   const api=await native();async function inspect(module){const f=fixture();const result=await module.runHTTPMCP("roots",{port:0,hostname:"127.0.0.1",headersTimeoutMs:7});return {trace:f.trace,result};}assert.deepEqual(await inspect(api),await inspect(reference));
 });

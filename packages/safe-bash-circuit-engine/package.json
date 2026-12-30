@@ -1,0 +1,34 @@
+{
+  "name": "safe-bash-circuit-engine",
+  "version": "0.0.1",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "workerd": "./dist/index.js",
+      "browser": "./dist/index.js",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/guard-package-dist.mjs && tsc",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
+    "lint": "eslint src && npm run typecheck",
+    "test": "cd ../.. && vitest run packages/safe-bash-circuit-engine",
+    "test:unit": "cd ../.. && vitest run packages/safe-bash-circuit-engine"
+  },
+  "dependencies": {
+    "@poe-code/xml-ast": "npm:@poe-platform/xml-ast@0.0.1"
+  },
+  "devDependencies": {},
+  "sideEffects": false
+}

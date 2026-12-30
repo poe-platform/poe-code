@@ -32,7 +32,7 @@ test("path lists retain top-level dot names and filter nested hidden names", asy
 });
 
 test("path-list records preserve leading U+FEFF as filename data", async t => {
-  // Recorded tree 2.2.1 JSON contents and counts; the virtual input root is a directory.
+  // Recorded tree 2.2.1 JSON contents and counts; only stdin has a directory root type.
   for (const option of ["--fromfile", "--fromtabfile"]) {
     for (const [input, contents, directories, files] of [
       ["\ufeffa\n", [{ type: "file", name: "\ufeffa" }], 1, 1],
@@ -69,7 +69,7 @@ test("path-list records preserve leading U+FEFF as filename data", async t => {
           assert.equal(result.exitCode, 0);
           assert.equal(stderr, "");
           assert.deepEqual(JSON.parse(stdout), [
-            { type: "directory", name: source === "file" ? "list" : ".", contents },
+            { type: source === "file" ? "file" : "directory", name: source === "file" ? "list" : ".", contents },
             { type: "report", directories, files },
           ]);
         });
@@ -79,7 +79,7 @@ test("path-list records preserve leading U+FEFF as filename data", async t => {
 });
 
 test("path-list records strip trailing CR and preserve interior CR", async t => {
-  // Recorded tree 2.2.1 JSON contents and counts; the virtual input root is a directory.
+  // Recorded tree 2.2.1 JSON contents and counts; only stdin has a directory root type.
   for (const option of ["--fromfile", "--fromtabfile"]) {
     for (const [input, contents, directories, files] of [
       [option === "--fromfile" ? "a/b\r\na/c\r\n" : "a\r\n\tb\r\n\tc\r\n",
@@ -120,7 +120,7 @@ test("path-list records strip trailing CR and preserve interior CR", async t => 
           assert.equal(result.exitCode, 0);
           assert.equal(stderr, "");
           assert.deepEqual(JSON.parse(stdout), [
-            { type: "directory", name: source === "file" ? "list" : ".", contents },
+            { type: source === "file" ? "file" : "directory", name: source === "file" ? "list" : ".", contents },
             { type: "report", directories, files },
           ]);
         });

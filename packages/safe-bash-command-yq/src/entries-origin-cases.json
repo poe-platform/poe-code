@@ -1,0 +1,92 @@
+[
+  {
+    "expression": "to_entries",
+    "input": "a: 1\n---\na: 2\n",
+    "stdout": "- key: a\n  value: 1\n- key: a\n  value: 2\n"
+  },
+  {
+    "expression": "to_entries | from_entries",
+    "input": "a: 1\n---\na: 2\n",
+    "stdout": "a: 1\na: 2\n"
+  },
+  {
+    "expression": "with_entries(.)",
+    "input": "a: 1\n---\na: 2\n",
+    "stdout": "a: 1\na: 2\n"
+  },
+  {
+    "expression": "with_entries(.value += 1)",
+    "input": "a: 1\n---\na: 2\n",
+    "stdout": "a: 2\na: 3\n"
+  },
+  {
+    "expression": "with_entries(.key |= \"P_\" + .)",
+    "input": "a: 1\n---\na: 2\n",
+    "stdout": "P_a: 1\nP_a: 2\n"
+  },
+  {
+    "expression": "to_entries | documentIndex",
+    "input": "a: 1\n---\na: 2\n",
+    "stdout": "0\n0\n"
+  },
+  {
+    "expression": "with_entries(.value |= documentIndex)",
+    "input": "a: 1\n---\na: 2\n",
+    "stdout": "a: 0\na: 0\n"
+  },
+  {
+    "expression": "with_entries(.) | filename",
+    "input": "a: 1\n---\na: 2\n",
+    "stdout": "\n\n"
+  },
+  {
+    "expression": ".",
+    "input": "a: 1\n---\na: 2\n",
+    "stdout": "a: 1\n---\na: 2\n"
+  },
+  {
+    "expression": ".a",
+    "input": "a: 1\n---\na: 2\n",
+    "stdout": "1\n---\n2\n"
+  },
+  {
+    "expression": ". |= with_entries(.)",
+    "input": "a: 1\n---\na: 2\n",
+    "stdout": "a: 1\n---\na: 2\n"
+  },
+  {
+    "expression": "keys",
+    "input": "a: 1\n---\na: 2\n",
+    "stdout": "- a\n- a\n"
+  },
+  {
+    "expression": "has(\"a\")",
+    "input": "a: 1\n---\na: 2\n",
+    "stdout": "true\ntrue\n"
+  },
+  {
+    "expression": ".x | to_entries",
+    "input": "x: {a: 1}\n---\nx: {a: 2}\n",
+    "stdout": "- key: a\n  value: 1\n---\n- key: a\n  value: 2\n"
+  },
+  {
+    "expression": ".x | to_entries | from_entries",
+    "input": "x: {a: 1}\n---\nx: {a: 2}\n",
+    "stdout": "a: 1\n---\na: 2\n"
+  },
+  {
+    "expression": ".x | with_entries(.)",
+    "input": "x: {a: 1}\n---\nx: {a: 2}\n",
+    "stdout": "a: 1\na: 2\n"
+  },
+  {
+    "expression": "from_entries",
+    "input": "- key: a\n  value: 1\n---\n- key: a\n  value: 2\n",
+    "stdout": "a: 1\n---\na: 2\n"
+  },
+  {
+    "expression": "from_entries | documentIndex",
+    "input": "- key: a\n  value: 1\n---\n- key: a\n  value: 2\n",
+    "stdout": "0\n1\n"
+  }
+]

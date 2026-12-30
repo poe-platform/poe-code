@@ -121,7 +121,7 @@ export function normalizeGrepArguments(args: readonly string[], stopAtOperand = 
 async function forEachGrepLineBatch(
   source: ByteSource,
   separator: number,
-  binaryCount: boolean,
+  splitNul: boolean,
   maxLineBytes: number,
   maxRecords: () => number,
   all: boolean,
@@ -153,7 +153,7 @@ async function forEachGrepLineBatch(
       if (!onChunk(chunk)) return;
       let start = 0;
       let pooledLines = 0;
-      let nul = binaryCount ? chunk.indexOf(0) : -1;
+      let nul = splitNul ? chunk.indexOf(0) : -1;
       let lineEnd = chunk.indexOf(separator);
       let next = lineEnd;
       if (nul >= 0 && (next < 0 || nul < next)) next = nul;
@@ -346,10 +346,6 @@ async function tryFastGrepAsciiAsync(
         context.signal.throwIfAborted();
         if ((++linesScanned & 4095) === 0) await yieldTurn(context.signal);
         const line = batch[b]!;
-        if (unicode && !binary && hasNulOrNonAscii(line.bytes, 0, line.bytes.length)) {
-          subjectLedger ??= new EreLedger({ maxExpansionBytes: Infinity, maxExpansionFields: Infinity });
-          binary = await isBinarySubject(line.bytes, subjectLedger, context.signal);
-        }
         const chunk = line.chunk ?? line.bytes;
         const lStart = line.chunk ? line.start! : 0;
         const lEnd = line.chunk ? line.searchEnd! : chunk.length;
@@ -381,6 +377,10 @@ async function tryFastGrepAsciiAsync(
           }
         }
         if (!matched) continue;
+        if (unicode && !binary && hasNulOrNonAscii(line.bytes, 0, line.bytes.length)) {
+          subjectLedger ??= new EreLedger({ maxExpansionBytes: Infinity, maxExpansionFields: Infinity });
+          binary = await isBinarySubject(line.bytes, subjectLedger, context.signal);
+        }
         anySelected = true;
         if (binary) {
           const named = fileArg === undefined || fileArg === "-" ? "(standard input)" : fileArg;
@@ -784,10 +784,12 @@ inspect the resulting state before repeating the action.
       let anySelected = false;
       let failed = false;
       const processTarget = async ({ name, nested, size }: GrepFile, prefetched?: ByteSource) => {
+        const previouslySelected = anySelected;
         let count = 0;
         let number = 0;
         let byteOffset = 0;
         let nextOffset = 0;
+        let selectedEnd = 0;
         let lastCovered = 0;
         let remainingAfter = 0;
         let pendingBytes = 0;
@@ -847,6 +849,13 @@ inspect the resulting state before repeating the action.
           if (parsed.flags.has("o")) {
             if (parsed.flags.has("v") && !await writeMatches(line, matches, position, offset, false)) return false;
           } else {
+            if (descriptor.unicode && binaryFiles.mode !== "text" && hasNulOrNonAscii(line.bytes, 0, line.bytes.length)) {
+              subjectLedger ??= new EreLedger({ maxExpansionBytes: Infinity, maxExpansionFields: Infinity });
+              if (await isBinarySubject(line.bytes, subjectLedger, context.signal)) {
+                if (binaryFiles.mode === "binary") await context.stderr.write(shellValueBytes(concatShellValues([`${context.command}: `, named, ": binary file matches\n"])));
+                return false;
+              }
+            }
             await writeOut(prefix(true, position, "-", offset));
             await writeLine(line.bytes, matches, false);
           }
@@ -854,6 +863,9 @@ inspect the resulting state before repeating the action.
           return true;
         };
         try {
+          const stdinInput = name === "-" && maxCount > 0 && Number.isFinite(maxCount) && context.stdinInput?.stat?.type === "file"
+            ? context.stdinInput : undefined;
+          const initialPosition = stdinInput?.position ?? 0;
           const source = prefetched ?? (name === "-" ? input(context) : requiredFileInput(context, grepRequirements, "file", grepPath(context, name), limits.maxFileBytes ?? Infinity));
           let earlyExitZero = false;
           let binary = false;
@@ -863,20 +875,17 @@ inspect the resulting state before repeating the action.
             const needsSubjectCheck = (asciiDescriptor !== undefined || descriptor.unicode && binaryFiles.mode !== "text" && !binary) &&
               batch.some(line => hasNulOrNonAscii(line.bytes, 0, line.bytes.length));
             if (asciiDescriptor && !needsSubjectCheck) return session.runSync(asciiDescriptor, batch);
-            if (descriptor.unicode && binaryFiles.mode !== "text" && !binary && needsSubjectCheck && !isOnlyMatching) return (async () => {
+            if (descriptor.unicode && binaryFiles.mode !== "text" && !binary && needsSubjectCheck && displayLines && !isOnlyMatching) return (async () => {
+              const results = await (vmMatcher ? vmMatcher.batch(batch, patterns, vmLimits!, context.signal) : session.runSync(descriptor, batch));
               subjectLedger ??= new EreLedger({ maxExpansionBytes: Infinity, maxExpansionFields: Infinity });
               for (let index = 0; index < batch.length; index++) {
-                if (await isBinarySubject(batch[index]!.bytes, subjectLedger, context.signal)) {
-                  // Invalid UTF-8 changes classification at this row, unlike NULs.
+                // Unlike NUL input, invalid UTF-8 matters only on selected output.
+                if ((results[index]!.length > 0) !== invertMatch && await isBinarySubject(batch[index]!.bytes, subjectLedger, context.signal)) {
                   binaryFrom = index;
-                  if (binaryFiles.mode === "without-match") {
-                    batch = batch.slice(0, index);
-                    trustedInputRows.add(batch);
-                  }
                   break;
                 }
               }
-              return vmMatcher ? vmMatcher.batch(batch, patterns, vmLimits!, context.signal) : session.runSync(descriptor, batch);
+              return results;
             })();
             return vmMatcher ? vmMatcher.batch(batch, patterns, vmLimits!, context.signal) : session.runSync(descriptor, batch);
           };
@@ -902,12 +911,11 @@ inspect the resulting state before repeating the action.
               const found = results[index]!;
               const selected = count < maxCount && (found.length > 0) !== invertMatch;
               if (!selected) {
-                if (binary) continue;
                 if (remainingAfter > 0) {
                   if (!await emitContext(line, number, byteOffset, found)) return false;
                   remainingAfter--;
                   if (count >= maxCount && remainingAfter === 0) return false;
-                } else if (before > 0) {
+                } else if (!binary && before > 0) {
                   if (pending!.size >= before) {
                     const oldest = pending!.keys().next().value!;
                     const previous = pending!.get(oldest)!;
@@ -923,6 +931,7 @@ inspect the resulting state before repeating the action.
                 continue;
               }
               count++;
+              selectedEnd = nextOffset;
               anySelected = true;
               if (isQuiet) { earlyExitZero = true; return false; }
               if (isListFiles) return false;
@@ -976,10 +985,16 @@ inspect the resulting state before repeating the action.
             if (endOfChunk || lineBuffered || outUsed - outStart >= 8192) await flushOut();
             return true;
           };
-          if (maxCount > 0) await forEachGrepLineBatch(source, delimiterByte, isCountOnly && binaryFiles.mode === "binary" && delimiterByte !== 0, limits.maxLineBytes ?? Infinity, () => batchSize, extractMatches, chunk => {
+          if (maxCount > 0) await forEachGrepLineBatch(source, delimiterByte, binaryFiles.mode === "binary" && delimiterByte !== 0, limits.maxLineBytes ?? Infinity, () => batchSize, extractMatches, chunk => {
             // Detect NULs in the input buffer before matcher batching or early matches.
             if (binaryFiles.mode !== "text" && delimiterByte !== 0) binary ||= chunk.includes(0);
-            return !binary || binaryFiles.mode !== "without-match";
+            if (binary && binaryFiles.mode === "without-match") {
+              // Discard only this file's matches; output already streamed stays written.
+              count = 0;
+              anySelected = previouslySelected;
+              return false;
+            }
+            return true;
           }, (batch, endOfChunk) => {
             const resOrPromise = runGrepBatch(batch);
             if (resOrPromise instanceof Promise || !canFastBufferLines || binary) {
@@ -1005,6 +1020,7 @@ inspect the resulting state before repeating the action.
                 outBuffer ??= new Uint8Array(64 * 1024);
                 if (outUsed + lLen + 1 <= outBuffer.length) {
                   count++;
+                  selectedEnd = nextOffset;
                   anySelected = true;
                   const c = line.chunk;
                   let dst = outUsed;
@@ -1025,6 +1041,8 @@ inspect the resulting state before repeating the action.
             }
             return true;
           });
+          // Trailing context and chunk read-ahead must remain available to the next reader.
+          if (count >= maxCount) await stdinInput?.seek?.(initialPosition + selectedEnd, context.signal);
           if (earlyExitZero) return { exitCode: indexed && (!indexed.complete || failed) ? 2 : 0 };
           const finalFlush = flushOutSyncOrAsync();
           if (finalFlush) await finalFlush;

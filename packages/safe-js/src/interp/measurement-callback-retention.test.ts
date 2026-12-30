@@ -4,9 +4,9 @@ import { registerIndexedClosureCaptures } from "./indexed-closure-captures.js";
 import { intrinsicDataRoots } from "./intrinsic-data-roots.js";
 import { DeferredFunction } from "./deferred-function.js";
 import { scopeDataRoots } from "./scope-data-roots.js";
-import { createSandboxClosure, measureSandboxData, type SandboxValue } from "./values.js";
+import { createSandboxClosure, createSandboxMap, createSandboxSet, measureSandboxData, type SandboxValue } from "./values.js";
 
-function fixture(kind: "arguments" | "intrinsic" | "options" | "captures", fails: boolean) {
+function fixture(kind: "arguments" | "intrinsic" | "options" | "captures" | "map" | "set", fails: boolean) {
   const payload = { text: "payload" };
   const root = {};
   let append!: (value: SandboxValue) => void;
@@ -30,7 +30,8 @@ function fixture(kind: "arguments" | "intrinsic" | "options" | "captures", fails
   if (kind === "intrinsic") intrinsicDataRoots.set(root, { target: payload, values: [payload] });
   const options = { ignoreClosures: false };
   const reference = new WeakRef(kind === "options" ? options : payload);
-  const roots = [...(captured ?? [root]), observer];
+  const roots = kind === "map" ? [createSandboxMap([[payload, observer]])]
+    : kind === "set" ? [createSandboxSet([payload, observer])] : [...(captured ?? [root]), observer];
   if (fails) expect(() => measureSandboxData(roots, options)).toThrow(failure);
   else measureSandboxData(roots, options);
   return { append, reference };
@@ -53,7 +54,11 @@ it.skipIf(typeof global.gc !== "function").each([
   { kind: "options" as const, fails: false },
   { kind: "options" as const, fails: true },
   { kind: "captures" as const, fails: false },
-  { kind: "captures" as const, fails: true }
+  { kind: "captures" as const, fails: true },
+  { kind: "map" as const, fails: false },
+  { kind: "map" as const, fails: true },
+  { kind: "set" as const, fails: false },
+  { kind: "set" as const, fails: true }
 ])("releases $kind after measurement (fails=$fails)", async ({ kind, fails }) => {
   const { append, reference } = fixture(kind, fails);
   const control = {};

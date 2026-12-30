@@ -31,6 +31,34 @@ for (const [source, child, value] of [["a: cat", ".a | key", ".a"], ["- cat", ".
   );
 }
 
+// Immediate footers after block sequence children belong to the root, while
+// flow/scalar children keep their own footers (recorded with yq 4.54.3).
+for (const source of ["- id: 1\n- id: 2\n", "- - one\n  - two\n"]) {
+  for (const gap of ["", "\n"]) {
+    const input = `${source}${gap}${footer}`;
+    cases.push(
+      { name: `${source}: root and child with gap ${gap.length}`, input, expression: '[foot_comment, (.[-1] | foot_comment)] | @json', stdout: '["footer one\\nfooter two",""]\n' },
+      { name: `${source}: replace root with gap ${gap.length}`, input, expression: '. foot_comment="new" | [foot_comment, (.[-1] | foot_comment)] | @json', stdout: '["new",""]\n' },
+      { name: `${source}: clear root with gap ${gap.length}`, input, expression: '. foot_comment="" | [foot_comment, (.[-1] | foot_comment)] | @json', stdout: '["",""]\n' },
+      { name: `${source}: serialize replacement with gap ${gap.length}`, input, expression: '. foot_comment="new"', stdout: `${source}# new\n` },
+      { name: `${source}: serialize removal with gap ${gap.length}`, input, expression: '. foot_comment=""', stdout: source },
+      { name: `${source}: clear child with gap ${gap.length}`, input, expression: '.[-1] foot_comment="" | foot_comment', stdout: "footer one\nfooter two\n" },
+    );
+  }
+}
+
+for (const source of ["- {id: 2}\n", "- [one, two]\n", "- {}\n", "- []\n", "- two\n"]) {
+  cases.push({ name: `${source}: immediate child footer`, input: `${source}${footer}`, expression: '. foot_comment="" | [foot_comment, (.[-1] | foot_comment)] | @json', stdout: '["","footer one\\nfooter two"]\n' });
+}
+
+for (const source of ["- id: 2 # inline\n", "- - two # inline\n"]) {
+  const input = `${source}  # nested footer\n`;
+  cases.push(
+    { name: `${source}: clear root preserves nested annotations`, input, expression: '. foot_comment=""', stdout: input },
+    { name: `${source}: clear root preserves inline comment`, input: `${source}${footer}`, expression: '. foot_comment=""', stdout: source },
+  );
+}
+
 for (const fixture of cases) test(`yq root footer: ${fixture.name}`, async () => {
   const fs = createMemoryFuseFileSystem();
   let stdout = "", stderr = "", live = 0;

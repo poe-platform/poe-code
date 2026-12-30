@@ -240,12 +240,15 @@ it.each([false, true])(
 );
 
 function discardedMethod(materialized: boolean, fails: boolean) {
+  // A stack captured inside the collector retains its receiver and the caller
+  // closure. Keep that native Error lifetime separate from accounting state.
+  const failure = new Error("collector failed");
   const value = method(() => {
-    if (fails) throw new Error("collector failed");
+    if (fails) throw failure;
     return [];
   });
   const properties = materialized ? value.properties : undefined;
-  if (fails) expect(() => measureSandboxData([value])).toThrow("collector failed");
+  if (fails) expect(() => measureSandboxData([value])).toThrow(failure);
   else measureSandboxData([value]);
   return {
     value: new WeakRef(value),

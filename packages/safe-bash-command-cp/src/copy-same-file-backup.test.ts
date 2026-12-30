@@ -82,13 +82,13 @@ test("cp --force --backup=numbered creates independent sequential backups of the
   } finally { await f.backing.destroy(); }
 });
 
-for (const mode of ["simple", "numbered"]) {
-  test(`same-file ${mode} backup preserves existing working hard links`, async () => {
+for (const mode of ["simple", "numbered"]) for (const preserve of [[], ["--preserve=links"], ["-a"], ["--preserve=all"]]) {
+  test(`same-file ${mode} backup ${preserve.join(" ")} preserves existing working hard links`, async () => {
     const f = await fixture();
     const backup = mode === "simple" ? "/s~" : "/s.~1~";
     try {
       await linkFusePath(f.backing, "/s", "/alias");
-      const result = await createCpCommand().execute({ ...f.context, args: ["--force", `--backup=${mode}`, "/s", "/s"] });
+      const result = await createCpCommand().execute({ ...f.context, args: ["--force", `--backup=${mode}`, ...preserve, "/s", "/s"] });
       assert.equal(result.exitCode, 0, f.diagnostic());
       assert.equal((await statFusePath(f.backing, "/s")).ino, f.original.ino);
       assert.equal((await statFusePath(f.backing, "/alias")).ino, f.original.ino);

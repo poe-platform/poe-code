@@ -1,0 +1,175 @@
+{
+  "reference": {
+    "url": "https://codeload.github.com/exiftool/exiftool/tar.gz/2200871d9cef988051d2a99d67df3bda6cbb30a8",
+    "sha256": "e1e2ad6c6fbf568afee5993ef8b2b91ab013d21698c9304e079e633ad82776f5",
+    "version": "13.59"
+  },
+  "fixtures": [
+    {
+      "name": "text-forward",
+      "input": "iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAC3RFWHRUaXRsZQBmaXJzdKhvpxoAAAAMdEVYdFRpdGxlAHNlY29uZL5IMg0AAAAWSURBVHicY/jPwMAAwwz///+vd1AAAD31BtrsjqPNAAAAAElFTkSuQmCC"
+    },
+    {
+      "name": "text-reverse",
+      "input": "iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAADHRFWHRUaXRsZQBzZWNvbmS+SDINAAAAC3RFWHRUaXRsZQBmaXJzdKhvpxoAAAAWSURBVHicY/jPwMAAwwz///+vd1AAAD31BtrsjqPNAAAAAElFTkSuQmCC"
+    },
+    {
+      "name": "zip-forward",
+      "input": "iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAFHpUWHRUaXRsZQAAeJxLyywqLgEABlcCKTogjbwAAAAVelRYdFRpdGxlAAB4nCtOTc7PSwEACMoCfdj/e/IAAAAWSURBVHicY/jPwMAAwwz///+vd1AAAD31BtrsjqPNAAAAAElFTkSuQmCC"
+    },
+    {
+      "name": "zip-reverse",
+      "input": "iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAFXpUWHRUaXRsZQAAeJwrTk3Oz0sBAAjKAn3Y/3vyAAAAFHpUWHRUaXRsZQAAeJxLyywqLgEABlcCKTogjbwAAAAWSURBVHicY/jPwMAAwwz///+vd1AAAD31BtrsjqPNAAAAAElFTkSuQmCC"
+    },
+    {
+      "name": "itext-forward",
+      "input": "iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAD2lUWHRUaXRsZQAAAAAAZmlyc3RTupzqAAAAEGlUWHRUaXRsZQAAAAAAc2Vjb25kAw4VKgAAABZJREFUeJxj+M/AwADDDP///693UAAAPfUG2uyOo80AAAAASUVORK5CYII="
+    },
+    {
+      "name": "itext-reverse",
+      "input": "iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAEGlUWHRUaXRsZQAAAAAAc2Vjb25kAw4VKgAAAA9pVFh0VGl0bGUAAAAAAGZpcnN0U7qc6gAAABZJREFUeJxj+M/AwADDDP///693UAAAPfUG2uyOo80AAAAASUVORK5CYII="
+    },
+    {
+      "name": "izip-forward",
+      "input": "iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAF2lUWHRUaXRsZQABAAAAeJxLyywqLgEABlcCKYkpqGoAAAAYaVRYdFRpdGxlAAEAAAB4nCtOTc7PSwEACMoCfbf8BTYAAAAWSURBVHicY/jPwMAAwwz///+vd1AAAD31BtrsjqPNAAAAAElFTkSuQmCC"
+    },
+    {
+      "name": "izip-reverse",
+      "input": "iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAGGlUWHRUaXRsZQABAAAAeJwrTk3Oz0sBAAjKAn23/AU2AAAAF2lUWHRUaXRsZQABAAAAeJxLyywqLgEABlcCKYkpqGoAAAAWSURBVHicY/jPwMAAwwz///+vd1AAAD31BtrsjqPNAAAAAElFTkSuQmCC"
+    }
+  ],
+  "queries": [
+    {
+      "args": [
+        "-config",
+        "",
+        "-j",
+        "-Title",
+        "in.png"
+      ],
+      "stdout": {
+        "forward": "[{\n  \"SourceFile\": \"in.png\",\n  \"Title\": \"second\"\n}]\n",
+        "reverse": "[{\n  \"SourceFile\": \"in.png\",\n  \"Title\": \"first\"\n}]\n"
+      },
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "args": [
+        "-config",
+        "",
+        "-j",
+        "-a",
+        "-Title",
+        "in.png"
+      ],
+      "stdout": {
+        "forward": "[{\n  \"SourceFile\": \"in.png\",\n  \"Title\": \"second\"\n}]\n",
+        "reverse": "[{\n  \"SourceFile\": \"in.png\",\n  \"Title\": \"first\"\n}]\n"
+      },
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "args": [
+        "-config",
+        "",
+        "-j",
+        "-G1",
+        "-Title",
+        "in.png"
+      ],
+      "stdout": {
+        "forward": "[{\n  \"SourceFile\": \"in.png\",\n  \"PNG:Title\": \"second\"\n}]\n",
+        "reverse": "[{\n  \"SourceFile\": \"in.png\",\n  \"PNG:Title\": \"first\"\n}]\n"
+      },
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "args": [
+        "-config",
+        "",
+        "-j",
+        "-G1",
+        "-a",
+        "-Title",
+        "in.png"
+      ],
+      "stdout": {
+        "forward": "[{\n  \"SourceFile\": \"in.png\",\n  \"PNG:Title\": \"second\"\n}]\n",
+        "reverse": "[{\n  \"SourceFile\": \"in.png\",\n  \"PNG:Title\": \"first\"\n}]\n"
+      },
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "args": [
+        "-config",
+        "",
+        "-j",
+        "-G4",
+        "-a",
+        "-Title",
+        "in.png"
+      ],
+      "stdout": {
+        "forward": "[{\n  \"SourceFile\": \"in.png\",\n  \"Copy1:Title\": \"first\",\n  \":Title\": \"second\"\n}]\n",
+        "reverse": "[{\n  \"SourceFile\": \"in.png\",\n  \"Copy1:Title\": \"second\",\n  \":Title\": \"first\"\n}]\n"
+      },
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "args": [
+        "-config",
+        "",
+        "-s3",
+        "-a",
+        "-Title",
+        "in.png"
+      ],
+      "stdout": {
+        "forward": "first\nsecond\n",
+        "reverse": "second\nfirst\n"
+      },
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "args": [
+        "-config",
+        "",
+        "-j",
+        "-G1",
+        "-a",
+        "-n",
+        "-Title",
+        "in.png"
+      ],
+      "stdout": {
+        "forward": "[{\n  \"SourceFile\": \"in.png\",\n  \"PNG:Title\": \"second\"\n}]\n",
+        "reverse": "[{\n  \"SourceFile\": \"in.png\",\n  \"PNG:Title\": \"first\"\n}]\n"
+      },
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "args": [
+        "-config",
+        "",
+        "-j",
+        "-G1",
+        "--duplicates",
+        "-Title",
+        "in.png"
+      ],
+      "stdout": {
+        "forward": "[{\n  \"SourceFile\": \"in.png\",\n  \"PNG:Title\": \"second\"\n}]\n",
+        "reverse": "[{\n  \"SourceFile\": \"in.png\",\n  \"PNG:Title\": \"first\"\n}]\n"
+      },
+      "stderr": "",
+      "exitCode": 0
+    }
+  ]
+}

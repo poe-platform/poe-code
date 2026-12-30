@@ -1,6 +1,6 @@
 import {isFatalHostError} from "./host-call.js";
 import {importGroupContext, promiseImportGroups} from "./import-group.js";
-import {executionCheckpoint, type GeneratorChannelResult} from "./generator.js";
+import {executionAwait, executionCheckpoint, type GeneratorChannelResult} from "./generator.js";
 import {promiseResolvingFunctions} from "./promise-resolvers.js";
 import { promiseStates } from "./promise-state.js";
 import { generatorExecutionContexts, getGeneratorOrigin } from "./closure-origin.js";
@@ -59,7 +59,14 @@ export function bindAsyncFunctionSignal(driver: AsyncFunctionDriver, signal: Abo
     const status = awaited === undefined ? undefined : promiseStates.get(awaited)?.status;
     if (!(isFatalSandboxError(reason) || isFatalHostError(reason)) && (status === "fulfilled" || status === "rejected")) return;
     if ((isFatalSandboxError(reason) || isFatalHostError(reason))) {
+      if (isFatalSandboxError(reason) && reason.code === "budgetExceeded") {
+        // Another job can exhaust the shared budget while this frame is awaiting.
+        // Save its waiting continuation before throwing the failure into cleanup.
+        SandboxJobQueue.requestFailureCheckpoint();
+        await SandboxJobQueue.checkpoint();
+      }
       release();
+      driver.generation++;
       driver.phase = "running";
       await withFatalPromiseCleanup(() => advanceAsyncFunction(driver, "rejected", reason, budget, context));
       return;
@@ -120,6 +127,7 @@ export function createAsyncFunctionHandler(driver: AsyncFunctionDriver, action: 
     call: async ([value]) => {
       if (driver.phase !== "waiting" || driver.generation !== generation) return undefined;
       abortReleases.get(driver)?.();
+      driver.generation++;
       driver.phase = "running";
       if (driver.generator?.state === "done") {
         driver.phase = "done";
@@ -151,7 +159,7 @@ async function advanceAsyncFunction(driver: AsyncFunctionDriver, action: "fulfil
     let result: GeneratorChannelResult;
     const origin = getGeneratorOrigin(generator);
     let record = origin === undefined;
-    if (origin !== undefined) delete origin.checkpoint;
+    if (origin !== undefined) {delete origin.checkpoint; delete origin.joinedAwait;}
     for (;;) {
       generator.state = "running";
       result = firstStep ?? await generator.channel[action === "fulfilled" ? "next" : "throw"](value, record);
@@ -165,6 +173,7 @@ async function advanceAsyncFunction(driver: AsyncFunctionDriver, action: "fulfil
       value = undefined;
       try {
         asyncFunctionSuspensionNotifications.get(driver)?.(true);
+        if (asyncFunctionSignals.get(driver)?.aborted) SandboxJobQueue.requestFailureCheckpoint();
         if (SandboxJobQueue.pauseRequested) await SandboxJobQueue.checkpoint();
       } catch (error) {
         if ((isFatalSandboxError(error) || isFatalHostError(error))) throw error;
@@ -174,6 +183,7 @@ async function advanceAsyncFunction(driver: AsyncFunctionDriver, action: "fulfil
       driver.phase = "running";
       record = false;
     }
+    if (!result.done && result.yieldedResult === executionAwait && origin !== undefined) origin.joinedAwait = result.value as SandboxPromise;
     const returnPrepared = result.done && origin?.returnResolution !== undefined;
     const returnValuePrepared = returnPrepared && "value" in origin!.returnResolution!;
     if (returnPrepared) {

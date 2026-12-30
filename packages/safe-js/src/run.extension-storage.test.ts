@@ -155,26 +155,36 @@ it.each([undefined, "after-prefix"] as const)("stores a callback that remains su
   expect(log).toHaveBeenCalledExactlyOnceWith("callback");
 });
 
-it.each(["value = 7", "await 0; value = 7"])("stores the outer continuation after nested evaluation: %s", async nested => {
+it.each(["value = 7", "await 0; value = 7"].flatMap(nested =>
+  [false, true].map(inside => ({nested, inside}))))("stores nested execution without repeating guest work: $nested (inside=$inside)", async ({nested, inside}) => {
   const now = vi.spyOn(Date, "now").mockReturnValue(0);
   const snapshots: SafeJSSnapshot[] = [];
   const called = vi.fn();
+  const effect = vi.fn(() => {if (inside) now.mockReturnValue(100);});
   const extension = defineExtension({
     manifest: {version: 1, name: "nested", capabilities: ["source:nested"], globals: ["nested"]},
     setup(context) {return {globals: {nested: context.nestedOperation(() => {
-      called(); now.mockReturnValue(100); return context.evaluateNested(nested);
+      called(); return context.evaluateNested(`effect(); ${nested}`);
     })}};}
   });
-  const source = "let value=0; nested(); return value;";
-  const options = {extensions: [extension], grants: ["source:nested"]};
+  const source = "let value=0; nested(); checkpoint(); return value;";
+  const options = {extensions: [extension], grants: ["source:nested"], bindings: {
+    effect, checkpoint: () => {if (!inside) now.mockReturnValue(100);}
+  }};
   try {
     expect(await run(source, {...options, snapshotIntervalMs: 10,
       snapshotBackend: {async read() {return undefined;}, async remove() {}, async write(value) {snapshots.push(value);}}
     })).toMatchObject({ok: true, returnValue: 7});
     expect(snapshots.length).toBeGreaterThan(0);
-    for (const snapshot of snapshots)
+    for (const snapshot of snapshots) {
+      expect(snapshot.replay?.calls.find(call => call.operation === "nested"))
+        .toMatchObject({policy: "re-issue", lifecycle: inside ? "running" : "consumed"});
       expect(await run(source, {...options, snapshot})).toMatchObject({ok: true, returnValue: 7});
-    expect(called).toHaveBeenCalledOnce();
+    }
+    // Re-issue re-enters an unfinished host wrapper, while its nested guest
+    // frame keeps the completed effect in both kinds of checkpoint.
+    expect(called).toHaveBeenCalledTimes(inside ? 1 + snapshots.length : 1);
+    expect(effect).toHaveBeenCalledOnce();
   } finally {now.mockRestore();}
 });
 

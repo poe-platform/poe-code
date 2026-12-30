@@ -587,10 +587,14 @@ function* parseHtmlDocumentSteps(rawHtml: string, settings: PageSettings, signal
             const h = Number(attribute(child, "height")) * 72 / 96;
             if (w !== 0 && h !== 0) svgPrimitives.push({ kind: "rect", x: Number(attribute(child, "x")) * 72 / 96, y: Number(attribute(child, "y")) * 72 / 96, w, h });
           }
-          else if (child.tagName === "text") svgPrimitives.push({ kind: "text", x: (Number(attribute(child, "x")) || 8) * 72 / 96, y: (Number(attribute(child, "y")) || 16) * 72 / 96, text: nodeText(child).trim() });
+          else if (child.tagName === "text") {
+            // SVG default whitespace removes line breaks and collapses only ASCII spaces/tabs.
+            const text = nodeText(child).replace(/[\r\n]/g, "").replace(/[\t ]+/g, " ").replace(/^ | $/g, "");
+            svgPrimitives.push({ kind: "text", x: Number(attribute(child, "x")) * 72 / 96, y: Number(attribute(child, "y")) * 72 / 96, text });
+          }
           queue.push(...children(child).slice().reverse());
         }
-        blocks.push({ kind: "svg", textStyle, displayWidth: (Number(attribute(node, "width")) || 200) * 72 / 96, displayHeight: (Number(attribute(node, "height")) || 100) * 72 / 96, svgPrimitives });
+        blocks.push({ kind: "svg", textStyle, displayWidth: Number(attribute(node, "width") || 200) * 72 / 96, displayHeight: Number(attribute(node, "height") || 100) * 72 / 96, svgPrimitives });
       } else yield* visit(children(node), depth, textStyle);
       if (css) blocks.push({ kind: "box-end" });
       if (css?.breakAfter) blocks.push({ kind: "pagebreak" });
@@ -1017,21 +1021,30 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
             continue;
         }
         if (block.kind === "svg") {
+            const w = block.displayWidth ?? 200;
             const h = block.displayHeight ?? 100;
             ensureHeight(h + 8);
+            if (w === 0 || h === 0) {
+                cursorY -= h + 8;
+                continue;
+            }
             const topBoxY = cursorY;
             const prims = block.svgPrimitives ?? [];
             memoryBudget?.reserve(256);
             currentActions.push(function* (page, _doc, grayscale) {
+                const start = page.getContentAst().length;
                 for (const p of prims) {
                     if (p.kind === "rect") {
-                        const rw = p.w ?? 40;
-                        const rh = p.h ?? 20;
+                        const left = Math.max(0, p.x);
+                        const top = Math.max(0, p.y);
+                        const right = Math.min(w, p.x + (p.w ?? 40));
+                        const bottom = Math.min(h, p.y + (p.h ?? 20));
+                        if (right <= left || bottom <= top) continue;
                         page.drawRect({
-                            x: contentLeft + p.x,
-                            y: topBoxY - p.y - rh,
-                            width: rw,
-                            height: rh,
+                            x: contentLeft + left,
+                            y: topBoxY - bottom,
+                            width: right - left,
+                            height: bottom - top,
                             fill: rgbColor(0, 0, 0, grayscale),
                         });
                     }
@@ -1044,6 +1057,23 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                             color: block.textStyle?.color ? rgbColor(block.textStyle.color.r, block.textStyle.color.g, block.textStyle.color.b, grayscale) : rgbColor(0.1, 0.12, 0.18, grayscale),
                         });
                     }
+                }
+                const content = page.getContentAst();
+                const drawing = content.splice(start);
+                if (drawing.length > 0) {
+                    content.push({
+                        kind: "graphics-group",
+                        ops: [
+                            {
+                                kind: "path-op",
+                                segments: [{ kind: "rect", x: contentLeft, y: topBoxY - h, width: w, height: h }],
+                                clip: "W",
+                                paint: "n",
+                            },
+                            ...drawing,
+                        ],
+                    });
+                    page.setContentAst(content);
                 }
             });
             cursorY -= h + 8;

@@ -1,0 +1,26 @@
+[
+  {
+    "name": "identifier",
+    "stdout": "[{\"text\":\"old\",\"range\":{\"byteOffset\":{\"start\":16,\"end\":19},\"start\":{\"line\":0,\"column\":16},\"end\":{\"line\":0,\"column\":19}},\"file\":\"STDIN\",\"lines\":\"fn main() { foo(old); }\",\"charCount\":{\"leading\":16,\"trailing\":4},\"language\":\"Rust\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "absent",
+    "stdout": "[]\n",
+    "stderr": "",
+    "exitCode": 1
+  },
+  {
+    "name": "call-control",
+    "stdout": "[{\"text\":\"foo(old)\",\"range\":{\"byteOffset\":{\"start\":12,\"end\":20},\"start\":{\"line\":0,\"column\":12},\"end\":{\"line\":0,\"column\":20}},\"file\":\"STDIN\",\"lines\":\"fn main() { foo(old); }\",\"charCount\":{\"leading\":12,\"trailing\":3},\"language\":\"Rust\",\"metaVariables\":{\"single\":{\"X\":{\"text\":\"old\",\"range\":{\"byteOffset\":{\"start\":16,\"end\":19},\"start\":{\"line\":0,\"column\":16},\"end\":{\"line\":0,\"column\":19}}}},\"multi\":{},\"transformed\":{}}}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "constraint",
+    "stdout": "[{\"text\":\"foo(old)\",\"range\":{\"byteOffset\":{\"start\":12,\"end\":20},\"start\":{\"line\":0,\"column\":12},\"end\":{\"line\":0,\"column\":20}},\"file\":\"STDIN\",\"lines\":\"fn main() { foo(old); }\",\"charCount\":{\"leading\":12,\"trailing\":3},\"replacement\":\"bar(old)\",\"replacementOffsets\":{\"start\":12,\"end\":20},\"language\":\"Rust\",\"metaVariables\":{\"single\":{\"X\":{\"text\":\"old\",\"range\":{\"byteOffset\":{\"start\":16,\"end\":19},\"start\":{\"line\":0,\"column\":16},\"end\":{\"line\":0,\"column\":19}}}},\"multi\":{},\"transformed\":{}},\"ruleId\":\"literal\",\"severity\":\"warning\",\"note\":null,\"message\":\"\",\"labels\":[{\"text\":\"foo(old)\",\"range\":{\"byteOffset\":{\"start\":12,\"end\":20},\"start\":{\"line\":0,\"column\":12},\"end\":{\"line\":0,\"column\":20}},\"style\":\"primary\"}]}]\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

@@ -1,0 +1,252 @@
+import { parseXml } from "@poe-code/xml-ast";
+import { readXmlScope } from "./scopes.js";
+import type { CircuitLimits, CircuitScope } from "./types.js";
+
+/** XML and legacy dumps share component validation after reading their fields. */
+export function xmlCircuitRecords(source: string, limits: CircuitLimits): { records: string[][]; scopes: CircuitScope[] } {
+  const root = parseXml(source, {
+    maxDepth: 16, maxNodes: Math.min(65536, limits.maxElements * 16 + 128),
+    maxAttributesPerElement: 64, maxAttributes: 131072, maxTextLength: limits.maxInputBytes,
+    retainContent: true
+  });
+  if (root.name !== "cir" || root.namespace || root.text.trim()) throw new Error("expected a Falstad <cir> document");
+  const settings = new Map(root.attributes.map(a => [a.name, a.value]));
+  const records: string[][] = [["$", settings.get("f") ?? "1", settings.get("ts") ?? "0.000005"]];
+  const scopes: CircuitScope[] = [];
+  const aliases: Readonly<Record<string, string>> = {
+    Latch: "168", DAC: "166", ADC: "167", mux: "184", dmux: "185", ssd: "157", SparkGap: "187", Ammeter: "370", PhaseComp: "161", VCO: "158", And: "150", Nand: "151", Or: "152", Nor: "153", Xor: "154", DFlipFlop: "155", JKFlipFlop: "156", LED: "162", VarRail: "172", sw: "170", as: "159", as2: "160", pt: "174", CC2: "179", tl: "171", dd: "419", ctr: "164", aout: "211", rl: "178", Schmitt: "182", InvertingSchmitt: "183"
+  };
+  const relayModels = new Map<string, { flags: number; params: string[] }>();
+  const zenerModels = new Map<string, string[]>();
+  const mosModels = new Map<string, { flags: number; params: string[] }>();
+  for (const element of root.children) {
+    const name = element.name;
+    if (name === "tm") {
+      if (element.namespace || element.children.length || element.text.trim()) throw new Error("unsupported transistor model content");
+      const model = new Map(element.attributes.map(a => [a.name, a.value]));
+      if ([...model.keys()].some(key => !["nm", "f", "is", "ikf", "ise", "ne", "ikr", "isc", "nc", "nf", "nr", "vaf", "var", "br"].includes(key)))
+        throw new Error("unsupported transistor model attribute");
+      records.push(["32", model.get("nm") ?? "", model.get("f") ?? "0",
+        model.get("is") ?? "1e-13", model.get("ikf") ?? "0", model.get("ise") ?? "0", model.get("ne") ?? "1.5",
+        model.get("ikr") ?? "0", model.get("isc") ?? "0", model.get("nc") ?? "2", model.get("nf") ?? "1", model.get("nr") ?? "1",
+        model.get("vaf") ?? "0", model.get("var") ?? "0", model.get("br") ?? "1"]);
+      continue;
+    }
+    if (name === "rlm") {
+      if (element.namespace || element.children.length || element.text.trim()) throw new Error("unsupported relay model content");
+      const model = new Map(element.attributes.map(a => [a.name, a.value])), name = model.get("nm");
+      if (!name || relayModels.has(name)) throw new Error("missing or duplicate relay model name");
+      if ([...model.keys()].some(key => !["nm", "f", "in", "ron", "rof", "on", "of", "coR", "sw", "cs", "po", "sb", "pd"].includes(key)))
+        throw new Error("unsupported relay model attribute");
+      if (Number(model.get("f") ?? 0) !== 0) throw new Error("unsupported relay model flags");
+      for (const key of ["cs", "sb", "pd"]) if (model.has(key) && !["0", "1"].includes(model.get(key)!))
+        throw new Error(`unsupported relay model '${key}'`);
+      relayModels.set(name, { flags: (model.get("cs") === "1" ? 0 : 4) | (model.get("sb") === "0" ? 0 : 2) | (model.get("pd") === "0" ? 0 : 16),
+        params: [model.get("po") ?? "1", model.get("in") ?? ".2", "0", model.get("ron") ?? ".05", model.get("rof") ?? "1000000",
+          model.get("on") ?? ".02", model.get("coR") ?? "20", model.get("of") ?? ".015", model.get("sw") ?? ".005", "0"] });
+      continue;
+    }
+    if (name === "dm") {
+      if (element.namespace || element.children.length || element.text.trim()) throw new Error("unsupported diode model content");
+      const model = new Map(element.attributes.map(a => [a.name, a.value]));
+      const name = model.get("nm");
+      if (!name || zenerModels.has(name)) throw new Error("missing or duplicate diode model name");
+      if ([...model.keys()].some(key => !["nm", "f", "is", "rs", "n", "bv"].includes(key))) throw new Error("unsupported diode model attribute");
+      const saturation = Number(model.get("is") ?? 1.714352819e-7), resistance = Number(model.get("rs") ?? 0);
+      const ideality = Number(model.get("n") ?? 2), breakdown = Number(model.get("bv") ?? 5.6);
+      if (Number(model.get("f") ?? 0) !== 0 || ![saturation, resistance, ideality, breakdown].every(Number.isFinite)
+        || saturation <= 0 || saturation >= .005 || resistance < 0 || ideality <= 0 || breakdown <= 0)
+        throw new Error("unsupported Zener model parameters");
+      const thermal = ideality * .025865, forward = thermal * Math.log1p(1 / saturation);
+      zenerModels.set(name, [forward, breakdown, thermal, saturation, resistance].map(String));
+      continue;
+    }
+    if (name === "mm") {
+      if (element.namespace || element.children.length || element.text.trim()) throw new Error("unsupported MOSFET model content");
+      const model = new Map(element.attributes.map(a => [a.name, a.value]));
+      const name = model.get("nm");
+      if (!name || mosModels.has(name)) throw new Error("missing or duplicate MOSFET model name");
+      for (const key of model.keys()) {
+        if (!["nm", "f", "vt", "be", "sb", "dsy", "bd", "bt", "sbd"].includes(key)) throw new Error(`unsupported MOSFET model attribute '${key}'`);
+        if (["sb", "dsy", "bd", "bt", "sbd"].includes(key) && !["0", "1"].includes(model.get(key)!)) throw new Error(`invalid MOSFET model '${key}'`);
+      }
+      if (Number(model.get("f") ?? 0) !== 0) throw new Error("unsupported MOSFET model flags");
+      const threshold = model.get("vt") ?? "1.5", beta = model.get("be") ?? "0.02";
+      if (!Number.isFinite(Number(threshold)) || !Number.isFinite(Number(beta)) || Number(beta) <= 0) throw new Error("invalid MOSFET model channel parameters");
+      const bulk = model.get("sb") !== "0", diode = bulk && model.get("bd") !== "0";
+      mosModels.set(name, {
+        flags: (!bulk && model.get("dsy") === "1" ? 4 : 0) | (diode ? 32 : 0) | (diode && model.get("bt") === "1" ? 64 : 0),
+        params: [threshold, beta, model.get("sb") ?? "1", diode ? model.get("sbd") ?? "0" : "0"]
+      });
+      continue;
+    }
+    if (element.namespace) throw new Error(`unsupported circuit namespace on <${name}>`);
+    if (name === "o") {
+      if (scopes.length >= limits.maxElements) throw new Error("circuit scope limit exceeded");
+      scopes.push(readXmlScope(element)); continue;
+    }
+    if (name === "adj") continue;
+    if (records.length > limits.maxElements) throw new Error("circuit element limit exceeded");
+    if ((element.children.length && name !== "cr" && name !== "Comparator") || (element.text.trim() && name !== "rw" && name !== "ROM")) throw new Error(`unsupported nested content in <${name}>`);
+    const attributes = new Map(element.attributes.map(a => [a.name, a.value]));
+    const get = (key: string, fallback = ""): string => {
+      const value = attributes.get(key); attributes.delete(key); return value ?? fallback;
+    };
+    const coordinates = get("x").trim().split(" ").filter(Boolean);
+    if (coordinates.length !== 4) throw new Error(`invalid coordinates on <${name}>`);
+    let flags = get("f", name === "Ammeter" ? "3" : "0");
+    const flagValue = Number(flags);
+    if (!Number.isSafeInteger(flagValue) || flagValue < 0) throw new Error(`invalid flags on <${name}>`);
+    let params: string[];
+    if (["w", "g", "O", "b", "Line", "VCO", "PhaseComp"].includes(name)) {
+      params = [];
+      if (name === "g") get("sy");
+      if (name === "O") get("sc");
+    } else if (name === "rw") params = [element.text.trim()];
+    else if (name === "rl") {
+      const name = get("mo", "default"), model = relayModels.get(name);
+      if (!model && name !== "default") throw new Error(`unsupported relay model '${name}'`);
+      flags = String(model?.flags ?? 22);
+      params = [...(model?.params ?? ["1", ".2", "0", ".05", "1000000", ".02", "20", ".015", ".005", "0"])];
+      params[2] = get("i", "0"); params[9] = get("ip", "0");
+    } else if (name === "Comparator") {
+      let saved = "0";
+      if (element.children.length > 1) throw new Error("invalid comparator saved state");
+      for (const child of element.children) {
+        const state = new Map(child.attributes.map(a => [a.name, a.value]));
+        if (child.name !== "a" || child.namespace || child.children.length || child.text.trim()
+          || state.get("ix") !== "0" || [...state.keys()].some(key => !["ix", "vd"].includes(key)))
+          throw new Error("unsupported comparator saved state");
+        saved = state.get("vd") ?? "0";
+      }
+      params = [saved];
+    } else if (name === "AM") params = [get("cf", "1000"), get("sf", "40"), get("mv", "5")];
+    else if (name === "FM") params = [get("cf", "800"), get("sf", "40"), get("mv", "5"), get("dv", "200")];
+    else if (name === "aout") params = [get("du", "1"), get("sa", "8000"), get("la", "1")];
+    else if (name === "tl") params = [get("de", "1"), get("im", "75"), get("wi", "0")];
+    else if (name === "T") params = [get("in", "4"), get("ra", "1"), get("c0", "0"), get("c1", "0"), get("co", ".999"), get("isat", "0"), get("wi", "32")];
+    else if (name === "CC2") params = [get("ga", "1")];
+    else if (name === "Gyrator") params = [get("r", "1000"), get("wi", "32")];
+    else if (name === "pt") {
+      params = [get("ma", "1000"), get("po", "0.5")]; get("sl");
+    } else if (name === "M") params = [get("th", "2.5")];
+    else if (name === "dd") params = [get("bc", "4"), get("dm", "0")];
+    else if (name === "ROM") {
+      const empty = get("em", "0");
+      if (!["0", "1"].includes(empty)) throw new Error("invalid ROM empty-memory flag");
+      get("bi"); params = [get("ab", "4"), get("db", "4"), element.text];
+    }
+    else if (name === "ADC" || name === "DAC") params = [get("bi", "4")];
+    else if (name === "mux" || name === "dmux") params = [get("se", "2"), get("im", "0")];
+    else if (name === "ssd") { params = [get("ba", "7"), get("ex", "0"), get("di", "0")]; get("bi"); }
+    else if (name === "SevenSegDecoder") params = [get("bi", "4"), get("sgt", "0")];
+    else if (name === "SipoShift" || name === "PisoShift") params = [get("bi", "8"), get("dt", "0"), name === "PisoShift" ? get("v2", "0") : "0"];
+    else if (name === "Latch") {
+      const bits = get("bi", "4"), count = Number(bits);
+      if (!Number.isInteger(count) || count < 1 || count > 32) throw new Error("latch bit count must be 1..32");
+      params = [bits, ...Array.from({ length: count }, (_, bit) => get(`v${count + bit}`, "0"))];
+    }
+    else if (name === "ctr") {
+      const bits = get("bi", "4"), count = Number(bits);
+      if (!Number.isInteger(count) || count < 1 || count > 32) throw new Error("counter bit count must be 1..32");
+      params = [bits, ...Array.from({ length: count }, (_, bit) => get(`v${bit + 2}`, "0")), get("in", "false"), get("mo", "0")];
+    }
+    else if (name === "r") params = [get("r", "1000")];
+    else if (name === "ThermistorNTC") {
+      params = [get("r25", "10000"), get("r50", "3605"), get("mnt", "-40"), get("mxt", "150"), get("ps", ".34")]; get("st");
+    }
+    else if (name === "m") params = [get("ron", "100"), get("rof", "16000"), get("do", "0"), get("to", "1e-8"), get("mo", "1e-10")];
+    else if (name === "c" || name === "pc") {
+      // iv is an editor reset preference; vd is the saved internal capacitor voltage.
+      params = [get("c", "0.00001"), get("vd", "0"), get("iv", "0"), get("sr", "0")];
+      if (name === "pc") params.push(get("mv", "1"));
+    } else if (name === "cr") {
+      params = [get("pc", "2.87e-11"), get("sc", "1e-13"), get("in", "0.0025"), get("r", "6.4"), "0", "0", "0"];
+      const seen = new Set<number>();
+      for (const child of element.children) {
+        const state = new Map(child.attributes.map(a => [a.name, a.value]));
+        const index = Number(state.get("ix") ?? -1), field = index === 2 ? "i" : "vd";
+        if (child.namespace || child.children.length || child.text.trim() || ![0, 1, 2].includes(index)
+          || child.name !== (index === 2 ? "l" : "c") || seen.has(index)
+          || [...state.keys()].some(key => key !== "ix" && key !== field))
+          throw new Error("unsupported crystal internal state");
+        seen.add(index); params[4 + index] = state.get(field) ?? "0";
+      }
+    } else if (name === "l") {
+      params = [get("l", "1"), get("i", "0")]; get("ic"); // Likewise, i is the saved current.
+      if (Number(get("isat", "0")) !== 0) throw new Error("unsupported inductor saturation 'isat'");
+    } else if (name === "v" || name === "R" || name === "A" || name === "VarRail") {
+      params = [get("wf", name === "VarRail" ? "7" : name === "A" ? "1" : "0"), get("fr", name === "VarRail" ? "0" : "40"), get("maxv", "5"), get("bias", "0"), get("phaseShift", "0"), get("dutyCycle", "0.5"), get("ir", "0")];
+      if (name === "VarRail") get("st");
+    } else if (name === "sw") params = [get("mi", "20"), get("ma", "4000"), get("mv", "5"), get("sw", "0.1")];
+    else if (name === "i") params = [get("cu", "0.01")];
+    else if (name === "s" || name === "L") {
+      params = [get("p", "0"), get("mm", "false")];
+      if (name === "L") params.push(get("hi", "5"), get("lo", "0"));
+    } else if (name === "S") {
+      params = [get("p", "0"), get("mm", "false"), get("li", "0"), get("th", "2")];
+    } else if (name === "as" || name === "as2") params = [get("ron", "20"), get("roff", "10000000000"), get("th", "2.5")];
+    else if (name === "Schmitt" || name === "InvertingSchmitt")
+      params = [get("slr", ".5"), get("lt", "1.66"), get("ut", "3.33"), get("lon", "5"), get("loff", "0")];
+    else if (name === "I") params = [get("sl", "0.5"), get("hi", "5")];
+    else if (name === "DFlipFlop" || name === "JKFlipFlop") {
+      const saved = get(name === "DFlipFlop" ? "v1" : "v3");
+      // A new XML JK device initially leaves both outputs low; an explicitly
+      // saved output initializes its complement before the first solve.
+      params = [saved || "0", !saved && name === "JKFlipFlop" ? "0" : Number(saved || "0") > 2.5 ? "0" : "5"];
+    }
+    else if (["And", "Nand", "Or", "Nor", "Xor", "Xnor"].includes(name)) params = [get("in", "2"), get("o", "0"), "5"];
+    else if (name === "z") {
+      const model = get("mo", "default-zener"), custom = zenerModels.get(model);
+      if (!custom && model !== "default-zener") throw new Error(`unsupported Zener model '${model}'`);
+      params = custom ?? ["0.805904783", "5.6", "0.05173", "1.714352819e-7", "0"];
+    }
+    else if (name === "d") params = [get("mo", "default")];
+    else if (name === "t") {
+      // Old lowercase names were reversed. Canonical names take precedence,
+      // as confirmed by immediate exports from the live public importer.
+      params = [get("pn", "1"), get("vBC", get("vbe", "0")), get("vBE", get("vbc", "0")), get("be", "100"), get("mo", "default")];
+    }
+    else if (name === "j") {
+      const model = get("mo");
+      params = [get("vt", "-4"), get("be", "0.00125")];
+      if (model) {
+        if (model !== "default-jfet") throw new Error(`unsupported JFET model '${model}'`);
+        params = ["-4", "0.00125"];
+      }
+      get("vG"); get("vS"); get("vD");
+    }
+    else if (name === "f") {
+      const model = get("mo");
+      params = [get("vt", "1.5"), get("be", "0.02")];
+      if (model) {
+        const custom = mosModels.get(model);
+        if (!custom && !["default", "default-body", "default-nodiode", "default-digital"].includes(model)) throw new Error(`unsupported MOSFET model '${model}'`);
+        // Named models supersede the numeric parameters and old model bits.
+        flags = String((flagValue & ~100) | (custom?.flags ?? (model === "default-digital" ? 4 : model === "default-body" ? 96 : model === "default" ? 32 : 0)));
+        params = custom?.params ?? ["1.5", "0.02"];
+      }
+      get("vG"); get("vS"); get("vD");
+    }
+    else if (name === "LED") {
+      params = [get("mo", "default-led"), get("cr", "1"), get("cg", "0"), get("cb", "0"), get("mbc", ".01")];
+    } else if (name === "a") {
+      params = [get("ma", "15"), get("mi", "-15"), get("ga", "100000"), get("vd", "0")];
+    } else if (name === "SparkGap") {
+      params = [get("on", "1000"), get("of", "1000000000"), get("br", "1000"), get("ho", ".001")];
+    } else if (name === "Ammeter") {
+      params = [get("me", "0"), get("lb")]; get("sc");
+    } else if (name === "x") params = [get("si", "16"), get("te")];
+    else if (name === "ln") params = [get("te")];
+    else if (name === "p") {
+      params = []; get("sc");
+      if (Number(get("re", "0")) !== 0) throw new Error("unsupported probe resistance 're'");
+      if (Number(get("me", "0")) !== 0) throw new Error("unsupported probe measurement 'me'");
+      get("lb");
+    } else throw new Error(`unsupported XML element <${name}>`);
+    if (attributes.size) throw new Error(`unsupported attribute '${attributes.keys().next().value}' on <${name}>`);
+    records.push([Object.hasOwn(aliases, name) ? aliases[name]! : name, ...coordinates,
+      name === "LED" ? String(flagValue + (flagValue & 2 ? 0 : 2)) : flags, ...params]);
+  }
+  return { records, scopes };
+}

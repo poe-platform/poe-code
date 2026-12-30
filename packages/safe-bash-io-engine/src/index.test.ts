@@ -29,3 +29,16 @@ test("abbreviated long options preserve values, callbacks and operand boundaries
 });
 
 test("options retain repeated values and literal operands", () => { const parsed = options(["-aa", "-b", "one", "-b", "two", "--", "-x"], "ab:"); assert.deepEqual([...parsed.flags], ["a", "b"]); assert.deepEqual(parsed.values.get("b"), ["one", "two"]); assert.deepEqual(parsed.operands, ["-x"]); });
+
+test("option handlers can finish parsing before later options or operands", () => {
+  for (const args of [["-x", "--help", "--bad"], ["-xhq", "file"]]) {
+    const seen: string[] = [];
+    const parsed = options(args, "xh", { help: "h" }, false, undefined, undefined, key => {
+      seen.push(key);
+      if (key === "h") return false;
+    });
+    assert.deepEqual(seen, ["x", "h"]);
+    assert.deepEqual([...parsed.flags], ["x", "h"]);
+    assert.deepEqual(parsed.operands, []);
+  }
+});

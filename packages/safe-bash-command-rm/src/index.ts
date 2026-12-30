@@ -51,7 +51,8 @@ export function createRmCommand(configuration: RmCommandsOptions = {}): CommandD
   if (maxRecursiveDirectoryDepth !== Infinity && (!Number.isSafeInteger(maxRecursiveDirectoryDepth) || maxRecursiveDirectoryDepth < 0)) {
     throw new RangeError("maxRecursiveDirectoryDepth must be a nonnegative safe integer or Infinity");
   }
-  const readByteDirectory = createByteDirectoryReader(configuration.limits?.maxDirectoryEntries);
+  const maxDirectoryEntries = configuration.limits?.maxDirectoryEntries ?? Infinity;
+  const readByteDirectory = createByteDirectoryReader(maxDirectoryEntries);
   const definition = define("rm", async context => {
     let interactive: "never" | "once" | "always" = "never";
     let force = false;
@@ -68,14 +69,14 @@ export function createRmCommand(configuration: RmCommandsOptions = {}): CommandD
         const modes = new Set(matches.map(name => policies[name as keyof typeof policies]));
         if (modes.size !== 1) throw new UsageError(`${modes.size ? "ambiguous" : "invalid"} argument '${policy}' for 'interactive'`);
         interactive = [...modes][0]!;
-        if (interactive === "always") force = false;
+        if (interactive !== "never") force = false;
         continue;
       }
       const flags = argument === "--force" ? "f" : argument.startsWith("-") && !argument.startsWith("--") ? argument.slice(1) : "";
       for (const flag of flags) {
         if (flag === "f") { force = true; interactive = "never"; }
         else if (flag === "i") { interactive = "always"; force = false; }
-        else if (flag === "I") interactive = "once";
+        else if (flag === "I") { interactive = "once"; force = false; }
       }
       args.push(name);
     }
@@ -85,7 +86,7 @@ export function createRmCommand(configuration: RmCommandsOptions = {}): CommandD
     if (force) parsed.flags.add("f"); else parsed.flags.delete("f");
     if (!parsed.flags.has("f")) requireOperands(parsed.operands);
     const recursive = parsed.flags.has("r") || parsed.flags.has("R");
-    const recursiveTraversal = recursive && (parsed.flags.has("v") || interactive === "always" || maxRecursiveDirectoryDepth !== Infinity);
+    const recursiveTraversal = recursive && (parsed.flags.has("v") || interactive === "always" || maxRecursiveDirectoryDepth !== Infinity || maxDirectoryEntries !== Infinity);
     let answers: AsyncGenerator<{ bytes: Uint8Array }> | undefined;
     const confirm = async (question: string): Promise<boolean> => {
       answers ??= lines(readBytes(context.stdin, context.signal));

@@ -124,7 +124,7 @@ export function restoreTypedArrayView(buffer: ArrayBufferLike, byteOffset: numbe
     if (isSandboxSharedArrayBuffer(buffer) || resizeBuffer === undefined || options === undefined || required > options.maxByteLength)
       throw new RangeError("Float32Array layout exceeds backing capacity.");
     budget?.allocateArrayLength(Math.ceil(required / Native.BYTES_PER_ELEMENT));
-    budget?.provisionDataUsage(required - originalLength)();
+    if (budget !== undefined) budget.checkDataUsage(budget.currentDataSize + required - originalLength);
     Reflect.apply(resizeBuffer, buffer, [required]);
   }
   try {
@@ -239,7 +239,7 @@ export function typedArrayNumber(value: unknown): number {
 
 export function checkTypedArrayAllocation(length: number, budget: Budget, elementSize = Float32Array.BYTES_PER_ELEMENT): void {
   budget.allocateArrayLength(length);
-  budget.provisionDataUsage(length * elementSize + 1)();
+  budget.checkDataUsage(budget.currentDataSize + length * elementSize + 1);
 }
 
 // Track sandbox-bound copies only; outbound BufferSources must remain native.

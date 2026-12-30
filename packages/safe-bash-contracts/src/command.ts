@@ -1,6 +1,8 @@
 import { builtInDirectContextExecutors } from "./runtime-control.js";
 import type { FuseStat, FuseFileSystem } from "./filesystem.js";
+import type { BytePath } from "@poe-code/safe-fs/contracts";
 import type { CommandFileSystemRequirement } from "./command-requirements.js";
+import type { CommandFileDescriptor } from "./filesystem-descriptor.js";
 import type { ByteSink, ByteSource } from "./io.js";
 import type { ProcessSignals } from "./process.js";
 import type { AdmittedHandles } from "./descriptor-lease.js";
@@ -252,6 +254,8 @@ export interface CommandInvokeOptions {
   readonly replaceEnv?: boolean;
   /** Prefer registered external command variants and exclude unexported shell functions. */
   readonly externalInvocation?: boolean;
+  /** Notify after executable lookup succeeds, before the command runs or consumes input. */
+  readonly onLaunch?: () => void;
   /** Report a launch failure instead of writing the shell diagnostic; child stderr is unchanged. */
   readonly onLaunchFailure?: (reason: string) => void | Promise<void>;
 }
@@ -291,7 +295,7 @@ export interface CommandContext {
     /** Metadata of an open virtual file descriptor; undefined when closed, ENOTSUP when unobservable. */
     descriptorStat?(descriptor: number): Promise<FuseStat | undefined>;
     /** Compare retained shell descriptors with each other or a live pathname. */
-    sameFile?(left: string, right: string): Promise<boolean>;
+    sameFile?(left: string | BytePath, right: string | BytePath): Promise<boolean>;
   };
   readonly capabilities?: InvocationCapabilities | undefined;
   readonly admittedHandles?: AdmittedHandles | undefined;
@@ -309,6 +313,10 @@ export interface CommandContext {
     readonly path: string;
     readonly seekable?: boolean;
     readonly position?: bigint | undefined;
+    /** Enable append for this open descriptor and all duplicates, without moving its cursor. */
+    enableAppend?(): void;
+    readonly getattr?: CommandFileDescriptor["getattr"];
+    readonly setattr?: CommandFileDescriptor["setattr"];
     seek?(position: bigint, options?: import("@poe-code/safe-fs").FsOptions): Promise<void>;
     sync?(dataOnly: boolean, options?: import("@poe-code/safe-fs").FsOptions): Promise<void>;
   };

@@ -11,7 +11,7 @@ for (const option of ["-T", "-Z"]) {
       const fs = await filesystem({ target: "old\n" });
       const entry = await resolveFusePath(fs, "/work/target");
       await fs.setattr!(entry.ino, { mtimeNs: 1704067200000000000n + nanos });
-      const actual = await run("patch", [option], { fs, input:
+      const actual = await run("patch", [option], { fs, env: { TZ: "Pacific/Chatham" }, input:
         `--- target\t2024-01-01 01:00:00${fraction} +0100\n+++ target\t2024-01-02 00:00:00${fraction} +0000\n@@ -1 +1 @@\n-old\n+new\n`,
       });
       assert.equal(actual.exitCode, 0);

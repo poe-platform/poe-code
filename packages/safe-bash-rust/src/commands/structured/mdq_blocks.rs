@@ -581,9 +581,23 @@ fn parse_inner(
                 break 'line;
             }
             if let Some(Leaf::Paragraph(s)) = &mut leaf {
-                if !s.contains('\n')
-                    && let Some(t) = table(s, &line.raw_from(offset), mode.tables)
+                if (!mode.native || !s.contains('\n'))
+                    && let Some(t) = table(
+                        s.rsplit('\n').next().unwrap(),
+                        &line.raw_from(offset),
+                        mode.tables,
+                    )
                 {
+                    if let Some((before, _)) = s.rsplit_once('\n') {
+                        *s = before.to_owned();
+                        finish(
+                            &mut leaf,
+                            stack.last_mut().unwrap(),
+                            defs,
+                            None,
+                            mode.native,
+                        );
+                    }
                     leaf = Some(Leaf::Table(t));
                     break 'line;
                 }
@@ -806,6 +820,14 @@ fn parse_inner(
                 sources[id].1.push('\n');
             }
         }
+    }
+    // EOF terminates enclosing quotes just like a following unquoted line.
+    if stack
+        .iter()
+        .any(|frame| matches!(frame.kind, Container::Quote))
+        && let Some(Leaf::Fence { closed, .. }) = &mut leaf
+    {
+        *closed = true;
     }
     finish(
         &mut leaf,

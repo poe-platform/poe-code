@@ -28,7 +28,7 @@ import type { FormatSelection } from "./formats.js";
 import type { AdapterContext, ReaderCapability } from "./types.js";
 import { parseCommonMarkBlocks, type PendingBlock } from "./commonmark-blocks.js";
 import { parseCommonMarkInlines, scanMarkdownRawAttribute } from "./commonmark-inlines.js";
-import { decodeSyntax, fencedDivAttributes } from "./commonmark-syntax.js";
+import { decodeSyntax, fencedDivAttributes, readLabel } from "./commonmark-syntax.js";
 
 /** Resident YAML frontmatter semantics; the retained reader uses caller-backed
  * composition and conversion with matching metadata behavior. */
@@ -66,7 +66,7 @@ export function expandPandocTabs() {
 
 export function pandocMarkdownExtensions(selection?: FormatSelection) {
   const name = selection?.name ?? selection?.descriptor?.name ?? "commonmark";
-  return {...selection?.extensions, yaml_metadata_block: selection?.extensions.yaml_metadata_block ?? name !== "gfm", autolinkClasses: selection?.autolinkClasses ?? false, pandoc_code_blocks: true, pandoc_html_blocks: true, pandoc_whitespace: ["commonmark", "commonmark_x", "gfm"].includes(name), pandoc_link_targets: ["gfm", "commonmark", "commonmark_x"].includes(name), pandoc_pipe_tables: !["gfm", "commonmark", "commonmark_x"].includes(name), pandoc_task_groups: ["gfm", "commonmark", "commonmark_x"].includes(name), pandoc_last_reference: !["gfm", "commonmark", "commonmark_x"].includes(name)};
+  return {...selection?.extensions, yaml_metadata_block: selection?.extensions.yaml_metadata_block ?? name !== "gfm", autolinkClasses: selection?.autolinkClasses ?? false, pandoc_code_blocks: true, pandoc_markdown: !["commonmark", "commonmark_x", "gfm"].includes(name), pandoc_html_blocks: true, pandoc_whitespace: ["commonmark", "commonmark_x", "gfm"].includes(name), pandoc_link_targets: ["gfm", "commonmark", "commonmark_x"].includes(name), pandoc_pipe_tables: !["gfm", "commonmark", "commonmark_x"].includes(name), pandoc_task_groups: ["gfm", "commonmark", "commonmark_x"].includes(name), pandoc_last_reference: !["gfm", "commonmark", "commonmark_x"].includes(name)};
 }
 
 export const readCommonMark: ReaderCapability["read"] = async (input, context, selection) => {
@@ -132,6 +132,29 @@ export async function parseCommonMarkSource(rawText: string, base: string | unde
     }
     return parsed ? start + match[0].length : undefined;
   });
+  if (extensions.pandoc_last_reference) {
+    const references = new Map<string, typeof pending.definitions[number]>();
+    let sourceOffset = 0, sourceLine = 1;
+    for (const definition of pending.definitions) {
+      await context.cooperate();
+      const previous = references.get(definition.label);
+      if (previous && (decodeSyntax(previous.destination, context) !== decodeSyntax(definition.destination, context) ||
+        decodeSyntax(previous.title, context) !== decodeSyntax(definition.title, context))) {
+        const {line, column} = definition.source.start;
+        while (sourceLine < line) {
+          context.checkpoint();
+          const char = text[sourceOffset++];
+          if (char === "\r") {if (text[sourceOffset] === "\n") sourceOffset++; sourceLine++;}
+          else if (char === "\n") sourceLine++;
+        }
+        const label = readLabel(text, sourceOffset + column - 1, context)!.label;
+        context.report({code: "W_DUPLICATE_LINK_REFERENCE", operation: "read", format: "markdown",
+          message: `Duplicate link reference '[${label}]' at line ${line} column ${column}`, location: `${line}:${column}`});
+      }
+      if (!previous) context.charge("retainedBytes", 48);
+      references.set(definition.label, definition);
+    }
+  }
   extensions = {...extensions, citations: extensions.citations ?? (metadata.bibliography !== undefined || metadata.references !== undefined)};
   const identifiers = new Set<string>();
   const gfmIdentifiers = new Map<string, number>();

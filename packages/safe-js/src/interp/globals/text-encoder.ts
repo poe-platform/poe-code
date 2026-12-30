@@ -10,9 +10,10 @@ import { checkTypedArrayAllocation, nativeTypedArrayView, requireUint8Array, typ
 import { typedArrayPrototypes } from "../typed-array-prototypes.js";
 import { allocateProducedSandboxValue, createSandboxClosure, type SandboxClosure, type SandboxValue } from "../values.js";
 
+export const textEncoderInstances = new WeakSet<object>();
+
 export function createTextEncoderGlobal(realmBudget: Budget): SandboxClosure {
   const prototype = createIntrinsicObject();
-  const instances = new WeakSet<object>();
   const encoder = new TextEncoder();
   const constructor = createSandboxClosure({
     guest: true, sandbox: true, name: "TextEncoder", length: 0,
@@ -28,7 +29,7 @@ export function createTextEncoderGlobal(realmBudget: Budget): SandboxClosure {
           selected = getFunctionRealmPrototype(target, "TextEncoder", prototype);
         const result = createIntrinsicObject();
         setSandboxPrototype(result, selected, budget);
-        instances.add(result);
+        textEncoderInstances.add(result);
         return allocateProducedSandboxValue(result, budget);
       } finally { release(); }
     },
@@ -36,7 +37,7 @@ export function createTextEncoderGlobal(realmBudget: Budget): SandboxClosure {
   const encoding = createSandboxClosure({
     guest: true, sandbox: true, name: "get encoding", length: 0,
     call: (_args, context) => {
-      if (!instances.has(context?.thisValue as object)) throw new TypeError("Incompatible TextEncoder receiver.");
+      if (!textEncoderInstances.has(context?.thisValue as object)) throw new TypeError("Incompatible TextEncoder receiver.");
       return "utf-8";
     },
   });
@@ -45,7 +46,7 @@ export function createTextEncoderGlobal(realmBudget: Budget): SandboxClosure {
     call: async (args, context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const receiver = context?.thisValue;
-      if (!instances.has(receiver as object)) throw new TypeError("Incompatible TextEncoder receiver.");
+      if (!textEncoderInstances.has(receiver as object)) throw new TypeError("Incompatible TextEncoder receiver.");
       const release = retainValues(budget, () => [receiver, ...args]);
       try {
         const text = budget.allocateString(await sandboxString(name === "encode" && args[0] === undefined ? "" : args[0], budget, context));

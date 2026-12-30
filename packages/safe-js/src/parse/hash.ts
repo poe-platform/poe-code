@@ -8,6 +8,17 @@ const FNV_PRIME = 0x01000193;
 
 const IGNORED_KEYS = new Set(["nodeId", "raw", "span"]);
 
+// Before syntax is complete, identity includes the exact source and grammar.
+export function hashCompilationSource(source: string, sourceType?: "module", importSpecifiers?: readonly string[]): string {
+  let hash = FNV_OFFSET_BASIS;
+  const text = JSON.stringify([sourceType ?? "function", sourceType === "module" ? undefined : importSpecifiers, source]);
+  for (let index = 0; index < text.length; index++) {
+    hash ^= text.charCodeAt(index);
+    hash = Math.imul(hash, FNV_PRIME) >>> 0;
+  }
+  return `raw:${hash.toString(16).padStart(8, "0")}`;
+}
+
 export function hashSource(
   source: string,
   owner?: CompileOwner,

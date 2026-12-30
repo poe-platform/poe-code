@@ -459,6 +459,25 @@ mod tests {
     }
 
     #[test]
+    fn mdq_crlf_flag_does_not_change_office_or_excel_validation() {
+        for pattern in ["(?R)a", "(?mR)a", "(?R:a)", "(?-R)a"] {
+            assert!(ZeroRegex::mdq(pattern).is_ok(), "{pattern}");
+            assert!(
+                ZeroRegex::office(pattern, false, &mut 1_000_000)
+                    .unwrap()
+                    .is_none(),
+                "{pattern}"
+            );
+            assert!(
+                ZeroRegex::excel(pattern, false, &mut 1_000_000)
+                    .unwrap()
+                    .is_none(),
+                "{pattern}"
+            );
+        }
+    }
+
+    #[test]
     fn excel_branch_reset_syntax_does_not_change_mdq_validation() {
         for pattern in [r"(?|(a)|(b))", r"(a)\g{1}", r"(?'n'a)"] {
             assert!(ZeroRegex::mdq(pattern).is_err(), "{pattern}");

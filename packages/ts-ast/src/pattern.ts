@@ -68,9 +68,13 @@ export function patternNode(pattern: string, language: Language, selector?: (nod
   const { source, markers } = prepare(pattern, language);
   let tree = parseCode(language === 'c' && !source.trimEnd().endsWith(';') ? source + ';' :
     language === 'php' && !source.includes('<?') ? '<?php ' + source + (source.trimEnd().endsWith(';') ? '' : ';') : source, language);
+  // Rust requires a terminator for bare expressions such as identifiers and literals.
+  if (language === 'rust' && tree.errors.length && !source.trimEnd().endsWith(';')) {
+    tree = parseCode(source + '\n;', language);
+  }
   let selected: CodeNode | undefined;
   // These grammars interpret a standalone call as a declaration or an error.
-  if ((language === 'solidity' && tree.errors.length) || (language === 'dart' && tree.root.children.filter(n => !n.trivia).length === 1 && tree.root.children.some(n => n.kind === 'function_signature'))) {
+  if ((language === 'solidity' && tree.errors.length) || (language === 'dart' && tree.root.children.filter(n => !n.trivia && !(n.kind === 'ERROR' && !n.text)).length === 1 && tree.root.children.some(n => n.kind === 'function_signature'))) {
     tree = parseCode(`${language === 'dart' ? 'void' : 'function'} astPattern() { ${source}${source.trimEnd().endsWith(';') ? '' : ';'} }`, language);
     selected = [...tree.walk()].find(node => node.kind === 'expression_statement');
   }
@@ -92,8 +96,14 @@ export function patternNode(pattern: string, language: Language, selector?: (nod
     if (!selected) throw new Error('Pattern selector did not match');
     return selected;
   }
+  // A bare terminator selects the token, not its empty-statement wrapper.
+  if (source.trim() === ';') selected = [...tree.walk()].find(node => node.kind === ';');
   let result = selected ?? tree.root;
   while (result === tree.root || wrappers.has(result.kind)) {
+    // An explicit terminator belongs to the statement's match and rewrite span.
+    if ((result.kind === 'ExpressionStatement'
+        || ((language === 'c' || language === 'rust') && result.kind === 'expression_statement')) && tree.source === source
+        && result.children.some(node => node.kind === ';')) break;
     const significant = result.children.filter(n => !n.trivia && n.kind !== ';' && n.kind !== 'php_tag' && !(n.kind === 'ERROR' && !n.text));
     if (significant.length !== 1) break;
     result = significant[0]!;

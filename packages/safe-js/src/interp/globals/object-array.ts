@@ -1,7 +1,7 @@
 import {reflectionKey, reflectionMethods, reflectionPaths, type ReflectionOperation} from "../reflection-frame.js";
 import type {PropertyOperationState} from "../property-operation-state.js";
 import {createNativeStringFrame, nativeStringMethods} from "../native-string-frame.js";
-import { isFatalSandboxError, type Budget, type CompileOwner } from "../budget.js";
+import { isFatalSandboxError, resumableBudgetErrors, type Budget, type CompileOwner } from "../budget.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
 import { guestProxyStates } from "../guest-proxy.js";
 import { sandboxIsArray } from "../guest-proxy-array.js";
@@ -1583,9 +1583,14 @@ function stringFromCodes(
   budget: Budget,
   context?: SandboxCallContext
 ): string | Promise<string> {
-  let result = "";
-  let index = 0;
-  const release = retainValues(budget, () => [...args, result]);
+  const frame = context?.reflectionFrame;
+  const saved = frame?.operation === "String.fromCharCode" || frame?.operation === "String.fromCodePoint" ? frame : undefined;
+  const state = (saved?.state ?? {phase: "step", index: 0, result: ""}) as {
+    phase: "step" | "convert" | "append"; index: number; result: string;
+    conversion?: PrimitiveConversionState; value?: number; part?: string;
+  };
+  if (saved !== undefined) saved.state = state as unknown as SandboxValue;
+  const release = retainValues(budget, () => [...args, state]);
   try {
     const output = advance();
     if (typeof output !== "string") return output.finally(release);
@@ -1596,17 +1601,34 @@ function stringFromCodes(
     throw error;
   }
 
+  function converted(value: number): void {
+    state.value = value;
+    state.part = convert(value);
+    delete state.conversion;
+    state.phase = "append";
+  }
+
   function advance(): string | Promise<string> {
-    while (index < args.length) {
-      budget.visitNode();
-      const number = sandboxNumber(args[index++], budget, context);
-      if (number instanceof Promise) return number.then(value => {
-        result = budget.allocateString(result + convert(value));
-        return advance();
-      });
-      result = budget.allocateString(result + convert(number));
+    while (state.index < args.length) {
+      if (state.phase === "step") {budget.visitNode(); state.phase = "convert";}
+      if (state.phase === "convert") {
+        const number = sandboxNumber(args[state.index], budget, context, false,
+          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+        if (number instanceof Promise) return number.then(value => {converted(value); return advance();});
+        converted(number);
+      }
+      try {budget.allocateStringLength(state.result.length + state.part!.length);}
+      catch (error) {
+        if (saved?.state === state && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+        throw error;
+      }
+      state.result += state.part!;
+      delete state.value;
+      delete state.part;
+      state.index++;
+      state.phase = "step";
     }
-    return result;
+    return state.result;
   }
 }
 
@@ -1615,37 +1637,92 @@ async function stringRaw(
   budget: Budget,
   context?: SandboxCallContext
 ): Promise<string> {
-  const [template, ...substitutions] = args;
+  const template = args[0];
   if (template === null || template === undefined)
     throw new TypeError("String.raw requires a template object.");
-  let cooked: SandboxValue;
-  let raw: SandboxValue;
-  let result = "";
-  const release = retainValues(budget, () => [...args, cooked, raw, result]);
+  const frame = context?.reflectionFrame?.operation === "String.raw" ? context.reflectionFrame : undefined;
+  const state = (frame?.state ?? {
+    phase: "raw", cooked: typeof template === "object" ? template : createSandboxBox(template),
+    index: 0, result: "", substitution: false
+  }) as {
+    phase: "raw" | "length" | "length-number" | "step" | "element" | "primitive" | "string" | "append";
+    cooked: SandboxValue; raw?: SandboxValue; length?: number; index: number; result: string; substitution: boolean;
+    value?: SandboxValue; part?: string; property?: PropertyOperationState; conversion?: PrimitiveConversionState;
+  };
+  if (frame !== undefined) frame.state = state as unknown as SandboxValue;
+  const release = retainValues(budget, () => [...args, state as unknown as SandboxValue]);
+  const read = (value: SandboxValue, key: string) => context?.getProperty !== undefined
+    ? context.getProperty(value, key, context.sourceReference, state.property ??= {phase: "init"})
+    : sandboxGetProperty(value, key, value, budget, context, undefined, state.property ??= {phase: "init"});
   try {
-    cooked = typeof template === "object" ? template : createSandboxBox(template);
-    raw = await (context?.getProperty !== undefined
-      ? context.getProperty(cooked, "raw")
-      : sandboxGetProperty(cooked, "raw", cooked, budget, context));
-    if (raw === null || raw === undefined)
-      throw new TypeError("String.raw requires raw strings.");
-    if (typeof raw !== "object") raw = createSandboxBox(raw);
-    const number = await sandboxNumber(await (context?.getProperty !== undefined
-      ? context.getProperty(raw, "length")
-      : sandboxGetProperty(raw, "length", raw, budget, context)), budget, context);
-    const length = Number.isNaN(number) || number <= 0
-      ? 0 : Math.min(Math.trunc(number), Number.MAX_SAFE_INTEGER);
-    for (let index = 0; index < length; index++) {
-      budget.visitNode();
-      const part = await (context?.getProperty !== undefined
-        ? context.getProperty(raw, String(index))
-        : sandboxGetProperty(raw, String(index), raw, budget, context));
-      result = budget.allocateString(result + (await sandboxString(part, budget, context)));
-      if (index + 1 < length && index < substitutions.length)
-        result = budget.allocateString(result + (await sandboxString(substitutions[index], budget, context)));
+    for (;;) {
+      switch (state.phase) {
+        case "raw": {
+          const raw = await read(state.cooked, "raw");
+          if (raw === null || raw === undefined) throw new TypeError("String.raw requires raw strings.");
+          state.raw = typeof raw === "object" ? raw : createSandboxBox(raw);
+          delete state.property;
+          state.phase = "length";
+          break;
+        }
+        case "length":
+          state.value = await read(state.raw!, "length");
+          delete state.property;
+          state.phase = "length-number";
+          break;
+        case "length-number": {
+          const number = await sandboxNumber(state.value, budget, context, false,
+            state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+          state.length = Number.isNaN(number) || number <= 0 ? 0 : Math.min(Math.trunc(number), Number.MAX_SAFE_INTEGER);
+          delete state.conversion; delete state.value;
+          state.phase = "step";
+          break;
+        }
+        case "step":
+          if (state.index >= state.length!) return state.result;
+          budget.visitNode();
+          state.phase = "element";
+          break;
+        case "element":
+          state.value = await read(state.raw!, String(state.index));
+          delete state.property;
+          state.phase = "primitive";
+          break;
+        case "primitive":
+          if (state.value !== null && typeof state.value === "object") state.value = await objectToPrimitive(
+            state.value, budget, context, new Set(), "string", false,
+            state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+          delete state.conversion;
+          state.phase = "string";
+          break;
+        case "string":
+          try {state.part = await sandboxString(state.value, budget, context);}
+          catch (error) {
+            if (frame?.state === state && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+            throw error;
+          }
+          delete state.value;
+          state.phase = "append";
+          break;
+        case "append":
+          try {budget.allocateStringLength(state.result.length + state.part!.length);}
+          catch (error) {
+            if (frame?.state === state && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+            throw error;
+          }
+          state.result += state.part!;
+          delete state.part;
+          if (!state.substitution && state.index + 1 < state.length! && state.index + 1 < args.length) {
+            state.substitution = true;
+            state.value = args[state.index + 1];
+            state.phase = "primitive";
+          } else {
+            state.substitution = false;
+            state.index++;
+            state.phase = "step";
+          }
+          break;
+      }
     }
-    return result;
-  } finally {
-    release();
-  }
+  } finally {release();}
 }

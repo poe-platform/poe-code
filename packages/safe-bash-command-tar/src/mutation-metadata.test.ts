@@ -20,7 +20,7 @@ async function run(fs: FuseFileSystem, args: string[]) {
 
 test("tar one-file update avoids metadata IO for unrelated members", async () => {
   const original = Buffer.concat([
-    ...Array.from({ length: 130 }, (_, index) => headerBytes({ name: `f${index}`, type: "0", linkname: "", size: 0, mode: 0o644, uid: 0, gid: 0, mtime: 100 })),
+    ...Array.from({ length: 130 }, (_, index) => headerBytes({ name: `f${index}`, type: "0", linkname: "", size: 0, mode: 0o644, uid: 0, gid: 0, mtimeNs: 100000000000n })),
     Buffer.alloc(1024),
   ]);
   const results = [];
@@ -54,7 +54,7 @@ test("tar one-file update avoids metadata IO for unrelated members", async () =>
 for (const seconds of [100, 200, 300, 301]) test(`tar update compares ${seconds} against the newest duplicate timestamp`, async () => {
   const fs = createMemoryFuseFileSystem();
   const original = Buffer.concat([
-    ...[100, 300, 200].map(mtime => headerBytes({ name: "file", type: "0", linkname: "", size: 0, mode: 0o644, uid: 0, gid: 0, mtime })),
+    ...[100, 300, 200].map(mtime => headerBytes({ name: "file", type: "0", linkname: "", size: 0, mode: 0o644, uid: 0, gid: 0, mtimeNs: BigInt(mtime) * 1_000_000_000n })),
     Buffer.alloc(1024),
   ]);
   await writeFuseFile(fs, "/archive.tar", original);

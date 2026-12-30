@@ -5,6 +5,7 @@ import {validateCasedSchemaMembers} from "./schema-member-names.js";
 import {buildToolDescription,formatSegment,formatToolName,matchesAllowlist} from "./mcp-metadata.js";
 import {applySchemaCasing} from "./mcp-schema.js";
 import {callNative,protect} from "./host-errors.js";
+import {cloneDefaultValue} from "toolcraft-schema-rust";
 const native=createRequire(import.meta.url)("./toolcraft-rust.node");
 let depth=0;
 function invoke(operation,args){if(depth>=128)throw new RangeError("Maximum call stack size exceeded");depth++;try{return callNative(native.mcpToolsPolicy,operation,args,host);}finally{depth--;}}
@@ -22,7 +23,8 @@ const operations={
   conflict(existing,path,name){throw new UserError(`MCP commands "${existing}" and "${path}" use conflicting tool name "${name}".`);},
   definition(tools,node,commandPath,name,params,casing){
     tools.push({
-      ...(node.annotations===undefined?{}:{annotations:{...node.annotations}}),command:node,commandPath,name,
+      ...(node.annotations===undefined?{}:{annotations:{...node.annotations}}),
+      ...(node._meta===undefined?{}:{_meta:cloneDefaultValue(node._meta)}),command:node,commandPath,name,
       ...(node.title===undefined?{}:{title:node.title}),
       description:buildToolDescription(node.description,params,node.examples,node.name,casing),
       inputSchema:applySchemaCasing(params,casing,"input"),paramsSchema:params,

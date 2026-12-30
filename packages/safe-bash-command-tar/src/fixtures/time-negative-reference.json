@@ -1,0 +1,415 @@
+{
+  "reference": "GNU tar 1.35, LC_ALL=C: tar --format=pax --owner=12 --group=34 -cf input.tar data; tar -tvf input.tar [--full-time], TZ as recorded. Archives are gzip/base64; negative fractions use GNU listing conventions, while mtimeNs retains the exact original instant.",
+  "payload": "REFUQQD/Cg==",
+  "mode": 416,
+  "nlink": 1,
+  "cases": [
+    {
+      "stamp": "-0.125",
+      "mtimeNs": "-125000000",
+      "archive": "H4sIAAAAAAAA/+3UPW4CMRCG4ak5hS/A8s3aaydFCiQKyhRcwIEtoggpgkXi9olASCERXf6T92nG48rN62ZyW/fzvq76zXayqkO1jydJOaXjlPR2SiW/nA/37iqdhb19gd12qBuT7H/yHNbD/bq/Gavxtht5DvV8jwrL4+7l+iqnLnvbJC+eYlQcfffr8V6flPyF/k+9++kfSO1Z8+V1/yqlRAv6Sf3f1eXD7tH+mtl0MbUnQgYAAAAAAAAAAAAAALBf6hl7YkC5ACgAAA==",
+      "listings": [
+        {
+          "tz": "UTC",
+          "fullTime": false,
+          "stdout": "-rw-r----- 12/backup         7 1970-01-01 00:00 data\n"
+        },
+        {
+          "tz": "UTC",
+          "fullTime": true,
+          "stdout": "-rw-r----- 12/backup         7 1970-01-01 00:00:00.125 data\n"
+        },
+        {
+          "tz": "America/New_York",
+          "fullTime": false,
+          "stdout": "-rw-r----- 12/backup         7 1969-12-31 19:00 data\n"
+        },
+        {
+          "tz": "America/New_York",
+          "fullTime": true,
+          "stdout": "-rw-r----- 12/backup         7 1969-12-31 19:00:00.125 data\n"
+        },
+        {
+          "tz": "Asia/Kathmandu",
+          "fullTime": false,
+          "stdout": "-rw-r----- 12/backup         7 1970-01-01 05:30 data\n"
+        },
+        {
+          "tz": "Asia/Kathmandu",
+          "fullTime": true,
+          "stdout": "-rw-r----- 12/backup         7 1970-01-01 05:30:00.125 data\n"
+        }
+      ]
+    },
+    {
+      "stamp": "-1.125",
+      "mtimeNs": "-1125000000",
+      "archive": "H4sIAAAAAAAA/+3UPY7CMBBA4ak5hS+wYSZxbCgoIlFsSbEXMJACISQUgpTbg0BIsKvtdvl/XzMeV26es/4kdZ91mtfNpj9PbZL/p6oavD9OVf05VWM4nw/3ZhpLcZ3cwHbTpkZU5T1ZcKt2sapHH5ZZXvYsuHS5F+pmx93icBB8GSzPfJH74L0WvXu/Hn91peR/6f/Uu53+AZ9fNB+/968xxkKcPlL/0zRbbtfyasbVVyU7QgYAAAAAAAAAAAAAAJAntQeoNm31ACgAAA==",
+      "listings": [
+        {
+          "tz": "UTC",
+          "fullTime": false,
+          "stdout": "-rw-r----- 12/backup         7 1969-12-31 23:59 data\n"
+        },
+        {
+          "tz": "UTC",
+          "fullTime": true,
+          "stdout": "-rw-r----- 12/backup         7 1969-12-31 23:59:59.125 data\n"
+        },
+        {
+          "tz": "America/New_York",
+          "fullTime": false,
+          "stdout": "-rw-r----- 12/backup         7 1969-12-31 18:59 data\n"
+        },
+        {
+          "tz": "America/New_York",
+          "fullTime": true,
+          "stdout": "-rw-r----- 12/backup         7 1969-12-31 18:59:59.125 data\n"
+        },
+        {
+          "tz": "Asia/Kathmandu",
+          "fullTime": false,
+          "stdout": "-rw-r----- 12/backup         7 1970-01-01 05:29 data\n"
+        },
+        {
+          "tz": "Asia/Kathmandu",
+          "fullTime": true,
+          "stdout": "-rw-r----- 12/backup         7 1970-01-01 05:29:59.125 data\n"
+        }
+      ]
+    },
+    {
+      "stamp": "-59.125",
+      "mtimeNs": "-59125000000",
+      "archive": "H4sIAAAAAAAA/+3UPWrDQBBA4al1ir2A5RlptRsVKQQpXKbwBTa2ihAMwZJAt09AuLCCO//ETt7XzDLVNG/z5WsaV23atvtuuU19kstTVQ3eT1NVf061o/e0N9Ng4ka5gaHr015U5X+y6Hb9+659XlR1bkWVWXRptijVbaaFxfop+CpYkXtfhRDqssh++36c50rJn+j/0Lgd/gFfHDUf5/1rjLEUp/fU/1vafAyf8te8NOtGvsgYAAAAAAAAAAAAAABAHtQ30quf+QAoAAA=",
+      "listings": [
+        {
+          "tz": "UTC",
+          "fullTime": false,
+          "stdout": "-rw-r----- 12/backup         7 1969-12-31 23:59 data\n"
+        },
+        {
+          "tz": "UTC",
+          "fullTime": true,
+          "stdout": "-rw-r----- 12/backup         7 1969-12-31 23:59:01.125 data\n"
+        },
+        {
+          "tz": "America/New_York",
+          "fullTime": false,
+          "stdout": "-rw-r----- 12/backup         7 1969-12-31 18:59 data\n"
+        },
+        {
+          "tz": "America/New_York",
+          "fullTime": true,
+          "stdout": "-rw-r----- 12/backup         7 1969-12-31 18:59:01.125 data\n"
+        },
+        {
+          "tz": "Asia/Kathmandu",
+          "fullTime": false,
+          "stdout": "-rw-r----- 12/backup         7 1970-01-01 05:29 data\n"
+        },
+        {
+          "tz": "Asia/Kathmandu",
+          "fullTime": true,
+          "stdout": "-rw-r----- 12/backup         7 1970-01-01 05:29:01.125 data\n"
+        }
+      ]
+    },
+    {
+      "stamp": "-60.125",
+      "mtimeNs": "-60125000000",
+      "archive": "H4sIAAAAAAAA/+3Uvw4BQRCA8ak9xb6AM3O3t0uhkCiUCi+wuEJEIpzE25NcFIjOf75fM5uppvk264zTflSlebXZduapTvJ4qqrB+2aq6vVUO3s3ezMNJm4vL7Db1mkjqvKfLLpVvVhV/XbQzPKyZdGli0WhbtYsLPa6wZfB8syXXV+E3Pda774f93lS8jf6PzVup3/A52fNx8v+NcZYiNNP6n+aZsvdWn7NcDAZyIGMAQAAAAAAAAAAAAAA5EsdAcR3yTEAKAAA",
+      "listings": [
+        {
+          "tz": "UTC",
+          "fullTime": false,
+          "stdout": "-rw-r----- 12/backup         7 1969-12-31 23:59 data\n"
+        },
+        {
+          "tz": "UTC",
+          "fullTime": true,
+          "stdout": "-rw-r----- 12/backup         7 1969-12-31 23:59:00.125 data\n"
+        },
+        {
+          "tz": "America/New_York",
+          "fullTime": false,
+          "stdout": "-rw-r----- 12/backup         7 1969-12-31 18:59 data\n"
+        },
+        {
+          "tz": "America/New_York",
+          "fullTime": true,
+          "stdout": "-rw-r----- 12/backup         7 1969-12-31 18:59:00.125 data\n"
+        },
+        {
+          "tz": "Asia/Kathmandu",
+          "fullTime": false,
+          "stdout": "-rw-r----- 12/backup         7 1970-01-01 05:29 data\n"
+        },
+        {
+          "tz": "Asia/Kathmandu",
+          "fullTime": true,
+          "stdout": "-rw-r----- 12/backup         7 1970-01-01 05:29:00.125 data\n"
+        }
+      ]
+    },
+    {
+      "stamp": "-61.125",
+      "mtimeNs": "-61125000000",
+      "archive": "H4sIAAAAAAAA/+3UOY7CQBBA0Yo5RV8AU2V6gYAAiWDCCbhAAw4QQkLGSNweJIvAHk3GLCz/JdWqqJLfxegznz+qvKnq42iTmyw/T1U1et9OVf061Trvdm+m0cSd5Q+cjk2uRVXekyW3b7b7ajaMVlgZBpZc7i3G6tbtwtJ0En2IVhY+mU1CKMPgv+/HfX4p+W/6vzVut3/Al53mU79/TSmNxekj9b/K693pIK9mMV/O5ULGAAAAAAAAAAAAAAAA8qSuRN0YMQAoAAA=",
+      "listings": [
+        {
+          "tz": "UTC",
+          "fullTime": false,
+          "stdout": "-rw-r----- 12/backup         7 1969-12-31 23:58 data\n"
+        },
+        {
+          "tz": "UTC",
+          "fullTime": true,
+          "stdout": "-rw-r----- 12/backup         7 1969-12-31 23:58:59.125 data\n"
+        },
+        {
+          "tz": "America/New_York",
+          "fullTime": false,
+          "stdout": "-rw-r----- 12/backup         7 1969-12-31 18:58 data\n"
+        },
+        {
+          "tz": "America/New_York",
+          "fullTime": true,
+          "stdout": "-rw-r----- 12/backup         7 1969-12-31 18:58:59.125 data\n"
+        },
+        {
+          "tz": "Asia/Kathmandu",
+          "fullTime": false,
+          "stdout": "-rw-r----- 12/backup         7 1970-01-01 05:28 data\n"
+        },
+        {
+          "tz": "Asia/Kathmandu",
+          "fullTime": true,
+          "stdout": "-rw-r----- 12/backup         7 1970-01-01 05:28:59.125 data\n"
+        }
+      ]
+    },
+    {
+      "stamp": "-100.5",
+      "mtimeNs": "-100500000000",
+      "archive": "H4sIAAAAAAAA/+3UO24CMRRG4VuzCm+A4feMH0yRAomCkiIbcGCKKEKKYJDYfRAICYjoyDvna66vKzfH1WhedrOuLLv1ZrQsfbGPJ0kphOOU9H5KOZ3Ph3vvlaO5nX2B7aYva5Psf/LJrfrnVfcw9FIVBz65crk3covj7nM7TiEmX1dh3LQxtk09+O7X416flPyN/k+9+9M/EOqL5vN1/8o5N+b0k/p/KouX7av9NdPJ48TeCBkAAAAAAAAAAAAAAMB+qT2i/156ACgAAA==",
+      "listings": [
+        {
+          "tz": "UTC",
+          "fullTime": false,
+          "stdout": "-rw-r----- 12/backup         7 1969-12-31 23:58 data\n"
+        },
+        {
+          "tz": "UTC",
+          "fullTime": true,
+          "stdout": "-rw-r----- 12/backup         7 1969-12-31 23:58:20.5 data\n"
+        },
+        {
+          "tz": "America/New_York",
+          "fullTime": false,
+          "stdout": "-rw-r----- 12/backup         7 1969-12-31 18:58 data\n"
+        },
+        {
+          "tz": "America/New_York",
+          "fullTime": true,
+          "stdout": "-rw-r----- 12/backup         7 1969-12-31 18:58:20.5 data\n"
+        },
+        {
+          "tz": "Asia/Kathmandu",
+          "fullTime": false,
+          "stdout": "-rw-r----- 12/backup         7 1970-01-01 05:28 data\n"
+        },
+        {
+          "tz": "Asia/Kathmandu",
+          "fullTime": true,
+          "stdout": "-rw-r----- 12/backup         7 1970-01-01 05:28:20.5 data\n"
+        }
+      ]
+    },
+    {
+      "stamp": "-1700000000.125",
+      "mtimeNs": "-1700000000125000000",
+      "archive": "H4sIAAAAAAAA/+3UOwoCMRRA0Ve7imzA8SWTSbSwECwsLdxA1ClEBNER3L3CoPjBRvDvPU1CXhXCTdYapu2gTNNytW5NU5Xk8VRVg/f1qqrXq1p32tfn1mrIxWzlBTbrKq1EVf6TK8yimi3KbtPG4wNk1hUNV5h0c5CrmdQDGzvt4ItgXeY7wavmPjbefR/c50nJ3+j/0Lg9/APenTUfL/vXGGMuRj+p/3GazDdL+TX93qgnO7IFAAAAAAAAAAAAAACQL7UH07l0qgAoAAA=",
+      "listings": [
+        {
+          "tz": "UTC",
+          "fullTime": false,
+          "stdout": "-rw-r----- 12/backup         7 1916-02-18 01:46 data\n"
+        },
+        {
+          "tz": "UTC",
+          "fullTime": true,
+          "stdout": "-rw-r----- 12/backup         7 1916-02-18 01:46:40.125 data\n"
+        },
+        {
+          "tz": "America/New_York",
+          "fullTime": false,
+          "stdout": "-rw-r----- 12/backup         7 1916-02-17 20:46 data\n"
+        },
+        {
+          "tz": "America/New_York",
+          "fullTime": true,
+          "stdout": "-rw-r----- 12/backup         7 1916-02-17 20:46:40.125 data\n"
+        },
+        {
+          "tz": "Asia/Kathmandu",
+          "fullTime": false,
+          "stdout": "-rw-r----- 12/backup         7 1916-02-18 07:27 data\n"
+        },
+        {
+          "tz": "Asia/Kathmandu",
+          "fullTime": true,
+          "stdout": "-rw-r----- 12/backup         7 1916-02-18 07:27:56.125 data\n"
+        }
+      ]
+    },
+    {
+      "stamp": "-1700000000",
+      "mtimeNs": "-1700000000000000000",
+      "archive": "H4sIAAAAAAAA/+3Uu6oCMRCA4al9iryAOpONm2NhsWBhaeELRN1CRDjoCr69wrLitRI9F/2/ZsJ0IfzpdMdpNyrTvFxvuvNUJXk+VdU8hHqq6vVUs9O53ptp7sXt5AdsN1Vai6p8Jm9uVS1W5aBt8fgALW8u3SwzdbN6abH/lYdebr7TMzVvIeu3fvseeMyLkr/Tf9O4Nf9A8GfNx8v+NcaYidO/1P80zZbbb3k3w2JSyJ58AQAAAAAAAAAAAAAA5J86AE+JKv4AKAAA",
+      "listings": [
+        {
+          "tz": "UTC",
+          "fullTime": false,
+          "stdout": "-rw-r----- 12/backup         7 1916-02-18 01:46 data\n"
+        },
+        {
+          "tz": "UTC",
+          "fullTime": true,
+          "stdout": "-rw-r----- 12/backup         7 1916-02-18 01:46:40 data\n"
+        },
+        {
+          "tz": "America/New_York",
+          "fullTime": false,
+          "stdout": "-rw-r----- 12/backup         7 1916-02-17 20:46 data\n"
+        },
+        {
+          "tz": "America/New_York",
+          "fullTime": true,
+          "stdout": "-rw-r----- 12/backup         7 1916-02-17 20:46:40 data\n"
+        },
+        {
+          "tz": "Asia/Kathmandu",
+          "fullTime": false,
+          "stdout": "-rw-r----- 12/backup         7 1916-02-18 07:27 data\n"
+        },
+        {
+          "tz": "Asia/Kathmandu",
+          "fullTime": true,
+          "stdout": "-rw-r----- 12/backup         7 1916-02-18 07:27:56 data\n"
+        }
+      ]
+    },
+    {
+      "stamp": "0",
+      "mtimeNs": "0",
+      "archive": "H4sIAAAAAAAA/+3UvQ4BQRSG4VO7ir2C9c2a2aFQSBRKhRsYbCEiEVbi7gnZAlH69z7NOTnVNO/k7XHaj6o0rzbb9jzVyR5Pkkrvz1PS7ZTCxX66O6cyWLa3F9ht67Qxyf6Tc1mqF6uqr1bRy2bn1cVet/ShdEUeik5XCr717nfiOZ6U/J3+m8Zd8w/44qL5eN2/Yowdy/RJ/U/TbLlb268ZDiYDO5A3AAAAAAAAAAAAAACAfakj+bQ3cQAoAAA=",
+      "listings": [
+        {
+          "tz": "UTC",
+          "fullTime": false,
+          "stdout": "-rw-r----- 12/backup         7 1970-01-01 00:00 data\n"
+        },
+        {
+          "tz": "UTC",
+          "fullTime": true,
+          "stdout": "-rw-r----- 12/backup         7 1970-01-01 00:00:00 data\n"
+        },
+        {
+          "tz": "America/New_York",
+          "fullTime": false,
+          "stdout": "-rw-r----- 12/backup         7 1969-12-31 19:00 data\n"
+        },
+        {
+          "tz": "America/New_York",
+          "fullTime": true,
+          "stdout": "-rw-r----- 12/backup         7 1969-12-31 19:00:00 data\n"
+        },
+        {
+          "tz": "Asia/Kathmandu",
+          "fullTime": false,
+          "stdout": "-rw-r----- 12/backup         7 1970-01-01 05:30 data\n"
+        },
+        {
+          "tz": "Asia/Kathmandu",
+          "fullTime": true,
+          "stdout": "-rw-r----- 12/backup         7 1970-01-01 05:30:00 data\n"
+        }
+      ]
+    },
+    {
+      "stamp": "0.125",
+      "mtimeNs": "125000000",
+      "archive": "H4sIAAAAAAAA/+3TOw6CQBCA4a05BSeAGWBZLSxMLCwtvMAKFMaYGIGE22t8xKix863/10xmttnmj+KJ78aVL6t1HZe+8ebxRETyLNtPEbmeIu70dririktN2JkXaOvGr42I+U9qw2UzX1YDiTSxgdrQn62phMV+Vdfv5ZnNNYls6qymLk+Cd/8d93tS8jf6P/aux9az5Kx5d9m/OLfrXz6p/5kvFu3K/JrRcDo0G1IGAAAAAAAAAAAAAAAwX2oL50b4vAAoAAA=",
+      "listings": [
+        {
+          "tz": "UTC",
+          "fullTime": false,
+          "stdout": "-rw-r----- 12/backup         7 1970-01-01 00:00 data\n"
+        },
+        {
+          "tz": "UTC",
+          "fullTime": true,
+          "stdout": "-rw-r----- 12/backup         7 1970-01-01 00:00:00.125 data\n"
+        },
+        {
+          "tz": "America/New_York",
+          "fullTime": false,
+          "stdout": "-rw-r----- 12/backup         7 1969-12-31 19:00 data\n"
+        },
+        {
+          "tz": "America/New_York",
+          "fullTime": true,
+          "stdout": "-rw-r----- 12/backup         7 1969-12-31 19:00:00.125 data\n"
+        },
+        {
+          "tz": "Asia/Kathmandu",
+          "fullTime": false,
+          "stdout": "-rw-r----- 12/backup         7 1970-01-01 05:30 data\n"
+        },
+        {
+          "tz": "Asia/Kathmandu",
+          "fullTime": true,
+          "stdout": "-rw-r----- 12/backup         7 1970-01-01 05:30:00.125 data\n"
+        }
+      ]
+    },
+    {
+      "stamp": "1700000000.125",
+      "mtimeNs": "1700000000125000000",
+      "archive": "H4sIAAAAAAAA/+3UPWoDMRCG4al9Cp1g/Y1WWm0KFwYXKVPkAoq9RQiGYK/Bt09w2KQwbgL5z/s0A9MN4lUzv6nH66Fuht1+vqljtY8nSV1KL1PS+ZR7Z55yTKUonfbu3kYLR/sCh/1YdybZ/xRT2I7322Hh5fU5Go95FlOol/atwnraX/Vdyp3HJmepLX3fz777GrzXJyV/of+pd5/+gRTf+pfKWf9Smy3oJ/V/V9cPh0f7a1bL26U9ES4AAAAAAAAAAAAAAID9Us9Gg4IpACgAAA==",
+      "listings": [
+        {
+          "tz": "UTC",
+          "fullTime": false,
+          "stdout": "-rw-r----- 12/backup         7 2023-11-14 22:13 data\n"
+        },
+        {
+          "tz": "UTC",
+          "fullTime": true,
+          "stdout": "-rw-r----- 12/backup         7 2023-11-14 22:13:20.125 data\n"
+        },
+        {
+          "tz": "America/New_York",
+          "fullTime": false,
+          "stdout": "-rw-r----- 12/backup         7 2023-11-14 17:13 data\n"
+        },
+        {
+          "tz": "America/New_York",
+          "fullTime": true,
+          "stdout": "-rw-r----- 12/backup         7 2023-11-14 17:13:20.125 data\n"
+        },
+        {
+          "tz": "Asia/Kathmandu",
+          "fullTime": false,
+          "stdout": "-rw-r----- 12/backup         7 2023-11-15 03:58 data\n"
+        },
+        {
+          "tz": "Asia/Kathmandu",
+          "fullTime": true,
+          "stdout": "-rw-r----- 12/backup         7 2023-11-15 03:58:20.125 data\n"
+        }
+      ]
+    }
+  ]
+}

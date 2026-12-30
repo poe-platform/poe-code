@@ -550,6 +550,7 @@ const extensionNames: Readonly<Record<string, string>> = {
   else: "else clause in if statement", halt: "Halt statement", print: "print statement",
   read: "read function", continue: "Continue statement", last: "Last variable", void: "void functions",
 };
+const reservedNames = new Set([...standardNames, ...Object.keys(extensionNames)]);
 
 class BcParser {
   private pos = 0;
@@ -557,6 +558,7 @@ class BcParser {
   private errorSourceName = "(standard_in)";
   private voidFunction: boolean | undefined;
   private invalid = false;
+  private invalidAutoName = false;
   private diagnostics: Diagnostic[] = [];
   private expressionDepth = 0;
   private comparisons = 0;
@@ -652,6 +654,7 @@ class BcParser {
         const failedAt = this.pos;
         this.pos = start;
         let braces = 0;
+        let discardNextLine = false;
         const lexicalErrors: Diagnostic[] = [];
         // Skip the failed line and any enclosing block, including a consumed newline.
         while (await this.at(this.pos)) {
@@ -660,9 +663,22 @@ class BcParser {
             lexicalErrors.push({ kind: "diagnostic", sourceName: token.sourceName, line: token.line, message: token.value! });
           }
           if (token.type === "punct" && token.value === "{") braces++;
-          if (token.type === "punct" && token.value === "}") braces = Math.max(0, braces - 1);
+          if (token.type === "punct" && token.value === "}") {
+            braces = Math.max(0, braces - 1);
+            const previous = this.tokens[this.pos - 2];
+            if (braces === 0 && this.invalidAutoName) {
+              discardNextLine = previous?.value === ";" && !previous.newline;
+            }
+          }
           if (this.pos >= failedAt && token.newline && braces === 0) break;
         }
+        // After a reserved auto name, GNU bc treats an inline ';}' as another
+        // failed statement and discards the next line. A newline before '}'
+        // or an omitted semicolon lets execution resume immediately.
+        if (discardNextLine) {
+          while (await this.at(this.pos)) if (this.tokens[this.pos++]!.newline) break;
+        }
+        this.invalidAutoName = false;
         yield* this.diagnostics;
         this.diagnostics = [];
         this.invalid = false;
@@ -711,6 +727,10 @@ class BcParser {
         while (true) {
           const p = await this.next();
           if (p?.type !== "id") throw new SyntaxError("expected variable name in auto");
+          if (reservedNames.has(p.name!)) {
+            this.invalidAutoName = true;
+            throw new SyntaxError("reserved variable name in auto");
+          }
           const array = await this.matchPunct("[");
           if (array && !(await this.matchPunct("]"))) throw new SyntaxError("expected ']' in auto");
           names.push({ name: p.name ?? "", array });
@@ -731,7 +751,7 @@ class BcParser {
     if (await this.matchId("define")) {
       const isVoid = await this.matchId("void");
       const nameTok = await this.next();
-      if (nameTok?.type !== "id") throw new SyntaxError("expected function name after define");
+      if (nameTok?.type !== "id" || reservedNames.has(nameTok.name!)) throw new SyntaxError("expected function name after define");
       if (!(await this.matchPunct("("))) throw new SyntaxError("expected '(' after function name");
       const params: Extract<Stmt, { kind: "define" }>["params"] = [];
       if (!(await this.matchPunct(")"))) {
@@ -739,7 +759,7 @@ class BcParser {
           const reference = (await this.peek())?.type === "op" && (await this.peek())?.value === "*";
           if (reference) { await this.next(); this.extension("Call by variable arrays"); }
           const p = await this.next();
-          if (p?.type !== "id") throw new SyntaxError("expected parameter name");
+          if (p?.type !== "id" || reservedNames.has(p.name!)) throw new SyntaxError("expected parameter name");
           const array = await this.matchPunct("[");
           if (array && !(await this.matchPunct("]"))) throw new SyntaxError("expected ']' in parameter list");
           if (reference && !array) throw new SyntaxError("reference parameter must be an array");

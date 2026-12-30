@@ -323,9 +323,9 @@ export function createSeqWithSettings(limits: StreamFormatLimits): CommandDefini
     for (const value of [first, increment, last]) {
       session.check(value.coefficient.toString().length + inputScale - value.scale, limits.maxNumericDigits + 1, "numeric digit");
     }
-    // Keep the arbitrary-size integer path; floating operands must be converted
-    // before validation, including overflow caused by rounding the significand.
-    if (formatBytes !== undefined || operands.some(text => !/^[+-]?\d+$/u.test(text.trimStart()))) {
+    // GNU's integer fast paths require no format/padding and a single-byte separator.
+    // Convert floating operands before validation, including significand overflow.
+    if (formatBytes !== undefined || equalWidth || separator.length !== 1 || operands.some(text => !/^[+-]?\d+$/u.test(text.trimStart()))) {
       const convert = (value: Decimal, text: string): Decimal => {
         if (value.infinity !== undefined) return value;
         const converted = binaryDecimal(value.coefficient, value.scale);
@@ -350,17 +350,10 @@ export function createSeqWithSettings(limits: StreamFormatLimits): CommandDefini
       await floatingSequence(first, increment, last, format, separator, numeric, session);
       return;
     }
-    const firstText = (first.negativeZero ? "-" : "") + fixed(current, scale, precision);
-    // LAST bounds the sequence; hexadecimal LAST and discarded fractional digits must not widen it.
-    let width = 0;
-    if (equalWidth) {
-      const discarded = scale - precision;
-      const finishDigits = (finish < 0n ? -finish : finish).toString().length;
-      const widthFinish = discarded >= finishDigits ? 0n : finish / 10n ** BigInt(discarded);
-      width = Math.max(firstText.length, last.width === 0 ? 0 : ((last.negativeZero ? "-" : "") + fixed(widthFinish, precision, precision)).length, first.width + (precision ? precision + 1 : 0), last.width + (precision ? precision + 1 : 0));
-    }
-    if (precision > 0) {
-      // GNU's default decimal format uses the same long-double arithmetic as -f.
+    // Width follows the input spelling, even when binary rounding adds a digit.
+    const width = equalWidth ? Math.max(first.width, last.width) + (precision ? precision + 1 : 0) : 0;
+    if (precision > 0 || equalWidth || separator.length !== 1) {
+      // Default decimal, padded and non-single-byte-separated output use -f arithmetic.
       await floatingSequence(first, increment, last, { prefix: new Uint8Array(), suffix: new Uint8Array(), flags: equalWidth ? "0" : "", width, precision, kind: "f", grouping: false }, separator, numeric, session);
       return;
     }
@@ -370,8 +363,7 @@ export function createSeqWithSettings(limits: StreamFormatLimits): CommandDefini
     let written = false;
     while (step > 0n ? current <= (last.infinity ?? finish) : current >= (last.infinity ?? finish)) {
       { const s = session.step(); if (s) await s; }
-      let text = (!written && first.negativeZero ? "-" : "") + fixed(current, scale, precision);
-      if (equalWidth) text = text.startsWith("-") ? "-" + text.slice(1).padStart(width - 1, "0") : text.padStart(width, "0");
+      const text = (!written && first.negativeZero ? "-" : "") + fixed(current, scale, precision);
       session.check(utf8ByteLength(text), limits.maxRecordBytes, "record");
       const bytes = bytesFrom(text);
       if (canBatch) {

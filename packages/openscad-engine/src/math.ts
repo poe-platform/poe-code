@@ -1,0 +1,37 @@
+/** Degree arithmetic keeps quadrants and the standard construction angles exact. */
+export function sinDegrees(value: number): number {
+  let angle = Math.abs(value) % 360;
+  let sign = value < 0 || Object.is(value, -0) ? -1 : 1;
+  if (angle > 180) { angle -= 180; sign = -sign; }
+  if (angle > 90) angle = 180 - angle;
+  const result = angle === 0 ? 0 : angle === 30 ? 0.5 : angle === 45 ? Math.sqrt(2) / 2
+    : angle === 60 ? Math.sqrt(3) / 2 : angle === 90 ? 1 : Math.sin(angle * Math.PI / 180);
+  return sign * result;
+}
+
+export function cosDegrees(value: number): number {
+  return sinDegrees(90 - Math.abs(value) % 360);
+}
+
+export function tanDegrees(value: number): number {
+  let angle = Math.abs(value) % 180;
+  let sign = value < 0 || Object.is(value, -0) ? -1 : 1;
+  if (angle > 90) { angle = 180 - angle; sign = -sign; }
+  if (angle === 0) return value !== 0 ? -0 : value;
+  if (angle === 90) return sinDegrees(value) < 0 ? -Infinity : Infinity;
+  const result = angle === 30 ? Math.sqrt(3) / 3 : angle === 45 ? 1 : angle === 60 ? Math.sqrt(3)
+    : Math.tan(angle * Math.PI / 180);
+  return sign * result;
+}
+
+export function inverseDegrees(radians: number): number {
+  const degrees = radians * 180 / Math.PI;
+  const integral = Math.round(degrees);
+  return Math.abs(degrees - integral) <= 1e-12 ? integral : degrees;
+}
+
+export function fragments(radius: number, fn = 0, fa = 12, fs = 2): number {
+  if (!Number.isFinite(radius) || radius < 1e-6) return 0;
+  if (fn > 0) return Math.max(3, Math.floor(fn));
+  return Math.ceil(Math.max(5, Math.min(360 / Math.max(0.01, fa), radius * 2 * Math.PI / Math.max(0.01, fs))));
+}

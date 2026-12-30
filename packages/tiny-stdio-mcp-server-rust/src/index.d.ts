@@ -1,16 +1,17 @@
 export interface ServerOptions {
   name: string;
   version: string;
+  instructions?: string;
   toolCallTimeoutMs?: number;
-  /** Shared active tool-handler capacity across sessions; defaults to four. */
+  /** Shared active tool-handler capacity across sessions; unbounded when omitted. */
   maxConcurrentToolCalls?: number;
-  /** Maximum tool calls waiting for capacity; defaults to 64. Zero disables waiting. */
+  /** Maximum tool calls waiting for capacity; unbounded when omitted. Zero disables waiting. */
   maxQueuedToolCalls?: number;
   /** Per-stdio-connection UTF-8 bytes queued or submitted but unsettled; defaults to 1 MiB. */
   maxStdioOutputBytes?: number;
   /** Per-stdio-connection messages awaiting handler/output settlement; defaults to 128. */
   maxPendingStdioMessages?: number;
-  /** Shared in-flight requests retained until their work settles; defaults to 128. */
+  /** Shared in-flight requests retained until their work settles; unbounded when omitted. */
   maxActiveRequests?: number;
   maxStdioLineBytes?: number;
   validateToolArguments?: boolean;
@@ -390,6 +391,7 @@ export interface Implementation {
 }
 
 export interface InitializeResult {
+  instructions?: string;
   protocolVersion: string;
   capabilities: {
     extensions?: Record<string, Record<string, unknown>>;

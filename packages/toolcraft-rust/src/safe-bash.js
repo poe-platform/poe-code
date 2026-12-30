@@ -1,5 +1,5 @@
 import path from "node:path";
-import {FsError,readFuseFile,writeFuseFile,statFusePath,renameFusePath,removeFusePath} from "@poe-code/safe-fs/core";
+import {FsError,readFuseFile,writeFuseFile,statFusePath,mkdirFusePath,renameFusePath,removeFusePath} from "@poe-code/safe-fs/core";
 import {createRequire} from "node:module";
 import {cloneDefaultValue,toJsonSchema,validate} from "toolcraft-schema-rust";
 import {executeCLICommand,formatCLIName} from "./cli.js";
@@ -25,11 +25,14 @@ function handlerFileSystem(invocation){
     return path.posix.resolve(cwd,value);
   };
   return {
+    readBytes:value=>readFuseFile(fs,resolve(value),{signal}),
+    async mkdir(value,options){await mkdirFusePath(fs,resolve(value),{...options,signal});},
+    rm:(value,options)=>removeFusePath(fs,resolve(value),{...options,signal}),
     async readFile(value,encoding="utf8"){
       return Buffer.from(await readFuseFile(fs,resolve(value),{signal})).toString(encoding);
     },
     async writeFile(value,contents,options={}){
-      const bytes=Buffer.from(contents,options.encoding??"utf8");
+      const bytes=typeof contents==="string"?Buffer.from(contents,options.encoding??"utf8"):contents;
       const target=resolve(value);
       const flag=options.flag??"w";
       await invoke("write",[fs,target,bytes,options,signal,flag]);

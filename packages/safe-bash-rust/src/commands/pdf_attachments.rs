@@ -425,13 +425,14 @@ pub(super) fn append<'a>(
     objects: &mut Objects<'a>,
     catalog: &mut Value<'a>,
     paths: &[String],
-    pin: bool,
+    pin_box: Option<[f64; 4]>,
     mode: Option<bool>,
     mut read: impl FnMut(&str) -> Option<Vec<u8>>,
     changed: &mut BTreeMap<ObjectId, Vec<u8>>,
     mut next: usize,
     mut remaining: usize,
 ) -> Result<Vec<Value<'a>>, String> {
+    let pin = pin_box.is_some();
     let mut dictionary = |node: Option<&Value<'a>>| -> Result<_, String> {
         if let Some((id, Value::Dict(d))) = node.and_then(|v| objects.lookup_value(v)) {
             return Ok((id, node.and_then(Value::reference), d));
@@ -477,6 +478,7 @@ pub(super) fn append<'a>(
         }
     }
     let mut annots = Vec::new();
+    let mut associated = Vec::new();
     for path in paths {
         let Some(data) = read(path) else { continue };
         let filename = string(path.rsplit('/').next().unwrap_or(path));
@@ -500,18 +502,22 @@ pub(super) fn append<'a>(
         let first = next;
         next = next.checked_add(if pin { 3 } else { 2 }).ok_or(TOO_LARGE)?;
         changed.insert((first, 0), stream);
+        let mut spec_fields = vec![
+            (b"Type".into(), Value::Word(b"/Filespec".as_slice().into())),
+            (b"F".into(), filename.clone()),
+            (b"UF".into(), filename.clone()),
+            (
+                b"EF".into(),
+                Value::Dict(vec![(b"F".into(), Value::Ref((first, 0)))]),
+            ),
+        ];
+        if !pin {
+            spec_fields.push((b"AFRelationship".into(), Value::Word(b"/Unspecified".as_slice().into())));
+        }
         let spec = store_child(
             changed,
             Some((first + 1, 0)),
-            Value::Dict(vec![
-                (b"Type".into(), Value::Word(b"/Filespec".as_slice().into())),
-                (b"F".into(), filename.clone()),
-                (b"UF".into(), filename.clone()),
-                (
-                    b"EF".into(),
-                    Value::Dict(vec![(b"F".into(), Value::Ref((first, 0)))]),
-                ),
-            ]),
+            Value::Dict(spec_fields),
         )?;
         if !pin {
             let basename = path.rsplit('/').next().unwrap_or(path);
@@ -527,9 +533,26 @@ pub(super) fn append<'a>(
                 suffix += 1;
                 key = string(&format!("{basename}-{suffix}"));
             }
+            associated.extend([key.clone(), spec.clone()]);
             pairs.extend([key, spec.clone()]);
         }
-        if pin {
+        if let Some([left, bottom, right, top]) = pin_box {
+            // Fill rows inside the visible page, shrinking icons when needed so
+            // even small pages retain a separate hit area for every attachment.
+            let margin = 18_f64.min((right - left) / 4.).min((top - bottom) / 4.);
+            let width = right - left - 2. * margin;
+            let height = top - bottom - 2. * margin;
+            let columns = ((width / 27.) as usize).max(1).min(paths.len());
+            let rows = paths.len().div_ceil(columns);
+            let size = 27_f64.min(width / columns as f64).min(height / rows as f64);
+            let column = (annots.len() % columns) as f64;
+            let row = (annots.len() / columns) as f64;
+            let rect = [
+                left + margin + column * size,
+                top - margin - (row + 1.) * size,
+                left + margin + (column + 1.) * size,
+                top - margin - row * size,
+            ];
             let value = Value::Dict(vec![
                 (b"Type".into(), Value::Word(b"/Annot".as_slice().into())),
                 (
@@ -542,9 +565,8 @@ pub(super) fn append<'a>(
                 (
                     b"Rect".into(),
                     Value::Array(
-                        [b"20", b"20", b"40", b"40"]
-                            .iter()
-                            .map(|n| Value::Word(n.as_slice().into()))
+                        rect.into_iter()
+                            .map(|n| Value::Word(n.to_string().into_bytes().into()))
                             .collect(),
                     ),
                 ),
@@ -557,6 +579,16 @@ pub(super) fn append<'a>(
     }
     if pin {
         return Ok(annots);
+    }
+    if !associated.is_empty() {
+        let (id, mut previous) = match catalog.get(b"AF").and_then(|value| objects.lookup_value(value)) {
+            Some((id, Value::Array(items))) => (id, items),
+            _ => (None, vec![]),
+        };
+        previous.extend(sorted_names(objects, associated)?.into_iter().skip(1).step_by(2));
+        let associated = store_child(changed, id, Value::Array(previous))?;
+        let Value::Dict(root) = catalog else { return Err(INVALID.into()) };
+        set(root, b"AF", associated);
     }
     let array = store_child(changed, array_id, Value::Array(sorted_names(objects, pairs)?))?;
     if array_id.is_none() {

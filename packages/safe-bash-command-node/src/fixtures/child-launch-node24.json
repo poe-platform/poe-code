@@ -1,0 +1,42 @@
+[
+  {
+    "name": "missing-name",
+    "source": "try{const c=require('child_process').spawn(\"audit-missing-7125\",[],{});const events=[],out=[],err=[];c.on('spawn',()=>events.push(['spawn']));c.on('error',e=>events.push(['error',e.code]));c.on('exit',(code,signal)=>events.push(['exit',code,signal]));c.stdout?.on('data',x=>out.push(x));c.stderr?.on('data',x=>err.push(x));c.on('close',(code,signal)=>{events.push(['close',code,signal]);console.log(JSON.stringify([events,Buffer.concat(out).toString('hex'),Buffer.concat(err).toString('hex')]));});c.stdin?.end();}catch(e){console.log(JSON.stringify(['throw',e.code]))}",
+    "stdout": "[[[\"error\",\"ENOENT\"],[\"close\",-2,null]],\"\",\"\"]\n"
+  },
+  {
+    "name": "missing-relative",
+    "source": "try{const c=require('child_process').spawn(\"./audit-missing-7125\",[],{});const events=[],out=[],err=[];c.on('spawn',()=>events.push(['spawn']));c.on('error',e=>events.push(['error',e.code]));c.on('exit',(code,signal)=>events.push(['exit',code,signal]));c.stdout?.on('data',x=>out.push(x));c.stderr?.on('data',x=>err.push(x));c.on('close',(code,signal)=>{events.push(['close',code,signal]);console.log(JSON.stringify([events,Buffer.concat(out).toString('hex'),Buffer.concat(err).toString('hex')]));});c.stdin?.end();}catch(e){console.log(JSON.stringify(['throw',e.code]))}",
+    "stdout": "[[[\"error\",\"ENOENT\"],[\"close\",-2,null]],\"\",\"\"]\n"
+  },
+  {
+    "name": "missing-parent",
+    "source": "try{const c=require('child_process').spawn(\"./absent/tool\",[],{});const events=[],out=[],err=[];c.on('spawn',()=>events.push(['spawn']));c.on('error',e=>events.push(['error',e.code]));c.on('exit',(code,signal)=>events.push(['exit',code,signal]));c.stdout?.on('data',x=>out.push(x));c.stderr?.on('data',x=>err.push(x));c.on('close',(code,signal)=>{events.push(['close',code,signal]);console.log(JSON.stringify([events,Buffer.concat(out).toString('hex'),Buffer.concat(err).toString('hex')]));});c.stdin?.end();}catch(e){console.log(JSON.stringify(['throw',e.code]))}",
+    "stdout": "[[[\"error\",\"ENOENT\"],[\"close\",-2,null]],\"\",\"\"]\n"
+  },
+  {
+    "name": "actual-exit127",
+    "source": "try{const c=require('child_process').spawn(\"sh\",[\"-c\", \"exit 127\"],{});const events=[],out=[],err=[];c.on('spawn',()=>events.push(['spawn']));c.on('error',e=>events.push(['error',e.code]));c.on('exit',(code,signal)=>events.push(['exit',code,signal]));c.stdout?.on('data',x=>out.push(x));c.stderr?.on('data',x=>err.push(x));c.on('close',(code,signal)=>{events.push(['close',code,signal]);console.log(JSON.stringify([events,Buffer.concat(out).toString('hex'),Buffer.concat(err).toString('hex')]));});c.stdin?.end();}catch(e){console.log(JSON.stringify(['throw',e.code]))}",
+    "stdout": "[[[\"spawn\"],[\"exit\",127,null],[\"close\",127,null]],\"\",\"\"]\n"
+  },
+  {
+    "name": "shell-missing",
+    "source": "try{const c=require('child_process').spawn(\"audit-missing-7125\",[],{\"shell\": true});const events=[],out=[],err=[];c.on('spawn',()=>events.push(['spawn']));c.on('error',e=>events.push(['error',e.code]));c.on('exit',(code,signal)=>events.push(['exit',code,signal]));c.stdout?.on('data',x=>out.push(x));c.stderr?.on('data',x=>err.push(x));c.on('close',(code,signal)=>{events.push(['close',code,signal]);console.log(JSON.stringify([events,Buffer.concat(out).toString('hex'),Buffer.concat(err).toString().includes('not found')]));});c.stdin?.end();}catch(e){console.log(JSON.stringify(['throw',e.code]))}",
+    "stdout": "[[[\"spawn\"],[\"exit\",127,null],[\"close\",127,null]],\"\",true]\n"
+  },
+  {
+    "name": "working-child",
+    "source": "try{const c=require('child_process').spawn(\"cat\",[\"input\"],{});const events=[],out=[],err=[];c.on('spawn',()=>events.push(['spawn']));c.on('error',e=>events.push(['error',e.code]));c.on('exit',(code,signal)=>events.push(['exit',code,signal]));c.stdout?.on('data',x=>out.push(x));c.stderr?.on('data',x=>err.push(x));c.on('close',(code,signal)=>{events.push(['close',code,signal]);console.log(JSON.stringify([events,Buffer.concat(out).toString('hex'),Buffer.concat(err).toString('hex')]));});c.stdin?.end();}catch(e){console.log(JSON.stringify(['throw',e.code]))}",
+    "stdout": "[[[\"spawn\"],[\"exit\",0,null],[\"close\",0,null]],\"636f6e74656e740a\",\"\"]\n"
+  },
+  {
+    "name": "execfile-missing",
+    "source": "require('child_process').execFile('audit-missing-7125',[],(e,out,err)=>console.log(JSON.stringify([e&&e.code,out,err])));",
+    "stdout": "[\"ENOENT\",\"\",\"\"]\n"
+  },
+  {
+    "name": "execfilesync-missing",
+    "source": "try{require('child_process').execFileSync('audit-missing-7125',[])}catch(e){console.log(JSON.stringify([e.code,e.status,e.signal,e.stdout===null,e.stderr===null]))}",
+    "stdout": "[\"ENOENT\",null,null,false,false]\n"
+  }
+]

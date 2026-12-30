@@ -19,7 +19,10 @@ export function createSumCommand(options: SumCommandsOptions = {}): CommandDefin
     let algorithm: "bsd" | "sysv" = "bsd";
     const parsed = parseOptions(context.args, "rs", { sysv: "s", help: false, version: false },
       context.env.POSIXLY_CORRECT !== undefined, index => indices.push(index), undefined,
-      key => { if (key === "r" || key === "s") algorithm = key === "r" ? "bsd" : "sysv"; });
+      key => {
+        if (key === "r" || key === "s") algorithm = key === "r" ? "bsd" : "sysv";
+        return key !== "help" && key !== "version";
+      });
     if (parsed.flags.has("help") || parsed.flags.has("version")) {
       await output(context, parsed.flags.has("help")
         ? "Usage: sum [OPTION]... [FILE]...\nPrint legacy checksums and block counts. Read stdin when FILE is omitted or -.\n  -r          BSD checksum, 1024-byte blocks (default)\n  -s, --sysv  System V checksum, 512-byte blocks\n  --help      Display this help\n  --version   Display implementation information\n"

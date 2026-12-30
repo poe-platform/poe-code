@@ -1,0 +1,260 @@
+[
+  {
+    "reference": {
+      "url": "https://codeload.github.com/exiftool/exiftool/tar.gz/2200871d9cef988051d2a99d67df3bda6cbb30a8",
+      "sha256": "e1e2ad6c6fbf568afee5993ef8b2b91ab013d21698c9304e079e633ad82776f5",
+      "version": "13.59"
+    },
+    "description": "Independent 2-page 3x2 grayscale TIFFs with two strips per page. Native ExifTool recordings: later Software/ModifyDate, first ImageDescription/Orientation, explicit groups and duplicates. Reversed values distinguish page preference from value sorting.",
+    "fixtures": [
+      {
+        "name": "little-2-forward",
+        "input": "SUkqAAgAAAASAAABBAABAAAAAwAAAAEBBAABAAAAAgAAAAIBAwABAAAACAAAAAMBAwABAAAAAQAAAAYBAwABAAAAAQAAAA4BAgAHAAAAxAEAABEBBAACAAAA0gEAABIBAwABAAAAAQAAABUBAwABAAAAAQAAABYBBAABAAAAAQAAABcBBAACAAAA2gEAABoBBQABAAAA4gEAABsBBQABAAAA6gEAACgBAwABAAAAAgAAADEBAgAHAAAA8gEAADIBAgAUAAAA+gEAADsBAgAGAAAADgIAAJiCAgAMAAAAFAIAAOYAAAASAAABBAABAAAAAwAAAAEBBAABAAAAAgAAAAIBAwABAAAACAAAAAMBAwABAAAAAQAAAAYBAwABAAAAAQAAAA4BAgAHAAAAIAIAABEBBAACAAAALgIAABIBAwABAAAAAQAAABUBAwABAAAAAQAAABYBBAABAAAAAQAAABcBBAACAAAANgIAABoBBQABAAAAPgIAABsBBQABAAAARgIAACgBAwABAAAAAgAAADEBAgAHAAAATgIAADIBAgAUAAAAVgIAADsBAgAEAAAAQm9iAJiCAgAMAAAAagIAAAAAAABwYWdlIDAAAQIDBAUGAMsBAADOAQAAAwAAAAMAAABIAAAAAQAAAJAAAAABAAAAVG9vbCAxAAAyMDI0OjAyOjAxIDAwOjAwOjAwAEFsaWNlAENvcHlyaWdodCAwAHBhZ2UgMQALDA0ODxAAJwIAACoCAAADAAAAAwAAAEgAAAABAAAAkAAAAAEAAABUb29sIDIAADIwMjQ6MDI6MDIgMDA6MDA6MDAAQ29weXJpZ2h0IDEA"
+      },
+      {
+        "name": "little-2-reverse",
+        "input": "SUkqAAgAAAASAAABBAABAAAAAwAAAAEBBAABAAAAAgAAAAIBAwABAAAACAAAAAMBAwABAAAAAQAAAAYBAwABAAAAAQAAAA4BAgAHAAAAxAEAABEBBAACAAAA0gEAABIBAwABAAAAAQAAABUBAwABAAAAAQAAABYBBAABAAAAAQAAABcBBAACAAAA2gEAABoBBQABAAAA4gEAABsBBQABAAAA6gEAACgBAwABAAAAAgAAADEBAgAHAAAA8gEAADIBAgAUAAAA+gEAADsBAgAGAAAADgIAAJiCAgAMAAAAFAIAAOYAAAASAAABBAABAAAAAwAAAAEBBAABAAAAAgAAAAIBAwABAAAACAAAAAMBAwABAAAAAQAAAAYBAwABAAAAAQAAAA4BAgAHAAAAIAIAABEBBAACAAAALgIAABIBAwABAAAAAQAAABUBAwABAAAAAQAAABYBBAABAAAAAQAAABcBBAACAAAANgIAABoBBQABAAAAPgIAABsBBQABAAAARgIAACgBAwABAAAAAgAAADEBAgAHAAAATgIAADIBAgAUAAAAVgIAADsBAgAEAAAAQm9iAJiCAgAMAAAAagIAAAAAAABwYWdlIDAAAQIDBAUGAMsBAADOAQAAAwAAAAMAAABIAAAAAQAAAJAAAAABAAAAVG9vbCAyAAAyMDI0OjAyOjAyIDAwOjAwOjAwAEFsaWNlAENvcHlyaWdodCAwAHBhZ2UgMQALDA0ODxAAJwIAACoCAAADAAAAAwAAAEgAAAABAAAAkAAAAAEAAABUb29sIDEAADIwMjQ6MDI6MDEgMDA6MDA6MDAAQ29weXJpZ2h0IDEA"
+      },
+      {
+        "name": "big-2-forward",
+        "input": "TU0AKgAAAAgAEgEAAAQAAAABAAAAAwEBAAQAAAABAAAAAgECAAMAAAABAAgAAAEDAAMAAAABAAEAAAEGAAMAAAABAAEAAAEOAAIAAAAHAAABxAERAAQAAAACAAAB0gESAAMAAAABAAEAAAEVAAMAAAABAAEAAAEWAAQAAAABAAAAAQEXAAQAAAACAAAB2gEaAAUAAAABAAAB4gEbAAUAAAABAAAB6gEoAAMAAAABAAIAAAExAAIAAAAHAAAB8gEyAAIAAAAUAAAB+gE7AAIAAAAGAAACDoKYAAIAAAAMAAACFAAAAOYAEgEAAAQAAAABAAAAAwEBAAQAAAABAAAAAgECAAMAAAABAAgAAAEDAAMAAAABAAEAAAEGAAMAAAABAAEAAAEOAAIAAAAHAAACIAERAAQAAAACAAACLgESAAMAAAABAAEAAAEVAAMAAAABAAEAAAEWAAQAAAABAAAAAQEXAAQAAAACAAACNgEaAAUAAAABAAACPgEbAAUAAAABAAACRgEoAAMAAAABAAIAAAExAAIAAAAHAAACTgEyAAIAAAAUAAACVgE7AAIAAAAEQm9iAIKYAAIAAAAMAAACagAAAABwYWdlIDAAAQIDBAUGAAAAAcsAAAHOAAAAAwAAAAMAAABIAAAAAQAAAJAAAAABVG9vbCAxAAAyMDI0OjAyOjAxIDAwOjAwOjAwAEFsaWNlAENvcHlyaWdodCAwAHBhZ2UgMQALDA0ODxAAAAACJwAAAioAAAADAAAAAwAAAEgAAAABAAAAkAAAAAFUb29sIDIAADIwMjQ6MDI6MDIgMDA6MDA6MDAAQ29weXJpZ2h0IDEA"
+      },
+      {
+        "name": "big-2-reverse",
+        "input": "TU0AKgAAAAgAEgEAAAQAAAABAAAAAwEBAAQAAAABAAAAAgECAAMAAAABAAgAAAEDAAMAAAABAAEAAAEGAAMAAAABAAEAAAEOAAIAAAAHAAABxAERAAQAAAACAAAB0gESAAMAAAABAAEAAAEVAAMAAAABAAEAAAEWAAQAAAABAAAAAQEXAAQAAAACAAAB2gEaAAUAAAABAAAB4gEbAAUAAAABAAAB6gEoAAMAAAABAAIAAAExAAIAAAAHAAAB8gEyAAIAAAAUAAAB+gE7AAIAAAAGAAACDoKYAAIAAAAMAAACFAAAAOYAEgEAAAQAAAABAAAAAwEBAAQAAAABAAAAAgECAAMAAAABAAgAAAEDAAMAAAABAAEAAAEGAAMAAAABAAEAAAEOAAIAAAAHAAACIAERAAQAAAACAAACLgESAAMAAAABAAEAAAEVAAMAAAABAAEAAAEWAAQAAAABAAAAAQEXAAQAAAACAAACNgEaAAUAAAABAAACPgEbAAUAAAABAAACRgEoAAMAAAABAAIAAAExAAIAAAAHAAACTgEyAAIAAAAUAAACVgE7AAIAAAAEQm9iAIKYAAIAAAAMAAACagAAAABwYWdlIDAAAQIDBAUGAAAAAcsAAAHOAAAAAwAAAAMAAABIAAAAAQAAAJAAAAABVG9vbCAyAAAyMDI0OjAyOjAyIDAwOjAwOjAwAEFsaWNlAENvcHlyaWdodCAwAHBhZ2UgMQALDA0ODxAAAAACJwAAAioAAAADAAAAAwAAAEgAAAABAAAAkAAAAAFUb29sIDEAADIwMjQ6MDI6MDEgMDA6MDA6MDAAQ29weXJpZ2h0IDEA"
+      }
+    ],
+    "queries": [
+      {
+        "args": [
+          "-config",
+          "",
+          "-s3",
+          "-Software",
+          "-ModifyDate",
+          "-ImageDescription",
+          "-Orientation",
+          "-Artist",
+          "-Copyright",
+          "in.tif"
+        ],
+        "stdout": {
+          "forward": "Tool 2\n2024:02:02 00:00:00\npage 0\nHorizontal (normal)\nBob\nCopyright 1\n",
+          "reverse": "Tool 1\n2024:02:01 00:00:00\npage 0\nHorizontal (normal)\nBob\nCopyright 1\n"
+        },
+        "stderr": "",
+        "exitCode": 0
+      },
+      {
+        "args": [
+          "-config",
+          "",
+          "-j",
+          "-Software",
+          "-ModifyDate",
+          "-ImageDescription",
+          "-Orientation",
+          "-Artist",
+          "-Copyright",
+          "in.tif"
+        ],
+        "stdout": {
+          "forward": "[{\n  \"SourceFile\": \"in.tif\",\n  \"Software\": \"Tool 2\",\n  \"ModifyDate\": \"2024:02:02 00:00:00\",\n  \"ImageDescription\": \"page 0\",\n  \"Orientation\": \"Horizontal (normal)\",\n  \"Artist\": \"Bob\",\n  \"Copyright\": \"Copyright 1\"\n}]\n",
+          "reverse": "[{\n  \"SourceFile\": \"in.tif\",\n  \"Software\": \"Tool 1\",\n  \"ModifyDate\": \"2024:02:01 00:00:00\",\n  \"ImageDescription\": \"page 0\",\n  \"Orientation\": \"Horizontal (normal)\",\n  \"Artist\": \"Bob\",\n  \"Copyright\": \"Copyright 1\"\n}]\n"
+        },
+        "stderr": "",
+        "exitCode": 0
+      },
+      {
+        "args": [
+          "-config",
+          "",
+          "-args",
+          "-G1",
+          "-Software",
+          "-ModifyDate",
+          "-ImageDescription",
+          "-Orientation",
+          "-Artist",
+          "-Copyright",
+          "in.tif"
+        ],
+        "stdout": {
+          "forward": "-IFD1:Software=Tool 2\n-IFD1:ModifyDate=2024:02:02 00:00:00\n-IFD0:ImageDescription=page 0\n-IFD0:Orientation=Horizontal (normal)\n-IFD1:Artist=Bob\n-IFD1:Copyright=Copyright 1\n",
+          "reverse": "-IFD1:Software=Tool 1\n-IFD1:ModifyDate=2024:02:01 00:00:00\n-IFD0:ImageDescription=page 0\n-IFD0:Orientation=Horizontal (normal)\n-IFD1:Artist=Bob\n-IFD1:Copyright=Copyright 1\n"
+        },
+        "stderr": "",
+        "exitCode": 0
+      },
+      {
+        "args": [
+          "-config",
+          "",
+          "-j",
+          "-G1",
+          "-a",
+          "-Software",
+          "-ModifyDate",
+          "-ImageDescription",
+          "-Orientation",
+          "-Artist",
+          "-Copyright",
+          "in.tif"
+        ],
+        "stdout": {
+          "forward": "[{\n  \"SourceFile\": \"in.tif\",\n  \"IFD0:Software\": \"Tool 1\",\n  \"IFD1:Software\": \"Tool 2\",\n  \"IFD0:ModifyDate\": \"2024:02:01 00:00:00\",\n  \"IFD1:ModifyDate\": \"2024:02:02 00:00:00\",\n  \"IFD0:ImageDescription\": \"page 0\",\n  \"IFD1:ImageDescription\": \"page 1\",\n  \"IFD0:Orientation\": \"Horizontal (normal)\",\n  \"IFD1:Orientation\": \"Horizontal (normal)\",\n  \"IFD0:Artist\": \"Alice\",\n  \"IFD1:Artist\": \"Bob\",\n  \"IFD0:Copyright\": \"Copyright 0\",\n  \"IFD1:Copyright\": \"Copyright 1\"\n}]\n",
+          "reverse": "[{\n  \"SourceFile\": \"in.tif\",\n  \"IFD0:Software\": \"Tool 2\",\n  \"IFD1:Software\": \"Tool 1\",\n  \"IFD0:ModifyDate\": \"2024:02:02 00:00:00\",\n  \"IFD1:ModifyDate\": \"2024:02:01 00:00:00\",\n  \"IFD0:ImageDescription\": \"page 0\",\n  \"IFD1:ImageDescription\": \"page 1\",\n  \"IFD0:Orientation\": \"Horizontal (normal)\",\n  \"IFD1:Orientation\": \"Horizontal (normal)\",\n  \"IFD0:Artist\": \"Alice\",\n  \"IFD1:Artist\": \"Bob\",\n  \"IFD0:Copyright\": \"Copyright 0\",\n  \"IFD1:Copyright\": \"Copyright 1\"\n}]\n"
+        },
+        "stderr": "",
+        "exitCode": 0
+      },
+      {
+        "args": [
+          "-config",
+          "",
+          "-s3",
+          "-IFD0:Software",
+          "-IFD1:Software",
+          "-IFD0:ModifyDate",
+          "-IFD1:ModifyDate",
+          "in.tif"
+        ],
+        "stdout": {
+          "forward": "Tool 1\nTool 2\n2024:02:01 00:00:00\n2024:02:02 00:00:00\n",
+          "reverse": "Tool 2\nTool 1\n2024:02:02 00:00:00\n2024:02:01 00:00:00\n"
+        },
+        "stderr": "",
+        "exitCode": 0
+      }
+    ]
+  },
+  {
+    "reference": {
+      "url": "https://codeload.github.com/exiftool/exiftool/tar.gz/2200871d9cef988051d2a99d67df3bda6cbb30a8",
+      "sha256": "e1e2ad6c6fbf568afee5993ef8b2b91ab013d21698c9304e079e633ad82776f5",
+      "version": "13.59"
+    },
+    "description": "Independent 3-page 3x2 grayscale TIFFs with two strips per page. Native ExifTool recordings: later Software/ModifyDate, first ImageDescription/Orientation, explicit groups and duplicates. Reversed values distinguish page preference from value sorting.",
+    "fixtures": [
+      {
+        "name": "little-3-forward",
+        "input": "SUkqAAgAAAASAAABBAABAAAAAwAAAAEBBAABAAAAAgAAAAIBAwABAAAACAAAAAMBAwABAAAAAQAAAAYBAwABAAAAAQAAAA4BAgAHAAAAogIAABEBBAACAAAAsAIAABIBAwABAAAAAQAAABUBAwABAAAAAQAAABYBBAABAAAAAQAAABcBBAACAAAAuAIAABoBBQABAAAAwAIAABsBBQABAAAAyAIAACgBAwABAAAAAgAAADEBAgAHAAAA0AIAADIBAgAUAAAA2AIAADsBAgAGAAAA7AIAAJiCAgAMAAAA8gIAAOYAAAASAAABBAABAAAAAwAAAAEBBAABAAAAAgAAAAIBAwABAAAACAAAAAMBAwABAAAAAQAAAAYBAwABAAAAAQAAAA4BAgAHAAAA/gIAABEBBAACAAAADAMAABIBAwABAAAAAQAAABUBAwABAAAAAQAAABYBBAABAAAAAQAAABcBBAACAAAAFAMAABoBBQABAAAAHAMAABsBBQABAAAAJAMAACgBAwABAAAAAgAAADEBAgAHAAAALAMAADIBAgAUAAAANAMAADsBAgAEAAAAQm9iAJiCAgAMAAAASAMAAMQBAAASAAABBAABAAAAAwAAAAEBBAABAAAAAgAAAAIBAwABAAAACAAAAAMBAwABAAAAAQAAAAYBAwABAAAAAQAAAA4BAgAHAAAAVAMAABEBBAACAAAAYgMAABIBAwABAAAAAQAAABUBAwABAAAAAQAAABYBBAABAAAAAQAAABcBBAACAAAAagMAABoBBQABAAAAcgMAABsBBQABAAAAegMAACgBAwABAAAAAgAAADEBAgAHAAAAggMAADIBAgAUAAAAigMAADsBAgAEAAAAQm9iAJiCAgAMAAAAngMAAAAAAABwYWdlIDAAAQIDBAUGAKkCAACsAgAAAwAAAAMAAABIAAAAAQAAAJAAAAABAAAAVG9vbCAxAAAyMDI0OjAyOjAxIDAwOjAwOjAwAEFsaWNlAENvcHlyaWdodCAwAHBhZ2UgMQALDA0ODxAABQMAAAgDAAADAAAAAwAAAEgAAAABAAAAkAAAAAEAAABUb29sIDIAADIwMjQ6MDI6MDIgMDA6MDA6MDAAQ29weXJpZ2h0IDEAcGFnZSAyABUWFxgZGgBbAwAAXgMAAAMAAAADAAAASAAAAAEAAACQAAAAAQAAAFRvb2wgMwAAMjAyNDowMjowMyAwMDowMDowMABDb3B5cmlnaHQgMgA="
+      },
+      {
+        "name": "little-3-reverse",
+        "input": "SUkqAAgAAAASAAABBAABAAAAAwAAAAEBBAABAAAAAgAAAAIBAwABAAAACAAAAAMBAwABAAAAAQAAAAYBAwABAAAAAQAAAA4BAgAHAAAAogIAABEBBAACAAAAsAIAABIBAwABAAAAAQAAABUBAwABAAAAAQAAABYBBAABAAAAAQAAABcBBAACAAAAuAIAABoBBQABAAAAwAIAABsBBQABAAAAyAIAACgBAwABAAAAAgAAADEBAgAHAAAA0AIAADIBAgAUAAAA2AIAADsBAgAGAAAA7AIAAJiCAgAMAAAA8gIAAOYAAAASAAABBAABAAAAAwAAAAEBBAABAAAAAgAAAAIBAwABAAAACAAAAAMBAwABAAAAAQAAAAYBAwABAAAAAQAAAA4BAgAHAAAA/gIAABEBBAACAAAADAMAABIBAwABAAAAAQAAABUBAwABAAAAAQAAABYBBAABAAAAAQAAABcBBAACAAAAFAMAABoBBQABAAAAHAMAABsBBQABAAAAJAMAACgBAwABAAAAAgAAADEBAgAHAAAALAMAADIBAgAUAAAANAMAADsBAgAEAAAAQm9iAJiCAgAMAAAASAMAAMQBAAASAAABBAABAAAAAwAAAAEBBAABAAAAAgAAAAIBAwABAAAACAAAAAMBAwABAAAAAQAAAAYBAwABAAAAAQAAAA4BAgAHAAAAVAMAABEBBAACAAAAYgMAABIBAwABAAAAAQAAABUBAwABAAAAAQAAABYBBAABAAAAAQAAABcBBAACAAAAagMAABoBBQABAAAAcgMAABsBBQABAAAAegMAACgBAwABAAAAAgAAADEBAgAHAAAAggMAADIBAgAUAAAAigMAADsBAgAEAAAAQm9iAJiCAgAMAAAAngMAAAAAAABwYWdlIDAAAQIDBAUGAKkCAACsAgAAAwAAAAMAAABIAAAAAQAAAJAAAAABAAAAVG9vbCAzAAAyMDI0OjAyOjAzIDAwOjAwOjAwAEFsaWNlAENvcHlyaWdodCAwAHBhZ2UgMQALDA0ODxAABQMAAAgDAAADAAAAAwAAAEgAAAABAAAAkAAAAAEAAABUb29sIDIAADIwMjQ6MDI6MDIgMDA6MDA6MDAAQ29weXJpZ2h0IDEAcGFnZSAyABUWFxgZGgBbAwAAXgMAAAMAAAADAAAASAAAAAEAAACQAAAAAQAAAFRvb2wgMQAAMjAyNDowMjowMSAwMDowMDowMABDb3B5cmlnaHQgMgA="
+      },
+      {
+        "name": "big-3-forward",
+        "input": "TU0AKgAAAAgAEgEAAAQAAAABAAAAAwEBAAQAAAABAAAAAgECAAMAAAABAAgAAAEDAAMAAAABAAEAAAEGAAMAAAABAAEAAAEOAAIAAAAHAAACogERAAQAAAACAAACsAESAAMAAAABAAEAAAEVAAMAAAABAAEAAAEWAAQAAAABAAAAAQEXAAQAAAACAAACuAEaAAUAAAABAAACwAEbAAUAAAABAAACyAEoAAMAAAABAAIAAAExAAIAAAAHAAAC0AEyAAIAAAAUAAAC2AE7AAIAAAAGAAAC7IKYAAIAAAAMAAAC8gAAAOYAEgEAAAQAAAABAAAAAwEBAAQAAAABAAAAAgECAAMAAAABAAgAAAEDAAMAAAABAAEAAAEGAAMAAAABAAEAAAEOAAIAAAAHAAAC/gERAAQAAAACAAADDAESAAMAAAABAAEAAAEVAAMAAAABAAEAAAEWAAQAAAABAAAAAQEXAAQAAAACAAADFAEaAAUAAAABAAADHAEbAAUAAAABAAADJAEoAAMAAAABAAIAAAExAAIAAAAHAAADLAEyAAIAAAAUAAADNAE7AAIAAAAEQm9iAIKYAAIAAAAMAAADSAAAAcQAEgEAAAQAAAABAAAAAwEBAAQAAAABAAAAAgECAAMAAAABAAgAAAEDAAMAAAABAAEAAAEGAAMAAAABAAEAAAEOAAIAAAAHAAADVAERAAQAAAACAAADYgESAAMAAAABAAEAAAEVAAMAAAABAAEAAAEWAAQAAAABAAAAAQEXAAQAAAACAAADagEaAAUAAAABAAADcgEbAAUAAAABAAADegEoAAMAAAABAAIAAAExAAIAAAAHAAADggEyAAIAAAAUAAADigE7AAIAAAAEQm9iAIKYAAIAAAAMAAADngAAAABwYWdlIDAAAQIDBAUGAAAAAqkAAAKsAAAAAwAAAAMAAABIAAAAAQAAAJAAAAABVG9vbCAxAAAyMDI0OjAyOjAxIDAwOjAwOjAwAEFsaWNlAENvcHlyaWdodCAwAHBhZ2UgMQALDA0ODxAAAAADBQAAAwgAAAADAAAAAwAAAEgAAAABAAAAkAAAAAFUb29sIDIAADIwMjQ6MDI6MDIgMDA6MDA6MDAAQ29weXJpZ2h0IDEAcGFnZSAyABUWFxgZGgAAAANbAAADXgAAAAMAAAADAAAASAAAAAEAAACQAAAAAVRvb2wgMwAAMjAyNDowMjowMyAwMDowMDowMABDb3B5cmlnaHQgMgA="
+      },
+      {
+        "name": "big-3-reverse",
+        "input": "TU0AKgAAAAgAEgEAAAQAAAABAAAAAwEBAAQAAAABAAAAAgECAAMAAAABAAgAAAEDAAMAAAABAAEAAAEGAAMAAAABAAEAAAEOAAIAAAAHAAACogERAAQAAAACAAACsAESAAMAAAABAAEAAAEVAAMAAAABAAEAAAEWAAQAAAABAAAAAQEXAAQAAAACAAACuAEaAAUAAAABAAACwAEbAAUAAAABAAACyAEoAAMAAAABAAIAAAExAAIAAAAHAAAC0AEyAAIAAAAUAAAC2AE7AAIAAAAGAAAC7IKYAAIAAAAMAAAC8gAAAOYAEgEAAAQAAAABAAAAAwEBAAQAAAABAAAAAgECAAMAAAABAAgAAAEDAAMAAAABAAEAAAEGAAMAAAABAAEAAAEOAAIAAAAHAAAC/gERAAQAAAACAAADDAESAAMAAAABAAEAAAEVAAMAAAABAAEAAAEWAAQAAAABAAAAAQEXAAQAAAACAAADFAEaAAUAAAABAAADHAEbAAUAAAABAAADJAEoAAMAAAABAAIAAAExAAIAAAAHAAADLAEyAAIAAAAUAAADNAE7AAIAAAAEQm9iAIKYAAIAAAAMAAADSAAAAcQAEgEAAAQAAAABAAAAAwEBAAQAAAABAAAAAgECAAMAAAABAAgAAAEDAAMAAAABAAEAAAEGAAMAAAABAAEAAAEOAAIAAAAHAAADVAERAAQAAAACAAADYgESAAMAAAABAAEAAAEVAAMAAAABAAEAAAEWAAQAAAABAAAAAQEXAAQAAAACAAADagEaAAUAAAABAAADcgEbAAUAAAABAAADegEoAAMAAAABAAIAAAExAAIAAAAHAAADggEyAAIAAAAUAAADigE7AAIAAAAEQm9iAIKYAAIAAAAMAAADngAAAABwYWdlIDAAAQIDBAUGAAAAAqkAAAKsAAAAAwAAAAMAAABIAAAAAQAAAJAAAAABVG9vbCAzAAAyMDI0OjAyOjAzIDAwOjAwOjAwAEFsaWNlAENvcHlyaWdodCAwAHBhZ2UgMQALDA0ODxAAAAADBQAAAwgAAAADAAAAAwAAAEgAAAABAAAAkAAAAAFUb29sIDIAADIwMjQ6MDI6MDIgMDA6MDA6MDAAQ29weXJpZ2h0IDEAcGFnZSAyABUWFxgZGgAAAANbAAADXgAAAAMAAAADAAAASAAAAAEAAACQAAAAAVRvb2wgMQAAMjAyNDowMjowMSAwMDowMDowMABDb3B5cmlnaHQgMgA="
+      }
+    ],
+    "queries": [
+      {
+        "args": [
+          "-config",
+          "",
+          "-s3",
+          "-Software",
+          "-ModifyDate",
+          "-ImageDescription",
+          "-Orientation",
+          "-Artist",
+          "-Copyright",
+          "in.tif"
+        ],
+        "stdout": {
+          "forward": "Tool 3\n2024:02:03 00:00:00\npage 0\nHorizontal (normal)\nBob\nCopyright 2\n",
+          "reverse": "Tool 1\n2024:02:01 00:00:00\npage 0\nHorizontal (normal)\nBob\nCopyright 2\n"
+        },
+        "stderr": "",
+        "exitCode": 0
+      },
+      {
+        "args": [
+          "-config",
+          "",
+          "-j",
+          "-Software",
+          "-ModifyDate",
+          "-ImageDescription",
+          "-Orientation",
+          "-Artist",
+          "-Copyright",
+          "in.tif"
+        ],
+        "stdout": {
+          "forward": "[{\n  \"SourceFile\": \"in.tif\",\n  \"Software\": \"Tool 3\",\n  \"ModifyDate\": \"2024:02:03 00:00:00\",\n  \"ImageDescription\": \"page 0\",\n  \"Orientation\": \"Horizontal (normal)\",\n  \"Artist\": \"Bob\",\n  \"Copyright\": \"Copyright 2\"\n}]\n",
+          "reverse": "[{\n  \"SourceFile\": \"in.tif\",\n  \"Software\": \"Tool 1\",\n  \"ModifyDate\": \"2024:02:01 00:00:00\",\n  \"ImageDescription\": \"page 0\",\n  \"Orientation\": \"Horizontal (normal)\",\n  \"Artist\": \"Bob\",\n  \"Copyright\": \"Copyright 2\"\n}]\n"
+        },
+        "stderr": "",
+        "exitCode": 0
+      },
+      {
+        "args": [
+          "-config",
+          "",
+          "-args",
+          "-G1",
+          "-Software",
+          "-ModifyDate",
+          "-ImageDescription",
+          "-Orientation",
+          "-Artist",
+          "-Copyright",
+          "in.tif"
+        ],
+        "stdout": {
+          "forward": "-IFD2:Software=Tool 3\n-IFD2:ModifyDate=2024:02:03 00:00:00\n-IFD0:ImageDescription=page 0\n-IFD0:Orientation=Horizontal (normal)\n-IFD2:Artist=Bob\n-IFD2:Copyright=Copyright 2\n",
+          "reverse": "-IFD2:Software=Tool 1\n-IFD2:ModifyDate=2024:02:01 00:00:00\n-IFD0:ImageDescription=page 0\n-IFD0:Orientation=Horizontal (normal)\n-IFD2:Artist=Bob\n-IFD2:Copyright=Copyright 2\n"
+        },
+        "stderr": "",
+        "exitCode": 0
+      },
+      {
+        "args": [
+          "-config",
+          "",
+          "-j",
+          "-G1",
+          "-a",
+          "-Software",
+          "-ModifyDate",
+          "-ImageDescription",
+          "-Orientation",
+          "-Artist",
+          "-Copyright",
+          "in.tif"
+        ],
+        "stdout": {
+          "forward": "[{\n  \"SourceFile\": \"in.tif\",\n  \"IFD0:Software\": \"Tool 1\",\n  \"IFD1:Software\": \"Tool 2\",\n  \"IFD2:Software\": \"Tool 3\",\n  \"IFD0:ModifyDate\": \"2024:02:01 00:00:00\",\n  \"IFD1:ModifyDate\": \"2024:02:02 00:00:00\",\n  \"IFD2:ModifyDate\": \"2024:02:03 00:00:00\",\n  \"IFD0:ImageDescription\": \"page 0\",\n  \"IFD1:ImageDescription\": \"page 1\",\n  \"IFD2:ImageDescription\": \"page 2\",\n  \"IFD0:Orientation\": \"Horizontal (normal)\",\n  \"IFD1:Orientation\": \"Horizontal (normal)\",\n  \"IFD2:Orientation\": \"Horizontal (normal)\",\n  \"IFD0:Artist\": \"Alice\",\n  \"IFD1:Artist\": \"Bob\",\n  \"IFD2:Artist\": \"Bob\",\n  \"IFD0:Copyright\": \"Copyright 0\",\n  \"IFD1:Copyright\": \"Copyright 1\",\n  \"IFD2:Copyright\": \"Copyright 2\"\n}]\n",
+          "reverse": "[{\n  \"SourceFile\": \"in.tif\",\n  \"IFD0:Software\": \"Tool 3\",\n  \"IFD1:Software\": \"Tool 2\",\n  \"IFD2:Software\": \"Tool 1\",\n  \"IFD0:ModifyDate\": \"2024:02:03 00:00:00\",\n  \"IFD1:ModifyDate\": \"2024:02:02 00:00:00\",\n  \"IFD2:ModifyDate\": \"2024:02:01 00:00:00\",\n  \"IFD0:ImageDescription\": \"page 0\",\n  \"IFD1:ImageDescription\": \"page 1\",\n  \"IFD2:ImageDescription\": \"page 2\",\n  \"IFD0:Orientation\": \"Horizontal (normal)\",\n  \"IFD1:Orientation\": \"Horizontal (normal)\",\n  \"IFD2:Orientation\": \"Horizontal (normal)\",\n  \"IFD0:Artist\": \"Alice\",\n  \"IFD1:Artist\": \"Bob\",\n  \"IFD2:Artist\": \"Bob\",\n  \"IFD0:Copyright\": \"Copyright 0\",\n  \"IFD1:Copyright\": \"Copyright 1\",\n  \"IFD2:Copyright\": \"Copyright 2\"\n}]\n"
+        },
+        "stderr": "",
+        "exitCode": 0
+      },
+      {
+        "args": [
+          "-config",
+          "",
+          "-s3",
+          "-IFD0:Software",
+          "-IFD1:Software",
+          "-IFD0:ModifyDate",
+          "-IFD1:ModifyDate",
+          "in.tif"
+        ],
+        "stdout": {
+          "forward": "Tool 1\nTool 2\n2024:02:01 00:00:00\n2024:02:02 00:00:00\n",
+          "reverse": "Tool 3\nTool 2\n2024:02:03 00:00:00\n2024:02:02 00:00:00\n"
+        },
+        "stderr": "",
+        "exitCode": 0
+      }
+    ]
+  }
+]

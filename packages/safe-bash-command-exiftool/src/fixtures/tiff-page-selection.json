@@ -1,0 +1,179 @@
+{
+  "reference": {
+    "url": "https://codeload.github.com/exiftool/exiftool/tar.gz/2200871d9cef988051d2a99d67df3bda6cbb30a8",
+    "sha256": "e1e2ad6c6fbf568afee5993ef8b2b91ab013d21698c9304e079e633ad82776f5",
+    "version": "13.59"
+  },
+  "description": "Independent Python struct TIFFs: two 3x2 grayscale pages, two strips each, reversed Artist/Copyright values; second-page Orientation changed to 3 before recording. Exact ExifTool stdout; exit 0, empty stderr, input unchanged.",
+  "fixtures": [
+    {
+      "name": "little-forward",
+      "input": "SUkqAAgAAAASAAABBAABAAAAAwAAAAEBBAABAAAAAgAAAAIBAwABAAAACAAAAAMBAwABAAAAAQAAAAYBAwABAAAAAQAAAA4BAgAHAAAAxAEAABEBBAACAAAA0gEAABIBAwABAAAAAQAAABUBAwABAAAAAQAAABYBBAABAAAAAQAAABcBBAACAAAA2gEAABoBBQABAAAA4gEAABsBBQABAAAA6gEAACgBAwABAAAAAgAAADEBAgAGAAAA8gEAADIBAgAUAAAA+AEAADsBAgAGAAAAcgIAAJiCAgAIAAAAeAIAAOYAAAASAAABBAABAAAAAwAAAAEBBAABAAAAAgAAAAIBAwABAAAACAAAAAMBAwABAAAAAQAAAAYBAwABAAAAAQAAAA4BAgAHAAAAHgIAABEBBAACAAAALAIAABIBAwABAAAAAwAAABUBAwABAAAAAQAAABYBBAABAAAAAQAAABcBBAACAAAANAIAABoBBQABAAAAPAIAABsBBQABAAAARAIAACgBAwABAAAAAgAAADEBAgAGAAAATAIAADIBAgAUAAAAUgIAADsBAgAGAAAAgAIAAJiCAgAIAAAAhgIAAAAAAABwYWdlIDAAAQIDBAUGAMsBAADOAQAAAwAAAAMAAABIAAAAAQAAAJAAAAABAAAAYXVkaXQAMjAyNDowMjoyOCAyMzo1OTo1OQBBbGljZQBDb3B5cmlnaHQgMABwYWdlIDEACwwNDg8QACUCAAAoAgAAAwAAAAMAAABIAAAAAQAAAJAAAAABAAAAYXVkaXQAMjAyNDowMjoyOCAyMzo1OTo1OQBDb3B5cmlnaHQgMQBBbGljZQBPd25lciBBAEJvYmJ5AE93bmVyIEIA"
+    },
+    {
+      "name": "little-reverse",
+      "input": "SUkqAAgAAAASAAABBAABAAAAAwAAAAEBBAABAAAAAgAAAAIBAwABAAAACAAAAAMBAwABAAAAAQAAAAYBAwABAAAAAQAAAA4BAgAHAAAAxAEAABEBBAACAAAA0gEAABIBAwABAAAAAQAAABUBAwABAAAAAQAAABYBBAABAAAAAQAAABcBBAACAAAA2gEAABoBBQABAAAA4gEAABsBBQABAAAA6gEAACgBAwABAAAAAgAAADEBAgAGAAAA8gEAADIBAgAUAAAA+AEAADsBAgAGAAAAcgIAAJiCAgAIAAAAeAIAAOYAAAASAAABBAABAAAAAwAAAAEBBAABAAAAAgAAAAIBAwABAAAACAAAAAMBAwABAAAAAQAAAAYBAwABAAAAAQAAAA4BAgAHAAAAHgIAABEBBAACAAAALAIAABIBAwABAAAAAwAAABUBAwABAAAAAQAAABYBBAABAAAAAQAAABcBBAACAAAANAIAABoBBQABAAAAPAIAABsBBQABAAAARAIAACgBAwABAAAAAgAAADEBAgAGAAAATAIAADIBAgAUAAAAUgIAADsBAgAGAAAAgAIAAJiCAgAIAAAAhgIAAAAAAABwYWdlIDAAAQIDBAUGAMsBAADOAQAAAwAAAAMAAABIAAAAAQAAAJAAAAABAAAAYXVkaXQAMjAyNDowMjoyOCAyMzo1OTo1OQBBbGljZQBDb3B5cmlnaHQgMABwYWdlIDEACwwNDg8QACUCAAAoAgAAAwAAAAMAAABIAAAAAQAAAJAAAAABAAAAYXVkaXQAMjAyNDowMjoyOCAyMzo1OTo1OQBDb3B5cmlnaHQgMQBCb2JieQBPd25lciBCAEFsaWNlAE93bmVyIEEA"
+    },
+    {
+      "name": "big-forward",
+      "input": "TU0AKgAAAAgAEgEAAAQAAAABAAAAAwEBAAQAAAABAAAAAgECAAMAAAABAAgAAAEDAAMAAAABAAEAAAEGAAMAAAABAAEAAAEOAAIAAAAHAAABxAERAAQAAAACAAAB0gESAAMAAAABAAEAAAEVAAMAAAABAAEAAAEWAAQAAAABAAAAAQEXAAQAAAACAAAB2gEaAAUAAAABAAAB4gEbAAUAAAABAAAB6gEoAAMAAAABAAIAAAExAAIAAAAGAAAB8gEyAAIAAAAUAAAB+AE7AAIAAAAGAAACcoKYAAIAAAAIAAACeAAAAOYAEgEAAAQAAAABAAAAAwEBAAQAAAABAAAAAgECAAMAAAABAAgAAAEDAAMAAAABAAEAAAEGAAMAAAABAAEAAAEOAAIAAAAHAAACHgERAAQAAAACAAACLAESAAMAAAABAAMAAAEVAAMAAAABAAEAAAEWAAQAAAABAAAAAQEXAAQAAAACAAACNAEaAAUAAAABAAACPAEbAAUAAAABAAACRAEoAAMAAAABAAIAAAExAAIAAAAGAAACTAEyAAIAAAAUAAACUgE7AAIAAAAGAAACgIKYAAIAAAAIAAAChgAAAABwYWdlIDAAAQIDBAUGAAAAAcsAAAHOAAAAAwAAAAMAAABIAAAAAQAAAJAAAAABYXVkaXQAMjAyNDowMjoyOCAyMzo1OTo1OQBBbGljZQBDb3B5cmlnaHQgMABwYWdlIDEACwwNDg8QAAAAAiUAAAIoAAAAAwAAAAMAAABIAAAAAQAAAJAAAAABYXVkaXQAMjAyNDowMjoyOCAyMzo1OTo1OQBDb3B5cmlnaHQgMQBBbGljZQBPd25lciBBAEJvYmJ5AE93bmVyIEIA"
+    },
+    {
+      "name": "big-reverse",
+      "input": "TU0AKgAAAAgAEgEAAAQAAAABAAAAAwEBAAQAAAABAAAAAgECAAMAAAABAAgAAAEDAAMAAAABAAEAAAEGAAMAAAABAAEAAAEOAAIAAAAHAAABxAERAAQAAAACAAAB0gESAAMAAAABAAEAAAEVAAMAAAABAAEAAAEWAAQAAAABAAAAAQEXAAQAAAACAAAB2gEaAAUAAAABAAAB4gEbAAUAAAABAAAB6gEoAAMAAAABAAIAAAExAAIAAAAGAAAB8gEyAAIAAAAUAAAB+AE7AAIAAAAGAAACcoKYAAIAAAAIAAACeAAAAOYAEgEAAAQAAAABAAAAAwEBAAQAAAABAAAAAgECAAMAAAABAAgAAAEDAAMAAAABAAEAAAEGAAMAAAABAAEAAAEOAAIAAAAHAAACHgERAAQAAAACAAACLAESAAMAAAABAAMAAAEVAAMAAAABAAEAAAEWAAQAAAABAAAAAQEXAAQAAAACAAACNAEaAAUAAAABAAACPAEbAAUAAAABAAACRAEoAAMAAAABAAIAAAExAAIAAAAGAAACTAEyAAIAAAAUAAACUgE7AAIAAAAGAAACgIKYAAIAAAAIAAAChgAAAABwYWdlIDAAAQIDBAUGAAAAAcsAAAHOAAAAAwAAAAMAAABIAAAAAQAAAJAAAAABYXVkaXQAMjAyNDowMjoyOCAyMzo1OTo1OQBBbGljZQBDb3B5cmlnaHQgMABwYWdlIDEACwwNDg8QAAAAAiUAAAIoAAAAAwAAAAMAAABIAAAAAQAAAJAAAAABYXVkaXQAMjAyNDowMjoyOCAyMzo1OTo1OQBDb3B5cmlnaHQgMQBCb2JieQBPd25lciBCAEFsaWNlAE93bmVyIEEA"
+    }
+  ],
+  "queries": [
+    {
+      "args": [
+        "-config",
+        "",
+        "-j",
+        "-Artist",
+        "-Copyright",
+        "in.tif"
+      ],
+      "stdout": {
+        "forward": "[{\n  \"SourceFile\": \"in.tif\",\n  \"Artist\": \"Bobby\",\n  \"Copyright\": \"Owner B\"\n}]\n",
+        "reverse": "[{\n  \"SourceFile\": \"in.tif\",\n  \"Artist\": \"Alice\",\n  \"Copyright\": \"Owner A\"\n}]\n"
+      },
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "args": [
+        "-config",
+        "",
+        "-s3",
+        "-Artist",
+        "-Copyright",
+        "in.tif"
+      ],
+      "stdout": {
+        "forward": "Bobby\nOwner B\n",
+        "reverse": "Alice\nOwner A\n"
+      },
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "args": [
+        "-config",
+        "",
+        "-Artist",
+        "-Copyright",
+        "in.tif"
+      ],
+      "stdout": {
+        "forward": "Artist                          : Bobby\nCopyright                       : Owner B\n",
+        "reverse": "Artist                          : Alice\nCopyright                       : Owner A\n"
+      },
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "args": [
+        "-config",
+        "",
+        "-j",
+        "-G1",
+        "-a",
+        "-Artist",
+        "-Copyright",
+        "in.tif"
+      ],
+      "stdout": {
+        "forward": "[{\n  \"SourceFile\": \"in.tif\",\n  \"IFD0:Artist\": \"Alice\",\n  \"IFD1:Artist\": \"Bobby\",\n  \"IFD0:Copyright\": \"Owner A\",\n  \"IFD1:Copyright\": \"Owner B\"\n}]\n",
+        "reverse": "[{\n  \"SourceFile\": \"in.tif\",\n  \"IFD0:Artist\": \"Bobby\",\n  \"IFD1:Artist\": \"Alice\",\n  \"IFD0:Copyright\": \"Owner B\",\n  \"IFD1:Copyright\": \"Owner A\"\n}]\n"
+      },
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "args": [
+        "-config",
+        "",
+        "-s3",
+        "-a",
+        "-Artist",
+        "-Copyright",
+        "in.tif"
+      ],
+      "stdout": {
+        "forward": "Alice\nBobby\nOwner A\nOwner B\n",
+        "reverse": "Bobby\nAlice\nOwner B\nOwner A\n"
+      },
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "args": [
+        "-config",
+        "",
+        "-j",
+        "-ImageDescription",
+        "-Orientation",
+        "in.tif"
+      ],
+      "stdout": {
+        "forward": "[{\n  \"SourceFile\": \"in.tif\",\n  \"ImageDescription\": \"page 0\",\n  \"Orientation\": \"Horizontal (normal)\"\n}]\n",
+        "reverse": "[{\n  \"SourceFile\": \"in.tif\",\n  \"ImageDescription\": \"page 0\",\n  \"Orientation\": \"Horizontal (normal)\"\n}]\n"
+      },
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "args": [
+        "-config",
+        "",
+        "-s3",
+        "-ImageDescription",
+        "-Orientation",
+        "in.tif"
+      ],
+      "stdout": {
+        "forward": "page 0\nHorizontal (normal)\n",
+        "reverse": "page 0\nHorizontal (normal)\n"
+      },
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "args": [
+        "-config",
+        "",
+        "-j",
+        "-n",
+        "-G1",
+        "-a",
+        "-ImageDescription",
+        "-Orientation",
+        "in.tif"
+      ],
+      "stdout": {
+        "forward": "[{\n  \"SourceFile\": \"in.tif\",\n  \"IFD0:ImageDescription\": \"page 0\",\n  \"IFD1:ImageDescription\": \"page 1\",\n  \"IFD0:Orientation\": 1,\n  \"IFD1:Orientation\": 3\n}]\n",
+        "reverse": "[{\n  \"SourceFile\": \"in.tif\",\n  \"IFD0:ImageDescription\": \"page 0\",\n  \"IFD1:ImageDescription\": \"page 1\",\n  \"IFD0:Orientation\": 1,\n  \"IFD1:Orientation\": 3\n}]\n"
+      },
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "args": [
+        "-config",
+        "",
+        "-s3",
+        "-IFD0:Artist",
+        "-IFD1:Artist",
+        "-IFD0:Copyright",
+        "-IFD1:Copyright",
+        "in.tif"
+      ],
+      "stdout": {
+        "forward": "Alice\nBobby\nOwner A\nOwner B\n",
+        "reverse": "Bobby\nAlice\nOwner B\nOwner A\n"
+      },
+      "stderr": "",
+      "exitCode": 0
+    }
+  ]
+}

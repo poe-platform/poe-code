@@ -107,7 +107,7 @@ for (const [label, fields, diagnostic] of [
     const values: Record<string, string> = { "GNU.sparse.size": "12", "GNU.sparse.numblocks": "2", "GNU.sparse.map": "2,2,8,1" };
     Object.assign(values, fields);
     const metadata = Buffer.concat(Object.entries(values).map(([key, value]) => paxRecord(key, value)));
-    const entry = { name: "sparse", type: "0", linkname: "", size: 3, mode: 0o644, uid: 0, gid: 0, mtime: 0 };
+    const entry = { name: "sparse", type: "0", linkname: "", size: 3, mode: 0o644, uid: 0, gid: 0, mtimeNs: 0n };
     await writeFuseFile(fs, "/archive", Buffer.concat([
       headerBytes({ ...entry, name: "PaxHeader", type: "x", size: metadata.length }), metadata, Buffer.alloc((512 - metadata.length % 512) % 512),
       headerBytes(entry), Buffer.from("abc"), Buffer.alloc(509), Buffer.alloc(1024),
@@ -187,7 +187,7 @@ test("tar V7 rejects unrepresentable names without replacing the output archive"
 for (const endBlocks of [0, 1, 2]) test(`tar reads complete members with ${endBlocks} end blocks`, async () => {
   const fs = createMemoryFuseFileSystem();
   try {
-    const header = headerBytes({ name: "file", type: "0", linkname: "", size: 3, mode: 0o644, uid: 0, gid: 0, mtime: 0 });
+    const header = headerBytes({ name: "file", type: "0", linkname: "", size: 3, mode: 0o644, uid: 0, gid: 0, mtimeNs: 0n });
     await writeFuseFile(fs, "/archive", Buffer.concat([header, Buffer.from("abc"), new Uint8Array(509 + endBlocks * 512)]));
     const listed = await run(fs, ["tf", "archive"]);
     assert.equal(listed.exitCode, 0, listed.stderr);
@@ -218,7 +218,7 @@ for (const name of ["café", `${"é".repeat(60)}/${"界".repeat(30)}`]) test(`ta
 for (const length of [0, 511, 513, 1023]) test(`tar still rejects an incomplete archive of ${length} bytes`, async () => {
   const fs = createMemoryFuseFileSystem();
   try {
-    const header = headerBytes({ name: "file", type: "0", linkname: "", size: 3, mode: 0o644, uid: 0, gid: 0, mtime: 0 });
+    const header = headerBytes({ name: "file", type: "0", linkname: "", size: 3, mode: 0o644, uid: 0, gid: 0, mtimeNs: 0n });
     await writeFuseFile(fs, "/archive", Buffer.concat([header, Buffer.from("abc"), new Uint8Array(509)]).subarray(0, length));
     const listed = await run(fs, ["tf", "archive"]);
     assert.equal(listed.exitCode, 2);
@@ -229,7 +229,7 @@ for (const length of [0, 511, 513, 1023]) test(`tar still rejects an incomplete 
 test("tar rejects non-UTF-8 names without publishing a replacement-character path", async () => {
   const fs = createMemoryFuseFileSystem();
   try {
-    const header = headerBytes({ name: "file", type: "0", linkname: "", size: 0, mode: 0o644, uid: 0, gid: 0, mtime: 0 });
+    const header = headerBytes({ name: "file", type: "0", linkname: "", size: 0, mode: 0o644, uid: 0, gid: 0, mtimeNs: 0n });
     header[0] = 255;
     header.fill(32, 148, 156);
     header.set(Buffer.from(`${header.reduce((sum, byte) => sum + byte, 0).toString(8).padStart(6, "0")}\0 `), 148);

@@ -1,0 +1,47 @@
+import { booleanMesh, convexCells } from "./csg.js";
+import type { GeometryBudget } from "./geometry-budget.js";
+import { hull2, hull3 } from "./hull.js";
+import type { Geometry, Mesh, Region, Vec2, Vec3 } from "./mesh.js";
+import { booleanRegion, regionArea } from "./regions.js";
+import { triangulateRegion } from "./triangulate.js";
+
+function* convexRegions(region: Region, budget: GeometryBudget): Generator<void, Vec2[][]> {
+  if (!region.contours.length) return [];
+  if (region.contours.length === 1) {
+    const hull = yield* hull2([...region.contours[0]!], budget);
+    const area = Math.abs(regionArea(region.contours[0]!));
+    if (hull.contours.length && Math.abs(regionArea(hull.contours[0]!) - area) <= area * 1e-10) return hull.contours;
+  }
+  const triangles = yield* triangulateRegion(region, budget), pieces: Vec2[][] = [];
+  for (const face of triangles.faces) {
+    if (budget.step()) yield;
+    pieces.push(face.vertices.map(i => [triangles.vertices[i]![0], triangles.vertices[i]![1]]));
+  }
+  return pieces;
+}
+
+export function* minkowski(left: Geometry, right: Geometry, budget: GeometryBudget): Generator<void, Geometry> {
+  if (left.dimension === 2 && right.dimension === 2) {
+    const a = yield* convexRegions(left, budget), b = yield* convexRegions(right, budget);
+    let result: Region = { dimension: 2, contours: [] };
+    for (const first of a) for (const second of b) {
+      budget.allocate(first.length * second.length, 0);
+      const points: Vec2[] = [];
+      for (const p of first) for (const q of second) { if (budget.step()) yield; points.push([p[0] + q[0], p[1] + q[1]]); }
+      result = yield* booleanRegion("union", result, yield* hull2(points, budget), budget);
+    }
+    return result;
+  }
+  if (left.dimension === 3 && right.dimension === 3) {
+    const a = yield* convexCells(left, budget), b = yield* convexCells(right, budget);
+    let result: Mesh = { dimension: 3, vertices: [], faces: [] };
+    for (const first of a) for (const second of b) {
+      budget.allocate(first.length * second.length, 0);
+      const points: Vec3[] = [];
+      for (const p of first) for (const q of second) { if (budget.step()) yield; points.push([p[0] + q[0], p[1] + q[1], p[2] + q[2]]); }
+      result = yield* booleanMesh("union", result, yield* hull3(points, budget), budget);
+    }
+    return result;
+  }
+  throw new TypeError("Cannot combine 2D and 3D geometry");
+}

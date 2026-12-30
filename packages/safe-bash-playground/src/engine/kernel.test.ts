@@ -1,11 +1,16 @@
 import { onTestFinished, afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { transform } from "esbuild";
+import { build } from "esbuild";
 import { Worker as NodeWorker } from "node:worker_threads";
 import { resolveObjectURL } from "node:buffer";
 import { existsSync } from "node:fs";
 import { findPackageJSON } from "node:module";
 import { dirname, resolve } from "node:path";
 import { buildBrowserEngine, safeBashBrowserPlugin } from "./build-plugin.mjs";
+
+vi.mock("esbuild", async importOriginal => {
+  const actual = await importOriginal<typeof import("esbuild")>();
+  return { ...actual, build: vi.fn(actual.build) };
+});
 
 describe("real safe-bash browser kernel", () => {
   let kernel: typeof import("./index.js");
@@ -73,7 +78,7 @@ describe("real safe-bash browser kernel", () => {
         }
       }
     );
-    const built = await buildBrowserEngine();
+    const built = await buildBrowserEngine({ define: { "import.meta.url": JSON.stringify("https://playground.test/assets/safe-bash-kernel.js") } });
     engine = built;
     inputs = built.inputs;
     vi.stubGlobal("fetch", async (url: URL) => {
@@ -81,9 +86,8 @@ describe("real safe-bash browser kernel", () => {
       const asset = built.outputFiles.find(file => filename === `/assets/${file.path.split("/assets/").at(-1)}`);
       return new Response(asset?.contents, { status: asset ? 200 : 404 });
     });
-    const compiled = await transform(built.code, { define: { "import.meta.url": JSON.stringify("https://playground.test/assets/safe-bash-kernel.js") }, format: "esm" });
     kernel = await import(
-      /* @vite-ignore */ `data:text/javascript;base64,${Buffer.from(`const navigator = { language: "en-US" };\n${compiled.code}\n//# sourceURL=safe-bash-browser-kernel.mjs`).toString("base64")}`
+      /* @vite-ignore */ `data:text/javascript;base64,${Buffer.from(`const navigator = { language: "en-US" };\n${built.code}\n//# sourceURL=safe-bash-browser-kernel.mjs`).toString("base64")}`
     );
   });
   afterAll(() => vi.unstubAllGlobals());
@@ -106,6 +110,16 @@ describe("real safe-bash browser kernel", () => {
     expect(inputs.filter(input => ["packages/safe-bash/", "packages/safe-fs/", "packages/safe-bash-contracts/"]
       .some(workspace => input.startsWith(workspace)))).toEqual([]);
     expect(inputs.some(input => input.split("/").includes("node_modules") && input.endsWith("/safe-bash-contracts/dist/command.js"))).toBe(true);
+  });
+
+  it("renders Falstad circuits through the default browser command set", async () => {
+    const { shell } = await fixture();
+    onTestFinished(() => shell.dispose());
+    expect(kernel.supportedCommands).toContain("falstad");
+    const result = await shell.exec("printf 'R 0 0 -32 0 0 0 40 5 0\\nr 0 0 100 0 0 1000\\ng 100 0 100 16 0\\n' | falstad");
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout).toContain('<svg');
+    expect(result.stdout).toContain('1 kΩ');
   });
 
   it("preserves filesystem paths across the worker protocol", async () => {
@@ -349,6 +363,18 @@ describe("real safe-bash browser kernel", () => {
   });
 
   it("registers browser adapter sources for live reload", async () => {
+    // Watch registration needs build metadata, not another copy of the full kernel.
+    const originalBuild = vi.mocked(build).getMockImplementation()!;
+    onTestFinished(() => { vi.mocked(build).mockImplementation(originalBuild); });
+    const text = "export { createAgentCommands };";
+    const watchedInputs = inputs.filter(input => input.endsWith("/engine/platform.ts")
+      || input.endsWith("/safe-fs/dist/core.js") || input.endsWith("/commands/regex-execution/worker.js")
+      || input.endsWith("/engine/worker-context.mjs") || input.endsWith("/engine/workers.mjs"));
+    vi.mocked(build).mockResolvedValue({
+      errors: [], warnings: [],
+      outputFiles: [{ path: resolve("assets/safe-bash-kernel.js"), text, contents: new TextEncoder().encode(text), hash: "watch-fixture" }],
+      metafile: { inputs: Object.fromEntries(watchedInputs.map(input => [input, { bytes: 0, imports: [] }])), outputs: {} }
+    });
     const plugin = safeBashBrowserPlugin();
     const watched: string[] = [];
     let serve: (request: { url: string }, response: { setHeader(name: string, value: string): void; end(bytes: Uint8Array): void }, next: (error?: unknown) => void) => Promise<void>;
@@ -613,19 +639,19 @@ describe("real safe-bash browser kernel", () => {
 
   it("registers the full agent command bundle in the browser", () => {
     const expected = [
-      "true", "false", "echo", "pwd", "basename", "dirname", "printf", "mkdir", "touch",
+      "falstad", "true", "false", "echo", "pwd", "basename", "dirname", "printf", "mkdir", "touch",
       "cp", "mv", "rm", "rmdir", "ln", "readlink", "realpath", "ls", "cat", "head", "tail",
       "wc", "tee", "tr", "sort", "uniq", "cut", "grep", "test", "[", "env", "xargs", "find", "cmp", "fmt", "shuf", "numfmt",
       "sed", "awk", "jq", "rg", "base64", "base32", "xxd", "od", "sha512sum", "sha384sum", "sha256sum", "sha224sum", "sha1sum",
-      "md5sum", "cksum", "gzip", "gunzip", "zcat", "bzip2", "bunzip2", "bzcat", "xz", "unxz", "xzcat", "lzma", "unlzma", "lzcat", "zstd", "unzstd", "zstdcat", "diff", "patch", "chmod", "stat", "mktemp", "truncate", "install", "tar", "zip", "unzip",
+      "md5sum", "cksum", "sum", "gzip", "gunzip", "zcat", "bzip2", "bunzip2", "bzcat", "xz", "unxz", "xzcat", "lzma", "unlzma", "lzcat", "zstd", "unzstd", "zstdcat", "diff", "patch", "chmod", "stat", "mktemp", "truncate", "install", "tar", "zip", "unzip",
       "paste", "comm", "join", "tac", "expand", "fold", "strings",
       "basenc", "col", "colrm", "stdbuf", "trash", "trash-list", "trash-put", "trash-restore",
       "zcmp", "zdiff", "zegrep", "zfgrep", "zgrep", "zless", "zmore",
       "seq", "nl", "rev", "unexpand", "split",
       "date", "sleep", "printenv", "tree", "file", "egrep", "fgrep", "rgrep", "column", "html-to-markdown", "du", "expr", "which", "timeout", "apply_patch", "xq", "xmllint", "csplit", "pr", "tsort", "factor", "getopt", "hexdump", "hd", "iconv", "dos2unix", "unix2dos", "mdq", "xan", "bc", "sponge", "openssl", "ssh", "ssh-keygen", "gpg", "fd", "less", "more", "id", "whoami", "uname", "hostname", "nproc", "yes", "dd", "envsubst", "cal", "ncal", "pathchk", "getconf", "locale", "df", "yq", "htmlq", "diff3", "exiftool", "unrtf", "mmdc", "op", "ffmpeg", "ffprobe", "soffice", "libreoffice", "pandoc", "ssconvert", "pdfinfo", "pdfunite", "pdfseparate", "pdffonts", "pdfdetach", "pdftotext", "pdftohtml", "pdfimages", "pdftoppm", "pdftocairo", "pdftk", "qpdf", "sips", "magick", "convert", "mogrify", "composite", "montage", "identify", "compare", "wkhtmltopdf", "csvclean", "csvcut", "csvformat", "csvgrep", "csvjoin", "csvjson", "csvlook", "csvpy", "csvsort", "csvsql", "csvstack", "csvstat", "in2csv", "sql2csv", "gh",
     ].sort();
-    expect(expected).toHaveLength(204);
-    expect(new Set(expected).size).toBe(204);
+    expect(expected).toHaveLength(206);
+    expect(new Set(expected).size).toBe(206);
     expect(kernel.supportedCommands).toEqual(expected);
   });
 });

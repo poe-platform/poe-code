@@ -94,7 +94,7 @@ export function createBuiltinBindings(
   });
   if (options.typedArrayPrototypes !== false) createNumericTypedArrayPrototypes(options.budget, bindings);
   if (options.errorPrototypes !== false) createErrorPrototypes(options.budget, bindings);
-  createGeneratorPrototypes(options.budget);
+  createGeneratorPrototypes(options.budget, {call: bindings.Reflect.apply, TypeError: bindings.TypeError});
   installDynamicFunctionConstructors(options.budget, bindings.Function);
   registerBuiltinIdentities(options.budget, bindings);
   registerIntrinsicFunction(options.budget, bindings.Array.properties!.fromAsync as SandboxClosure);

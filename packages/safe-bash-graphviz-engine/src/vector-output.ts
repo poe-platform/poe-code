@@ -203,6 +203,7 @@ export function imageMap(
   } else if (format.startsWith("imap")) lines.push("base referer");
   const add = (
     attributes: Attributes,
+    graphName: string,
     id: string,
     label: string,
     shape: "rect" | "poly" | "circle",
@@ -213,8 +214,9 @@ export function imageMap(
     checkBudget?.();
     let href = attributes.href ?? attributes.URL ?? attributes.url ?? "";
     const substitutions: Record<string, string> = {
+      "\\\\": "\\",
       "\\N": nodeName ?? label,
-      "\\G": name,
+      "\\G": graphName,
       "\\L": edge ? (edge.attributes.label ?? "") : label,
       ...(edge && {
         "\\T": edge.tail.id,
@@ -222,7 +224,7 @@ export function imageMap(
         "\\E": `${edge.tail.id}${graph.directed ? "->" : "--"}${edge.head.id}`
       })
     };
-    href = href.replace(/\\[NGLTHE]/g, (escape) => substitutions[escape] ?? escape);
+    href = href.replace(/\\(\\|[NGLTHE])/g, (escape) => substitutions[escape] ?? escape);
     let title = label;
     if (attributes.tooltip !== undefined) {
       title = "";
@@ -295,6 +297,7 @@ export function imageMap(
     if (vertices)
       add(
         node.attributes,
+        name,
         id,
         node.attributes.label ?? node.id,
         "poly",
@@ -305,6 +308,7 @@ export function imageMap(
       if (!rectangles && node.width === node.height) {
         add(
           node.attributes,
+          name,
           id,
           node.attributes.label ?? node.id,
           "circle",
@@ -317,10 +321,11 @@ export function imageMap(
         node.x + (node.width / 2) * Math.cos((i * Math.PI) / 10),
         node.y + (node.height / 2) * Math.sin((i * Math.PI) / 10)
       ]);
-      add(node.attributes, id, node.attributes.label ?? node.id, "poly", points, node.id);
+      add(node.attributes, name, id, node.attributes.label ?? node.id, "poly", points, node.id);
     } else
       add(
         node.attributes,
+        name,
         id,
         node.attributes.label ?? node.id,
         "rect",
@@ -351,6 +356,7 @@ export function imageMap(
       const halfHeight = label ? size * 0.6 : 4;
       add(
         attributes,
+        name,
         `${id}-${kind === "label" ? "label" : `${kind}label`}`,
         label ?? "",
         "rect",
@@ -381,6 +387,7 @@ export function imageMap(
     for (const points of regions) {
       add(
         attributes,
+        name,
         id,
         edge.attributes.label ?? `${edge.tail.id}${graph.directed ? "->" : "--"}${edge.head.id}`,
         rectangles ? "rect" : "poly",
@@ -393,6 +400,7 @@ export function imageMap(
   for (const [index, cluster] of graph.clusters.entries())
     add(
       cluster.attributes,
+      cluster.id,
       cluster.attributes.id || `clust${index + 1}`,
       cluster.attributes.label ?? cluster.id,
       "rect",
@@ -404,14 +412,16 @@ export function imageMap(
   const href = graph.attributes.href ?? graph.attributes.URL ?? graph.attributes.url;
   if (href && !client) {
     lines.write("default ");
-    lines.write(href, mapUrl);
+    lines.write(href.replace(/\\(\\|[GL])/g, (escape) =>
+      escape === "\\\\" ? "\\" : escape === "\\G" ? name : graph.attributes.label ?? name
+    ), mapUrl);
     if (format === "ismap") {
       lines.write(" ");
       lines.write(name, mapTitle);
     }
     lines.push("");
   } else
-    add(graph.attributes, graph.attributes.id || "graph0", name, "rect", [
+    add(graph.attributes, name, graph.attributes.id || "graph0", name, "rect", [
       [0, 0],
       [graph.width, graph.height]
     ]);

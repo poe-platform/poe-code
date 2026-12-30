@@ -1757,12 +1757,13 @@ function parseXlsxRows(zipBytes: Uint8Array, signal: AbortSignal, displayFormats
   const sharedStrings: string[] = [];
   const sstBytes = entries.get("xl/sharedStrings.xml");
   if (sstBytes) {
-    const sstXml = new TextDecoder().decode(sstBytes);
-    for (const si of sstXml.matchAll(/<si\b[\s\S]*?<\/si>/g)) {
-      const parts = [...si[0].matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map((t) =>
-        unescapeXml(t[1] ?? "")
-      );
-      sharedStrings.push(decodeXlsxString(parts.join("")).replaceAll("\r\n", "\n"));
+    const root = parseXml(new TextDecoder().decode(sstBytes));
+    const spreadsheetElement = (element: XmlElement) => ["", "http://schemas.openxmlformats.org/spreadsheetml/2006/main", "http://purl.oclc.org/ooxml/spreadsheetml/main"].includes(element.namespace);
+    for (const si of pptxElements(root, "si")) {
+      if (!spreadsheetElement(si)) continue;
+      let text = "";
+      for (const part of pptxElements(si, "t")) if (spreadsheetElement(part)) text += part.text;
+      sharedStrings.push(decodeXlsxString(text).replaceAll("\r\n", "\n"));
     }
   }
 

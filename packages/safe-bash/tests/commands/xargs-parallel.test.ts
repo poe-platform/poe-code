@@ -232,7 +232,7 @@ for (const fixture of [
     assert.equal((await run.completion).exitCode, exitCode === 255 ? 124 : exitCode ? 123 : 1);
     assert.deepEqual(captured, fixture.expected);
     assert.equal(signal?.aborted, false);
-    assert.equal(new TextDecoder().decode(Uint8Array.from(run.stderr)), "xargs: unmatched quote in input\n");
+    assert.equal(new TextDecoder().decode(Uint8Array.from(run.stderr)), (exitCode === 255 ? "xargs: capture: exited with status 255; aborting\n" : "") + "xargs: unmatched quote in input\n");
   } finally { release.resolve(); await run.completion.catch(() => {}); }
 });
 
@@ -296,6 +296,7 @@ for (const terminal of [255, 126, 127]) test(`terminal ${terminal} stops intake 
     assert.equal(signals[1]!.aborted, false);
     releases[1]!.resolve(7);
     assert.equal((await run.completion).exitCode, terminal === 255 ? 124 : terminal);
+    assert.equal(new TextDecoder().decode(Uint8Array.from(run.stderr)), terminal === 255 ? "xargs: capture: exited with status 255; aborting\n" : "");
   } finally {
     for (const release of releases) release.resolve(0);
     await run.completion.catch(() => {});
@@ -317,6 +318,29 @@ test("first observed terminal result is sticky across reversed completion", asyn
     for (const release of releases) release.resolve(0);
     await run.completion.catch(() => {});
   }
+});
+
+test("xargs stops admission and awaits one abort diagnostic when parallel children exit 255", async () => {
+  const children = deferred();
+  const diagnostic = deferred();
+  const writes: string[] = [];
+  let starts = 0;
+  const run = launch(["-P2", "-n1", "capture"], {
+    invoke: async () => { starts++; await children.promise; return { exitCode: 255 }; },
+    stderr: { async write(bytes) { writes.push(new TextDecoder().decode(bytes)); await diagnostic.promise; } },
+  });
+  try {
+    await until(() => starts === 2 || run.settled);
+    assert.equal(starts, 2);
+    children.resolve();
+    await until(() => writes.length > 0 || run.settled);
+    for (let turn = 0; turn < 80; turn++) await Promise.resolve();
+    assert.deepEqual(writes, ["xargs: capture: exited with status 255; aborting\n"]);
+    assert.equal(starts, 2);
+    assert.equal(run.settled, false);
+    diagnostic.resolve();
+    assert.equal((await run.completion).exitCode, 124);
+  } finally { children.resolve(); diagnostic.resolve(); await run.completion.catch(() => {}); }
 });
 
 for (const reason of [undefined, null, false, 0, ""]) {

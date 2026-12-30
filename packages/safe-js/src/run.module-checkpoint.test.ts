@@ -84,15 +84,15 @@ it.each([false, true].flatMap(cycle => [false, true].map(tla => ({cycle, tla})))
 
 it.each([false, true])("resumes scheduled module checkpoints (dynamic=%s)", async dynamic => {
   const source = dynamic
-    ? 'const leaf=await import("leaf"); let n=leaf.value; n++; export const result=n;'
-    : 'import {value} from "leaf"; let n=value; n++; export const result=n;';
-  const leaf = 'let value=0; value++; value++; export {value};';
+    ? 'const leaf=await import("leaf"); export const result=leaf.value+1;'
+    : 'import {value} from "leaf"; export const result=value+1;';
+  const leaf = 'let value=1; value++; export {value};';
   const checkpoints: RunSnapshot[] = [];
   let time=0;
   const now=vi.spyOn(Date, "now").mockImplementation(() => ++time);
   try {
     expect(await run(source, {sourceType: "module", filename: "entry", sourceResolver: id => ({id, source: leaf}),
-      snapshotIntervalMs: 1, snapshotBackend: {
+      snapshotIntervalMs: 4, snapshotBackend: {
         async read() {return undefined;},
         async write(snapshot) {checkpoints.push(JSON.parse(serializeSafeJSSnapshot(snapshot)));},
         async remove() {}

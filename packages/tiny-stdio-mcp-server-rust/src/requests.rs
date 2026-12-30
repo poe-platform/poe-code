@@ -2,7 +2,7 @@ use mcp_protocol_rust::jsonrpc::{Id, RpcError};
 use std::collections::HashMap;
 
 pub struct RequestTracker {
-    limit: usize,
+    limit: Option<usize>,
     next_token: u64,
     active: HashMap<u64, Option<(u32, Key)>>,
     named: HashMap<(u32, Key), u64>,
@@ -31,8 +31,8 @@ impl Key {
 }
 
 impl RequestTracker {
-    pub fn new(limit: usize) -> Result<Self, String> {
-        if limit == 0 {
+    pub fn new(limit: Option<usize>) -> Result<Self, String> {
+        if limit == Some(0) {
             return Err("maxActiveRequests must be a positive integer".into());
         }
         Ok(Self {
@@ -47,7 +47,7 @@ impl RequestTracker {
         if modern && id.as_ref().is_some_and(|id| !id.is_safe_request_id()) {
             return Err(error(-32600, "Invalid Request ID"));
         }
-        if self.active.len() >= self.limit {
+        if self.limit.is_some_and(|limit| self.active.len() >= limit) {
             return Err(error(-32000, "Too many active requests"));
         }
         let key = id.as_ref().and_then(Key::from_id).map(|key| (session, key));
@@ -101,7 +101,7 @@ mod tests {
 
     #[test]
     fn tokens_do_not_exhaust_at_the_u32_boundary() {
-        let mut tracker = RequestTracker::new(1).unwrap();
+        let mut tracker = RequestTracker::new(Some(1)).unwrap();
         tracker.next_token = u32::MAX.into();
         let token = tracker.begin(1, None, false).unwrap();
         assert!(token > u64::from(u32::MAX));

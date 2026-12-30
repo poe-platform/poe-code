@@ -19,7 +19,7 @@ import { wellKnownSymbols } from "../interp/symbols.js";
 import { symbolData, serializeSymbolPropertiesOperation, type SerializedSymbol, type SerializedSymbolProperty } from "./symbols.js";
 import { isSandboxCollectionIterator, restoreSandboxCollectionIterator, snapshotCollectionIterator, type CollectionIterationMethod } from "../interp/collection-iterator.js";
 import { isSandboxRegExpIterator, regexpIteratorState, restoreSandboxRegExpIterator } from "../interp/regexp-iterator.js";
-import { getArrayValuesIntrinsic, hasExplicitSandboxPrototype, hasGuestObjectState, hasNullObjectPrototype, hostFunctionPropertyTables, isGuestClosure, setSandboxPrototype } from "../interp/object-model.js";
+import { getArrayValuesIntrinsic, hasExplicitSandboxPrototype, hasGuestObjectState, hasManagedDescriptors, hasNullObjectPrototype, hostFunctionPropertyTables, isGuestClosure, markDescriptorObject, setSandboxPrototype } from "../interp/object-model.js";
 import { CompileScope } from "../interp/regex/compile-guard.js";
 import { typedArrayDataProperties, typedArrayStorage, isNumericTypedArray } from "../interp/typed-array.js";
 import { decodeTypedArrayStorage, encodeTypedArrayLayout, type TypedArrayData } from "./typed-array.js";
@@ -51,6 +51,7 @@ import {
   createSandboxRegex,
   createSandboxSet,
   isSandboxArguments,
+  isArrayIndexKey,
   isSandboxClosure,
   isSandboxGenerator,
   isSandboxMap,
@@ -109,6 +110,7 @@ type DataNode =
   | { kind: "capability"; id: string; properties: Atom }
   | {
       kind: "array" | "object";
+      managedDescriptors?: true;
       properties: Properties;
       symbolProperties?: Array<SerializedSymbolProperty<Atom>>;
       extensible: boolean;
@@ -414,6 +416,9 @@ export function encodeReplayData(
       }
       nodes[id] = {
         kind: Array.isArray(entry) ? "array" : "object",
+        ...(Array.isArray(entry) && hasManagedDescriptors(entry) &&
+          !Object.keys(properties).some(key => key !== "length" && !isArrayIndexKey(key))
+          ? {managedDescriptors: true as const} : {}),
         nullPrototype: prototype === null,
         ...(hasNullObjectPrototype(entry) ? { sandboxNullPrototype: true as const } : {}),
         ...(errorType === undefined ? {} : { errorType }),
@@ -1085,6 +1090,8 @@ export function decodeReplayData(
       if (typeof node.extensible !== "boolean" || typeof node.nullPrototype !== "boolean") {
         throw new TypeError("Invalid replay object metadata.");
       }
+      if (Object.hasOwn(node, "managedDescriptors") && (kind !== "array" || node.managedDescriptors !== true))
+        throw new TypeError("Invalid replay array descriptors.");
       const result =
         kind === "array" ? [] : Object.create(node.nullPrototype ? null : Object.prototype);
       if (Object.hasOwn(node, "sandboxNullPrototype")) {
@@ -1098,7 +1105,11 @@ export function decodeReplayData(
       restored.set(id, result);
       initializeValues.push(() => {
         defineProperties(result, record(own(node, "properties")), child, node.symbolProperties);
-        if (kind === "array") compilation.owner?.budget.allocateArrayLength(result.length);
+        if (kind === "array") {
+          compilation.owner?.budget.allocateArrayLength(result.length);
+          if (node.managedDescriptors === true || Object.getOwnPropertyNames(result).some(key => key !== "length" && !isArrayIndexKey(key)))
+            markDescriptorObject(result);
+        }
         if (!node.extensible) Object.preventExtensions(result);
       });
       return result;

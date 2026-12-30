@@ -1,0 +1,42 @@
+{
+  "name": "safe-bash-command-falstad",
+  "version": "0.0.1",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "workerd": "./dist/index.js",
+      "browser": "./dist/index.js",
+      "import": "./dist/index.js"
+    },
+    "./browser": {
+      "types": "./dist/browser.d.ts",
+      "import": "./dist/browser.js",
+      "browser": "./dist/browser.js",
+      "workerd": "./dist/browser.js"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/guard-package-dist.mjs && tsc && esbuild src/browser.ts --bundle --platform=browser --format=esm --target=es2022 --outfile=dist/browser.js",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
+    "lint": "eslint src && npm run typecheck",
+    "test": "cd ../.. && vitest run packages/safe-bash-command-falstad",
+    "test:unit": "cd ../.. && vitest run packages/safe-bash-command-falstad"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "safe-bash-circuit-engine": "*",
+    "@poe-platform/safe-bash": "https://registry.npmjs.org/@poe-platform/safe-bash/-/safe-bash-1.0.1109.tgz",
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.1109.tgz"
+  },
+  "sideEffects": false
+}

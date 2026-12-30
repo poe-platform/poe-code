@@ -20,6 +20,15 @@ for (const name of ["more", "less"] as const) {
       ["[[:space:]]", " ", false],
       ["[[:digit:]]", "7", false],
       [".", "é", true],
+      ...(name === "more" ? [
+        ["é", "é", false],
+        ["Ω", "Ω", false],
+        ["資料", "資料", false],
+        ["😀", "😀", false],
+        ["heading", "heading", false],
+        [String.raw`\(é\)\1`, "éé", false],
+        [String.raw`é\*`, "é*", false],
+      ] as const : []),
     ] as const) {
       test(`${name} ${locale} ${pattern} on ${JSON.stringify(subject)}`, async t => {
         const fs = createMemoryFuseFileSystem();

@@ -1,5 +1,4 @@
-import { colorCode } from "./diff-output.js";
-import { portableWidth } from "safe-bash-command-fold";
+import { colorCode, displayWidth } from "./diff-output.js";
 import type { IndexedDocument } from "safe-bash-diff-engine/document";
 import { ToolError, type Budget } from "safe-bash-diff-engine/shared";
 import { encodeBytes } from "safe-bash-io-engine/byte-encoding";
@@ -47,8 +46,7 @@ async function clipped(document: IndexedDocument, position: number, width: numbe
         inputColumn = 0;
         continue;
       }
-      const cells = character === "\u0007" || character === "\f" || character === "\v" ? 0
-        : cLocale && character >= "\u0080" ? 0 : character < "\u00a0" ? 1 : portableWidth(character.codePointAt(0)!);
+      const cells = displayWidth(character, cLocale);
       // Retain the input cursor beyond the edge so backspaces can return into view.
       let next = character === "\b" ? Math.max(0, inputColumn - 1) : character === "\t" ? inputColumn + tabsize - inputColumn % tabsize : inputColumn + cells;
       inputColumn = next;

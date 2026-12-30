@@ -52,7 +52,7 @@ import { createCallerCommand, type CallerFrame } from "safe-bash-command-caller"
 import { createUnaliasCommand } from "safe-bash-command-unalias";
 import { expandTildes, resolveTildePrefix } from "./tilde-expansion.js";
 import { evaluatePositionalArithmetic } from "./arithmetic-parameters.js";
-import { compilePattern, compilePatternBoundaries, matchesPattern, patternText } from "./pattern.js";
+import { compilePattern, compilePatternBoundaries, hasGlobPattern, matchesPattern, patternText } from "./pattern.js";
 import { nextCodePointOffset, previousCodePointOffset, scanString, sliceScalarString, stringCheckpoint } from "./string-operations.js";
 import { selectMenu } from "./select-menu.js";
 import type { StringWork } from "./string-operations.js";
@@ -66,7 +66,8 @@ import { invocationScope, throwCleanupFailures, InvocationScope } from "./cleanu
 import { bindFileOutputBudget, openFileOutput } from "../contracts/filesystem-output.js";
 import type { CommandFileDescriptor } from "../contracts/filesystem-descriptor.js";
 import { collectBytes, createBufferedOutput, outputFailure } from "../contracts/io.js";
-import { defaultEchoExecutors, formatPrintf, printfCommand } from "../commands/basic.js";
+import { defaultEchoExecutors } from "../commands/basic.js";
+import { formatPrintf, printfCommandLimits, type PrintfLimits } from "../commands/printf/index.js";
 export const customRegisteredCommands = new WeakSet<object>();
 export const customRegisteredRegistries = new WeakSet<CommandRegistry>();
 export const replacedBuiltinCommands = new WeakSet<object>();
@@ -111,6 +112,7 @@ const writtenArrayParameter = Symbol("writtenArrayParameter");
 const scalarAssignmentIndices = new WeakMap<WordPart, LiteralIndex>();
 const indexedAssignmentIndices = new WeakMap<WordPart, LiteralIndex>();
 const scalarNamerefTransform = Symbol("scalarNamerefTransform");
+const elementNameref = Symbol("elementNameref");
 export const defaultParameterOperators = ["-", "+", "=", "?", ":-", ":+", ":=", ":?"];
 async function signedLong(argument: string, budget: Budget, signal: AbortSignal): Promise<bigint | "overflow" | undefined> {
   const checkpoint = async (): Promise<void> => {
@@ -1315,6 +1317,14 @@ const coprocesses = new WeakMap<State, Set<{
 }>>();
 const launchFailures = new WeakSet<State>();
 const launchFailureHandlers = new WeakMap<State, NonNullable<ShellInvokeOptions["onLaunchFailure"]>>();
+const launchHandlers = new WeakMap<State, NonNullable<ShellInvokeOptions["onLaunch"]>>();
+function reportLaunch(state: State): void {
+  const report = launchHandlers.get(state);
+  if (report) {
+    launchHandlers.delete(state);
+    report();
+  }
+}
 async function closeExecDescriptors(state: State): Promise<void> {
   const raw = stateMonitor(state)?.raw ?? state;
   const frame = execDescriptorFrames.get(raw);
@@ -7234,20 +7244,28 @@ export class Runtime {
           const file = prepared.options.descriptor;
           if (readwrite && file) Object.assign(finalize, { descriptor: file });
           if (file) descriptorFileSystems.set(file, descriptorFs);
+          let appendOutput = false;
           const output = readwrite && file ? this.budget.sink({ async write(chunk) {
             // Reads can buffer ahead; writes must start at the consumed position.
             const positioned = input.seek !== undefined;
             let offset = 0;
             while (offset < chunk.length) {
-              const written = await file.write(BigInt(input.position), chunk.subarray(offset), options);
+              const receipt = appendOutput ? await file.append(chunk.subarray(offset), options) : undefined;
+              const written = receipt?.count ?? await file.write(BigInt(input.position), chunk.subarray(offset), options);
               if (written === 0) throw new FsError("EIO", { path, syscall: "write" });
-              if (positioned) await input.seek!(input.position + written, options.signal);
+              if (positioned) {
+                const position = receipt ? receipt.position : BigInt(input.position + written);
+                if (position === undefined || position > BigInt(Number.MAX_SAFE_INTEGER)) throw new FsError("ENOTSUP", { path, syscall: "seek" });
+                await input.seek!(Number(position), options.signal);
+              }
               offset += written;
             }
           } }, this.commandSignal) : undefined;
           if (output && file) budgetedSinks.get(output)!.file = Object.freeze({
             path, seekable: input.seek !== undefined,
             get position() { return BigInt(input.position); },
+            getattr: file.getattr, setattr: file.setattr,
+            enableAppend() { options.signal?.throwIfAborted(); appendOutput = true; },
             async seek(position: bigint, controls: FsOptions = {}) {
               if (!input.seek) throw new FsError("ESPIPE", { path, syscall: "seek" });
               if (position < 0n || position > BigInt(Number.MAX_SAFE_INTEGER)) throw new FsError("EINVAL", { path, syscall: "seek" });
@@ -7352,6 +7370,8 @@ export class Runtime {
           budgetedSinks.get(output)!.file = Object.freeze({
             path,
             get position() { return fileOutput.position; },
+            getattr: fileOutput.descriptor.getattr, setattr: fileOutput.descriptor.setattr,
+            enableAppend: fileOutput.enableAppend,
             seek: fileOutput.seek, sync: fileOutput.descriptor.fsync,
           });
           const binding: Descriptor = { output, lifetime, ...(fileOutput.descriptor ? { file: fileOutput.descriptor } : {}) };
@@ -7990,7 +8010,7 @@ export class Runtime {
     const fastCommandPath = typeof name === "string" && (shellBuiltinNames.has(name)
       || (hashed ? !hashed.checkDot && (hashed.path === `/bin/${name}` || hashed.path === `/usr/bin/${name}`) : implicitPath));
     const fastInline = !(typeof name === "string" && state.disabledBuiltins?.has(name)) && !state.externalInvocation && this.middleware.length === 0 && typeof name === "string" && (!externalDef || (!customRegisteredCommands.has(externalDef.execute) && !customRegisteredRegistries.has(this.commands))) && !(!bypassFunctions && state.functions.has(name)) && !state.extensions?.builtins.has(name) && name !== "." && name !== "source" && name !== "eval" && name !== "command" && name !== "builtin" && name !== "type" && name !== "read" && name !== "mapfile" && name !== "readarray";
-    if ( this.dispatchFastCommand && fastInline && fastCommandPath && externalDef !== undefined && values.every(value => typeof value === "string") && !implementedBuiltins.has(name) && !(name === "printf" && externalDef.execute === printfCommand.execute && (args.length === 0 || args[0]?.startsWith("-") || args[0]?.includes("n")))) {
+    if ( this.dispatchFastCommand && fastInline && fastCommandPath && externalDef !== undefined && values.every(value => typeof value === "string") && !implementedBuiltins.has(name) && !(name === "printf" && printfCommandLimits.has(externalDef.execute) && (args.length === 0 || args[0]?.startsWith("-") || args[0]?.includes("n")))) {
       try {
         if (!shellBuiltinNames.has(name) && !defaultPath && state.hashall !== false) {
           const entry = hashed ?? { path: `/bin/${name}`, hits: 0, checkDot: false };
@@ -8220,6 +8240,7 @@ export class Runtime {
         const selectedKind = state.externalInvocation ? undefined : this.firstInternalDiscovery(context.command, state, bypassFunctions);
         const body = selectedKind === "function" ? state.functions.get(context.command) : undefined;
         if (body) {
+          reportLaunch(state);
           ensureRuntimeContext();
           if (state.depth >= this.budget.limits.maxSubstitutionDepth) this.budget.fail("maxSubstitutionDepth");
           if (state.functionDepth >= this.budget.limits.maxFunctionDepth) this.budget.fail("maxFunctionDepth");
@@ -8429,6 +8450,7 @@ export class Runtime {
           } finally { frameMetadata?.release(); }
         }
         if (selectedKind === "builtin" && (forceBuiltin || !this.hasBuiltinOverride(context.command))) {
+          reportLaunch(state);
           ensureRuntimeContext();
           const extensionBuiltin = state.extensions?.builtins.get(context.command);
           const specialBuiltin = !bypassFunctions && (specialBuiltinNames.has(context.command) || !!extensionBuiltin?.special);
@@ -8553,13 +8575,15 @@ export class Runtime {
         const virtualName = externalPath !== undefined ? this.virtualExecutable(pathOf(state, externalPath))
           : context.command.includes("/") ? this.virtualExecutable(pathOf(state, context.command)) : undefined;
         const definition = disabled && virtualName === undefined ? undefined : this.commands.get(virtualName ?? context.command);
-        if (!state.externalInvocation && !state.disabledBuiltins?.has("printf") && context.command === "printf" && definition?.execute === printfCommand.execute && (context.args.length === 0 || context.args[0]?.startsWith("-") || context.args[0]?.includes("n"))) {
+        const printfLimits = context.command === "printf" && definition ? printfCommandLimits.get(definition.execute) : undefined;
+        if (!state.externalInvocation && !state.disabledBuiltins?.has("printf") && printfLimits && (context.args.length === 0 || context.args[0]?.startsWith("-") || context.args[0]?.includes("n"))) {
           ensureRuntimeContext();
-          return { exitCode: await this.printfBuiltin(context, state, assignments) };
+          return { exitCode: await this.printfBuiltin(context, state, assignments, printfLimits) };
         }
         if (!definition) {
           ensureRuntimeContext();
           if (context.command === "bash" || context.command === "sh" || context.command === "zsh" || virtualName === "bash" || virtualName === "sh" || virtualName === "zsh") {
+            reportLaunch(state);
             return { exitCode: await this.interpreter(virtualName ? this.virtualExecutionContext(context, virtualName) : context, state, io) };
           }
           if (context.command.includes("/") || !defaultPath && (state.variables.PATH === undefined && state.pathUnset)) return { exitCode: await this.scriptFile(context, state, io, context.command, context.args, true) };
@@ -8586,6 +8610,7 @@ export class Runtime {
         const workerState = workerRuntimeContexts.get(forwarded);
         if (workerState && executionContext !== forwarded) workerRuntimeContexts.set(executionContext, workerState);
         try {
+          reportLaunch(state);
           const raw = definition.execute(renamed ? this.virtualExecutionContext(executionContext, virtualName) : executionContext);
           const observed = this.observeRuntimeReturn(raw, runtimeFrame);
           return await interruptible(observed, this.signal);
@@ -9512,6 +9537,7 @@ export class Runtime {
       target = path = `${state.cwd === "/" ? "" : state.cwd}/${target.startsWith("./") ? target.slice(2) : target}`;
     }
     const scriptSource = { path, source: readSource ?? (async () => source) };
+    if (direct && (environmentInterpreter || interpreterCommand)) reportLaunch(state);
     if (direct && environmentInterpreter) return await this.envShebang(context, state, io, environmentInterpreter[1], target, args, scriptSource);
     if (direct && interpreterCommand) {
       const incoming = getCommandArguments({ args, ...(context.argumentValues ? { argumentValues: context.argumentValues } : {}) });
@@ -9530,6 +9556,7 @@ export class Runtime {
       throw new CommandLaunchFailure(target, filesystemDiagnostic(error, undefined, this.budget.onInternalError) ?? message(error, this.budget.onInternalError), errorCode(error) === "ENOENT" ? 127 : 126);
     }
     const lineIndex = new SourceLineIndex(source, this.budget.parsing);
+    if (direct) reportLaunch(state);
     child ??= await this.processState(context, state, io, target, args);
     child.callerTopLevel = true;
     child.sourceNames = [target];
@@ -9885,6 +9912,7 @@ export class Runtime {
       if (!body || env[`BASH_FUNC_${key}%%`] !== exportedFunctionText(body)) child.exportedFunctions?.delete(key);
     }
     if (options.onLaunchFailure) launchFailureHandlers.set(child, options.onLaunchFailure);
+    if (options.onLaunch) launchHandlers.set(child, options.onLaunch);
     child.externalInvocation = options.externalInvocation === true;
     child.execReplacement = child.externalInvocation && context.command === "exec";
     if (child.externalInvocation) for (const key of child.functions.keys()) if (!child.exportedFunctions?.has(key)) writableFunctions(child).delete(key);
@@ -10752,7 +10780,7 @@ export class Runtime {
       await stdout.write(quoted);
     } finally { allocation.close(); }
   }
-  private async printfBuiltin(context: CommandContext & IO, state: State, assignments: Map<string, SavedVariable>): Promise<number> {
+  private async printfBuiltin(context: CommandContext & IO, state: State, assignments: Map<string, SavedVariable>, limits: PrintfLimits): Promise<number> {
     const incoming = getCommandArguments(context);
     let offset = 0;
     let name = "";
@@ -10885,7 +10913,7 @@ export class Runtime {
           await this.discardVariable(previous);
           assignments.delete(target);
         }
-      })).exitCode; }
+      }, limits)).exitCode; }
       catch (error) {
         this.signal.throwIfAborted();
         if (!(error instanceof UsageError)) throw error;
@@ -12777,6 +12805,7 @@ export class Runtime {
         }
       } else if (!selector && target.subscript !== undefined) {
         setArraySelector(resolved, { kind: "element", index: this.parameterSubscript(original, target.subscript, state) });
+        Object.assign(resolved, { [elementNameref]: true });
       }
       part = resolved;
     }
@@ -13039,6 +13068,8 @@ export class Runtime {
       copyArraySelector(part, parameter);
       await this.valuePart(parameter, state, io);
     }
+    // A scalar element nameref does not inherit its containing array's attributes.
+    if (part.transform === "a" && !part.zshType && elementNameref in part) return "";
     const baseName = this.referenceName(state, part.name);
     const name = part.indirect ? shellValueText(state.variables[baseName] ?? "") : baseName;
     const binding = arrayStore(state)?.get(name);
@@ -15033,7 +15064,7 @@ export class Runtime {
         const matchIndex = segment === "**" ? index + 1 : index;
         const match = segments[matchIndex];
         let matchDirectory: ((candidate: Candidate, listing: Awaited<ReturnType<typeof read>>) => Promise<void>) | undefined;
-        if (match !== undefined && match !== "." && match !== ".." && (state.extglob ? /(?:^|[^\\])(?:\\\\)*(?:[*?[]|[?*+@!]\()/u.test(match) : /(?:^|[^\\])(?:\\\\)*[*?[]/u.test(match))) {
+        if (match !== undefined && match !== "." && match !== ".." && await hasGlobPattern(match, !!state.extglob, work)) {
           const matchSegment = await patternText(match, byteLocale(state.variables), work);
           const matches = await compilePattern(matchSegment, work, !!state.nocaseglob, !!state.extglob, false, false, !byteLocale(state.variables));
           const matchesDot = !state.dotglob || state.globskipdots === false && !state.globIgnoreActive ? await compilePattern(matchSegment, work, !!state.nocaseglob, !!state.extglob, false, true, !byteLocale(state.variables)) : undefined;
@@ -15151,7 +15182,8 @@ export class Runtime {
   }
   async glob(value: string, pattern: string, state: State, directories?: GlobDirectoryCache, listing?: GlobDirectoryListing, ignore?: GlobIgnoreCache): Promise<string[]> {
     if (state.noglob) return [value];
-    if (!(state.extglob ? /(?:^|[^\\])(?:\\\\)*(?:[*?[]|[?*+@!]\()/u.test(pattern) : /(?:^|[^\\])(?:\\\\)*[*?[]/u.test(pattern))) return [value];
+    const work: StringWork = { remaining: Math.min(Number.MAX_SAFE_INTEGER, this.budget.limits.maxExpansionBytes * 4 + 1024), signal: this.signal, exhausted: (): never => this.budget.fail("maxExpansionBytes") };
+    if (!await hasGlobPattern(pattern, !!state.extglob, work)) return [value];
     if (state.globstar) {
       const work: StringWork = { remaining: Math.min(Number.MAX_SAFE_INTEGER, this.budget.limits.maxExpansionBytes * 4 + 1024), signal: this.signal, exhausted: (): never => this.budget.fail("maxExpansionBytes") };
       let start = 0;
@@ -15163,7 +15195,6 @@ export class Runtime {
         start = end + 1;
       }
     }
-    const work: StringWork = { remaining: Math.min(Number.MAX_SAFE_INTEGER, this.budget.limits.maxExpansionBytes * 4 + 1024), signal: this.signal, exhausted: (): never => this.budget.fail("maxExpansionBytes") };
     const wantDir = value.endsWith("/");
     const knownDirectories = new Set<string>();
     let candidates = [{ path: "", bytes: 0 }];
@@ -15186,7 +15217,7 @@ export class Runtime {
         continue;
       }
       knownDirectories.clear();
-      const wildcard = state.extglob ? /(?:^|[^\\])(?:\\\\)*(?:[*?[]|[?*+@!]\()/u.test(segment) : /(?:^|[^\\])(?:\\\\)*[*?[]/u.test(segment);
+      const wildcard = await hasGlobPattern(segment, !!state.extglob, work);
       const next: typeof candidates = [];
       let candidateBytes = 0;
       const addCandidate = (path: string, size: number): void => {

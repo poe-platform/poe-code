@@ -2,8 +2,8 @@ import { Budget } from './internal.js';
 
 // A binary64 value has an exact, finite decimal expansion. Round that expansion
 // directly so printf precision is not limited by JavaScript's toFixed API.
-export function formatFloat(number: number, code: string, flags: string, precision: number | undefined, budget: Budget, admit: (length: number) => void): string {
-  const sign = number < 0 || Object.is(number, -0) ? '-' : flags.includes('+') ? '+' : flags.includes(' ') ? ' ' : '';
+export function formatFloat(number: number, negative: boolean, code: string, flags: string, precision: number | undefined, budget: Budget, admit: (length: number) => void): string {
+  const sign = negative ? '-' : flags.includes('+') ? '+' : flags.includes(' ') ? ' ' : '';
   if (!Number.isFinite(number)) {
     const special = Number.isNaN(number) ? 'nan' : 'inf';
     admit(sign.length + special.length);

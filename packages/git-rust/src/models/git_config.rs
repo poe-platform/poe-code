@@ -19,7 +19,7 @@ impl ConfigValue {
             ConfigValue::Bool(b) => Some(*b),
             ConfigValue::Str(s) => match s.trim().to_ascii_lowercase().as_str() {
                 "true" | "yes" | "on" => Some(true),
-                "false" | "no" | "off" => Some(false),
+                "" | "false" | "no" | "off" => Some(false),
                 _ => None,
             },
             ConfigValue::Int(n) => Some(*n != 0),

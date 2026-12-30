@@ -1,6 +1,15 @@
 import { expect, it, vi } from "vitest";
 import { Budget } from "../budget.js";
 import { run } from "../../run.js";
+import {admitJson, type JsonAdmissionState} from "./json-admission.js";
+
+it.each(['[1,2]', '{"a":1,"b":2}'])("keeps the current JSON member uncommitted when its quota check fails: %s", text => {
+  const state: JsonAdmissionState = {charged: 0, index: 0, quoted: false, escaped: false, frames: []};
+  expect(() => admitJson(text, new Budget({arrayLength: 1}), state)).toThrow();
+  expect(state.frames[0].entries).toBe(1);
+  expect(() => admitJson(text, new Budget({arrayLength: 2}), state)).not.toThrow();
+  expect(state.index).toBe(text.length);
+});
 
 it.each([false, true])("admits JSON before native parsing (reviver: %s)", async reviver => {
   for (const [payload, limits, failure] of [

@@ -11,6 +11,7 @@ mod openpgp;
 pub mod hooks;
 pub mod ssh;
 mod cli_init;
+mod cli_archive;
 mod cli_maintenance;
 mod cli_help;
 mod cli_files;

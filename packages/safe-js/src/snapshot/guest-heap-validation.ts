@@ -1,5 +1,8 @@
+import {durationOptionKeys} from "../interp/intl-duration-options.js";
+import {stringHtmlMethods} from "../interp/methods/string-html.js";
 import {parseRegex} from "../interp/regex/parse.js";
-import {buildDynamicCompilationSyntax} from "../parse/parser.js";
+import {admitJson, type JsonAdmissionState} from "../interp/globals/json-admission.js";
+import {buildDynamicCompilationSyntax, parseSourceModule} from "../parse/parser.js";
 import type {DynamicCompilationInput} from "../parse/dynamic-compilation.js";
 import { validateRegexPattern } from "./regex-pattern.js";
 import { localeBaseOptions, localeExtensionOptions } from "../interp/intl-locale.js";
@@ -110,6 +113,35 @@ function absent(value: unknown): boolean {
   if (value === null || typeof value !== "object") return false;
   const node = record(value);
   return node.kind === "undefined" && Object.keys(node).length === 1;
+}
+
+function validateDurationSettings(settings: Record<string, unknown>, resolve: (value: unknown) => Record<string, unknown> = record): void {
+    fields(settings, ["locale", "numberingSystem", "separator", "style", "units"], ["fractionalDigits"]);
+    if (typeof settings.locale !== "string" || typeof settings.numberingSystem !== "string" ||
+        !["long", "short", "narrow", "digital"].includes(settings.style as string) ||
+        settings.fractionalDigits !== undefined && (!Number.isInteger(settings.fractionalDigits) || (settings.fractionalDigits as number) < 0 || (settings.fractionalDigits as number) > 9))
+      throw new TypeError("Invalid duration settings.");
+    const locale = resolveDurationLocale([settings.locale], { numberingSystem: settings.numberingSystem });
+    if (locale.locale !== settings.locale || locale.numberingSystem !== settings.numberingSystem || locale.separator !== settings.separator)
+      throw new TypeError("Invalid resolved duration locale.");
+    const units = resolve(settings.units);
+    const names = ["years", "months", "weeks", "days", "hours", "minutes", "seconds", "milliseconds", "microseconds", "nanoseconds"];
+    fields(units, names);
+    let previous = "";
+    for (const name of names) {
+      const unit = resolve(units[name]);
+      fields(unit, ["style", "display"]);
+      const clock = ["hours", "minutes", "seconds"].includes(name);
+      const subsecond = ["milliseconds", "microseconds", "nanoseconds"].includes(name);
+      const allowed = ["long", "short", "narrow", ...(clock ? ["numeric", "2-digit"] : []), ...(subsecond ? ["fractional"] : [])];
+      if (typeof unit.style !== "string" || !allowed.includes(unit.style) || !["always", "auto"].includes(unit.display as string) ||
+          unit.style === "fractional" && unit.display !== "auto" ||
+          previous === "fractional" && unit.style !== "fractional" ||
+          ["numeric", "2-digit"].includes(previous) && !["numeric", "2-digit", "fractional"].includes(unit.style) ||
+          ["minutes", "seconds"].includes(name) && ["numeric", "2-digit"].includes(previous) && unit.style !== "2-digit")
+        throw new TypeError("Invalid duration unit options.");
+      if (clock || name === "milliseconds" || name === "microseconds") previous = unit.style;
+    }
 }
 
 export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown>, maxArrayLength = Infinity): boolean {
@@ -282,13 +314,25 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       fields(input, ["kind", "body", "context"], ["compactAst"]);
       if (input.compactAst !== undefined && input.compactAst !== true) throw new TypeError("Invalid syntax storage.");
       validateGuestHeapNode({kind: "guest-script", body: input.body, context: input.context}, heap);
+    } else if (input.kind === "module" || input.kind === "executable") {
+      fields(input, ["kind", "body"], input.kind === "module" ? ["compactAst", "sharedPositions"] : ["importSpecifiers"]);
+      if (typeof input.body !== "string") throw new TypeError("Invalid compilation source.");
+      for (const key of ["compactAst", "sharedPositions"])
+        if (input[key] !== undefined && input[key] !== true) throw new TypeError("Invalid syntax storage.");
+      if (input.importSpecifiers !== undefined && !array(input.importSpecifiers).every(value => typeof value === "string"))
+        throw new TypeError("Invalid compilation import specifiers.");
     } else {
       fields(input, ["kind", "body", "parameters"]);
       if (!["normal", "async", "generator", "async-generator"].includes(String(input.kind))) throw new TypeError("Invalid compiler kind.");
       validateGuestHeapNode({kind: "guest-source", body: input.body, parameters: input.parameters, functionKind: input.kind}, heap);
     }
     const prefix = `${input.kind === "async" || input.kind === "async-generator" ? "async " : ""}function${input.kind === "generator" || input.kind === "async-generator" ? "*" : ""}`;
-    const length = (input.body as string).length + (input.kind === "eval" ? 0 : prefix.length + " anonymous(\n) {\n\n}".length + (input.parameters as string).length);
+    const length = (input.body as string).length + (["eval", "module", "executable"].includes(String(input.kind)) ? 0 : prefix.length + " anonymous(\n) {\n\n}".length + (input.parameters as string).length);
+    if (input.kind === "module" && (node.index as number) < length) {
+      if (["task", "operation", "allocation", "scan", "scratch", "guard", "parser"].some(key => node[key] !== undefined))
+        throw new TypeError("Compiler work precedes its source charge.");
+      return true;
+    }
     if (node.index !== length) throw new TypeError("Incomplete syntax source charge.");
     const syntax = buildDynamicCompilationSyntax({index: node.index as number}, input as DynamicCompilationInput);
     const taskIndex = integer(node.task ?? 0), operationIndex = integer(node.operation ?? 0);
@@ -364,7 +408,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
   };
   if (node.kind === "source-module-graph") {
-    fields(node, ["kind", "scope", "records", "requests", "imports"], ["entry", "evaluationStack", "groups", "entryGroup"]);
+    fields(node, ["kind", "scope", "records", "requests", "imports"], ["entry", "evaluationStack", "groups", "entryGroup", "loading", "preparing", "linking", "namespaces", "resolutions"]);
     reference(node.scope, ["scope-frame"]);
     const attributes = (value: unknown) => {
       const names = new Set<string>();
@@ -387,14 +431,228 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if (ids.size !== records.length || records.length > maxArrayLength ||
       records.some(entry => typeof entry.id !== "string" || entry.id.length === 0))
       throw new TypeError("Invalid module graph identities.");
-    if (node.entry !== undefined && !ids.has(node.entry)) throw new TypeError("Unknown module entry.");
+    const source = (value: unknown) => {
+      const source = record(value);
+      fields(source, ["id", "source"], ["type"]);
+      if (typeof source.id !== "string" || source.id.length === 0 || typeof source.source !== "string" ||
+          source.type !== undefined && source.type !== "json") throw new TypeError("Invalid pending module source.");
+      return source;
+    };
+    const preparing = new Set<unknown>();
+    for (const raw of array(node.preparing ?? [])) {
+      const progress = record(raw);
+      fields(progress, ["source"], ["charged", "compilation", "json"]);
+      const input = source(progress.source);
+      if (preparing.has(input.id) || ids.has(input.id) || progress.charged !== undefined && progress.charged !== true)
+        throw new TypeError("Invalid pending module identity.");
+      preparing.add(input.id);
+      if (progress.compilation !== undefined) {
+        const compiler = reference(progress.compilation, ["dynamic-compilation"]), syntax = record(compiler.syntax);
+        if (input.type !== undefined || progress.charged !== true || syntax.kind !== "module" || syntax.body !== input.source ||
+            syntax.compactAst !== true || syntax.sharedPositions !== true || compiler.parsing !== undefined)
+          throw new TypeError("Invalid pending source compilation.");
+      }
+      if (progress.json !== undefined) {
+        if (input.type !== "json" || progress.charged !== true) throw new TypeError("Unexpected JSON module admission.");
+        const json = record(progress.json);
+        fields(json, ["charged", "index", "quoted", "escaped", "frames"]);
+        const length = (input.source as string).length;
+        if (integer(json.charged) > length || integer(json.index) > length ||
+            json.index !== 0 && json.charged !== length || typeof json.quoted !== "boolean" || typeof json.escaped !== "boolean")
+          throw new TypeError("Invalid JSON module admission cursor.");
+        for (const rawFrame of array(json.frames)) {
+          const frame = record(rawFrame);
+          fields(frame, ["array", "entries", "expectingValue"]);
+          if (typeof frame.array !== "boolean" || typeof frame.expectingValue !== "boolean") throw new TypeError("Invalid JSON module admission frame.");
+          integer(frame.entries);
+        }
+        const expected: JsonAdmissionState = {charged: 0, index: 0, quoted: false, escaped: false, frames: []};
+        admitJson((input.source as string).slice(0, json.index as number), new Budget(), expected);
+        if (json.quoted !== expected.quoted || json.escaped !== expected.escaped || array(json.frames).length !== expected.frames.length ||
+            expected.frames.some((frame, index) => {
+              const saved = record(array(json.frames)[index]);
+              return saved.array !== frame.array || saved.entries !== frame.entries || saved.expectingValue !== frame.expectingValue;
+            })) throw new TypeError("JSON admission does not match its source prefix.");
+      }
+    }
+    if (node.entry !== undefined && !ids.has(node.entry) && !preparing.has(node.entry)) throw new TypeError("Unknown module entry.");
+    const metadata = new Map<unknown, Pick<ReturnType<typeof parseSourceModule>, "exports" | "imports" | "moduleRequests">>();
+    const syntax = (id: unknown) => {
+      let parsed = metadata.get(id);
+      if (parsed === undefined) {
+        const entry = records.find(entry => entry.id === id);
+        if (entry === undefined || typeof entry.source !== "string" || entry.registration !== undefined)
+          throw new TypeError("Module preparation requires completed registration.");
+        parsed = entry.type === "json" ? {exports: [{exported: "default", local: "default"}], imports: [], moduleRequests: []}
+          : parseSourceModule(entry.source);
+        metadata.set(id, parsed);
+      }
+      return parsed;
+    };
+    const requestIdentity = (specifier: string, attributes: Array<[string, string]>) =>
+      JSON.stringify([specifier, [...attributes].sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)]);
+    const loads = new Set<unknown>();
+    for (const raw of array(node.loading ?? [])) {
+      const pair = array(raw), progress = record(pair[1]);
+      fields(progress, ["records", "visited", "waiting"]);
+      const visited = array(progress.visited), frames = array(progress.records).map(record);
+      if (pair.length !== 2 || !ids.has(pair[0]) || loads.has(pair[0]) || !visited.includes(pair[0]) ||
+          visited.some(id => !ids.has(id)) || new Set(visited).size !== visited.length)
+        throw new TypeError("Invalid module loading owner.");
+      loads.add(pair[0]);
+      const requests = new Map(visited.map(id => [id, [...new Set(syntax(id).moduleRequests.map(request => requestIdentity(request.specifier, request.attributes)))]]));
+      if (frames.length === 0 && array(progress.waiting).length === 0) throw new TypeError("Empty module loading continuation.");
+      const positions = new Set<unknown>();
+      for (const [position, frame] of frames.entries()) {
+        fields(frame, ["id", "index"], ["entered"]);
+        if (!visited.includes(frame.id) || positions.has(frame.id) || frame.entered !== undefined && frame.entered !== true ||
+            frame.entered !== true && frame.index !== 0) throw new TypeError("Invalid module loading cursor.");
+        if (integer(frame.index) > requests.get(frame.id)!.length || position !== 0 && frame.entered)
+          throw new TypeError("Invalid module loading position.");
+        positions.add(frame.id);
+      }
+      const edges = new Set<string>();
+      for (const rawEdge of array(progress.waiting)) {
+        const edge = record(rawEdge);
+        fields(edge, ["id", "key"]);
+        const identity = JSON.stringify([edge.id, edge.key]);
+        const index = requests.get(edge.id)?.indexOf(edge.key as string);
+        const frame = frames.find(frame => frame.id === edge.id);
+        if (!visited.includes(edge.id) || typeof edge.key !== "string" || edges.has(identity) ||
+            index === undefined || index < 0 || frame !== undefined && index >= integer(frame.index))
+          throw new TypeError("Invalid pending module edge.");
+        edges.add(identity);
+      }
+      for (const id of visited) {
+        const frame = frames.find(frame => frame.id === id), names = requests.get(id)!;
+        const completed = new Set(array(records.find(entry => entry.id === id)!.dependencies).map(raw => {
+          const request = array(raw)[0];
+          if (typeof request === "string") return requestIdentity(request, []);
+          const value = record(request);
+          return requestIdentity(value.specifier as string, value.attributes as Array<[string, string]>);
+        }));
+        for (const name of names.slice(0, frame === undefined ? names.length : integer(frame.index)))
+          if (!completed.has(name) && !edges.has(JSON.stringify([id, name])))
+            throw new TypeError("Missing issued module dependency.");
+      }
+    }
+    const linkOwners = new Set<unknown>();
+    for (const raw of array(node.linking ?? [])) {
+      const pair = array(raw), progress = record(pair[1]);
+      if (pair.length !== 2 || !ids.has(pair[0]) || linkOwners.has(pair[0])) throw new TypeError("Invalid linking owner.");
+      linkOwners.add(pair[0]);
+      fields(progress, ["phase", "pending", "records", "index", "element"], ["charged"]);
+      if (!["visit", "instantiate", "exports", "imports", "namespaces"].includes(String(progress.phase)) ||
+          array(progress.pending).some(id => !ids.has(id)) || array(progress.records).some(id => !ids.has(id)) ||
+          integer(progress.index) > array(progress.records).length ||
+          progress.charged !== undefined && progress.charged !== true) throw new TypeError("Invalid linking cursor.");
+      const visited = array(progress.records), pending = array(progress.pending);
+      const index = integer(progress.index), element = integer(progress.element);
+      if (new Set(visited).size !== visited.length ||
+          progress.phase !== "visit" && (pending.length !== 0 || !visited.includes(pair[0])) ||
+          progress.phase === "visit" && (index !== 0 || !pending.includes(pair[0]) && !visited.includes(pair[0])))
+        throw new TypeError("Invalid linking traversal.");
+      if (progress.phase === "exports" || progress.phase === "imports") {
+        if (index >= visited.length) throw new TypeError("Invalid linking record cursor.");
+        const parsed = syntax(visited[index]);
+        const length = progress.phase === "exports" ? parsed.exports.length : parsed.imports.length;
+        if (element > length || progress.charged && element === length) throw new TypeError("Invalid linking element cursor.");
+      } else if (element !== 0 || progress.charged !== undefined) throw new TypeError("Unexpected linking element cursor.");
+    }
+    const validateBinding = (binding: Record<string, unknown>) => {
+      if (typeof binding.name !== "string") throw new TypeError("Invalid module binding name.");
+      if (binding.record !== undefined) {
+        fields(binding, ["record", "name"]);
+        if (!ids.has(binding.record)) throw new TypeError("Unknown namespace binding module.");
+      } else {
+        fields(binding, ["namespace", "name"], ["whole"]);
+        reference(binding.namespace, ["module-namespace"]);
+        if (binding.whole !== undefined && binding.whole !== true) throw new TypeError("Invalid namespace binding.");
+      }
+    };
+    const resolutionOwners = new Set<unknown>();
+    for (const raw of array(node.resolutions ?? [])) {
+      const pair = array(raw), progress = record(pair[1]);
+      if (pair.length !== 2 || typeof pair[0] !== "string" || resolutionOwners.has(pair[0]))
+        throw new TypeError("Invalid export resolution owner.");
+      resolutionOwners.add(pair[0]);
+      fields(progress, ["frames", "visited"]);
+      const frames = array(progress.frames).map(record);
+      if (frames.length === 0 || pair[0] !== JSON.stringify([frames[0].id, frames[0].name]) ||
+          !array(progress.visited).every(key => typeof key === "string")) throw new TypeError("Invalid export resolution cursor.");
+      const visited = array(progress.visited);
+      if (new Set(visited).size !== visited.length) throw new TypeError("Duplicate export resolution visit.");
+      for (const key of visited) {
+        const identity = JSON.parse(key as string);
+        if (!Array.isArray(identity) || identity.length !== 2 || !ids.has(identity[0]) || typeof identity[1] !== "string" ||
+            key !== JSON.stringify(identity)) throw new TypeError("Invalid export resolution visit.");
+      }
+      for (const [position, frame] of frames.entries()) {
+        fields(frame, ["id", "name", "index"], ["entered", "direct", "candidate"]);
+        if (!ids.has(frame.id) || typeof frame.name !== "string" ||
+            frame.entered !== undefined && frame.entered !== true || frame.direct !== undefined && frame.direct !== true)
+          throw new TypeError("Invalid export resolution frame.");
+        const index = integer(frame.index);
+        if (index > syntax(frame.id).exports.filter(entry => entry.exported === undefined).length ||
+            (frame.entered ? !visited.includes(JSON.stringify([frame.id, frame.name]))
+              : position !== frames.length - 1 || index !== 0 || frame.direct !== undefined || frame.candidate !== undefined))
+          throw new TypeError("Invalid export resolution position.");
+        if (frame.direct && (index !== 0 || position === frames.length - 1 || frame.candidate !== undefined))
+          throw new TypeError("Invalid direct export resolution.");
+        if (frame.candidate !== undefined) validateBinding(record(frame.candidate));
+      }
+    }
+    const namespaceOwners = new Set<unknown>();
+    for (const raw of array(node.namespaces ?? [])) {
+      const pair = array(raw), progress = record(pair[1]);
+      if (pair.length !== 2 || !ids.has(pair[0]) || namespaceOwners.has(pair[0])) throw new TypeError("Invalid namespace owner.");
+      namespaceOwners.add(pair[0]);
+      fields(progress, ["names", "index", "bindings"]);
+      integer(progress.index);
+      const names = record(progress.names);
+      fields(names, ["frames", "visited"], ["result"]);
+      if (array(names.visited).some(id => !ids.has(id)) ||
+          names.result !== undefined && !array(names.result).every(name => typeof name === "string"))
+        throw new TypeError("Invalid namespace names.");
+      const frames = array(names.frames).map(record), visited = array(names.visited);
+      const completed = names.result === undefined ? undefined : array(names.result);
+      if (new Set(visited).size !== visited.length ||
+          (completed === undefined ? frames.length === 0 || frames[0].id !== pair[0] || progress.index !== 0
+            : frames.length !== 0 || new Set(completed).size !== completed.length || integer(progress.index) > completed.length))
+        throw new TypeError("Invalid namespace name cursor.");
+      for (const [position, frame] of frames.entries()) {
+        fields(frame, ["id", "index", "names"], ["entered"]);
+        if (!ids.has(frame.id) || !array(frame.names).every(name => typeof name === "string") ||
+            frame.entered !== undefined && frame.entered !== true) throw new TypeError("Invalid namespace traversal.");
+        if (integer(frame.index) > syntax(frame.id).exports.length || new Set(array(frame.names)).size !== array(frame.names).length ||
+            (frame.entered ? !visited.includes(frame.id) : position !== frames.length - 1 || frame.index !== 0 || array(frame.names).length !== 0))
+          throw new TypeError("Invalid namespace traversal cursor.");
+      }
+      const bound = new Set<unknown>();
+      for (const rawBinding of array(progress.bindings)) {
+        const entry = array(rawBinding), binding = record(entry[1]);
+        if (entry.length !== 2 || typeof entry[0] !== "string" || typeof binding.name !== "string")
+          throw new TypeError("Invalid namespace binding.");
+        if (bound.has(entry[0]) || completed === undefined || completed.indexOf(entry[0]) < 0 ||
+            completed.indexOf(entry[0]) >= integer(progress.index)) throw new TypeError("Invalid completed namespace binding.");
+        bound.add(entry[0]);
+        validateBinding(binding);
+      }
+    }
     const stack = node.evaluationStack === undefined ? [] : array(node.evaluationStack);
     const stacked = new Set(stack);
     if (stacked.size !== stack.length || stack.some(id => !ids.has(id)))
       throw new TypeError("Invalid module evaluation stack.");
     for (const entry of records) {
       fields(entry, ["id", "source", "scope", "dependencies", "waitingOn", "started", "linked", "async", "completed"],
-        ["namespace", "execution", "failure", "cycleRoot", "dfsIndex", "dfsAncestor", "dependencyIndex", "group", "type", "json"]);
+        ["namespace", "execution", "failure", "cycleRoot", "dfsIndex", "dfsAncestor", "dependencyIndex", "group", "type", "json", "registration", "loaded"]);
+      if (entry.loaded !== undefined && entry.loaded !== true) throw new TypeError("Invalid module loading state.");
+      if (entry.registration !== undefined) {
+        integer(entry.registration);
+        if (entry.loaded || entry.started || entry.linked || entry.completed || entry.namespace !== undefined || entry.execution !== undefined ||
+            array(entry.dependencies).length !== 0 || array(entry.waitingOn).length !== 0)
+          throw new TypeError("Incomplete module registration has execution state.");
+      }
       if (entry.type !== undefined && entry.type !== "json" || (entry.type === "json") !== (entry.json !== undefined))
         throw new TypeError("Invalid JSON module record.");
       if (entry.group !== undefined && integer(entry.group) >= groups) throw new TypeError("Invalid module evaluation group.");
@@ -434,6 +692,16 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (!ids.has(target.id)) throw new TypeError("Unknown module dependency.");
         } else { fields(target, ["namespace"]); reference(target.namespace, ["module-namespace"]); }
       }
+      if (entry.loaded || entry.linked) {
+        const available = new Set(array(entry.dependencies).map(raw => {
+          const request = array(raw)[0];
+          if (typeof request === "string") return requestIdentity(request, []);
+          const value = record(request);
+          return requestIdentity(value.specifier as string, value.attributes as Array<[string, string]>);
+        }));
+        if (syntax(entry.id).moduleRequests.some(request => !available.has(requestIdentity(request.specifier, request.attributes))))
+          throw new TypeError("Loaded module is missing a requested dependency.");
+      }
       if (entry.failure !== undefined) fields(record(entry.failure), ["reason"]);
     }
     for (const raw of array(node.imports)) {
@@ -455,6 +723,11 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (target.id !== undefined) {
         fields(target, ["id"]);
         if (!ids.has(target.id)) throw new TypeError("Unknown module request.");
+      } else if (target.source !== undefined) {
+        fields(target, ["source"]);
+        // Resolution can finish before its registration job checks canonical
+        // identity. Preserve that input so registration reports any conflict.
+        source(target.source);
       } else fields(target, ["failure"]);
     }
     return true;
@@ -742,7 +1015,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if (node.kind === "pending-promise" && node.asyncOwner !== undefined) reference(node.asyncOwner, ["async-function-driver"]);
     if (Object.hasOwn(node, "iterator")) {
       const iterator = record(node.iterator);
-      fields(iterator, ["done"], ["close"]);
+      fields(iterator, ["done"], ["close", "lookup"]);
       if (typeof iterator.done !== "boolean" || !absent(node.onFulfilled) || !absent(node.onRejected) || node.capability !== undefined)
         throw new TypeError("Invalid async-from-sync reaction.");
       if (iterator.close !== undefined) {
@@ -759,6 +1032,13 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             ["array", "guest-array", "arguments", "guest-arguments", "mapped-arguments", "map", "set", "guest-generator", "collection-iterator", "regexp-iterator"]);
         } else throw new TypeError("Invalid iterator close continuation.");
       }
+      if (iterator.lookup !== undefined) {
+        const lookup = record(reference(iterator.lookup, ["object"]).entries);
+        if (iterator.close === undefined || node.settlement !== undefined ||
+            !["init", "accessor", "invariant"].includes(String(lookup.phase)) ||
+            lookup.phase === "accessor" && (node.call === undefined || record(node.call).getter !== true))
+          throw new TypeError("Invalid promise iterator close lookup.");
+      }
     }
     if (node.kind === "pending-promise" && Object.hasOwn(node, "imported")) {
       const imported = record(node.imported);
@@ -769,7 +1049,28 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     if (node.kind === "pending-promise" && Object.hasOwn(node, "hostCall")) {
       const invocation = record(node.hostCall);
-      fields(invocation, ["id", "capability", "args", "callbacks"]);
+      fields(invocation, ["id", "capability", "args", "callbacks"], ["nested"]);
+      if (invocation.nested !== undefined) for (const raw of array(invocation.nested)) {
+        const frame = record(raw);
+        if (typeof frame.source !== "string") throw new TypeError("Invalid nested source.");
+        if (frame.queued !== undefined) {
+          fields(frame, ["source", "queued"]);
+          if (frame.queued !== true) throw new TypeError("Invalid queued nested execution.");
+          continue;
+        }
+        if (frame.status !== undefined) {
+          fields(frame, ["source", "status", "value"]);
+          if (frame.status !== "rejected") throw new TypeError("Invalid nested failure.");
+          continue;
+        }
+        fields(frame, ["source", "execution"]);
+        const execution = reference(frame.execution, ["pending-promise", "guest-promise"]);
+        const driver = reference(execution.asyncOwner, ["async-function-driver"]);
+        const generator = reference(driver.generator, ["guest-generator"]);
+        const source = reference(generator.dynamicSource, ["guest-source", "guest-script"]);
+        if (generator.executionRoot === undefined || generator.astNodeId !== 0 || source.body !== frame.source)
+          throw new TypeError("Nested execution does not match its source root.");
+      }
       if (typeof invocation.id !== "string" ||
           Object.hasOwn(node, "atomicWait") || Object.hasOwn(node, "adoption") || Object.hasOwn(node, "thenable"))
         throw new TypeError("Invalid host invocation.");
@@ -818,12 +1119,18 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (node.settlement !== undefined) {
         const settlement = record(node.settlement);
         fields(settlement, ["status", "value"]);
-        if (!["fulfilled", "rejected"].includes(String(settlement.status)) || node.call === undefined)
+        if (!["fulfilled", "rejected"].includes(String(settlement.status)) || node.call === undefined && node.queuedOrder === undefined)
           throw new TypeError("Invalid promise reaction settlement.");
+        // A completed handler can be queued to deliver its result without
+        // having entered the capability's resolve/reject call yet.
+        reference(node.source, ["guest-promise"]);
       }
       if (node.call !== undefined) {
         const call = record(node.call);
-        fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "sourceReference", "tail", "getter", "constructThis", "construction"]);
+        fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "sourceReference", "tail", "getter", "property", "constructThis", "construction"]);
+        if (call.property !== undefined && (node.iterator === undefined || call.getter !== true ||
+            reference(call.property) !== reference(record(node.iterator).lookup)))
+          throw new TypeError("Invalid promise iterator property call.");
         sourceReference(call.sourceReference);
         if ((call.frame === undefined) === (call.consumer === undefined)) throw new TypeError("Invalid promise callback child frame.");
         if (call.construction !== undefined) reference(call.construction, ["construction-environment"]);
@@ -896,6 +1203,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             ? reference(progress.thenable) !== callee
             : callee.kind !== "promise-resolver" || reference(callee.promise) !== reference(progress.promise)))
             throw new TypeError("Invalid promise resolution callback owner.");
+        } else if (frame.kind === "reflection-frame" && frame.operation === "Host.await") {
+          if (!["host-function", "module-function"].includes(String(callee.kind)))
+            throw new TypeError("Invalid joined host callback owner.");
         } else {
           const path = frame.kind === "reflection-frame" ? reflectionPaths[frame.operation as keyof typeof reflectionPaths]
             : frame.kind === "native-string-frame" ? nativeStringPaths[frame.method as keyof typeof nativeStringPaths]
@@ -909,7 +1219,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           const iterator = record(node.iterator);
           if (source.status !== "rejected" || iterator.close === undefined)
             throw new TypeError("Invalid promise iterator cleanup invocation.");
-          if (call.tail !== true && (args.length !== 0 || reference(call.thisValue) !== reference(record(iterator.close).value)))
+          if (call.tail !== true && (call.property === undefined || record(reference(call.property, ["object"]).entries).phase === "accessor") &&
+              (args.length !== 0 || reference(call.thisValue) !== reference(record(iterator.close).value)))
             throw new TypeError("Invalid promise iterator cleanup arguments.");
         } else if (node.settlement !== undefined) {
           const settlement = record(node.settlement);
@@ -1132,33 +1443,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     state(node.state);
   } else if (node.kind === "guest-durationformat") {
     fields(node, ["kind", "settings", "state"]);
-    const settings = record(node.settings);
-    fields(settings, ["locale", "numberingSystem", "separator", "style", "units"], ["fractionalDigits"]);
-    if (typeof settings.locale !== "string" || typeof settings.numberingSystem !== "string" ||
-        !["long", "short", "narrow", "digital"].includes(settings.style as string) ||
-        settings.fractionalDigits !== undefined && (!Number.isInteger(settings.fractionalDigits) || (settings.fractionalDigits as number) < 0 || (settings.fractionalDigits as number) > 9))
-      throw new TypeError("Invalid duration settings.");
-    const locale = resolveDurationLocale([settings.locale], { numberingSystem: settings.numberingSystem });
-    if (locale.locale !== settings.locale || locale.numberingSystem !== settings.numberingSystem || locale.separator !== settings.separator)
-      throw new TypeError("Invalid resolved duration locale.");
-    const units = record(settings.units);
-    const names = ["years", "months", "weeks", "days", "hours", "minutes", "seconds", "milliseconds", "microseconds", "nanoseconds"];
-    fields(units, names);
-    let previous = "";
-    for (const name of names) {
-      const unit = record(units[name]);
-      fields(unit, ["style", "display"]);
-      const clock = ["hours", "minutes", "seconds"].includes(name);
-      const subsecond = ["milliseconds", "microseconds", "nanoseconds"].includes(name);
-      const allowed = ["long", "short", "narrow", ...(clock ? ["numeric", "2-digit"] : []), ...(subsecond ? ["fractional"] : [])];
-      if (typeof unit.style !== "string" || !allowed.includes(unit.style) || !["always", "auto"].includes(unit.display as string) ||
-          unit.style === "fractional" && unit.display !== "auto" ||
-          previous === "fractional" && unit.style !== "fractional" ||
-          ["numeric", "2-digit"].includes(previous) && !["numeric", "2-digit", "fractional"].includes(unit.style) ||
-          ["minutes", "seconds"].includes(name) && ["numeric", "2-digit"].includes(previous) && unit.style !== "2-digit")
-        throw new TypeError("Invalid duration unit options.");
-      if (clock || name === "milliseconds" || name === "microseconds") previous = unit.style;
-    }
+    validateDurationSettings(record(node.settings));
     state(node.state);
   } else if (node.kind === "guest-pluralrules") {
     fields(node, ["kind", "options", "state"]);
@@ -1474,7 +1759,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       }
     }
   } else if (node.kind === "async-generator-driver") {
-    fields(node, ["kind", "generator", "requests", "phase", "suspension", "awaitKind", "generation"], ["settlement", "settling", "frame"]);
+    fields(node, ["kind", "generator", "requests", "phase", "suspension", "awaitKind", "generation"], ["settlement", "settling", "frame", "preparation"]);
     const generator = reference(node.generator, ["guest-generator"]);
     if (generator.async !== true || generator.asyncFunction !== undefined || reference(generator.driver) !== node ||
         !["idle", "waiting"].includes(String(node.phase)) || !["await", "yield"].includes(String(node.suspension)) ||
@@ -1487,11 +1772,41 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if (node.phase === "waiting" && node.settlement === undefined && generator.checkpoint !== true && (node.awaitKind === "body"
       ? generator.state !== "suspended" || generator.awaitPhase === undefined || node.suspension !== "await"
       : generator.state !== "done")) throw new TypeError("Invalid async generator wait position.");
-    if (node.settlement !== undefined) {
-      reference(node.settlement, ["object", "guest-object"]);
+    if (node.settlement !== undefined || node.preparation !== undefined) {
+      if (node.settlement !== undefined) reference(node.settlement, ["object", "guest-object"]);
+      if (node.preparation !== undefined) {
+        if (node.settlement !== undefined || node.awaitKind !== "return") throw new TypeError("Invalid async generator return preparation.");
+        const preparation = record(reference(node.preparation, ["object"]).entries);
+        fields(preparation, ["value", "state", "property"]);
+        const request = record(node.requests[0]);
+        const value = preparation.value, original = request.value;
+        if (request.method !== "return" || value !== original && (value === null || original === null || typeof value !== "object" || typeof original !== "object" ||
+            Object.keys(value).length !== Object.keys(original).length || Object.entries(value).some(([key, entry]) => record(original)[key] !== entry)))
+          throw new TypeError("Invalid async generator return input.");
+        const capability = record(reference(preparation.state, ["object"]).entries);
+        fields(capability, [], ["promise", "resolve", "reject"]);
+        if (capability.promise === undefined) {
+          if (capability.resolve !== undefined || capability.reject !== undefined) throw new TypeError("Missing async generator return promise.");
+        } else {
+          const promise = reference(capability.promise, ["pending-promise", "guest-promise"]);
+          for (const key of ["resolve", "reject"]) {
+            const resolver = reference(capability[key], ["promise-resolver"]);
+            if (reference(resolver.promise) !== promise || (resolver.action !== undefined && resolver.action !== (key === "resolve" ? "fulfilled" : "rejected")))
+              throw new TypeError("Invalid async generator return resolver.");
+          }
+        }
+        reference(preparation.property, ["object"]);
+      }
       const frame = reference(node.frame, ["reflection-frame"]);
       if (node.phase !== "waiting" || !String(frame.operation).startsWith("AsyncGenerator.") || reference(frame.state) !== node || frame.call === undefined)
         throw new TypeError("Invalid async generator settlement frame.");
+      if (node.preparation !== undefined && frame.operation === "AsyncGenerator.return") {
+        const returned = reference(frame.returnValue, ["pending-promise", "guest-promise"]);
+        // An abrupt preparation can settle this call and synchronously start
+        // the next queued request before returning the original promise.
+        if (returned !== reference(record(record(node.requests[0]).capability).promise) && returned.kind !== "guest-promise")
+          throw new TypeError("Invalid async generator return promise owner.");
+      }
     } else if (node.frame !== undefined) throw new TypeError("Unexpected async generator settlement frame.");
     const owners = new Set<object>();
     for (const value of [...node.requests, ...(node.settling === undefined ? [] : [node.settling])]) {
@@ -1519,7 +1834,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     const generator = reference(driver.generator, ["guest-generator"]);
     if (node.generation === driver.generation && generator.checkpoint === true)
       throw new TypeError("Checkpoint frame has an active await reaction.");
-    if (driver.phase === "waiting" && driver.settlement === undefined && node.generation === driver.generation &&
+    if (driver.phase === "waiting" && driver.settlement === undefined && driver.preparation === undefined && node.generation === driver.generation &&
         reference(record(record((driver.requests as unknown[])[0]).capability).promise) !== owner) throw new TypeError("Invalid async generator active handler owner.");
     state(node.state);
   } else if (node.kind === "async-function-driver") {
@@ -1623,7 +1938,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     state(node.state);
   } else if (node.kind === "guest-object" || node.kind === "guest-array") {
-    fields(node, ["kind", "state"], node.kind === "guest-array" ? ["templateNodeId", "templateOwner", "dynamicSource", "realm"] : ["errorType", "nullPrototype"]);
+    fields(node, ["kind", "state"], node.kind === "guest-array" ? ["templateNodeId", "templateOwner", "dynamicSource", "realm"] : ["errorType", "nullPrototype", "textEncoder"]);
+    if (Object.hasOwn(node, "textEncoder") && node.textEncoder !== true) throw new TypeError("Invalid TextEncoder brand.");
     if (Object.hasOwn(node, "realm") && (node.templateNodeId === undefined || !Number.isSafeInteger(node.realm) || (node.realm as number) < 1))
       throw new TypeError("Invalid template realm identity.");
     if (node.dynamicSource !== undefined) {
@@ -1694,7 +2010,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     reference(node.target);
     state(node.state);
   } else if (node.kind === "iterator-helper-frame") {
-    fields(node,["kind","operation","phase","receiver","result","closeMethod","error"],["call","value","inner","skipping","throwing","conversion","position","checking","creation","property"]);
+    fields(node,["kind","operation","phase","receiver","result","closeMethod","error"],["call","value","inner","skipping","throwing","conversion","position","checking","creation","property","visited","checkpoint"]);
+    if (node.visited !== undefined && node.visited !== true || node.checkpoint !== undefined && node.checkpoint !== true) throw new TypeError("Invalid helper checkpoint flag.");
+    if (node.checkpoint !== undefined && (!["next", "return", "concat", "zip", "zipKeyed"].includes(String(node.operation)) || node.call !== undefined)) throw new TypeError("Invalid helper checkpoint invocation.");
     if(node.position!==undefined && !(node.position===-1 && (node.operation==="zip" || node.operation==="zipKeyed")))integer(node.position);
     if(node.checking!==undefined && node.checking!==true)throw new TypeError("Invalid joint exhaustion check.");
     for(const key of ["inner","skipping"])if(node[key]!==undefined && typeof node[key]!=="boolean")throw new TypeError("Invalid helper progress flag.");
@@ -1707,7 +2025,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           (conversion.fallback!==undefined && conversion.fallback!=="string" && conversion.fallback!=="value"))throw new TypeError("Invalid helper conversion.");
     }
     if(!Object.hasOwn(iteratorHelperPaths,String(node.operation)) ||
-        !["zip-mode","zip-padding","zip-keys","zip-descriptor","zip-input","zip-padding-prepare","zip-padding-value","zip-finish","acquire-method","acquire-call","acquire-next","limit","concat-method","concat-open","concat-next","next-method","next","done","value","callback","inner-method","inner-call","inner-next","close-method","close"].includes(String(node.phase)))throw new TypeError("Invalid iterator helper frame.");
+        !["zip-mode","zip-padding","zip-keys","zip-descriptor","zip-input","zip-padding-prepare","zip-padding-value","zip-finish","acquire-method","acquire-call","acquire-next","limit","prepare","concat-method","concat-open","concat-next","next-method","next","done","value","callback","inner-method","inner-call","inner-next","close-method","close"].includes(String(node.phase)))throw new TypeError("Invalid iterator helper frame.");
     const receiver=["concat","zip","zipKeyed"].includes(String(node.operation))?undefined:reference(node.receiver,objectKinds);
     if(node.operation==="zip" || node.operation==="zipKeyed"){
       reference(node.creation,["object","guest-object"]);
@@ -1716,11 +2034,11 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if(node.phase!=="concat-method" || helper.method!=="concat" || helper.status!=="start")throw new TypeError("Invalid concat creation.");
     }else if(node.operation==="next" || node.operation==="return"){
       if(receiver===undefined || receiver.kind!=="iterator-helper" || (receiver.status!=="executing" && !(node.operation==="return" && receiver.status==="done")) || (!Object.hasOwn(iteratorHelperPaths,String(receiver.method))) ||
-          (node.operation==="next"?!["concat-open","concat-next","next","done","value","callback","inner-method","inner-call","inner-next","close-method","close"].includes(String(node.phase)):!["close-method","close"].includes(String(node.phase))))
+          (node.operation==="next"?!["prepare","concat-open","concat-next","next","done","value","callback","inner-method","inner-call","inner-next","close-method","close"].includes(String(node.phase)):!["close-method","close"].includes(String(node.phase))))
         throw new TypeError("Invalid iterator helper invocation.");
     }else if(!["limit","next-method","close-method","close"].includes(String(node.phase)))throw new TypeError("Invalid iterator helper creation.");
     if (node.property !== undefined) {
-      if (!["next-method", "close-method"].includes(String(node.phase))) throw new TypeError("Unexpected helper property lookup.");
+      if (!["next-method", "close-method", "done", "value", "concat-method", "concat-next", "inner-method", "inner-next"].includes(String(node.phase))) throw new TypeError("Unexpected helper property lookup.");
       reference(node.property, ["object"]);
     }
     if (node.conversion !== undefined && node.phase !== "limit") throw new TypeError("Unexpected helper conversion.");
@@ -1728,14 +2046,14 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         !(typeof node.value === "number" && Number.isSafeInteger(node.value) && node.value >= 0) &&
         !(record(node.value).kind === "number" && record(node.value).value === "Infinity"))
       throw new TypeError("Invalid completed helper limit.");
-    if (node.call === undefined) {
+    if (node.call === undefined && node.checkpoint !== true) {
       if (["next", "return", "concat", "zip", "zipKeyed"].includes(String(node.operation))) throw new TypeError("Missing helper execution call.");
       if (node.phase === "limit" ? !["take", "drop"].includes(String(node.operation)) || node.conversion === undefined ||
           !["exotic-get", "ordinary-get"].includes(String(record(node.conversion).phase))
         : !["next-method", "close-method"].includes(String(node.phase)) || node.property === undefined ||
           record(reference(node.property, ["object"]).entries).phase === "accessor")
         throw new TypeError("Invalid iterator helper preparation checkpoint.");
-    } else {
+    } else if (node.call !== undefined) {
     const call=record(node.call);
     fields(call,["callee","thisValue","args"],["frame","consumer","sourceReference", "tail","getter","property","proxyTarget","construct","newTarget","constructThis","construction"]);
     sourceReference(call.sourceReference);
@@ -1757,9 +2075,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if (["AsyncGenerator.next", "AsyncGenerator.return", "AsyncGenerator.throw"].includes(String(node.operation)))
       reference(node.returnValue, ["pending-promise", "guest-promise"]);
     else if (node.returnValue !== undefined) throw new TypeError("Unexpected native return value.");
-    if((!Object.hasOwn(reflectionPaths,String(node.operation)) && node.operation !== "Proxy.apply" && node.operation !== "Proxy.construct" && node.operation !== "Bound.construct" && node.operation !== "Class.construct" && node.operation !== "Function.construct" && node.operation !== "Promise.fulfill" && node.operation !== "Promise.aggregate" && node.operation !== "Promise.finally" && node.operation !== "Import" && node.operation !== "AsyncCleanup" && node.operation !== "AsyncGenerator.resume" && node.operation !== "Scope.dispose" && node.operation !== "Class.heritage" && node.operation !== "Class.key") || !["key","read"].includes(String(node.phase)))throw new TypeError("Invalid reflection frame.");
+    if((!Object.hasOwn(reflectionPaths,String(node.operation)) && node.operation !== "Proxy.apply" && node.operation !== "Proxy.construct" && node.operation !== "Bound.construct" && node.operation !== "Class.construct" && node.operation !== "Function.construct" && node.operation !== "Promise.fulfill" && node.operation !== "Promise.aggregate" && node.operation !== "Promise.finally" && node.operation !== "Import" && node.operation !== "AsyncCleanup" && node.operation !== "AsyncGenerator.resume" && node.operation !== "Scope.dispose" && node.operation !== "Class.heritage" && node.operation !== "Class.key" && node.operation !== "Host.await") || !["key","read"].includes(String(node.phase)))throw new TypeError("Invalid reflection frame.");
     reference(node.property,["object","guest-object"]);
-    if(!absent(node.state))reference(node.state, node.operation === "Eval.parse" ? ["object", "dynamic-compilation"] : node.operation === "Class.key" ? objectKinds : String(node.operation).startsWith("AsyncGenerator.") ? ["async-generator-driver"] : node.operation === "AsyncCleanup" || node.operation === "AsyncDisposableStack.disposeAsync" || node.operation === "Scope.dispose" ? ["async-cleanup"] : ["object","guest-object"]);
+    if(!absent(node.state))reference(node.state, node.operation === "Host.await" ? ["pending-promise", "guest-promise"] : node.operation === "Eval.parse" ? ["object", "dynamic-compilation"] : node.operation === "Class.key" ? objectKinds : String(node.operation).startsWith("AsyncGenerator.") ? ["async-generator-driver"] : node.operation === "AsyncCleanup" || node.operation === "AsyncDisposableStack.disposeAsync" || node.operation === "Scope.dispose" ? ["async-cleanup"] : ["object","guest-object"]);
     if ((node.operation === "String.replace" || node.operation === "String.replaceAll") && !absent(node.state)) {
       const literal = record(reference(node.state, ["object"]).entries).literal;
       if (literal !== undefined) {
@@ -2100,13 +2418,27 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     if (String(node.operation).startsWith("AsyncGenerator.")) {
       const driver = reference(node.state, ["async-generator-driver"]);
-      const request = record(driver.settling);
       const call = record(node.call);
       const args = array(reference(call.args, ["array"]).items);
+      if (driver.preparation !== undefined) {
+        if (reference(driver.frame) !== node || call.construct !== undefined)
+          throw new TypeError("Invalid async generator return preparation call.");
+        const preparation = record(reference(driver.preparation, ["object"]).entries);
+        const capability = record(reference(preparation.state, ["object"]).entries);
+        if (capability.promise !== undefined && (reference(call.callee) !== reference(capability.resolve) ||
+            !absent(call.thisValue) || args.length !== 1 || call.getter !== undefined || call.tail !== undefined))
+          throw new TypeError("Invalid async generator return resolution target.");
+        const value = args[0], original = preparation.value;
+        if (capability.promise !== undefined && value !== original && (value === null || original === null || typeof value !== "object" || typeof original !== "object" ||
+            Object.keys(value).length !== Object.keys(original).length || Object.entries(value).some(([key, entry]) => record(original)[key] !== entry)))
+          throw new TypeError("Invalid async generator return resolution value.");
+      } else {
+      const request = record(driver.settling);
       if (reference(driver.frame) !== node || reference(call.callee) !== reference(record(request.capability).resolve) ||
           !absent(call.thisValue) || args.length !== 1 || reference(args[0]) !== reference(driver.settlement) ||
           call.getter !== undefined || call.construct !== undefined || call.tail !== undefined)
         throw new TypeError("Invalid async generator settlement target.");
+      }
     }
     if (node.operation === "AsyncCleanup" || node.operation === "AsyncDisposableStack.disposeAsync" || node.operation === "Scope.dispose") {
       const cleanup = reference(node.state, ["async-cleanup"]);
@@ -2705,6 +3037,527 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid buffer transfer conversion entry.");
       }
     }
+    if (["Error.create", "TypeError.create", "RangeError.create", "ReferenceError.create", "SyntaxError.create", "URIError.create", "EvalError.create", "AggregateError.create", "SuppressedError.create"].includes(String(node.operation))) {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Error construction frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      const phases: Record<string, string[]> = {
+        prototype: [], message: ["prototype"], create: ["prototype", "text"],
+        "cause-has": ["error"], cause: ["error"], errors: ["error"],
+        acquire: ["error", "errors", "acquisition"], step: ["error", "errors", "iterator"], next: ["error", "errors", "iterator"],
+        done: ["error", "errors", "iterator", "result"], value: ["error", "errors", "iterator", "result"],
+        append: ["error", "errors", "iterator", "value"], finish: ["error", ...(node.operation === "AggregateError.create" ? ["errors", "iterator"] : [])]
+      };
+      if (!Object.hasOwn(phases, phase) || node.operation !== "AggregateError.create" && ["acquire", "step", "next", "done", "value", "append"].includes(phase))
+        throw new TypeError("Invalid Error construction phase.");
+      fields(progress, ["phase", ...phases[phase]], ["property", "conversion"]);
+      if (progress.prototype !== undefined) reference(progress.prototype, objectKinds);
+      if (progress.text !== undefined && !absent(progress.text) && typeof progress.text !== "string") throw new TypeError("Invalid Error message.");
+      if (progress.error !== undefined && reference(progress.error, ["guest-object"]).errorType !== String(node.operation).slice(0, -7))
+        throw new TypeError("Invalid constructed Error brand.");
+      if (progress.errors !== undefined) reference(progress.errors, ["array", "guest-array"]);
+      if (progress.result !== undefined) reference(progress.result, objectKinds);
+      if (progress.property !== undefined) {
+        if (!["prototype", "cause-has", "cause", "done", "value"].includes(phase)) throw new TypeError("Unexpected Error property read.");
+        reference(progress.property, ["object"]);
+      }
+      if (progress.conversion !== undefined) {
+        if (phase !== "message") throw new TypeError("Unexpected Error message conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value") throw new TypeError("Invalid Error message conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+        if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid Error conversion entry.");
+      }
+      if (progress.acquisition !== undefined) {
+        const acquisition = record(reference(progress.acquisition, ["object"]).entries);
+        fields(acquisition, [], ["phase", "factory", "iteratorObject", "lookup"]);
+        if (acquisition.lookup !== undefined) {
+          const lookup = record(reference(acquisition.lookup, ["object"]).entries);
+          fields(lookup, ["value", "depth"]);
+          if (integer(lookup.depth) < 1) throw new TypeError("Invalid Error iterator lookup depth.");
+          reference(lookup.value, objectKinds);
+        }
+        if (acquisition.phase !== undefined && acquisition.phase !== "method" && acquisition.phase !== "next" ||
+            acquisition.phase === "method" && acquisition.factory !== undefined) throw new TypeError("Invalid Error iterator acquisition.");
+        if (acquisition.factory !== undefined) callable(acquisition.factory);
+        if (acquisition.phase === "next") reference(acquisition.iteratorObject, objectKinds);
+        else if (acquisition.iteratorObject !== undefined) throw new TypeError("Unexpected Error iterator object.");
+      }
+      if (progress.iterator !== undefined) {
+        const iterator = record(reference(progress.iterator, ["object"]).entries);
+        if (iterator.kind === "guest") {
+          fields(iterator, ["kind", "value", "next", "async"]);
+          reference(iterator.value, objectKinds);
+          if (phase !== "step" && phase !== "next") callable(iterator.next);
+          if (iterator.async !== false) throw new TypeError("Invalid Error async iterator.");
+        } else if (iterator.kind === "builtin") {
+          fields(iterator, ["kind", "value", "index"]); integer(iterator.index);
+          if (typeof iterator.value !== "string") reference(iterator.value, ["array", "guest-array", "arguments", "guest-arguments", "mapped-arguments", "map", "set", "float32array", "typedarray", "guest-generator", "collection-iterator", "regexp-iterator"]);
+        } else throw new TypeError("Invalid Error iterator snapshot.");
+      }
+      if (["create", "errors", "step", "append", "finish"].includes(phase) && node.call !== undefined) throw new TypeError("Unexpected Error child call.");
+    }
+    validateStringLocale();
+    function validateStringLocale(): void {
+      if (!["String.toLocaleLowerCase", "String.toLocaleUpperCase", "String.localeCompare"].includes(String(node.operation))) return;
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid string locale frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase), index = integer(progress.index);
+      const compare = node.operation === "String.localeCompare";
+      fields(progress, ["phase", "index"], ["value", "text", "comparison", "result", "conversion", "locales", "options"]);
+      if (!["receiver", "receiver-string", "comparison", "comparison-string", "locales", "options", "charge", "result"].includes(phase) ||
+          !compare && ["comparison-string", "options"].includes(phase) || compare && phase === "result")
+        throw new TypeError("Invalid string locale phase.");
+      if (["receiver", "receiver-string", "comparison-string"].includes(phase) !== Object.hasOwn(progress, "value"))
+        throw new TypeError("Invalid string locale input.");
+      if (phase.endsWith("-string") && progress.value !== null && typeof progress.value === "object" &&
+          !["undefined", "bigint", "number"].includes(String(record(progress.value).kind)) && reference(progress.value).kind !== "symbol")
+        throw new TypeError("Invalid string locale primitive.");
+      if (phase === "receiver" || phase === "receiver-string") {
+        if (progress.text !== undefined) throw new TypeError("Unexpected string locale receiver.");
+      } else if (typeof progress.text !== "string") throw new TypeError("Invalid string locale receiver.");
+      if (compare && ["locales", "options", "charge"].includes(phase) ? typeof progress.comparison !== "string" : progress.comparison !== undefined)
+        throw new TypeError("Invalid string locale comparison.");
+      if (phase === "charge" || phase === "result") {
+        if (index > String(progress.text).length + (compare ? String(progress.comparison).length : 0)) throw new TypeError("Invalid string locale cursor.");
+      } else if (index !== 0) throw new TypeError("Unexpected string locale cursor.");
+      if (phase === "result" ? typeof progress.result !== "string" || index !== String(progress.text).length : progress.result !== undefined)
+        throw new TypeError("Invalid string locale result.");
+      if (["locales", "options", "charge", "result"].includes(phase)) {
+        const locales = record(reference(progress.locales, ["object"]).entries);
+        if (array(reference(locales.locales, ["array"]).items).some(value => typeof value !== "string")) throw new TypeError("Invalid string locale list.");
+      } else if (progress.locales !== undefined) throw new TypeError("Unexpected string locale list.");
+      if (progress.options !== undefined) {
+        if (!compare || phase !== "options" && phase !== "charge") throw new TypeError("Unexpected string locale options.");
+        const options = record(reference(progress.options, ["object"]).entries);
+        if (phase === "charge" && (options.phase !== "step" || options.index !== collatorOptions.length)) throw new TypeError("Incomplete string locale options.");
+        reference(options.options, ["object"]);
+      }
+      if (progress.conversion !== undefined) {
+        if (phase !== "receiver" && phase !== "comparison") throw new TypeError("Unexpected string locale conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value" ||
+            conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid string locale conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+      }
+      if (node.call !== undefined && !["receiver", "comparison", "locales", "options"].includes(phase)) throw new TypeError("Unexpected string locale child call.");
+    }
+    validateStringTransform();
+    function validateStringTransform(): void {
+      if (!["String.toLowerCase", "String.toUpperCase", "String.trim", "String.trimStart", "String.trimEnd"].includes(String(node.operation))) return;
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid string transform frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      const phases: Record<string, string[]> = {receiver: ["value"], string: ["value"], apply: ["text"], result: ["text", "result"]};
+      if (!Object.hasOwn(phases, phase)) throw new TypeError("Invalid string transform phase.");
+      fields(progress, ["phase", ...phases[phase]], ["conversion"]);
+      if (progress.text !== undefined && typeof progress.text !== "string") throw new TypeError("Invalid string transform receiver.");
+      if (phase === "result") {
+        const method = String(node.operation).slice(7) as "toLowerCase" | "toUpperCase" | "trim" | "trimStart" | "trimEnd";
+        if (progress.result !== (progress.text as string)[method]()) throw new TypeError("Invalid string transform result.");
+      }
+      if (phase === "string" && progress.value !== null && typeof progress.value === "object" &&
+          !["undefined", "bigint", "number"].includes(String(record(progress.value).kind)) && reference(progress.value).kind !== "symbol")
+        throw new TypeError("Invalid string transform primitive.");
+      if (progress.conversion !== undefined) {
+        if (phase !== "receiver") throw new TypeError("Unexpected string transform conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value" ||
+            conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid string transform conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+      }
+      if (node.call !== undefined && phase !== "receiver") throw new TypeError("Unexpected string transform child call.");
+    }
+    validateStringWellFormed();
+    function validateStringWellFormed(): void {
+      if (node.operation !== "String.isWellFormed" && node.operation !== "String.toWellFormed") return;
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid well-formed string frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      const phases: Record<string, string[]> = {receiver: ["value"], string: ["value"], apply: ["text"]};
+      if (!Object.hasOwn(phases, phase)) throw new TypeError("Invalid well-formed string phase.");
+      fields(progress, ["phase", ...phases[phase]], ["conversion"]);
+      if (progress.text !== undefined && typeof progress.text !== "string") throw new TypeError("Invalid well-formed string receiver.");
+      if (phase === "string" && progress.value !== null && typeof progress.value === "object" &&
+          !["undefined", "bigint", "number"].includes(String(record(progress.value).kind)) && reference(progress.value).kind !== "symbol")
+        throw new TypeError("Invalid well-formed string primitive.");
+      if (progress.conversion !== undefined) {
+        if (phase !== "receiver") throw new TypeError("Unexpected well-formed string conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value" ||
+            conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid well-formed string conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+      }
+      if (node.call !== undefined && phase !== "receiver") throw new TypeError("Unexpected well-formed string child call.");
+    }
+    if (["String.repeat", "String.at", "String.charAt", "String.charCodeAt", "String.codePointAt"].includes(String(node.operation))) validateIndexedString();
+    function validateIndexedString(): void {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid indexed string frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      const phases: Record<string, string[]> = {receiver: ["value"], string: ["value"], number: ["text"], apply: ["text", "number"], result: ["text", "number", "result"]};
+      if (!Object.hasOwn(phases, phase)) throw new TypeError("Invalid indexed string phase.");
+      fields(progress, ["phase", ...phases[phase]], ["conversion"]);
+      if (progress.text !== undefined && typeof progress.text !== "string") throw new TypeError("Invalid indexed string receiver.");
+      if (phase === "string" && progress.value !== null && typeof progress.value === "object" &&
+          !["undefined", "bigint", "number"].includes(String(record(progress.value).kind)) && reference(progress.value).kind !== "symbol")
+        throw new TypeError("Invalid indexed string primitive.");
+      if (phase === "apply" || phase === "result") {
+        let number = progress.number;
+        if (number !== null && typeof number === "object") {
+          const encoded = record(number); fields(encoded, ["kind", "value"]);
+          if (encoded.kind !== "number" || !["NaN", "Infinity", "-Infinity", "-0"].includes(String(encoded.value))) throw new TypeError("Invalid string index.");
+          number = Number(encoded.value);
+        }
+        if (typeof number !== "number") throw new TypeError("Invalid string index.");
+        if (phase === "result") {
+          const method = String(node.operation).slice("String.".length) as "repeat" | "at" | "charAt" | "charCodeAt" | "codePointAt";
+          let expected: string | number | undefined;
+          try {expected = (progress.text as string)[method](number);}
+          catch {throw new TypeError("Invalid indexed string result.");}
+          const result = progress.result;
+          if (expected === undefined ? !absent(result) : Number.isNaN(expected)
+            ? result === null || typeof result !== "object" || record(result).kind !== "number" || record(result).value !== "NaN"
+            : result !== expected) throw new TypeError("Invalid indexed string result.");
+        }
+      }
+      if (progress.conversion !== undefined) {
+        if (phase !== "receiver" && phase !== "number") throw new TypeError("Unexpected indexed string conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value" ||
+            conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid indexed string conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+      }
+      if (node.call !== undefined && phase !== "receiver" && phase !== "number") throw new TypeError("Unexpected indexed string child call.");
+    }
+    if (["String.slice", "String.substring", "String.substr"].includes(String(node.operation))) validateStringRange();
+    function validateStringRange(): void {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid string range frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      const phases: Record<string, string[]> = {receiver: ["value"], string: ["value"], start: ["text"], end: ["text", "start"], apply: ["text", "start", "end"]};
+      if (!Object.hasOwn(phases, phase)) throw new TypeError("Invalid string range phase.");
+      fields(progress, ["phase", ...phases[phase]], ["conversion"]);
+      if (progress.text !== undefined && typeof progress.text !== "string") throw new TypeError("Invalid string range receiver.");
+      if (phase === "string" && progress.value !== null && typeof progress.value === "object" &&
+          !["undefined", "bigint", "number"].includes(String(record(progress.value).kind)) && reference(progress.value).kind !== "symbol")
+        throw new TypeError("Invalid string range primitive.");
+      for (const key of ["start", "end"]) if (Object.hasOwn(progress, key)) {
+        const value = progress[key];
+        if (key === "end" && absent(value)) continue;
+        if (typeof value === "number") continue;
+        const encoded = record(value); fields(encoded, ["kind", "value"]);
+        if (encoded.kind !== "number" || !["NaN", "Infinity", "-Infinity", "-0"].includes(String(encoded.value))) throw new TypeError("Invalid string range index.");
+      }
+      if (progress.conversion !== undefined) {
+        if (!["receiver", "start", "end"].includes(phase)) throw new TypeError("Unexpected string range conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value" ||
+            conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid string range conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+      }
+      if (node.call !== undefined && (phase === "string" || phase === "apply")) throw new TypeError("Unexpected string range child call.");
+    }
+    if (node.operation === "String.normalize") validateStringNormalization();
+    function validateStringNormalization(): void {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid normalization frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      const phases: Record<string, string[]> = {receiver: ["value"], "receiver-string": ["value"], form: ["text", "value"],
+        "form-string": ["text", "value"], apply: ["text", "form"], result: ["text", "form", "result"]};
+      if (!Object.hasOwn(phases, phase)) throw new TypeError("Invalid normalization phase.");
+      fields(progress, ["phase", ...phases[phase]], ["conversion"]);
+      if (progress.text !== undefined && typeof progress.text !== "string") throw new TypeError("Invalid normalization receiver.");
+      if (progress.form !== undefined && !absent(progress.form) && typeof progress.form !== "string") throw new TypeError("Invalid normalization form.");
+      if (phase === "result") {
+        let expected: string;
+        try {expected = (progress.text as string).normalize(absent(progress.form) ? undefined : progress.form as string);}
+        catch {throw new TypeError("Invalid completed normalization form.");}
+        if (progress.result !== expected) throw new TypeError("Invalid normalization result.");
+      }
+      if ((phase === "receiver-string" || phase === "form-string") && progress.value !== null && typeof progress.value === "object" &&
+          !["undefined", "bigint", "number"].includes(String(record(progress.value).kind)) && reference(progress.value).kind !== "symbol")
+        throw new TypeError("Invalid normalization primitive.");
+      if (progress.conversion !== undefined) {
+        if (phase !== "receiver" && phase !== "form") throw new TypeError("Unexpected normalization conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value" ||
+            conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid normalization conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+      }
+      if (node.call !== undefined && phase !== "receiver" && phase !== "form") throw new TypeError("Unexpected normalization child call.");
+    }
+    if (node.operation === "String.padStart" || node.operation === "String.padEnd") validateStringPadding();
+    function validateStringPadding(): void {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid string padding frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      const phases: Record<string, string[]> = {receiver: ["value"], "receiver-string": ["value"], length: ["text"],
+        filler: ["text", "length", "value"], "filler-string": ["text", "length", "value"],
+        apply: ["text", "length", "filler"], result: ["text", "length", "filler", "result"]};
+      if (!Object.hasOwn(phases, phase)) throw new TypeError("Invalid string padding phase.");
+      fields(progress, ["phase", ...phases[phase]], ["conversion"]);
+      if (progress.text !== undefined && typeof progress.text !== "string") throw new TypeError("Invalid padding receiver.");
+      if (progress.length !== undefined) integer(progress.length);
+      if (progress.filler !== undefined && !absent(progress.filler) && typeof progress.filler !== "string") throw new TypeError("Invalid padding filler.");
+      if (phase === "result") {
+        const text = progress.text as string, length = progress.length as number;
+        const filler = absent(progress.filler) ? undefined : progress.filler as string;
+        if (typeof progress.result !== "string" || progress.result.length !== (length <= text.length || filler === "" ? text.length : length) ||
+            progress.result !== text[node.operation === "String.padStart" ? "padStart" : "padEnd"](length, filler))
+          throw new TypeError("Invalid padding result.");
+      }
+      if ((phase === "filler" || phase === "filler-string" || phase === "apply") && (progress.length as number) <= (progress.text as string).length)
+        throw new TypeError("Unexpected padding filler conversion.");
+      if ((phase === "receiver-string" || phase === "filler-string") && progress.value !== null && typeof progress.value === "object" &&
+          !["undefined", "bigint", "number"].includes(String(record(progress.value).kind)) && reference(progress.value).kind !== "symbol")
+        throw new TypeError("Invalid padding primitive.");
+      if (progress.conversion !== undefined) {
+        if (!["receiver", "length", "filler"].includes(phase)) throw new TypeError("Unexpected padding conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value" ||
+            conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid padding conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+      }
+      if (node.call !== undefined && !["receiver", "length", "filler"].includes(phase)) throw new TypeError("Unexpected padding child call.");
+    }
+    if (["String.startsWith", "String.endsWith", "String.includes", "String.indexOf", "String.lastIndexOf"].includes(String(node.operation))) validateStringSearch();
+    function validateStringSearch(): void {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid string search frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      const phases: Record<string, string[]> = {receiver: ["value"], "receiver-string": ["value"], match: ["text"],
+        search: ["text", "value"], "search-string": ["text", "value"], position: ["text", "search"], apply: ["text", "search", "position"]};
+      if (!Object.hasOwn(phases, phase)) throw new TypeError("Invalid string search phase.");
+      fields(progress, ["phase", ...phases[phase]], ["conversion", "property"]);
+      for (const key of ["text", "search"]) if (progress[key] !== undefined && typeof progress[key] !== "string") throw new TypeError("Invalid string search text.");
+      if (progress.position !== undefined && !absent(progress.position) && typeof progress.position !== "number") {
+        const encoded = record(progress.position); fields(encoded, ["kind", "value"]);
+        if (encoded.kind !== "number" || !["NaN", "Infinity", "-Infinity", "-0"].includes(String(encoded.value))) throw new TypeError("Invalid string search position.");
+      }
+      if ((phase === "receiver-string" || phase === "search-string") && progress.value !== null && typeof progress.value === "object" &&
+          !["undefined", "bigint", "number"].includes(String(record(progress.value).kind)) && reference(progress.value).kind !== "symbol")
+        throw new TypeError("Invalid string search primitive.");
+      if (progress.property !== undefined) {
+        if (phase !== "match" || node.operation === "String.indexOf" || node.operation === "String.lastIndexOf") throw new TypeError("Unexpected string search property lookup.");
+        reference(progress.property, ["object"]);
+      }
+      if (progress.conversion !== undefined) {
+        if (!["receiver", "search", "position"].includes(phase)) throw new TypeError("Unexpected string search conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value" ||
+            conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid string search conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+      }
+      if (node.call !== undefined && !["receiver", "match", "search", "position"].includes(phase)) throw new TypeError("Unexpected string search child call.");
+    }
+    validateStringHtml();
+    function validateStringHtml(): void {
+      const method = String(node.operation).slice(7);
+      if (!String(node.operation).startsWith("String.") || !Object.hasOwn(stringHtmlMethods, method)) return;
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid HTML string frame.");
+      const [tag, attributeName] = stringHtmlMethods[method as keyof typeof stringHtmlMethods];
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      const phases: Record<string, string[]> = {receiver: ["value"], "receiver-string": ["value"], attribute: ["text", "value"],
+        "attribute-string": ["text", "value"], charge: ["text", "attribute", "index"],
+        apply: ["text", "attribute", "index"], result: ["text", "attribute", "index", "result"]};
+      if (!Object.hasOwn(phases, phase)) throw new TypeError("Invalid HTML string phase.");
+      fields(progress, ["phase", ...phases[phase]], ["conversion"]);
+      if (progress.text !== undefined && typeof progress.text !== "string") throw new TypeError("Invalid HTML receiver.");
+      if (progress.attribute !== undefined && (typeof progress.attribute !== "string" || attributeName === "" && progress.attribute !== "")) throw new TypeError("Invalid HTML attribute.");
+      if (attributeName === "" && (phase === "attribute" || phase === "attribute-string")) throw new TypeError("Unexpected HTML attribute conversion.");
+      if (progress.index !== undefined) {
+        const index = integer(progress.index), length = (progress.text as string).length + (progress.attribute as string).length;
+        if (index > length || phase !== "charge" && index !== length) throw new TypeError("Invalid HTML string charge position.");
+      }
+      if (phase === "result") {
+        const opening = attributeName === "" ? `<${tag}>` : `<${tag} ${attributeName}="${(progress.attribute as string).replaceAll('"', "&quot;")}">`;
+        if (progress.result !== `${opening}${progress.text}</${tag}>`) throw new TypeError("Invalid HTML string result.");
+      }
+      if ((phase === "receiver-string" || phase === "attribute-string") && progress.value !== null && typeof progress.value === "object" &&
+          !["undefined", "bigint", "number"].includes(String(record(progress.value).kind)) && reference(progress.value).kind !== "symbol")
+        throw new TypeError("Invalid HTML string primitive.");
+      if (progress.conversion !== undefined) {
+        if (phase !== "receiver" && phase !== "attribute") throw new TypeError("Unexpected HTML string conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value" ||
+            conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid HTML string conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+      }
+      if (node.call !== undefined && phase !== "receiver" && phase !== "attribute") throw new TypeError("Unexpected HTML string child call.");
+    }
+    if (node.operation === "String.concat") validateStringConcat();
+    function validateStringConcat(): void {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid string concatenation frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase), index = integer(progress.index);
+      const phases: Record<string, string[]> = {step: [], primitive: ["value"], string: ["value"], append: ["part"]};
+      if (!Object.hasOwn(phases, phase)) throw new TypeError("Invalid string concatenation phase.");
+      fields(progress, ["phase", "index", "result", ...phases[phase]], ["conversion"]);
+      if (typeof progress.result !== "string" || index === 0 && progress.result !== "") throw new TypeError("Invalid string concatenation prefix.");
+      if (phase === "append" && typeof progress.part !== "string") throw new TypeError("Invalid string concatenation part.");
+      if (phase === "string" && progress.value !== null && typeof progress.value === "object" &&
+          !["undefined", "bigint", "number"].includes(String(record(progress.value).kind)) && reference(progress.value).kind !== "symbol")
+        throw new TypeError("Invalid string concatenation primitive.");
+      if (progress.conversion !== undefined) {
+        if (phase !== "primitive") throw new TypeError("Unexpected string concatenation conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value" ||
+            conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid string concatenation conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+      }
+      if (node.call !== undefined && phase !== "primitive") throw new TypeError("Unexpected string concatenation child call.");
+    }
+    if (node.operation === "String.fromCharCode" || node.operation === "String.fromCodePoint") {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid string code frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase), index = integer(progress.index);
+      fields(progress, ["phase", "index", "result"], ["value", "part", "conversion"]);
+      if (!["step", "convert", "append"].includes(phase) || typeof progress.result !== "string" ||
+          progress.result.length < index || progress.result.length > index * (node.operation === "String.fromCodePoint" ? 2 : 1))
+        throw new TypeError("Invalid string code position.");
+      if (phase === "append") {
+        let value = progress.value;
+        if (value !== null && typeof value === "object") {
+          const encoded = record(value);
+          fields(encoded, ["kind", "value"]);
+          if (encoded.kind !== "number" || !["NaN", "Infinity", "-Infinity", "-0"].includes(String(encoded.value)))
+            throw new TypeError("Invalid string code number.");
+          value = Number(encoded.value);
+        }
+        if (typeof value !== "number" || typeof progress.part !== "string") throw new TypeError("Missing string code value.");
+        let expected: string;
+        try {expected = node.operation === "String.fromCodePoint" ? String.fromCodePoint(value) : String.fromCharCode(value);}
+        catch {throw new TypeError("Invalid completed string code.");}
+        if (progress.part !== expected || progress.conversion !== undefined) throw new TypeError("Invalid string code output.");
+      } else if (progress.value !== undefined || progress.part !== undefined) throw new TypeError("Unexpected string code output.");
+      if (progress.conversion !== undefined) {
+        if (phase !== "convert") throw new TypeError("Unexpected string code conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value" ||
+            conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid string code conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+      }
+      if (node.call !== undefined && phase !== "convert") throw new TypeError("Unexpected string code child call.");
+    }
+    if (["encodeURI", "encodeURIComponent", "decodeURI", "decodeURIComponent", "escape", "unescape"].includes(String(node.operation))) {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid URI conversion frame.");
+      const progress = record(reference(node.state, ["object"]).entries), index = integer(progress.index);
+      fields(progress, ["index"], ["text", "primitive", "conversion", "result"]);
+      if (progress.text === undefined ? index !== 0 || progress.result !== undefined
+        : typeof progress.text !== "string" || index > progress.text.length || progress.conversion !== undefined || Object.hasOwn(progress, "primitive"))
+        throw new TypeError("Invalid URI input cursor.");
+      if (progress.result !== undefined && (typeof progress.result !== "string" || index !== String(progress.text).length))
+        throw new TypeError("Invalid URI result.");
+      if (progress.result !== undefined) {
+        const convert = {encodeURI, encodeURIComponent, decodeURI, decodeURIComponent, escape, unescape}[node.operation as "encodeURI"];
+        let expected: string;
+        try {expected = convert(progress.text as string);}
+        catch {throw new TypeError("Invalid completed URI input.");}
+        if (progress.result !== expected) throw new TypeError("Invalid completed URI result.");
+      }
+      if (Object.hasOwn(progress, "primitive") && (progress.conversion !== undefined ||
+          progress.primitive !== null && typeof progress.primitive === "object" && !["undefined", "bigint", "number"].includes(String(record(progress.primitive).kind)) &&
+          reference(progress.primitive).kind !== "symbol")) throw new TypeError("Invalid URI primitive.");
+      if (progress.conversion !== undefined) {
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value")
+          throw new TypeError("Invalid URI primitive conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+        if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid URI conversion entry.");
+      } else if (node.call !== undefined) throw new TypeError("Unexpected URI child call.");
+    }
+    if (node.operation === "String.raw") {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid String.raw frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase), index = integer(progress.index);
+      const phases: Record<string, string[]> = {
+        raw: [], length: ["raw"], "length-number": ["raw", "value"], step: ["raw", "length"],
+        element: ["raw", "length"], primitive: ["raw", "length", "value"],
+        string: ["raw", "length", "value"], append: ["raw", "length", "part"]
+      };
+      if (!Object.hasOwn(phases, phase)) throw new TypeError("Invalid String.raw phase.");
+      fields(progress, ["phase", "cooked", "index", "result", "substitution", ...phases[phase]], ["property", "conversion"]);
+      reference(progress.cooked);
+      if (progress.raw !== undefined) reference(progress.raw);
+      if (typeof progress.result !== "string" || typeof progress.substitution !== "boolean") throw new TypeError("Invalid String.raw output.");
+      if (progress.length === undefined ? index !== 0 || progress.result !== "" :
+          integer(progress.length) > Number.MAX_SAFE_INTEGER || index > Number(progress.length) ||
+          phase !== "step" && index === Number(progress.length)) throw new TypeError("Invalid String.raw position.");
+      if (progress.substitution && (!["primitive", "string", "append"].includes(phase) || index + 1 >= Number(progress.length)))
+        throw new TypeError("Invalid String.raw substitution.");
+      if (phase === "append" && typeof progress.part !== "string") throw new TypeError("Invalid String.raw part.");
+      if (phase === "string" && progress.value !== null && typeof progress.value === "object" &&
+          !["undefined", "bigint", "number"].includes(String(record(progress.value).kind)) && reference(progress.value).kind !== "symbol")
+        throw new TypeError("Invalid String.raw primitive.");
+      if (progress.property !== undefined) {
+        if (!["raw", "length", "element"].includes(phase)) throw new TypeError("Unexpected String.raw property read.");
+        reference(progress.property, ["object"]);
+      }
+      if (progress.conversion !== undefined) {
+        if (phase !== "length-number" && phase !== "primitive") throw new TypeError("Unexpected String.raw conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value" ||
+            conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid String.raw conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+      }
+      if (node.call !== undefined && ["step", "string", "append"].includes(phase)) throw new TypeError("Unexpected String.raw child call.");
+    }
+    if (node.operation === "parseInt" || node.operation === "parseFloat") {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid numeric parser frame.");
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, [], node.operation === "parseInt" ? ["text", "primitive", "conversion"] : ["primitive", "conversion"]);
+      if (progress.text !== undefined && typeof progress.text !== "string") throw new TypeError("Invalid numeric parser input.");
+      if (Object.hasOwn(progress, "primitive") && (progress.text !== undefined || progress.conversion !== undefined ||
+          progress.primitive !== null && typeof progress.primitive === "object" && !["undefined", "bigint", "number"].includes(String(record(progress.primitive).kind)) &&
+          reference(progress.primitive).kind !== "symbol")) throw new TypeError("Invalid numeric parser primitive.");
+      if (progress.conversion !== undefined) {
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value")
+          throw new TypeError("Invalid numeric parser conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+        if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid numeric parser conversion entry.");
+      }
+    }
+    if (node.operation === "Error.toString") {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Error.toString frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      const phases: Record<string, string[]> = {name: [], "name-string": ["value"], message: ["name"], "message-string": ["name", "value"]};
+      if (!Object.hasOwn(phases, phase)) throw new TypeError("Invalid Error.toString phase.");
+      fields(progress, ["phase", ...phases[phase]], ["property", "conversion"]);
+      if (progress.name !== undefined && typeof progress.name !== "string") throw new TypeError("Invalid saved Error name.");
+      if (progress.property !== undefined) {
+        if (phase !== "name" && phase !== "message") throw new TypeError("Unexpected Error.toString property read.");
+        reference(progress.property, ["object"]);
+      }
+      if (progress.conversion !== undefined) {
+        if (phase !== "name-string" && phase !== "message-string") throw new TypeError("Unexpected Error.toString conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value") throw new TypeError("Invalid Error.toString conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+        if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid Error.toString conversion entry.");
+      }
+    }
     if (node.operation === "Map.create" || node.operation === "Set.create" || node.operation === "WeakMap.create" || node.operation === "WeakSet.create") {
       const progress = record(reference(node.state, ["object"]).entries);
       const map = node.operation === "Map.create" || node.operation === "WeakMap.create";
@@ -2972,16 +3825,19 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         const tag = record(reference(progress.tag, ["object"]).entries), phase = String(tag.phase);
         const index = integer(tag.index), cursor = integer(tag.cursor);
         fields(tag, ["phase", "index", "cursor"], ["tag", "options", "base", "extensions", "current", "conversion", "property", "option"]);
-        if (!["init", "tag", "base-step", "base-get", "base-convert", "extension-step", "extension-get", "weekday", "extension-convert"].includes(phase))
+        if (!["init", "string", "tag", "result", "base-step", "base-get", "base-convert", "extension-step", "extension-get", "weekday", "weekday-string", "extension-convert"].includes(phase))
           throw new TypeError("Invalid Locale tag phase.");
-        const base = phase.startsWith("base-"), extension = phase.startsWith("extension-") || phase === "weekday";
+        const base = phase.startsWith("base-"), extension = phase.startsWith("extension-") || phase === "weekday" || phase === "weekday-string";
         if (base ? index >= localeBaseOptions.length : extension ? index >= localeExtensionOptions.length : index !== 0)
           throw new TypeError("Invalid Locale option position.");
-        if (phase === "init") {
+        if (phase === "init" || phase === "string") {
           if (tag.tag !== undefined || tag.options !== undefined) throw new TypeError("Unexpected Locale tag.");
         } else {
           if (typeof tag.tag !== "string") throw new TypeError("Invalid Locale tag.");
-          reference(tag.options, objectKinds);
+          if (phase === "result") {
+            if (tag.options !== undefined) throw new TypeError("Unexpected Locale result options.");
+            if (localeTag(createSandboxLocale(tag.tag)) !== tag.tag) throw new TypeError("Invalid canonical Locale result.");
+          } else reference(tag.options, objectKinds);
         }
         if (phase === "tag" ? cursor > String(tag.tag).length : cursor !== 0) throw new TypeError("Invalid Locale tag cursor.");
         if (base || extension) {
@@ -3008,21 +3864,26 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         else if (tag.property !== undefined) throw new TypeError("Unexpected Locale option lookup.");
         if (phase === "init" || phase === "weekday") conversion(tag.conversion);
         else if (tag.conversion !== undefined) throw new TypeError("Unexpected Locale conversion.");
-        if (phase === "weekday" && index !== 2) throw new TypeError("Invalid Locale weekday position.");
-        if (phase.endsWith("-convert") || phase === "weekday") {
+        if ((phase === "weekday" || phase === "weekday-string") && index !== 2) throw new TypeError("Invalid Locale weekday position.");
+        if (phase === "string" || phase === "weekday-string") {
+          if (!Object.hasOwn(tag, "current") || tag.current !== null && typeof tag.current === "object" &&
+              !["undefined", "bigint", "number"].includes(String(record(tag.current).kind)) && reference(tag.current).kind !== "symbol")
+            throw new TypeError("Invalid Locale string primitive.");
+        } else if (phase.endsWith("-convert") || phase === "weekday") {
           if (!Object.hasOwn(tag, "current") || absent(tag.current)) throw new TypeError("Missing Locale option value.");
         } else if (tag.current !== undefined) throw new TypeError("Unexpected Locale option value.");
         if (phase.endsWith("-convert")) {
           if (extension && localeExtensionOptions[index][2] === "boolean") throw new TypeError("Unexpected Locale boolean conversion.");
           const option = record(reference(tag.option, ["object"]).entries), cursor = integer(option.cursor);
-          fields(option, ["cursor"], ["text", "conversion"]);
+          fields(option, ["cursor"], ["text", "conversion", "primitive"]);
+          validateIntlOptionPrimitive(option);
           if (option.text === undefined) {
             if (cursor !== 0) throw new TypeError("Invalid Locale option cursor.");
-            conversion(option.conversion);
+            if (!Object.hasOwn(option, "primitive")) conversion(option.conversion);
           } else if (typeof option.text !== "string" || cursor > option.text.length || option.conversion !== undefined || node.call !== undefined)
             throw new TypeError("Invalid Locale option text.");
         } else if (tag.option !== undefined) throw new TypeError("Unexpected Locale option conversion.");
-        if ((phase.endsWith("-step") || phase === "tag") && node.call !== undefined) throw new TypeError("Unexpected Locale child call.");
+        if ((phase.endsWith("-step") || phase === "tag" || phase === "string" || phase === "weekday-string" || phase === "result") && node.call !== undefined) throw new TypeError("Unexpected Locale child call.");
       }
     }
     if (node.operation === "Intl.DisplayNames.of") {
@@ -3043,53 +3904,72 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       } else if (progress.phase !== "scan" || typeof progress.text !== "string" || index > progress.text.length || node.conversion !== undefined || node.call !== undefined)
         throw new TypeError("Invalid supported values scan.");
     }
+    function validateIntlOptionPrimitive(option: Record<string, unknown>): void {
+      if (!Object.hasOwn(option, "primitive")) return;
+      const value = option.primitive;
+      if (option.text !== undefined || option.conversion !== undefined || option.cursor !== 0 || node.call !== undefined ||
+          value !== null && typeof value === "object" && !["undefined", "bigint", "number"].includes(String(record(value).kind)) && reference(value).kind !== "symbol")
+        throw new TypeError("Invalid Intl option primitive.");
+    }
     const supportedLocales = String(node.operation).startsWith("Intl.") && String(node.operation).endsWith(".supportedLocalesOf");
+    const stringLocale = ["String.toLocaleLowerCase", "String.toLocaleUpperCase", "String.localeCompare"].includes(String(node.operation));
+    const stringCompare = node.operation === "String.localeCompare";
     const collatorConstructor = node.operation === "Intl.Collator.create";
     const displayNamesConstructor = node.operation === "Intl.DisplayNames.create";
+    const durationConstructor = node.operation === "Intl.DurationFormat.create";
+    const durationLocale = node.operation === "Temporal.Duration.toLocaleString";
+    const durationMethod = node.operation === "Intl.DurationFormat.format" || node.operation === "Intl.DurationFormat.formatToParts";
     const numberConstructor = node.operation === "Intl.NumberFormat.create";
     const pluralConstructor = node.operation === "Intl.PluralRules.create";
     const relativeConstructor = node.operation === "Intl.RelativeTimeFormat.create";
     const listConstructor = node.operation === "Intl.ListFormat.create";
     const segmenterConstructor = node.operation === "Intl.Segmenter.create";
-    const intlConstructor = node.operation === "Intl.DateTimeFormat.create" || collatorConstructor || displayNamesConstructor || numberConstructor || pluralConstructor || listConstructor || relativeConstructor || segmenterConstructor;
-    const dateLocale = ["Date.toLocaleString", "Date.toLocaleDateString", "Date.toLocaleTimeString"].includes(String(node.operation));
+    const intlConstructor = durationConstructor || node.operation === "Intl.DateTimeFormat.create" || collatorConstructor || displayNamesConstructor || numberConstructor || pluralConstructor || listConstructor || relativeConstructor || segmenterConstructor;
+    const temporalLocale = ["Temporal.PlainTime.toLocaleString", "Temporal.PlainDate.toLocaleString", "Temporal.PlainDateTime.toLocaleString", "Temporal.PlainMonthDay.toLocaleString", "Temporal.PlainYearMonth.toLocaleString", "Temporal.ZonedDateTime.toLocaleString"].includes(String(node.operation));
+    const dateLocale = temporalLocale || ["Date.toLocaleString", "Date.toLocaleDateString", "Date.toLocaleTimeString", "Temporal.Instant.toLocaleString"].includes(String(node.operation));
     const numericLocale = node.operation === "Number.toLocaleString" || node.operation === "BigInt.toLocaleString";
-    if (node.operation === "Intl.getCanonicalLocales" || (dateLocale || numericLocale || intlConstructor || supportedLocales) && record(reference(node.state, ["object"]).entries).phase === "locales") {
-      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Intl locales frame.");
-      const saved = record(reference(node.state, ["object"]).entries);
-      const progress = dateLocale || numericLocale || intlConstructor || supportedLocales ? record(reference(saved.locales, ["object"]).entries) : saved, phase = String(progress.phase);
-      fields(progress, ["phase", "locales", "length", "index", "cursor"], ["list", "current", "tag", "canonical", "found", "property", "conversion"]);
-      const locales = array(reference(progress.locales, ["array"]).items);
-      const length = integer(progress.length), index = integer(progress.index), cursor = integer(progress.cursor);
-      if (!["length-step", "length-get", "length-convert", "step", "has", "value-step", "value", "convert", "tag", "scan"].includes(phase) ||
-          index > length || locales.some(value => typeof value !== "string") || locales.length > index)
-        throw new TypeError("Invalid Intl locales position.");
-      reference(progress.list, objectKinds);
-      if (phase.startsWith("length-") && (length !== 0 || index !== 0 || locales.length !== 0)) throw new TypeError("Unexpected Intl locales length.");
-      if (!phase.startsWith("length-") && index >= length) throw new TypeError("Completed Intl locales frame.");
-      if (phase === "tag" ? typeof progress.tag !== "string" || cursor > progress.tag.length : progress.tag !== undefined)
-        throw new TypeError("Invalid Intl locale tag.");
-      if (phase === "scan" ? typeof progress.canonical !== "string" || typeof progress.found !== "boolean" || cursor > locales.length
-        : progress.canonical !== undefined || progress.found !== undefined) throw new TypeError("Invalid Intl locale comparison.");
-      if (phase !== "tag" && phase !== "scan" && cursor !== 0) throw new TypeError("Unexpected Intl locales cursor.");
-      if (phase !== "length-convert" && phase !== "convert" && progress.current !== undefined) throw new TypeError("Unexpected Intl locale value.");
-      if (["length-get", "has", "value"].includes(phase) && progress.property === undefined) throw new TypeError("Missing Intl locales property.");
-      if ((phase === "length-convert" || phase === "convert") && progress.conversion === undefined) throw new TypeError("Missing Intl locales conversion.");
-      if (progress.property !== undefined) {
-        if (!["length-get", "has", "value"].includes(phase)) throw new TypeError("Unexpected Intl locales property.");
-        reference(progress.property, ["object"]);
+    validateIntlLocales();
+    function validateIntlLocales(): void {
+      if (node.operation === "Intl.getCanonicalLocales" || (durationLocale || dateLocale || numericLocale || intlConstructor || supportedLocales || stringLocale) && record(reference(node.state, ["object"]).entries).phase === "locales") {
+        if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Intl locales frame.");
+        const saved = record(reference(node.state, ["object"]).entries);
+        const progress = durationLocale || dateLocale || numericLocale || intlConstructor || supportedLocales || stringLocale ? record(reference(saved.locales, ["object"]).entries) : saved, phase = String(progress.phase);
+        fields(progress, ["phase", "locales", "length", "index", "cursor"], ["list", "current", "tag", "canonical", "found", "property", "conversion"]);
+        const locales = array(reference(progress.locales, ["array"]).items);
+        const length = integer(progress.length), index = integer(progress.index), cursor = integer(progress.cursor);
+        if (!["length-step", "length-get", "length-convert", "step", "has", "value-step", "value", "convert", "tag-string", "tag", "scan"].includes(phase) ||
+            index > length || locales.some(value => typeof value !== "string") || locales.length > index)
+          throw new TypeError("Invalid Intl locales position.");
+        reference(progress.list, objectKinds);
+        if (phase.startsWith("length-") && (length !== 0 || index !== 0 || locales.length !== 0)) throw new TypeError("Unexpected Intl locales length.");
+        if (!phase.startsWith("length-") && index >= length) throw new TypeError("Completed Intl locales frame.");
+        if (phase === "tag" ? typeof progress.tag !== "string" || cursor > progress.tag.length : progress.tag !== undefined)
+          throw new TypeError("Invalid Intl locale tag.");
+        if (phase === "scan" ? typeof progress.canonical !== "string" || typeof progress.found !== "boolean" || cursor > locales.length
+          : progress.canonical !== undefined || progress.found !== undefined) throw new TypeError("Invalid Intl locale comparison.");
+        if (phase !== "tag" && phase !== "scan" && cursor !== 0) throw new TypeError("Unexpected Intl locales cursor.");
+        if (phase !== "length-convert" && phase !== "convert" && phase !== "tag-string" && progress.current !== undefined) throw new TypeError("Unexpected Intl locale value.");
+        if (phase === "tag-string" && (!Object.hasOwn(progress, "current") || progress.current !== null && typeof progress.current === "object" &&
+            !["undefined", "bigint", "number"].includes(String(record(progress.current).kind)) && reference(progress.current).kind !== "symbol"))
+          throw new TypeError("Invalid Intl locale primitive.");
+        if (["length-get", "has", "value"].includes(phase) && progress.property === undefined) throw new TypeError("Missing Intl locales property.");
+        if ((phase === "length-convert" || phase === "convert") && progress.conversion === undefined) throw new TypeError("Missing Intl locales conversion.");
+        if (progress.property !== undefined) {
+          if (!["length-get", "has", "value"].includes(phase)) throw new TypeError("Unexpected Intl locales property.");
+          reference(progress.property, ["object"]);
+        }
+        if (progress.conversion !== undefined) {
+          if (phase !== "length-convert" && phase !== "convert") throw new TypeError("Unexpected Intl locales conversion.");
+          const conversion = record(reference(progress.conversion, ["object"]).entries);
+          fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+          if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+              conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value") throw new TypeError("Invalid Intl locales conversion.");
+          if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+          if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid Intl locales conversion entry.");
+        }
+        if (!["length-get", "length-convert", "has", "value", "convert"].includes(phase) && node.call !== undefined)
+          throw new TypeError("Unexpected Intl locales child call.");
       }
-      if (progress.conversion !== undefined) {
-        if (phase !== "length-convert" && phase !== "convert") throw new TypeError("Unexpected Intl locales conversion.");
-        const conversion = record(reference(progress.conversion, ["object"]).entries);
-        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
-        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
-            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value") throw new TypeError("Invalid Intl locales conversion.");
-        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
-        if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid Intl locales conversion entry.");
-      }
-      if (!["length-get", "length-convert", "has", "value", "convert"].includes(phase) && node.call !== undefined)
-        throw new TypeError("Unexpected Intl locales child call.");
     }
     if (supportedLocales) {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid supported locales frame.");
@@ -3106,21 +3986,33 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (phase === "convert") {
         if (!Object.hasOwn(progress, "current") || absent(progress.current)) throw new TypeError("Missing locale matcher value.");
         const option = record(reference(progress.option, ["object"]).entries), cursor = integer(option.cursor);
-        fields(option, ["cursor"], ["text", "conversion"]);
+        fields(option, ["cursor"], ["text", "conversion", "primitive"]);
+        validateIntlOptionPrimitive(option);
         if (option.text === undefined) {
           if (cursor !== 0) throw new TypeError("Invalid locale matcher cursor.");
-          const conversion = record(reference(option.conversion, ["object"]).entries);
-          fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
-          if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
-              conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value") throw new TypeError("Invalid locale matcher conversion.");
-          if (conversion.property !== undefined) reference(conversion.property, ["object"]);
-          if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid locale matcher conversion entry.");
+          if (!Object.hasOwn(option, "primitive")) {
+            const conversion = record(reference(option.conversion, ["object"]).entries);
+            fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+            if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+                conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value") throw new TypeError("Invalid locale matcher conversion.");
+            if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+            if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid locale matcher conversion entry.");
+          }
         } else if (typeof option.text !== "string" || cursor > option.text.length || option.conversion !== undefined || node.call !== undefined)
           throw new TypeError("Invalid locale matcher text.");
       } else if (progress.current !== undefined || progress.option !== undefined || phase === "step" && node.call !== undefined)
         throw new TypeError("Unexpected locale matcher state.");
     }
-    if (numericLocale || (numberConstructor || pluralConstructor) && record(reference(node.state, ["object"]).entries).phase === "options") {
+    validateNumericLocaleResult();
+    function validateNumericLocaleResult(): void {
+      if (!numericLocale) return;
+      const progress = record(reference(node.state, ["object"]).entries);
+      if (progress.phase !== "result") return;
+      fields(progress, ["phase", "index", "result"]);
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined || node.call !== undefined ||
+          progress.index !== 0 || typeof progress.result !== "string") throw new TypeError("Invalid numeric locale result.");
+    }
+    if (numericLocale && record(reference(node.state, ["object"]).entries).phase !== "result" || (numberConstructor || pluralConstructor) && record(reference(node.state, ["object"]).entries).phase === "options") {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid numeric locale frame.");
       const progress = record(reference(node.state, ["object"]).entries);
       if (numericLocale) {
@@ -3143,7 +4035,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (options.property !== undefined) reference(options.property, ["object"]);
         const optionState = (value: unknown) => {
           const saved = record(reference(value, ["object"]).entries);
-          fields(saved, ["cursor"], ["text", "conversion"]);
+          fields(saved, ["cursor"], ["text", "conversion", "primitive"]);
+          validateIntlOptionPrimitive(saved);
           const cursor = integer(saved.cursor);
           if (saved.text === undefined ? cursor !== 0 : typeof saved.text !== "string" || cursor > saved.text.length)
             throw new TypeError("Invalid numeric option cursor.");
@@ -3164,7 +4057,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         }
       }
     }
-    if (dateLocale || intlConstructor) {
+    if (dateLocale || intlConstructor || stringCompare && record(reference(node.state, ["object"]).entries).phase === "options") {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Date locale frame.");
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
       if (intlConstructor) {
@@ -3178,19 +4071,23 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (progress.property !== undefined) throw new TypeError("Unexpected DateTimeFormat property lookup.");
         }
         if (phase === "install") {
-          reference(progress.result, [segmenterConstructor ? "guest-segmenter" : relativeConstructor ? "guest-relativetimeformat" : listConstructor ? "guest-listformat" : pluralConstructor ? "guest-pluralrules" : numberConstructor ? "guest-numberformat" : displayNamesConstructor ? "guest-displaynames" : collatorConstructor ? "guest-collator" : "guest-datetimeformat"]);
+          reference(progress.result, [durationConstructor ? "guest-durationformat" : segmenterConstructor ? "guest-segmenter" : relativeConstructor ? "guest-relativetimeformat" : listConstructor ? "guest-listformat" : pluralConstructor ? "guest-pluralrules" : numberConstructor ? "guest-numberformat" : displayNamesConstructor ? "guest-displaynames" : collatorConstructor ? "guest-collator" : "guest-datetimeformat"]);
           const lookup = record(reference(progress.lookup, ["object"]).entries);
           fields(lookup, [], ["value", "depth"]);
           if (lookup.value !== undefined && lookup.value !== null) reference(lookup.value, objectKinds);
           if (lookup.depth !== undefined) integer(lookup.depth);
           if (progress.locales !== undefined || node.call !== undefined) throw new TypeError("Unexpected DateTimeFormat installation state.");
         } else if (progress.result !== undefined || progress.lookup !== undefined) throw new TypeError("Unexpected DateTimeFormat result.");
-      } else {
-        fields(progress, ["phase", "time"], ["locales", "options"]);
-        if (!["step", "locales", "options"].includes(phase) ||
-            !(typeof progress.time === "number" && Number.isInteger(progress.time) && Math.abs(progress.time) <= 8.64e15 ||
-              typeof progress.time === "object" && progress.time !== null && record(progress.time).kind === "number" && record(progress.time).value === "NaN"))
+      } else if (!stringCompare) {
+        fields(progress, temporalLocale ? ["phase"] : ["phase", "time"], ["locales", "options", "result"]);
+        if (!["step", "locales", "options", "result"].includes(phase) || temporalLocale && phase === "step" ||
+            !temporalLocale && !(typeof progress.time === "number" && Number.isInteger(progress.time) && Math.abs(progress.time) <= 8.64e15 ||
+              node.operation !== "Temporal.Instant.toLocaleString" && typeof progress.time === "object" && progress.time !== null && record(progress.time).kind === "number" && record(progress.time).value === "NaN"))
           throw new TypeError("Invalid Date locale progress.");
+        if (phase === "result" ? typeof progress.result !== "string" || progress.locales !== undefined || node.call !== undefined : progress.result !== undefined)
+          throw new TypeError("Invalid Date locale result.");
+        if (phase === "result" && !temporalLocale && typeof progress.time !== "number" && progress.result !== "Invalid Date")
+          throw new TypeError("Invalid Date locale text.");
         if (phase === "step" && (progress.locales !== undefined || node.call !== undefined)) throw new TypeError("Unexpected Date locale state.");
       }
       if (phase === "locales" || phase === "options") {
@@ -3200,9 +4097,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       }
       if (phase !== "options") {
         if (progress.options !== undefined) throw new TypeError("Unexpected Date locale options.");
-      } else if (!numberConstructor && !pluralConstructor) {
+      } else if (!numberConstructor && !pluralConstructor && !durationConstructor) {
         const options = record(reference(progress.options, ["object"]).entries), index = integer(options.index);
-        const optionTypes = segmenterConstructor ? segmenterOptions : relativeConstructor ? relativeTimeFormatOptions : listConstructor ? listFormatOptions : displayNamesConstructor ? displayNamesOptions : collatorConstructor ? collatorOptions : dateTimeOptions;
+        const optionTypes = segmenterConstructor ? segmenterOptions : relativeConstructor ? relativeTimeFormatOptions : listConstructor ? listFormatOptions : displayNamesConstructor ? displayNamesOptions : (collatorConstructor || stringCompare) ? collatorOptions : dateTimeOptions;
         fields(options, ["phase", "index", "options", "input"], ["current", "property", "conversion", "option"]);
         if (!["step", "get", "convert"].includes(String(options.phase)) || index >= optionTypes.length)
           throw new TypeError("Invalid Date locale option position.");
@@ -3231,16 +4128,369 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           } else {
             if (options.conversion !== undefined) throw new TypeError("Unexpected Date locale number.");
             const option = record(reference(options.option, ["object"]).entries), cursor = integer(option.cursor);
-            fields(option, ["cursor"], ["text", "conversion"]);
+            fields(option, ["cursor"], ["text", "conversion", "primitive"]);
+            validateIntlOptionPrimitive(option);
             if (option.text === undefined) {
               if (cursor !== 0) throw new TypeError("Invalid Date locale string cursor.");
-              conversion(option.conversion);
+              if (!Object.hasOwn(option, "primitive")) conversion(option.conversion);
             } else if (typeof option.text !== "string" || cursor > option.text.length || option.conversion !== undefined || node.call !== undefined)
               throw new TypeError("Invalid Date locale string progress.");
           }
         } else if (options.current !== undefined || options.conversion !== undefined || options.option !== undefined || options.phase === "step" && node.call !== undefined)
           throw new TypeError("Unexpected Date locale option state.");
       }
+    }
+    validateInstantComparison();
+    function validateInstantComparison(): void {
+      const difference=node.operation==="Temporal.Instant.until" || node.operation==="Temporal.Instant.since";
+      if(node.operation!=="Temporal.Instant.compare" && node.operation!=="Temporal.Instant.equals" && !difference)return;
+      if(node.phase!=="key" || !absent(node.key) || node.conversion!==undefined)throw new TypeError("Invalid Instant comparison frame.");
+      const resolve=(value:unknown)=>record(reference(value,["object"]).entries);
+      const progress=resolve(node.state);
+      if(!difference)fields(progress,["phase","input"],node.operation==="Temporal.Instant.compare"?["first"]:[]);
+      const epoch=(value:unknown)=>{
+        const saved=record(value);fields(saved,["kind","value"]);
+        if(saved.kind!=="bigint")throw new TypeError("Invalid Instant comparison epoch.");
+        validateBigIntData(saved.value);createSandboxTemporalInstant(BigInt(saved.value));
+      };
+      if(difference){if(!["input","options","install"].includes(String(progress.phase)))throw new TypeError("Invalid Instant difference phase.");}
+      else if(progress.phase==="second"){if(node.operation==="Temporal.Instant.compare")epoch(progress.first);}
+      else if(progress.phase!=="first" || node.operation!=="Temporal.Instant.compare" || progress.first!==undefined)
+        throw new TypeError("Invalid Instant comparison phase.");
+      const input=resolve(progress.input),phase=String(input.phase),index=integer(input.index);
+      fields(input,["phase","index"],["current","epoch","conversion"]);
+      if(!["value","cost","done"].includes(phase))throw new TypeError("Invalid Instant comparison input phase.");
+      if(phase==="cost") {
+        if(typeof input.current!=="string" || index>input.current.length)throw new TypeError("Invalid Instant comparison cursor.");
+      } else if(input.current!==undefined || index!==0)throw new TypeError("Unexpected Instant comparison string.");
+      if(phase==="done")epoch(input.epoch);
+      else if(input.epoch!==undefined)throw new TypeError("Unexpected Instant comparison result.");
+      if(input.conversion!==undefined) {
+        if(phase!=="value")throw new TypeError("Unexpected Instant comparison conversion.");
+        const conversion=resolve(input.conversion);fields(conversion,["phase","index","hook"],["fallback","property","visited"]);
+        if(!["exotic-get","exotic-call","ordinary-get","ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index)>1 ||
+            conversion.fallback!==undefined && !absent(conversion.fallback) && conversion.fallback!=="string" && conversion.fallback!=="value" ||
+            conversion.visited!==undefined && conversion.visited!==true)throw new TypeError("Invalid Instant comparison conversion.");
+        if(conversion.property!==undefined)reference(conversion.property,["object"]);
+      }
+      if(difference && progress.phase!=="input" && phase!=="done")throw new TypeError("Incomplete Instant difference input.");
+      if(node.call!==undefined && (!difference || progress.phase==="input") && (phase!=="value" || input.conversion===undefined))throw new TypeError("Unexpected Instant comparison child call.");
+    }
+    if(["Temporal.Instant.until", "Temporal.Instant.since", "Temporal.PlainTime.until", "Temporal.PlainTime.since", "Temporal.PlainDate.until", "Temporal.PlainDate.since"].includes(String(node.operation)))validateTemporalDifference();
+    function validateTemporalDifference():void {
+      const resolve=(value:unknown)=>record(reference(value,["object"]).entries),progress=resolve(node.state);
+      fields(progress,["phase","input","index","normalized"],["field","result","lookup"]);
+      if(!["input","options","install"].includes(String(progress.phase)))throw new TypeError("Invalid Temporal difference phase.");
+      const keys=["largestUnit","roundingIncrement","roundingMode","smallestUnit"],index=integer(progress.index),normalized=resolve(progress.normalized);
+      if(index>keys.length)throw new TypeError("Invalid Temporal difference option position.");
+      fields(normalized,[],keys.slice(0,index));
+      for(const [key,value] of Object.entries(normalized)) {
+        if(key==="roundingIncrement" ? typeof value!=="number" || !Number.isInteger(value) || value<1 || value>1000000000
+          :key==="roundingMode" ? !["ceil","floor","expand","trunc","halfCeil","halfFloor","halfExpand","halfTrunc","halfEven"].includes(String(value))
+          :!["year","month","week","day","hour","minute","second","millisecond","microsecond","nanosecond","auto"].includes(String(value)))throw new TypeError("Invalid Temporal difference option.");
+      }
+      if(progress.phase==="input" && (index!==0 || progress.field!==undefined))throw new TypeError("Premature Temporal difference options.");
+      if(progress.phase==="install") {
+        if(index!==keys.length || progress.field!==undefined || node.call!==undefined)throw new TypeError("Incomplete Temporal difference options.");
+        reference(progress.result,["guest-temporal-duration"]);
+        if(progress.lookup!==undefined) {
+          const lookup=resolve(progress.lookup);fields(lookup,[],["value","depth"]);
+          if(lookup.value!==undefined)reference(lookup.value,objectKinds);
+          if(lookup.depth!==undefined)integer(lookup.depth);
+        }
+      } else if(progress.result!==undefined || progress.lookup!==undefined)throw new TypeError("Unexpected Temporal difference result.");
+      if(node.call!==undefined && progress.phase==="options" && progress.field===undefined)throw new TypeError("Missing Temporal difference field.");
+      if(progress.field!==undefined) {
+        if(progress.phase!=="options" || index>=keys.length)throw new TypeError("Unexpected Temporal difference field.");
+        const field=resolve(progress.field),phase=String(field.phase);
+        fields(field,["phase","cursor"],["current","property","conversion"]);
+        if(!["get","convert","string","done"].includes(phase) || field.cursor!==0 || phase==="string" && index===1 ||
+          node.call!==undefined && (phase==="string" || phase==="done"))throw new TypeError("Invalid Temporal difference field phase.");
+        if(phase!=="get" && !Object.hasOwn(field,"current"))throw new TypeError("Missing Temporal difference value.");
+        if(phase==="string" && field.current!==null && typeof field.current==="object" && !["undefined","bigint","number"].includes(String(record(field.current).kind)))throw new TypeError("Invalid Temporal difference primitive.");
+        if(phase==="done" && !absent(field.current) && (index===1 ? typeof field.current!=="number" || !Number.isInteger(field.current) : typeof field.current!=="string"))throw new TypeError("Invalid completed Temporal difference value.");
+        if(field.property!==undefined) {
+          if(phase!=="get")throw new TypeError("Unexpected Temporal difference lookup.");
+          reference(field.property,["object"]);
+        }
+        if(field.conversion!==undefined) {
+          if(phase!=="convert")throw new TypeError("Unexpected Temporal difference conversion.");
+          const conversion=resolve(field.conversion);
+          fields(conversion,["phase","index","hook"],["fallback","property","visited"]);
+          if(!["exotic-get","exotic-call","ordinary-get","ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index)>1 ||
+            conversion.fallback!==undefined && !absent(conversion.fallback) && conversion.fallback!=="string" && conversion.fallback!=="value" ||
+            conversion.visited!==undefined && conversion.visited!==true)throw new TypeError("Invalid Temporal difference conversion.");
+          if(conversion.property!==undefined)reference(conversion.property,["object"]);
+        }
+        if(node.call!==undefined && (phase==="get" ? field.property===undefined : field.conversion===undefined))throw new TypeError("Missing Temporal difference child operation.");
+      }
+    }
+    validateEpochConstructor();
+    function validateEpochConstructor(): void {
+      if (node.operation !== "Temporal.Instant.create" && node.operation !== "Temporal.ZonedDateTime.create") return;
+      const zoned = node.operation === "Temporal.ZonedDateTime.create";
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid epoch constructor frame.");
+      const resolve = (value: unknown) => record(reference(value, ["object"]).entries);
+      const progress = resolve(node.state), phase = String(progress.phase), index = integer(progress.index);
+      fields(progress, ["phase", "index"], ["value", "conversion", "result", "prototype", "property", "lookup", ...(zoned ? ["timeZone"] : [])]);
+      if (!["value", "cost", ...(zoned ? ["time-zone", "calendar"] : []), "prototype", "install"].includes(phase))
+        throw new TypeError("Invalid epoch constructor phase.");
+      if (phase === "value") {
+        if (index !== 0 || progress.value !== undefined) throw new TypeError("Unexpected epoch constructor value.");
+        if (progress.conversion !== undefined) {
+          const conversion = resolve(progress.conversion);
+          fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+          if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+              conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value" ||
+              conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid epoch primitive conversion.");
+          if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+        }
+      } else {
+        if (progress.conversion !== undefined) throw new TypeError("Unexpected epoch primitive conversion.");
+        if (phase === "cost") {
+          if (!(typeof progress.value === "string" || typeof progress.value === "boolean") ||
+              index > (typeof progress.value === "string" ? progress.value.length : 256)) throw new TypeError("Invalid epoch conversion cursor.");
+        } else {
+          const value = record(progress.value);
+          fields(value, ["kind", "value"]);
+          if (value.kind !== "bigint") throw new TypeError("Invalid epoch constructor value.");
+          validateBigIntData(value.value);
+          createSandboxTemporalInstant(BigInt(value.value));
+        }
+      }
+      if (zoned && ["calendar", "prototype", "install"].includes(phase)) {
+        if (typeof progress.timeZone !== "string") throw new TypeError("Missing epoch constructor time zone.");
+        const zone = temporalZonedDateTimeFields(createSandboxTemporalZonedDateTime({epochNanoseconds: 0n, timeZone: progress.timeZone, calendar: "iso8601"})).timeZone;
+        if (zone !== progress.timeZone) throw new TypeError("Noncanonical epoch constructor time zone.");
+      } else if (progress.timeZone !== undefined) throw new TypeError("Unexpected epoch constructor time zone.");
+      if (phase === "prototype" || phase === "install") {
+        if (index !== 0) throw new TypeError("Unexpected completed epoch constructor cursor.");
+        reference(progress.result, [zoned ? "guest-temporal-zoned-date-time" : "guest-temporal-instant"]);
+        if (phase === "prototype") {
+          if (progress.prototype !== undefined || progress.lookup !== undefined) throw new TypeError("Unexpected epoch constructor prototype.");
+          if (progress.property !== undefined) reference(progress.property, ["object"]);
+        } else {
+          reference(progress.prototype, objectKinds);
+          if (progress.property !== undefined) throw new TypeError("Unexpected epoch constructor lookup.");
+          if (progress.lookup !== undefined) {
+            const lookup = resolve(progress.lookup); fields(lookup, [], ["value", "depth"]);
+            if (lookup.value !== undefined) reference(lookup.value, objectKinds);
+            if (lookup.depth !== undefined) integer(lookup.depth);
+          }
+        }
+      } else if (progress.result !== undefined || progress.prototype !== undefined || progress.property !== undefined || progress.lookup !== undefined)
+        throw new TypeError("Unexpected epoch constructor result.");
+      if (node.call !== undefined && !(phase === "value" && progress.conversion !== undefined || phase === "prototype" && progress.property !== undefined))
+        throw new TypeError("Unexpected epoch constructor child call.");
+    }
+    validateInstantFactory();
+    function validateInstantFactory(): void {
+      if(!["Temporal.Instant.from","Temporal.Instant.fromEpochMilliseconds","Temporal.Instant.fromEpochNanoseconds"].includes(String(node.operation)))return;
+      if(node.phase!=="key" || !absent(node.key) || node.conversion!==undefined)throw new TypeError("Invalid Instant factory frame.");
+      const resolve=(value:unknown)=>record(reference(value,["object"]).entries);
+      const progress=resolve(node.state),phase=String(progress.phase),index=integer(progress.index);
+      fields(progress,["phase","index"],["value","conversion","result","lookup"]);
+      if(!["value","cost","install"].includes(phase))throw new TypeError("Invalid Instant factory phase.");
+      if(phase==="value") {
+        if(node.call!==undefined && progress.conversion===undefined)throw new TypeError("Unexpected Instant factory child call.");
+        if(index!==0 || progress.value!==undefined)throw new TypeError("Unexpected Instant factory value.");
+        if(progress.conversion!==undefined) {
+          const conversion=resolve(progress.conversion);fields(conversion,["phase","index","hook"],["fallback","property","visited"]);
+          if(!["exotic-get","exotic-call","ordinary-get","ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index)>1 ||
+              conversion.fallback!==undefined && !absent(conversion.fallback) && conversion.fallback!=="string" && conversion.fallback!=="value" ||
+              conversion.visited!==undefined && conversion.visited!==true)throw new TypeError("Invalid Instant factory conversion.");
+          if(conversion.property!==undefined)reference(conversion.property,["object"]);
+        }
+      } else if(progress.conversion!==undefined || node.call!==undefined)throw new TypeError("Unexpected Instant factory conversion.");
+      if(phase==="cost") {
+        if(node.operation==="Temporal.Instant.from") {
+          if(typeof progress.value!=="string" || index>progress.value.length)throw new TypeError("Invalid Instant string cursor.");
+        } else if(node.operation==="Temporal.Instant.fromEpochNanoseconds") {
+          if(!(typeof progress.value==="string" || typeof progress.value==="boolean") || index>(typeof progress.value==="string"?progress.value.length:256))
+            throw new TypeError("Invalid Instant epoch cursor.");
+        } else throw new TypeError("Unexpected Instant millisecond checkpoint.");
+      }
+      if(phase==="install") {
+        reference(progress.result,["guest-temporal-instant"]);
+        if(progress.value!==undefined || index!==0)throw new TypeError("Unexpected Instant factory input.");
+        if(progress.lookup!==undefined) {
+          const lookup=resolve(progress.lookup);fields(lookup,[],["value","depth"]);
+          if(lookup.value!==undefined)reference(lookup.value,objectKinds);
+          if(lookup.depth!==undefined)integer(lookup.depth);
+        }
+      } else if(progress.result!==undefined || progress.lookup!==undefined)throw new TypeError("Unexpected Instant factory result.");
+    }
+    validateDateConstructor();
+    function validateDateConstructor(): void {
+      if(node.operation!=="Temporal.PlainDate.create" && node.operation!=="Temporal.PlainDateTime.create")return;
+      const dateTime=node.operation==="Temporal.PlainDateTime.create";
+      const names=dateTime?temporalPlainDateTimeNumericFields:temporalPlainDateNumericFields;
+      if(node.phase!=="key" || !absent(node.key) || node.conversion!==undefined)throw new TypeError("Invalid Temporal date constructor frame.");
+      const resolve=(value:unknown)=>record(reference(value,["object"]).entries);
+      const progress=resolve(node.state),phase=String(progress.phase),index=integer(progress.index),cursor=integer(progress.cursor);
+      fields(progress,["phase","index","cursor","fields"],["calendar","conversion","result","prototype","property","lookup"]);
+      if(!["fields","calendar","prototype","install"].includes(phase) || (phase==="fields"?index>=names.length:index!==names.length))
+        throw new TypeError("Invalid Temporal date constructor position.");
+      const values=resolve(progress.fields);fields(values,names.slice(0,index));
+      if(Object.values(values).some(value=>typeof value!=="number" || !Number.isInteger(value) || Object.is(value,-0)))
+        throw new TypeError("Invalid Temporal date constructor fields.");
+      if(phase==="fields") {
+        if(cursor!==0 || progress.calendar!==undefined || progress.result!==undefined || progress.prototype!==undefined || progress.property!==undefined || progress.lookup!==undefined)
+          throw new TypeError("Unexpected Temporal date constructor result.");
+        if(node.call!==undefined && progress.conversion===undefined)throw new TypeError("Missing Temporal date argument conversion.");
+        if(progress.conversion!==undefined) {
+          const conversion=resolve(progress.conversion);
+          fields(conversion,["phase","index","hook"],["fallback","property","visited"]);
+          if(!["exotic-get","exotic-call","ordinary-get","ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index)>1 ||
+              conversion.fallback!==undefined && !absent(conversion.fallback) && conversion.fallback!=="string" && conversion.fallback!=="value" ||
+              conversion.visited!==undefined && conversion.visited!==true)throw new TypeError("Invalid Temporal date constructor conversion.");
+          if(conversion.property!==undefined)reference(conversion.property,["object"]);
+        }
+      } else {
+        if(typeof progress.calendar!=="string" || cursor>progress.calendar.length || phase!=="calendar" && cursor!==progress.calendar.length || progress.conversion!==undefined)
+          throw new TypeError("Invalid Temporal date calendar position.");
+        if(phase==="calendar") {
+          if(progress.result!==undefined || progress.prototype!==undefined || progress.property!==undefined || progress.lookup!==undefined || node.call!==undefined)
+            throw new TypeError("Unexpected Temporal date calendar operation.");
+          return;
+        }
+        reference(progress.result,[dateTime?"guest-temporal-plain-date-time":"guest-temporal-plain-date"]);
+        if(dateTime)createSandboxTemporalPlainDateTime({...values,calendar:progress.calendar} as TemporalPlainDateTimeFields);
+        else createSandboxTemporalPlainDate({...values,calendar:progress.calendar} as TemporalPlainDateFields);
+        if(phase==="prototype") {
+          if(progress.prototype!==undefined || progress.lookup!==undefined || node.call!==undefined && progress.property===undefined)
+            throw new TypeError("Invalid Temporal date prototype lookup.");
+          if(progress.property!==undefined)reference(progress.property,["object"]);
+        } else {
+          reference(progress.prototype,objectKinds);
+          if(progress.property!==undefined || node.call!==undefined)throw new TypeError("Unexpected Temporal date constructor lookup.");
+          if(progress.lookup!==undefined) {
+            const lookup=resolve(progress.lookup);fields(lookup,[],["value","depth"]);
+            if(lookup.value!==undefined)reference(lookup.value,objectKinds);
+            if(lookup.depth!==undefined)integer(lookup.depth);
+          }
+        }
+      }
+    }
+    validateDurationFrame();
+    function validateDurationFrame(): void {
+      if (!durationConstructor && !durationLocale && !durationMethod) return;
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Duration formatting frame.");
+      const resolve = (value: unknown) => record(reference(value,["object"]).entries);
+      const progress=resolve(node.state), phase=String(progress.phase);
+      const conversion=(value: unknown) => {
+        const saved=resolve(value);
+        fields(saved,["phase","index","hook"],["fallback","property","visited"]);
+        if (!["exotic-get","exotic-call","ordinary-get","ordinary-call"].includes(String(saved.phase)) || integer(saved.index)>1 ||
+            saved.fallback!==undefined && !absent(saved.fallback) && saved.fallback!=="string" && saved.fallback!=="value" ||
+            saved.visited!==undefined && saved.visited!==true) throw new TypeError("Invalid Duration conversion.");
+        if(saved.property!==undefined)reference(saved.property,["object"]);
+      };
+      if (!durationConstructor) {
+        fields(progress,["phase","index"],durationLocale?["locales","options","settings","result"]:["input","record","result"]);
+        if (!(durationLocale?["locales","options","format","result"]:["record","format","result"]).includes(phase) ||
+            (phase==="format"?integer(progress.index)>100:progress.index!==0)) throw new TypeError("Invalid Duration formatting position.");
+        if (phase==="format" || phase==="result") {
+          if (node.call!==undefined || progress.locales!==undefined || progress.options!==undefined || progress.input!==undefined)
+            throw new TypeError("Unexpected Duration formatting input.");
+          if(durationLocale)validateDurationSettings(resolve(progress.settings),resolve);
+          else {
+            const values=resolve(progress.record);fields(values,[...temporalDurationFieldNames]);
+            createSandboxTemporalDuration(values as TemporalDurationFields);
+          }
+        } else if(progress.settings!==undefined || progress.record!==undefined) throw new TypeError("Unexpected Duration formatting values.");
+        if (phase==="result") {
+          if(node.operation==="Intl.DurationFormat.formatToParts")reference(progress.result,["array","guest-array"]);
+          else if(typeof progress.result!=="string")throw new TypeError("Invalid Duration formatting result.");
+        } else if(progress.result!==undefined)throw new TypeError("Unexpected Duration formatting result.");
+        if (durationLocale && phase==="locales" && progress.options!==undefined)throw new TypeError("Unexpected Duration options.");
+      }
+      if (phase==="record") {
+        const input=resolve(progress.input);fields(input,["phase","index","fields"],["source","current","property","conversion"]);
+        if(input.phase==="string") {
+          if(typeof input.source!=="string" || integer(input.index)>input.source.length || node.call!==undefined ||
+              input.current!==undefined || input.property!==undefined || input.conversion!==undefined)
+            throw new TypeError("Invalid Duration string position.");
+          fields(resolve(input.fields),[]);
+          return;
+        }
+        if(input.source!==undefined)throw new TypeError("Unexpected Duration string input.");
+        const keys=["days","hours","microseconds","milliseconds","minutes","months","nanoseconds","seconds","weeks","years"];
+        const index=integer(input.index);
+        if(!["step","get","convert"].includes(String(input.phase)) || index>=keys.length)throw new TypeError("Invalid Duration record position.");
+        const values=resolve(input.fields);fields(values,[],keys.slice(0,index));
+        if(Object.values(values).some(value=>typeof value!=="number" || !Number.isInteger(value)))throw new TypeError("Invalid Duration record field.");
+        if(input.phase==="get")reference(input.property,["object"]);
+        else if(input.property!==undefined)throw new TypeError("Unexpected Duration record lookup.");
+        if(input.phase==="convert"?!Object.hasOwn(input,"current"):Object.hasOwn(input,"current") || input.conversion!==undefined)throw new TypeError("Invalid Duration record conversion.");
+        if(input.phase==="step" && node.call!==undefined)throw new TypeError("Unexpected Duration record call.");
+        if(input.property!==undefined){
+          if(Object.hasOwn(input,"current") || input.conversion!==undefined)throw new TypeError("Invalid Duration record lookup.");
+          reference(input.property,["object"]);
+        }
+        if(input.conversion!==undefined){
+          if(!Object.hasOwn(input,"current") || absent(input.current))throw new TypeError("Missing Duration record value.");
+          conversion(input.conversion);
+        }
+      }
+      if (phase!=="options") return;
+      const options=resolve(progress.options), index=integer(options.index);
+      fields(options,["phase","index","input","converted","units","previous"],
+        ["locale","style","unitStyle","defaultDisplay","fractionalDigits","current","property","option","conversion"]);
+      if(!["step","get","convert"].includes(String(options.phase)) || index>=durationOptionKeys.length || options.fractionalDigits!==undefined)
+        throw new TypeError("Invalid Duration option position.");
+      reference(options.input,objectKinds);
+      const converted=resolve(options.converted);fields(converted,[],["localeMatcher","numberingSystem"].slice(0,Math.min(index,2)));
+      if(converted.localeMatcher!==undefined && !["lookup","best fit"].includes(String(converted.localeMatcher)) ||
+          converted.numberingSystem!==undefined && typeof converted.numberingSystem!=="string")throw new TypeError("Invalid converted Duration locale.");
+      if(index>=2){
+        const locale=resolve(options.locale);fields(locale,["locale","numberingSystem","separator"]);
+        if(typeof locale.locale!=="string" || typeof locale.numberingSystem!=="string")throw new TypeError("Invalid Duration locale.");
+        const expected=resolveDurationLocale([locale.locale],{numberingSystem:locale.numberingSystem});
+        if(expected.locale!==locale.locale || expected.numberingSystem!==locale.numberingSystem || expected.separator!==locale.separator)
+          throw new TypeError("Invalid resolved Duration locale.");
+      }else if(options.locale!==undefined)throw new TypeError("Unexpected resolved Duration locale.");
+      if(index>=3?!["long","short","narrow","digital"].includes(String(options.style)):options.style!==undefined)
+        throw new TypeError("Invalid Duration base style.");
+      const completed=Math.max(0,Math.floor((index-3)/2)), units=resolve(options.units);
+      fields(units,temporalDurationFieldNames.slice(0,completed));
+      let previous="";
+      for(const name of temporalDurationFieldNames.slice(0,completed)){
+        const unit=resolve(units[name]);fields(unit,["style","display"]);
+        const clock=["hours","minutes","seconds"].includes(name), subsecond=["milliseconds","microseconds","nanoseconds"].includes(name);
+        if(!["long","short","narrow",...(clock?["numeric","2-digit"]:[]),...(subsecond?["fractional"]:[])].includes(String(unit.style)) ||
+            !["always","auto"].includes(String(unit.display)) || unit.style==="fractional" && unit.display!=="auto" ||
+            previous==="fractional" && unit.style!=="fractional" ||
+            ["numeric","2-digit"].includes(previous) && !["numeric","2-digit","fractional"].includes(String(unit.style)) ||
+            ["minutes","seconds"].includes(name) && ["numeric","2-digit"].includes(previous) && unit.style!=="2-digit")
+          throw new TypeError("Invalid completed Duration unit.");
+        if(clock || name==="milliseconds" || name==="microseconds")previous=String(unit.style);
+      }
+      if(options.previous!==previous)throw new TypeError("Invalid previous Duration unit.");
+      if(index>=3 && index<23 && (index-3)%2===1){
+        if(!["long","short","narrow","numeric","2-digit","fractional"].includes(String(options.unitStyle)) ||
+            !["always","auto"].includes(String(options.defaultDisplay)))throw new TypeError("Invalid pending Duration unit.");
+      }else if(options.unitStyle!==undefined || options.defaultDisplay!==undefined)throw new TypeError("Unexpected pending Duration unit.");
+      if(options.phase==="get")reference(options.property,["object"]);
+      else if(options.property!==undefined)throw new TypeError("Unexpected Duration property lookup.");
+      if(options.phase==="convert"){
+        if(!Object.hasOwn(options,"current"))throw new TypeError("Missing Duration option value.");
+        if(options.conversion!==undefined){
+          if(index!==23 || absent(options.current))throw new TypeError("Unexpected Duration numeric conversion.");
+          conversion(options.conversion);
+        }
+        if(options.option!==undefined){
+          if(index===23 || absent(options.current))throw new TypeError("Unexpected Duration string conversion.");
+          const option=resolve(options.option), cursor=integer(option.cursor);
+          fields(option,["cursor"],["text","conversion","primitive"]);validateIntlOptionPrimitive(option);
+          if(option.text===undefined){
+            if(cursor!==0)throw new TypeError("Invalid Duration option cursor.");
+            if(!Object.hasOwn(option,"primitive"))conversion(option.conversion);
+          }else if(typeof option.text!=="string" || cursor>option.text.length || option.conversion!==undefined || node.call!==undefined)
+            throw new TypeError("Invalid Duration option string.");
+        }
+      }else if(options.current!==undefined || options.option!==undefined || options.conversion!==undefined || options.phase==="step" && node.call!==undefined)
+        throw new TypeError("Unexpected Duration option conversion.");
     }
     if (node.operation === "Date.create") {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid Date construction frame.");
@@ -3310,6 +4560,540 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (progress.property !== undefined || node.call === undefined) throw new TypeError("Invalid object locale call.");
         callable(progress.method);
       } else throw new TypeError("Invalid object locale phase.");
+    }
+    validatePartialDateConstructor();
+    function validatePartialDateConstructor(): void {
+      if(node.operation!=="Temporal.PlainYearMonth.create" && node.operation!=="Temporal.PlainMonthDay.create")return;
+      const yearMonth=node.operation==="Temporal.PlainYearMonth.create";
+      if(node.phase!=="key" || !absent(node.key) || node.conversion!==undefined)throw new TypeError("Invalid partial date constructor frame.");
+      const resolve=(value:unknown)=>record(reference(value,["object"]).entries);
+      const progress=resolve(node.state),phase=String(progress.phase),index=integer(progress.index),cursor=integer(progress.cursor);
+      fields(progress,["phase","index","cursor","fields"],["source","calendar","conversion","result","prototype","property","lookup"]);
+      if(!["fields","calendar","calendar-result","reference","prototype","install"].includes(phase) || (phase==="fields"?index>=2:index!==2))
+        throw new TypeError("Invalid partial date constructor position.");
+      const values=array(reference(progress.fields,["array"]).items);
+      if(values.length!==index || values.some(value=>typeof value!=="number" || !Number.isInteger(value) || Object.is(value,-0)))
+        throw new TypeError("Invalid partial date constructor fields.");
+      if(phase==="fields") {
+        if(cursor!==0 || progress.source!==undefined || progress.calendar!==undefined)throw new TypeError("Unexpected partial date calendar.");
+      } else {
+        if(typeof progress.source!=="string" || cursor>progress.source.length || phase!=="calendar" && cursor!==progress.source.length)
+          throw new TypeError("Invalid partial date calendar position.");
+        if(phase==="calendar") {
+          if(progress.calendar!==undefined)throw new TypeError("Unexpected partial date calendar result.");
+        } else {
+          if(typeof progress.calendar!=="string")throw new TypeError("Missing partial date calendar result.");
+          const canonical=yearMonth?temporalPlainYearMonthFields(createSandboxTemporalPlainYearMonth({isoYear:2000,isoMonth:1,isoDay:1,calendar:progress.calendar})).calendar
+            :temporalPlainMonthDayFields(createSandboxTemporalPlainMonthDay({isoYear:1972,isoMonth:1,isoDay:1,calendar:progress.calendar})).calendar;
+          if(canonical!==progress.calendar)throw new TypeError("Invalid partial date calendar result.");
+        }
+      }
+      if(progress.conversion!==undefined) {
+        if(phase!=="fields" && phase!=="reference")throw new TypeError("Unexpected partial date conversion.");
+        const conversion=resolve(progress.conversion);
+        fields(conversion,["phase","index","hook"],["fallback","property","visited"]);
+        if(!["exotic-get","exotic-call","ordinary-get","ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index)>1 ||
+            conversion.fallback!==undefined && !absent(conversion.fallback) && conversion.fallback!=="string" && conversion.fallback!=="value" ||
+            conversion.visited!==undefined && conversion.visited!==true)throw new TypeError("Invalid partial date constructor conversion.");
+        if(conversion.property!==undefined)reference(conversion.property,["object"]);
+      }
+      if(node.call!==undefined && (phase==="fields" || phase==="reference"?progress.conversion===undefined:phase==="prototype"?progress.property===undefined:true))
+        throw new TypeError("Invalid partial date constructor child call.");
+      if(phase==="prototype" || phase==="install") {
+        reference(progress.result,[yearMonth?"guest-temporal-plain-year-month":"guest-temporal-plain-month-day"]);
+        if(phase==="prototype") {
+          if(progress.prototype!==undefined || progress.lookup!==undefined)throw new TypeError("Unexpected partial date prototype.");
+          if(progress.property!==undefined)reference(progress.property,["object"]);
+        } else {
+          reference(progress.prototype,objectKinds);
+          if(progress.property!==undefined)throw new TypeError("Unexpected partial date constructor lookup.");
+          if(progress.lookup!==undefined) {
+            const lookup=resolve(progress.lookup);fields(lookup,[],["value","depth"]);
+            if(lookup.value!==undefined)reference(lookup.value,objectKinds);
+            if(lookup.depth!==undefined)integer(lookup.depth);
+          }
+        }
+      } else if(progress.result!==undefined || progress.prototype!==undefined || progress.property!==undefined || progress.lookup!==undefined)
+        throw new TypeError("Unexpected partial date constructor result.");
+    }
+    validatePlainTimeConstructor();
+    function validatePlainTimeConstructor(): void {
+      if(node.operation!=="Temporal.PlainTime.create")return;
+      if(node.phase!=="key" || !absent(node.key) || node.conversion!==undefined)throw new TypeError("Invalid PlainTime constructor frame.");
+      const resolve=(value:unknown)=>record(reference(value,["object"]).entries);
+      const progress=resolve(node.state),phase=String(progress.phase),index=integer(progress.index);
+      fields(progress,["phase","index","fields"],["conversion","result","prototype","property","lookup"]);
+      if(!["fields","prototype","install"].includes(phase) || (phase==="fields"?index>=temporalPlainTimeFieldNames.length:index!==temporalPlainTimeFieldNames.length))
+        throw new TypeError("Invalid PlainTime constructor position.");
+      const values=resolve(progress.fields);fields(values,temporalPlainTimeFieldNames.slice(0,index));
+      if(Object.values(values).some(value=>typeof value!=="number" || !Number.isInteger(value) || Object.is(value,-0)))
+        throw new TypeError("Invalid PlainTime constructor fields.");
+      if(phase==="fields") {
+        if(progress.result!==undefined || progress.prototype!==undefined || progress.property!==undefined || progress.lookup!==undefined)
+          throw new TypeError("Unexpected PlainTime constructor result.");
+        if(progress.conversion!==undefined) {
+          const conversion=resolve(progress.conversion);
+          fields(conversion,["phase","index","hook"],["fallback","property","visited"]);
+          if(!["exotic-get","exotic-call","ordinary-get","ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index)>1 ||
+              conversion.fallback!==undefined && !absent(conversion.fallback) && conversion.fallback!=="string" && conversion.fallback!=="value" ||
+              conversion.visited!==undefined && conversion.visited!==true)throw new TypeError("Invalid PlainTime constructor conversion.");
+          if(conversion.property!==undefined)reference(conversion.property,["object"]);
+        }
+      } else {
+        reference(progress.result,["guest-temporal-plain-time"]);
+        createSandboxTemporalPlainTime(values as TemporalPlainTimeFields);
+        if(progress.conversion!==undefined)throw new TypeError("Unexpected PlainTime constructor conversion.");
+        if(phase==="prototype") {
+          if(progress.prototype!==undefined || progress.lookup!==undefined)throw new TypeError("Unexpected PlainTime constructor prototype.");
+          if(progress.property!==undefined)reference(progress.property,["object"]);
+        } else {
+          reference(progress.prototype,objectKinds);
+          if(progress.property!==undefined || node.call!==undefined)throw new TypeError("Unexpected PlainTime constructor lookup.");
+          if(progress.lookup!==undefined) {
+            const lookup=resolve(progress.lookup);fields(lookup,[],["value","depth"]);
+            if(lookup.value!==undefined)reference(lookup.value,objectKinds);
+            if(lookup.depth!==undefined)integer(lookup.depth);
+          }
+        }
+      }
+    }
+    validateDurationConstructor();
+    function validateDurationConstructor(): void {
+      if(node.operation!=="Temporal.Duration.create")return;
+      if(node.phase!=="key" || !absent(node.key) || node.conversion!==undefined)throw new TypeError("Invalid Duration constructor frame.");
+      const resolve=(value:unknown)=>record(reference(value,["object"]).entries);
+      const progress=resolve(node.state),phase=String(progress.phase),index=integer(progress.index);
+      fields(progress,["phase","index","fields"],["conversion","result","prototype","property","lookup"]);
+      if(!["fields","prototype","install"].includes(phase) || (phase==="fields"?index>=temporalDurationFieldNames.length:index!==temporalDurationFieldNames.length))
+        throw new TypeError("Invalid Duration constructor position.");
+      const values=resolve(progress.fields);fields(values,temporalDurationFieldNames.slice(0,index));
+      if(Object.values(values).some(value=>typeof value!=="number" || !Number.isInteger(value) || Object.is(value,-0)))
+        throw new TypeError("Invalid Duration constructor fields.");
+      if(phase==="fields") {
+        if(progress.result!==undefined || progress.prototype!==undefined || progress.property!==undefined || progress.lookup!==undefined)
+          throw new TypeError("Unexpected Duration constructor result.");
+        if(progress.conversion!==undefined) {
+          const conversion=resolve(progress.conversion);
+          fields(conversion,["phase","index","hook"],["fallback","property","visited"]);
+          if(!["exotic-get","exotic-call","ordinary-get","ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index)>1 ||
+              conversion.fallback!==undefined && !absent(conversion.fallback) && conversion.fallback!=="string" && conversion.fallback!=="value" ||
+              conversion.visited!==undefined && conversion.visited!==true)throw new TypeError("Invalid Duration constructor conversion.");
+          if(conversion.property!==undefined)reference(conversion.property,["object"]);
+        }
+      } else {
+        reference(progress.result,["guest-temporal-duration"]);
+        createSandboxTemporalDuration(values as TemporalDurationFields);
+        if(progress.conversion!==undefined)throw new TypeError("Unexpected Duration constructor conversion.");
+        if(phase==="prototype") {
+          if(progress.prototype!==undefined || progress.lookup!==undefined)throw new TypeError("Unexpected Duration constructor prototype.");
+          if(progress.property!==undefined)reference(progress.property,["object"]);
+        } else {
+          reference(progress.prototype,objectKinds);
+          if(progress.property!==undefined || node.call!==undefined)throw new TypeError("Unexpected Duration constructor lookup.");
+          if(progress.lookup!==undefined) {
+            const lookup=resolve(progress.lookup);fields(lookup,[],["value","depth"]);
+            if(lookup.value!==undefined)reference(lookup.value,objectKinds);
+            if(lookup.depth!==undefined)integer(lookup.depth);
+          }
+        }
+      }
+    }
+    if (node.operation === "Temporal.PlainDate.withCalendar" || node.operation === "Temporal.PlainDateTime.withCalendar") validateTemporalCalendar();
+    function validateTemporalCalendar(): void {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined || node.call !== undefined)
+        throw new TypeError("Invalid Temporal calendar frame.");
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, ["phase", "cursor"], ["result", "lookup"]);
+      integer(progress.cursor);
+      if (progress.phase === "install") {
+        reference(progress.result, [node.operation === "Temporal.PlainDateTime.withCalendar" ? "guest-temporal-plain-date-time" : "guest-temporal-plain-date"]);
+        if (progress.lookup !== undefined) {
+          const lookup = record(reference(progress.lookup, ["object"]).entries);
+          fields(lookup, [], ["value", "depth"]);
+          if (lookup.value !== undefined) reference(lookup.value, objectKinds);
+          if (lookup.depth !== undefined) integer(lookup.depth);
+        }
+      } else if (progress.phase !== "input" || progress.result !== undefined || progress.lookup !== undefined)
+        throw new TypeError("Invalid Temporal calendar position.");
+    }
+    if(node.operation==="Temporal.Instant.toZonedDateTimeISO")validateInstantZoned();
+    function validateInstantZoned():void {
+      if(node.phase!=="key" || !absent(node.key) || node.conversion!==undefined || node.call!==undefined)throw new TypeError("Invalid Instant zoned conversion frame.");
+      const progress=record(reference(node.state,["object"]).entries),phase=String(progress.phase),index=integer(progress.index);
+      fields(progress,["phase","index"],["source","timeZone","result","lookup"]);
+      if(!["input","cost","zone","create","install"].includes(phase))throw new TypeError("Invalid Instant zoned conversion phase.");
+      if(phase==="cost" ? typeof progress.source!=="string" || index>progress.source.length : progress.source!==undefined || index!==0)
+        throw new TypeError("Invalid Instant time-zone cursor.");
+      if(phase==="input" || phase==="cost") {
+        if(progress.timeZone!==undefined)throw new TypeError("Premature Instant time zone.");
+      } else if(typeof progress.timeZone!=="string")throw new TypeError("Missing Instant time zone.");
+      if(phase==="install") {
+        reference(progress.result,["guest-temporal-zoned-date-time"]);
+        if(progress.lookup!==undefined) {
+          const lookup=record(reference(progress.lookup,["object"]).entries);fields(lookup,[],["value","depth"]);
+          if(lookup.value!==undefined)reference(lookup.value,objectKinds);
+          if(lookup.depth!==undefined)integer(lookup.depth);
+        }
+      } else if(progress.result!==undefined || progress.lookup!==undefined)throw new TypeError("Unexpected Instant zoned conversion result.");
+    }
+    if(node.operation==="Temporal.Instant.round" || node.operation==="Temporal.PlainTime.round")validateTemporalRounding();
+    function validateTemporalRounding() {
+      if(node.phase!=="key" || !absent(node.key) || node.conversion!==undefined)throw new TypeError("Invalid Temporal rounding frame.");
+      const progress=record(reference(node.state,["object"]).entries);
+      fields(progress,["phase","index","normalized"],["field","result","lookup"]);
+      const index=integer(progress.index),keys=["roundingIncrement","roundingMode","smallestUnit"];
+      if(!["options","install"].includes(String(progress.phase)) || index>keys.length)throw new TypeError("Invalid Temporal rounding position.");
+      const normalized=record(reference(progress.normalized,["object"]).entries);
+      fields(normalized,node.operation==="Temporal.Instant.round" ? keys.slice(0,index) : index>2 ? ["smallestUnit"] : [],keys.slice(0,index));
+      if(index>0 && normalized.roundingIncrement!==undefined && (typeof normalized.roundingIncrement!=="number" || !Number.isInteger(normalized.roundingIncrement) || normalized.roundingIncrement<1 || normalized.roundingIncrement>1000000000) ||
+        index>1 && normalized.roundingMode!==undefined && !["ceil","floor","expand","trunc","halfCeil","halfFloor","halfExpand","halfTrunc","halfEven"].includes(String(normalized.roundingMode)) ||
+        index>2 && !["hour","minute","second","millisecond","microsecond","nanosecond"].includes(String(normalized.smallestUnit)))throw new TypeError("Invalid Temporal rounding settings.");
+      if(progress.phase==="install") {
+        if(index!==keys.length || progress.field!==undefined || node.call!==undefined)throw new TypeError("Incomplete Temporal rounding options.");
+        reference(progress.result,[node.operation==="Temporal.Instant.round" ? "guest-temporal-instant" : "guest-temporal-plain-time"]);
+        if(progress.lookup!==undefined) {
+          const lookup=record(reference(progress.lookup,["object"]).entries);fields(lookup,[],["value","depth"]);
+          if(lookup.value!==undefined)reference(lookup.value,objectKinds);
+          if(lookup.depth!==undefined)integer(lookup.depth);
+        }
+      } else if(progress.result!==undefined || progress.lookup!==undefined)throw new TypeError("Unexpected Temporal rounding result.");
+      if(node.call!==undefined && progress.field===undefined)throw new TypeError("Missing Temporal rounding field.");
+      if(progress.field!==undefined) {
+        if(progress.phase!=="options" || index>=keys.length)throw new TypeError("Unexpected Temporal rounding field.");
+        const field=record(reference(progress.field,["object"]).entries),phase=String(field.phase);
+        fields(field,["phase","cursor"],["current","property","conversion"]);
+        if(!["get","convert","string","done"].includes(phase) || field.cursor!==0 || phase==="string" && index===0 ||
+          node.call!==undefined && (phase==="string" || phase==="done"))throw new TypeError("Invalid Temporal rounding field phase.");
+        if(phase!=="get" && !Object.hasOwn(field,"current"))throw new TypeError("Missing Temporal rounding value.");
+        if(phase==="string" && field.current!==null && typeof field.current==="object" && !["undefined","bigint","number"].includes(String(record(field.current).kind)))throw new TypeError("Invalid Temporal rounding primitive.");
+        if(phase==="done" && !absent(field.current) && (index===0 ? typeof field.current!=="number" || !Number.isInteger(field.current) : typeof field.current!=="string"))throw new TypeError("Invalid completed Temporal rounding value.");
+        if(field.property!==undefined) {
+          if(phase!=="get")throw new TypeError("Unexpected Temporal rounding lookup.");
+          reference(field.property,["object"]);
+        }
+        if(field.conversion!==undefined) {
+          if(phase!=="convert")throw new TypeError("Unexpected Temporal rounding conversion.");
+          const conversion=record(reference(field.conversion,["object"]).entries);
+          fields(conversion,["phase","index","hook"],["fallback","property","visited"]);
+          if(!["exotic-get","exotic-call","ordinary-get","ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index)>1 ||
+            conversion.fallback!==undefined && !absent(conversion.fallback) && conversion.fallback!=="string" && conversion.fallback!=="value" ||
+            conversion.visited!==undefined && conversion.visited!==true)throw new TypeError("Invalid Temporal rounding conversion.");
+          if(conversion.property!==undefined)reference(conversion.property,["object"]);
+        }
+        if(node.call!==undefined && (phase==="get" ? field.property===undefined : field.conversion===undefined))throw new TypeError("Missing Temporal rounding child operation.");
+      }
+    }
+    if(["Temporal.Instant.toString", "Temporal.Instant.toJSON", "Temporal.PlainTime.toString", "Temporal.PlainTime.toJSON", "Temporal.PlainDate.toString", "Temporal.PlainDate.toJSON"].includes(String(node.operation)))validateTemporalFormat();
+    function validateTemporalFormat():void {
+      const instant=String(node.operation).startsWith("Temporal.Instant."),date=String(node.operation).startsWith("Temporal.PlainDate.");
+      if(node.phase!=="key" || !absent(node.key) || node.conversion!==undefined)throw new TypeError("Invalid Temporal format frame.");
+      const resolve=(value:unknown)=>record(reference(value,["object"]).entries),progress=resolve(node.state);
+      fields(progress,date?["phase"]:["phase","index","normalized"],["field","result"]);
+      const keys=date?["calendarName"]:instant?["fractionalSecondDigits","roundingMode","smallestUnit","timeZone"]:["fractionalSecondDigits","roundingMode","smallestUnit"],phase=String(progress.phase),index=date?(phase==="options"?0:1):integer(progress.index);
+      if(!(date?["options","result"]:["options","format","result"]).includes(phase) || index>keys.length || phase!=="options" && index!==keys.length)throw new TypeError("Invalid Temporal format position.");
+      if(!date) {
+        const normalized=resolve(progress.normalized);fields(normalized,instant?["roundingMode"]:[],keys.slice(0,index));
+        if(normalized.roundingMode!==undefined && !["ceil","floor","expand","trunc","halfCeil","halfFloor","halfExpand","halfTrunc","halfEven"].includes(String(normalized.roundingMode)) ||
+          normalized.fractionalSecondDigits!==undefined && normalized.fractionalSecondDigits!=="auto" && (typeof normalized.fractionalSecondDigits!=="number" || !Number.isInteger(normalized.fractionalSecondDigits) || normalized.fractionalSecondDigits<0 || normalized.fractionalSecondDigits>9) ||
+          normalized.smallestUnit!==undefined && !(instant?["year","month","week","day","hour","minute","second","millisecond","microsecond","nanosecond","auto"]:["minute","second","millisecond","microsecond","nanosecond"]).includes(String(normalized.smallestUnit)) ||
+          normalized.timeZone!==undefined && typeof normalized.timeZone!=="string")throw new TypeError("Invalid Temporal format settings.");
+        if(instant && index<2 && normalized.roundingMode!=="trunc")throw new TypeError("Premature Temporal format rounding mode.");
+      }
+      if(phase==="result" ? typeof progress.result!=="string" : progress.result!==undefined)throw new TypeError("Invalid Temporal formatted result.");
+      if(phase!=="options" && (progress.field!==undefined || node.call!==undefined))throw new TypeError("Unexpected Temporal format field.");
+      if(node.call!==undefined && (progress.field===undefined || String(node.operation).endsWith(".toJSON")))throw new TypeError("Missing Temporal format field.");
+      if(progress.field!==undefined) {
+        if(index>=keys.length)throw new TypeError("Unexpected completed Temporal format field.");
+        const field=resolve(progress.field),fieldPhase=String(field.phase);
+        fields(field,["phase","cursor"],["current","property","conversion"]);
+        if(!["get","convert","string","text","done"].includes(fieldPhase) || fieldPhase==="text" && index!==3 || fieldPhase==="string" && index===3 ||
+          node.call!==undefined && !["get","convert"].includes(fieldPhase))throw new TypeError("Invalid Temporal format field phase.");
+        const cursor=integer(field.cursor);
+        if(fieldPhase==="text" ? typeof field.current!=="string" || cursor>field.current.length : cursor!==0)throw new TypeError("Invalid Temporal time-zone position.");
+        if(fieldPhase!=="get" && !Object.hasOwn(field,"current"))throw new TypeError("Missing Temporal format value.");
+        if(fieldPhase==="string" && field.current!==null && typeof field.current==="object" && !["undefined","bigint","number"].includes(String(record(field.current).kind)))throw new TypeError("Invalid Temporal format primitive.");
+        if(fieldPhase==="done" && !absent(field.current) && typeof field.current!=="string")throw new TypeError("Invalid completed Temporal format value.");
+        if(field.property!==undefined) {
+          if(fieldPhase!=="get")throw new TypeError("Unexpected Temporal format lookup.");
+          reference(field.property,["object"]);
+        }
+        if(field.conversion!==undefined) {
+          if(fieldPhase!=="convert" || index===3)throw new TypeError("Unexpected Temporal format conversion.");
+          const conversion=resolve(field.conversion);fields(conversion,["phase","index","hook"],["fallback","property","visited"]);
+          if(!["exotic-get","exotic-call","ordinary-get","ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index)>1 ||
+            conversion.fallback!==undefined && !absent(conversion.fallback) && conversion.fallback!=="string" && conversion.fallback!=="value" ||
+            conversion.visited!==undefined && conversion.visited!==true)throw new TypeError("Invalid Temporal format conversion.");
+          if(conversion.property!==undefined)reference(conversion.property,["object"]);
+        }
+        if(node.call!==undefined && (fieldPhase==="get" ? field.property===undefined : field.conversion===undefined))throw new TypeError("Missing Temporal format child operation.");
+      }
+    }
+    function validateDateArithmeticOptions(outer: Record<string, unknown>, inputPhase: string): void {
+      const resolve=(value:unknown)=>record(reference(value,["object"]).entries);
+      if(outer.phase!=="duration") {
+        if(inputPhase!=="done")throw new TypeError("Incomplete date arithmetic duration.");
+        const duration=resolve(outer.duration);fields(duration,[...temporalDurationFieldNames]);
+        createSandboxTemporalDuration(duration);
+      } else if(outer.duration!==undefined || outer.field!==undefined)throw new TypeError("Premature date arithmetic options.");
+      if(outer.field===undefined) {
+        if(outer.phase==="options" && node.call!==undefined)throw new TypeError("Missing date arithmetic option.");
+        return;
+      }
+      if(outer.phase!=="options")throw new TypeError("Unexpected date arithmetic option.");
+      const field=resolve(outer.field),phase=String(field.phase);
+      fields(field,["phase","cursor"],["current","property","conversion"]);
+      if(!["get","convert","string","done"].includes(phase) || field.cursor!==0 ||
+        node.call!==undefined && (phase==="string" || phase==="done"))throw new TypeError("Invalid date arithmetic option phase.");
+      if(phase!=="get" && !Object.hasOwn(field,"current"))throw new TypeError("Missing date arithmetic option value.");
+      if(phase==="string" && field.current!==null && typeof field.current==="object" && !["undefined","bigint","number"].includes(String(record(field.current).kind)))throw new TypeError("Invalid date arithmetic option primitive.");
+      if(phase==="done" && !absent(field.current) && typeof field.current!=="string")throw new TypeError("Invalid completed date arithmetic option.");
+      if(field.property!==undefined) {
+        if(phase!=="get")throw new TypeError("Unexpected date arithmetic lookup.");
+        reference(field.property,["object"]);
+      }
+      if(field.conversion!==undefined) {
+        if(phase!=="convert")throw new TypeError("Unexpected date arithmetic conversion.");
+        const conversion=resolve(field.conversion);
+        fields(conversion,["phase","index","hook"],["fallback","property","visited"]);
+        if(!["exotic-get","exotic-call","ordinary-get","ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index)>1 ||
+          conversion.fallback!==undefined && !absent(conversion.fallback) && conversion.fallback!=="string" && conversion.fallback!=="value" ||
+          conversion.visited!==undefined && conversion.visited!==true)throw new TypeError("Invalid date arithmetic conversion.");
+        if(conversion.property!==undefined)reference(conversion.property,["object"]);
+      }
+      if(node.call!==undefined && (phase==="get" ? field.property===undefined : field.conversion===undefined))throw new TypeError("Missing date arithmetic child operation.");
+    }
+    if (["Temporal.Duration.from", "Temporal.Duration.with", "Temporal.Instant.add", "Temporal.Instant.subtract", "Temporal.PlainTime.add", "Temporal.PlainTime.subtract", "Temporal.PlainDate.add", "Temporal.PlainDate.subtract"].includes(String(node.operation))) {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Duration input frame.");
+      const arithmetic=node.operation!=="Temporal.Duration.from" && node.operation!=="Temporal.Duration.with";
+      const dateArithmetic=node.operation==="Temporal.PlainDate.add" || node.operation==="Temporal.PlainDate.subtract";
+      const outer=record(reference(node.state,["object"]).entries);
+      const progress=arithmetic?record(reference(outer.input,["object"]).entries):outer, phase=String(progress.phase);
+      if(arithmetic) {
+        fields(outer,["phase","input"],["result","lookup",...(dateArithmetic?["duration","field"]:[])]);
+        if(outer.phase==="install") {
+          if(phase!=="done" || node.call!==undefined)throw new TypeError("Incomplete Temporal duration input.");
+          reference(outer.result,[dateArithmetic ? "guest-temporal-plain-date" : String(node.operation).startsWith("Temporal.PlainTime.") ? "guest-temporal-plain-time" : "guest-temporal-instant"]);
+          if(outer.lookup!==undefined) {
+            const lookup=record(reference(outer.lookup,["object"]).entries);fields(lookup,[],["value","depth"]);
+            if(lookup.value!==undefined)reference(lookup.value,objectKinds);
+            if(lookup.depth!==undefined)integer(lookup.depth);
+          }
+        } else if((outer.phase!=="duration" && !(dateArithmetic && outer.phase==="options")) || outer.result!==undefined || outer.lookup!==undefined)
+          throw new TypeError("Invalid Temporal arithmetic state.");
+        if(progress.result!==undefined || progress.lookup!==undefined)throw new TypeError("Unexpected Temporal duration result.");
+        if(dateArithmetic)validateDateArithmeticOptions(outer,phase);
+      }
+      fields(progress, ["phase", "index", "cursor", "fields"], ["source", "current", "property", "conversion", "result", "lookup"]);
+      const keys = ["days","hours","microseconds","milliseconds","minutes","months","nanoseconds","seconds","weeks","years"];
+      const index = integer(progress.index), cursor = integer(progress.cursor);
+      if (!["input", "fields", "done"].includes(phase) || index > keys.length ||
+          phase === "input" && (index !== 0 || node.operation !== "Temporal.Duration.from" && !arithmetic))
+        throw new TypeError("Invalid Duration input position.");
+      if (progress.source !== undefined ? typeof progress.source !== "string" || cursor > progress.source.length ||
+          phase === "fields" || node.operation !== "Temporal.Duration.from" && !arithmetic : cursor !== 0) throw new TypeError("Invalid Duration input string.");
+      const values = record(reference(progress.fields, ["object"]).entries);
+      fields(values, [], keys.slice(0, index));
+      if (Object.values(values).some(value => typeof value !== "number" || !Number.isInteger(value))) throw new TypeError("Invalid Duration input field.");
+      if (progress.current !== undefined || progress.property !== undefined || progress.conversion !== undefined || node.call !== undefined && !(dateArithmetic && outer.phase === "options")) {
+        if (phase !== "fields" || index >= keys.length) throw new TypeError("Unexpected Duration field operation.");
+      }
+      if (progress.property !== undefined) {
+        if (Object.hasOwn(progress, "current") || progress.conversion !== undefined) throw new TypeError("Invalid Duration field lookup.");
+        reference(progress.property, ["object"]);
+      }
+      if (progress.conversion !== undefined) {
+        if (!Object.hasOwn(progress, "current")) throw new TypeError("Missing Duration field value.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value" ||
+            conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid Duration field conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+      }
+      if (phase === "done" && !arithmetic) reference(progress.result, ["guest-temporal-duration"]);
+      else if (progress.result !== undefined) throw new TypeError("Unexpected Duration result.");
+      if (progress.lookup !== undefined) {
+        if (phase !== "done") throw new TypeError("Unexpected Duration prototype lookup.");
+        const lookup = record(reference(progress.lookup, ["object"]).entries);
+        fields(lookup, [], ["value", "depth"]);
+        if (lookup.value !== undefined) reference(lookup.value, objectKinds);
+        if (lookup.depth !== undefined) integer(lookup.depth);
+      }
+    } else if (String(node.operation).startsWith("Temporal.") && !String(node.operation).startsWith("Temporal.Instant.from") && node.operation!=="Temporal.Instant.until" && node.operation!=="Temporal.Instant.since" && node.operation!=="Temporal.Instant.round" && node.operation!=="Temporal.PlainTime.round" && node.operation!=="Temporal.Instant.toString" && node.operation!=="Temporal.Instant.toJSON" && node.operation!=="Temporal.PlainTime.toString" && node.operation!=="Temporal.PlainTime.toJSON" && node.operation!=="Temporal.PlainDate.toString" && node.operation!=="Temporal.PlainDate.toJSON" && node.operation!=="Temporal.Instant.toZonedDateTimeISO" && node.operation!=="Temporal.PlainDate.withCalendar" && node.operation!=="Temporal.PlainDateTime.withCalendar" && node.operation!=="Temporal.Instant.compare" && node.operation!=="Temporal.Instant.equals" && !dateLocale && !durationLocale && node.operation!=="Temporal.Duration.create" && node.operation!=="Temporal.PlainTime.create" && node.operation!=="Temporal.PlainDate.create" && node.operation!=="Temporal.PlainDateTime.create" && node.operation!=="Temporal.PlainYearMonth.create" && node.operation!=="Temporal.PlainMonthDay.create" && node.operation!=="Temporal.Instant.create" && node.operation!=="Temporal.ZonedDateTime.create") {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Temporal input frame.");
+      const outer = record(reference(node.state, ["object"]).entries);
+      const dateTimeConversion = node.operation === "Temporal.PlainDate.toPlainDateTime";
+      const zonedConversion = node.operation === "Temporal.PlainDate.toZonedDateTime";
+      if (zonedConversion) {
+        fields(outer, ["phase", "cursor", "readTime", "input"], ["zoneLike", "source", "timeZone", "timeLike", "property", "result", "lookup"]);
+        const phase = String(outer.phase), cursor = integer(outer.cursor);
+        if (!["zone-get", "zone-input", "cost", "zone", "time-get", "time", "install"].includes(phase) || typeof outer.readTime !== "boolean")
+          throw new TypeError("Invalid PlainDate zoned conversion phase.");
+        if (phase === "cost" ? typeof outer.source !== "string" || cursor > outer.source.length : outer.source !== undefined || cursor !== 0)
+          throw new TypeError("Invalid PlainDate time-zone cursor.");
+        if (["zone-get", "zone-input", "cost"].includes(phase)) {
+          if (outer.timeZone !== undefined) throw new TypeError("Premature PlainDate time zone.");
+        } else {
+          if (typeof outer.timeZone !== "string") throw new TypeError("Missing PlainDate time zone.");
+          createSandboxTemporalZonedDateTime({epochNanoseconds: 0n, timeZone: outer.timeZone, calendar: "iso8601"});
+        }
+        if (outer.zoneLike !== undefined && phase !== "zone-get" && phase !== "zone-input") throw new TypeError("Unexpected PlainDate zone input.");
+        if (outer.timeLike !== undefined && phase !== "time" && phase !== "install") throw new TypeError("Unexpected PlainDate time input.");
+        if (outer.property !== undefined) {
+          if (phase !== "zone-get" && !(phase === "time-get" && outer.readTime)) throw new TypeError("Unexpected PlainDate conversion lookup.");
+          reference(outer.property, ["object"]);
+        }
+        if (node.call !== undefined && !["zone-get", "time-get", "time"].includes(phase)) throw new TypeError("Unexpected PlainDate conversion child call.");
+        if (phase === "install") reference(outer.result, ["guest-temporal-zoned-date-time"]);
+        else if (outer.result !== undefined || outer.lookup !== undefined) throw new TypeError("Premature PlainDate zoned result.");
+        if (outer.lookup !== undefined) {
+          const lookup = record(reference(outer.lookup, ["object"]).entries);
+          fields(lookup, [], ["value", "depth"]);
+          if (lookup.value !== undefined) reference(lookup.value, objectKinds);
+          if (lookup.depth !== undefined) integer(lookup.depth);
+        }
+      }
+      const dateTimeComparison = node.operation === "Temporal.PlainDateTime.compare";
+      const dateComparison = node.operation === "Temporal.PlainDate.compare";
+      const comparison = dateComparison || dateTimeComparison || node.operation === "Temporal.PlainTime.compare";
+      const timeDifference = node.operation === "Temporal.PlainTime.until" || node.operation === "Temporal.PlainTime.since";
+      const difference = timeDifference || node.operation === "Temporal.PlainDate.until" || node.operation === "Temporal.PlainDate.since";
+      const predicate = zonedConversion || node.operation === "Temporal.PlainTime.compare" || timeDifference || node.operation === "Temporal.PlainTime.equals";
+      if (comparison) {
+        fields(outer, ["phase", "input"], ["first"]);
+        if (outer.phase === "second") {
+          const first = record(reference(outer.first, ["object"]).entries);
+          if (dateComparison || dateTimeComparison) {
+            fields(first, [...(dateTimeComparison ? temporalPlainDateTimeNumericFields : temporalPlainDateNumericFields), "calendar"]);
+            if (dateTimeComparison) createSandboxTemporalPlainDateTime(first as TemporalPlainDateTimeFields);
+            else createSandboxTemporalPlainDate(first as TemporalPlainDateFields);
+          } else {
+            fields(first, [...temporalPlainTimeFieldNames]);
+            createSandboxTemporalPlainTime(first as TemporalPlainTimeFields);
+          }
+        } else if (outer.phase !== "first" || outer.first !== undefined) throw new TypeError("Invalid Temporal comparison position.");
+      }
+      const progress = comparison || difference || zonedConversion ? record(reference(outer.input, ["object"]).entries) : outer, phase = String(progress.phase);
+      if (zonedConversion && (outer.phase !== "time" && outer.phase !== "install" || absent(outer.timeLike)) && phase !== "init") throw new TypeError("Unexpected PlainDate time reader.");
+      if (zonedConversion && outer.phase === "install" && !absent(outer.timeLike) && phase !== "done") throw new TypeError("Incomplete PlainDate time reader.");
+      if (difference && outer.phase !== "input" && phase !== "done") throw new TypeError("Incomplete Temporal difference input.");
+      if (predicate && (progress.result !== undefined || progress.lookup !== undefined)) throw new TypeError("Unexpected PlainTime comparison result.");
+      fields(progress, ["phase", "index", "cursor", "normalized"], ["fields", "source", "hasEra", "calendar", "field", "settings", "result", "lookup"]);
+      const zoned = String(node.operation).startsWith("Temporal.ZonedDateTime.");
+      const dateTime = String(node.operation).startsWith("Temporal.PlainDateTime.");
+      const yearMonth = String(node.operation).startsWith("Temporal.PlainYearMonth.");
+      const time = dateTimeConversion || zonedConversion || String(node.operation).startsWith("Temporal.PlainTime.");
+      const partial = String(node.operation).endsWith(".with");
+      const inputKeys = time ? ["hour", "microsecond", "millisecond", "minute", "nanosecond", "second"] : [...(yearMonth ? [] : ["day"]), ...(progress.hasEra === true ? ["era", "eraYear"] : []),
+        ...(zoned || dateTime ? ["hour", "microsecond", "millisecond", "minute"] : []), "month", "monthCode",
+        ...(zoned || dateTime ? ["nanosecond", ...(zoned ? ["offset"] : []), "second"] : []),
+        ...(zoned && !partial ? ["timeZone"] : []), "year"];
+      if (!["init", "partial", "input", "calendar", "fields", "options", "compute", "done"].includes(phase) ||
+          time && (phase === "calendar" || progress.hasEra !== undefined || progress.calendar !== undefined) ||
+          phase === "partial" && !partial || progress.hasEra !== undefined && typeof progress.hasEra !== "boolean" ||
+          integer(progress.index) > (phase === "partial" ? 2 : phase === "fields" ? inputKeys.length : zoned && ["options", "compute", "done"].includes(phase) ? 3 : 0))
+        throw new TypeError("Invalid Temporal input position.");
+      integer(progress.cursor);
+      if (node.call !== undefined && (!difference || outer.phase === "input") && (!zonedConversion || outer.phase === "time") && !["partial", "calendar", "fields", "options"].includes(phase))
+        throw new TypeError("Unexpected Temporal input child call.");
+      if (progress.source !== undefined && typeof progress.source !== "string") throw new TypeError("Invalid Temporal input string.");
+      const normalized = record(reference(progress.normalized, ["object"]).entries);
+      fields(normalized, [], [...inputKeys, ...(!partial && !time ? ["calendar"] : [])]);
+      for (const [key, value] of Object.entries(normalized)) {
+        if (["calendar", "era", "monthCode", "offset", "timeZone"].includes(key) ? typeof value !== "string"
+          : typeof value !== "number" || !Number.isInteger(value) || (key === "day" || key === "month") && value <= 0)
+          throw new TypeError("Invalid normalized Temporal field.");
+      }
+      const optionKeys = zoned ? ["disambiguation", "offset", "overflow"] : ["overflow"];
+      if (progress.settings !== undefined || phase === "compute" || phase === "done") {
+        if (!["options", "compute", "done"].includes(phase)) throw new TypeError("Unexpected Temporal options.");
+        const settings = record(reference(progress.settings, ["object"]).entries);
+        fields(settings, phase === "compute" || phase === "done" ? optionKeys : [], optionKeys);
+        for (const [key, value] of Object.entries(settings)) {
+          const allowed = key === "overflow" ? ["constrain", "reject"] : key === "offset" ? ["prefer", "use", "ignore", "reject"] : ["compatible", "earlier", "later", "reject"];
+          if (!allowed.includes(String(value))) throw new TypeError("Invalid saved Temporal option.");
+        }
+      }
+      if (progress.calendar !== undefined) {
+        if (phase !== "calendar") throw new TypeError("Unexpected Temporal calendar read.");
+        const calendar = record(reference(progress.calendar, ["object"]).entries);
+        fields(calendar, ["phase", "cursor"], ["current", "property"]);
+        if (!["get", "identifier"].includes(String(calendar.phase))) throw new TypeError("Invalid Temporal calendar phase.");
+        integer(calendar.cursor);
+        if (calendar.phase === "identifier") {
+          if (node.call !== undefined || (typeof calendar.current === "string" ? Number(calendar.cursor) > calendar.current.length : calendar.cursor !== 0))
+            throw new TypeError("Invalid Temporal calendar position.");
+          if (!absent(calendar.current) && typeof calendar.current !== "string") reference(calendar.current,
+            ["guest-temporal-plain-date", "guest-temporal-plain-date-time", "guest-temporal-plain-month-day", "guest-temporal-plain-year-month", "guest-temporal-zoned-date-time"]);
+        }
+        if (calendar.property !== undefined) {
+          if (calendar.phase !== "get") throw new TypeError("Unexpected Temporal calendar lookup.");
+          reference(calendar.property, ["object"]);
+        }
+      }
+      if (progress.field !== undefined) {
+        if (!["partial", "fields", "options"].includes(phase)) throw new TypeError("Unexpected Temporal field read.");
+        const field = record(reference(progress.field, ["object"]).entries);
+        fields(field, ["phase", "cursor"], ["current", "property", "conversion"]);
+        if (!["get", "convert", "string", "text", "done"].includes(String(field.phase)) || phase === "partial" && field.phase !== "get")
+          throw new TypeError("Invalid Temporal field phase.");
+        integer(field.cursor);
+        const key = (phase === "options" ? optionKeys : phase === "partial" ? ["calendar", "timeZone"] : inputKeys)[Number(progress.index)];
+        if (key === undefined || node.call !== undefined && (field.phase === "string" || field.phase === "text" || field.phase === "done"))
+          throw new TypeError("Invalid active Temporal field.");
+        if (field.phase === "string" && (phase !== "options" && key !== "era" || field.cursor !== 0 || !Object.hasOwn(field, "current") ||
+            field.current !== null && typeof field.current === "object" && !["undefined", "bigint", "number"].includes(String(record(field.current).kind))))
+          throw new TypeError("Invalid Temporal string primitive.");
+        if (field.phase === "text" && (phase !== "fields" || !["monthCode", "offset", "timeZone"].includes(key)))
+          throw new TypeError("Unexpected Temporal field text phase.");
+        if (field.phase === "done" && !absent(field.current)) {
+          if (phase === "options" || ["era", "monthCode", "offset", "timeZone"].includes(key) ? typeof field.current !== "string"
+            : typeof field.current !== "number" || !Number.isInteger(field.current) || (key === "day" || key === "month") && field.current <= 0)
+            throw new TypeError("Invalid completed Temporal field.");
+        }
+        if (field.phase === "text" && (typeof field.current !== "string" || Number(field.cursor) > field.current.length))
+          throw new TypeError("Invalid Temporal field string position.");
+        if (field.property !== undefined) {
+          if (field.phase !== "get") throw new TypeError("Unexpected Temporal field lookup.");
+          reference(field.property, ["object"]);
+        }
+        if (field.conversion !== undefined) {
+          if (field.phase !== "convert") throw new TypeError("Unexpected Temporal field conversion.");
+          const conversion = record(reference(field.conversion, ["object"]).entries);
+          fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+          if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+              conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value" ||
+              conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid Temporal field conversion.");
+          if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+        }
+      }
+      if (progress.fields !== undefined) {
+        if (!["options", "compute", "done"].includes(phase)) throw new TypeError("Unexpected Temporal slots.");
+        const slots = record(reference(progress.fields, ["object"]).entries);
+        const numeric = zoned ? [] : [...(time ? [] : ["isoYear", "isoMonth", "isoDay"]), ...(dateTime || time ? ["hour", "minute", "second", "millisecond", "microsecond", "nanosecond"] : [])];
+        // PlainDate may carry the time fields of a PlainDateTime input until construction.
+        fields(slots, [...(time ? [] : ["calendar"]), ...numeric, ...(zoned ? ["epochNanoseconds", "timeZone"] : [])],
+          String(node.operation).startsWith("Temporal.PlainDate.") ? ["hour", "minute", "second", "millisecond", "microsecond", "nanosecond"] : []);
+        if (!time && typeof slots.calendar !== "string" || Object.keys(slots).filter(key => !["calendar", "timeZone", "epochNanoseconds"].includes(key))
+          .some(key => typeof slots[key] !== "number" || !Number.isInteger(slots[key])))
+          throw new TypeError("Invalid Temporal input slots.");
+        if (predicate || dateTimeConversion) createSandboxTemporalPlainTime(slots as TemporalPlainTimeFields);
+        if (zoned && (typeof slots.timeZone !== "string" || record(slots.epochNanoseconds).kind !== "bigint")) throw new TypeError("Invalid zoned Temporal input slots.");
+      }
+      if ((predicate || dateTimeConversion) && phase === "done" && progress.fields === undefined) throw new TypeError("Missing PlainTime comparison fields.");
+      if (phase === "done" && !predicate) {
+        const kind = dateTimeConversion ? "guest-temporal-plain-date-time" : time ? "guest-temporal-plain-time" : zoned ? "guest-temporal-zoned-date-time" : dateTime ? "guest-temporal-plain-date-time"
+          : String(node.operation).startsWith("Temporal.PlainMonthDay.") ? "guest-temporal-plain-month-day"
+          : String(node.operation).startsWith("Temporal.PlainYearMonth.") ? "guest-temporal-plain-year-month" : "guest-temporal-plain-date";
+        reference(progress.result, [kind]);
+      } else if (progress.result !== undefined) throw new TypeError("Unexpected Temporal result.");
+      if (progress.lookup !== undefined) {
+        if (phase !== "done") throw new TypeError("Unexpected Temporal prototype lookup.");
+        const lookup = record(reference(progress.lookup, ["object"]).entries);
+        fields(lookup, [], ["value", "depth"]);
+        if (lookup.value !== undefined) reference(lookup.value, objectKinds);
+        if (lookup.depth !== undefined) integer(lookup.depth);
+      }
     }
     if (node.operation === "Date.toJSON") {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid Date JSON frame.");
@@ -3513,6 +5297,265 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (node.phase !== "key" || !absent(node.key) || !["call", "store"].includes(String(progress.phase)) ||
           node.conversion !== undefined || (progress.phase === "store") !== (node.call === undefined))
         throw new TypeError("Invalid computed map insertion progress.");
+    }
+    if (node.operation === "TypedArray.set") {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid typed array set frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      fields(progress, ["phase", "index"], ["offset", "targetLength", "length", "source", "current", "copy", "property", "conversion", "cost"]);
+      const phases = ["offset", "source", "length", "length-number", "bounds", "allocate", "clone", "typed-copy", "step", "get", "convert", "bigint", "write"];
+      const position = phases.indexOf(phase), index = integer(progress.index);
+      if (position < 0 || position < 6 && index !== 0) throw new TypeError("Invalid typed array set cursor.");
+      if ((position > 0) !== Object.hasOwn(progress, "offset") ||
+          (position > 1) !== Object.hasOwn(progress, "targetLength") ||
+          (position > 1) !== Object.hasOwn(progress, "source") ||
+          (position > 3) !== Object.hasOwn(progress, "length") ||
+          ["length-number", "convert", "bigint", "write"].includes(phase) !== Object.hasOwn(progress, "current") ||
+          (phase === "bigint") !== Object.hasOwn(progress, "cost")) throw new TypeError("Invalid typed array set values.");
+      if (position > 0 && !(typeof progress.offset === "number" && Number.isInteger(progress.offset) && progress.offset >= 0) &&
+          !(position <= 4 && progress.offset !== null && typeof progress.offset === "object" && record(progress.offset).kind === "number" && record(progress.offset).value === "Infinity"))
+        throw new TypeError("Invalid typed array set offset.");
+      if (position > 1 && integer(progress.targetLength) > maxArrayLength) throw new TypeError("Invalid typed array set target length.");
+      const length = position > 3 ? integer(progress.length) : 0;
+      if (position > 3 && (index > length || position > 4 && (Number(progress.offset) + length > Number(progress.targetLength) ||
+          ["get", "convert", "bigint", "write"].includes(phase) && index === length))) throw new TypeError("Invalid typed array set range.");
+      if (position > 1) {
+        const source = reference(progress.source);
+        const typed = ["float32array", "typedarray"].includes(String(source.kind));
+        if (typed && ["length", "length-number", "step", "get", "convert", "bigint", "write"].includes(phase) ||
+            !typed && ["allocate", "clone", "typed-copy"].includes(phase)) throw new TypeError("Invalid typed array set source.");
+        if (progress.copy !== undefined) {
+          if (!["clone", "typed-copy"].includes(phase)) throw new TypeError("Unexpected typed array set copy.");
+          const copy = reference(progress.copy, ["float32array", "typedarray"]);
+          if (copy.length !== length || copy.lengthTracking !== undefined || copy.kind !== source.kind || copy.arrayType !== source.arrayType)
+            throw new TypeError("Invalid typed array set copy.");
+        } else if (phase === "clone") throw new TypeError("Missing typed array set copy.");
+      } else if (progress.copy !== undefined) throw new TypeError("Unexpected typed array set copy.");
+      if (progress.property !== undefined) {
+        if (!["length", "get"].includes(phase)) throw new TypeError("Unexpected typed array set property read.");
+        reference(progress.property, ["object"]);
+      }
+      if (progress.conversion !== undefined) {
+        if (!["offset", "length-number", "convert"].includes(phase)) throw new TypeError("Unexpected typed array set conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value") throw new TypeError("Invalid typed array set conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+        if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid typed array set conversion entry.");
+      }
+      if (phase === "bigint") {
+        const cost = record(reference(progress.cost, ["object"]).entries);
+        fields(cost, ["index"]);
+        if (integer(cost.index) > (typeof progress.current === "string" ? progress.current.length : 256)) throw new TypeError("Invalid typed array set BigInt conversion cost.");
+        if (progress.current !== null && typeof progress.current === "object" && record(progress.current).kind === "ref") reference(progress.current, ["symbol"]);
+      }
+      if (phase === "write" && typeof progress.current !== "number" &&
+          !(progress.current !== null && typeof progress.current === "object" && ["number", "bigint"].includes(String(record(progress.current).kind)))) throw new TypeError("Invalid typed array set element.");
+      if (!["offset", "length", "length-number", "get", "convert"].includes(phase) && node.call !== undefined) throw new TypeError("Unexpected typed array set call.");
+    }
+    if (node.operation === "TypedArray.with" || node.operation === "TypedArray.fill") {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid typed array replacement frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      fields(progress, ["phase", "length", "index"], ["replacementIndex", "end", "value", "input", "cost", "conversion", "result"]);
+      const length = integer(progress.length), index = integer(progress.index), copy = node.operation === "TypedArray.with";
+      const phases = copy ? ["replacement-index", "value", "bigint", "check", "allocate", "copy"] : ["value", "bigint", "start", "end", "check", "fill"];
+      if (length > maxArrayLength || !phases.includes(phase) || index > length ||
+          (copy ? phase !== "copy" : ["value", "bigint", "start"].includes(phase)) && index !== 0)
+        throw new TypeError("Invalid typed array replacement cursor.");
+      if ((copy && phase !== "replacement-index") !== Object.hasOwn(progress, "replacementIndex") ||
+          (!copy && ["check", "fill"].includes(phase)) !== Object.hasOwn(progress, "end") ||
+          ["start", "end", "check", "allocate", "fill", "copy"].includes(phase) !== Object.hasOwn(progress, "value") ||
+          (phase === "bigint") !== Object.hasOwn(progress, "input") ||
+          (phase === "bigint") !== Object.hasOwn(progress, "cost") ||
+          (phase === "copy") !== Object.hasOwn(progress, "result")) throw new TypeError("Invalid typed array replacement values.");
+      if (progress.replacementIndex !== undefined) {
+        const position = progress.replacementIndex;
+        if (!(typeof position === "number" && Number.isInteger(position)) &&
+            !(position !== null && typeof position === "object" && record(position).kind === "number" && ["Infinity", "-Infinity"].includes(String(record(position).value))))
+          throw new TypeError("Invalid typed array replacement index.");
+        if (["allocate", "copy"].includes(phase) && (typeof position !== "number" || !Number.isSafeInteger(position) || position < 0))
+          throw new TypeError("Invalid checked typed array replacement index.");
+      }
+      if (progress.end !== undefined && integer(progress.end) > length) throw new TypeError("Invalid typed array fill bound.");
+      if (progress.value !== undefined && typeof progress.value !== "number" &&
+          !(progress.value !== null && typeof progress.value === "object" && ["number", "bigint"].includes(String(record(progress.value).kind))))
+        throw new TypeError("Invalid typed array replacement value.");
+      if (phase === "copy") {
+        const result = reference(progress.result, ["float32array", "typedarray"]);
+        if (result.length !== length || result.lengthTracking !== undefined) throw new TypeError("Invalid typed array replacement copy.");
+      }
+      if (phase === "bigint") {
+        const cost = record(reference(progress.cost, ["object"]).entries);
+        fields(cost, ["index"]);
+        if (integer(cost.index) > (typeof progress.input === "string" ? progress.input.length : 256)) throw new TypeError("Invalid typed array BigInt conversion cost.");
+        if (progress.input !== null && typeof progress.input === "object" && record(progress.input).kind === "ref") reference(progress.input, ["symbol"]);
+      }
+      if (progress.conversion !== undefined) {
+        if (!["replacement-index", "value", "start", "end"].includes(phase)) throw new TypeError("Unexpected typed array replacement conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value") throw new TypeError("Invalid typed array replacement conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+        if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid typed array replacement conversion entry.");
+      }
+      if (!["replacement-index", "value", "start", "end"].includes(phase) && node.call !== undefined) throw new TypeError("Unexpected typed array replacement call.");
+    }
+    if (node.operation === "TypedArray.copyWithin") {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid typed array copyWithin frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      fields(progress, ["phase", "length"], ["target", "start", "end", "from", "to", "remaining", "direction", "conversion"]);
+      const length = integer(progress.length), phases = ["target", "start", "end", "check", "copy"];
+      const position = phases.indexOf(phase);
+      if (length > maxArrayLength || position < 0) throw new TypeError("Invalid typed array copyWithin phase.");
+      for (const [index, field] of ["target", "start", "end"].entries()) {
+        if ((position > index) !== Object.hasOwn(progress, field) ||
+            progress[field] !== undefined && integer(progress[field]) > length) throw new TypeError("Invalid typed array copyWithin bounds.");
+      }
+      for (const field of ["from", "to", "remaining", "direction"]) {
+        if ((phase === "copy") !== Object.hasOwn(progress, field)) throw new TypeError("Invalid typed array copyWithin cursor.");
+      }
+      if (phase === "copy") {
+        const remaining = integer(progress.remaining), direction = progress.direction;
+        const count = Math.min(Number(progress.end) - Number(progress.start), length - Number(progress.target));
+        if (count <= 0 || remaining > count * 8 || direction !== -1 && direction !== 1) throw new TypeError("Invalid typed array copyWithin extent.");
+        for (const field of ["from", "to"]) {
+          const cursor = progress[field];
+          if (typeof cursor !== "number" || !Number.isSafeInteger(cursor) || cursor < (remaining === 0 ? -1 : 0) ||
+              direction === -1 && cursor < remaining - 1 || direction === 1 && !Number.isSafeInteger(cursor + remaining))
+            throw new TypeError("Invalid typed array copyWithin byte position.");
+        }
+      }
+      if (progress.conversion !== undefined) {
+        if (position > 2) throw new TypeError("Unexpected typed array copyWithin conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value") throw new TypeError("Invalid typed array copyWithin conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+        if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid typed array copyWithin conversion entry.");
+      }
+      if (position > 2 && node.call !== undefined) throw new TypeError("Unexpected typed array copyWithin call.");
+    }
+    if (node.operation === "TypedArray.toLocaleString") {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid typed array locale frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      fields(progress, ["phase", "index", "length", "text"], ["element", "method", "value", "part", "property", "conversion"]);
+      const length = integer(progress.length), index = integer(progress.index);
+      if (length > maxArrayLength || index > length || !["next", "get", "call", "convert", "string", "append"].includes(phase) ||
+          phase !== "next" && index === length || typeof progress.text !== "string" || index === 0 && progress.text !== "")
+        throw new TypeError("Invalid typed array locale cursor.");
+      if ((phase !== "next") !== Object.hasOwn(progress, "element") ||
+          (phase === "call") !== Object.hasOwn(progress, "method") ||
+          (["convert", "string"].includes(phase)) !== Object.hasOwn(progress, "value") ||
+          (phase === "append") !== Object.hasOwn(progress, "part")) throw new TypeError("Invalid typed array locale values.");
+      if (Object.hasOwn(progress, "element") && typeof progress.element !== "number" &&
+          !(phase === "append" && absent(progress.element)) &&
+          !(progress.element !== null && typeof progress.element === "object" && ["number", "bigint"].includes(String(record(progress.element).kind))))
+        throw new TypeError("Invalid typed array locale element.");
+      if (phase === "call") {callable(progress.method); if (node.call === undefined) throw new TypeError("Missing typed array locale call.");}
+      if (phase === "append" && typeof progress.part !== "string" || ["next", "string", "append"].includes(phase) && node.call !== undefined)
+        throw new TypeError("Invalid typed array locale result.");
+      if (phase === "string" && progress.value !== null && typeof progress.value === "object" &&
+          record(progress.value).kind === "ref") reference(progress.value, ["symbol"]);
+      if (progress.property !== undefined) {
+        if (phase !== "get") throw new TypeError("Unexpected typed array locale lookup.");
+        reference(progress.property, ["object"]);
+      }
+      if (progress.conversion !== undefined) {
+        if (phase !== "convert") throw new TypeError("Unexpected typed array locale conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value") throw new TypeError("Invalid typed array locale conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+        if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid typed array locale conversion entry.");
+      }
+    }
+    if (node.operation === "TypedArray.reverse" || node.operation === "TypedArray.toReversed") {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined || node.call !== undefined)
+        throw new TypeError("Invalid typed array reversal frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      fields(progress, ["phase", "index", "length"], ["result"]);
+      const length = integer(progress.length), index = integer(progress.index);
+      const copy = node.operation === "TypedArray.toReversed";
+      if (length > maxArrayLength || !(copy ? ["allocate", "copy"] : ["reverse"]).includes(phase) ||
+          index > (copy ? length : Math.floor(length / 2)) || phase === "allocate" && index !== 0)
+        throw new TypeError("Invalid typed array reversal cursor.");
+      if (phase === "copy") {
+        const result = reference(progress.result, ["float32array", "typedarray"]);
+        if (result.length !== length || result.lengthTracking !== undefined) throw new TypeError("Invalid reversed copy.");
+      } else if (progress.result !== undefined) throw new TypeError("Unexpected reversed copy.");
+    }
+    if (node.operation === "TypedArray.sort" || node.operation === "TypedArray.toSorted") {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid typed array sort frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      fields(progress, ["phase", "length", "index", "width", "start", "middle", "end", "left", "right", "output"],
+        ["items", "scratch", "comparison", "takeLeft", "conversion"]);
+      const length = integer(progress.length), index = integer(progress.index), width = integer(progress.width), start = integer(progress.start);
+      const middle = integer(progress.middle), end = integer(progress.end), left = integer(progress.left), right = integer(progress.right), output = integer(progress.output);
+      if (length > maxArrayLength || index > length || width < 1 || !Number.isInteger(Math.log2(width)) || width > Math.max(1, length * 2) ||
+          !["allocate", "copy", "scratch", "merge", "step", "compare", "convert", "write", "writeback"].includes(phase))
+        throw new TypeError("Invalid typed array sort cursor.");
+      if (phase !== "allocate") {
+        const items = reference(progress.items, ["float32array", "typedarray"]);
+        if (items.length !== length || items.lengthTracking !== undefined) throw new TypeError("Invalid typed array sort values.");
+        if (!["copy", "scratch"].includes(phase)) {
+          const scratch = reference(progress.scratch, ["float32array", "typedarray"]);
+          if (scratch === items || scratch.length !== length || scratch.lengthTracking !== undefined ||
+              scratch.kind !== items.kind || scratch.arrayType !== items.arrayType) throw new TypeError("Invalid typed array sort scratch storage.");
+        } else if (progress.scratch !== undefined) throw new TypeError("Unexpected typed array sort scratch storage.");
+      } else if (progress.items !== undefined || progress.scratch !== undefined) throw new TypeError("Unexpected typed array sort values.");
+      if (["allocate", "copy", "scratch"].includes(phase) &&
+          (width !== 1 || start !== 0 || middle !== 0 || end !== 0 || left !== 0 || right !== 0 || output !== 0))
+        throw new TypeError("Invalid typed array sort setup.");
+      if (["step", "compare", "convert", "write"].includes(phase) &&
+          (width >= length || start >= length || start % (width * 2) !== 0 ||
+            middle !== Math.min(start + width, length) || end !== Math.min(start + width * 2, length) ||
+            left < start || left > middle || right < middle || right > end || output !== left + right - middle || output > end ||
+            ["compare", "convert"].includes(phase) && (left === middle || right === end)))
+        throw new TypeError("Invalid typed array sort merge progress.");
+      if (phase === "write" && (output >= end || typeof progress.takeLeft !== "boolean" ||
+          (progress.takeLeft ? left >= middle : right >= end)) ||
+          phase === "writeback" && node.operation === "TypedArray.toSorted" ||
+          phase === "merge" && (start % (width * 2) !== 0 || start >= length + width * 2) ||
+          phase === "scratch" && index !== length)
+        throw new TypeError("Invalid typed array sort phase transition.");
+      if ((phase === "convert") !== Object.hasOwn(progress, "comparison") ||
+          (phase === "write") !== Object.hasOwn(progress, "takeLeft") ||
+          progress.takeLeft !== undefined && typeof progress.takeLeft !== "boolean" ||
+          phase === "compare" && node.call === undefined || !["compare", "convert"].includes(phase) && node.call !== undefined)
+        throw new TypeError("Invalid typed array sort comparison.");
+      if (progress.conversion !== undefined) {
+        if (phase !== "convert") throw new TypeError("Unexpected typed array sort conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value" ||
+            conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid typed array sort conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+      }
+    }
+    if (["TypedArray.at", "TypedArray.includes", "TypedArray.indexOf", "TypedArray.lastIndexOf"].includes(String(node.operation))) {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid typed array search frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      fields(progress, ["phase", "length", "index"], ["conversion"]);
+      const length = integer(progress.length);
+      const backwards = node.operation === "TypedArray.lastIndexOf";
+      if (length > maxArrayLength || !["convert", "scan"].includes(phase) ||
+          typeof progress.index !== "number" || !Number.isSafeInteger(progress.index) ||
+          phase === "convert" && progress.index !== 0 ||
+          phase === "scan" && (node.operation === "TypedArray.at" || length === 0 ||
+            (backwards ? progress.index < -1 || progress.index >= length : progress.index < 0 || progress.index > length) ||
+            node.call !== undefined || progress.conversion !== undefined)) throw new TypeError("Invalid typed array search progress.");
+      if (progress.conversion !== undefined) {
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value" ||
+            conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid typed array search conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+      }
     }
     if (["TypedArray.reduce", "TypedArray.reduceRight", "TypedArray.forEach", "TypedArray.every", "TypedArray.some", "TypedArray.find", "TypedArray.findIndex", "TypedArray.findLast", "TypedArray.findLastIndex"].includes(String(node.operation))) {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid typed array callback frame.");
@@ -4203,6 +6246,10 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         for (const entry of entries) if (array(reference(entry, ["array"]).items).length !== 2) throw new TypeError("Invalid import attribute entry.");
         if (progress.property !== undefined) reference(progress.property, ["object"]);
       }
+    } else if (node.operation === "Host.await") {
+      if (node.call !== undefined || node.conversion !== undefined || node.phase !== "key" || !absent(node.key))
+        throw new TypeError("Invalid joined host continuation.");
+      reference(node.state, ["pending-promise", "guest-promise"]);
     } else if (node.operation === "Eval.parse") {
       if (node.call !== undefined || node.conversion !== undefined || node.phase !== "key" || !absent(node.key))
         throw new TypeError("Invalid eval compilation continuation.");
@@ -4351,9 +6398,14 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     }
   } else if (node.kind === "iterator-consumer") {
-    fields(node, ["kind", "method", "phase", "receiver", "callback", "next", "result", "value", "accumulator", "values", "closeMethod", "completion", "initialized", "throwing", "index"], ["call", "conversion"]);
+    fields(node, ["kind", "method", "phase", "receiver", "callback", "next", "result", "value", "accumulator", "values", "closeMethod", "completion", "initialized", "throwing", "index"], ["call", "conversion", "visited", "property"]);
+    if (node.visited !== undefined && node.visited !== true) throw new TypeError("Invalid iterator consumer visit.");
+    if (node.property !== undefined) {
+      if (!["next-method", "done", "value", "close-method"].includes(String(node.phase))) throw new TypeError("Invalid iterator consumer lookup phase.");
+      reference(node.property, ["object"]);
+    }
     if (!["toArray", "reduce", "forEach", "some", "every", "find", "includes", "join"].includes(String(node.method)) ||
-        !["separator", "join-value", "next-method", "next", "done", "value", "callback", "close-method", "close"].includes(String(node.phase)) ||
+        !["validate", "separator", "join-value", "next-method", "next", "done", "value", "callback", "close-method", "close"].includes(String(node.phase)) ||
         typeof node.initialized !== "boolean" || typeof node.throwing !== "boolean") throw new TypeError("Invalid iterator consumer progress.");
     integer(node.index);
     reference(node.receiver, objectKinds);
@@ -4412,7 +6464,11 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     state(node.state);
   } else if (node.kind === "guest-generator") {
-    fields(node, ["kind", "state", "astNodeId", "async", "scope", "closureScope", "sent"], ["suspendedScope", "yieldNodeId", "environment", "blockScopes", "finallyCompletions", "statementCompletions", "expressionStates", "objectState", "asyncFunction", "syncFrame", "executionRoot", "checkpoint", "driver", "awaitPhase", "dynamicSource", "resultPrototype", "realm", "sourceReference", "returnResolution"]);
+    if (node.joinedAwait !== undefined) {
+      reference(node.joinedAwait, ["pending-promise", "guest-promise"]);
+      if (node.state !== "suspended" || node.checkpoint === true) throw new TypeError("Invalid joined host suspension.");
+    }
+    fields(node, ["kind", "state", "astNodeId", "async", "scope", "closureScope", "sent"], ["suspendedScope", "yieldNodeId", "environment", "blockScopes", "finallyCompletions", "statementCompletions", "expressionStates", "objectState", "asyncFunction", "syncFrame", "executionRoot", "checkpoint", "joinedAwait", "driver", "awaitPhase", "dynamicSource", "resultPrototype", "realm", "sourceReference", "returnResolution"]);
     sourceReference(node.sourceReference);
     if (node.returnResolution !== undefined) {
       const resolution = record(node.returnResolution);
@@ -4525,8 +6581,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               throw new TypeError("Invalid unresolvable pattern reference.");
           }
         }
-        if (expression.kind === "update" && expression.frame === undefined || ["unary", "binary", "identifier-assignment", "member-assignment"].includes(String(expression.kind))) {
-          if (expression.index !== undefined && expression.phase !== "compute") throw new TypeError("Unexpected BigInt operation progress.");
+        if (expression.kind === "update" && expression.frame === undefined || ["unary", "binary", "identifier-assignment", "member-assignment"].includes(String(expression.kind)) || expression.kind === "template" && expression.phase === "string") {
+          if (expression.kind !== "template" && expression.index !== undefined && expression.phase !== "compute") throw new TypeError("Unexpected BigInt operation progress.");
           if (expression.phase === "compute") {
             if (!["unary", "update", "binary", "identifier-assignment", "member-assignment"].includes(String(expression.kind)) ||
                 expression.frame !== undefined || expression.call !== undefined || expression.conversion !== undefined ||
@@ -4535,16 +6591,16 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
                 node.checkpoint !== true && node.syncFrame === undefined && record(node.executionRoot ?? {}).checkpoint !== true)
               throw new TypeError("Invalid BigInt operation progress.");
             integer(expression.index);
-          } else if (expression.kind !== "update" && expression.kind !== "unary" && expression.phase === undefined) {
+          } else if (expression.kind !== "update" && expression.kind !== "unary" && expression.kind !== "template" && expression.phase === undefined) {
             if (expression.call !== undefined || expression.conversion !== undefined || (expression.kind !== "binary" && expression.right !== undefined))
               throw new TypeError("Unexpected operand conversion state.");
           } else {
-            if (expression.kind !== "update" && expression.kind !== "unary") {
+            if (expression.kind !== "update" && expression.kind !== "unary" && expression.kind !== "template") {
               if (!Object.hasOwn(expression, "right")) throw new TypeError("Missing right operand.");
               if (!["left", "right"].includes(String(expression.phase)) || expression.frame !== undefined ||
                   Object.hasOwn(expression, "value") !== (expression.phase === "right")) throw new TypeError("Invalid binary conversion phase.");
             }
-            reference(expression.kind === "update" ? expression.current : expression.kind === "unary" ? expression.value : expression.phase === "left" ? (expression.kind === "binary" ? expression.left : expression.current) : expression.right, objectKinds);
+            reference(expression.kind === "update" ? expression.current : expression.kind === "unary" || expression.kind === "template" ? expression.value : expression.phase === "left" ? (expression.kind === "binary" ? expression.left : expression.current) : expression.right, objectKinds);
             if (expression.phase === "right" && expression.value !== null && typeof expression.value === "object" && !absent(expression.value) &&
                 !["number", "bigint"].includes(String(record(expression.value).kind))) reference(expression.value, ["symbol"]);
             const conversion = record(expression.conversion);
@@ -4724,7 +6780,13 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (!absent(expression.key) && typeof expression.key !== "string") reference(expression.key, ["symbol"]);
           if (Object.hasOwn(expression, "referenceObject") && expression.phase !== "binding") throw new TypeError("Invalid prepared object pattern reference.");
         } else if (expression.kind === "iterator-acquire") {
-          fields(expression, ["kind", "value", "async", "factory"], ["call", "fromSync", "phase", "iteratorObject", "lookup"]);
+          fields(expression, ["kind", "value", "async", "factory"], ["call", "fromSync", "phase", "iteratorObject", "lookup", "property"]);
+          if (expression.property !== undefined) {
+            const lookup = record(reference(expression.property, ["object"]).entries);
+            if (expression.phase === undefined || expression.lookup !== undefined || !["init", "accessor", "invariant"].includes(String(lookup.phase)) ||
+                lookup.phase === "accessor" && expression.call === undefined)
+              throw new TypeError("Invalid iterator acquisition property lookup.");
+          }
           if (expression.lookup !== undefined) {
             const lookup = record(expression.lookup);
             fields(lookup, ["value", "depth"]);
@@ -4744,17 +6806,21 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               throw new TypeError("Missing iterator acquisition checkpoint.");
           } else {
             const call = record(expression.call);
-            fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "sourceReference", "tail"]);
+            fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "sourceReference", "tail", "property"]);
+            if (call.property !== undefined && reference(call.property) !== reference(expression.property))
+              throw new TypeError("Invalid iterator acquisition property call.");
             sourceReference(call.sourceReference);
             if (call.tail !== undefined && call.tail !== true) throw new TypeError("Invalid tail invocation.");
             callable(call.callee);
-            if (array(reference(call.args, ["array"]).items).length !== 0 && call.tail !== true) throw new TypeError("Invalid iterator factory arguments.");
+            if (array(reference(call.args, ["array"]).items).length !== 0 && call.tail !== true &&
+                (call.property === undefined || record(reference(call.property, ["object"]).entries).phase === "accessor"))
+              throw new TypeError("Invalid iterator factory arguments.");
             if (call.consumer !== undefined) {
               reference(call.consumer, ["iterator-consumer"]);
               if (call.frame !== undefined) throw new TypeError("Conflicting iterator operation frames.");
             } else {
               const frame = reference(call.frame, ["guest-generator", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"]);
-              if (!["native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"].includes(String(frame.kind)) && ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended"))
+              if (!["native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"].includes(String(frame.kind)) && ((frame.syncFrame === undefined && (frame.joinedAwait === undefined && (frame.checkpoint !== true || frame.asyncFunction === true))) || frame.state !== "suspended"))
                 throw new TypeError("Invalid iterator factory frame.");
             }
           }
@@ -4797,12 +6863,21 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
                 if (call.frame !== undefined) throw new TypeError("Conflicting iterator operation frames.");
               } else {
                 const frame = reference(call.frame, ["guest-generator", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"]);
-                if (!["native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"].includes(String(frame.kind)) && ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended"))
+                if (!["native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"].includes(String(frame.kind)) && ((frame.syncFrame === undefined && frame.joinedAwait === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended"))
                   throw new TypeError("Invalid spread iterator frame.");
               }
             }
           } else if (expression.kind === "yield-delegate") {
-            fields(expression, ["kind", "async", "value", "current", "iterator"], ["phase", "awaitState", "completion", "call", "iteration", "read", "done", "frame", "awaited"]);
+            const adapter = record(expression.iterator);
+            const operationCheckpoint = expression.property !== undefined || adapter.kind === "async-from-sync" && (adapter.operation !== undefined || (adapter.read !== undefined && record(adapter.read).lookup !== undefined));
+            fields(expression, ["kind", "async", "value", "current", "iterator"], ["phase", "awaitState", "completion", "call", "iteration", "read", "done", "frame", "awaited", "property"]);
+            if (expression.property !== undefined) {
+              const lookup = record(reference(expression.property, ["object"]).entries);
+              if (adapter.kind !== "guest" || !["await", "close", "read"].includes(String(expression.phase)) || expression.frame !== undefined || expression.awaitState !== undefined ||
+                  !["init", "accessor", "invariant"].includes(String(lookup.phase)) ||
+                  lookup.phase === "accessor" && (expression.call === undefined || record(expression.call).getter !== true))
+                throw new TypeError("Invalid delegated operation lookup.");
+            }
             if (expression.frame !== undefined) {
               if (expression.async !== true || expression.call !== undefined || !["await", "close", "return", "resume-return"].includes(String(expression.phase)) ||
                   !Object.hasOwn(expression, "awaited") || reference(expression.frame, ["reflection-frame"]).operation !== "Promise.resolve")
@@ -4811,12 +6886,12 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             if (typeof expression.async !== "boolean") throw new TypeError("Invalid delegated yield protocol.");
             if (expression.phase === "read") {
               reference(expression.iteration, objectKinds);
-              if (!["done", "value"].includes(String(expression.read)) || record(expression.call).getter !== true ||
+              if (!["done", "value"].includes(String(expression.read)) || expression.property === undefined && record(expression.call).getter !== true ||
                   (expression.read === "value" ? typeof expression.done !== "boolean" : expression.done !== undefined))
                 throw new TypeError("Invalid delegated result read.");
             } else if (expression.iteration !== undefined || expression.read !== undefined || expression.done !== undefined) throw new TypeError("Unexpected delegated result.");
             if (expression.phase !== undefined) {
-              if (!["await", "close", "return", "resume-return", "read"].includes(String(expression.phase)) || (expression.call === undefined && expression.frame === undefined && (expression.async !== true || node.awaitPhase !== (expression.phase === "resume-return" ? "resume-return" : "await"))) || node.yieldNodeId !== Number(id))
+              if (!["await", "close", "return", "resume-return", "read"].includes(String(expression.phase)) || (expression.call === undefined && expression.frame === undefined && !operationCheckpoint && (expression.async !== true || node.awaitPhase !== (expression.phase === "resume-return" ? "resume-return" : "await"))) || node.yieldNodeId !== Number(id))
                 throw new TypeError("Invalid delegated iterator wait position.");
               const completion = record(expression.completion);
               fields(completion, ["type", "value"]);
@@ -4825,15 +6900,16 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               if (expression.call !== undefined) {
                 if (expression.phase === "return" || expression.phase === "resume-return" || expression.awaitState !== undefined) throw new TypeError("Invalid delegated call phase.");
                 const call = record(expression.call);
-                fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "sourceReference", "tail", "getter", "proxyTarget"]);
+                fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "sourceReference", "tail", "getter", "proxyTarget", "property"]);
                 sourceReference(call.sourceReference);
                 if (call.getter !== undefined && (call.getter !== true || (completion.type === "normal" && expression.phase !== "read" && record(expression.iterator).read === undefined && record(expression.iterator).cleanup === undefined))) throw new TypeError("Invalid iterator getter invocation.");
               if (call.tail !== undefined && call.tail !== true) throw new TypeError("Invalid tail invocation.");
                 callable(call.callee);
                 const args = array(reference(call.args, ["array"]).items);
-                if (call.tail !== true && call.proxyTarget === undefined && (expression.phase === "close" || call.getter || record(expression.iterator).cleanup !== undefined ? args.length !== 0 : args.length !== 1))
+                if (call.tail !== true && call.proxyTarget === undefined &&
+                    (call.property === undefined || record(reference(call.property, ["object"]).entries).phase === "accessor") && (expression.phase === "close" || call.getter || record(expression.iterator).cleanup !== undefined || (adapter.operation !== undefined && record(adapter.operation).close === true) ? args.length !== 0 : args.length !== 1))
                   throw new TypeError("Invalid delegated call arguments.");
-                if (call.tail !== true && call.getter !== true && expression.phase !== "close" && record(expression.iterator).cleanup === undefined && !Object.is(args[0], completion.value)) {
+                if (call.tail !== true && call.getter !== true && expression.phase !== "close" && record(expression.iterator).cleanup === undefined && !(adapter.operation !== undefined && record(adapter.operation).close === true) && !Object.is(args[0], completion.value)) {
                   const actual = record(args[0]);
                   const expected = record(completion.value);
                   const entries = Object.entries(expected);
@@ -4845,12 +6921,12 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
                   if (call.frame !== undefined) throw new TypeError("Conflicting iterator operation frames.");
                 } else {
                   const frame = reference(call.frame, ["guest-generator", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"]);
-                  if (!["native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"].includes(String(frame.kind)) && ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended"))
+                  if (!["native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"].includes(String(frame.kind)) && ((frame.syncFrame === undefined && frame.joinedAwait === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended"))
                     throw new TypeError("Invalid delegated call frame.");
                 }
               } else if (expression.phase === "return" || expression.phase === "resume-return") {
                 if (expression.awaitState !== undefined) throw new TypeError("Unexpected delegated return iterator state.");
-              } else {
+              } else if (!operationCheckpoint) {
               const awaiting = record(expression.awaitState);
               if (awaiting.kind === "result") fields(awaiting, ["kind"]);
               else if (awaiting.kind === "value") {
@@ -4896,7 +6972,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
                 if (call.frame !== undefined) throw new TypeError("Conflicting iterator operation frames.");
               } else {
                 const frame = reference(call.frame, ["guest-generator", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"]);
-                if (!["native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"].includes(String(frame.kind)) && ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended"))
+                if (!["native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"].includes(String(frame.kind)) && ((frame.syncFrame === undefined && frame.joinedAwait === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended"))
                   throw new TypeError("Invalid pattern iterator frame.");
               }
             }
@@ -4924,7 +7000,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
                 Object.hasOwn(expression, "referenceObject") !== Object.hasOwn(expression, "referenceKey")) throw new TypeError("Invalid array pattern state.");
           } else {
             fields(expression, ["kind", "phase", "current", "index", "scope",
-            ...(expression.kind === "for-of-array" ? ["values"] : ["value", "iterator", "async"])], ["awaitState", "closeCompletion", "call", "iteration", "read", "frame", "awaited"]);
+            ...(expression.kind === "for-of-array" ? ["values"] : ["value", "iterator", "async"])], ["awaitState", "closeCompletion", "call", "iteration", "read", "frame", "awaited", "closeProperty", "readProperty"]);
             if (expression.frame !== undefined) {
               if (expression.kind !== "for-of-iterator" || expression.async !== true || expression.call !== undefined ||
                   !["next", "close"].includes(String(expression.phase)) || !Object.hasOwn(expression, "awaited") ||
@@ -4934,28 +7010,34 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             if (!["left", "body", "next", "close", "read"].includes(String(expression.phase))) throw new TypeError("Invalid for-of phase.");
             if (expression.phase === "read") {
               reference(expression.iteration, objectKinds);
-              if (expression.kind !== "for-of-iterator" || !["done", "value"].includes(String(expression.read)) || record(expression.call).getter !== true)
+              if (expression.kind !== "for-of-iterator" || !["done", "value"].includes(String(expression.read)) || (expression.readProperty === undefined && record(expression.call).getter !== true))
                 throw new TypeError("Invalid for-of result read.");
             } else if (expression.iteration !== undefined || expression.read !== undefined) throw new TypeError("Unexpected for-of result.");
             if (expression.call !== undefined) {
               if (expression.kind !== "for-of-iterator" || (expression.phase !== "next" && expression.phase !== "close" && expression.phase !== "read") || expression.awaitState !== undefined)
                 throw new TypeError("Invalid iterator call suspension.");
               const call = record(expression.call);
-              fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "sourceReference", "tail", "getter", "proxyTarget"]);
+              fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "sourceReference", "tail", "getter", "proxyTarget", "property"]);
+              if (call.property !== undefined && (call.getter !== true || (expression.closeProperty ?? expression.readProperty ?? (record(expression.iterator).read as {lookup?: unknown} | undefined)?.lookup) === undefined ||
+                  reference(call.property, ["object"]) !== reference(expression.closeProperty ?? expression.readProperty ?? (record(expression.iterator).read as {lookup?: unknown} | undefined)?.lookup, ["object"])))
+                throw new TypeError("Invalid iterator property lookup owner.");
               sourceReference(call.sourceReference);
               if (call.getter !== undefined && (call.getter !== true || (expression.phase !== "close" && expression.phase !== "read" && record(expression.iterator).read === undefined && record(expression.iterator).cleanup === undefined))) throw new TypeError("Invalid iterator getter invocation.");
               if (call.tail !== undefined && call.tail !== true) throw new TypeError("Invalid tail invocation.");
               callable(call.callee);
-              if (array(reference(call.args, ["array"]).items).length !== 0 && call.tail !== true && call.proxyTarget === undefined) throw new TypeError("Invalid iterator call arguments.");
+              if (array(reference(call.args, ["array"]).items).length !== 0 && call.tail !== true && call.proxyTarget === undefined &&
+                  (call.property === undefined || record(reference(call.property, ["object"]).entries).phase === "accessor"))
+                throw new TypeError("Invalid iterator call arguments.");
               if (call.consumer !== undefined) {
                 reference(call.consumer, ["iterator-consumer"]);
                 if (call.frame !== undefined) throw new TypeError("Conflicting iterator operation frames.");
               } else {
                 const frame = reference(call.frame, ["guest-generator", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"]);
-                if (!["native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"].includes(String(frame.kind)) && ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended"))
+                if (!["native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"].includes(String(frame.kind)) && ((frame.syncFrame === undefined && frame.joinedAwait === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended"))
                   throw new TypeError("Invalid iterator call frame.");
               }
-            } else if (expression.phase === "next" || expression.phase === "close") {
+            } else if ((expression.phase === "next" || expression.phase === "close" && expression.closeProperty === undefined) &&
+                (record(expression.iterator).read as {lookup?: unknown} | undefined)?.lookup === undefined) {
               if (expression.kind !== "for-of-iterator" || expression.async !== true) throw new TypeError("Invalid async iterator suspension.");
               const awaiting = record(expression.awaitState);
               if (awaiting.kind === "result") fields(awaiting, ["kind"]);
@@ -4974,6 +7056,24 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               if (completion.label !== undefined && typeof completion.label !== "string") throw new TypeError("Invalid iterator close label.");
               if (completion.stackFrames !== undefined && array(completion.stackFrames).some(frame => typeof frame !== "string")) throw new TypeError("Invalid iterator close stack.");
             } else if (Object.hasOwn(expression, "closeCompletion")) throw new TypeError("Unexpected iterator close completion.");
+            if (expression.closeProperty !== undefined) {
+              if (expression.kind !== "for-of-iterator" || expression.phase !== "close" || expression.awaitState !== undefined || expression.frame !== undefined)
+                throw new TypeError("Invalid iterator close lookup.");
+              const lookup = record(reference(expression.closeProperty, ["object"]).entries);
+              if (!["init", "accessor", "invariant"].includes(String(lookup.phase))) throw new TypeError("Invalid iterator property lookup phase.");
+              if (lookup.phase === "accessor") {
+                callable(lookup.result);
+                if (expression.call === undefined || record(expression.call).getter !== true) throw new TypeError("Missing iterator property getter.");
+              }
+            }
+            if (expression.readProperty !== undefined) {
+              if (expression.kind !== "for-of-iterator" || expression.phase !== "read" || expression.closeProperty !== undefined)
+                throw new TypeError("Invalid iterator result lookup.");
+              const lookup = record(reference(expression.readProperty, ["object"]).entries);
+              if (!["init", "accessor", "invariant"].includes(String(lookup.phase))) throw new TypeError("Invalid iterator result lookup phase.");
+              if (lookup.phase === "accessor" && (expression.call === undefined || record(expression.call).getter !== true))
+                throw new TypeError("Missing iterator result getter.");
+            }
             reference(expression.scope, ["scope-frame"]);
           }
           if (expression.kind !== "yield-delegate" && expression.kind !== "spread") integer(expression.index);
@@ -4984,10 +7084,27 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             let protocol = false;
             while (iterator.kind === "async-from-sync") {
               if (++depth > 1) throw new TypeError("Invalid nested async iterator adapter.");
-              fields(iterator, ["kind", "inner"], ["read", "cleanup", "prepare"]);
+              fields(iterator, ["kind", "inner"], ["read", "cleanup", "prepare", "operation"]);
+              if (iterator.operation !== undefined) {
+                const operation = record(iterator.operation);
+                fields(operation, ["method"], ["close", "lookup"]);
+                if (expression.kind !== "yield-delegate" || expression.phase !== "await" ||
+                    !["return", "throw"].includes(String(operation.method)) || operation.method !== record(expression.completion).type ||
+                    (operation.close !== undefined && (operation.close !== true || operation.method !== "throw")) ||
+                    iterator.read !== undefined || iterator.prepare !== undefined || iterator.cleanup !== undefined)
+                  throw new TypeError("Invalid async-from-sync operation.");
+                if (operation.lookup !== undefined) {
+                  const lookup = record(reference(operation.lookup, ["object"]).entries);
+                  if (!["init", "accessor", "invariant"].includes(String(lookup.phase)) ||
+                      (lookup.phase === "accessor" && (expression.call === undefined || record(expression.call).getter !== true)))
+                    throw new TypeError("Invalid iterator operation lookup.");
+                } else if (expression.call === undefined) throw new TypeError("Missing iterator operation call.");
+              }
               if (iterator.prepare !== undefined) {
                 const preparation = record(iterator.prepare);
-                fields(preparation, ["value", "done"]);
+                fields(preparation, ["value", "done"], ["result"]);
+                if (preparation.result !== undefined && (preparation.result !== true || preparation.done !== true))
+                  throw new TypeError("Invalid async-from-sync return preparation.");
                 const awaiting = record(expression.awaitState);
                 if (iterator.read !== undefined || iterator.cleanup !== undefined || expression.frame === undefined ||
                     (expression.kind !== "for-of-iterator" && expression.kind !== "yield-delegate") ||
@@ -5012,13 +7129,21 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               }
               if (iterator.read !== undefined) {
                 const read = record(iterator.read);
-                fields(read, ["iteration", "property", "getter"], ["done", "proxyTarget"]);
+                fields(read, ["iteration", "property"], ["getter", "lookup", "done", "proxyTarget"]);
                 if (read.proxyTarget !== undefined && reference(read.proxyTarget, objectKinds) !== reference(record(expression.call).proxyTarget, objectKinds))
                   throw new TypeError("Invalid async-from-sync Proxy target.");
                 reference(read.iteration, objectKinds);
-                callable(read.getter);
+                if (read.lookup !== undefined) {
+                  if (expression.kind !== "for-of-iterator" && expression.kind !== "yield-delegate") throw new TypeError("Invalid iterator read lookup owner.");
+                  const lookup = record(reference(read.lookup, ["object"]).entries);
+                  if (!["init", "accessor", "invariant"].includes(String(lookup.phase))) throw new TypeError("Invalid iterator read lookup phase.");
+                  if (lookup.phase === "accessor" && (expression.call === undefined || record(expression.call).getter !== true))
+                    throw new TypeError("Missing iterator result getter.");
+                }
+                if (read.getter !== undefined) callable(read.getter);
+                else if (read.lookup === undefined) throw new TypeError("Missing iterator read state.");
                 if ((expression.kind !== "for-of-iterator" && expression.kind !== "yield-delegate") || expression.iteration !== undefined ||
-                    !["next", "await", "close"].includes(String(expression.phase)) || record(expression.call).getter !== true ||
+                    !["next", "await", "close"].includes(String(expression.phase)) || (read.lookup === undefined && record(expression.call).getter !== true) ||
                     !["done", "value"].includes(String(read.property)) || (read.property === "value" ? typeof read.done !== "boolean" : read.done !== undefined))
                   throw new TypeError("Invalid async-from-sync result read.");
               }
@@ -5026,7 +7151,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               protocol = true;
             }
             if (((expression.kind === "for-of-iterator" && expression.awaitState !== undefined && (expression.phase === "next" || expression.phase === "close")) ||
-                 (expression.kind === "yield-delegate" && expression.call === undefined && expression.phase !== undefined && expression.phase !== "return" && expression.phase !== "resume-return")) &&
+                 (expression.kind === "yield-delegate" && expression.awaitState !== undefined && expression.call === undefined && expression.phase !== undefined && expression.phase !== "return" && expression.phase !== "resume-return")) &&
                 record(expression.awaitState).kind !== (depth === 1 ? "value" : "result"))
               throw new TypeError("Iterator await state does not match its adapter.");
             if (iterator.kind === "guest") {
@@ -5131,7 +7256,16 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (expression.frame !== undefined && !["Reflect.get", "Reflect.deleteProperty", "Reflect.set"].includes(String(reference(expression.frame,["reflection-frame"]).operation)))
             throw new TypeError("Invalid member operation frame.");
         } else if (expression.kind === "template") {
-          fields(expression, ["kind", "prefix", "index"]);
+          fields(expression, ["kind", "prefix", "index"], ["phase", "value", "conversion", "call"]);
+          if (expression.phase !== undefined && expression.phase !== "string" && expression.phase !== "append" ||
+              (expression.phase !== undefined) !== Object.hasOwn(expression, "value") ||
+              expression.phase === undefined && (expression.conversion !== undefined || expression.call !== undefined))
+            throw new TypeError("Invalid template conversion state.");
+          if (expression.phase === "append") {
+            if (expression.conversion !== undefined || expression.call !== undefined) throw new TypeError("Completed template conversion has a child frame.");
+            if (expression.value !== null && typeof expression.value === "object" && !absent(expression.value) &&
+                !["number", "bigint"].includes(String(record(expression.value).kind))) reference(expression.value, ["symbol"]);
+          }
           integer(expression.index);
           if (typeof expression.prefix !== "string") throw new TypeError("Invalid template prefix.");
         } else if (expression.kind === "object") {
@@ -5173,7 +7307,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           }
           if (expression.frame !== undefined) {
             const frame = reference(expression.frame, ["guest-generator", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"]);
-            if (!["native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"].includes(String(frame.kind)) && ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended"))
+            if (!["native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"].includes(String(frame.kind)) && ((frame.syncFrame === undefined && frame.joinedAwait === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended"))
               throw new TypeError("Invalid synchronous call continuation.");
           }
           integer(expression.index);
@@ -5460,7 +7594,7 @@ export function validateGuestHeapGraphs(
     }
     if (node.syncFrame !== undefined || (node.checkpoint === true && node.asyncFunction !== true && node.async !== true)) synchronousFrames.add(id);
     for (const expression of Object.values((node.expressionStates ?? {}) as Record<string, Record<string, unknown>>)) {
-      const frame = (expression.kind === "for-in" || expression.kind === "declaration" || expression.kind === "update" && expression.frame === undefined || expression.kind === "unary" || ["binary", "identifier-assignment", "member-assignment"].includes(String(expression.kind)) && expression.phase !== undefined || expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" && expression.frame === undefined || expression.kind === "yield-delegate" && expression.frame === undefined || expression.kind === "spread" || expression.kind === "array-pattern") ? ((expression.call as {frame?: unknown; consumer?: unknown} | undefined)?.frame ?? (expression.call as {consumer?: unknown} | undefined)?.consumer) : expression.frame ?? expression.consumer;
+      const frame = (expression.kind === "for-in" || expression.kind === "declaration" || expression.kind === "update" && expression.frame === undefined || expression.kind === "unary" || expression.kind === "template" || ["binary", "identifier-assignment", "member-assignment"].includes(String(expression.kind)) && expression.phase !== undefined || expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" && expression.frame === undefined || expression.kind === "yield-delegate" && expression.frame === undefined || expression.kind === "spread" || expression.kind === "array-pattern") ? ((expression.call as {frame?: unknown; consumer?: unknown} | undefined)?.frame ?? (expression.call as {consumer?: unknown} | undefined)?.consumer) : expression.frame ?? expression.consumer;
       if (frame === undefined) continue;
       const child = String(record(frame).id);
       if (callParents.has(child)) throw new TypeError("Shared synchronous call frame.");

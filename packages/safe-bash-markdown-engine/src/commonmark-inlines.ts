@@ -27,6 +27,7 @@ export async function scanMarkdownRawAttribute(
 
 interface Node {
   value: Inline | string;
+  tildeRun?: boolean;
   children: Node | null;
   previous: Node | null;
   next: Node | null;
@@ -226,12 +227,14 @@ export async function parseCommonMarkInlines(
   let tail = root;
   const spans: {node: Node; attributes: Attr; delimiter: Delimiter | null; bracket: Bracket | null}[] = [];
   let delimiter: Delimiter | null = null;
+  let subscriptOpener: Delimiter | null = null;
   let bracket: Bracket | null = null;
   let bracketCount = 0;
   let delimiterCount = 0;
   let serial = 0;
   let inlineMathEnd = text.length, displayMathEnd = text.length;
   let heading = false;
+  const pandocTildes = extensions.pandoc_markdown;
   const append = (value: Inline | string, children: Node | null = null): Node => {
     context.charge("nodes", 1);
     context.charge("retainedBytes", 128 + (typeof value === "string" ? value.length * 2 : 0));
@@ -246,6 +249,7 @@ export async function parseCommonMarkInlines(
     else tail = node.previous ?? root;
   };
   const removeDelimiter = (entry: Delimiter): void => {
+    if (entry === subscriptOpener) subscriptOpener = null;
     if (entry.previous) entry.previous.next = entry.next;
     if (entry.next) entry.next.previous = entry.previous;
     else delimiter = entry.previous;
@@ -267,7 +271,9 @@ export async function parseCommonMarkInlines(
         if (context.sinceYield !== undefined && context.sinceYield < 255) context.checkpoint(); else await context.cooperate();
         // A quote must not consume an opener that still belongs to formatting.
         if ((closer.char === "'" || closer.char === '"') && opener.open && "*_~^".includes(opener.char)) {opener = null; break;}
-        if (opener.char === closer.char && opener.open && (closer.char === "'" || closer.char === '"' ? opener.node.next !== closer.node : closer.scriptEnd !== undefined ? opener.scriptEnd === closer.position : closer.char === "~" ? opener.original === closer.original : !((closer.open || opener.close) && (opener.original + closer.original) % 3 === 0 && (opener.original % 3 !== 0 || closer.original % 3 !== 0)))) break;
+        // GFM applies the rule of three to every strikeout pair.
+        const ruleOfThree = (opener.original + closer.original) % 3 === 0 && (opener.original % 3 !== 0 || closer.original % 3 !== 0);
+        if (opener.char === closer.char && opener.open && (closer.char === "'" || closer.char === '"' ? opener.node.next !== closer.node : closer.scriptEnd !== undefined ? opener.scriptEnd === closer.position : closer.char === "~" ? opener.scriptEnd === undefined && (opener.length >= 2 && closer.length >= 2 ? pandocTildes || !ruleOfThree : extensions.single_tilde && opener.original === 1 && closer.original === 1) : !((closer.open || opener.close) && ruleOfThree))) break;
         opener = opener.previous;
       }
       if (!opener || opener.index <= floor) {
@@ -282,6 +288,10 @@ export async function parseCommonMarkInlines(
       closer.length -= count;
       opener.node.value = opener.char.repeat(opener.length);
       closer.node.value = closer.char.repeat(closer.length);
+      const pandocStrikeout = pandocTildes && closer.char === "~" && closer.scriptEnd === undefined;
+      // Pandoc permits a closing strikeout run on the next line, trimming that break.
+      const trailing = closer.node.previous;
+      if (pandocStrikeout && trailing && typeof trailing.value !== "string" && trailing.value.t === "SoftBreak") removeNode(trailing);
       const first = opener.node.next;
       const last = closer.node.previous;
       context.charge("nodes", 1);
@@ -294,8 +304,10 @@ export async function parseCommonMarkInlines(
       closer.node.previous = wrap;
       let between = opener.next;
       while (between && between !== closer) { const next = between.next; removeDelimiter(between); between = next; }
-      if (!opener.length) { removeNode(opener.node); removeDelimiter(opener); }
+      if (!opener.length) removeNode(opener.node);
+      if (!opener.length || pandocStrikeout) removeDelimiter(opener);
       if (!closer.length) { const next = closer.next; removeNode(closer.node); removeDelimiter(closer); closer = next; }
+      else if (pandocStrikeout) { closer.close = false; closer = closer.next; }
     }
     while (delimiter && delimiter.index > lower) removeDelimiter(delimiter);
   };
@@ -368,6 +380,7 @@ export async function parseCommonMarkInlines(
       const rawEnd = extensions.raw_tex ? await scanMarkdownRawTex(i, position => text[position], context) : undefined;
       if (rawEnd !== undefined) {append({t: "RawInline", c: ["tex", text.slice(i, rawEnd)]}); i = rawEnd; continue;}
       if (text[i + 1] === "\n") { append({ t: "LineBreak" }); i = skipSpace(text, i + 2, context); }
+      else if (text[i + 1] === " " && extensions.pandoc_markdown) { append("\u00a0"); i += 2; }
       else if (asciiPunctuation(text[i + 1]) || text[i + 1] === " " && (extensions.superscript || extensions.subscript)) { append(text[i + 1]!); i += 2; }
       else { append(char); i++; }
       continue;
@@ -375,16 +388,22 @@ export async function parseCommonMarkInlines(
     if (char === "`") {
       let end = i;
       while (text[end] === "`") { context.checkpoint(); end++; }
-      const count = end - i;
-      const runs = ticks.get(count) ?? [];
-      let position = tickPositions.get(count) ?? 0;
-      while (runs[position] !== undefined && runs[position]! <= i) position++;
-      tickPositions.set(count, position);
-      const close = runs[position];
+      let count = end - i, close: number | undefined;
+      do {
+        const runs = ticks.get(count) ?? [];
+        let position = tickPositions.get(count) ?? 0;
+        while (runs[position] !== undefined && runs[position]! <= i) position++;
+        tickPositions.set(count, position);
+        close = runs[position];
+        if (close !== undefined || !extensions.pandoc_markdown) break;
+        context.checkpoint(); count--;
+      } while (count);
       if (close === undefined) { append(text.slice(i, end)); i = end; continue; }
+      if (count < end - i) append(text.slice(i, end - count));
       context.charge("retainedBytes", (close - end) * 4);
       let literal = text.slice(end, close).split("\n").join(" ");
-      if (literal.startsWith(" ") && literal.endsWith(" ") && [...literal].some((c) => c !== " ")) literal = literal.slice(1, -1);
+      if (extensions.pandoc_markdown) literal = literal.trim();
+      else if (literal.startsWith(" ") && literal.endsWith(" ") && [...literal].some((c) => c !== " ")) literal = literal.slice(1, -1);
       i = close + count;
       const rawEnd = extensions.raw_attribute ? await scanMarkdownRawAttribute(i, position => text[position], context) : undefined;
       if (rawEnd !== undefined) {
@@ -433,7 +452,9 @@ export async function parseCommonMarkInlines(
     const quote = extensions.smart && (char === "'" || char === '"');
     if (quote || char === "*" || char === "_" || char === "^" && extensions.superscript || char === "~" && (extensions.strikeout || extensions.subscript)) {
       let end = i;
-      while (text[end] === char && (!quote || end === i)) { context.checkpoint(); end++; }
+      // Reserve the first tilde for the active subscript; scan the remainder separately.
+      const subscriptClose = char === "~" && subscriptOpener?.scriptEnd === i;
+      while (text[end] === char && (!(quote || subscriptClose) || end === i)) { context.checkpoint(); end++; }
       const script = end - i === 1 && (char === "^" && extensions.superscript || char === "~" && extensions.subscript);
       let scriptEnd: number | undefined;
       if (script) {
@@ -446,7 +467,12 @@ export async function parseCommonMarkInlines(
         }
         if (scriptEnd === end || text[scriptEnd] !== char) scriptEnd = -1;
       }
-      if (char === "^" && !script || char === "~" && !script && (!extensions.strikeout || end - i !== 2 && !(extensions.single_tilde && end - i === 1))) { append(text.slice(i, end)); i = end; continue; }
+      if (char === "~" && pandocTildes && extensions.subscript && !extensions.strikeout && end - i >= 2) {
+        append({t: "Subscript", c: []});
+        if ((end - i) % 2) append("~");
+        i = end; continue;
+      }
+      if (char === "^" && !script || char === "~" && !script && (!extensions.strikeout || end - i < 2 && !(extensions.single_tilde && end - i === 1))) { append(text.slice(i, end)); i = end; continue; }
       const prev = before(text, i), next = after(text, end);
       const left = !unicodeWhitespace(next) && (!unicodePunctuation(next) || unicodeWhitespace(prev) || unicodePunctuation(prev));
       const right = !unicodeWhitespace(prev) && (!unicodePunctuation(prev) || unicodeWhitespace(next) || unicodePunctuation(next));
@@ -454,8 +480,16 @@ export async function parseCommonMarkInlines(
       context.bound("references", ++delimiterCount + bracketCount);
       context.charge("retainedBytes", 96);
       const entry: Delimiter = { node, char, position: i, scriptEnd, length: end - i, original: end - i, open: quote ? left && (char !== "'" || !letter(prev) && !digit(prev)) : script ? scriptEnd !== -1 : char !== "_" ? left : left && (!right || unicodePunctuation(prev)), close: quote ? right && (char !== "'" || !letter(next) && !digit(next)) : script ? true : char !== "_" ? right : right && (!left || unicodePunctuation(next)), index: serial++, previous: delimiter, next: null };
+      if (char === "~" && pandocTildes && !script) {
+        // Keep runs available for strikeout; only unused pairs become empty subscripts.
+        node.tildeRun = !!extensions.subscript;
+        entry.open = left && (!extensions.subscript || entry.length % 2 === 0);
+        entry.close = right || prev === "\n";
+      }
       if (delimiter) delimiter.next = entry;
       delimiter = entry;
+      if (subscriptClose) subscriptOpener = null;
+      else if (pandocTildes && char === "~" && script && entry.open) subscriptOpener = entry;
       i = end;
       continue;
     }
@@ -665,6 +699,7 @@ export async function parseCommonMarkInlines(
     let fragments: string[] = [];
     let length = 0;
     const push = (value: Inline): void => {
+      if (pandocTildes && value.t === "Subscript" && !value.c.length && result.at(-1)?.t === "Subscript") return;
       context.charge("nodes", 1);
       context.charge("retainedBytes", 64);
       result.push(value);
@@ -701,7 +736,13 @@ export async function parseCommonMarkInlines(
     };
     for (let node = first; node; node = node.next) {
       if (context.sinceYield !== undefined && context.sinceYield < 255) context.checkpoint(); else await context.cooperate();
-      if (typeof node.value === "string") { addText(node.value); continue; }
+      if (typeof node.value === "string") {
+        if (node.tildeRun && node.value.length >= 2) {
+          flush(); push({t: "Subscript", c: []});
+          if (node.value.length % 2) addText("~");
+        } else addText(node.value);
+        continue;
+      }
       flush();
       let value = node.value;
       if (node.children) {

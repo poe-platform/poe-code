@@ -2,6 +2,38 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { bytes, run } from "./helpers.js";
 
+for (const input of ["", "XY"]) test(`stdout append mode survives dd with ${input.length} input bytes`, async () => {
+  let contents = bytes("abcdefgh");
+  let position = 2;
+  let append = false;
+  const stdoutFile = {
+    path: "/output",
+    get position() { return BigInt(position); },
+    async seek(offset: bigint) { position = Number(offset); },
+    enableAppend() { append = true; },
+  };
+  const stdout = { async write(chunk: Uint8Array) {
+    if (append) position = contents.length;
+    const next = new Uint8Array(Math.max(contents.length, position + chunk.length));
+    next.set(contents);
+    next.set(chunk, position);
+    contents = next;
+    position += chunk.length;
+  } };
+  const result = await run(["bs=2", "seek=1", "conv=notrunc", "oflag=append", "status=none"], bytes(input), { stdout, stdoutFile });
+  assert.deepEqual(result, { exitCode: 0, stdout: bytes(""), stderr: "" });
+  await stdout.write(bytes("Z"));
+  assert.deepEqual(contents, bytes(`abcdefgh${input}Z`));
+  assert.equal(position, contents.length);
+});
+
+test("a stdout pathname without append capability cannot silently overwrite", async () => {
+  const result = await run(["oflag=append", "status=none"], bytes("X"), { stdoutFile: { path: "/output" } });
+  assert.equal(result.exitCode, 1);
+  assert.deepEqual(result.stdout, bytes(""));
+  assert.match(result.stderr, /append: Operation not supported/);
+});
+
 for (const start of [0, 2]) test(`stdout seek preserves the prefix and starts at retained position ${start}`, async () => {
   const contents = bytes("abcdefgh");
   let position = start;

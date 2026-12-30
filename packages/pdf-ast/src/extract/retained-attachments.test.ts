@@ -8,11 +8,12 @@ import { PdfRetainedDocument } from "../retained-document.js";
 import { PdfFileSource } from "../source.js";
 import { walkRetainedAttachments } from "./retained-attachments.js";
 
-async function fixture(count = 3, duplicateNames = false, nested = false, filenames?: Record<string, PdfCosNode>) {
+async function fixture(count = 3, duplicateNames = false, nested = false, filenames?: Record<string, PdfCosNode>, sharedFilespec = false) {
   const original = PdfDocument.create(); const page = original.addPage();
   const specs = Array.from({ length: count }, (_, i) => original.cos.allocateObject(cosDict({
     ...(filenames ?? { F: cosString(duplicateNames ? "same.txt" : `file-${i}`) }), EF: cosDict({ Unix: original.cos.allocateObject(cosStream(new TextEncoder().encode(`payload-${i}`), { compress: true })) }),
   })));
+  if (sharedFilespec) specs[1] = specs[0]!;
   const pairs = (duplicateNames ? specs : specs.slice(0, 1)).flatMap((spec, i) => [cosString(`key-${i}`), spec]);
   const kids = nested ? specs.map((spec, i) => original.cos.allocateObject(cosDict({ Names: cosArray([cosString(`key-${i}`), spec]) }))) : [];
   const tree = original.cos.allocateObject(cosDict(nested ? {} : { Names: cosArray(pairs) }));
@@ -40,11 +41,40 @@ describe("retained attachment discovery", () => {
     await f.close();
   });
 
+  it.each([false, true])("preserves keyed aliases of one filespec while suppressing AF/annotation aliases (nested=%s)", async nested => {
+    const f = await fixture(3, true, nested, undefined, true);
+    try {
+      const decode = vi.spyOn(f.document.objects, "decodeStream");
+      const attachments = [];
+      for await (const attachment of f.document.attachments()) attachments.push(attachment);
+      expect(attachments.map(({ index, key, name }) => [index, key, name])).toEqual(
+        [0, 1, 2].map(index => [index, `key-${index}`, "same.txt"]));
+      expect(decode).not.toHaveBeenCalled();
+      for (const [index, attachment] of attachments.entries()) {
+        const bytes = [];
+        for await (const chunk of attachment.contents()) {
+          expect(chunk.length).toBeLessThanOrEqual(64);
+          bytes.push(...chunk);
+        }
+        expect(new TextDecoder().decode(new Uint8Array(bytes))).toBe(`payload-${index === 1 ? 0 : index}`);
+      }
+    } finally { await f.close(); }
+  });
+
   it("preserves name-tree, associated-file and annotation order without decoding payloads", async () => {
     const f = await fixture(); const decode = vi.spyOn(f.document.objects, "decodeStream");
     const names = [];
     for await (const attachment of f.document.attachments()) names.push(attachment.name);
     expect(names).toEqual(["file-0", "file-1", "file-2"]); expect(decode).not.toHaveBeenCalled(); await f.close();
+  });
+
+  it("exposes original name-tree key bytes separately from filenames", async () => {
+    const f = await fixture();
+    try {
+      const keys = [];
+      for await (const attachment of f.document.attachments()) keys.push(attachment.keyBytes);
+      expect(keys).toEqual([new TextEncoder().encode("key-0"), undefined, undefined]);
+    } finally { await f.close(); }
   });
 
   it("excludes associated files without shifting annotation indices", async () => {

@@ -16,7 +16,8 @@ import { guestProxyStates } from "./interp/guest-proxy.js";
 import { prepareGuestProxyCall } from "./interp/guest-proxy-call.js";
 import { sandboxGetProperty } from "./interp/guest-proxy-get.js";
 import { invokeBuiltinClosure } from "./interp/builtin-call.js";
-import { Budget, SandboxError } from "./interp/budget.js";
+import { Budget, SandboxError, isFatalSandboxError } from "./interp/budget.js";
+import { SnapshotValidationError } from "./snapshot/validation.js";
 import { CompileScope } from "./interp/regex/compile-guard.js";
 import { createBuiltinBindings } from "./interp/globals.js";
 import { getRealmGlobalObject } from "./interp/intrinsics.js";
@@ -165,6 +166,8 @@ type HostPhase = {
   evaluating: boolean;
   pending: Set<Promise<void>>;
   failure?: { reason: unknown };
+  nested?: import("./interp/host-call-state.js").HostCallInvocation["nested"];
+  nestedIndex: number;
 };
 type Callback = (...args: readonly unknown[]) => Promise<unknown>;
 
@@ -222,6 +225,7 @@ class RealmState {
   disposal?: Promise<void>;
   closed = false;
   initialized = false;
+  private restoringSnapshot = false;
   nestedDepth = 0;
   failure?: { reason: unknown };
 
@@ -229,7 +233,7 @@ class RealmState {
     if (options.classicScripts !== undefined && typeof options.classicScripts !== "boolean")
       throw new TypeError("Realm classicScripts must be a boolean.");
     this.queue = queue;
-    if (source !== undefined) queue.onFailureCheckpoint = this.captureFailureSnapshot;
+    queue.onFailureCheckpoint = this.captureFailureSnapshot;
     const limitInput = readDataRecord(options.limits ?? {}, "Realm limits");
     this.limits = {
       extensions: Infinity,
@@ -539,11 +543,17 @@ class RealmState {
 
   abort = (): void => {
     this.poison(this.options.signal?.reason ?? new SandboxError("aborted"));
-    if (this.source === undefined || this.active === undefined) void this.close().catch(() => undefined);
+    if (this.active === undefined) void this.close().catch(() => undefined);
   };
 
   poison(reason: unknown): void {
-    this.captureFailureSnapshot();
+    if (this.restoringSnapshot && this.options.snapshot !== undefined &&
+        (reason instanceof SnapshotValidationError || isFatalSandboxError(reason)) && reason.code === "budgetExceeded") {
+      try {
+        this.failureSnapshot = JSON.parse(serializeSafeJSSnapshot(this.options.snapshot)) as SafeJSSnapshot;
+        this.failureSnapshotError = undefined;
+      } catch (reason) {this.failureSnapshotError = {reason};}
+    } else this.captureFailureSnapshot();
     this.failure ??= { reason };
     this.controller.abort(reason);
     if (this.active === undefined)
@@ -614,13 +624,13 @@ class RealmState {
     if (count > limit) throw new RangeError(`Realm ${name} limit exceeded.`);
   }
 
-  invokeHost = (operation: HostOperation, call: () => unknown): unknown => {
+  invokeHost = (operation: HostOperation, call: () => unknown, nested?: import("./interp/host-call-state.js").HostCallInvocation["nested"]): unknown => {
     this.assertOpen();
     const phase: HostPhase = {
       active: true,
       extension: this.nestedOperations.get(operation),
       evaluating: false,
-      pending: new Set()
+      pending: new Set(), nested, nestedIndex: 0
     };
     return this.phase.run(phase, () => {
       try {
@@ -644,7 +654,8 @@ class RealmState {
               phase.active = false;
             });
         }
-        this.assertOpen();
+        // Save a completed synchronous call before cancellation reaches the
+        // next guest checkpoint. Throwing here discards its continuation.
         phase.active = false;
         return result;
       } catch (error) {
@@ -943,7 +954,7 @@ class RealmState {
         withSandboxPromiseRejectionTracker(this.tracker, () =>
           runResources.run(this.resources, () =>
             withCancellationSignal(this.controller.signal, () =>
-              !this.queuedCallbacks.has(callback as Callback) && active && this.phase.getStore()?.active
+              !this.queuedCallbacks.has(callback as Callback) && active && this.phase.getStore()?.active && this.phase.getStore()?.nested === undefined
                 ? runAsyncPrefix(invoke, completeSynchronous === undefined && this.phase.getStore()?.extension !== undefined)
                 : this.queue.run(invoke)
             )
@@ -981,6 +992,7 @@ class RealmState {
     if (this.initialized) return;
     this.assertOpen();
     this.initialized = true;
+    this.restoringSnapshot = this.options.snapshot !== undefined;
     for (const extension of this.extensions) {
       const context: ExtensionContext = Object.freeze({
         signal: this.controller.signal,
@@ -1259,8 +1271,9 @@ class RealmState {
             throw new Error(result.error.message);
           await this.queue.drain();
           await this.checkUnhandledRejection();
+          if (this.source === undefined && this.execution === execution) this.execution = undefined;
           return result;
-        }).finally(() => {if (this.source === undefined && this.execution === execution) this.execution = undefined;});
+        });
       } else if (moduleEntry !== undefined) {
         this.evaluatingModule = true;
         this.restoration = restored.activateAtomicWaits().then(async () => {
@@ -1282,6 +1295,7 @@ class RealmState {
       void this.restoration.catch(reason => this.poison(reason));
       reconcileCompiledValues(this.budget, this.scope.retainedDataRoots(), this.compilation);
     }
+    this.restoringSnapshot = false;
   }
 
   private hasActiveCallbackWork(): boolean {
@@ -1293,7 +1307,13 @@ class RealmState {
     return [...this.pendingWork].some(work => work !== this.active && work !== this.restoration && !represented.has(work));
   }
 
-  dump = async (): Promise<string> => {
+  dump = async (options: DumpOptions = {}): Promise<string> => {
+    if (this.failure !== undefined && options.onFailure === "checkpoint") {
+      await this.active?.catch(() => undefined);
+      if (this.failureSnapshot !== undefined) return JSON.stringify(this.failureSnapshot);
+      if (this.failureSnapshotError !== undefined && !(this.failureSnapshotError.reason instanceof SnapshotNotReadyError))
+        throw this.failureSnapshotError.reason;
+    }
     this.assertOpen();
     const active = this.active !== undefined || this.execution !== undefined || this.evaluatingModule;
     const executionPhase = this.execution === undefined ? undefined : asyncFunctionResultOwners.get(this.execution)?.phase;
@@ -1330,7 +1350,7 @@ class RealmState {
   failureSnapshotError?: {reason: unknown};
 
   captureFailureSnapshot = (): void => {
-    if (this.source === undefined || this.failureSnapshot !== undefined || this.closed) return;
+    if (this.failureSnapshot !== undefined || this.closed) return;
     try {
       this.failureSnapshot = JSON.parse(serializeSafeJSSnapshot(this.captureSnapshot())) as SafeJSSnapshot;
       this.failureSnapshotError = undefined;
@@ -1338,7 +1358,8 @@ class RealmState {
   };
 
   captureSnapshot = (): SafeJSSnapshot => {
-    if (this.source === undefined) this.assertOpen();
+    if (this.hostCalls === undefined || this.scope === undefined)
+      throw new SnapshotNotReadyError("Cannot snapshot a realm before initialization.");
     if (this.source !== undefined && this.sourceType !== "module" && this.execution === undefined)
       throw new SnapshotNotReadyError("Cannot snapshot an extension run between execution frames.");
     const capturedPhase = this.execution === undefined ? undefined : asyncFunctionResultOwners.get(this.execution)?.phase;
@@ -1481,48 +1502,57 @@ class RealmState {
     filename = "<realm>",
     nested = false,
     sourceType?: "module",
-    reportUnhandledThrows = false
+    reportUnhandledThrows = false,
+    nestedFrame?: {source: string; execution?: SandboxPromise}
   ): Promise<InterpreterResult> {
-    if (this.options.snapshot !== undefined) {this.initialize(); await suspendJob(this.restoration!);}
+    if (this.options.snapshot !== undefined && nestedFrame === undefined) {this.initialize(); await suspendJob(this.restoration!);}
     this.assertOpen();
     if (typeof source !== "string") throw new TypeError("Realm source must be a string.");
     if (sourceType === "module") return await this.evaluateModule(source, filename);
-    const script = this.options.classicScripts ? createEvalSource(source, {}, this.lease.owner, filename, {compactAst: true}) : undefined;
-    const module = script?.node ?? parseExecutableModule(source, filename, this.lease.owner);
-    const sourceRecord = script?.source ?? registerModuleSource(module, source);
+    const savedDriver = nestedFrame?.execution === undefined ? undefined : asyncFunctionResultOwners.get(nestedFrame.execution);
+    const savedOrigin = savedDriver?.generator === undefined ? undefined : getGeneratorOrigin(savedDriver.generator);
+    if (nestedFrame?.execution !== undefined && savedOrigin?.executionRoot === undefined)
+      throw new TypeError("Missing saved nested execution root.");
+    const script = savedOrigin === undefined && this.options.classicScripts ? createEvalSource(source, {}, this.lease.owner, filename, {compactAst: true}) : undefined;
+    const module = savedOrigin === undefined ? script?.node ?? parseExecutableModule(source, filename, this.lease.owner) : undefined;
+    const sourceRecord = module === undefined ? undefined : script?.source ?? registerModuleSource(module, source);
     // Each Script owns a charged identity that survives through its saved closures.
-    const sourceReference = this.options.sourceResolver !== undefined
-      ? freezeSourceReference({ referrer: filename }) : undefined;
+    const sourceReference = savedOrigin?.sourceReference ?? (this.options.sourceResolver !== undefined
+      ? freezeSourceReference({ referrer: filename }) : undefined);
     const releaseSource = retainValues(this.budget, () => [sourceRecord, sourceReference]);
     try {
       this.budget.chargeDataUsage(measureSandboxData([sourceRecord]));
-      if (sourceReference) this.budget.chargeDataUsage(measureSandboxData([sourceReference]));
+      if (savedOrigin === undefined && sourceReference) this.budget.chargeDataUsage(measureSandboxData([sourceReference]));
       this.initialize();
-      const moduleOptions = {...this.bridgeOptions(), wrappedModules: this.convertedModules};
-      const moduleEnvironment = script && Object.keys(this.modules).length === 0 && this.convertedModules.size === 0
-        ? createImmutableEmptyModuleEnvironment(moduleOptions)
-        : createModuleEnvironment(this.modules, moduleOptions);
-      if (sourceReference)
-        attachSourceLoader(moduleEnvironment,
-          (specifier, referrer, capability, attributes) => this.ensureSourceGraph().import(specifier, referrer, capability, attributes),
-          { preserveImmutableNamespaces: true });
-      const imports = script ? {} : resolveModuleImports(module, this.modules, {
-        environment: moduleEnvironment,
-        ...this.bridgeOptions(),
-        wrappedModules: this.convertedModules
-      });
-      this.scope!.moduleEnvironment = moduleEnvironment;
-      for (const [name, value] of Object.entries(imports)) {
-        const binding = this.scope!.lookup(name);
-        if (!binding.found) this.scope!.declare(name, "const", value);
-        else if (binding.value !== value) throw new TypeError(`Conflicting import '${name}'.`);
+      if (module !== undefined) {
+        const moduleOptions = {...this.bridgeOptions(), wrappedModules: this.convertedModules};
+        const moduleEnvironment = script && Object.keys(this.modules).length === 0 && this.convertedModules.size === 0
+          ? createImmutableEmptyModuleEnvironment(moduleOptions)
+          : createModuleEnvironment(this.modules, moduleOptions);
+        if (sourceReference)
+          attachSourceLoader(moduleEnvironment,
+            (specifier, referrer, capability, attributes) => this.ensureSourceGraph().import(specifier, referrer, capability, attributes),
+            { preserveImmutableNamespaces: true });
+        const imports = script ? {} : resolveModuleImports(module, this.modules, {
+          environment: moduleEnvironment,
+          ...this.bridgeOptions(),
+          wrappedModules: this.convertedModules
+        });
+        this.scope!.moduleEnvironment = moduleEnvironment;
+        for (const [name, value] of Object.entries(imports)) {
+          const binding = this.scope!.lookup(name);
+          if (!binding.found) this.scope!.declare(name, "const", value);
+          else if (binding.value !== value) throw new TypeError(`Conflicting import '${name}'.`);
+        }
       }
       const result = await interpret(
-        sourceRecord.nodes.get(0)!,
+        savedOrigin?.node ?? sourceRecord!.nodes.get(0)!,
         {
-          ...(script ? { script: { strict: script.strict } } : {}),
+          ...(savedOrigin?.executionRoot?.script ? {script: {strict: savedOrigin.executionRoot.strict ?? false}} : script ? { script: { strict: script.strict } } : {}),
           sourceReference,
-          onExecution: this.nestedDepth === 0 ? execution => {this.execution = execution;} : undefined,
+          onExecution: nestedFrame !== undefined ? execution => {nestedFrame.execution = execution;}
+            : this.nestedDepth === 0 ? execution => {this.execution = execution;} : undefined,
+          ...(nestedFrame?.execution === undefined ? {} : {snapshot: {bindings: {}, execution: nestedFrame.execution}}),
           onYield: this.checkpoint, shouldCheckpoint: () => this.failure !== undefined && this.failureSnapshot === undefined || (this.snapshotScheduler?.checkpointDue ?? false),
           scope: this.scope,
           useScopeDirectly: true,
@@ -1537,9 +1567,9 @@ class RealmState {
         }
       );
       this.assertOpen();
+      if (this.source === undefined && this.nestedDepth === 0) this.execution = undefined;
       return result;
     } finally {
-      if (this.source === undefined && this.nestedDepth === 0) this.execution = undefined;
       releaseSource();
     }
   }
@@ -1554,6 +1584,7 @@ class RealmState {
       (this.active === undefined && !(this.options.callbackScheduling === "after-prefix" && this.pendingCallbacks.size > 0))
     )
       throw new SandboxError("reentry");
+    if (typeof source !== "string") throw new TypeError("Realm source must be a string.");
     const leave = this.budget.enterCall();
     phase.evaluating = true;
     try {
@@ -1566,7 +1597,28 @@ class RealmState {
         this.poison(error);
         throw error;
       }
-      const result = await this.evaluateRaw(source, "<nested>", true);
+      const index = phase.nestedIndex++;
+      let frame = phase.nested?.[index];
+      if (frame !== undefined && frame.source !== source)
+        throw new TypeError("Nested source does not match its saved invocation.");
+      if (frame !== undefined && "status" in frame) throw this.exportValue(frame.value);
+      if (phase.nested !== undefined && frame === undefined) phase.nested[index] = frame = {source, queued: true};
+      // A represented host wait releases the outer job. Give its nested
+      // execution a separate owner before guest code can run or suspend.
+      let result: InterpreterResult;
+      try {
+        result = await (frame === undefined
+          ? this.evaluateRaw(source, "<nested>", true)
+          : this.queue.run(() => {
+            this.assertOpen();
+            delete frame.queued;
+            return this.evaluateRaw(source, "<nested>", true, undefined, false, frame);
+          }));
+      } catch (error) {
+        if (frame !== undefined && frame.execution === undefined && !(error instanceof SandboxError) && this.failure === undefined)
+          phase.nested![index] = {source, status: "rejected", value: coerceThrownValue(error, this.budget, [])};
+        throw error;
+      }
       if (!result.ok) throw new Error(result.error.message);
     } finally {
       this.nestedDepth--;

@@ -22,6 +22,12 @@ for (const [expression, input, expected] of [
   ["(.. | select(tag == \"!!map\")) |= with_entries(.key |= \"P_\" + .)", "a: &node {b: 'one'}\nc: *node\n", "P_a: &node {P_b: 'one'}\nP_c: *node\n"],
   [".. |= [.]", "a: {b: 1}\n", "- a:\n    - {b: [1]}\n"],
   ["(.. | select(tag == \"!!map\")) |= (to_entries | from_entries)", "a: {b: {c: 1}}\n", "a: {b: {c: 1}}\n"],
+  // Direct key assignments and metadata recorded with Mike Farah yq 4.53.3.
+  ["(... | select(is_key)) |= upcase", "# document\na: # branch\n  'b': 'one' # leaf\n  c: true\n  d: null\n  e: 3.40\n", "# document\nA: # branch\n  'B': 'one' # leaf\n  C: true\n  D: null\n  E: 3.40\n"],
+  ["(... | select(iskey)) = \"renamed\"", "# heading\n'a': 1 # line\n", "# heading\n'renamed': 1 # line\n"],
+  ["(... | select(is_key)) |= upcase", "base: &b {leaf: 'one'}\ncopy: *b\n", "BASE: &b {LEAF: 'one'}\nCOPY: *b\n"],
+  ["(... | select(is_key)) += \"_suffix\"", "a: {b: 2}\n", "a_suffix: {b_suffix: 2}\n"],
+  ["(... | select(is_key)) |= upcase | [... | select(is_key) | path]", "a: {b: 2}\n", "- - A\n- - A\n  - B\n"],
 ] as const) {
   for (const inplace of [false, true]) {
     test(`recursive update${inplace ? " in place" : ""}: ${expression} on ${JSON.stringify(input)}`, async () => {

@@ -44,7 +44,7 @@ class VolumeMember {
     this.remaining = Math.ceil(this.size / 512) * 512;
   }
   continuation(): Uint8Array {
-    const header = headerBytes({ name: "", type: "M", size: this.size - this.offset, linkname: "", mode: 0, uid: 0, gid: 0, mtime: 0 }, "gnu");
+    const header = headerBytes({ name: "", type: "M", size: this.size - this.offset, linkname: "", mode: 0, uid: 0, gid: 0, mtimeNs: 0n }, "gnu");
     header.set(this.name, 0);
     const offset = this.offset.toString(8);
     if (offset.length > 11) fail("multivolume offset exceeds GNU header capacity");

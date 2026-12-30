@@ -147,7 +147,7 @@ export class Evaluator {
     };
   }
 
-  async toEntries(input: Candidate): Promise<YAMLSeq> {
+  async toEntries(input: Candidate): Promise<Candidate> {
     const yaml = this.yaml;
     const base = dereference(input, yaml, this.work);
     if (!yaml.isCollection(base.node)) throw new MikeError(`to_entries only supports maps and arrays, got ${nodeTag(base.node, yaml)}`);
@@ -171,7 +171,13 @@ export class Evaluator {
       entry.items.push(new yaml.Pair(scalar(yaml, this.work, "value"), await cloneNode(member, yaml, this.work)));
       result.items.push(entry);
     }
-    return result;
+    const candidate = this.child(result, input);
+    // A replacement inherits its parent's origin, but a root replacement has none.
+    if (!candidate.ancestry) {
+      candidate.document = { ...input.document, filename: "", fileIndex: 0, documentIndex: 0 };
+      candidate.outputOrigin = { fileIndex: 0, documentIndex: 0 };
+    }
+    return candidate;
   }
 
   async fromEntries(input: Candidate): Promise<YAMLMap> {
@@ -548,12 +554,31 @@ export class Evaluator {
       }
       for (const [key, pair] of incomingPairs) {
         { const t = this.work.tick(); if (t) await t; }
-        const existing = existingPairs.get(key);
-        if (existing) existing.value = await this.merge(existing.value as Node, pair.value as Node, flags, depth + 1);
-        else if (!flags.includes("?")) output.items.push(new yaml.Pair(await cloneNode(pair.key as Node, yaml, this.work),
-          !yaml.isMap(left) && yaml.isMap(pair.value)
-            ? await this.merge(left, pair.value, flags, depth + 1)
-            : await cloneNode(pair.value as Node, yaml, this.work)));
+        let target = existingPairs.get(key);
+        const existing = target !== undefined;
+        if (target) target.value = await this.merge(target.value as Node, pair.value as Node, flags, depth + 1);
+        else {
+          if (flags.includes("?")) continue;
+          target = new yaml.Pair(await cloneNode(pair.key as Node, yaml, this.work),
+            !yaml.isMap(left) && yaml.isMap(pair.value)
+              ? await this.merge(left, pair.value, flags, depth + 1)
+              : await cloneNode(pair.value as Node, yaml, this.work));
+          output.items.push(target);
+        }
+        if ((!existing || !flags.includes("n")) && yaml.isNode(target.key) && yaml.isNode(pair.key)) {
+          const head = this.work.commentEdits.get(pair.key)?.head_comment ?? this.work.headComments.get(pair.key);
+          if (head) {
+            const t = this.work.tick(head.length + 1); if (t) await t;
+            // The first document's root header may be stored on its first key.
+            // Preserve it separately from the incoming key's own header.
+            if (existing && target === output.items[0] && target.key.commentBefore && !output.commentBefore && !this.work.headComments.has(target.key)
+              && !this.work.commentEdits.get(target.key)?.head_comment && this.work.headComments.has(output)) {
+              output.commentBefore = target.key.commentBefore;
+            }
+            target.key.commentBefore = null;
+            this.work.commentEdits.set(target.key, { ...this.work.commentEdits.get(target.key), head_comment: head });
+          }
+        }
       }
       return output;
     }
@@ -1091,8 +1116,7 @@ export class Evaluator {
         const children: Candidate[] = [];
         if (yaml.isMap(base.node)) {
           if (expression.kind === "recursive") base.node.items.forEach((pair, slot) => {
-            if (expression.includeKeys) children.push({ ...this.child(pair.key as Node, base),
-              ancestry: { parent: base, key: pair.key as Node, parsedKey: true }, keyNode: true });
+            if (expression.includeKeys) children.push({ ...this.child(pair.key as Node, base, base.node as YAMLMap, slot), keyNode: true });
             children.push(this.child(pair.value as Node, base, base.node as YAMLMap, slot));
           });
           else children.push(...(await this.entries(base)).values());
@@ -1190,7 +1214,7 @@ export class Evaluator {
           const target = targets[operator === "|=" && !attribute ? targets.length - 1 - index : index]!;
           if (compound) {
             // Earlier RHS expressions may have replaced a later target's value.
-            if (target.parent) target.node = (yaml.isMap(target.parent) ? target.parent.items[target.slot!]!.value : target.parent.items[target.slot!]) as Node;
+            if (target.parent) target.node = (yaml.isMap(target.parent) ? target.parent.items[target.slot!]![target.keyNode ? "key" : "value"] : target.parent.items[target.slot!]) as Node;
             else if (target.isDocumentRoot) target.node = target.document.doc.contents!;
             // Each RHS result uses the original target, while later targets see earlier updates.
             const original = { ...target, node: await cloneNode(target.node, yaml, this.work) };
@@ -1318,7 +1342,9 @@ export class Evaluator {
             result.document = { doc: new yaml.Document(node), filename: "", fileIndex: 0, documentIndex: 0, format: "yaml" };
             result.outputOrigin = { fileIndex: 0, documentIndex: 0 };
           }
-          if (["+", "-", "*", "/", "%"].includes(operator) && first.keyNode !== undefined) {
+          // Null-left addition adopts a value, retaining its source path without key-node status.
+          if (["+", "-", "*", "/", "%"].includes(operator) && first.keyNode !== undefined
+            && !(operator === "+" && nodeTag(first.node, yaml) === "!!null")) {
             result.keyNode = first.keyNode;
             if (first.ancestry) result.ancestry = first.ancestry;
           }
@@ -1803,11 +1829,11 @@ export class Evaluator {
       }
       if (name === "to_entries" || name === "from_entries") {
         if (name === "to_entries" && nodeTag(base.node, yaml) === "!!null") continue;
-        output.push(this.child(name === "to_entries" ? await this.toEntries(base) : await this.fromEntries(base), input)); continue;
+        output.push(name === "to_entries" ? await this.toEntries(input) : this.child(await this.fromEntries(base), input)); continue;
       }
       if (name === "with_entries") {
         if (nodeTag(base.node, yaml) === "!!null") continue;
-        const entries = this.child(await this.toEntries(base), input);
+        const entries = await this.toEntries(input);
         const transformed = new yaml.YAMLSeq(); this.work.node();
         if (entries.node.commentBefore !== undefined) transformed.commentBefore = entries.node.commentBefore;
         if (entries.node.comment !== undefined) transformed.comment = entries.node.comment;
@@ -1815,7 +1841,12 @@ export class Evaluator {
           for (const candidate of await next(expression.args[0]!, [entry], false)) transformed.items.push(await cloneNode(candidate.node, yaml, this.work));
         }
         const node = await this.fromEntries(this.child(transformed, input));
-        output.push(this.child(node, input));
+        const candidate = this.child(node, input);
+        // Collecting the transformed entries creates a new root, even for nested input.
+        candidate.document = { ...input.document, filename: "", fileIndex: 0, documentIndex: 0 };
+        candidate.outputOrigin = { fileIndex: 0, documentIndex: 0 };
+        delete candidate.ancestry;
+        output.push(candidate);
         continue;
       }
       if (name === "pick") {

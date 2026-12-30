@@ -115,6 +115,7 @@ pub fn run<H: TextHost>(
                 "sseKeepAliveMs",
                 "maxConcurrentToolCalls",
                 "maxQueuedToolCalls",
+                "maxActiveRequests",
                 "sessionStore",
                 "requestIdGenerator",
                 "observability",
@@ -152,12 +153,25 @@ pub fn run<H: TextHost>(
         ("resolved", [options, runtime]) => {
             let application = g!(*options, "requestServices");
             let path = g!(*runtime, "mcpPath");
-            let session = c!("undefined");
             let json = c!("true");
             host.call(
                 "resolved",
-                vec![*options, *runtime, application, path, session, json],
+                vec![*options, *runtime, application, path, json],
             )
+        }
+        ("hostedSession", [options]) => {
+            let advanced = g!(g!(*options, "oauth"), "advanced");
+            let stateful = if host.is_nullish(advanced)? {
+                false
+            } else {
+                let value = g!(advanced, "stateful");
+                host.is_true(value)?
+            };
+            let output = c!("object");
+            if !stateful {
+                put!(output, "sessionIdGenerator", c!("undefined"));
+            }
+            Ok(output)
         }
         ("subject", [context]) => {
             let auth = g!(*context, "auth");

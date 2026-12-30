@@ -3,7 +3,7 @@ import { statFusePath, renameFusePath } from "@poe-code/safe-fs/runtime-core";
 import { FsError, readBytes, writeBytes, commandRuntimeIdentity, type CommandDefinition, type FuseStat, type VirtualShellPlugin } from "safe-bash-contracts";
 import { getCommandArguments } from "safe-bash-contracts/command";
 import { shellValueBytes, shellValueFromBytes, shellValueText, type ShellValue } from "safe-bash-contracts/value";
-import { codeOf, define, diagnostic, lines, options, output, requireOperands, UsageError, value } from "safe-bash-io-engine/internal";
+import { codeOf, define, diagnostic, lines, options, output, requireOperands, UsageError } from "safe-bash-io-engine/internal";
 import { quoteShellOperand } from "safe-bash-contracts/escaping";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { admitFilesystemModes, filesystemCommandRequirements } from "safe-bash-io-engine/commands/filesystem-requirements";
@@ -14,8 +14,8 @@ import { MoveBudget, moveAcrossDevices, symlinkAliasesMoveTarget } from "./move.
 import { pathOf, basename, dirname, joinPath, appendPath, equalPaths, equalBytes, pathBytes, displayPath, maybeStat, compareObservedEntries } from "./path.js";
 
 const MV_LONG_OPTIONS = Object.freeze({
-  force: "f", interactive: "i", "no-clobber": "n", update: "update::", verbose: "v", backup: "backup:", suffix: "S",
-  "no-target-directory": "T", "target-directory": "t",
+  force: "f", interactive: "i", "no-clobber": "n", update: "update::", verbose: "v", backup: "backup::", suffix: "S",
+  "no-target-directory": "T", "target-directory": "t", "strip-trailing-slashes": false,
 } as const);
 
 export interface MvLimits {
@@ -33,35 +33,14 @@ export function createMvCommand(configuration: MvCommandsOptions = {}): CommandD
   }
   const readDirectory = createByteDirectoryReader(configuration.limits?.maxDirectoryEntries);
   const definition = define("mv", async context => {
-    let ended = false;
-    let optionValue = false;
     let overwrite: "f" | "i" | "n" | undefined;
     const commandArgs = getCommandArguments(context);
-    const operands: ShellValue[] = [];
+    let operands: ShellValue[] = [];
     let targetDirectory: ShellValue | undefined;
     let suffixValue: ShellValue | undefined;
-    const args = commandArgs.args.map(argument => {
-      if (optionValue) { optionValue = false; return argument; }
-      if (argument === "--") ended = true;
-      if (ended) return argument;
-      if (argument === "--force") overwrite = "f";
-      else if (argument === "--interactive") overwrite = "i";
-      else if (argument === "--no-clobber") overwrite = "n";
-      else if (argument.startsWith("-") && !argument.startsWith("--")) {
-        for (let offset = 1; offset < argument.length; offset++) {
-          const flag = argument[offset];
-          if (flag === "S" || flag === "t") {
-            optionValue = offset === argument.length - 1;
-            break;
-          }
-          if (flag === "f" || flag === "i" || flag === "n") overwrite = flag;
-        }
-      }
-      if (argument === "--suffix" || argument === "--target-directory") optionValue = true;
-      return argument === "--backup" ? `--backup=${context.env.VERSION_CONTROL || "existing"}` : argument;
-    });
+    let backupControl: string | undefined;
     let update = "all";
-    const parsed = options(args, "finuvbS:Tt:", MV_LONG_OPTIONS, false,
+    const parsed = options(commandArgs.args, "finuvbS:Tt:", MV_LONG_OPTIONS, false,
       index => operands.push(commandArgs.values[index]!),
       (key, index, offset) => {
         if (key !== "t" && key !== "S") return;
@@ -71,7 +50,9 @@ export function createMvCommand(configuration: MvCommandsOptions = {}): CommandD
         if (key === "t") targetDirectory = argument;
         else suffixValue = argument;
       }, (flag, argument) => {
-      if (flag === "u") update = "older";
+      if (flag === "f" || flag === "i" || flag === "n") overwrite = flag;
+      else if (flag === "backup") backupControl = argument ?? (context.env.VERSION_CONTROL || "existing");
+      else if (flag === "u") update = "older";
       else if (flag === "update") {
         if (argument !== undefined && argument !== "all" && argument !== "older" && argument !== "none" && argument !== "none-fail") {
           throw new UsageError(`invalid argument '${argument}' for 'update'`);
@@ -82,16 +63,27 @@ export function createMvCommand(configuration: MvCommandsOptions = {}): CommandD
     for (const flag of ["f", "i", "n"]) if (flag !== overwrite) parsed.flags.delete(flag);
     if (parsed.flags.has("n")) update = "none";
     const noClobber = update === "none" || update === "none-fail";
-    const control = value(parsed, "backup") ?? (parsed.flags.has("b") || parsed.flags.has("S") ? context.env.VERSION_CONTROL || "existing" : "none");
+    const backupRequested = parsed.flags.has("backup") || parsed.flags.has("b") || parsed.flags.has("S");
+    const control = backupControl ?? (backupRequested ? context.env.VERSION_CONTROL || "existing" : "none");
     const backupMode = matchBackupMode(control);
-    if (backupMode !== "none" && parsed.flags.has("n")) throw new UsageError("options --backup and --no-clobber are mutually exclusive");
-    if (backupMode !== "none" && noClobber) throw new UsageError(`options --backup and --update=${update} are mutually exclusive`);
+    if (backupRequested && parsed.flags.has("n")) throw new PublicDiagnostic("options --backup and --no-clobber are mutually exclusive");
+    if (backupRequested && noClobber) throw new PublicDiagnostic(`options --backup and --update=${update} are mutually exclusive`);
     let backupSuffix = suffixValue === undefined ? new TextEncoder().encode(normalizeBackupSuffix(context.env.SIMPLE_BACKUP_SUFFIX)) : shellValueBytes(suffixValue);
     if (!backupSuffix.length || backupSuffix.includes(47)) backupSuffix = Uint8Array.of(126);
     if ((parsed.values.get("t")?.length ?? 0) > 1) throw new PublicDiagnostic("multiple target directories specified");
     if (targetDirectory !== undefined && parsed.flags.has("T")) throw new UsageError("cannot combine --target-directory and --no-target-directory");
     requireOperands(parsed.operands, targetDirectory === undefined ? 2 : 1, parsed.flags.has("T") ? 2 : Infinity);
     const targetOperand = targetDirectory ?? operands.pop()!;
+    if (parsed.flags.has("strip-trailing-slashes")) {
+      operands = operands.map(operand => {
+        const bytes = shellValueBytes(operand);
+        let end = bytes.length;
+        while (end > 1 && bytes[end - 1] === 47) end--;
+        return end === bytes.length ? operand : typeof operand === "string"
+          ? operand.slice(0, operand.length - (bytes.length - end))
+          : shellValueFromBytes(bytes.subarray(0, end));
+      });
+    }
     const destination = pathOf(context, targetOperand);
     let directory = false;
     if (!parsed.flags.has("T")) {
@@ -156,6 +148,7 @@ export function createMvCommand(configuration: MvCommandsOptions = {}): CommandD
       } catch { context.signal.throwIfAborted(); }
     }
     const answers = lines(readBytes(context.stdin, context.signal));
+    const movedTargets = new Set<string>();
     let declined = false;
     try {
       const move = async (operand: ShellValue) => {
@@ -172,6 +165,16 @@ export function createMvCommand(configuration: MvCommandsOptions = {}): CommandD
             const answer = await answers.next();
             const first = answer.done ? undefined : answer.value.bytes[0];
             if (first !== 0x79 && first !== 0x59) { declined = true; return; }
+          }
+        }
+        // Keep byte-distinct names separate even when their display text matches.
+        const targetKey = pathBytes(target).join(",");
+        if (backupMode !== "numbered" && movedTargets.has(targetKey)) {
+          const sourceStat = await statFusePath(context.fs, source, { followFinal: false, signal: context.signal });
+          const targetStat = await maybeStat(context, target, false);
+          if (targetStat && sourceStat.type !== "directory" && targetStat.type !== "directory") {
+            await checkPair(source, target, sourceStat, targetStat, operand);
+            throw new PublicDiagnostic(`will not overwrite just-created ${quoteShellOperand(displayTarget)} with ${quoteShellOperand(shellValueText(operand))}`);
           }
         }
         let backup: FusePath | undefined;
@@ -240,6 +243,7 @@ export function createMvCommand(configuration: MvCommandsOptions = {}): CommandD
           if (backup) await renameFusePath(context.fs, backup, target, { signal: context.signal });
           throw error;
         }
+        movedTargets.add(targetKey);
         if (parsed.flags.has("v")) {
           const suffix = backup ? ` (backup: ${quoteShellOperand(displayTarget + new TextDecoder().decode(pathBytes(backup).subarray(pathBytes(target).length)))})` : "";
           await output(context, `renamed ${quoteShellOperand(shellValueText(operand))} -> ${quoteShellOperand(displayTarget)}${suffix}\n`);

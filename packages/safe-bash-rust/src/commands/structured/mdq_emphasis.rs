@@ -367,8 +367,11 @@ pub(super) fn reconstruct(
     mut events: Vec<Event>,
     ranges: &[(usize, usize, usize)],
 ) -> Result<Vec<Event>, String> {
+    let mut byte_shift = 0;
     for &(start, end, replacement) in ranges {
         let delta = replacement as isize - (end as isize - start as isize);
+        let start = start.saturating_add_signed(byte_shift);
+        let end = end.saturating_add_signed(byte_shift);
         let mut atoms = events
             .iter()
             .filter(|e| !matches!(e.kind, Kind::Mark(_)) && e.start < end && e.end >= start);
@@ -407,6 +410,7 @@ pub(super) fn reconstruct(
             }
             true
         });
+        byte_shift += delta;
     }
     let mut normalized: Vec<Event> = Vec::new();
     let mut containers = Vec::<usize>::new();

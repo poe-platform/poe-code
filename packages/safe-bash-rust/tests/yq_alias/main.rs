@@ -1,6 +1,7 @@
 mod yq_alias_add;
 mod yq_alias_assignment;
 mod yq_alias_equality;
+mod yq_alias_entries;
 mod yq_alias_exit;
 mod yq_alias_metadata;
 mod yq_alias_multiply;

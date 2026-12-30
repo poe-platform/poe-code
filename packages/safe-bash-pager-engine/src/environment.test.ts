@@ -151,16 +151,17 @@ for (const file of [false, true]) {
     { LANG: "fr_FR.ISO-8859-1", LESSCHARDEF: "8bcccbcc18b95.33b." },
   ] satisfies Record<string, string>[]) {
     test(`more searches ${JSON.stringify(env)} from ${file ? "file" : "stdin"}`, async t => {
-      const input = Buffer.from("skip\nCafé\n\n\nÿ\0", "latin1");
+      const input = Buffer.concat([Buffer.from("skip\nCafé\n\n\n"), Buffer.from("ÿ\0", "latin1")]);
       const result = await run(t, ["-s", "+/Café"], env, input, file, "more");
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stderr, "");
       assert.deepEqual(result.stdout, Buffer.concat([
-        Buffer.from(file ? "::::::::::::::\n/input\n::::::::::::::\n" : ""), Buffer.from("Café\n\nÿ\0", "latin1"),
+        Buffer.from(file ? "::::::::::::::\n/input\n::::::::::::::\n" : ""),
+        Buffer.from("Café\n\n"), Buffer.from("ÿ\0", "latin1"),
       ]));
     });
   }
-  for (const args of [["+2"], ["-s"], ["+/ÿ"]]) {
+  for (const args of [["+2"], ["-s"], ["+/^.$"]]) {
     test(`more ${args.join(" ")} preserves invalid UTF-8 from ${file ? "file" : "stdin"}`, async t => {
       const input = Buffer.from("skip\nÿ\n\n\né\0", "latin1");
       const result = await run(t, args, { LC_ALL: "C" }, input, file, "more");

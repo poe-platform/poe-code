@@ -254,8 +254,13 @@ export function* serializeSceneToSvgSteps(
   );
 
   if (scene.backgroundColor.toLowerCase() !== "transparent") {
+    // Cover the viewport, including the margins from SVG's default xMidYMid meet.
+    const scale = Math.min(scene.width / scene.viewBox.width, scene.height / scene.viewBox.height);
+    const width = scene.width / scale, height = scene.height / scale;
+    const x = scene.viewBox.x + (scene.viewBox.width - width) / 2;
+    const y = scene.viewBox.y + (scene.viewBox.height - height) / 2;
     parts.push(
-      `<rect width="${scene.viewBox.width}" height="${scene.viewBox.height}" fill="${escapeXml(scene.backgroundColor)}"/>`
+      `<rect x="${x}" y="${y}" width="${width}" height="${height}" fill="${escapeXml(scene.backgroundColor)}"/>`
     );
   }
 

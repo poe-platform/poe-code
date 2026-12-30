@@ -11,12 +11,12 @@ struct State {
 #[napi]
 pub struct NativeHttpEventHistory {
     state: RefCell<State>,
-    max_bytes: f64,
+    max_bytes: Option<f64>,
 }
 #[napi]
 impl NativeHttpEventHistory {
     #[napi(constructor)]
-    pub fn new(limit: f64, max_bytes: f64) -> Self {
+    pub fn new(limit: f64, max_bytes: Option<f64>) -> Self {
         Self {
             state: RefCell::new(State {
                 history: History::new(limit as usize),
@@ -38,7 +38,7 @@ impl NativeHttpEventHistory {
         let bytes: usize = char::decode_utf16(frame.iter().copied())
             .map(|c| c.map_or(3, |c| c.len_utf8()))
             .sum();
-        if bytes as f64 > self.max_bytes {
+        if self.max_bytes.is_some_and(|limit| bytes as f64 > limit) {
             return Ok(NativeJson(Value::Object(vec![(
                 "destroy".encode_utf16().collect(),
                 Value::Bool(true),

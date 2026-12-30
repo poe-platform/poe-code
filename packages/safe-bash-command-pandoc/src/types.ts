@@ -54,6 +54,7 @@ export type DiagnosticCode =
   | "W_LAYOUT_UNMEASURED"
   | "W_RAW_CONTENT"
   | "W_METADATA_CONFLICT"
+  | "W_DUPLICATE_LINK_REFERENCE"
   | "W_RESOURCE_MISSING";
 export interface Diagnostic {
   readonly code: DiagnosticCode;

@@ -4,6 +4,7 @@ import { readBytes, type ByteSource } from "safe-bash-contracts";
 import { IndexedDocument } from "safe-bash-diff-engine/document";
 import { decodeBytes, encodeBytes } from "safe-bash-io-engine/byte-encoding";
 import type { DiffFlags } from "./diff-options.js";
+import { displayWidth } from "./diff-output.js";
 
 /** Hold only a pending CR across block boundaries. Lone CRs remain byte text. */
 export async function* stripTrailingCr(source: ByteSource, signal: AbortSignal): ByteSource {
@@ -35,7 +36,7 @@ export async function* documentText(document: IndexedDocument, start: number, en
   if (utf8) { const tail = decoder.decode(); if (tail) yield tail; }
 }
 
-export async function* expandedSource(document: IndexedDocument, start: number, end: number, utf8: boolean, prefix: string, tabsize = 8): ByteSource {
+export async function* expandedSource(document: IndexedDocument, start: number, end: number, utf8: boolean, prefix: string, tabsize = 8, cLocale = false): ByteSource {
   let column = 0, pending = "";
   let afterCr = false;
   for await (const text of documentText(document, start, end, utf8)) {
@@ -55,7 +56,7 @@ export async function* expandedSource(document: IndexedDocument, start: number, 
         pending += character;
         if (character === "\r") column = 0;
         else if (character === "\b") column = Math.max(0, column - 1);
-        else if (character !== "\u0007" && character !== "\f" && character !== "\v") column += (character < "\u00a0" ? 1 : portableWidth(character.codePointAt(0)!));
+        else column += displayWidth(character, cLocale);
       }
       if (pending.length >= 4096) { yield encodeBytes(pending, utf8 ? "utf8" : "latin1"); pending = ""; }
     }
@@ -91,7 +92,7 @@ export async function* comparisonSource(document: IndexedDocument, options: Diff
             if (character === "\t") { const tabsize = options.tabsize ?? 8; count = tabsize - column % tabsize; expanded = " "; column += count; }
             else if (character === "\r") column = 0;
             else if (character === "\b") column = Math.max(0, column - 1);
-            else if (character !== "\u0007" && character !== "\f" && character !== "\v") column += (character < "\u00a0" ? 1 : portableWidth(character.codePointAt(0)!));
+            else if (character !== "\0" && character !== "\u0007" && character !== "\f" && character !== "\v") column += (options.cLocale && character >= "\u0080" ? 0 : character < "\u00a0" || character === "\u00ad" ? 1 : portableWidth(character.codePointAt(0)!));
           }
           for (let offset = 0; offset < count; offset++) {
             let value = expanded;

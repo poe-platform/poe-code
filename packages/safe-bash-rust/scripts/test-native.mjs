@@ -13,6 +13,7 @@ const options = {
     ...process.env,
     CARGO_TARGET_DIR: resolveCargoTargetDirectory(path.resolve(packageDirectory, '../..')),
     CARGO_INCREMENTAL: '0',
+    RUST_TEST_THREADS: '1',
   },
   encoding: 'utf8',
   stdio: ['inherit', 'pipe', 'inherit'],

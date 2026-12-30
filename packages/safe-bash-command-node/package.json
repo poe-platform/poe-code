@@ -151,12 +151,12 @@
   "dependencies": {
     "@jitl/quickjs-ng-wasmfile-release-asyncify": "0.32.0",
     "quickjs-emscripten-core": "0.32.0",
-    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz"
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.957.tgz"
   },
   "devDependencies": {
     "@poe-code/safe-js": "https://registry.npmjs.org/@poe-platform/safe-js/-/safe-js-1.0.177.tgz",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz",
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.957.tgz",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.77",
     "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.110",
     "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.63",
     "safe-bash-command-safejs": "npm:@poe-platform/safe-bash-command-safejs@0.0.46",
@@ -199,7 +199,8 @@
       "sourceExclude": [
         "src/shell.integration.ts",
         "src/pdfkit.integration.ts",
-        "src/hash-budget.integration.ts"
+        "src/hash-budget.integration.ts",
+        "src/child-launch.integration.ts"
       ]
     },
     "scriptTests": [

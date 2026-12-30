@@ -1,13 +1,17 @@
+import { formatTemporalLocale } from "./temporal-locale.js";
+import { reflectionMethods } from "../reflection-frame.js";
+import type { TemporalInputState } from "./temporal-input-state.js";
 import { recoverMissingIsoMonth } from "../intl-iso-month.js";
 import { Temporal as Backend } from "temporal-polyfill/full/implementation";
-import type { Budget } from "../budget.js";
+import {isFatalSandboxError,resumableBudgetErrors,type Budget} from "../budget.js";
 import { accessorAdapter } from "../accessors.js";
 import { createDataCheckpoint } from "../data-checkpoint.js";
 import { getFunctionRealmPrototype, registerRealmPrototype } from "../function-realm.js";
 import { sandboxGetProperty } from "../guest-proxy-get.js";
 import { getSandboxPrototype, materializeFunctionProperties, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype } from "../object-model.js";
 import { retainValues } from "../resources.js";
-import { sandboxNumber, sandboxString } from "../string-coercion.js";
+import type {PropertyOperationState} from "../property-operation-state.js";
+import { sandboxNumber, sandboxString, type PrimitiveConversionState } from "../string-coercion.js";
 import { createSandboxTemporalPlainYearMonth, hostTemporalPlainYearMonthFields, temporalPlainYearMonthFields, type TemporalPlainYearMonthFields } from "../temporal-plain-year-month.js";
 import { createSandboxClosure, type SandboxClosure, type SandboxObject, type SandboxValue } from "../values.js";
 import { readTemporalPlainYearMonth } from "./temporal-plain-year-month-input.js";
@@ -15,8 +19,6 @@ import { createSandboxTemporalPlainDate, hostTemporalPlainDateFields } from "../
 import { readTemporalDuration } from "./temporal-duration-input.js";
 import { createSandboxTemporalDuration, temporalDurationFieldNames } from "../temporal-duration.js";
 import { readTemporalDifferenceOptions } from "./temporal-difference-options.js";
-import { readDateTimeFormatOptions } from "../date-locale.js";
-import { canonicalizeGuestLocales } from "../intl-options.js";
 
 export function createTemporalPlainYearMonthConstructor(realmBudget: Budget, prototype: SandboxObject, plainDatePrototype: object, durationPrototype: object): SandboxClosure {
   const constructor: SandboxClosure = createSandboxClosure({
@@ -24,33 +26,57 @@ export function createTemporalPlainYearMonthConstructor(realmBudget: Budget, pro
     call: () => { throw new TypeError("Temporal.PlainYearMonth requires new."); },
     construct: async (args, context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-      const fields: number[] = [];
-      let result: SandboxValue;
-      let selected: SandboxValue;
-      let calendar: SandboxValue;
-      const release = retainValues(budget, () => [...args, ...fields, result, selected, calendar]);
+      const frame=context?.reflectionFrame;
+      const state=(frame?.state ?? {phase:"fields",index:0,cursor:0,fields:[]}) as {
+        phase:string;index:number;cursor:number;fields:number[];source?:string;calendar?:string;
+        conversion?:PrimitiveConversionState;result?:SandboxValue;prototype?:SandboxValue;
+        property?:PropertyOperationState;lookup?:{value?:SandboxValue;depth?:number};
+      };
+      if(frame!==undefined)frame.state=state;
+      const release=retainValues(budget,()=>[args,state]);
       try {
-        for (let index = 0; index < 2; index++) {
-          const number = await sandboxNumber(args[index], budget, context);
-          if (!Number.isFinite(number)) throw new RangeError("PlainYearMonth fields must be finite numbers.");
-          fields.push(Math.trunc(number));
+        if(state.phase==="fields") {
+          while(state.index<2) {
+            const number=await sandboxNumber(args[state.index],budget,context,false,state.conversion ??= {phase:"exotic-get",index:0,hook:undefined});
+            if(!Number.isFinite(number))throw new RangeError("PlainYearMonth fields must be finite numbers.");
+            state.fields.push(Math.trunc(number) || 0);delete state.conversion;state.index++;
+          }
+          state.phase="calendar";
         }
-        calendar = args[2] === undefined ? "iso8601" : args[2];
-        if (typeof calendar !== "string") throw new TypeError("PlainYearMonth calendar must be a string.");
-        budget.visitNode(calendar.length);
-        calendar = budget.allocateString(new Backend.PlainYearMonth(2000, 1, calendar).calendarId);
-        const day = await sandboxNumber(args[3] === undefined ? 1 : args[3], budget, context);
-        if (!Number.isFinite(day)) throw new RangeError("PlainYearMonth reference day must be finite.");
-        result = createSandboxTemporalPlainYearMonth({ isoYear: fields[0], isoMonth: fields[1], isoDay: Math.trunc(day), calendar });
-        const target = context?.newTarget ?? constructor;
-        selected = await sandboxGetProperty(target, "prototype", target, budget, context);
-        if (selected === null || typeof selected !== "object") selected = getFunctionRealmPrototype(target, "Temporal.PlainYearMonth", prototype);
-        setSandboxPrototype(result, selected, budget);
-        createDataCheckpoint(budget, context)(result, 0, true);
-        return result;
-      } finally { release(); }
+        if(state.phase==="calendar") {
+          const source=args[2]===undefined?"iso8601":args[2];
+          if(typeof source!=="string")throw new TypeError("PlainYearMonth calendar must be a string.");
+          state.source=source;
+          while(state.cursor<source.length){budget.visitNode();state.cursor++;}
+          state.calendar=new Backend.PlainYearMonth(2000,1,source).calendarId;state.phase="calendar-result";
+        }
+        if(state.phase==="calendar-result") {
+          try{budget.allocateString(state.calendar!);}
+          catch(error){
+            if(context?.reflectionFrame?.state===state && isFatalSandboxError(error) && error.budget==="stringLength")resumableBudgetErrors.add(error);
+            throw error;
+          }
+          state.phase="reference";
+        }
+        if(state.phase==="reference") {
+          const number=await sandboxNumber(args[3]===undefined?1:args[3],budget,context,false,state.conversion ??= {phase:"exotic-get",index:0,hook:undefined});
+          if(!Number.isFinite(number))throw new RangeError("PlainYearMonth reference day must be finite.");
+          state.result=createSandboxTemporalPlainYearMonth({isoYear:state.fields[0],isoMonth:state.fields[1],isoDay:Math.trunc(number) || 0,calendar:state.calendar!});
+          delete state.conversion;state.phase="prototype";
+        }
+        if(state.phase==="prototype") {
+          const target=context?.newTarget ?? constructor;
+          const selected=await sandboxGetProperty(target,"prototype",target,budget,context,undefined,state.property ??= {phase:"init"});
+          state.prototype=selected!==null && typeof selected==="object"?selected:getFunctionRealmPrototype(target,"Temporal.PlainYearMonth",prototype);
+          delete state.property;state.phase="install";
+        }
+        setSandboxPrototype(state.result as object,state.prototype as object,budget,true,state.lookup ??= {});
+        createDataCheckpoint(budget,context)(state.result!,0,true);
+        return state.result!;
+      } finally {release();}
     }
   });
+  reflectionMethods.set(constructor,"Temporal.PlainYearMonth.create");
   Object.defineProperty(materializeFunctionProperties(constructor), "prototype", { value: prototype, writable: false });
   Object.defineProperties(prototype, {
     constructor: { value: constructor, writable: true, configurable: true },
@@ -75,23 +101,22 @@ export function createTemporalPlainYearMonthConstructor(realmBudget: Budget, pro
     call: async (args, context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const fields = temporalPlainYearMonthFields(context?.thisValue);
-      let locales: string[] = [];
-      let options: Record<string, string | number | boolean> = Object.create(null);
-      const release = retainValues(budget, () => [fields, ...args, locales, options]);
+      const release = retainValues(budget, () => [fields, ...args]);
       try {
-        locales = await canonicalizeGuestLocales(args[0], budget, context);
-        options = await readDateTimeFormatOptions(args[1], budget, context);
-        // Validate the requested zone in guest order, then format the owned
-        // calendar date without shifting its year/month by that zone.
-        delete options.timeZone;
-        const value = new Backend.PlainYearMonth(fields.isoYear, fields.isoMonth, fields.calendar, fields.isoDay);
-        const result = value.toLocaleString(locales, options as Intl.DateTimeFormatOptions);
-        return budget.allocateString(recoverMissingIsoMonth(result, locales, { ...options, timeZone: "UTC" }, "format", () => [
-          new Backend.PlainDate(fields.isoYear, fields.isoMonth, fields.isoDay).toZonedDateTime("UTC").epochMilliseconds
-        ]));
+        return await formatTemporalLocale(args,budget,context,(locales,options)=>{
+          // Validate the requested zone in guest order, then format the owned
+          // calendar date without shifting its year/month by that zone.
+          delete options.timeZone;
+          const value = new Backend.PlainYearMonth(fields.isoYear, fields.isoMonth, fields.calendar, fields.isoDay);
+          const result = value.toLocaleString(locales, options as Intl.DateTimeFormatOptions);
+          return recoverMissingIsoMonth(result, locales, { ...options, timeZone: "UTC" }, "format", () => [
+            new Backend.PlainDate(fields.isoYear, fields.isoMonth, fields.isoDay).toZonedDateTime("UTC").epochMilliseconds
+          ]);
+        });
       } finally { release(); }
     }
   });
+  reflectionMethods.set(toLocaleString,"Temporal.PlainYearMonth.toLocaleString");
   Object.defineProperty(prototype, "toLocaleString", { value: toLocaleString, writable: true, configurable: true });
   methods.push(toLocaleString);
   for (const name of ["until", "since"] as const) {
@@ -175,22 +200,28 @@ export function createTemporalPlainYearMonthConstructor(realmBudget: Budget, pro
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const fields = temporalPlainYearMonthFields(context?.thisValue);
       const result = await readTemporalPlainYearMonth(input, options, budget, context, fields);
-      setSandboxPrototype(result, prototype, budget);
+      const frame = context?.reflectionFrame?.operation === "Temporal.PlainYearMonth.with" ? context.reflectionFrame : undefined;
+      const state = frame?.state as unknown as TemporalInputState | undefined;
+      setSandboxPrototype(result, prototype, budget, true, state === undefined ? undefined : state.lookup ??= {});
       createDataCheckpoint(budget, context)(result, 0, true);
       return result;
     }
   });
+  reflectionMethods.set(withFields, "Temporal.PlainYearMonth.with");
   Object.defineProperty(prototype, "with", { value: withFields, writable: true, configurable: true });
   methods.push(withFields);
   const from = createSandboxClosure({ guest: true, sandbox: true, name: "from", length: 1,
     call: async ([input, options], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const result = await readTemporalPlainYearMonth(input, options, budget, context);
-      setSandboxPrototype(result, prototype, budget);
+      const frame = context?.reflectionFrame?.operation === "Temporal.PlainYearMonth.from" ? context.reflectionFrame : undefined;
+      const state = frame?.state as unknown as TemporalInputState | undefined;
+      setSandboxPrototype(result, prototype, budget, true, state === undefined ? undefined : state.lookup ??= {});
       createDataCheckpoint(budget, context)(result, 0, true);
       return result;
     }
   });
+  reflectionMethods.set(from, "Temporal.PlainYearMonth.from");
   Object.defineProperty(materializeFunctionProperties(constructor), "from", { value: from, writable: true, configurable: true });
   methods.push(from);
   const compare = createSandboxClosure({ guest: true, sandbox: true, name: "compare", length: 2,

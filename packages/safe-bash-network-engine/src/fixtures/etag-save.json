@@ -1,0 +1,23 @@
+{
+  "reference": "curl 8.10.1; recorded loopback HTTP responses, saved files and subsequent If-None-Match headers; both requests return exit 0 and empty stdout/stderr",
+  "cases": [
+    {"name": "missing, HTTP 200, ETag", "initial": null, "status": 200, "etag": "\"new\"", "saved": "\"new\"\n", "compare": "\"new\""},
+    {"name": "missing, HTTP 200, no ETag", "initial": null, "status": 200, "etag": null, "saved": "", "compare": "\"\""},
+    {"name": "missing, HTTP 204, no ETag", "initial": null, "status": 204, "etag": null, "saved": "", "compare": "\"\""},
+    {"name": "missing, HTTP 304, ETag", "initial": null, "status": 304, "etag": "\"new\"", "saved": "\"new\"\n", "compare": "\"new\""},
+    {"name": "missing, HTTP 304, no ETag", "initial": null, "status": 304, "etag": null, "saved": "", "compare": "\"\""},
+    {"name": "missing, HTTP 404, ETag", "initial": null, "status": 404, "etag": "\"error\"", "saved": "", "compare": "\"\""},
+    {"name": "empty, HTTP 200, ETag", "initial": "", "status": 200, "etag": "\"new\"", "saved": "\"new\"\n", "compare": "\"new\""},
+    {"name": "empty, HTTP 200, no ETag", "initial": "", "status": 200, "etag": null, "saved": "", "compare": "\"\""},
+    {"name": "empty, HTTP 204, no ETag", "initial": "", "status": 204, "etag": null, "saved": "", "compare": "\"\""},
+    {"name": "empty, HTTP 304, ETag", "initial": "", "status": 304, "etag": "\"new\"", "saved": "\"new\"\n", "compare": "\"new\""},
+    {"name": "empty, HTTP 304, no ETag", "initial": "", "status": 304, "etag": null, "saved": "", "compare": "\"\""},
+    {"name": "empty, HTTP 404, ETag", "initial": "", "status": 404, "etag": "\"error\"", "saved": "", "compare": "\"\""},
+    {"name": "populated, HTTP 200, ETag", "initial": "\"old\"\n", "status": 200, "etag": "\"new\"", "saved": "\"new\"\n", "compare": "\"new\""},
+    {"name": "populated, HTTP 200, no ETag", "initial": "\"old\"\n", "status": 200, "etag": null, "saved": "\"old\"\n", "compare": "\"old\""},
+    {"name": "populated, HTTP 204, no ETag", "initial": "\"old\"\n", "status": 204, "etag": null, "saved": "\"old\"\n", "compare": "\"old\""},
+    {"name": "populated, HTTP 304, ETag", "initial": "\"old\"\n", "status": 304, "etag": "\"new\"", "saved": "\"new\"\n", "compare": "\"new\""},
+    {"name": "populated, HTTP 304, no ETag", "initial": "\"old\"\n", "status": 304, "etag": null, "saved": "\"old\"\n", "compare": "\"old\""},
+    {"name": "populated, HTTP 404, ETag", "initial": "\"old\"\n", "status": 404, "etag": "\"error\"", "saved": "\"old\"\n", "compare": "\"old\""}
+  ]
+}

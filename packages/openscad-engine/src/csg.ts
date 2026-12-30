@@ -1,0 +1,264 @@
+import { cross, dot, meshBounds, normalize, subtract, type Color, type Mesh, type Vec3 } from "./mesh.js";
+import type { GeometryBudget } from "./geometry-budget.js";
+import { cube } from "./primitives.js";
+
+interface Plane { normal: Vec3; distance: number }
+interface Polygon { points: Vec3[]; plane: Plane; color?: Color }
+interface BspNode { plane?: Plane; polygons: Polygon[]; front?: BspNode; back?: BspNode }
+interface Partition { front: Polygon[]; back: Polygon[]; coplanarFront: Polygon[]; coplanarBack: Polygon[] }
+
+function polygonPlane(points: Vec3[]): Plane | undefined {
+  const origin = points[0];
+  if (!origin) return undefined;
+  for (let i = 1; i + 1 < points.length; i++) {
+    const normal = normalize(cross(subtract(points[i]!, origin), subtract(points[i + 1]!, origin)));
+    if (dot(normal, normal) > 0) return { normal, distance: dot(normal, origin) };
+  }
+  return undefined;
+}
+
+function partition(polygon: Polygon, plane: Plane, epsilon: number, budget: GeometryBudget): Partition {
+  const result: Partition = { front: [], back: [], coplanarFront: [], coplanarBack: [] };
+  const distances = polygon.points.map(point => dot(plane.normal, point) - plane.distance);
+  const sides = distances.map(value => value > epsilon ? 1 : value < -epsilon ? -1 : 0);
+  const front = sides.includes(1), back = sides.includes(-1);
+  if (!front && !back) {
+    (dot(plane.normal, polygon.plane.normal) >= 0 ? result.coplanarFront : result.coplanarBack).push(polygon);
+  } else if (!back) result.front.push(polygon);
+  else if (!front) result.back.push(polygon);
+  else {
+    const frontPoints: Vec3[] = [], backPoints: Vec3[] = [];
+    for (let i = 0; i < polygon.points.length; i++) {
+      const next = (i + 1) % polygon.points.length;
+      const point = polygon.points[i]!, endpoint = polygon.points[next]!;
+      if (sides[i]! >= 0) frontPoints.push(point);
+      if (sides[i]! <= 0) backPoints.push(point);
+      if (sides[i]! * sides[next]! < 0) {
+        const ratio = distances[i]! / (distances[i]! - distances[next]!);
+        const intersection: Vec3 = [point[0] + ratio * (endpoint[0] - point[0]), point[1] + ratio * (endpoint[1] - point[1]), point[2] + ratio * (endpoint[2] - point[2])];
+        budget.allocate(1, 0); frontPoints.push(intersection); backPoints.push(intersection);
+      }
+    }
+    if (frontPoints.length >= 3) { budget.allocate(0, 1); result.front.push({ ...polygon, points: frontPoints }); }
+    if (backPoints.length >= 3) { budget.allocate(0, 1); result.back.push({ ...polygon, points: backPoints }); }
+  }
+  return result;
+}
+
+function* build(tree: BspNode, polygons: Polygon[], epsilon: number, budget: GeometryBudget): Generator<void> {
+  const pending = [{ tree, polygons }];
+  while (pending.length) {
+    const task = pending.pop()!;
+    if (!task.polygons.length) continue;
+    task.tree.plane ??= task.polygons[0]!.plane;
+    const front: Polygon[] = [], back: Polygon[] = [];
+    for (const polygon of task.polygons) {
+      if (budget.step(polygon.points.length)) yield;
+      const parts = partition(polygon, task.tree.plane, epsilon, budget);
+      for (const part of parts.front) front.push(part);
+      for (const part of parts.back) back.push(part);
+      for (const part of parts.coplanarFront) task.tree.polygons.push(part);
+      for (const part of parts.coplanarBack) task.tree.polygons.push(part);
+    }
+    if (front.length) { task.tree.front ??= { polygons: [] }; pending.push({ tree: task.tree.front, polygons: front }); }
+    if (back.length) { task.tree.back ??= { polygons: [] }; pending.push({ tree: task.tree.back, polygons: back }); }
+  }
+}
+
+function* clip(polygons: Polygon[], tree: BspNode, epsilon: number, budget: GeometryBudget): Generator<void, Polygon[]> {
+  const result: Polygon[] = [];
+  const pending = [{ polygons, tree }];
+  while (pending.length) {
+    const task = pending.pop()!;
+    if (!task.tree.plane) { for (const polygon of task.polygons) result.push(polygon); continue; }
+    const front: Polygon[] = [], back: Polygon[] = [];
+    for (const polygon of task.polygons) {
+      if (budget.step(polygon.points.length)) yield;
+      const parts = partition(polygon, task.tree.plane, epsilon, budget);
+      for (const part of parts.front) front.push(part);
+      for (const part of parts.coplanarFront) front.push(part);
+      for (const part of parts.back) back.push(part);
+      for (const part of parts.coplanarBack) back.push(part);
+    }
+    if (task.tree.front) pending.push({ tree: task.tree.front, polygons: front });
+    else for (const polygon of front) result.push(polygon);
+    if (task.tree.back) pending.push({ tree: task.tree.back, polygons: back });
+  }
+  return result;
+}
+
+function* nodes(tree: BspNode): Generator<BspNode> {
+  const pending = [tree];
+  while (pending.length) {
+    const node = pending.pop()!; yield node;
+    if (node.front) pending.push(node.front);
+    if (node.back) pending.push(node.back);
+  }
+}
+
+function* clipTree(tree: BspNode, other: BspNode, epsilon: number, budget: GeometryBudget): Generator<void> {
+  for (const node of nodes(tree)) node.polygons = yield* clip(node.polygons, other, epsilon, budget);
+}
+
+function invert(tree: BspNode): void {
+  for (const node of nodes(tree)) {
+    if (node.plane) node.plane = { normal: [-node.plane.normal[0], -node.plane.normal[1], -node.plane.normal[2]], distance: -node.plane.distance };
+    node.polygons = node.polygons.map(polygon => ({ ...polygon, points: [...polygon.points].reverse(), plane: {
+      normal: [-polygon.plane.normal[0], -polygon.plane.normal[1], -polygon.plane.normal[2]], distance: -polygon.plane.distance
+    } }));
+    const front = node.front, back = node.back;
+    if (back) node.front = back; else delete node.front;
+    if (front) node.back = front; else delete node.back;
+  }
+}
+
+function allPolygons(tree: BspNode): Polygon[] {
+  const result: Polygon[] = [];
+  for (const node of nodes(tree)) for (const polygon of node.polygons) result.push(polygon);
+  return result;
+}
+
+function polygons(mesh: Mesh): Polygon[] {
+  const result: Polygon[] = [];
+  for (const face of mesh.faces) {
+    const points = face.vertices.map(index => mesh.vertices[index]!);
+    const plane = polygonPlane(points);
+    if (plane) result.push({ points, plane, ...(face.color ? { color: face.color } : {}) });
+  }
+  return result;
+}
+
+function* meshTree(mesh: Mesh, epsilon: number, budget: GeometryBudget): Generator<void, BspNode> {
+  const root: BspNode = { polygons: [] };
+  const faces = polygons(mesh);
+  if (!mesh.convex) { yield* build(root, faces, epsilon, budget); return root; }
+  // A convex solid is the intersection of the back half-spaces of its faces.
+  // Its BSP has no front branches, so no polygon partitioning is necessary.
+  let node = root;
+  for (let i = 0; i < faces.length; i++) {
+    if (budget.step()) yield;
+    node.plane = faces[i]!.plane; node.polygons.push(faces[i]!);
+    if (i + 1 < faces.length) { node.back = { polygons: [] }; node = node.back; }
+  }
+  return root;
+}
+
+export function* booleanMesh(operation: "union" | "difference" | "intersection", left: Mesh, right: Mesh, budget: GeometryBudget): Generator<void, Mesh> {
+  if (!left.faces.length) return operation === "union" ? right : left;
+  if (!right.faces.length) return operation === "intersection" ? right : left;
+  const aBounds = meshBounds(left), bBounds = meshBounds(right);
+  const min: Vec3 = [0, 0, 0], max: Vec3 = [0, 0, 0];
+  let disjoint = false;
+  for (const axis of [0, 1, 2] as const) {
+    min[axis] = Math.min(aBounds.min[axis], bBounds.min[axis]); max[axis] = Math.max(aBounds.max[axis], bBounds.max[axis]);
+    if (aBounds.max[axis] < bBounds.min[axis] || bBounds.max[axis] < aBounds.min[axis]) disjoint = true;
+  }
+  if (disjoint && operation !== "union") return operation === "difference" ? left : { dimension: 3, vertices: [], faces: [] };
+  if (disjoint) {
+    budget.allocate(left.vertices.length + right.vertices.length, left.faces.length + right.faces.length);
+    const result: Mesh = { dimension: 3, vertices: [...left.vertices, ...right.vertices], faces: [...left.faces] };
+    for (const face of right.faces) {
+      if (budget.step(face.vertices.length)) yield;
+      result.faces.push({ ...face, vertices: face.vertices.map(i => i + left.vertices.length) });
+    }
+    return result;
+  }
+  const scale = Math.max(...subtract(max, min));
+  const epsilon = Math.max(scale * 1e-9, ...min.map(value => Math.abs(value) * Number.EPSILON * 16), ...max.map(value => Math.abs(value) * Number.EPSILON * 16));
+  const a = yield* meshTree(left, epsilon, budget), b = yield* meshTree(right, epsilon, budget);
+  if (operation !== "union") invert(a);
+  if (operation === "intersection") {
+    yield* clipTree(b, a, epsilon, budget); invert(b);
+    yield* clipTree(a, b, epsilon, budget); yield* clipTree(b, a, epsilon, budget);
+  } else {
+    yield* clipTree(a, b, epsilon, budget); yield* clipTree(b, a, epsilon, budget);
+    invert(b); yield* clipTree(b, a, epsilon, budget); invert(b);
+  }
+  yield* build(a, allPolygons(b), epsilon, budget);
+  if (operation !== "union") invert(a);
+  const result: Mesh = { dimension: 3, vertices: [], faces: [] };
+  const vertices = new Map<string, number>();
+  for (const node of nodes(a)) for (const polygon of node.polygons) {
+    if (budget.step(polygon.points.length)) yield;
+    const indices: number[] = [];
+    for (const point of polygon.points) {
+      const key = point.map((value, axis) => Math.round((value - min[axis]!) / epsilon)).join(",");
+      let index = vertices.get(key);
+      if (index === undefined) { budget.allocate(1, 0); index = result.vertices.length; vertices.set(key, index); result.vertices.push(point); }
+      if (indices.at(-1) !== index) indices.push(index);
+    }
+    if (indices[0] === indices.at(-1)) indices.pop();
+    if (indices.length >= 3) { budget.allocate(0, 1); result.faces.push({ vertices: indices, ...(polygon.color ? { color: polygon.color } : {}) }); }
+  }
+  return result;
+}
+
+/** The solid leaves of its boundary BSP partition a polyhedron into convex
+ * cells. Minkowski sums distribute over this union, including concave inputs. */
+export function* convexCells(mesh: Mesh, budget: GeometryBudget): Generator<void, Vec3[][]> {
+  if (!mesh.faces.length) return [];
+  if (mesh.convex) return [mesh.vertices];
+  const bounds = meshBounds(mesh), span = subtract(bounds.max, bounds.min);
+  const epsilon = Math.max(...span.map(n => n * 1e-9), ...bounds.min.map(n => Math.abs(n) * Number.EPSILON * 16), ...bounds.max.map(n => Math.abs(n) * Number.EPSILON * 16));
+  const boundary = polygons(mesh);
+  let convex = true;
+  for (const polygon of boundary) {
+    for (const point of mesh.vertices) {
+      if (budget.step()) yield;
+      if (dot(polygon.plane.normal, point) - polygon.plane.distance > epsilon) { convex = false; break; }
+    }
+    if (!convex) break;
+  }
+  if (convex) return [mesh.vertices];
+  const tree: BspNode = { polygons: [] };
+  yield* build(tree, boundary, epsilon, budget);
+  const box = cube(span, false, budget);
+  for (const point of box.vertices) for (const axis of [0, 1, 2] as const) point[axis] += bounds.min[axis];
+  const pending: { tree: BspNode; cell: Polygon[] }[] = [{ tree, cell: polygons(box) }], result: Vec3[][] = [];
+  const points = (cell: Polygon[]): Vec3[] => {
+    const unique = new Map<string, Vec3>();
+    for (const polygon of cell) for (const point of polygon.points) unique.set(point.map((n, axis) => Math.round((n - bounds.min[axis]!) / epsilon)).join(","), point);
+    return [...unique.values()];
+  };
+  while (pending.length) {
+    const { tree, cell } = pending.pop()!;
+    if (!tree.plane) continue;
+    const plane = tree.plane, vertices = points(cell);
+    let front = false, back = false;
+    for (const point of vertices) {
+      if (budget.step()) yield;
+      const distance = dot(plane.normal, point) - plane.distance;
+      if (distance > epsilon) front = true;
+      if (distance < -epsilon) back = true;
+    }
+    let frontCell: Polygon[] = [], backCell: Polygon[] = [];
+    if (!front) backCell = cell;
+    else if (!back) frontCell = cell;
+    else {
+      const capPoints = new Map<string, Vec3>();
+      for (const polygon of cell) {
+        if (budget.step(polygon.points.length)) yield;
+        const split = partition(polygon, plane, epsilon, budget);
+        for (const p of split.front) frontCell.push(p);
+        for (const p of split.back) backCell.push(p);
+        for (const p of [...split.front, ...split.back]) for (const point of p.points) if (Math.abs(dot(plane.normal, point) - plane.distance) <= epsilon)
+          capPoints.set(point.map((n, axis) => Math.round((n - bounds.min[axis]!) / epsilon)).join(","), point);
+      }
+      const cap = [...capPoints.values()], center: Vec3 = [0, 0, 0];
+      for (const point of cap) for (const axis of [0, 1, 2] as const) center[axis] += point[axis] / cap.length;
+      const u = normalize(cross(Math.abs(plane.normal[2]) < 0.9 ? [0, 0, 1] : [0, 1, 0], plane.normal)), v = cross(plane.normal, u);
+      cap.sort((a, b) => Math.atan2(dot(subtract(a, center), v), dot(subtract(a, center), u)) - Math.atan2(dot(subtract(b, center), v), dot(subtract(b, center), u)));
+      if (cap.length >= 3) {
+        budget.allocate(0, 2);
+        backCell.push({ points: cap, plane });
+        frontCell.push({ points: [...cap].reverse(), plane: { normal: [-plane.normal[0], -plane.normal[1], -plane.normal[2]], distance: -plane.distance } });
+      }
+    }
+    if (frontCell.length && tree.front) pending.push({ tree: tree.front, cell: frontCell });
+    if (backCell.length) {
+      if (tree.back) pending.push({ tree: tree.back, cell: backCell });
+      else { const vertices = points(backCell); budget.allocate(vertices.length, 0); result.push(vertices); }
+    }
+  }
+  return result;
+}

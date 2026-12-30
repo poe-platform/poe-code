@@ -8,6 +8,29 @@ import { applyStoredHunks } from "./stored-hunks.js";
 import { TargetDocuments, targetBytes } from "./stored-target.js";
 import { filesystem } from "./helpers.test.js";
 
+for (const stored of [false, true]) test(`insertion at EOF carries displacement to later hunks: stored=${stored}`, async () => {
+  const fs = await filesystem();
+  const context: CommandContext = { fs, cwd: "/work", env: {}, command: "patch", args: [], signal: new AbortController().signal,
+    stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } };
+  const budget = new Budget(context, {}), documents = new TargetDocuments(budget);
+  try {
+    const [patch] = await parseUnified("--- target\n+++ target\n@@ -2,0 +3 @@\n+first\n@@ -3,0 +5 @@\n+last\n\\ No newline at end of file\n", budget);
+    const outcomes: HunkOutcome[] = [];
+    let actual: string;
+    if (stored) {
+      const result = await applyStoredHunks(await documents.load(targetBytes("one")), patch!, 0, budget, false, { outcomes }, documents);
+      const bytes: Uint8Array[] = [];
+      for await (const chunk of result.range(0, result.size)) bytes.push(chunk);
+      actual = Buffer.concat(bytes).toString();
+    } else actual = await applyHunks("one", patch!, 0, budget, false, { outcomes });
+    assert.equal(actual, "one\nfirst\nlast");
+    assert.deepEqual(outcomes.map(({ failed, line, offset, fuzz }) => ({ failed, line, offset, fuzz })), [
+      { failed: false, line: 2, offset: -1, fuzz: 0 },
+      { failed: false, line: 3, offset: -2, fuzz: 0 },
+    ]);
+  } finally { await documents.close(); }
+});
+
 for (const [original, options] of [
   ["head\nold\ntail\n", {}],
   ["head\nold\ntail\n", { ifdef: "FLAG" }],

@@ -1,4 +1,5 @@
 import { parseEd, applyEd } from "./patch-ed.js";
+import { TimeZone } from "safe-bash-calendar-engine/time-env/calendar";
 import { IndexedDocument, closeDocumentResources } from "safe-bash-diff-engine/document";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { TargetDocuments, equalTargetLines, targetBytes } from "./stored-target.js";
@@ -198,7 +199,9 @@ async function applyContent(sourcePatch: FilePatch, current: IndexedDocument, ex
   let reverseMismatch = false;
   const declaredCreation = patch.oldPath === "/dev/null" || (patch.oldEpoch && await emptySide("old"));
   const declaredDeletion = patch.newPath === "/dev/null" || (patch.newEpoch && await emptySide("new", false));
-  if (!options.force && ((declaredCreation && current.size !== 0) || (declaredDeletion && !exists))) {
+  const alreadyEmpty = !options.force && exists && current.size === 0
+    && patch.format !== "normal" && patch.hunks.length > 0 && await emptySide("new");
+  if (!options.force && ((declaredCreation && current.size !== 0) || (declaredDeletion && !exists) || alreadyEmpty)) {
     patch = reversePatch(patch);
     reversed = !reversed;
     autoReversed = true;
@@ -230,9 +233,9 @@ async function applyContent(sourcePatch: FilePatch, current: IndexedDocument, ex
   const deletion = patch.newPath === "/dev/null" || (patch.newEpoch && await emptySide("new"));
   if (autoReversed && (options.forward || !options.batch)) {
     await documents.release(result);
-    return { result: current, outcomes: outcomeStore.create(patch), reversed, autoReversed, reverseMismatch, deletion: false, skipped: true };
+    return { result: current, outcomes: outcomeStore.create(patch), reversed, autoReversed, reverseMismatch, alreadyEmpty, deletion: false, skipped: true };
   }
-  return { result, outcomes, reversed, autoReversed, reverseMismatch, deletion };
+  return { result, outcomes, reversed, autoReversed, reverseMismatch, alreadyEmpty, deletion };
 }
 
 async function unchanged(item: Prepared, budget: Budget, documents: TargetDocuments): Promise<void> {
@@ -481,11 +484,14 @@ async function run(context: CommandContext, budget: Budget): Promise<number> {
         return;
       }
       let { result, deletion } = applied;
-      const { outcomes, reversed, autoReversed, reverseMismatch } = applied;
+      const { outcomes, reversed, autoReversed, reverseMismatch, alreadyEmpty } = applied;
+      const reverseMessage = alreadyEmpty
+        ? `The next patch would empty out the file ${quotePatchName(name, options.quotingStyle)},\nwhich is already empty!  `
+        : "Reversed (or previously applied) patch detected!  ";
       if (applied.skipped) {
         if (options.atomic && !options.forward) throw new ToolError(`reversed patch requires --batch or --reverse: ${name}`, 1);
         const destination = rejectName(output ?? name, paths);
-        const rejectPath = options.dryRun || destination === undefined ? undefined : resolvePath(context.cwd, destination);
+        const rejectPath = alreadyEmpty || options.dryRun || destination === undefined ? undefined : resolvePath(context.cwd, destination);
         if (rejectPath !== undefined) {
           await authorizeOutputs([rejectPath], targets, paths.input, budget);
           if (backupPaths.has(rejectPath)) throw new ToolError("reject path aliases another section's backup");
@@ -505,8 +511,8 @@ async function run(context: CommandContext, budget: Budget): Promise<number> {
           }
           rejectPaths.add(rejectPath);
         }
-        if (!options.quiet && sourcePatch.format !== "ed") await status(`${options.dryRun ? "checking" : "patching"} file ${quotePatchName(name, options.quotingStyle)}\n`);
-        await status(`Reversed (or previously applied) patch detected!  Skipping patch.\n${sourcePatch.hunks.length} out of ${sourcePatch.hunks.length} ${sourcePatch.hunks.length === 1 ? "hunk" : "hunks"} ignored${rejectPath === undefined ? "" : ` -- saving rejects to file ${destination}`}\n`);
+        if (!alreadyEmpty && !options.quiet && sourcePatch.format !== "ed") await status(`${options.dryRun ? "checking" : "patching"} file ${quotePatchName(name, options.quotingStyle)}\n`);
+        await status(`${reverseMessage}Skipping patch.\n${sourcePatch.hunks.length} out of ${sourcePatch.hunks.length} ${sourcePatch.hunks.length === 1 ? "hunk" : "hunks"} ignored${rejectPath === undefined ? "" : ` -- saving rejects to file ${destination}`}\n`);
         exitCode = 1;
         return;
       }
@@ -542,8 +548,8 @@ async function run(context: CommandContext, budget: Budget): Promise<number> {
       let mtimeNs: bigint | undefined;
       let timeMessage = "";
       if (options.setTime) {
-        const oldTime = patchTimestamp(reversed ? sourcePatch.newHeader : sourcePatch.oldHeader, options.setTime);
-        const newTime = patchTimestamp(reversed ? sourcePatch.oldHeader : sourcePatch.newHeader, options.setTime);
+        const oldTime = patchTimestamp(reversed ? sourcePatch.newHeader : sourcePatch.oldHeader, options.setTime, context.env.TZ);
+        const newTime = patchTimestamp(reversed ? sourcePatch.oldHeader : sourcePatch.newHeader, options.setTime, context.env.TZ);
         if (newTime !== undefined) {
           if (!options.force && stat && oldTime !== undefined && stat.mtimeNs !== undefined && oldTime !== stat.mtimeNs) timeMessage = `Not setting time of file ${name} (time mismatch)\n`;
           else if (!options.force && mismatch) timeMessage = `Not setting time of file ${name} (contents mismatch)\n`;
@@ -574,8 +580,9 @@ async function run(context: CommandContext, budget: Budget): Promise<number> {
         const headers = sourcePatch.oldHeader === undefined ? "" : `|${format === "context" ? "***" : "---"} ${sourcePatch.oldHeader}\n|${format === "context" ? "---" : "+++"} ${sourcePatch.newHeader}\n`;
         await appendStatus(`Hmm...  Looks like a ${format} diff to me...\nThe text leading up to this was:\n--------------------------\n${headers}--------------------------\n`);
       }
+      if (alreadyEmpty) await appendStatus(`${reverseMessage}Assuming -R.\n`);
       if (!options.quiet && sourcePatch.format !== "ed") await appendStatus(`${options.dryRun ? "checking" : "patching"} file ${output === undefined ? displayName : `${quotePatchName(output, options.quotingStyle)} (read from ${displayName})`}\n`);
-      if (autoReversed) await appendStatus("Reversed (or previously applied) patch detected!  Assuming -R.\n");
+      if (autoReversed && !alreadyEmpty) await appendStatus(`${reverseMessage}Assuming -R.\n`);
       for await (const outcome of outcomes) {
         if (outcome.misordered) await appendStatus("misordered hunks! output would be garbled\n");
         if (options.quiet) continue;
@@ -649,12 +656,14 @@ async function run(context: CommandContext, budget: Budget): Promise<number> {
 
 export function patchCommand(options: DiffPatchOptions = {}) { return definition("patch", options, run); }
 
-function patchTimestamp(header: string | undefined, zone: "local" | "utc"): bigint | undefined {
+function patchTimestamp(header: string | undefined, zone: "local" | "utc", timezone: string | undefined): bigint | undefined {
   const separator = header?.indexOf("\t") ?? -1;
   if (separator < 0) return undefined;
   let text = header!.slice(separator + 1).trim();
-  const parts = text.split(" ").filter(Boolean);
-  if (zone === "utc" && parts.length === 2) text += " +0000";
+  // Parse wall-clock fields in UTC before applying the command's local zone.
+  // Explicit header zones take precedence over both -T and -Z defaults.
+  const explicitZone = /\b(?:UT|UTC|GMT|[ECMP][SD]T)\b|Z$|(?:[+-]\d{2}:?\d{2}|\s[+-]\d{1,2})(?:\s|$)/iu.test(text);
+  if (!explicitZone) text += /^\d{4}-\d{2}-\d{2}T/iu.test(text) ? "Z" : " UTC";
   // Parse only whole seconds as a number; retain the fraction as nanoseconds.
   const fraction = /(:\d{2})\.(\d+)/u.exec(text);
   let nanos = 0n;
@@ -663,6 +672,13 @@ function patchTimestamp(header: string | undefined, zone: "local" | "utc"): bigi
     text = text.slice(0, fraction.index) + fraction[1] + text.slice(fraction.index + fraction[0].length);
   }
   const time = Date.parse(text);
+  if (zone === "local" && !explicitZone && Number.isFinite(time)) {
+    const date = new Date(time);
+    return new TimeZone(timezone ?? "UTC").instant({
+      year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate(),
+      hour: date.getUTCHours(), minute: date.getUTCMinutes(), second: date.getUTCSeconds(),
+    }, nanos);
+  }
   return Number.isFinite(time) ? BigInt(time) * 1000000n + nanos : undefined;
 }
 

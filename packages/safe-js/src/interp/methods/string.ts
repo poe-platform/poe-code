@@ -8,7 +8,7 @@ import { Budget, isFatalSandboxError, resumableBudgetErrors } from "../budget.js
 import { invokeBuiltinClosure } from "../builtin-call.js";
 import { CompileScope } from "../regex/compile-guard.js";
 import { advanceStringIndex, normalizeLastIndex, createRegexMatchProgress, type RegexMatch, type RegexMatchProgress } from "../regex/engine.js";
-import { sandboxNumber, sandboxString } from "../string-coercion.js";
+import { objectToPrimitive, sandboxNumber, sandboxString } from "../string-coercion.js";
 import { retainValues, runResources } from "../resources.js";
 import { createIntrinsicArray, getSandboxDataProperty, getSandboxPropertyDescriptor, getSandboxPrototype, hasExplicitSandboxPrototype, hasRegexPropertyOverride, setSandboxPrototype } from "../object-model.js";
 import { readPropertyDescriptor } from "../accessors.js";
@@ -28,9 +28,11 @@ import {
 } from "../values.js";
 import { callRegexMethod, executeRegex, getRegexMember, regexExec, regexFlagProperties, regexSearch, toMatchArray, type RegexExecState } from "./regex.js";
 import { restoreSandboxRegExpIterator } from "../regexp-iterator.js";
-import { changeStringLocaleCase, compareStringLocale } from "./string-locale.js";
+import { callStringLocale } from "./string-locale.js";
 import { createStringHtml, stringHtmlMethods } from "./string-html.js";
 import { callStringSearch } from "./string-search.js";
+import { callStringTransform } from "./string-transform.js";
+import { callStringWellFormed } from "./string-well-formed.js";
 import { callStringRange } from "./string-range.js";
 import { callStringPadding } from "./string-padding.js";
 
@@ -172,6 +174,22 @@ export function callStringMethod(
 ): SandboxValue | Promise<SandboxValue> {
   if (value === null || value === undefined)
     throw new TypeError(`String#${methodName} requires a non-null receiver.`);
+  if (Object.hasOwn(stringHtmlMethods, methodName))
+    return createStringHtml(value, methodName as keyof typeof stringHtmlMethods, args[0], budget, context);
+  if (methodName === "toLowerCase" || methodName === "toUpperCase" || methodName === "trim" || methodName === "trimStart" || methodName === "trimEnd")
+    return callStringTransform(value, methodName, budget, context);
+  if (methodName === "isWellFormed" || methodName === "toWellFormed") return callStringWellFormed(value, methodName, budget, context);
+  if (methodName === "repeat" || methodName === "at" || methodName === "charAt" || methodName === "charCodeAt" || methodName === "codePointAt")
+    return callStringIndexed(value, methodName, args, budget, context);
+  if (methodName === "slice" || methodName === "substring" || methodName === "substr")
+    return callStringRange(value, methodName, args, budget, context);
+  if (methodName === "normalize") return callNormalize(value, args, budget, context);
+  if (methodName === "padStart" || methodName === "padEnd") return callStringPadding(value, methodName, args, budget, context);
+  if (methodName === "startsWith" || methodName === "endsWith" || methodName === "includes" || methodName === "indexOf" || methodName === "lastIndexOf")
+    return callStringSearch(value, methodName, args, budget, context);
+  if (methodName === "toLocaleLowerCase" || methodName === "toLocaleUpperCase" || methodName === "localeCompare")
+    return callStringLocale(value, methodName, args, budget, context);
+  if (methodName === "concat") return callConcat(value, args, budget, context);
   if (methodName === "replace" || methodName === "replaceAll")
     return callReplaceLikeMethod(value, methodName, args, budget, callClosure, context);
   const symbol = methodName === "match" ? Symbol.match
@@ -250,6 +268,75 @@ export function callStringMethod(
   return dispatch();
 }
 
+function callStringIndexed(
+  receiver: SandboxValue,
+  method: "repeat" | "at" | "charAt" | "charCodeAt" | "codePointAt",
+  args: readonly SandboxValue[],
+  budget: Budget,
+  context?: SandboxCallContext
+): SandboxValue | Promise<SandboxValue> {
+  const frame = context?.reflectionFrame?.operation === `String.${method}` ? context.reflectionFrame : undefined;
+  const state = (frame?.state ?? (typeof receiver === "string" ? {phase: "number", text: receiver} : {phase: "receiver", value: receiver})) as {
+    phase: "receiver" | "string" | "number" | "apply" | "result";
+    value?: SandboxValue; text?: string; number?: number; result?: string | number;
+    conversion?: PrimitiveConversionState;
+  };
+  if (frame !== undefined) frame.state = state as unknown as SandboxValue;
+  const release = retainValues(budget, () => [receiver, ...args, state as unknown as SandboxValue]);
+  try {
+    const result = advance();
+    if (result instanceof Promise) return result.finally(release);
+    release();
+    return result;
+  } catch (error) {release(); throw error;}
+
+  function advance(): SandboxValue | Promise<SandboxValue> {
+    if (state.phase === "receiver") {
+      if (state.value !== null && typeof state.value === "object") return objectToPrimitive(
+        state.value, budget, context, new Set(), "string", false,
+        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}).then(value => {
+          state.value = value;
+          delete state.conversion;
+          state.phase = "string";
+          return advance();
+        });
+      delete state.conversion;
+      state.phase = "string";
+    }
+    if (state.phase === "string") {
+      try {state.text = sandboxString(state.value, budget, context) as string;}
+      catch (error) {
+        if (frame?.state === state && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+        throw error;
+      }
+      delete state.value;
+      state.phase = "number";
+    }
+    if (state.phase === "number") {
+      const number = sandboxNumber(args[0], budget, context, false,
+        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+      if (typeof number !== "number") return number.then(value => {
+        state.number = value;
+        delete state.conversion;
+        state.phase = "apply";
+        return advance();
+      });
+      state.number = number;
+      delete state.conversion;
+      state.phase = "apply";
+    }
+    if (state.phase === "apply") {
+      state.result = state.text![method](state.number!);
+      state.phase = "result";
+    }
+    try {return typeof state.result === "string" ? budget.allocateString(state.result) : state.result;}
+    catch (error) {
+      if (frame?.state === state && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+      throw error;
+    }
+  }
+}
+
 function callStringMethodBody(
   value: string,
   methodName: StringMethodName,
@@ -258,83 +345,9 @@ function callStringMethodBody(
   parent?: CompileScope,
   context?: SandboxCallContext
 ): SandboxValue | Promise<SandboxValue> {
-  if (Object.hasOwn(stringHtmlMethods, methodName)) {
-    return createStringHtml(value, stringHtmlMethods[methodName as keyof typeof stringHtmlMethods], args[0], budget, context);
-  }
-  if (methodName === "startsWith" || methodName === "endsWith" || methodName === "includes" || methodName === "indexOf" || methodName === "lastIndexOf") {
-    if (args.slice(0, 2).every(argument => argument === null || (typeof argument !== "object" && typeof argument !== "function")))
-      return value[methodName](args[0] as string, args[1] as number | undefined);
-    return callStringSearch(value, methodName, args, budget, context);
-  }
-  if (methodName === "concat" && args.some(argument => argument !== null && typeof argument === "object")) {
-    return callConcat(value, args, budget, context);
-  }
-  if (methodName === "slice" || methodName === "substring" || methodName === "substr") {
-    if (args.slice(0, 2).every(argument => argument === null || (typeof argument !== "object" && typeof argument !== "function")))
-      return budget.allocateString(value[methodName](args[0] as number, args[1] as number | undefined));
-    return callStringRange(value, methodName, args, budget, context);
-  }
-  if (methodName === "normalize") {
-    const form = args[0];
-    if (form === null || (typeof form !== "object" && typeof form !== "function"))
-      return budget.allocateString(value.normalize(form as string | undefined));
-    const converted = sandboxString(form, budget, context);
-    if (typeof converted === "string") return budget.allocateString(value.normalize(converted));
-    const release = retainValues(budget, () => [value, ...args]);
-    return converted.then(text => budget.allocateString(value.normalize(text))).finally(release);
-  }
-  if (methodName === "padStart" || methodName === "padEnd") {
-    if (args.slice(0, 2).every(argument => argument === null || (typeof argument !== "object" && typeof argument !== "function")))
-      return budget.allocateString(value[methodName](args[0] as number, args[1] as string | undefined));
-    return callStringPadding(value, methodName, args, budget, context);
-  }
-  if (methodName === "repeat" || methodName === "at" || methodName === "charAt" || methodName === "charCodeAt" || methodName === "codePointAt") {
-    const apply = (number: number) => {
-      const result = value[methodName](number);
-      return typeof result === "string" ? budget.allocateString(result) : result;
-    };
-    const number = sandboxNumber(args[0], budget, context);
-    if (typeof number === "number") return apply(number);
-    const release = retainValues(budget, () => [value, ...args]);
-    return number.then(apply).finally(release);
-  }
 
-  if (methodName === "isWellFormed") {
-    for (let index = 0; index < value.length; index++) {
-      const codeUnit = value.charCodeAt(index);
-      if (codeUnit >= 0xd800 && codeUnit <= 0xdbff) {
-        const nextCodeUnit = value.charCodeAt(index + 1);
-        if (!(nextCodeUnit >= 0xdc00 && nextCodeUnit <= 0xdfff)) {
-          return false;
-        }
-        index++;
-      } else if (codeUnit >= 0xdc00 && codeUnit <= 0xdfff) {
-        return false;
-      }
-    }
-    return true;
-  }
 
-  if (methodName === "toWellFormed") {
-    budget.allocateString(value);
-    let result = "";
-    let spanStart = 0;
-    for (let index = 0; index < value.length; index++) {
-      const codeUnit = value.charCodeAt(index);
-      if (codeUnit >= 0xd800 && codeUnit <= 0xdbff) {
-        const nextCodeUnit = value.charCodeAt(index + 1);
-        if (nextCodeUnit >= 0xdc00 && nextCodeUnit <= 0xdfff) {
-          index++;
-          continue;
-        }
-      } else if (codeUnit < 0xdc00 || codeUnit > 0xdfff) {
-        continue;
-      }
-      result += value.slice(spanStart, index) + "\ufffd";
-      spanStart = index + 1;
-    }
-    return budget.allocateString(result + value.slice(spanStart));
-  }
+
 
   const regex = args[0];
   if (methodName === "search" && isSandboxRegex(regex) &&
@@ -353,11 +366,6 @@ function callStringMethodBody(
     return callStringPattern(value, methodName, args[0], budget, parent, context);
   }
 
-  if (methodName === "toLocaleLowerCase" || methodName === "toLocaleUpperCase")
-    return changeStringLocaleCase(value, methodName, args, budget, context);
-  if (methodName === "localeCompare")
-    return compareStringLocale(value, args, budget, context);
-
   const operation = budget.acquireCompileOwner(false, parent?.owner);
   const compilation = new CompileScope(operation.owner);
   try {
@@ -365,42 +373,141 @@ function callStringMethodBody(
       return callMatchLikeMethod(value, methodName, args, compilation);
     }
 
-    switch (methodName) {
-      case "concat":
-        return budget.allocateString(value.concat(...args as string[]));
-      case "toLowerCase":
-        return budget.allocateString(value.toLowerCase());
-      case "toUpperCase":
-        return budget.allocateString(value.toUpperCase());
-      case "trim":
-        return budget.allocateString(value.trim());
-      case "trimEnd":
-        return budget.allocateString(value.trimEnd());
-      case "trimStart":
-        return budget.allocateString(value.trimStart());
-    }
+
   } finally {
     compilation.dispose();
     operation.release();
   }
 }
 
-async function callConcat(
-  value: string,
+function callNormalize(
+  receiver: SandboxValue,
   args: readonly SandboxValue[],
   budget: Budget,
   context?: SandboxCallContext
-): Promise<string> {
-  let result = budget.allocateString(value);
-  const release = retainValues(budget, () => [result]);
+): string | Promise<string> {
+  const frame = context?.reflectionFrame?.operation === "String.normalize" ? context.reflectionFrame : undefined;
+  const state = (frame?.state ?? (typeof receiver !== "string" ? {phase: "receiver", value: receiver}
+    : args[0] === undefined || typeof args[0] === "string" ? {phase: "apply", text: receiver, form: args[0]}
+    : {phase: "form", text: receiver, value: args[0]})) as {
+    phase: "receiver" | "receiver-string" | "form" | "form-string" | "apply" | "result";
+    value?: SandboxValue; text?: string; form?: string; result?: string; conversion?: PrimitiveConversionState;
+  };
+  if (frame !== undefined) frame.state = state as unknown as SandboxValue;
+  const release = retainValues(budget, () => [receiver, ...args, state as unknown as SandboxValue]);
   try {
-    for (const argument of args) {
-      const text = sandboxString(argument, budget, context);
-      result = budget.allocateString(result + (typeof text === "string" ? text : await text));
-    }
-    return result;
-  } finally {
+    const result = advance();
+    if (typeof result !== "string") return result.finally(release);
     release();
+    return result;
+  } catch (error) {release(); throw error;}
+
+  function advance(): string | Promise<string> {
+    for (;;) {
+      if (state.phase === "receiver" || state.phase === "form") {
+        if (state.value !== null && typeof state.value === "object") return objectToPrimitive(
+          state.value, budget, context, new Set(), "string", false,
+          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}).then(value => {
+            state.value = value;
+            delete state.conversion;
+            state.phase = state.phase === "receiver" ? "receiver-string" : "form-string";
+            return advance();
+          });
+        state.phase = state.phase === "receiver" ? "receiver-string" : "form-string";
+      }
+      if (state.phase === "receiver-string" || state.phase === "form-string") {
+        let text: string;
+        try {text = sandboxString(state.value, budget, context) as string;}
+        catch (error) {
+          if (frame?.state === state && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+          throw error;
+        }
+        delete state.value;
+        if (state.phase === "receiver-string") {
+          state.text = text;
+          if (args[0] !== undefined && typeof args[0] !== "string") {state.value = args[0]; state.phase = "form"; continue;}
+          state.form = args[0];
+        } else state.form = text;
+        state.phase = "apply";
+      }
+      if (state.phase === "apply") {
+        state.result = state.text!.normalize(state.form);
+        state.phase = "result";
+      }
+      try {return budget.allocateString(state.result!);}
+      catch (error) {
+        if (frame?.state === state && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+        throw error;
+      }
+    }
+  }
+}
+
+function callConcat(
+  receiver: SandboxValue,
+  args: readonly SandboxValue[],
+  budget: Budget,
+  context?: SandboxCallContext
+): string | Promise<string> {
+  const frame = context?.reflectionFrame?.operation === "String.concat" ? context.reflectionFrame : undefined;
+  const state = (frame?.state ?? {phase: "step", index: 0, result: ""}) as {
+    phase: "step" | "primitive" | "string" | "append";
+    index: number; result: string; value?: SandboxValue; part?: string; conversion?: PrimitiveConversionState;
+  };
+  if (frame !== undefined) frame.state = state as unknown as SandboxValue;
+  const release = retainValues(budget, () => [receiver, ...args, state as unknown as SandboxValue]);
+  try {
+    const result = advance();
+    if (typeof result !== "string") return result.finally(release);
+    release();
+    return result;
+  } catch (error) {release(); throw error;}
+
+  function advance(): string | Promise<string> {
+    while (state.index <= args.length) {
+      if (state.phase === "step") {
+        budget.visitNode();
+        state.value = state.index === 0 ? receiver : args[state.index - 1];
+        state.phase = "primitive";
+      }
+      if (state.phase === "primitive") {
+        if (state.value !== null && typeof state.value === "object") return objectToPrimitive(
+          state.value, budget, context, new Set(), "string", false,
+          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}).then(value => {
+            state.value = value;
+            delete state.conversion;
+            state.phase = "string";
+            return advance();
+          });
+        delete state.conversion;
+        state.phase = "string";
+      }
+      if (state.phase === "string") {
+        try {
+          const part = sandboxString(state.value, budget, context);
+          if (typeof part !== "string") return part.then(text => {
+            state.part = text; delete state.value; state.phase = "append"; return advance();
+          });
+          state.part = part;
+        }
+        catch (error) {
+          if (frame?.state === state && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+          throw error;
+        }
+        delete state.value;
+        state.phase = "append";
+      }
+      try {budget.allocateStringLength(state.result.length + state.part!.length);}
+      catch (error) {
+        if (frame?.state === state && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+        throw error;
+      }
+      state.result += state.part!;
+      delete state.part;
+      state.index++;
+      state.phase = "step";
+    }
+    return state.result;
   }
 }
 

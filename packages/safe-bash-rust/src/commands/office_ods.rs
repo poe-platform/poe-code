@@ -853,6 +853,51 @@ pub(in crate::commands) fn read(
                             sheet.cells.insert((i, j), copied);
                         }
                     }
+                } else if repeat > 0 {
+                    // Keep blank runs as rectangles, splitting only where a column
+                    // default changes. Row/column geometry is not a cell style.
+                    let mut start = column;
+                    while start < column + n {
+                        let end = if style_name.is_some() {
+                            column + n
+                        } else {
+                            column_defaults
+                                .get(column_defaults.partition_point(|(_, end, _)| *end <= start))
+                                .map_or(column + n, |(begin, end, _)| {
+                                    (if start < *begin { *begin } else { *end }).min(column + n)
+                                })
+                        };
+                        if let Some((format, mut style)) =
+                            styles.resolve(style_name.or_else(|| column_style(start)))?
+                            && (format != "General"
+                                || !style.attributes.is_empty()
+                                || !style.font.is_empty()
+                                || style.family != "Sans"
+                                || !style.borders.is_empty()
+                                || !style.hyperlink.is_empty()
+                                || !style.text.is_empty())
+                        {
+                            remaining = remaining
+                                .checked_sub(std::mem::size_of::<([usize; 4], Arc<xlsx::Style>)>())
+                                .ok_or(LIMIT)?;
+                            if format != "General" {
+                                remaining = remaining
+                                    .checked_sub(style.retained_bytes() + 32 + format.len())
+                                    .ok_or(LIMIT)?;
+                                appearance::set(
+                                    &mut Arc::make_mut(&mut style).attributes,
+                                    "Format",
+                                    format,
+                                );
+                            }
+                            sheet
+                                .style_regions
+                                .push(([row, start, row + repeat - 1, end - 1], style));
+                            size.0 = size.0.max(row + repeat);
+                            size.1 = size.1.max(end);
+                        }
+                        start = end;
+                    }
                 }
                 if width > 1 || height > 1 {
                     sheet

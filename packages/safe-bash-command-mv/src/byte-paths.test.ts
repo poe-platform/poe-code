@@ -36,6 +36,19 @@ async function run(fs: FuseFileSystem, args: readonly (string | Uint8Array)[], o
 }
 
 const content = new TextEncoder().encode("input\n"), neighbor = new TextEncoder().encode("unicode\n");
+test("mv strips trailing slashes without decoding source bytes", async t => {
+  const fs = fixture();
+  t.after(() => fs.destroy());
+  const source = Buffer.from([120, 255]);
+  await writeFuseFile(fs, new BytePath(source), content);
+  await writeFuseFile(fs, "/x�", neighbor);
+  assert.deepEqual(await run(fs, ["--strip-trailing-slashes", Buffer.concat([source, Buffer.from("///")]), "output"]),
+    { exitCode: 0, stdout: "", stderr: "" });
+  assert.deepEqual(await readFuseFile(fs, "/output"), content);
+  assert.deepEqual(await readFuseFile(fs, "/x�"), neighbor);
+  await assert.rejects(statFusePath(fs, new BytePath(source)), { code: "ENOENT" });
+});
+
 test("mv verbose retains operand spelling and trims redundant target slashes", async t => {
   const fs = fixture();
   t.after(() => fs.destroy());
@@ -108,6 +121,24 @@ test("mv keeps distinct byte sources that share the same decoded display name", 
   assert.deepEqual(await readFuseFile(fs, new BytePath(Buffer.concat([Buffer.from("/dest/"), a]))), content);
   assert.deepEqual(await readFuseFile(fs, new BytePath(Buffer.concat([Buffer.from("/dest/"), b]))), neighbor);
   assert.deepEqual(await readFuseFile(fs, "/x�"), neighbor);
+});
+
+test("mv protects colliding byte basenames", async t => {
+  const fs = fixture();
+  t.after(() => fs.destroy());
+  for (const directory of ["a", "b", "dest"]) await mkdirFusePath(fs, `/${directory}`);
+  const name = Buffer.from([120, 255]);
+  const source = Buffer.concat([Buffer.from("a/"), name]);
+  const later = Buffer.concat([Buffer.from("b/"), name]);
+  const target = Buffer.concat([Buffer.from("dest/"), name]);
+  await writeFuseFile(fs, new BytePath(source), content);
+  await writeFuseFile(fs, new BytePath(later), neighbor);
+  const result = await run(fs, [source, later, "dest"]);
+  assert.equal(result.exitCode, 1);
+  assert.match(result.stderr, /will not overwrite just-created/);
+  assert.deepEqual(await readFuseFile(fs, new BytePath(target)), content);
+  assert.deepEqual(await readFuseFile(fs, new BytePath(later)), neighbor);
+  await assert.rejects(statFusePath(fs, new BytePath(source)), { code: "ENOENT" });
 });
 
 test("mv bounds backup directory scans before renaming byte paths", async t => {

@@ -27,7 +27,7 @@ import { boundFunctionStates } from "../interp/bound-function-state.js";
 import { sandboxErrorTypes, type SandboxErrorName } from "../error/shape.js";
 import { getGeneratorProperties } from "../interp/generator-properties.js";
 import { getIntrinsicIdentity, getIntrinsicRealmIdentity } from "../interp/intrinsics.js";
-import { getSandboxPrototype, hasExplicitSandboxPrototype, hasGuestObjectState, isGuestClosure, materializeFunctionProperties } from "../interp/object-model.js";
+import { getSandboxPrototype, hasExplicitSandboxPrototype, hasGuestObjectState, hasManagedDescriptors, isGuestClosure, materializeFunctionProperties } from "../interp/object-model.js";
 import { isLiveCapability } from "../interp/host-capabilities.js";
 import { retainedAccessorClosures } from "../interp/accessors.js";
 import { templateOrigins, templateCookedArrays, templateRealmIdentities } from "../interp/template-objects.js";
@@ -59,6 +59,7 @@ import { arrayIteratorState, isSandboxArrayIterator } from "../interp/array-iter
 import { isSandboxStringIterator, stringIteratorState } from "../interp/string-iterator.js";
 import { iteratorWrapperStates } from "../interp/iterator-wrapper.js";
 import { disposableStackStates } from "../interp/disposable-stack.js";
+import { textEncoderInstances } from "../interp/globals/text-encoder.js";
 import { asyncDisposableStackStates, asyncCleanupStates, asyncCleanupHandlers } from "../interp/async-disposable-stack.js";
 import { iteratorHelperStates, type IteratorHelperState } from "../interp/iterator-helper.js";
 import { Scope, type ScopeFrame } from "../interp/scope.js";
@@ -117,7 +118,7 @@ export type GuestHeapNode<T> =
   | {kind: "mapped-arguments"; scope: T; parameters: Array<[string, string]>; state: GuestObjectState<T>; nativeIterator: boolean}
   | {kind: "guest-arguments"; state: GuestObjectState<T>; nativeIterator: boolean; restrictedCallee: boolean}
   | {kind: "async-generator-driver"; generator: T; requests: AsyncGeneratorRequestData<T>[];
-      phase:"idle"|"waiting";suspension:"await"|"yield";awaitKind:"body"|"return";generation:number;settlement?:T;settling?:AsyncGeneratorRequestData<T>;frame?:T}
+      phase:"idle"|"waiting";suspension:"await"|"yield";awaitKind:"body"|"return";generation:number;settlement?:T;settling?:AsyncGeneratorRequestData<T>;frame?:T;preparation?:T}
   | {kind: "async-generator-handler"; driver:T;owner:T;action:"fulfilled"|"rejected";generation:number;state:GuestObjectState<T>}
   | {kind: "async-function-driver"; generator: T; capability: {promise:T;resolve:T;reject:T}; phase:"waiting"|"done";generation:number}
   | {kind: "async-function-handler"; driver:T;action:"fulfilled"|"rejected";generation:number;state:GuestObjectState<T>}
@@ -137,11 +138,11 @@ export type GuestHeapNode<T> =
   | { kind: "guest-regex"; source: string; flags: string; pattern?: T; state: GuestObjectState<T> }
   | { kind: "guest-promise"; importGroup?: T; cancellationOwned?: true; handled?: true; asyncOwner?: T; hostCallId?: string; status: "fulfilled" | "rejected"; value: T; reactions?: T[]; producers?: T[]; generatorOwner?: T; state: GuestObjectState<T> }
   | { kind: "promise-resolver"; promise: T; action?: "fulfilled" | "rejected"; state: GuestObjectState<T> }
-  | { kind: "pending-promise"; importGroup?: T; handled?: true; asyncOwner?: T; cancellationOwned?: true; imported?: {callId: string; node: number}; hostCall?: {id: string; capability: T; args: T[]; callbacks: Array<({status: "fulfilled" | "rejected"; value: T} | {pending: T}) & {callbackIds?: number[]}>}; atomicWait?: {view: T; index: number; remaining: number | null; order: number}; adoption?: T; thenable?: T; resolution?: T; reactions: T[]; producers?: T[]; generatorOwner?: T; state: GuestObjectState<T> }
+  | { kind: "pending-promise"; importGroup?: T; handled?: true; asyncOwner?: T; cancellationOwned?: true; imported?: {callId: string; node: number}; hostCall?: {id: string; capability: T; args: T[]; nested?: Array<{source: string} & ({execution: T} | {queued: true} | {status: "rejected"; value: T})>; callbacks: Array<({status: "fulfilled" | "rejected"; value: T} | {pending: T}) & {callbackIds?: number[]}>}; atomicWait?: {view: T; index: number; remaining: number | null; order: number}; adoption?: T; thenable?: T; resolution?: T; reactions: T[]; producers?: T[]; generatorOwner?: T; state: GuestObjectState<T> }
   | { kind: "promise-adoption"; owner: T; source: T }
   | { kind: "adoption-resolver"; bridge: T; action: "fulfilled" | "rejected" }
   | { kind: "promise-reaction"; importGroup?: T; handled?: true; queuedOrder?: number; cancellationOwned?: true; source: T; onFulfilled: T; onRejected: T; reactions: T[]; producers?: T[];
-      iterator?: {done: boolean; close?: IteratorSnapshot<T>}; call?: SavedCall<T>;
+      iterator?: {done: boolean; close?: IteratorSnapshot<T>; lookup?: T}; call?: SavedCall<T>;
       settlement?: {status: "fulfilled" | "rejected"; value: T};
       aggregate?: T;
       capability?: {promise: T; resolve: T; reject: T}; state: GuestObjectState<T> }
@@ -195,6 +196,7 @@ export type GuestHeapNode<T> =
       returnResolution?: {value:T;lookup?:T} | {resolve:T;frame:T};
       syncFrame?: {stack: string[]; callee?: T; parameters?: {args: T; index: number; rest?: T; initialize?: true}};
       checkpoint?: true;
+      joinedAwait?: T;
       executionRoot?: {checkpoint?: true; strict?: boolean; script?: true; moduleInstantiated?: boolean; entryPointArgs?: number};
       resultPrototype?: T;
       driver?: T;
@@ -206,7 +208,7 @@ export type GuestHeapNode<T> =
       expressionStates?: Record<string, GeneratorExpressionState<T, T, IteratorSnapshot<T>>>;
       sent: Array<{ type: "normal" | "return" | "throw"; value: T }>;
       environment?: { homeObject?: T; newTarget?: T; construction?: T; classInitializer?: true }; objectState?: GuestObjectState<T> }
-  | { kind: "guest-object"; state: GuestObjectState<T>; nullPrototype?: false; errorType?: SandboxErrorName }
+  | { kind: "guest-object"; state: GuestObjectState<T>; nullPrototype?: false; errorType?: SandboxErrorName; textEncoder?: true }
   | { kind: "guest-array"; state: GuestObjectState<T>; templateNodeId?: number; templateOwner?: T; dynamicSource?: T; realm?: number }
   | { kind: "symbol-registry"; entries: Array<[string, T]> }
   | { kind: "intrinsic"; id: string; realm?: number; globalScope?: T; state?: GuestObjectState<T>; symbolRegistry?: T | Array<[string, T]> }
@@ -285,6 +287,17 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
       ...(graph.evaluationStack === undefined ? {} : {evaluationStack: graph.evaluationStack}),
       ...(graph.groups === undefined ? {} : {groups: graph.groups.map(encode)}),
       ...(graph.entryGroup === undefined ? {} : {entryGroup: graph.entryGroup}),
+      ...(graph.resolutions === undefined ? {} : {resolutions: graph.resolutions.map(([key, progress]) => [key, {...progress,
+        frames: progress.frames.map(({candidate, ...frame}) => ({...frame, ...(candidate === undefined ? {} : {candidate:
+          "namespace" in candidate ? {...candidate, namespace: encode(candidate.namespace)} : candidate})}))
+      }])}),
+      ...(graph.loading === undefined ? {} : {loading: graph.loading}),
+      ...(graph.preparing === undefined ? {} : {preparing: graph.preparing.map(({compilation, ...progress}) => ({...progress,
+        ...(compilation === undefined ? {} : {compilation: encode(compilation)})}))}),
+      ...(graph.linking === undefined ? {} : {linking: graph.linking}),
+      ...(graph.namespaces === undefined ? {} : {namespaces: graph.namespaces.map(([id, progress]) => [id, {...progress,
+        bindings: progress.bindings.map(([name, binding]) => [name, "namespace" in binding ? {...binding, namespace: encode(binding.namespace)} : binding])
+      }])}),
       records: graph.records.map(({scope, namespace, execution, failure, dependencies, json, ...record}) => ({...record, scope: encode(scope),
         ...(record.type === "json" ? {json: encode(json)} : {}),
         ...(namespace === undefined ? {} : {namespace: encode(namespace)}),
@@ -292,7 +305,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
         ...(failure === undefined ? {} : {failure: {reason: encode(failure.reason)}}),
         dependencies: dependencies.map(([request, dependency]) => [request,
           "id" in dependency ? dependency : {namespace: encode(dependency.namespace)}])})),
-      requests: graph.requests.map(([key, result]) => [key, "id" in result ? result : {failure: encode(result.failure)}]),
+      requests: graph.requests.map(([key, result]) => [key, "id" in result || "source" in result ? result : {failure: encode(result.failure)}]),
       imports: graph.imports.map(entry => ({specifier: entry.specifier, referrer: entry.referrer,
         ...(entry.attributes === undefined ? {} : {attributes: entry.attributes}),
         ...(entry.group === undefined ? {} : {group: entry.group}),
@@ -322,7 +335,9 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
     const {parser, syntax, ...cursor} = progress;
     return {kind: "dynamic-compilation", ...cursor,
       ...(syntax === undefined ? {} : {syntax: syntax.kind === "eval"
-        ? {...syntax, context: {...syntax.context, privateNames: [...syntax.context.privateNames]}} : {...syntax}}),
+        ? {...syntax, context: {...syntax.context, privateNames: [...syntax.context.privateNames]}}
+        : syntax.kind === "executable" && syntax.importSpecifiers !== undefined
+          ? {...syntax, importSpecifiers: [...syntax.importSpecifiers]} : {...syntax}}),
       ...(cursor.guard === undefined ? {} : {guard: {...cursor.guard}}),
       ...(parser === undefined ? {} : {parser: encode(parser)})};
   }
@@ -374,6 +389,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
       ...(generatorDriver.settlement === undefined ? {} : {settlement: encode(generatorDriver.settlement)}),
       ...(generatorDriver.settling === undefined ? {} : {settling: request(generatorDriver.settling)}),
       ...(generatorDriver.frame === undefined ? {} : {frame: encode(generatorDriver.frame)}),
+      ...(generatorDriver.preparation === undefined ? {} : {preparation: encode(generatorDriver.preparation)}),
       suspension: generatorDriver.suspension, awaitKind: generatorDriver.awaitKind, generation: generatorDriver.generation,
       requests: generatorDriver.requests.map(request)};
   }
@@ -527,7 +543,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
     if (unrepresentedPromiseContinuations.has(value))
       throw new TypeError("Cannot serialize host reference: unrepresented promise continuation.");
     if (continuation?.kind === "reaction" && (continuation.phase === "running" ||
-        continuation.phase === "checkpoint" && continuation.call?.frame === undefined && continuation.call?.consumer === undefined))
+        continuation.phase === "checkpoint" && continuation.call?.frame === undefined && continuation.call?.consumer === undefined && continuation.iterator?.lookup === undefined))
       throw new SnapshotNotReadyError("Cannot snapshot an active promise reaction.");
     const imported = importedPromiseOrigins.get(value);
     if (imported !== undefined)
@@ -538,7 +554,10 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
       if (hostCall.callbacks.includes(undefined) ||
           hostCall.callbacks.length !== (value.hostCall?.callbacks?.length ?? hostCall.callbacks.length))
         throw new SnapshotNotReadyError("Cannot snapshot an active host callback.");
-      return {kind: "pending-promise", hostCall: {...hostCall, capability: encode(hostCall.capability), args: hostCall.args.map(encode),
+      if (hostCall.nested?.some(frame => !("status" in frame) && frame.execution === undefined && frame.queued !== true))
+        throw new SnapshotNotReadyError("Cannot snapshot nested execution before its frame is ready.");
+      return {kind: "pending-promise", hostCall: {id: hostCall.id, ...(hostCall.nested === undefined ? {} : {nested: hostCall.nested.map(frame => ({source: frame.source,
+        ...("status" in frame ? {status: frame.status, value: encode(frame.value)} : frame.queued ? {queued: true as const} : {execution: encode(frame.execution!)})}))}), capability: encode(hostCall.capability), args: hostCall.args.map(encode),
         callbacks: hostCall.callbacks.map(callback => ({...("pending" in callback! ? {pending: encode(callback.pending)}
           : {status: callback!.status, value: encode(callback!.value)}),
           ...(callback!.callbackIds === undefined ? {} : {callbackIds: [...callback!.callbackIds]})}))},
@@ -574,6 +593,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
         ...(continuation.settlement === undefined ? {} : {settlement: {status: continuation.settlement.status, value: encode(continuation.settlement.value)}}),
         ...(continuation.queuedOrder === undefined ? {} : {queuedOrder: continuation.queuedOrder}),
         ...(continuation.iterator === undefined ? {} : {iterator: {done: continuation.iterator.done,
+          ...(continuation.iterator.lookup === undefined ? {} : {lookup: encode(continuation.iterator.lookup)}),
           ...(continuation.iterator.close === undefined ? {} : {close: mapIteratorSnapshot("kind" in continuation.iterator.close
             ? continuation.iterator.close : continuation.iterator.close.snapshot?.() ?? {kind: "unsupported"}, encode)})}}),
         ...producerState, ...cancellationState, ...observationState,
@@ -648,9 +668,10 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
   }
   const helper = iteratorHelperStates.get(value);
   if (helper !== undefined) {
-    const active=iteratorHelperExecutions.get(value)?.call;
+    const activeFrame=iteratorHelperExecutions.get(value);
+    const active=activeFrame?.call;
     if ((helper.status === "executing" || helper.status === "done" && (helper.batch !== undefined || helper.creator !== undefined)) &&
-        (active?.frame === undefined && active?.consumer === undefined)) throw new TypeError("Cannot snapshot an executing iterator helper.");
+        (active?.frame === undefined && active?.consumer === undefined && activeFrame?.checkpoint !== true)) throw new TypeError("Cannot snapshot an executing iterator helper.");
     return { kind: "iterator-helper", method: helper.method, status: helper.status,
       ...(helper.creator===undefined?{}:{creator:encode(helper.creator)}),
       ...(helper.batch===undefined?{}:{batch:{...helper.batch,buffer:helper.batch.buffer.map(encode),creator:encode(helper.batch.creator)}}),
@@ -783,6 +804,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
         resolve: encode(origin.returnResolution.resolve), frame: encode(origin.returnResolution.frame)}}),
       ...(origin.syncFrame ? {syncFrame: {stack: [...origin.syncFrame.stack], ...(origin.syncFrame.callee === undefined ? {} : {callee: encode(origin.syncFrame.callee)}), ...(origin.syncFrame.parameters === undefined ? {} : {parameters: {index: origin.syncFrame.parameters.index, args: encode(origin.syncFrame.parameters.args), ...(origin.syncFrame.parameters.initialize ? {initialize: true as const} : {}), ...(origin.syncFrame.parameters.rest === undefined ? {} : {rest: encode(origin.syncFrame.parameters.rest)})}})}} : {}),
       ...(origin.checkpoint === undefined ? {} : {checkpoint: true as const}),
+      ...(origin.joinedAwait === undefined ? {} : {joinedAwait: encode(origin.joinedAwait)}),
       ...(origin.executionRoot === undefined ? {} : {executionRoot: {...origin.executionRoot}}),
       ...(generatorDriver === undefined ? {} : {driver: encode(generatorDriver)}),
       ...(origin.awaitPhase === undefined ? {} : {awaitPhase: origin.awaitPhase}),
@@ -834,11 +856,13 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
             : expression.kind === "switch" ? { ...expression, value: encode(expression.value), scope: encode(expression.scope) }
             : expression.kind === "iterator-acquire" ? {kind: expression.kind, value: encode(expression.value), async: expression.async,
               factory: encode(expression.factory), ...(expression.fromSync ? {fromSync: true as const} : {}),
+              ...(expression.property === undefined ? {} : {property: encode(expression.property)}),
               ...(expression.lookup === undefined ? {} : {lookup: {...expression.lookup, value: encode(expression.lookup.value)}}),
               ...(expression.phase === undefined ? {} : {phase: expression.phase}),
               ...(expression.iteratorObject === undefined ? {} : {iteratorObject: encode(expression.iteratorObject)}),
               ...(expression.call === undefined ? {} : {call: {
                 callee: encode(expression.call.callee), thisValue: encode(expression.call.thisValue), args: encode(expression.call.args),
+                ...(expression.call.property === undefined ? {} : {property: encode(expression.call.property)}),
                 ...(expression.call.sourceReference === undefined ? {} : {sourceReference: encode(expression.call.sourceReference)}),
                 ...(expression.call.tail ? {tail: true as const} : {}),
                 ...(expression.call.consumer === undefined ? {} : {consumer: encode(expression.call.consumer)}),
@@ -855,12 +879,14 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
                 ...(expression.call.frame === undefined ? {} : {frame: encode(expression.call.frame)})}}),
               iterator: mapIteratorSnapshot("kind" in expression.iterator ? expression.iterator : expression.iterator.snapshot?.() ?? {kind: "unsupported"}, encode)}
             : expression.kind === "yield-delegate" ? { kind: expression.kind, async: expression.async, value: encode(expression.value), current: encode(expression.current),
+              ...(expression.property === undefined ? {} : {property: encode(expression.property)}),
               ...(expression.frame === undefined ? {} : {frame: encode(expression.frame), awaited: encode(expression.awaited)}),
               ...(expression.iteration === undefined ? {} : {iteration: encode(expression.iteration), read: expression.read, ...(expression.done === undefined ? {} : {done: expression.done})}),
               ...(expression.call === undefined ? {} : {call: {
                 callee: encode(expression.call.callee), thisValue: encode(expression.call.thisValue), args: encode(expression.call.args),
                 ...(expression.call.sourceReference === undefined ? {} : {sourceReference: encode(expression.call.sourceReference)}),
                 ...(expression.call.tail ? {tail: true as const} : {}), ...(expression.call.getter ? {getter: true as const} : {}),
+                ...(expression.call.property === undefined ? {} : {property: encode(expression.call.property)}),
                 ...(expression.call.proxyTarget === undefined ? {} : {proxyTarget: encode(expression.call.proxyTarget)}),
                 ...(expression.call.consumer === undefined ? {} : {consumer: encode(expression.call.consumer)}),
                 ...(expression.call.frame === undefined ? {} : {frame: encode(expression.call.frame)})}}),
@@ -891,12 +917,15 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
               ...(Object.hasOwn(expression, "referenceObject") ? { referenceObject: encode(expression.referenceObject), referenceKey: encode(expression.referenceKey) } : {}) }
             : expression.kind === "for-of-array" ? { ...expression, values: encode(expression.values), current: encode(expression.current), scope: encode(expression.scope) }
             : expression.kind === "for-of-iterator" ? { kind: expression.kind, phase: expression.phase, async: expression.async, index: expression.index,
+              ...(expression.closeProperty === undefined ? {} : {closeProperty: encode(expression.closeProperty)}),
+              ...(expression.readProperty === undefined ? {} : {readProperty: encode(expression.readProperty)}),
               ...(expression.frame === undefined ? {} : {frame: encode(expression.frame), awaited: encode(expression.awaited)}),
               ...(expression.iteration === undefined ? {} : {iteration: encode(expression.iteration), read: expression.read}),
               ...(expression.call === undefined ? {} : {call: {
                 callee: encode(expression.call.callee), thisValue: encode(expression.call.thisValue), args: encode(expression.call.args),
                 ...(expression.call.sourceReference === undefined ? {} : {sourceReference: encode(expression.call.sourceReference)}),
                 ...(expression.call.tail ? {tail: true as const} : {}), ...(expression.call.getter ? {getter: true as const} : {}),
+                ...(expression.call.property === undefined ? {} : {property: encode(expression.call.property)}),
                 ...(expression.call.proxyTarget === undefined ? {} : {proxyTarget: encode(expression.call.proxyTarget)}),
                 ...(expression.call.consumer === undefined ? {} : {consumer: encode(expression.call.consumer)}),
                 ...(expression.call.frame === undefined ? {} : {frame: encode(expression.call.frame)})}}),
@@ -924,7 +953,10 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
             : expression.kind === "member" ? { kind: "member", object: encode(expression.object),
               ...(expression.frame === undefined ? {} : {frame:encode(expression.frame),property:encode(expression.property)}),
               ...(Object.hasOwn(expression, "superReceiver") ? { superReceiver: encode(expression.superReceiver) } : {}) }
-            : expression.kind === "template" ? { ...expression }
+            : expression.kind === "template" ? {kind: "template", prefix: expression.prefix, index: expression.index,
+              ...(expression.phase === undefined ? {} : {phase: expression.phase, value: encode(expression.value!)}),
+              ...(expression.conversion === undefined ? {} : {conversion: {...expression.conversion, hook: encode(expression.conversion.hook), property: expression.conversion.property === undefined ? undefined : encode(expression.conversion.property)}}),
+              ...(expression.call === undefined ? {} : {call: mapSavedCall(expression.call, encode)})}
             : expression.kind === "object" ? { kind: "object", value: encode(expression.value), index: expression.index,
               ...(expression.lookup === undefined ? {} : {lookup: {
                 ...(expression.lookup.depth === undefined ? {} : {depth: expression.lookup.depth}),
@@ -957,7 +989,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
     if (Array.isArray(value) && Object.values(Object.getOwnPropertyDescriptors(value)).some(descriptor =>
       !("value" in descriptor) && retainedAccessorClosures(descriptor).length !==
         Number(descriptor.get !== undefined) + Number(descriptor.set !== undefined))) return undefined;
-    if (Array.isArray(value) && (!Object.isExtensible(value) || hasExplicitSandboxPrototype(value) ||
+    if (Array.isArray(value) && (hasManagedDescriptors(value) || !Object.isExtensible(value) || hasExplicitSandboxPrototype(value) ||
         Reflect.ownKeys(value).some(key => {
           const descriptor = Object.getOwnPropertyDescriptor(value, key)!;
           return key === "length" ? descriptor.writable !== true
@@ -979,11 +1011,12 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
     const prototype = Object.getPrototypeOf(value);
     // Null prototypes already have a lossless marker in the plain-data format.
     if ((prototype === null || prototype === Object.prototype) &&
-        ((hasExplicitSandboxPrototype(value) && getSandboxPrototype(value) !== null) || hasGuestObjectState(value))) {
+        ((hasExplicitSandboxPrototype(value) && getSandboxPrototype(value) !== null) || hasGuestObjectState(value) || textEncoderInstances.has(value))) {
       const errorType = sandboxErrorTypes.get(value);
       return { kind: "guest-object", state: captureObjectState(value, encode)!,
         ...(prototype === Object.prototype ? { nullPrototype: false as const } : {}),
-        ...(errorType === undefined ? {} : { errorType }) };
+        ...(errorType === undefined ? {} : { errorType }),
+        ...(textEncoderInstances.has(value) ? {textEncoder: true as const} : {}) };
     }
     return undefined;
   }

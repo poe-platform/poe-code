@@ -14,7 +14,7 @@ export type IteratorHelperFrame<T = SandboxValue> = {
   operation: IteratorHelperOperation;
   phase: "zip-mode" | "zip-padding" | "zip-keys" | "zip-descriptor" | "zip-input" | "zip-padding-prepare" | "zip-padding-value" | "zip-finish" | "acquire-method" | "acquire-call" | "acquire-next" | "init" | "concat-method" | "concat-open" | "concat-next" | "limit" | "prepare" | "callback" | "inner-method" | "inner-call" | "inner-next" | "next-method" | "next" | "done" | "value" | "close-method" | "close";
   receiver: T; result: T; closeMethod: T; error: T;
-  position?: number; checking?: true;
+  position?: number; checking?: true; visited?: true; checkpoint?: true;
   creation?: T;
   value?: T; inner?: boolean; skipping?: boolean; throwing?: true;
   property?: T;
@@ -32,6 +32,7 @@ export function createIteratorHelperFrame(operation: IteratorHelperOperation, re
 export function mapIteratorHelperFrame<T,U>(frame:IteratorHelperFrame<T>,map:(value:T, field?: "construction")=>U):IteratorHelperFrame<U> {
   return {operation:frame.operation,phase:frame.phase,receiver:map(frame.receiver),result:map(frame.result),
     closeMethod:map(frame.closeMethod),error:map(frame.error),
+    ...(frame.visited?{visited:true as const}:{}),...(frame.checkpoint?{checkpoint:true as const}:{}),
     ...(frame.position===undefined?{}:{position:frame.position}),...(frame.checking?{checking:true as const}:{}),
     ...(frame.creation===undefined?{}:{creation:map(frame.creation)}),
     ...(frame.value===undefined?{}:{value:map(frame.value)}),...(frame.inner===undefined?{}:{inner:frame.inner}),

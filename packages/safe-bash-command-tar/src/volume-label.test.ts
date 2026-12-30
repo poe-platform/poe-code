@@ -45,7 +45,7 @@ for (const volume of [1, 2]) test(`tar validates the continuation after the labe
     const fixture = fixtures.archives[1]!;
     for (const [index, [name, encoded]] of Object.entries(fixture.volumes).entries()) {
       const bytes = gunzipSync(Buffer.from(encoded, "base64"));
-      if (index === volume) bytes.set(headerBytes({ name: "wrong", type: "M", size: 17, linkname: "", mode: 0, uid: 0, gid: 0, mtime: 0 }, "gnu"), 512);
+      if (index === volume) bytes.set(headerBytes({ name: "wrong", type: "M", size: 17, linkname: "", mode: 0, uid: 0, gid: 0, mtimeNs: 0n }, "gnu"), 512);
       await writeFuseFile(fs, `/${name}`, bytes);
     }
     const result = await run(fs, ["-xO", ...fixture.args]);

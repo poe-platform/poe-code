@@ -1,11 +1,12 @@
 import {runCallTrampoline, type InvocationResult} from "./tail-call.js";
+import {textEncoderInstances} from "./globals/text-encoder.js";
 import {isCapturedException} from "./exceptions.js";
 import {invokeBuiltinClosure} from "./builtin-call.js";
 import {importGroupContext, promiseImportGroups} from "./import-group.js";
 import { hostCallInvocations } from "./host-call-state.js";
 import { createTrackedProxy } from "../platform/types.js";
 import { runDataCopy, type DataCopyOperation } from "./data-copy.js";
-import { withMeasurementSeen, type MeasurementSeen } from "./measurement-seen.js";
+import { createMeasurementSeen, withMeasurementSeen, type MeasurementSeen } from "./measurement-seen.js";
 import { readNativeMap, readNativeSet } from "./native-collections.js";
 import { nativeConstructorName } from "./native-constructor-name.js";
 import { bindOtelSpan, getBoundOtelSpan } from "../observability/otel.js";
@@ -99,7 +100,7 @@ import { parseRegex, type RegexParseState, type RegexPattern } from "./regex/par
 import { assertSandboxDataDepth } from "../graph-depth.js";
 import { sandboxErrorNames, sandboxErrorTypes, type SandboxErrorName } from "../error/shape.js";
 import { readHostErrorDiagnostic } from "../error/host-diagnostics.js";
-import { hasPropertyBrand, getGuestFunctionProperties, materializeFunctionProperties, getSandboxPropertyDescriptor, getSandboxPrototype, getArrayValuesIntrinsic, hasExplicitSandboxPrototype, hasGuestObjectState, hasManagedDescriptors, hasNullObjectPrototype, intrinsicFunctionDataDescriptors, isIntrinsicFunction, isTrackedIntrinsicObject, registerGuestClosure, setSandboxPrototype, trackedPropertyDataDescriptors, trackedPropertyStringData, trackedPropertySymbols, trackedArrayElementData } from "./object-model.js";
+import { hasPropertyBrand, getGuestFunctionProperties, materializeFunctionProperties, getSandboxPropertyDescriptor, getSandboxPrototype, getArrayValuesIntrinsic, hasExplicitSandboxPrototype, hasGuestObjectState, hasManagedDescriptors, markDescriptorObject, hasNullObjectPrototype, intrinsicFunctionDataDescriptors, isIntrinsicFunction, isTrackedIntrinsicObject, registerGuestClosure, setSandboxPrototype, trackedPropertyDataDescriptors, trackedPropertyStringData, trackedPropertySymbols, trackedArrayElementData } from "./object-model.js";
 import type { FunctionSource } from "../parse/function-source.js";
 import { builtinSourceNames, dynamicSourceRecords, dynamicValueSources, type DynamicSource } from "../parse/function-source.js";
 import {
@@ -679,9 +680,20 @@ export function createSandboxPromise(
     // Preserve the original data, not the mutable object exposed to the guest.
     if (importedPromises.has(sandboxPromise) && !importedPromiseSnapshots.has(sandboxPromise)) {
       const compilation = new CompileScope(metadata.importCompileOwner);
+      let operation: ReturnType<Budget["acquireCompileOwner"]> | undefined;
       try {
+        const budget = metadata.importCompileOwner?.budget;
+        operation = budget?.acquireCompileOwner(false, metadata.importCompileOwner);
         const captured = cloneSandboxValue(value, { compilation, sharedBufferSnapshots: new WeakMap(), captureImportedProperties: true });
-        metadata.importCompileOwner?.budget.chargeDataUsage(measureSandboxData([captured]));
+        if (budget !== undefined) {
+          const size = measureSandboxData([captured]);
+          let compiled = 0;
+          for (const ticket of compilation.tickets) compiled += budget.compileTicketUsage(ticket);
+          budget.checkDataUsage(budget.currentDataSize - compiled + size);
+          const retained = budget.reconciliationDeferred ? compiled : 0;
+          compilation.dispose();
+          budget.chargeDataUsage(size - retained);
+        }
         importedPromiseSnapshots.set(sandboxPromise, {
           ok: true, state: { status, value: captured }
         });
@@ -691,6 +703,7 @@ export function createSandboxPromise(
         importedPromiseSnapshots.set(sandboxPromise, { ok: false, error });
       } finally {
         compilation.dispose();
+        operation?.release();
       }
     }
   };
@@ -933,6 +946,8 @@ export function* cloneStructuredGraph(
     throw new DOMException("Iterator objects cannot be structured cloned.", "DataCloneError");
   if (disposableStackStates.has(value) || asyncDisposableStackStates.has(value))
     throw new DOMException("Disposable stacks cannot be structured cloned.", "DataCloneError");
+  if (textEncoderInstances.has(value))
+    throw new DOMException("TextEncoder instances cannot be structured cloned.", "DataCloneError");
   if (isLiveCapability(value)) throw new DOMException("Capabilities cannot be structured cloned.", "DataCloneError");
   const existing = state.seen.get(value);
   if (existing !== undefined) return existing;
@@ -1033,9 +1048,13 @@ interface DataContinuation {
   proxy: { handler: SandboxValue } | undefined;
   host: SandboxObject | undefined;
   closure: SandboxClosure | undefined;
+  collection: Generator<unknown, void> | undefined;
 }
 const nativeDataArrayAppend = Function.prototype.call.bind(Array.prototype.push);
 const nativeDataArraySetPrototype = Object.setPrototypeOf;
+const dataGeneratorPrototype = Object.getPrototypeOf((function* () {})());
+const nextDataCollection = Function.prototype.call.bind(dataGeneratorPrototype.next);
+const closeDataCollection = Function.prototype.call.bind(dataGeneratorPrototype.return);
 const MAX_REUSABLE_CAPTURE_LENGTH = 64;
 // Shallow property walks avoid an extra continuation for each method table.
 // Bound recursion well below the native stack limit, even before JIT warmup.
@@ -1059,7 +1078,8 @@ export const defaultDataMeasurementOptions = freezeValueShape({
   ignoreClosures: false,
   ignoreClosureCaptures: false,
   ignoreHostObjectPrototypes: false,
-  compileTickets: undefined as Set<CompileTicket> | undefined
+  compileTickets: undefined as Set<CompileTicket> | undefined,
+  excludedValues: undefined as WeakSet<object> | undefined
 });
 
 export function measureSandboxData(
@@ -1072,7 +1092,13 @@ export function measureSandboxData(
      */
     ignoreHostObjectPrototypes?: boolean;
     compileTickets?: Set<CompileTicket>;
-  } = defaultDataMeasurementOptions
+    /** Host-copy allocation excludes references already owned by its realm or journal. */
+    excludedValues?: WeakSet<object>;
+  } = defaultDataMeasurementOptions,
+  // Check copied input roots before requesting the next value. The caller
+  // commits the final charge only after the entire admission succeeds.
+  onRootMeasured?: (usage: number) => void,
+  onSymbolMeasured?: (symbol: symbol) => void
 ): number {
   // Keep one inert instance of the visitor alive so GC does not discard its
   // optimized code between walks. Touch only an undefined leaf to keep its code
@@ -1080,7 +1106,20 @@ export function measureSandboxData(
   if (retainedMeasurementCode === undefined)
     withMeasurementSeen(seen => measureSandboxDataWithSeen([], defaultDataMeasurementOptions, seen, true));
   retainedMeasurementCode!(undefined);
-  return withMeasurementSeen(seen => measureSandboxDataWithSeen(values, options, seen));
+  return withMeasurementSeen(seen => measureSandboxDataWithSeen(values, options, seen, false, onRootMeasured, onSymbolMeasured));
+}
+
+interface DataMeasurement {
+  add(value: unknown): number;
+  size(): number;
+  dispose(): void;
+}
+
+export function createSandboxDataMeasurement(
+  options: Parameters<typeof measureSandboxData>[1] = defaultDataMeasurementOptions,
+  onSymbolMeasured?: (symbol: symbol) => void
+): DataMeasurement {
+  return initializeDataMeasurement(options, createMeasurementSeen(), false, onSymbolMeasured);
 }
 
 function measureSandboxDataWithSeen(
@@ -1090,12 +1129,47 @@ function measureSandboxDataWithSeen(
     ignoreClosureCaptures?: boolean;
     ignoreHostObjectPrototypes?: boolean;
     compileTickets?: Set<CompileTicket>;
+    excludedValues?: WeakSet<object>;
   },
   seen: MeasurementSeen,
-  retainCode = false
+  retainCode = false,
+  onRootMeasured?: (usage: number) => void,
+  onSymbolMeasured?: (symbol: symbol) => void
 ): number {
+  const measurement = initializeDataMeasurement(options, seen, retainCode, onSymbolMeasured);
+  try {
+    if (retainCode) return 0;
+    for (const value of values) {
+      const usage = measurement.add(value);
+      onRootMeasured?.(usage);
+    }
+    return measurement.size();
+  } finally { measurement.dispose(); }
+}
+
+function initializeDataMeasurement(
+  options: {
+    ignoreClosures?: boolean;
+    ignoreClosureCaptures?: boolean;
+    ignoreHostObjectPrototypes?: boolean;
+    compileTickets?: Set<CompileTicket>;
+    excludedValues?: WeakSet<object>;
+  },
+  seen: MeasurementSeen,
+  retainCode: boolean,
+  onSymbolMeasured?: (symbol: symbol) => void
+): DataMeasurement {
   const seenSymbols = retainCode ? new NativeMeasurementSet<symbol>() : new Set<symbol>();
   let usage = 0;
+  let projectedCharges: Map<object, number> | undefined;
+  const markSeen = (value: object): void => {
+    seen.add(value);
+    const projected = projectedCharges?.get(value);
+    if (projected !== undefined) {
+      usage -= projected;
+      projectedCharges!.delete(value);
+    }
+  };
   const projectedPrimitives: Array<{ target: object; values: readonly unknown[]; depth: number }> = [];
   let pendingArguments: Array<{ state: Pick<DeferredArgumentsData, "read">; units: number | undefined; depth: number }> | undefined;
   let pendingFunctions: Array<DeferredFunctionData | undefined> | undefined;
@@ -1108,11 +1182,11 @@ function measureSandboxDataWithSeen(
   // the segment above their entry count; completed frames release guest roots.
   let pending: DataContinuation[] | undefined;
   let pendingCount = 0;
-  const appendContinuation = (values: readonly unknown[] | undefined, depth: number, capture?: CaptureBuffer, proxy?: { handler: SandboxValue }, host?: SandboxObject, closure?: SandboxClosure): void => {
+  const appendContinuation = (values: readonly unknown[] | undefined, depth: number, capture?: CaptureBuffer, proxy?: { handler: SandboxValue }, host?: SandboxObject, closure?: SandboxClosure, collection?: Generator<unknown, void>): void => {
     const frames = pending ??= nativeDataArraySetPrototype([], null) as DataContinuation[];
     let frame = frames[pendingCount];
     if (frame === undefined) {
-      frame = { values, index: 1, depth, capture, proxy, host, closure };
+      frame = { values, index: 1, depth, capture, proxy, host, closure, collection };
       nativeDataArrayAppend(frames, frame);
     } else {
       frame.values = values;
@@ -1122,9 +1196,33 @@ function measureSandboxDataWithSeen(
       frame.proxy = proxy;
       frame.host = host;
       frame.closure = closure;
+      frame.collection = collection;
     }
     pendingCount++;
   };
+
+  // Suspend each live property/entry iterator while its descendant is walked.
+  // Retained callbacks can change later descriptors or append collection entries.
+  function* collectionReferences(value: SandboxMap | SandboxSet): Generator<unknown, void> {
+    const properties = getCollectionProperties(value);
+    for (const key of Reflect.ownKeys(properties)) {
+      const descriptor = Object.getOwnPropertyDescriptor(properties, key)!;
+      usage += 1 + (typeof key === "string" ? key.length : 0);
+      if (typeof key === "symbol") yield key;
+      if ("value" in descriptor) yield descriptor.value;
+      else for (const closure of retainedAccessorClosures(descriptor)) yield closure;
+    }
+    if (isSandboxMap(value)) {
+      usage += value.entries.size;
+      for (const [key, entry] of value.entries) {
+        yield key;
+        yield entry;
+      }
+    } else {
+      usage += value.values.size;
+      for (const entry of value.values) yield entry;
+    }
+  }
 
   let captures: CaptureBuffer | undefined;
   let freeCaptures: Array<CaptureBuffer | undefined> | undefined;
@@ -1294,6 +1392,7 @@ function measureSandboxDataWithSeen(
           if (!seenSymbols.has(value)) {
             seenSymbols.add(value);
             usage += 1 + (value.description?.length ?? 0);
+            onSymbolMeasured?.(value);
             const unlocked = waiting?.get(value);
             if (unlocked !== undefined) {
               ready ??= [];
@@ -1308,10 +1407,10 @@ function measureSandboxDataWithSeen(
           break entry;
         }
         if (typeof value !== "object" || value === null) break entry;
-        if (seen.has(value)) break entry;
+        if (seen.has(value) || options.excludedValues?.has(value)) break entry;
         const intrinsicRoot = intrinsicDataRoots.get(value);
         if (intrinsicRoot !== undefined) {
-          seen.add(value);
+          markSeen(value);
           if (seen.has(intrinsicRoot.target)) break entry;
           projectedPrimitives.push({ ...intrinsicRoot, depth });
           // Traverse references now, so another projection can expose an owner
@@ -1322,7 +1421,7 @@ function measureSandboxDataWithSeen(
         }
         const bindingRoot = readScopeAccountingRoot(value);
         if (bindingRoot !== undefined) {
-          seen.add(value);
+          markSeen(value);
           if (bindingRoot.arguments !== undefined) {
             const state = bindingRoot.arguments;
             const current = state.read();
@@ -1361,7 +1460,7 @@ function measureSandboxDataWithSeen(
             }
             assertSandboxDataDepth(depth);
             if (!rootOwnsCharge && !seen.has(deferred.chargeIdentity)) {
-              seen.add(deferred.chargeIdentity);
+              markSeen(deferred.chargeIdentity);
               usage++;
             }
             // Private parallel vectors retain each original depth without
@@ -1422,7 +1521,7 @@ function measureSandboxDataWithSeen(
         }
         const closureData = readFrozenClosureData(value);
         assertSandboxDataDepth(depth);
-        seen.add(value);
+        markSeen(value);
 
         const unlocked = waiting?.get(value);
         if (unlocked !== undefined) {
@@ -1434,7 +1533,7 @@ function measureSandboxDataWithSeen(
         const chargeIdentity = closureData?.chargeIdentity;
         if (chargeIdentity === undefined) usage++;
         else if (!seen.has(chargeIdentity)) {
-          seen.add(chargeIdentity);
+          markSeen(chargeIdentity);
           usage++;
         }
         const moduleRoots = moduleNamespaceRetainedValues.get(value);
@@ -1733,15 +1832,19 @@ function measureSandboxDataWithSeen(
         }
         const prototype = getSandboxPrototype(value);
         if (prototype !== null) visit(prototype, depth + 1);
-        if (isSandboxArrayBuffer(value)) usage += arrayBufferLength(value);
+        if (isSandboxArrayBuffer(value)) {
+          usage += arrayBufferLength(value);
+        }
         if (isSandboxSharedArrayBuffer(value)) {
           const storage = sharedArrayBufferStorage(value);
           if (!seen.has(storage.block)) {
-            seen.add(storage.block);
+            markSeen(storage.block);
             usage += storage.byteLength;
           }
         }
-        if (isSandboxDataView(value)) visit(dataViewBuffer(value), depth + 1);
+        if (isSandboxDataView(value)) {
+          visit(dataViewBuffer(value), depth + 1);
+        }
         if (isNumericTypedArray(value)) {
           const storage = typedArrayStorage(value);
           visit(storage.buffer, depth + 1);
@@ -1787,21 +1890,7 @@ function measureSandboxDataWithSeen(
           continue walk;
         }
         if (isSandboxMap(value) || isSandboxSet(value)) {
-          const properties = getCollectionProperties(value);
-          for (const key of Reflect.ownKeys(properties)) {
-            const descriptor = Object.getOwnPropertyDescriptor(properties, key)!;
-            usage += 1 + (typeof key === "string" ? key.length : 0);
-            if (typeof key === "symbol") visit(key, depth + 1);
-            if ("value" in descriptor) visit(descriptor.value, depth + 1);
-            else for (const closure of retainedAccessorClosures(descriptor)) visit(closure, depth + 1);
-          }
-        }
-        if (isSandboxMap(value)) {
-          usage += value.entries.size;
-          for (const [key, entry] of value.entries) {
-            visit(key, depth + 1);
-            visit(entry, depth + 1);
-          }
+          appendContinuation(undefined, depth + 1, undefined, undefined, undefined, undefined, collectionReferences(value));
           break entry;
         }
         if (isSandboxArrayIterator(value)) visit(arrayIteratorState(value).source, depth + 1);
@@ -1832,11 +1921,6 @@ function measureSandboxDataWithSeen(
           }
           break entry;
         }
-        if (isSandboxSet(value)) {
-          usage += value.values.size;
-          for (const entry of value.values) visit(entry, depth + 1);
-          break entry;
-        }
         if (isSandboxGenerator(value)) {
           const origin = getGeneratorOrigin(value);
           visit(getGeneratorSourceReference(value), depth + 1);
@@ -1860,6 +1944,7 @@ function measureSandboxDataWithSeen(
             if (value.state === "suspended") {
               for (const completion of origin.finallyCompletions?.values() ?? []) visit(completion.value, depth + 1);
               for (const completion of origin.statementCompletions?.values() ?? []) visit(completion.value, depth + 1);
+              visit(origin.joinedAwait, depth + 1);
               for (const expression of origin.expressionStates?.values() ?? []) {
                 if (expression.kind === "iterator-acquire" || expression.kind === "object") visit(expression.lookup?.value, depth + 1);
                 if (expression.kind === "for-in") visit(expression.traversal, depth + 1);
@@ -1912,7 +1997,7 @@ function measureSandboxDataWithSeen(
                 if ("constructThis" in expression) visit(expression.constructThis, depth + 1);
                 if ("construction" in expression) visit(expression.construction, depth + 1);
                 if ("sourceReference" in expression) visit(expression.sourceReference, depth + 1);
-                if ((expression.kind === "declaration" || expression.kind === "update" || expression.kind === "unary" || expression.kind === "identifier-assignment" || expression.kind === "member-assignment" || expression.kind === "binary" || expression.kind === "iterator-acquire" || expression.kind === "for-in" || expression.kind === "for-of-iterator" || expression.kind === "yield-delegate" || expression.kind === "spread" || expression.kind === "array-pattern") && expression.call !== undefined) {
+                if ((expression.kind === "declaration" || expression.kind === "update" || expression.kind === "unary" || expression.kind === "template" || expression.kind === "identifier-assignment" || expression.kind === "member-assignment" || expression.kind === "binary" || expression.kind === "iterator-acquire" || expression.kind === "for-in" || expression.kind === "for-of-iterator" || expression.kind === "yield-delegate" || expression.kind === "spread" || expression.kind === "array-pattern") && expression.call !== undefined) {
                   visit(expression.call.callee, depth + 1);
                   visit(expression.call.thisValue, depth + 1);
                   visit(expression.call.args, depth + 1);
@@ -1939,9 +2024,11 @@ function measureSandboxDataWithSeen(
                   let iterator = "kind" in expression.iterator ? expression.iterator : expression.iterator.snapshot?.();
                   if (!("kind" in expression.iterator)) visit(expression.iterator.retainedValue, depth + 1);
                   while (iterator?.kind === "async-from-sync") {
+                    visit(iterator.operation?.lookup, depth + 1);
                     visit(iterator.read?.iteration, depth + 1);
                     visit(iterator.prepare?.value, depth + 1);
                     visit(iterator.read?.getter, depth + 1);
+                    visit(iterator.read?.lookup, depth + 1);
                     visit(iterator.read?.proxyTarget, depth + 1);
                     visit(iterator.cleanup?.reason, depth + 1);
                     visit(iterator.cleanup?.callee, depth + 1);
@@ -1980,6 +2067,10 @@ function measureSandboxDataWithSeen(
           if (invocation !== undefined) {
             visit(invocation.capability, depth + 1);
             visit(invocation.args, depth + 1);
+            for (const frame of invocation.nested ?? []) {
+              visit(frame.source, depth + 1);
+              visit("status" in frame ? frame.value : frame.execution, depth + 1);
+            }
             for (const callback of invocation.callbacks)
               if (callback !== undefined) visit("pending" in callback ? callback.pending : callback.value, depth + 1);
           }
@@ -2007,6 +2098,7 @@ function measureSandboxDataWithSeen(
             visit(continuation.onFulfilled, depth + 1);
             visit(continuation.onRejected, depth + 1);
             const close = continuation.iterator?.close;
+            visit(continuation.iterator?.lookup, depth + 1);
             if (close !== undefined) {
               if (!("kind" in close)) visit(close.retainedValue, depth + 1);
               else {
@@ -2177,6 +2269,17 @@ function measureSandboxDataWithSeen(
       while (pendingCount > floor) {
         const frame = pending![pendingCount - 1]!;
         const references = frame.values;
+        if (frame.collection !== undefined) {
+          const item: IteratorResult<unknown> = nextDataCollection(frame.collection);
+          if (!item.done) {
+            value = item.value;
+            depth = frame.depth;
+            continue walk;
+          }
+          frame.collection = undefined;
+          pendingCount--;
+          continue;
+        }
         if (frame.closure !== undefined) {
           const closure = frame.closure;
           depth = frame.depth;
@@ -2221,17 +2324,12 @@ function measureSandboxDataWithSeen(
     }
   };
 
-  if (retainCode) {
-    retainedMeasurementCode = visit;
-    collector.close();
-    return 0;
-  }
-  try {
-    for (const value of values) visit(value);
+  if (retainCode) retainedMeasurementCode = visit;
+  let readyIndex = 0;
+  let primitiveIndex = 0;
+  const size = (): number => {
     // Weak values may expose further keys or collections. Newly unlocked entries
     // append to this worklist, so unrooted cycles never bootstrap themselves.
-    let readyIndex = 0;
-    let primitiveIndex = 0;
     let materialized: boolean;
     do {
       const revision = getDeferredMaterializationRevision();
@@ -2273,8 +2371,16 @@ function measureSandboxDataWithSeen(
       for (; primitiveIndex < projectedPrimitives.length; primitiveIndex++) {
         const projection = projectedPrimitives[primitiveIndex]!;
         if (seen.has(projection.target)) continue;
+        const before = usage;
         for (const item of projection.values)
           if ((typeof item !== "object" || item === null) && typeof item !== "symbol") visit(item, projection.depth);
+        // Convert each primitive once in this walk. If a later root or deferred
+        // binding exposes the carrier, markSeen removes this provisional charge.
+        const units = usage - before;
+        if (units !== 0) {
+          projectedCharges ??= new Map();
+          projectedCharges.set(projection.target, (projectedCharges.get(projection.target) ?? 0) + units);
+        }
       }
       // Primitive conversion hooks can also force an earlier pending binding.
       if ((pendingArguments !== undefined || pendingFunctions !== undefined) && primitiveIndex !== previousPrimitiveIndex)
@@ -2287,7 +2393,8 @@ function measureSandboxDataWithSeen(
     } while ((pendingArguments !== undefined || pendingFunctions !== undefined) &&
       (materialized || readyIndex < (ready?.length ?? 0)));
     return usage;
-  } finally {
+  };
+  const dispose = (): void => {
     collector.close();
     firstSeenCapture = undefined;
     secondSeenCapture = undefined;
@@ -2313,8 +2420,14 @@ function measureSandboxDataWithSeen(
       frame.proxy = undefined;
       frame.host = undefined;
       frame.closure = undefined;
+      if (frame.collection !== undefined) {
+        try { closeDataCollection(frame.collection); }
+        catch { /* Iterator cleanup must preserve the original measurement failure. */ }
+        frame.collection = undefined;
+      }
     }
-  }
+  };
+  return {add(value) { visit(value); return usage; }, size, dispose};
 }
 
 export function reconcileCompiledValues(
@@ -2430,7 +2543,7 @@ function* copyToSandboxNode(
     throw new DOMException("Weak state cannot be structured cloned.", "DataCloneError");
   if (state.structuredClone && typeof value === "object" && value !== null &&
       (isSandboxArguments(value) || iteratorHelperStates.has(value) || iteratorWrapperStates.has(value) ||
-       disposableStackStates.has(value) || asyncDisposableStackStates.has(value)))
+       disposableStackStates.has(value) || asyncDisposableStackStates.has(value) || textEncoderInstances.has(value)))
     throw new DOMException("Runtime state cannot be structured cloned.", "DataCloneError");
   if (state.structuredClone && (isSandboxArrayIterator(value) || isSandboxStringIterator(value) ||
       isSandboxCollectionIterator(value) || isSandboxRegExpIterator(value)))
@@ -2913,6 +3026,7 @@ function* copyToSandboxNode(
     }
 
     const copy = new Array(value.length) as SandboxArray;
+    if (hasManagedDescriptors(value)) markDescriptorObject(copy);
     state.seen.set(value, copy);
 
     for (const entry of getEnumerableArrayEntries(value, path, !state.structuredClone)) {
@@ -2932,6 +3046,7 @@ function* copyToSandboxNode(
           depth + 1
         ))
       );
+      if (typeof entry.key === "string" && !isArrayIndexKey(entry.key)) markDescriptorObject(copy);
     }
 
     return copy;

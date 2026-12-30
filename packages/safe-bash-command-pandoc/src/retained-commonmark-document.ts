@@ -166,7 +166,7 @@ export async function assembleRetainedCommonMark(
           const blocks = async (text: string, cell = false) => {
             context.bound("depth", depth + 1);
             const range = await source.append([text]);
-            const nested = new RetainedCommonMarkBlocks(source, tape, context, parser.sourceName, extensions);
+            const nested = new RetainedCommonMarkBlocks(source, tape, context, parser.sourceName, extensions, parser.sourceLocation);
             await nested.parse(range);
             const content = await assembleRetainedCommonMark(nested, ast, tape, context, extensions, imageTarget, nested.root, active, depth + 1, citationsState, identifiers, identifierCounts);
             if (cell && await ast.count(content) === 1) {

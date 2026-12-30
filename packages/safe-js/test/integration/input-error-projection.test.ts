@@ -510,10 +510,10 @@ describe("O12 exact modeled Error proof projection", () => {
       } else if (projection === "complete")
         expect(resumed.completed.replay).toEqual(captured.completed.replay);
       expect(resumed.completed.initialInputs).toEqual(captured.saved.initialInputs);
-      const recorded = captured.saved.promiseReplay.settlements;
-      expect(resumed.completed.promiseReplay.settlements.slice(0, recorded.length)).toEqual(
-        recorded
-      );
+      expect(captured.saved.execution).toBeDefined();
+      expect(captured.saved.promiseReplay).toBeUndefined();
+      expect(resumed.completed.promiseReplay).toBeUndefined();
+      expect(resumed.completed.completed).toBe(true);
       expect(serialize(captured.saved).equals(before)).toBe(true);
       expect(serialize(captured.model.receiptSnapshot).equals(receiptBefore)).toBe(true);
     });

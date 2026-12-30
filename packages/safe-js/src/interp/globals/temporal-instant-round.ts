@@ -1,36 +1,54 @@
 import type { Budget } from "../budget.js";
-import { sandboxGetProperty } from "../guest-proxy-get.js";
 import { retainValues } from "../resources.js";
 import { setSandboxPrototype } from "../object-model.js";
-import { sandboxNumber, sandboxString } from "../string-coercion.js";
 import type { SandboxCallContext, SandboxValue } from "../values.js";
+import {readTemporalInputField,readTemporalInputOption,type TemporalFieldState} from "./temporal-input-state.js";
+
+export type InstantRoundState = {
+  phase:"options"|"install";index:number;normalized:Record<string,string|number>;
+  field?:TemporalFieldState;result?:SandboxValue;lookup?:{value?:SandboxValue;depth?:number};
+};
 
 const unitNanoseconds: Record<string,bigint> = {
   hour:3600000000000n, minute:60000000000n, second:1000000000n,
   millisecond:1000000n, microsecond:1000n, nanosecond:1n
 };
 
-export async function roundTemporalInstant(epoch: bigint, options: SandboxValue, budget: Budget, context?: SandboxCallContext): Promise<bigint> {
+export async function roundTemporalInstant(epoch: bigint, options: SandboxValue, budget: Budget, context: SandboxCallContext | undefined, state: InstantRoundState): Promise<bigint> {
   if (typeof options === "string") {
     options = {smallestUnit:options};
     setSandboxPrototype(options,null);
   }
   else if (options === null || typeof options !== "object") throw new TypeError("Instant rounding requires a string or options object.");
-  let current: SandboxValue;
-  const release = retainValues(budget,()=>[options,current]);
+  const release = retainValues(budget,()=>[options,state]);
   try {
-    current = await sandboxGetProperty(options,"roundingIncrement",options,budget,context);
-    const increment = current === undefined ? 1 : Math.trunc(await sandboxNumber(current,budget,context));
-    if (!Number.isFinite(increment) || increment < 1 || increment > 1000000000) throw new RangeError("Invalid Temporal rounding increment.");
-    current = await sandboxGetProperty(options,"roundingMode",options,budget,context);
-    const mode = current === undefined ? "halfExpand" : await sandboxString(current,budget,context);
-    if (!["ceil","floor","expand","trunc","halfCeil","halfFloor","halfExpand","halfTrunc","halfEven"].includes(mode))
-      throw new RangeError("Invalid Temporal rounding mode.");
-    current = await sandboxGetProperty(options,"smallestUnit",options,budget,context);
-    if (current === undefined) throw new RangeError("Instant rounding requires smallestUnit.");
-    const text = await sandboxString(current,budget,context);
-    const unit = text.endsWith("s") ? text.slice(0,-1) : text;
-    if (!Object.hasOwn(unitNanoseconds,unit)) throw new RangeError("Invalid Instant rounding unit.");
+    const keys=["roundingIncrement","roundingMode","smallestUnit"];
+    while(state.index<keys.length) {
+      const key=keys[state.index]!;
+      const field=state.field ??= {phase:"get",cursor:0};
+      if(key==="roundingIncrement") {
+        const increment=await readTemporalInputField(options,key,budget,context,field) ?? 1;
+        if(typeof increment!=="number" || increment<1 || increment>1000000000)throw new RangeError("Invalid Temporal rounding increment.");
+        state.normalized[key]=increment;
+      } else {
+        const text=await readTemporalInputOption(options,key,budget,context,field);
+        if(key==="roundingMode") {
+          const mode=text ?? "halfExpand";
+          if(!["ceil","floor","expand","trunc","halfCeil","halfFloor","halfExpand","halfTrunc","halfEven"].includes(mode))
+            throw new RangeError("Invalid Temporal rounding mode.");
+          state.normalized[key]=mode;
+        } else {
+          if(text===undefined)throw new RangeError("Instant rounding requires smallestUnit.");
+          const unit=text.endsWith("s")?text.slice(0,-1):text;
+          if(!Object.hasOwn(unitNanoseconds,unit))throw new RangeError("Invalid Instant rounding unit.");
+          state.normalized[key]=unit;
+        }
+      }
+      delete state.field;state.index++;
+    }
+    const increment=state.normalized.roundingIncrement as number;
+    const mode=state.normalized.roundingMode as string;
+    const unit=state.normalized.smallestUnit as string;
     const unitLength = unitNanoseconds[unit];
     const incrementBigInt = BigInt(increment);
     const maximum = 86400000000000n / unitLength;

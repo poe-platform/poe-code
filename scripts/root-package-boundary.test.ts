@@ -83,7 +83,7 @@ it('ships published-package forwarders without independent workspace runtime cop
 it('keeps standalone execution and document runtimes out of Poe Code', () => {
   const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   const removed = [
-    '@poe-code/safe-js', '@poe-platform/safe-bash', 'mcp-protocol-rust', 'safe-bash-command-rg',
+    '@poe-code/safe-js', 'mcp-protocol-rust', 'safe-bash-command-rg',
     'gray-matter', 'console-table-printer', 'mustache', 'ignore', 'tokenfill',
     '@poe-code/pdf-ast', '@poe-code/image-ast', '@poe-code/spreadsheet-ast',
     'safe-bash-command-csvkit', 'safe-bash-command-xan',
@@ -94,7 +94,13 @@ it('keeps standalone execution and document runtimes out of Poe Code', () => {
     expect(manifest.peerDependencies, name).not.toHaveProperty(name);
     expect(manifest.bundleDependencies, name).not.toContain(name);
   }
-  for (const prefix of ['./safe-js', './safejs', './safe-bash', './csvkit', './ssconvert', './media']) {
+  expect(manifest.dependencies).not.toHaveProperty('@poe-platform/safe-bash');
+  expect(manifest.bundleDependencies).not.toContain('@poe-platform/safe-bash');
+  expect(manifest.peerDependencies['@poe-platform/safe-bash']).toBe(manifest.peerDependencies['@poe-platform/safe-fs']);
+  expect(Object.keys(manifest.exports).filter(key => key === './safe-bash' || key.startsWith('./safe-bash/')).sort()).toEqual([
+    './safe-bash/falstad', './safe-bash/falstad/browser'
+  ]);
+  for (const prefix of ['./safe-js', './safejs', './csvkit', './ssconvert', './media']) {
     expect(Object.keys(manifest.exports).filter(key => key === prefix || key.startsWith(prefix + '/'))).toEqual([]);
   }
 });

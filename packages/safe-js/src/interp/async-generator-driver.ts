@@ -1,12 +1,13 @@
 import {isFatalHostError} from "./host-call.js";
 import { isFatalSandboxError, type Budget } from "./budget.js";
 import {invokeBuiltinClosure} from "./builtin-call.js";
-import {reflectionMethods, type ReflectionFrame} from "./reflection-frame.js";
+import {createReflectionFrame, reflectionMethods, type ReflectionFrame} from "./reflection-frame.js";
+import type {PropertyOperationState} from "./property-operation-state.js";
 import { getGeneratorOrigin } from "./closure-origin.js";
 import { createOrdinaryObject, getSandboxPrototype } from "./object-model.js";
 import { createThrowCompletion } from "./exceptions.js";
 import { SandboxJobQueue, runAsyncPrefix, runPromiseJob } from "./jobs.js";
-import { executionCheckpoint, type GeneratorChannelResult } from "./generator.js";
+import { executionAwait, executionCheckpoint, type GeneratorChannelResult } from "./generator.js";
 import { attachPendingPromiseReaction, createPendingPromiseCapability, pendingPromiseRejectors, prepareAwaitedPromise } from "./promise.js";
 import { linkPromiseAggregateProducer } from "./promise-continuations.js";
 import { promiseReplayContext } from "./promise-replay.js";
@@ -30,6 +31,7 @@ export type AsyncGeneratorDriver = {
   settlement?: SandboxValue;
   settling?: AsyncGeneratorRequest;
   frame?: ReflectionFrame;
+  preparation?: {value: SandboxValue; state: {promise?: SandboxPromise; resolve?: SandboxClosure; reject?: SandboxClosure}; property: PropertyOperationState};
 };
 export const asyncGeneratorDrivers = new WeakMap<object, AsyncGeneratorDriver>();
 export const asyncGeneratorRequestOwners = new WeakMap<SandboxPromise, AsyncGeneratorDriver>();
@@ -61,6 +63,10 @@ export function bindAsyncGeneratorSignal(generator: SandboxGenerator, signal: Ab
   void interrupted.then(reason => runPromiseJob(async () => {
     if (!active || driver.phase !== "waiting" || driver.generation !== generation) return;
     if ((isFatalSandboxError(reason) || isFatalHostError(reason))) {
+      if (isFatalSandboxError(reason) && reason.code === "budgetExceeded") {
+        SandboxJobQueue.requestFailureCheckpoint();
+        await SandboxJobQueue.checkpoint();
+      }
       release();
       driver.phase = "running";
       await withFatalPromiseCleanup(async () => {
@@ -110,6 +116,7 @@ export function rejectGeneratorQueue(driver: AsyncGeneratorDriver, error: unknow
   delete driver.settling;
   delete driver.settlement;
   delete driver.frame;
+  delete driver.preparation;
   for (const request of requests) {
     asyncGeneratorRequestOwners.delete(request.capability.promise);
     pendingPromiseRejectors.get(request.capability.promise)?.(error);
@@ -124,6 +131,10 @@ export function createAsyncGeneratorHandler(driver: AsyncGeneratorDriver, action
       const caller = context?.execution !== undefined && context.execution.generatorYield === undefined ? context : invocation ?? context;
       const frame = caller?.reflectionFrame?.operation === "AsyncGenerator.resume" ? caller.reflectionFrame : undefined;
       const executionBudget = budget.forExecution(caller?.execution?.budget ?? budget);
+      if (frame?.state === driver && driver.preparation !== undefined) {
+        await awaitGeneratorRequest(driver, driver.preparation.value, "return", executionBudget, caller);
+        return undefined;
+      }
       if (frame?.state === driver && driver.settlement !== undefined) {
         await finishGeneratorRequest(driver, executionBudget, caller);
         return undefined;
@@ -178,12 +189,31 @@ export async function finishGeneratorRequest(driver: AsyncGeneratorDriver, budge
   }
 }
 
-async function awaitGeneratorRequest(driver: AsyncGeneratorDriver, value: SandboxValue, kind: "body" | "return", budget: Budget, context?: SandboxCallContext): Promise<void> {
-  let awaited: SandboxPromise;
-  if (isSandboxPromise(value)) {
-    const prepared = kind === "body" ? value : prepareAwaitedPromise(value, budget, context);
-    awaited = prepared instanceof Promise ? await prepared : prepared;
-  }
+export async function awaitGeneratorRequest(driver: AsyncGeneratorDriver, value: SandboxValue, kind: "body" | "return", budget: Budget, context?: SandboxCallContext): Promise<void> {
+  let awaited!: SandboxPromise;
+  if (kind === "return") {
+    const frame = context?.reflectionFrame?.operation.startsWith("AsyncGenerator.") ? context.reflectionFrame : undefined;
+    const preparation = driver.preparation ??= {value, state: {}, property: {phase: "init"}};
+    const resolution = createReflectionFrame("Promise.resolve");
+    resolution.state = preparation.state;
+    resolution.property = preparation.property;
+    if (frame !== undefined) {frame.state = driver; driver.frame = frame;}
+    driver.phase = "waiting";
+    driver.awaitKind = "return";
+    let failed = false;
+    let rejection: SandboxValue;
+    try {awaited = await prepareAwaitedPromise(preparation.value, budget, {...context, stack: context?.stack ?? [], thisValue: undefined, reflectionFrame: resolution});}
+    catch (error) {
+      if (isFatalSandboxError(error) || isFatalHostError(error)) throw error;
+      failed = true;
+      rejection = createThrowCompletion(error, budget, context?.stack ?? []).value;
+    }
+    finally {delete driver.frame; delete driver.preparation;}
+    if (failed) {
+      await settleGeneratorRequest(driver, "rejected", rejection, true, budget, context);
+      return;
+    }
+  } else if (isSandboxPromise(value)) awaited = value;
   else {
     const wrapper = promiseReplayContext.exit(() => createPendingPromiseCapability(budget, context));
     await wrapper.resolve.call([value], context);
@@ -218,7 +248,7 @@ export async function advanceAsyncGenerator(driver: AsyncGeneratorDriver, method
     let result: GeneratorChannelResult;
     for (;;) {
       generator.state = "running";
-      if (origin !== undefined) delete origin.checkpoint;
+      if (origin !== undefined) {delete origin.checkpoint; delete origin.joinedAwait;}
       result = firstStep === undefined ? await generator.channel[method](value, record) : await firstStep();
       firstStep = undefined;
       if (result.done || result.yieldedResult !== executionCheckpoint) break;
@@ -230,6 +260,7 @@ export async function advanceAsyncGenerator(driver: AsyncGeneratorDriver, method
       method = "next";
       value = undefined;
       try {
+        if (generatorSignals.get(generator)?.aborted) SandboxJobQueue.requestFailureCheckpoint();
         if (SandboxJobQueue.pauseRequested) await SandboxJobQueue.checkpoint();
       } catch (error) {
         if ((isFatalSandboxError(error) || isFatalHostError(error))) throw error;
@@ -238,6 +269,10 @@ export async function advanceAsyncGenerator(driver: AsyncGeneratorDriver, method
       } finally {delete origin.checkpoint;}
       driver.phase = "running";
       record = false;
+    }
+    if (!result.done && result.yieldedResult === executionAwait && origin !== undefined) {
+      origin.joinedAwait = result.value as import("./values.js").SandboxPromise;
+      driver.suspension = "await";
     }
     generator.state = result.done ? "done" : "suspended";
     const produced = result.value as SandboxValue;

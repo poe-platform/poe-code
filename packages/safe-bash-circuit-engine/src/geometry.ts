@@ -1,0 +1,211 @@
+import type { CircuitElement, Point } from "./types.js";
+
+/** Terminal locations in the source coordinate system, shared by solver and drawing. */
+export function elementPins(element: CircuitElement, circuitFlags = 0): readonly Point[] {
+  if (["text", "box", "line"].includes(element.kind)) return [];
+  if (element.kind === "phase-comparator") {
+    const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32;
+    const point = (column: number, row: number): Point => [x + (element.flags & 1024 ? 3 - column : column) * spacing,
+      y + (element.flags & 2048 ? 1 - row : row) * spacing];
+    return [point(0, 0), point(0, 1), point(3, 0)];
+  }
+  if (element.kind === "vco") {
+    const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32;
+    const point = (column: number, row: number): Point => [x + (element.flags & 1024 ? 3 - column : column) * spacing,
+      y + (element.flags & 2048 ? 3 - row : row) * spacing];
+    return [point(0, 0), point(0, 3), point(3, 0), point(3, 1), point(3, 2), point(3, 3)];
+  }
+  if (element.kind === "rom") {
+    const [address = 4, data = 4] = element.params, height = Math.max(address, data);
+    const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32;
+    const point = (column: number, row: number): Point => [x + (element.flags & 1024 ? 3 - column : column) * spacing,
+      y + (element.flags & 2048 ? height - row : row) * spacing];
+    return [point(0, 0), ...Array.from({ length: address }, (_, pin) => point(0, height - address + pin + 1)),
+      ...Array.from({ length: data }, (_, pin) => point(3, height - data + pin + 1))];
+  }
+  if (element.kind === "adc" || element.kind === "dac") {
+    const bits = element.params[0]!, height = Math.max(2, bits) - 1, dac = element.kind === "dac";
+    const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32;
+    const point = (column: number, row: number): Point => [x + (element.flags & 1024 ? 3 - column : column) * spacing,
+      y + (element.flags & 2048 ? height - row : row) * spacing];
+    return [...Array.from({ length: bits }, (_, pin) => point(dac ? 0 : 3, bits - 1 - pin)), point(dac ? 3 : 0, 0), point(dac ? 3 : 0, height)];
+  }
+  if (element.kind === "multiplexer" || element.kind === "demultiplexer") {
+    const bits = element.params[0]!, count = 2 ** bits, width = bits + 2, mux = element.kind === "multiplexer";
+    const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32;
+    const point = (column: number, row: number): Point => [x + (element.flags & 1024 ? width - column : column) * spacing,
+      y + (element.flags & 2048 ? count - row : row) * spacing];
+    return [...Array.from({ length: count }, (_, pin) => point(mux ? 0 : width, pin)),
+      ...Array.from({ length: bits }, (_, pin) => point(pin + (mux ? 2 : 1), count + 1)), point(mux ? width : 0, 0)];
+  }
+  if (element.kind === "segment-display" || element.kind === "segment-decoder") {
+    const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32;
+    const decoder = element.kind === "segment-decoder", extra = !decoder && element.params[1] === 1;
+    const width = decoder ? 4 : extra ? 6 : 5, height = decoder ? 6 : 3;
+    const point = (column: number, row: number): Point => [x + (element.flags & 1024 ? width - column : column) * spacing,
+      y + (element.flags & 2048 ? height - row : row) * spacing];
+    return decoder ? [...Array.from({ length: 7 }, (_, i) => point(4, i)), ...Array.from({ length: 4 }, (_, i) => point(0, i))]
+      : [...Array.from({ length: 4 }, (_, i) => point(0, i)), ...(extra
+        ? Array.from({ length: 4 }, (_, i) => point(6, i)) : [point(2, 4), point(3, 4), point(4, 4)])];
+  }
+  if (element.kind === "decimal-display") {
+    const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32, count = element.params[0]!;
+    if (element.flags & 4096) return Array.from({ length: count }, (_, bit): Point =>
+      [x + (element.flags & 1024 ? bit + 1 : count - bit) * spacing, y + (element.flags & 2048 ? 3 : -1) * spacing]);
+    return Array.from({ length: count }, (_, bit): Point => [x + (element.flags & 1024 ? 4 * spacing : 0),
+      y + (element.flags & 2048 ? bit : count - 1 - bit) * spacing]);
+  }
+  if (element.kind === "shift-register") {
+    const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32, count = element.params[0]!, parallel = element.type === "PisoShift";
+    const span = count + (parallel ? 3 : 2), rotated = Boolean(element.flags & 4096);
+    const point = (column: number, row: number): Point => {
+      let a = rotated ? row + 1 : column, b = rotated ? column - 1 : row;
+      if (element.flags & 1024) a = (rotated ? 4 : span) - a;
+      if (element.flags & 2048) b = (rotated ? span - 2 : 2) - b;
+      return [x + a * spacing, y + b * spacing];
+    };
+    return parallel ? [point(0, 1), point(0, 2), point(span, 1), ...(element.flags & 2 ? [point(0, 0)] : []),
+      ...Array.from({ length: count }, (_, bit) => point(count + 1 - bit, -1))]
+      : [point(0, 1), point(0, 2), ...Array.from({ length: count }, (_, bit) => point(bit + 2, -1))];
+  }
+  if (element.kind === "latch") {
+    const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32, count = element.params[0]!;
+    const height = count + (element.flags & 8 ? 1 : 0);
+    const point = (column: number, row: number): Point => [x + (element.flags & 1024 ? 3 - column : column) * spacing,
+      y + (element.flags & 2048 ? height - row : row) * spacing];
+    return [...Array.from({ length: count }, (_, bit) => point(0, count - 1 - bit)),
+      ...Array.from({ length: count }, (_, bit) => point(3, count - 1 - bit)), point(0, count),
+      ...(element.flags & 8 ? [point(0, count + 1)] : [])];
+  }
+  if (element.kind === "binary-counter") {
+    const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32, count = element.params[0]!;
+    const point = (column: number, row: number): Point => [x + (element.flags & 1024 ? 3 - column : column) * spacing,
+      y + (element.flags & 2048 ? count - 1 - row : row) * spacing];
+    return [point(0, 0), point(0, count - 1), ...Array.from({ length: count }, (_, bit) => point(3, bit)),
+      ...(element.flags & 4 ? [point(0, count - 2)] : [])];
+  }
+  if (element.kind === "flip-flop") {
+    const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32;
+    const point = (a: number, b: number): Point => [x + (element.flags & 1024 ? 3 - a : a) * spacing,
+      y + (element.flags & 2048 ? 2 - b : b) * spacing];
+    return element.type === "155"
+      ? [point(0, 0), point(3, 0), point(3, element.flags & 4 ? 1 : 2), point(0, 1),
+        ...(element.flags & 6 ? [point(element.flags & 4 ? 3 : 0, 2)] : []), ...(element.flags & 4 ? [point(0, 2)] : [])]
+      : [point(0, 0), point(0, 1), point(0, 2), point(3, 0), point(3, 2), ...(element.flags & 2 ? [point(3, 1)] : [])];
+  }
+  if (element.kind === "relay") {
+    const [x, y] = element.start, dx = element.end[0] - x, dy = element.end[1] - y, length = Math.hypot(dx, dy);
+    if (!length) throw new Error(`line ${element.line}: relay requires a direction`);
+    const sign = Math.sign(dy || dx);
+    const point = (end: boolean, offset: number): Point => [Math.round((end ? element.end[0] : x) - dy / length * sign * offset),
+      Math.round((end ? element.end[1] : y) + dx / length * sign * offset)];
+    return [...Array.from({ length: element.params[0]! }, (_, pole) =>
+      [point(false, -48 * pole), point(true, -48 * pole - 16), point(true, -48 * pole + 16)]).flat(),
+      point(false, 32), element.flags & 4 ? point(true, 32) : point(false, 48)];
+  }
+  if (element.kind === "transmission-line") {
+    const [x, y] = element.start, [ex, ey] = element.end, width = element.params[2]!;
+    return x === ex ? [[x + width, y], [ex + width, ey], element.start, element.end]
+      : [[x, y + width], [ex, ey + width], element.start, element.end];
+  }
+  if (element.kind === "transformer") {
+    const [x, y] = element.start, right = element.end[0], bottom = y + element.params[5]!;
+    return [[x, y], [right, element.flags & 4 ? bottom : y], [x, bottom], [right, element.flags & 4 ? y : bottom]];
+  }
+  if (element.kind === "gyrator") {
+    const [x, y] = element.start, right = element.end[0], bottom = y + element.params[1]!;
+    return [[x, y], [right, y], [x, bottom], [right, bottom]];
+  }
+  if (element.kind === "current-conveyor") {
+    const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32;
+    const inputX = element.flags & 1024 ? x + 3 * spacing : x;
+    return [[inputX, element.flags & 2048 ? y + 2 * spacing : y],
+      [inputX, element.flags & 2048 ? y : y + 2 * spacing],
+      [element.flags & 1024 ? x : x + 3 * spacing, y + spacing]];
+  }
+  if (element.kind === "potentiometer") {
+    const [x, y] = element.start, dx = element.end[0] - x, dy = element.end[1] - y;
+    const horizontal = Math.abs(dx) > Math.abs(dy), grid = circuitFlags & 2 ? 8 : 16;
+    const direction = horizontal ? dx : dy;
+    if (!direction) throw new Error(`line ${element.line}: potentiometer requires a direction`);
+    const length = Math.max(1, Math.ceil(Math.abs(direction) / (2 * grid))) * 2 * grid * Math.sign(direction);
+    return horizontal ? [element.start, [x + length, y], [x + length / 2, y + (dy || -Math.sign(dx) * grid)]]
+      : [element.start, [x, y + length], [x + (dx || Math.sign(dy) * grid), y + length / 2]];
+  }
+  if (element.kind === "analog-switch") {
+    const [x, y] = element.start, dx = element.end[0] - x, dy = element.end[1] - y, length = Math.hypot(dx, dy);
+    if (!length) throw new Error(`line ${element.line}: analog switch requires a direction`);
+    const side = element.flags & 4 ? -1 : 1, changeover = element.type === "160";
+    const offset = 16 * side * (changeover ? -1 : 1);
+    let cx = x + dx / 2 - dy / length * offset, cy = y + dy / 2 + dx / length * offset;
+    // Axial control posts snap to the saved 8- or 16-unit grid. Half-grid ties go down,
+    // except the x coordinate when the symbol is flipped. Diagonals retain
+    // their rounded interpolated coordinates, as measured on live imports.
+    if (!dx || !dy) {
+      const grid = circuitFlags & 2 ? 8 : 16;
+      cx = grid * (element.flags & 4 ? Math.floor(cx / grid + .5) : Math.ceil(cx / grid - .5));
+      cy = grid * Math.ceil(cy / grid - .5);
+    }
+    const control: Point = [Math.round(cx), Math.round(cy)];
+    return changeover ? [element.start,
+      [Math.round(element.end[0] + dy / length * 16 * side), Math.round(element.end[1] - dx / length * 16 * side)],
+      [Math.round(element.end[0] - dy / length * 16 * side), Math.round(element.end[1] + dx / length * 16 * side)], control]
+      : [element.start, element.end, control];
+  }
+  if (element.type === "S") {
+    const dx = element.end[0] - element.start[0], dy = element.end[1] - element.start[1], length = Math.hypot(dx, dy);
+    if (!length) throw new Error(`line ${element.line}: switch requires a direction`);
+    const count = element.params[1]!;
+    return [element.start, ...Array.from({ length: count }, (_, i): Point => {
+      const offset = (2 * i - count + 1) * 16;
+      return [element.end[0] - dy / length * offset, element.end[1] + dx / length * offset];
+    })];
+  }
+  if (element.type === "O" || ["rail", "sweep", "am-source", "fm-source", "ground", "label", "audio-output", "logic-input", "logic-output"].includes(element.kind)) return [element.start];
+  if (element.kind === "mosfet" || element.kind === "jfet") {
+    const dx = element.end[0] - element.start[0], dy = element.end[1] - element.start[1], length = Math.hypot(dx, dy);
+    if (!length) throw new Error(`line ${element.line}: FET requires a direction`);
+    const offset = 16 * (element.flags & 8 ? -1 : 1) * Math.sign(dy || dx);
+    return [element.start, [element.end[0] - dy / length * offset, element.end[1] + dx / length * offset],
+      [element.end[0] + dy / length * offset, element.end[1] - dx / length * offset],
+      ...(element.kind === "mosfet" && (element.flags & 96) === 96 ? [element.end] : [])];
+  }
+  if (element.kind === "transistor") {
+    const dx = element.end[0] - element.start[0], dy = element.end[1] - element.start[1], length = Math.hypot(dx, dy);
+    if (!length) throw new Error(`line ${element.line}: transistor requires a direction`);
+    const offset = 16 * element.params[0]! * (element.flags & 1 ? -1 : 1) * Math.sign(dy || dx);
+    return [element.start, [element.end[0] + dy / length * offset, element.end[1] - dx / length * offset],
+      [element.end[0] - dy / length * offset, element.end[1] + dx / length * offset]];
+  }
+  if (element.kind === "timer" || element.kind === "decade") {
+    const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32;
+    const point = (a: number, b: number): Point => [x + a * spacing, y + b * spacing];
+    if (element.kind === "timer") {
+      const pins = [point(0, 1), point(0, 3), point(0, 4), point(2, -1), point(2, 5), point(4, 2)];
+      if (element.flags & 6) pins.push(point(4, 1));
+      if (element.flags & 4) pins.push(point(3, 5));
+      return pins;
+    }
+    const count = element.params[0]!;
+    return [point(0, 1), point(count, 2), ...Array.from({ length: count }, (_, i) => point(i + 1, -1)),
+      ...(element.flags & 2 ? [point(2, 2)] : [])];
+  }
+  if (["and", "nand", "or", "nor", "xor", "xnor"].includes(element.kind)) {
+    const count = element.params[0]!, spacing = element.flags & 1 ? 8 : 16;
+    const dx = element.end[0] - element.start[0], dy = element.end[1] - element.start[1], length = Math.hypot(dx, dy);
+    if (!length) throw new Error(`line ${element.line}: logic gate requires a direction`);
+    return [...Array.from({ length: count }, (_, i): Point => {
+      const offset = (Math.floor(count / 2) - i - (count % 2 === 0 && i >= count / 2 ? 1 : 0)) * spacing;
+      return [element.start[0] - dy / length * offset, element.start[1] + dx / length * offset];
+    }), element.end];
+  }
+  if (element.kind === "opamp" || element.kind === "comparator") {
+    const dx = element.end[0] - element.start[0], dy = element.end[1] - element.start[1], length = Math.hypot(dx, dy);
+    if (!length) throw new Error(`line ${element.line}: op-amp requires a direction`);
+    const offset = (element.flags & (element.kind === "comparator" ? 4 : 1) ? -1 : 1)
+      * (element.kind !== "comparator" && element.flags & 2 ? 8 : 16) * Math.sign(dy || dx);
+    const point = (side: number): Point => [element.start[0] - dy / length * offset * side, element.start[1] + dx / length * offset * side];
+    return [point(-1), point(1), element.end];
+  }
+  return [element.start, element.end];
+}

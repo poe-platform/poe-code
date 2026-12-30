@@ -9,6 +9,7 @@ import {
   type ContentBlock,
   parseUriTemplate,
   validateProtocolValue,
+  type InitializeResult,
   type HandlerRequestContext
 } from "../src/index.js";
 import { PassThrough } from "node:stream";
@@ -17,6 +18,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 const server = createServer({
   name: "typed",
   version: "1",
+  instructions: "Use the artwork workspace.",
   validateToolArguments: true,
   maxConcurrentToolCalls: 4,
   maxQueuedToolCalls: 64,
@@ -130,3 +132,8 @@ server
   .close();
 const removedPrompt: boolean = server.removePrompt("review");
 void removedPrompt;
+
+function initializeInstructions(result: InitializeResult): string | undefined {
+  return result.instructions;
+}
+void initializeInstructions;

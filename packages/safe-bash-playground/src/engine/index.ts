@@ -1,4 +1,4 @@
-import { createAgentCommands, createWorkerRegexProvider } from "virtual:safe-bash-kernel";
+import { createAgentCommands, createFalstadCommands, createWorkerRegexProvider } from "virtual:safe-bash-kernel";
 import type { ShellLimits, VirtualShellPlugin } from "@poe-platform/safe-bash";
 
 export {
@@ -41,7 +41,7 @@ export const browserLimits: Readonly<ShellLimits> = Object.freeze({
   pipeHighWaterMark: 16 * 1024
 });
 
-const commands = createAgentCommands({ regexExecutor: createWorkerRegexProvider() });
+const commands = [...createAgentCommands({ regexExecutor: createWorkerRegexProvider() }), ...createFalstadCommands()];
 export const supportedCommands: readonly string[] = Object.freeze(
   commands.map((command) => command.name).sort()
 );

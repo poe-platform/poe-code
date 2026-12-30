@@ -1,6 +1,7 @@
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { ToolcraftBugError, UserError } from "./index.js";
+import { cloneDefaultValue } from "toolcraft-schema-rust";
 
 const native = createRequire(import.meta.url)("./toolcraft-rust.node");
 const commandConfigSymbol = Symbol("toolcraft.command.config");
@@ -146,6 +147,7 @@ function createBaseCommand(config) {
     title: config.title,
     description: config.description,
     annotations: config.annotations === undefined ? undefined : { ...config.annotations },
+    _meta: cloneDefaultValue(config._meta),
     hidden: config.hidden ?? false,
     examples: cloneExamples(config.examples),
     aliases: [...(config.aliases ?? [])],
@@ -166,6 +168,7 @@ function createBaseCommand(config) {
     value: {
       title: config.title,
       annotations: config.annotations === undefined ? undefined : { ...config.annotations },
+      _meta: cloneDefaultValue(config._meta),
       scope: cloneScope(config.scope),
       hidden: config.hidden ?? false,
       examples: cloneExamples(config.examples),
@@ -221,6 +224,7 @@ function materialize(node, parent = { secrets: {} }) {
       title: internal.title,
       description: node.description,
       annotations: internal.annotations === undefined ? undefined : { ...internal.annotations },
+      _meta: cloneDefaultValue(internal._meta),
       hidden: internal.hidden,
       examples: cloneExamples(internal.examples),
       aliases: [...node.aliases],
@@ -241,6 +245,7 @@ function materialize(node, parent = { secrets: {} }) {
       value: {
         title: internal.title,
         annotations: internal.annotations === undefined ? undefined : { ...internal.annotations },
+        _meta: cloneDefaultValue(internal._meta),
         scope: cloneScope(internal.scope),
         hidden: internal.hidden,
         examples: cloneExamples(internal.examples),

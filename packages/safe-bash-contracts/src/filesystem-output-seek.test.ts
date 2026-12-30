@@ -6,6 +6,24 @@ import { bindFileOutputBudget, openFileOutput } from "./filesystem-output.js";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
+test("enabling append preserves the cursor until a write and survives later seeks", async t => {
+  const fs = createMemoryFuseFileSystem();
+  t.after(() => fs.destroy());
+  const output = await openFileOutput({ fs, signal: new AbortController().signal }, "/output", { flag: "w" });
+  await output.sink.write(bytes("abcdefgh"));
+  await output.seek(2n);
+  output.enableAppend();
+  assert.equal(output.position, 2n);
+  await output.sink.write(bytes("XY"));
+  assert.equal(output.position, 10n);
+  await output.seek(0n);
+  await output.sink.write(bytes("Z"));
+  assert.equal(output.position, 11n);
+  await output.finish();
+  assert.deepEqual(await readFuseFile(fs, "/output"), bytes("abcdefghXYZ"));
+  assert.throws(() => output.enableAppend(), { code: "EBADF" });
+});
+
 test("retained output seeks without overwriting or charging the skipped prefix", async t => {
   const fs = createMemoryFuseFileSystem();
   t.after(() => fs.destroy());

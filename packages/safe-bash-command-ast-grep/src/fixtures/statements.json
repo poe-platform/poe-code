@@ -1,0 +1,280 @@
+[
+  {
+    "language": "javascript",
+    "label": "statement",
+    "source": "// π🙂\nfoo(old); wrap(foo(old));\n",
+    "file": "input.js",
+    "pattern": "foo(old);",
+    "matches": [
+      {
+        "text": "foo(old);",
+        "range": {
+          "byteOffset": {
+            "start": 10,
+            "end": 19
+          },
+          "start": {
+            "line": 1,
+            "column": 0
+          },
+          "end": {
+            "line": 1,
+            "column": 9
+          }
+        },
+        "file": "input.js",
+        "lines": "foo(old); wrap(foo(old));",
+        "charCount": {
+          "leading": 0,
+          "trailing": 16
+        },
+        "replacement": "bar(old);",
+        "replacementOffsets": {
+          "start": 10,
+          "end": 19
+        },
+        "language": "JavaScript"
+      }
+    ],
+    "update": {
+      "stdout": "",
+      "stderr": "Applied 1 changes\n",
+      "exitCode": 0,
+      "file": "// π🙂\nbar(old); wrap(foo(old));\n"
+    }
+  },
+  {
+    "language": "javascript",
+    "label": "expression",
+    "source": "// π🙂\nfoo(old); wrap(foo(old));\n",
+    "file": "input.js",
+    "pattern": "foo(old)",
+    "matches": [
+      {
+        "text": "foo(old)",
+        "range": {
+          "byteOffset": {
+            "start": 10,
+            "end": 18
+          },
+          "start": {
+            "line": 1,
+            "column": 0
+          },
+          "end": {
+            "line": 1,
+            "column": 8
+          }
+        },
+        "file": "input.js",
+        "lines": "foo(old); wrap(foo(old));",
+        "charCount": {
+          "leading": 0,
+          "trailing": 17
+        },
+        "replacement": "bar(old);",
+        "replacementOffsets": {
+          "start": 10,
+          "end": 18
+        },
+        "language": "JavaScript"
+      },
+      {
+        "text": "foo(old)",
+        "range": {
+          "byteOffset": {
+            "start": 25,
+            "end": 33
+          },
+          "start": {
+            "line": 1,
+            "column": 15
+          },
+          "end": {
+            "line": 1,
+            "column": 23
+          }
+        },
+        "file": "input.js",
+        "lines": "foo(old); wrap(foo(old));",
+        "charCount": {
+          "leading": 15,
+          "trailing": 2
+        },
+        "replacement": "bar(old);",
+        "replacementOffsets": {
+          "start": 25,
+          "end": 33
+        },
+        "language": "JavaScript"
+      }
+    ],
+    "update": {
+      "stdout": "",
+      "stderr": "Applied 2 changes\n",
+      "exitCode": 0,
+      "file": "// π🙂\nbar(old);; wrap(bar(old););\n"
+    }
+  },
+  {
+    "language": "typescript",
+    "label": "statement",
+    "source": "// π🙂\nfoo(old); wrap(foo(old));\n",
+    "file": "input.ts",
+    "pattern": "foo(old);",
+    "matches": [
+      {
+        "text": "foo(old);",
+        "range": {
+          "byteOffset": {
+            "start": 10,
+            "end": 19
+          },
+          "start": {
+            "line": 1,
+            "column": 0
+          },
+          "end": {
+            "line": 1,
+            "column": 9
+          }
+        },
+        "file": "input.ts",
+        "lines": "foo(old); wrap(foo(old));",
+        "charCount": {
+          "leading": 0,
+          "trailing": 16
+        },
+        "replacement": "bar(old);",
+        "replacementOffsets": {
+          "start": 10,
+          "end": 19
+        },
+        "language": "TypeScript"
+      }
+    ],
+    "update": {
+      "stdout": "",
+      "stderr": "Applied 1 changes\n",
+      "exitCode": 0,
+      "file": "// π🙂\nbar(old); wrap(foo(old));\n"
+    }
+  },
+  {
+    "language": "typescript",
+    "label": "expression",
+    "source": "// π🙂\nfoo(old); wrap(foo(old));\n",
+    "file": "input.ts",
+    "pattern": "foo(old)",
+    "matches": [
+      {
+        "text": "foo(old)",
+        "range": {
+          "byteOffset": {
+            "start": 10,
+            "end": 18
+          },
+          "start": {
+            "line": 1,
+            "column": 0
+          },
+          "end": {
+            "line": 1,
+            "column": 8
+          }
+        },
+        "file": "input.ts",
+        "lines": "foo(old); wrap(foo(old));",
+        "charCount": {
+          "leading": 0,
+          "trailing": 17
+        },
+        "replacement": "bar(old);",
+        "replacementOffsets": {
+          "start": 10,
+          "end": 18
+        },
+        "language": "TypeScript"
+      },
+      {
+        "text": "foo(old)",
+        "range": {
+          "byteOffset": {
+            "start": 25,
+            "end": 33
+          },
+          "start": {
+            "line": 1,
+            "column": 15
+          },
+          "end": {
+            "line": 1,
+            "column": 23
+          }
+        },
+        "file": "input.ts",
+        "lines": "foo(old); wrap(foo(old));",
+        "charCount": {
+          "leading": 15,
+          "trailing": 2
+        },
+        "replacement": "bar(old);",
+        "replacementOffsets": {
+          "start": 25,
+          "end": 33
+        },
+        "language": "TypeScript"
+      }
+    ],
+    "update": {
+      "stdout": "",
+      "stderr": "Applied 2 changes\n",
+      "exitCode": 0,
+      "file": "// π🙂\nbar(old);; wrap(bar(old););\n"
+    }
+  },
+  {
+    "language": "c",
+    "label": "statement",
+    "source": "// π🙂\nvoid f() { foo(old); wrap(foo(old)); }\n",
+    "file": "input.c",
+    "pattern": "foo(old);",
+    "matches": [
+      {
+        "text": "foo(old);",
+        "range": {
+          "byteOffset": {
+            "start": 21,
+            "end": 30
+          },
+          "start": {
+            "line": 1,
+            "column": 11
+          },
+          "end": {
+            "line": 1,
+            "column": 20
+          }
+        },
+        "file": "input.c",
+        "lines": "void f() { foo(old); wrap(foo(old)); }",
+        "charCount": {
+          "leading": 11,
+          "trailing": 18
+        },
+        "replacement": "bar(old);",
+        "replacementOffsets": {
+          "start": 21,
+          "end": 30
+        },
+        "language": "C"
+      }
+    ],
+    "update": {
+      "stdout": "",
+      "stderr": "Applied 1 changes\n",
+      "exitCode": 0,
+      "file": "// π🙂\nvoid f() { bar(old); wrap(foo(old)); }\n"
+    }
+  }
+]

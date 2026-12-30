@@ -712,89 +712,60 @@ export function parseSourceModule(
   source: string,
   filename = "<input>",
   owner?: CompileOwner,
-  options: { sharedPositions?: boolean; compactAst?: boolean } = {}
+  options: { sharedPositions?: boolean; compactAst?: boolean; progress?: DynamicCompilationProgress } = {}
 ): ParsedSourceModule {
-  const compilation = new CompileScope(owner);
-  const syntax: SourceModuleSyntax = {imports: [], exports: [], moduleRequests: []};
-  let parser: Parser | undefined;
+  const progress = options.progress ?? {index: 0};
+  dynamicCompilations.add(progress);
   try {
+    const saved = progress.syntax;
+    if (saved !== undefined && (saved.kind !== "module" || saved.body !== source ||
+        saved.compactAst !== (options.compactAst ? true : undefined) ||
+        saved.sharedPositions !== (options.sharedPositions ? true : undefined)))
+      throw new SnapshotValidationError("invalidValue", "$.compilation.syntax", "Pending compilation does not match its source and context.");
+    progress.syntax ??= {kind: "module", body: source,
+      ...(options.compactAst ? {compactAst: true} : {}),
+      ...(options.sharedPositions ? {sharedPositions: true} : {})};
     const limit = owner?.budget.limits.stringLength;
     if (limit !== undefined && source.length > limit)
       throw new SandboxError({budget: "stringLength", current: source.length, limit});
-    owner?.budget.visitNode(source.length);
-    const tokenOptions = {allowRegexLiterals: true, statementList: true, compilation, sharedPositions: options.sharedPositions};
-    const lexer = options.compactAst
-      ? new Lexer(source, {...tokenOptions, sharedPositions: true}, new CompactTokens(new CompactSourcePositions(source), true))
-      : new Lexer(source, tokenOptions);
-    parser = new Parser(
-      lexer,
-      source, compilation, "top-level",
-      {...ordinaryFunctionContext, newTarget: false, return: false, requireAsyncAwait: true,
-        grammar: {await: true, yield: false, strict: true}}, true, syntax
-    );
-    if (options.compactAst) parser.enableCompactAst();
-    const parsed = parser.parseModule();
-    parser.finishAstStorage();
-    const module = (options.compactAst ? assignCompactIds : assignIds)(parsed);
-    if (source.includes("#")) validatePrivateNames(module);
-    let hasTLA = false;
-    const pending: unknown[] = [module];
-    while (pending.length > 0) {
-      const node = pending.pop();
-      if (node === null || typeof node !== "object") continue;
-      owner?.budget.visitNode();
-      const type = compilerField(node, "type");
-      if (["FunctionDeclaration", "FunctionExpression", "ArrowFunctionExpression"].includes(String(type))) continue;
-      if (type !== undefined && (type === "AwaitExpression" || compilerField(node, "await") === true ||
-          (type === "VariableDeclaration" && compilerField(node, "disposal") === "async"))) hasTLA = true;
-      for (const child of compilerElements(node)) pending.push(child);
-    }
-    return {...syntax, module, hasTLA, requests: [...new Set(syntax.moduleRequests.map(request => request.specifier))]};
+    if (owner !== undefined) for (; progress.index < source.length; progress.index++) owner.budget.visitNode();
+    progress.index = source.length;
+    const syntax = compilationSyntax.get(progress) ?? buildDynamicCompilationSyntax(progress);
+    finishDynamicCompilation(progress, syntax, owner);
+    return syntax.result as ParsedSourceModule;
   } catch (error) {
     if (error instanceof SandboxError) throw error;
-    const message = error instanceof Error ? error.message : String(error);
-    const position = parser?.position;
-    throw createSyntaxDiagnostic(source, filename, new SyntaxError(
-      message.includes(" at line ") || position === undefined ? message
-        : `${message} at line ${position.line}, column ${position.column}.`
-    ));
-  } finally { compilation.dispose(); }
+    if (error instanceof SnapshotValidationError) throw error;
+    throw createSyntaxDiagnostic(source, filename, error);
+  }
 }
 
 export function parseExecutableModule(
   source: string,
   filename = "<input>",
   owner?: CompileOwner,
-  importSpecifiers?: readonly string[]
+  importSpecifiers?: readonly string[],
+  progress: DynamicCompilationProgress = {index: source.length}
 ): Module {
-  const compilation = new CompileScope(owner);
   try {
-    const result = assignIds(
-      new Parser(
-        new Lexer(source, { allowRegexLiterals: true, statementList: true, compilation }),
-        source,
-        compilation,
-        "top-level",
-        { ...ordinaryFunctionContext, newTarget: false, requireAsyncAwait: true,
-          grammar: {await: true, yield: false, strict: true} },
-        true,
-        undefined,
-        new Set(importSpecifiers)
-      ).parseModule()
-    );
-    throwIfImportMetaAssignment(result);
-    if (source.includes("#")) validatePrivateNames(result);
-    return result;
+    const saved = progress.syntax;
+    if (saved !== undefined && (saved.kind !== "executable" || saved.body !== source ||
+        (saved.importSpecifiers === undefined) !== (importSpecifiers === undefined) ||
+        saved.importSpecifiers?.length !== importSpecifiers?.length ||
+        saved.importSpecifiers?.some((specifier, index) => specifier !== importSpecifiers?.[index])))
+      throw new SnapshotValidationError("invalidValue", "$.compilation.syntax", "Pending compilation does not match its source and context.");
+    progress.index = source.length;
+    const syntax = compilationSyntax.get(progress) ?? buildDynamicCompilationSyntax(progress, {
+      kind: "executable", body: source,
+      ...(importSpecifiers === undefined ? {} : {importSpecifiers: [...importSpecifiers]})
+    });
+    finishDynamicCompilation(progress, syntax, owner);
+    return syntax.result as Module;
   } catch (error) {
-    if (error instanceof DisallowedSyntaxError || error instanceof SandboxError) {
-      throw error;
-    }
-    if (error instanceof Error) {
-      throw formatParseError(source, filename, error);
-    }
+    if (error instanceof DisallowedSyntaxError || error instanceof SandboxError) throw error;
+    if (error instanceof SnapshotValidationError) throw error;
+    if (error instanceof Error) throw formatParseError(source, filename, error);
     throw error;
-  } finally {
-    compilation.dispose();
   }
 }
 
@@ -887,7 +858,56 @@ export function buildDynamicCompilationSyntax(progress: DynamicCompilationProgre
   dynamicCompilations.add(progress);
   compilationSyntax.set(progress, syntax);
   try {
-    if (input.kind === "eval") {
+    if (input.kind === "module") {
+      const source = input.body;
+      const moduleSyntax: SourceModuleSyntax = {imports: [], exports: [], moduleRequests: []};
+      let parser: Parser | undefined;
+      try {
+        const tokenOptions = {allowRegexLiterals: true, statementList: true, compilation, sharedPositions: input.sharedPositions};
+        const lexer = input.compactAst
+          ? new Lexer(source, {...tokenOptions, sharedPositions: true}, new CompactTokens(new CompactSourcePositions(source), true))
+          : new Lexer(source, tokenOptions);
+        parser = new Parser(lexer, source, compilation, "top-level",
+          {...ordinaryFunctionContext, newTarget: false, return: false, requireAsyncAwait: true,
+            grammar: {await: true, yield: false, strict: true}}, true, moduleSyntax);
+        if (input.compactAst) parser.enableCompactAst();
+        const parsed = parser.parseModule();
+        parser.finishAstStorage();
+        const module = (input.compactAst ? assignCompactIds : assignIds)(parsed);
+        if (source.includes("#")) validatePrivateNames(module);
+        let hasTLA = false, work = 0;
+        const pending: unknown[] = [module];
+        while (pending.length > 0) {
+          const node = pending.pop();
+          if (node === null || typeof node !== "object") continue;
+          work++;
+          const type = compilerField(node, "type");
+          if (["FunctionDeclaration", "FunctionExpression", "ArrowFunctionExpression"].includes(String(type))) continue;
+          if (type !== undefined && (type === "AwaitExpression" || compilerField(node, "await") === true ||
+              (type === "VariableDeclaration" && compilerField(node, "disposal") === "async"))) hasTLA = true;
+          for (const child of compilerElements(node)) pending.push(child);
+        }
+        syntax.tasks.push({operations: [{kind: "work", units: work}]});
+        syntax.result = {...moduleSyntax, module, hasTLA, requests: [...new Set(moduleSyntax.moduleRequests.map(request => request.specifier))]};
+      } catch (error) {
+        if (error instanceof SandboxError) throw error;
+        const message = error instanceof Error ? error.message : String(error);
+        const position = parser?.position;
+        throw new SyntaxError(message.includes(" at line ") || position === undefined ? message
+          : `${message} at line ${position.line}, column ${position.column}.`);
+      }
+    } else if (input.kind === "executable") {
+      const source = input.body;
+      const node = assignIds(new Parser(
+        new Lexer(source, {allowRegexLiterals: true, statementList: true, compilation}),
+        source, compilation, "top-level",
+        {...ordinaryFunctionContext, newTarget: false, requireAsyncAwait: true,
+          grammar: {await: true, yield: false, strict: true}}, true, undefined, new Set(input.importSpecifiers)
+      ).parseModule());
+      throwIfImportMetaAssignment(node);
+      if (source.includes("#")) validatePrivateNames(node);
+      syntax.result = node;
+    } else if (input.kind === "eval") {
       const source = input.body;
       const context = {...input.context, privateNames: new Set(input.context.privateNames)};
       const grammar = {await: false, yield: false, strict: context.strict === true};

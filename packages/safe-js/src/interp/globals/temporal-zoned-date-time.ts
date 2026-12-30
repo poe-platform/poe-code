@@ -1,19 +1,21 @@
+import type { PropertyOperationState } from "../property-operation-state.js";
+import { formatTemporalLocale } from "./temporal-locale.js";
+import { reflectionMethods } from "../reflection-frame.js";
+import type { TemporalInputState } from "./temporal-input-state.js";
 import { rejectNonIanaTimeZone } from "../time-zone-identifier.js";
 import { Temporal as Backend } from "temporal-polyfill/full/implementation";
 import type { Budget } from "../budget.js";
 import { accessorAdapter } from "../accessors.js";
 import { createDataCheckpoint } from "../data-checkpoint.js";
-import { readDateTimeFormatOptions } from "../date-locale.js";
-import { canonicalizeGuestLocales } from "../intl-options.js";
 import { getFunctionRealmPrototype, registerRealmPrototype } from "../function-realm.js";
 import { sandboxGetProperty } from "../guest-proxy-get.js";
 import { createIntrinsicObject, getSandboxPrototype, materializeFunctionProperties, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype } from "../object-model.js";
 import { retainValues } from "../resources.js";
-import { sandboxString } from "../string-coercion.js";
+import { objectToPrimitive, sandboxString, type PrimitiveConversionState } from "../string-coercion.js";
 import { createSandboxTemporalZonedDateTime, isSandboxTemporalZonedDateTime, temporalZonedDateTimeFields, type TemporalZonedDateTimeFields } from "../temporal-zoned-date-time.js";
 import { parseTemporalTimeZoneString } from "../temporal-time-zone-string.js";
 import { createSandboxClosure, type SandboxClosure, type SandboxValue } from "../values.js";
-import { sandboxBigInt } from "./bigint.js";
+import { budgetedBigInt } from "./bigint.js";
 import { readTemporalZonedDateTime } from "./temporal-zoned-date-time-input.js";
 import { readTemporalCalendarIdentifier } from "./temporal-calendar-identifier.js";
 import { readTemporalStringOptions } from "./temporal-string-options.js";
@@ -33,34 +35,60 @@ export function createTemporalZonedDateTimeConstructor(realmBudget: Budget, inst
     call: () => { throw new TypeError("Temporal.ZonedDateTime requires new."); },
     construct: async (args, context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-      let result: SandboxValue;
-      let selected: SandboxValue;
-      let epochNanoseconds: bigint | undefined;
-      const release = retainValues(budget, () => [...args, result, selected, epochNanoseconds]);
+      const frame = context?.reflectionFrame;
+      const state = (frame?.state ?? {phase: "value", index: 0}) as {
+        phase: "value" | "cost" | "time-zone" | "calendar" | "prototype" | "install"; index: number; value?: SandboxValue;
+        conversion?: PrimitiveConversionState; result?: SandboxValue; prototype?: SandboxValue;
+        property?: PropertyOperationState; lookup?: {value?: SandboxValue; depth?: number};
+        timeZone?: string;
+      };
+      if (frame !== undefined) frame.state = state;
+      const release = retainValues(budget, () => [args, state]);
       try {
-        epochNanoseconds = await sandboxBigInt(args[0], budget, context);
-        // Range validation precedes both time-zone and calendar validation.
-        new Backend.Instant(epochNanoseconds);
-        const timeZone = args[1];
-        if (typeof timeZone !== "string") throw new TypeError("ZonedDateTime time zone must be a string.");
-        budget.visitNode(timeZone.length);
-        // Validate the identifier before inspecting the calendar argument.
-        rejectNonIanaTimeZone(timeZone);
-        const validated = new Backend.ZonedDateTime(epochNanoseconds, timeZone);
-        const calendar = args[2] === undefined ? "iso8601" : args[2];
-        if (typeof calendar !== "string") throw new TypeError("ZonedDateTime calendar must be a string.");
-        budget.visitNode(calendar.length);
-        result = createSandboxTemporalZonedDateTime({ epochNanoseconds, timeZone: validated.timeZoneId, calendar });
-        const target = context?.newTarget ?? constructor;
-        selected = await sandboxGetProperty(target, "prototype", target, budget, context);
-        if (selected === null || typeof selected !== "object")
-          selected = getFunctionRealmPrototype(target, "Temporal.ZonedDateTime", prototype);
-        setSandboxPrototype(result, selected, budget);
-        createDataCheckpoint(budget, context)(result, 0, true);
-        return result;
+        if (state.phase === "value") {
+          state.value = args[0] !== null && typeof args[0] === "object"
+            ? await objectToPrimitive(args[0], budget, context, new Set(), "number", false,
+              state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}) : args[0];
+          delete state.conversion;
+          state.phase = "cost";
+        }
+        if (state.phase === "cost") {
+          state.value = budgetedBigInt(state.value, budget, false, state);
+          new Backend.Instant(state.value as bigint);
+          state.index = 0;
+          state.phase = "time-zone";
+        }
+        if (state.phase === "time-zone") {
+          const timeZone = args[1];
+          if (typeof timeZone !== "string") throw new TypeError("ZonedDateTime time zone must be a string.");
+          while (state.index < timeZone.length) {budget.visitNode(); state.index++;}
+          rejectNonIanaTimeZone(timeZone);
+          state.timeZone = new Backend.ZonedDateTime(state.value as bigint, timeZone).timeZoneId;
+          state.index = 0;
+          state.phase = "calendar";
+        }
+        if (state.phase === "calendar") {
+          const calendar = args[2] === undefined ? "iso8601" : args[2];
+          if (typeof calendar !== "string") throw new TypeError("ZonedDateTime calendar must be a string.");
+          while (state.index < calendar.length) {budget.visitNode(); state.index++;}
+          state.result = createSandboxTemporalZonedDateTime({epochNanoseconds: state.value as bigint, timeZone: state.timeZone!, calendar});
+          state.index = 0;
+          state.phase = "prototype";
+        }
+        if (state.phase === "prototype") {
+          const target = context?.newTarget ?? constructor;
+          const selected = await sandboxGetProperty(target, "prototype", target, budget, context, undefined, state.property ??= {phase: "init"});
+          state.prototype = selected !== null && typeof selected === "object" ? selected : getFunctionRealmPrototype(target, "Temporal.ZonedDateTime", prototype);
+          delete state.property;
+          state.phase = "install";
+        }
+        setSandboxPrototype(state.result as object, state.prototype as object, budget, true, state.lookup ??= {});
+        createDataCheckpoint(budget, context)(state.result!, 0, true);
+        return state.result!;
       } finally { release(); }
     }
   });
+  reflectionMethods.set(constructor, "Temporal.ZonedDateTime.create");
   Object.defineProperty(materializeFunctionProperties(constructor), "prototype", { value: prototype, writable: false });
   Object.defineProperties(prototype, {
     constructor: { value: constructor, writable: true, configurable: true },
@@ -71,11 +99,14 @@ export function createTemporalZonedDateTimeConstructor(realmBudget: Budget, inst
     call: async ([input, options], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const result = await readTemporalZonedDateTime(input, options, budget, context);
-      setSandboxPrototype(result, prototype, budget);
+      const frame = context?.reflectionFrame?.operation === "Temporal.ZonedDateTime.from" ? context.reflectionFrame : undefined;
+      const state = frame?.state as unknown as TemporalInputState | undefined;
+      setSandboxPrototype(result, prototype, budget, true, state === undefined ? undefined : state.lookup ??= {});
       createDataCheckpoint(budget, context)(result, 0, true);
       return result;
     }
   });
+  reflectionMethods.set(from, "Temporal.ZonedDateTime.from");
   Object.defineProperty(materializeFunctionProperties(constructor), "from", { value: from, writable: true, configurable: true });
   methods.push(from);
   const withFields = createSandboxClosure({ guest: true, sandbox: true, name: "with", length: 1,
@@ -83,11 +114,14 @@ export function createTemporalZonedDateTimeConstructor(realmBudget: Budget, inst
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const fields = temporalZonedDateTimeFields(context?.thisValue);
       const result = await readTemporalZonedDateTime(input, options, budget, context, fields);
-      setSandboxPrototype(result, prototype, budget);
+      const frame = context?.reflectionFrame?.operation === "Temporal.ZonedDateTime.with" ? context.reflectionFrame : undefined;
+      const state = frame?.state as unknown as TemporalInputState | undefined;
+      setSandboxPrototype(result, prototype, budget, true, state === undefined ? undefined : state.lookup ??= {});
       createDataCheckpoint(budget, context)(result, 0, true);
       return result;
     }
   });
+  reflectionMethods.set(withFields, "Temporal.ZonedDateTime.with");
   Object.defineProperty(prototype, "with", { value: withFields, writable: true, configurable: true });
   methods.push(withFields);
   const compare = createSandboxClosure({ guest: true, sandbox: true, name: "compare", length: 2,
@@ -311,17 +345,16 @@ export function createTemporalZonedDateTimeConstructor(realmBudget: Budget, inst
     call: async (args, context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const fields = temporalZonedDateTimeFields(context?.thisValue);
-      let locales: string[] = [];
-      let options: Record<string, string | number | boolean> = Object.create(null);
-      const release = retainValues(budget, () => [fields, ...args, locales, options]);
+      const release = retainValues(budget, () => [fields, ...args]);
       try {
-        locales = await canonicalizeGuestLocales(args[0], budget, context);
-        options = await readDateTimeFormatOptions(args[1], budget, context, true);
-        const value = new Backend.ZonedDateTime(fields.epochNanoseconds, fields.timeZone, fields.calendar);
-        return budget.allocateString(value.toLocaleString(locales, options as Intl.DateTimeFormatOptions));
+        return await formatTemporalLocale(args,budget,context,(locales,options)=>{
+          const value = new Backend.ZonedDateTime(fields.epochNanoseconds, fields.timeZone, fields.calendar);
+          return value.toLocaleString(locales, options as Intl.DateTimeFormatOptions);
+        },true);
       } finally { release(); }
     }
   });
+  reflectionMethods.set(toLocaleString,"Temporal.ZonedDateTime.toLocaleString");
   Object.defineProperty(prototype, "toLocaleString", { value: toLocaleString, writable: true, configurable: true });
   methods.push(toLocaleString);
   for (const name of ["toString", "toJSON"] as const) {

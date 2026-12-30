@@ -167,18 +167,85 @@ pub(super) fn refresh_sources(
     root: &Rc<RefCell<Source>>,
     vars: &JqScope<'_>,
 ) -> Result<(), JqFault> {
-    fn sync(source: &Rc<RefCell<Source>>, candidate: Candidate) -> Result<(), JqFault> {
-        let children = {
-            let mut node = source.borrow_mut();
-            node.candidate = candidate.clone();
-            node.children
-                .values()
-                .filter_map(std::rc::Weak::upgrade)
-                .collect::<Vec<_>>()
-        };
-        for child in children {
-            let key = child.borrow().parent.as_ref().unwrap().1.clone();
-            sync(&child, candidate.at_path(&[key])?)?;
+    let candidate = root.borrow().candidate.clone();
+    if !candidate
+        .style
+        .as_ref()
+        .is_some_and(|style| has_alias(style))
+    {
+        return Ok(());
+    }
+    sync(root, refresh(&candidate, &candidate, vars, 0)?)
+}
+
+fn sync(source: &Rc<RefCell<Source>>, candidate: Candidate) -> Result<(), JqFault> {
+    let children = {
+        let mut node = source.borrow_mut();
+        node.candidate = candidate.clone();
+        node.children
+            .values()
+            .filter_map(std::rc::Weak::upgrade)
+            .collect::<Vec<_>>()
+    };
+    for child in children {
+        let key = child.borrow().parent.as_ref().unwrap().1.clone();
+        let mut selected = candidate.at_path(&[key])?;
+        if child.borrow().candidate.key_node == Some(true) {
+            selected = selected.mapping_key(selected.path.last().unwrap());
+        }
+        sync(&child, selected)?;
+    }
+    Ok(())
+}
+
+// Alias links must survive key renames, including duplicate destination names.
+// Use the entry positions already understood by source paths before names change.
+pub(super) fn index_paths(root: &Rc<RefCell<Source>>, vars: &JqScope<'_>) -> Result<(), JqFault> {
+    fn index(
+        style: &mut Rc<Style>,
+        root: &Candidate,
+        vars: &JqScope<'_>,
+        depth: usize,
+    ) -> Result<(), JqFault> {
+        if depth > 256 {
+            return Err(JqFault::Limit("maxDepth"));
+        }
+        vars.check_stack()?;
+        vars.remaining_loop_iterations.set(
+            vars.remaining_loop_iterations
+                .get()
+                .checked_sub(1)
+                .ok_or(JqFault::Limit("maxSteps"))?,
+        );
+        let style = Rc::make_mut(style);
+        if let Some(alias) = &mut style.alias {
+            if alias.source.is_some() {
+                return Ok(());
+            }
+            let mut node = root.clone();
+            for segment in &mut alias.path {
+                if let (JVal::Object(entries), JVal::Str(name)) = (&*node.value, &*segment)
+                    && let Some(position) = entries.iter().rposition(|(key, _)| key == name)
+                {
+                    style.bytes = style.bytes.saturating_sub(name.len());
+                    *segment = JVal::Number(position as f64, None);
+                }
+                node = node.at_path(std::slice::from_ref(segment))?;
+            }
+            return Ok(());
+        }
+        for child in style.children.values_mut().chain(
+            style
+                .keys
+                .iter_mut()
+                .filter_map(|key| key.value_style.as_mut().and_then(Option::as_mut)),
+        ) {
+            let before = child.bytes;
+            index(child, root, vars, depth + 1)?;
+            style.bytes = style
+                .bytes
+                .saturating_sub(before)
+                .saturating_add(child.bytes);
         }
         Ok(())
     }
@@ -190,5 +257,7 @@ pub(super) fn refresh_sources(
     {
         return Ok(());
     }
-    sync(root, refresh(&candidate, &candidate, vars, 0)?)
+    let mut indexed = candidate.clone();
+    index(indexed.style.as_mut().unwrap(), &candidate, vars, 0)?;
+    sync(root, indexed)
 }

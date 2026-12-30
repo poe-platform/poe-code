@@ -10,6 +10,8 @@ async function run(args: string[] = [], input: string | ByteSource = "abc", opti
     await mkdirFusePath(fs, "/work");
     await writeFuseFile(fs, "/work/a", new TextEncoder().encode("abc"));
     await writeFuseFile(fs, "/work/-s", new Uint8Array());
+    await writeFuseFile(fs, "/work/--help", new Uint8Array());
+    await writeFuseFile(fs, "/work/--version", new Uint8Array());
     let stdout = "", stderr = "";
     const result = await createSumCommand(options).execute({
       command: "sum", args, cwd: "/work", env: {}, fs,
@@ -72,14 +74,55 @@ test("sum rejects unsupported options with status one", async () => {
   }
 });
 
-test("sum help and version do not read stdin", async () => {
-  async function* input(): ByteSource { yield assert.fail("unexpected input read"); }
-  for (const option of ["--help", "--version"]) {
-    const result = await run([option], input());
-    assert.equal(result.exitCode, 0);
-    assert.equal(result.stderr, "");
-    assert.match(result.stdout, /sum/);
-  }
+for (const env of [{ LC_ALL: "C" }, { LC_ALL: "C", POSIXLY_CORRECT: "" }]) {
+  for (const [args, kind] of [
+    [["--help", "--bad"], "help"],
+    [["--version", "--bad"], "version"],
+    [["--version", "--help"], "version"],
+    [["--hel", "--bad"], "help"],
+    [["--ver", "--hel"], "version"],
+    [["--bad", "--help"], "error"],
+    [["-rz", "--version"], "error"],
+    [["--help=yes", "--version"], "error"],
+    [["--help", "--version"], "help"],
+    [["--help"], "help"],
+    [["--version"], "version"],
+    [["-rs", "--sysv", "--help", "missing"], "help"],
+  ] as const) test(`sum ${args.join(" ")} stops at the first information option (POSIX=${env.POSIXLY_CORRECT !== undefined})`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    let accesses = 0;
+    async function* input(): ByteSource { yield assert.fail("unexpected input read"); }
+    try {
+      const result = await run([...args], input(), {}, {
+        env,
+        fs: new Proxy(fs, { get() { accesses++; assert.fail("unexpected filesystem access"); } }),
+      });
+      assert.equal(accesses, 0);
+      assert.equal(result.exitCode, kind === "error" ? 1 : 0);
+      if (kind === "error") {
+        assert.equal(result.stdout, "");
+        assert.match(result.stderr, /sum:.*option/);
+      } else {
+        assert.equal(result.stderr, "");
+        assert.match(result.stdout, kind === "help" ? /^Usage: sum / : /^sum \(safe-bash\)\n$/);
+      }
+    } finally { await fs.destroy(); }
+  });
+
+  test(`sum honors -- before information operands (POSIX=${env.POSIXLY_CORRECT !== undefined})`, async () => {
+    assert.deepEqual(await run(["--", "--help", "--version"], "", {}, { env }), {
+      exitCode: 0, stdout: "00000     0 --help\n00000     0 --version\n", stderr: "",
+    });
+  });
+}
+
+test("sum permutes information options after operands unless POSIXLY_CORRECT is set", async () => {
+  assert.deepEqual(await run(["missing", "--version", "--help", "--bad"]), {
+    exitCode: 0, stdout: "sum (safe-bash)\n", stderr: "",
+  });
+  assert.deepEqual(await run(["a", "--help", "--version"], "", {}, { env: { POSIXLY_CORRECT: "" } }), {
+    exitCode: 0, stdout: "16556     1 a\n00000     0 --help\n00000     0 --version\n", stderr: "",
+  });
 });
 
 test("sum shares its input allowance across file and stdin operands", async () => {

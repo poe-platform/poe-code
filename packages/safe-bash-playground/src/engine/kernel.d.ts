@@ -1,4 +1,5 @@
 declare module "virtual:safe-bash-kernel" {
+  export { createFalstadCommands } from "safe-bash-command-falstad";
   export { createFilesystemHost, createFilesystemClient, encodeWorkerFailure, decodeWorkerFailure } from "@poe-platform/safe-bash/worker-filesystem";
   export {
     createMemoryFuseFileSystem,

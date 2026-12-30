@@ -45,7 +45,7 @@ export function installIteratorConsumers(prototype: SandboxObject,realmBudget: B
         };
         try {
           for (;;) {
-            budget.visitNode();
+            if (!state.visited) {budget.visitNode(); state.visited = true;}
             switch (state.phase) {
               case "validate": {
                 if (name === "join") {
@@ -77,8 +77,8 @@ export function installIteratorConsumers(prototype: SandboxObject,realmBudget: B
                   if (separator) state.callback = converted;
                   else state.accumulator = budget.allocateString((state.accumulator as string) + converted);
                 } catch (error) {
-                  delete state.conversion;
                   if (isFatalSandboxError(error) || isFatalHostError(error)) throw error;
+                  delete state.conversion;
                   close(createThrowCompletion(error, budget, context.stack).value, true);
                   break;
                 }
@@ -90,7 +90,9 @@ export function installIteratorConsumers(prototype: SandboxObject,realmBudget: B
                 break;
               }
               case "next-method":
-                state.next = await bridge.getProperty!(state.receiver, "next");
+                state.next = await bridge.getProperty!(state.receiver, "next", context.sourceReference,
+                  (state.property ??= {phase: "init"}) as import("../property-operation-state.js").PropertyOperationState);
+                delete state.property;
                 state.phase = "next";
                 break;
               case "next":
@@ -100,7 +102,8 @@ export function installIteratorConsumers(prototype: SandboxObject,realmBudget: B
                 state.phase = "done";
                 break;
               case "done":
-                if (await bridge.getProperty!(state.result, "done")) {
+                if (await bridge.getProperty!(state.result, "done", context.sourceReference,
+                  (state.property ??= {phase: "init"}) as import("../property-operation-state.js").PropertyOperationState)) {
                   if (!state.initialized) throw new TypeError("Cannot reduce an empty iterator without an initial value.");
                   if (name === "toArray") return values;
                   if (name === "reduce" || name === "join") return state.accumulator;
@@ -108,10 +111,13 @@ export function installIteratorConsumers(prototype: SandboxObject,realmBudget: B
                   if (name === "every") return true;
                   return undefined;
                 }
+                delete state.property;
                 state.phase = "value";
                 break;
               case "value":
-                state.value = await bridge.getProperty!(state.result, "value");
+                state.value = await bridge.getProperty!(state.result, "value", context.sourceReference,
+                  (state.property ??= {phase: "init"}) as import("../property-operation-state.js").PropertyOperationState);
+                delete state.property;
                 state.phase = "callback";
                 break;
               case "callback": {
@@ -157,7 +163,9 @@ export function installIteratorConsumers(prototype: SandboxObject,realmBudget: B
               case "close": {
                 try {
                   if (state.phase === "close-method") {
-                    state.closeMethod = await bridge.getProperty!(state.receiver, "return");
+                    state.closeMethod = await bridge.getProperty!(state.receiver, "return", context.sourceReference,
+                      (state.property ??= {phase: "init"}) as import("../property-operation-state.js").PropertyOperationState);
+                    delete state.property;
                     state.phase = "close";
                   }
                   if (state.closeMethod !== undefined && state.closeMethod !== null) {
@@ -172,6 +180,7 @@ export function installIteratorConsumers(prototype: SandboxObject,realmBudget: B
                 return state.completion;
               }
             }
+            delete state.visited;
           }
         } finally {release()}
       }

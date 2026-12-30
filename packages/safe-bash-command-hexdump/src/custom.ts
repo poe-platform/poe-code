@@ -165,7 +165,9 @@ function converted(part: Conversion, block: Uint8Array, offset: number, used: nu
   } else if (['e', 'E', 'f', 'g', 'G'].includes(code)) {
     const copy = new Uint8Array(bytes); copy.set(block.subarray(offset, Math.min(used, offset + bytes)));
     const view = new DataView(copy.buffer), number = bytes === 4 ? view.getFloat32(0, LITTLE_ENDIAN) : view.getFloat64(0, LITTLE_ENDIAN);
-    text = formatFloat(number, code, flags, precision, budget, capacity).replace(".", decimalPoint);
+    // Numeric comparisons cannot distinguish the encoded signs of NaNs.
+    const negative = copy[LITTLE_ENDIAN ? bytes - 1 : 0]! >= 0x80;
+    text = formatFloat(number, negative, code, flags, precision, budget, capacity).replace(".", decimalPoint);
     if (flags.includes('0') && !flags.includes('-') && Number.isFinite(number)) {
       const signed = text.startsWith('-') || text.startsWith('+') || text.startsWith(' ');
       capacity(text.length);

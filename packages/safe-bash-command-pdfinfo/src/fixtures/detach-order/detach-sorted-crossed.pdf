@@ -1,0 +1,60 @@
+%PDF-1.7
+%µ¶
+
+1 0 obj
+<</Type/Catalog/Pages 2 0 R/Names<</EmbeddedFiles<</Names[(alpha)6 0 R(beta)8 0 R]>>>>/PageMode/UseAttachments>>
+endobj
+
+2 0 obj
+<</Type/Pages/Count 1/Kids[4 0 R]>>
+endobj
+
+3 0 obj
+<<>>
+endobj
+
+4 0 obj
+<</Type/Page/MediaBox[0 0 595 842]/Rotate 0/Resources 3 0 R/Parent 2 0 R>>
+endobj
+
+5 0 obj
+<</Type/EmbeddedFile/Length 10>>
+stream
+KEY-alpha
+
+endstream
+endobj
+
+6 0 obj
+<</Type/Filespec/F(zeta.txt)/UF(zeta.txt)/EF<</F 5 0 R>>>>
+endobj
+
+7 0 obj
+<</Type/EmbeddedFile/Length 9>>
+stream
+KEY-beta
+
+endstream
+endobj
+
+8 0 obj
+<</Type/Filespec/F(aardvark.txt)/UF(aardvark.txt)/EF<</F 7 0 R>>>>
+endobj
+
+xref
+0 9
+0000000000 65535 f 
+0000000016 00000 n 
+0000000145 00000 n 
+0000000197 00000 n 
+0000000218 00000 n 
+0000000309 00000 n 
+0000000386 00000 n 
+0000000461 00000 n 
+0000000536 00000 n 
+
+trailer
+<</Size 9/Root 1 0 R/ID[<C38FC2A47A485BC39100C3A81F4842C2><2FE7627D343EDAC698E0112FEC93EECE>]>>
+startxref
+619
+%%EOF

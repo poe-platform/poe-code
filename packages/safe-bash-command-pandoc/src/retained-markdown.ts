@@ -9,7 +9,7 @@ import type {ExecutionContext} from "./execution.js";
 import type {ConversionOptions, WorkingStorageOptions} from "./types.js";
 import type {FormatSelection} from "./formats.js";
 import {readJsonNumber} from "./json-number.js";
-import {PandocError} from "./errors.js";
+import {PandocError, PandocWarningsError} from "./errors.js";
 
 type Job = {projection?: number | undefined; op: string; node: number; path: number; mode?: string | undefined; stage?: number | undefined; cursor?: number | undefined; end?: number | undefined; index?: number | undefined;
   text?: TextRange | undefined; parts?: Job[] | undefined; sep?: string | undefined; previous?: string | undefined; previousMarker?: string | undefined; marker?: string | undefined; choice?: string | undefined;
@@ -878,7 +878,7 @@ export async function writeRetainedMarkdown(tree: BackedJson, context: Execution
   try {
     const writer = new MarkdownTape(tree, storage, context, options, selection), result = await writer.render();
     const diagnostics = context.snapshotDiagnostics();
-    if (options.failIfWarnings && diagnostics.length) {const first = diagnostics[0]!; throw new PandocError("E_WARNINGS", "convert", `Warnings rejected: ${first.code}: ${first.message}`, first.format, first.location);}
+    if (options.failIfWarnings && diagnostics.length) {throw new PandocWarningsError("convert", diagnostics);}
     await reserveRetainedOutput(() => writer.text.unicodeChunks(result), context, options.eol);
     const chunks = async function* () {
       const encoder = new TextEncoder();

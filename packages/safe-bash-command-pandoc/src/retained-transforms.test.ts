@@ -152,7 +152,10 @@ it.each(["success", "cancel", "backing", "output", "limit"])("retains deep rewri
   expect(live).toBe(0); expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
-it("keeps CLI transforms on the retained path with paragraph wrapping after demotion", async () => {
+it.each([
+  ["prose", [{t: "Str", c: "heading"}, {t: "Space"}, {t: "Str", c: "words"}], "heading\nwords\n"],
+  ["literal text", [{t: "Str", c: "heading words"}], "heading words\n"],
+])("keeps CLI transforms on the retained path with %s after demotion", async (_name, inlines, expected) => {
   const {createPandocCommand} = await import("./command.js");
   const fs = createMemoryFuseFileSystem(); let text = "", error = "";
   const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Document collection forbidden"));
@@ -160,10 +163,10 @@ it("keeps CLI transforms on the retained path with paragraph wrapping after demo
     expect(await createPandocCommand().execute({
       command: "pandoc", args: ["-f", "json", "-t", "plain", "--shift-heading-level-by=-1", "--strip-comments", "--wrap=auto", "--columns=8"],
       cwd: "/", env: {}, fs, signal: new AbortController().signal,
-      stdin: (async function* () {yield wire([raw("<!--removed-->"), {t: "Header", c: [1, attr, [{t: "Str", c: "heading words"}]]}]);})(),
+      stdin: (async function* () {yield wire([raw("<!--removed-->"), {t: "Header", c: [1, attr, inlines]}]);})(),
       stdout: {async write(bytes) {text += new TextDecoder().decode(bytes);}}, stderr: {async write(bytes) {error += new TextDecoder().decode(bytes);}}
     })).toEqual({exitCode: 0});
-    expect(text).toBe("heading\nwords\n"); expect(error).toBe(""); expect(acquire).not.toHaveBeenCalled();
+    expect(text).toBe(expected); expect(error).toBe(""); expect(acquire).not.toHaveBeenCalled();
   } finally {acquire.mockRestore();}
   expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });

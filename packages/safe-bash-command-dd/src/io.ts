@@ -254,9 +254,36 @@ export async function openDdFile(context: CommandContext, request: DdFileRequest
 
   if (path === undefined) {
     const output = context.stdoutFile;
+    if (request.flags.has("append") && output) {
+      if (!output.enableAppend) throw new DdError("append: Operation not supported by the filesystem stream adapter");
+      output.enableAppend();
+    }
     const start = output?.position;
+    const stat = await output?.getattr?.({ signal });
     let closed = false;
     return {
+      ...(stat && start !== undefined ? {
+        type: stat.type, size: stat.size > start ? stat.size - start : 0n,
+        async getSize(options: FsOptions) {
+          if (closed) throw new FsError("EBADF");
+          const size = (await output!.getattr!(options)).size;
+          return size > start ? size - start : 0n;
+        },
+        async getPosition(options: FsOptions) {
+          signal.throwIfAborted();
+          options.signal?.throwIfAborted();
+          if (closed) throw new FsError("EBADF");
+          if (output?.position === undefined) throw new FsError("ENOTSUP");
+          return output.position - start;
+        },
+        ...(stat.type === "file" && output?.setattr ? { async truncate(length: bigint, options: FsOptions) {
+          signal.throwIfAborted();
+          options.signal?.throwIfAborted();
+          if (closed) throw new FsError("EBADF");
+          if (length < 0n) throw new DdError("output offset limit exceeded");
+          await output.setattr!({ size: start + length }, options);
+        } } : {}),
+      } : {}),
       async write(chunk) {
         if (closed) throw new FsError("EBADF");
         await writeBytes(context.stdout, chunk, signal);

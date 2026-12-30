@@ -69,6 +69,7 @@ test('runs every Cargo integration target in bounded batches, plus unit and doc 
   assert.ok(result.calls.some(({args}) => args.includes('--lib')));
   assert.ok(result.calls.at(-1).args.includes('--doc'));
   assert.ok(result.calls.every(({options}) => options.env.CARGO_INCREMENTAL === '0'));
+  assert.ok(result.calls.every(({options}) => options.env.RUST_TEST_THREADS === '1'));
   assert.match(result.output, /compiler diagnostic/);
   assert.match(result.output, /test result: observed/);
   assert.ok(result.output.includes('{"reason":"domain-output","value":1}'));

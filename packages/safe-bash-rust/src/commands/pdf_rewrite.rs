@@ -503,7 +503,26 @@ pub(in super::super) fn rewrite(
     let pin_page=edits.attachment_page.and_then(|p| pages.get(p.min(pages.len().saturating_sub(1)))).copied();
     let mut pins=if let Some(paths)=edits.append_files {
         let next=tree.keys().next_back().ok_or(INVALID)?.0.checked_add(1).ok_or(TOO_LARGE)?.max(first_new);
-        attachments::append(&mut objects,&mut catalog,paths,pin_page.is_some(),edits.compress_streams,read,&mut changed,next,limit)?
+        let pin_box = pin_page.map(|id| {
+            let page = objects.page_dict(id, &tree).ok_or(INVALID)?;
+            let mut bounds = super::pdf_copy::media_box(&mut objects, &tree, &page);
+            let crop = super::pdf_copy::attribute(&mut objects, &tree, &page, b"CropBox", |objects, value| {
+                let Value::Array(items) = value else { return None };
+                let mut bounds = [0.; 4];
+                for (i, coordinate) in bounds.iter_mut().enumerate() {
+                    *coordinate = objects.resolve(items.get(i)?)?.number()?;
+                }
+                Some(bounds)
+            });
+            if let Some(crop) = crop {
+                bounds = [bounds[0].max(crop[0]), bounds[1].max(crop[1]), bounds[2].min(crop[2]), bounds[3].min(crop[3])];
+            }
+            if !bounds.iter().all(|n| n.is_finite()) || bounds[0] >= bounds[2] || bounds[1] >= bounds[3] {
+                return Err(INVALID);
+            }
+            Ok(bounds)
+        }).transpose()?;
+        attachments::append(&mut objects,&mut catalog,paths,pin_box,edits.compress_streams,read,&mut changed,next,limit)?
     } else {vec![]};
     if let Some(update)=edits.update {update.apply(&mut objects,&mut trailer,&mut catalog,&pages,&mut changed,limit)?;}
     let mut info=trailer.get(b"Info");

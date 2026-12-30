@@ -19,14 +19,14 @@ it.each([
   expect(result).toMatchObject({ok:true,returnValue:expected});
 });
 
-it("does not restart an opaque native failure inside an identifier setter",async()=>{
+it("resumes native parsing inside an identifier setter without repeating the setter",async()=>{
   const source="let calls=0;Object.defineProperty(globalThis,'x',{set(v){calls++;if(calls===1)JSON.parse('[1,2,3,4,5]')}});x=1;return calls";
-  let snapshot:RunSnapshot|undefined;
+  let snapshot:RunSnapshot|undefined,result;
   for(let slice=0;slice<80;slice++){
     const task=run(source,{snapshot,budget:new Budget({maxSteps:1})});
-    await expect(task).rejects.toMatchObject({code:'budgetExceeded',budget:'steps'});
+    try{result=await task;break;}catch(error){expect(error).toMatchObject({code:'budgetExceeded',budget:'steps'});}
     snapshot=JSON.parse(await dump(task,{onFailure:'checkpoint'}));
-    if(snapshot?.execution===undefined)return;
+    expect(snapshot?.execution).toBeDefined();
   }
-  throw new Error('No opaque native failure encountered');
+  expect(result).toMatchObject({ok:true,returnValue:1});
 });

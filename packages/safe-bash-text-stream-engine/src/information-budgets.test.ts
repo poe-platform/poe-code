@@ -137,3 +137,15 @@ function testInformationBudgets<Limits extends inspection.StreamInspectionLimits
 
 testInformationBudgets("stream-inspection", "od", inspection);
 testInformationBudgets("stream-format", "nl", format);
+
+for (const option of ["--help", "--version"]) {
+  test(`unexpand validates its own options before ${option}`, async () => {
+    const invocation = context("unexpand", ["-t", "bad", option]);
+    let ran = false;
+    const result = await format.command("unexpand", format.settings({}), async () => { ran = true; }).execute(invocation.commandContext);
+    assert.equal(result.exitCode, 0);
+    assert.equal(ran, true);
+    assert.equal(invocation.stdout, "");
+    invocation.assertNoReads();
+  });
+}

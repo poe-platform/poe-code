@@ -1,22 +1,43 @@
 use super::{Candidate, JVal, JqFault, JqScope};
 
 impl Candidate {
-    // Source paths (alias targets and parent links) remain literal. Expression
-    // paths resolve merge inheritance, for both reads and assignment targets.
-    pub(super) fn property_path(&self, path: &[JVal], vars: &JqScope<'_>) -> Result<Self, JqFault> {
-        let mut selected = self.current();
-        for key in path {
-            selected = selected.alias_target()?.current();
-            selected = if let Some((start, end)) = super::super::extract_jq_slice_seg(key) {
-                selected.sliced(
-                    &JVal::Number(start as f64, None),
-                    &JVal::Number(end as f64, None),
-                )?
-            } else {
-                selected.lookup(key, vars)?
+    // Reading an alias can use its expanded value. Writes through it must follow
+    // the original source, including array elements and newly inserted fields.
+    pub(super) fn assignment_target(&self, vars: &JqScope<'_>) -> Result<Self, JqFault> {
+        let mut source = self.source.clone();
+        let mut path = Vec::new();
+        while let Some(node) = source {
+            let Some((parent, key)) = node.borrow().parent.clone() else {
+                break;
             };
+            vars.remaining_loop_iterations.set(
+                vars.remaining_loop_iterations
+                    .get()
+                    .checked_sub(1)
+                    .ok_or(JqFault::Limit("maxSteps"))?,
+            );
+            path.push(key);
+            if path.len() > 256 {
+                return Err(JqFault::Limit("maxDepth"));
+            }
+            let mut candidate = parent.borrow().candidate.clone();
+            if candidate
+                .style
+                .as_ref()
+                .is_some_and(|style| style.alias.is_some())
+            {
+                candidate.source = Some(parent);
+                path.reverse();
+                let selected = candidate.at_path(&path)?;
+                return Ok(if self.key_node == Some(true) {
+                    selected.mapping_key(selected.path.last().unwrap())
+                } else {
+                    selected
+                });
+            }
+            source = Some(parent);
         }
-        Ok(selected)
+        Ok(self.current())
     }
 
     pub(super) fn property(

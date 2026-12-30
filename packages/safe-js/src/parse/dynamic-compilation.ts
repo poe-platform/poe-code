@@ -2,10 +2,12 @@ import {SandboxError, type CompileOwner} from "../interp/budget.js";
 import {CompileScope, RegexCompileGuard, type RegexCompileProgress, type CompilationTask} from "../interp/regex/compile-guard.js";
 import {createRegexParseState, parseRegex, type RegexParseState} from "../interp/regex/parse.js";
 import type {EvalSourceContext} from "./function-source.js";
-import type {DynamicFunctionKind, FunctionExpression, Module} from "./parser.js";
+import type {DynamicFunctionKind, FunctionExpression, Module, ParsedSourceModule} from "./parser.js";
 
 export type DynamicCompilationInput = {body: string} & (
   {kind: "eval"; context: EvalSourceContext; compactAst?: true} |
+  {kind: "module"; compactAst?: true; sharedPositions?: true} |
+  {kind: "executable"; importSpecifiers?: string[]} |
   {kind: DynamicFunctionKind; parameters: string}
 );
 export type DynamicCompilationProgress = {
@@ -22,7 +24,7 @@ export type DynamicCompilationProgress = {
 };
 export type DynamicCompilationSyntax = {
   tasks: CompilationTask[];
-  result?: {node: Module; strict: boolean} | FunctionExpression;
+  result?: {node: Module; strict: boolean} | FunctionExpression | Module | ParsedSourceModule;
   error?: unknown;
 };
 export const dynamicCompilations = new WeakSet<object>();

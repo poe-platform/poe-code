@@ -1,9 +1,8 @@
 import type {PropertyOperationState} from "./property-operation-state.js";
-import type { Budget } from "./budget.js";
+import { isFatalSandboxError, resumableBudgetErrors, type Budget } from "./budget.js";
 import { createNumberFormatter, numberFormatterOptions, numberFormatterResult } from "./numberformat-backend.js";
 import { canonicalizeGuestLocales, convertIntlOption, intlOptionsObject, readIntlProperty, type IntlOptionState, type LocaleListState } from "./intl-options.js";
 import { retainValues } from "./resources.js";
-import { sandboxString } from "./string-coercion.js";
 import { readIntlDigitOptions, type IntlDigitOptionsState } from "./intl-digit-options.js";
 import type { SandboxCallContext, SandboxValue } from "./values.js";
 
@@ -53,16 +52,8 @@ export async function readNumberFormatOptions(inputValue: SandboxValue, locales:
       }
       if (state.current !== undefined) {
         if (key === "useGrouping" && (state.current === true || !state.current)) options[key] = Boolean(state.current);
-        else if (type !== undefined) options[key] = await convertIntlOption(state.current, key, type, budget, context,
+        else options[key] = await convertIntlOption(state.current, key, type, budget, context,
           undefined, state.option ??= {cursor: 0});
-        else {
-          const option = state.option ??= {cursor: 0};
-          option.text ??= await sandboxString(state.current, budget, context, new Set(),
-            option.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
-          delete option.conversion;
-          while (option.cursor < option.text.length) {budget.visitNode(); option.cursor++;}
-          options[key] = option.text;
-        }
       }
       if (key === "currency") {
         const currency = options.currency as string | undefined;
@@ -83,7 +74,7 @@ export async function readNumberFormatOptions(inputValue: SandboxValue, locales:
 export async function formatNumberLocale(value: number | bigint, args: readonly SandboxValue[], budget: Budget, context?: SandboxCallContext): Promise<string> {
   const frame = context?.reflectionFrame;
   const state = (frame?.state ?? {phase: "locales", index: 0}) as {
-    phase: "locales" | "options" | "format"; index: number;
+    phase: "locales" | "options" | "format" | "result"; index: number; result?: string;
     locales?: LocaleListState; options?: NumberFormatOptionsState;
   };
   if (frame !== undefined) frame.state = state as unknown as SandboxValue;
@@ -100,11 +91,21 @@ export async function formatNumberLocale(value: number | bigint, args: readonly 
         state.options ??= {phase: "init", index: 0, options: Object.create(null)});
       state.phase = "format";
     }
-    const size = typeof value === "bigint" ? value.toString(16).length * 4 : 64;
-    while (state.index < size) {budget.visitNode(); state.index++;}
-    budget.setRetainedDataUsage(allocation, size);
-    const formatter = createNumberFormatter(state.locales!.locales, state.options!.options);
-    return budget.allocateString(numberFormatterResult(formatter, "format", [value]) as string);
+    if (state.phase === "format") {
+      const size = typeof value === "bigint" ? value.toString(16).length * 4 : 64;
+      while (state.index < size) {budget.visitNode(); state.index++;}
+      budget.setRetainedDataUsage(allocation, size);
+      const formatter = createNumberFormatter(state.locales!.locales, state.options!.options);
+      state.result = numberFormatterResult(formatter, "format", [value]) as string;
+      delete state.locales; delete state.options;
+      state.index = 0;
+      state.phase = "result";
+    }
+    return budget.allocateString(state.result!);
+  } catch (error) {
+    if (frame?.state === state && state.phase === "result" && isFatalSandboxError(error) && error.budget === "stringLength")
+      resumableBudgetErrors.add(error);
+    throw error;
   } finally {
     budget.setRetainedDataUsage(allocation, 0);
     release();

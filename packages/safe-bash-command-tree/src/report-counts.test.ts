@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createTreeCommand, type TreeCommandsOptions } from "./index.js";
-import type { CommandContext, FuseFileSystem } from "safe-bash-contracts";
+import { toByteSource, type CommandContext, type FuseFileSystem } from "safe-bash-contracts";
 
 async function run(args: readonly string[], options: TreeCommandsOptions = {}, overrides: Partial<CommandContext> = {}) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
@@ -40,6 +40,46 @@ const cases: readonly [string, readonly string[], number, number | undefined][] 
   ["directory and broken links", ["links"], 2, 1],
   ["followed directory links", ["-l", "links"], 2, 2],
 ];
+
+// Recorded Tree 2.2.1 counts: synthetic roots count even with no displayed children.
+for (const mode of ["--fromfile", "--fromtabfile"]) {
+  for (const [name, input, flags, files] of [
+    ["empty", "", [], 0],
+    ["blank", "\n\n", [], 0],
+    ["filtered", "file\n", ["-P", "missing"], 0],
+    ["populated", "file\n", [], 1],
+    ["directory-only", "file\n", ["-d"], undefined],
+  ] as const) {
+    for (const operands of [[], ["list"], ["list", "other"]]) {
+      test(`tree 2.2.1 path-list count: ${mode} ${name} ${operands.join(" ") || "stdin"}`, async t => {
+        const fs = createMemoryFuseFileSystem();
+        t.after(() => fs.destroy());
+        for (const operand of operands) await writeFuseFile(fs, `/${operand}`, new TextEncoder().encode(input));
+        const directories = operands.length || 1;
+        const fileCount = files === undefined ? undefined : files * directories;
+        const args = [mode, "--charset=ASCII", ...flags, ...operands];
+        for (const [format, options] of [["text", []], ["json", ["-J"]], ["xml", ["-X"]], ["noreport", ["--noreport"]]] as const) {
+          const result = await run([...args, ...options], {},
+            { fs, stdin: toByteSource(input) });
+          assert.equal(result.exitCode, 0, result.stderr);
+          assert.equal(result.stderr, "");
+          if (format === "json") {
+            assert.deepEqual(JSON.parse(result.stdout).at(-1), { type: "report", directories,
+              ...(fileCount === undefined ? {} : { files: fileCount }) });
+          } else if (format === "xml") {
+            assert.ok(result.stdout.includes(`<directories>${directories}</directories>`), result.stdout);
+            if (fileCount === undefined) assert.ok(!result.stdout.includes("<files>"), result.stdout);
+            else assert.ok(result.stdout.includes(`<files>${fileCount}</files>`), result.stdout);
+          } else {
+            const roots = (operands.length ? operands : ["."]).map(root => `${root}\n${files === 1 ? "`-- file\n" : ""}`).join("");
+            const report = `${directories} ${directories === 1 ? "directory" : "directories"}${fileCount === undefined ? "" : `, ${fileCount} ${fileCount === 1 ? "file" : "files"}`}\n`;
+            assert.equal(result.stdout, roots + (format === "text" ? `\n${report}` : ""));
+          }
+        }
+      });
+    }
+  }
+}
 
 for (const [name, args, directories, files] of cases) test(`tree 2.2.1 count retained: ${name}`, async () => {
   const fs = await fixture();

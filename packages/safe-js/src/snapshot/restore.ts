@@ -2,7 +2,7 @@ import { restrictedArgumentsAccessors } from "../interp/accessors.js";
 import {dynamicCompilations, type DynamicCompilationProgress} from "../parse/dynamic-compilation.js";
 import {buildDynamicCompilationSyntax} from "../parse/parser.js";
 import {mapImportExpression, mapBindingExpression, mapBinaryConversionState, mapUpdateExpression} from "../interp/generator-expression-state.js";
-import {reflectionFrames,mapReflectionFrame,type ReflectionFrame} from "../interp/reflection-frame.js";
+import {reflectionFrames,reflectionMethods,mapReflectionFrame,type ReflectionFrame} from "../interp/reflection-frame.js";
 import {iteratorHelperExecutions, iteratorHelperFrames, mapIteratorHelperFrame, type IteratorHelperFrame} from "../interp/iterator-helper-frame.js";
 import {promiseThenFrames,mapPromiseThenFrame,type PromiseThenFrame} from "../interp/promise-then-frame.js";
 import {mapSavedCall} from "../interp/iterator-consumer-state.js";
@@ -100,6 +100,7 @@ import { restoreSandboxArrayIterator } from "../interp/array-iterator.js";
 import { restoreSandboxStringIterator } from "../interp/string-iterator.js";
 import { iteratorWrapperStates } from "../interp/iterator-wrapper.js";
 import { disposableStackStates, type DisposableResource } from "../interp/disposable-stack.js";
+import { textEncoderInstances } from "../interp/globals/text-encoder.js";
 import { asyncDisposableStackStates, asyncCleanupStates, createAsyncCleanupHandler, type AsyncCleanupState, type AsyncDisposableResource } from "../interp/async-disposable-stack.js";
 import { iteratorHelperStates } from "../interp/iterator-helper.js";
 import { privateElements, type PrivateName, type PrivateElement } from "../interp/private-state.js";
@@ -152,7 +153,7 @@ import { restoreSandboxRegExpIterator } from "../interp/regexp-iterator.js";
 import { wellKnownSymbols } from "../interp/symbols.js";
 import { restoreSymbolProperties } from "./symbols.js";
 import { restoreDateProperties } from "./date-properties.js";
-import { isSandboxClosure, isSandboxMap, isSandboxSet, isSandboxRegex, getRegexProperties } from "../interp/values.js";
+import { isArrayIndexKey, isSandboxClosure, isSandboxMap, isSandboxSet, isSandboxRegex, getRegexProperties } from "../interp/values.js";
 import {
   createSandboxArguments,
   createSandboxClosure,
@@ -173,7 +174,7 @@ import {
   restoreGeneratorChannel,
   type GeneratorCompletion
 } from "../interp/generator.js";
-import { hashParsedAst, hashSource } from "../parse/hash.js";
+import { hashCompilationSource, hashParsedAst, hashSource } from "../parse/hash.js";
 import { getFunctionLength } from "../parse/bindings.js";
 import {
   parseExecutableModule,
@@ -315,9 +316,11 @@ export function restore(
   const resumeStepCounting = budget.suspendStepCounting();
   try {
     validateSnapshotSourceHash(snapshot);
+    const compiling = snapshot.sourceHash.startsWith("raw:");
     let currentSourceHash: string;
     try {
-      currentSourceHash = snapshot.sourceType === "module" ? hashSource(options.source, operation.owner, true, "module")
+      currentSourceHash = compiling ? hashCompilationSource(options.source, snapshot.sourceType, options.importSpecifiers)
+        : snapshot.sourceType === "module" ? hashSource(options.source, operation.owner, true, "module")
         : options.importSpecifiers === undefined ? hashSource(options.source, operation.owner)
         : hashParsedAst(parseExecutableModule(options.source, "<input>", operation.owner, options.importSpecifiers));
     } catch (error) {
@@ -331,7 +334,8 @@ export function restore(
       throw new SnapshotMismatchError(snapshot.sourceHash, currentSourceHash);
     }
 
-    const ast = snapshot.sourceType === "module" ? parseSourceModule(options.source, "<input>", operation.owner).module
+    const ast = compiling ? parseExecutableModule("")
+      : snapshot.sourceType === "module" ? parseSourceModule(options.source, "<input>", operation.owner).module
       : parseExecutableModule(options.source, "<input>", operation.owner, options.importSpecifiers);
     const nodeById = indexAstNodes(ast);
     const dynamicSources = new Map<number, DynamicSource>();
@@ -517,6 +521,8 @@ export function restore(
               const aborted = state.signal?.aborted === true;
               return createAsyncFunctionHandler(driver, aborted ? "rejected" : "fulfilled", driver.generation, budget)
                 .call(aborted ? [createThrowCompletion(state.signal!.reason, budget, []).value] : []);
+            }).then(() => {
+              if (driver.phase === "waiting") asyncFunctionSuspensionNotifications.get(driver)?.();
             }).catch(error => {
               driver.phase = "done";
               driver.generator!.state = "done";
@@ -1219,6 +1225,18 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
     graph.entry = serialized.entry;
     graph.groups = serialized.groups?.map(group => deserializeValue(group, state));
     graph.entryGroup = serialized.entryGroup;
+    graph.loading = serialized.loading;
+    graph.preparing = serialized.preparing?.map(({compilation, ...progress}) => ({...progress,
+      ...(compilation === undefined ? {} : {compilation: deserializeValue(compilation, state)})}));
+    graph.linking = serialized.linking;
+    graph.resolutions = serialized.resolutions?.map(([key, progress]) => [key, {...progress,
+      frames: progress.frames.map(({candidate, ...frame}) => ({...frame, ...(candidate === undefined ? {} : {candidate:
+        "namespace" in candidate ? {...candidate, namespace: deserializeValue(candidate.namespace, state)} : candidate})}))
+    }]);
+    graph.namespaces = serialized.namespaces?.map(([id, progress]) => [id, {...progress,
+      bindings: progress.bindings.map(([name, binding]) => [name,
+        "namespace" in binding ? {...binding, namespace: deserializeValue(binding.namespace, state)} : binding])
+    }]);
     graph.evaluationStack = serialized.evaluationStack;
     graph.scope = state.guestScopes.get((serialized.scope as SerializedReferenceValue).id)!;
     graph.records = serialized.records.map(record => ({...record,
@@ -1234,7 +1252,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
       capability: {promise: deserializeValue(entry.capability.promise, state), resolve: deserializeValue(entry.capability.resolve, state),
         reject: deserializeValue(entry.capability.reject, state)}}));
     graph.requests = serialized.requests.map(([key, result]) => [key,
-      "id" in result ? result : {failure: deserializeValue(result.failure, state)}]);
+      "id" in result || "source" in result ? result : {failure: deserializeValue(result.failure, state)}]);
     return graph as unknown as RuntimeSnapshotValue;
   }
   if (serialized.kind === "module-namespace") {
@@ -1341,6 +1359,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
         enumerable: true,
         writable: true
       });
+      if (!isArrayIndexKey(key)) markDescriptorObject(array);
     }
 
     restoreSymbolProperties(array, serialized.symbolEntries, entry => deserializeValue(entry, state));
@@ -1488,11 +1507,13 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
     const {kind: ignoredKind, parser: savedParser, syntax, ...progress} = serialized;
     const cursor: DynamicCompilationProgress = {...progress,
       ...(syntax === undefined ? {} : {syntax: syntax.kind === "eval"
-        ? {...syntax, context: {...syntax.context, privateNames: [...syntax.context.privateNames]}} : {...syntax}}),
+        ? {...syntax, context: {...syntax.context, privateNames: [...syntax.context.privateNames]}}
+        : syntax.kind === "executable" && syntax.importSpecifiers !== undefined
+          ? {...syntax, importSpecifiers: [...syntax.importSpecifiers]} : {...syntax}}),
       ...(progress.guard === undefined ? {} : {guard: {...progress.guard}})};
     dynamicCompilations.add(cursor);
     state.heapValueById.set(id, cursor as unknown as SandboxValue);
-    if (cursor.syntax !== undefined) buildDynamicCompilationSyntax(cursor);
+    if (cursor.syntax !== undefined && (cursor.syntax.kind !== "module" || cursor.index === cursor.syntax.body.length)) buildDynamicCompilationSyntax(cursor);
     if (savedParser !== undefined) state.initializeIterators.push(() => {
       cursor.parser = deserializeValue(savedParser, state) as unknown as DynamicCompilationProgress["parser"];
     });
@@ -1577,6 +1598,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
       const requests = serialized.requests.map(restoreRequest);
       Object.assign(driver, {generator, requests, phase: serialized.phase, suspension: serialized.suspension, awaitKind: serialized.awaitKind, generation: serialized.generation});
       if (serialized.settlement !== undefined) driver.settlement = deserializeValue(serialized.settlement, state) as SandboxValue;
+      if (serialized.preparation !== undefined) driver.preparation = deserializeValue(serialized.preparation, state) as unknown as AsyncGeneratorDriver["preparation"];
       if (serialized.settling !== undefined) driver.settling = restoreRequest(serialized.settling);
       if (serialized.frame !== undefined) driver.frame = deserializeValue(serialized.frame, state) as unknown as import("../interp/reflection-frame.js").ReflectionFrame;
       asyncGeneratorDrivers.set(generator, driver);
@@ -1819,7 +1841,13 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
           const target = deserializeValue(saved.capability, state);
           if (!isSandboxClosure(target)) throw new TypeError("Invalid host invocation capability.");
           const args = saved.args.map(entry => deserializeValue(entry, state) as SandboxValue);
-          const invocation = {...saved, capability: target, args, callbacks: saved.callbacks.map(callback => {
+          const invocation = {id: saved.id, ...(saved.nested === undefined ? {} : {nested: saved.nested.map(frame => {
+            if ("queued" in frame) return {source: frame.source, queued: frame.queued};
+            if ("status" in frame) return {source: frame.source, status: frame.status, value: deserializeValue(frame.value, state) as SandboxValue};
+            const execution = deserializeValue(frame.execution, state);
+            if (!isSandboxPromise(execution)) throw new TypeError("Invalid nested execution.");
+            return {source: frame.source, execution};
+          })}), capability: target, args, callbacks: saved.callbacks.map(callback => {
             if ("pending" in callback) {
               const pending = deserializeValue(callback.pending, state);
               if (!isSandboxPromise(pending)) throw new TypeError("Invalid pending host callback.");
@@ -1920,6 +1948,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
             ...(serialized.call === undefined ? {} : {call: mapSavedCall(serialized.call, (value, field) => restoreContinuationValue(value, state, field))}),
             ...(serialized.queuedOrder === undefined ? {} : {queuedOrder: serialized.queuedOrder}),
             ...(serialized.iterator === undefined ? {} : {iterator: {done: serialized.iterator.done,
+              ...(serialized.iterator.lookup === undefined ? {} : {lookup: deserializeValue(serialized.iterator.lookup, state) as SandboxValue}),
               ...(serialized.iterator.close === undefined ? {} : {close: mapIteratorSnapshot(serialized.iterator.close,
                 entry => deserializeValue(entry, state) as SandboxValue)})}}),
             ...(aggregate === undefined ? {} : {aggregate}),
@@ -2098,6 +2127,8 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
           return properties;
         }
       });
+      const reflection = reflectionMethods.get(capability);
+      if (reflection !== undefined) reflectionMethods.set(value as SandboxClosure, reflection);
       if (serialized.kind === "module-function")
         moduleFunctionOrigins.set(value as SandboxClosure, { module: serialized.module, path: [...serialized.path] });
       else {
@@ -2298,6 +2329,8 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
         setSandboxPrototype(value as object, deserializeValue(objectState.prototype, state) as object | null, valueBudget);
       if (serialized.kind === "guest-object" && serialized.errorType !== undefined)
         sandboxErrorTypes.set(value as object, serialized.errorType);
+      if (serialized.kind === "guest-object" && serialized.textEncoder === true)
+        textEncoderInstances.add(value as object);
       if (serialized.kind !== "module-function" && serialized.kind !== "host-function")
         restorePropertyDescriptors(target, objectState.properties, entry => deserializeValue(entry as SerializedSnapshotValue, state));
       if (objectState.privateElements !== undefined)
@@ -2436,6 +2469,7 @@ function restoreGuestGenerator(
   origin.asyncFunction = serialized.asyncFunction;
   origin.syncFrame = serialized.syncFrame === undefined ? undefined : {stack: [...serialized.syncFrame.stack]};
   origin.checkpoint = serialized.checkpoint ?? serialized.executionRoot?.checkpoint;
+  if (serialized.joinedAwait !== undefined) origin.joinedAwait = deserializeValue(serialized.joinedAwait, state) as SandboxPromise;
   if (serialized.executionRoot !== undefined) {
     const {checkpoint: ignoredCheckpoint, ...root} = serialized.executionRoot;
     origin.executionRoot = root;
@@ -2526,11 +2560,13 @@ function restoreGuestGenerator(
           scope: state.guestScopes.get((expression.scope as SerializedReferenceValue).id)! }
         : expression.kind === "iterator-acquire" ? {...expression, value: deserializeValue(expression.value, state) as SandboxValue,
           factory: deserializeValue(expression.factory!, state) as SandboxValue,
+          ...(expression.property === undefined ? {} : {property: deserializeValue(expression.property, state) as SandboxValue}),
           ...(expression.lookup === undefined ? {} : {lookup: {...expression.lookup, value: deserializeValue(expression.lookup.value!, state) as SandboxValue}}),
           ...(expression.iteratorObject === undefined ? {} : {iteratorObject: deserializeValue(expression.iteratorObject, state) as SandboxValue}),
           ...(expression.call === undefined ? {} : {call: {
             callee: deserializeValue(expression.call.callee, state) as SandboxValue, thisValue: deserializeValue(expression.call.thisValue, state) as SandboxValue,
             args: deserializeValue(expression.call.args, state) as SandboxValue,
+            ...(expression.call.property === undefined ? {} : {property: deserializeValue(expression.call.property, state) as SandboxValue}),
             ...(expression.call.sourceReference === undefined ? {} : {sourceReference: deserializeValue(expression.call.sourceReference, state) as SandboxValue}),
             ...(expression.call.tail ? {tail: true as const} : {}),
             ...(expression.call.consumer === undefined ? {} : {consumer: deserializeValue(expression.call.consumer, state) as SandboxValue}),
@@ -2549,6 +2585,7 @@ function restoreGuestGenerator(
               ...(expression.call.frame === undefined ? {} : {frame: deserializeValue(expression.call.frame, state) as SandboxValue})}}),
           iterator: mapIteratorSnapshot(expression.iterator, value => deserializeValue(value, state) as SandboxValue)}
         : expression.kind === "yield-delegate" ? { ...expression, value: deserializeValue(expression.value, state) as SandboxValue,
+          ...(expression.property === undefined ? {} : {property: deserializeValue(expression.property, state) as SandboxValue}),
           ...(expression.frame === undefined ? {} : {frame: deserializeValue(expression.frame, state) as SandboxValue, awaited: deserializeValue(expression.awaited!, state) as SandboxValue}),
           ...(expression.iteration === undefined ? {} : {iteration: deserializeValue(expression.iteration, state) as SandboxValue}),
           ...(expression.call === undefined ? {} : {call: {
@@ -2557,7 +2594,8 @@ function restoreGuestGenerator(
             args: deserializeValue(expression.call.args, state) as SandboxValue,
             ...(expression.call.sourceReference === undefined ? {} : {sourceReference: deserializeValue(expression.call.sourceReference, state) as SandboxValue}),
             ...(expression.call.tail ? {tail: true as const} : {}), ...(expression.call.getter ? {getter: true as const} : {}),
-            ...(expression.call.proxyTarget === undefined ? {} : {proxyTarget: deserializeValue(expression.call.proxyTarget, state) as SandboxValue}),
+            ...(expression.call.property === undefined ? {} : {property: deserializeValue(expression.call.property, state) as SandboxValue}),
+                ...(expression.call.proxyTarget === undefined ? {} : {proxyTarget: deserializeValue(expression.call.proxyTarget, state) as SandboxValue}),
             ...(expression.call.consumer === undefined ? {} : {consumer: deserializeValue(expression.call.consumer, state) as SandboxValue}),
               ...(expression.call.frame === undefined ? {} : {frame: deserializeValue(expression.call.frame, state) as SandboxValue})}}),
           current: deserializeValue(expression.current, state) as SandboxValue,
@@ -2590,6 +2628,8 @@ function restoreGuestGenerator(
         : expression.kind === "for-of-array" ? { ...expression, values: deserializeValue(expression.values, state) as SandboxValue,
           current: deserializeValue(expression.current, state) as SandboxValue, scope: state.guestScopes.get((expression.scope as SerializedReferenceValue).id)! }
         : expression.kind === "for-of-iterator" ? { ...expression, value: deserializeValue(expression.value, state) as SandboxValue,
+          ...(expression.closeProperty === undefined ? {} : {closeProperty: deserializeValue(expression.closeProperty, state) as SandboxValue}),
+          ...(expression.readProperty === undefined ? {} : {readProperty: deserializeValue(expression.readProperty, state) as SandboxValue}),
           ...(expression.frame === undefined ? {} : {frame: deserializeValue(expression.frame, state) as SandboxValue, awaited: deserializeValue(expression.awaited!, state) as SandboxValue}),
           ...(expression.iteration === undefined ? {} : {iteration: deserializeValue(expression.iteration, state) as SandboxValue}),
           ...(expression.call === undefined ? {} : {call: {
@@ -2598,6 +2638,7 @@ function restoreGuestGenerator(
             args: deserializeValue(expression.call.args, state) as SandboxValue,
             ...(expression.call.sourceReference === undefined ? {} : {sourceReference: deserializeValue(expression.call.sourceReference, state) as SandboxValue}),
             ...(expression.call.tail ? {tail: true as const} : {}), ...(expression.call.getter ? {getter: true as const} : {}),
+            ...(expression.call.property === undefined ? {} : {property: deserializeValue(expression.call.property, state) as SandboxValue}),
             ...(expression.call.proxyTarget === undefined ? {} : {proxyTarget: deserializeValue(expression.call.proxyTarget, state) as SandboxValue}),
             ...(expression.call.consumer === undefined ? {} : {consumer: deserializeValue(expression.call.consumer, state) as SandboxValue}),
               ...(expression.call.frame === undefined ? {} : {frame: deserializeValue(expression.call.frame, state) as SandboxValue})}}),
@@ -2627,7 +2668,10 @@ function restoreGuestGenerator(
         : expression.kind === "member" ? { kind: "member", object: deserializeValue(expression.object, state) as SandboxValue,
           ...(expression.frame === undefined ? {} : {frame:deserializeValue(expression.frame,state) as SandboxValue,property:deserializeValue(expression.property!,state) as SandboxValue}),
           ...(Object.hasOwn(expression, "superReceiver") ? { superReceiver: deserializeValue(expression.superReceiver!, state) as SandboxValue } : {}) }
-        : expression.kind === "template" ? { ...expression }
+        : expression.kind === "template" ? {kind: "template", prefix: expression.prefix, index: expression.index,
+              ...(expression.phase === undefined ? {} : {phase: expression.phase, value: deserializeValue(expression.value!, state) as SandboxValue}),
+              ...(expression.conversion === undefined ? {} : {conversion: {...expression.conversion, hook: deserializeValue(expression.conversion.hook, state) as SandboxValue, property: expression.conversion.property === undefined ? undefined : deserializeValue(expression.conversion.property, state) as SandboxValue}}),
+              ...(expression.call === undefined ? {} : {call: mapSavedCall(expression.call, (value, field) => restoreContinuationValue(value, state, field))})}
         : expression.kind === "object" ? { kind: "object", value: deserializeValue(expression.value, state) as SandboxValue, index: expression.index,
           ...(expression.lookup === undefined ? {} : {lookup: {
             ...(expression.lookup.depth === undefined ? {} : {depth: expression.lookup.depth}),

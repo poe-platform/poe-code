@@ -42,6 +42,7 @@ export type IteratorAwaitState = {kind: "result"} | {kind: "value"; done: boolea
 export type IteratorAcquisition<T = SandboxValue> = {
   factory?: T; fromSync?: true; phase?: "method" | "next"; iteratorObject?: T;
   lookup?: {value?: T; depth?: number};
+  property?: T;
 };
 
 export function readIteratorProperty(value: SandboxValue, key: PropertyKey, budget: Budget,
@@ -60,7 +61,9 @@ export function readIteratorProperty(value: SandboxValue, key: PropertyKey, budg
 }
 
 export type SandboxIterator = {
-  invokeOperation?(operation: SandboxClosure, receiver: SandboxValue, args: readonly SandboxValue[], getter?: true, proxyTarget?: SandboxValue): Promise<SandboxValue>;
+  delegated?: true;
+  invokeOperation?(operation: SandboxClosure, receiver: SandboxValue, args: readonly SandboxValue[], getter?: true, proxyTarget?: SandboxValue, property?: PropertyOperationState): Promise<SandboxValue>;
+  suspendOperation?(error?: unknown): Promise<void>;
   awaitValue?(value: SandboxValue, state: IteratorAwaitState): Promise<SandboxValue>;
   prepareValue?(value: SandboxValue, state: IteratorAwaitState): Promise<SandboxPromise>;
   resumeAwait?(state: IteratorAwaitState, value: () => Promise<SandboxValue>): Promise<IteratorResult<SandboxValue>>;
@@ -90,15 +93,20 @@ export type SandboxIterator = {
 export type IteratorSnapshot<T = SandboxValue> =
   | { kind: "guest"; value: T; next: T; async: boolean }
   | { kind: "builtin"; value: T; index: number }
-  | { kind: "async-from-sync"; inner: IteratorSnapshot<T>; prepare?: {value: T; done: boolean}; read?: {iteration: T; property: "done" | "value"; done?: boolean; getter: T; proxyTarget?: T}; cleanup?: {reason: T; callee?: T; getter?: true} }
+  | { kind: "async-from-sync"; inner: IteratorSnapshot<T>; operation?: {method: "return" | "throw"; close?: true; lookup?: T}; prepare?: {value: T; done: boolean; result?: true}; read?: {iteration: T; property: "done" | "value"; done?: boolean; getter?: T; lookup?: T; proxyTarget?: T}; cleanup?: {reason: T; callee?: T; getter?: true} }
   | { kind: "unsupported" };
 
 export function mapIteratorSnapshot<T, U>(snapshot: IteratorSnapshot<T>, map: (value: T) => U): IteratorSnapshot<U> {
   if (snapshot.kind === "unsupported") throw new TypeError("Host-owned iterator cannot be portably snapshotted.");
   if (snapshot.kind === "async-from-sync") return { kind: snapshot.kind, inner: mapIteratorSnapshot(snapshot.inner, map),
-    ...(snapshot.prepare === undefined ? {} : {prepare: {value: map(snapshot.prepare.value), done: snapshot.prepare.done}}),
+    ...(snapshot.operation === undefined ? {} : {operation: {method: snapshot.operation.method, ...(snapshot.operation.close ? {close: true as const} : {}),
+      ...(snapshot.operation.lookup === undefined ? {} : {lookup: map(snapshot.operation.lookup)})}}),
+    ...(snapshot.prepare === undefined ? {} : {prepare: {value: map(snapshot.prepare.value), done: snapshot.prepare.done,
+      ...(snapshot.prepare.result ? {result: true as const} : {})}}),
     ...(snapshot.read === undefined ? {} : {read: {property: snapshot.read.property, ...(snapshot.read.done === undefined ? {} : {done: snapshot.read.done}),
-      iteration: map(snapshot.read.iteration), getter: map(snapshot.read.getter),
+      iteration: map(snapshot.read.iteration),
+      ...(snapshot.read.getter === undefined ? {} : {getter: map(snapshot.read.getter)}),
+      ...(snapshot.read.lookup === undefined ? {} : {lookup: map(snapshot.read.lookup)}),
       ...(snapshot.read.proxyTarget === undefined ? {} : {proxyTarget: map(snapshot.read.proxyTarget)})}}),
     ...(snapshot.cleanup === undefined ? {} : {cleanup: {reason: map(snapshot.cleanup.reason),
       ...(snapshot.cleanup.callee === undefined ? {} : {callee: map(snapshot.cleanup.callee)}), ...(snapshot.cleanup.getter ? {getter: true as const} : {})}}) };
@@ -106,12 +114,15 @@ export function mapIteratorSnapshot<T, U>(snapshot: IteratorSnapshot<T>, map: (v
     : { ...snapshot, value: map(snapshot.value) };
 }
 
-export async function restoreSandboxIterator(snapshot: IteratorSnapshot, budget: Budget, context: SandboxCallContext, signal?: AbortSignal, savedOperation?: {method: "return" | "throw"; callee: SandboxValue; getter?: true}): Promise<SandboxIterator> {
+export async function restoreSandboxIterator(snapshot: IteratorSnapshot, budget: Budget, context: SandboxCallContext, signal?: AbortSignal, savedOperation?: {method: "return" | "throw"; callee: SandboxValue; getter?: true; delegated?: true}): Promise<SandboxIterator> {
   if (snapshot.kind === "unsupported") throw new TypeError("Host-owned iterator cannot be restored.");
   if (snapshot.kind === "guest") return guestIterator(snapshot.value, snapshot.next, snapshot.async, budget, context, signal, savedOperation);
   if (snapshot.kind === "async-from-sync") return asyncFromSyncIterator(await restoreSandboxIterator(snapshot.inner, budget, context, signal,
-    snapshot.cleanup === undefined ? snapshot.read === undefined ? savedOperation : undefined
-      : {method: "return", callee: snapshot.cleanup.callee, getter: snapshot.cleanup.getter}), budget, signal, context, snapshot);
+    snapshot.cleanup === undefined ? snapshot.read !== undefined ? undefined
+      : snapshot.operation?.close && savedOperation !== undefined ? {...savedOperation, method: "return"} : savedOperation
+      : {method: "return", callee: snapshot.cleanup.callee, getter: snapshot.cleanup.getter}), budget, signal, context,
+      snapshot.operation === undefined && snapshot.read === undefined && snapshot.prepare === undefined && snapshot.cleanup === undefined && savedOperation?.delegated
+        ? {...snapshot, operation: {method: savedOperation.method}} : snapshot);
   if (Array.isArray(snapshot.value) || isSandboxArguments(snapshot.value)) return arrayIterator(snapshot.value, context, budget, snapshot.index);
   const iterator = isSandboxGenerator(snapshot.value)
     ? Object.assign(generatorObjectIterator(snapshot.value, budget, context),
@@ -398,6 +409,7 @@ function asyncFromSyncIterator(
   let readState = restored?.read === undefined ? undefined : {...restored.read};
   let preparation = restored?.prepare === undefined ? undefined : {...restored.prepare};
   let cleanup = restored?.cleanup === undefined ? undefined : {...restored.cleanup};
+  let operationState = restored?.operation === undefined ? undefined : {...restored.operation};
   const resumeAwait = async (state: IteratorAwaitState, value: () => Promise<SandboxValue>): Promise<IteratorResult<SandboxValue>> => {
     if (state.kind !== "value") throw new TypeError("Invalid async-from-sync await state.");
     try {
@@ -412,9 +424,20 @@ function asyncFromSyncIterator(
   };
   const invoke = async (
     method: "next" | "return" | "throw",
-    args: [value?: SandboxValue]
+    args: [value?: SandboxValue],
+    progress?: PropertyOperationState
   ): Promise<IteratorResult<SandboxValue>> => {
     const adapted = promiseReplayContext.exit(() => createPendingPromiseCapability(budget, context));
+    let awaited: SandboxValue = adapted.promise;
+    // Loop closing owns its lookup in the for-of frame; delegation keeps it here.
+    if (method !== "next" && wrapper.delegated && wrapper.suspendOperation !== undefined && progress === undefined &&
+        preparation === undefined && readState === undefined && cleanup === undefined)
+      operationState ??= {method, lookup: {phase: "init"}};
+    const invokeOperation: SandboxIterator["invokeOperation"] = wrapper.invokeOperation === undefined ? undefined
+      : (callee, receiver, args, getter, proxyTarget, property) => {
+        if (!getter && operationState !== undefined) delete operationState.lookup;
+        return wrapper.invokeOperation!(callee, receiver, args, getter, proxyTarget, property ?? operationState?.lookup as PropertyOperationState | undefined);
+      };
     const savedRead = readState;
     let done = preparation?.done ?? savedRead?.done ?? false;
     let failure = cleanup === undefined ? undefined : {value: cleanup.reason};
@@ -423,22 +446,36 @@ function asyncFromSyncIterator(
       try {
         const previous = iterator.invokeOperation;
         let operation: SandboxIterator["next"] | undefined;
-        iterator.invokeOperation = wrapper.invokeOperation;
-        try {if (savedRead === undefined && preparation === undefined) operation = iterator.getOperation === undefined ? iterator[method] : await iterator.getOperation(method);}
+        iterator.invokeOperation = invokeOperation;
+        try {
+          if (operationState !== undefined) await wrapper.suspendOperation?.();
+          if (savedRead === undefined && preparation === undefined && !operationState?.close)
+            operation = iterator.getOperation === undefined ? iterator[method] : await iterator.getOperation(method, progress ?? operationState?.lookup as PropertyOperationState | undefined);
+        }
         finally {iterator.invokeOperation = previous;}
-        if (operation === undefined && savedRead === undefined && preparation === undefined) {
+        if (preparation?.result || operation === undefined && savedRead === undefined && preparation === undefined) {
           done = true;
           if (method === "throw") {
-            await closeIterator(iterator);
+            if (operationState !== undefined && !operationState.close) operationState = {method: "throw", close: true, lookup: {phase: "init"}};
+            iterator.invokeOperation = invokeOperation;
+            try {await closeIterator(iterator, false, undefined, operationState?.lookup as PropertyOperationState | undefined);}
+            finally {iterator.invokeOperation = previous;}
+            operationState = undefined;
             throw new TypeError("Delegated iterator does not provide a throw method.");
           }
-          await adapted.resolve.call([createIteratorResult(args[0], true, budget)], context);
+          operationState = undefined;
+          // Retain resolution of the complete result, including its `then`
+          // lookup, before awaiting the adapter promise.
+          preparation ??= {value: createIteratorResult(args[0], true, budget), done: true, result: true};
+          try {awaited = wrapper.prepareValue === undefined ? await prepareAwaitedPromise(preparation.value, budget, context)
+            : await wrapper.prepareValue(preparation.value, {kind: "value", done: true, closeOnReject: false, result: true});}
+          finally {preparation = undefined;}
         } else {
           let resultValue: SandboxValue;
           if (preparation !== undefined) resultValue = preparation.value;
           else {
           let result: IteratorResult<SandboxValue>;
-          iterator.invokeOperation = wrapper.invokeOperation;
+          iterator.invokeOperation = invokeOperation;
           try {
             if (savedRead !== undefined) result = savedRead.iteration as unknown as IteratorResult<SandboxValue>;
             else {
@@ -446,24 +483,35 @@ function asyncFromSyncIterator(
               result = iterator.generator || iterator.asynchronous ? await returned : returned as IteratorResult<SandboxValue>;
             }
           } finally {iterator.invokeOperation = previous;}
+          operationState = undefined;
           if ((typeof result !== "object" && typeof result !== "function") || result === null)
             throw new TypeError("Iterator result must be an object.");
           const read = async (property: "done" | "value"): Promise<{value: SandboxValue}> => {
+            if (wrapper.suspendOperation !== undefined) {
+              readState = savedRead?.property === property && savedRead.lookup !== undefined ? savedRead
+                : {iteration: result as unknown as SandboxValue, property, ...(property === "value" ? {done} : {}), lookup: {phase: "init"}};
+              await wrapper.suspendOperation();
+            }
             const invoke = async (getter: SandboxClosure, args: readonly SandboxValue[], receiver: SandboxValue, proxyTarget?: SandboxValue) => {
-              readState = {iteration: result as unknown as SandboxValue, property, getter, ...(property === "value" ? {done} : {}),
+              readState = {...readState, iteration: result as unknown as SandboxValue, property, getter, ...(property === "value" ? {done} : {}),
                 ...(proxyTarget === undefined ? {} : {proxyTarget})};
               try {
                 return wrapper.invokeOperation === undefined ? await invokeBuiltinClosure(getter, args, budget, context, receiver)
-                  : await wrapper.invokeOperation(getter, receiver, args, true, proxyTarget);
-              } finally {readState = undefined;}
+                  : await wrapper.invokeOperation(getter, receiver, args, true, proxyTarget, readState.lookup as PropertyOperationState | undefined);
+              } finally {if (readState?.lookup === undefined) readState = undefined;}
             };
-            if (savedRead?.property === property) {
+            if (savedRead?.property === property && savedRead.lookup === undefined) {
               if (!isSandboxClosure(savedRead.getter)) throw new TypeError("Invalid async-from-sync result getter.");
               const value = await invoke(savedRead.getter, [], result as unknown as SandboxValue, savedRead.proxyTarget);
+              readState = undefined;
               return {value: savedRead.proxyTarget === undefined ? value : await finishProxyGet(savedRead.proxyTarget, property, value, budget, context)};
             }
-            return readIteratorResult(iterator, result, property, wrapper.invokeOperation === undefined ? undefined : (callee, args, receiver) => invoke(callee, args, receiver),
-              wrapper.invokeOperation === undefined ? undefined : (callee, args, receiver) => invoke(callee, args, receiver, args[0]));
+            try {
+              const value = await readIteratorResult(iterator, result, property, wrapper.invokeOperation === undefined ? undefined : (callee, args, receiver) => invoke(callee, args, receiver),
+                wrapper.invokeOperation === undefined ? undefined : (callee, args, receiver) => invoke(callee, args, receiver, args[0]), readState?.lookup as PropertyOperationState | undefined);
+              readState = undefined;
+              return value;
+            } catch (error) {await wrapper.suspendOperation?.(error); throw error;}
           };
           if (savedRead?.property !== "value") done = Boolean((await read("done")).value);
           resultValue = (await read("value")).value;
@@ -480,7 +528,12 @@ function asyncFromSyncIterator(
             {done, ...(!done && method !== "return" ? {close: iterator} : {})});
         }
       } catch (error) {
-        if (isFatalSandboxError(error) || isFatalHostError(error)) throw error;
+        if (isFatalSandboxError(error) || isFatalHostError(error)) {
+          if (operationState !== undefined) await wrapper.suspendOperation?.(error);
+          throw error;
+        }
+        operationState = undefined;
+        readState = undefined;
         failure = {value: createThrowCompletion(error, budget, context?.stack ?? []).value};
       }
     }
@@ -501,18 +554,19 @@ function asyncFromSyncIterator(
     }
     const state: IteratorAwaitState = {kind: "value", done, closeOnReject: !done && method !== "return", result: true};
     return resumeAwait(state, () => wrapper.awaitValue === undefined
-      ? awaitSandboxValue(adapted.promise, signal, budget, context)
-      : wrapper.awaitValue(adapted.promise, state));
+      ? awaitSandboxValue(awaited, signal, budget, context)
+      : wrapper.awaitValue(awaited, state));
   };
   const wrapper: SandboxIterator = {
     resumeAwait,
     asyncProtocol: true,
     snapshotIndex: iterator.snapshotIndex,
-    snapshot: () => ({ kind: "async-from-sync", inner: iterator.snapshot?.() ?? { kind: "unsupported" }, ...(preparation === undefined ? {} : {prepare: {...preparation}}), ...(readState === undefined ? {} : {read: {...readState}}), ...(cleanup === undefined ? {} : {cleanup: {...cleanup}}) }),
+    snapshot: () => ({ kind: "async-from-sync", inner: iterator.snapshot?.() ?? { kind: "unsupported" }, ...(operationState === undefined ? {} : {operation: {...operationState}}), ...(preparation === undefined ? {} : {prepare: {...preparation}}), ...(readState === undefined ? {} : {read: {...readState}}), ...(cleanup === undefined ? {} : {cleanup: {...cleanup}}) }),
     get retainedValue() {
-      return readState === undefined && cleanup === undefined && preparation === undefined ? iterator.retainedValue
-        : [iterator.retainedValue, preparation?.value, readState?.iteration, readState?.getter, readState?.proxyTarget, cleanup?.reason, cleanup?.callee];
+      return readState === undefined && cleanup === undefined && preparation === undefined && operationState === undefined ? iterator.retainedValue
+        : [iterator.retainedValue, operationState?.lookup, preparation?.value, readState?.iteration, readState?.lookup, readState?.getter, readState?.proxyTarget, cleanup?.reason, cleanup?.callee];
     },
+    getOperation: async (method, progress) => (...args) => invoke(method, args, progress),
     next: (...args) => invoke("next", args),
     return: (...args) => invoke("return", args),
     throw: (...args) => invoke("throw", args)

@@ -47,7 +47,17 @@ import { filterExtensions } from "./extension-filter.js";
 import { encodeJsonTagValue, renderPresentation, sortTags, textTagGroup, textTagId, textTagLabel, xmlHeader } from "./presentation.js";
 
 export interface ExiftoolCommandOptions { readonly replace?: boolean; readonly limits?: Partial<ResourceLimits> }
-function selected(tags: readonly MetadataTag[], names: readonly string[], excluded: ReadonlySet<string>, duplicates: boolean, resources: Resources, listItem?: number, valueConvTags: readonly number[] = [], struct = false): MetadataTag[] {
+function preferredTiffPage(a: MetadataTag, b: MetadataTag): MetadataTag {
+  // Embedded TIFF pages may share a container chunk index.
+  const aFirst = a.index < b.index || a.index === b.index && a.instance < b.instance;
+  const first = aFirst ? a : b;
+  const last = aFirst ? b : a;
+  // These descriptive tags use the last page; image fields prefer IFD0.
+  if (last.group !== "IFD0" && first.group === "IFD0" &&
+    last.name !== "Artist" && last.name !== "Copyright" && last.name !== "Software" && last.name !== "ModifyDate") return first;
+  return last;
+}
+function selected(tags: readonly MetadataTag[], names: readonly string[], excluded: ReadonlySet<string>, duplicates: boolean, resources: Resources, listItem?: number, valueConvTags: readonly number[] = [], struct = false, json?: Invocation): MetadataTag[] {
   if (struct) tags = structureXmpTags(tags, names, resources);
   resources.admit("work", tags.length + names.length * (valueConvTags.length + 1));
   resources.admit("retained", tags.length * 32);
@@ -82,10 +92,18 @@ function selected(tags: readonly MetadataTag[], names: readonly string[], exclud
     for (const instances of groups.values()) {
       const spiffResolution = instances.find(tag => tag.group === "SPIFF" && (tag.name === "ResolutionUnit" || tag.name === "XResolution" || tag.name === "YResolution"));
       if (duplicates || name.includes(":")) {
+        // Family-1 JSON has one key per group: PNG text uses its last instance.
+        let pngText: MetadataTag | undefined;
+        if (json?.groupFamily === 1) {
+          resources.admit("work", instances.length * 2);
+          for (const tag of instances) if (tag.group === "PNG" &&
+            (tag.chunkType === "tEXt" || tag.chunkType === "zTXt" || tag.chunkType === "iTXt")) pngText = tag;
+        }
         // Preferred resolution precedes the original duplicates.
         if (spiffResolution) values.push(spiffResolution);
         for (const tag of instances) if (tag.group === "Photoshop") values.push(tag);
-        for (const tag of instances) if (tag.group !== "Photoshop" && tag !== spiffResolution) values.push(tag);
+        for (const tag of instances) if (tag.group !== "Photoshop" && tag !== spiffResolution &&
+          (!pngText || tag.group !== "PNG" || tag === pngText)) values.push(tag);
         continue;
       }
       let chosen = instances[instances.length - 1]!;
@@ -95,13 +113,33 @@ function selected(tags: readonly MetadataTag[], names: readonly string[], exclud
       } else if (chosen.group === "PDF" && chosen.name !== "PDFVersion" && chosen.name !== "CreateDate" && chosen.name !== "ModifyDate") {
         chosen = instances.find(tag => tag.group.startsWith("XMP-")) ?? chosen;
       }
-      if (chosen.group.startsWith("IFD") && chosen.group !== "IFD0") chosen = instances.find(tag => tag.group === "IFD0") ?? chosen;
+      if (chosen.group.startsWith("IFD")) chosen = preferredTiffPage(instances.find(tag => tag.group === "IFD0") ?? chosen, chosen);
       values.push(spiffResolution ?? chosen);
     }
     if (valueConvTags.includes(index)) {
       resources.admit("retained", (values.length - first) * 512);
       for (let i = first; i < values.length; i++) values[i] = { ...values[i]!, numeric: true };
     }
+  }
+  if (json && json.groupFamily === undefined) {
+    // Qualified selectors can select several pages for the same JSON key.
+    // Resolve them in source order before rendering discards duplicate keys.
+    resources.admit("work", values.reduce((sum, tag) => sum + tag.name.length + tag.group.length + 1, 0));
+    resources.admit("retained", values.reduce((sum, tag) => sum + tag.name.length * 2 + 64, 0));
+    const pages = new Map<string, number>();
+    let kept = 0;
+    for (const tag of values) {
+      if (tag.group.startsWith("IFD")) {
+        const previous = pages.get(tag.name);
+        if (previous !== undefined) {
+          values[previous] = preferredTiffPage(values[previous]!, tag);
+          continue;
+        }
+        pages.set(tag.name, kept);
+      }
+      values[kept++] = tag;
+    }
+    values.length = kept;
   }
   if (listItem !== undefined) {
     resources.admit("work", values.length);
@@ -121,7 +159,7 @@ function selected(tags: readonly MetadataTag[], names: readonly string[], exclud
   }
   return values;
 }
-const jpegPrintConversions: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+const exifPrintConversions: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   Orientation: {
     "1": "Horizontal (normal)", "2": "Mirror horizontal", "3": "Rotate 180", "4": "Mirror vertical",
     "5": "Mirror horizontal and rotate 270 CW", "6": "Rotate 90 CW",
@@ -154,7 +192,7 @@ function convertWriteAssignments(invocation: Invocation, resources: Resources): 
         continue;
       }
     }
-    const conversions = jpegPrintConversions[assignment.name];
+    const conversions = exifPrintConversions[assignment.name];
     if (!conversions || assignment.numeric || assignment.value === "" || assignment.operation !== "set") {
       invocation.assignments[accepted++] = assignment;
       continue;
@@ -183,7 +221,7 @@ function printConverted(tags: readonly MetadataTag[], invocation: Invocation, re
       else {
         const conversions: Readonly<Record<string, string>> | undefined = tag.group === "JFIF" && tag.name === "ResolutionUnit"
           ? { "0": "None", "1": "inches", "2": "cm" }
-          : tag.group === "IFD0" ? jpegPrintConversions[tag.name] : undefined;
+          : /^IFD\d+$/.test(tag.group) ? exifPrintConversions[tag.name] : undefined;
         if (conversions) tag = { ...tag, value: conversions[tag.value] ?? "Unknown (" + tag.value + ")" };
       }
     }
@@ -813,7 +851,7 @@ Limits:
           }
           read++;
           if (dump !== undefined) await output(dump);
-          const rawChosen = selected(tags, invocation.tags, invocation.excludedTags, invocation.json || invocation.php ? invocation.groupFamily !== undefined : invocation.duplicates && !invocation.csv, resources, invocation.listItem, invocation.valueConvTags, invocation.struct);
+          const rawChosen = selected(tags, invocation.tags, invocation.excludedTags, invocation.json || invocation.php ? invocation.groupFamily !== undefined : invocation.duplicates && !invocation.csv, resources, invocation.listItem, invocation.valueConvTags, invocation.struct, invocation.json ? invocation : undefined);
           sortTags(rawChosen, invocation, resources);
           const chosen = printConverted(rawChosen, invocation, resources);
           if (plot) { plot.add(chosen); continue; }
@@ -1228,7 +1266,7 @@ export function evalSyncExiftool(
       if (invocation.scanForXMP) metadata = scanXmp(bytes, metadata, resources);
       if (invocation.htmlDump !== undefined) emit(renderHtmlDump(bytes, file, invocation.htmlDump, resources));
       const tags = [...systemTags(file, bytes.length, metadata, invocation, resources), ...metadata];
-      const rawChosen = selected(tags, invocation.tags, invocation.excludedTags, invocation.json || invocation.php ? invocation.groupFamily !== undefined : invocation.duplicates && !invocation.csv, resources, invocation.listItem, invocation.valueConvTags, invocation.struct);
+      const rawChosen = selected(tags, invocation.tags, invocation.excludedTags, invocation.json || invocation.php ? invocation.groupFamily !== undefined : invocation.duplicates && !invocation.csv, resources, invocation.listItem, invocation.valueConvTags, invocation.struct, invocation.json ? invocation : undefined);
       sortTags(rawChosen, invocation, resources);
       const chosen = printConverted(rawChosen, invocation, resources);
       if (invocation.php || invocation.html || invocation.argFormat || invocation.xml || invocation.tab || invocation.tabular || invocation.template !== undefined) {

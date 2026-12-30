@@ -1,0 +1,266 @@
+import { loadAssets, type AssetOptions, type GeometryAsset } from "./assets.js";
+import { importMesh } from "./import.js";
+import { textRegion } from "./text.js";
+import { TrueTypeFont } from "./truetype.js";
+import { surfaceMesh } from "./surface.js";
+import { booleanMesh } from "./csg.js";
+import { GeometryBudget, type GeometryOptions } from "./geometry-budget.js";
+import { sinDegrees, cosDegrees, fragments } from "./math.js";
+import { booleanRegion, transformRegion } from "./regions.js";
+import { linearExtrude, rotateExtrude } from "./extrude.js";
+import { convexHull } from "./hull.js";
+import { namedColors } from "./named-colors.js";
+import { offsetRegion } from "./offset.js";
+import { projectMesh } from "./projection.js";
+import { minkowski } from "./minkowski.js";
+import { conformMesh, triangulateFace, weldMesh } from "./topology.js";
+import { cube, cylinder, sphere } from "./primitives.js";
+import { meshBounds, normalize, transformMesh, type Color, type Geometry, type Matrix, type Mesh, type Vec2, type Vec3 } from "./mesh.js";
+import type { SceneNode } from "./scene.js";
+import type { ScadValue } from "./values.js";
+
+export type { GeometryOptions } from "./geometry-budget.js";
+export interface BuildGeometryOptions extends GeometryOptions, AssetOptions {}
+interface BuildContext { budget: GeometryBudget; assets: Map<SceneNode, GeometryAsset>; fonts: TrueTypeFont[] }
+export type { Geometry, Mesh, Region, Face, Vec2, Vec3, Color } from "./mesh.js";
+
+function number(value: ScadValue, fallback: number): number {
+  return value === undefined ? fallback : typeof value === "number" ? value : NaN;
+}
+
+function vector(value: ScadValue, fallback: Vec3, scalar = false): Vec3 {
+  if (value === undefined) return fallback;
+  if (scalar && typeof value === "number") return [value, value, value];
+  if (!Array.isArray(value)) return [NaN, NaN, NaN];
+  return [number(value[0], fallback[0]), number(value[1], fallback[1]), number(value[2], fallback[2])];
+}
+
+function matrix(node: SceneNode): Matrix {
+  const p = node.parameters;
+  if (node.operation === "translate") return [[1, 0, 0], [0, 1, 0], [0, 0, 1], vector(p.v, [0, 0, 0])];
+  if (node.operation === "scale") {
+    const v = vector(p.v, [1, 1, 1], true);
+    return [[v[0], 0, 0], [0, v[1], 0], [0, 0, v[2]], [0, 0, 0]];
+  }
+  if (node.operation === "mirror") {
+    const [x, y, z] = normalize(vector(p.v, [1, 0, 0]));
+    return [[1 - 2 * x * x, -2 * x * y, -2 * x * z], [-2 * x * y, 1 - 2 * y * y, -2 * y * z], [-2 * x * z, -2 * y * z, 1 - 2 * z * z], [0, 0, 0]];
+  }
+  if (node.operation === "rotate") {
+    if (Array.isArray(p.a)) {
+      const [x, y, z] = vector(p.a, [0, 0, 0]);
+      const sx = sinDegrees(x), sy = sinDegrees(y), sz = sinDegrees(z), cx = cosDegrees(x), cy = cosDegrees(y), cz = cosDegrees(z);
+      return [[cy * cz, cy * sz, -sy], [sx * sy * cz - cx * sz, sx * sy * sz + cx * cz, sx * cy], [cx * sy * cz + sx * sz, cx * sy * sz - sx * cz, cx * cy], [0, 0, 0]];
+    }
+    const [x, y, z] = normalize(vector(p.v, [0, 0, 1]));
+    if (x === 0 && y === 0 && z === 0) return [[1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, 0]];
+    const c = cosDegrees(number(p.a, 0)), s = sinDegrees(number(p.a, 0)), t = 1 - c;
+    return [[t * x * x + c, t * x * y + s * z, t * x * z - s * y], [t * x * y - s * z, t * y * y + c, t * y * z + s * x], [t * x * z + s * y, t * y * z - s * x, t * z * z + c], [0, 0, 0]];
+  }
+  if (!Array.isArray(p.m) || p.m.length < 3 || !p.m.slice(0, 3).every(row => Array.isArray(row) && row.length >= 4 && row.every(value => typeof value === "number" && Number.isFinite(value))))
+    throw new TypeError("multmatrix requires a finite 3×4 or 4×4 matrix");
+  const rows = p.m as number[][];
+  return [[rows[0]![0]!, rows[1]![0]!, rows[2]![0]!], [rows[0]![1]!, rows[1]![1]!, rows[2]![1]!], [rows[0]![2]!, rows[1]![2]!, rows[2]![2]!], [rows[0]![3]!, rows[1]![3]!, rows[2]![3]!]];
+}
+
+function* combine(nodes: readonly SceneNode[], operation: "union" | "difference" | "intersection", context: BuildContext, depth: number): Generator<void, Geometry | undefined> {
+  const { budget } = context;
+  let result: Geometry | undefined;
+  for (const node of nodes) {
+    const geometry = yield* build(node, context, depth);
+    if (!geometry) continue;
+    if (!result) result = geometry;
+    else if (result.dimension === 3 && geometry.dimension === 3) result = yield* booleanMesh(operation, result, geometry, budget);
+    else if (result.dimension === 2 && geometry.dimension === 2) result = yield* booleanRegion(operation, result, geometry, budget);
+    else throw new TypeError("Cannot combine 2D and 3D geometry");
+  }
+  return result;
+}
+
+function* build(node: SceneNode, context: BuildContext, depth: number): Generator<void, Geometry | undefined> {
+  const { budget } = context;
+  if (budget.step()) yield;
+  if (depth > 512) throw new RangeError("geometry depth limit exceeded");
+  if (node.modifiers.includes("%") || node.modifiers.includes("*")) return undefined;
+  const p = node.parameters;
+  const quality: [number, number, number] = [number(p.$fn, 0), number(p.$fa, 12), number(p.$fs, 2)];
+  switch (node.operation) {
+    case "text": return yield* textRegion({ text: typeof p.text === "string" ? p.text : "", size: number(p.size, 10), spacing: number(p.spacing, 1), halign: typeof p.halign === "string" ? p.halign : "left", valign: typeof p.valign === "string" ? p.valign : "baseline", direction: typeof p.direction === "string" ? p.direction : "ltr", font: typeof p.font === "string" ? p.font : "Liberation Sans", quality }, context.fonts, budget);
+    case "import": return yield* importMesh(context.assets.get(node)!, budget);
+    case "surface": return yield* surfaceMesh(context.assets.get(node)!, p.center === true, p.invert === true, budget);
+    case "square": {
+      const [x, y] = vector(p.size, [1, 1, 0], true);
+      if (![x, y].every(n => Number.isFinite(n) && n > 0)) return { dimension: 2, contours: [] };
+      const dx = p.center === true ? -x / 2 : 0, dy = p.center === true ? -y / 2 : 0;
+      budget.allocate(4, 0);
+      return { dimension: 2, contours: [[[dx, dy], [dx + x, dy], [dx + x, dy + y], [dx, dy + y]]] };
+    }
+    case "circle": {
+      const radius = p.d === undefined ? number(p.r, 1) : number(p.d, 2) / 2;
+      if (!Number.isFinite(radius) || radius <= 0) return { dimension: 2, contours: [] };
+      const count = fragments(radius, ...quality), contour: Vec2[] = [];
+      budget.allocate(count, 0);
+      for (let i = 0; i < count; i++) {
+        if (budget.step()) yield;
+        contour.push([radius * cosDegrees(i * 360 / count), radius * sinDegrees(i * 360 / count)]);
+      }
+      return { dimension: 2, contours: [contour] };
+    }
+    case "polygon": {
+      if (!Array.isArray(p.points)) throw new TypeError("polygon requires a points vector");
+      const points: Vec2[] = [];
+      budget.allocate(p.points.length, 0);
+      for (const point of p.points) {
+        if (budget.step()) yield;
+        if (!Array.isArray(point) || point.length < 2 || !point.slice(0, 2).every(n => typeof n === "number" && Number.isFinite(n))) throw new TypeError("polygon points must contain two finite coordinates");
+        points.push([point[0] as number, point[1] as number]);
+      }
+      const paths = p.paths === undefined ? [points.map((_, i) => i)] : p.paths;
+      if (!Array.isArray(paths)) throw new TypeError("polygon paths must be vectors of point indices");
+      const contours: Vec2[][] = [];
+      for (const path of paths) {
+        if (!Array.isArray(path)) throw new TypeError("polygon path must be a vector");
+        budget.allocate(path.length, 0);
+        const contour: Vec2[] = [];
+        for (const index of path) {
+          if (budget.step()) yield;
+          if (typeof index !== "number" || !Number.isInteger(index) || !points[index]) throw new RangeError("polygon path index out of bounds");
+          contour.push(points[index]!);
+        }
+        if (contour.length >= 3) contours.push(contour);
+      }
+      return yield* booleanRegion("union", { dimension: 2, contours }, { dimension: 2, contours: [] }, budget);
+    }
+    case "linear_extrude": {
+      const child = yield* combine(node.children, "union", context, depth + 1);
+      if (!child) return undefined;
+      if (child.dimension !== 2) throw new TypeError("linear_extrude requires 2D geometry");
+      const scale = vector(p.scale, [1, 1, 1], true), twist = number(p.twist, 0);
+      return yield* linearExtrude(child, number(p.height, 100), p.center === true, twist, p.slices === undefined ? undefined : number(p.slices, 1), [scale[0], scale[1]], p.segments === undefined ? undefined : number(p.segments, 0), quality, budget);
+    }
+    case "rotate_extrude": {
+      const child = yield* combine(node.children, "union", context, depth + 1);
+      if (!child) return undefined;
+      if (child.dimension !== 2) throw new TypeError("rotate_extrude requires 2D geometry");
+      let radius = 0;
+      for (const contour of child.contours) for (const point of contour) { if (budget.step()) yield; radius = Math.max(radius, Math.abs(point[0])); }
+      const angle = number(p.angle, 360);
+      return yield* rotateExtrude(child, angle, number(p.start, 0), Math.max(1, Math.ceil(fragments(radius, ...quality) * Math.min(360, Math.abs(angle)) / 360)), budget);
+    }
+    case "polyhedron": {
+      const mesh: Mesh = { dimension: 3, vertices: [], faces: [] };
+      if (!Array.isArray(p.points)) throw new TypeError("polyhedron requires points");
+      budget.allocate(p.points.length, 0);
+      for (const point of p.points) {
+        if (budget.step()) yield;
+        if (!Array.isArray(point) || point.length !== 3 || !point.every(n => typeof n === "number" && Number.isFinite(n))) throw new TypeError("polyhedron points require three finite coordinates");
+        mesh.vertices.push(point as Vec3);
+      }
+      const faces = p.faces ?? p.triangles;
+      if (!Array.isArray(faces)) throw new TypeError("polyhedron requires faces");
+      for (const face of faces) {
+        if (!Array.isArray(face) || !face.every(i => typeof i === "number" && Number.isInteger(i) && i >= 0 && i < mesh.vertices.length)) throw new TypeError("invalid polyhedron face index");
+        const triangles = yield* triangulateFace(mesh, { vertices: [...face as number[]].reverse() }, budget);
+        for (const triangle of triangles) mesh.faces.push(triangle);
+      }
+      return yield* weldMesh(mesh, budget);
+    }
+    case "hull": {
+      const children: Geometry[] = [];
+      for (const child of node.children) { const geometry = yield* build(child, context, depth + 1); if (geometry) children.push(geometry); }
+      return yield* convexHull(children, budget);
+    }
+    case "minkowski": {
+      let result: Geometry | undefined;
+      for (const child of node.children) {
+        const geometry = yield* build(child, context, depth + 1);
+        if (geometry) result = result ? yield* minkowski(result, geometry, budget) : geometry;
+      }
+      return result;
+    }
+    case "color": {
+      const child = yield* combine(node.children, "union", context, depth + 1);
+      if (!child) return undefined;
+      let color: Color | undefined;
+      if (Array.isArray(p.c) && p.c.length >= 3 && p.c.every(n => typeof n === "number" && Number.isFinite(n)))
+        color = [p.c[0] as number, p.c[1] as number, p.c[2] as number, number(p.alpha, number(p.c[3], 1))];
+      if (typeof p.c === "string") {
+        const name = p.c.toLowerCase();
+        const hex = Object.hasOwn(namedColors, name) ? namedColors[name] : undefined;
+        if (hex) color = [parseInt(hex.slice(1, 3), 16) / 255, parseInt(hex.slice(3, 5), 16) / 255, parseInt(hex.slice(5, 7), 16) / 255, number(p.alpha, 1)];
+      }
+      if (!color) return child;
+      if (child.dimension === 2) return { ...child, color: child.color ?? color };
+      budget.allocate(0, child.faces.length);
+      const faces = [];
+      for (const face of child.faces) { if (budget.step()) yield; faces.push({ ...face, color: face.color ?? color }); }
+      return { ...child, faces };
+    }
+    case "offset": {
+      const child = yield* combine(node.children, "union", context, depth + 1);
+      if (!child) return undefined;
+      if (child.dimension !== 2) throw new TypeError("offset requires 2D geometry");
+      return yield* offsetRegion(child, p.r === undefined ? number(p.delta, 1) : number(p.r, 1), p.r !== undefined || p.delta === undefined, p.chamfer === true, quality, budget);
+    }
+    case "projection": {
+      const child = yield* combine(node.children, "union", context, depth + 1);
+      if (!child) return undefined;
+      if (child.dimension !== 3) throw new TypeError("projection requires 3D geometry");
+      return yield* projectMesh(child, p.cut === true, budget);
+    }
+    case "resize": {
+      const child = yield* combine(node.children, "union", context, depth + 1);
+      if (!child) return undefined;
+      const bounds = child.dimension === 3 ? meshBounds(child) : { min: [Infinity, Infinity, 0], max: [-Infinity, -Infinity, 0] };
+      if (child.dimension === 2) for (const contour of child.contours) for (const point of contour) {
+        if (budget.step()) yield;
+        for (const axis of [0, 1] as const) { bounds.min[axis] = Math.min(bounds.min[axis]!, point[axis]); bounds.max[axis] = Math.max(bounds.max[axis]!, point[axis]); }
+      }
+      const size = vector(p.newsize, [0, 0, 0]);
+      const factors: Vec3 = [1, 1, 1]; let automatic = 1;
+      for (const axis of [0, 1, 2] as const) if (size[axis] > 0 && bounds.max[axis]! > bounds.min[axis]!) factors[axis] = size[axis] / (bounds.max[axis]! - bounds.min[axis]!);
+      const first = size.findIndex(n => n > 0); if (first >= 0) automatic = factors[first]!;
+      for (const axis of [0, 1, 2] as const) if (size[axis] === 0 && (p.auto === true || Array.isArray(p.auto) && p.auto[axis] === true)) factors[axis] = automatic;
+      const transform: Matrix = [[factors[0], 0, 0], [0, factors[1], 0], [0, 0, factors[2]], [0, 0, 0]];
+      return child.dimension === 2 ? yield* transformRegion(child, transform, budget) : yield* transformMesh(child, transform, budget);
+    }
+    case "cube": return cube(vector(p.size, [1, 1, 1], true), p.center === true, budget);
+    case "sphere": return yield* sphere(p.d === undefined ? number(p.r, 1) : number(p.d, 2) / 2, quality, budget);
+    case "cylinder": {
+      const common = p.d === undefined ? number(p.r, 1) : number(p.d, 2) / 2;
+      const bottom = p.d1 === undefined ? number(p.r1, common) : number(p.d1, 2) / 2;
+      const top = p.d2 === undefined ? number(p.r2, common) : number(p.d2, 2) / 2;
+      return yield* cylinder(number(p.h, 1), bottom, top, p.center === true, quality, budget);
+    }
+    case "union": case "difference": case "intersection": return yield* combine(node.children, node.operation, context, depth + 1);
+    case "render": return yield* combine(node.children, "union", context, depth + 1);
+    case "translate": case "rotate": case "scale": case "mirror": case "multmatrix": {
+      const child = yield* combine(node.children, "union", context, depth + 1);
+      if (!child) return undefined;
+      return child.dimension === 2 ? yield* transformRegion(child, matrix(node), budget) : yield* transformMesh(child, matrix(node), budget);
+    }
+    default: throw new Error(`Geometry operation '${node.operation}' is not implemented`);
+  }
+}
+
+export async function buildGeometry(scene: readonly SceneNode[], options: BuildGeometryOptions = {}): Promise<Geometry | undefined> {
+  const budget = new GeometryBudget(options);
+  const assets = await loadAssets(scene, options, budget);
+  const fonts: TrueTypeFont[] = [];
+  for (const bytes of options.fonts?.values() ?? []) {
+    if (budget.step(bytes.length)) await new Promise<void>(resolve => setTimeout(resolve, 0));
+    fonts.push(new TrueTypeFont(bytes));
+  }
+  const execution = (function* (): Generator<void, Geometry | undefined> {
+    const result = yield* combine(scene, "union", { budget, assets, fonts }, 0);
+    return result?.dimension === 3 ? yield* conformMesh(result, budget) : result;
+  })();
+  try {
+    for (;;) {
+      options.signal?.throwIfAborted();
+      const step = execution.next();
+      if (step.done) return step.value;
+      await new Promise<void>(resolve => setTimeout(resolve, 0));
+    }
+  } finally { execution.return(undefined); }
+}

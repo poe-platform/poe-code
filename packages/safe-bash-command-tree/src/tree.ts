@@ -27,6 +27,7 @@ interface Entry {
   info?: readonly string[];
   stat?: FuseStat;
   input?: InputEntry;
+  inputRootType?: FuseStat["type"];
   page?: boolean;
   children?: Entry[];
   size?: bigint;
@@ -40,10 +41,12 @@ interface Entry {
 }
 
 function type(entry: Entry): FuseStat["type"] | undefined {
-  return entry.input ? entry.target !== undefined ? "symlink" : entry.input.directory ? "directory" : "file" : entry.stat?.type;
+  return entry.inputRootType ?? (entry.input ? entry.target !== undefined ? "symlink" : entry.input.directory ? "directory" : "file" : entry.stat?.type);
 }
 
-function directory(entry: Entry): boolean { return (entry.followed?.type ?? type(entry)) === "directory"; }
+function directory(entry: Entry): boolean {
+  return entry.input ? entry.target === undefined && entry.input.directory : (entry.followed?.type ?? type(entry)) === "directory";
+}
 
 function serialized(value: Readonly<Fields>, budget: WalkBudget): string {
   const entries = Object.entries(value).map(([key, field]) =>
@@ -344,7 +347,7 @@ class Walker {
         entry.error = message(error, this.budget);
       }
     }
-    if (directory(entry)) { if (depth > 0 || children.length || entry.limited) this.directories++; }
+    if (directory(entry)) { if (entry.input || depth > 0 || children.length || entry.limited) this.directories++; }
     else if (type(entry)) this.files++;
     if (entry.error) {
       this.budget.text(entry.error);
@@ -433,7 +436,9 @@ class Walker {
       const safe = [...uri].map(character => character.codePointAt(0)! < 32 || character.codePointAt(0)! === 127 ? encodeURIComponent(character) : character).join("");
       text = concatBytes([bytesFrom(`\x1b]8;;${safe}\x1b\\`), text, bytesFrom("\x1b]8;;\x1b\\")]);
     }
-    if (this.args.classify && (root || target || entry.target === undefined)) text = concatBytes([text, bytesFrom(root && kind === "symlink" ? "@" : indicator(kind, stat?.mode))]);
+    if (this.args.classify && !(this.args.directories && kind === "directory") && (root || target || entry.target === undefined)) {
+      text = concatBytes([text, bytesFrom(root && kind === "symlink" ? "@" : indicator(kind, stat?.mode))]);
+    }
     this.budget.outputText(text);
     return text;
   }
@@ -523,7 +528,13 @@ class Walker {
         const path = new BytePath(operand[0] === 47 ? operand : joinName(bytesFrom(this.budget.context.cwd), operand));
         if (this.args.input !== "filesystem") {
           entry = { path, display, name: operand, relative: undefined, ignores: [], comments: [] };
-          try { entry.input = await readListing(new TextDecoder("utf-8", { ignoreBOM: true }).decode(operand), this.args, this.budget); }
+          try {
+            const source = new TextDecoder("utf-8", { ignoreBOM: true }).decode(operand);
+            entry.input = await readListing(source, this.args, this.budget);
+            // Only the operand has filesystem metadata; its listed children remain declarative.
+            if (source !== "." && source !== "-") entry.inputRootType = (await this.budget.fs(() =>
+              statFusePath(this.budget.context.fs, path, { signal: this.budget.context.signal, followFinal: false }))).type;
+          }
           catch (error) {
             this.budget.context.signal.throwIfAborted();
             if (error instanceof TreeLimitError) throw error;

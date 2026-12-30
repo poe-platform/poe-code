@@ -375,7 +375,6 @@ async function initializeElement(
   let value: SandboxValue = restored?.kind === "field" ? restored.value : undefined;
   if (restored?.kind !== "field" && initializer !== undefined) {
     const result = await evaluateNode(initializer, { ...context,
-      activeExpressionRoot: element.type !== "StaticBlock" ? context.checkpointRoot : undefined,
       scope, functionEnvironment: { homeObject, classInitializer: true }, inferredName: "key" in definition ? propertyFunctionName(definition.key) : undefined });
     if (result.kind === "error") throw result.error;
     if (result.kind === "throw") throw result.value;

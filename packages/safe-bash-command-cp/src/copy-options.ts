@@ -86,11 +86,13 @@ export function copyOptions(context: CommandContext) {
   parsed.flags.add(dereference ?? (parsed.flags.has("l") ? "L" : parsed.flags.has("R") || parsed.flags.has("r") ? "P" : "H"));
   let backup: CopyBackup | undefined;
   if (parsed.flags.has("b") || parsed.flags.has("backup") || parsed.flags.has("S")) {
+    if (parsed.flags.has("n") || update === "none" || update === "none-fail") {
+      throw new UsageError(`options --backup and ${parsed.flags.has("n") ? "--no-clobber" : `--update=${update}`} are mutually exclusive`);
+    }
     const control = value(parsed, "backup") ?? context.env.VERSION_CONTROL ?? "existing";
     const mode = matchBackupMode(control);
     if (mode !== "none") backup = { mode, suffix: normalizeBackupSuffix(value(parsed, "S") ?? context.env.SIMPLE_BACKUP_SUFFIX) };
   }
-  if (backup && parsed.flags.has("n")) throw new UsageError("options --backup and --no-clobber are mutually exclusive");
   const copiedLinks = new Map<FuseInode, CopiedLink>();
   const copiedLinkIdentities = new Map<object, Map<object | string, CopiedLink>>();
   const sourceMetadata = new Map<string, FuseStat>();

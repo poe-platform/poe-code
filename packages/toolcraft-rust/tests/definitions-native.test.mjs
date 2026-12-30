@@ -61,6 +61,31 @@ test("command definitions preserve host values, descriptors and metadata snapsho
   assert.equal(actual.examples[0].params.value, "x");
 });
 
+test("command metadata snapshots isolate nested values while retaining host identities", () => {
+  const handler = () => 1;
+  const host = new URL("https://example.test/preview");
+  const make = (lib) => atSource(() => {
+    const metadata = { ui: { resourceUri: "ui://preview" }, files: ["artwork"], host, handler };
+    metadata.self = metadata;
+    const command = lib.defineCommand({ name: "upload", params: S.Object({}), handler, _meta: metadata });
+    assert.notEqual(command._meta, metadata);
+    assert.equal(command._meta.self, command._meta);
+    assert.equal(command._meta.host, host);
+    assert.equal(command._meta.handler, handler);
+    metadata.files.push("late");
+    command._meta.ui.resourceUri = "changed-public-value";
+    const group = lib.defineGroup({ name: "art", children: [command], default: command });
+    assert.deepEqual(group.default._meta.files, ["artwork"]);
+    assert.equal(group.default._meta.ui.resourceUri, "ui://preview");
+    const clone = lib.cloneCommandNode(group);
+    assert.notEqual(clone.default._meta, group.default._meta);
+    assert.equal(clone.default._meta.self, clone.default._meta);
+    assert.equal(clone.default._meta.host, host);
+    return group.default._meta;
+  });
+  assert.deepEqual(shape(make(native)), shape(make(reference)));
+});
+
 test("nested groups inherit scopes, secrets, approvals and ordered preconditions", async () => {
   const params = S.Object({});
   const events = [];

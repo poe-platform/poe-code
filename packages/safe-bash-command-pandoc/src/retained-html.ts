@@ -12,7 +12,7 @@ import type {ExecutionContext} from "./execution.js";
 import type {ConversionOptions, WorkingStorageOptions} from "./types.js";
 import {readJsonNumber} from "./json-number.js";
 import {htmlTablePercent} from "./tables.js";
-import {PandocError} from "./errors.js";
+import {PandocError, PandocWarningsError} from "./errors.js";
 
 type Job = {
   op: string; node: number; path: number; mode?: string; cursor?: number; index?: number;
@@ -795,8 +795,7 @@ export async function writeRetainedHtml(tree: BackedJson, context: ExecutionCont
     const included = includes ? await includes.render(writer.text.unicodeChunks(result), metadataStorage ? variables => writer.templateMetadata(metadataStorage, variables) : undefined) : undefined;
     const diagnostics = context.snapshotDiagnostics();
     if (options.failIfWarnings && diagnostics.length) {
-      const first = diagnostics[0]!;
-      throw new PandocError("E_WARNINGS", "convert", `Warnings rejected: ${first.code}: ${first.message}`, first.format, first.location);
+      throw new PandocWarningsError("convert", diagnostics);
     }
     await reserveRetainedOutput(included ?? (() => writer.text.unicodeChunks(result)), context, options.eol);
     const chunks = async function* () {

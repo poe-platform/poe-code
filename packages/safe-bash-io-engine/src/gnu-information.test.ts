@@ -261,6 +261,20 @@ This is the safe-bash virtual implementation; filesystem operations require back
   assert.equal(gnuInformationSync("paste", ["--version"]), "paste (safe-bash virtual implementation)\n");
 });
 
+test("realpath information stops at the first POSIX operand", () => {
+ for (const option of ["--help", "--hel", "--version", "--vers"]) {
+  const information = gnuInformationSync("realpath", [option]);
+  assert.ok(information);
+  for (const operand of [".", "-"]) {
+   assert.equal(gnuInformationSync("realpath", [operand, option], false, true), undefined);
+   assert.equal(gnuInformationSync("realpath", [operand, option]), information);
+   assert.equal(gnuInformationSync("realpath", ["--", operand, option]), undefined);
+  }
+  assert.equal(gnuInformationSync("realpath", ["-z", "--relative-to", "/work", option], false, true), information);
+  assert.equal(gnuInformationSync("realpath", ["--relative-to", option], false, true), undefined);
+ }
+});
+
 test("realpath information recognizes its complete option set and unique prefixes", () => {
  for (const option of ["--help", "--version"]) {
   const expected = gnuInformationSync("realpath", [option]);
@@ -309,4 +323,13 @@ test("join help describes byte ordering and locale-aware collation", () => {
   assert.ok(help.includes("other supported locales use locale-aware collation"));
   assert.ok(help.includes("LC_ALL, LC_COLLATE, then LANG"));
   assert.ok(help.includes("--ignore-case uses case-folded byte ordering"));
+});
+
+test("join defers operands before information to its parser", () => {
+  for (const option of ["--help", "--version", "--hel", "--v"]) {
+    for (const operands of [["left"], ["-"], ["left", "right", "third"]]) {
+      assert.equal(gnuInformationSync("join", [...operands, option]), undefined);
+      assert.equal(gnuInformationSync("join", [option, ...operands]), gnuInformationSync("join", [option]));
+    }
+  }
 });

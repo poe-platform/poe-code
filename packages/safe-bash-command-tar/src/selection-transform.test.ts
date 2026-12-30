@@ -21,7 +21,7 @@ async function run(fs: FuseFileSystem, args: string[], limits?: TarCommandsOptio
 const names = ["A.txt", "a.txt", "dir/A.txt", "dir/sub/a.txt", "dir/f7.txt", "dir/fx.txt"];
 async function archive(fs: FuseFileSystem, members = names) {
   await writeFuseFile(fs, "/archive", Buffer.concat([
-    ...members.map(name => headerBytes({ name, type: "0", linkname: "", size: 0, mode: 0o644, uid: 0, gid: 0, mtime: 0 })),
+    ...members.map(name => headerBytes({ name, type: "0", linkname: "", size: 0, mode: 0o644, uid: 0, gid: 0, mtimeNs: 0n })),
     new Uint8Array(1024),
   ]));
 }
@@ -96,8 +96,8 @@ for (const [expression, directory, file] of [
   const fs = createMemoryFuseFileSystem();
   try {
     await writeFuseFile(fs, "/archive", Buffer.concat([
-      headerBytes({ name: "empty/", type: "5", linkname: "", size: 0, mode: 0o755, uid: 0, gid: 0, mtime: 0 }),
-      headerBytes({ name: "file", type: "0", linkname: "", size: 5, mode: 0o644, uid: 0, gid: 0, mtime: 0 }),
+      headerBytes({ name: "empty/", type: "5", linkname: "", size: 0, mode: 0o755, uid: 0, gid: 0, mtimeNs: 0n }),
+      headerBytes({ name: "file", type: "0", linkname: "", size: 5, mode: 0o644, uid: 0, gid: 0, mtimeNs: 0n }),
       Buffer.from("hello"), new Uint8Array(507 + 1024),
     ]));
     const flags = [`--transform=${expression}`, "--show-transformed-names"];

@@ -21,6 +21,8 @@ export type IteratorConsumerState<T = SandboxValue> = {
   phase: "validate" | "separator" | "join-value" | "next-method" | "next" | "done" | "value" | "callback" | "close-method" | "close";
   receiver: T; callback: T; next: T; result: T; value: T; accumulator: T; values: T; closeMethod: T; completion: T;
   initialized: boolean; throwing: boolean; index: number;
+  visited?: true;
+  property?: T;
   conversion?: PrimitiveConversionState<T>;
   call?: SavedCall<T>;
 };
@@ -36,10 +38,11 @@ export function createIteratorConsumerState(method: IteratorConsumerMethod, rece
 }
 
 export function mapIteratorConsumerState<T, U>(state: IteratorConsumerState<T>, map: (value: T, field?: "construction") => U): IteratorConsumerState<U> {
-  const {call, conversion, ...data} = state;
+  const {call, conversion, property, ...data} = state;
   return {...data, receiver: map(state.receiver), callback: map(state.callback), next: map(state.next),
     result: map(state.result), value: map(state.value), accumulator: map(state.accumulator), values: map(state.values),
     closeMethod: map(state.closeMethod), completion: map(state.completion),
+    ...(property === undefined ? {} : {property: map(property)}),
     ...(conversion === undefined ? {} : {conversion: {...conversion, hook: map(conversion.hook),property: conversion.property === undefined ? undefined : map(conversion.property)}}),
     ...(call === undefined ? {} : {call: mapSavedCall(call, map)})};
 }

@@ -1,0 +1,16 @@
+--- a/utils/pdfdetach.cc
++++ b/utils/pdfdetach.cc
+@@ -92,6 +92,13 @@
+         if (isUnicode) {
+             u = ((s[j] & 0xff) << 8) | (s[j + 1] & 0xff);
+             j += 2;
++            if (u >= 0xd800 && u <= 0xdbff && j + 1 < s.size()) {
++                const Unicode low = ((s[j] & 0xff) << 8) | (s[j + 1] & 0xff);
++                if (low >= 0xdc00 && low <= 0xdfff) {
++                    u = 0x10000 + ((u - 0xd800) << 10) + (low - 0xdc00);
++                    j += 2;
++                }
++            }
+         } else {
+             u = pdfDocEncoding[s[j] & 0xff];
+             ++j;

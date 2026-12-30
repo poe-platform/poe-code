@@ -29,7 +29,8 @@ export function admitJson(text: string, budget: Budget, progress: JsonAdmissionS
       } else if (!" \t\r\n".includes(character)) {
         const frame = progress.frames.at(-1);
         if (frame?.array && frame.expectingValue && character !== "]") {
-          budget.allocateArrayLength(++frame.entries);
+          budget.allocateArrayLength(frame.entries + 1);
+          frame.entries++;
           frame.expectingValue = false;
         }
         if (character === '"') progress.quoted = true;
@@ -38,7 +39,10 @@ export function admitJson(text: string, budget: Budget, progress: JsonAdmissionS
           progress.frames.push({array: character === "[", entries: 0, expectingValue: true});
         } else if (character === "]" || character === "}") {progress.frames.pop(); leaves.pop()?.();}
         else if (character === "," && frame?.array) frame.expectingValue = true;
-        else if (character === ":" && frame && !frame.array) budget.allocateCollectionEntries(++frame.entries);
+        else if (character === ":" && frame && !frame.array) {
+          budget.allocateCollectionEntries(frame.entries + 1);
+          frame.entries++;
+        }
       }
       progress.index++;
     }

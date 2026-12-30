@@ -1,0 +1,19 @@
+[
+  {"name": "word", "content": [{"t": "Str", "c": "alpha"}], "Subscript": "x_(alpha)y\n", "Superscript": "x^(alpha)y\n"},
+  {"name": "digit", "content": [{"t": "Str", "c": "2"}], "Subscript": "x₂y\n", "Superscript": "x²y\n"},
+  {"name": "mixed", "content": [{"t": "Str", "c": "abc123"}], "Subscript": "x_(abc123)y\n", "Superscript": "x^(abc123)y\n"},
+  {"name": "spaces", "content": [{"t": "Str", "c": "a b"}], "Subscript": "x_(a b)y\n", "Superscript": "x^(a b)y\n"},
+  {"name": "unicode", "content": [{"t": "Str", "c": "雪😀"}], "Subscript": "x_(雪😀)y\n", "Superscript": "x^(雪😀)y\n"},
+  {"name": "empty", "content": [], "Subscript": "xy\n", "Superscript": "xy\n"},
+  {"name": "empty-string", "content": [{"t": "Str", "c": ""}], "Subscript": "xy\n", "Superscript": "xy\n"},
+  {"name": "symbols", "content": [{"t": "Str", "c": "0123456789+-−=()"}], "Subscript": "x₀₁₂₃₄₅₆₇₈₉₊₋₋₌₍₎y\n", "Superscript": "x⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁻⁼⁽⁾y\n"},
+  {"name": "unicode-spaces", "content": [{"t": "Str", "c": "1 2  "}], "Subscript": "x₁ ₂  y\n", "Superscript": "x¹ ²  y\n"},
+  {"name": "already-script", "content": [{"t": "Str", "c": "²₂"}], "Subscript": "x_(²₂)y\n", "Superscript": "x^(²₂)y\n"},
+  {"name": "letters", "content": [{"t": "Str", "c": "aein"}], "Subscript": "x_(aein)y\n", "Superscript": "x^(aein)y\n"},
+  {"name": "breaks", "content": [{"t": "Str", "c": "1"}, {"t": "Space"}, {"t": "Str", "c": "2"}, {"t": "SoftBreak"}, {"t": "Str", "c": "3"}, {"t": "LineBreak"}, {"t": "Str", "c": "4"}], "Subscript": "x₁ ₂ ₃\n₄y\n", "Superscript": "x¹ ² ³\n⁴y\n"},
+  {"name": "span", "content": [{"t": "Span", "c": [["label", [], []], [{"t": "Str", "c": "2"}]]}], "Subscript": "x₂y\n", "Superscript": "x²y\n"},
+  {"name": "emphasis", "content": [{"t": "Emph", "c": [{"t": "Str", "c": "2"}]}], "Subscript": "x²y\n", "Superscript": "x²y\n"},
+  {"name": "code", "content": [{"t": "Code", "c": [["", [], []], "2"]}], "Subscript": "x²y\n", "Superscript": "x²y\n"},
+  {"name": "nested", "content": [{"t": "Subscript", "c": [{"t": "Str", "c": "2"}]}], "Subscript": "x_(₂)y\n", "Superscript": "x^(₂)y\n"},
+  {"name": "split-fallback", "content": [{"t": "Str", "c": "12"}, {"t": "Span", "c": [["", [], []], [{"t": "Str", "c": "alpha"}]]}], "Subscript": "x_(12alpha)y\n", "Superscript": "x^(12alpha)y\n"}
+]

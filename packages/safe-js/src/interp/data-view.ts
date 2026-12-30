@@ -41,7 +41,7 @@ export function restoreDataView(buffer: ArrayBufferLike, byteOffset: number, byt
     if (isSandboxSharedArrayBuffer(buffer) || resize === undefined || options === undefined || required > options.maxByteLength)
       throw new RangeError("DataView layout exceeds backing capacity.");
     budget?.allocateArrayLength(required);
-    budget?.provisionDataUsage(required - originalLength)();
+    if (budget !== undefined) budget.checkDataUsage(budget.currentDataSize + required - originalLength);
     Reflect.apply(resize, buffer, [required]);
   }
   try {

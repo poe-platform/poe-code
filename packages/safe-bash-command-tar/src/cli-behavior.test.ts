@@ -21,7 +21,7 @@ async function run(fs: FuseFileSystem, args: string[], env: Record<string, strin
 
 async function fixture(fs: FuseFileSystem) {
   const chunks = reference.names.flatMap(name => [
-    headerBytes({ name, type: "0", linkname: "", size: 3, mode: 0o600, uid: 123, gid: 456, uname: "alice", gname: "staff", mtime: 1577934245 }),
+    headerBytes({ name, type: "0", linkname: "", size: 3, mode: 0o600, uid: 123, gid: 456, uname: "alice", gname: "staff", mtimeNs: 1577934245000000000n }),
     Buffer.from("hi\n"), Buffer.alloc(509),
   ]);
   await writeFuseFile(fs, "/archive", Buffer.concat([...chunks, Buffer.alloc(1024)]));

@@ -119,12 +119,12 @@ impl Policy {
         for (name, minimum, default) in [
             ("maxRequestBytes", 1, None),
             ("maxBatchSize", 1, None),
-            ("maxResponseBytes", 1, Some(16.0 * 1024.0 * 1024.0)),
+            ("maxResponseBytes", 1, None),
             ("maxSessions", 1, Some(128.0)),
             ("maxSessionsPerSubject", 1, Some(16.0)),
             ("sessionTtlMs", 1, Some(900000.0)),
             ("maxStreamsPerSession", 1, Some(1.0)),
-            ("maxStreamBufferBytes", 0, Some(1048576.0)),
+            ("maxStreamBufferBytes", 0, None),
             ("maxSseEventHistory", 0, Some(100.0)),
             ("sseKeepAliveMs", 0, Some(30000.0)),
             ("maxConcurrentToolCalls", 1, None),
@@ -496,9 +496,17 @@ impl Policy {
                 }
             }
             "write" => {
-                if number(input.get("bytes")) > self.limits["maxResponseBytes"] {
+                if self
+                    .limits
+                    .get("maxResponseBytes")
+                    .is_some_and(|limit| number(input.get("bytes")) > *limit)
+                {
                     text("destroy")
-                } else if number(input.get("buffered")) > self.limits["maxStreamBufferBytes"] {
+                } else if self
+                    .limits
+                    .get("maxStreamBufferBytes")
+                    .is_some_and(|limit| number(input.get("buffered")) > *limit)
+                {
                     text("end")
                 } else {
                     text("write")

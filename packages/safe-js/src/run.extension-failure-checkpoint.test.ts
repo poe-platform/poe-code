@@ -164,8 +164,17 @@ it("rejects an in-flight dump without the failure checkpoint policy", async () =
   await captured;
 });
 
-it("preserves a module preparation failure without replacing it with a snapshot error", async () => {
-  const execution = run("export const x = 1;", {sourceType: "module", extensions: [noop], budget: new Budget({maxSteps: 1})});
+it("resumes a module preparation budget failure from its compilation checkpoint", async () => {
+  const source = "export const x = 1;";
+  const execution = run(source, {sourceType: "module", extensions: [noop], budget: new Budget({maxSteps: 1})});
   await expect(execution).rejects.toMatchObject({code: "budgetExceeded", budget: "steps"});
-  await expect(dump(execution, {onFailure: "checkpoint"})).rejects.toMatchObject({code: "budgetExceeded", budget: "steps"});
+  await expect(dump(execution)).rejects.toMatchObject({code: "budgetExceeded", budget: "steps"});
+  const checkpoint = await dump(execution, {onFailure: "checkpoint"});
+  const snapshot = JSON.parse(checkpoint) as RunSnapshot;
+  expect(snapshot.moduleGraph).toBeDefined();
+  for (let cycle = 0; cycle < 2; cycle++) {
+    await expect(run(source, {sourceType: "module", extensions: [noop], snapshot}))
+      .resolves.toMatchObject({ok: true, returnValue: {x: 1}});
+  }
+  expect(await dump(execution, {onFailure: "checkpoint"})).toBe(checkpoint);
 });

@@ -476,6 +476,13 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
       doc.contents.commentBefore = candidate.document.doc.commentBefore + (doc.contents.commentBefore ? `\n${doc.contents.commentBefore}` : "");
     } else doc.commentBefore = candidate.document.doc.commentBefore;
     doc.comment = candidate.document.doc.comment;
+    if (doc.comment && yaml.isCollection(doc.contents) && !doc.contents.flow
+      && work.documentFootCommentNodes.has(candidate.document.doc)) {
+      // Document comments add a blank separator, which makes an attached child
+      // footer become a root footer on reparse. Move it only on the output clone.
+      doc.contents.comment = doc.comment + (doc.contents.comment ? `\n${doc.contents.comment}` : "");
+      doc.comment = null;
+    }
   }
   let text = doc.toString({ indent: Math.max(2, options.indent), indentSeq: !options.compactSequence, flowCollectionPadding: false, lineWidth: 0, verifyAliasOrder: false });
   if (yaml.isScalar(doc.contents) && doc.contents.value === null && doc.contents.source === "" && text.endsWith(" \n")) {

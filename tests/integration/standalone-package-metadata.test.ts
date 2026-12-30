@@ -66,7 +66,7 @@ describe("standalone package publish metadata", () => {
   it("does not install workspace packages already included in the root bundle", () => {
     const dependencies = readPackageJson("package.json").dependencies;
     expect(dependencies).not.toHaveProperty("toolcraft");
-    expect(dependencies?.["tiny-stdio-mcp-server"]).toBe("https://registry.npmjs.org/tiny-stdio-mcp-server/-/tiny-stdio-mcp-server-0.1.38.tgz");
+    expect(dependencies?.["tiny-stdio-mcp-server"]).toBe("https://registry.npmjs.org/tiny-stdio-mcp-server/-/tiny-stdio-mcp-server-0.1.40.tgz");
     expect(readPackageJson("package.json").bundleDependencies).not.toContain("tiny-stdio-mcp-server");
     expect(dependencies).not.toHaveProperty("poe-code");
   });
@@ -182,6 +182,7 @@ describe("standalone package publish metadata", () => {
     expect(Object.keys(root.exports ?? {}).sort()).toEqual([
       ".", "./memory", "./agent", "./credentials", "./config", "./config/testing", "./skills",
       "./remote-execution", "./remote-execution/server", "./remote-execution/providers/*",
+      "./safe-bash/falstad", "./safe-bash/falstad/browser",
       "./safe-fs", "./safe-fs/core", "./safe-fs/node", "./safe-fs/node/filesystem",
       "./safe-playwright", "./safe-playwright/adapter"
     ].sort());

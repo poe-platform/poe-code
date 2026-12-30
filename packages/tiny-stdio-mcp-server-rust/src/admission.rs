@@ -9,15 +9,18 @@ pub enum Admission {
 }
 
 pub struct ToolAdmission {
-    maximum_active: usize,
-    maximum_queued: usize,
+    maximum_active: Option<usize>,
+    maximum_queued: Option<usize>,
     active: HashSet<u64>,
     waiting: VecDeque<u64>,
 }
 
 impl ToolAdmission {
-    pub fn new(maximum_active: usize, maximum_queued: usize) -> Result<Self, String> {
-        if maximum_active == 0 {
+    pub fn new(
+        maximum_active: Option<usize>,
+        maximum_queued: Option<usize>,
+    ) -> Result<Self, String> {
+        if maximum_active == Some(0) {
             return Err(
                 "maxConcurrentToolCalls must be a safe integer greater than or equal to 1.".into(),
             );
@@ -34,10 +37,16 @@ impl ToolAdmission {
         if self.active.contains(&token) || self.waiting.contains(&token) {
             return Err("Tool request is already admitted".into());
         }
-        if self.active.len() < self.maximum_active {
+        if self
+            .maximum_active
+            .is_none_or(|limit| self.active.len() < limit)
+        {
             self.active.insert(token);
             Ok(Admission::Running)
-        } else if self.waiting.len() < self.maximum_queued {
+        } else if self
+            .maximum_queued
+            .is_none_or(|limit| self.waiting.len() < limit)
+        {
             self.waiting.push_back(token);
             Ok(Admission::Queued)
         } else {

@@ -1,0 +1,35 @@
+{
+  "name": "@poe-code/openscad-engine",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Independent OpenSCAD language, solid modeling and rendering engine",
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "UNICODE-LICENSE.txt",
+    "README.md",
+    "OFL.txt"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/guard-package-dist.mjs && tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.test.json",
+    "lint": "eslint src",
+    "test": "vitest run --config vitest.config.ts",
+    "test:unit": "vitest run --config vitest.config.ts"
+  },
+  "sideEffects": false,
+  "devDependencies": {
+    "typescript": "https://registry.npmjs.org/@typescript/typescript6/-/typescript6-6.0.2.tgz",
+    "vitest": "https://registry.npmjs.org/vitest/-/vitest-4.1.11.tgz"
+  }
+}

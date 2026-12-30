@@ -1,0 +1,99 @@
+import type { GeometryBudget } from "./geometry-budget.js";
+import { subtract, type Mesh, type Region, type Vec2 } from "./mesh.js";
+import { cosDegrees, sinDegrees } from "./math.js";
+import { boundaryEdges, triangulateRegion } from "./triangulate.js";
+import { weldMesh } from "./topology.js";
+
+export function* linearExtrude(region: Region, height: number, center: boolean, twist: number, slices: number | undefined, scale: Vec2, segments: number | undefined, quality: [number, number, number], budget: GeometryBudget): Generator<void, Mesh> {
+  const result: Mesh = { dimension: 3, vertices: [], faces: [] };
+  if (![height, twist, ...scale].every(Number.isFinite) || height <= 0 || scale.some(n => n < 0)) return result;
+  if (slices === undefined) {
+    let radius = 0;
+    for (const contour of region.contours) for (const point of contour) { if (budget.step()) yield; radius = Math.max(radius, Math.hypot(...point)); }
+    const start = Math.abs(twist) * Math.PI / 180 * radius, end = start * Math.max(...scale);
+    const integral = (x: number): number => (x * Math.hypot(x, height) + height * height * Math.asinh(x / height)) / 2;
+    const length = start === end ? Math.hypot(start, height) : (integral(end) - integral(start)) / (end - start);
+    slices = twist === 0 ? 1 : Math.max(1, Math.ceil(quality[0] > 0 ? Math.abs(twist) * quality[0] / 360 : Math.min(Math.abs(twist) / Math.max(0.01, quality[1]), length / Math.max(0.01, quality[2]))));
+  }
+  if (!Number.isSafeInteger(slices) || slices < 1) throw new RangeError("extrusion slices must be a positive integer");
+  const refined: Region = { dimension: 2, contours: [] };
+  for (const contour of region.contours) {
+    const lengths = contour.map((a, i) => Math.hypot(a[0] - contour[(i + 1) % contour.length]![0], a[1] - contour[(i + 1) % contour.length]![1]));
+    const perimeter = lengths.reduce((a, b) => a + b, 0);
+    const target = segments ?? (quality[0] > 0 ? quality[0] : twist === 0 ? contour.length : Math.min(360 / quality[1], perimeter * Math.max(1, ...scale) / quality[2]));
+    if (!Number.isFinite(target) || target < 0) throw new RangeError("extrusion segments must be finite and nonnegative");
+    const subdivisions = contour.map(() => 1);
+    budget.allocate(Math.max(contour.length, Math.ceil(target)), 0);
+    for (let total = contour.length; total < Math.floor(target); total++) {
+      let longest = 0;
+      for (let i = 1; i < contour.length; i++) {
+        if (budget.step()) yield;
+        if (lengths[i]! / subdivisions[i]! > lengths[longest]! / subdivisions[longest]!) longest = i;
+      }
+      subdivisions[longest] = subdivisions[longest]! + 1;
+    }
+    const points: Vec2[] = [];
+    for (let i = 0; i < contour.length; i++) {
+      const a = contour[i]!, b = contour[(i + 1) % contour.length]!;
+      const count = subdivisions[i]!;
+      budget.allocate(count, 0);
+      for (let j = 0; j < count; j++) {
+        if (budget.step()) yield;
+        points.push([a[0] + (b[0] - a[0]) * j / count, a[1] + (b[1] - a[1]) * j / count]);
+      }
+    }
+    refined.contours.push(points);
+  }
+  const cap = yield* triangulateRegion(refined, budget), boundary = yield* boundaryEdges(cap, budget);
+  const count = cap.vertices.length;
+  budget.allocate(count * (slices + 1), cap.faces.length * 2 + boundary.length * slices * 2);
+  for (let layer = 0; layer <= slices; layer++) {
+    const t = layer / slices, c = cosDegrees(-twist * t), s = sinDegrees(-twist * t);
+    for (const point of cap.vertices) {
+      if (budget.step()) yield;
+      const [x, y] = point;
+      result.vertices.push([(x * c - y * s) * (1 + (scale[0] - 1) * t), (x * s + y * c) * (1 + (scale[1] - 1) * t), (t - (center ? 0.5 : 0)) * height]);
+    }
+  }
+  for (const face of cap.faces) {
+    if (budget.step()) yield;
+    result.faces.push({ vertices: [...face.vertices].reverse() }, { vertices: face.vertices.map(i => i + count * slices) });
+  }
+  for (let layer = 0; layer < slices; layer++) for (const [a, b] of boundary) {
+    if (budget.step()) yield;
+    const bottomA = a + layer * count, bottomB = b + layer * count, topA = bottomA + count, topB = bottomB + count;
+    if (Math.hypot(...subtract(result.vertices[bottomA]!, result.vertices[topB]!)) <= Math.hypot(...subtract(result.vertices[bottomB]!, result.vertices[topA]!)))
+      result.faces.push({ vertices: [bottomA, bottomB, topB] }, { vertices: [bottomA, topB, topA] });
+    else result.faces.push({ vertices: [bottomA, bottomB, topA] }, { vertices: [bottomB, topB, topA] });
+  }
+  return scale.includes(0) ? yield* weldMesh(result, budget) : result;
+}
+
+export function* rotateExtrude(region: Region, angle: number, start: number, segments: number, budget: GeometryBudget): Generator<void, Mesh> {
+  const result: Mesh = { dimension: 3, vertices: [], faces: [] };
+  if (!Number.isFinite(angle) || !Number.isFinite(start) || angle === 0) return result;
+  angle = Math.max(-360, Math.min(360, angle));
+  const cap = yield* triangulateRegion(region, budget), boundary = yield* boundaryEdges(cap, budget);
+  if (cap.vertices.some(p => p[0] < 0) && cap.vertices.some(p => p[0] > 0)) throw new TypeError("rotate_extrude profile crosses the rotation axis");
+  const negative = cap.vertices.some(p => p[0] < 0);
+  const count = cap.vertices.length, closed = Math.abs(angle) === 360, rings = closed ? segments : segments + 1;
+  budget.allocate(count * rings, boundary.length * segments * 2 + (closed ? 0 : cap.faces.length * 2));
+  for (let ring = 0; ring < rings; ring++) {
+    const c = cosDegrees(start + angle * ring / segments), s = sinDegrees(start + angle * ring / segments);
+    for (const [radius, z] of cap.vertices) {
+      if (budget.step()) yield;
+      result.vertices.push([radius * c, radius * s, z]);
+    }
+  }
+  for (let ring = 0; ring < segments; ring++) for (const [a, b] of boundary) {
+    if (budget.step()) yield;
+    const a0 = a + ring * count, b0 = b + ring * count, a1 = a + (ring + 1) % rings * count, b1 = b + (ring + 1) % rings * count;
+    result.faces.push({ vertices: [a0, a1, b1] }, { vertices: [a0, b1, b0] });
+  }
+  if (!closed) for (const face of cap.faces) {
+    if (budget.step()) yield;
+    result.faces.push(face, { vertices: face.vertices.map(i => i + segments * count).reverse() });
+  }
+  if ((angle < 0) !== negative) for (const face of result.faces) face.vertices.reverse();
+  return yield* weldMesh(result, budget);
+}

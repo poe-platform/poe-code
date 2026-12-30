@@ -13,17 +13,18 @@ export interface Entry {
   gname?: string;
   uid: number;
   gid: number;
-  mtime: number;
-  atime?: number;
+  mtimeNs: bigint;
+  atimeNs?: bigint;
   sparse?: SparseData;
 }
 
-export interface ReadEntry extends Omit<Entry, "uid" | "gid" | "mtime" | "atime"> {
+export interface ReadEntry extends Omit<Entry, "uid" | "gid" | "mtimeNs" | "atimeNs"> {
   uid: number | undefined;
   gid: number | undefined;
-  mtime: number | undefined;
-  atime: number | undefined;
+  mtimeNs: bigint | undefined;
+  atimeNs: bigint | undefined;
   atimeDeleted: boolean;
+  pax?: boolean;
   subsecondMtime?: boolean;
   sparse?: SparseData;
   device?: { major: number; minor: number };
@@ -104,7 +105,7 @@ export function headerBytes(entry: Entry, format: "ustar" | "gnu" | "v7" = "usta
   header.set(encodeBytes(split[0]), 0);
   header.set(encodeBytes(split[1]), 345);
   octal(header, 100, 8, entry.mode);
-  for (const [offset, width, value] of [[108, 8, entry.uid], [116, 8, entry.gid], [124, 12, entry.size], [136, 12, entry.mtime]] as const) {
+  for (const [offset, width, value] of [[108, 8, entry.uid], [116, 8, entry.gid], [124, 12, entry.size], [136, 12, Number(wholeSeconds(entry.mtimeNs))]] as const) {
     if (format === "gnu" && (value < 0 || value.toString(8).length >= width)) {
       if (!Number.isSafeInteger(value) || (offset !== 136 && value < 0)) fail("invalid GNU numeric field");
       let remaining = BigInt(value);
@@ -142,7 +143,7 @@ export function encodeEntry(entry: Entry, limits: ArchiveLimits, format: "pax" |
   checkPath(entry.name, limits);
   if (entry.linkname) checkPath(entry.linkname, limits);
   const base = { ...entry };
-  if (!Number.isFinite(entry.mtime) || Math.abs(entry.mtime * 1000) > 8.64e15) fail("invalid source mtime");
+  if (entry.mtimeNs < -8_640_000_000_000_000_000_000n || entry.mtimeNs > 8_640_000_000_000_000_000_000n) fail("invalid source mtime");
   if (format !== "pax") {
     const headers: Uint8Array[] = [];
     if (format === "gnu") {
@@ -188,13 +189,16 @@ export function encodeEntry(entry: Entry, limits: ArchiveLimits, format: "pax" |
   if (byteLength(base.linkname) > 100 || /[^\x01-\x7f]/u.test(base.linkname)) {
     records.push(paxRecord("linkpath", base.linkname)); base.linkname = "PaxLink";
   }
-  for (const key of ["uid", "gid", "size", "mtime"] as const) {
+  for (const key of ["uid", "gid", "size"] as const) {
     const value = base[key];
     const maximum = key === "uid" || key === "gid" ? 0o7777777 : 0o77777777777;
-    if (!Number.isFinite(value) || (key !== "mtime" && (!Number.isSafeInteger(value) || value < 0))) fail(`invalid source ${key}`);
-    if (!Number.isInteger(value) || value < 0 || value > maximum) {
-      records.push(paxRecord(key, key === "mtime" ? decimalTime(value) : String(value))); base[key] = 0;
+    if (!Number.isSafeInteger(value) || value < 0) fail(`invalid source ${key}`);
+    if (value > maximum) {
+      records.push(paxRecord(key, String(value))); base[key] = 0;
     }
+  }
+  if (entry.mtimeNs % 1_000_000_000n !== 0n || entry.mtimeNs < 0n || entry.mtimeNs / 1_000_000_000n > 0o77777777777n) {
+    records.push(paxRecord("mtime", decimalTime(entry.mtimeNs))); base.mtimeNs = 0n;
   }
   for (const key of ["uname", "gname"] as const) {
     const value = base[key];
@@ -202,9 +206,9 @@ export function encodeEntry(entry: Entry, limits: ArchiveLimits, format: "pax" |
       records.push(paxRecord(key, value)); base[key] = "";
     }
   }
-  if (entry.atime !== undefined) {
-    if (!Number.isFinite(entry.atime) || Math.abs(entry.atime * 1000) > 8.64e15) fail("invalid source atime");
-    records.push(paxRecord("atime", decimalTime(entry.atime)));
+  if (entry.atimeNs !== undefined) {
+    if (entry.atimeNs < -8_640_000_000_000_000_000_000n || entry.atimeNs > 8_640_000_000_000_000_000_000n) fail("invalid source atime");
+    records.push(paxRecord("atime", decimalTime(entry.atimeNs)));
   }
   if (!records.length) return [headerBytes(base)];
   const payload = concatBytes(records);
@@ -213,8 +217,19 @@ export function encodeEntry(entry: Entry, limits: ArchiveLimits, format: "pax" |
   return [extension, payload, new Uint8Array((512 - payload.length % 512) % 512), headerBytes(base)];
 }
 
-function decimalTime(value: number): string {
-  return value.toFixed(9).replace(/(\.[0-9]*?)0+$/u, "$1").replace(/\.$/u, "");
+export function wholeSeconds(nanoseconds: bigint): bigint {
+  return nanoseconds / 1_000_000_000n - (nanoseconds % 1_000_000_000n < 0n ? 1n : 0n);
+}
+
+function decimalTime(value: bigint): string {
+  const magnitude = value < 0n ? -value : value;
+  const fraction = String(magnitude % 1_000_000_000n).padStart(9, "0").replace(/0+$/u, "");
+  return `${value < 0n ? "-" : ""}${magnitude / 1_000_000_000n}${fraction ? `.${fraction}` : ""}`;
+}
+
+function nanoseconds(value: string): bigint {
+  const [whole, fraction = ""] = value.split(".");
+  return (BigInt(whole!) * 1_000_000_000n) + BigInt(fraction.slice(0, 9).padEnd(9, "0")) * (value.startsWith("-") ? -1n : 1n);
 }
 
 const supportedKeywords = new Set(["path", "linkpath", "size", "uid", "gid", "mtime", "atime", "ctime", "uname", "gname", "comment", "charset", "hdrcharset"]);
@@ -288,8 +303,8 @@ export function applyPax(header: Header, global: ReadonlyMap<string, string>, lo
     gname: merged.get("gname") ?? (header.bytes[257] === 0 ? "" : stringField(header.bytes, 297, 32)),
     uid: numeric("uid", () => numberField(header.bytes, 108, 8)),
     gid: numeric("gid", () => numberField(header.bytes, 116, 8)),
-    mtime: numeric("mtime", () => numberField(header.bytes, 136, 12, true)),
-    atime: numeric("atime", () => undefined),
+    mtimeNs: merged.has("mtime") ? (merged.get("mtime") === "" ? undefined : nanoseconds(merged.get("mtime")!)) : BigInt(numberField(header.bytes, 136, 12, true)) * 1_000_000_000n,
+    atimeNs: merged.has("atime") && merged.get("atime") !== "" ? nanoseconds(merged.get("atime")!) : undefined,
     atimeDeleted: merged.get("atime") === "",
     ...(merged.has("mtime") ? { subsecondMtime: true } : {}),
     ...(["3", "4"].includes(header.type) ? { device: { major: numberField(header.bytes, 329, 8), minor: numberField(header.bytes, 337, 8) } } : {}),

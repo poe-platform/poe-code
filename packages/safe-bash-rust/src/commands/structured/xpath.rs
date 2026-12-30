@@ -345,7 +345,9 @@ fn query<'a>(
             break;
         }
     }
-    if c.byte() == b'*' || s[c.i..].starts_with("div") || s[c.i..].starts_with("mod") {
+    if matches!(c.byte(), b'*' | b'+' | b'-' | b'=' | b'!' | b'<' | b'>')
+        || ["div", "mod", "and", "or"].into_iter().any(|op| s[c.i..].starts_with(op))
+    {
         return Ok(Query::Expression(expression(s, spans, link)?));
     }
     if c.i != s.len() {

@@ -19795,6 +19795,15 @@ fn xpath_number(text: &str) -> f64 {
 }
 
 fn compare_xpath_vals(lhs: &XPathVal, op: &str, rhs: &XPathVal) -> bool {
+    match (lhs, rhs) {
+        (XPathVal::NodeSet(_), XPathVal::Bool(_)) => {
+            return compare_xpath_vals(&XPathVal::Bool(lhs.to_bool_val()), op, rhs);
+        }
+        (XPathVal::Bool(_), XPathVal::NodeSet(_)) => {
+            return compare_xpath_vals(lhs, op, &XPathVal::Bool(rhs.to_bool_val()));
+        }
+        _ => {}
+    }
     let equality = matches!(op, "=" | "!=");
     if equality && (matches!(lhs, XPathVal::Bool(_)) || matches!(rhs, XPathVal::Bool(_))) {
         return (lhs.to_bool_val() == rhs.to_bool_val()) == (op == "=");
@@ -42373,17 +42382,29 @@ fn cmd_mdq(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
     }
     if output_fmt == "plain" {
         let mut pieces = Vec::new();
-        fn walk_plain(defs: &MdqDefinitions, b: &MdqBlock, out: &mut Vec<String>) {
+        fn walk_plain(
+            defs: &MdqDefinitions,
+            b: &MdqBlock,
+            out: &mut Vec<String>,
+            previous_inline: &mut bool,
+        ) {
             match b.kind.as_str() {
                 "section" | "paragraph" | "link" | "image" => {
-                    let text =
-                        b.inline
-                            .render(defs, None, matches!(b.kind.as_str(), "link" | "image"));
+                    let inline = matches!(b.kind.as_str(), "link" | "image");
+                    let text = b.inline.render(defs, None, inline);
                     if !text.is_empty() {
-                        out.push(text);
+                        if inline && *previous_inline {
+                            out.last_mut().unwrap().push_str(&text);
+                        } else {
+                            out.push(text);
+                        }
+                        *previous_inline = inline;
                     }
                 }
-                "code" | "frontmatter" | "html" if !b.text.is_empty() => out.push(b.text.clone()),
+                "code" | "frontmatter" | "html" if !b.text.is_empty() => {
+                    out.push(b.text.clone());
+                    *previous_inline = false;
+                }
                 "table" => {
                     for row in &b.table_rows {
                         out.push(
@@ -42393,16 +42414,18 @@ fn cmd_mdq(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
                                 .collect::<Vec<_>>()
                                 .join(" "),
                         );
+                        *previous_inline = false;
                     }
                 }
                 _ => {}
             }
             for child in &b.children {
-                walk_plain(defs, child, out);
+                walk_plain(defs, child, out, previous_inline);
             }
         }
+        let mut previous_inline = false;
         for b in &current {
-            walk_plain(defs, b, &mut pieces);
+            walk_plain(defs, b, &mut pieces, &mut previous_inline);
         }
         let mut stdout = String::new();
         for piece in &pieces {

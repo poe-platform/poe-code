@@ -1,0 +1,1421 @@
+import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, type CircuitState, type ElementState, type Point } from "./types.js";
+import { ScopeHistory } from "./scope-history.js";
+import { elementPins } from "./geometry.js";
+
+/** Partial-pivot Gaussian elimination for the modified nodal equations. */
+function solve(matrix: Float64Array[], rhs: Float64Array): Float64Array {
+  const n = rhs.length;
+  for (let column = 0; column < n; column++) {
+    let pivot = column;
+    for (let row = column + 1; row < n; row++)
+      if (Math.abs(matrix[row]![column]!) > Math.abs(matrix[pivot]![column]!)) pivot = row;
+    if (Math.abs(matrix[pivot]![column]!) < 1e-18) throw new Error("singular circuit: floating node or conflicting ideal sources");
+    [matrix[column], matrix[pivot]] = [matrix[pivot]!, matrix[column]!];
+    [rhs[column], rhs[pivot]] = [rhs[pivot]!, rhs[column]!];
+    for (let row = column + 1; row < n; row++) {
+      const ratio = matrix[row]![column]! / matrix[column]![column]!;
+      if (!ratio) continue;
+      for (let k = column + 1; k < n; k++) matrix[row]![k] = matrix[row]![k]! - ratio * matrix[column]![k]!;
+      rhs[row] = rhs[row]! - ratio * rhs[column]!;
+    }
+  }
+  const result = new Float64Array(n);
+  for (let row = n - 1; row >= 0; row--) {
+    let value = rhs[row]!;
+    for (let column = row + 1; column < n; column++) value -= matrix[row]![column]! * result[column]!;
+    result[row] = value / matrix[row]![row]!;
+    if (!Number.isFinite(result[row])) throw new Error("circuit numerical overflow");
+  }
+  return result;
+}
+
+function waveform(params: readonly number[], time: number): number {
+  const [kind = 0, frequency = 40, amplitude = 5, offset = 0, phase = 0, duty = 0.5] = params;
+  const angle = 2 * Math.PI * time * frequency + phase;
+  let wrapped = angle % (2 * Math.PI);
+  if (wrapped < 0) wrapped += 2 * Math.PI;
+  const position = wrapped / (2 * Math.PI);
+  let value = 1;
+  if (kind === 1) value = Math.sin(angle);
+  if (kind === 2) value = wrapped <= 2 * Math.PI * duty ? 1 : -1;
+  if (kind === 3) value = 1 - 4 * Math.abs(position - 0.5);
+  if (kind === 4) value = 2 * position - 1;
+  if (kind === 5) value = wrapped < 1 ? 1 : 0;
+  return offset + amplitude * value;
+}
+
+/** Legacy junctions use ideality 2 at 300 K and a saved one-ampere voltage.
+ * Modern LEDs also have an internal series resistor in their measured I/V curve. */
+function junction(voltage: number, element: CircuitElement, resistance = element.params[6] ?? 0): { current: number; conductance: number } {
+  const thermal = element.params[4] ?? 2 * 0.025865;
+  const saturation = element.params[5] ?? 1 / Math.expm1(element.params[0]! / thermal);
+  if (element.type === "z") {
+    // Live I/V measurements place the reverse knee at 5 mA, with a
+    // single thermal-voltage slope independent of forward ideality.
+    let internal = voltage;
+    if (resistance) internal = voltage < -element.params[1]!
+      ? Math.max(voltage, -element.params[1]! - .025865 * Math.log1p((-voltage - element.params[1]!) / (resistance * .005)))
+      : Math.min(voltage, thermal * Math.log1p(Math.max(0, voltage) / (resistance * saturation)));
+    for (let iteration = 0; ; iteration++) {
+      const forward = Math.exp(Math.min(80, internal / thermal));
+      const reverse = (.005 - saturation) * Math.exp(Math.min(80, (-internal - element.params[1]!) / .025865));
+      const current = saturation * (forward - 1) - reverse;
+      const conductance = saturation * forward / thermal + reverse / .025865;
+      const correction = (internal + resistance * current - voltage) / (1 + resistance * conductance);
+      if (!resistance || Math.abs(correction) < 1e-12 || iteration === 20)
+        return { current, conductance: conductance / (1 + resistance * conductance) };
+      internal -= correction;
+    }
+  }
+  let internal = voltage;
+  if (resistance) {
+    // Start above the unique solution of V = Vjunction + R * I(Vjunction).
+    // Newton then decreases monotonically, without large forward exponentials.
+    internal = Math.min(voltage, thermal * Math.log1p(Math.max(0, voltage) / (resistance * saturation)));
+    for (let iteration = 0; iteration < 20; iteration++) {
+      const exponential = Math.exp(Math.min(80, internal / thermal));
+      const correction = (internal + resistance * saturation * (exponential - 1) - voltage)
+        / (1 + resistance * saturation * exponential / thermal);
+      internal -= correction;
+      if (Math.abs(correction) < 1e-12) break;
+    }
+  }
+  const exponential = Math.exp(Math.min(80, internal / thermal));
+  const conductance = saturation * exponential / thermal;
+  return { current: saturation * (exponential - 1),
+    conductance: conductance / (1 + resistance * conductance) };
+}
+
+/** Ebers–Moll transport with Early effect: default Is=100 fA, reverse beta=1, at 300 K.
+ * The B/C/E Jacobian and terminal currents share the same two junctions. */
+function bipolar(voltages: readonly number[], params: readonly number[]): { currents: number[]; conductances: number[][] } {
+  const [polarity = 1, , , beta = 100, saturation = 1e-13, nf = 1, nr = 1, vaf = 0, reverseEarly = 0, reverseBeta = 1] = params;
+  const be = polarity * (voltages[0]! - voltages[2]!), bc = polarity * (voltages[0]! - voltages[1]!);
+  const forwardExp = Math.exp(Math.min(80, be / (0.025865 * nf))), reverseExp = Math.exp(Math.min(80, bc / (0.025865 * nr)));
+  const forward = saturation * (forwardExp - 1) + 1e-12 * be, reverse = saturation * (reverseExp - 1) + 1e-12 * bc;
+  const gf = saturation * forwardExp / (0.025865 * nf) + 1e-12, gr = saturation * reverseExp / (0.025865 * nr) + 1e-12;
+  const charge = 1 - vaf * bc - reverseEarly * be;
+  const base = polarity * (forward / beta + reverse / reverseBeta), collector = polarity * (forward * charge - (charge + 1 / reverseBeta) * reverse);
+  const cf = gf * charge - (forward - reverse) * reverseEarly, cr = -gr * (charge + 1 / reverseBeta) - (forward - reverse) * vaf;
+  const conductances = [[gf / beta + gr / reverseBeta, -gr / reverseBeta, -gf / beta], [cf + cr, -cr, -cf]];
+  conductances.push(conductances[0]!.map((g, pin) => -g - conductances[1]![pin]!));
+  return { currents: [base, collector, -base - collector], conductances };
+}
+
+/** Bidirectional square-law channel. Terminal order is gate, source, drain;
+ * the lower polarity-adjusted potential acts as the channel's source. */
+function fieldEffect(voltages: readonly number[], element: CircuitElement): { current: number; currents: number[]; conductances: number[][] } {
+  const { flags, params: [threshold = 0, beta = 0] } = element;
+  const polarity = flags & 1 ? -1 : 1;
+  const source = polarity * voltages[1]! <= polarity * voltages[2]! ? 1 : 2, drain = 3 - source;
+  const vds = polarity * (voltages[drain]! - voltages[source]!);
+  const overdrive = polarity * (voltages[0]! - voltages[source]!) - threshold;
+  let current: number, gm = 0, gd = 1e-8;
+  if (overdrive <= 0) current = gd * vds;
+  else if (vds < overdrive) {
+    current = beta * vds * (overdrive - vds / 2);
+    gm = beta * vds; gd = beta * (overdrive - vds);
+  } else {
+    current = beta / 2 * overdrive ** 2 + gd * (vds - overdrive);
+    gm = beta * overdrive - gd;
+  }
+  const currents = voltages.map(() => 0), conductances = voltages.map(() => voltages.map(() => 0));
+  currents[drain] = polarity * current; currents[source] = -polarity * current;
+  conductances[drain]![0] = gm; conductances[drain]![source] = -gm - gd; conductances[drain]![drain] = gd;
+  conductances[source] = conductances[drain]!.map(g => -g);
+  const channelCurrent = currents[2]!;
+  if (element.kind === "jfet" || flags & 32) {
+    const body = element.kind === "jfet" ? 0 : voltages.length === 4 ? 3 : polarity === 1 ? 1 : 2;
+    for (const pin of element.kind === "jfet" ? [1] : [1, 2]) {
+      if (pin === body) continue;
+      // Default body/gate junction: ideality 2, 300 K, one ampere at 0.805904783 V.
+      const saturation = 1 / Math.expm1(0.805904783 / (2 * 0.025865));
+      const exponential = Math.exp(Math.min(80, polarity * (voltages[body]! - voltages[pin]!) / (2 * 0.025865)));
+      const diodeCurrent = polarity * saturation * (exponential - 1), g = saturation * exponential / (2 * 0.025865);
+      currents[body] = currents[body]! + diodeCurrent; currents[pin] = currents[pin]! - diodeCurrent;
+      conductances[body]![body] = conductances[body]![body]! + g;
+      conductances[body]![pin] = conductances[body]![pin]! - g;
+      conductances[pin]![body] = conductances[pin]![body]! - g;
+      conductances[pin]![pin] = conductances[pin]![pin]! + g;
+    }
+  }
+  return { current: channelCurrent, currents, conductances };
+}
+
+function closedSwitchPin(element: CircuitElement): number {
+  if (element.kind !== "switch") return -1;
+  return element.type === "S" ? element.params[0]! < element.params[1]! ? element.params[0]! + 1 : -1
+    : element.params[0] === 0 ? 1 : -1;
+}
+
+/** Recover ideal connector currents by KCL on a spanning forest. Circulating
+ * current in an ideal wire loop is indeterminate; unused loop edges carry zero. */
+function connectorCurrents(circuit: Circuit, elements: ElementState[]): void {
+  const balances = new Map<string, number>();
+  const adjacency = new Map<string, { to: string; index: number; forward: boolean }[]>();
+  const charge = (point: string, value: number): void => {
+    const total = (balances.get(point) ?? 0) + value;
+    if (!Number.isFinite(total)) throw new Error("circuit numerical overflow");
+    balances.set(point, total);
+  };
+  for (const [index, e] of circuit.elements.entries()) {
+    const selected = closedSwitchPin(e);
+    const a = e.start.join(","), b = e.kind === "ground" ? "ground" : e.kind === "label" ? `label:${e.label}` : selected >= 0 ? elementPins(e, circuit.flags)[selected]!.join(",") : e.end.join(",");
+    if (e.kind === "wire" || e.kind === "ground" || e.kind === "label" || selected >= 0) {
+      if (!adjacency.has(a)) adjacency.set(a, []);
+      if (!adjacency.has(b)) adjacency.set(b, []);
+      adjacency.get(a)!.push({ to: b, index, forward: true });
+      adjacency.get(b)!.push({ to: a, index, forward: false });
+    } else {
+      const currents = elements[index]!.currents;
+      for (const [pin, point] of elementPins(e, circuit.flags).entries()) charge(point.join(","), currents[pin] ?? 0);
+      charge("ground", -currents.reduce((sum, value) => sum + value, 0));
+    }
+  }
+  const visited = new Set<string>();
+  for (const start of adjacency.keys()) {
+    if (visited.has(start)) continue;
+    visited.add(start);
+    const order: { vertex: string; parent?: string; index?: number; forward?: boolean }[] = [{ vertex: start }];
+    for (let i = 0; i < order.length; i++) {
+      const entry = order[i]!;
+      for (const edge of adjacency.get(entry.vertex) ?? []) {
+        if (visited.has(edge.to)) continue;
+        visited.add(edge.to);
+        order.push({ vertex: edge.to, parent: entry.vertex, index: edge.index, forward: edge.forward });
+      }
+    }
+    for (let i = order.length - 1; i > 0; i--) {
+      const entry = order[i]!, value = balances.get(entry.vertex) ?? 0;
+      const amperes = entry.forward ? value : -value;
+      const element = circuit.elements[entry.index!]!, selected = closedSwitchPin(element);
+      elements[entry.index!] = { ...elements[entry.index!]!, current: amperes,
+        currents: elementPins(element, circuit.flags).map((_, pin) => pin === 0 ? amperes : pin === (selected >= 0 ? selected : 1) ? -amperes : 0) };
+      charge(entry.parent!, value);
+    }
+  }
+}
+
+export class CircuitSimulation {
+  readonly circuit: Circuit;
+  readonly limits: CircuitLimits;
+  private readonly nodes: readonly (readonly number[])[];
+  private readonly amplifierNodes: readonly (readonly number[])[];
+  private readonly junctionNodes: readonly (readonly number[])[];
+  private readonly initialCapacitorVoltages: readonly number[];
+  private readonly sourceIndices: readonly number[];
+  private readonly nodeCount: number;
+  private readonly weakGroundNodes: readonly number[];
+  private readonly capacitorResistance: readonly number[];
+  private readonly initialCurrents: readonly number[];
+  private readonly size: number;
+  private state: CircuitState;
+  private readonly scopeHistory: ScopeHistory;
+  private solution: Float64Array<ArrayBufferLike>;
+  private readonly initialDigital: readonly number[];
+  private digital: number[];
+  private clockHigh: boolean[];
+  private parallelLoads = new Map<number, { high: boolean; output: number }>();
+  private noiseRandom = 0x6d2b79f5;
+  private readonly noise = new Map<number, number>();
+  private readonly romWords = new Map<number, Map<number, number>>();
+  private readonly fmPhases = new Map<number, { cycles: number; time: number }>();
+  private readonly antennaPhases = new Map<number, number>();
+  private readonly sweeps = new Map<number, { phase: number; frequency: number; direction: number }>();
+  private relays = new Map<number, { position: number; target: number; contact: number }>();
+  private crystals = new Map<number, { parallelCurrent: number; seriesVoltage: number; seriesCurrent: number; inductorVoltage: number }>();
+  private readonly transmissionLines = new Map<number, { delay: number; samples: { time: number; left: number; right: number }[]; head: number; incoming: number[] }>();
+  private delaySamples = 0;
+  private transmissionTime = 0;
+  private steps = 0;
+  private work = 0;
+
+  constructor(circuit: Circuit, options: Partial<CircuitLimits> = {}) {
+    this.circuit = circuit;
+    this.limits = circuitLimits(options);
+    if (circuit.elements.length > this.limits.maxElements) throw new Error("circuit element limit exceeded");
+    const parent = new Map<string, string>();
+    const key = (point: Point): string => point.join(",");
+    const root = (value: string): string => {
+      if (!parent.has(value)) parent.set(value, value);
+      let current = value;
+      while (parent.get(current) !== current) current = parent.get(current)!;
+      let child = value;
+      while (child !== current) { const next = parent.get(child)!; parent.set(child, current); child = next; }
+      return current;
+    };
+    const union = (a: string, b: string): void => { parent.set(root(a), root(b)); };
+    root("ground");
+    for (const element of circuit.elements) {
+      const selected = closedSwitchPin(element);
+      if (element.kind === "wire") union(key(element.start), key(element.end));
+      if (selected >= 0) union(key(element.start), key(elementPins(element, circuit.flags)[selected]!));
+      if (element.kind === "ground") union(key(element.start), "ground");
+      if (element.kind === "label") union(key(element.start), `label:${element.label}`);
+    }
+    // Coordinate unions above represent ideal conductors. This separate graph
+    // finds electrical islands without shorting their component branches.
+    const adjacency = new Map<string, Map<string, Set<number>>>();
+    let connectingElement = -1;
+    const connect = (a: string, b: string): void => {
+      for (const [from, to] of [[a, b], [b, a]] as const) {
+        if (!adjacency.has(from)) adjacency.set(from, new Map());
+        const neighbors = adjacency.get(from)!;
+        if (!neighbors.has(to)) neighbors.set(to, new Set());
+        neighbors.get(to)!.add(connectingElement);
+      }
+    };
+    const ground = root("ground");
+    for (const [i, e] of circuit.elements.entries()) {
+      connectingElement = i;
+      if (e.kind === "logic-output" && e.flags & 4) {
+        connect(root(key(e.start)), ground);
+        continue;
+      }
+      if (["text", "box", "line", "probe", "audio-output", "logic-output"].includes(e.kind)) continue;
+      const pins = elementPins(e, circuit.flags).map(point => root(key(point)));
+      if (e.kind === "switch" || e.kind === "current") {
+        for (const pin of pins) connect(pin, pin);
+        continue; // Current sources supply no return path; closed switches are unioned above.
+      }
+      if (e.kind === "analog-switch") {
+        connect(pins[0]!, pins[1]!);
+        if (e.type === "160") connect(pins[0]!, pins[2]!);
+        connect(pins.at(-1)!, pins.at(-1)!); // The control draws no current.
+        continue;
+      }
+      if (e.kind === "mosfet" || e.kind === "jfet") {
+        connect(pins[0]!, e.kind === "jfet" ? pins[1]! : pins[0]!); // JFET gate-source junction; insulated MOS gate.
+        connect(pins[1]!, pins[2]!);
+        if (pins.length === 4) connect(pins[1]!, pins[3]!);
+        continue;
+      }
+      if (e.kind === "relay") {
+        for (let pole = 0; pole < e.params[0]!; pole++) {
+          connect(pins[3 * pole]!, pins[3 * pole + 1]!); connect(pins[3 * pole]!, pins[3 * pole + 2]!);
+          if (e.flags & 16) connect(pins[3 * pole]!, ground);
+        }
+        connect(pins.at(-2)!, pins.at(-1)!);
+        continue;
+      }
+      if (e.kind === "transformer" || e.kind === "gyrator") {
+        connect(pins[0]!, pins[2]!); connect(pins[1]!, pins[3]!);
+        continue;
+      }
+      if (e.kind === "comparator" || e.kind === "phase-comparator") {
+        connect(pins[0]!, pins[0]!); connect(pins[1]!, pins[1]!); connect(pins[2]!, ground);
+        continue;
+      }
+      if (e.kind === "current-conveyor") {
+        connect(pins[0]!, ground); // X is a voltage output following Y.
+        connect(pins[1]!, pins[1]!); // Y is a high-impedance voltage input.
+        connect(pins[2]!, pins[2]!); // Z is an independent current output.
+        continue;
+      }
+      if (e.kind === "vco") {
+        connect(pins[0]!, pins[4]!);
+        for (const pin of [1, 5]) connect(pins[pin]!, ground);
+        connect(pins[2]!, pins[3]!);
+        continue;
+      }
+      if (e.kind === "rom") {
+        pins.forEach((pin, index) => connect(pin, index > e.params[0]! ? ground : pin));
+        continue;
+      }
+      if (e.kind === "adc" || e.kind === "dac") {
+        pins.forEach((pin, index) => connect(pin, (e.kind === "dac" ? index === e.params[0] : index < e.params[0]!) ? ground : pin));
+        continue;
+      }
+      if (e.kind === "multiplexer" || e.kind === "demultiplexer") {
+        pins.forEach((pin, index) => connect(pin, (e.kind === "multiplexer" ? index === pins.length - 1 : index < 2 ** e.params[0]!) ? ground : pin));
+        continue;
+      }
+      if (e.kind === "segment-decoder") {
+        pins.forEach((pin, index) => connect(pin, index < 7 ? ground : pin));
+        continue;
+      }
+      if (["inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind)) {
+        pins.forEach((pin, index) => connect(pin, index === pins.length - 1 ? ground : pin));
+        continue;
+      }
+      if (e.kind === "shift-register") {
+        pins.forEach((pin, index) => connect(pin, (e.type === "PisoShift" ? index === 2 : index >= 2) ? ground : pin));
+        continue;
+      }
+      if (e.kind === "latch") {
+        pins.forEach((pin, index) => connect(pin, index >= e.params[0]! && index < 2 * e.params[0]! ? ground : pin));
+        continue;
+      }
+      if (e.kind === "binary-counter") {
+        pins.forEach((pin, index) => connect(pin, index >= 2 && index < 2 + e.params[0]! ? ground : pin));
+        continue;
+      }
+      if (e.kind === "flip-flop") {
+        const output = e.type === "155" ? 1 : 3;
+        pins.forEach((pin, i) => connect(pin, i === output || i === output + 1 ? ground : pin));
+        continue;
+      }
+      if (e.kind === "timer" || e.kind === "transmission-line" || e.kind === "decimal-display" || e.kind === "segment-display") {
+        // Live terminal probes show no connectivity through the IC when
+        // selecting references, even though its divider is stamped below.
+        for (const pin of pins) connect(pin, pin);
+        continue;
+      }
+      for (const pin of pins) connect(pins[0]!, pin);
+      if (["rail", "sweep", "am-source", "fm-source", "logic-input", "opamp", "decade"].includes(e.kind))
+        connect(pins[0]!, ground);
+    }
+    const initialCurrents = circuit.elements.map(e => e.kind === "current" ? e.params[0]! : e.kind === "inductor" ? e.params[1]! : 0);
+    for (const [index, e] of circuit.elements.entries()) {
+      if (!initialCurrents[index]) continue;
+      const start = root(key(e.start)), end = root(key(e.end));
+      const visited = new Set([start]), pending = [start];
+      for (let at = 0; at < pending.length && !visited.has(end); at++) {
+        for (const [neighbor, owners] of adjacency.get(pending[at]!) ?? []) {
+          if (visited.has(neighbor) || [...owners].every(owner => owner === index || e.kind === "current"
+            && circuit.elements[owner]!.kind === "inductor" && Math.abs(initialCurrents[owner]!) > 1e-10)) continue;
+          visited.add(neighbor); pending.push(neighbor);
+        }
+      }
+      // Live analysis disables open sources and clears unconnected inductor
+      // histories in file order. A source also rejects a path through a winding
+      // whose saved current has not yet been cleared (measured 0.1 nA tolerance).
+      if (!visited.has(end)) initialCurrents[index] = 0;
+    }
+    this.initialCurrents = initialCurrents;
+    const visited = new Set<string>();
+    // With no explicit ground or rail, only the first voltage source supplies
+    // the fallback reference. Additional floating islands use file node order.
+    const firstSource = circuit.elements.some(e => ["ground", "rail", "sweep", "am-source", "fm-source", "logic-input"].includes(e.kind))
+      ? undefined : circuit.elements.find(e => e.kind === "voltage");
+    const weakGrounds: string[] = [];
+    const references = firstSource ? [firstSource, ...circuit.elements] : circuit.elements;
+    for (const point of references.flatMap(e => elementPins(e, circuit.flags))) {
+      const candidate = root(key(point));
+      if (!adjacency.has(candidate) || visited.has(candidate)) continue;
+      const island = [candidate]; visited.add(candidate);
+      for (let i = 0; i < island.length; i++) {
+        for (const neighbor of adjacency.get(island[i]!)?.keys() ?? []) {
+          if (visited.has(neighbor)) continue;
+          visited.add(neighbor); island.push(neighbor);
+        }
+      }
+      if (!island.includes(ground)) {
+        if (firstSource && candidate === root(key(firstSource.start))) union(candidate, ground);
+        else weakGrounds.push(candidate);
+      }
+    }
+    const ids = new Map<string, number>([[root("ground"), -1]]);
+    const node = (point: Point): number => {
+      const value = root(key(point));
+      if (!ids.has(value)) ids.set(value, ids.size - 1);
+      return ids.get(value)!;
+    };
+    this.nodes = circuit.elements.map(e => elementPins(e, circuit.flags).map(node));
+    let nodeCount = ids.size - 1;
+    this.amplifierNodes = circuit.elements.map((e, i) => e.kind === "comparator"
+      ? [this.nodes[i]![1]!, this.nodes[i]![0]!, nodeCount++] : this.nodes[i]!);
+    this.junctionNodes = circuit.elements.map((e, i) => (e.type === "d" || e.kind === "led") && (e.params[6] ?? 0) > 0
+      ? [nodeCount++, this.nodes[i]![1]!] : this.nodes[i]!);
+    this.nodeCount = nodeCount;
+    this.weakGroundNodes = weakGrounds.map(point => ids.get(root(point))!);
+    if (this.nodeCount > this.limits.maxNodes) throw new Error("circuit node limit exceeded");
+    // Ideal voltage branches and capacitors cannot impose conflicting saved
+    // voltages around a lossless loop. Match the imported simulator's 0.1 Ω
+    // series resistance on the first capacitor in each such loop.
+    const idealParents = Int32Array.from({ length: this.nodeCount + 1 }, (_, i) => i);
+    const idealRoot = (node: number): number => {
+      let id = node + 1;
+      while (idealParents[id] !== id) { idealParents[id] = idealParents[idealParents[id]!]!; id = idealParents[id]!; }
+      return id;
+    };
+    for (const [i, e] of circuit.elements.entries()) if (e.kind === "ammeter")
+      idealParents[idealRoot(this.nodes[i]![0]!)] = idealRoot(this.nodes[i]![1]!);
+    // A pure short discharges an ideal capacitor on import. Explicit series
+    // resistance preserves its stored charge and permits a finite discharge.
+    this.initialCapacitorVoltages = circuit.elements.map((e, i) => e.kind === "capacitor"
+      ? !e.params[2] && idealRoot(this.nodes[i]![0]!) === idealRoot(this.nodes[i]![1]!) ? 0 : e.params[1]! : 0);
+    for (const [i, e] of circuit.elements.entries()) {
+      if (["voltage", "rail", "sweep", "am-source", "fm-source", "logic-input"].includes(e.kind) && !e.params[6])
+        idealParents[idealRoot(this.nodes[i]![0]!)] = idealRoot(this.nodes[i]![1] ?? -1);
+    }
+    const series = circuit.elements.map(e => e.kind === "capacitor" ? e.params[2] ?? 0 : 0);
+    for (let i = circuit.elements.length - 1; i >= 0; i--) {
+      if (!["capacitor", "crystal"].includes(circuit.elements[i]!.kind) || series[i]) continue;
+      const a = idealRoot(this.nodes[i]![0]!), b = idealRoot(this.nodes[i]![1]!);
+      if (a === b) series[i] = 0.1;
+      else idealParents[a] = b;
+    }
+    this.capacitorResistance = series;
+    let size = this.nodeCount;
+    this.sourceIndices = circuit.elements.map(e => {
+      const count = e.kind === "shift-register" ? e.type === "PisoShift" ? 1 : e.params[0]! : e.kind === "dac" ? 1 : e.kind === "adc" ? e.params[0]! : e.kind === "multiplexer" ? 1 : e.kind === "demultiplexer" ? 2 ** e.params[0]! : e.kind === "segment-decoder" ? 7 : e.kind === "vco" ? 3 : e.kind === "flip-flop" ? 2 : (e.kind === "decade" || e.kind === "binary-counter" || e.kind === "latch") ? e.params[0]! : ["ammeter", "voltage", "rail", "sweep", "am-source", "fm-source", "opamp", "comparator", "phase-comparator", "current-conveyor", "logic-input", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind) ? 1 : 0;
+      const offset = size; size += count; return count ? offset : -1;
+    });
+    this.size = size;
+    if (size > this.limits.maxMatrixSize) throw new Error("circuit matrix size limit exceeded");
+    this.state = this.initialState();
+    this.scopeHistory = new ScopeHistory(circuit, this.limits.maxScopeSamples);
+    this.solution = new Float64Array(size);
+    this.initialDigital = circuit.elements.map(e => e.kind === "flip-flop" ? (e.params[0]! > 2.5 ? 1 : 0) | (e.params[1]! > 2.5 ? 2 : 0)
+      : e.kind === "schmitt" ? 1 : e.kind === "decade" ? Math.max(0, e.params.slice(1).findIndex(v => v > 2.5))
+      : e.kind === "shift-register" ? e.params[1]!
+      : e.kind === "latch" ? e.params.slice(1).reduce((word, v, bit) => word + (v > 2.5 ? 2 ** bit : 0), 0)
+      : e.kind === "binary-counter" ? e.params.slice(3).reduce((value, v) => 2 * value + (v > 2.5 ? 1 : 0), 0) : 0);
+    for (const [i, e] of circuit.elements.entries()) if (e.kind === "rom") {
+      const words = new Map<number, number>();
+      for (let p = 2; p < e.params.length; p += 2) words.set(e.params[p]!, e.params[p + 1]!);
+      this.romWords.set(i, words);
+    }
+    this.digital = [...this.initialDigital];
+    // A high clock on load is an initial level, not a rising edge.
+    this.clockHigh = circuit.elements.map(() => true);
+    for (const [i, e] of circuit.elements.entries()) if (e.kind === "sweep")
+      this.sweeps.set(i, { phase: 0, frequency: e.params[0]!, direction: 1 });
+  }
+
+  private initialState(): CircuitState {
+    this.crystals.clear(); this.relays.clear(); this.parallelLoads.clear();
+    for (const [i, e] of this.circuit.elements.entries()) if (e.type === "PisoShift")
+      this.parallelLoads.set(i, { high: true, output: e.params[2]! > 2.5 ? 5 : 0 });
+    this.fmPhases.clear();
+    for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "fm-source")
+      this.fmPhases.set(i, { cycles: 0, time: 0 });
+    this.antennaPhases.clear();
+    for (const [i, e] of this.circuit.elements.entries()) if (e.type === "A" && e.params[0]) this.antennaPhases.set(i, 0);
+    this.noise.clear(); this.noiseRandom = 0x6d2b79f5;
+    for (const [i, e] of this.circuit.elements.entries()) if ((e.kind === "rail" || e.kind === "voltage") && e.type !== "A" && e.params[0] === 6)
+      this.noise.set(i, 0);
+    for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "relay")
+      this.relays.set(i, { position: e.params[9] === 2 ? .5 : e.params[9]!, target: e.params[9] === 1 ? 1 : 0, contact: e.params[9]! });
+    this.transmissionLines.clear(); this.delaySamples = 0; this.transmissionTime = 0;
+    for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "transmission-line") {
+      const intervals = Math.floor(e.params[0]! / this.circuit.timeStep);
+      if (intervals < 1) throw new Error("transmission line delay must be at least one circuit time step");
+      this.transmissionLines.set(i, { delay: intervals, samples: [], head: 0, incoming: [0, 0] });
+    }
+    for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "crystal")
+      this.crystals.set(i, { parallelCurrent: 0, seriesVoltage: e.params[5]!, seriesCurrent: e.params[6]!, inductorVoltage: 0 });
+    return { time: 0, elements: this.circuit.elements.map((e, i) => ({
+      ...(e.kind === "memristor" ? { dopedWidth: e.params[2]!,
+        resistance: e.params[0]! * (e.params[2]! / e.params[3]!) + e.params[1]! * (1 - e.params[2]! / e.params[3]!) } : {}),
+      voltage: e.kind === "capacitor" ? this.initialCapacitorVoltages[i]! : e.kind === "crystal" ? e.params[4]! : 0,
+      ...(e.kind === "relay" ? { relayPosition: this.relays.get(i)!.position } : {}),
+      current: e.kind === "relay" ? e.params[2]! : e.kind === "inductor" ? this.initialCurrents[i]! : 0,
+      voltages: elementPins(e, this.circuit.flags).map(() => 0),
+      // Live analysis clears both saved winding currents when any terminal
+      // shares the ground node. A zero-volt rail retains a separate node.
+      currents: e.kind === "transformer" && !this.nodes[i]!.includes(-1)
+        ? [e.params[2]!, e.params[3]!, -e.params[2]!, -e.params[3]!] : elementPins(e, this.circuit.flags).map(() => 0), charge: 0
+    })) };
+  }
+
+  reset(): void {
+    this.state = this.initialState(); this.solution.fill(0); this.steps = 0; this.work = 0;
+    this.scopeHistory.reset();
+    this.digital = [...this.initialDigital]; this.clockHigh.fill(true);
+    for (const [i, sweep] of this.sweeps) { sweep.phase = 0; sweep.frequency = this.circuit.elements[i]!.params[0]!; sweep.direction = 1; }
+  }
+
+  snapshot(): CircuitState {
+    return { time: this.state.time, elements: this.state.elements.map(e => ({ ...e, voltages: [...e.voltages], currents: [...e.currents],
+      ...(e.voltageProfile ? { voltageProfile: [...e.voltageProfile] } : {}) })),
+      ...(this.circuit.scopes?.length ? { scopes: this.scopeHistory.snapshot() } : {}) };
+  }
+
+  step(timeStep = this.circuit.timeStep): CircuitState {
+    this.integrate(timeStep);
+    return this.snapshot();
+  }
+
+  private integrate(timeStep: number): void {
+    if (!Number.isFinite(timeStep) || timeStep <= 0 || timeStep > this.circuit.timeStep)
+      throw new Error("simulation time step must be positive and no larger than the circuit time step");
+    if (++this.steps > this.limits.maxSteps) throw new Error("circuit step limit exceeded");
+    // Each port launches V + Z*I; the opposite port receives that wave after
+    // the imported delay, rounded down to whole circuit intervals. Timestamps
+    // also preserve travel time when advance() ends with a shorter interval.
+    // Measure this clock in intervals so full steps have no accumulated drift.
+    for (const line of this.transmissionLines.values()) {
+      const target = this.transmissionTime - line.delay;
+      const roundoff = Number.EPSILON * Math.max(this.transmissionTime, line.delay) * 8;
+      while (line.samples[line.head] && line.samples[line.head]!.time <= target + roundoff) {
+        const sample = line.samples[line.head++]!;
+        line.incoming = [sample.right, sample.left]; this.delaySamples--;
+      }
+      if (line.head > 1024 && line.head * 2 > line.samples.length) {
+        line.samples = line.samples.slice(line.head); line.head = 0;
+      }
+      this.work += 66 * Math.max(1, Math.ceil(Math.log2(line.samples.length + 1)));
+    }
+    if (this.delaySamples + this.transmissionLines.size > this.limits.maxDelaySamples)
+      throw new Error("circuit delay history limit exceeded");
+    // A crystal is Cp in parallel with Cs, L and R in series. Its internal
+    // devices always use trapezoidal integration; outer flags control display.
+    const crystals = new Map([...this.crystals].map(([i, history]) => {
+      const e = this.circuit.elements[i]!, previous = this.state.elements[i]!;
+      const parallelResistance = timeStep / (2 * e.params[0]!), seriesResistance = timeStep / (2 * e.params[1]!);
+      const inductorResistance = 2 * e.params[2]! / timeStep;
+      const parallelConductance = 1 / (parallelResistance + this.capacitorResistance[i]!);
+      const parallelSource = -parallelConductance * (previous.voltage + (parallelResistance - this.capacitorResistance[i]!) * history.parallelCurrent);
+      // Live impulse/loaded probes expose an additional 1 Ω in the motional
+      // path, including when the serialized R is changed independently.
+      const seriesConductance = 1 / (seriesResistance + inductorResistance + e.params[3]! + 1);
+      const seriesSource = -seriesConductance * (history.seriesVoltage + (this.steps === 1 ? 0 : seriesResistance * history.seriesCurrent)
+        - inductorResistance * history.seriesCurrent - history.inductorVoltage);
+      return [i, { parallelConductance, parallelSource, seriesConductance, seriesSource, seriesResistance, inductorResistance }] as const;
+    }));
+    const memristors = new Map(this.circuit.elements.flatMap((e, i) => {
+      if (e.kind !== "memristor") return [];
+      const previous = this.state.elements[i]!, fraction = previous.dopedWidth! / e.params[3]!;
+      // The measured model samples resistance before advancing the doped
+      // boundary with the previous step's current: dw/dt = mobility*Ron*I/D.
+      const resistance = e.params[0]! * fraction + e.params[1]! * (1 - fraction);
+      const change = e.params[4]! * e.params[0]! * previous.current / e.params[3]! * timeStep;
+      if (!Number.isFinite(change)) throw new Error("circuit numerical overflow");
+      const dopedWidth = Math.max(0, Math.min(e.params[3]!, previous.dopedWidth! + change));
+      return [[i, { resistance, dopedWidth }] as const];
+    }));
+    const relays = new Map([...this.relays].map(([i, previous]) => {
+      const e = this.circuit.elements[i]!, coil = Math.abs(this.state.elements[i]!.current);
+      const target = coil > e.params[5]! ? 1 : coil < e.params[7]! ? 0 : previous.target;
+      // The threshold step releases the old contact; arm travel starts on the
+      // following interval. An imported open contact starts halfway across.
+      const position = target !== previous.target ? previous.position : Math.max(0, Math.min(1,
+        previous.position + Math.sign(target - previous.position) * timeStep / e.params[8]!));
+      const contact = target !== previous.target || position > 0 && position < 1 ? 2 : position;
+      const inductive = e.params[1]! / timeStep, conductance = 1 / (inductive + e.params[6]!);
+      return [i, { position, target, contact, conductance, source: this.state.elements[i]!.current * inductive * conductance }] as const;
+    }));
+    const transformers = new Map(this.circuit.elements.flatMap((e, i) => {
+      if (e.kind !== "transformer") return [];
+      const ratio = e.params[1]!, coupling = e.params[4]!, previous = this.state.elements[i]!, trapezoidal = !(e.flags & 2);
+      // Invert the two-winding inductance matrix. Mutual inductance is k*sqrt(L1*L2).
+      const primary = timeStep / ((trapezoidal ? 2 : 1) * e.params[0]! * (1 - coupling * coupling));
+      const mutual = -primary * coupling / ratio, secondary = primary / (ratio * ratio);
+      const v1 = trapezoidal ? previous.voltages[0]! - previous.voltages[2]! : 0;
+      const v2 = trapezoidal ? previous.voltages[1]! - previous.voltages[3]! : 0;
+      return [[i, { primary, mutual, secondary,
+        source1: previous.currents[0]! + primary * v1 + mutual * v2,
+        source2: previous.currents[1]! + mutual * v1 + secondary * v2 }] as const];
+    }));
+    // Gates and sampled switches do not request nonlinear iterations. A purely
+    // linear circuit propagates one stage per step; analog devices can request
+    // further solves that propagate those outputs within the same timestep.
+    const nonlinear = this.circuit.elements.some(e => ["diode", "led", "transistor", "mosfet", "jfet", "opamp", "comparator", "decade"].includes(e.kind));
+    const hasLogic = this.circuit.elements.some(e => ["and", "nand", "or", "nor", "xor", "xnor", "flip-flop", "binary-counter", "latch", "shift-register", "phase-comparator", "segment-decoder", "rom", "adc", "dac", "multiplexer", "demultiplexer", "timer", "decade"].includes(e.kind));
+    const junctionOnly = !hasLogic && !this.circuit.elements.some(e => e.kind === "opamp" || e.kind === "comparator");
+    // Transistors and internal series junctions limit their own Newton steps.
+    // Global damping as well changes their startup when logic is present.
+    const hasJunction = this.circuit.elements.some((e, i) => ["diode", "led"].includes(e.kind)
+      && this.junctionNodes[i] === this.nodes[i]);
+    const hasFet = this.circuit.elements.some(e => e.kind === "mosfet" || e.kind === "jfet");
+    const hasBipolar = this.circuit.elements.some(e => e.kind === "transistor");
+    let solution: Float64Array<ArrayBufferLike> = this.solution.slice(), converged = !nonlinear;
+    if (this.steps === 1) {
+      // Saved gate outputs break the symmetric, unstable solution of latches.
+      // Seed their connected nodes before the first nonlinear iteration.
+      // Source terminals start at zero, including logic inputs. Their values
+      // propagate after the first solve, just like independent voltage rails.
+      for (const [i, e] of this.circuit.elements.entries()) {
+        if (["and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind)) {
+          const output = this.nodes[i]!.at(-1)!;
+          if (output >= 0) solution[output] = e.params[1]!;
+        }
+      }
+    }
+    let sampled = solution;
+    const opampInputs = this.amplifierNodes.map(([minus = -1, plus = -1]) =>
+      (plus < 0 ? 0 : solution[plus]!) - (minus < 0 ? 0 : solution[minus]!));
+    const opampLinear: boolean[] = [];
+    const opampReversed = new Set<number>();
+    const digital = [...this.digital];
+    // Breakdown and extinction sample the completed interval once. A spark
+    // cannot ignite early merely because another device needs Newton solves.
+    for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "spark-gap") {
+      const previous = this.state.elements[i]!;
+      if (Math.abs(previous.current) < e.params[3]!) digital[i] = 0;
+      if (Math.abs(previous.voltage) > e.params[2]!) digital[i] = 1;
+    }
+    const clockHigh = [...this.clockHigh];
+    const parallelLoads = new Map(this.parallelLoads);
+    const time = this.state.time + timeStep;
+    const channelVoltages = this.circuit.elements.map((e, i) => (e.kind === "mosfet" || e.kind === "jfet")
+      ? this.nodes[i]!.map(node => node < 0 ? 0 : this.solution[node]!) : []);
+    const bipolarVoltages = this.circuit.elements.map((e, i) => e.kind === "transistor"
+      ? [1, 2].map(pin => e.params[0]! * (this.steps === 1 ? e.params[pin]!
+        : (this.solution[this.nodes[i]![0]!] ?? 0) - (this.solution[this.nodes[i]![pin]!] ?? 0))) : []);
+    const fmCycles = new Map<number, number>();
+    for (const [i, previous] of this.fmPhases) {
+      const e = this.circuit.elements[i]!;
+      fmCycles.set(i, previous.cycles + (this.state.time - previous.time)
+        * (e.params[0]! + e.params[3]! * Math.sin(2 * Math.PI * e.params[1]! * this.state.time)));
+    }
+    const diodeVoltages = this.junctionNodes.map(([a = -1, b = -1]) =>
+      (a < 0 ? 0 : solution[a]!) - (b < 0 ? 0 : solution[b]!));
+    for (let iteration = 0; iteration < (nonlinear ? this.limits.maxIterations : 1); iteration++) {
+    const recoverBipolar = !hasFet && iteration >= Math.floor(this.limits.maxIterations / 2)
+      && bipolarVoltages.some(voltages => voltages.length > 0);
+    // At a hysteresis knee the previous operating point can trap Newton's
+    // method. Try the opposite transistor bias within the remaining budget;
+    // the guess must still solve the original circuit equations.
+    if (!hasFet && iteration > 0 && iteration === Math.floor(this.limits.maxIterations / 2)) {
+      for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "transistor") {
+        const [base = -1, , emitter = -1] = this.nodes[i]!, previous = this.state.elements[i]!.voltages;
+        const conducting = e.params[0]! * (previous[0]! - previous[2]!) > .6;
+        if (base >= 0) solution[base] = (emitter < 0 ? 0 : solution[emitter]!) + (conducting ? 0 : e.params[0]! * .7);
+      }
+    }
+    // A coupled winding can drive a transistor straight into saturation.
+    // If changing only the base bias still stalls, seed both junctions there.
+    if (!hasFet && iteration === Math.floor(this.limits.maxIterations * .75)) {
+      for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "transistor") {
+        const [base = -1, collector = -1, emitter = -1] = this.nodes[i]!;
+        const reference = emitter < 0 ? 0 : solution[emitter]!;
+        if (base >= 0) solution[base] = reference + e.params[0]! * .7;
+        if (collector >= 0) solution[collector] = reference + e.params[0]! * .02;
+        bipolarVoltages[i] = this.nodes[i]!.slice(1).map(node =>
+          e.params[0]! * ((base < 0 ? 0 : solution[base]!) - (node < 0 ? 0 : solution[node]!)));
+      }
+    }
+    this.work += Math.max(1, this.size ** 3) + this.circuit.elements.length * 8 + this.scopeHistory.workPerStep;
+    if (this.work > this.limits.maxWork) throw new Error("circuit work limit exceeded");
+    const matrix = Array.from({ length: this.size }, () => new Float64Array(this.size));
+    const rhs = new Float64Array(this.size);
+    const add = (row: number, col: number, value: number): void => {
+      if (!Number.isFinite(value)) throw new Error("circuit numerical overflow");
+      if (row >= 0 && col >= 0) matrix[row]![col] = matrix[row]![col]! + value;
+    };
+    const conductance = (a: number, b: number, value: number): void => {
+      add(a, a, value); add(b, b, value); add(a, b, -value); add(b, a, -value);
+    };
+    const current = (a: number, b: number, value: number): void => {
+      if (!Number.isFinite(value)) throw new Error("circuit numerical overflow");
+      if (a >= 0) rhs[a] = rhs[a]! - value;
+      if (b >= 0) rhs[b] = rhs[b]! + value;
+    };
+    const voltageSource = (positive: number, negative: number, k: number, value: number): void => {
+      add(positive, k, 1); add(negative, k, -1); add(k, positive, 1); add(k, negative, -1); rhs[k] = value;
+    };
+    const at = (node: number): number => node < 0 ? 0 : solution[node]!;
+    for (const node of this.weakGroundNodes) conductance(node, -1, 1e-8);
+    let channelLimited = false, opampTransition = false, junctionLimited = false;
+    for (const [i, e] of this.circuit.elements.entries()) {
+      const [a = -1, b = -1, output = -1] = this.nodes[i]!, previous = this.state.elements[i]!;
+      if (e.kind === "logic-output" && e.flags & 4) conductance(a, -1, 1e-6);
+      else if (e.kind === "resistor") conductance(a, b, 1 / e.params[0]!);
+      else if (e.kind === "spark-gap") conductance(a, b, 1 / e.params[digital[i] ? 0 : 1]!);
+      else if (e.kind === "memristor") conductance(a, b, 1 / memristors.get(i)!.resistance);
+      else if (e.kind === "potentiometer") {
+        conductance(a, output, 1 / (e.params[0]! * e.params[1]!));
+        conductance(b, output, 1 / (e.params[0]! * (1 - e.params[1]!)));
+      } else if (e.kind === "gyrator") {
+        const pins = this.nodes[i]!, g = 1 / e.params[0]!;
+        add(pins[0]!, pins[1]!, g); add(pins[0]!, pins[3]!, -g);
+        add(pins[2]!, pins[1]!, -g); add(pins[2]!, pins[3]!, g);
+        add(pins[1]!, pins[0]!, -g); add(pins[1]!, pins[2]!, g);
+        add(pins[3]!, pins[0]!, g); add(pins[3]!, pins[2]!, -g);
+      } else if (e.kind === "analog-switch") {
+        const pins = this.nodes[i]!;
+        // Saved gate outputs seed feedback gates, but have not reached a
+        // switch's control terminal before the first electrical solve.
+        const control = this.steps === 1 && iteration === 0 ? 0 : at(pins.at(-1)!);
+        const closed = (control >= e.params[2]!) !== !!(e.flags & 1);
+        digital[i] = closed ? 1 : 0;
+        conductance(a, b, 1 / e.params[closed ? 0 : 1]!);
+        if (e.type === "160") conductance(a, pins[2]!, 1 / e.params[closed ? 1 : 0]!);
+      }
+      else if (e.kind === "relay") {
+        const relay = relays.get(i)!, pins = this.nodes[i]!;
+        conductance(pins.at(-2)!, pins.at(-1)!, relay.conductance);
+        current(pins.at(-2)!, pins.at(-1)!, relay.source);
+        for (let pole = 0; pole < e.params[0]!; pole++) for (let contact = 0; contact < 2; contact++) {
+          const common = pins[3 * pole]!, post = pins[3 * pole + 1 + contact]!;
+          if (relay.contact === contact || relay.contact === 2 || !(e.flags & 16))
+            conductance(common, post, 1 / e.params[relay.contact === contact ? 3 : 4]!);
+          if (e.flags & 16) conductance(post, -1, 1 / e.params[4]!);
+        }
+      }
+      else if (e.kind === "crystal") {
+        const c = crystals.get(i)!;
+        conductance(a, b, c.parallelConductance + c.seriesConductance);
+        current(a, b, c.parallelSource + c.seriesSource);
+      }
+      else if (e.kind === "capacitor") {
+        const trapezoidal = !(e.flags & 2), series = this.capacitorResistance[i]!;
+        const resistance = timeStep / ((trapezoidal ? 2 : 1) * e.params[0]!);
+        const g = 1 / (resistance + series);
+        const internal = previous.voltage - series * previous.current;
+        conductance(a, b, g); current(a, b, -g * (internal + (trapezoidal ? resistance * previous.current : 0)));
+      } else if (e.kind === "inductor") {
+        const trapezoidal = !(e.flags & 2);
+        const g = timeStep / ((trapezoidal ? 2 : 1) * e.params[0]!);
+        conductance(a, b, g); current(a, b, previous.current + (trapezoidal ? g * previous.voltage : 0));
+      } else if (e.kind === "transmission-line") {
+        const line = this.transmissionLines.get(i)!, pins = this.nodes[i]!;
+        for (let port = 0; port < 2; port++) {
+          conductance(pins[port + 2]!, pins[port]!, 1 / e.params[1]!);
+          current(pins[port]!, pins[port + 2]!, line.incoming[port]! / e.params[1]!);
+        }
+      } else if (e.kind === "transformer") {
+        const t = transformers.get(i)!, pins = this.nodes[i]!;
+        conductance(pins[0]!, pins[2]!, t.primary); conductance(pins[1]!, pins[3]!, t.secondary);
+        for (const [p, sign1] of [[0, 1], [2, -1]]) for (const [q, sign2] of [[1, 1], [3, -1]]) {
+          add(pins[p!]!, pins[q!]!, t.mutual * sign1! * sign2!);
+          add(pins[q!]!, pins[p!]!, t.mutual * sign1! * sign2!);
+        }
+        current(pins[0]!, pins[2]!, t.source1); current(pins[1]!, pins[3]!, t.source2);
+      } else if (e.kind === "current") current(a, b, this.initialCurrents[i]!);
+      else if (e.kind === "voltage" || e.kind === "rail" || e.kind === "sweep" || e.kind === "am-source" || e.kind === "fm-source") {
+        const k = this.sourceIndices[i]!;
+        // Falstad two-terminal sources raise potential from start to end.
+        const positive = e.kind === "voltage" ? b : a, negative = e.kind === "voltage" ? a : b;
+        // Waveforms, like sweeps, sample the start of this integration interval.
+        const antenna = e.type !== "A" || !e.params[0] ? 0 : 3 * (Math.sin(this.antennaPhases.get(i)!)
+          + Math.sin(2 * Math.PI * 3000 * this.state.time) * (1.3 + Math.sin(2 * Math.PI * 12 * this.state.time))
+          + Math.sin(2 * Math.PI * 2710 * this.state.time) * (1.3 + Math.sin(2 * Math.PI * 13 * this.state.time))
+          + Math.sin(2 * Math.PI * 2433 * this.state.time) * (1.3 + Math.sin(2 * Math.PI * 14 * this.state.time)));
+        voltageSource(positive, negative, k, e.type === "A" ? antenna : e.kind === "fm-source" ? e.params[2]! * Math.sin(2 * Math.PI * fmCycles.get(i)!) : e.kind === "am-source"
+          ? e.params[2]! / 2 * (1 + Math.sin(2 * Math.PI * e.params[1]! * this.state.time)) * Math.sin(2 * Math.PI * e.params[0]! * this.state.time)
+          : e.kind === "sweep" ? e.params[2]! * Math.sin(this.sweeps.get(i)!.phase) : this.noise.get(i) ?? waveform(e.params, this.state.time));
+        if (e.kind !== "sweep") add(k, k, -(e.params[6] ?? 0));
+      } else if (e.kind === "ammeter") {
+        voltageSource(a, b, this.sourceIndices[i]!, 0);
+      } else if (e.kind === "diode" || e.kind === "led") {
+        const [a = -1, b = -1] = this.junctionNodes[i]!, series = this.junctionNodes[i] !== this.nodes[i];
+        let voltage = at(a) - at(b);
+        if (series) conductance(a, this.nodes[i]![0]!, 1 / e.params[6]!);
+        if (e.type !== "z") {
+          // Standard PN-junction limiting bounds an exponential Newton jump.
+          // Keep the resistor and junction as separate branches: collapsing
+          // their DC curve changes the sampled transient linearization.
+          const thermal = e.params[4] ?? 2 * .025865;
+          const saturation = e.params[5] ?? 1 / Math.expm1(e.params[0]! / thermal), previous = diodeVoltages[i]!;
+          const critical = thermal * Math.log(thermal / (Math.SQRT2 * saturation));
+          if (voltage > critical && Math.abs(voltage - previous) > 2 * thermal) {
+            junctionLimited = true;
+            const ratio = 1 + (voltage - previous) / thermal;
+            voltage = previous > 0 ? ratio > 0 ? previous + thermal * Math.log(ratio) : critical
+              : thermal * Math.log(voltage / thermal);
+          }
+          diodeVoltages[i] = voltage;
+        }
+        const model = junction(voltage, e, series ? 0 : e.params[6] ?? 0);
+        // Measured transient probes identify this tangent regularization;
+        // it does not add leakage to the physical junction current.
+        if (e.type !== "z") model.conductance += .01 * (e.params[5] ?? 1 / Math.expm1(e.params[0]! / (2 * .025865)));
+        conductance(a, b, model.conductance);
+        current(a, b, model.current - model.conductance * voltage);
+      } else if (e.kind === "transistor" || e.kind === "mosfet" || e.kind === "jfet") {
+        const pins = this.nodes[i]!, voltages = pins.map(at);
+        if (e.kind === "transistor" && this.steps === 1 && iteration === 0) {
+          voltages[1] = voltages[0]! - e.params[1]!;
+          voltages[2] = voltages[0]! - e.params[2]!;
+        }
+        // Limit each PN junction at its measured thermal slope, preserving
+        // independent supply voltages and the saved first-step bias.
+        if (e.kind === "transistor") for (let pin = 1; pin < 3; pin++) {
+          const previous = bipolarVoltages[i]![pin - 1]!, proposed = e.params[0]! * (voltages[0]! - voltages[pin]!);
+          const thermal = .025865, critical = thermal * Math.log(thermal / (Math.SQRT2 * (e.params[4] ?? 1e-13)));
+          let limited = proposed;
+          // A stalled mixed circuit still needs bounded recovery increments.
+          if (recoverBipolar) limited = Math.min(proposed, Math.max(.5, previous + .1));
+          else if (proposed > critical && Math.abs(proposed - previous) > 2 * thermal) {
+            const ratio = 1 + (proposed - previous) / thermal;
+            limited = previous > 0 ? ratio > 0 ? previous + thermal * Math.log(ratio) : critical : thermal * Math.log(proposed / thermal);
+          }
+          junctionLimited ||= limited !== proposed;
+          bipolarVoltages[i]![pin - 1] = limited;
+          voltages[pin] = voltages[0]! - e.params[0]! * limited;
+        }
+        // Approach source/drain bias gradually while the gate follows its
+        // driving signal. This avoids jumping onto an unstable latch solution.
+        if (e.kind === "mosfet" || e.kind === "jfet") for (let pin = 1; pin < 3; pin++) {
+          const previous = channelVoltages[i]![pin]!;
+          const bound = Math.max(0.5, 0.1 * Math.abs(previous));
+          channelLimited ||= Math.abs(voltages[pin]! - previous) > bound;
+          voltages[pin] = previous + Math.max(-bound, Math.min(bound, voltages[pin]! - previous));
+          channelVoltages[i]![pin] = voltages[pin]!;
+        }
+        const model = e.kind === "transistor" ? bipolar(voltages, e.params) : fieldEffect(voltages, e);
+        for (let row = 0; row < pins.length; row++) {
+          let offset = model.currents[row]!;
+          for (let column = 0; column < pins.length; column++) {
+            const g = model.conductances[row]![column]!;
+            add(pins[row]!, pins[column]!, g); offset -= g * voltages[column]!;
+          }
+          current(pins[row]!, -1, offset);
+        }
+      } else if (e.kind === "phase-comparator") {
+        const k = this.sourceIndices[i]!;
+        // Two rising-edge latches drive high/low until the opposite input
+        // arrives. Simultaneous set resets both, disconnecting the output.
+        // Bits 2/3 retain sampled input levels independently of the latches.
+        if (iteration === 0) {
+          const first = at(a) > 2.5, second = at(b) > 2.5;
+          let latch = digital[i]! & 3;
+          if (first && !(digital[i]! & 4)) latch |= 1;
+          if (second && !(digital[i]! & 8)) latch |= 2;
+          digital[i] = (latch === 3 ? 0 : latch) | (first ? 4 : 0) | (second ? 8 : 0);
+        }
+        const drive = digital[i]! & 3;
+        if (drive) voltageSource(output, -1, k, drive === 1 ? 5 : 0);
+        else add(k, k, 1); // No output branch; the unused source current is zero.
+      } else if (e.kind === "vco") {
+        const pins = this.nodes[i]!, k = this.sourceIndices[i]!;
+        // The latch samples the preceding step, while the timing current
+        // follows both external resistor currents in this matrix solve.
+        if (iteration === 0) {
+          const capacitorVoltage = previous.voltages[3]! - previous.voltages[2]!;
+          if (capacitorVoltage > 4.5) digital[i] = 1;
+          else if (capacitorVoltage < .5) digital[i] = 0;
+        }
+        voltageSource(pins[1]!, -1, k, digital[i] ? 5 : 0);
+        voltageSource(pins[4]!, pins[0]!, k + 1, 0);
+        voltageSource(pins[5]!, -1, k + 2, 5);
+        const direction = digital[i] ? -1 : 1;
+        for (const source of [k + 1, k + 2]) {
+          add(pins[2]!, source, -direction); add(pins[3]!, source, direction);
+        }
+        conductance(pins[2]!, pins[3]!, 1e-6);
+      } else if (e.kind === "current-conveyor") {
+        const k = this.sourceIndices[i]!;
+        voltageSource(a, -1, k, 0); add(k, b, -1);
+        add(this.nodes[i]![2]!, k, e.params[0]!);
+      } else if (e.kind === "opamp" || e.kind === "comparator") {
+        const [a = -1, b = -1, output = -1] = this.amplifierNodes[i]!;
+        if (e.kind === "comparator") {
+          digital[i] = at(output) >= 2.5 ? 1 : 0;
+          conductance(this.nodes[i]![2]!, -1, (digital[i] ? .05 : 0) + 1e-10);
+        }
+        // Saved input bias chooses the initial rail in positive-feedback loops.
+        const difference = this.steps === 1 && iteration === 0 ? e.params[3]!
+          : (b < 0 ? 0 : solution[b]!) - (a < 0 ? 0 : solution[a]!);
+        const midpoint = e.params[0]! / 2 + e.params[1]! / 2;
+        const value = midpoint + e.params[2]! * difference, k = this.sourceIndices[i]!;
+        // Settle a large rail reversal with one additional solve. Repeated live
+        // probes vary in how far dependent gates propagate; choose a stable,
+        // deterministic path without an unbounded open-loop intermediate.
+        const reversal = !opampReversed.has(i) && difference * opampInputs[i]! < 0 && Math.abs(difference - opampInputs[i]!) > .1;
+        const rail = value > e.params[0]! ? e.params[0]! : value < e.params[1]! ? e.params[1]! : undefined;
+        if (reversal) { opampReversed.add(i); opampTransition = true; }
+        opampInputs[i] = difference;
+        opampLinear[i] = rail === undefined;
+        // Falstad's rail segments retain a small, continuous incremental gain.
+        const gain = rail === undefined ? e.params[2]! : 1e-4;
+        voltageSource(output, -1, k, rail === undefined ? midpoint : rail - gain * (rail - midpoint) / e.params[2]!);
+        add(k, a, gain); add(k, b, -gain);
+      } else if (e.kind === "logic-input") voltageSource(a, -1, this.sourceIndices[i]!, e.params[2]! + e.params[0]! * (e.params[1]! - e.params[2]!) / (e.flags & 1 ? 2 : 1));
+      else if (e.kind === "schmitt") {
+        const input = a < 0 ? 0 : sampled[a]!;
+        if (input > e.params[2]!) digital[i] = 1;
+        else if (input < e.params[1]!) digital[i] = 0;
+        const high = Boolean(digital[i]) !== (e.type === "183"), change = e.params[0]! * timeStep * 1e9;
+        const target = high ? e.params[3]! : e.params[4]!;
+        voltageSource(b, -1, this.sourceIndices[i]!, Math.max(previous.voltage - change, Math.min(previous.voltage + change, target)));
+      }
+      else if (["inverter", "and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind)) {
+        const pins = this.nodes[i]!, high = e.kind === "inverter" ? e.params[1]! : e.params[2]!;
+        const inputs = pins.slice(0, -1).map(node => (node < 0 || e.kind === "inverter" && this.steps === 1 && iteration === 0 ? 0 : sampled[node]!) > high / 2);
+        let on = false;
+        if (e.kind === "inverter") on = !inputs[0];
+        if (e.kind === "and" || e.kind === "nand") on = inputs.every(Boolean) !== (e.kind === "nand");
+        if (e.kind === "or" || e.kind === "nor") on = inputs.some(Boolean) !== (e.kind === "nor");
+        if (e.kind === "xor" || e.kind === "xnor") on = (inputs.filter(Boolean).length % 2 === 1) !== (e.kind === "xnor");
+        let target = this.steps === 1 && iteration === 0 && e.kind !== "inverter"
+          ? e.params[1]! > high / 2 ? high : 0 : on ? high : 0;
+        if (e.kind === "inverter") {
+          const change = e.params[0]! * timeStep * 1e9;
+          target = Math.max(previous.voltage - change, Math.min(previous.voltage + change, target));
+        }
+        voltageSource(pins.at(-1)!, -1, this.sourceIndices[i]!, target);
+      } else if (e.kind === "rom") {
+        const pins = this.nodes[i]!, addressBits = e.params[0]!, dataBits = e.params[1]!;
+        const sample = (pin: number): number => this.steps === 1 && iteration === 0 || pins[pin]! < 0 ? 0 : sampled[pins[pin]!]!;
+        const address = pins.slice(1, addressBits + 1).reduce((value, _, bit) => 2 * value + (sample(bit + 1) > 2.5 ? 1 : 0), 0);
+        const enabled = sample(0) < 2.5, value = this.romWords.get(i)!.get(address) ?? 0;
+        digital[i] = enabled ? value : -1;
+        for (let bit = 0; bit < dataBits; bit++) {
+          const node = pins[addressBits + 1 + bit]!;
+          const target = enabled && Math.floor(value / 2 ** (dataBits - 1 - bit)) % 2 ? 5 : 0;
+          conductance(node, -1, enabled ? 1 : 1e-8);
+          current(node, -1, -target);
+        }
+      } else if (e.kind === "adc" || e.kind === "dac") {
+        const bits = e.params[0]!, pins = this.nodes[i]!, maximum = 2 ** bits - 1;
+        const sample = (pin: number): number => this.steps === 1 && iteration === 0 || pins[pin]! < 0 ? 0 : sampled[pins[pin]!]!;
+        if (e.kind === "dac") {
+          const value = pins.slice(0, bits).reduce((value, _, bit) => value + (sample(bit) > 2.5 ? 2 ** bit : 0), 0);
+          voltageSource(pins[bits]!, -1, this.sourceIndices[i]!, value * sample(bits + 1) / maximum);
+        } else {
+          // ADCs sample the completed interval, even when analog devices iterate.
+          const input = pins[bits]! < 0 ? 0 : this.solution[pins[bits]!]!;
+          const reference = pins[bits + 1]! < 0 ? 0 : this.solution[pins[bits + 1]!]!;
+          const scaled = Math.floor(input * maximum / reference);
+          const value = Number.isNaN(scaled) ? 0 : Math.max(0, Math.min(maximum, scaled));
+          for (let bit = 0; bit < bits; bit++) voltageSource(pins[bit]!, -1, this.sourceIndices[i]! + bit, Math.floor(value / 2 ** bit) % 2 ? 5 : 0);
+        }
+      } else if (e.kind === "multiplexer" || e.kind === "demultiplexer") {
+        const pins = this.nodes[i]!, count = 2 ** e.params[0]!, mux = e.kind === "multiplexer";
+        const high = (pin: number): boolean => pins[pin]! >= 0 && sampled[pins[pin]!]! > 2.5;
+        const selected = pins.slice(count, -1).reduce((value, _, bit) => value + (high(count + bit) ? 2 ** bit : 0), 0);
+        const input = high(mux ? selected : pins.length - 1);
+        for (let pin = 0; pin < (mux ? 1 : count); pin++) {
+          const on = this.steps === 1 && iteration === 0 ? false : mux || pin === selected ? input : Boolean(e.flags & 16);
+          voltageSource(pins[mux ? pins.length - 1 : pin]!, -1, this.sourceIndices[i]! + pin, on ? 5 : 0);
+        }
+      } else if (e.kind === "segment-decoder") {
+        const pins = this.nodes[i]!;
+        const value = pins.slice(7).reduce((value, node) => 2 * value + (node >= 0 && sampled[node]! > 2.5 ? 1 : 0), 0);
+        const mask = this.steps === 1 && iteration === 0 ? 0
+          : [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f, 0x77, 0x7c, 0x39, 0x5e, 0x79, 0x71][value]!;
+        for (let pin = 0; pin < 7; pin++) voltageSource(pins[pin]!, -1, this.sourceIndices[i]! + pin, mask & (1 << pin) ? 5 : 0);
+      } else if (e.kind === "decimal-display" || e.kind === "segment-display") {
+        digital[i] = e.kind === "segment-display" && this.steps === 1 && iteration === 0 ? 0
+          : this.nodes[i]!.reduce((value, node, bit) => value + (node >= 0 && sampled[node]! > 2.5 ? 2 ** bit : 0), 0);
+      } else if (e.kind === "shift-register") {
+        const pins = this.nodes[i]!, count = e.params[0]!, parallel = e.type === "PisoShift";
+        if (this.steps > 1 && iteration === 0) {
+          const high = at(pins[1]!) > 2.5, rising = high && !clockHigh[i];
+          if (parallel) {
+            const previous = parallelLoads.get(i)!, load = at(pins[0]!) > 2.5, serial = Boolean(e.flags & 2), synchronous = serial && Boolean(e.flags & 4);
+            let output = previous.output;
+            if (synchronous ? rising && !load : load && !previous.high) {
+              digital[i] = pins.slice(serial ? 4 : 3).reduce((word, pin, bit) => word + (at(pin) > 2.5 ? 2 ** bit : 0), 0) * (serial ? 1 : 2);
+              if (serial) output = digital[i]! % 2 ? 5 : 0;
+            }
+            if (rising && !(synchronous && !load)) {
+              digital[i] = Math.floor(digital[i]! / 2) + (serial && at(pins[3]!) > 2.5 ? 2 ** (count - 1) : 0);
+              output = digital[i]! % 2 ? 5 : 0;
+            }
+            if (synchronous) output = digital[i]! % 2 ? 5 : 0;
+            parallelLoads.set(i, { high: load, output });
+          } else if (rising) digital[i] = (2 * digital[i]! + (at(pins[0]!) > 2.5 ? 1 : 0)) % 2 ** count;
+          clockHigh[i] = high;
+        }
+        if (parallel) voltageSource(pins[2]!, -1, this.sourceIndices[i]!, parallelLoads.get(i)!.output);
+        else for (let bit = 0; bit < count; bit++) voltageSource(pins[bit + 2]!, -1, this.sourceIndices[i]! + bit,
+          Math.floor(digital[i]! / 2 ** bit) % 2 ? 5 : 0);
+      } else if (e.kind === "latch") {
+        const pins = this.nodes[i]!, count = e.params[0]!;
+        if (this.steps > 1 && iteration === 0) {
+          const high = at(pins[2 * count]!) > 2.5;
+          if (high && (e.flags & 4 || !clockHigh[i]))
+            digital[i] = pins.slice(0, count).reduce((word, pin, bit) => word + (at(pin) > 2.5 ? 2 ** bit : 0), 0);
+          if (e.flags & 8 && at(pins[2 * count + 1]!) > 2.5) digital[i] = 0;
+          clockHigh[i] = high;
+        }
+        for (let bit = 0; bit < count; bit++) voltageSource(pins[count + bit]!, -1, this.sourceIndices[i]! + bit,
+          Math.floor(digital[i]! / 2 ** bit) % 2 ? 5 : 0);
+      } else if (e.kind === "binary-counter") {
+        const pins = this.nodes[i]!, count = e.params[0]!, modulus = e.params[2] || 2 ** count;
+        if (this.steps > 1 && iteration === 0) {
+          const high = at(pins[0]!) > 2.5;
+          if (high !== clockHigh[i] && high !== Boolean(e.flags & 8)) {
+            const direction = e.flags & 4 && at(pins[count + 2]!) > 2.5 ? -1 : 1;
+            digital[i] = (digital[i]! + direction + modulus) % modulus;
+          }
+          if ((at(pins[1]!) > 2.5) !== Boolean(e.params[1])) digital[i] = 0;
+          clockHigh[i] = high;
+        }
+        for (let bit = 0; bit < count; bit++) voltageSource(pins[bit + 2]!, -1, this.sourceIndices[i]! + bit,
+          Math.floor(digital[i]! / 2 ** (count - 1 - bit)) % 2 ? 5 : 0);
+      } else if (e.kind === "flip-flop") {
+        const pins = this.nodes[i]!, d = e.type === "155", clock = d ? 3 : 1, output = d ? 1 : 3;
+        // Saved outputs and the initial clock level survive the first step.
+        // Like the timer latch, flip-flops sample once per timestep, even when
+        // analog devices require more solves and propagate feedback reset.
+        if (this.steps > 1 && iteration === 0) {
+          const high = at(pins[clock]!) > 2.5, rising = d || Boolean(e.flags & 4);
+          if (high !== clockHigh[i] && high === rising) {
+            const q = d ? at(pins[0]!) > 2.5
+              : digital[i]! & 1 ? at(pins[2]!) <= 2.5 : at(pins[0]!) > 2.5;
+            digital[i] = q ? 1 : 2;
+          }
+          digital[i] = digital[i]! & 1 ? 1 : 2;
+          const inverted = Boolean(e.flags & 8);
+          const reset = pins[d ? 4 : 5], set = d ? pins[5] : undefined;
+          const resetting = reset !== undefined && (at(reset) > 2.5) !== inverted;
+          const setting = set !== undefined && (at(set) > 2.5) !== inverted;
+          if (resetting || setting) digital[i] = (setting ? 1 : 0) | (resetting ? 2 : 0);
+          clockHigh[i] = high;
+        }
+        voltageSource(pins[output]!, -1, this.sourceIndices[i]!, digital[i]! & 1 ? 5 : 0);
+        voltageSource(pins[output + 1]!, -1, this.sourceIndices[i]! + 1, digital[i]! & 2 ? 5 : 0);
+      } else if (e.kind === "timer") {
+        const pins = this.nodes[i]!, [discharge, , , supply, control, out] = pins as [number, number, number, number, number, number];
+        const ground = pins[7] ?? -1, reset = pins[6];
+        conductance(supply, control, 1 / 5000);
+        conductance(control, ground, 1 / 10000);
+        // The latch samples completed terminal voltages once per timestep.
+        // Re-evaluating it during Newton iterations moves oscillator edges early.
+        if (iteration === 0) {
+          const saved = previous.voltages, groundVoltage = saved[7] ?? 0;
+          const thresholdVoltage = saved[4]! - groundVoltage;
+          if (saved[2]! - groundVoltage >= thresholdVoltage) digital[i] = 0;
+          if (saved[1]! - groundVoltage < thresholdVoltage / 2) digital[i] = 1;
+          if (reset !== undefined && saved[6]! - groundVoltage < 0.7) digital[i] = 0;
+        }
+        if (!digital[i]) conductance(discharge, ground, 0.1);
+        conductance(out, digital[i] ? supply : ground, 1);
+      } else if (e.kind === "decade") {
+        const pins = this.nodes[i]!;
+        const count = e.params[0]!, enable = pins[count + 2];
+        const rising = at(pins[0]!) > 2.5 && !this.clockHigh[i];
+        const enabled = enable === undefined || at(enable) <= 2.5;
+        digital[i] = at(pins[1]!) <= 2.5 ? 0 : (this.digital[i]! + (rising && enabled ? 1 : 0)) % count;
+        for (let pin = 2; pin < count + 2; pin++) voltageSource(pins[pin]!, -1, this.sourceIndices[i]! + pin - 2, digital[i] === pin - 2 ? 5 : 0);
+      }
+    }
+    const next = solve(matrix, rhs);
+    let delta = 0;
+    for (let i = 0; i < this.nodeCount; i++) delta = Math.max(delta, Math.abs(next[i]! - solution[i]!));
+    // An off diode bridge leaves the capacitor's common-mode voltage weakly
+    // constrained by leakage. Matrix roundoff can move that potential while
+    // all branch equations are already satisfied. Check junction KCL residuals
+    // instead of requiring an arbitrary common-mode voltage to stop moving.
+    const devicesConverged = this.circuit.elements.every((e, i) => {
+      if (e.kind === "decade") return false;
+      if (e.kind === "opamp" || e.kind === "comparator") {
+        const [minus = -1, plus = -1] = this.amplifierNodes[i]!;
+        const midpoint = e.params[0]! / 2 + e.params[1]! / 2;
+        const afterInput = (plus < 0 ? 0 : next[plus]!) - (minus < 0 ? 0 : next[minus]!);
+        const after = midpoint + e.params[2]! * afterInput;
+        // Live step probes retain a saturated segment when the input changes
+        // by at most 0.1 V. A linear segment leaving the rails still requires
+        // another solve, even with a tiny differential-input correction.
+        const sampledInput = (plus < 0 ? 0 : sampled[plus]!) - (minus < 0 ? 0 : sampled[minus]!);
+        return Math.abs(afterInput - sampledInput) <= .1
+          && (!opampLinear[i] || (after >= e.params[1]! && after <= e.params[0]!));
+      }
+      if (e.kind === "transistor" || e.kind === "mosfet" || e.kind === "jfet") {
+        const pins = this.nodes[i]!, before = pins.map(at), after = pins.map(node => node < 0 ? 0 : next[node]!);
+        if (e.kind === "transistor") {
+          // Live startup probes settle when both limited junction corrections
+          // are below 10 mV.
+          return [1, 2].every(pin => Math.abs(e.params[0]! * (after[0]! - after[pin]!) - bipolarVoltages[i]![pin - 1]!) < .01);
+        }
+        for (let pin = 1; pin < 3; pin++) before[pin] = channelVoltages[i]![pin]!;
+        const model = fieldEffect(before, e);
+        const actual = fieldEffect(after, e);
+        return actual.currents.every((value, row) => {
+          const linear = model.currents[row]! + model.conductances[row]!.reduce((sum, g, col) => sum + g * (after[col]! - before[col]!), 0);
+          return Math.abs(value - linear) <= 1e-12 + 1e-8 * Math.abs(value);
+        });
+      }
+      if (e.kind !== "diode" && e.kind !== "led") return true;
+      if (e.type !== "z") {
+        const [a = -1, b = -1] = this.junctionNodes[i]!;
+        return Math.abs((a < 0 ? 0 : next[a]!) - (b < 0 ? 0 : next[b]!) - diodeVoltages[i]!) < .01;
+      }
+      const [a = -1, b = -1] = this.nodes[i]!;
+      const previous = at(a) - at(b), voltage = (a < 0 ? 0 : next[a]!) - (b < 0 ? 0 : next[b]!);
+      const model = junction(previous, e);
+      const linear = model.current + model.conductance * (voltage - previous);
+      const actual = junction(voltage, e).current;
+      return Math.abs(actual - linear) <= 1e-12 + 1e-8 * Math.abs(actual);
+    });
+    if (!nonlinear || (!channelLimited && !opampTransition && ((!junctionLimited && delta < 1e-8) || devicesConverged))) { solution = next; converged = true; break; }
+    // Gates sample the last solved terminals, before numerical damping changes
+    // the analog guess. Damping must not delay a fixed logic input crossing.
+    sampled = next;
+    // Damping bounds junction voltage changes while Newton finds the operating point.
+    let damping = recoverBipolar || hasFet || junctionOnly || !hasJunction ? 1 : Math.min(1, 0.5 / delta);
+    // Keep the normal startup path that resolves symmetric CMOS latches. If
+    // it stalls, use the remaining iteration budget to damp all FET terminals
+    // together: floating gate guesses can otherwise jump between remote bias
+    // points despite the source/drain stamp limits.
+    if (hasFet && iteration >= Math.floor(this.limits.maxIterations / 2)) for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "mosfet" || e.kind === "jfet") {
+      for (const node of this.nodes[i]!) if (node >= 0 && next[node] !== solution[node])
+        damping = Math.min(damping, (0.5 + 0.1 * Math.abs(solution[node]!)) / Math.abs(next[node]! - solution[node]!));
+    }
+    for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "opamp" || e.kind === "comparator") {
+      const [minus = -1, plus = -1, output = -1] = this.amplifierNodes[i]!;
+      const before = at(plus) - at(minus), after = (plus < 0 ? 0 : next[plus]!) - (minus < 0 ? 0 : next[minus]!);
+      const midpoint = e.params[0]! / 2 + e.params[1]! / 2;
+      const low = (e.params[1]! - midpoint) / e.params[2]!, high = (e.params[0]! - midpoint) / e.params[2]!, middle = 0;
+      const outputChange = (output < 0 ? 0 : next[output]!) - at(output);
+      // A feedback correction that crosses both knees must visit the linear
+      // segment. Positive feedback is allowed to switch directly between rails.
+      if ((after - before) * outputChange < 0 && ((before < low && after > middle) || (before > high && after < middle)))
+        damping = Math.min(damping, (middle - before) / (after - before));
+    }
+    for (const [i, e] of this.circuit.elements.entries()) {
+      // Standalone PN junctions limit their own stamp. With coupled transistor
+      // branches retain the shared forward bound so the other node guesses
+      // approach saturation together (including transformer-driven startup).
+      if (this.junctionNodes[i] !== this.nodes[i] || !hasBipolar && (e.type === "d" || e.kind === "led")) continue;
+      const pins = this.junctionNodes[i]!;
+      const count = (e.kind === "mosfet" && e.flags & 32) ? 3 : e.kind === "jfet" || e.kind === "diode" || e.kind === "led" ? 2 : 0;
+      const body = e.kind === "mosfet" ? pins.length === 4 ? 3 : e.flags & 1 ? 2 : 1 : 0;
+      for (let pin = 1; pin < count; pin++) {
+        if (pin === body) continue;
+        const a = pins[body]!, b = pins[pin]!;
+        const polarity = (e.kind === "mosfet" || e.kind === "jfet") && e.flags & 1 ? -1 : 1;
+        const oldVoltage = polarity * (at(a) - at(b));
+        const newVoltage = polarity * ((a < 0 ? 0 : next[a]!) - (b < 0 ? 0 : next[b]!));
+        // Reverse-biased junctions can move freely. Bound forward excursions
+        // before their exponential current overwhelms the Newton linearization.
+        const ceiling = Math.max(0.5, oldVoltage + 0.1);
+        if (newVoltage > ceiling) damping = Math.min(damping, (ceiling - oldVoltage) / (newVoltage - oldVoltage));
+        if (e.type === "z") {
+          const floor = Math.min(-e.params[1]!, oldVoltage - .1);
+          if (newVoltage < floor) damping = Math.min(damping, (floor - oldVoltage) / (newVoltage - oldVoltage));
+        }
+      }
+    }
+    for (let i = 0; i < next.length; i++) solution[i] = solution[i]! + damping * (next[i]! - solution[i]!);
+    // A sampled digital branch fixes its output for this solve. Analog damping
+    // must not move that output through a comparator's linear region.
+    for (const [i, e] of this.circuit.elements.entries()) if (["schmitt", "inverter", "and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind)) {
+      const output = this.nodes[i]!.at(-1)!;
+      if (output >= 0) solution[output] = next[output]!;
+    }
+    }
+    if (!converged) throw new Error("circuit did not converge within the iteration limit");
+    const voltageAt = (node: number): number => node < 0 ? 0 : solution[node]!;
+    const nextCrystals = new Map(this.crystals);
+    const elements: ElementState[] = this.circuit.elements.map((e, i) => {
+      const voltages = this.nodes[i]!.map(voltageAt);
+      const outputDevice = ["opamp", "comparator", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind);
+      const voltage = e.kind === "timer" ? voltages[5]! - (voltages[7] ?? 0) : outputDevice ? voltages.at(-1)! : (voltages[0] ?? 0) - (voltages[1] ?? 0);
+      let amperes = 0;
+      if (e.kind === "resistor") amperes = voltage / e.params[0]!;
+      if (e.kind === "spark-gap") amperes = voltage / e.params[digital[i] ? 0 : 1]!;
+      if (e.kind === "memristor") amperes = voltage / memristors.get(i)!.resistance;
+      if (e.kind === "crystal") {
+        const c = crystals.get(i)!, history = this.crystals.get(i)!;
+        const parallelCurrent = c.parallelConductance * voltage + c.parallelSource;
+        const seriesCurrent = c.seriesConductance * voltage + c.seriesSource;
+        const seriesVoltage = history.seriesVoltage + c.seriesResistance * (seriesCurrent + (this.steps === 1 ? 0 : history.seriesCurrent));
+        const inductorVoltage = c.inductorResistance * (seriesCurrent - history.seriesCurrent) - history.inductorVoltage;
+        if (![seriesVoltage, inductorVoltage].every(Number.isFinite)) throw new Error("circuit numerical overflow");
+        nextCrystals.set(i, { parallelCurrent, seriesCurrent, seriesVoltage, inductorVoltage });
+        amperes = parallelCurrent + seriesCurrent;
+      }
+      const previous = this.state.elements[i]!, trapezoidal = !(e.flags & 2);
+      if (e.kind === "capacitor") {
+        if (e.type === "pc" && voltage < -e.params[3]!) throw new Error("capacitor exceeded max reverse voltage");
+        const series = this.capacitorResistance[i]!, resistance = timeStep / ((trapezoidal ? 2 : 1) * e.params[0]!);
+        amperes = (voltage - previous.voltage + (series - (trapezoidal ? resistance : 0)) * previous.current) / (resistance + series);
+      }
+      if (e.kind === "inductor") amperes = previous.current + timeStep / ((trapezoidal ? 2 : 1) * e.params[0]!) * (voltage + (trapezoidal ? previous.voltage : 0));
+      if (e.kind === "ammeter") amperes = solution[this.sourceIndices[i]!]!;
+      if (e.kind === "current") amperes = this.initialCurrents[i]!;
+      if (e.kind === "voltage" || e.kind === "rail" || e.kind === "sweep" || e.kind === "am-source" || e.kind === "fm-source") amperes = solution[this.sourceIndices[i]!]! * (e.kind === "voltage" || e.kind === "am-source" || e.kind === "fm-source" ? -1 : 1);
+      if (outputDevice || e.kind === "logic-input") amperes = solution[this.sourceIndices[i]!]!;
+      if (e.kind === "diode" || e.kind === "led") {
+        const [a = -1, b = -1] = this.junctionNodes[i]!;
+        amperes = this.junctionNodes[i] !== this.nodes[i]
+          ? junction(voltageAt(a) - voltageAt(b), e, 0).current : junction(voltage, e).current;
+      }
+      if (!Number.isFinite(amperes)) throw new Error("circuit numerical overflow");
+      const channel = (e.kind === "mosfet" || e.kind === "jfet") ? fieldEffect(voltages, e) : undefined;
+      const currents = e.kind === "transistor" ? bipolar(voltages, e.params).currents
+        : channel ? channel.currents : voltages.map(() => 0);
+      if (e.kind === "transistor") amperes = currents[1]!;
+      else if (channel) amperes = channel.current;
+      else if (e.kind === "gyrator") {
+        currents[0] = (voltages[1]! - voltages[3]!) / e.params[0]!;
+        currents[1] = -(voltages[0]! - voltages[2]!) / e.params[0]!;
+        currents[2] = -currents[0]; currents[3] = -currents[1];
+        amperes = currents[0];
+      }
+      else if (e.kind === "transmission-line") {
+        if (Math.abs(voltages[0]!) > 1e-5 || Math.abs(voltages[1]!) > 1e-5)
+          throw new Error("transmission line return terminals must be grounded");
+        const line = this.transmissionLines.get(i)!;
+        for (let port = 0; port < 2; port++) {
+          currents[port + 2] = (voltages[port + 2]! - voltages[port]! - line.incoming[port]!) / e.params[1]!;
+          currents[port] = -currents[port + 2]!;
+        }
+      }
+      else if (e.kind === "relay") {
+        const relay = relays.get(i)!;
+        amperes = relay.conductance * (voltages.at(-2)! - voltages.at(-1)!) + relay.source;
+        currents[currents.length - 2] = amperes; currents[currents.length - 1] = -amperes;
+        for (let pole = 0; pole < e.params[0]!; pole++) for (let contact = 0; contact < 2; contact++) {
+          const common = 3 * pole, post = common + 1 + contact;
+          const branch = relay.contact === contact || relay.contact === 2 || !(e.flags & 16)
+            ? (voltages[common]! - voltages[post]!) / e.params[relay.contact === contact ? 3 : 4]! : 0;
+          currents[common] = currents[common]! + branch;
+          currents[post] = -branch + (e.flags & 16 ? voltages[post]! / e.params[4]! : 0);
+        }
+      }
+      else if (e.kind === "transformer") {
+        const t = transformers.get(i)!, v1 = voltages[0]! - voltages[2]!, v2 = voltages[1]! - voltages[3]!;
+        currents[0] = t.primary * v1 + t.mutual * v2 + t.source1;
+        currents[1] = t.mutual * v1 + t.secondary * v2 + t.source2;
+        currents[2] = -currents[0]; currents[3] = -currents[1];
+      }
+      else if (e.kind === "phase-comparator") currents[2] = solution[this.sourceIndices[i]!]!;
+      else if (e.kind === "vco") {
+        const k = this.sourceIndices[i]!;
+        currents[1] = solution[k]!;
+        currents[4] = solution[k + 1]!; currents[5] = solution[k + 2]!;
+        currents[0] = -currents[4];
+        currents[2] = (digital[i] ? 1 : -1) * (currents[4]! + currents[5]!) + (voltages[2]! - voltages[3]!) * 1e-6;
+        currents[3] = -currents[2];
+      }
+      else if (e.kind === "current-conveyor") {
+        currents[0] = solution[this.sourceIndices[i]!]!;
+        currents[2] = e.params[0]! * currents[0]!;
+      }
+      else if (e.kind === "potentiometer") {
+        currents[0] = (voltages[0]! - voltages[2]!) / (e.params[0]! * e.params[1]!);
+        currents[1] = (voltages[1]! - voltages[2]!) / (e.params[0]! * (1 - e.params[1]!));
+        currents[2] = -currents[0]! - currents[1]!;
+      }
+      else if (e.kind === "analog-switch") {
+        const closed = !!digital[i];
+        for (let pin = 1; pin < voltages.length - 1; pin++) {
+          const current = (voltages[0]! - voltages[pin]!) / e.params[(pin === 1 ? closed : !closed) ? 0 : 1]!;
+          currents[pin] = -current; currents[0] = currents[0]! + current;
+        }
+        amperes = -currents[e.type === "160" && !closed ? 2 : 1]!;
+      }
+      else if (e.kind === "logic-output" && e.flags & 4) currents[0] = voltages[0]! / 1e6;
+      else if (e.kind === "comparator") currents[2] = voltages[2]! * ((digital[i] ? .05 : 0) + 1e-10);
+      else if (outputDevice) currents[currents.length - 1] = amperes;
+      else if (e.kind === "timer") {
+        const ground = voltages[7] ?? 0;
+        const outputCurrent = voltages[5]! - (digital[i] ? voltages[3]! : ground);
+        currents[0] = digital[i] ? 0 : (voltages[0]! - ground) * 0.1;
+        const upper = (voltages[3]! - voltages[4]!) / 5000;
+        const lower = (voltages[4]! - ground) / 10000;
+        currents[3] = upper - (digital[i] ? outputCurrent : 0);
+        currents[4] = lower - upper;
+        currents[5] = outputCurrent;
+        if (currents.length > 7) currents[7] = -lower - currents[0]! - (digital[i] ? 0 : outputCurrent);
+      } else if (e.kind === "flip-flop") {
+        const output = e.type === "155" ? 1 : 3;
+        currents[output] = solution[this.sourceIndices[i]!]!;
+        currents[output + 1] = solution[this.sourceIndices[i]! + 1]!;
+        amperes = currents[output]! + currents[output + 1]!;
+      } else if (e.kind === "rom") {
+        const value = digital[i]!, enabled = value >= 0, addressBits = e.params[0]!, dataBits = e.params[1]!;
+        for (let bit = 0; bit < dataBits; bit++) {
+          const pin = addressBits + 1 + bit;
+          const target = enabled && Math.floor(value / 2 ** (dataBits - 1 - bit)) % 2 ? 5 : 0;
+          currents[pin] = (voltages[pin]! - target) * (enabled ? 1 : 1e-8);
+        }
+      } else if (e.kind === "dac") {
+        currents[e.params[0]!] = solution[this.sourceIndices[i]!]!;
+      } else if (e.kind === "adc") {
+        for (let pin = 0; pin < e.params[0]!; pin++) currents[pin] = solution[this.sourceIndices[i]! + pin]!;
+      } else if (e.kind === "multiplexer") {
+        currents[currents.length - 1] = solution[this.sourceIndices[i]!]!;
+      } else if (e.kind === "demultiplexer") {
+        for (let pin = 0; pin < 2 ** e.params[0]!; pin++) currents[pin] = solution[this.sourceIndices[i]! + pin]!;
+      } else if (e.kind === "segment-decoder") {
+        for (let pin = 0; pin < 7; pin++) currents[pin] = solution[this.sourceIndices[i]! + pin]!;
+      } else if (e.kind === "shift-register") {
+        if (e.type === "PisoShift") currents[2] = solution[this.sourceIndices[i]!]!;
+        else for (let bit = 0; bit < e.params[0]!; bit++) currents[bit + 2] = solution[this.sourceIndices[i]! + bit]!;
+      } else if (e.kind === "latch") {
+        for (let bit = 0; bit < e.params[0]!; bit++) currents[e.params[0]! + bit] = solution[this.sourceIndices[i]! + bit]!;
+      } else if (e.kind === "decade" || e.kind === "binary-counter") {
+        for (let pin = 2; pin < e.params[0]! + 2; pin++) currents[pin] = solution[this.sourceIndices[i]! + pin - 2]!;
+        amperes = currents.reduce((sum, value) => sum + value, 0);
+      } else if (e.kind === "am-source" || e.kind === "fm-source") currents[0] = -amperes;
+      else if (currents.length) {
+        currents[0] = amperes; if (currents.length > 1) currents[1] = -amperes;
+      }
+      if (![amperes, ...currents].every(Number.isFinite)) throw new Error("circuit numerical overflow");
+      return { voltage, current: amperes, voltages, currents, charge: 0, ...memristors.get(i),
+        ...(e.kind === "decimal-display" || e.kind === "segment-display" ? { displayValue: digital[i]! } : {}),
+        ...(e.kind === "relay" ? { relayPosition: relays.get(i)!.position } : {}) };
+    });
+    connectorCurrents(this.circuit, elements);
+    for (let i = 0; i < elements.length; i++) {
+      const charge = this.state.elements[i]!.charge + elements[i]!.current * timeStep;
+      if (!Number.isFinite(charge)) throw new Error("circuit numerical overflow");
+      elements[i] = { ...elements[i]!, charge };
+      if (this.circuit.elements[i]!.kind === "gyrator") {
+        const secondaryCharge = (this.state.elements[i]!.secondaryCharge ?? 0) + elements[i]!.currents[1]! * timeStep;
+        if (!Number.isFinite(secondaryCharge)) throw new Error("circuit numerical overflow");
+        elements[i] = { ...elements[i]!, secondaryCharge };
+      }
+    }
+    this.crystals = nextCrystals; this.relays = relays;
+    for (const [i, line] of this.transmissionLines) {
+      const voltages = elements[i]!.voltages;
+      const left = 2 * (voltages[2]! - voltages[0]!) - line.incoming[0]!;
+      const right = 2 * (voltages[3]! - voltages[1]!) - line.incoming[1]!;
+      if (!Number.isFinite(left) || !Number.isFinite(right)) throw new Error("circuit numerical overflow");
+      line.samples.push({ time: this.transmissionTime,
+        left, right });
+      this.delaySamples++;
+      const wave = (target: number, left: boolean): number => {
+        let low = line.head, high = line.samples.length;
+        const roundoff = Number.EPSILON * Math.max(this.transmissionTime, line.delay) * 8;
+        while (low < high) {
+          const middle = (low + high) >>> 1;
+          if (line.samples[middle]!.time <= target + roundoff) low = middle + 1;
+          else high = middle;
+        }
+        return low > line.head ? line.samples[low - 1]![left ? "left" : "right"] : line.incoming[left ? 1 : 0]!;
+      };
+      elements[i] = { ...elements[i]!, voltageProfile: Array.from({ length: 33 }, (_, position) =>
+        (wave(this.transmissionTime - line.delay * position / 32, true)
+          + wave(this.transmissionTime - line.delay * (1 - position / 32), false)) / 2) };
+    }
+    this.transmissionTime += timeStep / this.circuit.timeStep;
+    for (const [i, sweep] of this.sweeps) {
+      const e = this.circuit.elements[i]!, [min, max, , duration] = e.params as readonly [number, number, number, number];
+      // Integrate phase using the current frequency, then move to the next
+      // sweep sample. Reversals retain their endpoint sample and phase.
+      sweep.phase += 2 * Math.PI * sweep.frequency * timeStep;
+      const multiplier = (max / min) ** (timeStep / duration);
+      sweep.frequency = e.flags & 1 ? sweep.frequency * (sweep.direction > 0 ? multiplier : 1 / multiplier)
+        : sweep.frequency + sweep.direction * (max - min) * timeStep / duration;
+      if (sweep.frequency > max) {
+        if (e.flags & 2) sweep.direction = -1;
+        else sweep.frequency = min;
+      } else if (sweep.frequency < min) sweep.direction = 1;
+      if (![sweep.phase, sweep.frequency].every(Number.isFinite)) throw new Error("circuit numerical overflow");
+    }
+    // White noise is held through every nonlinear solve, then renewed once
+    // for the next interval. A local seed makes reset and exported previews
+    // reproducible without correlating different source elements.
+    for (const i of this.noise.keys()) {
+      let random = this.noiseRandom;
+      random ^= random << 13; random ^= random >>> 17; random ^= random << 5;
+      this.noiseRandom = random;
+      const e = this.circuit.elements[i]!;
+      this.noise.set(i, e.params[3]! + e.params[2]! * ((random >>> 0) / 0x80000000 - 1));
+    }
+    for (const [i, cycles] of fmCycles) this.fmPhases.set(i, { cycles, time: this.state.time });
+    // Prepare the next antenna sample only after the complete electrical solve.
+    for (const [i, phase] of this.antennaPhases)
+      this.antennaPhases.set(i, phase + 2 * Math.PI * timeStep * (2200 + 100 * Math.sin(2 * Math.PI * 13 * time)));
+    this.solution = solution;
+    this.digital = digital;
+    this.parallelLoads = parallelLoads;
+    if (this.steps === 1) for (const [i, previous] of parallelLoads)
+      parallelLoads.set(i, { ...previous, high: voltageAt(this.nodes[i]![0]!) > 2.5 });
+    this.clockHigh = this.nodes.map((pins, i) => {
+      const e = this.circuit.elements[i]!;
+      if (e.kind !== "flip-flop" && e.kind !== "binary-counter" && e.kind !== "latch" && e.kind !== "shift-register") return voltageAt(pins[0] ?? -1) > 2.5;
+      const clock = e.kind === "shift-register" ? 1 : e.kind === "latch" ? 2 * e.params[0]! : e.kind === "binary-counter" ? 0 : e.type === "155" ? 3 : 1;
+      return this.steps === 1 ? voltageAt(pins[clock]!) > 2.5 : clockHigh[i]!;
+    });
+    this.scopeHistory.record({ time, elements }, this.state.time);
+    this.state = { time, elements };
+  }
+
+  advance(duration: number): CircuitState {
+    if (!Number.isFinite(duration) || duration < 0) throw new Error("invalid simulation duration");
+    const count = duration === 0 ? 0 : Math.max(1, Math.ceil(duration / this.circuit.timeStep - 1e-10));
+    if (count > this.limits.maxSteps - this.steps) throw new Error("circuit step limit exceeded");
+    const end = this.state.time + duration;
+    for (let i = 0; i < count && this.state.time < end; i++) {
+      const remaining = end - this.state.time;
+      // Preserve a full timestep when only subtraction roundoff makes it short.
+      // A spurious shorter step can move a sweep reversal to the next sample.
+      const roundoff = Number.EPSILON * Math.max(Math.abs(end), this.circuit.timeStep) * 4;
+      this.integrate(remaining >= this.circuit.timeStep - roundoff ? this.circuit.timeStep : remaining);
+    }
+    return this.snapshot();
+  }
+}

@@ -9533,6 +9533,14 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, Str
             2,
         );
     }
+    let warning = if never_overwrite && explicit_overwrite {
+        "caution:  both -n and -o specified; ignoring -o\n"
+    } else {
+        ""
+    };
+    if warning.len() > budget.remaining_output_bytes() {
+        return err_out(&budget.record_exceeded(crate::ShellLimits::limit_error("maxOutputBytes", budget.limits.max_output_bytes)), 2);
+    }
     let mut arch = raw_arch;
     let file = if arch == "-" {
         None
@@ -9553,7 +9561,7 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, Str
             resolve_fuse_path(fs, &crate::vfs::stream_string_to_bytes(&full), &options)
         })() else {
             return err_out(
-                &format!("unzip:  cannot find or open {arch}, {arch}.zip or {arch}.ZIP.\n"),
+                &format!("{warning}unzip:  cannot find or open {arch}, {arch}.zip or {arch}.ZIP.\n"),
                 9,
             );
         };
@@ -9562,7 +9570,7 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, Str
     let archive_input = if let Some((path, resolved)) = &file {
         match ZipInput::open(fs, budget, path, &resolved.entry.stat.metadata) {
             Ok(input) => input,
-            Err(e) => return err_out(&format!("unzip: {}\n", tar_format::display(&e)), 2),
+            Err(e) => return err_out(&format!("{warning}unzip: {}\n", tar_format::display(&e)), 2),
         }
     } else {
         if crate::vfs::stream_byte_len(stdin) > budget.limits.max_input_bytes {
@@ -9579,7 +9587,7 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, Str
     };
     let failure = |stdout: String, message: &str| BuiltinOutcome {
         stdout,
-        stderr: format!("unzip: {}\n", tar_format::display(message)),
+        stderr: format!("{warning}unzip: {}\n", tar_format::display(message)),
         exit_code: 2,
     };
     let (entries, comment) = match crate::commands::codecs::zip_directory(
@@ -9589,11 +9597,11 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, Str
         Ok(index) => index,
         Err(e) if e == "ZIP missing end record" => return BuiltinOutcome {
             stdout: out,
-            stderr: format!(concat!("[{}]\n",
+            stderr: format!(concat!("{}[{}]\n",
                 "  End-of-central-directory signature not found.  Either this file is not\n",
                 "  a zipfile, or it constitutes one disk of a multi-part archive.  In the\n",
                 "  latter case the central directory and zipfile comment will be found on\n",
-                "  the last disk(s) of this archive.\n"), unzip_filtered(&arch)),
+                "  the last disk(s) of this archive.\n"), warning, unzip_filtered(&arch)),
             exit_code: 9,
         },
         Err(e) => return failure(out, &e),
@@ -9642,7 +9650,7 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, Str
     if entries.is_empty() {
         return BuiltinOutcome {
             stdout: out,
-            stderr: format!("warning [{}]:  zipfile is empty\n", unzip_filtered(&arch)),
+            stderr: format!("{warning}warning [{}]:  zipfile is empty\n", unzip_filtered(&arch)),
             exit_code: 1,
         };
     }
@@ -9722,7 +9730,7 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, Str
             1
         }
     };
-    let mut stderr = String::new();
+    let mut stderr = warning.to_owned();
     let padded = |s: &str| {
         let s = unzip_filtered(s);
         let n = 22usize.saturating_sub(s.len());
@@ -9738,7 +9746,7 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, Str
     if test_only || effective_pipe || names_only || list_table {
         use std::fmt::Write;
         let list = list_table && !effective_pipe && !test_only;
-        if list {
+        if list && quiet_level < 2 {
             out.push_str(if verbose_list { " Length   Method    Size  Cmpr    Date    Time   CRC-32   Name\n--------  ------  ------- ---- ---------- ----- --------  ----\n" }
                 else { "  Length      Date    Time    Name\n---------  ---------- -----   ----\n" });
         }
@@ -9825,7 +9833,7 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, Str
                 }
             }
         }
-        if list {
+        if list && quiet_level < 2 {
             let count = selected.len();
             let label = if count == 1 { "file" } else { "files" };
             if verbose_list {
@@ -9836,6 +9844,11 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, Str
         }
         let status = password_status(bad_passwords, selection_status);
         if test_only {
+            if status == 0 {
+                // Successful integrity reports include the option warning on stdout.
+                out.insert_str(0, warning);
+                stderr.clear();
+            }
             out.push_str(&unmatched);
             out.push_str(&unmatched_exclusions);
             if quiet_level < 2 {
@@ -9926,7 +9939,7 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, Str
             remaining = rest;
             Some(String::from_utf8_lossy(line))
         };
-        let mut prompt_bytes = crate::vfs::stream_byte_len(&out);
+        let mut prompt_bytes = crate::vfs::stream_byte_len(&out) + warning.len();
         let progress = |out: &mut String, used: &mut usize, line: &str| -> Result<(), String> {
             *used += crate::vfs::stream_byte_len(line);
             if *used > budget.remaining_output_bytes() {

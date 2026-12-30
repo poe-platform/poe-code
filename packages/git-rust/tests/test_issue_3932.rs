@@ -107,7 +107,7 @@ fn archive_stdout_is_the_same_binary_tar_as_output_file() {
     ok(&fs, &["archive", "HEAD", "-o", "out.tar"]);
     assert_eq!(bytes, fs.read("/repo/out.tar").unwrap());
     assert_eq!(&bytes[257..262], b"ustar");
-    assert_eq!(&bytes[512..516], &[0, 255, 128, 10]);
+    assert_eq!(&bytes[1536..1540], &[0, 255, 128, 10]);
 }
 #[test]
 fn worktree_add_checks_out_branch_and_lists_its_own_head() {

@@ -1660,10 +1660,19 @@ function cairoColor(color: PdfRgbColor): PdfRgbColor {
   return { r: cairoComponent(color.r), g: cairoComponent(color.g), b: cairoComponent(color.b) };
 }
 
+function splashImageEdge(value: number, reversed: boolean, origin: number): number {
+  // DPI round trips can put an integral endpoint a few ULPs below its pixel.
+  const nearest = Math.round(value);
+  if (Math.abs(value - nearest) <= 4 * Number.EPSILON * Math.max(1, Math.abs(value), Math.abs(origin))) value = nearest;
+  // The driver reverses pixel indices with extent - 1 - index. Quantize on
+  // the final axis so an inclusive integral endpoint stays on that endpoint.
+  return reversed ? Math.ceil(value) - 1 : Math.floor(value);
+}
+
 /** Image sampling has its own resumable loop so path-only pages do not compile
  * the per-pixel image branches in the frequently resumed layer renderer. */
 function* paintImageSteps(bitmap: RgbaBitmap, img: PdfEvaluatedImage,
-  page: Pick<PdfDisplayList, "height" | "origin">, scale: number, window: PdfCropRect | undefined,
+  page: Pick<PdfDisplayList, "height" | "origin" | "rotation">, scale: number, window: PdfCropRect | undefined,
   images: RasterImageInput | undefined, clipMask: Uint8Array | undefined,
   groupAlpha: Float32Array | undefined, splashImageSampling: boolean, work: number, scaleY = scale): Generator<void, number, void> {
   const { data: rgba, width, height } = bitmap;
@@ -1678,26 +1687,31 @@ function* paintImageSteps(bitmap: RgbaBitmap, img: PdfEvaluatedImage,
   const cornersPdfY = [f, b + f, b + d + f, d + f];
   const cornersPx = cornersPdfX.map(cx => (cx - originX) * scale - offsetX);
   const cornersPy = cornersPdfY.map(cy => (pageTop - cy) * scaleY - offsetY);
-  // Poppler paints both endpoint pixels of axis-aligned images, including
+  // Splash paints both endpoint pixels of axis-aligned images, including
   // fractional edges whose pixel centers lie outside the image rectangle.
   const axisAligned = (b === 0 && c === 0) || (a === 0 && d === 0);
+  const inclusiveEdges = splashImageSampling && axisAligned;
+  const floorX = inclusiveEdges
+    ? (x: number) => splashImageEdge(x, page.rotation === 180 || page.rotation === 270, Math.max(Math.abs(originX * scale), offsetX)) : Math.floor;
+  const floorY = inclusiveEdges
+    ? (y: number) => splashImageEdge(y, page.rotation === 90 || page.rotation === 180, Math.max(Math.abs(pageTop * scaleY), offsetY)) : Math.floor;
   // Splash axis-aligned images cover every pixel overlapping a rectangular
   // clip. The raster bounds below already enforce that overlap.
-  const clipPixelCenters = !splashImageSampling || !axisAligned;
+  const clipPixelCenters = !inclusiveEdges;
   const clipMinPx = img.clipRect ? Math.floor((img.clipRect[0] - originX) * scale) - offsetX : 0;
   const clipMaxPx = img.clipRect ? Math.ceil((img.clipRect[2] - originX) * scale) - offsetX - 1 : width - 1;
   const clipMinPy = img.clipRect ? Math.floor((pageTop - img.clipRect[3]) * scaleY) - offsetY : 0;
   const clipMaxPy = img.clipRect ? Math.ceil((pageTop - img.clipRect[1]) * scaleY) - offsetY - 1 : height - 1;
-  const left = Math.floor(cornersPx[0]!), top = Math.floor(cornersPy[3]!);
-  const right = Math.floor(cornersPx[1]!), bottom = Math.floor(cornersPy[0]!);
+  const left = floorX(cornersPx[0]!), top = floorY(cornersPy[3]!);
+  const right = floorX(cornersPx[1]!), bottom = floorY(cornersPy[0]!);
   const dx = img.width / (right - left + 1), dy = img.height / (bottom - top + 1);
   const splashAxis = splashImageSampling && a > 0 && d > 0 && b === 0 && c === 0;
   const splash = splashAxis && dx <= 1 && dy <= 1 && dx > 0.25 && dy > 0.25;
   const splashDown = splashAxis && (dx > 1 || dy > 1);
-  const minPx = Math.max(0, clipMinPx, Math.floor(Math.min(...cornersPx)));
-  const maxPx = Math.min(width - 1, clipMaxPx, axisAligned ? Math.floor(Math.max(...cornersPx)) : Math.ceil(Math.max(...cornersPx)) - 1);
-  const minPy = Math.max(0, clipMinPy, Math.floor(Math.min(...cornersPy)));
-  const maxPy = Math.min(height - 1, clipMaxPy, axisAligned ? Math.floor(Math.max(...cornersPy)) : Math.ceil(Math.max(...cornersPy)) - 1);
+  const minPx = Math.max(0, clipMinPx, floorX(Math.min(...cornersPx)));
+  const maxPx = Math.min(width - 1, clipMaxPx, inclusiveEdges ? floorX(Math.max(...cornersPx)) : Math.ceil(Math.max(...cornersPx)) - 1);
+  const minPy = Math.max(0, clipMinPy, floorY(Math.min(...cornersPy)));
+  const maxPy = Math.min(height - 1, clipMaxPy, inclusiveEdges ? floorY(Math.max(...cornersPy)) : Math.ceil(Math.max(...cornersPy)) - 1);
   if (minPx > maxPx || minPy > maxPy) return work;
 
   // Measure source-pixel footprints through the inverse transform so that
@@ -1731,7 +1745,7 @@ function* paintImageSteps(bitmap: RgbaBitmap, img: PdfEvaluatedImage,
       const dxPdf = xPdf - e;
       let u = (d * dxPdf - c * dyPdf) / det;
       let v = (-b * dxPdf + a * dyPdf) / det;
-      if (axisAligned) {
+      if (inclusiveEdges) {
         u = Math.max(0, Math.min(1, u));
         v = Math.max(0, Math.min(1, v));
       } else if (u < 0 || u > 1 || v < 0 || v > 1) continue;
@@ -2139,7 +2153,7 @@ function rasterWindowScale(page: Pick<PdfDisplayList, "width" | "height" | "user
  * background quantization.
  * Each operation is painted before advancing its source. Individual paths,
  * resources and nested captures still have the evaluator's memory ownership. */
-export async function renderOperationStreamWindow(page: Pick<PdfDisplayList, "width" | "height" | "origin" | "userUnit">,
+export async function renderOperationStreamWindow(page: Pick<PdfDisplayList, "width" | "height" | "origin" | "userUnit"> & Partial<Pick<PdfDisplayList, "rotation">>,
   operations: (() => AsyncIterable<PdfPaintOperation>) | PdfStoredOperations, window: PdfCropRect,
   options: PdfRasterWindowOptions & { readonly signal?: AbortSignal } = {}, samplerCache: RetainedImageSamplerCache = {}): Promise<RgbaBitmap> {
   const [scale, scaleY] = rasterWindowScale(page, window, options);
@@ -2161,7 +2175,7 @@ export async function renderOperationStreamWindow(page: Pick<PdfDisplayList, "wi
   if (!options.transparent && typeof operations === "function") for await (const operation of cursor(operations)) {
     if (hasCompositingEffects([operation])) { input.compositing = true; break; }
   }
-  const list: PdfDisplayList = { ...page, pageIndex: 0, rotation: 0, glyphs: [], paths: [], images: [], annotations: [], operations: [] };
+  const list: PdfDisplayList = { ...page, pageIndex: 0, rotation: page.rotation ?? 0, glyphs: [], paths: [], images: [], annotations: [], operations: [] };
   const images: RasterImageInput = {signal};
   // Stored replay already checks cancellation and owns its borrowed buffers.
   // Pull it directly; the raster driver below checks again before painting.

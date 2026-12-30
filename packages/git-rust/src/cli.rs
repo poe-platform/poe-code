@@ -140,9 +140,8 @@ pub fn execute_git_cli_with_input(
             continue;
         }
         if filtered.is_empty() && args[idx] == "-c" && idx + 1 < args.len() {
-            if let Some((k, v)) = args[idx + 1].split_once('=') {
-                config_scope.add(k.trim(), v.trim());
-            }
+            let (k, v) = args[idx + 1].split_once('=').unwrap_or((args[idx + 1], "true"));
+            config_scope.add(k.trim(), v);
             idx += 2;
             continue;
         }
@@ -150,7 +149,7 @@ pub fn execute_git_cli_with_input(
             && let Some(kv) = args[idx].strip_prefix("-c")
             && let Some((k, v)) = kv.split_once('=')
         {
-            config_scope.add(k.trim(), v.trim());
+            config_scope.add(k.trim(), v);
             idx += 1;
             continue;
         }
@@ -1434,6 +1433,10 @@ pub fn execute_git_cli_with_input(
                                 options.mode = crate::cli_files::DiffMode::Status;
                                 continue;
                             }
+                            "--raw" => {
+                                options.mode = crate::cli_files::DiffMode::Raw;
+                                continue;
+                            }
                             "--stat" => {
                                 options.mode = crate::cli_files::DiffMode::Stat;
                                 continue;
@@ -1760,12 +1763,37 @@ pub fn execute_git_cli_with_input(
             let mut reset_branch = false;
             let mut orphan = false;
             let mut quiet = false;
+            let mut force = false;
             let mut args = sub_args.iter().copied();
             while let Some(arg) = args.next() {
-                if matches!(arg, "-b" | "-B" | "-c" | "-C")
-                    || (subcmd == "checkout" && arg == "--orphan")
-                {
-                    let Some(name) = args.next().filter(|name| !name.starts_with('-')) else {
+                let mut takes_branch = subcmd == "checkout" && arg == "--orphan";
+                let mut attached_name = None;
+                if arg == "--quiet" {
+                    quiet = true;
+                } else if arg == "--force" {
+                    force = true;
+                } else if arg.starts_with('-') && !arg.starts_with("--") && arg != "-" {
+                    for (index, flag) in arg.char_indices().skip(1) {
+                        match flag {
+                            'q' => quiet = true,
+                            'f' => force = true,
+                            'b' | 'B' | 'c' | 'C' => {
+                                takes_branch = true;
+                                reset_branch = matches!(flag, 'B' | 'C');
+                                attached_name = arg.get(index + 1..).filter(|name| !name.is_empty());
+                                break;
+                            }
+                            _ => {}
+                        }
+                    }
+                } else if !arg.starts_with('-') || arg == "-" {
+                    positionals.push(arg);
+                }
+                if takes_branch {
+                    let Some(name) = attached_name
+                        .or_else(|| args.next())
+                        .filter(|name| !name.starts_with('-'))
+                    else {
                         return CliResult::err(
                             129,
                             format!("error: option '{arg}' requires a branch name\n"),
@@ -1774,12 +1802,7 @@ pub fn execute_git_cli_with_input(
                     if branch_name.replace(name).is_some() {
                         return CliResult::err(129, "error: multiple branch creation options\n");
                     }
-                    reset_branch = matches!(arg, "-B" | "-C");
                     orphan = arg == "--orphan";
-                } else if matches!(arg, "-q" | "--quiet") {
-                    quiet = true;
-                } else if !arg.starts_with('-') || arg == "-" {
-                    positionals.push(arg);
                 }
             }
             let create_new = branch_name.is_some();
@@ -1827,7 +1850,6 @@ pub fn execute_git_cli_with_input(
                     };
                 }
             }
-            let force = sub_args.contains(&"-f") || sub_args.contains(&"--force");
             let Some(&raw_ref_target) = positionals.first() else {
                 return CliResult::err(128, "fatal: missing branch or commit argument\n");
             };
@@ -2989,6 +3011,15 @@ pub fn execute_git_cli_with_input(
             }
             let non_flags: Vec<&str> = sub_args.iter().copied()
                 .skip_while(|a| a.starts_with('-')).collect();
+            let format_value = |value: crate::models::git_config::ConfigValue| {
+                if options.contains(&"--bool") {
+                    value.as_bool().map(|value| format!("{value}\n")).ok_or_else(|| {
+                        CliResult::err(128, format!("fatal: bad boolean config value '{}' for '{}'\n", value.as_str(), non_flags[0].to_ascii_lowercase()))
+                    })
+                } else {
+                    Ok(format!("{}\n", value.as_str()))
+                }
+            };
             if unset_mode {
                 if let Some(&key) = non_flags.first() {
                     if crate::GitConfigManager::get_stored(fs, &gitdir).get(key).is_none() { return CliResult::err(5, ""); }
@@ -3005,13 +3036,19 @@ pub fn execute_git_cli_with_input(
                     if vals.is_empty() {
                         return CliResult::err(1, "");
                     }
-                    return CliResult::ok(vals.into_iter().map(|v| format!("{}\n", v.as_str())).collect::<String>());
+                    return match vals.into_iter().map(format_value).collect::<Result<String, _>>() {
+                        Ok(out) => CliResult::ok(out),
+                        Err(error) => error,
+                    };
                 }
                 return CliResult::err(1, "");
             }
             if non_flags.len() == 1 {
                 match get_config(fs, &gitdir, non_flags[0]) {
-                    Some(v) => CliResult::ok(format!("{}\n", v.as_str())),
+                    Some(v) => match format_value(v) {
+                        Ok(out) => CliResult::ok(out),
+                        Err(error) => error,
+                    },
                     None => CliResult::err(1, ""),
                 }
             } else if non_flags.len() >= 2 {
@@ -4389,11 +4426,11 @@ pub fn execute_git_cli_with_input(
                 return CliResult::err(128, format!("fatal: Unknown archive format '{format}'\n"));
             }
             let tree_ish = arch_pos.first().copied().unwrap_or("HEAD");
-            let Ok(commit_oid) = crate::cli_history::resolve(fs, &gitdir, tree_ish) else {
+            let Ok(object_oid) = crate::cli_history::resolve(fs, &gitdir, tree_ish) else {
                 return CliResult::err(128, format!("fatal: not a valid object name: {tree_ish}\n"));
             };
             let mut tree = std::collections::BTreeMap::new();
-            if crate::commands::worktree::collect_tree_map(fs, &gitdir, &commit_oid, "", &mut tree).is_err() {
+            if crate::commands::worktree::collect_tree_map(fs, &gitdir, &object_oid, "", &mut tree).is_err() {
                 return CliResult::err(128, format!("fatal: failed to read tree for {tree_ish}\n"));
             }
             let mut files: Vec<_> = tree.keys().cloned().collect();
@@ -4419,26 +4456,85 @@ pub fn execute_git_cli_with_input(
                     return CliResult::err(128, format!("fatal: pathspec '{arg}' did not match any files\n"));
                 }
             }
+            let attributes = match crate::cli_archive::ExportAttributes::from_tree(fs, &gitdir, &tree) {
+                Ok(attributes) => attributes,
+                Err(error) => return CliResult::err(128, format!("fatal: {}\n", error.message)),
+            };
+            let commit = crate::cli_history::resolve_commit(fs, &gitdir, &object_oid)
+                .ok()
+                .and_then(|oid| crate::read_commit(fs, &gitdir, &oid).ok());
             let mut archive_bytes = Vec::new();
             let mut zip = (format == "zip").then(|| zip::ZipWriter::new(Cursor::new(Vec::new())));
-            for (fpath, selected) in files.into_iter().zip(selected) {
+            if let Ok(commit_oid) = crate::cli_history::resolve_commit(fs, &gitdir, &object_oid) {
+                if let Some(zip) = &mut zip {
+                    zip.set_comment(commit_oid);
+                } else {
+                    // PAX includes the length of the complete record (40-byte SHA-1).
+                    let comment = format!("52 comment={commit_oid}\n");
+                    append_tar_record(&mut archive_bytes, "pax_global_header", comment.as_bytes(), b'g', 0o666, &[]);
+                }
+            }
+            // Retain parents before filtering children: an ignored placeholder
+            // must not erase its directory. Trailing slashes also give Git's tree order.
+            let mut entries = std::collections::BTreeSet::new();
+            for (fpath, selected) in files.iter().zip(selected) {
                 if !selected { continue; }
-                let entry = &tree[&fpath];
-                let Ok(blob_res) = crate::commands::plumbing::read_blob(fs, &gitdir, &entry.oid, None) else {
-                    continue;
+                entries.insert(fpath.clone());
+                let mut path = fpath.as_str();
+                while let Some((parent, _)) = path.rsplit_once('/') {
+                    if parent.len() < directory_prefix.len() { break; }
+                    entries.insert(format!("{parent}/"));
+                    path = parent;
+                }
+            }
+            // Git writes the prefix itself only when it ends with a slash.
+            for fpath in std::iter::once(String::new()).filter(|_| prefix.ends_with('/')).chain(entries) {
+                let is_directory = fpath.is_empty() || fpath.ends_with('/');
+                if !fpath.is_empty() && attributes.is_ignored(fpath.trim_end_matches('/'), is_directory) { continue; }
+                let (mode, mut data) = if is_directory {
+                    ("040000", Vec::new())
+                } else {
+                    let entry = &tree[&fpath];
+                    let Ok(blob) = crate::commands::plumbing::read_blob(fs, &gitdir, &entry.oid, None) else {
+                        continue;
+                    };
+                    (entry.mode.as_str(), blob.blob)
                 };
-                let entry_name = format!("{prefix}{}", &fpath[directory_prefix.len()..]);
+                if !is_directory && mode != "120000" && attributes.is_substituted(&fpath)
+                    && let Some(commit) = &commit
+                {
+                    data = crate::cli_archive::substitute(&data, &commit.oid, &commit.commit);
+                }
+                let entry_name = if fpath.is_empty() { prefix.clone() }
+                    else { format!("{prefix}{}", &fpath[directory_prefix.len()..]) };
                 if let Some(zip) = &mut zip {
                     let options = zip::write::SimpleFileOptions::default()
                         .compression_method(zip::CompressionMethod::Stored);
+                    if is_directory {
+                        if let Err(error) = zip.add_directory(&entry_name, options.unix_permissions(0o755)) {
+                            return CliResult::err(128, format!("fatal: {error}\n"));
+                        }
+                        continue;
+                    }
+                    if mode == "120000" {
+                        let target = match std::str::from_utf8(&data) {
+                            Ok(target) => target,
+                            Err(error) => return CliResult::err(128, format!("fatal: {error}\n")),
+                        };
+                        if let Err(error) = zip.add_symlink(&entry_name, target, options) {
+                            return CliResult::err(128, format!("fatal: {error}\n"));
+                        }
+                        continue;
+                    }
+                    let options = options.unix_permissions(if mode == "100755" { 0o755 } else { 0o644 });
                     if let Err(error) = zip.start_file(&entry_name, options) {
                         return CliResult::err(128, format!("fatal: {error}\n"));
                     }
-                    if let Err(error) = zip.write_all(&blob_res.blob) {
+                    if let Err(error) = zip.write_all(&data) {
                         return CliResult::err(128, format!("fatal: {error}\n"));
                     }
                 } else {
-                    append_tar_entry(&mut archive_bytes, &entry_name, &blob_res.blob, &entry.mode);
+                    append_tar_entry(&mut archive_bytes, &entry_name, &data, mode);
                 }
             }
             if let Some(zip) = zip {
@@ -6361,6 +6457,8 @@ fn append_tar_entry(out: &mut Vec<u8>, name: &str, data: &[u8], mode: &str) {
             append_tar_record(out, "././@LongLink", &long_link, b'K', 0o644, &[]);
         }
         append_tar_record(out, name, &[], b'2', 0o777, data);
+    } else if mode == "040000" {
+        append_tar_record(out, name, &[], b'5', 0o755, &[]);
     } else {
         append_tar_record(out, name, data, b'0', if mode == "100755" { 0o755 } else { 0o644 }, &[]);
     }

@@ -47,10 +47,10 @@ export interface TarOptions {
   excludeVcsIgnores?: boolean;
   recursion: boolean;
   occurrence?: number;
-  metadata: { mtime?: number; uid?: number; gid?: number; mode?: ReturnType<typeof modeChange>; uname?: string; gname?: string; sameOwner?: boolean; numericOwner?: boolean; touch?: boolean; permissions?: boolean; fullTime?: boolean; delayDirectories?: boolean; preserveAtime?: boolean };
+  metadata: { mtimeNs?: bigint; uid?: number; gid?: number; mode?: ReturnType<typeof modeChange>; uname?: string; gname?: string; sameOwner?: boolean; numericOwner?: boolean; touch?: boolean; permissions?: boolean; fullTime?: boolean; delayDirectories?: boolean; preserveAtime?: boolean };
   overwrite: "replace" | "keep" | "skip" | "newer";
   backup?: CopyBackup;
-  newer?: { seconds: number; ctime: boolean };
+  newer?: { timeNs: bigint; ctime: boolean };
   oneFileSystem?: boolean;
   sparse?: boolean;
   verify?: boolean;
@@ -258,13 +258,9 @@ export async function parseOptions(context: CommandContext, limits: ArchiveLimit
       else { metadata.gid = number; metadata.gname = name; }
     } else if (flag === "mtime") {
       if (!value?.trim()) fail(`invalid mtime: ${value}`);
-      let seconds: number;
       try {
-        seconds = value!.startsWith("@") ? Number(value!.slice(1))
-          : Number(parseDate(value!, new TimeZone(ownEnvironment(context, "TZ") ?? "UTC"), () => BigInt(Date.now()) * 1000000n)) / 1e9;
+        metadata.mtimeNs = parseDate(value!, new TimeZone(ownEnvironment(context, "TZ") ?? "UTC"), () => BigInt(Date.now()) * 1000000n);
       } catch { fail(`invalid mtime: ${value}`); }
-      if (!value || value === "@" || !Number.isFinite(seconds) || Math.abs(seconds * 1000) > 8.64e15) fail(`invalid mtime: ${value}`);
-      metadata.mtime = seconds;
     }
     else if (flag === "S") sparse = true;
     else if (flag === "W") verify = true;
@@ -284,12 +280,10 @@ export async function parseOptions(context: CommandContext, limits: ArchiveLimit
     else if (flag === "backup") backupMode = matchBackupMode(value ?? ownEnvironment(context, "VERSION_CONTROL") ?? "existing");
     else if (flag === "suffix") backupSuffix = normalizeBackupSuffix(value);
     else if (flag === "N" || flag === "newer-mtime") {
-      let seconds: number;
+      if (!value?.trim()) fail(`invalid date: ${value}`);
       try {
-        seconds = value!.startsWith("@") ? Number(value!.slice(1)) : Number(parseDate(value!, new TimeZone(ownEnvironment(context, "TZ") ?? "UTC"), () => BigInt(Date.now()) * 1000000n)) / 1e9;
+        newer = { timeNs: parseDate(value!, new TimeZone(ownEnvironment(context, "TZ") ?? "UTC"), () => BigInt(Date.now()) * 1000000n), ctime: flag === "N" };
       } catch { fail(`invalid date: ${value}`); }
-      if (!value?.trim() || value === "@" || !Number.isFinite(seconds) || Math.abs(seconds * 1000) > 8.64e15) fail(`invalid date: ${value}`);
-      newer = { seconds, ctime: flag === "N" };
     }
     else if (flag === "keep-newer-files") overwrite = "newer";
     else if (flag === "k" || flag === "keep-old-files") overwrite = "keep";

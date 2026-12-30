@@ -12,6 +12,7 @@ const require = createRequire(import.meta.url);
 
 function kernelExports(bash, filesystem) {
   return [
+    `export { createFalstadCommands } from "safe-bash-command-falstad";`,
     `export { createFilesystemHost, createFilesystemClient, encodeWorkerFailure, decodeWorkerFailure } from ${JSON.stringify(resolve(bash, "worker/filesystem.js"))};`,
     `export { Shell } from ${JSON.stringify(resolve(bash, "shell/index.js"))};`,
     `export { createMemoryFuseFileSystem } from ${JSON.stringify(resolve(dirname(filesystem), "fs/memory/index.js"))};`,
@@ -113,6 +114,7 @@ export async function buildBrowserEngine(options = {}) {
   }
   const result = options.workersOnly ? undefined : await build({
     ...shared,
+    define: options.define,
     ...(options.entry
       ? { entryPoints: [resolve(directory, options.entry)] }
       : options.kernelOnly

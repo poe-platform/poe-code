@@ -638,7 +638,7 @@ export class Budget {
     throw reason;
   }
 
-  private checkDataUsage(usage: number): void {
+  checkDataUsage(usage: number): void {
     if (
       this.accounting.allChecksSuspended === 0 &&
       this.accounting.limits.dataSize !== undefined &&

@@ -5,7 +5,7 @@ import { escapeText } from "safe-bash-contracts/escaping";
 import { dirname, normalizePath, pathOf } from "safe-bash-contracts/path";
 import { creationUmask } from "safe-bash-contracts/runtime-control";
 import { shellValueByteLength, shellValueBytes, shellValueFromBytes, shellValueText, type ShellValue } from "safe-bash-contracts/value";
-import { codeOf, concatenate, define, diagnostic, options, output, requireOperands, value } from "safe-bash-io-engine/internal";
+import { codeOf, concatenate, define, diagnostic, options, output, requireOperands, UsageError, value } from "safe-bash-io-engine/internal";
 import { admitFilesystemModes, filesystemCommandRequirements } from "safe-bash-io-engine/commands/filesystem-requirements";
 import { modeChange } from "safe-bash-io-engine/commands/mode-change";
 
@@ -59,7 +59,14 @@ export function createMkdirCommand(configuration: MkdirCommandsOptions = {}): Co
     const mode = value(parsed, "m");
     const mask: unknown = Reflect.get(context.fs, creationUmask);
     const umask = typeof mask === "number" ? mask : 0o022;
-    const directoryMode = mode === undefined ? undefined : modeChange(mode, umask)({ type: "directory", mode: 0o777 });
+    let directoryMode: number | undefined;
+    try {
+      directoryMode = mode === undefined ? undefined : modeChange(mode, umask)({ type: "directory", mode: 0o777 });
+    } catch (error) {
+      if (!(error instanceof UsageError)) throw error;
+      await diagnostic(context, error);
+      return { exitCode: 1 };
+    }
     const recursive = parsed.flags.has("p");
     const createDirectory = async (operand: ShellValue, preflight: boolean): Promise<void> => {
       const path = operandPath(context, operand);
@@ -90,7 +97,12 @@ export function createMkdirCommand(configuration: MkdirCommandsOptions = {}): Co
         await mkdirFusePath(context.fs, parentPath(path), { recursive: true, mode: (0o777 & ~umask) | 0o300, signal: context.signal });
       }
       await mkdirFusePath(context.fs, path, { recursive, mode: directoryMode ?? (0o777 & ~umask), signal: context.signal });
-      for (const directory of created) await output(context, `mkdir: created directory '${escapeText(shellValueText(directory), "display")}'\n`);
+      for (const directory of created) {
+        const name = shellValueText(directory);
+        // A missing child can hide an existing ancestor during the pre-creation stat.
+        if (/(?:^|\/)\.\.\/*$/u.test(name)) continue;
+        await output(context, `mkdir: created directory '${escapeText(name, "display")}'\n`);
+      }
     };
     let exitCode = 0;
     for (const preflight of [true, false]) for (const operand of operands) {

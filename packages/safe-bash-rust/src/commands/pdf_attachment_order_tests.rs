@@ -461,3 +461,62 @@ fn pdf_attachment_order_append_allocates_unique_keys() {
     assert_eq!(entries(&run(&mut shell, &fs, "pdftk in.pdf attach_files z.txt z.txt output out.pdf")).0,
         expected(&[(b"z.txt", b"z.txt", b"new Z"), (b"z.txt-1", b"z.txt", b"new Z")]));
 }
+
+#[test]
+fn pdftk_document_attachments_append_associations_without_changing_page_scope() {
+    for existing in ["", "/AF null", "/AF [4 0 R]", "/AF 5 0 R"] {
+        for pinned in [false, true] {
+            let bodies = [
+                format!("<< /Type /Catalog /Pages 2 0 R {existing} >>").into_bytes(),
+                b"<< /Type /Pages /Count 1 /Kids [3 0 R] >>".to_vec(),
+                b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>".to_vec(),
+                b"<< /Type /Filespec /F (prior) /AFRelationship /Source >>".to_vec(),
+                b"[4 0 R]".to_vec(),
+            ];
+            let original = super::super::pdf_copy::write_objects("1.7", &bodies, 65536).unwrap();
+            let (mut shell, fs) = setup(&original);
+            let selector = if pinned { "to_page 1" } else { "" };
+            let files = if pinned { "a.txt z.txt z.txt" } else { "z.txt a.txt z.txt" };
+            let command = format!("pdftk in.pdf attach_files {files} {selector} output out.pdf");
+            let output = run(&mut shell, &fs, &command);
+            let (mut objects, trailer) = index(&output, "", false, &Default::default(), None).unwrap();
+            let root = trailer.get(b"Root").unwrap();
+            let catalog = objects.resolve(root).unwrap();
+            let had_array = existing.contains('4') || existing.contains('5');
+            let associated = match catalog.get(b"AF").and_then(|value| objects.resolve(value)) {
+                Some(Value::Array(items)) => items,
+                _ => vec![],
+            };
+            let prior = usize::from(had_array);
+            assert_eq!(associated.len(), prior + if pinned { 0 } else { 3 }, "{command} {existing}");
+            if had_array {
+                let spec = objects.resolve(&associated[0]).unwrap();
+                assert_eq!(spec.get(b"AFRelationship").and_then(Value::word), Some(b"/Source".as_slice()));
+            }
+            if existing == "/AF 5 0 R" {
+                assert_eq!(catalog.get(b"AF").and_then(Value::reference), Some((5, 0)));
+            }
+            let specs = if pinned {
+                assert!(catalog.get(b"Names").is_none());
+                let (pages, tree) = objects.page_tree(root.reference().unwrap(), &catalog, 0).unwrap();
+                let page = objects.page_dict(pages[0], &tree).unwrap();
+                let Value::Array(annots) = objects.resolve(page.get(b"Annots").unwrap()).unwrap() else { panic!("annotations") };
+                annots.iter().map(|annot| objects.resolve(annot).unwrap().get(b"FS").unwrap().clone()).collect::<Vec<_>>()
+            } else {
+                let names = objects.resolve(catalog.get(b"Names").unwrap()).unwrap();
+                let pairs = objects.tree_pairs(names.get(b"EmbeddedFiles"), b"Names").unwrap();
+                for spec in &associated[prior..] {
+                    assert!(pairs.iter().any(|(_, named)| named.reference() == spec.reference()));
+                }
+                associated[prior..].to_vec()
+            };
+            assert_eq!(specs.len(), 3);
+            for (reference, filename) in specs.iter().zip([b"a.txt", b"z.txt", b"z.txt"]) {
+                let spec = objects.resolve(reference).unwrap();
+                let Some(Value::String { bytes, .. }) = spec.get(b"F") else { panic!("filename") };
+                assert_eq!(bytes, filename);
+                assert_eq!(spec.get(b"AFRelationship").and_then(Value::word), (!pinned).then_some(b"/Unspecified".as_slice()));
+            }
+        }
+    }
+}

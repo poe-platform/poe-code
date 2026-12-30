@@ -73,7 +73,8 @@ export async function replaceXargsArguments(values: readonly ShellValue[], needl
       offset = start + needle.length;
     }
     bytes.set(source.subarray(offset), written);
-    result.push(bytes);
+    const nul = bytes.indexOf(0);
+    result.push(nul < 0 ? bytes : bytes.subarray(0, nul));
   }
   return result;
 }

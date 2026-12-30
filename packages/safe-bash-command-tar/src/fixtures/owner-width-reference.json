@@ -1,0 +1,179 @@
+{
+  "reference": "GNU tar 1.35; LC_ALL=C.UTF-8; TZ=UTC",
+  "fixtures": [
+    {
+      "name": "expanded",
+      "archive": "H4sIAAAAAAAA/+3UQQ6CMBCF4TmKR3jVBs5DsCobMC01HN9EWLBgK434f5s3mZlFN9NbF9No3yVJlfeflFvSn+ecm6taJnep5ewk20FOYxNNamL76F4hpxA395b5PQ75accxlX4AikqhHfpr6ftf1zKpdr7a+f7tP018AAAAAAAAAAAAAAAAAPbL3nWIxCcAKAAA",
+      "cases": [
+        {
+          "args": [
+            "-tvf",
+            "-"
+          ],
+          "stdout": "-rw-r--r-- archiveuser/archivegroup 1 1970-01-01 00:00 first\n-rw-r--r-- 12/34                    2 1970-01-01 00:00 second\n"
+        },
+        {
+          "args": [
+            "-tvf",
+            "-",
+            "--numeric-owner"
+          ],
+          "stdout": "-rw-r--r-- 12/34             1 1970-01-01 00:00 first\n-rw-r--r-- 12/34             2 1970-01-01 00:00 second\n"
+        },
+        {
+          "args": [
+            "-tvf",
+            "-",
+            "second"
+          ],
+          "stdout": "-rw-r--r-- 12/34             2 1970-01-01 00:00 second\n"
+        }
+      ]
+    },
+    {
+      "name": "reverse",
+      "archive": "H4sIAAAAAAAA/+3UQQ7CIBCF4TmKR3gQUs/TVNRurIFienwT20UXbgU1/7d5E4YENjPnMeXZPkuSuhBeKbdl8Guuh7taJh3lnR1kFZQ898lU5a0vtLT+AJrKcZhup9bzv69lckG+qzz/fRqu4yOWHNPbe1v/kqZyt/+xsAAAAAAAAAAAAAAAAADslz0B7DgWlAAoAAA=",
+      "cases": [
+        {
+          "args": [
+            "-tvf",
+            "-"
+          ],
+          "stdout": "-rw-r--r-- 12/34             1 1970-01-01 00:00 first\n-rw-r--r-- archiveuser/archivegroup 2 1970-01-01 00:00 second\n"
+        },
+        {
+          "args": [
+            "-tvf",
+            "-",
+            "--numeric-owner"
+          ],
+          "stdout": "-rw-r--r-- 12/34             1 1970-01-01 00:00 first\n-rw-r--r-- 12/34             2 1970-01-01 00:00 second\n"
+        },
+        {
+          "args": [
+            "-tvf",
+            "-",
+            "second"
+          ],
+          "stdout": "-rw-r--r-- archiveuser/archivegroup 2 1970-01-01 00:00 second\n"
+        }
+      ]
+    },
+    {
+      "name": "long",
+      "archive": "H4sIAAAAAAAA/+3UOw6DMBCE4TlKjjAYB86D8kBpEgmDxPEjhRRUThUsS//XzMpysc3s/TGlWf9l212Mn3TzzRi23B53s+XQ9m2jk3WAJc3DJHvJksYs1WotvQCKSrfL63kt3f/9bNn92eHo/v/4V2/Fs1YOAAAAAAAAAAAAAAAAgGr2BlhIUHwAKAAA",
+      "cases": [
+        {
+          "args": [
+            "-tvf",
+            "-"
+          ],
+          "stdout": "-rw-r--r-- uuuuuuuuuuuuuuuuuuuuuuuuuuuuuu/gggggggggggggggggggggggggggggg 1 1970-01-01 00:00 first\n-rw-r--r-- u/g                                                           2 1970-01-01 00:00 second\n"
+        },
+        {
+          "args": [
+            "-tvf",
+            "-",
+            "--numeric-owner"
+          ],
+          "stdout": "-rw-r--r-- 12/34             1 1970-01-01 00:00 first\n-rw-r--r-- 12/34             2 1970-01-01 00:00 second\n"
+        },
+        {
+          "args": [
+            "-tvf",
+            "-",
+            "second"
+          ],
+          "stdout": "-rw-r--r-- u/g               2 1970-01-01 00:00 second\n"
+        }
+      ]
+    },
+    {
+      "name": "utf8",
+      "archive": "H4sIAAAAAAAA/+3UTQqDMBCG4TmKR/gaop6n9I9uFIyCS4/hruueoxfqEQrVQhYFVzVU3ieEbwizmM3kfG1Ca78lSYX379RuTu+mnB6jWibnizK3TLaCLrT7xqTH/fv59D1v4xBf24Y+9QBIKpwOdXVMvf9xLZPKXG7l/e8W+i62ST0fAAAAAAAAAAAAAAAAgP2zF7Xu2bAAKAAA",
+      "cases": [
+        {
+          "args": [
+            "-tvf",
+            "-"
+          ],
+          "stdout": "-rw-r--r-- éééééééééééé/😀😀😀😀 1 1970-01-01 00:00 first\n-rw-r--r-- u/g                                       2 1970-01-01 00:00 second\n"
+        },
+        {
+          "args": [
+            "-tvf",
+            "-",
+            "--numeric-owner"
+          ],
+          "stdout": "-rw-r--r-- 12/34             1 1970-01-01 00:00 first\n-rw-r--r-- 12/34             2 1970-01-01 00:00 second\n"
+        },
+        {
+          "args": [
+            "-tvf",
+            "-",
+            "second"
+          ],
+          "stdout": "-rw-r--r-- u/g               2 1970-01-01 00:00 second\n"
+        }
+      ]
+    },
+    {
+      "name": "multi-digit",
+      "archive": "H4sIAAAAAAAA/+3TMQ7CMBBE0T0KRxiDSc4TBQNpCLJjxPGRSAoXaXEE/NeMtbuFmzkPMU32WZLUeP9OuSX9fs5yNjO5Q6uj7WQV5DR10aQu9tfhEXIKcfVu2V/imO/2O56Frf+C+lLox9tp4/6rfMuk1vmmcv/tP9F6AAAAAAAAAAAAAAAA+2ovhpyDJAAoAAA=",
+      "cases": [
+        {
+          "args": [
+            "-tvf",
+            "-"
+          ],
+          "stdout": "-rw-r--r-- archiveuser/archivegroup 12 1970-01-01 00:00 first\n-rw-r--r-- 12/34                     2 1970-01-01 00:00 second\n"
+        },
+        {
+          "args": [
+            "-tvf",
+            "-",
+            "--numeric-owner"
+          ],
+          "stdout": "-rw-r--r-- 12/34            12 1970-01-01 00:00 first\n-rw-r--r-- 12/34             2 1970-01-01 00:00 second\n"
+        },
+        {
+          "args": [
+            "-tvf",
+            "-",
+            "second"
+          ],
+          "stdout": "-rw-r--r-- 12/34             2 1970-01-01 00:00 second\n"
+        }
+      ]
+    },
+    {
+      "name": "short-utf8",
+      "archive": "H4sIAAAAAAAA/+3UQQrCQAyF4RzFI7wpY3ueoh0piEIzhV7Jc3gxwbropriyg+X/Ni+ELLJJUj94tt+SpDrGdyp8MlZzzs1FLVMIsantINvA6LkdTHo+rr1363Oe25Rsd6bSC6Ao707327n0/S9rmdQcVW18/+OXuYvt0sQDAAAAAAAAAAAAAAAAsH/2Ap41NYMAKAAA",
+      "cases": [
+        {
+          "args": [
+            "-tvf",
+            "-"
+          ],
+          "stdout": "-rw-r--r-- élise/staff      1 1970-01-01 00:00 first\n-rw-r--r-- u/g               2 1970-01-01 00:00 second\n"
+        },
+        {
+          "args": [
+            "-tvf",
+            "-",
+            "--numeric-owner"
+          ],
+          "stdout": "-rw-r--r-- 12/34             1 1970-01-01 00:00 first\n-rw-r--r-- 12/34             2 1970-01-01 00:00 second\n"
+        },
+        {
+          "args": [
+            "-tvf",
+            "-",
+            "second"
+          ],
+          "stdout": "-rw-r--r-- u/g               2 1970-01-01 00:00 second\n"
+        }
+      ]
+    }
+  ]
+}

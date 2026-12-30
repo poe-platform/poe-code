@@ -97,8 +97,10 @@ it("creates another synchronous checkpoint after restoring a statement boundary"
 });
 
 
-it("keeps cancellation attached after restoring a synchronous checkpoint", async () => {
-  const source="let n=0;n++;try{await new Promise(()=>{});}catch(e){return e.message;}";
+it.each([
+  {kind:"root", source:"let n=0;n++;try{await new Promise(()=>{});}catch(e){return e.message;}"},
+  {kind:"async function", source:"async function f(){let n=0;n++;try{await new Promise(()=>{});}catch(e){return e.message;}}return await f();"}
+])("keeps cancellation attached after restoring a $kind synchronous checkpoint", async ({source}) => {
   const snapshots: RunSnapshot[]=[];
   let time=0;
   const now=vi.spyOn(Date,"now").mockImplementation(()=>++time);
@@ -142,4 +144,41 @@ it("pauses at a saved root frame before its first await without replaying the pr
   await expect(run(source,{snapshot,budget:new Budget({maxSteps:50}),
     bindings:{mark:declareHostOperation(repeated,"re-issue")}})).resolves.toMatchObject({ok:true,returnValue:19907});
   expect(repeated).not.toHaveBeenCalled();
+});
+
+it.each([false, true])("reports the next await after restoring a synchronous checkpoint (previous await: %s)", async previousAwait => {
+  const source = `${previousAwait ? "await 0;" : ""}let x=0;x=1;try{await wait()}catch{return "stopped"}`;
+  const snapshots: RunSnapshot[] = [];
+  let entered!: () => void;
+  let ready = new Promise<void>(resolve => {entered = resolve;});
+  const bindings = {wait:declareHostOperation(() => {entered();return new Promise(() => {});}, "re-issue")};
+  const controller = new AbortController();
+  let time = 0;
+  const now = vi.spyOn(Date,"now").mockImplementation(() => ++time);
+  let parked: RunSnapshot;
+  try {
+    const original = run(source, {bindings, signal:controller.signal, snapshotIntervalMs:1, snapshotBackend:{
+      async read(){return undefined;},
+      async write(saved){snapshots.push(JSON.parse(serializeSafeJSSnapshot(saved)));},
+      async remove(){}
+    }});
+    await ready;
+    parked = JSON.parse(await dump(original));
+    controller.abort();
+    expect(await original).toMatchObject({ok:true,returnValue:"stopped"});
+  } finally {now.mockRestore();}
+  const checkpoint = snapshots.find(saved => Object.values(saved.heap ?? {}).some(value => {
+    const driver = value as {kind:string;generation:number};
+    return driver.kind === "async-function-driver" && (previousAwait ? driver.generation > 0 : driver.generation === 0);
+  }) && Object.values(saved.heap ?? {}).some(value => (value as {checkpoint?:boolean}).checkpoint));
+  expect(checkpoint).toBeDefined();
+  ready = new Promise<void>(resolve => {entered = resolve;});
+  const resumedController = new AbortController();
+  const resumed = run(source, {snapshot:checkpoint, bindings, signal:resumedController.signal});
+  await ready;
+  const restoredParked = JSON.parse(await dump(resumed));
+  resumedController.abort();
+  expect(await resumed).toMatchObject({ok:true,returnValue:"stopped"});
+  expect(parked!.pendingAwaits?.[0]?.nodeId).toBeGreaterThan(0);
+  expect(restoredParked.pendingAwaits).toEqual(parked!.pendingAwaits);
 });

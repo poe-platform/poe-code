@@ -2142,6 +2142,7 @@ impl<'a> EvalState<'a> {
         let arithmetic_expansion = msg.starts_with("__arith_expansion__");
         let msg = msg.strip_prefix("__arith_expansion__").unwrap_or(msg);
         let is_param_err = msg.starts_with("__param_err__");
+        let is_nounset = msg.starts_with("__nounset__");
         let readonly_parameter = msg.starts_with("__param_ro__");
         let clean_msg = msg
             .strip_prefix("__param_err__")
@@ -2155,7 +2156,8 @@ impl<'a> EvalState<'a> {
             stderr.push_str(&format!("{pfx}{clean_msg}\n"));
         }
         let posix = self.env.get("\0set_posix").is_some_and(|value| value == "1");
-        let code = if (readonly_parameter || is_param_err) && self.errexit { 1 }
+        let code = if is_nounset && matches!(self.input_mode, InputMode::CommandString) && !self.subshell_environment { 127 }
+        else if (readonly_parameter || is_param_err) && self.errexit { 1 }
         else if is_param_err || readonly_parameter && posix {
             if matches!(self.input_mode, InputMode::CommandString) { 127 } else { 1 }
         } else if readonly_parameter && matches!(self.input_mode, InputMode::Script) { 2 }
@@ -12414,7 +12416,7 @@ impl<'a> EvalState<'a> {
                                 .unwrap_or(&msg);
                             let prefix = self.diag_prefix();
                             let (stdout, mut stderr) = self.take_pending_output()?;
-                            let code = if readonly_parameter || is_param_err {
+                            let code = if readonly_parameter || is_param_err || is_nounset {
                                 self.fatal_expansion_error(&msg, &mut stderr)
                             } else {
                                 stderr.push_str(&format!("{prefix}{clean}\n"));
@@ -21078,7 +21080,7 @@ hash -l
             ),
             (
                 r#"set -u; a=(); a[missing]=5; echo rc:$?"#,
-                1,
+                127,
                 "",
                 "shell: line 1: missing: unbound variable\n",
             ),

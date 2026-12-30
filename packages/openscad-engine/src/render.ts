@@ -1,0 +1,117 @@
+import { GeometryBudget, type GeometryOptions } from "./geometry-budget.js";
+import { cross, dot, meshBounds, normalize, subtract, type Color, type Geometry, type Mesh, type Vec3 } from "./mesh.js";
+import { triangulateRegion } from "./triangulate.js";
+import { triangulateFace } from "./topology.js";
+
+export interface Camera {
+  eye: Vec3;
+  target: Vec3;
+  up?: Vec3;
+  projection?: "orthographic" | "perspective";
+  fieldOfView?: number;
+  /** Visible height in model units for an orthographic camera. */
+  height?: number;
+}
+export interface RenderOptions extends GeometryOptions {
+  width?: number;
+  height?: number;
+  maxPixels?: number;
+  camera?: Camera;
+  background?: Color;
+  color?: Color;
+}
+export interface RenderedImage { width: number; height: number; pixels: Uint8Array }
+
+export function imageDimensions(options: Pick<RenderOptions, "width" | "height" | "maxPixels">): [number, number] {
+  const width = options.width ?? 800, height = options.height ?? 600, maximum = options.maxPixels ?? 16_777_216;
+  if (![width, height, maximum].every(Number.isSafeInteger) || width <= 0 || height <= 0 || maximum < 0) throw new RangeError("image dimensions and pixel limit must be positive integers");
+  if (width * height > maximum) throw new RangeError("image pixel limit exceeded");
+  return [width, height];
+}
+
+function* rasterize(geometry: Geometry, options: RenderOptions, budget: GeometryBudget): Generator<void, RenderedImage> {
+  const [width, height] = imageDimensions(options);
+  const pixels = new Uint8Array(width * height * 4), depth = new Float64Array(width * height);
+  depth.fill(Infinity);
+  const background = options.background ?? [0.97, 0.975, 0.985, 1];
+  if (background.length !== 4 || !background.every(Number.isFinite)) throw new TypeError("background must be finite RGBA");
+  for (let i = 0; i < width * height; i++) {
+    if (budget.step()) yield;
+    for (let component = 0; component < 4; component++) pixels[i * 4 + component] = Math.round(Math.max(0, Math.min(1, background[component]!)) * 255);
+  }
+  const mesh: Mesh = geometry.dimension === 2 ? yield* triangulateRegion(geometry, budget) : geometry;
+  if (!mesh.faces.length) return { width, height, pixels };
+  const bounds = meshBounds(mesh), center: Vec3 = [(bounds.min[0] + bounds.max[0]) / 2, (bounds.min[1] + bounds.max[1]) / 2, (bounds.min[2] + bounds.max[2]) / 2];
+  const radius = Math.hypot(...subtract(bounds.max, bounds.min)) / 2 || 1;
+  const direction: Vec3 = geometry.dimension === 2 ? [0, 0, 1] : normalize([4, -6, 4]);
+  const camera = options.camera ?? { eye: center.map((n, i) => n + direction[i]! * radius * 4) as Vec3, target: center, up: geometry.dimension === 2 ? [0, 1, 0] as Vec3 : [0, 0, 1] as Vec3 };
+  if (![...camera.eye, ...camera.target, ...(camera.up ?? [0, 0, 1])].every(Number.isFinite)) throw new TypeError("camera coordinates must be finite");
+  const forward = normalize(subtract(camera.target, camera.eye)), right = normalize(cross(forward, camera.up ?? [0, 0, 1])), up = cross(right, forward);
+  if (dot(right, right) === 0 || dot(forward, forward) === 0) throw new TypeError("camera direction and up vector must be distinct and nonzero");
+  const viewHeight = camera.height ?? radius * 2.25 * Math.max(1, height / width), fieldOfView = camera.fieldOfView ?? 45;
+  if (!Number.isFinite(viewHeight) || viewHeight <= 0 || !Number.isFinite(fieldOfView) || fieldOfView <= 0 || fieldOfView >= 180) throw new RangeError("invalid camera height or field of view");
+  const perspective = camera.projection === "perspective", focal = height / (2 * Math.tan(fieldOfView * Math.PI / 360));
+  const near = Math.max(radius * 1e-6, Number.MIN_VALUE), light = normalize([-0.4, -0.6, 1]);
+  const view: Vec3[] = [];
+  for (const point of mesh.vertices) {
+    if (budget.step()) yield;
+    const relative = subtract(point, camera.eye);
+    view.push([dot(relative, right), dot(relative, up), dot(relative, forward)]);
+  }
+  const screen = (p: Vec3): Vec3 => {
+    const scale = perspective ? focal / p[2] : height / viewHeight;
+    return [width / 2 + p[0] * scale, height / 2 - p[1] * scale, perspective ? 1 / p[2] : p[2]];
+  };
+  const edge = (a: Vec3, b: Vec3, x: number, y: number): number => (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]);
+  for (const face of mesh.faces) {
+    const triangles = yield* triangulateFace(mesh, face, budget);
+    for (const triangle of triangles) {
+      if (budget.step()) yield;
+      const indices = triangle.vertices, normal = normalize(cross(subtract(mesh.vertices[indices[1]!]!, mesh.vertices[indices[0]!]!), subtract(mesh.vertices[indices[2]!]!, mesh.vertices[indices[0]!]!)));
+      const shade = geometry.dimension === 2 ? 1 : 0.3 + 0.7 * Math.max(0, dot(normal, light));
+      const color = face.color ?? options.color ?? [1, 0.67, 0.17, 1];
+      if (color.length !== 4 || !color.every(Number.isFinite)) throw new TypeError("color must be finite RGBA");
+      const clipped: Vec3[] = [];
+      for (let i = 0; i < 3; i++) {
+        const a = view[indices[i]!]!, b = view[indices[(i + 1) % 3]!]!;
+        if (a[2] >= near) clipped.push(a);
+        if ((a[2] >= near) !== (b[2] >= near)) {
+          const t = (near - a[2]) / (b[2] - a[2]);
+          clipped.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, near]);
+        }
+      }
+      for (let index = 1; index + 1 < clipped.length; index++) {
+        const a = screen(clipped[0]!), b = screen(clipped[index]!), c = screen(clipped[index + 1]!);
+        const area = edge(a, b, c[0], c[1]);
+        if (!Number.isFinite(area) || area === 0) continue;
+        const x0 = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0]))), x1 = Math.min(width - 1, Math.ceil(Math.max(a[0], b[0], c[0])));
+        const y0 = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1]))), y1 = Math.min(height - 1, Math.ceil(Math.max(a[1], b[1], c[1])));
+        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+          if (budget.step()) yield;
+          const u = edge(b, c, x + 0.5, y + 0.5) / area, v = edge(c, a, x + 0.5, y + 0.5) / area, w = 1 - u - v;
+          if (u < 0 || v < 0 || w < 0) continue;
+          const z = u * a[2] + v * b[2] + w * c[2], distance = perspective ? 1 / z : z;
+          const pixel = y * width + x;
+          if (distance >= depth[pixel]!) continue;
+          depth[pixel] = distance;
+          const alpha = Math.max(0, Math.min(1, color[3])), oldAlpha = pixels[pixel * 4 + 3]! / 255, outAlpha = alpha + oldAlpha * (1 - alpha);
+          for (let component = 0; component < 3; component++) pixels[pixel * 4 + component] = outAlpha === 0 ? 0 : Math.round((Math.max(0, Math.min(1, color[component]! * shade)) * 255 * alpha + pixels[pixel * 4 + component]! * oldAlpha * (1 - alpha)) / outAlpha);
+          pixels[pixel * 4 + 3] = Math.round(outAlpha * 255);
+        }
+      }
+    }
+  }
+  return { width, height, pixels };
+}
+
+export async function renderImage(geometry: Geometry, options: RenderOptions = {}): Promise<RenderedImage> {
+  const budget = new GeometryBudget(options), execution = rasterize(geometry, options, budget);
+  try {
+    for (;;) {
+      options.signal?.throwIfAborted();
+      const step = execution.next();
+      if (step.done) return step.value;
+      await new Promise<void>(resolve => setTimeout(resolve, 0));
+    }
+  } finally { execution.return({ width: 0, height: 0, pixels: new Uint8Array() }); }
+}

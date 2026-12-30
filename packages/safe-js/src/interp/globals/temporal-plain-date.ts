@@ -1,23 +1,26 @@
+import { formatTemporalLocale } from "./temporal-locale.js";
+import { reflectionMethods } from "../reflection-frame.js";
+import { readTemporalInputOption, type TemporalFieldState, type TemporalInputState } from "./temporal-input-state.js";
 import { Temporal as Backend } from "temporal-polyfill/full/implementation";
-import type { Budget } from "../budget.js";
+import { isFatalSandboxError, resumableBudgetErrors, type Budget } from "../budget.js";
 import { accessorAdapter } from "../accessors.js";
 import { createDataCheckpoint } from "../data-checkpoint.js";
 import { getFunctionRealmPrototype, registerRealmPrototype } from "../function-realm.js";
 import { sandboxGetProperty } from "../guest-proxy-get.js";
 import { createIntrinsicObject, getSandboxPrototype, materializeFunctionProperties, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype } from "../object-model.js";
 import { retainValues } from "../resources.js";
-import { sandboxNumber, sandboxString } from "../string-coercion.js";
+import type {PropertyOperationState} from "../property-operation-state.js";
+import { sandboxNumber, type PrimitiveConversionState } from "../string-coercion.js";
 import { createSandboxTemporalPlainDate, hostTemporalPlainDateFields, temporalPlainDateFields, temporalPlainDateNumericFields, type TemporalPlainDateFields } from "../temporal-plain-date.js";
 import { createSandboxClosure, type SandboxClosure, type SandboxValue } from "../values.js";
 import { readTemporalCalendarIdentifier } from "./temporal-calendar-identifier.js";
 import { readTemporalPlainDate } from "./temporal-plain-date-input.js";
-import { readTemporalDuration } from "./temporal-duration-input.js";
+import { readTemporalDuration, type TemporalDurationInputState } from "./temporal-duration-input.js";
 import { createSandboxTemporalDuration, temporalDurationFieldNames } from "../temporal-duration.js";
-import { readTemporalDifferenceOptions } from "./temporal-difference-options.js";
+import { readTemporalDifferenceOptions, type TemporalDifferenceOptionsState } from "./temporal-difference-options.js";
+import type { TemporalPlainTimeFields } from "../temporal-plain-time.js";
 import { readTemporalPlainTime } from "./temporal-plain-time-input.js";
 import { createSandboxTemporalPlainDateTime } from "../temporal-plain-date-time.js";
-import { readDateTimeFormatOptions } from "../date-locale.js";
-import { canonicalizeGuestLocales } from "../intl-options.js";
 import { createSandboxTemporalZonedDateTime, isSandboxTemporalZonedDateTime, temporalZonedDateTimeFields } from "../temporal-zoned-date-time.js";
 import { parseTemporalTimeZoneString } from "../temporal-time-zone-string.js";
 import { createSandboxTemporalPlainMonthDay, hostTemporalPlainMonthDayFields } from "../temporal-plain-month-day.js";
@@ -30,30 +33,45 @@ export function createTemporalPlainDateConstructor(realmBudget: Budget, duration
     call: () => { throw new TypeError("Temporal.PlainDate requires new."); },
     construct: async (args, context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-      const fields: Record<string, number> = Object.create(null);
-      let result: SandboxValue;
-      let selected: SandboxValue;
-      const release = retainValues(budget, () => [...args, fields, result, selected]);
+      const frame=context?.reflectionFrame;
+      const state=(frame?.state ?? {phase:"fields",index:0,cursor:0,fields:Object.create(null)}) as {
+        phase:string;index:number;cursor:number;calendar?:string;fields:Record<string,number>;conversion?:PrimitiveConversionState;
+        result?:SandboxValue;prototype?:SandboxValue;property?:PropertyOperationState;lookup?:{value?:SandboxValue;depth?:number};
+      };
+      if(frame!==undefined)frame.state=state;
+      const release=retainValues(budget,()=>[args,state]);
       try {
-        for (const [index, name] of temporalPlainDateNumericFields.entries()) {
-          const number = await sandboxNumber(args[index], budget, context);
-          if (!Number.isFinite(number)) throw new RangeError("PlainDate fields must be finite numbers.");
-          fields[name] = Math.trunc(number);
+        if(state.phase==="fields") {
+          while(state.index<temporalPlainDateNumericFields.length) {
+            const input=args[state.index];
+            const number=await sandboxNumber(input,budget,context,false,
+              state.conversion ??= {phase:"exotic-get",index:0,hook:undefined});
+            if(!Number.isFinite(number))throw new RangeError("PlainDate fields must be finite numbers.");
+            state.fields[temporalPlainDateNumericFields[state.index]!]=Math.trunc(number) || 0;
+            delete state.conversion;state.index++;
+          }
+          state.phase="calendar";
         }
-        const calendar = args[3] === undefined ? "iso8601" : args[3];
-        if (typeof calendar !== "string") throw new TypeError("PlainDate calendar must be a string.");
-        budget.visitNode(calendar.length);
-        result = createSandboxTemporalPlainDate({ ...fields, calendar } as TemporalPlainDateFields);
-        const target = context?.newTarget ?? constructor;
-        selected = await sandboxGetProperty(target, "prototype", target, budget, context);
-        if (selected === null || typeof selected !== "object")
-          selected = getFunctionRealmPrototype(target, "Temporal.PlainDate", prototype);
-        setSandboxPrototype(result, selected, budget);
-        createDataCheckpoint(budget, context)(result, 0, true);
-        return result;
-      } finally { release(); }
+        if(state.phase==="calendar") {
+          const calendar=args[3]===undefined?"iso8601":args[3];
+          if(typeof calendar!=="string")throw new TypeError("PlainDate calendar must be a string.");
+          state.calendar=calendar;
+          while(state.cursor<calendar.length){budget.visitNode();state.cursor++;}
+          state.result=createSandboxTemporalPlainDate({...state.fields,calendar} as TemporalPlainDateFields);state.phase="prototype";
+        }
+        if(state.phase==="prototype") {
+          const target=context?.newTarget ?? constructor;
+          const selected=await sandboxGetProperty(target,"prototype",target,budget,context,undefined,state.property ??= {phase:"init"});
+          state.prototype=selected!==null && typeof selected==="object"?selected:getFunctionRealmPrototype(target,"Temporal.PlainDate",prototype);
+          delete state.property;state.phase="install";
+        }
+        setSandboxPrototype(state.result as object,state.prototype as object,budget,true,state.lookup ??= {});
+        createDataCheckpoint(budget,context)(state.result!,0,true);
+        return state.result!;
+      } finally {release();}
     }
   });
+  reflectionMethods.set(constructor,"Temporal.PlainDate.create");
   Object.defineProperty(materializeFunctionProperties(constructor), "prototype", { value: prototype, writable: false });
   Object.defineProperties(prototype, {
     constructor: { value: constructor, writable: true, configurable: true },
@@ -90,46 +108,78 @@ export function createTemporalPlainDateConstructor(realmBudget: Budget, duration
     call: async ([input], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const fields = temporalPlainDateFields(context?.thisValue);
-      let zoneLike: SandboxValue = input;
-      let timeLike: SandboxValue;
-      let timeZone: string | undefined;
-      let result: SandboxValue;
-      const release = retainValues(budget, () => [fields, input, zoneLike, timeLike, timeZone, result]);
+      const frame = context?.reflectionFrame;
+      const state = (frame?.state ?? {phase: "zone-get", cursor: 0, readTime: false,
+        input: {phase: "init", index: 0, cursor: 0, normalized: Object.create(null)}}) as {
+        phase: "zone-get" | "zone-input" | "cost" | "zone" | "time-get" | "time" | "install";
+        cursor: number; readTime: boolean; zoneLike?: SandboxValue; source?: string; timeZone?: string; timeLike?: SandboxValue;
+        input: TemporalInputState<TemporalPlainTimeFields>; property?: PropertyOperationState;
+        result?: SandboxValue; lookup?: {value?: SandboxValue; depth?: number};
+      };
+      if (frame !== undefined) frame.state = state as unknown as SandboxValue;
+      const release = retainValues(budget, () => [fields, input, state]);
       try {
-        let readTime = false;
-        if (input !== null && typeof input === "object") {
-          zoneLike = await sandboxGetProperty(input, "timeZone", input, budget, context);
-          if (zoneLike === undefined) zoneLike = input;
-          else readTime = true;
+        if (state.phase === "zone-get") {
+          state.zoneLike = input;
+          if (input !== null && typeof input === "object") {
+            const zone = await sandboxGetProperty(input, "timeZone", input, budget, context, undefined, state.property ??= {phase: "init"});
+            if (zone !== undefined) {state.zoneLike = zone; state.readTime = true;}
+          }
+          delete state.property;
+          state.phase = "zone-input";
         }
-        if (isSandboxTemporalZonedDateTime(zoneLike)) timeZone = temporalZonedDateTimeFields(zoneLike).timeZone;
-        else {
-          if (typeof zoneLike !== "string") throw new TypeError("Time zone must be a string or ZonedDateTime.");
-          budget.visitNode(zoneLike.length);
-          timeZone = budget.allocateString(new Backend.ZonedDateTime(0n, parseTemporalTimeZoneString(zoneLike)).timeZoneId);
+        if (state.phase === "zone-input") {
+          if (isSandboxTemporalZonedDateTime(state.zoneLike)) {
+            state.timeZone = temporalZonedDateTimeFields(state.zoneLike).timeZone;
+            state.phase = "time-get";
+          } else {
+            if (typeof state.zoneLike !== "string") throw new TypeError("Time zone must be a string or ZonedDateTime.");
+            state.source = state.zoneLike;
+            state.phase = "cost";
+          }
+          delete state.zoneLike;
         }
-        if (readTime) timeLike = await sandboxGetProperty(input, "plainTime", input, budget, context);
-        const time = timeLike === undefined ? undefined : await readTemporalPlainTime(timeLike, undefined, budget, context);
-        const date = new Backend.PlainDate(fields.isoYear, fields.isoMonth, fields.isoDay, fields.calendar);
-        const zoned = date.toZonedDateTime({ timeZone, plainTime: time });
-        result = createSandboxTemporalZonedDateTime({ epochNanoseconds: zoned.epochNanoseconds, timeZone, calendar: fields.calendar });
-        setSandboxPrototype(result, zonedDateTimePrototype, budget);
-        createDataCheckpoint(budget, context)(result, 0, true);
-        return result;
+        if (state.phase === "cost") {
+          while (state.cursor < state.source!.length) {budget.visitNode(); state.cursor++;}
+          state.timeZone = new Backend.ZonedDateTime(0n, parseTemporalTimeZoneString(state.source!)).timeZoneId;
+          delete state.source; state.cursor = 0; state.phase = "zone";
+        }
+        if (state.phase === "zone") {budget.allocateString(state.timeZone!); state.phase = "time-get";}
+        if (state.phase === "time-get") {
+          state.timeLike = state.readTime ? await sandboxGetProperty(input, "plainTime", input, budget, context, undefined, state.property ??= {phase: "init"}) : undefined;
+          delete state.property; state.phase = "time";
+        }
+        if (state.phase === "time") {
+          const time = state.timeLike === undefined ? undefined : await readTemporalPlainTime(state.timeLike, undefined, budget, context, undefined, state.input);
+          const date = new Backend.PlainDate(fields.isoYear, fields.isoMonth, fields.isoDay, fields.calendar);
+          const zoned = date.toZonedDateTime({ timeZone: state.timeZone!, plainTime: time });
+          state.result = createSandboxTemporalZonedDateTime({ epochNanoseconds: zoned.epochNanoseconds, timeZone: state.timeZone!, calendar: fields.calendar });
+          state.phase = "install";
+        }
+        setSandboxPrototype(state.result as object, zonedDateTimePrototype, budget, true, state.lookup ??= {});
+        createDataCheckpoint(budget, context)(state.result!, 0, true);
+        return state.result!;
+      } catch (error) {
+        if (frame?.state === state && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+        throw error;
       } finally { release(); }
     }
   });
+  reflectionMethods.set(toZonedDateTime, "Temporal.PlainDate.toZonedDateTime");
   Object.defineProperty(prototype, "toZonedDateTime", { value: toZonedDateTime, writable: true, configurable: true });
   methods.push(toZonedDateTime);
   const from = createSandboxClosure({ guest: true, sandbox: true, name: "from", length: 1,
     call: async ([input, options], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const result = await readTemporalPlainDate(input, options, budget, context);
-      setSandboxPrototype(result, prototype, budget);
+      const frame = context?.reflectionFrame?.operation === "Temporal.PlainDate.from" ? context.reflectionFrame : undefined;
+      const state = frame?.state as unknown as TemporalInputState | undefined;
+      setSandboxPrototype(result, prototype, budget, true, state === undefined ? undefined : state.lookup ??= {});
       createDataCheckpoint(budget, context)(result, 0, true);
       return result;
     }
   });
+  reflectionMethods.set(from, "Temporal.PlainDate.from");
   Object.defineProperty(materializeFunctionProperties(constructor), "from", { value: from, writable: true, configurable: true });
   methods.push(from);
   const withFields = createSandboxClosure({ guest: true, sandbox: true, name: "with", length: 1,
@@ -137,47 +187,65 @@ export function createTemporalPlainDateConstructor(realmBudget: Budget, duration
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const fields = temporalPlainDateFields(context?.thisValue);
       const result = await readTemporalPlainDate(input, options, budget, context, fields);
-      setSandboxPrototype(result, prototype, budget);
+      const frame = context?.reflectionFrame?.operation === "Temporal.PlainDate.with" ? context.reflectionFrame : undefined;
+      const state = frame?.state as unknown as TemporalInputState | undefined;
+      setSandboxPrototype(result, prototype, budget, true, state === undefined ? undefined : state.lookup ??= {});
       createDataCheckpoint(budget, context)(result, 0, true);
       return result;
     }
   });
+  reflectionMethods.set(withFields, "Temporal.PlainDate.with");
   Object.defineProperty(prototype, "with", { value: withFields, writable: true, configurable: true });
   methods.push(withFields);
   const toPlainDateTime = createSandboxClosure({ guest: true, sandbox: true, name: "toPlainDateTime", length: 0,
     call: async ([input], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-      const fields = temporalPlainDateFields(context?.thisValue);
-      const release = retainValues(budget, () => [fields, input]);
+      const fields = temporalPlainDateFields(context?.thisValue), frame = context?.reflectionFrame;
+      const state = (frame?.state ?? {phase: "init", index: 0, cursor: 0, normalized: Object.create(null)}) as TemporalInputState<TemporalPlainTimeFields>;
+      if (frame !== undefined) frame.state = state as unknown as SandboxValue;
+      const release = retainValues(budget, () => [fields, input, state]);
       try {
-        const time = input === undefined
-          ? { hour: 0, minute: 0, second: 0, millisecond: 0, microsecond: 0, nanosecond: 0 }
-          : await readTemporalPlainTime(input, undefined, budget, context);
-        const result = createSandboxTemporalPlainDateTime({ ...fields, ...time });
-        setSandboxPrototype(result, plainDateTimePrototype, budget);
+        if (input === undefined && state.phase === "init") {
+          state.fields = {hour: 0, minute: 0, second: 0, millisecond: 0, microsecond: 0, nanosecond: 0};
+          state.settings = {overflow: "constrain"};
+          state.phase = "done";
+        }
+        const time = input === undefined ? state.fields! : await readTemporalPlainTime(input, undefined, budget, context, undefined, state);
+        const result = state.result ?? createSandboxTemporalPlainDateTime({ ...fields, ...time });
+        state.result = result;
+        setSandboxPrototype(result as object, plainDateTimePrototype, budget, true, state.lookup ??= {});
         createDataCheckpoint(budget, context)(result, 0, true);
         return result;
       } finally { release(); }
     }
   });
+  reflectionMethods.set(toPlainDateTime, "Temporal.PlainDate.toPlainDateTime");
   Object.defineProperty(prototype, "toPlainDateTime", { value: toPlainDateTime, writable: true, configurable: true });
   methods.push(toPlainDateTime);
   const compare = createSandboxClosure({ guest: true, sandbox: true, name: "compare", length: 2,
     call: async ([one, two], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-      let first: TemporalPlainDateFields | undefined;
-      let second: TemporalPlainDateFields | undefined;
-      const release = retainValues(budget, () => [one, two, first, second]);
+      const frame = context?.reflectionFrame;
+      const state = (frame?.state ?? {phase: "first", input: {phase: "init", index: 0, cursor: 0, normalized: Object.create(null)}}) as {
+        phase: "first" | "second"; input: TemporalInputState<TemporalPlainDateFields>; first?: TemporalPlainDateFields;
+      };
+      if (frame !== undefined) frame.state = state as unknown as SandboxValue;
+      const release = retainValues(budget, () => [one, two, state]);
       try {
-        first = temporalPlainDateFields(await readTemporalPlainDate(one, undefined, budget, context));
-        second = temporalPlainDateFields(await readTemporalPlainDate(two, undefined, budget, context));
+        if (state.phase === "first") {
+          state.first = temporalPlainDateFields(await readTemporalPlainDate(one, undefined, budget, context, undefined, state.input));
+          state.input = {phase: "init", index: 0, cursor: 0, normalized: Object.create(null)};
+          state.phase = "second";
+        }
+        const second = temporalPlainDateFields(await readTemporalPlainDate(two, undefined, budget, context, undefined, state.input));
         for (const name of temporalPlainDateNumericFields) {
-          if (first[name] !== second[name]) return first[name] < second[name] ? -1 : 1;
+          if (state.first![name] !== second[name]) return state.first![name] < second[name] ? -1 : 1;
         }
         return 0;
       } finally { release(); }
     }
   });
+  reflectionMethods.set(compare, "Temporal.PlainDate.compare");
   const equals = createSandboxClosure({ guest: true, sandbox: true, name: "equals", length: 1,
     call: async ([input], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
@@ -189,6 +257,7 @@ export function createTemporalPlainDateConstructor(realmBudget: Budget, duration
       } finally { release(); }
     }
   });
+  reflectionMethods.set(equals, "Temporal.PlainDate.equals");
   Object.defineProperty(materializeFunctionProperties(constructor), "compare", { value: compare, writable: true, configurable: true });
   Object.defineProperty(prototype, "equals", { value: equals, writable: true, configurable: true });
   methods.push(compare, equals);
@@ -197,23 +266,35 @@ export function createTemporalPlainDateConstructor(realmBudget: Budget, duration
       call: async ([other, options], context) => {
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const fields = temporalPlainDateFields(context?.thisValue);
-        let otherFields: TemporalPlainDateFields | undefined;
-        let result: SandboxValue;
-        const release = retainValues(budget, () => [fields, other, options, otherFields, result]);
+        const frame = context?.reflectionFrame;
+        const state = (frame?.state ?? {phase: "input", input: {phase: "init", index: 0, cursor: 0, normalized: Object.create(null)}, index: 0, normalized: Object.create(null)}) as TemporalDifferenceOptionsState & {
+          phase: "input" | "options" | "install"; input: TemporalInputState<TemporalPlainDateFields>;
+          result?: SandboxValue; lookup?: {value?: SandboxValue; depth?: number};
+        };
+        if (frame !== undefined) frame.state = state as unknown as SandboxValue;
+        const release = retainValues(budget, () => [fields, other, options, state]);
         try {
-          otherFields = temporalPlainDateFields(await readTemporalPlainDate(other, undefined, budget, context));
-          if (fields.calendar !== otherFields.calendar) throw new RangeError("PlainDate difference requires matching calendars.");
-          const normalized = await readTemporalDifferenceOptions(options, budget, context);
-          const value = new Backend.PlainDate(fields.isoYear, fields.isoMonth, fields.isoDay, fields.calendar);
-          const otherValue = new Backend.PlainDate(otherFields.isoYear, otherFields.isoMonth, otherFields.isoDay, otherFields.calendar);
-          const duration = value[name](otherValue, normalized);
-          result = createSandboxTemporalDuration(Object.fromEntries(temporalDurationFieldNames.map(field => [field, duration[field]])));
-          setSandboxPrototype(result, durationPrototype, budget);
-          createDataCheckpoint(budget, context)(result, 0, true);
-          return result;
+          if (state.phase === "input") {
+            const otherFields = temporalPlainDateFields(await readTemporalPlainDate(other, undefined, budget, context, undefined, state.input));
+            if (fields.calendar !== otherFields.calendar) throw new RangeError("PlainDate difference requires matching calendars.");
+            state.phase = "options";
+          }
+          if (state.phase === "options") {
+            const normalized = await readTemporalDifferenceOptions(options, budget, context, state);
+            const otherFields = temporalPlainDateFields(state.input.result);
+            const value = new Backend.PlainDate(fields.isoYear, fields.isoMonth, fields.isoDay, fields.calendar);
+            const otherValue = new Backend.PlainDate(otherFields.isoYear, otherFields.isoMonth, otherFields.isoDay, otherFields.calendar);
+            const duration = value[name](otherValue, normalized);
+            state.result = createSandboxTemporalDuration(Object.fromEntries(temporalDurationFieldNames.map(field => [field, duration[field]])));
+            state.phase = "install";
+          }
+          setSandboxPrototype(state.result as object, durationPrototype, budget, true, state.lookup ??= {});
+          createDataCheckpoint(budget, context)(state.result!, 0, true);
+          return state.result!;
         } finally { release(); }
       }
     });
+    reflectionMethods.set(method, `Temporal.PlainDate.${name}`);
     Object.defineProperty(prototype, name, { value: method, writable: true, configurable: true });
     methods.push(method);
   }
@@ -222,26 +303,36 @@ export function createTemporalPlainDateConstructor(realmBudget: Budget, duration
       call: async ([input, options], context) => {
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const fields = temporalPlainDateFields(context?.thisValue);
-        let durationFields: Record<string, number> | undefined;
-        let current: SandboxValue;
-        let result: SandboxValue;
-        const release = retainValues(budget, () => [fields, input, options, durationFields, current, result]);
+        const frame = context?.reflectionFrame;
+        const state = (frame?.state ?? {phase: "duration", input: {phase: "input", index: 0, cursor: 0, fields: Object.create(null)}}) as {
+          phase: "duration" | "options" | "install"; input: TemporalDurationInputState;
+          duration?: Record<string, number>; field?: TemporalFieldState; result?: SandboxValue; lookup?: {value?: SandboxValue; depth?: number};
+        };
+        if (frame !== undefined) frame.state = state as unknown as SandboxValue;
+        const release = retainValues(budget, () => [fields, input, options, state]);
         try {
-          const duration = await readTemporalDuration(input, budget, context);
-          durationFields = Object.fromEntries(temporalDurationFieldNames.map(field => [field, duration[field]]));
-          if (options !== undefined && (options === null || typeof options !== "object"))
-            throw new TypeError("PlainDate arithmetic options must be an object.");
-          current = options === undefined ? undefined : await sandboxGetProperty(options, "overflow", options, budget, context);
-          const overflow = current === undefined ? "constrain" : await sandboxString(current, budget, context);
-          if (overflow !== "constrain" && overflow !== "reject") throw new RangeError("Invalid Temporal overflow option.");
-          const value = new Backend.PlainDate(fields.isoYear, fields.isoMonth, fields.isoDay, fields.calendar);
-          result = createSandboxTemporalPlainDate(hostTemporalPlainDateFields(value[name](durationFields, { overflow }))!);
-          setSandboxPrototype(result, prototype, budget);
-          createDataCheckpoint(budget, context)(result, 0, true);
-          return result;
+          if (state.phase === "duration") {
+            const duration = await readTemporalDuration(input, budget, context, state.input);
+            state.duration = Object.fromEntries(temporalDurationFieldNames.map(field => [field, duration[field]]));
+            state.phase = "options";
+          }
+          if (state.phase === "options") {
+            if (options !== undefined && (options === null || typeof options !== "object"))
+              throw new TypeError("PlainDate arithmetic options must be an object.");
+            const overflow = await readTemporalInputOption(options, "overflow", budget, context, state.field ??= {phase: "get", cursor: 0}) ?? "constrain";
+            if (overflow !== "constrain" && overflow !== "reject") throw new RangeError("Invalid Temporal overflow option.");
+            const value = new Backend.PlainDate(fields.isoYear, fields.isoMonth, fields.isoDay, fields.calendar);
+            state.result = createSandboxTemporalPlainDate(hostTemporalPlainDateFields(value[name](state.duration!, { overflow }))!);
+            delete state.field;
+            state.phase = "install";
+          }
+          setSandboxPrototype(state.result as object, prototype, budget, true, state.lookup ??= {});
+          createDataCheckpoint(budget, context)(state.result!, 0, true);
+          return state.result!;
         } finally { release(); }
       }
     });
+    reflectionMethods.set(method, `Temporal.PlainDate.${name}`);
     Object.defineProperty(prototype, name, { value: method, writable: true, configurable: true });
     methods.push(method);
   }
@@ -265,59 +356,80 @@ export function createTemporalPlainDateConstructor(realmBudget: Budget, duration
     call: ([input], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const fields = temporalPlainDateFields(context?.thisValue);
-      let result: SandboxValue;
-      const release = retainValues(budget, () => [fields, input, result]);
+      const frame = context?.reflectionFrame;
+      const state = (frame?.state ?? {phase: "input", cursor: 0}) as {
+        phase: "input" | "install"; cursor: number; result?: SandboxValue; lookup?: {value?: SandboxValue; depth?: number};
+      };
+      if (frame !== undefined) frame.state = state;
+      const release = retainValues(budget, () => [fields, input, state]);
       try {
-        const calendar = readTemporalCalendarIdentifier(input, budget);
-        result = createSandboxTemporalPlainDate({ ...fields, calendar });
-        setSandboxPrototype(result, prototype, budget);
-        createDataCheckpoint(budget, context)(result, 0, true);
-        return result;
+        if (state.phase === "input") {
+          const calendar = readTemporalCalendarIdentifier(input, budget, state);
+          state.result = createSandboxTemporalPlainDate({ ...fields, calendar });
+          state.phase = "install";
+        }
+        setSandboxPrototype(state.result as object, prototype, budget, true, state.lookup ??= {});
+        createDataCheckpoint(budget, context)(state.result!, 0, true);
+        return state.result!;
+      } catch (error) {
+        if (frame?.state === state && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+        throw error;
       } finally { release(); }
     }
   });
+  reflectionMethods.set(withCalendar, "Temporal.PlainDate.withCalendar");
   Object.defineProperty(prototype, "withCalendar", { value: withCalendar, writable: true, configurable: true });
   methods.push(withCalendar);
   const toLocaleString = createSandboxClosure({ guest: true, sandbox: true, name: "toLocaleString", length: 0,
     call: async (args, context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const fields = temporalPlainDateFields(context?.thisValue);
-      let locales: string[] = [];
-      let options: Record<string, string | number | boolean> = Object.create(null);
-      const release = retainValues(budget, () => [fields, ...args, locales, options]);
+      const release = retainValues(budget, () => [fields, ...args]);
       try {
-        locales = await canonicalizeGuestLocales(args[0], budget, context);
-        options = await readDateTimeFormatOptions(args[1], budget, context);
-        // Validate the zone in guest read order, then format the date without
-        // shifting it, including on hosts without fixed-offset zone support.
-        delete options.timeZone;
-        const value = new Backend.PlainDate(fields.isoYear, fields.isoMonth, fields.isoDay, fields.calendar);
-        return budget.allocateString(value.toLocaleString(locales, options as Intl.DateTimeFormatOptions));
+        return await formatTemporalLocale(args,budget,context,(locales,options)=>{
+          // Validate the zone in guest read order, then format the date without
+          // shifting it, including on hosts without fixed-offset zone support.
+          delete options.timeZone;
+          const value = new Backend.PlainDate(fields.isoYear, fields.isoMonth, fields.isoDay, fields.calendar);
+          return value.toLocaleString(locales, options as Intl.DateTimeFormatOptions);
+        });
       } finally { release(); }
     }
   });
+  reflectionMethods.set(toLocaleString,"Temporal.PlainDate.toLocaleString");
   Object.defineProperty(prototype, "toLocaleString", { value: toLocaleString, writable: true, configurable: true });
   methods.push(toLocaleString);
   for (const name of ["toString", "toJSON"] as const) {
     const method = createSandboxClosure({ guest: true, sandbox: true, name, length: 0,
       call: async ([options], context) => {
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-        const fields = temporalPlainDateFields(context?.thisValue);
-        let current: SandboxValue;
-        const release = retainValues(budget, () => [fields, options, current]);
+        const fields = temporalPlainDateFields(context?.thisValue), frame = context?.reflectionFrame;
+        const state = (frame?.state ?? {phase: "options"}) as {
+          phase: "options" | "result"; field?: TemporalFieldState; result?: string;
+        };
+        if (frame !== undefined) frame.state = state;
+        const release = retainValues(budget, () => [fields, options, state]);
         try {
-          if (name === "toString" && options !== undefined) {
-            if (options === null || typeof options !== "object") throw new TypeError("PlainDate formatting options must be an object.");
-            current = await sandboxGetProperty(options, "calendarName", options, budget, context);
+          if (state.phase === "options") {
+            if (name === "toString" && options !== undefined && (options === null || typeof options !== "object"))
+              throw new TypeError("PlainDate formatting options must be an object.");
+            const calendarName = await readTemporalInputOption(name === "toJSON" ? undefined : options, "calendarName", budget, context,
+              state.field ??= {phase: "get", cursor: 0}) ?? "auto";
+            if (calendarName !== "auto" && calendarName !== "always" && calendarName !== "never" && calendarName !== "critical")
+              throw new RangeError("Invalid Temporal calendarName option.");
+            const value = new Backend.PlainDate(fields.isoYear, fields.isoMonth, fields.isoDay, fields.calendar);
+            state.result = value.toString({ calendarName });
+            delete state.field;
+            state.phase = "result";
           }
-          const calendarName = current === undefined ? "auto" : await sandboxString(current, budget, context);
-          if (calendarName !== "auto" && calendarName !== "always" && calendarName !== "never" && calendarName !== "critical")
-            throw new RangeError("Invalid Temporal calendarName option.");
-          const value = new Backend.PlainDate(fields.isoYear, fields.isoMonth, fields.isoDay, fields.calendar);
-          return budget.allocateString(value.toString({ calendarName }));
+          return budget.allocateString(state.result!);
+        } catch (error) {
+          if (frame?.state === state && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+          throw error;
         } finally { release(); }
       }
     });
+    reflectionMethods.set(method, `Temporal.PlainDate.${name}`);
     Object.defineProperty(prototype, name, { value: method, writable: true, configurable: true });
     methods.push(method);
   }

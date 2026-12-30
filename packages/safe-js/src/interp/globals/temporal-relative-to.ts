@@ -9,7 +9,7 @@ import { sandboxGetProperty } from "../guest-proxy-get.js";
 import { retainValues } from "../resources.js";
 import { objectToPrimitive, sandboxNumber, sandboxString } from "../string-coercion.js";
 import type { SandboxCallContext, SandboxValue } from "../values.js";
-import { readTemporalCalendarWithISODefault } from "./temporal-calendar-identifier.js";
+import { readTemporalCalendarWithISODefault, validateTemporalEra } from "./temporal-calendar-identifier.js";
 
 export async function readTemporalRelativeTo(value: SandboxValue, budget: Budget, context?: SandboxCallContext): Promise<Backend.PlainDate | Backend.ZonedDateTime | undefined> {
   if (value === undefined) return undefined;
@@ -75,6 +75,7 @@ export async function readTemporalRelativeTo(value: SandboxValue, budget: Budget
     // Validate the complete relative input before the caller reads further guest options.
     // All properties here are normalized primitives, never guest accessors.
     new Backend.Duration().total({ relativeTo: input, unit: "nanosecond" });
+    validateTemporalEra(normalized.era);
     if (typeof input === "string") {
       try { relative = Backend.ZonedDateTime.from(input); }
       catch (error) {

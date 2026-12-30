@@ -65,9 +65,12 @@ export type InferSecrets<TSecrets extends SecretDeclarations | undefined> =
 
 export interface HandlerFs {
   readFile(path: string, encoding?: BufferEncoding): Promise<string>;
+  readBytes?(path: string): Promise<Uint8Array>;
+  mkdir?(path: string, options?: { recursive?: boolean; mode?: number }): Promise<void>;
+  rm?(path: string, options?: { recursive?: boolean; force?: boolean }): Promise<void>;
   writeFile(
     path: string,
-    contents: string,
+    contents: string | Uint8Array,
     options?: {
       encoding?: BufferEncoding;
       flag?: string;
@@ -180,6 +183,7 @@ export interface CommandConfig<
   title?: string;
   description?: string;
   annotations?: ToolAnnotations;
+  _meta?: Record<string, unknown>;
   hidden?: boolean;
   examples?: CommandExample[];
   aliases?: string[];
@@ -238,6 +242,7 @@ export interface Command<
   title?: string;
   description?: string;
   annotations?: ToolAnnotations;
+  _meta?: Record<string, unknown>;
   hidden: boolean;
   examples: CommandExample[];
   aliases: string[];

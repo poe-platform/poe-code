@@ -7,13 +7,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 type Snapshot = BTreeMap<String, (String, Vec<u8>)>;
 
-fn snapshot(fs: &MemoryFs, root: &str, gitdir: &str, source: &str, paths: &[Pathspec]) -> Result<Snapshot, GitError> {
+fn snapshot(fs: &MemoryFs, root: &str, gitdir: &str, source: &str, paths: &[Pathspec], unmerged: &BTreeSet<String>) -> Result<Snapshot, GitError> {
     if source == ":index" {
         return GitIndexManager::acquire(fs, gitdir, |index| {
             index
                 .entries()
                 .into_iter()
-                .filter(|e| Pathspec::matches_paths(&e.path, paths))
+                .filter(|e| !unmerged.contains(&e.path) && Pathspec::matches_paths(&e.path, paths))
                 .map(|e| {
                     Ok((
                         e.path,
@@ -60,6 +60,7 @@ pub(crate) enum DiffMode {
     Patch,
     Names,
     Status,
+    Raw,
     Stat,
     ShortStat,
     NumStat,
@@ -127,11 +128,19 @@ pub fn diff(
     paths: &[String],
     options: &DiffOptions,
 ) -> Result<(String, bool), GitError> {
-    let (before, after) = if options.reverse { (after, before) } else { (before, after) };
     let paths = paths.iter().map(|p| Pathspec::new(p)).collect::<Result<Vec<_>, _>>()?;
-    let old = snapshot(fs, root, gitdir, before, &paths)?;
-    let new = snapshot(fs, root, gitdir, after, &paths)?;
-    let names: BTreeSet<_> = old.keys().chain(new.keys()).collect();
+    let unmerged: BTreeSet<String> = if after == ":index" {
+        GitIndexManager::acquire(fs, gitdir, |index| {
+            Ok(index.unmerged_paths().into_iter()
+                .filter(|path| Pathspec::matches_paths(path, &paths)).collect())
+        })?
+    } else {
+        BTreeSet::new()
+    };
+    let old = snapshot(fs, root, gitdir, before, &paths, &BTreeSet::new())?;
+    let new = snapshot(fs, root, gitdir, after, &paths, &unmerged)?;
+    let (old, new) = if options.reverse { (new, old) } else { (old, new) };
+    let names: BTreeSet<_> = old.keys().chain(new.keys()).chain(unmerged.iter()).collect();
     let quote_high_bytes = crate::commands::plumbing::get_config(fs, gitdir, "core.quotePath")
         .and_then(|value| value.as_bool())
         .unwrap_or(true);
@@ -139,30 +148,59 @@ pub fn diff(
     let mut changed = false;
     let mut stats = Vec::new();
     for p in names {
-        if old.get(p) == new.get(p) {
+        let is_unmerged = unmerged.contains(p);
+        if !is_unmerged && old.get(p) == new.get(p) {
             continue;
         }
         changed = true;
         if options.quiet {
             return Ok((String::new(), true));
         }
+        let status = if is_unmerged {
+            'U'
+        } else if !old.contains_key(p) {
+            'A'
+        } else if !new.contains_key(p) {
+            'D'
+        } else {
+            'M'
+        };
         match options.mode {
             DiffMode::Names => {
                 out.push_str(&format!("{}\n", quote_path(p, quote_high_bytes)));
                 continue;
             }
             DiffMode::Status => {
-                let status = if !old.contains_key(p) {
-                    'A'
-                } else if !new.contains_key(p) {
-                    'D'
-                } else {
-                    'M'
-                };
                 out.push_str(&format!("{status}\t{}\n", quote_path(p, quote_high_bytes)));
                 continue;
             }
+            DiffMode::Raw if !options.check => {
+                let left = if is_unmerged && options.reverse { new.get(p) } else { old.get(p) };
+                let right = if is_unmerged { None } else { new.get(p) };
+                let [old_oid, new_oid] = [left, right].map(|entry| {
+                    entry.map(|(_, bytes)| crate::ObjectFormat::from_repo(fs, gitdir)
+                        .hash_object("blob", bytes)[..7].to_string())
+                        .unwrap_or_else(|| "0000000".to_string())
+                });
+                out.push_str(&format!(":{} {} {old_oid} {new_oid} {status}\t{}\n",
+                    left.map(|(mode, _)| mode.as_str()).unwrap_or("000000"),
+                    right.map(|(mode, _)| mode.as_str()).unwrap_or("000000"),
+                    quote_path(p, quote_high_bytes)));
+                continue;
+            }
             _ => {}
+        }
+        if is_unmerged {
+            if !options.check {
+                match options.mode {
+                    DiffMode::Stat | DiffMode::ShortStat | DiffMode::NumStat => {
+                        stats.push((p.to_string(), 0, 0, false, 0, 0));
+                    }
+                    DiffMode::DirStat => {}
+                    _ => out.push_str(&format!("* Unmerged path {p}\n")),
+                }
+            }
+            continue;
         }
         let left = old.get(p).map(|(_, b)| b.as_slice()).unwrap_or_default();
         let right = new.get(p).map(|(_, b)| b.as_slice()).unwrap_or_default();
@@ -257,6 +295,7 @@ pub fn diff(
             out.push_str(&patch(&a, &b, options.context));
         }
     }
+    let files_changed = stats.iter().filter(|s| !unmerged.contains(&s.0)).count();
     if matches!(options.mode, DiffMode::NumStat) {
         for (path, a, d, binary, _, _) in &stats {
             let path = quote_path(path, quote_high_bytes);
@@ -271,8 +310,8 @@ pub fn diff(
         let deleted: usize = stats.iter().map(|s| s.2).sum();
         out.push_str(&format!(
             " {} file{} changed",
-            stats.len(),
-            if stats.len() == 1 { "" } else { "s" }
+            files_changed,
+            if files_changed == 1 { "" } else { "s" }
         ));
         if added > 0 {
             out.push_str(&format!(", {added} insertion{}(+)", if added == 1 { "" } else { "s" }));
@@ -296,10 +335,7 @@ pub fn diff(
         }
     }
     if matches!(options.mode, DiffMode::Stat) && !stats.is_empty() {
-        for stat in &mut stats {
-            stat.0 = quote_path(&stat.0, quote_high_bytes);
-        }
-        let width = stats.iter().map(|s| s.0.chars().count()).max().unwrap_or(0);
+        let width = stats.iter().map(|s| quote_path(&s.0, quote_high_bytes).chars().count()).max().unwrap_or(0);
         let count_width = stats
             .iter()
             .filter(|s| !s.3)
@@ -309,6 +345,12 @@ pub fn diff(
         let mut added = 0;
         let mut deleted = 0;
         for (path, a, d, binary, old_len, new_len) in &stats {
+            let is_unmerged = unmerged.contains(path);
+            let path = quote_path(path, quote_high_bytes);
+            if is_unmerged {
+                out.push_str(&format!(" {path:width$} | Unmerged\n"));
+                continue;
+            }
             if *binary {
                 out.push_str(&format!(
                     " {path:width$} | Bin {old_len} -> {new_len} bytes\n"
@@ -338,8 +380,8 @@ pub fn diff(
         }
         out.push_str(&format!(
             " {} file{} changed",
-            stats.len(),
-            if stats.len() == 1 { "" } else { "s" }
+            files_changed,
+            if files_changed == 1 { "" } else { "s" }
         ));
         if added > 0 {
             out.push_str(&format!(
@@ -654,7 +696,7 @@ pub fn restore(
         resolved = crate::cli_history::resolve(fs, gitdir, source)?;
         &resolved
     };
-    let tree = snapshot(fs, root, gitdir, source, &[])?;
+    let tree = snapshot(fs, root, gitdir, source, &[], &BTreeSet::new())?;
     let tracked = list_files(fs, gitdir, None)?;
     let names: BTreeSet<_> = tree.keys().cloned().chain(tracked).collect();
     let selected: Vec<_> = names

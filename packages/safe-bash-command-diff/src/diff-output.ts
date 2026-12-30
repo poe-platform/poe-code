@@ -10,6 +10,7 @@ export interface DisplayOptions {
   colors?: DiffColors;
   width: number;
   tabsize?: number;
+  cLocale?: boolean;
   suppressBlankEmpty?: boolean;
   expand: boolean;
   initialTab: boolean;
@@ -55,7 +56,12 @@ export function quoteDiffArgument(argument: string): string {
   return `'${argument.replaceAll("'", "'\\''")}'`;
 }
 
-export function expandTabs(line: string, prefix = "", tabsize = 8, maxLength = Infinity): string {
+export function displayWidth(character: string, cLocale: boolean): number {
+  if (character < " " || (character >= "\u007f" && (cLocale || character < "\u00a0"))) return 0;
+  return character < "\u007f" || character === "\u00ad" ? 1 : portableWidth(character.codePointAt(0)!);
+}
+
+export function expandTabs(line: string, prefix = "", tabsize = 8, maxLength = Infinity, cLocale = false, comparison = false): string {
   let column = 0;
   let result = "";
   let afterCr = false;
@@ -71,7 +77,9 @@ export function expandTabs(line: string, prefix = "", tabsize = 8, maxLength = I
       result += character;
       if (character === "\r") column = 0;
       else if (character === "\b") column = Math.max(0, column - 1);
-      else if (character !== "\u0007" && character !== "\f" && character !== "\v") column += (character < "\u00a0" ? 1 : portableWidth(character.codePointAt(0)!));
+      else if (!comparison) column += displayWidth(character, cLocale);
+      // -E comparison has different control-byte rules from output display.
+      else if (character !== "\0" && character !== "\u0007" && character !== "\f" && character !== "\v") column += (cLocale && character >= "\u0080" ? 0 : character < "\u00a0" || character === "\u00ad" ? 1 : portableWidth(character.codePointAt(0)!));
     }
   }
   return result;
@@ -87,8 +95,7 @@ function clipped(line: string, width: number, expand: boolean, tabsize: number, 
       inputColumn = 0;
       continue;
     }
-    const cells = character === "\u0007" || character === "\f" || character === "\v" ? 0
-      : cLocale && character >= "\u0080" ? 0 : character < "\u00a0" ? 1 : portableWidth(character.codePointAt(0)!);
+    const cells = displayWidth(character, cLocale);
     // Retain the input cursor beyond the edge so backspaces can return into view.
     let next = character === "\b" ? Math.max(0, inputColumn - 1) : character === "\t" ? inputColumn + tabsize - inputColumn % tabsize : inputColumn + cells;
     inputColumn = next;

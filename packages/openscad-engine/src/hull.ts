@@ -1,0 +1,97 @@
+import type { GeometryBudget } from "./geometry-budget.js";
+import { cross, dot, normalize, subtract, type Geometry, type Mesh, type Region, type Vec2, type Vec3 } from "./mesh.js";
+
+export function* hull2(points: Vec2[], budget: GeometryBudget): Generator<void, Region> {
+  points.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const half = function* (points: Iterable<Vec2>): Generator<void, Vec2[]> {
+    const result: Vec2[] = [];
+    for (const c of points) {
+      if (budget.step()) yield;
+      while (result.length >= 2) {
+        const a = result.at(-2)!, b = result.at(-1)!;
+        if ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) > 0) break;
+        result.pop();
+      }
+      result.push(c);
+    }
+    result.pop(); return result;
+  };
+  const lower = yield* half(points), upper = yield* half([...points].reverse());
+  const contour = lower.concat(upper);
+  return { dimension: 2, contours: contour.length >= 3 ? [contour] : [] };
+}
+
+interface Triangle { indices: [number, number, number]; normal: Vec3 }
+
+export function* hull3(points: Vec3[], budget: GeometryBudget): Generator<void, Mesh> {
+  const empty: Mesh = { dimension: 3, vertices: [], faces: [] };
+  if (points.length < 4) return empty;
+  let first = 0;
+  for (let i = 1; i < points.length; i++) {
+    if (budget.step()) yield;
+    if (points[i]![0] < points[first]![0]) first = i;
+  }
+  const farthest = function* (distance: (index: number) => number): Generator<void, number> {
+    let chosen = first, maximum = 0;
+    for (let i = 0; i < points.length; i++) {
+      if (budget.step()) yield;
+      const value = distance(i);
+      if (value > maximum) { maximum = value; chosen = i; }
+    }
+    return chosen;
+  };
+  const second = yield* farthest(i => Math.hypot(...subtract(points[i]!, points[first]!)));
+  const axis = normalize(subtract(points[second]!, points[first]!));
+  const third = yield* farthest(i => Math.hypot(...cross(axis, subtract(points[i]!, points[first]!))));
+  const normal = normalize(cross(subtract(points[second]!, points[first]!), subtract(points[third]!, points[first]!)));
+  const fourth = yield* farthest(i => Math.abs(dot(normal, subtract(points[i]!, points[first]!))));
+  const span = Math.hypot(...subtract(points[second]!, points[first]!));
+  const epsilon = Math.max(span * 1e-10, ...points[first]!.map(n => Math.abs(n) * Number.EPSILON * 16));
+  if (Math.abs(dot(normal, subtract(points[fourth]!, points[first]!))) <= epsilon) return empty;
+  const interior: Vec3 = [0, 0, 0];
+  for (const i of [first, second, third, fourth]) for (const axis of [0, 1, 2] as const) interior[axis] += points[i]![axis] / 4;
+  const triangle = (a: number, b: number, c: number): Triangle => {
+    let normal = normalize(cross(subtract(points[b]!, points[a]!), subtract(points[c]!, points[a]!)));
+    if (dot(normal, subtract(interior, points[a]!)) > 0) { [b, c] = [c, b]; normal = [-normal[0], -normal[1], -normal[2]]; }
+    budget.allocate(0, 1);
+    return { indices: [a, b, c], normal };
+  };
+  let faces = [triangle(first, second, third), triangle(first, fourth, second), triangle(first, third, fourth), triangle(second, fourth, third)];
+  for (let i = 0; i < points.length; i++) {
+    const horizon = new Map<string, [number, number]>(), retained: Triangle[] = [];
+    for (const face of faces) {
+      if (budget.step()) yield;
+      if (dot(face.normal, subtract(points[i]!, points[face.indices[0]]!)) <= epsilon) { retained.push(face); continue; }
+      for (let side = 0; side < 3; side++) {
+        const a = face.indices[side]!, b = face.indices[(side + 1) % 3]!;
+        if (!horizon.delete(`${b},${a}`)) horizon.set(`${a},${b}`, [a, b]);
+      }
+    }
+    for (const [a, b] of horizon.values()) retained.push(triangle(a, b, i));
+    faces = retained;
+  }
+  const result: Mesh = { dimension: 3, convex: true, vertices: [], faces: [] }, indices = new Map<number, number>();
+  for (const face of faces) {
+    if (budget.step()) yield;
+    const vertices: number[] = [];
+    for (const i of face.indices) {
+      let index = indices.get(i);
+      if (index === undefined) { budget.allocate(1, 0); index = result.vertices.length; result.vertices.push(points[i]!); indices.set(i, index); }
+      vertices.push(index);
+    }
+    result.faces.push({ vertices });
+  }
+  return result;
+}
+
+export function* convexHull(geometries: Geometry[], budget: GeometryBudget): Generator<void, Geometry | undefined> {
+  if (!geometries.length) return undefined;
+  const dimension = geometries[0]!.dimension;
+  if (geometries.some(g => g.dimension !== dimension)) throw new TypeError("Cannot combine 2D and 3D geometry");
+  const points2: Vec2[] = [], points3: Vec3[] = [];
+  for (const geometry of geometries) {
+    if (geometry.dimension === 2) for (const contour of geometry.contours) for (const p of contour) { if (budget.step()) yield; points2.push(p); }
+    else for (const p of geometry.vertices) { if (budget.step()) yield; points3.push(p); }
+  }
+  return dimension === 2 ? yield* hull2(points2, budget) : yield* hull3(points3, budget);
+}

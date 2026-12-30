@@ -56,7 +56,11 @@ async function* argumentsFrom(source: ByteSource, signal: AbortSignal, stderr: B
       }
       if (!blank || quote || escaped) lineActive = true;
       trailingBlank = blank && !quote && !escaped;
-      if (byte === 0) truncated = true;
+      if (byte === 0) {
+        // Retain the first NUL so replacement truncates the expanded child argument.
+        if (replacement && !truncated) current.push(0);
+        truncated = true;
+      }
       if (escaped) { if (!truncated) current.push(byte); active = true; escaped = false; }
       else if (quote) {
         if (byte === 10) throw new UnmatchedQuoteError("unmatched quote in input");
@@ -234,12 +238,13 @@ export function executionCommands(execute: CommandHandler, configuration: Execut
             cwd: context.cwd, env, stdout: context.stdout, stderr: context.stderr, signal: childSignal,
           });
           return execute({ ...context, command, args, argumentValues: childArguments, stdin: childInput, ...(childInputIsDefault === undefined ? {} : { stdinIsDefault: childInputIsDefault }), env, signal: childSignal });
-        }).then(result => {
+        }).then(async result => {
           const exitCode = result.exitCode;
           if (!terminal && (exitCode === 255 || result.launchFailure && (exitCode === 126 || exitCode === 127))) {
             terminal = true;
             status = exitCode === 255 ? 124 : exitCode;
             stopInput();
+            if (exitCode === 255) await writeDiagnostic(context.stderr, `xargs: ${command}: exited with status 255; aborting\n`, context.signal);
           } else if (!terminal && exitCode !== 0) status = 123;
         }).catch(fail).then(() => { slots.delete(slot); active.delete(pending); notify(); });
         active.add(pending);
@@ -261,7 +266,7 @@ export function executionCommands(execute: CommandHandler, configuration: Execut
               }
               continue;
             }
-            if (stop || delimiter === undefined && eofBytes !== undefined && equalBytes(typeof argument === "string" ? encoder.encode(argument) : argument, eofBytes)) break;
+            if (stop || delimiter === undefined && eofBytes !== undefined && equalBytes(argument[argument.length - 1] === 0 ? argument.subarray(0, -1) : argument, eofBytes)) break;
             const size = (typeof argument === "string" ? shellValueByteLength(argument) : argument.byteLength) + 1;
             if (replacement === undefined && baseBytes + size > maxBytes) throw new UsageError("single argument exceeds command size limit");
             if (batch.length && (batch.length === maxArgs || bytes + size > maxBytes)) {

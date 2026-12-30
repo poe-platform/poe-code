@@ -14,6 +14,8 @@ const childResult = (command, args, options = {}) => {
   const result = call('exec', command, args, input, options.cwd === undefined ? process.cwd() : options.cwd, environment);
   const output = result.output.map(bytes => { const data = Buffer.from(bytes); return enc ? data.toString(enc) : data; });
   const [stdout, stderr] = output;
+  if (stderr.length) process.stderr.write(stderr);
+  if (result.launchFailure) throw Object.assign(new Error('spawnSync ' + command + ' ENOENT'), {code:'ENOENT', errno:-2, syscall:'spawnSync ' + command, path:command, spawnargs:args, status:null, signal:null, stdout, stderr, output:[null, stdout, stderr]});
   if (result.status !== 0) throw Object.assign(new Error('Command failed: ' + command), {status: result.status, signal: null, stdout, stderr, output: [null, stdout, stderr]});
   return stdout;
 };

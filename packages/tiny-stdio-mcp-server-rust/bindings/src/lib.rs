@@ -79,6 +79,7 @@ pub fn validate_protocol_value(env: Env, definition: String, source: Unknown<'_>
 pub struct NativeServerOptions {
     pub name: Utf16String,
     pub version: Utf16String,
+    pub instructions: Option<Utf16String>,
     pub support_notifications: Option<bool>,
     pub support_resource_subscriptions: Option<bool>,
     pub validate_tool_arguments: Option<bool>,
@@ -131,26 +132,28 @@ impl NativeServer {
                 "toolCallTimeoutMs must be a positive integer.",
             ));
         }
-        let concurrent = options.max_concurrent_tool_calls.unwrap_or(4.0);
-        let queued = options.max_queued_tool_calls.unwrap_or(64.0);
+        let concurrent = options.max_concurrent_tool_calls;
+        let queued = options.max_queued_tool_calls;
         for (name, value, minimum) in [
             ("maxConcurrentToolCalls", concurrent, 1.0),
             ("maxQueuedToolCalls", queued, 0.0),
         ] {
-            if !value.is_finite()
-                || value.fract() != 0.0
-                || !(minimum..=9_007_199_254_740_991.0).contains(&value)
-            {
+            if value.is_some_and(|value| {
+                !value.is_finite()
+                    || value.fract() != 0.0
+                    || !(minimum..=9_007_199_254_740_991.0).contains(&value)
+            }) {
                 return Err(Error::from_reason(format!(
                     "{name} must be a safe integer greater than or equal to {minimum}."
                 )));
             }
         }
-        let limit = options.max_active_requests.unwrap_or(128.0);
-        if !limit.is_finite()
-            || limit.fract() != 0.0
-            || !(1.0..=9_007_199_254_740_991.0).contains(&limit)
-        {
+        let limit = options.max_active_requests;
+        if limit.is_some_and(|limit| {
+            !limit.is_finite()
+                || limit.fract() != 0.0
+                || !(1.0..=9_007_199_254_740_991.0).contains(&limit)
+        }) {
             return Err(Error::from_reason(
                 "maxActiveRequests must be a safe integer greater than or equal to 1.",
             ));
@@ -160,6 +163,7 @@ impl NativeServer {
                 server: Server::new(ServerOptions {
                     name: options.name.to_vec(),
                     version: options.version.to_vec(),
+                    instructions: options.instructions.map(|value| value.to_vec()),
                     support_notifications: options.support_notifications != Some(false),
                     support_resource_subscriptions: options.support_resource_subscriptions
                         != Some(false),
@@ -172,13 +176,14 @@ impl NativeServer {
                 listens: HashMap::new(),
                 invocations: HashMap::new(),
                 tool_admission: tiny_stdio_mcp_server_rust::admission::ToolAdmission::new(
-                    concurrent as usize,
-                    queued as usize,
+                    concurrent.map(|value| value as usize),
+                    queued.map(|value| value as usize),
                 )
                 .map_err(Error::from_reason)?,
                 tool_call_timeout_ms: options.tool_call_timeout_ms,
                 validate_tool_arguments: options.validate_tool_arguments != Some(false),
-                requests: RequestTracker::new(limit as usize).map_err(Error::from_reason)?,
+                requests: RequestTracker::new(limit.map(|value| value as usize))
+                    .map_err(Error::from_reason)?,
                 stdio: StdioOptions {
                     max_line_bytes: capacity(
                         options.max_stdio_line_bytes,

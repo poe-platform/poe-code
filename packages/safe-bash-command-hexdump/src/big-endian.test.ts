@@ -23,6 +23,10 @@ test('native big-endian words, integers and floats with zero-padded final units'
     [['-e', '1/8 "%x\\n"'], '0102030405060708', '102030405060708\n'],
     [['-e', '1/4 "%.2f\\n"'], '3fa000003fa0', '1.25\n1.25\n'],
     [['-e', '1/8 "%.2f\\n"'], '3ff4000000000000', '1.25\n'],
+    [['-e', '1/4 "%+8E\\n"'], 'ffc00000ff800001', '    -NAN\n    -NAN\n'],
+    [['-e', '1/8 "%- 8g\\n"'], 'fff8000000000000fff0000000000001', '-nan    \n-nan    \n'],
+    [['-e', '1/4 "%f\\n"'], 'ffc0', '-nan\n'],
+    [['-e', '1/8 "%f\\n"'], 'fff8', '-nan\n'],
     [['-e', '2/1 "%02x "'], '0102', '01 02'],
   ] as const) {
     assert.deepEqual(await run([...args], Buffer.from(hex, 'hex')),

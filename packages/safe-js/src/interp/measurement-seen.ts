@@ -20,6 +20,16 @@ export interface MeasurementSeen {
   add(value: object): void;
 }
 
+// An incremental copy owns its visitor until the copy releases it. It must not
+// share generation marks with independent reconciliations between copy steps.
+export function createMeasurementSeen(): MeasurementSeen {
+  const registry = createMarkerRegistry();
+  return freeze({
+    has(value: object): boolean { return registry.get(value) === 1; },
+    add(value: object): void { registry.set(value, 1); }
+  });
+}
+
 // Weak keys retain no guest objects. Numeric generations reuse the backing
 // table without carrying visited identities into the next fresh measurement.
 let shared = createMarkerRegistry();

@@ -1,0 +1,59 @@
+import { readFileWithSignal, resolvePath } from "./files.js";
+import type { SceneNode } from "./scene.js";
+import type { GeometryBudget } from "./geometry-budget.js";
+import { isPng, readHeightImage, type HeightImage } from "./png-read.js";
+
+export interface AssetOptions {
+  readFile?: (filename: string) => Promise<Uint8Array>;
+  fonts?: ReadonlyMap<string, Uint8Array>;
+  libraryPaths?: readonly string[];
+  maxAssetBytes?: number;
+  maxAssetFiles?: number;
+  signal?: AbortSignal;
+}
+export interface GeometryAsset { filename: string; bytes: Uint8Array; image?: HeightImage }
+
+export async function loadAssets(scene: readonly SceneNode[], options: AssetOptions, budget: GeometryBudget): Promise<Map<SceneNode, GeometryAsset>> {
+  const assets = new Map<SceneNode, GeometryAsset>(), cache = new Map<string, GeometryAsset>();
+  const maximum = options.maxAssetBytes ?? 64 * 1024 * 1024, maxFiles = options.maxAssetFiles ?? 1024;
+  if (![maximum, maxFiles].every(n => Number.isSafeInteger(n) && n >= 0)) throw new RangeError("asset limits must be nonnegative safe integers");
+  let total = 0;
+  for (const bytes of options.fonts?.values() ?? []) total += bytes.length;
+  const fontCount = options.fonts?.size ?? 0;
+  if (total > maximum) throw new RangeError("asset byte limit exceeded");
+  if (fontCount > maxFiles) throw new RangeError("asset file limit exceeded");
+  const pending = [...scene];
+  while (pending.length) {
+    options.signal?.throwIfAborted();
+    if (budget.step()) await new Promise<void>(resolve => setTimeout(resolve, 0));
+    const node = pending.pop()!;
+    if (node.modifiers.includes("*") || node.modifiers.includes("%")) continue;
+    for (const child of node.children) pending.push(child);
+    if (node.operation !== "import" && node.operation !== "surface") continue;
+    if (!options.readFile) throw new TypeError(`${node.operation} requires an explicit readFile callback`);
+    const filename = node.parameters.file;
+    if (typeof filename !== "string") throw new TypeError(`${node.operation} requires a filename`);
+    const from = node.location.file, slash = from.lastIndexOf("/"), directory = slash < 0 ? "." : from.slice(0, slash) || "/";
+    const candidates = [...new Set([resolvePath(directory, filename), ...(options.libraryPaths ?? []).map(path => resolvePath(path, filename))])];
+    let found: GeometryAsset | undefined;
+    for (const path of candidates) {
+      found = cache.get(path);
+      if (found) break;
+      if (cache.size + fontCount >= maxFiles) throw new RangeError("asset file limit exceeded");
+      try {
+        const bytes = await readFileWithSignal(options.readFile, path, options.signal);
+        total += bytes.length;
+        if (total > maximum) throw new RangeError("asset byte limit exceeded");
+        found = { filename: path, bytes }; cache.set(path, found); break;
+      } catch (error) {
+        options.signal?.throwIfAborted();
+        if (error && typeof error === "object" && "code" in error && error.code === "ENOENT") continue;
+        throw error;
+      }
+    }
+    if (!found) throw new Error(`Cannot open geometry asset '${filename}'`);
+    if (node.operation === "surface" && !found.image && isPng(found.bytes)) found.image = await readHeightImage(found.bytes, budget);
+    assets.set(node, found);
+  }
+  return assets;
+}

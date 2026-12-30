@@ -1,4 +1,4 @@
-import { access, lstat, readFile, rename, unlink, writeFile } from "node:fs/promises";
+import { access, lstat, mkdir, readFile, rename, rm, unlink, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { callNative, protect } from "./host-errors.js";
 
@@ -34,6 +34,9 @@ export function createFs(fs) {
   if (fs !== undefined) return fs;
   return {
     readFile: async (path, encoding = "utf8") => readFile(path, { encoding }),
+    readBytes: path => readFile(path),
+    mkdir: async (path, options) => { await mkdir(path, options); },
+    rm,
     writeFile: async (path, contents, options) => { await writeFile(path, contents, options); },
     exists: async path => {
       try { await access(path); return true; }

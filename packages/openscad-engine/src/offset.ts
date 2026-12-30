@@ -1,0 +1,44 @@
+import { cosDegrees, fragments, sinDegrees } from "./math.js";
+import type { GeometryBudget } from "./geometry-budget.js";
+import type { Region, Vec2 } from "./mesh.js";
+import { booleanRegion } from "./regions.js";
+
+/** Dilate/erode against the boundary's swept band. Constructing the band first
+ * avoids inverted contours when an inward offset consumes an entire island. */
+export function* offsetRegion(region: Region, distance: number, round: boolean, chamfer: boolean, quality: [number, number, number], budget: GeometryBudget): Generator<void, Region> {
+  if (!Number.isFinite(distance)) throw new TypeError("offset distance must be finite");
+  if (distance === 0 || !region.contours.length) return region;
+  const radius = Math.abs(distance), count = fragments(radius, ...quality);
+  let band: Region = { dimension: 2, contours: [] };
+  const append = function* (contour: Vec2[]): Generator<void> {
+    budget.allocate(contour.length, 0);
+    band = yield* booleanRegion("union", band, { dimension: 2, contours: [contour] }, budget);
+  };
+  for (const contour of region.contours) for (let i = 0; i < contour.length; i++) {
+    if (budget.step()) yield;
+    const a = contour[i]!, b = contour[(i + 1) % contour.length]!, previous = contour[(i + contour.length - 1) % contour.length]!;
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]), priorLength = Math.hypot(a[0] - previous[0], a[1] - previous[1]);
+    if (!length || !priorLength) continue;
+    const next: Vec2 = [(b[0] - a[0]) / length, (b[1] - a[1]) / length], prior: Vec2 = [(a[0] - previous[0]) / priorLength, (a[1] - previous[1]) / priorLength];
+    const normal: Vec2 = [next[1] * radius, -next[0] * radius];
+    yield* append([[a[0] + normal[0], a[1] + normal[1]], [b[0] + normal[0], b[1] + normal[1]], [b[0] - normal[0], b[1] - normal[1]], [a[0] - normal[0], a[1] - normal[1]]]);
+    if (round) {
+      budget.allocate(count, 0);
+      const circle: Vec2[] = [];
+      for (let j = 0; j < count; j++) { if (budget.step()) yield; circle.push([a[0] + radius * cosDegrees(j * 360 / count), a[1] + radius * sinDegrees(j * 360 / count)]); }
+      yield* append(circle);
+    } else {
+      const denominator = prior[0] * next[1] - prior[1] * next[0];
+      if (Math.abs(denominator) < 1e-12) continue;
+      for (const sign of [-1, 1]) {
+        const first: Vec2 = [a[0] + sign * prior[1] * radius, a[1] - sign * prior[0] * radius];
+        const second: Vec2 = [a[0] + sign * next[1] * radius, a[1] - sign * next[0] * radius];
+        const t = ((second[0] - first[0]) * next[1] - (second[1] - first[1]) * next[0]) / denominator;
+        const miter: Vec2 = [first[0] + t * prior[0], first[1] + t * prior[1]];
+        const extension = Math.sign(t) * radius * Math.tan(Math.acos(Math.max(-1, Math.min(1, prior[0] * next[0] + prior[1] * next[1]))) / 4);
+        yield* append(chamfer ? [a, first, [first[0] + extension * prior[0], first[1] + extension * prior[1]], [second[0] - extension * next[0], second[1] - extension * next[1]], second] : [a, first, miter, second]);
+      }
+    }
+  }
+  return yield* booleanRegion(distance > 0 ? "union" : "difference", region, band, budget);
+}

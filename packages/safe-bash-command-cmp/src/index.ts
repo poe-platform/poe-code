@@ -318,6 +318,7 @@ class Cursor {
       this.bytes = new Uint8Array(item.value);
       this.offset = this.skip > BigInt(this.bytes.length) ? this.bytes.length : Number(this.skip);
       this.skip -= BigInt(this.offset);
+      if (this.name === "-") this.position += BigInt(this.offset);
     }
     return true;
   }
@@ -435,6 +436,12 @@ async function compare(context: CommandContext, parsed: CmpOptions, requestedBlo
       if (report) { await output(context, report); report = ""; }
     };
     for (const cursor of cursors) await cursor.fill(0);
+    // Apply stdin's skip before recognizing the same regular file and offset.
+    // Stat identity is qualified by its filesystem domain; absent metadata is unknown.
+    if (!sharedStdin && names.includes("-") && left.position === right.position && left.stat?.type === "file" && right.stat?.type === "file"
+      && left.stat.identityDomain !== undefined && left.stat.identityDomain === right.stat.identityDomain
+      && left.stat.dev !== undefined && left.stat.dev === right.stat.dev
+      && left.stat.ino !== undefined && left.stat.ino === right.stat.ino) return 0;
     let blockRemaining = 0;
     while (compared < limit || !legacy && blockRemaining === blockBytes) {
       if (!legacy) {

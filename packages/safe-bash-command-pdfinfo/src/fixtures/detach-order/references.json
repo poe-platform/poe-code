@@ -108,5 +108,123 @@
       "a-page1.txt\n",
       "m-page2.txt\n"
     ]
+  },
+  {
+    "file": "detach-sorted-matching.pdf",
+    "stdout": "2 embedded files\n1: alpha.txt\n2: beta.txt\n",
+    "names": [
+      "alpha.txt",
+      "beta.txt"
+    ],
+    "payloads": [
+      "KEY-alpha\n",
+      "KEY-beta\n"
+    ]
+  },
+  {
+    "file": "detach-sorted-crossed.pdf",
+    "stdout": "2 embedded files\n1: zeta.txt\n2: aardvark.txt\n",
+    "names": [
+      "zeta.txt",
+      "aardvark.txt"
+    ],
+    "payloads": [
+      "KEY-alpha\n",
+      "KEY-beta\n"
+    ]
+  },
+  {
+    "file": "detach-unsorted-matching.pdf",
+    "stdout": "2 embedded files\n1: alpha.txt\n2: beta.txt\n",
+    "names": [
+      "alpha.txt",
+      "beta.txt"
+    ],
+    "payloads": [
+      "KEY-alpha\n",
+      "KEY-beta\n"
+    ]
+  },
+  {
+    "file": "detach-unsorted-crossed.pdf",
+    "stdout": "2 embedded files\n1: zeta.txt\n2: aardvark.txt\n",
+    "names": [
+      "zeta.txt",
+      "aardvark.txt"
+    ],
+    "payloads": [
+      "KEY-alpha\n",
+      "KEY-beta\n"
+    ]
+  },
+  {
+    "file": "detach-shared-filespec-flat.pdf",
+    "stdout": "3 embedded files\n1: shared.txt\n2: shared.txt\n3: last.txt\n",
+    "names": [
+      "shared.txt",
+      "shared.txt",
+      "last.txt"
+    ],
+    "payloads": [
+      "FIRST\n",
+      "FIRST\n",
+      "LAST\n"
+    ]
+  },
+  {
+    "file": "detach-shared-filespec-nested.pdf",
+    "stdout": "3 embedded files\n1: shared.txt\n2: shared.txt\n3: last.txt\n",
+    "names": [
+      "shared.txt",
+      "shared.txt",
+      "last.txt"
+    ],
+    "payloads": [
+      "FIRST\n",
+      "FIRST\n",
+      "LAST\n"
+    ]
+  },
+  {
+    "file": "detach-shared-filespec-unsorted.pdf",
+    "stdout": "3 embedded files\n1: shared.txt\n2: shared.txt\n3: last.txt\n",
+    "names": [
+      "shared.txt",
+      "shared.txt",
+      "last.txt"
+    ],
+    "payloads": [
+      "FIRST\n",
+      "FIRST\n",
+      "LAST\n"
+    ]
+  },
+  {
+    "file": "detach-shared-stream.pdf",
+    "stdout": "3 embedded files\n1: shared.txt\n2: shared.txt\n3: last.txt\n",
+    "names": [
+      "shared.txt",
+      "shared.txt",
+      "last.txt"
+    ],
+    "payloads": [
+      "FIRST\n",
+      "FIRST\n",
+      "LAST\n"
+    ]
+  },
+  {
+    "file": "detach-equal-payload.pdf",
+    "stdout": "3 embedded files\n1: shared.txt\n2: shared.txt\n3: last.txt\n",
+    "names": [
+      "shared.txt",
+      "shared.txt",
+      "last.txt"
+    ],
+    "payloads": [
+      "FIRST\n",
+      "FIRST\n",
+      "LAST\n"
+    ]
   }
 ]

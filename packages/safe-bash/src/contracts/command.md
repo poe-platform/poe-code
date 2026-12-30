@@ -182,11 +182,15 @@ acquisition/stat/read work and one idempotent close, including cancellation.
 VFS pathname admitted for the actual stdout sink, in the context's filesystem.
 It is not a lexical `/dev/null` flag, a character-device classification or an
 eager metadata query. Commands that need metadata must use their admitted VFS
-capabilities and budgets to query this target themselves.
+capabilities and budgets to query this target themselves. Optional `getattr(options)`
+and `setattr(changes, options)` operate on the retained descriptor, including when
+the pathname has been replaced. A size change does not move the shared cursor.
 
 When available, `position` is the retained descriptor's current byte offset,
 `seek(position, options)` moves that cursor without writing, and
-`sync(dataOnly, options)` synchronizes that open descriptor. These operations borrow
+`sync(dataOnly, options)` synchronizes that open descriptor. `enableAppend()` makes
+subsequent writes append, including writes through duplicates, without moving the
+cursor until a write occurs. These operations borrow
 the shell-owned descriptor; commands must not reopen the pathname or close its
 owner. Read/write redirections share the cursor with reads. Append writes still
 append, and a backend that cannot report the resulting offset leaves `position`

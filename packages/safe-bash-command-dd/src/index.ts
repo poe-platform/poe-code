@@ -305,6 +305,11 @@ export function createDdCommand(options: DdCommandsOptions = {}): CommandDefinit
         const sparseTarget = output.type === "character" || output.type === "file" && output.size !== undefined
           && (output.truncate !== undefined || position + BigInt(bytes.length) <= output.size);
         const zeroRecord = plan.convert.has("sparse") && bytes.every(byte => byte === 0);
+        if (zeroRecord && sparseTarget && plan.output === undefined && output.getPosition) {
+          position = await output.getPosition(fsOptions);
+          context.signal.throwIfAborted();
+          if (position < 0n) throw new FsError("EIO");
+        }
         if (zeroRecord && (output.seek || deferredAppendSeek) && sparseTarget && appendFile && !appendPositionKnown) {
           if (!output.getPosition) throw new DdError("sparse append cursor: Operation not supported");
           const cursor = await output.getPosition(fsOptions);

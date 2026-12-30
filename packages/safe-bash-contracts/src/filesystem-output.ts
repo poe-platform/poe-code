@@ -15,6 +15,7 @@ export interface FileOutput {
   readonly signal: AbortSignal;
   readonly descriptor: CommandFileDescriptor;
   readonly position: bigint | undefined;
+  enableAppend(): void;
   seek(position: bigint, options?: FsOptions): Promise<void>;
   writeRecords(chunks: readonly Uint8Array[]): Promise<void>;
   finish(): Promise<void>;
@@ -38,6 +39,7 @@ export async function openFileOutput(context: FileOutputContext, target: string 
   const signal = controller.signal;
   let descriptor: CommandFileDescriptor | undefined;
   let position: bigint | undefined = 0n;
+  let append = flag === "a";
   let writeSteps = 0;
   let bytesSinceYield = 0;
   let accepting = true;
@@ -164,7 +166,7 @@ export async function openFileOutput(context: FileOutputContext, target: string 
               bytesSinceYield = 0;
             }
             const boundaries = recordEnds?.filter(boundary => boundary > offset && boundary <= end).map(boundary => boundary - offset);
-            const receipt = flag === "a" ? await descriptor!.append(bytes, boundaries?.length ? { recordEnds: boundaries } : {}) : undefined;
+            const receipt = append ? await descriptor!.append(bytes, boundaries?.length ? { recordEnds: boundaries } : {}) : undefined;
             const count = receipt?.count ?? await descriptor!.write(position!, bytes, boundaries?.length ? { recordEnds: boundaries } : {});
             bytesSinceYield += count;
             position = receipt ? receipt.position : position! + BigInt(count);
@@ -191,6 +193,11 @@ export async function openFileOutput(context: FileOutputContext, target: string 
     return {
       descriptor: exposed, signal,
       get position() { return position; },
+      enableAppend() {
+        check();
+        if (!accepting) throw new FsError("EBADF", { path });
+        append = true;
+      },
       seek(offset, options = {}) {
         return forward(options, controls => {
           const seeking = writes.then(async () => {

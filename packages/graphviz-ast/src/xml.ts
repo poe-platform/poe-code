@@ -117,8 +117,11 @@ export function escapeXml(value: string): string {
     .split('"')
     .join("&quot;");
 }
-export function hyperlink(content: string, attributes: Record<string, string>): string {
-  const href = attributes.href ?? attributes.URL ?? attributes.url;
+export function hyperlink(
+  content: string,
+  attributes: Record<string, string>,
+  href = attributes.href ?? attributes.URL ?? attributes.url
+): string {
   if (!href || content.includes("<a ")) return content;
   return `<a href="${escapeXml(href)}"${attributes.target ? ` target="${escapeXml(attributes.target)}"` : ""}>${attributes.tooltip ? `<title>${escapeXml(attributes.tooltip)}</title>` : ""}${content}</a>`;
 }

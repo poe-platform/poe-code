@@ -25,7 +25,7 @@ for (const retained of [false, true]) {
       {t: "Str", c: "H"}, {t: "Subscript", c: [{t: "Str", c: "2"}]}, {t: "Str", c: "O"}
     ]);
     expect(await render("x^2^ and H~2~O\n", "markdown", "html")).toBe("<p>x<sup>2</sup> and H<sub>2</sub>O</p>\n");
-    expect(await render("^*bold*^ ~a\\ b~ ~~gone~~", "markdown", "html")).toBe("<p><sup><em>bold</em></sup> <sub>a b</sub> <del>gone</del></p>\n");
+    expect(await render("^*bold*^ ~a\\ b~ ~~gone~~", "markdown", "html")).toBe("<p><sup><em>bold</em></sup> <sub>a\u00a0b</sub> <del>gone</del></p>\n");
   });
   it(`preserves literal and disabled syntax (retained=${retained})`, async () => {
     for (const from of ["gfm", "commonmark", "markdown-superscript-subscript"]) {

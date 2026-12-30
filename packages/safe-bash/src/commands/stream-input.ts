@@ -6,7 +6,7 @@ import { yieldTurn } from "../contracts/yield.js";
 import { concatenate, diagnostic, encoder, input, pathOf } from "./internal.js";
 import { quoteBytes } from "safe-bash-byte-codec-engine/quote";
 
-export function streamPath(context: CommandContext, name: ShellValue): string | BytePath {
+export function streamPath(context: Pick<CommandContext, "cwd">, name: ShellValue): string | BytePath {
   const path = pathOf(context, shellValueText(name));
   if (typeof name === "string") return path;
   const bytes = shellValueBytes(name);

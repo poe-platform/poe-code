@@ -3,6 +3,45 @@ import { caseFoldExceptions } from "./commonmark-case-fold.js";
 import type { Attr } from "./ast-types.js";
 import type { AdapterContext } from "./types.js";
 
+/** Check for a closing fence inside the current quote/list containers without
+ * retaining the intervening text. Pandoc expands tabs before block parsing. */
+export async function hasClosingFence(
+  unit: (offset: number) => string | Promise<string>, start: number, end: number,
+  opening: {char: string; length: number}, containers: readonly (number | ">")[], context: AdapterContext
+): Promise<boolean> {
+  let cursor = start;
+  const at = () => cursor < end ? unit(cursor) : "";
+  const advance = async () => {
+    cursor++; context.checkpoint();
+    if ((cursor - start) % 256 === 0) await context.cooperate(0);
+  };
+  const spaces = async () => {
+    const begin = cursor;
+    while (await at() === " ") await advance();
+    return cursor - begin;
+  };
+  const lineEnd = async () => cursor === end || ["\r", "\n"].includes(await at());
+  while (cursor < end) {
+    for (const container of containers) {
+      const begin = cursor, indent = await spaces();
+      if (container === ">") {
+        if (indent > 3 || await at() !== ">") return false;
+        await advance(); if (await at() === " ") await advance();
+      } else if (indent >= container) cursor = begin + container;
+      else if (!await lineEnd()) return false;
+    }
+    const indent = await spaces(), begin = cursor;
+    while (await at() === opening.char) await advance();
+    const length = cursor - begin;
+    while ([" ", "\t"].includes(await at())) await advance();
+    if (indent <= 3 && length >= opening.length && await lineEnd()) return true;
+    while (!await lineEnd()) await advance();
+    if (await at() === "\r") await advance();
+    if (await at() === "\n") await advance();
+  }
+  return false;
+}
+
 export function asciiPunctuation(char: string | undefined): boolean {
   if (char === undefined) return false;
   const n = char.charCodeAt(0);

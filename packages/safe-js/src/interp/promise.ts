@@ -22,8 +22,8 @@ import { createIntrinsicObject, getSandboxDataProperty, getSandboxPropertyDescri
 import { coerceThrownValue, createSubsetErrorValue, createThrowCompletion, isCapturedException, isSourceReferenceError } from "./exceptions.js";
 import { acquireSandboxIterator, closeIterator, getSandboxIterator, readIteratorResult, type IteratorAcquisition, type IteratorSnapshot, type SandboxIterator } from "./iteration.js";
 import { retainValues, runResources } from "./resources.js";
-import { captureJobAttribution, runPromiseJob } from "./jobs.js";
-import { observeSandboxPromise, trackSandboxPromise, unrepresentedPromiseContinuations, withFatalPromiseCleanup } from "./promise-tracker.js";
+import { captureJobAttribution, runPromiseJob, SandboxJobQueue } from "./jobs.js";
+import { assertPromiseExecutionAllowed, observeSandboxPromise, trackSandboxPromise, unrepresentedPromiseContinuations, withFatalPromiseCleanup } from "./promise-tracker.js";
 import { promiseResolvingFunctions, promiseResolverActions } from "./promise-resolvers.js";
 import { promiseContinuations, promiseReactionResults, linkPromiseAggregateProducer } from "./promise-continuations.js";
 import { promiseFinallyHandlers, type PromiseFinallyHandler, promiseCapabilityExecutors, type PromiseCapabilityExecutorState } from "./promise-continuations.js";
@@ -1329,6 +1329,14 @@ function runCapabilityReaction(
   continuation?: Extract<PromiseContinuation, {kind: "reaction"}>
 ): Promise<undefined> {
   return runPromiseJob(async () => {
+    try {assertPromiseExecutionAllowed();}
+    catch (error) {
+      if (isFatalSandboxError(error) && error.code === "budgetExceeded") {
+        SandboxJobQueue.requestFailureCheckpoint();
+        await SandboxJobQueue.checkpoint();
+      }
+      throw error;
+    }
     if (continuation !== undefined) continuation.phase = "running";
     if (isFatalSandboxError(value) || isFatalHostError(value)) {
       throw value;
@@ -1359,12 +1367,38 @@ function runCapabilityReaction(
       const iterator = "kind" in close ? await restoreSandboxIterator(close, budget, callContext, undefined,
         saved === undefined ? undefined : {method: "return", callee: saved.callee, getter: saved.getter}) : close;
       const previous = iterator.invokeOperation;
-      iterator.invokeOperation = async (callee, receiver, args, getter) =>
-        (await invokeReactionClosure(callee, args, receiver, callContext, budget, continuation, getter)).value;
-      try {await closeIterator(iterator, true);}
+      if (saved === undefined) continuation.iterator.lookup ??= {phase:"init"};
+      let callFailed = false;
+      iterator.invokeOperation = async (callee, receiver, args, getter) => {
+        if (!getter) delete continuation.iterator!.lookup;
+        try {return (await invokeReactionClosure(callee, args, receiver, callContext, budget, continuation, getter,
+          getter ? continuation.iterator!.lookup : undefined)).value;}
+        catch (error) {callFailed = true;throw error;}
+      };
+      try {
+        await closeIterator(iterator, true, undefined, continuation.iterator.lookup as PropertyOperationState | undefined);
+        delete continuation.iterator.lookup;
+      } catch (error) {
+        if (!callFailed && continuation.iterator.lookup !== undefined && isFatalSandboxError(error) && error.budget === "steps") {
+          continuation.phase = "checkpoint";
+          SandboxJobQueue.requestFailureCheckpoint();
+          try {await SandboxJobQueue.checkpoint();}
+          finally {continuation.phase = "running";}
+        }
+        throw error;
+      }
       finally {iterator.invokeOperation = previous;}
     }
     if (continuation !== undefined) continuation.settlement = {status: completion, value: result};
+    try {assertPromiseExecutionAllowed();}
+    catch (error) {
+      if (continuation !== undefined && isFatalSandboxError(error) && error.code === "budgetExceeded") {
+        continuation.phase = "waiting";
+        SandboxJobQueue.requestFailureCheckpoint();
+        await SandboxJobQueue.checkpoint();
+      }
+      throw error;
+    }
     await invokeReactionClosure(completion === "fulfilled" ? capability.resolve : capability.reject,
       [result], undefined, context, budget, continuation);
     if (continuation !== undefined) continuation.phase = "completed";
@@ -1375,7 +1409,7 @@ function runCapabilityReaction(
 async function invokeReactionClosure(
   handler: SandboxClosure, args: readonly SandboxValue[], thisValue: SandboxValue,
   context: SandboxCallContext | undefined, budget: Budget | undefined,
-  continuation?: Extract<PromiseContinuation, {kind: "reaction"}>, getter?: true
+  continuation?: Extract<PromiseContinuation, {kind: "reaction"}>, getter?: true, property?: SandboxValue
 ): Promise<{value: SandboxValue | Promise<SandboxValue>}> {
   // Async resumption transfers execution to the driver's saved frame. It does
   // not need a second call frame retaining the same delivered value.
@@ -1392,6 +1426,7 @@ async function invokeReactionClosure(
       return {value: await callPromiseClosure(handler, args, thisValue, budget ?? new Budget(), context)};
     const call = continuation.call ??= {callee: handler, args: [...args], thisValue};
     if (getter) call.getter = true;
+    if (property !== undefined) call.property = property;
     continuation.phase = call.frame !== undefined || call.consumer !== undefined ? "checkpoint" : "running";
     return {value: await invokeJobCall(continuation as {phase: "running" | "checkpoint"; call: import("./iterator-consumer-state.js").SavedCall}, budget ?? new Budget(), context)};
   } catch (error) {

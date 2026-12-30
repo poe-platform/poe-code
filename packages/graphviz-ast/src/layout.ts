@@ -343,36 +343,81 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
     n.rank = vertices[i]!.rank;
   });
   if (positioned) labelVertices.clear();
-  nodes.forEach(node => ports(node, !horizontal));
-  const clusters: LayoutCluster[] = model.clusters.map((c) => {
+  const clusters: LayoutCluster[] = [];
+  const frames = new Map<LayoutCluster, LayoutCluster[]>();
+  // Pack complete child frames before enclosing them in their parent. Moving a
+  // frame moves its contents together, so separation cannot split a cluster.
+  const separate = (members: LayoutNode[], children: LayoutCluster[]) => {
+    if (positioned || !children.length) return;
+    const contained = new Set(children.flatMap(c => c.nodes));
+    const items = [
+      ...children.map(c => ({
+        x: c.x, y: c.y, width: c.width, height: c.height,
+        points: [...c.nodes.map(id => nodes[index.get(id)!]!), ...frames.get(c)!]
+      })),
+      ...members.filter(n => !contained.has(n.id)).map(n => ({
+        x: n.x - n.width / 2, y: n.y - n.height / 2,
+        width: n.width, height: n.height, points: [n]
+      }))
+    ];
+    const axis = horizontal ? "y" : "x";
+    const size = horizontal ? "height" : "width";
+    const rankAxis = horizontal ? "x" : "y";
+    const rankSize = horizontal ? "width" : "height";
+    items.sort((a, b) => a[axis] - b[axis]);
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i]!;
+      const start = item[axis];
+      for (let j = 0; j < i; j++) {
+        checkBudget?.();
+        const previous = items[j]!;
+        if (item[rankAxis] < previous[rankAxis] + previous[rankSize] &&
+            item[rankAxis] + item[rankSize] > previous[rankAxis] &&
+            item[axis] < previous[axis] + previous[size])
+          item[axis] = finite(previous[axis] + previous[size] + 8);
+      }
+      const shift = item[axis] - start;
+      if (shift) for (const point of item.points) {
+        checkBudget?.();
+        point[axis] = finite(point[axis] + shift);
+      }
+    }
+  };
+  // The model lists descendants before their parents.
+  for (const c of model.clusters) {
     checkBudget?.();
     const members = c.nodes.map((id) => nodes[index.get(id)!]!);
+    const children = clusters.filter(child => child.parent === c.id);
+    separate(members, children);
     const margin = numeric(c.attributes.margin, 8);
-    const label = c.attributes.label;
-    const html =
-      label !== undefined && isHtmlId(c.attributes, "label", label) ? htmlLabel(label, c.attributes) : undefined;
+    const label = labelSize(c.attributes);
+    const header = c.attributes.label ? label.height + 12 : 0;
     const x = (members.length ? Math.min(...members.map((n) => n.x - n.width / 2)) : 0) - margin;
     const y =
       (members.length ? Math.min(...members.map((n) => n.y - n.height / 2)) : 0) -
       margin -
-      (html ? html.height + 12 : c.attributes.label ? 24 : 0);
+      header;
     const right =
-      Math.max(...members.map((n) => n.x + n.width / 2), x + (html?.width ?? 0) + margin) + margin;
+      Math.max(...members.map((n) => n.x + n.width / 2), x + label.width + margin) + margin;
     const bottom = Math.max(...members.map((n) => n.y + n.height / 2), y) + margin;
-    return { ...c, x: finite(x), y: finite(y), width: finite(right - x), height: finite(bottom - y) };
-  });
-  // Nested cluster extents include child frames.
-  for (const c of clusters)
-    if (c.parent) {
-      const p = clusters.find((item) => item.id === c.parent);
-      if (!p) continue;
-      const right = Math.max(p.x + p.width, c.x + c.width + 8);
-      const bottom = Math.max(p.y + p.height, c.y + c.height + 8);
-      p.x = Math.min(p.x, c.x - 8);
-      p.y = Math.min(p.y, c.y - 8);
-      p.width = finite(right - p.x);
-      p.height = finite(bottom - p.y);
+    const cluster = { ...c, x: finite(x), y: finite(y), width: finite(right - x), height: finite(bottom - y) };
+    for (const child of children) {
+      const right = Math.max(cluster.x + cluster.width, child.x + child.width + 8);
+      const bottom = Math.max(cluster.y + cluster.height, child.y + child.height + 8);
+      cluster.x = Math.min(cluster.x, child.x - 8);
+      cluster.y = Math.min(cluster.y, child.y - 8 - header);
+      cluster.width = finite(right - cluster.x);
+      cluster.height = finite(bottom - cluster.y);
     }
+    clusters.push(cluster);
+    frames.set(cluster, [cluster, ...children.flatMap(child => frames.get(child)!)]);
+  }
+  separate(nodes, clusters.filter(c => !c.parent));
+  nodes.forEach((node, i) => {
+    // Route endpoints must use the same shifted coordinates as nodes and ports.
+    vertices[i]!.x = horizontal ? node.y : node.x;
+    ports(node, !horizontal);
+  });
   const splines = attributes.splines ?? "true";
   const parallels = new Map<string, number>();
   const edges: LayoutEdge[] = model.edges.map((e, i) => {

@@ -1,0 +1,62 @@
+{
+  "reference": "GNU tar 1.35, LC_ALL=C TZ=UTC: tar -tvf input.tar --full-time; tar -xpf input.tar --warning=no-timestamp; tar --format=pax -cf output.tar data. Input PAX mtime is exact decimal text; extracted os.stat().st_mtime_ns and repacked Python tarfile PAX text with Decimal agree with mtimeNs. Archives are gzip/base64.",
+  "payload": "REFUQQD/Cg==",
+  "mode": 416,
+  "nlink": 1,
+  "cases": [
+    {
+      "stamp": "0.125",
+      "archive": "H4sIAAAAAAAA/+3TsQrCMBCA4Zt9ij5BeldTOwkWHBwdfIFAizh0qS307ZVSQRHEqRH1/5YLRyBZfpe6dLMPw64OVd3KLHTyaqpacT+Pe9PMlpIMEkF/7kIrqvKfLE+a7tTUa3WW5YtPfweRVaELc78xRr3yt97NT9NnD80/9a+FeZNEY/bfv7l3lJ+0LQ+lXOgeAAAAAAAAAAAAAABAvtQVSXW+hgAoAAA=",
+      "stdout": "-rw-r----- u/g               7 1970-01-01 00:00:00.125 data\n",
+      "mtimeNs": "125000000"
+    },
+    {
+      "stamp": "0.000000001",
+      "archive": "H4sIAAAAAAAA/+3TsQrCMBDG8Zt9ij5BexeinQQLDo4OvkCgQRy61Bb69pZSRR3EqRX1/1suhMCF4740S7PNPnS7GMpYyyR09KqquuX9PNybOnOSdDKD9tyEWlTlPzlLquZUxbWmt/nb4tOfwmzK0ISpewxLtfLXvJsfq3cPmc+f86+5eZNE58x/++bdUX7StjgUciHxAAAAAAAAAAAAAAAA8qV6hTu5OwAoAAA=",
+      "stdout": "-rw-r----- u/g               7 1970-01-01 00:00:00.000000001 data\n",
+      "mtimeNs": "1"
+    },
+    {
+      "stamp": "100.123456789",
+      "archive": "H4sIAAAAAAAA/+3TMQrCQBBA0ak9RU6QzGzWRAvBgIWlhRdYSBCLNJpAbq+ECIogVomo/zWzDAu7zY+TOFnvQretQlmdZBQ6eDVVXX4/93tTZ16iTibQnptwElX5Ty6N6uZYVytTjc2lfp7li+Xs09/CRMrQhLHf6KPO/K1388P07qH5p/41N28S6ZT9t2/uHeQnbYp9IRd6BwAAAAAAAAAAAAAAkC91BRy7faoAKAAA",
+      "stdout": "-rw-r----- u/g               7 1970-01-01 00:01:40.123456789 data\n",
+      "mtimeNs": "100123456789"
+    },
+    {
+      "stamp": "1700000000",
+      "archive": "H4sIAAAAAAAA/+3TMQrCMBSA4Td7ip6gfS8EMwkWHBwdvECgRRy61BR6e6VYUQdxakX9vyUhBBJC/rzIi/Uu9ts6VnUrk9CrV6Oq8/f5sG7qzCTrZQbdKcVWVOU/Oc2adGzqlYXb+y8+fSfMp4opTn3G8KmWfuzdxta9e2g+PPevwbxJpnP2373Zd5CftCn3pZxJHgAAAAAAAAAAAAAAQL7UBXmeNXYAKAAA",
+      "stdout": "-rw-r----- u/g               7 2023-11-14 22:13:20 data\n",
+      "mtimeNs": "1700000000000000000"
+    },
+    {
+      "stamp": "1700000000.125",
+      "archive": "H4sIAAAAAAAA/+3TsQrCMBDG8Zt9ij5Be4mxmQQLDo4OvkCgQRy61Bb69pVShTqIUyvq/7dcCIELx31plma7Y+gOMZSxllno6FVVXU/Ow71Rq7kknSygvTahFlX5T9YlVXOp4tb4x/xTYzerT/8LyyhDE+buMSxV7u4ZN26szk4y75/zr944I4kumf/2zbuz/KR9cSqkJ+4AAAAAAAAAAAAAAADypW5kHKaVACgAAA==",
+      "stdout": "-rw-r----- u/g               7 2023-11-14 22:13:20.125 data\n",
+      "mtimeNs": "1700000000125000000"
+    },
+    {
+      "stamp": "1700000000.123456789",
+      "archive": "H4sIAAAAAAAA/+3TsQrCMBDG8Zt9ij5Be0ljo4NgwcHRwRcItIhDl9pC314pVdRBnFpR/7/lQghcOO6LkzhZ70K3LUNR1jIKHbyqqml2P/f3Rq1xEnUygfbUhFpU5T+lGlXNsSpXxt/mHxubunnmF8vZp3+HsRWhCWP36Jcqc9e8GzdUZx8y75/zr944I5FOmf/2zbuD/KRNvs/lTNABAAAAAAAAAAAAAADkS10Aqq+/LwAoAAA=",
+      "stdout": "-rw-r----- u/g               7 2023-11-14 22:13:20.123456789 data\n",
+      "mtimeNs": "1700000000123456789"
+    },
+    {
+      "stamp": "1700000000.000000001",
+      "archive": "H4sIAAAAAAAA/+3TwQqCQBDG8Tn3FD6BzuiipyChQ8cOvcCCS3TwYgq+fSEm1SE6aVT/32WGYWCXZb84iZPN3ve74KvQyCx09KqqZvm9H+amqTmJellAd259I6rynzKN6vZUh7UV0/vHU2OrT98Oc6t86+c+Y/hLubvl3dxYXfqQ+eI5/1qYM4l0yfx3b/aO8pO25aGUC0EHAAAAAAAAAAAAAACQL3UFeIS3WAAoAAA=",
+      "stdout": "-rw-r----- u/g               7 2023-11-14 22:13:20.000000001 data\n",
+      "mtimeNs": "1700000000000000001"
+    },
+    {
+      "stamp": "1700000000.999999999",
+      "archive": "H4sIAAAAAAAA/+3TsQrCMBDG8Zt9ijxBe2lDi4NgwcHRwRcINIhDl9pC375SalEHcWpF/f+WCyFw4bgviqN4e/DdPvgy1DILHb2qqml2Pw/3VhPrxHSygPbS+FpU5T+laqrmXIWNzaf5R+vJ6tO/w9xK3/i5ewxLlblb3q0bq0seMp8/519z66wYXTL/7Zt3J/lJu+JYSE/QAQAAAAAAAAAAAAAA5EtdAf47yLcAKAAA",
+      "stdout": "-rw-r----- u/g               7 2023-11-14 22:13:20.999999999 data\n",
+      "mtimeNs": "1700000000999999999"
+    },
+    {
+      "stamp": "1700000000.000001",
+      "archive": "H4sIAAAAAAAA/+3TsQrCMBDG8Zt9ij5Be9cGMwkWHBwdfIFAizh0qS307S21ijqIUyvq/zfkjhBICPfFSZysd6HblqEoa5mEjl5V1Sy798O+aWomUSczaE9NqEVV/lPqo6o5VuXK/O3/48tqi08/DTMoQhOmvmMYp6W75t3cWF36kHn/nH/15kwinTP/7ZtzB/lJm3yfy5msAwAAAAAAAAAAAAAAyJfqASVo5Z4AKAAA",
+      "stdout": "-rw-r----- u/g               7 2023-11-14 22:13:20.000001 data\n",
+      "mtimeNs": "1700000000000001000"
+    }
+  ]
+}

@@ -9,7 +9,7 @@ import {createLuaFilterCapability} from "./lua-filters.js";
 import {resolveConversionArgs} from "./defaults.js";
 import {inspectCommand} from "./inspection.js";
 import {PandocCliError} from "./cli.js";
-import {PandocError, UnknownReaderError} from "./errors.js";
+import {PandocError, PandocWarningsError, UnknownReaderError} from "./errors.js";
 import {defaultLimits} from "./execution.js";
 import type {ConversionContext, FilterCapability} from "./types.js";
 import {readFuseFileStream, readFuseFile, writeFuseFile, statFusePath, resolveFuseParent, resolveFusePath, mkdirFusePath, type FuseStat} from "@poe-code/safe-fs/core";
@@ -30,7 +30,7 @@ export interface PandocCommandsOptions {
 }
 const statuses: Readonly<Record<string, number>> = {
   E_FORMAT_REQUIRED: 2, E_FORMAT: 2, E_EXTENSION: 2, E_OPTION: 2, E_METADATA: 2,
-  E_CAPABILITY: 3, E_PARSE: 4, E_AST: 4, E_ENCODING: 4,
+  E_CAPABILITY: 3, E_WARNINGS: 3, E_PARSE: 4, E_AST: 4, E_ENCODING: 4,
   E_UNSUPPORTED_FEATURE: 5, E_RESOURCE_DENIED: 6, E_RESOURCE_MISSING: 6,
   E_LIMIT: 7, E_LAYOUT: 8, E_IO: 9, E_CANCELLED: 130
 };
@@ -282,7 +282,8 @@ export function createPandocCommand(options: PandocCommandsOptions = {}, hasComm
           } : {async write(bytes) {
             try {await stdout!.output.write(bytes);} catch (reason) {outputFailure = {reason}; throw reason;}
           }, close: () => stdout!.close(), abort: reason => stdout!.abort(reason)}});
-      for (const diagnostic of result.diagnostics) await context.stderr.write(new TextEncoder().encode(`${diagnostic.code}: ${diagnostic.message}\n`));
+      for (const diagnostic of result.diagnostics) await context.stderr.write(new TextEncoder().encode(
+        `${diagnostic.code === "W_DUPLICATE_LINK_REFERENCE" ? "[WARNING]" : diagnostic.code + ":"} ${diagnostic.message}\n`));
       signal.throwIfAborted();
       return {exitCode: 0};
     } catch (error) {
@@ -293,6 +294,11 @@ export function createPandocCommand(options: PandocCommandsOptions = {}, hasComm
       if (error instanceof PandocCliError || error instanceof UnknownReaderError) {
         await context.stderr.write(new TextEncoder().encode(`${error.message}\n`));
         return {exitCode: error instanceof UnknownReaderError ? 21 : 6};
+      }
+      if (error instanceof PandocWarningsError && error.diagnostics.every(diagnostic => diagnostic.code === "W_DUPLICATE_LINK_REFERENCE")) {
+        for (const diagnostic of error.diagnostics) await context.stderr.write(new TextEncoder().encode(`[WARNING] ${diagnostic.message}\n`));
+        await context.stderr.write(new TextEncoder().encode("Failing because there were warnings.\n"));
+        return {exitCode: 3};
       }
       const code = error instanceof PandocError ? error.code : "E_IO";
       if (!(error instanceof PandocError) || !deliveredLuaErrors.has(error))

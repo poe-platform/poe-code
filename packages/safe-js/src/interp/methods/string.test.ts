@@ -359,6 +359,20 @@ describe("string methods", () => {
     expectStringMethod("abc", "substr", [1, 2], "bc", budget);
   });
 
+  it("admits only the result when the receiver is already a string", () => {
+    const budget = new Budget({stringLength: 1});
+    expectStringMethod("e\u0301", "normalize", [], "é", budget);
+    expectStringMethod("e\u0301", "normalize", ["NFC"], "é", budget);
+    expectStringMethod("abcd", "slice", [1, 2], "b", budget);
+    expectStringMethod("abcd", "substring", [1, 2], "b", budget);
+    expectStringMethod("abcd", "substr", [1, 1], "b", budget);
+    expectStringMethod("abcd", "repeat", [0], "", budget);
+    expectStringMethod("abcd", "at", [1], "b", budget);
+    expectStringMethod("abcd", "charAt", [1], "b", budget);
+    expectStringMethod("abcd", "charCodeAt", [1], 98, budget);
+    expectStringMethod("abcd", "codePointAt", [1], 98, budget);
+  });
+
   it("supports Unicode normalization", () => {
     const budget = new Budget();
 

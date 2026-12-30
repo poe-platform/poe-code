@@ -1,4 +1,5 @@
 import { commandRuntimeIdentity, getCommandArguments, withInputByteBudget, type CommandDefinition, type FuseInode, type VirtualShellPlugin } from "safe-bash-contracts";
+import { openCommandFile } from "safe-bash-contracts/filesystem-descriptor";
 import { define, output, pathOf, UsageError } from "safe-bash-io-engine/internal";
 import { type GzipHelperOptions } from "safe-bash-compression-engine/decoded-input";
 import { createCmpCommand } from "safe-bash-command-cmp";
@@ -24,6 +25,13 @@ Exit status is 0 if inputs are the same, 1 if different, 2 if trouble.
     }
     const files = parsed.operands;
     if (files.length > 2) throw new UsageError(`extra operand '${files[2]}'`);
+    // Open explicit operands before suffix validation or cmp's silent handling.
+    // Leave the implicit counterpart to cmp and do not read or decode payloads.
+    for (const name of files) {
+      if (name === "-") continue;
+      const file = await openCommandFile({ ...context, descriptorCleanup: "caller" }, pathOf(context, name), { flag: "r", access: "read" });
+      await file.release();
+    }
     const labels: [string, string] = [files[0] ?? "-", files[1] ?? "-"];
     if (files.length === 1) {
       const file = files[0]!;

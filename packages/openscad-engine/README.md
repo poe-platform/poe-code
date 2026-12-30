@@ -1,0 +1,101 @@
+# OpenSCAD engine
+
+Parse OpenSCAD source and build geometry without running a
+native program or executing JavaScript from the input.
+
+```ts
+import { evaluateScad, parseScad, buildGeometry } from "@poe-platform/openscad-engine";
+
+const source = `
+  module peg(radius = 3) { cylinder(r = radius, h = 12); }
+  for (x = [-10, 10]) translate([x, 0, 0]) peg();
+`;
+const statements = parseScad(source, { filename: "pegs.scad" });
+const { scene, fonts, echoes, diagnostics } = await evaluateScad(source);
+const geometry = await buildGeometry(scene, { fonts });
+```
+
+- Modules, functions, variables, expressions and child geometry syntax.
+- List comprehensions, ranges, conditionals and C-style comprehension loops.
+- Unicode identifiers normalized to NFC, with the Unicode identifier security
+  profile; source locations and diagnostic callbacks.
+- Explicit source-byte, syntax-node and parsing-depth limits, plus `AbortSignal`.
+- Lexical function closures, dynamic special variables, tail calls, vector and
+  matrix arithmetic, and evaluated module children.
+- Include/use libraries loaded only through your supplied `readFile` callback.
+- Independent polygon and solid Boolean operations, primitives, affine
+  transforms, resizing, polyhedra, convex hulls, linear extrusion and revolved
+  profiles; offsets, projection, cross sections and concave Minkowski sums.
+- STL, OFF and OBJ assets read through your supplied filesystem callback.
+- Text outlines with a bundled Liberation Sans Regular font, kerning,
+  horizontal/vertical alignment and extrusion of curved letters and counters.
+- Height-map surfaces from numeric grids and PNG images, including inversion,
+  grayscale, palettes, 16-bit samples and interlaced images.
+- PNG images with model colors, depth testing and configurable cameras.
+- STL, OFF, OBJ, AMF, SVG and DXF export, plus an interactive single-file HTML
+  viewer with orbit, zoom, projection controls and image download.
+
+`parseScad` returns `Statement[]` and preserves include/use declarations for the
+caller. It does not open files, evaluate expressions or create geometry.
+The default limits are 16 MiB of UTF-8 source, one million syntax nodes and 256
+nested parser calls. Set `maxSourceBytes`, `maxNodes` and `maxDepth` to lower
+limits for untrusted input. Invalid syntax throws `ScadSyntaxError` with its
+source location. Undefined string escapes are reported through `onDiagnostic`.
+
+`evaluateScad` returns the evaluated scene, echo messages and diagnostics.
+Scene nodes contain operation names, evaluated parameters and child nodes;
+they are not tessellated meshes yet. Ordinary variables keep OpenSCAD's scope
+and assignment rules; `defines` supplies explicit top-level values. To load
+libraries, supply `filename`, `readFile: (path) => Promise<Uint8Array>` and,
+optionally, `libraryPaths`. File loading never falls back to the host filesystem.
+
+Evaluation defaults to ten million steps, 128 nested non-tail calls, one million
+generated values, 100,000 scene nodes and 16 MiB of diagnostic/echo output.
+`maxSteps`, `maxCallDepth`, `maxValues`, `maxSceneNodes` and `maxOutputBytes` let
+you bound those resources. Source loading shares the source-byte budget and
+allows at most 1,024 files and 64 include levels. Evaluation yields periodically
+and cancellation preserves the supplied signal's reason, including during file
+loading. Unknown functions and modules produce diagnostics; this is not yet a
+claim of complete OpenSCAD compatibility.
+
+`buildGeometry(scene)` returns an indexed polygon mesh (`dimension: 3`) or a
+region with polygon contours (`dimension: 2`). It accepts `signal`,
+`maxVertices`, `maxFaces` and `maxOperations`; the default cumulative limits are
+two million vertices, one million faces and twenty million operations,
+including intermediate geometry. Unsupported modeling operations throw an
+explicit error. `meshBounds` and `meshVolume` inspect a generated solid.
+Text selects supplied TrueType fonts by family and `:style=...`, with bundled
+Liberation Sans Regular as its fallback. `evaluateScad` returns a `fonts` map
+for font-file `use` declarations; pass it to `buildGeometry(scene, { fonts })`.
+You can also provide your own map of font filenames to bytes. Font loading
+uses the same explicit filesystem callback and source limits as libraries;
+supplied fonts also count toward geometry's asset limits. Complex-script
+shaping and CFF outlines are not supported yet. The bundled font is distributed
+under the SIL Open Font License in `OFL.txt`.
+For `import()` and `surface()`, pass `readFile` and optional `libraryPaths` to `buildGeometry`.
+Relative asset paths resolve from the SCAD file that contains the import.
+Asset loading defaults to 64 MiB total and 1,024 distinct files; configure
+`maxAssetBytes` and `maxAssetFiles` to lower these limits. Repeated imports share
+the loaded bytes. Cancellation also interrupts pending asset reads.
+
+Render or share the same geometry without installing a native renderer:
+
+```ts
+import { renderImage, encodePng, exportGeometry, exportHtml }
+  from "@poe-platform/openscad-engine";
+
+if (geometry) {
+  const png = encodePng(await renderImage(geometry, { width: 1200, height: 900 }));
+  const model = await exportGeometry(geometry, { format: "stl" });
+  const html = await exportHtml(geometry, { title: "Mounting pegs" });
+  // Save the returned bytes or HTML using your application's filesystem.
+}
+```
+
+The HTML file contains its model, styles and viewer code. Open it offline in a
+browser with WebGL; no server or external assets are needed. Image rendering
+uses a software renderer and works without a browser. `camera` accepts `eye`,
+`target`, optional `up`, `projection`, `fieldOfView`, and orthographic `height`.
+RGBA `background` can be transparent. `maxPixels` defaults to 16,777,216;
+model and HTML exports accept `maxOutputBytes` (128 MiB by default), as does
+the second argument to `encodePng`. All asynchronous operations accept `signal`.

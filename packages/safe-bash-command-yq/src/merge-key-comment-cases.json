@@ -1,0 +1,214 @@
+[
+  {
+    "name": "merge * YAML",
+    "input": "name: oak\nkeep: 1\n---\n# right\nname: pine\nadded: 2\n",
+    "args": [
+      "ea",
+      "select(di == 0) * select(di == 1)"
+    ],
+    "stdout": "# right\nname: pine\nkeep: 1\nadded: 2\n"
+  },
+  {
+    "name": "merge * key query",
+    "input": "name: oak\nkeep: 1\n---\n# right\nname: pine\nadded: 2\n",
+    "args": [
+      "ea",
+      "-o=json",
+      "-I=0",
+      "select(di == 0) * select(di == 1) | .name | key | head_comment"
+    ],
+    "stdout": "\"right\"\n"
+  },
+  {
+    "name": "merge *+ YAML",
+    "input": "name: oak\nkeep: 1\n---\n# right\nname: pine\nadded: 2\n",
+    "args": [
+      "ea",
+      "select(di == 0) *+ select(di == 1)"
+    ],
+    "stdout": "# right\nname: pine\nkeep: 1\nadded: 2\n"
+  },
+  {
+    "name": "merge *+ key query",
+    "input": "name: oak\nkeep: 1\n---\n# right\nname: pine\nadded: 2\n",
+    "args": [
+      "ea",
+      "-o=json",
+      "-I=0",
+      "select(di == 0) *+ select(di == 1) | .name | key | head_comment"
+    ],
+    "stdout": "\"right\"\n"
+  },
+  {
+    "name": "merge *? YAML",
+    "input": "name: oak\nkeep: 1\n---\n# right\nname: pine\nadded: 2\n",
+    "args": [
+      "ea",
+      "select(di == 0) *? select(di == 1)"
+    ],
+    "stdout": "# right\nname: pine\nkeep: 1\n"
+  },
+  {
+    "name": "merge *? key query",
+    "input": "name: oak\nkeep: 1\n---\n# right\nname: pine\nadded: 2\n",
+    "args": [
+      "ea",
+      "-o=json",
+      "-I=0",
+      "select(di == 0) *? select(di == 1) | .name | key | head_comment"
+    ],
+    "stdout": "\"right\"\n"
+  },
+  {
+    "name": "merge *n YAML",
+    "input": "name: oak\nkeep: 1\n---\n# right\nname: pine\nadded: 2\n",
+    "args": [
+      "ea",
+      "select(di == 0) *n select(di == 1)"
+    ],
+    "stdout": "name: oak\nkeep: 1\nadded: 2\n"
+  },
+  {
+    "name": "merge *n key query",
+    "input": "name: oak\nkeep: 1\n---\n# right\nname: pine\nadded: 2\n",
+    "args": [
+      "ea",
+      "-o=json",
+      "-I=0",
+      "select(di == 0) *n select(di == 1) | .name | key | head_comment"
+    ],
+    "stdout": "\"\"\n"
+  },
+  {
+    "name": "left root header and right key comment",
+    "input": "# left\nname: oak\nkeep: 1\n---\n# right\nname: pine\nadded: 2\n",
+    "args": [
+      "ea",
+      "select(di == 0) * select(di == 1)"
+    ],
+    "stdout": "# left\n# right\nname: pine\nkeep: 1\nadded: 2\n"
+  },
+  {
+    "name": "left root header stays on root",
+    "input": "# left\nname: oak\nkeep: 1\n---\n# right\nname: pine\nadded: 2\n",
+    "args": [
+      "ea",
+      "-o=json",
+      "-I=0",
+      "select(di == 0) * select(di == 1) | [(head_comment), (.name | key | head_comment)]"
+    ],
+    "stdout": "[\"left\",\"right\"]\n"
+  },
+  {
+    "name": "left-only key comment",
+    "input": "keep: 1\n# left\nname: oak\n---\nname: pine\n",
+    "args": [
+      "ea",
+      "select(di == 0) * select(di == 1)"
+    ],
+    "stdout": "keep: 1\n# left\nname: pine\n"
+  },
+  {
+    "name": "right replaces left key comment",
+    "input": "keep: 1\n# left\nname: oak\n---\n# right\nname: pine\n",
+    "args": [
+      "ea",
+      "select(di == 0) * select(di == 1)"
+    ],
+    "stdout": "keep: 1\n# right\nname: pine\n"
+  },
+  {
+    "name": "nested mapping",
+    "input": "nested:\n  name: oak\n---\nnested:\n  # right\n  name: pine\n",
+    "args": [
+      "ea",
+      "select(di == 0) * select(di == 1)"
+    ],
+    "stdout": "nested:\n  # right\n  name: pine\n"
+  },
+  {
+    "name": "new key",
+    "input": "keep: 1\n---\n# right\nname: pine\n",
+    "args": [
+      "ea",
+      "select(di == 0) * select(di == 1)"
+    ],
+    "stdout": "keep: 1\n# right\nname: pine\n"
+  },
+  {
+    "name": "append arrays",
+    "input": "name: [oak]\n---\n# right\nname: [pine]\n",
+    "args": [
+      "ea",
+      "select(di == 0) *+ select(di == 1)"
+    ],
+    "stdout": "# right\nname: [oak, pine]\n"
+  },
+  {
+    "name": "new-only null value keeps key comment",
+    "input": "keep: 1\n# left\nname: null\n---\n# right\nname: pine\n",
+    "args": [
+      "ea",
+      "select(di == 0) *n select(di == 1)"
+    ],
+    "stdout": "keep: 1\n# left\nname: pine\n"
+  },
+  {
+    "name": "quoted keys and aliased values",
+    "input": "base: &tree oak\n\"name\": *tree\n---\nbase: &tree pine\n# right\nname: *tree\n",
+    "args": [
+      "ea",
+      "select(di == 0) * select(di == 1)"
+    ],
+    "stdout": "base: &tree pine\n# right\n\"name\": *tree\n"
+  },
+  {
+    "name": "edited right key comment",
+    "input": "a:\n  name: oak\nb:\n  name: pine\n",
+    "args": [
+      "ea",
+      "(.b.name | key) head_comment = \"edited\" | .a * .b"
+    ],
+    "stdout": "# edited\nname: pine\n"
+  },
+  {
+    "name": "parsed right overrides edited left",
+    "input": "a:\n  name: oak\nb:\n  # right\n  name: pine\n",
+    "args": [
+      "ea",
+      "(.a.name | key) head_comment = \"edited\" | .a * .b"
+    ],
+    "stdout": "# right\nname: pine\n"
+  },
+  {
+    "name": "empty edited right retains left",
+    "input": "a:\n  # left\n  name: oak\nb:\n  # right\n  name: pine\n",
+    "args": [
+      "ea",
+      "(.b.name | key) head_comment = \"\" | .a * .b"
+    ],
+    "stdout": "# left\nname: pine\n"
+  },
+  {
+    "name": "saved inputs remain independent",
+    "input": "a:\n  # left\n  name: oak\nb:\n  # right\n  name: pine\n",
+    "args": [
+      "ea",
+      "-o=json",
+      "-I=0",
+      ".a as $a | .b as $b | ($a * $b | (.name | key) head_comment = \"changed\") as $merged | [($a.name | key | head_comment), ($b.name | key | head_comment), ($merged.name | key | head_comment)]"
+    ],
+    "stdout": "[\"left\",\"right\",\"changed\"]\n"
+  },
+  {
+    "name": "edited inputs remain independent",
+    "input": "a:\n  name: oak\nb:\n  name: pine\n",
+    "args": [
+      "ea",
+      "-o=json",
+      "-I=0",
+      "(.b.name | key) head_comment = \"right\" | .a as $a | .b as $b | ($a * $b | (.name | key) head_comment = \"changed\") as $merged | [($a.name | key | head_comment), ($b.name | key | head_comment), ($merged.name | key | head_comment)]"
+    ],
+    "stdout": "[\"\",\"right\",\"changed\"]\n"
+  }
+]

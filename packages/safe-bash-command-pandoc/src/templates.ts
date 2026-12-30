@@ -43,6 +43,12 @@ export class LocalTemplate {
     const values: Record<string, MetadataValue> = {...this.options.variables, ...this.includes, body: before + body + after};
     for (const [key, value] of Object.entries(metadata)) if (!Object.hasOwn(values, key)) values[key] = await writeHtmlMetadata(value, c);
     const stringify = (value: MetadataValue | undefined): string => value === undefined || value === null ? "" : Array.isArray(value) ? value.map(stringify).join("") : typeof value === "object" ? "true" : String(value);
+    const truthy = async (value: MetadataValue | undefined): Promise<boolean> => {
+      await c.cooperate();
+      if (!Array.isArray(value)) return typeof value === "number" || Boolean(value);
+      for (const item of value) if (await truthy(item)) return true;
+      return false;
+    };
     const expression = (source: string, bindings: Record<string, MetadataValue>) => {
       const [key = "", ...pipes] = source.split("/");
       if (!key || ["else", "endif", "endfor", "sep"].includes(key) || key.split(".").some(part => !part || [...part].some(ch => !(ch >= "a" && ch <= "z") && !(ch >= "A" && ch <= "Z") && !(ch >= "0" && ch <= "9") && !"_-".includes(ch)))) c.fail("E_UNSUPPORTED_FEATURE", `Unsupported template expression: ${source}`);
@@ -65,6 +71,11 @@ export class LocalTemplate {
       }
       return {key, value};
     };
+    const afterEndline = (position: number) => {
+      if (this.template![position] === "\r") position++;
+      if (this.template![position] === "\n") position++;
+      return position;
+    };
     const render = async (start: number, end: number, bindings: Record<string, MetadataValue>, depth: number): Promise<string> => {
       c.bound("depth", depth);
       const parts: string[] = []; let length = 0;
@@ -82,6 +93,9 @@ export class LocalTemplate {
         const loop = token.startsWith("for(") && token.endsWith(")"), condition = token.startsWith("if(") && token.endsWith(")");
         if (loop || condition) {
           const {key, value} = expression(token.slice(loop ? 4 : 3, -1), bindings);
+          // A newline immediately after the opener makes this a multiline block.
+          const bodyStart = afterEndline(i), multiline = bodyStart !== i;
+          i = bodyStart;
           let nesting = 1, cursor = i, alternate = -1, separator = -1, finish = -1, finishEnd = -1;
           while (cursor < end) {
             await c.cooperate();
@@ -95,21 +109,33 @@ export class LocalTemplate {
             cursor = b + 1;
           }
           if (finish < 0) c.fail("E_PARSE", "Unclosed template block");
+          if (multiline) finishEnd = afterEndline(finishEnd);
           if (loop) {
             if (alternate >= 0) c.fail("E_PARSE", "Unexpected else in template loop");
             let first = true;
             for (const item of Array.isArray(value) ? value : value === undefined || value === null ? [] : [value]) {
-              if (!first && separator >= 0) append(await render(separator + 5, finish, bindings, depth + 1));
+              if (!first && separator >= 0) append(await render(multiline ? afterEndline(separator + 5) : separator + 5, finish, bindings, depth + 1));
               append(await render(i, separator < 0 ? finish : separator, {...bindings, [key]: item, it: item}, depth + 1));
               first = false;
             }
-          } else if (typeof value === "number" || value && (!Array.isArray(value) || value.length)) append(await render(i, alternate < 0 ? finish : alternate, bindings, depth + 1));
-          else if (alternate >= 0) append(await render(alternate + 6, finish, bindings, depth + 1));
+          } else if (await truthy(value)) append(await render(i, alternate < 0 ? finish : alternate, bindings, depth + 1));
+          else if (alternate >= 0) append(await render(multiline ? afterEndline(alternate + 6) : alternate + 6, finish, bindings, depth + 1));
           i = finishEnd;
         } else {
-          const value = stringify(expression(token, bindings).value);
+          let value = stringify(expression(token, bindings).value);
           // A body followed by a template newline occupies one line ending.
-          append(token === "body" && this.template![i] === "\n" && value.endsWith("\n") ? value.slice(0, -1) : value);
+          if (token === "body" && this.template![i] === "\n" && value.endsWith("\n")) value = value.slice(0, -1);
+          let indentStart = open;
+          while (indentStart > 0 && this.template![indentStart - 1] === " ") {indentStart--; await c.cooperate();}
+          const indent = indentStart === 0 || this.template![indentStart - 1] === "\n" ? this.template!.slice(indentStart, open) : "";
+          if (!indent) append(value);
+          else for (let offset = 0; offset < value.length;) {
+            if (offset && value[offset] !== "\n") append(indent);
+            const newline = value.indexOf("\n", offset), end = newline < 0 ? value.length : newline + 1;
+            append(value.slice(offset, end));
+            offset = end;
+            await c.cooperate();
+          }
         }
       }
       c.charge("retainedBytes", length * 2);

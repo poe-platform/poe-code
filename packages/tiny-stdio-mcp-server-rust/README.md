@@ -97,7 +97,7 @@ specific resource URIs. URI filters are snapshotted, deduplicated, and limited t
 the subscription; canceled pending acknowledgments retain request capacity until
 delivery settles. Stdin EOF ends long-lived subscription requests and drains output.
 
-Set `maxActiveRequests` to bound running requests across sessions (default: 128).
+Set `maxActiveRequests` to bound running requests across sessions; it is unbounded when omitted.
 Concurrent requests with the same ID in one session are rejected. A
 `notifications/cancelled` message aborts that request; callbacks that continue
 running retain capacity until they settle.

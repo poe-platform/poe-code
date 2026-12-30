@@ -6,10 +6,12 @@ import { createIntrinsicObject, getSandboxPropertyDescriptor, getSandboxPrototyp
 import { getFunctionRealmPrototype } from "../function-realm.js";
 import { sandboxHasProperty } from "../guest-proxy-has.js";
 import { registerBuiltinIdentities } from "../intrinsics.js";
-import { sandboxString } from "../string-coercion.js";
+import { sandboxString, type PrimitiveConversionState } from "../string-coercion.js";
+import { reflectionMethods } from "../reflection-frame.js";
+import type { PropertyOperationState } from "../property-operation-state.js";
 import { retainValues } from "../resources.js";
 import { readPropertyDescriptor } from "../accessors.js";
-import { acquireSandboxIterator, getSandboxIterator, readIteratorResult, type SandboxIterator } from "../iteration.js";
+import { acquireSandboxIterator, getSandboxIterator, restoreSandboxIterator, type IteratorAcquisition, type IteratorSnapshot, type SandboxIterator } from "../iteration.js";
 import {
   createSubsetErrorValue,
   isSandboxErrorConstructorInstance as isNamedSandboxErrorConstructorInstance
@@ -77,6 +79,7 @@ function createErrorConstructor(name: ErrorName, realmBudget: Budget, guest: boo
   const closure = createSandboxClosure({ guest, sandbox: true, call, construct: call, name, length: name === "SuppressedError" ? 3 : name === "AggregateError" ? 2 : 1 });
 
   errorConstructorNames.set(closure, name);
+  reflectionMethods.set(closure, `${name}.create`);
   return closure;
 }
 
@@ -103,18 +106,36 @@ export function createErrorPrototypes(realmBudget: Budget, constructors: ErrorGl
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const receiver = context?.thisValue;
         if (receiver === null || typeof receiver !== "object") throw new TypeError("Error.prototype.toString requires an object.");
-        let name: string | undefined;
-        const release = retainValues(budget, () => [receiver, name]);
+        const frame = context?.reflectionFrame?.operation === "Error.toString" ? context.reflectionFrame : undefined;
+        const progress = (frame?.state ?? {phase: "name"}) as {
+          phase: "name" | "name-string" | "message" | "message-string";
+          value?: SandboxValue; name?: string; property?: PropertyOperationState; conversion?: PrimitiveConversionState;
+        };
+        if (frame !== undefined) frame.state = progress as unknown as SandboxValue;
+        const release = retainValues(budget, () => [receiver, progress as unknown as SandboxValue]);
         try {
-          const rawName = await readErrorProperty(receiver, "name", budget, context);
-          name = rawName === undefined ? "Error" : await sandboxString(rawName, budget, context);
-          const rawMessage = await readErrorProperty(receiver, "message", budget, context);
-          const message = rawMessage === undefined ? "" : await sandboxString(rawMessage, budget, context);
+          if (progress.phase === "name") {
+            progress.value = await readErrorProperty(receiver, "name", budget, context, progress.property ??= {phase: "init"});
+            delete progress.property; progress.phase = "name-string";
+          }
+          if (progress.phase === "name-string") {
+            progress.name = progress.value === undefined ? "Error" : await sandboxString(progress.value, budget, context, undefined,
+              progress.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+            delete progress.value; delete progress.conversion; progress.phase = "message";
+          }
+          if (progress.phase === "message") {
+            progress.value = await readErrorProperty(receiver, "message", budget, context, progress.property ??= {phase: "init"});
+            delete progress.property; progress.phase = "message-string";
+          }
+          const message = progress.value === undefined ? "" : await sandboxString(progress.value, budget, context, undefined,
+            progress.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+          const name = progress.name!;
           return budget.allocateString(name === "" ? message : message === "" ? name : `${name}: ${message}`);
         } finally { release(); }
       }
     })
   });
+  reflectionMethods.set(Object.getOwnPropertyDescriptor(prototypes.get("Error")!, "toString")!.value, "Error.toString");
   const isError = createSandboxClosure({
     guest: true, sandbox: true, name: "isError", length: 1,
     call: ([value]) => typeof value === "object" && value !== null &&
@@ -131,8 +152,8 @@ export function createErrorPrototypes(realmBudget: Budget, constructors: ErrorGl
   }
 }
 
-async function readErrorProperty(value: SandboxValue, key: PropertyKey, budget: Budget, context?: SandboxCallContext): Promise<SandboxValue> {
-  if (context?.getProperty !== undefined) return context.getProperty(value, key);
+async function readErrorProperty(value: SandboxValue, key: PropertyKey, budget: Budget, context?: SandboxCallContext, progress?: PropertyOperationState): Promise<SandboxValue> {
+  if (context?.getProperty !== undefined) return context.getProperty(value, key, context.sourceReference, progress);
   const descriptor = getSandboxPropertyDescriptor(value, key, budget);
   return descriptor === undefined ? undefined : readPropertyDescriptor(descriptor, value, context);
 }
@@ -140,45 +161,96 @@ async function readErrorProperty(value: SandboxValue, key: PropertyKey, budget: 
 async function createNativeError(name: ErrorName, args: readonly SandboxValue[], budget: Budget, context: SandboxCallContext | undefined, constructor: SandboxClosure): Promise<SandboxObject> {
   budget = budget.forExecution(context?.execution?.budget ?? budget);
   const newTarget = context?.newTarget ?? constructor;
-  const candidate = await readErrorProperty(newTarget, "prototype", budget, context);
-  const prototype = candidate !== null && typeof candidate === "object" ? candidate
-    : getFunctionRealmPrototype(newTarget, name, errorPrototypes.get(budget.realm)!.get(name)!);
-  let error: SandboxObject | undefined;
+  const frame = context?.reflectionFrame?.operation === `${name}.create` ? context.reflectionFrame : undefined;
+  const progress = (frame?.state ?? {phase: "prototype"}) as {
+    phase: "prototype" | "message" | "create" | "cause-has" | "cause" | "errors" | "acquire" | "step" | "next" | "done" | "value" | "append" | "finish";
+    prototype?: SandboxValue; text?: string; error?: SandboxObject; errors?: SandboxValue[];
+    acquisition?: IteratorAcquisition; iterator?: IteratorSnapshot; result?: SandboxValue; value?: SandboxValue;
+    property?: PropertyOperationState; conversion?: PrimitiveConversionState;
+  };
+  if (frame !== undefined) frame.state = progress as unknown as SandboxValue;
+  const message = name === "SuppressedError" ? args[2] : name === "AggregateError" ? args[1] : args[0];
+  const options = name === "SuppressedError" ? undefined : name === "AggregateError" ? args[2] : args[1];
   let iterator: SandboxIterator | undefined;
-  const errors: SandboxValue[] = [];
-  const release = retainValues(budget, () => [prototype, error, iterator?.retainedValue, ...errors, ...args]);
+  const release = retainValues(budget, () => [progress as unknown as SandboxValue, iterator?.retainedValue, ...args]);
   try {
-    const message = name === "SuppressedError" ? args[2] : name === "AggregateError" ? args[1] : args[0];
-    const options = name === "SuppressedError" ? undefined : name === "AggregateError" ? args[2] : args[1];
-    const text = message === undefined ? undefined : await sandboxString(message, budget, context);
-    error = createSubsetErrorValue(name, text, context?.stack ?? [], budget);
-    storePrototype(error, prototype);
-    if (options !== null && typeof options === "object" && await sandboxHasProperty(options, "cause", budget, context)) {
-      const cause = await readErrorProperty(options, "cause", budget, context);
-      Object.defineProperty(error, "cause", { value: cause, writable: true, configurable: true });
-    }
-    if (name === "SuppressedError") {
-      Object.defineProperties(error, {
-        error: { value: args[0], writable: true, configurable: true },
-        suppressed: { value: args[1], writable: true, configurable: true }
-      });
-    }
-    if (name === "AggregateError") {
-      const errorsPrototype = getSandboxPrototype(errors, budget);
-      if (errorsPrototype !== null) setSandboxPrototype(errors, errorsPrototype, budget);
-      iterator = context === undefined ? getSandboxIterator(args[0], budget) : await acquireSandboxIterator(args[0], budget, context);
-      if (iterator === undefined) throw new TypeError("AggregateError errors must be iterable.");
-      while (true) {
-        budget.visitNode();
-        const result = await iterator.next();
-        if (result === null || typeof result !== "object") throw new TypeError("Iterator result must be an object.");
-        if ((await readIteratorResult(iterator, result, "done")).value) break;
-        budget.allocateArrayLength(errors.length + 1);
-        errors.push((await readIteratorResult(iterator, result, "value")).value);
+    if (progress.iterator !== undefined) iterator = await restoreSandboxIterator(progress.iterator, budget, context!);
+    for (;;) switch (progress.phase) {
+      case "prototype": {
+        const candidate = await readErrorProperty(newTarget, "prototype", budget, context, progress.property ??= {phase: "init"});
+        progress.prototype = candidate !== null && typeof candidate === "object" ? candidate
+          : getFunctionRealmPrototype(newTarget, name, errorPrototypes.get(budget.realm)!.get(name)!) as SandboxValue;
+        delete progress.property; progress.phase = "message";
+        break;
       }
-      Object.defineProperty(error, "errors", { value: errors, writable: true, configurable: true });
+      case "message":
+        progress.text = message === undefined ? undefined : await sandboxString(message, budget, context, undefined,
+          progress.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+        delete progress.conversion; progress.phase = "create";
+        break;
+      case "create":
+        progress.error = createSubsetErrorValue(name, progress.text, context?.stack ?? [], budget);
+        storePrototype(progress.error, progress.prototype as object | null);
+        delete progress.text; delete progress.prototype; progress.phase = "cause-has";
+        break;
+      case "cause-has": {
+        const hasCause = options !== null && typeof options === "object" &&
+          await sandboxHasProperty(options, "cause", budget, context, progress.property ??= {phase: "init"});
+        delete progress.property; progress.phase = hasCause ? "cause" : "errors";
+        break;
+      }
+      case "cause": {
+        const cause = await readErrorProperty(options, "cause", budget, context, progress.property ??= {phase: "init"});
+        Object.defineProperty(progress.error, "cause", {value: cause, writable: true, configurable: true});
+        delete progress.property; progress.phase = "errors";
+        break;
+      }
+      case "errors":
+        if (name !== "AggregateError") {progress.phase = "finish"; break;}
+        progress.errors = [];
+        setSandboxPrototype(progress.errors, getSandboxPrototype(progress.errors, budget), budget);
+        progress.acquisition = {}; progress.phase = "acquire";
+        break;
+      case "acquire":
+        iterator = context === undefined ? getSandboxIterator(args[0], budget) : await acquireSandboxIterator(args[0], budget, context, false, undefined, progress.acquisition);
+        if (iterator === undefined) throw new TypeError("AggregateError errors must be iterable.");
+        progress.iterator = iterator.snapshot?.() ?? {kind: "unsupported"};
+        delete progress.acquisition; progress.phase = "step";
+        break;
+      case "step":
+        budget.visitNode(); progress.phase = "next";
+        break;
+      case "next": {
+        const result = await iterator!.next();
+        if (result === null || typeof result !== "object") throw new TypeError("Iterator result must be an object.");
+        progress.result = result as unknown as SandboxValue;
+        progress.iterator = iterator!.snapshot?.() ?? {kind: "unsupported"}; progress.phase = "done";
+        break;
+      }
+      case "done": {
+        const done = await readErrorProperty(progress.result, "done", budget, context, progress.property ??= {phase: "init"});
+        delete progress.property;
+        if (done) {delete progress.result; progress.phase = "finish";}
+        else progress.phase = "value";
+        break;
+      }
+      case "value":
+        progress.value = await readErrorProperty(progress.result, "value", budget, context, progress.property ??= {phase: "init"});
+        delete progress.property; delete progress.result; progress.phase = "append";
+        break;
+      case "append":
+        budget.allocateArrayLength(progress.errors!.length + 1);
+        progress.errors!.push(progress.value);
+        delete progress.value; progress.phase = "step";
+        break;
+      case "finish":
+        if (name === "AggregateError") Object.defineProperty(progress.error, "errors", {value: progress.errors, writable: true, configurable: true});
+        if (name === "SuppressedError") Object.defineProperties(progress.error, {
+          error: {value: args[0], writable: true, configurable: true},
+          suppressed: {value: args[1], writable: true, configurable: true}
+        });
+        return progress.error!;
     }
-    return error;
   } finally { release(); }
 }
 

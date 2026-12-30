@@ -1,5 +1,5 @@
 import { resolveFusePath, resolveFuseParent, type FuseEntry, type FuseInode, type FuseAncestorBinding } from "@poe-code/safe-fs/core";
-import { FsError, relativePath, writeBytes, toByteSource, type ByteSource, type CommandContext } from "safe-bash-contracts";
+import { FsError, writeBytes, toByteSource, type ByteSource, type CommandContext } from "safe-bash-contracts";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output";
 import { bytes, virtualPath } from "safe-bash-io-engine/commands/text-programs/shared";
 import { assertPathRequirements, sedRequirements } from "safe-bash-io-engine/commands/search/requirements";
@@ -40,8 +40,19 @@ export async function prepareInPlace(context: CommandContext, files: readonly st
     if (!binding || input.attr.type !== "file") throw new FsError("ENOTSUP", { path: operand, message: "in-place editing requires regular files and directory parents" });
     if (!original.attr.revision || !input.attr.revision || input.attr.mode === undefined) throw new FsError("ENOTSUP", { path: operand, message: "in-place editing requires revision and permission metadata" });
     const path = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(original.canonicalPath.bytes());
-    const backupFile = followSymlinks && path !== "/" + operand.split("/").filter(part => part && part !== ".").join("/")
-      ? file.startsWith("/") ? path : relativePath(context.cwd, path) : file;
+    let backupFile = file;
+    if (followSymlinks && suffix.includes("*")) {
+      // GNU expands final links for backup names without canonicalizing directory aliases.
+      for (let followed = 0; ; followed++) {
+        const link = await resolveFusePath(fs, virtualPath(context, backupFile), { signal: context.signal, followFinal: false });
+        try {
+          if (link.attr.type !== "symlink") break;
+          if (followed === 40) throw new FsError("ELOOP", { path: operand });
+          const target = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(await fs.readlink(link.ino, { signal: context.signal }));
+          backupFile = target.startsWith("/") ? target : backupFile.slice(0, backupFile.lastIndexOf("/") + 1) + target;
+        } finally { await link.forget(); }
+      }
+    }
     const backupPath = suffix.includes("*") ? virtualPath(context, suffix.split("*").join(backupFile)) : (followSymlinks ? path : operand) + suffix;
     const ancestors = original.ancestors.slice(0, -1);
     let backup: FuseEntry["attr"] | null = null;

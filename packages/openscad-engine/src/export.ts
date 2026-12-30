@@ -1,0 +1,109 @@
+import { GeometryBudget, type GeometryOptions } from "./geometry-budget.js";
+import { cross, normalize, subtract, type Geometry, type Mesh } from "./mesh.js";
+import { triangulateFace } from "./topology.js";
+
+export interface ExportOptions extends GeometryOptions {
+  format: "stl" | "asciistl" | "off" | "obj" | "svg" | "dxf" | "amf";
+  title?: string;
+  maxOutputBytes?: number;
+}
+
+export function escapeXml(text: string): string {
+  return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&apos;");
+}
+
+function* encode(geometry: Geometry, options: ExportOptions, budget: GeometryBudget): Generator<void, Uint8Array> {
+  const maximum = options.maxOutputBytes ?? 128 * 1024 * 1024;
+  if (!Number.isSafeInteger(maximum) || maximum < 0) throw new RangeError("maxOutputBytes must be a nonnegative safe integer");
+  const textEncoder = new TextEncoder(), parts: Uint8Array[] = []; let total = 0;
+  const write = (text: string): void => {
+    if (text.length > maximum - total) throw new RangeError("output byte limit exceeded");
+    const bytes = textEncoder.encode(text); total += bytes.length;
+    if (total > maximum) throw new RangeError("output byte limit exceeded");
+    parts.push(bytes);
+  };
+  if (geometry.dimension === 2) {
+    if (options.format !== "svg" && options.format !== "dxf") throw new TypeError(`${options.format} export requires 3D geometry`);
+    if (options.format === "svg") {
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const contour of geometry.contours) for (const [x, y] of contour) {
+        if (budget.step()) yield;
+        minX = Math.min(minX, x); minY = Math.min(minY, y); maxX = Math.max(maxX, x); maxY = Math.max(maxY, y);
+      }
+      if (!Number.isFinite(minX)) { minX = minY = 0; maxX = maxY = 1; }
+      write(`<svg xmlns="http://www.w3.org/2000/svg" width="${maxX - minX}mm" height="${maxY - minY}mm" viewBox="${minX} ${-maxY} ${maxX - minX} ${maxY - minY}"><title>${escapeXml(options.title ?? "OpenSCAD model")}</title><path fill="#ffab2b" fill-rule="evenodd" transform="scale(1,-1)" d="`);
+      for (const contour of geometry.contours) {
+        for (let i = 0; i < contour.length; i++) { if (budget.step()) yield; write(`${i === 0 ? "M" : "L"}${contour[i]![0]} ${contour[i]![1]} `); }
+        write("Z ");
+      }
+      write('"/></svg>\n');
+    } else {
+      write("0\nSECTION\n2\nENTITIES\n");
+      for (const contour of geometry.contours) for (let i = 0; i < contour.length; i++) {
+        if (budget.step()) yield;
+        const a = contour[i]!, b = contour[(i + 1) % contour.length]!;
+        write(`0\nLINE\n8\n0\n10\n${a[0]}\n20\n${a[1]}\n11\n${b[0]}\n21\n${b[1]}\n`);
+      }
+      write("0\nENDSEC\n0\nEOF\n");
+    }
+  } else if (options.format === "off" || options.format === "obj") {
+    if (options.format === "off") write(`OFF\n${geometry.vertices.length} ${geometry.faces.length} 0\n`);
+    for (const point of geometry.vertices) { if (budget.step()) yield; write(`${options.format === "obj" ? "v " : ""}${point.join(" ")}\n`); }
+    for (const face of geometry.faces) {
+      if (budget.step(face.vertices.length)) yield;
+      write(options.format === "off" ? `${face.vertices.length} ${face.vertices.join(" ")}\n` : `f ${face.vertices.map(i => i + 1).join(" ")}\n`);
+    }
+  } else if (options.format === "svg" || options.format === "dxf") throw new TypeError(`${options.format} export requires 2D geometry`);
+  else {
+    const mesh: Mesh = { ...geometry, faces: [] };
+    for (const face of geometry.faces) for (const triangle of yield* triangulateFace(geometry, face, budget)) mesh.faces.push(triangle);
+    if (options.format === "stl") {
+      const size = 84 + mesh.faces.length * 50;
+      if (size > maximum) throw new RangeError("output byte limit exceeded");
+      const output = new Uint8Array(size), view = new DataView(output.buffer);
+      output.set(textEncoder.encode("Independent OpenSCAD engine")); view.setUint32(80, mesh.faces.length, true);
+      let offset = 84;
+      for (const face of mesh.faces) {
+        if (budget.step()) yield;
+        const points = face.vertices.map(i => mesh.vertices[i]!);
+        const normal = normalize(cross(subtract(points[1]!, points[0]!), subtract(points[2]!, points[0]!)));
+        for (const point of [normal, ...points]) for (const coordinate of point) { view.setFloat32(offset, coordinate, true); offset += 4; }
+        offset += 2;
+      }
+      return output;
+    }
+    if (options.format === "asciistl") {
+      write("solid OpenSCAD_Model\n");
+      for (const face of mesh.faces) {
+        if (budget.step()) yield;
+        const points = face.vertices.map(i => mesh.vertices[i]!);
+        const normal = normalize(cross(subtract(points[1]!, points[0]!), subtract(points[2]!, points[0]!)));
+        write(` facet normal ${normal.join(" ")}\n  outer loop\n`);
+        for (const point of points) write(`   vertex ${point.join(" ")}\n`);
+        write("  endloop\n endfacet\n");
+      }
+      write("endsolid OpenSCAD_Model\n");
+    } else {
+      write('<?xml version="1.0" encoding="UTF-8"?><amf unit="millimeter" version="1.1"><object id="0"><mesh><vertices>');
+      for (const [x, y, z] of mesh.vertices) { if (budget.step()) yield; write(`<vertex><coordinates><x>${x}</x><y>${y}</y><z>${z}</z></coordinates></vertex>`); }
+      write("</vertices><volume>");
+      for (const face of mesh.faces) { if (budget.step()) yield; write(`<triangle><v1>${face.vertices[0]}</v1><v2>${face.vertices[1]}</v2><v3>${face.vertices[2]}</v3></triangle>`); }
+      write("</volume></mesh></object></amf>\n");
+    }
+  }
+  const output = new Uint8Array(total); let offset = 0;
+  for (const part of parts) { if (budget.step()) yield; output.set(part, offset); offset += part.length; }
+  return output;
+}
+
+export async function exportGeometry(geometry: Geometry, options: ExportOptions): Promise<Uint8Array> {
+  const budget = new GeometryBudget(options), execution = encode(geometry, options, budget);
+  try {
+    for (;;) {
+      options.signal?.throwIfAborted();
+      const step = execution.next();
+      if (step.done) return step.value;
+      await new Promise<void>(resolve => setTimeout(resolve, 0));
+    }
+  } finally { execution.return(new Uint8Array()); }
+}

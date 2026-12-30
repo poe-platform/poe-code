@@ -6,3 +6,7 @@ export { type ScadValue, type ScadRange, type ScadFunction, type ScadObject } fr
 export { type SceneNode } from "./scene.js";
 export { buildGeometry, type GeometryOptions, type Geometry, type Mesh, type Region, type Face, type Vec2, type Vec3, type Color } from "./geometry.js";
 export { meshBounds, meshVolume } from "./mesh.js";
+export { renderImage, type RenderOptions, type RenderedImage, type Camera } from "./render.js";
+export { encodePng } from "./png.js";
+export { exportGeometry, type ExportOptions } from "./export.js";
+export { exportHtml, type HtmlOptions } from "./html.js";

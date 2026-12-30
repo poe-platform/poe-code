@@ -108,7 +108,7 @@ export function* booleanRegion(operation: "union" | "difference" | "intersection
     }
     if (contour.length >= 3 && Math.abs(regionArea(contour)) > epsilon * epsilon) contours.push(contour);
   }
-  return { dimension: 2, contours };
+  return { dimension: 2, contours, ...(left.color ? { color: left.color } : {}) };
 }
 
 export function* transformRegion(region: Region, matrix: Matrix, budget: GeometryBudget): Generator<void, Region> {
@@ -124,5 +124,5 @@ export function* transformRegion(region: Region, matrix: Matrix, budget: Geometr
     }
     if (regionArea(points) !== 0) contours.push(points);
   }
-  return { dimension: 2, contours };
+  return { ...region, contours };
 }

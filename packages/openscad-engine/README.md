@@ -25,6 +25,9 @@ const geometry = await buildGeometry(scene);
 - Include/use libraries loaded only through your supplied `readFile` callback.
 - Independent polygon and solid Boolean operations, primitives, affine
   transforms, polyhedra, convex hulls, linear extrusion and revolved profiles.
+- PNG images with model colors, depth testing and configurable cameras.
+- STL, OFF, OBJ, AMF, SVG and DXF export, plus an interactive single-file HTML
+  viewer with orbit, zoom, projection controls and image download.
 
 `parseScad` returns `Statement[]` and preserves include/use declarations for the
 caller. It does not open files, evaluate expressions or create geometry.
@@ -55,3 +58,25 @@ region with polygon contours (`dimension: 2`). It accepts `signal`,
 two million vertices, one million faces and twenty million operations,
 including intermediate geometry. Unsupported modeling operations throw an
 explicit error. `meshBounds` and `meshVolume` inspect a generated solid.
+
+Render or share the same geometry without installing a native renderer:
+
+```ts
+import { renderImage, encodePng, exportGeometry, exportHtml }
+  from "@poe-platform/openscad-engine";
+
+if (geometry) {
+  const png = encodePng(await renderImage(geometry, { width: 1200, height: 900 }));
+  const model = await exportGeometry(geometry, { format: "stl" });
+  const html = await exportHtml(geometry, { title: "Mounting pegs" });
+  // Save the returned bytes or HTML using your application's filesystem.
+}
+```
+
+The HTML file contains its model, styles and viewer code. Open it offline in a
+browser with WebGL; no server or external assets are needed. Image rendering
+uses a software renderer and works without a browser. `camera` accepts `eye`,
+`target`, optional `up`, `projection`, `fieldOfView`, and orthographic `height`.
+RGBA `background` can be transparent. `maxPixels` defaults to 16,777,216;
+model and HTML exports accept `maxOutputBytes` (128 MiB by default), as does
+the second argument to `encodePng`. All asynchronous operations accept `signal`.

@@ -5,7 +5,7 @@ export type Vec2 = [number, number];
 export type Color = [number, number, number, number];
 export interface Face { vertices: number[]; color?: Color }
 export interface Mesh { dimension: 3; vertices: Vec3[]; faces: Face[] }
-export interface Region { dimension: 2; contours: Vec2[][] }
+export interface Region { dimension: 2; contours: Vec2[][]; color?: Color }
 export type Geometry = Mesh | Region;
 export type Matrix = [Vec3, Vec3, Vec3, Vec3];
 

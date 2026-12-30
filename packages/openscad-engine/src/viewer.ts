@@ -1,0 +1,100 @@
+/** Embedded verbatim in exported HTML. Keep this function self-contained. */
+export function mountViewer(): void {
+  const canvas = document.querySelector<HTMLCanvasElement>("canvas")!;
+  const status = document.querySelector<HTMLElement>("#status")!;
+  const data = JSON.parse(document.querySelector("#model")!.textContent!) as { vertices: number[]; center: number[]; radius: number; flat: boolean };
+  const gl = canvas.getContext("webgl", { antialias: true, alpha: false, preserveDrawingBuffer: true });
+  if (!gl) { status.textContent = "This browser could not start the 3D viewer. Enable WebGL and reopen this file."; return; }
+  const shader = (type: number, source: string): WebGLShader => {
+    const shader = gl.createShader(type)!; gl.shaderSource(shader, source); gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader) ?? "Could not compile viewer shader");
+    return shader;
+  };
+  const program = gl.createProgram()!;
+  gl.attachShader(program, shader(gl.VERTEX_SHADER, `
+    attribute vec3 position; attribute vec3 normal; attribute vec4 color;
+    uniform vec3 center; uniform vec3 right; uniform vec3 up; uniform vec3 eye;
+    uniform float distance; uniform float span; uniform float aspect; uniform float perspective; uniform float isFlat;
+    varying vec4 tint;
+    void main(){
+      vec3 p=position-center;
+      float x=dot(p,right), y=dot(p,up), z=distance-dot(p,eye);
+      float near=distance*0.001, far=distance+span*20.0;
+      if(perspective>0.5) gl_Position=vec4(x*2.41421356/aspect,y*2.41421356,((far+near)*z-2.0*far*near)/(far-near),z);
+      else gl_Position=vec4(x/(span*aspect),y/span,(2.0*z-far-near)/(far-near),1.0);
+      float shade=isFlat>0.5?1.0:0.3+0.7*max(0.0,dot(normal,normalize(vec3(-0.4,-0.6,1.0))));
+      tint=vec4(color.rgb*shade,color.a);
+    }`));
+  gl.attachShader(program, shader(gl.FRAGMENT_SHADER, "precision mediump float; varying vec4 tint; void main(){gl_FragColor=tint;}"));
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) ?? "Could not link viewer shader");
+  gl.useProgram(program);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data.vertices), gl.STATIC_DRAW);
+  for (const [name, size, offset] of [["position", 3, 0], ["normal", 3, 12], ["color", 4, 24]] as const) {
+    const attribute = gl.getAttribLocation(program, name); gl.enableVertexAttribArray(attribute); gl.vertexAttribPointer(attribute, size, gl.FLOAT, false, 40, offset);
+  }
+  const uniform = (name: string): WebGLUniformLocation | null => gl.getUniformLocation(program, name);
+  gl.uniform3fv(uniform("center"), data.center); gl.uniform1f(uniform("isFlat"), data.flat ? 1 : 0);
+  gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  let azimuth = -0.98, elevation = 0.51, zoom = 1, perspective = false, frame = 0;
+  const draw = (): void => {
+    frame = 0;
+    const ratio = Math.min(window.devicePixelRatio || 1, 2), bounds = canvas.getBoundingClientRect();
+    const width = Math.max(1, Math.round(bounds.width * ratio)), height = Math.max(1, Math.round(bounds.height * ratio));
+    if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
+    gl.viewport(0, 0, width, height); gl.clearColor(0.956, 0.964, 0.977, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    const ca = Math.cos(azimuth), sa = Math.sin(azimuth), ce = Math.cos(elevation), se = Math.sin(elevation);
+    gl.uniform3fv(uniform("right"), data.flat ? [1, 0, 0] : [-sa, ca, 0]);
+    gl.uniform3fv(uniform("up"), data.flat ? [0, 1, 0] : [-se * ca, -se * sa, ce]);
+    gl.uniform3fv(uniform("eye"), data.flat ? [0, 0, 1] : [ce * ca, ce * sa, se]);
+    const fit = Math.max(1, height / width);
+    gl.uniform1f(uniform("distance"), data.radius * 4 * zoom * fit);
+    gl.uniform1f(uniform("span"), data.radius * 1.125 * zoom * fit);
+    gl.uniform1f(uniform("aspect"), width / height); gl.uniform1f(uniform("perspective"), perspective ? 1 : 0);
+    gl.drawArrays(gl.TRIANGLES, 0, data.vertices.length / 10);
+    canvas.dataset.rendered = "true";
+  };
+  const schedule = (): void => { if (!frame) frame = requestAnimationFrame(draw); };
+  const reset = (): void => { azimuth = -0.98; elevation = 0.51; zoom = 1; schedule(); };
+  const changeZoom = (factor: number): void => { zoom = Math.max(0.05, Math.min(20, zoom * factor)); schedule(); };
+  const orbit = (x: number, y: number): void => { azimuth += x; elevation = Math.max(-1.55, Math.min(1.55, elevation + y)); schedule(); };
+  const pointers = new Map<number, { x: number; y: number }>();
+  canvas.addEventListener("pointerdown", event => { canvas.setPointerCapture(event.pointerId); pointers.set(event.pointerId, { x: event.clientX, y: event.clientY }); });
+  canvas.addEventListener("pointermove", event => {
+    const previous = pointers.get(event.pointerId); if (!previous) return;
+    const other = [...pointers].find(([id]) => id !== event.pointerId)?.[1];
+    if (other) {
+      const before = Math.hypot(previous.x - other.x, previous.y - other.y), after = Math.hypot(event.clientX - other.x, event.clientY - other.y);
+      if (after > 0) changeZoom(before / after);
+    } else orbit((previous.x - event.clientX) * 0.008, (event.clientY - previous.y) * 0.008);
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  });
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) canvas.addEventListener(type, event => { pointers.delete((event as PointerEvent).pointerId); });
+  canvas.addEventListener("wheel", event => { event.preventDefault(); changeZoom(Math.exp(event.deltaY * 0.001)); }, { passive: false });
+  canvas.addEventListener("keydown", event => {
+    if (event.key === "ArrowLeft") orbit(-0.1, 0);
+    else if (event.key === "ArrowRight") orbit(0.1, 0);
+    else if (event.key === "ArrowUp") orbit(0, 0.1);
+    else if (event.key === "ArrowDown") orbit(0, -0.1);
+    else if (event.key === "+" || event.key === "=") changeZoom(0.9);
+    else if (event.key === "-") changeZoom(1.1);
+    else if (event.key.toLowerCase() === "r") reset();
+    else return;
+    event.preventDefault();
+  });
+  document.querySelector("#reset")!.addEventListener("click", reset);
+  document.querySelector("#zoom-in")!.addEventListener("click", () => changeZoom(0.8));
+  document.querySelector("#zoom-out")!.addEventListener("click", () => changeZoom(1.25));
+  document.querySelector("#projection")!.addEventListener("click", event => {
+    perspective = !perspective; const button = event.currentTarget as HTMLButtonElement;
+    button.textContent = perspective ? "Perspective" : "Orthographic"; button.setAttribute("aria-pressed", String(perspective)); schedule();
+  });
+  document.querySelector("#save-image")!.addEventListener("click", () => {
+    draw(); const link = document.createElement("a"); link.download = "model.png"; link.href = canvas.toDataURL("image/png"); link.click();
+  });
+  canvas.addEventListener("webglcontextlost", event => { event.preventDefault(); status.textContent = "Graphics context lost. Reopen the file to restore the view."; });
+  new ResizeObserver(schedule).observe(canvas);
+  status.textContent = data.flat ? "Scroll to zoom · R to reset" : "Drag to orbit · Scroll to zoom · Arrow keys to rotate";
+  draw();
+}

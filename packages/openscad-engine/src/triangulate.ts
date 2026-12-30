@@ -69,7 +69,7 @@ export function* triangulateRegion(region: Region, budget: GeometryBudget): Gene
     for (let i = 0; i < boundary.length; i++) {
       const a = boundary[i]!, b = boundary[(i + 1) % boundary.length]!;
       if (a === b) continue;
-      budget.allocate(0, 1); mesh.faces.push({ vertices: [center, a, b] });
+      budget.allocate(0, 1); mesh.faces.push({ vertices: [center, a, b], ...(region.color ? { color: region.color } : {}) });
     }
   }
   return mesh;

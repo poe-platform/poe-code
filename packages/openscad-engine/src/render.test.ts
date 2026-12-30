@@ -1,0 +1,89 @@
+import { expect, test } from "vitest";
+import { evaluateScad } from "./evaluate.js";
+import { buildGeometry } from "./geometry.js";
+import { renderImage } from "./render.js";
+import { encodePng } from "./png.js";
+import { exportGeometry } from "./export.js";
+
+async function geometry(source: string) {
+  const result = await buildGeometry((await evaluateScad(source)).scene);
+  if (!result) throw new Error("Expected geometry");
+  return result;
+}
+
+test("renders lit solids with an opaque center and transparent background", async () => {
+  const image = await renderImage(await geometry("cube(2,center=true);"), {width:64,height:48,background:[0,0,0,0]});
+  expect(image.pixels).toHaveLength(64*48*4);
+  expect(image.pixels[3]).toBe(0);
+  expect(image.pixels[(24*64+32)*4+3]).toBe(255);
+  expect(image.pixels.filter((_,i)=>i%4===3&&image.pixels[i]===255).length).toBeGreaterThan(100);
+});
+
+test("resolves depth independently of face order and supports perspective cameras", async () => {
+  const model = await geometry("cube(2,center=true);");
+  if (model.dimension !== 3) throw new Error("Expected mesh");
+  const options = {width:32,height:32,camera:{eye:[4,5,6] as [number,number,number],target:[0,0,0] as [number,number,number],projection:"perspective" as const}};
+  const a = await renderImage(model,options);
+  const b = await renderImage({...model,faces:[...model.faces].reverse()},options);
+  expect(a.pixels).toEqual(b.pixels);
+});
+
+test("renders 2D holes without filling their interiors", async () => {
+  const image = await renderImage(await geometry("difference(){square(4,center=true);circle(1,$fn=16);}"), {width:40,height:40,background:[0,0,0,0]});
+  expect(image.pixels[(20*40+20)*4+3]).toBe(0);
+  expect(image.pixels[(20*40+30)*4+3]).toBe(255);
+});
+
+test("encodes a valid PNG containing the rendered RGBA bytes", async () => {
+  const image = await renderImage(await geometry("cube(1);"),{width:12,height:8});
+  const png = encodePng(image);
+  expect([...png.slice(0,8)]).toEqual([137,80,78,71,13,10,26,10]);
+  const view = new DataView(png.buffer,png.byteOffset,png.byteLength);
+  expect(view.getUint32(16)).toBe(12); expect(view.getUint32(20)).toBe(8);
+  const parts: Uint8Array[]=[];
+  for(let offset=8;offset<png.length;){const n=view.getUint32(offset);if(new TextDecoder().decode(png.slice(offset+4,offset+8))==="IDAT")parts.push(png.slice(offset+8,offset+8+n));offset+=n+12;}
+  const compressed=new Uint8Array(parts.reduce((sum,p)=>sum+p.length,0));
+  let position=0;for(const part of parts){compressed.set(part,position);position+=part.length;}
+  const raw=new Uint8Array(await new Response(new Blob([compressed]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
+  for(let row=0;row<8;row++){expect(raw[row*49]).toBe(0);expect([...raw.subarray(row*49+1,row*49+49)]).toEqual([...image.pixels.subarray(row*48,row*48+48)]);}
+});
+
+test("exports native model formats and escapes vector metadata", async () => {
+  const cube = await geometry("cube(2);");
+  const stl = await exportGeometry(cube,{format:"stl"});
+  const view=new DataView(stl.buffer,stl.byteOffset,stl.byteLength);
+  expect(view.getUint32(80,true)).toBe(12); expect(stl.length).toBe(84+12*50);
+  expect(new TextDecoder().decode(await exportGeometry(cube,{format:"off"}))).toMatch(/^OFF\n8 6 0\n/);
+  const region=await geometry("square(2);");
+  const svg=new TextDecoder().decode(await exportGeometry(region,{format:"svg",title:'<script>&"'}));
+  expect(svg).toContain("&lt;script&gt;&amp;&quot;"); expect(svg).toContain('fill-rule="evenodd"');
+});
+
+test("rejects oversized output before allocating and preserves abort reasons", async () => {
+  const model=await geometry("cube(1);");
+  await expect(renderImage(model,{width:10000,height:10000,maxPixels:100})).rejects.toThrow("pixel limit");
+  await expect(exportGeometry(model,{format:"stl",maxOutputBytes:100})).rejects.toThrow("output byte limit");
+  const reason=new Error("stop raster");
+  await expect(renderImage(model,{signal:AbortSignal.abort(reason)})).rejects.toBe(reason);
+});
+
+test("uses model colors in raster output", async () => {
+  const model = await geometry('color("red") cube(2,center=true);');
+  const image = await renderImage(model,{width:24,height:24});
+  const pixel = (12*24+12)*4;
+  expect(image.pixels[pixel]).toBeGreaterThan(50);
+  expect(image.pixels[pixel+1]).toBe(0);
+  expect(image.pixels[pixel+2]).toBe(0);
+});
+
+test("exports a self-contained HTML viewer with safely embedded metadata", async () => {
+  const { exportHtml } = await import("./html.js");
+  const html = await exportHtml(await geometry("cube(2);"), {title:'</script><img src=x onerror=alert(1)>'});
+  expect(html).toContain("<canvas");
+  expect(html).toContain("application/json");
+  expect(html).toContain("&lt;/script&gt;&lt;img");
+  expect(html).not.toContain("<img src=x");
+  expect(html).not.toMatch(/<script[^>]+src=/);
+  expect(html).toContain("Reset view");
+  await expect(exportHtml(await geometry("cube(2);"),{maxOutputBytes:100})).rejects.toThrow("output byte limit");
+});

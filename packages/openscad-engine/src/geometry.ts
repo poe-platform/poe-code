@@ -4,9 +4,10 @@ import { sinDegrees, cosDegrees, fragments } from "./math.js";
 import { booleanRegion, transformRegion } from "./regions.js";
 import { linearExtrude, rotateExtrude } from "./extrude.js";
 import { convexHull } from "./hull.js";
+import { namedColors } from "./named-colors.js";
 import { triangulateFace, weldMesh } from "./topology.js";
 import { cube, cylinder, sphere } from "./primitives.js";
-import { normalize, transformMesh, type Geometry, type Matrix, type Mesh, type Vec2, type Vec3 } from "./mesh.js";
+import { normalize, transformMesh, type Color, type Geometry, type Matrix, type Mesh, type Vec2, type Vec3 } from "./mesh.js";
 import type { SceneNode } from "./scene.js";
 import type { ScadValue } from "./values.js";
 
@@ -152,6 +153,24 @@ function* build(node: SceneNode, budget: GeometryBudget, depth: number): Generat
       const children: Geometry[] = [];
       for (const child of node.children) { const geometry = yield* build(child, budget, depth + 1); if (geometry) children.push(geometry); }
       return yield* convexHull(children, budget);
+    }
+    case "color": {
+      const child = yield* combine(node.children, "union", budget, depth + 1);
+      if (!child) return undefined;
+      let color: Color | undefined;
+      if (Array.isArray(p.c) && p.c.length >= 3 && p.c.every(n => typeof n === "number" && Number.isFinite(n)))
+        color = [p.c[0] as number, p.c[1] as number, p.c[2] as number, number(p.alpha, number(p.c[3], 1))];
+      if (typeof p.c === "string") {
+        const name = p.c.toLowerCase();
+        const hex = Object.hasOwn(namedColors, name) ? namedColors[name] : undefined;
+        if (hex) color = [parseInt(hex.slice(1, 3), 16) / 255, parseInt(hex.slice(3, 5), 16) / 255, parseInt(hex.slice(5, 7), 16) / 255, number(p.alpha, 1)];
+      }
+      if (!color) return child;
+      if (child.dimension === 2) return { ...child, color: child.color ?? color };
+      budget.allocate(0, child.faces.length);
+      const faces = [];
+      for (const face of child.faces) { if (budget.step()) yield; faces.push({ ...face, color: face.color ?? color }); }
+      return { ...child, faces };
     }
     case "cube": return cube(vector(p.size, [1, 1, 1], true), p.center === true, budget);
     case "sphere": return yield* sphere(p.d === undefined ? number(p.r, 1) : number(p.d, 2) / 2, quality, budget);

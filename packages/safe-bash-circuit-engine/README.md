@@ -31,7 +31,7 @@ Supported records: wires (`w`), grounds (`g`), resistors (`r`), capacitors (`c`)
 inductors (`l`), voltage/current sources (`v`, `R`, `i`), variable rails (`172`), frequency sweeps (`170`, XML `<sw>`), switches (`s`, `S`), probes
 (`O`, `p`), text (`x`), silicon diodes (`d`), LEDs (`162`), op-amps (`a`), logic
 binary/ternary inputs and outputs (`L`, `M`), inverters (`I`), AND/NAND/OR/NOR/XOR (`150`–`154`),
-555 timers (`165`), ring counters (`163`), bipolar transistors (`t`), and MOSFET channels (`f`). Header timestep and saved
+555 timers (`165`), ring counters (`163`), bipolar transistors (`t`), and MOSFETs (`f`). Header timestep and saved
 capacitor voltage/inductor current are respected, along with the saved hide-values
 setting for dense schematics. Wires retain their requested current and voltage labels. Display-only scope, slider,
 and viewport records are ignored. Unknown components fail with their line number.
@@ -60,9 +60,10 @@ beta, including cutoff, reverse operation and saturation. Terminal measurements
 are ordered base, collector, emitter; scalar current reports collector current.
 MOSFET channels support N/P polarity, custom threshold and beta, reverse operation,
 cutoff leakage, linear and saturation regions, and analog/digital symbols. Their
-terminal order is gate, source, drain; scalar current reports drain current.
-XML `default-nodiode` and `default-digital` models are supported. Body diodes and
-named custom transistor models remain unsupported. Logic gates
+terminal order is gate, source, drain, followed by the optional body terminal.
+Scalar current reports channel drain current; terminal currents also include body
+diodes. XML `default`, `default-body`, `default-nodiode` and `default-digital`
+models are supported. Named custom transistor models remain unsupported. Logic gates
 and ICs use behavioral models; this is not a transistor-level timing or thermal
 model. Custom diode model declarations and unsupported component types are not
 silently approximated. A 555 uses its control-voltage divider, supply-relative comparators, reset

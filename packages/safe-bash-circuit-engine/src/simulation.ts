@@ -66,7 +66,8 @@ function bipolar(voltages: readonly number[], polarity: number, beta: number): {
 
 /** Bidirectional square-law channel. Terminal order is gate, source, drain;
  * the lower polarity-adjusted potential acts as the channel's source. */
-function mosfet(voltages: readonly number[], polarity: number, threshold: number, beta: number): { currents: number[]; conductances: number[][] } {
+function mosfet(voltages: readonly number[], flags: number, threshold: number, beta: number): { current: number; currents: number[]; conductances: number[][] } {
+  const polarity = flags & 1 ? -1 : 1;
   const source = polarity * voltages[1]! <= polarity * voltages[2]! ? 1 : 2, drain = 3 - source;
   const vds = polarity * (voltages[drain]! - voltages[source]!);
   const overdrive = polarity * (voltages[0]! - voltages[source]!) - threshold;
@@ -79,11 +80,27 @@ function mosfet(voltages: readonly number[], polarity: number, threshold: number
     current = beta / 2 * overdrive ** 2 + gd * (vds - overdrive);
     gm = beta * overdrive - gd;
   }
-  const currents = [0, 0, 0], conductances = Array.from({ length: 3 }, () => [0, 0, 0]);
+  const currents = voltages.map(() => 0), conductances = voltages.map(() => voltages.map(() => 0));
   currents[drain] = polarity * current; currents[source] = -polarity * current;
   conductances[drain]![0] = gm; conductances[drain]![source] = -gm - gd; conductances[drain]![drain] = gd;
   conductances[source] = conductances[drain]!.map(g => -g);
-  return { currents, conductances };
+  const channelCurrent = currents[2]!;
+  if (flags & 32) {
+    const body = voltages.length === 4 ? 3 : polarity === 1 ? 1 : 2;
+    for (const pin of [1, 2]) {
+      if (pin === body) continue;
+      // Default body junction: ideality 2, 300 K, one ampere at 0.805904783 V.
+      const saturation = 1 / Math.expm1(0.805904783 / (2 * 0.025865));
+      const exponential = Math.exp(Math.min(80, polarity * (voltages[body]! - voltages[pin]!) / (2 * 0.025865)));
+      const diodeCurrent = polarity * saturation * (exponential - 1), g = saturation * exponential / (2 * 0.025865);
+      currents[body] = currents[body]! + diodeCurrent; currents[pin] = currents[pin]! - diodeCurrent;
+      conductances[body]![body] = conductances[body]![body]! + g;
+      conductances[body]![pin] = conductances[body]![pin]! - g;
+      conductances[pin]![body] = conductances[pin]![body]! - g;
+      conductances[pin]![pin] = conductances[pin]![pin]! + g;
+    }
+  }
+  return { current: channelCurrent, currents, conductances };
 }
 
 function closedSwitchPin(element: CircuitElement): number {
@@ -198,6 +215,7 @@ export class CircuitSimulation {
       if (e.kind === "mosfet") {
         connect(pins[0]!, pins[0]!); // The insulated gate has no DC channel path.
         connect(pins[1]!, pins[2]!);
+        if (pins.length === 4) connect(pins[1]!, pins[3]!);
         continue;
       }
       for (const pin of pins) connect(pins[0]!, pin);
@@ -366,10 +384,10 @@ export class CircuitSimulation {
           voltages[pin] = previous + Math.max(-0.5, Math.min(0.5, voltages[pin]! - previous));
           channelVoltages[i]![pin] = voltages[pin]!;
         }
-        const model = e.kind === "transistor" ? bipolar(voltages, e.params[0]!, e.params[3]!) : mosfet(voltages, e.flags & 1 ? -1 : 1, e.params[0]!, e.params[1]!);
-        for (let row = 0; row < 3; row++) {
+        const model = e.kind === "transistor" ? bipolar(voltages, e.params[0]!, e.params[3]!) : mosfet(voltages, e.flags, e.params[0]!, e.params[1]!);
+        for (let row = 0; row < pins.length; row++) {
           let offset = model.currents[row]!;
-          for (let column = 0; column < 3; column++) {
+          for (let column = 0; column < pins.length; column++) {
             const g = model.conductances[row]![column]!;
             add(pins[row]!, pins[column]!, g); offset -= g * voltages[column]!;
           }
@@ -428,8 +446,8 @@ export class CircuitSimulation {
       if (e.kind === "transistor" || e.kind === "mosfet") {
         const pins = this.nodes[i]!, before = pins.map(at), after = pins.map(node => node < 0 ? 0 : next[node]!);
         if (e.kind === "mosfet") for (let pin = 1; pin < 3; pin++) before[pin] = channelVoltages[i]![pin]!;
-        const model = e.kind === "transistor" ? bipolar(before, e.params[0]!, e.params[3]!) : mosfet(before, e.flags & 1 ? -1 : 1, e.params[0]!, e.params[1]!);
-        const actual = e.kind === "transistor" ? bipolar(after, e.params[0]!, e.params[3]!) : mosfet(after, e.flags & 1 ? -1 : 1, e.params[0]!, e.params[1]!);
+        const model = e.kind === "transistor" ? bipolar(before, e.params[0]!, e.params[3]!) : mosfet(before, e.flags, e.params[0]!, e.params[1]!);
+        const actual = e.kind === "transistor" ? bipolar(after, e.params[0]!, e.params[3]!) : mosfet(after, e.flags, e.params[0]!, e.params[1]!);
         return actual.currents.every((value, row) => {
           const linear = model.currents[row]! + model.conductances[row]!.reduce((sum, g, col) => sum + g * (after[col]! - before[col]!), 0);
           return Math.abs(value - linear) <= 1e-12 + 1e-8 * Math.abs(value);
@@ -458,10 +476,12 @@ export class CircuitSimulation {
     }
     for (const [i, e] of this.circuit.elements.entries()) {
       const pins = this.nodes[i]!;
-      const count = e.kind === "transistor" ? 3 : e.kind === "diode" || e.kind === "led" ? 2 : 0;
+      const count = e.kind === "transistor" || (e.kind === "mosfet" && e.flags & 32) ? 3 : e.kind === "diode" || e.kind === "led" ? 2 : 0;
+      const body = e.kind === "mosfet" ? pins.length === 4 ? 3 : e.flags & 1 ? 2 : 1 : 0;
       for (let pin = 1; pin < count; pin++) {
-        const a = pins[0]!, b = pins[pin]!;
-        const polarity = e.kind === "transistor" ? e.params[0]! : 1;
+        if (pin === body) continue;
+        const a = pins[body]!, b = pins[pin]!;
+        const polarity = e.kind === "transistor" ? e.params[0]! : e.kind === "mosfet" && e.flags & 1 ? -1 : 1;
         const oldVoltage = polarity * (at(a) - at(b));
         const newVoltage = polarity * ((a < 0 ? 0 : next[a]!) - (b < 0 ? 0 : next[b]!));
         // Reverse-biased junctions can move freely. Bound forward excursions
@@ -491,10 +511,11 @@ export class CircuitSimulation {
       if (outputDevice || e.kind === "logic-input") amperes = solution[this.sourceIndices[i]!]!;
       if (e.kind === "diode" || e.kind === "led") amperes = junction(voltage, e.params[0]!).current;
       if (!Number.isFinite(amperes)) throw new Error("circuit numerical overflow");
+      const channel = e.kind === "mosfet" ? mosfet(voltages, e.flags, e.params[0]!, e.params[1]!) : undefined;
       const currents = e.kind === "transistor" ? bipolar(voltages, e.params[0]!, e.params[3]!).currents
-        : e.kind === "mosfet" ? mosfet(voltages, e.flags & 1 ? -1 : 1, e.params[0]!, e.params[1]!).currents : voltages.map(() => 0);
+        : channel ? channel.currents : voltages.map(() => 0);
       if (e.kind === "transistor") amperes = currents[1]!;
-      else if (e.kind === "mosfet") amperes = currents[2]!;
+      else if (channel) amperes = channel.current;
       else if (outputDevice) currents[currents.length - 1] = amperes;
       else if (e.kind === "timer") {
         amperes = solution[this.sourceIndices[i]!]!;

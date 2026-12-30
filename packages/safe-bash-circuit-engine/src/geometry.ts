@@ -18,7 +18,8 @@ export function elementPins(element: CircuitElement): readonly Point[] {
     if (!length) throw new Error(`line ${element.line}: MOSFET requires a direction`);
     const offset = 16 * (element.flags & 8 ? -1 : 1) * Math.sign(dy || dx);
     return [element.start, [element.end[0] - dy / length * offset, element.end[1] + dx / length * offset],
-      [element.end[0] + dy / length * offset, element.end[1] - dx / length * offset]];
+      [element.end[0] + dy / length * offset, element.end[1] - dx / length * offset],
+      ...((element.flags & 96) === 96 ? [element.end] : [])];
   }
   if (element.kind === "transistor") {
     const dx = element.end[0] - element.start[0], dy = element.end[1] - element.start[1], length = Math.hypot(dx, dy);

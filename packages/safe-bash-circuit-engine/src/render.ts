@@ -142,7 +142,10 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         emit(`<path d="M${f(channel)} ${offset}H${f(length)}" stroke="${voltageColor(measurement.voltages[pin!]!)}"/>`);
       if (!digital) {
         const tip = channel + (pChannel ? 9 : 2), back = channel + (pChannel ? 2 : 9);
-        emit(`<path d="M${f(channel)} 0H${f(channel + 13)}V${sourceY}M${f(tip)} 0L${f(back)} -3V3Z" stroke="${palette.muted}"/>`);
+        const separateBody = (element.flags & 96) === 96;
+        if (separateBody) emit(`<path d="M${f(channel)} 0H${f(length)}" stroke="${voltageColor(measurement.voltages[3]!)}"/>`);
+        else emit(`<path d="M${f(channel)} 0H${f(channel + 13)}V${element.flags & 32 && pChannel ? -sourceY : sourceY}" stroke="${palette.muted}"/>`);
+        emit(`<path d="M${f(tip)} 0L${f(back)} -3V3Z" stroke="${palette.muted}"/>`);
       }
     } else if (["and", "nand", "or", "nor", "xor", "inverter"].includes(element.kind)) {
       const count = element.kind === "inverter" ? 1 : element.params[0]!, spacing = element.flags & 1 ? 8 : 16;

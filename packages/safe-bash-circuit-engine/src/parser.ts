@@ -91,7 +91,6 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       if (params[3]! <= 0) fail("transistor beta must be positive");
       if (words[10] !== undefined && words[10] !== "default") fail(`unsupported transistor model '${words[10]}'`);
     } else if (kind === "mosfet") {
-      if (flags & 32) fail("unsupported MOSFET body diode model");
       params = [number(6, 1.5), number(7, 0.02)];
       if (params[1]! <= 0) fail("MOSFET beta must be positive");
     } else if (kind === "diode") {

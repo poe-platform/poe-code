@@ -59,8 +59,8 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): string
     else if (name === "t") params = [get("pn", "1"), get("vBC", "0"), get("vBE", "0"), get("be", "100"), get("mo", "default")];
     else if (name === "f") {
       const model = get("mo", "default");
-      if (!["default-nodiode", "default-digital"].includes(model)) throw new Error(`unsupported MOSFET model '${model}'`);
-      flags = String(flagValue | (model === "default-digital" ? 4 : 0));
+      if (!["default", "default-body", "default-nodiode", "default-digital"].includes(model)) throw new Error(`unsupported MOSFET model '${model}'`);
+      flags = String(flagValue | (model === "default-digital" ? 4 : model === "default-body" ? 96 : model === "default" ? 32 : 0));
       params = ["1.5", "0.02"]; get("vG"); get("vS"); get("vD");
     }
     else if (name === "LED") {

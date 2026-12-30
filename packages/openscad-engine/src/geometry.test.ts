@@ -25,6 +25,32 @@ test("preserves implicit unions at module and control-flow boundaries", async ()
   expect(meshVolume(await mesh("difference(){" + pair + "cube();}"))).toBeCloseTo(7, 10);
 });
 
+test("distinguishes empty Boolean operands from absent or disabled children", async () => {
+  // Recorded with OpenSCAD 2021.01 and 2026.12: empty groups absorb
+  // intersections and cannot become the minuend's following sibling.
+  const empty = ["union();", "for(i=[])cube();", "let(x=1){}", "empty();",
+    "translate([1,0,0]){}", "if(true){}", "if(true)unknown();",
+    "if(false)cube();else {}", "for(i=[1])if(false)cube();",
+    "pass()%cube();", "if(true)%cube();", "echo(1)%cube();", "assert(true)%cube();"];
+  const absent = ["if(false)cube();", "unknown();", "*cube();", "%cube();",
+    "children();", "echo(1);", "assert(true);", "{}"];
+  const prefix = "module empty(){} module pass(){children();}";
+  for (const primitive of ["cube(2);", "square(2);"]) {
+    for (const operand of [...empty, ...absent]) {
+      const vanishes = empty.includes(operand);
+      for (const source of [`intersection(){${operand}${primitive}}`,
+        `intersection(){${primitive}${operand}}`, `difference(){${operand}${primitive}}`]) {
+        const result = await buildGeometry((await evaluateScad(prefix + source)).scene);
+        expect(result === undefined, source).toBe(vanishes);
+        if (result?.dimension === 3) expect(meshVolume(result)).toBeCloseTo(8, 10);
+        if (result?.dimension === 2) expect(result.contours.reduce((a, c) => a + regionArea(c), 0)).toBeCloseTo(4, 10);
+      }
+      const result = await buildGeometry((await evaluateScad(prefix + `difference(){${primitive}${operand}}`)).scene);
+      expect(result, operand).toBeDefined();
+    }
+  }
+});
+
 test("unions arrays of separate solids without repeatedly copying the growing mesh", async () => {
   const scene = (await evaluateScad("for(i=[0:127])translate([i*2,0,0])cube();")).scene;
   const result = await buildGeometry(scene, { maxVertices: 15_000, maxFaces: 15_000 });

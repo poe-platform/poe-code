@@ -452,8 +452,9 @@ class Evaluator {
     if (this.tick(statement.location)) yield;
     if (statement.kind === "if") {
       const selected = truth(yield* this.expression(statement.condition, scope)) ? statement.then : statement.otherwise;
-      const children = selected ? yield* this.scope([selected], scope, scope) : [];
-      return children.length > 1 ? [this.scene("union", {}, children, statement)] : children;
+      if (!selected) return [];
+      const children = yield* this.scope([selected], scope, scope);
+      return children.length !== 1 || children[0]!.modifiers.includes("%") ? [this.scene("union", {}, children, statement)] : children;
     }
     if (statement.kind === "block") return yield* this.scope(statement.statements, scope, scope);
     if (statement.kind !== "call" || statement.modifiers.includes("*")) return [];
@@ -462,7 +463,7 @@ class Evaluator {
       return [this.scene("union", {}, children, statement)];
     }
     const children = yield* this.moduleCall(statement, scope);
-    return children.length > 1 ? [this.scene("union", {}, children, statement)] : children;
+    return children.length > 1 || children[0]?.modifiers.includes("%") ? [this.scene("union", {}, children, statement)] : children;
   }
 
   private *moduleCall(statement: Extract<Statement, { kind: "call" }>, scope: Scope): Generator<void, SceneNode[]> {
@@ -476,7 +477,7 @@ class Evaluator {
         if (iteration === undefined) { yield; continue; }
         for (const child of yield* this.scope(statement.children, iteration, iteration)) children.push(child);
       }
-      return statement.name === "for" ? children : [this.scene("intersection", {}, children, statement)];
+      return statement.name === "for" && children.length ? children : [this.scene(statement.name === "for" ? "union" : "intersection", {}, children, statement)];
     }
     if (statement.name === "let" || statement.name === "assign") {
       const local = newScope(scope);
@@ -485,7 +486,8 @@ class Evaluator {
         if (local.values.has(argument.name)) { this.warn(`Duplicate binding '${argument.name}' ignored`); continue; }
         local.values.set(argument.name, yield* this.expression(argument.value, statement.name === "assign" ? scope : local));
       }
-      return yield* this.scope(statement.children, local, local);
+      const children = yield* this.scope(statement.children, local, local);
+      return children.length ? children : [this.scene("union", {}, [], statement)];
     }
     if (statement.name === "echo" || statement.name === "assert") {
       const args = yield* this.arguments(statement.arguments, scope);
@@ -521,7 +523,7 @@ class Evaluator {
         }
         local.values.set("$children", count);
         const children = yield* this.scope([module.body], local, local);
-        return children;
+        return children.length ? children : [this.scene("union", {}, [], statement)];
       } finally { this.callDepth--; }
     }
     const names = Object.hasOwn(geometryParameters, statement.name) ? geometryParameters[statement.name] : undefined;

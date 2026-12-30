@@ -108,8 +108,14 @@ function* combine(nodes: readonly SceneNode[], operation: "union" | "difference"
   }
   let result: Geometry | undefined;
   for (const node of nodes) {
+    // Disabled/background nodes are absent operands; an evaluated empty
+    // group is still an operand, including in the first difference position.
+    if (node.modifiers.includes("%") || node.modifiers.includes("*")) continue;
     const geometry = yield* build(node, context, depth);
-    if (!geometry) continue;
+    if (!geometry) {
+      if (operation === "intersection" || !result) return undefined;
+      continue;
+    }
     if (!result) result = geometry;
     else if (result.dimension === 3 && geometry.dimension === 3) result = yield* booleanMesh(operation, result, geometry, budget);
     else if (result.dimension === 2 && geometry.dimension === 2) result = yield* booleanRegion(operation, result, geometry, budget);

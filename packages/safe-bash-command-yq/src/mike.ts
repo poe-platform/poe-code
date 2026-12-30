@@ -200,7 +200,7 @@ async function runCommand(context: CommandContext, limits: MikeLimits, work: Nat
             node.commentBefore = null;
           }
           if (options.verbose) await writeVerbose(`Parsed ${filename}, document ${document.documentIndex}`, work);
-          if (options.all) { if (all.length >= limits.maxDocuments) throw new MikeError("yq limit exceeded: maxDocuments"); all.push(root(document)); }
+          if (options.all) { if (all.length >= limits.maxDocuments) throw new MikeError("yq limit exceeded: maxDocuments"); all.push({...root(document), evaluateTogether: true}); }
           else await print(await evaluator.run(program, [root(document)]));
         };
         if (format === "json" && !(options.frontMatter !== undefined && fileIndex === 0)) {

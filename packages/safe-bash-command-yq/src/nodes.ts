@@ -21,6 +21,7 @@ export interface Candidate {
   isDerived?: boolean;
   missing?: true;
   isDocumentRoot?: true;
+  evaluateTogether?: true;
   parent?: YAMLMap | YAMLSeq;
   slot?: number;
   ancestry?: { parent: Candidate; key: Node | number; parsedKey?: boolean };

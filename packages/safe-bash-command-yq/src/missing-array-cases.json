@@ -1,0 +1,662 @@
+[
+  {
+    "input": "",
+    "expression": ".v",
+    "eval": "null\n",
+    "eval-all": "null\n"
+  },
+  {
+    "input": "",
+    "expression": "[.v]",
+    "eval": "[null]\n",
+    "eval-all": "[null]\n"
+  },
+  {
+    "input": "",
+    "expression": "[.v?]",
+    "eval": "[null]\n",
+    "eval-all": "[null]\n"
+  },
+  {
+    "input": "",
+    "expression": "[.v,42]",
+    "eval": "[null,42]\n",
+    "eval-all": "[null,42]\n"
+  },
+  {
+    "input": "",
+    "expression": "[.v,.v]",
+    "eval": "[null,null]\n",
+    "eval-all": "[null,null]\n"
+  },
+  {
+    "input": "",
+    "expression": ".v | [.]",
+    "eval": "[null]\n",
+    "eval-all": "[null]\n"
+  },
+  {
+    "input": "",
+    "expression": ".v // 42",
+    "eval": "42\n",
+    "eval-all": "42\n"
+  },
+  {
+    "input": "",
+    "expression": "[.missing.deep]",
+    "eval": "[null]\n",
+    "eval-all": "[null]\n"
+  },
+  {
+    "input": "null\n",
+    "expression": ".v",
+    "eval": "null\n",
+    "eval-all": "null\n"
+  },
+  {
+    "input": "null\n",
+    "expression": "[.v]",
+    "eval": "[null]\n",
+    "eval-all": "[]\n"
+  },
+  {
+    "input": "null\n",
+    "expression": "[.v?]",
+    "eval": "[null]\n",
+    "eval-all": "[]\n"
+  },
+  {
+    "input": "null\n",
+    "expression": "[.v,42]",
+    "eval": "[null,42]\n",
+    "eval-all": "[42]\n"
+  },
+  {
+    "input": "null\n",
+    "expression": "[.v,.v]",
+    "eval": "[null,null]\n",
+    "eval-all": "[]\n"
+  },
+  {
+    "input": "null\n",
+    "expression": ".v | [.]",
+    "eval": "[null]\n",
+    "eval-all": "[null]\n"
+  },
+  {
+    "input": "null\n",
+    "expression": ".v // 42",
+    "eval": "42\n",
+    "eval-all": "42\n"
+  },
+  {
+    "input": "null\n",
+    "expression": "[.missing.deep]",
+    "eval": "[null]\n",
+    "eval-all": "[]\n"
+  },
+  {
+    "input": "{}\n",
+    "expression": ".v",
+    "eval": "null\n",
+    "eval-all": "null\n"
+  },
+  {
+    "input": "{}\n",
+    "expression": "[.v]",
+    "eval": "[null]\n",
+    "eval-all": "[]\n"
+  },
+  {
+    "input": "{}\n",
+    "expression": "[.v?]",
+    "eval": "[null]\n",
+    "eval-all": "[]\n"
+  },
+  {
+    "input": "{}\n",
+    "expression": "[.v,42]",
+    "eval": "[null,42]\n",
+    "eval-all": "[42]\n"
+  },
+  {
+    "input": "{}\n",
+    "expression": "[.v,.v]",
+    "eval": "[null,null]\n",
+    "eval-all": "[]\n"
+  },
+  {
+    "input": "{}\n",
+    "expression": ".v | [.]",
+    "eval": "[null]\n",
+    "eval-all": "[null]\n"
+  },
+  {
+    "input": "{}\n",
+    "expression": ".v // 42",
+    "eval": "42\n",
+    "eval-all": "42\n"
+  },
+  {
+    "input": "{}\n",
+    "expression": "[.missing.deep]",
+    "eval": "[null]\n",
+    "eval-all": "[]\n"
+  },
+  {
+    "input": "other: 2\n",
+    "expression": ".v",
+    "eval": "null\n",
+    "eval-all": "null\n"
+  },
+  {
+    "input": "other: 2\n",
+    "expression": "[.v]",
+    "eval": "[null]\n",
+    "eval-all": "[]\n"
+  },
+  {
+    "input": "other: 2\n",
+    "expression": "[.v?]",
+    "eval": "[null]\n",
+    "eval-all": "[]\n"
+  },
+  {
+    "input": "other: 2\n",
+    "expression": "[.v,42]",
+    "eval": "[null,42]\n",
+    "eval-all": "[42]\n"
+  },
+  {
+    "input": "other: 2\n",
+    "expression": "[.v,.v]",
+    "eval": "[null,null]\n",
+    "eval-all": "[]\n"
+  },
+  {
+    "input": "other: 2\n",
+    "expression": ".v | [.]",
+    "eval": "[null]\n",
+    "eval-all": "[null]\n"
+  },
+  {
+    "input": "other: 2\n",
+    "expression": ".v // 42",
+    "eval": "42\n",
+    "eval-all": "42\n"
+  },
+  {
+    "input": "other: 2\n",
+    "expression": "[.missing.deep]",
+    "eval": "[null]\n",
+    "eval-all": "[]\n"
+  },
+  {
+    "input": "v: null\n",
+    "expression": ".v",
+    "eval": "null\n",
+    "eval-all": "null\n"
+  },
+  {
+    "input": "v: null\n",
+    "expression": "[.v]",
+    "eval": "[null]\n",
+    "eval-all": "[null]\n"
+  },
+  {
+    "input": "v: null\n",
+    "expression": "[.v?]",
+    "eval": "[null]\n",
+    "eval-all": "[null]\n"
+  },
+  {
+    "input": "v: null\n",
+    "expression": "[.v,42]",
+    "eval": "[null,42]\n",
+    "eval-all": "[null,42]\n"
+  },
+  {
+    "input": "v: null\n",
+    "expression": "[.v,.v]",
+    "eval": "[null,null]\n",
+    "eval-all": "[null,null]\n"
+  },
+  {
+    "input": "v: null\n",
+    "expression": ".v | [.]",
+    "eval": "[null]\n",
+    "eval-all": "[null]\n"
+  },
+  {
+    "input": "v: null\n",
+    "expression": ".v // 42",
+    "eval": "42\n",
+    "eval-all": "42\n"
+  },
+  {
+    "input": "v: null\n",
+    "expression": "[.missing.deep]",
+    "eval": "[null]\n",
+    "eval-all": "[]\n"
+  },
+  {
+    "input": "v: 3\n",
+    "expression": ".v",
+    "eval": "3\n",
+    "eval-all": "3\n"
+  },
+  {
+    "input": "v: 3\n",
+    "expression": "[.v]",
+    "eval": "[3]\n",
+    "eval-all": "[3]\n"
+  },
+  {
+    "input": "v: 3\n",
+    "expression": "[.v?]",
+    "eval": "[3]\n",
+    "eval-all": "[3]\n"
+  },
+  {
+    "input": "v: 3\n",
+    "expression": "[.v,42]",
+    "eval": "[3,42]\n",
+    "eval-all": "[3,42]\n"
+  },
+  {
+    "input": "v: 3\n",
+    "expression": "[.v,.v]",
+    "eval": "[3,3]\n",
+    "eval-all": "[3,3]\n"
+  },
+  {
+    "input": "v: 3\n",
+    "expression": ".v | [.]",
+    "eval": "[3]\n",
+    "eval-all": "[3]\n"
+  },
+  {
+    "input": "v: 3\n",
+    "expression": ".v // 42",
+    "eval": "3\n",
+    "eval-all": "3\n"
+  },
+  {
+    "input": "v: 3\n",
+    "expression": "[.missing.deep]",
+    "eval": "[null]\n",
+    "eval-all": "[]\n"
+  },
+  {
+    "input": "nested: {}\n",
+    "expression": ".v",
+    "eval": "null\n",
+    "eval-all": "null\n"
+  },
+  {
+    "input": "nested: {}\n",
+    "expression": "[.v]",
+    "eval": "[null]\n",
+    "eval-all": "[]\n"
+  },
+  {
+    "input": "nested: {}\n",
+    "expression": "[.v?]",
+    "eval": "[null]\n",
+    "eval-all": "[]\n"
+  },
+  {
+    "input": "nested: {}\n",
+    "expression": "[.v,42]",
+    "eval": "[null,42]\n",
+    "eval-all": "[42]\n"
+  },
+  {
+    "input": "nested: {}\n",
+    "expression": "[.v,.v]",
+    "eval": "[null,null]\n",
+    "eval-all": "[]\n"
+  },
+  {
+    "input": "nested: {}\n",
+    "expression": ".v | [.]",
+    "eval": "[null]\n",
+    "eval-all": "[null]\n"
+  },
+  {
+    "input": "nested: {}\n",
+    "expression": ".v // 42",
+    "eval": "42\n",
+    "eval-all": "42\n"
+  },
+  {
+    "input": "nested: {}\n",
+    "expression": "[.missing.deep]",
+    "eval": "[null]\n",
+    "eval-all": "[]\n"
+  },
+  {
+    "input": "0\n",
+    "expression": ".v",
+    "eval": "",
+    "eval-all": ""
+  },
+  {
+    "input": "0\n",
+    "expression": "[.v]",
+    "eval": "[]\n",
+    "eval-all": "[]\n"
+  },
+  {
+    "input": "0\n",
+    "expression": "[.v?]",
+    "eval": "[]\n",
+    "eval-all": "[]\n"
+  },
+  {
+    "input": "0\n",
+    "expression": "[.v,42]",
+    "eval": "[42]\n",
+    "eval-all": "[42]\n"
+  },
+  {
+    "input": "0\n",
+    "expression": "[.v,.v]",
+    "eval": "[]\n",
+    "eval-all": "[]\n"
+  },
+  {
+    "input": "0\n",
+    "expression": ".v | [.]",
+    "eval": "[]\n",
+    "eval-all": "[]\n"
+  },
+  {
+    "input": "0\n",
+    "expression": ".v // 42",
+    "eval": "42\n",
+    "eval-all": "42\n"
+  },
+  {
+    "input": "0\n",
+    "expression": "[.missing.deep]",
+    "eval": "[]\n",
+    "eval-all": "[]\n"
+  },
+  {
+    "input": "false\n",
+    "expression": ".v",
+    "eval": "",
+    "eval-all": ""
+  },
+  {
+    "input": "false\n",
+    "expression": "[.v]",
+    "eval": "[]\n",
+    "eval-all": "[]\n"
+  },
+  {
+    "input": "false\n",
+    "expression": "[.v?]",
+    "eval": "[]\n",
+    "eval-all": "[]\n"
+  },
+  {
+    "input": "false\n",
+    "expression": "[.v,42]",
+    "eval": "[42]\n",
+    "eval-all": "[42]\n"
+  },
+  {
+    "input": "false\n",
+    "expression": "[.v,.v]",
+    "eval": "[]\n",
+    "eval-all": "[]\n"
+  },
+  {
+    "input": "false\n",
+    "expression": ".v | [.]",
+    "eval": "[]\n",
+    "eval-all": "[]\n"
+  },
+  {
+    "input": "false\n",
+    "expression": ".v // 42",
+    "eval": "42\n",
+    "eval-all": "42\n"
+  },
+  {
+    "input": "false\n",
+    "expression": "[.missing.deep]",
+    "eval": "[]\n",
+    "eval-all": "[]\n"
+  },
+  {
+    "input": "---\n",
+    "expression": ".v",
+    "eval": "null\n",
+    "eval-all": "null\n"
+  },
+  {
+    "input": "---\n",
+    "expression": "[.v]",
+    "eval": "[null]\n",
+    "eval-all": "[]\n"
+  },
+  {
+    "input": "---\n",
+    "expression": "[.v?]",
+    "eval": "[null]\n",
+    "eval-all": "[]\n"
+  },
+  {
+    "input": "---\n",
+    "expression": "[.v,42]",
+    "eval": "[null,42]\n",
+    "eval-all": "[42]\n"
+  },
+  {
+    "input": "---\n",
+    "expression": "[.v,.v]",
+    "eval": "[null,null]\n",
+    "eval-all": "[]\n"
+  },
+  {
+    "input": "---\n",
+    "expression": ".v | [.]",
+    "eval": "[null]\n",
+    "eval-all": "[null]\n"
+  },
+  {
+    "input": "---\n",
+    "expression": ".v // 42",
+    "eval": "42\n",
+    "eval-all": "42\n"
+  },
+  {
+    "input": "---\n",
+    "expression": "[.missing.deep]",
+    "eval": "[null]\n",
+    "eval-all": "[]\n"
+  },
+  {
+    "input": " \n",
+    "expression": ".v",
+    "eval": "null\n",
+    "eval-all": "null\n"
+  },
+  {
+    "input": " \n",
+    "expression": "[.v]",
+    "eval": "[null]\n",
+    "eval-all": "[]\n"
+  },
+  {
+    "input": " \n",
+    "expression": "[.v?]",
+    "eval": "[null]\n",
+    "eval-all": "[]\n"
+  },
+  {
+    "input": " \n",
+    "expression": "[.v,42]",
+    "eval": "[null,42]\n",
+    "eval-all": "[42]\n"
+  },
+  {
+    "input": " \n",
+    "expression": "[.v,.v]",
+    "eval": "[null,null]\n",
+    "eval-all": "[]\n"
+  },
+  {
+    "input": " \n",
+    "expression": ".v | [.]",
+    "eval": "[null]\n",
+    "eval-all": "[null]\n"
+  },
+  {
+    "input": " \n",
+    "expression": ".v // 42",
+    "eval": "42\n",
+    "eval-all": "42\n"
+  },
+  {
+    "input": " \n",
+    "expression": "[.missing.deep]",
+    "eval": "[null]\n",
+    "eval-all": "[]\n"
+  },
+  {
+    "input": "{}\n",
+    "expression": "[[.v]]",
+    "eval": "[[null]]\n",
+    "eval-all": "[[]]\n"
+  },
+  {
+    "input": "{}\n",
+    "expression": "[.v | [.] ]",
+    "eval": "[[null]]\n",
+    "eval-all": "[[]]\n"
+  },
+  {
+    "input": "{}\n",
+    "expression": "[.v // 42]",
+    "eval": "[42]\n",
+    "eval-all": "[42]\n"
+  },
+  {
+    "input": "{}\n",
+    "expression": "[.v] | [.[0]]",
+    "eval": "[null]\n",
+    "eval-all": "[null]\n"
+  },
+  {
+    "input": "{}\n",
+    "expression": ". as $x | [$x.v]",
+    "eval": "[null]\n",
+    "eval-all": "[]\n"
+  },
+  {
+    "input": "v: null\n",
+    "expression": "[[.v]]",
+    "eval": "[[null]]\n",
+    "eval-all": "[[null]]\n"
+  },
+  {
+    "input": "v: null\n",
+    "expression": "[.v | [.] ]",
+    "eval": "[[null]]\n",
+    "eval-all": "[[null]]\n"
+  },
+  {
+    "input": "v: null\n",
+    "expression": "[.v // 42]",
+    "eval": "[42]\n",
+    "eval-all": "[42]\n"
+  },
+  {
+    "input": "v: null\n",
+    "expression": "[.v] | [.[0]]",
+    "eval": "[null]\n",
+    "eval-all": "[null]\n"
+  },
+  {
+    "input": "v: null\n",
+    "expression": ". as $x | [$x.v]",
+    "eval": "[null]\n",
+    "eval-all": "[null]\n"
+  },
+  {
+    "input": "v: 3\n",
+    "expression": "[[.v]]",
+    "eval": "[[3]]\n",
+    "eval-all": "[[3]]\n"
+  },
+  {
+    "input": "v: 3\n",
+    "expression": "[.v | [.] ]",
+    "eval": "[[3]]\n",
+    "eval-all": "[[3]]\n"
+  },
+  {
+    "input": "v: 3\n",
+    "expression": "[.v // 42]",
+    "eval": "[3]\n",
+    "eval-all": "[3]\n"
+  },
+  {
+    "input": "v: 3\n",
+    "expression": "[.v] | [.[0]]",
+    "eval": "[3]\n",
+    "eval-all": "[3]\n"
+  },
+  {
+    "input": "v: 3\n",
+    "expression": ". as $x | [$x.v]",
+    "eval": "[3]\n",
+    "eval-all": "[3]\n"
+  },
+  {
+    "input": "nested: {}\n",
+    "expression": ".nested | [.v]",
+    "eval": "[null]\n",
+    "eval-all": "[null]\n"
+  },
+  {
+    "input": "nested: {}\n",
+    "expression": "[.nested | [.v]]",
+    "eval": "[[null]]\n",
+    "eval-all": "[[]]\n"
+  },
+  {
+    "input": "nested: {}\n",
+    "expression": "[.nested.v]",
+    "eval": "[null]\n",
+    "eval-all": "[]\n"
+  },
+  {
+    "input": "{}\n---\nv: null\n---\nv: 3\n",
+    "expression": "[.v]",
+    "eval": "[null]\n[null]\n[3]\n",
+    "eval-all": "[null,3]\n"
+  },
+  {
+    "input": "{}\n---\nv: null\n---\nv: 3\n",
+    "expression": "[.v,42]",
+    "eval": "[null,42]\n[null,42]\n[3,42]\n",
+    "eval-all": "[42,null,42,3,42]\n"
+  },
+  {
+    "input": "{}\n---\nv: null\n---\nv: 3\n",
+    "expression": "[.v?]",
+    "eval": "[null]\n[null]\n[3]\n",
+    "eval-all": "[null,3]\n"
+  },
+  {
+    "input": "{}\n---\nv: null\n---\nv: 3\n",
+    "expression": "[[.v]]",
+    "eval": "[[null]]\n[[null]]\n[[3]]\n",
+    "eval-all": "[[],[null],[3]]\n"
+  }
+]

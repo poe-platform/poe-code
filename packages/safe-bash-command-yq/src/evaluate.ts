@@ -1139,11 +1139,14 @@ export class Evaluator {
       }
       const output: Candidate[] = [];
       const groups = inputs.length && inputs.every(input => input.isDocumentRoot) ? [inputs] : inputs.map(input => [input]);
+      // Native eval-all collects document roots in a readonly context, inherited
+      // by nested expressions. Ordinary eval and traversed inputs keep missing fields.
+      const readOnly = omitMissing || inputs.every(input => input.evaluateTogether);
       for (const group of groups) {
         this.work.node();
         const node = new yaml.YAMLSeq();
         if (expression.body) for (const input of group) {
-          for (const candidate of await next(expression.body, [input], false)) node.items.push(yaml.isAlias(candidate.node) ? candidate.node : await cloneNode(candidate.node, yaml, this.work));
+          for (const candidate of await next(expression.body, [input], false, readOnly)) node.items.push(yaml.isAlias(candidate.node) ? candidate.node : await cloneNode(candidate.node, yaml, this.work));
         }
         const candidate = this.child(node, group[0]!);
         if (group[0]!.isDocumentRoot) candidate.outputOrigin = { fileIndex: 0, documentIndex: 0 };

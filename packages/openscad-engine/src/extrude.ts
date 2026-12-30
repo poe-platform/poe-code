@@ -7,7 +7,7 @@ import { weldMesh } from "./topology.js";
 export function* linearExtrude(region: Region, height: number, center: boolean, twist: number, slices: number | undefined, scale: Vec2, segments: number | undefined, quality: [number, number, number], budget: GeometryBudget): Generator<void, Mesh> {
   const result: Mesh = { dimension: 3, vertices: [], faces: [] };
   if (![height, twist, ...scale].every(Number.isFinite) || height <= 0 || scale.some(n => n < 0)) return result;
-  if (slices === undefined) {
+  if (slices === undefined || !Number.isFinite(slices)) {
     let radius = 0;
     for (const contour of region.contours) for (const point of contour) { if (budget.step()) yield; radius = Math.max(radius, Math.hypot(...point)); }
     const start = Math.abs(twist) * Math.PI / 180 * radius, end = start * Math.max(...scale);
@@ -15,6 +15,7 @@ export function* linearExtrude(region: Region, height: number, center: boolean, 
     const length = start === end ? Math.hypot(start, height) : (integral(end) - integral(start)) / (end - start);
     slices = twist === 0 ? 1 : Math.max(1, Math.ceil(quality[0] > 0 ? Math.abs(twist) * quality[0] / 360 : Math.min(Math.abs(twist) / Math.max(0.01, quality[1]), length / Math.max(0.01, quality[2]))));
   }
+  slices = Math.max(1, Math.trunc(slices));
   if (!Number.isSafeInteger(slices) || slices < 1) throw new RangeError("extrusion slices must be a positive integer");
   const refined: Region = { dimension: 2, contours: [] };
   for (const contour of region.contours) {

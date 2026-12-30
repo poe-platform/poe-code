@@ -65,6 +65,16 @@ test("partitions concave revolved boundaries within a bounded work budget", asyn
   expectClosed(result);
 });
 
+test.each([
+  { slices: "0", levels: 2 }, { slices: "-1", levels: 2 },
+  { slices: "1.5", levels: 2 }, { slices: "2.9", levels: 3 },
+  { slices: '"foo"', levels: 3 }, { slices: "undef", levels: 3 }, { slices: "true", levels: 3 }
+])("normalizes extrusion slices=$slices like OpenSCAD", async ({ slices, levels }) => {
+  const result = await mesh(`linear_extrude(height=10,twist=90,slices=${slices},$fn=8)square([2,1]);`);
+  expect(new Set(result.vertices.map(point => point[2])).size).toBe(levels);
+  expectClosed(result);
+});
+
 test("joins projection triangles when coincident endpoints straddle a precision-grid boundary", () => {
   const first: [number, number][] = [[1.385823,2.074027],[1.469911,2.199874],[-1.148049,2.771641]];
   const second: [number, number][] = [[1.469911,2.199874],[1.678458,2.045204],[1.758312,2.142507]];

@@ -6,7 +6,7 @@ import { surfaceMesh } from "./surface.js";
 import { booleanMesh } from "./csg.js";
 import { GeometryBudget, type GeometryOptions } from "./geometry-budget.js";
 import { sinDegrees, cosDegrees, fragments } from "./math.js";
-import { booleanRegion, transformRegion } from "./regions.js";
+import { booleanRegion, transformRegion, unionRegions } from "./regions.js";
 import { linearExtrude, rotateExtrude } from "./extrude.js";
 import { convexHull } from "./hull.js";
 import { namedColors } from "./named-colors.js";
@@ -15,7 +15,7 @@ import { projectMesh } from "./projection.js";
 import { minkowski } from "./minkowski.js";
 import { conformMesh, triangulateFace, weldMesh } from "./topology.js";
 import { cube, cylinder, sphere } from "./primitives.js";
-import { meshBounds, normalize, transformMesh, type Color, type Geometry, type Matrix, type Mesh, type Vec2, type Vec3 } from "./mesh.js";
+import { meshBounds, normalize, transformMesh, type Color, type Geometry, type Matrix, type Mesh, type Region, type Vec2, type Vec3 } from "./mesh.js";
 import type { SceneNode } from "./scene.js";
 import type { ScadValue } from "./values.js";
 
@@ -65,6 +65,27 @@ function matrix(node: SceneNode): Matrix {
 
 function* combine(nodes: readonly SceneNode[], operation: "union" | "difference" | "intersection", context: BuildContext, depth: number): Generator<void, Geometry | undefined> {
   const { budget } = context;
+  if (operation === "union") {
+    const geometries: Geometry[] = [];
+    for (const node of nodes) {
+      const geometry = yield* build(node, context, depth);
+      if (!geometry) continue;
+      if (geometries.length && geometries[0]!.dimension !== geometry.dimension) throw new TypeError("Cannot combine 2D and 3D geometry");
+      geometries.push(geometry);
+    }
+    if (geometries.every((geometry): geometry is Region => geometry.dimension === 2))
+      return geometries.length ? yield* unionRegions(geometries, budget) : undefined;
+    let level = geometries as Mesh[];
+    while (level.length > 1) {
+      const next: Mesh[] = [];
+      for (let i = 0; i < level.length; i += 2) {
+        const left = level[i]!, right = level[i + 1];
+        next.push(right ? yield* booleanMesh("union", left, right, budget) : left);
+      }
+      level = next;
+    }
+    return level[0];
+  }
   let result: Geometry | undefined;
   for (const node of nodes) {
     const geometry = yield* build(node, context, depth);

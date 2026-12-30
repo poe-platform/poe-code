@@ -4905,11 +4905,41 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Temporal input frame.");
       const outer = record(reference(node.state, ["object"]).entries);
       const dateTimeConversion = node.operation === "Temporal.PlainDate.toPlainDateTime";
+      const zonedConversion = node.operation === "Temporal.PlainDate.toZonedDateTime";
+      if (zonedConversion) {
+        fields(outer, ["phase", "cursor", "readTime", "input"], ["zoneLike", "source", "timeZone", "timeLike", "property", "result", "lookup"]);
+        const phase = String(outer.phase), cursor = integer(outer.cursor);
+        if (!["zone-get", "zone-input", "cost", "zone", "time-get", "time", "install"].includes(phase) || typeof outer.readTime !== "boolean")
+          throw new TypeError("Invalid PlainDate zoned conversion phase.");
+        if (phase === "cost" ? typeof outer.source !== "string" || cursor > outer.source.length : outer.source !== undefined || cursor !== 0)
+          throw new TypeError("Invalid PlainDate time-zone cursor.");
+        if (["zone-get", "zone-input", "cost"].includes(phase)) {
+          if (outer.timeZone !== undefined) throw new TypeError("Premature PlainDate time zone.");
+        } else {
+          if (typeof outer.timeZone !== "string") throw new TypeError("Missing PlainDate time zone.");
+          createSandboxTemporalZonedDateTime({epochNanoseconds: 0n, timeZone: outer.timeZone, calendar: "iso8601"});
+        }
+        if (outer.zoneLike !== undefined && phase !== "zone-get" && phase !== "zone-input") throw new TypeError("Unexpected PlainDate zone input.");
+        if (outer.timeLike !== undefined && phase !== "time" && phase !== "install") throw new TypeError("Unexpected PlainDate time input.");
+        if (outer.property !== undefined) {
+          if (phase !== "zone-get" && !(phase === "time-get" && outer.readTime)) throw new TypeError("Unexpected PlainDate conversion lookup.");
+          reference(outer.property, ["object"]);
+        }
+        if (node.call !== undefined && !["zone-get", "time-get", "time"].includes(phase)) throw new TypeError("Unexpected PlainDate conversion child call.");
+        if (phase === "install") reference(outer.result, ["guest-temporal-zoned-date-time"]);
+        else if (outer.result !== undefined || outer.lookup !== undefined) throw new TypeError("Premature PlainDate zoned result.");
+        if (outer.lookup !== undefined) {
+          const lookup = record(reference(outer.lookup, ["object"]).entries);
+          fields(lookup, [], ["value", "depth"]);
+          if (lookup.value !== undefined) reference(lookup.value, objectKinds);
+          if (lookup.depth !== undefined) integer(lookup.depth);
+        }
+      }
       const dateComparison = node.operation === "Temporal.PlainDate.compare";
       const comparison = dateComparison || node.operation === "Temporal.PlainTime.compare";
       const timeDifference = node.operation === "Temporal.PlainTime.until" || node.operation === "Temporal.PlainTime.since";
       const difference = timeDifference || node.operation === "Temporal.PlainDate.until" || node.operation === "Temporal.PlainDate.since";
-      const predicate = node.operation === "Temporal.PlainTime.compare" || timeDifference || node.operation === "Temporal.PlainTime.equals";
+      const predicate = zonedConversion || node.operation === "Temporal.PlainTime.compare" || timeDifference || node.operation === "Temporal.PlainTime.equals";
       if (comparison) {
         fields(outer, ["phase", "input"], ["first"]);
         if (outer.phase === "second") {
@@ -4923,14 +4953,16 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           }
         } else if (outer.phase !== "first" || outer.first !== undefined) throw new TypeError("Invalid Temporal comparison position.");
       }
-      const progress = comparison || difference ? record(reference(outer.input, ["object"]).entries) : outer, phase = String(progress.phase);
+      const progress = comparison || difference || zonedConversion ? record(reference(outer.input, ["object"]).entries) : outer, phase = String(progress.phase);
+      if (zonedConversion && (outer.phase !== "time" && outer.phase !== "install" || absent(outer.timeLike)) && phase !== "init") throw new TypeError("Unexpected PlainDate time reader.");
+      if (zonedConversion && outer.phase === "install" && !absent(outer.timeLike) && phase !== "done") throw new TypeError("Incomplete PlainDate time reader.");
       if (difference && outer.phase !== "input" && phase !== "done") throw new TypeError("Incomplete Temporal difference input.");
       if (predicate && (progress.result !== undefined || progress.lookup !== undefined)) throw new TypeError("Unexpected PlainTime comparison result.");
       fields(progress, ["phase", "index", "cursor", "normalized"], ["fields", "source", "hasEra", "calendar", "field", "settings", "result", "lookup"]);
       const zoned = String(node.operation).startsWith("Temporal.ZonedDateTime.");
       const dateTime = String(node.operation).startsWith("Temporal.PlainDateTime.");
       const yearMonth = String(node.operation).startsWith("Temporal.PlainYearMonth.");
-      const time = dateTimeConversion || String(node.operation).startsWith("Temporal.PlainTime.");
+      const time = dateTimeConversion || zonedConversion || String(node.operation).startsWith("Temporal.PlainTime.");
       const partial = String(node.operation).endsWith(".with");
       const inputKeys = time ? ["hour", "microsecond", "millisecond", "minute", "nanosecond", "second"] : [...(yearMonth ? [] : ["day"]), ...(progress.hasEra === true ? ["era", "eraYear"] : []),
         ...(zoned || dateTime ? ["hour", "microsecond", "millisecond", "minute"] : []), "month", "monthCode",
@@ -4942,7 +4974,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           integer(progress.index) > (phase === "partial" ? 2 : phase === "fields" ? inputKeys.length : zoned && ["options", "compute", "done"].includes(phase) ? 3 : 0))
         throw new TypeError("Invalid Temporal input position.");
       integer(progress.cursor);
-      if (node.call !== undefined && (!difference || outer.phase === "input") && !["partial", "calendar", "fields", "options"].includes(phase))
+      if (node.call !== undefined && (!difference || outer.phase === "input") && (!zonedConversion || outer.phase === "time") && !["partial", "calendar", "fields", "options"].includes(phase))
         throw new TypeError("Unexpected Temporal input child call.");
       if (progress.source !== undefined && typeof progress.source !== "string") throw new TypeError("Invalid Temporal input string.");
       const normalized = record(reference(progress.normalized, ["object"]).entries);

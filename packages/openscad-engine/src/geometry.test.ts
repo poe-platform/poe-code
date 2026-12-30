@@ -51,6 +51,12 @@ test("assembles clipped Boolean surfaces without repartitioning the final bounda
   expectClosed(result);
 });
 
+test("closes bracing faces whose coincident vertices straddle a spatial bucket", async () => {
+  const result = await mesh("union(){cube([22,16,2]);cube([2,16,32]);translate([1.9999,2,1.9999])rotate([90,0,0])linear_extrude(2)polygon([[0,0],[20,0],[0,30]]);}");
+  expectClosed(result);
+  expect(meshVolume(result)).toBeCloseTo(2263.9900000416665, 7);
+});
+
 test("joins projection triangles when coincident endpoints straddle a precision-grid boundary", () => {
   const first: [number, number][] = [[1.385823,2.074027],[1.469911,2.199874],[-1.148049,2.771641]];
   const second: [number, number][] = [[1.469911,2.199874],[1.678458,2.045204],[1.758312,2.142507]];

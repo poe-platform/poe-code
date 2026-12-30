@@ -7,12 +7,22 @@ export function* weldMesh(mesh: Mesh, budget: GeometryBudget): Generator<void, M
   const bounds = meshBounds(mesh);
   const epsilon = Math.max(...subtract(bounds.max, bounds.min).map(n => n * 1e-12), ...bounds.min.map(n => Math.abs(n) * Number.EPSILON * 8), ...bounds.max.map(n => Math.abs(n) * Number.EPSILON * 8));
   if (epsilon === 0) return { dimension: 3, vertices: [], faces: [] };
-  const result: Mesh = { ...mesh, vertices: [], faces: [] }, indices: number[] = [], keys = new Map<string, number>();
+  const result: Mesh = { ...mesh, vertices: [], faces: [] }, indices: number[] = [], keys = new Map<string, number[]>();
   for (const point of mesh.vertices) {
-    if (budget.step()) yield;
-    const key = point.map((n, axis) => Math.round((n - bounds.min[axis]!) / epsilon)).join(",");
-    let index = keys.get(key);
-    if (index === undefined) { budget.allocate(1, 0); index = result.vertices.length; result.vertices.push(point); keys.set(key, index); }
+    if (budget.step(27)) yield;
+    const cell = point.map((n, axis) => Math.floor((n - bounds.min[axis]!) / epsilon));
+    let index: number | undefined, nearest = epsilon;
+    for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) {
+      for (const candidate of keys.get(`${cell[0]! + x},${cell[1]! + y},${cell[2]! + z}`) ?? []) {
+        const distance = Math.hypot(...subtract(point, result.vertices[candidate]!));
+        if (distance <= nearest) { nearest = distance; index = candidate; }
+      }
+    }
+    if (index === undefined) {
+      budget.allocate(1, 0); index = result.vertices.length; result.vertices.push(point);
+      const key = cell.join(","), bucket = keys.get(key) ?? [];
+      bucket.push(index); keys.set(key, bucket);
+    }
     indices.push(index);
   }
   for (const face of mesh.faces) {
@@ -73,12 +83,17 @@ export function* triangulateFace(mesh: Mesh, face: Face, budget: GeometryBudget)
 export function* conformMesh(mesh: Mesh, budget: GeometryBudget): Generator<void, Mesh> {
   const balances = new Map<string, number>();
   const key = (a: number, b: number): string => `${Math.min(a, b)},${Math.max(a, b)}`;
-  for (const face of mesh.faces) for (let i = 0; i < face.vertices.length; i++) {
-    if (budget.step()) yield;
-    const a = face.vertices[i]!, b = face.vertices[(i + 1) % face.vertices.length]!;
-    const id = key(a, b); balances.set(id, (balances.get(id) ?? 0) + (a < b ? 1 : -1));
+  for (let pass = 0; ; pass++) {
+    balances.clear();
+    for (const face of mesh.faces) for (let i = 0; i < face.vertices.length; i++) {
+      if (budget.step()) yield;
+      const a = face.vertices[i]!, b = face.vertices[(i + 1) % face.vertices.length]!;
+      const id = key(a, b); balances.set(id, (balances.get(id) ?? 0) + (a < b ? 1 : -1));
+    }
+    if ([...balances.values()].every(n => n === 0)) return mesh;
+    if (pass === 1) break;
+    mesh = yield* weldMesh(mesh, budget);
   }
-  if ([...balances.values()].every(n => n === 0)) return mesh;
   const bounds = meshBounds(mesh);
   const epsilon = Math.max(...subtract(bounds.max, bounds.min).map(n => n * 2e-9), ...bounds.min.map(n => Math.abs(n) * Number.EPSILON * 32), ...bounds.max.map(n => Math.abs(n) * Number.EPSILON * 32));
   budget.allocate(mesh.vertices.length * 3, 0);

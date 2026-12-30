@@ -5,6 +5,8 @@ import {createPandocCommand} from "./command.js";
 
 // HTML and plain outputs recorded with native Pandoc 3.15.
 const cases = [
+  {"name": "tilde-strikeout", "input": "Status: ~~~~alpha~~.\n", "markdownHtml": "<p>Status: <sub></sub><del>alpha</del>.</p>\n", "markdownPlain": "Status: ~~alpha~~.\n", "commonmarkHtml": "<p>Status: ~~~~alpha~~.</p>\n", "commonmarkPlain": "Status: ~~~~alpha~~.\n", "gfmHtml": "<p>Status: ~~~~alpha~~.</p>\n", "gfmPlain": "Status: ~~~~alpha~~.\n"},
+  {"name": "short-tilde-close", "input": "~~~~text\nalpha\n~~~\n", "markdownHtml": "<p><sub></sub><del>text alpha</del>~</p>\n", "markdownPlain": "~~text alpha~~~\n", "commonmarkHtml": "<pre class=\"text\"><code>alpha\n~~~\n</code></pre>\n", "commonmarkPlain": "    alpha\n    ~~~\n", "gfmHtml": "<pre class=\"text\"><code>alpha\n~~~\n</code></pre>\n", "gfmPlain": "    alpha\n    ~~~\n"},
   {"name": "backtick-info", "input": "```text\none\n", "markdownHtml": "<p>```text one</p>\n", "markdownPlain": "```text one\n", "commonmarkHtml": "<pre class=\"text\"><code>one\n</code></pre>\n", "commonmarkPlain": "    one\n", "gfmHtml": "<pre class=\"text\"><code>one\n</code></pre>\n", "gfmPlain": "    one\n"},
   {"name": "backtick-noinfo", "input": "```\none\n", "markdownHtml": "<p>``` one</p>\n", "markdownPlain": "``` one\n", "commonmarkHtml": "<pre><code>one\n</code></pre>\n", "commonmarkPlain": "    one\n", "gfmHtml": "<pre><code>one\n</code></pre>\n", "gfmPlain": "    one\n"},
   {"name": "tilde", "input": "~~~text\none\n", "markdownHtml": "<p><sub></sub>~text one</p>\n", "markdownPlain": "~text one\n", "commonmarkHtml": "<pre class=\"text\"><code>one\n</code></pre>\n", "commonmarkPlain": "    one\n", "gfmHtml": "<pre class=\"text\"><code>one\n</code></pre>\n", "gfmPlain": "    one\n"},

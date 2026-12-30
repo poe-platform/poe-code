@@ -39,9 +39,11 @@ export async function parseRetainedCommonMarkInlines(
   const char = syntax.at.bind(syntax);
   let inlineMathEnd = syntax.range.end, displayMathEnd = syntax.range.end;
   let heading = false;
+  const pandocTildes = extensions.pandoc_markdown && extensions.subscript;
   const literal = async (range: SourceRange) => ast.string(await ast.text.from(syntax.source.chunks(range)));
   // Nodes: value, literal flag, first child, previous, next.
   // Literal flag 2 stores source start/end in value/first child until emission.
+  // Literal flag 3 stores the unused Pandoc tilde count in value.
   const root = await add([0, 0, 0, 0, 0]); let tail = root, delimiter = 0, bracket = 0, bracketCount = 0, delimiterCount = 0, serial = 0;
   let spanStack = 0, spanDepth = 0;
   const append = async (value: RtfValue, text = false, children = 0) => {
@@ -78,7 +80,7 @@ export async function parseRetainedCommonMarkInlines(
         await context.cooperate(); open = await get(opener, 11);
         if (open[6]! <= floor) break;
         if ((close[1] === 34 || close[1] === 39) && open[4] && [42, 95, 126, 94].includes(open[1]!)) {opener = 0; break;}
-        if (open[1] === close[1] && open[4] && (close[1] === 34 || close[1] === 39 ? (await get(open[0]!, 5))[4] !== close[0] : close[10] !== -2 ? open[10] === close[9] : close[1] === 126 ? open[3] === close[3] : !((close[4] || open[5]) && (open[3]! + close[3]!) % 3 === 0 && (open[3]! % 3 !== 0 || close[3]! % 3 !== 0)))) break;
+        if (open[1] === close[1] && open[4] && (close[1] === 34 || close[1] === 39 ? (await get(open[0]!, 5))[4] !== close[0] : close[10] !== -2 ? open[10] === close[9] : close[1] === 126 ? pandocTildes ? open[10] === -2 : open[3] === close[3] : !((close[4] || open[5]) && (open[3]! + close[3]!) % 3 === 0 && (open[3]! % 3 !== 0 || close[3]! % 3 !== 0)))) break;
         opener = open[7]!;
       }
       if (!opener || !open || open[6]! <= floor) {
@@ -88,8 +90,16 @@ export async function parseRetainedCommonMarkInlines(
       const count = open[2]! >= 2 && close[2]! >= 2 ? 2 : 1;
       open[2] = open[2]! - count; close[2] = close[2]! - count;
       await put(opener + 16, [open[2]]); await put(closer + 16, [close[2]]);
-      await put(open[0]!, [(await repeat(String.fromCharCode(open[1]!), open[2])).position, 1, 0]);
-      await put(close[0]!, [(await repeat(String.fromCharCode(close[1]!), close[2])).position, 1, 0]);
+      const pandocStrikeout = pandocTildes && close[1] === 126 && close[10] === -2;
+      await put(open[0]!, pandocStrikeout ? [open[2], 3, 0] : [(await repeat(String.fromCharCode(open[1]!), open[2])).position, 1, 0]);
+      await put(close[0]!, pandocStrikeout ? [close[2], 3, 0] : [(await repeat(String.fromCharCode(close[1]!), close[2])).position, 1, 0]);
+      if (pandocStrikeout) {
+        const trailing = (await get(close[0]!, 4))[3]!;
+        if (trailing) {
+          const fields = await get(trailing, 2);
+          if (!fields[1] && await ast.name({position: fields[0]!}) === "SoftBreak") await removeNode(trailing);
+        }
+      }
       const first = (await get(open[0]!, 5))[4]!, last = (await get(close[0]!, 4))[3]!;
       context.charge("nodes", 1); context.charge("retainedBytes", 128);
       const quote = open[1] === 34 || open[1] === 39;
@@ -99,8 +109,10 @@ export async function parseRetainedCommonMarkInlines(
       await put(open[0]! + 32, [wrap]); await put(close[0]! + 24, [wrap]);
       let between = open[8]!;
       while (between && between !== closer) {const next = (await get(between, 9))[8]!; await removeDelimiter(between); between = next;}
-      if (!open[2]) {await removeNode(open[0]!); await removeDelimiter(opener);}
+      if (!open[2]) await removeNode(open[0]!);
+      if (!open[2] || pandocStrikeout) await removeDelimiter(opener);
       if (!close[2]) {const next = close[8]!; await removeNode(close[0]!); await removeDelimiter(closer); closer = next;}
+      else if (pandocStrikeout) {await put(closer + 40, [0]); closer = close[8]!;}
     }
     while (delimiter && (await get(delimiter, 7))[6]! > lower) await removeDelimiter(delimiter);
   };
@@ -266,18 +278,22 @@ export async function parseRetainedCommonMarkInlines(
         }
         if (scriptEnd === end || await char(scriptEnd) !== unit) scriptEnd = -1;
       }
-      if (unit === "~" && extensions.pandoc_markdown && extensions.subscript && end - i >= 3) {
+      if (unit === "~" && pandocTildes && !extensions.strikeout && end - i >= 3) {
         await append(await ast.tag("Subscript", await ast.array()));
         if ((end - i) % 2) await appendRange(end - 1, end);
         i = end; continue;
       }
-      if (unit === "^" && !script || unit === "~" && !script && (!extensions.strikeout || end - i !== 2 && !(extensions.single_tilde && end - i === 1))) {await appendRange(i, end); i = end; continue;}
+      if (unit === "^" && !script || unit === "~" && !script && (!extensions.strikeout || end - i !== 2 && !(pandocTildes && end - i > 2) && !(extensions.single_tilde && end - i === 1))) {await appendRange(i, end); i = end; continue;}
       const before = await char(i - 1), code = before?.charCodeAt(0) ?? 0;
       const previous = code >= 0xdc00 && code <= 0xdfff ? await scalar(i - 2) : before, next = await scalar(end);
       const left = !unicodeWhitespace(next) && (!unicodePunctuation(next) || unicodeWhitespace(previous) || unicodePunctuation(previous));
       const right = !unicodeWhitespace(previous) && (!unicodePunctuation(previous) || unicodeWhitespace(next) || unicodePunctuation(next));
       const node = quote ? await append(await ast.value(unit === "'" ? "’" : left ? "“" : "”"), true) : await appendRange(i, end); context.bound("references", ++delimiterCount + bracketCount); context.charge("retainedBytes", 96);
       const entry = await add([node, unit.charCodeAt(0), end - i, end - i, Number(quote ? left && (unit !== "'" || !letter(previous) && !digit(previous)) : script ? scriptEnd !== -1 : unit !== "_" ? left : left && (!right || unicodePunctuation(previous))), Number(quote ? right && (unit !== "'" || !letter(next) && !digit(next)) : script ? true : unit !== "_" ? right : right && (!left || unicodePunctuation(next))), serial++, delimiter, 0, i, scriptEnd]);
+      if (unit === "~" && pandocTildes && !script) {
+        await put(node, [end - i, 3, 0]);
+        await put(entry + 32, [Number(left && (end - i) % 2 === 0), Number(right || previous === "\n")]);
+      }
       if (delimiter) await put(delimiter + 64, [entry]); delimiter = entry; i = end; continue;
     }
     if (unit === "[" || unit === "!" && await char(i + 1) === "[") {
@@ -460,12 +476,15 @@ export async function parseRetainedCommonMarkInlines(
     }
     await context.cooperate(); const fields = await get(node, 5), value = {position: fields[0]!};
     if (fields[1]) {
+      if (fields[1] === 3 && fields[0]! >= 2) {
+        await flush(); await push(await ast.tag("Subscript", await ast.array()));
+      }
       let fragmentLength = 0;
       const finishFragment = () => {
         context.checkpoint(fragmentLength + 1);
         if (fragmentLength) {context.charge("retainedBytes", fragmentLength * 2 + 16); fragments++; length += fragmentLength; fragmentLength = 0;}
       };
-      const chunks = fields[1] === 2 ? syntax.source.chunks({start: fields[0]!, end: fields[2]!}) : ast.text.chunks(await ast.range(value));
+      const chunks = fields[1] === 3 ? fields[0]! % 2 ? ["~"] : [] : fields[1] === 2 ? syntax.source.chunks({start: fields[0]!, end: fields[2]!}) : ast.text.chunks(await ast.range(value));
       for await (const chunk of chunks) {
         let start = 0;
         while (start < chunk.length) {

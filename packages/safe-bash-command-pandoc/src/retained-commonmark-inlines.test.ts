@@ -56,3 +56,7 @@ it("preserves mixed delimiter, HTML, link, and entity boundaries", async () => {
 it.each(["x^2^ and H~2~O", "^*bold*^ ~a\\ b~ ~~gone~~", "^a b^ ~a b~ ^open ~open", "[x^2^](url) ^a~b~c^"])("retains script syntax and budgets: %s", async text => {
   await compare(text, {superscript: true, subscript: true, strikeout: true});
 });
+
+it.each(["~~~~alpha~~", "~~~~~~alpha~~", "~~~~alpha~~~", "~~~~alpha~~~~", "~~~~text\nalpha\n~~~", "~~~text", "~~~~alpha", "~~alpha~~", "~alpha~"])("retains Pandoc tilde syntax and budgets: %s", async text => {
+  await compare(text, {pandoc_markdown: true, subscript: true, strikeout: true});
+});

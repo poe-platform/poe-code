@@ -1,4 +1,5 @@
 import { commandRuntimeIdentity, getCommandArguments, withInputByteBudget, type CommandDefinition, type FuseInode, type VirtualShellPlugin } from "safe-bash-contracts";
+import { openCommandFile } from "safe-bash-contracts/filesystem-descriptor";
 import { define, output, pathOf, UsageError } from "safe-bash-io-engine/internal";
 import { type GzipHelperOptions } from "safe-bash-compression-engine/decoded-input";
 import { createCmpCommand } from "safe-bash-command-cmp";
@@ -33,6 +34,13 @@ Exit status is 0 if inputs are the same, 1 if different, 2 if trouble.
       const args = carrier.concat(carrier.withValues([file.slice(0, -suffix.length)]));
       context = { ...context, args: args.args, argumentValues: args };
       labels[1] = file.slice(0, -suffix.length);
+    }
+    // The wrapper opens explicit operands before cmp applies its silent flag.
+    // Leave the implicit counterpart to cmp and do not read or decode payloads.
+    for (const name of files) {
+      if (name === "-") continue;
+      const file = await openCommandFile({ ...context, descriptorCleanup: "caller" }, pathOf(context, name), { flag: "r", access: "read" });
+      await file.release();
     }
     const compressed = new Set(files.filter(file => file === "-" || file.includes(".gz") || file.includes("-gz")
       || [".z", "-z", ".Z", "-Z", ".tgz", ".taz"].some(suffix => file.endsWith(suffix)))

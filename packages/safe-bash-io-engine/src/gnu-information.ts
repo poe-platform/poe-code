@@ -77,6 +77,8 @@ This is the safe-bash virtual implementation; filesystem operations require back
         : `Usage: ${name} ${usage}\n${description}\n\nCommon supported options (additional behavior is documented in the package):\n${options.map(option => `  ${option.split(", ").map(spelling => spelling.startsWith("--") ? spelling : spelling.replace("=", " ")).join(", ")}`).join("\n")}\n  --help     display this help and exit\n  --version  display implementation information and exit\n\nThis is the safe-bash virtual implementation; filesystem operations require backend capabilities.\n`;
     }
     if (!arg.startsWith("-") || arg === "-") {
+      // Join distinguishes file operands from legacy option continuations.
+      if (name === "join") return undefined;
       if ((bitFlags & 1) || ((bitFlags & 2) && posixlyCorrect)) break;
       continue;
     }

@@ -324,3 +324,12 @@ test("join help describes byte ordering and locale-aware collation", () => {
   assert.ok(help.includes("LC_ALL, LC_COLLATE, then LANG"));
   assert.ok(help.includes("--ignore-case uses case-folded byte ordering"));
 });
+
+test("join defers operands before information to its parser", () => {
+  for (const option of ["--help", "--version", "--hel", "--v"]) {
+    for (const operands of [["left"], ["-"], ["left", "right", "third"]]) {
+      assert.equal(gnuInformationSync("join", [...operands, option]), undefined);
+      assert.equal(gnuInformationSync("join", [option, ...operands]), gnuInformationSync("join", [option]));
+    }
+  }
+});

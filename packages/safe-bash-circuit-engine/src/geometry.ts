@@ -15,6 +15,16 @@ export function elementPins(element: CircuitElement, circuitFlags = 0): readonly
       y + (element.flags & 2048 ? 3 - row : row) * spacing];
     return [point(0, 0), point(0, 3), point(3, 0), point(3, 1), point(3, 2), point(3, 3)];
   }
+  if (element.kind === "segment-display" || element.kind === "segment-decoder") {
+    const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32;
+    const decoder = element.kind === "segment-decoder", extra = !decoder && element.params[1] === 1;
+    const width = decoder ? 4 : extra ? 6 : 5, height = decoder ? 6 : 3;
+    const point = (column: number, row: number): Point => [x + (element.flags & 1024 ? width - column : column) * spacing,
+      y + (element.flags & 2048 ? height - row : row) * spacing];
+    return decoder ? [...Array.from({ length: 7 }, (_, i) => point(4, i)), ...Array.from({ length: 4 }, (_, i) => point(0, i))]
+      : [...Array.from({ length: 4 }, (_, i) => point(0, i)), ...(extra
+        ? Array.from({ length: 4 }, (_, i) => point(6, i)) : [point(2, 4), point(3, 4), point(4, 4)])];
+  }
   if (element.kind === "decimal-display") {
     const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32, count = element.params[0]!;
     return Array.from({ length: count }, (_, bit): Point => [x + (element.flags & 1024 ? 4 * spacing : 0),

@@ -311,6 +311,10 @@ export class CircuitSimulation {
         connect(pins[2]!, pins[3]!);
         continue;
       }
+      if (e.kind === "segment-decoder") {
+        pins.forEach((pin, index) => connect(pin, index < 7 ? ground : pin));
+        continue;
+      }
       if (e.kind === "binary-counter") {
         pins.forEach((pin, index) => connect(pin, index >= 2 && index < 2 + e.params[0]! ? ground : pin));
         continue;
@@ -320,7 +324,7 @@ export class CircuitSimulation {
         pins.forEach((pin, i) => connect(pin, i === output || i === output + 1 ? ground : pin));
         continue;
       }
-      if (e.kind === "timer" || e.kind === "transmission-line" || e.kind === "decimal-display") {
+      if (e.kind === "timer" || e.kind === "transmission-line" || e.kind === "decimal-display" || e.kind === "segment-display") {
         // Live terminal probes show no connectivity through the IC when
         // selecting references, even though its divider is stamped below.
         for (const pin of pins) connect(pin, pin);
@@ -410,7 +414,7 @@ export class CircuitSimulation {
     this.capacitorResistance = series;
     let size = this.nodeCount;
     this.sourceIndices = circuit.elements.map(e => {
-      const count = e.kind === "vco" ? 3 : e.kind === "flip-flop" ? 2 : (e.kind === "decade" || e.kind === "binary-counter") ? e.params[0]! : ["ammeter", "voltage", "rail", "sweep", "am-source", "fm-source", "opamp", "comparator", "phase-comparator", "current-conveyor", "logic-input", "inverter", "schmitt", "and", "nand", "or", "nor", "xor"].includes(e.kind) ? 1 : 0;
+      const count = e.kind === "segment-decoder" ? 7 : e.kind === "vco" ? 3 : e.kind === "flip-flop" ? 2 : (e.kind === "decade" || e.kind === "binary-counter") ? e.params[0]! : ["ammeter", "voltage", "rail", "sweep", "am-source", "fm-source", "opamp", "comparator", "phase-comparator", "current-conveyor", "logic-input", "inverter", "schmitt", "and", "nand", "or", "nor", "xor"].includes(e.kind) ? 1 : 0;
       const offset = size; size += count; return count ? offset : -1;
     });
     this.size = size;
@@ -545,7 +549,7 @@ export class CircuitSimulation {
     // linear circuit propagates one stage per step; analog devices can request
     // further solves that propagate those outputs within the same timestep.
     const nonlinear = this.circuit.elements.some(e => ["diode", "led", "transistor", "mosfet", "jfet", "opamp", "comparator", "decade"].includes(e.kind));
-    const hasLogic = this.circuit.elements.some(e => ["and", "nand", "or", "nor", "xor", "flip-flop", "binary-counter", "phase-comparator", "timer", "decade"].includes(e.kind));
+    const hasLogic = this.circuit.elements.some(e => ["and", "nand", "or", "nor", "xor", "flip-flop", "binary-counter", "phase-comparator", "segment-decoder", "timer", "decade"].includes(e.kind));
     const junctionOnly = !hasLogic && !this.circuit.elements.some(e => e.kind === "opamp" || e.kind === "comparator");
     // Transistors and internal series junctions limit their own Newton steps.
     // Global damping as well changes their startup when logic is present.
@@ -854,8 +858,15 @@ export class CircuitSimulation {
           target = Math.max(previous.voltage - change, Math.min(previous.voltage + change, target));
         }
         voltageSource(pins.at(-1)!, -1, this.sourceIndices[i]!, target);
-      } else if (e.kind === "decimal-display") {
-        digital[i] = this.nodes[i]!.reduce((value, node, bit) => value + (node >= 0 && sampled[node]! > 2.5 ? 2 ** bit : 0), 0);
+      } else if (e.kind === "segment-decoder") {
+        const pins = this.nodes[i]!;
+        const value = pins.slice(7).reduce((value, node) => 2 * value + (node >= 0 && sampled[node]! > 2.5 ? 1 : 0), 0);
+        const mask = this.steps === 1 && iteration === 0 ? 0
+          : [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f, 0x77, 0x7c, 0x39, 0x5e, 0x79, 0x71][value]!;
+        for (let pin = 0; pin < 7; pin++) voltageSource(pins[pin]!, -1, this.sourceIndices[i]! + pin, mask & (1 << pin) ? 5 : 0);
+      } else if (e.kind === "decimal-display" || e.kind === "segment-display") {
+        digital[i] = e.kind === "segment-display" && this.steps === 1 && iteration === 0 ? 0
+          : this.nodes[i]!.reduce((value, node, bit) => value + (node >= 0 && sampled[node]! > 2.5 ? 2 ** bit : 0), 0);
       } else if (e.kind === "binary-counter") {
         const pins = this.nodes[i]!, count = e.params[0]!, modulus = e.params[2] || 2 ** count;
         if (this.steps > 1 && iteration === 0) {
@@ -1132,6 +1143,8 @@ export class CircuitSimulation {
         currents[output] = solution[this.sourceIndices[i]!]!;
         currents[output + 1] = solution[this.sourceIndices[i]! + 1]!;
         amperes = currents[output]! + currents[output + 1]!;
+      } else if (e.kind === "segment-decoder") {
+        for (let pin = 0; pin < 7; pin++) currents[pin] = solution[this.sourceIndices[i]! + pin]!;
       } else if (e.kind === "decade" || e.kind === "binary-counter") {
         for (let pin = 2; pin < e.params[0]! + 2; pin++) currents[pin] = solution[this.sourceIndices[i]! + pin - 2]!;
         amperes = currents.reduce((sum, value) => sum + value, 0);
@@ -1141,7 +1154,7 @@ export class CircuitSimulation {
       }
       if (![amperes, ...currents].every(Number.isFinite)) throw new Error("circuit numerical overflow");
       return { voltage, current: amperes, voltages, currents, charge: 0, ...memristors.get(i),
-        ...(e.kind === "decimal-display" ? { displayValue: digital[i]! } : {}),
+        ...(e.kind === "decimal-display" || e.kind === "segment-display" ? { displayValue: digital[i]! } : {}),
         ...(e.kind === "relay" ? { relayPosition: relays.get(i)!.position } : {}) };
     });
     connectorCurrents(this.circuit, elements);

@@ -31,7 +31,7 @@ Supported records: wires (`w`), grounds (`g`), resistors (`r`), memristors (`m`)
 inductors (`l`), linear transformers (`T`), transmission lines (`171`, XML `<tl>`), three-terminal potentiometers (`174`), current conveyors (`179`, XML `<CC2>`), voltage/current sources (`v`, `R`, `i`), white-noise sources (`n`, voltage waveform `6`), AM/FM sources (`200`/`201`, XML `<AM>`/`<FM>`), variable rails (`172`), frequency sweeps (`170`, XML `<sw>`), switches (`s`, `S`), analog switches (`159`, `160`, XML `<as>`, `<as2>`), probes
 (`O`, `p`), audio-output markers (`211`, XML `<aout>`), text (`x`), decorative boxes (`b`) and XML lines (`Line`), silicon and BAT85 Schottky diodes (`d`), Zener diodes (`z`), LEDs (`162`), op-amps (`a`), open-collector comparators (XML `<Comparator>`), logic
 binary/ternary inputs and outputs (`L`, `M`), inverters (`I`), Schmitt triggers (`182`, `183`, XML `<Schmitt>`, `<InvertingSchmitt>`), AND/NAND/OR/NOR/XOR (`150`–`154`), D/JK flip-flops (`155`, `156`, XML `<DFlipFlop>`, `<JKFlipFlop>`),
-555 timers (`165`), ring counters (`163`), binary counters (`164`, XML `<ctr>`), decimal/hexadecimal/octal displays (`419`, XML `<dd>`), bipolar transistors (`t`), MOSFETs (`f`), and JFETs (`j`). Header timestep and saved
+voltage-controlled oscillators (`158`, XML `<VCO>`), 555 timers (`165`), ring counters (`163`), binary counters (`164`, XML `<ctr>`), decimal/hexadecimal/octal displays (`419`, XML `<dd>`), bipolar transistors (`t`), MOSFETs (`f`), and JFETs (`j`). Header timestep and saved
 capacitor voltage/inductor current are respected, along with the saved hide-values
 setting for dense schematics. Legacy decimal character codes (such as `82` for `R`,
 `118` for `v`, and `38` for adjustment records) are accepted. Wires retain their requested current and voltage labels. Display-only scope, slider,
@@ -139,7 +139,7 @@ propagate one stage per timestep in linear circuits. They participate in analog
 iterations when nonlinear devices are present. This is not a transistor-level timing or thermal
 model. Other custom diode models and unsupported component types are not
 silently approximated. A 555 uses its control-voltage divider, supply-relative comparators, reset
-and discharge leakage. A ring counter advances on rising edges, preserves its
+and discharge leakage. A VCO uses its external timing capacitor and resistor currents, with 0.5/4.5 V switching thresholds, a 5 V output and independent capacitor common-mode voltage. A ring counter advances on rising edges, preserves its
 saved count on load, and has active-low reset and optional clock enable. Numeric displays support 1–32 independent inputs, small/mirrored layouts, and a strict 2.5 V logic threshold. Their `displayValue` samples inputs before each solve, preserving the one-step display delay in linear circuits. Logic-output flag `4` retains its 1 MΩ pull-down load, including wire current accounting. Ideal wire-loop circulating current is indeterminate; the reported currents
 satisfy KCL using a spanning tree.
 

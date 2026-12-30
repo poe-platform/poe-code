@@ -176,21 +176,21 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       });
       emit("</g>"); continue;
     }
-    if (element.kind === "timer" || element.kind === "decade" || element.kind === "current-conveyor" || element.kind === "flip-flop" || element.kind === "binary-counter") {
+    if (element.kind === "timer" || element.kind === "decade" || element.kind === "current-conveyor" || element.kind === "flip-flop" || element.kind === "binary-counter" || element.kind === "vco") {
       const spacing = element.flags & 1 ? 16 : 32, timer = element.kind === "timer", conveyor = element.kind === "current-conveyor";
-      const counter = element.kind === "binary-counter", flip = element.kind === "flip-flop", d = element.type === "155";
+      const vco = element.kind === "vco", counter = element.kind === "binary-counter", flip = element.kind === "flip-flop", d = element.type === "155";
       const bodyX = x + spacing / 2, bodyY = y - spacing / 2;
-      const bodyWidth = conveyor || flip || counter ? spacing * 2 : timer ? spacing * 3 : spacing * element.params[0]!;
-      const bodyHeight = counter ? spacing * element.params[0]! : conveyor || flip ? spacing * 3 : timer ? spacing * 5 : spacing * 2;
+      const bodyWidth = vco || conveyor || flip || counter ? spacing * 2 : timer ? spacing * 3 : spacing * element.params[0]!;
+      const bodyHeight = vco ? spacing * 4 : counter ? spacing * element.params[0]! : conveyor || flip ? spacing * 3 : timer ? spacing * 5 : spacing * 2;
       emit(`<rect x="${bodyX}" y="${bodyY}" width="${bodyWidth}" height="${bodyHeight}" rx="8" fill="${palette.surface}" stroke="${palette.border}"/>`);
-      if (!conveyor && !flip && !counter) emit(text(bodyX + bodyWidth / 2, bodyY + bodyHeight / 2 + 4, timer ? "555" : "Ring", palette.text, 16));
-      const pins = elementPins(element, circuit.flags), names = counter ? ["", "R", ...Array.from({ length: element.params[0]! }, (_, bit) => `Q${element.params[0]! - 1 - bit}`), ...(element.flags & 4 ? ["U/D"] : [])] : flip ? d ? ["D", "Q", "Q", "", "R", "S"] : ["J", "", "K", "Q", "Q", "R"] : conveyor ? ["X", "Y", "Z"] : timer ? ["DIS", "TRIG", "THR", "VCC", "CTL", "OUT", "RST", "GND"] : ["CLK", "RST", ...Array.from({ length: element.params[0]! }, (_, i) => `Q${i}`), ...(element.flags & 2 ? ["CE"] : [])];
+      if (!vco && !conveyor && !flip && !counter) emit(text(bodyX + bodyWidth / 2, bodyY + bodyHeight / 2 + 4, timer ? "555" : "Ring", palette.text, 16));
+      const pins = elementPins(element, circuit.flags), names = vco ? ["Vi", "Vo", "C", "C", "R1", "R2"] : counter ? ["", "R", ...Array.from({ length: element.params[0]! }, (_, bit) => `Q${element.params[0]! - 1 - bit}`), ...(element.flags & 4 ? ["U/D"] : [])] : flip ? d ? ["D", "Q", "Q", "", "R", "S"] : ["J", "", "K", "Q", "Q", "R"] : conveyor ? ["X", "Y", "Z"] : timer ? ["DIS", "TRIG", "THR", "VCC", "CTL", "OUT", "RST", "GND"] : ["CLK", "RST", ...Array.from({ length: element.params[0]! }, (_, i) => `Q${i}`), ...(element.flags & 2 ? ["CE"] : [])];
       pins.forEach(([px, py], pin) => {
         const top = py < bodyY, bottom = py > bodyY + bodyHeight;
         const bx = top || bottom ? px : px < bodyX ? bodyX : bodyX + bodyWidth;
         const by = top ? bodyY : bottom ? bodyY + bodyHeight : py;
         const active = measurement.voltages[pin]! > 2.5;
-        const pinColor = conveyor ? voltageColor(measurement.voltages[pin]!) : active ? palette.accent : palette.muted;
+        const pinColor = conveyor || vco ? voltageColor(measurement.voltages[pin]!) : active ? palette.accent : palette.muted;
         emit(`<path d="M${px} ${py}L${bx} ${by}" stroke="${pinColor}"/>`);
         if (counter ? pin === 0 : flip && pin === (d ? 3 : 1)) {
           const direction = px < bodyX ? 1 : -1;
@@ -198,8 +198,8 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
           if (counter ? Boolean(element.flags & 8) : !d && !(element.flags & 4)) emit(`<circle cx="${bx - direction * 3}" cy="${by}" r="3" fill="${palette.surface}" stroke="${palette.muted}"/>`);
         } else {
           const overline = counter ? pin === 1 && Boolean(element.params[1]) : flip ? pin === (d ? 2 : 4) || Boolean(element.flags & 8) && pin >= (d ? 4 : 5)
-            : !timer && !conveyor && (pin === 1 || pin === element.params[0]! + 2);
-          emit(text(top || bottom ? px : bx + (px < bodyX ? 1 : -1) * (flip || counter ? Math.min(16, spacing / 2) : 16), top ? by + 14 : bottom ? by - 6 : by + 4, names[pin]!, palette.muted, 9, "middle", overline));
+            : !vco && !timer && !conveyor && (pin === 1 || pin === element.params[0]! + 2);
+          emit(text(top || bottom ? px : bx + (px < bodyX ? 1 : -1) * (vco || flip || counter ? Math.min(16, spacing / 2) : 16), top ? by + 14 : bottom ? by - 6 : by + 4, names[pin]!, palette.muted, 9, "middle", overline));
         }
         emit(`<circle cx="${px}" cy="${py}" r="2.5" fill="${active ? palette.accent : palette.surface}"/>`);
       });

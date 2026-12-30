@@ -304,6 +304,12 @@ export class CircuitSimulation {
         connect(pins[2]!, pins[2]!); // Z is an independent current output.
         continue;
       }
+      if (e.kind === "vco") {
+        connect(pins[0]!, pins[0]!);
+        for (const pin of [1, 4, 5]) connect(pins[pin]!, ground);
+        connect(pins[2]!, pins[3]!);
+        continue;
+      }
       if (e.kind === "binary-counter") {
         pins.forEach((pin, index) => connect(pin, index >= 2 && index < 2 + e.params[0]! ? ground : pin));
         continue;
@@ -397,7 +403,7 @@ export class CircuitSimulation {
     this.capacitorResistance = series;
     let size = this.nodeCount;
     this.sourceIndices = circuit.elements.map(e => {
-      const count = e.kind === "flip-flop" ? 2 : (e.kind === "decade" || e.kind === "binary-counter") ? e.params[0]! : ["voltage", "rail", "sweep", "am-source", "fm-source", "opamp", "comparator", "current-conveyor", "logic-input", "inverter", "schmitt", "and", "nand", "or", "nor", "xor"].includes(e.kind) ? 1 : 0;
+      const count = e.kind === "vco" ? 3 : e.kind === "flip-flop" ? 2 : (e.kind === "decade" || e.kind === "binary-counter") ? e.params[0]! : ["voltage", "rail", "sweep", "am-source", "fm-source", "opamp", "comparator", "current-conveyor", "logic-input", "inverter", "schmitt", "and", "nand", "or", "nor", "xor"].includes(e.kind) ? 1 : 0;
       const offset = size; size += count; return count ? offset : -1;
     });
     this.size = size;
@@ -734,6 +740,23 @@ export class CircuitSimulation {
           }
           current(pins[row]!, -1, offset);
         }
+      } else if (e.kind === "vco") {
+        const pins = this.nodes[i]!, k = this.sourceIndices[i]!;
+        // The latch samples the preceding step, while the timing current
+        // follows both external resistor currents in this matrix solve.
+        if (iteration === 0) {
+          const capacitorVoltage = previous.voltages[3]! - previous.voltages[2]!;
+          if (capacitorVoltage > 4.5) digital[i] = 1;
+          else if (capacitorVoltage < .5) digital[i] = 0;
+        }
+        voltageSource(pins[1]!, -1, k, digital[i] ? 5 : 0);
+        voltageSource(pins[4]!, -1, k + 1, 0); add(k + 1, pins[0]!, -1);
+        voltageSource(pins[5]!, -1, k + 2, 5);
+        const direction = digital[i] ? -1 : 1;
+        for (const source of [k + 1, k + 2]) {
+          add(pins[2]!, source, -direction); add(pins[3]!, source, direction);
+        }
+        conductance(pins[2]!, pins[3]!, 1e-6);
       } else if (e.kind === "current-conveyor") {
         const k = this.sourceIndices[i]!;
         voltageSource(a, -1, k, 0); add(k, b, -1);
@@ -1020,6 +1043,13 @@ export class CircuitSimulation {
         currents[0] = t.primary * v1 + t.mutual * v2 + t.source1;
         currents[1] = t.mutual * v1 + t.secondary * v2 + t.source2;
         currents[2] = -currents[0]; currents[3] = -currents[1];
+      }
+      else if (e.kind === "vco") {
+        const k = this.sourceIndices[i]!;
+        currents[1] = solution[k]!;
+        currents[4] = solution[k + 1]!; currents[5] = solution[k + 2]!;
+        currents[2] = (digital[i] ? 1 : -1) * (currents[4]! + currents[5]!) + (voltages[2]! - voltages[3]!) * 1e-6;
+        currents[3] = -currents[2];
       }
       else if (e.kind === "current-conveyor") {
         currents[0] = solution[this.sourceIndices[i]!]!;

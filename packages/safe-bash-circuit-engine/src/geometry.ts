@@ -3,6 +3,12 @@ import type { CircuitElement, Point } from "./types.js";
 /** Terminal locations in the source coordinate system, shared by solver and drawing. */
 export function elementPins(element: CircuitElement, circuitFlags = 0): readonly Point[] {
   if (["text", "box", "line"].includes(element.kind)) return [];
+  if (element.kind === "vco") {
+    const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32;
+    const point = (column: number, row: number): Point => [x + (element.flags & 1024 ? 3 - column : column) * spacing,
+      y + (element.flags & 2048 ? 3 - row : row) * spacing];
+    return [point(0, 0), point(0, 3), point(3, 0), point(3, 1), point(3, 2), point(3, 3)];
+  }
   if (element.kind === "decimal-display") {
     const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32, count = element.params[0]!;
     return Array.from({ length: count }, (_, bit): Point => [x + (element.flags & 1024 ? 4 * spacing : 0),

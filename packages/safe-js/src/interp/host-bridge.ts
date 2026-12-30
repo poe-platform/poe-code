@@ -234,11 +234,15 @@ export function wrapCallerInjectedBindings(
       for (const name of Object.getOwnPropertyNames(bindings)) {
         const descriptor = Object.getOwnPropertyDescriptor(bindings, name);
         if (proxyBindings && state.mutableReferences) {
-          mutableSize = measureSandboxData(Object.values(copied));
+          mutableSize = allocation.measureBindings(Object.values(copied));
           allocation.check(mutableSize);
         }
         if (!descriptor?.enumerable) continue;
         const value = bindings[name];
+        if (state.mutableReferences && (proxyBindings || !("value" in descriptor))) {
+          mutableSize = allocation.measureBindings(Object.values(copied));
+          allocation.check(mutableSize);
+        }
         const binding = typeof value === "function" && !isLiveCapability(value)
           ? wrapCallerInjectedFunction(name, value, { ...options, capabilityPath: [name] }, state)
           : copyHostValueToSandbox(value, [], { ...options, operation: name, capabilityPath: [name] }, state, "<root>");
@@ -248,14 +252,15 @@ export function wrapCallerInjectedBindings(
           // capture. Plain scalar data properties cannot; add only their size.
           mutableSize = mutableSize !== undefined && !proxyBindings && "value" in descriptor &&
             (binding === null || binding === undefined || typeof binding === "string" || typeof binding === "number" || typeof binding === "boolean")
-            ? mutableSize + measureSandboxData([binding]) : measureSandboxData(Object.values(copied));
+            ? mutableSize + measureSandboxData([binding]) : allocation.measureBindings(Object.values(copied));
           allocation.check(mutableSize);
         } else {
           yield binding;
         }
       }
     }
-    const size = measureSandboxData(copyBindings(), defaultDataMeasurementOptions, size => allocation.check(size));
+    const size = measureSandboxData(copyBindings(), defaultDataMeasurementOptions, size => allocation.check(size),
+      symbol => allocation.symbols.add(symbol));
     allocation.commit(mutableSize ?? size);
     return copied;
   } finally {
@@ -1340,7 +1345,7 @@ function wrapHostPromiseWithSignal<TValue>(
 class HostCopyAllocation {
   readonly compilation: CompileScope;
   readonly references = new WeakSet<object>();
-  readonly symbols = new Set<symbol>();
+  symbols = new Set<symbol>();
   scratch = 0;
   staged = 0;
   compiled = 0;
@@ -1359,6 +1364,15 @@ class HostCopyAllocation {
     const description = value.description;
     this.stage(1 + (description?.length ?? 0));
     this.symbols.add(value);
+  }
+
+  measureBindings(values: Iterable<unknown>): number {
+    const symbols = new Set<symbol>();
+    const size = measureSandboxData(values, defaultDataMeasurementOptions, undefined, symbol => symbols.add(symbol));
+    // Mutable captures may drop a symbol between checks. Replace the observed
+    // set without sharing the measurement visitor's private deduplication state.
+    this.symbols = symbols;
+    return size;
   }
 
   check(size: number): void {

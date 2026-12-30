@@ -1097,7 +1097,8 @@ export function measureSandboxData(
   } = defaultDataMeasurementOptions,
   // Check copied input roots before requesting the next value. The caller
   // commits the final charge only after the entire admission succeeds.
-  onRootMeasured?: (usage: number) => void
+  onRootMeasured?: (usage: number) => void,
+  onSymbolMeasured?: (symbol: symbol) => void
 ): number {
   // Keep one inert instance of the visitor alive so GC does not discard its
   // optimized code between walks. Touch only an undefined leaf to keep its code
@@ -1105,7 +1106,7 @@ export function measureSandboxData(
   if (retainedMeasurementCode === undefined)
     withMeasurementSeen(seen => measureSandboxDataWithSeen([], defaultDataMeasurementOptions, seen, true));
   retainedMeasurementCode!(undefined);
-  return withMeasurementSeen(seen => measureSandboxDataWithSeen(values, options, seen, false, onRootMeasured));
+  return withMeasurementSeen(seen => measureSandboxDataWithSeen(values, options, seen, false, onRootMeasured, onSymbolMeasured));
 }
 
 function measureSandboxDataWithSeen(
@@ -1119,7 +1120,8 @@ function measureSandboxDataWithSeen(
   },
   seen: MeasurementSeen,
   retainCode = false,
-  onRootMeasured?: (usage: number) => void
+  onRootMeasured?: (usage: number) => void,
+  onSymbolMeasured?: (symbol: symbol) => void
 ): number {
   const seenSymbols = retainCode ? new NativeMeasurementSet<symbol>() : new Set<symbol>();
   let usage = 0;
@@ -1345,6 +1347,7 @@ function measureSandboxDataWithSeen(
           if (!seenSymbols.has(value)) {
             seenSymbols.add(value);
             usage += 1 + (value.description?.length ?? 0);
+            onSymbolMeasured?.(value);
             const unlocked = waiting?.get(value);
             if (unlocked !== undefined) {
               ready ??= [];

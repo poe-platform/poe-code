@@ -56,7 +56,11 @@ async function* argumentsFrom(source: ByteSource, signal: AbortSignal, stderr: B
       }
       if (!blank || quote || escaped) lineActive = true;
       trailingBlank = blank && !quote && !escaped;
-      if (byte === 0) truncated = true;
+      if (byte === 0) {
+        // Retain the first NUL so replacement truncates the expanded child argument.
+        if (replacement && !truncated) current.push(0);
+        truncated = true;
+      }
       if (escaped) { if (!truncated) current.push(byte); active = true; escaped = false; }
       else if (quote) {
         if (byte === 10) throw new UnmatchedQuoteError("unmatched quote in input");
@@ -262,7 +266,7 @@ export function executionCommands(execute: CommandHandler, configuration: Execut
               }
               continue;
             }
-            if (stop || delimiter === undefined && eofBytes !== undefined && equalBytes(typeof argument === "string" ? encoder.encode(argument) : argument, eofBytes)) break;
+            if (stop || delimiter === undefined && eofBytes !== undefined && equalBytes(argument[argument.length - 1] === 0 ? argument.subarray(0, -1) : argument, eofBytes)) break;
             const size = (typeof argument === "string" ? shellValueByteLength(argument) : argument.byteLength) + 1;
             if (replacement === undefined && baseBytes + size > maxBytes) throw new UsageError("single argument exceeds command size limit");
             if (batch.length && (batch.length === maxArgs || bytes + size > maxBytes)) {

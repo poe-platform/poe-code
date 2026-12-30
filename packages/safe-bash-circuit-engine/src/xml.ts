@@ -12,7 +12,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): string
   const settings = new Map(root.attributes.map(a => [a.name, a.value]));
   const records: string[][] = [["$", settings.get("f") ?? "1", settings.get("ts") ?? "0.000005"]];
   const aliases: Readonly<Record<string, string>> = {
-    And: "150", Nand: "151", Or: "152", Nor: "153", Xor: "154", DFlipFlop: "155", JKFlipFlop: "156", LED: "162", VarRail: "172", sw: "170", as: "159", as2: "160", pt: "174", CC2: "179", tl: "171", dd: "419", ctr: "164", aout: "211", rl: "178"
+    And: "150", Nand: "151", Or: "152", Nor: "153", Xor: "154", DFlipFlop: "155", JKFlipFlop: "156", LED: "162", VarRail: "172", sw: "170", as: "159", as2: "160", pt: "174", CC2: "179", tl: "171", dd: "419", ctr: "164", aout: "211", rl: "178", Schmitt: "182", InvertingSchmitt: "183"
   };
   const relayModels = new Map<string, { flags: number; params: string[] }>();
   const zenerModels = new Map<string, string[]>();
@@ -136,6 +136,8 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): string
     } else if (name === "S") {
       params = [get("p", "0"), get("mm", "false"), get("li", "0"), get("th", "2")];
     } else if (name === "as" || name === "as2") params = [get("ron", "20"), get("roff", "10000000000"), get("th", "2.5")];
+    else if (name === "Schmitt" || name === "InvertingSchmitt")
+      params = [get("slr", ".5"), get("lt", "1.66"), get("ut", "3.33"), get("lon", "5"), get("loff", "0")];
     else if (name === "I") params = [get("sl", "0.5"), get("hi", "5")];
     else if (name === "DFlipFlop" || name === "JKFlipFlop") {
       const saved = get(name === "DFlipFlop" ? "v1" : "v3");

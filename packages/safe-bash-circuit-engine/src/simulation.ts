@@ -312,7 +312,7 @@ export class CircuitSimulation {
         continue;
       }
       for (const pin of pins) connect(pins[0]!, pin);
-      if (["rail", "sweep", "logic-input", "opamp", "inverter", "and", "nand", "or", "nor", "xor", "decade"].includes(e.kind))
+      if (["rail", "sweep", "logic-input", "opamp", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "decade"].includes(e.kind))
         connect(pins[0]!, ground);
     }
     this.initialInductorCurrents = circuit.elements.map((e, index) => {
@@ -384,7 +384,7 @@ export class CircuitSimulation {
     this.capacitorResistance = series;
     let size = this.nodeCount;
     this.sourceIndices = circuit.elements.map(e => {
-      const count = e.kind === "flip-flop" ? 2 : (e.kind === "decade" || e.kind === "binary-counter") ? e.params[0]! : ["voltage", "rail", "sweep", "opamp", "current-conveyor", "logic-input", "inverter", "and", "nand", "or", "nor", "xor"].includes(e.kind) ? 1 : 0;
+      const count = e.kind === "flip-flop" ? 2 : (e.kind === "decade" || e.kind === "binary-counter") ? e.params[0]! : ["voltage", "rail", "sweep", "opamp", "current-conveyor", "logic-input", "inverter", "schmitt", "and", "nand", "or", "nor", "xor"].includes(e.kind) ? 1 : 0;
       const offset = size; size += count; return count ? offset : -1;
     });
     this.size = size;
@@ -392,7 +392,7 @@ export class CircuitSimulation {
     this.state = this.initialState();
     this.solution = new Float64Array(size);
     this.initialDigital = circuit.elements.map(e => e.kind === "flip-flop" ? (e.params[0]! > 2.5 ? 1 : 0) | (e.params[1]! > 2.5 ? 2 : 0)
-      : e.kind === "decade" ? Math.max(0, e.params.slice(1).findIndex(v => v > 2.5))
+      : e.kind === "schmitt" ? 1 : e.kind === "decade" ? Math.max(0, e.params.slice(1).findIndex(v => v > 2.5))
       : e.kind === "binary-counter" ? e.params.slice(3).reduce((value, v) => 2 * value + (v > 2.5 ? 1 : 0), 0) : 0);
     this.digital = [...this.initialDigital];
     // A high clock on load is an initial level, not a rising edge.
@@ -710,6 +710,14 @@ export class CircuitSimulation {
         voltageSource(output, -1, k, rail === undefined ? midpoint : rail - gain * (rail - midpoint) / e.params[2]!);
         add(k, a, gain); add(k, b, -gain);
       } else if (e.kind === "logic-input") voltageSource(a, -1, this.sourceIndices[i]!, e.params[2]! + e.params[0]! * (e.params[1]! - e.params[2]!) / (e.flags & 1 ? 2 : 1));
+      else if (e.kind === "schmitt") {
+        const input = a < 0 ? 0 : sampled[a]!;
+        if (input > e.params[2]!) digital[i] = 1;
+        else if (input < e.params[1]!) digital[i] = 0;
+        const high = Boolean(digital[i]) !== (e.type === "183"), change = e.params[0]! * timeStep * 1e9;
+        const target = high ? e.params[3]! : e.params[4]!;
+        voltageSource(b, -1, this.sourceIndices[i]!, Math.max(previous.voltage - change, Math.min(previous.voltage + change, target)));
+      }
       else if (["inverter", "and", "nand", "or", "nor", "xor"].includes(e.kind)) {
         const pins = this.nodes[i]!, high = e.kind === "inverter" ? e.params[1]! : e.params[2]!;
         const inputs = pins.slice(0, -1).map(node => (node < 0 ? 0 : sampled[node]!) > high / 2);
@@ -887,7 +895,7 @@ export class CircuitSimulation {
     const nextCrystals = new Map(this.crystals);
     const elements: ElementState[] = this.circuit.elements.map((e, i) => {
       const voltages = this.nodes[i]!.map(voltageAt);
-      const outputDevice = ["opamp", "inverter", "and", "nand", "or", "nor", "xor"].includes(e.kind);
+      const outputDevice = ["opamp", "inverter", "schmitt", "and", "nand", "or", "nor", "xor"].includes(e.kind);
       const voltage = e.kind === "timer" ? voltages[5]! - (voltages[7] ?? 0) : outputDevice ? voltages.at(-1)! : (voltages[0] ?? 0) - (voltages[1] ?? 0);
       let amperes = 0;
       if (e.kind === "resistor") amperes = voltage / e.params[0]!;

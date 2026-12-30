@@ -3,7 +3,7 @@ import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, t
 
 const kinds: Readonly<Record<string, ElementKind>> = {
   w: "wire", g: "ground", r: "resistor", m: "memristor", c: "capacitor", pc: "capacitor", l: "inductor", T: "transformer", cr: "crystal",
-  v: "voltage", R: "rail", "172": "rail", "170": "sweep", i: "current", s: "switch", S: "switch", O: "probe", p: "probe", x: "text", b: "box", Line: "line", ln: "label",
+  v: "voltage", R: "rail", "172": "rail", "170": "sweep", i: "current", s: "switch", S: "switch", O: "probe", p: "probe", "211": "audio-output", x: "text", b: "box", Line: "line", ln: "label",
   "171": "transmission-line", "174": "potentiometer", "179": "current-conveyor", "159": "analog-switch", "160": "analog-switch", d: "diode", z: "diode", "162": "led", a: "opamp", f: "mosfet", j: "jfet", L: "logic-input", M: "logic-output", I: "inverter",
   "150": "and", "151": "nand", "152": "or", "153": "nor", "154": "xor", "155": "flip-flop", "156": "flip-flop", "165": "timer", "163": "decade", "164": "binary-counter", "419": "decimal-display", t: "transistor"
 };
@@ -205,6 +205,10 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       if (!Number.isInteger(count) || count < 1 || count > 16) fail("switch throw count must be 1..16");
       if (!Number.isInteger(position) || position < 0 || position >= count + (type === "s" || flags & 1 ? 1 : 0)) fail("invalid switch position");
       params = type === "S" ? [position, count] : [position];
+    } else if (kind === "audio-output") {
+      params = [number(6, 1), number(7, 8000), number(8, 1)];
+      if (params[0]! <= 0 || !Number.isInteger(params[1]) || params[1]! <= 0
+        || !Number.isSafeInteger(params[2]) || params[2]! < 1) fail("invalid audio output capture metadata");
     } else if (kind === "text" || kind === "label") {
       params = kind === "text" ? [number(6, 16)] : [];
       const text = words.slice(kind === "text" ? 7 : 6).join(" ");

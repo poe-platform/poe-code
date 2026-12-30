@@ -34,8 +34,9 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         [e.start[0] + 3.5 * spacing, e.start[1] - spacing / 2] as const,
         [e.start[0] + 3.5 * spacing, e.start[1] + (e.params[0]! - .5) * spacing] as const];
     }
-    if (e.kind === "label") {
-      const dx = e.end[0] - e.start[0], dy = e.end[1] - e.start[1], width = Array.from(e.label.startsWith("/") ? e.label.slice(1) : e.label).length * 7.8;
+    if (e.kind === "label" || e.kind === "audio-output") {
+      const label = e.kind === "label" ? e.label : e.params[2] === 1 ? "Audio Out" : `Audio ${e.params[2]}`;
+      const dx = e.end[0] - e.start[0], dy = e.end[1] - e.start[1], width = Array.from(label.startsWith("/") ? label.slice(1) : label).length * 7.8;
       const x = e.end[0] + Math.sign(dx) * 8, y = e.end[1] + (dx ? 4 : dy > 0 ? 18 : -8);
       labelBoxes.push({ left: x - (dx < 0 ? width : dx ? 0 : width / 2), right: x + (dx > 0 ? width : dx ? 0 : width / 2), top: y - 12, bottom: y + 3 });
     }
@@ -324,7 +325,8 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       } else {
         lead(); emit(`<circle cx="${f(left)}" cy="0" r="2.5"/><circle cx="${f(right)}" cy="0" r="2.5"/><path d="M${f(left)} 0L${f(right)} ${element.params[0] ? -14 : 0}"/>`);
       }
-    } else if (element.kind === "probe") {
+    } else if (element.kind === "audio-output") emit(`<path d="M0 0H${f(length)}"/>`);
+    else if (element.kind === "probe") {
       if (element.type === "p") {
         const meter = !!(element.flags & 2);
         const leadLength = element.flags & 3 ? Math.max(0, center - (meter ? 14 : 8)) : Math.min(16, length / 4);
@@ -342,6 +344,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     }
     emit("</g>");
     if (element.kind === "label") emit(text(ex + Math.sign(dx) * 8, ey + (dx ? 4 : dy > 0 ? 18 : -8), element.label.startsWith("/") ? element.label.slice(1) : element.label, palette.text, 12, dx > 0 ? "start" : dx < 0 ? "end" : "middle", element.label.startsWith("/")));
+    if (element.kind === "audio-output") emit(text(ex + Math.sign(dx) * 8, ey + (dx ? 4 : dy > 0 ? 18 : -8), element.params[2] === 1 ? "Audio Out" : `Audio ${element.params[2]}`, palette.text, 12, dx > 0 ? "start" : dx < 0 ? "end" : "middle"));
     let label = "";
     if (element.kind === "wire") {
       if (element.flags & 1) label = formatQuantity(Math.abs(measurement.current), "A");

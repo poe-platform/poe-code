@@ -255,7 +255,7 @@ export class CircuitSimulation {
     const ground = root("ground");
     for (const [i, e] of circuit.elements.entries()) {
       connectingElement = i;
-      if (["text", "box", "line", "probe", "logic-output"].includes(e.kind)) continue;
+      if (["text", "box", "line", "probe", "audio-output", "logic-output"].includes(e.kind)) continue;
       const pins = elementPins(e, circuit.flags).map(point => root(key(point)));
       if (e.kind === "switch") {
         for (const pin of pins) connect(pin, pin);

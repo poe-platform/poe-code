@@ -278,7 +278,7 @@ export async function parseRetainedCommonMarkInlines(
         }
         if (scriptEnd === end || await char(scriptEnd) !== unit) scriptEnd = -1;
       }
-      if (unit === "~" && pandocTildes && !extensions.strikeout && end - i >= 3) {
+      if (unit === "~" && pandocTildes && !extensions.strikeout && end - i >= 2) {
         await append(await ast.tag("Subscript", await ast.array()));
         if ((end - i) % 2) await appendRange(end - 1, end);
         i = end; continue;

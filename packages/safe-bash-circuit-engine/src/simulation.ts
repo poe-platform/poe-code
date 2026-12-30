@@ -495,6 +495,7 @@ export class CircuitSimulation {
         }
       }
     }
+    let sampled = solution;
     const digital = [...this.digital];
     const clockHigh = [...this.clockHigh];
     const time = this.state.time + timeStep;
@@ -654,7 +655,7 @@ export class CircuitSimulation {
       } else if (e.kind === "logic-input") voltageSource(a, -1, this.sourceIndices[i]!, e.params[2]! + e.params[0]! * (e.params[1]! - e.params[2]!) / (e.flags & 1 ? 2 : 1));
       else if (["inverter", "and", "nand", "or", "nor", "xor"].includes(e.kind)) {
         const pins = this.nodes[i]!, high = e.kind === "inverter" ? e.params[1]! : e.params[2]!;
-        const inputs = pins.slice(0, -1).map(node => at(node) > high / 2);
+        const inputs = pins.slice(0, -1).map(node => (node < 0 ? 0 : sampled[node]!) > high / 2);
         let on = false;
         if (e.kind === "inverter") on = !inputs[0];
         if (e.kind === "and" || e.kind === "nand") on = inputs.every(Boolean) !== (e.kind === "nand");
@@ -762,6 +763,9 @@ export class CircuitSimulation {
       return Math.abs(actual - linear) <= 1e-12 + 1e-8 * Math.abs(actual);
     });
     if (!nonlinear || (!channelLimited && (delta < 1e-8 || devicesConverged))) { solution = next; converged = true; break; }
+    // Gates sample the last solved terminals, before numerical damping changes
+    // the analog guess. Damping must not delay a fixed logic input crossing.
+    sampled = next;
     // Damping bounds junction voltage changes while Newton finds the operating point.
     let damping = recoverBipolar || hasFet || junctionOnly ? 1 : Math.min(1, 0.5 / delta);
     // Keep the normal startup path that resolves symmetric CMOS latches. If

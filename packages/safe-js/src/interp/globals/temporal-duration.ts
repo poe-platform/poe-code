@@ -1,3 +1,4 @@
+import {formatDurationValue,type DurationFormattingState} from "../intl-duration-format-call.js";
 import type { Budget } from "../budget.js";
 import {reflectionMethods} from "../reflection-frame.js";
 import { Temporal as TemporalBackend } from "temporal-polyfill/full/implementation";
@@ -12,9 +13,8 @@ import { createSandboxTemporalDuration, temporalDurationFieldNames, temporalDura
 import { createSandboxClosure, type SandboxClosure, type SandboxValue } from "../values.js";
 import { readTemporalDuration, readTemporalPartialDuration, type TemporalDurationInputState } from "./temporal-duration-input.js";
 import { formatTemporalDuration } from "./temporal-duration-format.js";
-import { canonicalizeGuestLocales } from "../intl-options.js";
-import { readDurationOptions } from "../intl-duration-options.js";
-import { formatDurationParts } from "../intl-duration-parts.js";
+import { canonicalizeGuestLocales, type LocaleListState } from "../intl-options.js";
+import { readDurationOptions, type DurationOptionsState } from "../intl-duration-options.js";
 import type { DurationSettings } from "../intl-durationformat.js";
 import { totalTemporalDuration } from "./temporal-duration-total.js";
 import { readTemporalRelativeTo } from "./temporal-relative-to.js";
@@ -100,18 +100,27 @@ export function createTemporalDurationConstructor(realmBudget: Budget): SandboxC
     call: async ([input, options], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const fields = temporalDurationFields(context?.thisValue);
-      let locales: string[] = [];
-      let settings: DurationSettings | undefined;
-      const release = retainValues(budget, () => [input, options, locales, settings]);
+      const frame=context?.reflectionFrame;
+      const state=(frame?.state ?? {phase:"locales",index:0}) as DurationFormattingState & {
+        locales?:LocaleListState; options?:DurationOptionsState; settings?:DurationSettings;
+      };
+      if(frame!==undefined)frame.state=state;
+      const release=retainValues(budget,()=>[fields,input,options,state]);
       try {
-        locales = await canonicalizeGuestLocales(input, budget, context);
-        settings = await readDurationOptions(options, locales, budget, context);
-        budget.visitNode(100);
-        const parts = formatDurationParts(settings, fields, settings.separator);
-        return budget.allocateString(parts.map(part => part.value).join(""));
+        if(state.phase==="locales") {
+          await canonicalizeGuestLocales(input,budget,context,state.locales ??= {phase:"init",locales:[],length:0,index:0,cursor:0});
+          state.phase="options";
+        }
+        if(state.phase==="options") {
+          state.settings=await readDurationOptions(options,state.locales!.locales,budget,context,
+            state.options ??= {phase:"init",index:0,converted:{},units:{},previous:""});
+          delete state.options;delete state.locales;state.phase="format";
+        }
+        return formatDurationValue(state.settings!,fields,false,budget,context,state);
       } finally { release(); }
     }
   });
+  reflectionMethods.set(toLocaleString,"Temporal.Duration.toLocaleString");
   Object.defineProperty(prototype, "toLocaleString", { value: toLocaleString, writable: true, configurable: true });
   methods.push(toLocaleString);
   for (const name of ["toString", "toJSON"] as const) {

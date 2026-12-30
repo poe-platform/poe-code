@@ -1,3 +1,4 @@
+import {durationOptionKeys} from "../interp/intl-duration-options.js";
 import {stringHtmlMethods} from "../interp/methods/string-html.js";
 import {parseRegex} from "../interp/regex/parse.js";
 import {admitJson, type JsonAdmissionState} from "../interp/globals/json-admission.js";
@@ -112,6 +113,35 @@ function absent(value: unknown): boolean {
   if (value === null || typeof value !== "object") return false;
   const node = record(value);
   return node.kind === "undefined" && Object.keys(node).length === 1;
+}
+
+function validateDurationSettings(settings: Record<string, unknown>, resolve: (value: unknown) => Record<string, unknown> = record): void {
+    fields(settings, ["locale", "numberingSystem", "separator", "style", "units"], ["fractionalDigits"]);
+    if (typeof settings.locale !== "string" || typeof settings.numberingSystem !== "string" ||
+        !["long", "short", "narrow", "digital"].includes(settings.style as string) ||
+        settings.fractionalDigits !== undefined && (!Number.isInteger(settings.fractionalDigits) || (settings.fractionalDigits as number) < 0 || (settings.fractionalDigits as number) > 9))
+      throw new TypeError("Invalid duration settings.");
+    const locale = resolveDurationLocale([settings.locale], { numberingSystem: settings.numberingSystem });
+    if (locale.locale !== settings.locale || locale.numberingSystem !== settings.numberingSystem || locale.separator !== settings.separator)
+      throw new TypeError("Invalid resolved duration locale.");
+    const units = resolve(settings.units);
+    const names = ["years", "months", "weeks", "days", "hours", "minutes", "seconds", "milliseconds", "microseconds", "nanoseconds"];
+    fields(units, names);
+    let previous = "";
+    for (const name of names) {
+      const unit = resolve(units[name]);
+      fields(unit, ["style", "display"]);
+      const clock = ["hours", "minutes", "seconds"].includes(name);
+      const subsecond = ["milliseconds", "microseconds", "nanoseconds"].includes(name);
+      const allowed = ["long", "short", "narrow", ...(clock ? ["numeric", "2-digit"] : []), ...(subsecond ? ["fractional"] : [])];
+      if (typeof unit.style !== "string" || !allowed.includes(unit.style) || !["always", "auto"].includes(unit.display as string) ||
+          unit.style === "fractional" && unit.display !== "auto" ||
+          previous === "fractional" && unit.style !== "fractional" ||
+          ["numeric", "2-digit"].includes(previous) && !["numeric", "2-digit", "fractional"].includes(unit.style) ||
+          ["minutes", "seconds"].includes(name) && ["numeric", "2-digit"].includes(previous) && unit.style !== "2-digit")
+        throw new TypeError("Invalid duration unit options.");
+      if (clock || name === "milliseconds" || name === "microseconds") previous = unit.style;
+    }
 }
 
 export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown>, maxArrayLength = Infinity): boolean {
@@ -1413,33 +1443,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     state(node.state);
   } else if (node.kind === "guest-durationformat") {
     fields(node, ["kind", "settings", "state"]);
-    const settings = record(node.settings);
-    fields(settings, ["locale", "numberingSystem", "separator", "style", "units"], ["fractionalDigits"]);
-    if (typeof settings.locale !== "string" || typeof settings.numberingSystem !== "string" ||
-        !["long", "short", "narrow", "digital"].includes(settings.style as string) ||
-        settings.fractionalDigits !== undefined && (!Number.isInteger(settings.fractionalDigits) || (settings.fractionalDigits as number) < 0 || (settings.fractionalDigits as number) > 9))
-      throw new TypeError("Invalid duration settings.");
-    const locale = resolveDurationLocale([settings.locale], { numberingSystem: settings.numberingSystem });
-    if (locale.locale !== settings.locale || locale.numberingSystem !== settings.numberingSystem || locale.separator !== settings.separator)
-      throw new TypeError("Invalid resolved duration locale.");
-    const units = record(settings.units);
-    const names = ["years", "months", "weeks", "days", "hours", "minutes", "seconds", "milliseconds", "microseconds", "nanoseconds"];
-    fields(units, names);
-    let previous = "";
-    for (const name of names) {
-      const unit = record(units[name]);
-      fields(unit, ["style", "display"]);
-      const clock = ["hours", "minutes", "seconds"].includes(name);
-      const subsecond = ["milliseconds", "microseconds", "nanoseconds"].includes(name);
-      const allowed = ["long", "short", "narrow", ...(clock ? ["numeric", "2-digit"] : []), ...(subsecond ? ["fractional"] : [])];
-      if (typeof unit.style !== "string" || !allowed.includes(unit.style) || !["always", "auto"].includes(unit.display as string) ||
-          unit.style === "fractional" && unit.display !== "auto" ||
-          previous === "fractional" && unit.style !== "fractional" ||
-          ["numeric", "2-digit"].includes(previous) && !["numeric", "2-digit", "fractional"].includes(unit.style) ||
-          ["minutes", "seconds"].includes(name) && ["numeric", "2-digit"].includes(previous) && unit.style !== "2-digit")
-        throw new TypeError("Invalid duration unit options.");
-      if (clock || name === "milliseconds" || name === "microseconds") previous = unit.style;
-    }
+    validateDurationSettings(record(node.settings));
     state(node.state);
   } else if (node.kind === "guest-pluralrules") {
     fields(node, ["kind", "options", "state"]);
@@ -3912,21 +3916,24 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     const stringCompare = node.operation === "String.localeCompare";
     const collatorConstructor = node.operation === "Intl.Collator.create";
     const displayNamesConstructor = node.operation === "Intl.DisplayNames.create";
+    const durationConstructor = node.operation === "Intl.DurationFormat.create";
+    const durationLocale = node.operation === "Temporal.Duration.toLocaleString";
+    const durationMethod = node.operation === "Intl.DurationFormat.format" || node.operation === "Intl.DurationFormat.formatToParts";
     const numberConstructor = node.operation === "Intl.NumberFormat.create";
     const pluralConstructor = node.operation === "Intl.PluralRules.create";
     const relativeConstructor = node.operation === "Intl.RelativeTimeFormat.create";
     const listConstructor = node.operation === "Intl.ListFormat.create";
     const segmenterConstructor = node.operation === "Intl.Segmenter.create";
-    const intlConstructor = node.operation === "Intl.DateTimeFormat.create" || collatorConstructor || displayNamesConstructor || numberConstructor || pluralConstructor || listConstructor || relativeConstructor || segmenterConstructor;
+    const intlConstructor = durationConstructor || node.operation === "Intl.DateTimeFormat.create" || collatorConstructor || displayNamesConstructor || numberConstructor || pluralConstructor || listConstructor || relativeConstructor || segmenterConstructor;
     const temporalLocale = ["Temporal.PlainTime.toLocaleString", "Temporal.PlainDate.toLocaleString", "Temporal.PlainDateTime.toLocaleString", "Temporal.PlainMonthDay.toLocaleString", "Temporal.PlainYearMonth.toLocaleString", "Temporal.ZonedDateTime.toLocaleString"].includes(String(node.operation));
     const dateLocale = temporalLocale || ["Date.toLocaleString", "Date.toLocaleDateString", "Date.toLocaleTimeString", "Temporal.Instant.toLocaleString"].includes(String(node.operation));
     const numericLocale = node.operation === "Number.toLocaleString" || node.operation === "BigInt.toLocaleString";
     validateIntlLocales();
     function validateIntlLocales(): void {
-      if (node.operation === "Intl.getCanonicalLocales" || (dateLocale || numericLocale || intlConstructor || supportedLocales || stringLocale) && record(reference(node.state, ["object"]).entries).phase === "locales") {
+      if (node.operation === "Intl.getCanonicalLocales" || (durationLocale || dateLocale || numericLocale || intlConstructor || supportedLocales || stringLocale) && record(reference(node.state, ["object"]).entries).phase === "locales") {
         if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Intl locales frame.");
         const saved = record(reference(node.state, ["object"]).entries);
-        const progress = dateLocale || numericLocale || intlConstructor || supportedLocales || stringLocale ? record(reference(saved.locales, ["object"]).entries) : saved, phase = String(progress.phase);
+        const progress = durationLocale || dateLocale || numericLocale || intlConstructor || supportedLocales || stringLocale ? record(reference(saved.locales, ["object"]).entries) : saved, phase = String(progress.phase);
         fields(progress, ["phase", "locales", "length", "index", "cursor"], ["list", "current", "tag", "canonical", "found", "property", "conversion"]);
         const locales = array(reference(progress.locales, ["array"]).items);
         const length = integer(progress.length), index = integer(progress.index), cursor = integer(progress.cursor);
@@ -4064,7 +4071,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (progress.property !== undefined) throw new TypeError("Unexpected DateTimeFormat property lookup.");
         }
         if (phase === "install") {
-          reference(progress.result, [segmenterConstructor ? "guest-segmenter" : relativeConstructor ? "guest-relativetimeformat" : listConstructor ? "guest-listformat" : pluralConstructor ? "guest-pluralrules" : numberConstructor ? "guest-numberformat" : displayNamesConstructor ? "guest-displaynames" : collatorConstructor ? "guest-collator" : "guest-datetimeformat"]);
+          reference(progress.result, [durationConstructor ? "guest-durationformat" : segmenterConstructor ? "guest-segmenter" : relativeConstructor ? "guest-relativetimeformat" : listConstructor ? "guest-listformat" : pluralConstructor ? "guest-pluralrules" : numberConstructor ? "guest-numberformat" : displayNamesConstructor ? "guest-displaynames" : collatorConstructor ? "guest-collator" : "guest-datetimeformat"]);
           const lookup = record(reference(progress.lookup, ["object"]).entries);
           fields(lookup, [], ["value", "depth"]);
           if (lookup.value !== undefined && lookup.value !== null) reference(lookup.value, objectKinds);
@@ -4090,7 +4097,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       }
       if (phase !== "options") {
         if (progress.options !== undefined) throw new TypeError("Unexpected Date locale options.");
-      } else if (!numberConstructor && !pluralConstructor) {
+      } else if (!numberConstructor && !pluralConstructor && !durationConstructor) {
         const options = record(reference(progress.options, ["object"]).entries), index = integer(options.index);
         const optionTypes = segmenterConstructor ? segmenterOptions : relativeConstructor ? relativeTimeFormatOptions : listConstructor ? listFormatOptions : displayNamesConstructor ? displayNamesOptions : (collatorConstructor || stringCompare) ? collatorOptions : dateTimeOptions;
         fields(options, ["phase", "index", "options", "input"], ["current", "property", "conversion", "option"]);
@@ -4132,6 +4139,118 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         } else if (options.current !== undefined || options.conversion !== undefined || options.option !== undefined || options.phase === "step" && node.call !== undefined)
           throw new TypeError("Unexpected Date locale option state.");
       }
+    }
+    validateDurationFrame();
+    function validateDurationFrame(): void {
+      if (!durationConstructor && !durationLocale && !durationMethod) return;
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Duration formatting frame.");
+      const resolve = (value: unknown) => record(reference(value,["object"]).entries);
+      const progress=resolve(node.state), phase=String(progress.phase);
+      const conversion=(value: unknown) => {
+        const saved=resolve(value);
+        fields(saved,["phase","index","hook"],["fallback","property","visited"]);
+        if (!["exotic-get","exotic-call","ordinary-get","ordinary-call"].includes(String(saved.phase)) || integer(saved.index)>1 ||
+            saved.fallback!==undefined && !absent(saved.fallback) && saved.fallback!=="string" && saved.fallback!=="value" ||
+            saved.visited!==undefined && saved.visited!==true) throw new TypeError("Invalid Duration conversion.");
+        if(saved.property!==undefined)reference(saved.property,["object"]);
+      };
+      if (!durationConstructor) {
+        fields(progress,["phase","index"],durationLocale?["locales","options","settings","result"]:["input","record","result"]);
+        if (!(durationLocale?["locales","options","format","result"]:["record","format","result"]).includes(phase) ||
+            (phase==="format"?integer(progress.index)>100:progress.index!==0)) throw new TypeError("Invalid Duration formatting position.");
+        if (phase==="format" || phase==="result") {
+          if (node.call!==undefined || progress.locales!==undefined || progress.options!==undefined || progress.input!==undefined)
+            throw new TypeError("Unexpected Duration formatting input.");
+          if(durationLocale)validateDurationSettings(resolve(progress.settings),resolve);
+          else {
+            const values=resolve(progress.record);fields(values,[...temporalDurationFieldNames]);
+            createSandboxTemporalDuration(values as TemporalDurationFields);
+          }
+        } else if(progress.settings!==undefined || progress.record!==undefined) throw new TypeError("Unexpected Duration formatting values.");
+        if (phase==="result") {
+          if(node.operation==="Intl.DurationFormat.formatToParts")reference(progress.result,["array","guest-array"]);
+          else if(typeof progress.result!=="string")throw new TypeError("Invalid Duration formatting result.");
+        } else if(progress.result!==undefined)throw new TypeError("Unexpected Duration formatting result.");
+        if (durationLocale && phase==="locales" && progress.options!==undefined)throw new TypeError("Unexpected Duration options.");
+      }
+      if (phase==="record") {
+        const input=resolve(progress.input);fields(input,["phase","index","fields"],["current","property","conversion"]);
+        const keys=["days","hours","microseconds","milliseconds","minutes","months","nanoseconds","seconds","weeks","years"];
+        const index=integer(input.index);
+        if(!["step","get","convert"].includes(String(input.phase)) || index>=keys.length)throw new TypeError("Invalid Duration record position.");
+        const values=resolve(input.fields);fields(values,[],keys.slice(0,index));
+        if(Object.values(values).some(value=>typeof value!=="number" || !Number.isInteger(value)))throw new TypeError("Invalid Duration record field.");
+        if(input.phase==="get")reference(input.property,["object"]);
+        else if(input.property!==undefined)throw new TypeError("Unexpected Duration record lookup.");
+        if(input.phase==="convert"?!Object.hasOwn(input,"current"):Object.hasOwn(input,"current") || input.conversion!==undefined)throw new TypeError("Invalid Duration record conversion.");
+        if(input.phase==="step" && node.call!==undefined)throw new TypeError("Unexpected Duration record call.");
+        if(input.property!==undefined){
+          if(Object.hasOwn(input,"current") || input.conversion!==undefined)throw new TypeError("Invalid Duration record lookup.");
+          reference(input.property,["object"]);
+        }
+        if(input.conversion!==undefined){
+          if(!Object.hasOwn(input,"current") || absent(input.current))throw new TypeError("Missing Duration record value.");
+          conversion(input.conversion);
+        }
+      }
+      if (phase!=="options") return;
+      const options=resolve(progress.options), index=integer(options.index);
+      fields(options,["phase","index","input","converted","units","previous"],
+        ["locale","style","unitStyle","defaultDisplay","fractionalDigits","current","property","option","conversion"]);
+      if(!["step","get","convert"].includes(String(options.phase)) || index>=durationOptionKeys.length || options.fractionalDigits!==undefined)
+        throw new TypeError("Invalid Duration option position.");
+      reference(options.input,objectKinds);
+      const converted=resolve(options.converted);fields(converted,[],["localeMatcher","numberingSystem"].slice(0,Math.min(index,2)));
+      if(converted.localeMatcher!==undefined && !["lookup","best fit"].includes(String(converted.localeMatcher)) ||
+          converted.numberingSystem!==undefined && typeof converted.numberingSystem!=="string")throw new TypeError("Invalid converted Duration locale.");
+      if(index>=2){
+        const locale=resolve(options.locale);fields(locale,["locale","numberingSystem","separator"]);
+        if(typeof locale.locale!=="string" || typeof locale.numberingSystem!=="string")throw new TypeError("Invalid Duration locale.");
+        const expected=resolveDurationLocale([locale.locale],{numberingSystem:locale.numberingSystem});
+        if(expected.locale!==locale.locale || expected.numberingSystem!==locale.numberingSystem || expected.separator!==locale.separator)
+          throw new TypeError("Invalid resolved Duration locale.");
+      }else if(options.locale!==undefined)throw new TypeError("Unexpected resolved Duration locale.");
+      if(index>=3?!["long","short","narrow","digital"].includes(String(options.style)):options.style!==undefined)
+        throw new TypeError("Invalid Duration base style.");
+      const completed=Math.max(0,Math.floor((index-3)/2)), units=resolve(options.units);
+      fields(units,temporalDurationFieldNames.slice(0,completed));
+      let previous="";
+      for(const name of temporalDurationFieldNames.slice(0,completed)){
+        const unit=resolve(units[name]);fields(unit,["style","display"]);
+        const clock=["hours","minutes","seconds"].includes(name), subsecond=["milliseconds","microseconds","nanoseconds"].includes(name);
+        if(!["long","short","narrow",...(clock?["numeric","2-digit"]:[]),...(subsecond?["fractional"]:[])].includes(String(unit.style)) ||
+            !["always","auto"].includes(String(unit.display)) || unit.style==="fractional" && unit.display!=="auto" ||
+            previous==="fractional" && unit.style!=="fractional" ||
+            ["numeric","2-digit"].includes(previous) && !["numeric","2-digit","fractional"].includes(String(unit.style)) ||
+            ["minutes","seconds"].includes(name) && ["numeric","2-digit"].includes(previous) && unit.style!=="2-digit")
+          throw new TypeError("Invalid completed Duration unit.");
+        if(clock || name==="milliseconds" || name==="microseconds")previous=String(unit.style);
+      }
+      if(options.previous!==previous)throw new TypeError("Invalid previous Duration unit.");
+      if(index>=3 && index<23 && (index-3)%2===1){
+        if(!["long","short","narrow","numeric","2-digit","fractional"].includes(String(options.unitStyle)) ||
+            !["always","auto"].includes(String(options.defaultDisplay)))throw new TypeError("Invalid pending Duration unit.");
+      }else if(options.unitStyle!==undefined || options.defaultDisplay!==undefined)throw new TypeError("Unexpected pending Duration unit.");
+      if(options.phase==="get")reference(options.property,["object"]);
+      else if(options.property!==undefined)throw new TypeError("Unexpected Duration property lookup.");
+      if(options.phase==="convert"){
+        if(!Object.hasOwn(options,"current"))throw new TypeError("Missing Duration option value.");
+        if(options.conversion!==undefined){
+          if(index!==23 || absent(options.current))throw new TypeError("Unexpected Duration numeric conversion.");
+          conversion(options.conversion);
+        }
+        if(options.option!==undefined){
+          if(index===23 || absent(options.current))throw new TypeError("Unexpected Duration string conversion.");
+          const option=resolve(options.option), cursor=integer(option.cursor);
+          fields(option,["cursor"],["text","conversion","primitive"]);validateIntlOptionPrimitive(option);
+          if(option.text===undefined){
+            if(cursor!==0)throw new TypeError("Invalid Duration option cursor.");
+            if(!Object.hasOwn(option,"primitive"))conversion(option.conversion);
+          }else if(typeof option.text!=="string" || cursor>option.text.length || option.conversion!==undefined || node.call!==undefined)
+            throw new TypeError("Invalid Duration option string.");
+        }
+      }else if(options.current!==undefined || options.option!==undefined || options.conversion!==undefined || options.phase==="step" && node.call!==undefined)
+        throw new TypeError("Unexpected Duration option conversion.");
     }
     if (node.operation === "Date.create") {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid Date construction frame.");
@@ -4241,7 +4360,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (lookup.value !== undefined) reference(lookup.value, objectKinds);
         if (lookup.depth !== undefined) integer(lookup.depth);
       }
-    } else if (String(node.operation).startsWith("Temporal.") && !dateLocale) {
+    } else if (String(node.operation).startsWith("Temporal.") && !dateLocale && !durationLocale) {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Temporal input frame.");
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
       fields(progress, ["phase", "index", "cursor", "normalized"], ["fields", "source", "hasEra", "calendar", "field", "settings", "result", "lookup"]);

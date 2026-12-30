@@ -81,10 +81,10 @@ test.each(["echo", "stl"])("preserves model assignments to $preview for %s expor
   expect(overriddenOutput).toBe("ECHO: false\n");
 });
 
-test("preserves the default for mixed echo and model exports", async () => {
+test("preserves echo preview mode alongside STL exports", async () => {
   const result = await run(["model.scad", "-o", "out.echo", "-o", "out.stl"], "echo($preview); cube();");
   expect(result.exitCode, result.stderr).toBe(0);
-  expect(new TextDecoder().decode(await readFuseFile(result.fs, "/out.echo"))).toBe("ECHO: false\n");
+  expect(new TextDecoder().decode(await readFuseFile(result.fs, "/out.echo"))).toBe("ECHO: true\n");
 });
 
 // These preserve existing geometry/image defaults, without claiming native parity.

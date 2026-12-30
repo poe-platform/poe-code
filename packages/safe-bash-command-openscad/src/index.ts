@@ -81,35 +81,41 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
           } catch (reason) { hostFailure = { reason }; throw reason; }
         };
         const diagnostics = async (text: string): Promise<void> => write(new TextEncoder().encode(text), "-", context.stderr);
-        let geometry: Geometry | undefined, echoes = "";
+        const outputs = args.outputs.map(output => ({ ...output, preview: ["echo", "png", "html"].includes(output.format)
+          ? args.preview ?? output.format === "echo" : false }));
+        const modes = new Map<boolean, { geometry: Geometry | undefined; echoes: string }>();
         try {
           if (args.outputs.length > limits.maxFiles) throw new RangeError("output file limit exceeded");
-          const preview = args.outputs.every(output => ["echo", "png", "html"].includes(output.format))
-            ? args.preview ?? args.outputs.every(output => output.format === "echo") : false;
           const bytes = args.input === "-" ? await collectBytes(context.stdin, { signal: context.signal, maxBytes: limits.maxInputBytes }) : await readFile(args.input);
           if (args.input === "-") inputBytes += bytes.length;
           const filename = args.input === "-" ? pathOf(context, "stdin.scad") : pathOf(context, args.input);
           const libraryPaths = [...options.libraryPaths ?? [], ...context.env.OPENSCADPATH?.split(":").filter(Boolean) ?? []].map(path => pathOf(context, path));
           const source = decodeScadSource(bytes);
-          const evaluation = await evaluateScad(source, { ...limits, maxSourceBytes: limits.maxInputBytes, filename, readFile, libraryPaths,
-            defines: options.defines ?? {}, preview, definitions: args.defines.map(definition => `${definition};`).join("\n"), signal: context.signal });
-          check();
-          if (!args.quiet) {
-            echoes = evaluation.echoes.map(echo => `${echo.text}\n`).join("");
-            if (echoes && !args.outputs.some(output => output.format === "echo")) await diagnostics(echoes);
-            for (const diagnostic of evaluation.diagnostics) await diagnostics(`${diagnostic.severity.toUpperCase()}: ${diagnostic.message} in file ${diagnostic.location.file}, line ${diagnostic.location.line}\n`);
-          }
-          if (args.hardwarnings && evaluation.diagnostics.length) throw new Error("stopped because --hardwarnings is enabled");
-          if (args.outputs.some(output => output.format !== "echo")) {
-            geometry = await buildGeometry(evaluation.scene, { ...limits, maxAssetBytes: limits.maxInputBytes, maxAssetFiles: limits.maxFiles, fonts: evaluation.fonts, readFile, libraryPaths, signal: context.signal });
-            if (!geometry || (geometry.dimension === 3 ? !geometry.faces.length : !geometry.contours.length)) throw new Error("top level object is empty");
+          // Evaluate at most once per mode, sharing input reads and output accounting.
+          for (const preview of new Set(outputs.map(output => output.preview))) {
+            const evaluation = await evaluateScad(source, { ...limits, maxSourceBytes: limits.maxInputBytes, filename, readFile, libraryPaths,
+              defines: options.defines ?? {}, preview, definitions: args.defines.map(definition => `${definition};`).join("\n"), signal: context.signal });
+            check();
+            let geometry: Geometry | undefined, echoes = "";
+            if (!args.quiet) {
+              echoes = evaluation.echoes.map(echo => `${echo.text}\n`).join("");
+              if (echoes && !args.outputs.some(output => output.format === "echo")) await diagnostics(echoes);
+              for (const diagnostic of evaluation.diagnostics) await diagnostics(`${diagnostic.severity.toUpperCase()}: ${diagnostic.message} in file ${diagnostic.location.file}, line ${diagnostic.location.line}\n`);
+            }
+            if (args.hardwarnings && evaluation.diagnostics.length) throw new Error("stopped because --hardwarnings is enabled");
+            if (outputs.some(output => output.preview === preview && output.format !== "echo")) {
+              geometry = await buildGeometry(evaluation.scene, { ...limits, maxAssetBytes: limits.maxInputBytes, maxAssetFiles: limits.maxFiles, fonts: evaluation.fonts, readFile, libraryPaths, signal: context.signal });
+              if (!geometry || (geometry.dimension === 3 ? !geometry.faces.length : !geometry.contours.length)) throw new Error("top level object is empty");
+            }
+            modes.set(preview, { geometry, echoes });
           }
         } catch (error) {
           context.signal.throwIfAborted(); if (hostFailure) throw hostFailure.reason;
           await writeBytes(context.stderr, new TextEncoder().encode(`openscad: ${error instanceof Error ? error.message : String(error)}\n`), context.signal);
           return { exitCode: 1 };
         }
-        for (const output of args.outputs) {
+        for (const output of outputs) {
+          const { geometry, echoes } = modes.get(output.preview)!;
           let bytes: Uint8Array;
           try {
             check();

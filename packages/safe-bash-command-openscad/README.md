@@ -16,7 +16,7 @@ openscad profile.scad -o profile.svg
 - Text and TrueType fonts, height maps, STL/OFF/OBJ and SVG/DXF imports.
 - 3MF import and export with model colors and component transforms.
 - STL, OFF, OBJ, AMF, 3MF, SVG and DXF model exports, plus PNG and HTML.
-- Multiple `-o` outputs share one model evaluation.
+- Multiple `-o` outputs share one model evaluation per preview/render mode.
 - Configurable input, output, geometry, evaluation and image limits; cancellation.
 
 The HTML viewer includes its model and works offline in a browser with WebGL.
@@ -43,11 +43,15 @@ paths within the virtual filesystem. Use `-d model.d` to export dependencies,
 output options. A `-` input reads stdin; `-o -` writes stdout and requires
 `--export-format`.
 
-Echo-only exports (`-o out.echo` or `--export-format=echo`) default `$preview`
+Echo exports (`-o out.echo` or `--export-format=echo`) default `$preview`
 to `true`. `--render` selects `false`, and `--preview` selects `true`; preview
 wins when both flags are supplied. Source assignments and plugin `defines`
-override the mode default, and `-D` assignments take precedence over both. Other output formats,
-including mixed echo/model exports, retain their existing default of `false`.
+override the mode default, and `-D` assignments take precedence over both.
+When echo and solid outputs are combined, each keeps its own evaluation mode.
+For example, `echo($preview); cube($preview ? 2 : 3);` exported to both `.echo`
+and `.off` produces `ECHO: true` and a cube with side length 3, in either output
+order. Input reads and the output byte budget are shared across modes; each
+evaluation and geometry build applies the configured resource limits.
 
 Solid exports (STL, OFF, OBJ, AMF, 3MF, SVG and DXF) ignore `--preview` and
 `--render`, including when combined with echo or image output. They evaluate

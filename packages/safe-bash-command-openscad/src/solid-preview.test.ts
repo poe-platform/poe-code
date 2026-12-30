@@ -54,10 +54,10 @@ test.each(["stl", "asciistl", "off", "obj", "amf", "svg", "dxf"])("ignores previ
   expect(result.stderr).toBe("ECHO: false\n");
 });
 
-test("ignores preview flags when a solid is exported alongside echo output", async () => {
+test("preserves explicit echo preview mode alongside solid output", async () => {
   const result = await run(["model.scad", "-o", "out.echo", "-o", "out.off", "--preview"], "echo($preview); cube();");
   expect(result.exitCode, result.stderr).toBe(0);
-  expect(new TextDecoder().decode(await readFuseFile(result.fs, "/out.echo"))).toBe("ECHO: false\n");
+  expect(new TextDecoder().decode(await readFuseFile(result.fs, "/out.echo"))).toBe("ECHO: true\n");
 });
 
 test("preserves command-level preview definitions for solid exports", async () => {

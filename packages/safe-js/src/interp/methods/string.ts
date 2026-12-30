@@ -31,6 +31,7 @@ import { restoreSandboxRegExpIterator } from "../regexp-iterator.js";
 import { changeStringLocaleCase, compareStringLocale } from "./string-locale.js";
 import { createStringHtml, stringHtmlMethods } from "./string-html.js";
 import { callStringSearch } from "./string-search.js";
+import { callStringTransform } from "./string-transform.js";
 import { callStringRange } from "./string-range.js";
 import { callStringPadding } from "./string-padding.js";
 
@@ -172,6 +173,8 @@ export function callStringMethod(
 ): SandboxValue | Promise<SandboxValue> {
   if (value === null || value === undefined)
     throw new TypeError(`String#${methodName} requires a non-null receiver.`);
+  if (methodName === "toLowerCase" || methodName === "toUpperCase" || methodName === "trim" || methodName === "trimStart" || methodName === "trimEnd")
+    return callStringTransform(value, methodName, budget, context);
   if (methodName === "repeat" || methodName === "at" || methodName === "charAt" || methodName === "charCodeAt" || methodName === "codePointAt")
     return callStringIndexed(value, methodName, args, budget, context);
   if (methodName === "slice" || methodName === "substring" || methodName === "substr")
@@ -408,18 +411,7 @@ function callStringMethodBody(
       return callMatchLikeMethod(value, methodName, args, compilation);
     }
 
-    switch (methodName) {
-      case "toLowerCase":
-        return budget.allocateString(value.toLowerCase());
-      case "toUpperCase":
-        return budget.allocateString(value.toUpperCase());
-      case "trim":
-        return budget.allocateString(value.trim());
-      case "trimEnd":
-        return budget.allocateString(value.trimEnd());
-      case "trimStart":
-        return budget.allocateString(value.trimStart());
-    }
+
   } finally {
     compilation.dispose();
     operation.release();

@@ -3093,6 +3093,33 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       }
       if (["create", "errors", "step", "append", "finish"].includes(phase) && node.call !== undefined) throw new TypeError("Unexpected Error child call.");
     }
+    validateStringTransform();
+    function validateStringTransform(): void {
+      if (!["String.toLowerCase", "String.toUpperCase", "String.trim", "String.trimStart", "String.trimEnd"].includes(String(node.operation))) return;
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid string transform frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      const phases: Record<string, string[]> = {receiver: ["value"], string: ["value"], apply: ["text"], result: ["text", "result"]};
+      if (!Object.hasOwn(phases, phase)) throw new TypeError("Invalid string transform phase.");
+      fields(progress, ["phase", ...phases[phase]], ["conversion"]);
+      if (progress.text !== undefined && typeof progress.text !== "string") throw new TypeError("Invalid string transform receiver.");
+      if (phase === "result") {
+        const method = String(node.operation).slice(7) as "toLowerCase" | "toUpperCase" | "trim" | "trimStart" | "trimEnd";
+        if (progress.result !== (progress.text as string)[method]()) throw new TypeError("Invalid string transform result.");
+      }
+      if (phase === "string" && progress.value !== null && typeof progress.value === "object" &&
+          !["undefined", "bigint", "number"].includes(String(record(progress.value).kind)) && reference(progress.value).kind !== "symbol")
+        throw new TypeError("Invalid string transform primitive.");
+      if (progress.conversion !== undefined) {
+        if (phase !== "receiver") throw new TypeError("Unexpected string transform conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value" ||
+            conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid string transform conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+      }
+      if (node.call !== undefined && phase !== "receiver") throw new TypeError("Unexpected string transform child call.");
+    }
     if (["String.repeat", "String.at", "String.charAt", "String.charCodeAt", "String.codePointAt"].includes(String(node.operation))) validateIndexedString();
     function validateIndexedString(): void {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid indexed string frame.");

@@ -18,6 +18,7 @@ import { readTemporalPlainDate } from "./temporal-plain-date-input.js";
 import { readTemporalDuration, type TemporalDurationInputState } from "./temporal-duration-input.js";
 import { createSandboxTemporalDuration, temporalDurationFieldNames } from "../temporal-duration.js";
 import { readTemporalDifferenceOptions, type TemporalDifferenceOptionsState } from "./temporal-difference-options.js";
+import type { TemporalPlainTimeFields } from "../temporal-plain-time.js";
 import { readTemporalPlainTime } from "./temporal-plain-time-input.js";
 import { createSandboxTemporalPlainDateTime } from "../temporal-plain-date-time.js";
 import { createSandboxTemporalZonedDateTime, isSandboxTemporalZonedDateTime, temporalZonedDateTimeFields } from "../temporal-zoned-date-time.js";
@@ -170,19 +171,26 @@ export function createTemporalPlainDateConstructor(realmBudget: Budget, duration
   const toPlainDateTime = createSandboxClosure({ guest: true, sandbox: true, name: "toPlainDateTime", length: 0,
     call: async ([input], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-      const fields = temporalPlainDateFields(context?.thisValue);
-      const release = retainValues(budget, () => [fields, input]);
+      const fields = temporalPlainDateFields(context?.thisValue), frame = context?.reflectionFrame;
+      const state = (frame?.state ?? {phase: "init", index: 0, cursor: 0, normalized: Object.create(null)}) as TemporalInputState<TemporalPlainTimeFields>;
+      if (frame !== undefined) frame.state = state as unknown as SandboxValue;
+      const release = retainValues(budget, () => [fields, input, state]);
       try {
-        const time = input === undefined
-          ? { hour: 0, minute: 0, second: 0, millisecond: 0, microsecond: 0, nanosecond: 0 }
-          : await readTemporalPlainTime(input, undefined, budget, context);
-        const result = createSandboxTemporalPlainDateTime({ ...fields, ...time });
-        setSandboxPrototype(result, plainDateTimePrototype, budget);
+        if (input === undefined && state.phase === "init") {
+          state.fields = {hour: 0, minute: 0, second: 0, millisecond: 0, microsecond: 0, nanosecond: 0};
+          state.settings = {overflow: "constrain"};
+          state.phase = "done";
+        }
+        const time = input === undefined ? state.fields! : await readTemporalPlainTime(input, undefined, budget, context, undefined, state);
+        const result = state.result ?? createSandboxTemporalPlainDateTime({ ...fields, ...time });
+        state.result = result;
+        setSandboxPrototype(result as object, plainDateTimePrototype, budget, true, state.lookup ??= {});
         createDataCheckpoint(budget, context)(result, 0, true);
         return result;
       } finally { release(); }
     }
   });
+  reflectionMethods.set(toPlainDateTime, "Temporal.PlainDate.toPlainDateTime");
   Object.defineProperty(prototype, "toPlainDateTime", { value: toPlainDateTime, writable: true, configurable: true });
   methods.push(toPlainDateTime);
   const compare = createSandboxClosure({ guest: true, sandbox: true, name: "compare", length: 2,

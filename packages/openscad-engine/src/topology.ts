@@ -58,7 +58,11 @@ export function* triangulateFace(mesh: Mesh, face: Face, budget: GeometryBudget)
     const p = points.get(a)!, q = points.get(b)!, r = points.get(c)!;
     const first = (q[0] - p[0]) * (r[1] - p[1]), second = (q[1] - p[1]) * (r[0] - p[0]);
     const value = first - second;
-    return Math.abs(value) <= Number.EPSILON * 16 * (Math.abs(first) + Math.abs(second)) ? 0 : sign * value;
+    const error = Number.EPSILON * 16 * (Math.abs(q[0] - p[0]) * (Math.abs(r[1]) + Math.abs(p[1]))
+      + Math.abs(r[1] - p[1]) * (Math.abs(q[0]) + Math.abs(p[0]))
+      + Math.abs(q[1] - p[1]) * (Math.abs(r[0]) + Math.abs(p[0]))
+      + Math.abs(r[0] - p[0]) * (Math.abs(q[1]) + Math.abs(p[1])));
+    return Math.abs(value) <= error ? 0 : sign * value;
   };
   const remaining = [...face.vertices], result: Face[] = [];
   while (remaining.length > 3) {

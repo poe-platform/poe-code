@@ -38,6 +38,24 @@ export function* weldMesh(mesh: Mesh, budget: GeometryBudget): Generator<void, M
 /** Ear clipping preserves the input boundary of a planar face, including
  * collinear boundary vertices shared with adjacent polyhedron faces. */
 export function* triangulateFace(mesh: Mesh, face: Face, budget: GeometryBudget): Generator<void, Face[]> {
+  // Clipping and welding can collapse a narrow fragment into an out-and-back
+  // edge. Cancel those opposite edges before testing ears; they enclose no area.
+  const boundary: number[] = [];
+  for (const index of face.vertices) {
+    if (budget.step()) yield;
+    if (index === boundary.at(-1)) continue;
+    if (index === boundary.at(-2)) boundary.pop();
+    else boundary.push(index);
+  }
+  if (boundary.length > 1 && boundary[0] === boundary.at(-1)) boundary.pop();
+  let first = 0, last = boundary.length - 1;
+  while (last - first >= 2) {
+    if (budget.step()) yield;
+    if (boundary[first + 1] === boundary[last]) { first++; last--; }
+    else if (boundary[first] === boundary[last - 1]) last -= 2;
+    else break;
+  }
+  if (last - first + 1 !== face.vertices.length) face = { ...face, vertices: boundary.slice(first, last + 1) };
   if (face.vertices.length < 3) return [];
   if (face.vertices.length === 3) return [face];
   let normal = [0, 0, 0] as [number, number, number];
@@ -52,7 +70,14 @@ export function* triangulateFace(mesh: Mesh, face: Face, budget: GeometryBudget)
   const drop = Math.abs(normal[0]) >= Math.abs(normal[1]) && Math.abs(normal[0]) >= Math.abs(normal[2]) ? 0 : Math.abs(normal[1]) >= Math.abs(normal[2]) ? 1 : 2;
   const axes = drop === 0 ? [1, 2] : drop === 1 ? [2, 0] : [0, 1];
   const points = new Map<number, Vec2>();
-  for (const index of face.vertices) { const p = mesh.vertices[index]!; points.set(index, [p[axes[0]!]!, p[axes[1]!]!]); }
+  const minimum: Vec2 = [Infinity,Infinity], maximum: Vec2 = [-Infinity,-Infinity];
+  for (const index of face.vertices) {
+    const p = mesh.vertices[index]!, point: Vec2 = [p[axes[0]!]!, p[axes[1]!]!]; points.set(index, point);
+    for (const axis of [0,1] as const) { minimum[axis]=Math.min(minimum[axis],point[axis]); maximum[axis]=Math.max(maximum[axis],point[axis]); }
+  }
+  // Use the same relative precision as vertex welding. Shared edge points
+  // introduced by earlier intersections may differ from their line by a few ulps.
+  const tolerance = Math.max(maximum[0]-minimum[0], maximum[1]-minimum[1]) * 1e-12;
   const sign = Math.sign(normal[drop]);
   const turn = (a: number, b: number, c: number): number => {
     const p = points.get(a)!, q = points.get(b)!, r = points.get(c)!;
@@ -62,7 +87,8 @@ export function* triangulateFace(mesh: Mesh, face: Face, budget: GeometryBudget)
       + Math.abs(r[1] - p[1]) * (Math.abs(q[0]) + Math.abs(p[0]))
       + Math.abs(q[1] - p[1]) * (Math.abs(r[0]) + Math.abs(p[0]))
       + Math.abs(r[0] - p[0]) * (Math.abs(q[1]) + Math.abs(p[1])));
-    return Math.abs(value) <= error ? 0 : sign * value;
+    const edgeError = tolerance * (Math.abs(q[0]-p[0]) + Math.abs(q[1]-p[1]) + Math.abs(r[0]-p[0]) + Math.abs(r[1]-p[1]));
+    return Math.abs(value) <= Math.max(error, edgeError) ? 0 : sign * value;
   };
   const remaining = [...face.vertices], result: Face[] = [];
   while (remaining.length > 3) {

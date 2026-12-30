@@ -28,7 +28,8 @@ import { UnresolvedReplayCapabilityError, type HostCallJournal } from "../interp
 import type { Budget } from "../interp/budget.js";
 import { getCollectionProperties } from "../interp/collection-properties.js";
 import { dataViewBuffer, isSandboxDataView } from "../interp/data-view.js";
-import { isNumericTypedArray, typedArrayStorage } from "../interp/typed-array.js";
+import { isNumericTypedArray, typedArrayStorage, typedArrayProperties } from "../interp/typed-array.js";
+import {nativeBoxedValue} from "../interp/boxed.js";
 import type {ModuleExports, ModuleRegistry} from "../modules/registry.js";
 
 
@@ -39,6 +40,46 @@ export type ReplayInputs = {
   importMeta: SandboxValue;
   moduleNamespaces?: Record<string,SandboxValue>;
 };
+
+export function projectHeapModuleInputs(modules: ModuleRegistry, heap: import("./serialize.js").SerializedSnapshot["heap"]): ModuleRegistry {
+  const saved = new Set<string>();
+  const required = new Map<string, Set<string>>();
+  for (const node of Object.values(heap ?? {})) {
+    if (node.kind === "scope-frame" && node.moduleEnvironment !== undefined) {
+      const reference = node.moduleEnvironment.namespaces;
+      const namespaces = reference !== null && typeof reference === "object" && "kind" in reference && reference.kind === "ref"
+        ? heap![String(reference.id)] : undefined;
+      if (namespaces?.kind === "object") for (const name of Object.keys(namespaces.entries)) saved.add(name);
+      else if (namespaces?.kind === "guest-object") for (const [name] of namespaces.state.properties.properties) {
+        if (typeof name === "string") saved.add(name);
+      } else if (reference !== null && typeof reference === "object" && !("kind" in reference)) {
+        for (const name of Object.keys(reference)) saved.add(name);
+      }
+    }
+    let path: unknown;
+    if (node.kind === "module-function") path = [node.module, ...node.path];
+    else if (node.kind === "host-function" && node.capability.startsWith("host:")) path = JSON.parse(node.capability.slice(5));
+    if (!Array.isArray(path) || typeof path[0] !== "string" || typeof path[1] !== "string") continue;
+    let names = required.get(path[0]);
+    if (names === undefined) required.set(path[0], names = new Set());
+    names.add(path[1]);
+  }
+  const projected = new Map<string, ModuleExports>();
+  for (const name of modules instanceof Map ? modules.keys() : Object.getOwnPropertyNames(modules)) {
+    if (!(modules instanceof Map) && !Object.getOwnPropertyDescriptor(modules, name)?.enumerable) continue;
+    if (!saved.has(name)) {projected.set(name, modules instanceof Map ? modules.get(name)! : Reflect.get(modules, name)); continue;}
+    const names = required.get(name);
+    if (names === undefined) {projected.set(name, new Map()); continue;}
+    const current: ModuleExports = modules instanceof Map ? modules.get(name)! : Reflect.get(modules, name);
+    const exports = new Map<string, CallerInjectedBinding>();
+    for (const key of current instanceof Map ? current.keys() : Object.getOwnPropertyNames(current)) {
+      if (!names.has(key) || !(current instanceof Map) && !Object.getOwnPropertyDescriptor(current, key)?.enumerable) continue;
+      exports.set(key, current instanceof Map ? current.get(key) : Reflect.get(current, key));
+    }
+    projected.set(name, exports);
+  }
+  return projected;
+}
 
 type ModuleReplayInputs = {namespace: Record<string,SandboxValue>};
 
@@ -91,25 +132,58 @@ export function projectRestoredModuleInputs(modules: ModuleRegistry, saved: Repl
   return projected;
 }
 
-export function reconnectEntryInputPromises(args: readonly unknown[], journal: HostCallJournal,
-  identities: WeakMap<object, SandboxPromise>, budget: Budget): void {
+export function reconnectInputPromises(inputs: Record<string, unknown>, journal: HostCallJournal,
+  identities: WeakMap<object, SandboxPromise>, budget: Budget, legacyEntryPaths = false): void {
   for (const record of journal.records) {
     if (record.moduleId !== "<inputs>") continue;
     const path: unknown = JSON.parse(record.operation);
-    if (!Array.isArray(path) || path[0] !== "entryPointArgs") continue;
+    if (!Array.isArray(path) || !Object.hasOwn(inputs, path[0])) continue;
     const saved = journal.resolvePromise(`${record.id}/promise`);
     if (saved === undefined) continue;
-    let value: unknown = args;
+    let value: unknown = inputs[path[0]];
     let properties = false;
-    for (const segment of path.slice(1)) {
+    let index = 0;
+    const legacy = legacyEntryPaths && path[0] === "entryPointArgs";
+    for (let segment of path.slice(1)) {
+      index++;
       budget.visitNode();
       if (value === null || typeof value !== "object" || types.isProxy(value)) {value = undefined; break;}
       if (segment !== null && typeof segment === "object" && !Array.isArray(segment) && Object.keys(segment).length === 1 && segment.buffer === true) {
         value = isSandboxDataView(value) ? dataViewBuffer(value) : isNumericTypedArray(value) ? typedArrayStorage(value).buffer : undefined;
         continue;
       }
-      if (segment === "properties" && !properties && (types.isPromise(value) || value instanceof Map || value instanceof Set || types.isRegExp(value))) {
+      if (legacy && segment === "properties" && !properties && (types.isPromise(value) || value instanceof Map || value instanceof Set || types.isRegExp(value))) {
         properties = true; continue;
+      }
+      if (path[0] === "moduleNamespaces" && index === 1 && value instanceof Map) {value = value.get(segment); continue;}
+      if (!legacy && typeof segment === "string" && segment === "buffer") {
+        if (isSandboxDataView(value)) {value = dataViewBuffer(value); continue;}
+        if (isNumericTypedArray(value)) {value = typedArrayStorage(value).buffer; continue;}
+      }
+      if (!legacy && typeof segment === "string") {
+        if ((value instanceof Map || value instanceof Set) && segment.startsWith("[")) {
+          const encoded: unknown = JSON.parse(segment);
+          if (Array.isArray(encoded) && encoded[0] === "property" && Array.isArray(encoded[1])) {
+            properties = true;
+            segment = encoded[1][0] === "string" ? encoded[1][1] : {symbol: encoded[1][1]};
+          }
+        } else if (!(value instanceof Map || value instanceof Set) && ownSerializableSymbolKeys(value).length > 0) {
+          const encoded: unknown = JSON.parse(segment);
+          if (Array.isArray(encoded) && encoded[0] === "property") segment = encoded[1];
+          else if (Array.isArray(encoded) && encoded[0] === "symbol") {
+            const primitive = nativeBoxedValue(value);
+            const keys = types.isPromise(value) ? nativePromiseDataProperties(value).map(([key]) => key)
+              : isNumericTypedArray(value) ? typedArrayProperties(value).map(([key]) => key)
+              : Reflect.ownKeys(value).filter(key => {
+                if (typeof primitive !== "string" || typeof key !== "string") return true;
+                const position = Number(key);
+                return key !== "length" && !(Number.isInteger(position) && position >= 0 && position < primitive.length && String(position) === key);
+              });
+            const descriptor = keys[encoded[1]] === undefined ? undefined : Object.getOwnPropertyDescriptor(value, keys[encoded[1]]);
+            value = descriptor !== undefined && "value" in descriptor ? descriptor.value : undefined;
+            continue;
+          }
+        }
       }
       if (!properties && typeof segment === "string" && (value instanceof Map || value instanceof Set)) {
         const map = value instanceof Map;

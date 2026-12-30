@@ -1,8 +1,8 @@
 import {expect, it, vi} from "vitest";
 import {run, dump, declareHostOperation, admitNativePromiseProperties} from "./index.js";
 
-it.each(["direct", "object", "array", "map", "set", "symbol", "promise-property", "properties-key", "map-property", "set-property", "regexp-property"])(
-  "reconnects an entry Promise first imported by a module after restore (%s)", async kind => {
+it.each(["direct", "object", "array", "map", "set", "symbol", "promise-property", "properties-key", "map-property", "set-property", "regexp-property"].flatMap(kind => [false, true].map(extensions => ({kind, extensions}))))(
+  "reconnects an entry Promise first imported by a module after restore ($kind, extensions=$extensions)", async ({kind, extensions}) => {
     const input = Object.assign(new Promise(() => {}), {tag: "host"});
     const key = Symbol("input");
     const outer = Promise.resolve(0);
@@ -26,7 +26,7 @@ it.each(["direct", "object", "array", "map", "set", "symbol", "promise-property"
       const p=${expression};p.tag="guest";boundary();const value=await p;
       const {other}=await import("inputs");return [p===other,value,other.tag];
     };`;
-    const options = {extensions: [], bindings: {boundary}, modules: {inputs: {other: input}}, entryPointArgs: [argument]};
+    const options = {...(extensions ? {extensions: []} : {}), bindings: {boundary}, modules: {inputs: {other: input}}, entryPointArgs: [argument]};
     const controller = new AbortController();
     const original = run(source, {...options, signal: controller.signal});
     void original.catch(() => {entered();});

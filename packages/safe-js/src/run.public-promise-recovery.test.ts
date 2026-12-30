@@ -119,11 +119,7 @@ describe("completed public raw Promise inputs", () => {
         lifecycle: "settled",
         outcome: { status: "fulfilled" }
       });
-      expect(
-        first.saved.initialInputs.nodes
-          .filter((node: { kind: string }) => node.kind === "capability")
-          .map((node: { id: string }) => node.id)
-      ).toEqual(['["bindings","boundary"]']);
+      expect(first.saved.initialInputs).toBeUndefined();
       const snapshot = restore(first.saved, { source });
       const boundary = vi.fn(async (label: unknown) => ({ boundary: label }));
       const provider = vi.fn();

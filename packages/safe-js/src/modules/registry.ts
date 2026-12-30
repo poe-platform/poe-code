@@ -8,6 +8,7 @@ import {
   readHostOperationPolicy,
   wrapCallerInjectedBindings,
   type RealmBridge,
+  type HostBridgeOptions,
   type CallerInjectedBinding
 } from "../interp/host-bridge.js";
 import type { SandboxValue, SandboxClosure, SandboxPromise } from "../interp/values.js";
@@ -44,6 +45,7 @@ export type ModuleEnvironment = {
 };
 
 export type ModuleEnvironmentOptions = {
+  prepareInputPromise?: HostBridgeOptions["prepareInputPromise"];
   resources?: RunResources;
   budget: Budget;
   realm?: RealmBridge;
@@ -110,7 +112,7 @@ export function resolveModuleNamespace(environment: ModuleEnvironment, moduleNam
       resources: backend.resources, realm: options.realm, budget: options.budget, compileOwner: options.compileOwner,
       hostCalls: options.hostCalls, moduleId: moduleName, signal: options.signal,
       moduleCapabilities: backend.capabilities, nativePromises: options.nativePromises,
-      promiseReplacements: options.promiseReplacements
+      promiseReplacements: options.promiseReplacements, prepareInputPromise: options.prepareInputPromise
     }),options.signal
   ));
   if (prepare && options.prepareNamespace !== undefined) {

@@ -181,11 +181,11 @@ it("does not expose a native loader for unregistered module names", async () => 
     .toMatchObject({ok:true,returnValue:true});
 });
 
-it("requires an execution-semantics marker for module replay inputs", async () => {
+it("requires an execution-semantics marker for module checkpoints", async () => {
   const source="return (await import('fixture')).value";
   const original=await run(source,{modules:{fixture:{value:7}}});
   const snapshot=JSON.parse(await dump(original));
-  expect(snapshot.initialInputs.namespaceRoots.fixture).toBeDefined();
+  expect(snapshot.execution).toBeDefined();
   for(const key of ["executionSemantics","hostCalls","replay","promiseReplay"]) delete snapshot[key];
   expect(()=>restore(snapshot,{source})).toThrow("execution semantics");
 });

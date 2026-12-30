@@ -1,4 +1,5 @@
 import {SandboxError, type BudgetName} from "../interp/budget.js";
+import {hostInputStates, captureHostInput, type HostInputProgress, type HostInputReference} from "../interp/host-input-state.js";
 import {dynamicCompilations, type DynamicCompilationProgress} from "../parse/dynamic-compilation.js";
 import {mapImportExpression, mapBindingExpression, mapBinaryConversionState, mapUpdateExpression} from "../interp/generator-expression-state.js";
 import {reflectionFrames,mapReflectionFrame,type ReflectionFrame} from "../interp/reflection-frame.js";
@@ -101,6 +102,7 @@ export type PrivateElementData<T> = { name: T } & (
 type AsyncGeneratorRequestData<T> = {method:"next"|"return"|"throw";value:T;resultPrototype?:T;capability:{promise:T;resolve:T;reject:T}};
 
 export type GuestHeapNode<T> =
+  | ({kind: "host-input"} & HostInputProgress<T, HostInputReference<T>>)
   | {kind: "sandbox-error"; code: "aborted" | "reentry"; stack?: string}
   | {kind: "sandbox-error"; code: "budgetExceeded"; budget: BudgetName; current: T; limit: T; stack?: string}
   | ({kind:"promise-then-frame"} & PromiseThenFrame<T>)
@@ -280,6 +282,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
       ...(value.stack === undefined ? {} : {stack: value.stack})}
     : {kind: "sandbox-error", code: value.code, ...(value.stack === undefined ? {} : {stack: value.stack})};
   const registry = symbolRegistryMaps.get(value);
+  if (hostInputStates.has(value)) return {kind: "host-input", ...captureHostInput(value as HostInputProgress, encode)};
   if (registry !== undefined) return {kind: "symbol-registry", entries: [...registry].map(([key, symbol]) => [key, encode(symbol)])};
   if (sourceModuleGraphSnapshots.has(value)) {
     const graph = value as SourceModuleGraphSnapshot;

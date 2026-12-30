@@ -1,3 +1,5 @@
+import {prepareReplayInputs} from "./snapshot/replay-inputs.js";
+import {createSandboxClosure} from "./interp/values.js";
 import {expect, it} from "vitest";
 import {Budget, declareHostOperation, dump, run} from "./index.js";
 
@@ -73,6 +75,8 @@ it("leaves unreachable input metadata to the existing decoder", async () => {
   const task = run(source, {bindings});
   const snapshot = JSON.parse(await dump(task));
   await task;
+  snapshot.initialInputs = prepareReplayInputs({bindings: {a: createSandboxClosure({call: () => 7})},
+    imports: {}, entryPointArgs: undefined, importMeta: {}}).snapshot;
   snapshot.initialInputs.nodes.push({kind: "capability", id: "not-json", properties: {tag: "undefined"}});
   expect(await run(source, {snapshot, bindings})).toMatchObject({ok: true, returnValue: 7});
 });

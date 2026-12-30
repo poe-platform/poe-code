@@ -120,7 +120,7 @@ export function validateDumpEnvelope(
   if (
     options.resume === true &&
     semantics !== EXECUTION_SEMANTICS && semantics !== "jobs-v6" && semantics !== "jobs-v7" && semantics !== "jobs-v8" &&
-    (semantics !== undefined || ["promiseReplay", "replay", "initialInputs"].some(key => {
+    (semantics !== undefined || ["promiseReplay", "replay", "initialInputs", "execution", "moduleGraph"].some(key => {
       const descriptor = Object.getOwnPropertyDescriptor(root, key);
       return descriptor !== undefined && (!("value" in descriptor) || descriptor.value !== undefined);
     }))
@@ -243,7 +243,7 @@ const internalContinuationReferences: Readonly<Record<string, Readonly<Record<st
   "async-cleanup": {frame: "reflection-frame"},
   "adoption-resolver": { bridge: "promise-adoption" }
 };
-const internalContinuationKinds = new Set(["dynamic-compilation", ...Object.values(internalContinuationReferences).flatMap(Object.values), "iterator-consumer", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"]);
+const internalContinuationKinds = new Set(["host-input", "dynamic-compilation", ...Object.values(internalContinuationReferences).flatMap(Object.values), "iterator-consumer", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"]);
 const propertyMapHeapKinds: ReadonlySet<unknown> = new Set([
   "object", "array", "regexp-iterator", "collection-iterator", "float32array", "typedarray"
 ]);
@@ -374,6 +374,7 @@ function validateDumpReferences(
       role === "heap-node" && ((record.kind === "thenable-resolver" && key === "continuation") ||
         (record.kind === "pending-promise" && key === "thenable")),
       role === "heap-node" && ["guest-function", "guest-class", "guest-generator", "guest-array"].includes(String(record.kind)) && key === "dynamicSource",
+      key === "execution" && (role === "root" || role === "property-map") && (heap[String((entry as {id?: number})?.id)] as {kind?: string})?.kind === "host-input" ? "host-input" :
       entry === state.compilationRoot || role === "heap-node" && record.kind === "reflection-frame" && record.operation === "Eval.parse" && key === "state" ||
         state.compilationStates?.has(record) && key === "compilation" ? "dynamic-compilation"
         : (role === "continuation-call" || role === "expression" && (record.kind === "call" || record.kind === "tagged" || record.kind === "new")) && key === "consumer" ? "iterator-consumer"
@@ -420,6 +421,14 @@ function validateRunSnapshotScalars(root: Record<string, unknown>): void {
 }
 
 function validateRunSnapshotState(root: Record<string, unknown>, state: ValidationState): void {
+  if (root.entryPointArgs !== undefined && !Array.isArray(root.entryPointArgs)) {
+    if (root.entryPointArgs === null || typeof root.entryPointArgs !== "object")
+      fail("invalidType", "$.entryPointArgs", "entry-point arguments must be an array");
+    const reference = root.entryPointArgs as Record<string, unknown>;
+    const heap = root.heap as Record<string, {kind?: string}> | undefined;
+    if (reference.kind !== "ref" || !["array", "guest-array"].includes(heap?.[String(reference.id)]?.kind ?? ""))
+      fail("invalidValue", "$.entryPointArgs", "entry-point arguments must be an array");
+  }
   validateRunSnapshotScalars(root);
   if (root.loopIterations !== undefined) {
     const iterations = requireRecord(root.loopIterations, "$.loopIterations");
@@ -859,7 +868,10 @@ function validateHeapValue(value: unknown, path: string, state: ValidationState,
         limits: {...state.limits, maxEntries: Infinity, maxDataSize: Infinity}});
       return;
     }
-  } catch (error) { fail("invalidValue", path, String(error)); }
+  } catch (error) {
+    if (error instanceof SnapshotValidationError) throw error;
+    fail("invalidValue", path, String(error));
+  }
   try { if (record.kind === "regex-object" && record.pattern !== undefined) validateRegexPattern(record.pattern, record.source as string, record.flags as string, heap); }
   catch (error) { fail("invalidValue", path, String(error)); }
   validateErrorType(record, path);
@@ -1015,7 +1027,7 @@ function validateArrayHeap(
     fail(
       "budgetExceeded",
       `${path}.length`,
-      `exceeds collection entry limit ${state.limits.maxEntries}`
+      `exceeds collection entry limit ${state.limits.maxEntries}`, "arrayLength"
     );
   const entries = requireRecord(record.entries, `${path}.entries`);
   for (const key of Object.keys(entries)) {
@@ -1160,7 +1172,7 @@ function validateGenericValue(
       requireString(value, path, state.limits);
       state.dataSize += value.length;
     } else if (Array.isArray(value)) {
-      if (value.length > state.limits.maxEntries) fail("budgetExceeded", path, "array is too large");
+      if (value.length > state.limits.maxEntries) fail("budgetExceeded", path, "array is too large", "arrayLength");
       if (state.dataPropertiesOnly) {
         const entries = snapshotDataEntries(value, path, state.dataPrototypes).filter(([key]) => key !== "length");
         if (entries.length !== value.length)
@@ -1319,7 +1331,7 @@ function limitsFromBudget(budget?: Budget): ValidationLimits {
 function requireArray(value: unknown, path: string, state: ValidationState): unknown[] {
   if (!Array.isArray(value)) fail("invalidType", path, "must be an array");
   if (value.length > state.limits.maxEntries)
-    fail("budgetExceeded", path, `exceeds collection entry limit ${state.limits.maxEntries}`);
+    fail("budgetExceeded", path, `exceeds collection entry limit ${state.limits.maxEntries}`, "arrayLength");
   return value;
 }
 
@@ -1362,7 +1374,7 @@ function requireNonEmptyString(value: unknown, path: string, limits: ValidationL
 function requireString(value: unknown, path: string, limits: ValidationLimits): string {
   if (typeof value !== "string") fail("invalidType", path, "must be a string");
   if (value.length > limits.maxStringLength)
-    fail("budgetExceeded", path, `exceeds string limit ${limits.maxStringLength}`);
+    fail("budgetExceeded", path, `exceeds string limit ${limits.maxStringLength}`, "stringLength");
   return value;
 }
 
@@ -1396,6 +1408,6 @@ function isTaggedValueShape(value: Record<string, unknown>): boolean {
   return typeof value.kind === "string" && TAGGED_VALUE_KINDS.has(value.kind);
 }
 
-function fail(code: SnapshotValidationCode, path: string, detail: string): never {
-  throw new SnapshotValidationError(code, path, detail);
+function fail(code: SnapshotValidationCode, path: string, detail: string, budget?: import("../interp/budget.js").BudgetName): never {
+  throw new SnapshotValidationError(code, path, detail, budget);
 }

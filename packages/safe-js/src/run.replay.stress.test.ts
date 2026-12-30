@@ -167,7 +167,6 @@ describe("checkpoint interaction stress", () => {
     await expect(finishReplay(execution)).rejects.toMatchObject({ name: "AbortError" });
     expect(saved).toMatchObject({
       replay: durable!.replay,
-      initialInputs: durable!.initialInputs,
       random: { seed: 123, state: durable!.random!.state }
     });
     expect(saved?.promiseReplay).toEqual(durable!.promiseReplay);
@@ -252,8 +251,7 @@ describe("checkpoint interaction stress", () => {
     expect(resumed).toMatchObject({ ok: true, returnValue: 42 });
     expect(reconcile).toHaveBeenCalledTimes(1);
     const malformed = structuredClone(first.saved);
-    const nodes = (malformed.initialInputs as any).nodes;
-    nodes[0].properties.entryPointArgs.value = 42;
+    malformed.entryPointArgs = 42;
     reconcile.mockClear();
     await expect(
       run(source, {

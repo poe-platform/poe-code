@@ -290,7 +290,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     createRawJson(node.text);
     return true;
   }
-  if (node.kind !== "guest-temporal-plain-year-month" && node.kind !== "guest-temporal-plain-month-day" && node.kind !== "guest-temporal-zoned-date-time" && node.kind !== "guest-temporal-plain-date" && node.kind !== "guest-temporal-plain-date-time" && node.kind !== "guest-temporal-plain-time" && node.kind !== "guest-temporal-duration" && node.kind !== "guest-temporal-instant" && node.kind !== "guest-proxy" && node.kind !== "guest-proxy-revoker" && !["dynamic-compilation", "source-module-graph", "guest-finalization-registry", "guest-weakref", "guest-weakcollection", "guest-durationformat", "guest-segmenter", "guest-segments", "host-function", "module-function", "async-generator-driver", "async-generator-handler", "async-function-driver", "async-function-handler", "thenable-state", "thenable-resolver", "construction-environment", "iterator-consumer", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame", "capability-executor", "promise-aggregate", "aggregate-entry", "aggregate-handler", "finally-handler", "intrinsic", "symbol-registry", "bound-function", "promise-resolver", "pending-promise", "promise-reaction", "promise-adoption", "adoption-resolver", "guest-function", "guest-class", "guest-generator", "scope-frame", "guest-object", "guest-array", "guest-boxed", "guest-date", "guest-locale", "guest-listformat", "guest-pluralrules", "guest-displaynames", "guest-relativetimeformat", "guest-datetimeformat", "guest-numberformat", "guest-collator", "guest-regex", "guest-promise", "array-iterator", "string-iterator", "async-disposable-stack", "async-cleanup", "async-cleanup-handler", "disposable-stack", "iterator-wrapper", "iterator-helper", "guest-collection-iterator", "guest-regexp-iterator", "map", "set"].includes(String(node.kind))) return false;
+  if (node.kind !== "guest-temporal-plain-year-month" && node.kind !== "guest-temporal-plain-month-day" && node.kind !== "guest-temporal-zoned-date-time" && node.kind !== "guest-temporal-plain-date" && node.kind !== "guest-temporal-plain-date-time" && node.kind !== "guest-temporal-plain-time" && node.kind !== "guest-temporal-duration" && node.kind !== "guest-temporal-instant" && node.kind !== "guest-proxy" && node.kind !== "guest-proxy-revoker" && !["host-input", "dynamic-compilation", "source-module-graph", "guest-finalization-registry", "guest-weakref", "guest-weakcollection", "guest-durationformat", "guest-segmenter", "guest-segments", "host-function", "module-function", "async-generator-driver", "async-generator-handler", "async-function-driver", "async-function-handler", "thenable-state", "thenable-resolver", "construction-environment", "iterator-consumer", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame", "capability-executor", "promise-aggregate", "aggregate-entry", "aggregate-handler", "finally-handler", "intrinsic", "symbol-registry", "bound-function", "promise-resolver", "pending-promise", "promise-reaction", "promise-adoption", "adoption-resolver", "guest-function", "guest-class", "guest-generator", "scope-frame", "guest-object", "guest-array", "guest-boxed", "guest-date", "guest-locale", "guest-listformat", "guest-pluralrules", "guest-displaynames", "guest-relativetimeformat", "guest-datetimeformat", "guest-numberformat", "guest-collator", "guest-regex", "guest-promise", "array-iterator", "string-iterator", "async-disposable-stack", "async-cleanup", "async-cleanup-handler", "disposable-stack", "iterator-wrapper", "iterator-helper", "guest-collection-iterator", "guest-regexp-iterator", "map", "set"].includes(String(node.kind))) return false;
   const reference = (value: unknown, kinds?: string[]) => {
     const ref = record(value);
     fields(ref, ["kind", "id"]);
@@ -299,6 +299,73 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if (kinds !== undefined && !kinds.includes(String(target.kind))) throw new TypeError("Wrong guest heap reference kind.");
     return target;
   };
+  if (node.kind === "host-input") {
+    fields(node, ["kind", "index", "copied", "frames", "copies"], ["names"]);
+    const names = node.names === undefined ? [] : array(node.names);
+    if (!names.every(name => typeof name === "string") || new Set(names).size !== names.length || integer(node.index) > names.length)
+      throw new TypeError("Invalid host input binding position.");
+    reference(node.copied, ["object"]);
+    const native = (value: unknown) => {
+      const input = record(value);
+      if (Object.hasOwn(input, "id")) {
+        fields(input, ["id"]);
+        if (typeof input.id !== "string" || input.id.length === 0) throw new TypeError("Invalid host input identity.");
+      } else {
+        fields(input, ["value"]);
+        if (typeof input.value === "object" && input.value !== null && record(input.value).kind === "ref") reference(input.value, ["symbol"]);
+        else if (typeof input.value === "object" && input.value !== null &&
+            !["undefined", "bigint", "number", "symbol"].includes(String(record(input.value).kind)))
+          throw new TypeError("Host input objects require identities.");
+      }
+    };
+    for (const entry of array(node.copies)) {
+      const pair = array(entry);
+      if (pair.length !== 2) throw new TypeError("Invalid host input identity mapping.");
+      native(pair[0]);
+      if (typeof record(pair[0]).id !== "string") throw new TypeError("Expected host input object identity.");
+    }
+    const frames = array(node.frames);
+    if (frames.length > 0 && node.index === names.length) throw new TypeError("Completed host inputs have pending copies.");
+    for (const entry of frames) {
+      const frame = record(entry);
+      fields(frame, ["input", "kind", "index", "descriptorUnits"], ["copy", "scalar", "phase", "diagnostics", "properties", "keys", "length", "regex", "name"]);
+      native(frame.input);
+      if (!["value", "object", "array", "boxed", "temporal", "error", "arraybuffer", "typed-array", "data-view", "regex", "function", "date", "host-promise", "guest-error"].includes(String(frame.kind))) throw new TypeError("Invalid host input copy.");
+      if (frame.regex !== undefined) {
+        const regex = record(frame.regex);
+        fields(regex, ["source", "flags"], ["parser"]);
+        if (frame.kind !== "regex" || typeof regex.source !== "string" || typeof regex.flags !== "string")
+          throw new TypeError("Invalid host RegExp input.");
+        if (regex.parser !== undefined) validateRegexParser(regex.parser, regex.source, regex.flags, reference);
+      }
+      if (frame.name !== undefined && (typeof frame.name !== "string" || frame.kind !== "function")) throw new TypeError("Invalid host function name.");
+      integer(frame.descriptorUnits);
+      const properties = frame.properties === undefined ? [] : array(frame.properties);
+      if (integer(frame.index) > properties.length) throw new TypeError("Invalid host input property position.");
+      if (frame.keys !== undefined) {
+        const keys = array(frame.keys);
+        if (properties.length > keys.length) throw new TypeError("Invalid host input property list.");
+        for (const key of keys) if (typeof key !== "string") reference(key, ["symbol"]);
+      }
+      if (frame.length !== undefined) integer(frame.length);
+      if (frame.phase !== undefined && !["prototype", "properties", "metadata", "data", "buffer"].includes(String(frame.phase))) throw new TypeError("Invalid host input copy phase.");
+      if (frame.diagnostics !== undefined) {
+        const diagnostics = record(frame.diagnostics);
+        fields(diagnostics, ["name", "message"]);
+        if (typeof diagnostics.name !== "string" || typeof diagnostics.message !== "string") throw new TypeError("Invalid host Error diagnostics.");
+      }
+      if (frame.copy !== undefined) reference(frame.copy, frame.kind === "array" ? ["array", "guest-array"]
+        : frame.kind === "host-promise" ? ["pending-promise", "guest-promise", "promise-reaction"] : frame.kind === "date" ? ["date", "guest-date"] : frame.kind === "function" ? ["host-function", "module-function"] : frame.kind === "regex" ? ["guest-regex", "regex-object"] : frame.kind === "boxed" ? ["boxed", "guest-boxed"] : frame.kind === "arraybuffer" ? ["arraybuffer"] : frame.kind === "typed-array" ? ["float32array", "typedarray"] : frame.kind === "data-view" ? ["dataview"] : frame.kind === "temporal" ? ["guest-temporal-instant", "guest-temporal-duration", "guest-temporal-plain-time", "guest-temporal-plain-date", "guest-temporal-plain-date-time", "guest-temporal-plain-month-day", "guest-temporal-plain-year-month", "guest-temporal-zoned-date-time"] : ["object", "guest-object"]);
+      for (const value of properties) {
+        const property = record(value);
+        fields(property, ["key", "enumerable"], ["value", "writable", "configurable"]);
+        if (typeof property.enumerable !== "boolean" || ["writable", "configurable"].some(key => property[key] !== undefined && typeof property[key] !== "boolean")) throw new TypeError("Invalid host input property descriptor.");
+        if (typeof property.key !== "string") reference(property.key, ["symbol"]);
+        if (Object.hasOwn(property, "value")) native(property.value);
+      }
+    }
+    return true;
+  }
   if (node.kind === "dynamic-compilation") {
     fields(node, ["kind", "index"], ["parsing", "syntax", "task", "operation", "allocation", "scan", "scratch", "guard", "parser"]);
     integer(node.index);
@@ -7699,7 +7766,8 @@ export function validateRegexParser(parserValue: unknown, source: string, flagsT
     if (initial.kind !== "pattern" || initial.step !== 0 || initial.flagIndex !== 0)
       throw new TypeError("Invalid initial RegExp parser frame.");
   }
-  if (frames.length === 0 || compiling && accounting.work === 0) throw new TypeError("Missing RegExp compiler continuation.");
+  // Allocation limits can suspend between work charges with an empty work queue.
+  if (frames.length === 0) throw new TypeError("Missing RegExp compiler continuation.");
   const values: unknown[] = parser.value === undefined ? [] : [parser.value];
   const frameFields: Record<string, [number, string[], string[]]> = {
     pattern: [4, ["flagIndex"], ["body"]], alternation: [1, ["alternatives"], []], sequence: [2, ["elements"], []],

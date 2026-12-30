@@ -27,6 +27,7 @@ export { captureHostContext } from "./host-context.js";
 export { lint, type Diagnostic, type Fix, type LintFixResult, type LintOptions } from "./lint.js";
 export { run } from "./run.js";
 export type { RunPromise } from "./run.js";
+export type { HostInputIdentity } from "./interp/host-input-state.js";
 export type { ExecutionControl } from "./interp/jobs.js";
 export { createRealm, type SafeJSRealm, type RealmOptions, type RealmResult, type RealmLimits } from "./realm.js";
 export { defineExtension, type SafeJSExtension, type ExtensionDefinition, type ExtensionManifest, type ExtensionContext, type HostConstructorOptions, type ExtensionExports, type CallbackOptions, type CallbackInvocation } from "./extensions.js";

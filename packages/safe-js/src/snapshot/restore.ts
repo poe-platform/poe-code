@@ -1,5 +1,6 @@
 import { restrictedArgumentsAccessors } from "../interp/accessors.js";
 import {dynamicCompilations, type DynamicCompilationProgress} from "../parse/dynamic-compilation.js";
+import {hostInputStates, mapHostInputProgress, type HostInputProgress} from "../interp/host-input-state.js";
 import {buildDynamicCompilationSyntax} from "../parse/parser.js";
 import {mapImportExpression, mapBindingExpression, mapBinaryConversionState, mapUpdateExpression} from "../interp/generator-expression-state.js";
 import {reflectionFrames,reflectionMethods,mapReflectionFrame,type ReflectionFrame} from "../interp/reflection-frame.js";
@@ -223,7 +224,7 @@ export type RestoreOptions = {
   source: string;
   importSpecifiers?: readonly string[];
   modules?: ModuleRegistry;
-  moduleOptions?: Pick<ModuleEnvironmentOptions, "nativePromises" | "promiseReplacements">;
+  moduleOptions?: Pick<ModuleEnvironmentOptions, "nativePromises" | "promiseReplacements" | "prepareInputPromise">;
   budget?: Budget;
   signal?: AbortSignal;
 };
@@ -239,6 +240,7 @@ export type RestoredScopeFrame = RuntimeScopeFrame & {
 };
 
 export type RestoredSnapshot = {
+  builtinBindings?: ReturnType<typeof createBuiltinBindings>;
   rootScope?: Scope;
   activateAtomicWaits(): Promise<void>;
   ast: Module;
@@ -255,6 +257,7 @@ export type RestoredSnapshot = {
 };
 
 type RestoreState = {
+  builtinBindings?: ReturnType<typeof createBuiltinBindings>;
   assertActive?: () => void;
   globals?: RestoreOptions["globals"] & {hostCalls?: HostCallJournal};
   shouldCheckpoint?: () => boolean;
@@ -610,6 +613,7 @@ export function restore(
       },
       ast,
       budget,
+      builtinBindings: state.builtinBindings,
       callStack,
       currentAstNodeId: snapshot.currentAstNodeId,
       currentNode,
@@ -1124,7 +1128,8 @@ function initializeIntrinsicRealm(state: RestoreState, realm = 0): Budget {
   const typedArrayPrototypes = float32?.kind !== "intrinsic" ||
     float32.state?.properties.properties.some(([key, descriptor]) => key === "prototype" && descriptor.kind === "data" &&
       !descriptor.writable && !descriptor.enumerable && !descriptor.configurable) === true;
-  createBuiltinBindings({ ...state.globals, budget, compileOwner: state.compilation.owner, functionHasInstance, errorPrototypes, typedArrayPrototypes });
+  const bindings = createBuiltinBindings({ ...state.globals, budget, compileOwner: state.compilation.owner, functionHasInstance, errorPrototypes, typedArrayPrototypes });
+  if (realm === 0) state.builtinBindings = bindings;
   return budget;
 }
 
@@ -1501,6 +1506,19 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
       set.values.add(deserializeValue(entry, state) as SandboxValue);
     }
     return set;
+  }
+
+  if (serialized.kind === "host-input") {
+    const progress = {} as HostInputProgress;
+    hostInputStates.set(progress, {seen: new Map(), restored: true});
+    state.heapValueById.set(id, progress as unknown as SandboxValue);
+    state.initializeIterators.push(() => {
+      const {kind: ignoredKind, ...saved} = serialized;
+      Object.assign(progress, mapHostInputProgress(saved,
+        value => deserializeValue(value, state) as SandboxValue,
+        value => "id" in value ? value : {value: deserializeValue(value.value, state) as SandboxValue}));
+    });
+    return progress as unknown as SandboxValue;
   }
 
   if (serialized.kind === "dynamic-compilation") {

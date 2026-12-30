@@ -1,7 +1,8 @@
+import {hostInputStates, resolveHostInputObject, type HostInputProgress, type HostInputIdentity} from "./interp/host-input-state.js";
 import {invokeRawClosure} from "./interp/values.js";
 import {runCallTrampoline} from "./interp/tail-call.js";
 import {coerceThrownValue,createThrowCompletion,isCapturedException} from "./interp/exceptions.js";
-import {createInputPromiseBinding, prepareReplayInputs, reconnectEntryInputPromises} from "./snapshot/replay-inputs.js";
+import {createInputPromiseBinding, reconnectInputPromises} from "./snapshot/replay-inputs.js";
 import {callEntryPoint} from "./entry-point.js";
 import {HostCallJournal} from "./interp/host-call.js";
 import {promiseContinuations, thenableResolvers} from "./interp/promise-continuations.js";
@@ -39,6 +40,7 @@ import {
   schedulesHostCallbacks,
   wrapHostConstructor,
   wrapCallerInjectedBindings,
+  reconnectHostInputFunction,
   type CallerInjectedBinding,
   type HostBridgeOptions,
   type RealmBridge
@@ -63,7 +65,6 @@ import {
 import {
   deepCopyFromSandbox,
   allocateProducedSandboxValue,
-  deepCopyToSandbox,
   cloneSandboxValue,
   isSandboxClosure,
   isSandboxPromise,
@@ -129,6 +130,7 @@ export type RealmOptions = {
   sourceImportTimeoutMs?: number;
   clock?: RunClock;
   bindings?: Record<string, CallerInjectedBinding>;
+  hostInputIdentity?: HostInputIdentity;
   hostCallResumeProvider?: RunOptions["hostCallResumeProvider"];
   modules?: ModuleRegistry;
   extensions?: readonly SafeJSExtension[];
@@ -209,7 +211,7 @@ class RealmState {
   readonly nativeConversions = { seen: new WeakMap<object, SandboxValue>() };
   readonly modules: Record<string, Record<string, CallerInjectedBinding>>;
   readonly globals: Record<string, CallerInjectedBinding>;
-  readonly builtinBindings: Record<string, SandboxValue>;
+  builtinBindings: Record<string, SandboxValue>;
   hostCalls?: HostCallJournal;
   scope?: Scope;
   sourceGraph?: SourceModuleGraph;
@@ -219,6 +221,7 @@ class RealmState {
   execution?: SandboxPromise;
   entryPointArgs?: SandboxValue[];
   inputBindingNames?: string[];
+  initialInput?: HostInputProgress;
   snapshotScheduler?: SnapshotScheduler<SafeJSSnapshot>;
   pendingCheckpoint?: Promise<void>;
   evaluatingModule = false;
@@ -268,10 +271,19 @@ class RealmState {
     this.extensions = Object.freeze(extensions);
     if (this.extensions.length > this.limits.extensions)
       throw new RangeError("Realm extension limit exceeded.");
-    this.globals = readDataRecord(options.bindings ?? {}, "Realm bindings") as Record<
-      string,
-      CallerInjectedBinding
-    >;
+    const inputs = options.bindings ?? {};
+    if (typeof inputs !== "object" || inputs === null || types.isProxy(inputs) ||
+        ![null, Object.prototype].includes(Object.getPrototypeOf(inputs)))
+      throw new TypeError("Realm bindings must be a plain record.");
+    const descriptors = Object.getOwnPropertyDescriptors(inputs);
+    const keys = Reflect.ownKeys(descriptors);
+    if (keys.length > 4096) throw new RangeError("Realm bindings has too many fields.");
+    this.globals = Object.create(null) as Record<string, CallerInjectedBinding>;
+    for (const key of keys) {
+      if (typeof key !== "string") throw new TypeError("Realm bindings require string keys.");
+      Object.defineProperty(this.globals, key, {...descriptors[key], enumerable: true, configurable: true,
+        ...("value" in descriptors[key] ? {writable: true} : {})});
+    }
     if (options.classicScripts && ["this", "globalThis"].some(name => Object.hasOwn(this.globals, name)))
       throw new TypeError("Classic Script receiver bindings cannot be replaced.");
     this.modules = readModules(options.modules);
@@ -365,6 +377,7 @@ class RealmState {
     compileOwner: this.lease.owner,
     signal: this.controller.signal,
     realm: this.bridge,
+    prepareInputPromise: this.bridge.prepareInputPromise,
     ...(this.source === undefined ? {} : {hostCalls: this.hostCalls})
   });
 
@@ -1114,10 +1127,61 @@ class RealmState {
       }
       Object.assign(this.globals, globals);
     }
-    const snapshot = this.options.snapshot === undefined ? undefined : validateSnapshot(this.options.snapshot, {source: this.source ?? ""}, this.lease.owner);
-    this.hostCalls = new HostCallJournal(hashSource(this.source ?? "", undefined, true, this.sourceType), [], this.options.hostCallResumeProvider, snapshot?.replay, this.budget, this.lease.owner);
+    let snapshot = this.options.snapshot === undefined ? undefined : validateSnapshot(this.options.snapshot, {source: this.source ?? ""}, this.lease.owner);
+    this.hostCalls ??= new HostCallJournal(hashSource(this.source ?? "", undefined, true, this.sourceType), [], this.options.hostCallResumeProvider, snapshot?.replay, this.budget, this.lease.owner);
     this.bridge.hostCalls = this.hostCalls;
     this.hostCalls.resumeExecution();
+    const inputReference = snapshot?.execution as {id?: number} | undefined;
+    const heap = snapshot?.heap as SerializedSnapshot["heap"];
+    const inputFrame = heap?.[String(inputReference?.id)];
+    if (inputFrame?.kind === "host-input") {
+      for (const id of this.hostCalls.inputPromiseOrder()) createInputPromiseBinding(undefined, id, {...this.bridgeOptions(), hostCalls: this.hostCalls});
+      const objects = new Map<string, object>();
+      for (const [native, guest] of inputFrame.copies) {
+        const closure = typeof guest === "object" && guest !== null && "kind" in guest && guest.kind === "ref" ? heap![String(guest.id)] : undefined;
+        if (closure?.kind !== "host-function") continue;
+        if (!("id" in native)) throw new TypeError("Missing host function identity.");
+        reconnectHostInputFunction(resolveHostInputObject(native.id, this.options.hostInputIdentity, objects), closure.capability, this.bridgeOptions());
+      }
+      const restored = restoreExecution({sourceHash: snapshot!.sourceHash, currentAstNodeId: 0,
+        ...(this.sourceType === undefined ? {} : {sourceType: this.sourceType}),
+        scopeChain: [{id: "root", bindings: {execution: snapshot!.execution as import("./snapshot/serialize.js").SerializedSnapshotValue,
+          ...(snapshot!.entryPointArgs === undefined ? {} : {entryPointArgs: snapshot!.entryPointArgs as import("./snapshot/serialize.js").SerializedSnapshotValue})}}],
+        heap, callStack: [], pendingPromises: [], moduleBindings: {}
+      }, {...this.bridgeOptions(), source: this.source ?? "", globals: {sink: this.options.sink, random: this.random.next, clock: this.options.clock}}, this.lease.owner);
+      const args = restored.currentScope.lookup("entryPointArgs");
+      if (args.found) {
+        if (!Array.isArray(args.value)) throw new TypeError("Invalid saved entry-point arguments.");
+        this.entryPointArgs = args.value;
+      }
+      const input = restored.currentScope.lookup("execution");
+      if (!input.found || !hostInputStates.has(input.value as object)) throw new TypeError("Missing host input frame.");
+      this.initialInput = input.value as unknown as HostInputProgress;
+      hostInputStates.get(this.initialInput)!.objects = objects;
+      this.builtinBindings = restored.builtinBindings ?? createBuiltinBindings({budget: this.budget,
+        compileOwner: this.lease.owner, sink: this.options.sink, clock: this.options.clock, random: this.random.next});
+      snapshot = undefined;
+      this.restoringSnapshot = false;
+    }
+    if (snapshot === undefined && this.initialInput === undefined) {
+      this.initialInput = {index: 0, copied: {}, frames: [], copies: []};
+      hostInputStates.set(this.initialInput, {seen: new Map(), identity: this.options.hostInputIdentity});
+    }
+    if (snapshot !== undefined && Array.isArray(snapshot.inputBindingNames)) {
+      const capabilities = new Set<string>();
+      for (const node of Object.values(heap ?? {})) {
+        if (node.kind !== "host-function" || !node.capability.startsWith("host:")) continue;
+        const path: unknown = JSON.parse(node.capability.slice("host:".length));
+        if (Array.isArray(path) && path[0] === "<bindings>" && typeof path[1] === "string") capabilities.add(path[1]);
+      }
+      // Do not invoke completed data getters. Supplied data properties still
+      // participate in the existing restored-binding compatibility checks.
+      for (const name of snapshot.inputBindingNames) {
+        if (typeof name !== "string" || capabilities.has(name)) continue;
+        const descriptor = Object.getOwnPropertyDescriptor(this.globals, name);
+        if (descriptor !== undefined && !("value" in descriptor)) Reflect.deleteProperty(this.globals, name);
+      }
+    }
     const promiseReplacements = new WeakMap<SandboxPromise, SandboxPromise>();
     const inputOptions = {...this.bridgeOptions(), hostCalls: this.hostCalls, promiseReplacements};
     this.bridge.prepareInputPromise = (create, id) => {
@@ -1141,22 +1205,13 @@ class RealmState {
       promiseReplacements.set(promise, prepared);
       return prepared;
     };
-    const bindings = snapshot === undefined ? wrapCallerInjectedBindings(this.globals, this.bridgeOptions()) : undefined;
+    const bindings = snapshot === undefined ? wrapCallerInjectedBindings(this.globals, this.bridgeOptions(), this.initialInput, this.options.hostInputIdentity) : undefined;
+    if (bindings !== undefined) this.initialInput = undefined;
     if (bindings !== undefined && Object.keys(bindings).length > 0) this.inputBindingNames = Object.keys(bindings);
     if (snapshot !== undefined) {
       for (const id of this.hostCalls.inputPromiseOrder()) createInputPromiseBinding(undefined, id, inputOptions);
-    } else if (this.entryPointArgs !== undefined) {
-      this.entryPointArgs = prepareReplayInputs({bindings: {}, imports: {}, entryPointArgs: this.entryPointArgs, importMeta: undefined},
-        undefined, (promise, id) => {
-          const existing = promise === undefined ? undefined : promiseReplacements.get(promise);
-          if (existing !== undefined) return existing;
-          const prepared = createInputPromiseBinding(promise, id, inputOptions).call([]) as SandboxPromise;
-          this.hostCalls!.registerInputPromise(prepared);
-          if (promise !== undefined) promiseReplacements.set(promise, prepared);
-          return prepared;
-        }, undefined, this.compilation, this.hostCalls.registerInputSymbols.bind(this.hostCalls)).values.entryPointArgs;
     }
-    if (this.options.snapshot === undefined) {
+    if (snapshot === undefined) {
       this.scope = new Scope(this.builtinBindings, undefined, undefined, { chargeData: false }).child(
         bindings!,
         this.options.classicScripts ? { globalEnvironment: true } : { functionBoundary: true }
@@ -1199,7 +1254,7 @@ class RealmState {
       if (restored.rootScope === undefined) throw new TypeError("Missing saved realm scope.");
       this.scope = restored.rootScope;
       this.bridge.inputPromises = new WeakMap();
-      if (entryInputs !== undefined) reconnectEntryInputPromises(entryInputs, this.hostCalls, this.bridge.inputPromises, this.budget);
+      if (entryInputs !== undefined) reconnectInputPromises({entryPointArgs: entryInputs, entryPointData: entryInputs}, this.hostCalls, this.bridge.inputPromises, this.budget, true);
       for (const [name, input] of Object.entries(this.globals)) {
         const saved = this.scope.lookup(name);
         if (typeof input === "object" && input !== null && saved.found && isSandboxPromise(saved.value) && saved.value.hostCall?.moduleId === "<inputs>")
@@ -1358,6 +1413,16 @@ class RealmState {
   };
 
   captureSnapshot = (): SafeJSSnapshot => {
+    const context = {sourceHash: hashSource(this.source ?? "", undefined, true, this.sourceType), executionSemantics: EXECUTION_SEMANTICS,
+      ...(this.sourceType === undefined ? {} : {sourceType: this.sourceType}),
+      realm: {classicScripts: this.options.classicScripts ?? false,
+        classicScriptErrors: this.options.classicScriptErrors ?? "fatal",
+        stringCompilation: this.options.stringCompilation ?? "allow",
+        ...(this.options.callbackScheduling === undefined ? {} : {callbackScheduling: this.options.callbackScheduling})},
+      random: {seed: this.random.seed, state: this.random.snapshot()},
+      ...(this.options.clock === undefined ? {} : {clock: this.options.clock.snapshot()})};
+    if (this.initialInput !== undefined) return {...context, bindings: {}, execution: this.initialInput,
+      ...(this.entryPointArgs === undefined ? {} : {entryPointArgs: this.entryPointArgs}), replay: this.hostCalls!.snapshotReplay()};
     if (this.hostCalls === undefined || this.scope === undefined)
       throw new SnapshotNotReadyError("Cannot snapshot a realm before initialization.");
     if (this.source !== undefined && this.sourceType !== "module" && this.execution === undefined)
@@ -1387,8 +1452,7 @@ class RealmState {
       if (invocation?.callbacks.includes(undefined)) throw new SnapshotNotReadyError("Cannot snapshot an active host callback.");
       return invocation === undefined ? [] : [invocation];
     });
-    return {sourceHash: hashSource(this.source ?? "", undefined, true, this.sourceType), executionSemantics: EXECUTION_SEMANTICS,
-      ...(this.sourceType === undefined ? {} : {sourceType: this.sourceType}),
+    return {...context,
       bindings: {}, rootScope: this.scope,
       replay: this.hostCalls!.snapshotReplay(),
       ...(hostBindings.length === 0 ? {} : {hostBindings}),
@@ -1399,12 +1463,7 @@ class RealmState {
       ...(queuedPromiseJobs.length === 0 ? {} : {queuedPromiseJobs}),
       ...(unobservedPromises.length === 0 ? {} : {unobservedPromises}),
       ...(this.sourceGraph === undefined ? {} : {moduleGraph: this.sourceGraph.snapshot()}),
-      realm: {classicScripts: this.options.classicScripts ?? false,
-        classicScriptErrors: this.options.classicScriptErrors ?? "fatal",
-        stringCompilation: this.options.stringCompilation ?? "allow",
-        ...(this.options.callbackScheduling === undefined ? {} : {callbackScheduling: this.options.callbackScheduling})},
-      random: {seed: this.random.seed, state: this.random.snapshot()},
-      ...(this.options.clock === undefined ? {} : {clock: this.options.clock.snapshot()})};
+    };
   };
 
   checkpoint = (): void => {
@@ -1875,9 +1934,19 @@ export function runWithExtensions(source: string, options: RunOptions, jobs = ne
       if (options.snapshotBackend !== undefined || options.snapshotPath !== undefined)
         state.snapshotScheduler = createSnapshotScheduler(options);
       if (options.snapshot === undefined && options.entryPointArgs !== undefined) {
-        state.entryPointArgs = deepCopyToSandbox([...options.entryPointArgs], {
-          compilation: state.compilation, nativePromises: state.bridge.inputPromises
-        }) as SandboxValue[];
+        const hostCalls = state.hostCalls = new HostCallJournal(hashSource(source, undefined, true, options.sourceType), [],
+          options.hostCallResumeProvider, undefined, state.budget, state.lease.owner);
+        hostCalls.resumeExecution();
+        const inputOptions = {...state.bridgeOptions(), hostCalls};
+        state.entryPointArgs = copyHostValueToSandbox([...options.entryPointArgs], [], {...inputOptions,
+          dataOnly: true, registerCapabilities: true, moduleId: "<bindings>", capabilityPath: ["entryPointData"],
+          prepareInputPromise: (create, id) => {
+            const promise = create();
+            const prepared = createInputPromiseBinding(promise, JSON.stringify(JSON.parse(id).slice(1)), inputOptions).call([]) as SandboxPromise;
+            hostCalls.registerInputPromise(prepared);
+            return prepared;
+          }
+        }, {seen: new WeakMap()}, "<root>") as SandboxValue[];
         allocateProducedSandboxValue(state.entryPointArgs, state.budget);
         state.budget.chargeDataUsage(measureSandboxData([state.entryPointArgs]));
       }
@@ -1888,7 +1957,7 @@ export function runWithExtensions(source: string, options: RunOptions, jobs = ne
         if (options.snapshot !== undefined) {
           state!.initialize(options.entryPointArgs);
           topLevel = await suspendJob(state!.restoration!) ?? undefined;
-          if (topLevel === undefined && options.sourceType !== "module") throw new TypeError("Missing saved extension execution frame.");
+          if (topLevel === undefined && options.sourceType !== "module" && state!.restoration !== undefined) throw new TypeError("Missing saved extension execution frame.");
         }
         topLevel ??= await state!.evaluateRaw(source, options.filename, false, options.sourceType);
         const execution = topLevel.snapshot.execution;
@@ -1992,6 +2061,7 @@ function readRealmOptions(value: unknown, oneShot = false): RealmOptions {
   const supported = new Set([
     "bindings",
     "hostCallResumeProvider",
+    "hostInputIdentity",
     "modules",
     "sourceResolver",
     "extensions",

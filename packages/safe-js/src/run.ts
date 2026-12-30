@@ -1,4 +1,5 @@
 import {promiseContinuations, thenableResolvers} from "./interp/promise-continuations.js";
+import {hostInputStates, resolveHostInputObject, type HostInputProgress, type HostInputIdentity} from "./interp/host-input-state.js";
 import {restore as restoreExecution} from "./snapshot/restore.js";
 import type {SerializedSnapshot} from "./snapshot/serialize.js";
 import {getGeneratorOrigin} from "./interp/closure-origin.js";
@@ -61,6 +62,8 @@ import { createBuiltinBindings } from "./interp/globals.js";
 import { releaseObjectPrototype } from "./interp/object-model.js";
 import {
   wrapCallerInjectedBindings,
+  copyHostValueToSandbox,
+  reconnectHostInputFunction,
   type CallerInjectedBinding
 } from "./interp/host-bridge.js";
 import {
@@ -73,7 +76,6 @@ import { consumeSettledHostCall } from "./interp/promise.js";
 import {
   createSandboxPromise,
   allocateProducedSandboxValue,
-  deepCopyToSandbox,
   isSandboxClosure,
   isSandboxPromise,
   measureSandboxData,
@@ -82,7 +84,7 @@ import {
   type SandboxValue,
   type SandboxPromise
 } from "./interp/values.js";
-import { createModuleEnvironment, resolveModuleImports, resolveModuleNamespace, type ModuleEnvironment, type ModuleEnvironmentOptions, type ModuleRegistry } from "./modules/registry.js";
+import { createModuleEnvironment, resolveModuleFunction, resolveModuleImports, resolveModuleNamespace, type ModuleEnvironment, type ModuleEnvironmentOptions, type ModuleRegistry } from "./modules/registry.js";
 import { createModuleNamespace } from "./interp/module-namespace.js";
 import {
   activateOtelSink,
@@ -96,7 +98,7 @@ import {SnapshotNotReadyError} from "./snapshot/not-ready.js";
 import { DUMP_FORMAT_VERSION, EXECUTION_SEMANTICS, inMemoryRunSnapshots, serializeSafeJSSnapshot } from "./snapshot/dump-format.js";
 import { createSnapshotScheduler, type SnapshotScheduler } from "./snapshot/scheduler.js";
 import { UnsnapshotableValueError } from "./snapshot/serialize.js";
-import { createInputPromiseBinding, prepareReplayInputs, projectRestoredModuleInputs, type ReplayInputs } from "./snapshot/replay-inputs.js";
+import { createInputPromiseBinding, prepareReplayInputs, projectRestoredModuleInputs, projectHeapModuleInputs, reconnectInputPromises, type ReplayInputs } from "./snapshot/replay-inputs.js";
 import {
   decodeReplayData,
   MissingReplayCapabilityError,
@@ -113,6 +115,7 @@ export type RunOptions = {
   grants?: RealmOptions["grants"];
   limits?: RealmOptions["limits"];
   bindings?: Record<string, CallerInjectedBinding>;
+  hostInputIdentity?: HostInputIdentity;
   budget?: Budget;
   clock?: RunClock;
   entryPointArgs?: readonly unknown[];
@@ -153,6 +156,7 @@ export type RunSnapshot = SafeJSSnapshot & {
   replayError?: string;
   promiseReplay?: PromiseReplaySnapshot;
   initialInputs?: ReplayData;
+  entryPointArgs?: SandboxValue[];
   loopIterations?: Record<string, LoopIterationSnapshot>;
   pendingAwaits?: RunPendingAwaitSnapshot[];
   random?: {
@@ -221,6 +225,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
     const releaseRejections = retainValues(budget, () => promiseTracker.snapshot());
     let rootedResolver: Awaited<ReturnType<typeof import("./modules/source-files.js").createRootedSourceResolver>> | undefined;
     let failed = true;
+    let inputHostCalls: HostCallJournal | undefined;
     try {
       let restoredSnapshot: SafeJSSnapshot | undefined;
       try { restoredSnapshot =
@@ -254,26 +259,61 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
       if (options.sourceType === undefined && restoredSnapshot?.sourceType === undefined && options.sourceResolver !== undefined)
         throw new TypeError("Source resolution requires sourceType: 'module'.");
       const sourceType = options.sourceType ?? restoredSnapshot?.sourceType;
+      const generator = options.random ?? createReplayableRandom({seed: options.randomSeed, snapshot: restoredSnapshot});
+      const random = {seed: generator.seed, initialState: generator.snapshot(), generator};
+      let restoredBuiltinBindings: ReturnType<typeof createBuiltinBindings> | undefined;
       const compilingSnapshot = restoredSnapshot?.sourceHash.startsWith("raw:") ? restoredSnapshot : undefined;
       let initialCompilation: DynamicCompilationProgress = {index: 0};
-      if (compilingSnapshot !== undefined) {
+      let initialInput: HostInputProgress = {index: 0, copied: {}, frames: [], copies: []};
+      hostInputStates.set(initialInput, {seen: new Map(), identity: options.hostInputIdentity});
+      const inputReference = restoredSnapshot?.execution as {id?: number} | undefined;
+      const inputSnapshot = (restoredSnapshot?.heap as SerializedSnapshot["heap"] | undefined)?.[String(inputReference?.id)]?.kind === "host-input" ? restoredSnapshot : undefined;
+      const preparingSnapshot = compilingSnapshot ?? inputSnapshot;
+      if (preparingSnapshot !== undefined) {
         let restored: ReturnType<typeof restoreExecution>;
-        try {restored = restoreExecution({sourceHash: compilingSnapshot.sourceHash,
+        const inputObjects = new Map<string, object>();
+        try {
+          if (inputSnapshot !== undefined) {
+            inputHostCalls = new HostCallJournal(inputSnapshot.sourceHash, readHostCallSnapshot(inputSnapshot), options.hostCallResumeProvider, inputSnapshot.replay as HostCallReplay | undefined, budget, operation.owner);
+            inputHostCalls.resumeExecution();
+            for (const id of inputHostCalls.inputPromiseOrder()) createInputPromiseBinding(undefined, id,
+              {budget, compileOwner: operation.owner, hostCalls: inputHostCalls, signal: options.signal, lifecycle});
+            const heap = inputSnapshot.heap as NonNullable<SerializedSnapshot["heap"]>;
+            const frame = heap[String(inputReference!.id)];
+            if (frame.kind !== "host-input") throw new TypeError("Missing host input frame.");
+            for (const [native, guest] of frame.copies) {
+              const closure = typeof guest === "object" && guest !== null && "kind" in guest && guest.kind === "ref" ? heap[String(guest.id)] : undefined;
+              if (closure?.kind !== "host-function") continue;
+              if (!("id" in native) || options.hostInputIdentity === undefined) throw new TypeError("Restoring this input requires hostInputIdentity.");
+              const value = resolveHostInputObject(native.id, options.hostInputIdentity, inputObjects);
+              reconnectHostInputFunction(value, closure.capability, {budget, compileOwner: operation.owner, hostCalls: inputHostCalls, signal: options.signal, lifecycle});
+            }
+          }
+          restored = restoreExecution({sourceHash: preparingSnapshot.sourceHash,
           ...(sourceType === undefined ? {} : {sourceType}), currentAstNodeId: 0,
-          scopeChain: [{id: "root", bindings: {execution: compilingSnapshot.execution as import("./snapshot/serialize.js").SerializedSnapshotValue}}],
-          heap: compilingSnapshot.heap as SerializedSnapshot["heap"], callStack: [], pendingPromises: [], moduleBindings: {}
-        }, {source, importSpecifiers: options.importSpecifiers, budget}, operation.owner);}
+          scopeChain: [{id: "root", bindings: {execution: preparingSnapshot.execution as import("./snapshot/serialize.js").SerializedSnapshotValue}}],
+          heap: preparingSnapshot.heap as SerializedSnapshot["heap"], callStack: [], pendingPromises: [], moduleBindings: {}
+        }, {source, importSpecifiers: options.importSpecifiers, budget, hostCalls: inputHostCalls,
+          globals: {sink: options.sink, random: generator.next, clock: options.clock}}, operation.owner);
+          restoredBuiltinBindings = restored.builtinBindings;
+        }
         catch (error) {
           if (error instanceof SnapshotValidationError && error.code === "budgetExceeded" ||
               isFatalSandboxError(error) && error.code === "budgetExceeded") {
-            completedSnapshot = compilingSnapshot as RunSnapshot;
+            completedSnapshot = preparingSnapshot as RunSnapshot;
             dumpController.finalize(completedSnapshot);
           }
           throw error;
         }
         const execution = restored.currentScope.lookup("execution");
-        if (!execution.found || !dynamicCompilations.has(execution.value as object)) throw new TypeError("Missing initial compiler frame.");
-        initialCompilation = execution.value as unknown as DynamicCompilationProgress;
+        if (inputSnapshot !== undefined) {
+          if (!execution.found || !hostInputStates.has(execution.value as object)) throw new TypeError("Missing host input frame.");
+          initialInput = execution.value as unknown as HostInputProgress;
+          hostInputStates.get(initialInput)!.objects = inputObjects;
+        } else {
+          if (!execution.found || !dynamicCompilations.has(execution.value as object)) throw new TypeError("Missing initial compiler frame.");
+          initialCompilation = execution.value as unknown as DynamicCompilationProgress;
+        }
         restoredSnapshot = undefined;
       }
       if (sourceType === "module" && options.entryPointArgs !== undefined)
@@ -325,7 +365,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
           let module: Module;
           let sourceHash: string;
           let executionSourceHash: string | undefined;
-          const resumeSourceSteps = restoredSnapshot === undefined ? undefined : budget.suspendStepCounting();
+          const resumeSourceSteps = restoredSnapshot === undefined && inputSnapshot === undefined ? undefined : budget.suspendStepCounting();
           try {
             try {
               parsedSource = sourceType === "module" ? parseSourceModule(source, filename, operation.owner, {sharedPositions: true, compactAst: true, progress: initialCompilation}) : undefined;
@@ -349,7 +389,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
             if (durable) executionSourceHash = sourceType === "module" ? sourceHash : options.importSpecifiers === undefined
               ? hashSource(source, operation.owner) : hashParsedAst(module);
           } finally {resumeSourceSteps?.();}
-          const createHostCalls = () => new HostCallJournal(
+          const createHostCalls = () => inputHostCalls ?? new HostCallJournal(
             sourceHash,
             readHostCallSnapshot(restoredSnapshot),
             options.hostCallResumeProvider,
@@ -360,10 +400,6 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
           const hostCalls = !durable ? createHostCalls() : promiseReplayContext.exit(createHostCalls);
           leaveHostReplay = hostCalls.dispose.bind(hostCalls);
           promiseReplay?.validateCallbacks(hostCalls.callbackPositions());
-          const generator =
-            options.random ??
-            createReplayableRandom({ seed: options.randomSeed, snapshot: restoredSnapshot });
-          const random = { seed: generator.seed, initialState: generator.snapshot(), generator };
           const interpreterSnapshot =
             restoredSnapshot?.replay === undefined && hasLoopIterationSnapshot(restoredSnapshot)
               ? {
@@ -371,7 +407,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
                   resumeNodeId: (restoredSnapshot as RunSnapshot).pendingAwaits?.[0]?.nodeId
                 }
               : undefined;
-          const builtinBindings = !durable ? createBuiltinBindings({
+          const builtinBindings = !durable ? restoredBuiltinBindings ?? createBuiltinBindings({
             compileOwner: operation.owner,
             budget,
             hostCalls,
@@ -382,10 +418,26 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
           const nativePromises = new WeakMap<object, SandboxPromise>();
           const inputPromiseReplacements = new WeakMap<SandboxPromise, SandboxPromise>();
           const restoredInputPromises = new Map<SandboxPromise, string>();
+          const prepareInputPromise = (promise: SandboxPromise | undefined, id: string): SandboxPromise => {
+            if (promise !== undefined && hostCalls.identifyPromise(promise) !== undefined) return promise;
+            const binding = createInputPromiseBinding(promise, id, {
+              budget, hostCalls, compileOwner: compilation.owner, signal: options.signal, lifecycle,
+              promiseReplacements: inputPromiseReplacements
+            });
+            // The saved heap reconnects this operation. Preparing legacy inputs must not issue it again.
+            if (restoringExecution) {
+              if (promise !== undefined) restoredInputPromises.set(promise, id);
+              return createSandboxPromise(Promise.resolve(undefined), {trackReplay: false});
+            }
+            const prepared = binding.call([]) as SandboxPromise;
+            hostCalls.registerInputPromise(prepared);
+            if (promise !== undefined) inputPromiseReplacements.set(promise, prepared);
+            return prepared;
+          };
           let suppliedBindings = options.bindings;
-          if (durable && restoredSnapshot?.initialInputs !== undefined && suppliedBindings !== undefined) {
+          if (durable && suppliedBindings !== undefined) {
             const required = new Set<string>();
-            const pending: unknown[] = [restoredSnapshot.initialInputs];
+            const pending: unknown[] = [restoredSnapshot?.initialInputs];
             while (pending.length > 0) {
               const value = pending.pop();
               if (value === null || typeof value !== "object") continue;
@@ -400,7 +452,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
               for (const child of Object.values(entry)) if (child !== null && typeof child === "object") pending.push(child);
             }
             // A foreign realm can retain a host binding absent from the caller's initial inputs.
-            for (const value of Object.values(restoredSnapshot.heap ?? {})) {
+            for (const value of Object.values(restoredSnapshot?.heap ?? {})) {
               const entry = value as {kind?: string; capability?: string};
               if (entry.kind !== "host-function" || typeof entry.capability !== "string" || !entry.capability.startsWith("host:")) continue;
               let path: unknown;
@@ -414,22 +466,41 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
               required.has(name) && Object.getOwnPropertyDescriptor(suppliedBindings!, name)?.enumerable
                 ? [[name, suppliedBindings![name]]] : []));
           }
-          const callerBindings = convertInitialInput(() =>
-            suppliedBindings === undefined
+          let callerBindings: Record<string, SandboxValue>;
+          try {callerBindings = convertInitialInput(() =>
+            suppliedBindings === undefined && inputSnapshot === undefined
               ? {}
-              : wrapCallerInjectedBindings(suppliedBindings, {
+              : wrapCallerInjectedBindings(suppliedBindings ?? {}, {
                   budget,
                   compileOwner: operation.owner,
                   hostCalls,
                   moduleId: "<bindings>",
                   signal: options.signal,
                   lifecycle,
-                  nativePromises
-                })
-          );
-          const importMeta = convertInitialInput(
-            () => deepCopyToSandbox(options.importMeta ?? {}, { compilation, nativePromises }) as Record<string, SandboxValue>
-          );
+                  nativePromises,
+                  prepareInputPromise: durable ? undefined : (create, id) => prepareInputPromise(create(), id)
+                }, initialInput, options.hostInputIdentity)
+          );} catch (error) {
+            if (isFatalSandboxError(error) && error.code === "budgetExceeded") {
+              const snapshot: RunSnapshot = {version: DUMP_FORMAT_VERSION, executionSemantics, sourceHash,
+                ...(sourceType === undefined ? {} : {sourceType}), bindings: {}, execution: initialInput,
+                replay: hostCalls.snapshotReplay()};
+              inMemoryRunSnapshots.set(snapshot, source);
+              completedSnapshot = snapshot;
+              try {completedSnapshot = JSON.parse(serializeSafeJSSnapshot(snapshot)) as RunSnapshot;}
+              catch { /* Preserve the budget failure; dump reports unsupported recovery data. */ }
+              dumpController.finalize(completedSnapshot);
+            }
+            throw error;
+          }
+          const legacyInputs = restoredSnapshot?.initialInputs;
+          const copyInput = (value: unknown, name: string) => copyHostValueToSandbox(value, [], {
+            budget, compileOwner: operation.owner, hostCalls, signal: options.signal, lifecycle, nativePromises,
+            registerCapabilities: true, moduleId: "<bindings>", capabilityPath: [name], dataOnly: true,
+            prepareInputPromise: (create, id) => prepareInputPromise(create(), JSON.stringify(JSON.parse(id).slice(1)))
+          }, {seen: new WeakMap()}, "<root>");
+          const importMeta = convertInitialInput(() => durable && legacyInputs === undefined ? {}
+            : copyInput(options.importMeta ?? {}, "importMeta") as Record<string, SandboxValue>);
           if (restoredSnapshot?.migration !== undefined) {
             if (Object.hasOwn(importMeta, "migration"))
               throw new TypeError(
@@ -442,34 +513,20 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
               writable: true
             });
           }
-          const prepareInputPromise = (promise: SandboxPromise | undefined, id: string): SandboxPromise => {
-            const binding = createInputPromiseBinding(promise, id, {
-              budget, hostCalls, compileOwner: compilation.owner, signal: options.signal, lifecycle,
-              promiseReplacements: inputPromiseReplacements
-            });
-            // The saved heap reconnects this operation. Preparing legacy inputs must not issue it again.
-            if (durable) {
-              if (promise !== undefined) restoredInputPromises.set(promise, id);
-              return createSandboxPromise(Promise.resolve(undefined), {trackReplay: false});
-            }
-            const prepared = binding.call([]) as SandboxPromise;
-            hostCalls.registerInputPromise(prepared);
-            if (promise !== undefined) inputPromiseReplacements.set(promise, prepared);
-            return prepared;
-          };
           let moduleEnvironment: ModuleEnvironment | undefined;
           const suppliedModules = durable && restoredSnapshot?.initialInputs !== undefined && options.modules !== undefined
-            ? projectRestoredModuleInputs(options.modules, restoredSnapshot.initialInputs as ReplayData) : options.modules;
-          const moduleOptions: ModuleEnvironmentOptions = {budget,compileOwner:operation.owner,hostCalls,signal:options.signal,nativePromises};
+            ? projectRestoredModuleInputs(options.modules, restoredSnapshot.initialInputs as ReplayData)
+            : durable && options.modules !== undefined ? projectHeapModuleInputs(options.modules, restoredSnapshot?.heap as SerializedSnapshot["heap"]) : options.modules;
+          const moduleOptions: ModuleEnvironmentOptions = {budget,compileOwner:operation.owner,hostCalls,signal:options.signal,nativePromises,
+            prepareInputPromise: legacyInputs === undefined ? (create, id) => prepareInputPromise(create(), id) : undefined};
           const moduleInputOwner = {};
           let moduleInputSize = 0;
-          const initialInputs = prepareReplayInputs<ReplayInputs>(
-            {
+          const values: ReplayInputs = {
               bindings: callerBindings,
               imports: convertInitialInput(() => {
                 const modules = suppliedModules;
                 moduleEnvironment = createModuleEnvironment(modules, moduleOptions);
-                return sourceType === "module" ? {} : resolveModuleImports(module, modules, {
+                return sourceType === "module" || durable && legacyInputs === undefined ? {} : resolveModuleImports(module, modules, {
                   environment: moduleEnvironment,
                   budget,
                   compileOwner: operation.owner,
@@ -479,13 +536,14 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
                 });
               }),
               entryPointArgs: convertInitialInput(() =>
-                options.entryPointArgs === undefined
+                options.entryPointArgs === undefined || durable && legacyInputs === undefined
                   ? undefined
-                  : (deepCopyToSandbox([...options.entryPointArgs], { compilation, nativePromises }) as SandboxValue[])
+                  : copyInput([...options.entryPointArgs], "entryPointArgs") as SandboxValue[]
               ),
               importMeta
-            },
-            restoredSnapshot?.initialInputs,
+            };
+          const initialInputs = legacyInputs === undefined ? {values, snapshot: undefined} : prepareReplayInputs<ReplayInputs>(
+            values, legacyInputs,
             prepareInputPromise,
             hostCalls.rebindHostCapability.bind(hostCalls),
             compilation,
@@ -499,14 +557,14 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
           };
           if (moduleEnvironment !== undefined) {
             moduleOptions.prepareNamespace = (namespace,name) => {
-              const prepared = initialInputs.prepareNamespace(namespace,name);
+              const prepared = "prepareNamespace" in initialInputs ? initialInputs.prepareNamespace(namespace,name) : namespace;
               const included = new Set<CompileTicket>();
               const size = measureSandboxData([prepared],{...defaultDataMeasurementOptions,ignoreClosureCaptures:true,compileTickets:included});
               budget.reconcileCompileData(moduleInputSize+size,included,included,moduleInputOwner);
               moduleInputSize += size;
               return prepared;
             };
-            for (const name of Object.keys(initialInputs.snapshot.namespaceRoots ?? {})) {
+            for (const name of Object.keys(initialInputs.snapshot?.namespaceRoots ?? {})) {
               if (moduleEnvironment.available.includes(name)) resolveModuleNamespace(moduleEnvironment,name,false);
               else {
                 moduleEnvironment.available.push(name);
@@ -514,7 +572,23 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
               }
             }
             for (const [name, namespace] of Object.entries(moduleEnvironment.namespaces))
-              initialInputs.captureNamespace(namespace as Record<string,SandboxValue>,name);
+              if ("captureNamespace" in initialInputs) initialInputs.captureNamespace(namespace as Record<string,SandboxValue>,name);
+          }
+          if (durable && legacyInputs === undefined && moduleEnvironment !== undefined) {
+            const heap = restoredSnapshot?.heap as NonNullable<SerializedSnapshot["heap"]>;
+            const pending: unknown[] = Object.values(heap).flatMap(node => node.kind === "scope-frame"
+              ? node.cells.flatMap(cell => cell.initialized ? [cell.value] : []) : []);
+            const seen = new Set<unknown>();
+            while (pending.length > 0) {
+              const value = pending.pop();
+              if (value === null || typeof value !== "object" || seen.has(value)) continue;
+              seen.add(value);
+              const ref = value as {kind?: string; id?: number};
+              const node = ref.kind === "ref" ? heap[String(ref.id)] : undefined;
+              if (node?.kind === "module-function") resolveModuleFunction(moduleEnvironment, {module: node.module, path: node.path});
+              else if (node === undefined) pending.push(...Object.values(value));
+              else if (node.kind !== "scope-frame" && node.kind !== "module-namespace" && node.kind !== "intrinsic") pending.push(node);
+            }
           }
           hostCalls.validateHostCapabilities();
           const inputTickets = new Set<CompileTicket>();
@@ -528,7 +602,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
             { ...defaultDataMeasurementOptions, ignoreClosureCaptures: true, compileTickets: inputTickets }
           );
           budget.reconcileCompileData(inputSize, inputTickets, inputTickets, initialInputs);
-          const entryPointArgs = initialInputs.values.entryPointArgs;
+          let entryPointArgs = initialInputs.values.entryPointArgs;
           if (entryPointArgs !== undefined) allocateProducedSandboxValue(entryPointArgs, budget);
           const cancelableCallerBindings = wrapCancelableBindings(
             initialInputs.values.bindings,
@@ -552,7 +626,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
           executionScope.moduleEnvironment = moduleEnvironment;
           const resources = runResources.getStore();
           const createRunSnapshot = (input: Omit<Parameters<typeof buildRunSnapshot>[0], "promiseTracker" | "source" | "resources">) => buildRunSnapshot({
-            ...input, source, promiseTracker, resources, ...(sourceType === "module" ? {sourceType} : {}),
+            ...input, entryPointArgs, source, promiseTracker, resources, ...(sourceType === "module" ? {sourceType} : {}),
             ...(sourceGraph === undefined ? {} : {bindings: {}, moduleGraph: sourceGraph.snapshot()})
           });
           const activeSnapshotScheduler = createSnapshotScheduler<RunSnapshot>({
@@ -635,8 +709,10 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
           });
           if (durable && restoredSnapshot !== undefined) {
             hostCalls.resumeExecution();
+            if (legacyInputs === undefined) for (const id of hostCalls.inputPromiseOrder()) prepareInputPromise(undefined, id);
             const restored = restoreExecution({...(sourceType === "module" ? {sourceType} : {}), sourceHash: executionSourceHash!, currentAstNodeId: 0,
               scopeChain: [{id: "root", bindings: {
+                ...(restoredSnapshot.entryPointArgs === undefined ? {} : {entryPointArgs: restoredSnapshot.entryPointArgs as import("./snapshot/serialize.js").SerializedSnapshotValue}),
                 ...(restoredSnapshot.execution === undefined ? {} : {execution: restoredSnapshot.execution as import("./snapshot/serialize.js").SerializedSnapshotValue}),
                 ...(restoredSnapshot.moduleGraph === undefined ? {} : {moduleGraph: restoredSnapshot.moduleGraph as import("./snapshot/serialize.js").SerializedSnapshotValue}),
                 ...(restoredSnapshot.hostCalls === undefined ? {} : {hostCalls: restoredSnapshot.hostCalls as import("./snapshot/serialize.js").SerializedSnapshotValue}),
@@ -645,7 +721,8 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
                 ...(restoredSnapshot.pendingHostCalls === undefined ? {} : {pendingHostCalls: restoredSnapshot.pendingHostCalls as import("./snapshot/serialize.js").SerializedSnapshotValue})}}],
               heap: (restoredSnapshot.heap ?? {}) as SerializedSnapshot["heap"], callStack: [], pendingPromises: [], moduleBindings: {}
             }, {source, importSpecifiers: options.importSpecifiers, budget, hostCalls, hostBindings: restoredSnapshot.hostBindings as import("./snapshot/serialize.js").SerializedSnapshotValue | undefined, modules: suppliedModules,
-              moduleOptions: {nativePromises,promiseReplacements:inputPromiseReplacements}, signal: options.signal, jobs,
+              moduleOptions: {nativePromises,promiseReplacements:inputPromiseReplacements,
+                prepareInputPromise: legacyInputs === undefined ? (create, id) => prepareInputPromise(create(), id) : undefined}, signal: options.signal, jobs,
               globals: {sink: options.sink, random: random.generator.next, clock: options.clock}, shouldCheckpoint: () => activeSnapshotScheduler.checkpointDue, onYield: onRestoredYield}, operation.owner);
             for (const [promise, id] of restoredInputPromises) {
               const record = hostCalls.records.find(record => record.moduleId === "<inputs>" && record.operation === id);
@@ -653,6 +730,13 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
               if (saved !== undefined) inputPromiseReplacements.set(promise, saved);
             }
             restoredInputPromises.clear();
+            if (legacyInputs === undefined) reconnectInputPromises({bindings: options.bindings,
+              entryPointArgs: options.entryPointArgs, moduleNamespaces: options.modules, importMeta: options.importMeta}, hostCalls, nativePromises, budget);
+            const args = restored.currentScope.lookup("entryPointArgs");
+            if (args.found) {
+              if (!Array.isArray(args.value)) throw new TypeError("Invalid saved entry-point arguments.");
+              entryPointArgs = args.value;
+            }
             const unobserved = restored.currentScope.lookup("unobservedPromises");
             if (unobserved.found) {
               if (!Array.isArray(unobserved.value) || !unobserved.value.every(isSandboxPromise))
@@ -871,6 +955,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
       failed = !executionResult.ok;
       return executionResult;
     } finally {
+      inputHostCalls?.dispose();
       releaseRejections();
       releaseObjectPrototype(budget);
       compilation.dispose();
@@ -975,6 +1060,7 @@ function buildRunSnapshot(input: {
   promiseReplay: PromiseReplay | undefined;
   promiseTracker: SandboxPromiseRejectionTracker;
   initialInputs?: ReplayData;
+  entryPointArgs?: SandboxValue[];
   loopIterations?: Record<string, LoopIterationSnapshot>;
   pendingAwaits?: RunPendingAwaitSnapshot[];
   randomResumeState?: number;
@@ -1031,6 +1117,7 @@ function buildRunSnapshot(input: {
     ...(replay === undefined ? {} : { replay }),
     ...(replayError === undefined ? {} : { replayError }),
     ...(input.initialInputs === undefined ? {} : { initialInputs: structuredClone(input.initialInputs) }),
+    ...(input.entryPointArgs === undefined ? {} : {entryPointArgs: input.entryPointArgs}),
     ...(input.promiseReplay === undefined ? {} : {promiseReplay: input.promiseReplay.snapshot()}),
     ...(input.pendingAwaits === undefined || input.pendingAwaits.length === 0
       ? {}

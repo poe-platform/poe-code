@@ -20,7 +20,7 @@ describe("failed run recovery checkpoints", () => {
       source
     });
     expect(snapshot).toHaveProperty("replay");
-    expect(snapshot).toHaveProperty("initialInputs");
+    expect(snapshot).not.toHaveProperty("initialInputs");
     expect(snapshot).toHaveProperty("execution");
     expect(snapshot).not.toHaveProperty("promiseReplay");
     const resumed = run(source, { bindings: { effect }, entryPointArgs: [], snapshot });
@@ -230,7 +230,7 @@ describe("failed run recovery checkpoints", () => {
     expect(close).toHaveBeenCalledOnce();
     expect(write).toHaveBeenCalledOnce();
     expect(write).toHaveBeenCalledWith(
-      expect.objectContaining({ replay: expect.any(Object), initialInputs: expect.any(Object) })
+      expect.objectContaining({ replay: expect.any(Object), execution: expect.any(Object) })
     );
   });
 

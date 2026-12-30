@@ -55,9 +55,42 @@ test("mkdir retains textual options, creation masks and explicit directory modes
   assert.deepEqual(await run(fs, ["-p", "--mode=u+x", "parent/child"]), { exitCode: 0, stdout: "", stderr: "" });
   assert.equal((await statFusePath(fs, "/parent/child")).mode! & 0o7777, 0o777);
   assert.equal((await statFusePath(fs, "/parent")).mode! & 0o7777, 0o700);
-  assert.equal((await run(fs, ["-m", "invalid", "bad"])).exitCode, 2);
-  await assert.rejects(statFusePath(fs, "/bad"), { code: "ENOENT" });
   assert.equal((await run(fs, [])).exitCode, 2);
+});
+
+// Recorded GNU mkdir behavior: reject the selected mode before creating anything.
+for (const mode of ["bad", "888", "u+z", "u=rwx,", ""]) {
+  for (const option of [["-m", mode], [`--mode=${mode}`]]) {
+    test(`mkdir rejects invalid mode ${JSON.stringify(option)} with status 1`, async t => {
+      const fs = fixture();
+      t.after(() => fs.destroy());
+      const result = await run(fs, ["-pv", "first", ...option, "parent/child"]);
+      assert.equal(result.exitCode, 1);
+      assert.equal(result.stdout, "");
+      assert.match(result.stderr, /mkdir: invalid mode/u);
+      await assert.rejects(statFusePath(fs, "/first"), { code: "ENOENT" });
+      await assert.rejects(statFusePath(fs, "/parent"), { code: "ENOENT" });
+    });
+  }
+}
+
+for (const option of [["-m", "750"], ["--mode=u=rwx,g=rx,o="], ["-m", "bad", "--mode=750"]]) {
+  test(`mkdir uses the last mode ${JSON.stringify(option)}`, async t => {
+    const fs = fixture();
+    t.after(() => fs.destroy());
+    assert.deepEqual(await run(fs, [...option, "made"]), { exitCode: 0, stdout: "", stderr: "" });
+    assert.equal((await statFusePath(fs, "/made")).mode! & 0o7777, 0o750);
+  });
+}
+
+test("mkdir handles help before compiling an invalid mode", async t => {
+  const fs = fixture();
+  t.after(() => fs.destroy());
+  const result = await run(fs, ["--mode=bad", "--help", "made"]);
+  assert.equal(result.exitCode, 0);
+  assert.match(result.stdout, /^Usage:/u);
+  assert.equal(result.stderr, "");
+  await assert.rejects(statFusePath(fs, "/made"), { code: "ENOENT" });
 });
 
 // Recorded GNU coreutils expectations: create the exact name, retain its neighbor.

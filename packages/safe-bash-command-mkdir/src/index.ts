@@ -5,7 +5,7 @@ import { escapeText } from "safe-bash-contracts/escaping";
 import { dirname, normalizePath, pathOf } from "safe-bash-contracts/path";
 import { creationUmask } from "safe-bash-contracts/runtime-control";
 import { shellValueByteLength, shellValueBytes, shellValueFromBytes, shellValueText, type ShellValue } from "safe-bash-contracts/value";
-import { codeOf, concatenate, define, diagnostic, options, output, requireOperands, value } from "safe-bash-io-engine/internal";
+import { codeOf, concatenate, define, diagnostic, options, output, requireOperands, UsageError, value } from "safe-bash-io-engine/internal";
 import { admitFilesystemModes, filesystemCommandRequirements } from "safe-bash-io-engine/commands/filesystem-requirements";
 import { modeChange } from "safe-bash-io-engine/commands/mode-change";
 
@@ -59,7 +59,14 @@ export function createMkdirCommand(configuration: MkdirCommandsOptions = {}): Co
     const mode = value(parsed, "m");
     const mask: unknown = Reflect.get(context.fs, creationUmask);
     const umask = typeof mask === "number" ? mask : 0o022;
-    const directoryMode = mode === undefined ? undefined : modeChange(mode, umask)({ type: "directory", mode: 0o777 });
+    let directoryMode: number | undefined;
+    try {
+      directoryMode = mode === undefined ? undefined : modeChange(mode, umask)({ type: "directory", mode: 0o777 });
+    } catch (error) {
+      if (!(error instanceof UsageError)) throw error;
+      await diagnostic(context, error);
+      return { exitCode: 1 };
+    }
     const recursive = parsed.flags.has("p");
     const createDirectory = async (operand: ShellValue, preflight: boolean): Promise<void> => {
       const path = operandPath(context, operand);

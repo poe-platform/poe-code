@@ -55,7 +55,7 @@ export async function* expandedSource(document: IndexedDocument, start: number, 
         pending += character;
         if (character === "\r") column = 0;
         else if (character === "\b") column = Math.max(0, column - 1);
-        else if (character !== "\u0007" && character !== "\f" && character !== "\v") column += (character < "\u00a0" ? 1 : portableWidth(character.codePointAt(0)!));
+        else if (character !== "\0" && character !== "\u0007" && character !== "\f" && character !== "\v") column += (character < "\u00a0" ? 1 : portableWidth(character.codePointAt(0)!));
       }
       if (pending.length >= 4096) { yield encodeBytes(pending, utf8 ? "utf8" : "latin1"); pending = ""; }
     }
@@ -91,7 +91,7 @@ export async function* comparisonSource(document: IndexedDocument, options: Diff
             if (character === "\t") { const tabsize = options.tabsize ?? 8; count = tabsize - column % tabsize; expanded = " "; column += count; }
             else if (character === "\r") column = 0;
             else if (character === "\b") column = Math.max(0, column - 1);
-            else if (character !== "\u0007" && character !== "\f" && character !== "\v") column += (character < "\u00a0" ? 1 : portableWidth(character.codePointAt(0)!));
+            else if (character !== "\0" && character !== "\u0007" && character !== "\f" && character !== "\v") column += (character < "\u00a0" ? 1 : portableWidth(character.codePointAt(0)!));
           }
           for (let offset = 0; offset < count; offset++) {
             let value = expanded;

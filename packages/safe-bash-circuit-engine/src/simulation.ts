@@ -330,7 +330,7 @@ export class CircuitSimulation {
         pins.forEach((pin, index) => connect(pin, index < 7 ? ground : pin));
         continue;
       }
-      if (["inverter", "schmitt", "and", "nand", "or", "nor", "xor"].includes(e.kind)) {
+      if (["inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind)) {
         pins.forEach((pin, index) => connect(pin, index === pins.length - 1 ? ground : pin));
         continue;
       }
@@ -441,7 +441,7 @@ export class CircuitSimulation {
     this.capacitorResistance = series;
     let size = this.nodeCount;
     this.sourceIndices = circuit.elements.map(e => {
-      const count = e.kind === "dac" ? 1 : e.kind === "adc" ? e.params[0]! : e.kind === "multiplexer" ? 1 : e.kind === "demultiplexer" ? 2 ** e.params[0]! : e.kind === "segment-decoder" ? 7 : e.kind === "vco" ? 3 : e.kind === "flip-flop" ? 2 : (e.kind === "decade" || e.kind === "binary-counter" || e.kind === "latch") ? e.params[0]! : ["ammeter", "voltage", "rail", "sweep", "am-source", "fm-source", "opamp", "comparator", "phase-comparator", "current-conveyor", "logic-input", "inverter", "schmitt", "and", "nand", "or", "nor", "xor"].includes(e.kind) ? 1 : 0;
+      const count = e.kind === "dac" ? 1 : e.kind === "adc" ? e.params[0]! : e.kind === "multiplexer" ? 1 : e.kind === "demultiplexer" ? 2 ** e.params[0]! : e.kind === "segment-decoder" ? 7 : e.kind === "vco" ? 3 : e.kind === "flip-flop" ? 2 : (e.kind === "decade" || e.kind === "binary-counter" || e.kind === "latch") ? e.params[0]! : ["ammeter", "voltage", "rail", "sweep", "am-source", "fm-source", "opamp", "comparator", "phase-comparator", "current-conveyor", "logic-input", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind) ? 1 : 0;
       const offset = size; size += count; return count ? offset : -1;
     });
     this.size = size;
@@ -590,7 +590,7 @@ export class CircuitSimulation {
     // linear circuit propagates one stage per step; analog devices can request
     // further solves that propagate those outputs within the same timestep.
     const nonlinear = this.circuit.elements.some(e => ["diode", "led", "transistor", "mosfet", "jfet", "opamp", "comparator", "decade"].includes(e.kind));
-    const hasLogic = this.circuit.elements.some(e => ["and", "nand", "or", "nor", "xor", "flip-flop", "binary-counter", "latch", "phase-comparator", "segment-decoder", "rom", "adc", "dac", "multiplexer", "demultiplexer", "timer", "decade"].includes(e.kind));
+    const hasLogic = this.circuit.elements.some(e => ["and", "nand", "or", "nor", "xor", "xnor", "flip-flop", "binary-counter", "latch", "phase-comparator", "segment-decoder", "rom", "adc", "dac", "multiplexer", "demultiplexer", "timer", "decade"].includes(e.kind));
     const junctionOnly = !hasLogic && !this.circuit.elements.some(e => e.kind === "opamp" || e.kind === "comparator");
     // Transistors and internal series junctions limit their own Newton steps.
     // Global damping as well changes their startup when logic is present.
@@ -604,7 +604,7 @@ export class CircuitSimulation {
       // Source terminals start at zero, including logic inputs. Their values
       // propagate after the first solve, just like independent voltage rails.
       for (const [i, e] of this.circuit.elements.entries()) {
-        if (["and", "nand", "or", "nor", "xor"].includes(e.kind)) {
+        if (["and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind)) {
           const output = this.nodes[i]!.at(-1)!;
           if (output >= 0) solution[output] = e.params[1]!;
         }
@@ -888,14 +888,14 @@ export class CircuitSimulation {
         const target = high ? e.params[3]! : e.params[4]!;
         voltageSource(b, -1, this.sourceIndices[i]!, Math.max(previous.voltage - change, Math.min(previous.voltage + change, target)));
       }
-      else if (["inverter", "and", "nand", "or", "nor", "xor"].includes(e.kind)) {
+      else if (["inverter", "and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind)) {
         const pins = this.nodes[i]!, high = e.kind === "inverter" ? e.params[1]! : e.params[2]!;
         const inputs = pins.slice(0, -1).map(node => (node < 0 || e.kind === "inverter" && this.steps === 1 && iteration === 0 ? 0 : sampled[node]!) > high / 2);
         let on = false;
         if (e.kind === "inverter") on = !inputs[0];
         if (e.kind === "and" || e.kind === "nand") on = inputs.every(Boolean) !== (e.kind === "nand");
         if (e.kind === "or" || e.kind === "nor") on = inputs.some(Boolean) !== (e.kind === "nor");
-        if (e.kind === "xor") on = inputs.filter(Boolean).length % 2 === 1;
+        if (e.kind === "xor" || e.kind === "xnor") on = (inputs.filter(Boolean).length % 2 === 1) !== (e.kind === "xnor");
         let target = this.steps === 1 && iteration === 0 && e.kind !== "inverter"
           ? e.params[1]! > high / 2 ? high : 0 : on ? high : 0;
         if (e.kind === "inverter") {
@@ -1115,7 +1115,7 @@ export class CircuitSimulation {
     for (let i = 0; i < next.length; i++) solution[i] = solution[i]! + damping * (next[i]! - solution[i]!);
     // A sampled digital branch fixes its output for this solve. Analog damping
     // must not move that output through a comparator's linear region.
-    for (const [i, e] of this.circuit.elements.entries()) if (["schmitt", "inverter", "and", "nand", "or", "nor", "xor"].includes(e.kind)) {
+    for (const [i, e] of this.circuit.elements.entries()) if (["schmitt", "inverter", "and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind)) {
       const output = this.nodes[i]!.at(-1)!;
       if (output >= 0) solution[output] = next[output]!;
     }
@@ -1125,7 +1125,7 @@ export class CircuitSimulation {
     const nextCrystals = new Map(this.crystals);
     const elements: ElementState[] = this.circuit.elements.map((e, i) => {
       const voltages = this.nodes[i]!.map(voltageAt);
-      const outputDevice = ["opamp", "comparator", "inverter", "schmitt", "and", "nand", "or", "nor", "xor"].includes(e.kind);
+      const outputDevice = ["opamp", "comparator", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind);
       const voltage = e.kind === "timer" ? voltages[5]! - (voltages[7] ?? 0) : outputDevice ? voltages.at(-1)! : (voltages[0] ?? 0) - (voltages[1] ?? 0);
       let amperes = 0;
       if (e.kind === "resistor") amperes = voltage / e.params[0]!;

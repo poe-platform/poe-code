@@ -366,9 +366,9 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         const diodeX = channel + 22;
         emit(`<path data-body-diode="true" d="M${f(channel + 13)} ${sourceY}H${f(diodeX)}V${-sourceY}H${f(channel + 13)}M${f(diodeX - 5)} ${5 * orientation}L${f(diodeX)} ${-5 * orientation}L${f(diodeX + 5)} ${5 * orientation}ZM${f(diodeX - 6)} ${-5 * orientation}H${f(diodeX + 6)}" stroke="${palette.muted}"/>`);
       }
-    } else if (["and", "nand", "or", "nor", "xor", "inverter", "schmitt"].includes(element.kind)) {
+    } else if (["and", "nand", "or", "nor", "xor", "xnor", "inverter", "schmitt"].includes(element.kind)) {
       const count = element.kind === "inverter" || element.kind === "schmitt" ? 1 : element.params[0]!, spacing = element.flags & 1 ? 8 : 16;
-      const inverted = ["nand", "nor", "inverter"].includes(element.kind) || element.type === "183", halfHeight = Math.max(20, (Math.floor(count / 2) + 0.5) * spacing);
+      const inverted = ["nand", "nor", "xnor", "inverter"].includes(element.kind) || element.type === "183", halfHeight = Math.max(20, (Math.floor(count / 2) + 0.5) * spacing);
       for (let input = 0; input < count; input++) {
         const pin = elementPins(element, circuit.flags)[input]!;
         const offset = length ? ((pin[1] - y) * dx - (pin[0] - x) * dy) / length : 0;
@@ -376,7 +376,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       }
       emit(`<rect x="${f(left)}" y="${-halfHeight}" width="${f(right - left)}" height="${halfHeight * 2}" rx="6" fill="${palette.surface}"/>`);
       if (element.kind === "schmitt") emit(`<path d="M${f(center - 8)} 6h5v-12h11M${f(center - 8)} -6h11v12h5" stroke="${palette.text}" stroke-width="1.5"/>`);
-      else emit(uprightText(center, 0, element.kind === "and" || element.kind === "nand" ? "&" : element.kind === "xor" ? "=1" : element.kind === "inverter" ? "1" : "≥1", 14));
+      else emit(uprightText(center, 0, element.kind === "and" || element.kind === "nand" ? "&" : element.kind === "xor" || element.kind === "xnor" ? "=1" : element.kind === "inverter" ? "1" : "≥1", 14));
       emit(`<path d="M${f(right + (inverted ? 7 : 0))} 0H${f(length)}" stroke="${voltageColor(measurement.voltages[count]!)}"/>`);
       if (inverted) emit(`<circle cx="${f(right + 3.5)}" cy="0" r="3.5" fill="${palette.surface}" stroke="${voltageColor(measurement.voltages[count]!)}"/>`);
     } else if (element.kind === "opamp" || element.kind === "comparator") {
@@ -459,7 +459,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         emit(uprightText(leadLength - 4, -12, "+"));
       } else emit(`<path d="M0 0H${f(length)}"/><circle cx="${f(length)}" cy="0" r="3" fill="${palette.surface}"/>`);
     }
-    if (Math.abs(measurement.current) > 1e-10 && length > 40 && !["transistor", "mosfet", "jfet", "opamp", "comparator", "inverter", "schmitt", "and", "nand", "or", "nor", "xor"].includes(element.kind)) {
+    if (Math.abs(measurement.current) > 1e-10 && length > 40 && !["transistor", "mosfet", "jfet", "opamp", "comparator", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(element.kind)) {
       const phase = ((measurement.charge * (["am-source", "fm-source"].includes(element.kind) ? -50_000 : 50_000)) % 1 + 1) % 1;
       emit(`<circle cx="${f(4 + phase * Math.max(4, left - 8))}" cy="0" r="2.5" fill="${palette.accent}" stroke="none"/>`);
     }

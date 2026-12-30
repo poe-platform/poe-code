@@ -179,7 +179,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): { reco
       // saved output initializes its complement before the first solve.
       params = [saved || "0", !saved && name === "JKFlipFlop" ? "0" : Number(saved || "0") > 2.5 ? "0" : "5"];
     }
-    else if (["And", "Nand", "Or", "Nor", "Xor"].includes(name)) params = [get("in", "2"), get("o", "0"), "5"];
+    else if (["And", "Nand", "Or", "Nor", "Xor", "Xnor"].includes(name)) params = [get("in", "2"), get("o", "0"), "5"];
     else if (name === "z") {
       const model = get("mo", "default-zener"), custom = zenerModels.get(model);
       if (!custom && model !== "default-zener") throw new Error(`unsupported Zener model '${model}'`);

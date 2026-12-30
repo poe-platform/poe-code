@@ -171,7 +171,7 @@ export function elementPins(element: CircuitElement, circuitFlags = 0): readonly
     return [point(0, 1), point(count, 2), ...Array.from({ length: count }, (_, i) => point(i + 1, -1)),
       ...(element.flags & 2 ? [point(2, 2)] : [])];
   }
-  if (["and", "nand", "or", "nor", "xor"].includes(element.kind)) {
+  if (["and", "nand", "or", "nor", "xor", "xnor"].includes(element.kind)) {
     const count = element.params[0]!, spacing = element.flags & 1 ? 8 : 16;
     const dx = element.end[0] - element.start[0], dy = element.end[1] - element.start[1], length = Math.hypot(dx, dy);
     if (!length) throw new Error(`line ${element.line}: logic gate requires a direction`);

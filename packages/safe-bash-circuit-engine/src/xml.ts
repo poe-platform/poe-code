@@ -14,9 +14,25 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): string
   const aliases: Readonly<Record<string, string>> = {
     And: "150", Nand: "151", Or: "152", Nor: "153", Xor: "154", LED: "162", VarRail: "172", sw: "170", as: "159", as2: "160", pt: "174"
   };
+  const zenerModels = new Map<string, string[]>();
   const mosModels = new Map<string, { flags: number; params: string[] }>();
   for (const element of root.children) {
     const name = element.name;
+    if (name === "dm") {
+      if (element.namespace || element.children.length || element.text.trim()) throw new Error("unsupported diode model content");
+      const model = new Map(element.attributes.map(a => [a.name, a.value]));
+      const name = model.get("nm");
+      if (!name || zenerModels.has(name)) throw new Error("missing or duplicate diode model name");
+      if ([...model.keys()].some(key => !["nm", "f", "is", "rs", "n", "bv"].includes(key))) throw new Error("unsupported diode model attribute");
+      const saturation = Number(model.get("is") ?? 1.714352819e-7), resistance = Number(model.get("rs") ?? 0);
+      const ideality = Number(model.get("n") ?? 2), breakdown = Number(model.get("bv") ?? 5.6);
+      if (Number(model.get("f") ?? 0) !== 0 || ![saturation, resistance, ideality, breakdown].every(Number.isFinite)
+        || saturation <= 0 || saturation >= .005 || resistance < 0 || ideality <= 0 || breakdown <= 0)
+        throw new Error("unsupported Zener model parameters");
+      const thermal = ideality * .025865, forward = thermal * Math.log1p(1 / saturation);
+      zenerModels.set(name, [forward, breakdown, thermal, saturation, resistance].map(String));
+      continue;
+    }
     if (name === "mm") {
       if (element.namespace || element.children.length || element.text.trim()) throw new Error("unsupported MOSFET model content");
       const model = new Map(element.attributes.map(a => [a.name, a.value]));
@@ -91,6 +107,11 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): string
     } else if (name === "as" || name === "as2") params = [get("ron", "20"), get("roff", "10000000000"), get("th", "2.5")];
     else if (name === "I") params = [get("sl", "0.5"), get("hi", "5")];
     else if (["And", "Nand", "Or", "Nor", "Xor"].includes(name)) params = [get("in", "2"), get("o", "0"), "5"];
+    else if (name === "z") {
+      const model = get("mo", "default-zener"), custom = zenerModels.get(model);
+      if (!custom && model !== "default-zener") throw new Error(`unsupported Zener model '${model}'`);
+      params = custom ?? ["0.805904783", "5.6", "0.05173", "1.714352819e-7", "0"];
+    }
     else if (name === "d") params = [get("mo", "default")];
     else if (name === "t") params = [get("pn", "1"), get("vBC", "0"), get("vBE", "0"), get("be", "100"), get("mo", "default")];
     else if (name === "f") {

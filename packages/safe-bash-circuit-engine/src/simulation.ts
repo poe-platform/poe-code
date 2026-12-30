@@ -49,6 +49,24 @@ function junction(voltage: number, element: CircuitElement): { current: number; 
   const thermal = element.params[4] ?? 2 * 0.025865;
   const saturation = element.params[5] ?? 1 / Math.expm1(element.params[0]! / thermal);
   const resistance = element.params[6] ?? 0;
+  if (element.type === "z") {
+    // Live I/V measurements place the reverse knee at 5 mA, with a
+    // single thermal-voltage slope independent of forward ideality.
+    let internal = voltage;
+    if (resistance) internal = voltage < -element.params[1]!
+      ? Math.max(voltage, -element.params[1]! - .025865 * Math.log1p((-voltage - element.params[1]!) / (resistance * .005)))
+      : Math.min(voltage, thermal * Math.log1p(Math.max(0, voltage) / (resistance * saturation)));
+    for (let iteration = 0; ; iteration++) {
+      const forward = Math.exp(Math.min(80, internal / thermal));
+      const reverse = (.005 - saturation) * Math.exp(Math.min(80, (-internal - element.params[1]!) / .025865));
+      const current = saturation * (forward - 1) - reverse;
+      const conductance = saturation * forward / thermal + reverse / .025865;
+      const correction = (internal + resistance * current - voltage) / (1 + resistance * conductance);
+      if (!resistance || Math.abs(correction) < 1e-12 || iteration === 20)
+        return { current, conductance: conductance / (1 + resistance * conductance) };
+      internal -= correction;
+    }
+  }
   let internal = voltage;
   if (resistance) {
     // Start above the unique solution of V = Vjunction + R * I(Vjunction).
@@ -617,6 +635,10 @@ export class CircuitSimulation {
         // before their exponential current overwhelms the Newton linearization.
         const ceiling = Math.max(0.5, oldVoltage + 0.1);
         if (newVoltage > ceiling) damping = Math.min(damping, (ceiling - oldVoltage) / (newVoltage - oldVoltage));
+        if (e.type === "z") {
+          const floor = Math.min(-e.params[1]!, oldVoltage - .1);
+          if (newVoltage < floor) damping = Math.min(damping, (floor - oldVoltage) / (newVoltage - oldVoltage));
+        }
       }
     }
     for (let i = 0; i < next.length; i++) solution[i] = solution[i]! + damping * (next[i]! - solution[i]!);

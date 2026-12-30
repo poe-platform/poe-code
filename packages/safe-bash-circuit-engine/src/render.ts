@@ -132,7 +132,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       const glow = element.kind === "led" && measurement.current > 1e-5;
       const ledColor = `rgb(${element.params.slice(1, 4).map(c => Math.round(c * 255)).join(",")})`;
       if (glow) emit(`<circle cx="${f(center)}" cy="0" r="21" fill="${ledColor}" opacity="0.15" stroke="none"/>`);
-      emit(`<path d="M${f(left)} 0H${f(center - 10)}M${f(center + 10)} 0H${f(right)}M${f(center - 10)} -11L${f(center + 10)} 0L${f(center - 10)} 11ZM${f(center + 10)} -12V12" fill="${glow ? ledColor : palette.surface}"/>`);
+      emit(`<path d="M${f(left)} 0H${f(center - 10)}M${f(center + 10)} 0H${f(right)}M${f(center - 10)} -11L${f(center + 10)} 0L${f(center - 10)} 11ZM${f(center + 10)} -12V12${element.type === "z" ? `h-5m5 -24h5` : ""}" fill="${glow ? ledColor : palette.surface}"/>`);
       if (element.kind === "led") emit(`<path d="M${f(center + 2)} -17l8 -8m-5 0h5v5M${f(center + 12)} -14l8 -8m-5 0h5v5"/>`);
     } else if (element.kind === "transistor") {
       const polarity = element.params[0]!, orientation = polarity * (element.flags & 1 ? -1 : 1) * Math.sign(dy || dx);
@@ -267,7 +267,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     if ((element.kind === "voltage" || element.kind === "rail") && element.params[0]! > 0) label = formatQuantity(element.params[1]!, "Hz");
     if (element.kind === "sweep") label = `${formatQuantity(element.params[0]!, "Hz")}–${formatQuantity(element.params[1]!, "Hz")}`;
     if (element.kind === "current") label = formatQuantity(measurement.current, "A");
-    if (element.kind === "diode") label = "Diode";
+    if (element.kind === "diode") label = element.type === "z" ? `${formatQuantity(element.params[1]!, "V")} Zener` : "Diode";
     if (element.kind === "led") label = "LED";
     if (element.kind === "mosfet" && element.flags & 2) label = formatQuantity(element.params[0]! * (element.flags & 1 ? -1 : 1), "V");
     if (element.kind === "logic-input") label = element.flags & 3 ? String(element.params[0]) : element.params[0] ? "H" : "L";

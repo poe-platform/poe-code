@@ -29,7 +29,7 @@ const svg = renderCircuit(circuit, state, { theme: "dark" });
 
 Supported records: wires (`w`), grounds (`g`), resistors (`r`), capacitors (`c`),
 inductors (`l`), three-terminal potentiometers (`174`), voltage/current sources (`v`, `R`, `i`), variable rails (`172`), frequency sweeps (`170`, XML `<sw>`), switches (`s`, `S`), analog switches (`159`, `160`, XML `<as>`, `<as2>`), probes
-(`O`, `p`), text (`x`), silicon diodes (`d`), LEDs (`162`), op-amps (`a`), logic
+(`O`, `p`), text (`x`), silicon diodes (`d`), Zener diodes (`z`), LEDs (`162`), op-amps (`a`), logic
 binary/ternary inputs and outputs (`L`, `M`), inverters (`I`), AND/NAND/OR/NOR/XOR (`150`–`154`),
 555 timers (`165`), ring counters (`163`), bipolar transistors (`t`), and MOSFETs (`f`). Header timestep and saved
 capacitor voltage/inductor current are respected, along with the saved hide-values
@@ -72,7 +72,11 @@ frequency when requested. Their internal network uses trapezoidal integration
 and the observed additional 1 Ω series loss. Ideal capacitor/voltage-source loops receive 0.1 Ω of series
 resistance, matching Falstad's automatic loop handling. Sweeps support linear or
 logarithmic frequency ramps, repeating or bidirectional, with continuous phase. Diodes
-use Shockley's equation; modern `default-led` LEDs include their series resistance,
+use Shockley's equation. Zener diodes include reverse breakdown at the saved
+voltage and a bent-cathode symbol. XML `default-zener` and custom `<dm>` Zener
+models preserve saturation current, ideality, breakdown voltage and series
+resistance. Some combined op-amp/transistor circuits still fail to converge;
+unsupported model parameters produce errors. Modern `default-led` LEDs include their series resistance,
 ideality and saturation current. XML LEDs without a model use this modern default;
 legacy records retain `old-default-led` behavior. Op-amps use finite gain and output rails.
 NPN/PNP transistors use the default Ebers–Moll model with configurable forward
@@ -91,7 +95,7 @@ remain unsupported. Logic gates
 and ICs use behavioral models; inverters honor the saved slew rate in V/ns and
 propagate one stage per timestep in linear circuits. They participate in analog
 iterations when nonlinear devices are present. This is not a transistor-level timing or thermal
-model. Custom diode model declarations and unsupported component types are not
+model. Other custom diode models and unsupported component types are not
 silently approximated. A 555 uses its control-voltage divider, supply-relative comparators, reset
 and discharge leakage. A ring counter advances on rising edges, preserves its
 saved count on load, and has active-low reset and optional clock enable. Ideal wire-loop circulating current is indeterminate; the reported currents

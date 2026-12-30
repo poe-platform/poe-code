@@ -4,7 +4,7 @@ import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, t
 const kinds: Readonly<Record<string, ElementKind>> = {
   w: "wire", g: "ground", r: "resistor", c: "capacitor", pc: "capacitor", l: "inductor", cr: "crystal",
   v: "voltage", R: "rail", "172": "rail", "170": "sweep", i: "current", s: "switch", S: "switch", O: "probe", p: "probe", x: "text", ln: "label",
-  "174": "potentiometer", "159": "analog-switch", "160": "analog-switch", d: "diode", "162": "led", a: "opamp", f: "mosfet", L: "logic-input", M: "logic-output", I: "inverter",
+  "174": "potentiometer", "159": "analog-switch", "160": "analog-switch", d: "diode", z: "diode", "162": "led", a: "opamp", f: "mosfet", L: "logic-input", M: "logic-output", I: "inverter",
   "150": "and", "151": "nand", "152": "or", "153": "nor", "154": "xor", "165": "timer", "163": "decade", t: "transistor"
 };
 
@@ -116,8 +116,13 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       if (xml && words[8] !== undefined) params.push(number(8), number(9));
       if (params[1]! <= 0) fail("MOSFET beta must be positive");
     } else if (kind === "diode") {
-      params = [words[6] === "default" ? 0.805904783 : number(6, 0.805904783)];
+      params = [(words[6] === "default" || type === "z" && words[6] === "default-zener") ? 0.805904783 : number(6, 0.805904783)];
       if (params[0]! <= 0) fail("expected positive diode forward voltage");
+      if (type === "z") {
+        params.push(number(7, 5.6));
+        if (params[1]! <= 0) fail("expected positive Zener breakdown voltage");
+        if (xml) params.push(0, 0, number(8), number(9), number(10));
+      }
     } else if (kind === "led") {
       if (flags & 2 && !["old-default-led", "default-led"].includes(words[6]!)) fail(`unsupported LED model '${words[6]}'`);
       const color = flags & 3 ? 7 : 6;

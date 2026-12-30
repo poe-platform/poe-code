@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { parseXml } from "@poe-code/xml-ast";
 import { CircuitSimulation, parseCircuit, renderCircuit } from "./index.js";
 
 test.each(["v", "R"])("%s voltage sources show their waveform and frequency", type => {
@@ -32,4 +33,18 @@ test.each(["R 0 0 0 -40 0 0 40 5 0", "172 0 0 0 -40 0 7 3.5 5 0 0 .5 Voltage"])(
 test.each(["R", "v"])("hidden values still hide %s AC frequency labels", type => {
   const circuit = parseCircuit(`$ 17 .000005 1 50 5\n${type} 0 0 0 -40 0 1 60 5 0\nr 0 0 0 -40 0 1000`);
   expect(renderCircuit(circuit, new CircuitSimulation(circuit).step())).not.toContain(">60 Hz</text>");
+});
+
+
+test.each([["R", -32, -32], ["R", 32, 32], ["R", -32, 32], ["R", 32, -32], ["v", 64, 0], ["i", 64, 0]] as const)("%s source at offset %s,%s keeps its label outside its circular symbol", (type, dx, dy) => {
+  const circuit = parseCircuit(`${type} 240 240 ${240 + dx} ${240 + dy} 0 ${type === "i" ? ".01" : "2 1 5 0"}`);
+  const svg = parseXml(renderCircuit(circuit, new CircuitSimulation(circuit).snapshot()));
+  const component = svg.children.flatMap(node => node.children).find(node => node.attributes.some(a => a.name === "data-element" && a.value === "0"))!;
+  const label = component.children.find(node => node.name === "text")!;
+  const x = Number(label.attributes.find(a => a.name === "x")!.value), y = Number(label.attributes.find(a => a.name === "y")!.value);
+  const cx = 240 + dx * (type === "R" ? 1 : .5), cy = 240 + dy * (type === "R" ? 1 : .5);
+  const halfWidth = Array.from(label.text).length * 3.5 + 3;
+  const nearestX = Math.max(x - halfWidth, Math.min(x + halfWidth, cx));
+  const nearestY = Math.max(y - 12, Math.min(y + 3, cy));
+  expect(Math.hypot(cx - nearestX, cy - nearestY)).toBeGreaterThanOrEqual(20);
 });

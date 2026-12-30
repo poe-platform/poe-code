@@ -305,8 +305,8 @@ export class CircuitSimulation {
         continue;
       }
       if (e.kind === "vco") {
-        connect(pins[0]!, pins[0]!);
-        for (const pin of [1, 4, 5]) connect(pins[pin]!, ground);
+        connect(pins[0]!, pins[4]!);
+        for (const pin of [1, 5]) connect(pins[pin]!, ground);
         connect(pins[2]!, pins[3]!);
         continue;
       }
@@ -765,7 +765,7 @@ export class CircuitSimulation {
           else if (capacitorVoltage < .5) digital[i] = 0;
         }
         voltageSource(pins[1]!, -1, k, digital[i] ? 5 : 0);
-        voltageSource(pins[4]!, -1, k + 1, 0); add(k + 1, pins[0]!, -1);
+        voltageSource(pins[4]!, pins[0]!, k + 1, 0);
         voltageSource(pins[5]!, -1, k + 2, 5);
         const direction = digital[i] ? -1 : 1;
         for (const source of [k + 1, k + 2]) {
@@ -1064,6 +1064,7 @@ export class CircuitSimulation {
         const k = this.sourceIndices[i]!;
         currents[1] = solution[k]!;
         currents[4] = solution[k + 1]!; currents[5] = solution[k + 2]!;
+        currents[0] = -currents[4];
         currents[2] = (digital[i] ? 1 : -1) * (currents[4]! + currents[5]!) + (voltages[2]! - voltages[3]!) * 1e-6;
         currents[3] = -currents[2];
       }

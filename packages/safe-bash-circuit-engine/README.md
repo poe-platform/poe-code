@@ -139,7 +139,7 @@ propagate one stage per timestep in linear circuits. They participate in analog
 iterations when nonlinear devices are present. This is not a transistor-level timing or thermal
 model. Other custom diode models and unsupported component types are not
 silently approximated. A 555 uses its control-voltage divider, supply-relative comparators, reset
-and discharge leakage. A VCO uses its external timing capacitor and resistor currents, with 0.5/4.5 V switching thresholds, a 5 V output and independent capacitor common-mode voltage. Phase comparators latch rising input edges and disconnect their output when both edges arrive; their high-impedance state needs an external electrical path. A ring counter advances on rising edges, preserves its
+and discharge leakage. A VCO uses its external timing capacitor and resistor currents, with 0.5/4.5 V switching thresholds, a 5 V output and independent capacitor common-mode voltage. Its control input supplies the R1 timing-resistor current. Phase comparators latch rising input edges and disconnect their output when both edges arrive; their high-impedance state needs an external electrical path. A ring counter advances on rising edges, preserves its
 saved count on load, and has active-low reset and optional clock enable. Numeric displays support 1–32 independent inputs, small/mirrored layouts, and a strict 2.5 V logic threshold. Their `displayValue` samples inputs before each solve, preserving the one-step display delay in linear circuits. Logic-output flag `4` retains its 1 MΩ pull-down load, including wire current accounting. Ideal wire-loop circulating current is indeterminate; the reported currents
 satisfy KCL using a spanning tree.
 

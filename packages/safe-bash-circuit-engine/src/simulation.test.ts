@@ -46,3 +46,12 @@ test("independent simulations do not share state; reset restores initial conditi
   a.reset();
   expect(a.step()).toEqual(b.snapshot());
 });
+
+test("differential probes measure both terminals without loading either rail", () => {
+  const source = "R 192 208 128 208 0 0 40 5 0\nR 192 256 128 256 0 0 40 2 0\np 192 208 192 256 0";
+  const state = new CircuitSimulation(parseCircuit(source)).step();
+  expect(state.elements[2]!.voltages).toEqual([5, 2]);
+  expect(state.elements[2]!.voltage).toBe(3);
+  expect(state.elements[2]!.currents).toHaveLength(2);
+  for (const current of state.elements[2]!.currents) expect(Math.abs(current)).toBe(0);
+});

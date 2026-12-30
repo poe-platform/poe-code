@@ -119,7 +119,8 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       const count = element.kind === "inverter" ? 1 : element.params[0]!, spacing = element.flags & 1 ? 8 : 16;
       const inverted = ["nand", "nor", "inverter"].includes(element.kind), halfHeight = Math.max(20, count * spacing);
       for (let input = 0; input < count; input++) {
-        const offset = (input - (count - 1) / 2) * spacing * 2;
+        const pin = elementPins(element)[input]!;
+        const offset = length ? ((pin[1] - y) * dx - (pin[0] - x) * dy) / length : 0;
         emit(`<path d="M0 ${offset}H${f(left)}" stroke="${voltageColor(measurement.voltages[input]!)}"/>`);
       }
       emit(`<rect x="${f(left)}" y="${-halfHeight}" width="${f(right - left)}" height="${halfHeight * 2}" rx="6" fill="${palette.surface}"/>`);
@@ -141,7 +142,13 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       emit(`<path d="M0 0H${f(length)}"/><circle cx="${f(length)}" cy="0" r="4" fill="${palette.accentSurface}"/>`);
     } else if (element.kind === "switch") {
       lead(); emit(`<circle cx="${f(left)}" cy="0" r="2.5"/><circle cx="${f(right)}" cy="0" r="2.5"/><path d="M${f(left)} 0L${f(right)} ${element.params[0] ? -14 : 0}"/>`);
-    } else if (element.kind === "probe") emit(`<path d="M0 0H${f(length)}"/><circle cx="${f(length)}" cy="0" r="3" fill="${palette.surface}"/>`);
+    } else if (element.kind === "probe") {
+      if (element.type === "p") {
+        const gap = Math.min(8, length / 4);
+        emit(`<path d="M0 0H${f(center - gap)}M${f(center + gap)} 0H${f(length)}"/>`);
+        emit(uprightText(center - gap, -12, "+") + uprightText(center + gap, -12, "−"));
+      } else emit(`<path d="M0 0H${f(length)}"/><circle cx="${f(length)}" cy="0" r="3" fill="${palette.surface}"/>`);
+    }
     if (Math.abs(measurement.current) > 1e-10 && length > 40 && !["opamp", "inverter", "and", "nand", "or", "nor", "xor"].includes(element.kind)) {
       const phase = ((measurement.charge * 50_000) % 1 + 1) % 1;
       emit(`<circle cx="${f(4 + phase * Math.max(4, left - 8))}" cy="0" r="2.5" fill="${palette.accent}" stroke="none"/>`);

@@ -834,7 +834,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
               (error instanceof SnapshotValidationError || isFatalSandboxError(error)) && error.code === "budgetExceeded") {
             completedSnapshot = restoredSnapshot as RunSnapshot;
             dumpController.finalize(completedSnapshot);
-          } else if (createFailureSnapshot !== undefined && snapshotScheduler !== undefined) {
+          } else if (completedSnapshot?.completed !== true && createFailureSnapshot !== undefined && snapshotScheduler !== undefined) {
             try {
               if (cancellationSnapshotError !== undefined && !(cancellationSnapshotError.reason instanceof SnapshotNotReadyError))
                 throw cancellationSnapshotError.reason;

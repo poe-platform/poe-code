@@ -254,7 +254,7 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       params = [number(6, 4), number(7, 0)];
       if (!Number.isInteger(params[0]) || params[0]! < 1 || params[0]! > 32) fail("display bit count must be 1..32");
       if (![0, 1, 2].includes(params[1]!)) fail("unsupported display mode");
-      if (flags & ~3079) fail("unsupported display flags");
+      if (flags & ~7175) fail("unsupported display flags");
     }
     else if (["and", "nand", "or", "nor", "xor", "xnor"].includes(kind!)) {
       params = [number(6, 2), number(7, 0), number(8, 5)];

@@ -50,6 +50,8 @@ export function elementPins(element: CircuitElement, circuitFlags = 0): readonly
   }
   if (element.kind === "decimal-display") {
     const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32, count = element.params[0]!;
+    if (element.flags & 4096) return Array.from({ length: count }, (_, bit): Point =>
+      [x + (element.flags & 1024 ? bit + 1 : count - bit) * spacing, y + (element.flags & 2048 ? 3 : -1) * spacing]);
     return Array.from({ length: count }, (_, bit): Point => [x + (element.flags & 1024 ? 4 * spacing : 0),
       y + (element.flags & 2048 ? bit : count - 1 - bit) * spacing]);
   }

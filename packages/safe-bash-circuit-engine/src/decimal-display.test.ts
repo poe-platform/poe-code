@@ -59,6 +59,33 @@ test("unconnected decimal display inputs settle independently at zero", () => {
   expect(new CircuitSimulation(circuit).step().elements[0]!.voltages).toEqual([0, 0, 0, 0]);
 });
 
+// Uniquely driven pins were measured through the live simulator's public API.
+test.each([
+  { flags: 4098, pins: [[288, 96], [256, 96], [224, 96], [192, 96]] },
+  { flags: 5122, pins: [[192, 96], [224, 96], [256, 96], [288, 96]] },
+  { flags: 6146, pins: [[288, 224], [256, 224], [224, 224], [192, 224]] },
+  { flags: 7171, pins: [[176, 176], [192, 176], [208, 176], [224, 176]] }
+])("rotated decimal display keeps independent inputs with flags $flags", ({ flags, pins }) => {
+  const circuit = parseCircuit(`<cir><dd x="160 128 224 128" f="${flags}" bc="4"/>${pins.map(([x, y], bit) =>
+    `<R x="${x} ${y} ${x! + 3} ${y! + 7}" maxv="${bit + 1}"/>`).join("")}</cir>`);
+  expect(elementPins(circuit.elements[0]!)).toEqual(pins);
+  const sim = new CircuitSimulation(circuit);
+  for (let reset = 0; reset < 2; reset++) {
+    expect(sim.step().elements[0]!.displayValue).toBe(0);
+    const state = sim.step();
+    expect(state.elements[0]!.voltages).toEqual([1, 2, 3, 4]);
+    expect(state.elements[0]!.displayValue).toBe(12);
+    expect(state.elements.every(e => e.current === 0)).toBe(true);
+    sim.reset();
+  }
+});
+
+test("the unchanged UART receiver's rotated display imports", () => {
+  const circuit = parseCircuit('<cir><dd x="256 32 304 32" f="6147" bc="8" dm="0"/></cir>');
+  expect(elementPins(circuit.elements[0]!)).toEqual([[384, 80], [368, 80], [352, 80], [336, 80],
+    [320, 80], [304, 80], [288, 80], [272, 80]]);
+});
+
 test.each(["0", "33", "1.5", "-1"])("reject invalid decimal display width %s", bits => {
   expect(() => parseCircuit(`419 0 0 48 0 0 ${bits}`)).toThrow("display bit count");
 });

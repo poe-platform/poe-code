@@ -338,6 +338,14 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       emit(`<rect x="${f(left)}" y="-10" width="${f(right - left)}" height="20" rx="2" fill="${palette.surface}"/>`);
       emit(`<rect x="${f(left)}" y="-10" width="${f((right - left) * (measurement.dopedWidth ?? element.params[2]!) / element.params[3]!)}" height="20" fill="${palette.accent}" opacity=".25" stroke="none"/>`);
       emit(`<path d="M${f(left + 4)} 0v-5h${f((right - left - 8) / 3)}v10h${f((right - left - 8) / 3)}v-10h${f((right - left - 8) / 3)}v5"/>`);
+    } else if (element.kind === "lamp") {
+      const temperature = measurement.temperature ?? element.params[0]!;
+      const lit = temperature > 800;
+      const bulb = lit ? `rgb(${[[800, 400], [1200, 500], [1700, 700]]
+        .map(([start, span]) => Math.floor(Math.max(0, Math.min(255, (temperature - start!) * 255 / span!)))).join(",")})` : palette.surface;
+      if (lit) emit(`<circle cx="${f(center)}" cy="-24" r="26" fill="${bulb}" opacity="0.15" stroke="none"/>`);
+      emit(`<circle data-lamp-bulb="true" cx="${f(center)}" cy="-24" r="20" fill="${bulb}" stroke="${palette.muted}"/>`);
+      emit(`<path d="M0 0H${f(center - 8)}V-24H${f(center + 8)}V0H${f(length)}"/>`);
     } else if (element.kind === "capacitor") {
       emit(`<path d="M0 0H${f(center - 4)}M${f(center - 4)} -13V13M${f(center + 4)} 0H${f(length)}"/>`);
       if (element.type === "pc") {

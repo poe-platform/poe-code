@@ -9,7 +9,7 @@ export function scopeMeasurement(element: CircuitElement, state: ElementState, c
     return { value: code === 4 ? v[0]! - v[2]! : code === 5 ? v[0]! - v[1]! : code === 6 ? v[1]! - v[2]! : 0, unit: "V" };
   }
   if (code === 3) return { value: state.current * (["rail", "sweep", "logic-input"].includes(element.kind) ? -1 : 1), unit: "A" };
-  if (code === 2 && element.kind === "memristor") return { value: state.resistance!, unit: "Ω" };
+  if (code === 2 && (element.kind === "memristor" || element.kind === "lamp")) return { value: state.resistance!, unit: "Ω" };
   let value = (v[0] ?? 0) - (v[1] ?? 0);
   if (element.kind === "wire") value = v[0] ?? 0;
   if (element.kind === "voltage") value = -value;

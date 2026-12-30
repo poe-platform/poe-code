@@ -4,6 +4,7 @@ import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, t
 
 const kinds: Readonly<Record<string, ElementKind>> = {
   "173": "triode",
+  "181": "lamp",
   w: "wire", rw: "wire", g: "ground", r: "resistor", ThermistorNTC: "resistor", m: "memristor", c: "capacitor", pc: "capacitor", l: "inductor", T: "transformer", cr: "crystal", Gyrator: "gyrator",
   v: "voltage", R: "rail", A: "rail", n: "rail", "172": "rail", "170": "sweep", i: "current", s: "switch", S: "switch", O: "probe", p: "probe", "211": "audio-output", x: "text", b: "box", Line: "line", ln: "label", "207": "label",
   "187": "spark-gap", "370": "ammeter", "200": "am-source", AM: "am-source", "201": "fm-source", FM: "fm-source", Comparator: "comparator", "182": "schmitt", "183": "schmitt", "178": "relay", "171": "transmission-line", "174": "potentiometer", "179": "current-conveyor", "159": "analog-switch", "160": "analog-switch", d: "diode", z: "diode", "176": "diode", "175": "diode", "162": "led", a: "opamp", f: "mosfet", j: "jfet", L: "logic-input", M: "logic-output", I: "inverter",
@@ -216,6 +217,9 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       params = [number(6, kind === "jfet" ? -4 : 1.5), number(7, kind === "jfet" ? .00125 : 0.02)];
       if (xml && words[8] !== undefined) params.push(number(8), number(9));
       if (params[1]! <= 0) fail("FET beta must be positive");
+    } else if (kind === "lamp") {
+      params = [number(6, 300), number(7, 100), number(8, 120), number(9, .4), number(10, .4)];
+      if (params.some(value => value <= 0)) fail("lamp parameters must be positive");
     } else if (kind === "triode") {
       params = [number(6, 93), number(7, 680)];
       if (params.some(value => value <= 0)) fail("triode coefficients must be positive");

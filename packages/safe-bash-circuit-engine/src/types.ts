@@ -1,5 +1,5 @@
 export type Point = readonly [number, number];
-export type ElementKind = "wire" | "ground" | "resistor" | "memristor" | "potentiometer" | "current-conveyor" | "gyrator" | "relay" | "capacitor" | "inductor" | "transformer" | "transmission-line" | "crystal" |
+export type ElementKind = "wire" | "ground" | "resistor" | "lamp" | "memristor" | "potentiometer" | "current-conveyor" | "gyrator" | "relay" | "capacitor" | "inductor" | "transformer" | "transmission-line" | "crystal" |
   "voltage" | "rail" | "sweep" | "am-source" | "fm-source" | "current" | "ammeter" | "spark-gap" | "analog-switch" | "switch" | "probe" | "audio-output" | "text" | "box" | "line" | "label" | "diode" | "led" | "opamp" | "comparator" |
   "logic-input" | "logic-output" | "decimal-display" | "segment-display" | "segment-decoder" | "rom" | "adc" | "dac" | "multiplexer" | "demultiplexer" | "binary-counter" | "latch" | "shift-register" | "vco" | "phase-comparator" | "inverter" | "schmitt" | "and" | "nand" | "or" | "nor" | "xor" | "xnor" | "flip-flop" | "timer" | "decade" | "transistor" | "mosfet" | "jfet" | "triode";
 
@@ -80,9 +80,11 @@ export interface ElementState {
   readonly currents: readonly number[];
   /** Transmission-line voltage along the signal conductor, from start to end. */
   readonly voltageProfile?: readonly number[];
-  /** Memristor resistance used for this step and doped width for the next step. */
+  /** Lamp or memristor resistance used for this interval. */
   readonly resistance?: number;
   readonly dopedWidth?: number;
+  /** Lamp filament temperature in kelvin after the thermal update. */
+  readonly temperature?: number;
   /** Logic display value sampled before the last solve. */
   readonly displayValue?: number;
   /** Relay arm travel from the normally closed (0) to normally open (1) contact. */

@@ -31,6 +31,7 @@ export function plainListPrefix(start: number, index: number, style: string, del
 }
 
 class Plain {
+  private smallCaps = 0;
   constructor(readonly context: AdapterContext) {}
   join(parts: readonly string[], separator = ""): string {
     const length = parts.reduce((sum, part) => sum + part.length, 0) + Math.max(0, parts.length - 1) * separator.length;
@@ -61,7 +62,19 @@ class Plain {
       await this.context.cooperate();
       const p = `${path}[${i}]`;
       switch(node.t) {
-        case "Str": parts.push(node.c); break;
+        case "Str": {
+          if (this.smallCaps) {
+            this.context.checkpoint(node.c.length + 1);
+            this.context.charge("retainedBytes", node.c.length * 6);
+          }
+          parts.push(this.smallCaps ? node.c.toUpperCase() : node.c); break;
+        }
+        case "SmallCaps": {
+          this.smallCaps++;
+          try {parts.push(await this.inline(node.c, `${p}.c`));}
+          finally {this.smallCaps--;}
+          break;
+        }
         case "Space": parts.push(" "); break;
         case "SoftBreak": parts.push(this.context.wrap === "preserve" ? "\n" : " "); break;
         case "LineBreak": parts.push("\n"); break;

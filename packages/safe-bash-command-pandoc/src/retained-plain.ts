@@ -106,7 +106,7 @@ class PlainTape {
   async render(): Promise<TextRange> {
     const blocks = (await this.tree.property(this.tree.rootPosition, "blocks"))!;
     await this.push(this.list(blocks, await this.path(0, "$.blocks"), "block", "", true));
-    let result = emptyText(), count = 0;
+    let result = emptyText(), count = 0, smallCaps = 0;
     while (this.top) {
       await this.context.cooperate();
       const frame = await this.read<{parent: number; job: Job}>(this.top);
@@ -115,6 +115,7 @@ class PlainTape {
       if (job.op === "empty") {result = emptyText(); count = 0; continue;}
       if (job.op === "scalar") {result = await this.text.from(this.tree.scalarChunks(job.node)); count = 1; continue;}
       if (job.op === "post") {
+        if (job.mode === "SmallCaps") smallCaps--;
         if (job.mode === "Subscript" || job.mode === "Superscript") {
           result = await this.script(result, job.mode === "Subscript" && await this.subscriptInlines(job.node), job.mode === "Subscript" ? "_(" : "^(");
         }
@@ -232,7 +233,19 @@ class PlainTape {
         const contentPart = async (op: string, index: number): Promise<Job> => ({op, node: await this.at(content!, index), path: await this.path(cp, `[${index}]`)});
         if (["Str", "Space", "SoftBreak", "LineBreak", "HorizontalRule"].includes(tag)) {
           result = tag === "Str" ? await this.text.from(this.tree.scalarChunks(content!)) : await this.text.from([tag === "Space" ? " " : tag === "SoftBreak" ? this.options.wrap === "preserve" ? "\n" : " " : tag === "HorizontalRule" ? "-".repeat(72) : "\n"]);
+          if (tag === "Str" && smallCaps) {
+            if (Number.isFinite(this.context.limits.retainedBytes)) this.context.charge("retainedBytes", result.units * 6);
+            const chunks = this.text.unicodeChunks(result);
+            result = await this.text.from((async function* () {
+              for await (const chunk of chunks) yield chunk.toUpperCase();
+            })());
+          }
           count = 1; continue;
+        }
+        if (tag === "SmallCaps") {
+          smallCaps++;
+          await this.push(this.post(job.node, job.path, "SmallCaps"));
+          await this.push({op: "inlines", node: content!, path: cp}); continue;
         }
         if (tag === "Math" || tag === "Cite") await this.fail(job.path, tag === "Math" ? "Plain cannot preserve math meaning" : "Plain cannot resolve citation meaning");
         if (tag === "RawInline" || tag === "RawBlock") {

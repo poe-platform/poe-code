@@ -1003,7 +1003,7 @@ export class Evaluator {
       };
       if (expression.kind === "reduce") {
         const items = await next(expression.source, inputs, false);
-        let accumulator = await next(expression.initial, inputs.slice(0, 1), false);
+        let accumulator = await next(expression.initial, inputs, false);
         for (const item of items) {
           await bind(item);
           accumulator = await this.run(expression.body, accumulator, create, depth + 1, omitMissing, scoped);

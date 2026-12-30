@@ -1,0 +1,202 @@
+[
+  {
+    "expression": ". as $x ireduce (0; . + $x)",
+    "outputs": [
+      {
+        "documents": 1,
+        "eval": "1\n",
+        "eval-all": "1\n"
+      },
+      {
+        "documents": 2,
+        "eval": "1\n2\n",
+        "eval-all": "3\n3\n"
+      },
+      {
+        "documents": 3,
+        "eval": "1\n2\n3\n",
+        "eval-all": "6\n6\n6\n"
+      },
+      {
+        "documents": 5,
+        "eval": "1\n2\n3\n4\n5\n",
+        "eval-all": "15\n15\n15\n15\n15\n"
+      }
+    ]
+  },
+  {
+    "expression": "select(false) as $x ireduce ([42]; . + [$x])",
+    "outputs": [
+      {
+        "documents": 1,
+        "eval": "[42]\n",
+        "eval-all": "[42]\n"
+      },
+      {
+        "documents": 2,
+        "eval": "[42]\n[42]\n",
+        "eval-all": "[42,42]\n"
+      },
+      {
+        "documents": 3,
+        "eval": "[42]\n[42]\n[42]\n",
+        "eval-all": "[42,42,42]\n"
+      },
+      {
+        "documents": 5,
+        "eval": "[42]\n[42]\n[42]\n[42]\n[42]\n",
+        "eval-all": "[42,42,42,42,42]\n"
+      }
+    ]
+  },
+  {
+    "expression": ". as $x ireduce ([]; . + [$x])",
+    "outputs": [
+      {
+        "documents": 1,
+        "eval": "[1]\n",
+        "eval-all": "[1]\n"
+      },
+      {
+        "documents": 2,
+        "eval": "[1]\n[2]\n",
+        "eval-all": "[1,2]\n"
+      },
+      {
+        "documents": 3,
+        "eval": "[1]\n[2]\n[3]\n",
+        "eval-all": "[1,2,3]\n"
+      },
+      {
+        "documents": 5,
+        "eval": "[1]\n[2]\n[3]\n[4]\n[5]\n",
+        "eval-all": "[1,2,3,4,5]\n"
+      }
+    ]
+  },
+  {
+    "expression": ". as $x ireduce ({}; . * {\"v\":$x})",
+    "outputs": [
+      {
+        "documents": 1,
+        "eval": "{\"v\":1}\n",
+        "eval-all": "{\"v\":1}\n"
+      },
+      {
+        "documents": 2,
+        "eval": "{\"v\":1}\n{\"v\":2}\n",
+        "eval-all": "{\"v\":2}\n"
+      },
+      {
+        "documents": 3,
+        "eval": "{\"v\":1}\n{\"v\":2}\n{\"v\":3}\n",
+        "eval-all": "{\"v\":3}\n"
+      },
+      {
+        "documents": 5,
+        "eval": "{\"v\":1}\n{\"v\":2}\n{\"v\":3}\n{\"v\":4}\n{\"v\":5}\n",
+        "eval-all": "{\"v\":5}\n"
+      }
+    ]
+  },
+  {
+    "expression": ". as $x ireduce (\"\"; . + ($x | to_string))",
+    "outputs": [
+      {
+        "documents": 1,
+        "eval": "\"1\"\n",
+        "eval-all": "\"1\"\n"
+      },
+      {
+        "documents": 2,
+        "eval": "\"1\"\n\"2\"\n",
+        "eval-all": "\"12\"\n\"12\"\n"
+      },
+      {
+        "documents": 3,
+        "eval": "\"1\"\n\"2\"\n\"3\"\n",
+        "eval-all": "\"123\"\n\"123\"\n\"123\"\n"
+      },
+      {
+        "documents": 5,
+        "eval": "\"1\"\n\"2\"\n\"3\"\n\"4\"\n\"5\"\n",
+        "eval-all": "\"12345\"\n\"12345\"\n\"12345\"\n\"12345\"\n\"12345\"\n"
+      }
+    ]
+  },
+  {
+    "expression": ". as $x ireduce (0; . + $x) | [.,fileIndex,documentIndex]",
+    "outputs": [
+      {
+        "documents": 1,
+        "eval": "[1,0,0]\n",
+        "eval-all": "[1,0,0]\n"
+      },
+      {
+        "documents": 2,
+        "eval": "[1,0,0]\n[2,0,0]\n",
+        "eval-all": "[3,0,0]\n[3,0,0]\n"
+      },
+      {
+        "documents": 3,
+        "eval": "[1,0,0]\n[2,0,0]\n[3,0,0]\n",
+        "eval-all": "[6,0,0]\n[6,0,0]\n[6,0,0]\n"
+      },
+      {
+        "documents": 5,
+        "eval": "[1,0,0]\n[2,0,0]\n[3,0,0]\n[4,0,0]\n[5,0,0]\n",
+        "eval-all": "[15,0,0]\n[15,0,0]\n[15,0,0]\n[15,0,0]\n[15,0,0]\n"
+      }
+    ]
+  },
+  {
+    "expression": "select(false) as $x ireduce (1; . + $x)",
+    "outputs": [
+      {
+        "documents": 1,
+        "eval": "1\n",
+        "eval-all": "1\n"
+      },
+      {
+        "documents": 2,
+        "eval": "1\n1\n",
+        "eval-all": "1\n1\n"
+      },
+      {
+        "documents": 3,
+        "eval": "1\n1\n1\n",
+        "eval-all": "1\n1\n1\n"
+      },
+      {
+        "documents": 5,
+        "eval": "1\n1\n1\n1\n1\n",
+        "eval-all": "1\n1\n1\n1\n1\n"
+      }
+    ]
+  },
+  {
+    "expression": "[. as $x ireduce (0; . + $x)]",
+    "outputs": [
+      {
+        "documents": 1,
+        "eval": "[1]\n",
+        "eval-all": "[1]\n"
+      },
+      {
+        "documents": 2,
+        "eval": "[1]\n[2]\n",
+        "eval-all": "[1,2]\n"
+      },
+      {
+        "documents": 3,
+        "eval": "[1]\n[2]\n[3]\n",
+        "eval-all": "[1,2,3]\n"
+      },
+      {
+        "documents": 5,
+        "eval": "[1]\n[2]\n[3]\n[4]\n[5]\n",
+        "eval-all": "[1,2,3,4,5]\n"
+      }
+    ]
+  }
+]

@@ -69,7 +69,7 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       params = [number(6, 15), number(7, -15), 100000];
       if (params[0]! <= params[1]!) fail("invalid op-amp voltage rails");
     } else if (kind === "logic-input") {
-      params = [words[6] === "true" ? 1 : words[6] === "false" ? 0 : number(6, 0), number(8, 5), number(9, 0)];
+      params = [words[6] === "true" ? 0 : words[6] === "false" ? 1 : number(6, 0), number(8, 5), number(9, 0)];
       if (params[0] !== 0 && params[0] !== 1) fail("logic input must be 0 or 1");
     } else if (["and", "nand", "or", "nor", "xor"].includes(kind!)) {
       params = [number(6, 2), number(7, 0), number(8, 5)];

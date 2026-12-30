@@ -20,9 +20,12 @@ test("inverter chains settle within a timestep and retain load currents", () => 
   expect(state.elements[5]!.voltage).toBeCloseTo(0, 8);
 });
 
-test("legacy boolean logic input positions load as low/high", () => {
-  expect(parseCircuit("L 0 0 -32 0 0 false false 5 0").elements[0]!.params[0]).toBe(0);
-  expect(parseCircuit("L 0 0 -32 0 0 true false 5 0").elements[0]!.params[0]).toBe(1);
+test.each([
+  ["true", 0], ["false", 5], ["0", 0], ["1", 5]
+])("logic input position %s matches the public simulator's %s V", (position, voltage) => {
+  // Legacy records from xor.txt use switch booleans; newer records use logic levels.
+  const circuit = parseCircuit(`L 128 144 64 144 0 ${position} false`);
+  expect(new CircuitSimulation(circuit).step().elements[0]!.voltage).toBe(voltage);
 });
 
 test("555 output-feedback oscillator permits an unused discharge terminal", () => {

@@ -1,0 +1,314 @@
+[
+  {
+    "state": "original",
+    "input": "a: [cat, dog]\n# label\nb: ready\n",
+    "expression": "is_key",
+    "stdout": "false\n"
+  },
+  {
+    "state": "original",
+    "input": "a: [cat, dog]\n# label\nb: ready\n",
+    "expression": "iskey",
+    "stdout": "false\n"
+  },
+  {
+    "state": "original",
+    "input": "a: [cat, dog]\n# label\nb: ready\n",
+    "expression": ".a | is_key",
+    "stdout": "false\n"
+  },
+  {
+    "state": "original",
+    "input": "a: [cat, dog]\n# label\nb: ready\n",
+    "expression": ".a | key | is_key",
+    "stdout": "true\n"
+  },
+  {
+    "state": "original",
+    "input": "a: [cat, dog]\n# label\nb: ready\n",
+    "expression": ".a[] | key | is_key",
+    "stdout": "true\ntrue\n"
+  },
+  {
+    "state": "original",
+    "input": "a: [cat, dog]\n# label\nb: ready\n",
+    "expression": "[... | is_key]",
+    "stdout": "[false,true,false,false,false,true,false]\n"
+  },
+  {
+    "state": "original",
+    "input": "a: [cat, dog]\n# label\nb: ready\n",
+    "expression": "[... | iskey]",
+    "stdout": "[false,true,false,false,false,true,false]\n"
+  },
+  {
+    "state": "original",
+    "input": "a: [cat, dog]\n# label\nb: ready\n",
+    "expression": "[... | select(is_key) | path]",
+    "stdout": "[[\"a\"],[\"b\"]]\n"
+  },
+  {
+    "state": "original",
+    "input": "a: [cat, dog]\n# label\nb: ready\n",
+    "expression": "[{\"a\":1} | .a | key | is_key]",
+    "stdout": "[true]\n"
+  },
+  {
+    "state": "original",
+    "input": "a: [cat, dog]\n# label\nb: ready\n",
+    "expression": "[\"a\" | is_key]",
+    "stdout": "[false]\n"
+  },
+  {
+    "state": "original",
+    "input": "a: [cat, dog]\n# label\nb: ready\n",
+    "expression": "[... | path]",
+    "stdout": "[[],[\"a\"],[\"a\"],[\"a\",0],[\"a\",1],[\"b\"],[\"b\"]]\n"
+  },
+  {
+    "state": "original",
+    "input": "a: [cat, dog]\n# label\nb: ready\n",
+    "expression": ".a | key | path",
+    "stdout": "[\"a\"]\n"
+  },
+  {
+    "state": "original",
+    "input": "a: [cat, dog]\n# label\nb: ready\n",
+    "expression": "[.. | path]",
+    "stdout": "[[],[\"a\"],[\"a\",0],[\"a\",1],[\"b\"]]\n"
+  },
+  {
+    "state": "changed",
+    "input": "a: [false, 2, \"é\"]\nb: {nested: value}\n",
+    "expression": "is_key",
+    "stdout": "false\n"
+  },
+  {
+    "state": "changed",
+    "input": "a: [false, 2, \"é\"]\nb: {nested: value}\n",
+    "expression": "iskey",
+    "stdout": "false\n"
+  },
+  {
+    "state": "changed",
+    "input": "a: [false, 2, \"é\"]\nb: {nested: value}\n",
+    "expression": ".a | is_key",
+    "stdout": "false\n"
+  },
+  {
+    "state": "changed",
+    "input": "a: [false, 2, \"é\"]\nb: {nested: value}\n",
+    "expression": ".a | key | is_key",
+    "stdout": "true\n"
+  },
+  {
+    "state": "changed",
+    "input": "a: [false, 2, \"é\"]\nb: {nested: value}\n",
+    "expression": ".a[] | key | is_key",
+    "stdout": "true\ntrue\ntrue\n"
+  },
+  {
+    "state": "changed",
+    "input": "a: [false, 2, \"é\"]\nb: {nested: value}\n",
+    "expression": "[... | is_key]",
+    "stdout": "[false,true,false,false,false,false,true,false,true,false]\n"
+  },
+  {
+    "state": "changed",
+    "input": "a: [false, 2, \"é\"]\nb: {nested: value}\n",
+    "expression": "[... | iskey]",
+    "stdout": "[false,true,false,false,false,false,true,false,true,false]\n"
+  },
+  {
+    "state": "changed",
+    "input": "a: [false, 2, \"é\"]\nb: {nested: value}\n",
+    "expression": "[... | select(is_key) | path]",
+    "stdout": "[[\"a\"],[\"b\"],[\"b\",\"nested\"]]\n"
+  },
+  {
+    "state": "changed",
+    "input": "a: [false, 2, \"é\"]\nb: {nested: value}\n",
+    "expression": "[{\"a\":1} | .a | key | is_key]",
+    "stdout": "[true]\n"
+  },
+  {
+    "state": "changed",
+    "input": "a: [false, 2, \"é\"]\nb: {nested: value}\n",
+    "expression": "[\"a\" | is_key]",
+    "stdout": "[false]\n"
+  },
+  {
+    "state": "changed",
+    "input": "a: [false, 2, \"é\"]\nb: {nested: value}\n",
+    "expression": "[... | path]",
+    "stdout": "[[],[\"a\"],[\"a\"],[\"a\",0],[\"a\",1],[\"a\",2],[\"b\"],[\"b\"],[\"b\",\"nested\"],[\"b\",\"nested\"]]\n"
+  },
+  {
+    "state": "changed",
+    "input": "a: [false, 2, \"é\"]\nb: {nested: value}\n",
+    "expression": ".a | key | path",
+    "stdout": "[\"a\"]\n"
+  },
+  {
+    "state": "changed",
+    "input": "a: [false, 2, \"é\"]\nb: {nested: value}\n",
+    "expression": "[.. | path]",
+    "stdout": "[[],[\"a\"],[\"a\",0],[\"a\",1],[\"a\",2],[\"b\"],[\"b\",\"nested\"]]\n"
+  },
+  {
+    "state": "empty",
+    "input": "{}\n",
+    "expression": "is_key",
+    "stdout": "false\n"
+  },
+  {
+    "state": "empty",
+    "input": "{}\n",
+    "expression": "iskey",
+    "stdout": "false\n"
+  },
+  {
+    "state": "empty",
+    "input": "{}\n",
+    "expression": ".a | is_key",
+    "stdout": "false\n"
+  },
+  {
+    "state": "empty",
+    "input": "{}\n",
+    "expression": ".a | key | is_key",
+    "stdout": "true\n"
+  },
+  {
+    "state": "empty",
+    "input": "{}\n",
+    "expression": ".a[] | key | is_key",
+    "stdout": ""
+  },
+  {
+    "state": "empty",
+    "input": "{}\n",
+    "expression": "[... | is_key]",
+    "stdout": "[false]\n"
+  },
+  {
+    "state": "empty",
+    "input": "{}\n",
+    "expression": "[... | iskey]",
+    "stdout": "[false]\n"
+  },
+  {
+    "state": "empty",
+    "input": "{}\n",
+    "expression": "[... | select(is_key) | path]",
+    "stdout": "[]\n"
+  },
+  {
+    "state": "empty",
+    "input": "{}\n",
+    "expression": "[{\"a\":1} | .a | key | is_key]",
+    "stdout": "[true]\n"
+  },
+  {
+    "state": "empty",
+    "input": "{}\n",
+    "expression": "[\"a\" | is_key]",
+    "stdout": "[false]\n"
+  },
+  {
+    "state": "empty",
+    "input": "{}\n",
+    "expression": "[... | path]",
+    "stdout": "[[]]\n"
+  },
+  {
+    "state": "empty",
+    "input": "{}\n",
+    "expression": ".a | key | path",
+    "stdout": "[\"a\"]\n"
+  },
+  {
+    "state": "empty",
+    "input": "{}\n",
+    "expression": "[.. | path]",
+    "stdout": "[[]]\n"
+  },
+  {
+    "state": "restored",
+    "input": "a: [cat, dog]\n# label\nb: ready\n",
+    "expression": "is_key",
+    "stdout": "false\n"
+  },
+  {
+    "state": "restored",
+    "input": "a: [cat, dog]\n# label\nb: ready\n",
+    "expression": "iskey",
+    "stdout": "false\n"
+  },
+  {
+    "state": "restored",
+    "input": "a: [cat, dog]\n# label\nb: ready\n",
+    "expression": ".a | is_key",
+    "stdout": "false\n"
+  },
+  {
+    "state": "restored",
+    "input": "a: [cat, dog]\n# label\nb: ready\n",
+    "expression": ".a | key | is_key",
+    "stdout": "true\n"
+  },
+  {
+    "state": "restored",
+    "input": "a: [cat, dog]\n# label\nb: ready\n",
+    "expression": ".a[] | key | is_key",
+    "stdout": "true\ntrue\n"
+  },
+  {
+    "state": "restored",
+    "input": "a: [cat, dog]\n# label\nb: ready\n",
+    "expression": "[... | is_key]",
+    "stdout": "[false,true,false,false,false,true,false]\n"
+  },
+  {
+    "state": "restored",
+    "input": "a: [cat, dog]\n# label\nb: ready\n",
+    "expression": "[... | iskey]",
+    "stdout": "[false,true,false,false,false,true,false]\n"
+  },
+  {
+    "state": "restored",
+    "input": "a: [cat, dog]\n# label\nb: ready\n",
+    "expression": "[... | select(is_key) | path]",
+    "stdout": "[[\"a\"],[\"b\"]]\n"
+  },
+  {
+    "state": "restored",
+    "input": "a: [cat, dog]\n# label\nb: ready\n",
+    "expression": "[{\"a\":1} | .a | key | is_key]",
+    "stdout": "[true]\n"
+  },
+  {
+    "state": "restored",
+    "input": "a: [cat, dog]\n# label\nb: ready\n",
+    "expression": "[\"a\" | is_key]",
+    "stdout": "[false]\n"
+  },
+  {
+    "state": "restored",
+    "input": "a: [cat, dog]\n# label\nb: ready\n",
+    "expression": "[... | path]",
+    "stdout": "[[],[\"a\"],[\"a\"],[\"a\",0],[\"a\",1],[\"b\"],[\"b\"]]\n"
+  },
+  {
+    "state": "restored",
+    "input": "a: [cat, dog]\n# label\nb: ready\n",
+    "expression": ".a | key | path",
+    "stdout": "[\"a\"]\n"
+  },
+  {
+    "state": "restored",
+    "input": "a: [cat, dog]\n# label\nb: ready\n",
+    "expression": "[.. | path]",
+    "stdout": "[[],[\"a\"],[\"a\",0],[\"a\",1],[\"b\"]]\n"
+  }
+]

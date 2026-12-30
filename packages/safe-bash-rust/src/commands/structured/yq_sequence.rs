@@ -4318,12 +4318,16 @@ fn evaluate_operator(
     if name == "parent" {
         return parent::evaluate(expression, inputs, vars, emit);
     }
-    if matches!(name, "path" | "key") && argument.is_none() {
+    if matches!(name, "path" | "key" | "is_key" | "iskey") && argument.is_none() {
         for input in inputs {
-            let candidate = if name == "path" {
+            let candidate = if name != "key" {
                 Candidate {
                     source: None,
-                    value: Rc::new(JVal::Array(input.native_path())),
+                    value: Rc::new(if name == "path" {
+                        JVal::Array(input.native_path())
+                    } else {
+                        JVal::Bool(input.key_node == Some(true))
+                    }),
                     path: input.replacement_path(),
                     key_node: None,
                     key_parsed: input.key_parsed,

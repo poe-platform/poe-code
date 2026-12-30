@@ -11,6 +11,23 @@ async function mesh(source: string): Promise<Mesh> {
   return result;
 }
 
+test("unions arrays of separate solids without repeatedly copying the growing mesh", async () => {
+  const scene = (await evaluateScad("for(i=[0:127])translate([i*2,0,0])cube();")).scene;
+  const result = await buildGeometry(scene, { maxVertices: 15_000, maxFaces: 15_000 });
+  if (result?.dimension !== 3) throw new Error("Expected solid array");
+  expect(meshVolume(result)).toBeCloseTo(128, 10);
+  expect(meshBounds(result)).toEqual({ min: [0,0,0], max: [255,1,1] });
+  expectClosed(result);
+});
+
+test("unions arrays of separate planar regions within the same bounded work budget", async () => {
+  const scene = (await evaluateScad("for(i=[0:127])translate([i*2,0])square();")).scene;
+  const result = await buildGeometry(scene, { maxOperations: 100_000 });
+  if (result?.dimension !== 2) throw new Error("Expected planar array");
+  expect(result.contours.length).toBe(128);
+  expect(result.contours.reduce((sum, contour) => sum + regionArea(contour), 0)).toBeCloseTo(128, 10);
+});
+
 test("joins projection triangles when coincident endpoints straddle a precision-grid boundary", () => {
   const first: [number, number][] = [[1.385823,2.074027],[1.469911,2.199874],[-1.148049,2.771641]];
   const second: [number, number][] = [[1.469911,2.199874],[1.678458,2.045204],[1.758312,2.142507]];

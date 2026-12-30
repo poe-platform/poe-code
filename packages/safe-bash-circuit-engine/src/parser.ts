@@ -5,7 +5,7 @@ const kinds: Readonly<Record<string, ElementKind>> = {
   w: "wire", g: "ground", r: "resistor", m: "memristor", c: "capacitor", pc: "capacitor", l: "inductor", T: "transformer", cr: "crystal",
   v: "voltage", R: "rail", n: "rail", "172": "rail", "170": "sweep", i: "current", s: "switch", S: "switch", O: "probe", p: "probe", "211": "audio-output", x: "text", b: "box", Line: "line", ln: "label", "207": "label",
   "200": "am-source", AM: "am-source", "201": "fm-source", FM: "fm-source", Comparator: "comparator", "182": "schmitt", "183": "schmitt", "178": "relay", "171": "transmission-line", "174": "potentiometer", "179": "current-conveyor", "159": "analog-switch", "160": "analog-switch", d: "diode", z: "diode", "162": "led", a: "opamp", f: "mosfet", j: "jfet", L: "logic-input", M: "logic-output", I: "inverter",
-  "150": "and", "151": "nand", "152": "or", "153": "nor", "154": "xor", "155": "flip-flop", "156": "flip-flop", "158": "vco", "165": "timer", "163": "decade", "164": "binary-counter", "419": "decimal-display", t: "transistor"
+  "150": "and", "151": "nand", "152": "or", "153": "nor", "154": "xor", "155": "flip-flop", "156": "flip-flop", "158": "vco", "161": "phase-comparator", "165": "timer", "163": "decade", "164": "binary-counter", "419": "decimal-display", t: "transistor"
 };
 
 function tokens(line: string): string[] {
@@ -94,6 +94,8 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       if (number(11, 0) !== 0) fail("unsupported transformer saturation");
       if (!params[5]) fail("transformer winding span must be nonzero");
       if (flags & ~7) fail("unsupported transformer flags");
+    } else if (kind === "phase-comparator") {
+      if (flags & ~3073) fail("unsupported phase comparator flags");
     } else if (kind === "vco") {
       if (flags & ~3073) fail("unsupported VCO flags");
     } else if (kind === "current-conveyor") {

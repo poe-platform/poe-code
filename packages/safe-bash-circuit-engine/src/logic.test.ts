@@ -13,11 +13,13 @@ for (const [type, operation] of [
   });
 }
 
-test("inverter chains settle within a timestep and retain load currents", () => {
+test("inverter chains propagate one stage per timestep and retain load currents", () => {
   const source = "L 0 0 -32 0 0 0 false 5 0\nI 0 0 100 0 0 0.5\nI 100 0 200 0 0 0.5\nr 100 0 100 80 0 1000\ng 100 80 100 96 0\nM 200 0 232 0 0 2.5";
-  const state = new CircuitSimulation(parseCircuit(source)).step();
+  const sim = new CircuitSimulation(parseCircuit(source)), state = sim.step();
   expect(state.elements[3]!.current).toBeCloseTo(0.005, 8);
-  expect(state.elements[5]!.voltage).toBeCloseTo(0, 8);
+  // Live Falstad starts both outputs high, then propagates the first stage.
+  expect(state.elements[5]!.voltage).toBeCloseTo(5, 8);
+  expect(sim.step().elements[5]!.voltage).toBeCloseTo(0, 8);
 });
 
 test.each([

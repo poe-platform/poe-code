@@ -739,8 +739,10 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
           return entries.length === Object.keys(right).length && entries.every(([key, value]) => (right as Record<string, unknown>)[key] === value);
         };
         const receiver = expression.phase === "next" ? expression.iteratorObject : expression.value;
+        const property = expression.property === undefined ? undefined : (heap[String((expression.property as {id:number}).id)] as {entries:{phase:string}}).entries;
         if (expression.async !== expected.async || (invocation.tail !== true &&
-            ((expression.phase === undefined && !sameValue(invocation.callee, expression.factory)) || !sameValue(invocation.thisValue, receiver) || evalFrame)))
+            ((expression.phase === undefined && !sameValue(invocation.callee, expression.factory)) ||
+              (property === undefined || property.phase === "accessor") && !sameValue(invocation.thisValue, receiver) || evalFrame)))
           throw new TypeError("Invalid iterator factory frame owner.");
       }
       if (invocation === rootInvocation && (expected?.kind === "for-of" || expected?.kind === "yield-delegate" || expected?.kind === "spread" || expected?.kind === "array-pattern")) {

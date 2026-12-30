@@ -2532,11 +2532,13 @@ function restoreGuestGenerator(
           scope: state.guestScopes.get((expression.scope as SerializedReferenceValue).id)! }
         : expression.kind === "iterator-acquire" ? {...expression, value: deserializeValue(expression.value, state) as SandboxValue,
           factory: deserializeValue(expression.factory!, state) as SandboxValue,
+          ...(expression.property === undefined ? {} : {property: deserializeValue(expression.property, state) as SandboxValue}),
           ...(expression.lookup === undefined ? {} : {lookup: {...expression.lookup, value: deserializeValue(expression.lookup.value!, state) as SandboxValue}}),
           ...(expression.iteratorObject === undefined ? {} : {iteratorObject: deserializeValue(expression.iteratorObject, state) as SandboxValue}),
           ...(expression.call === undefined ? {} : {call: {
             callee: deserializeValue(expression.call.callee, state) as SandboxValue, thisValue: deserializeValue(expression.call.thisValue, state) as SandboxValue,
             args: deserializeValue(expression.call.args, state) as SandboxValue,
+            ...(expression.call.property === undefined ? {} : {property: deserializeValue(expression.call.property, state) as SandboxValue}),
             ...(expression.call.sourceReference === undefined ? {} : {sourceReference: deserializeValue(expression.call.sourceReference, state) as SandboxValue}),
             ...(expression.call.tail ? {tail: true as const} : {}),
             ...(expression.call.consumer === undefined ? {} : {consumer: deserializeValue(expression.call.consumer, state) as SandboxValue}),

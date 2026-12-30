@@ -837,11 +837,13 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
             : expression.kind === "switch" ? { ...expression, value: encode(expression.value), scope: encode(expression.scope) }
             : expression.kind === "iterator-acquire" ? {kind: expression.kind, value: encode(expression.value), async: expression.async,
               factory: encode(expression.factory), ...(expression.fromSync ? {fromSync: true as const} : {}),
+              ...(expression.property === undefined ? {} : {property: encode(expression.property)}),
               ...(expression.lookup === undefined ? {} : {lookup: {...expression.lookup, value: encode(expression.lookup.value)}}),
               ...(expression.phase === undefined ? {} : {phase: expression.phase}),
               ...(expression.iteratorObject === undefined ? {} : {iteratorObject: encode(expression.iteratorObject)}),
               ...(expression.call === undefined ? {} : {call: {
                 callee: encode(expression.call.callee), thisValue: encode(expression.call.thisValue), args: encode(expression.call.args),
+                ...(expression.call.property === undefined ? {} : {property: encode(expression.call.property)}),
                 ...(expression.call.sourceReference === undefined ? {} : {sourceReference: encode(expression.call.sourceReference)}),
                 ...(expression.call.tail ? {tail: true as const} : {}),
                 ...(expression.call.consumer === undefined ? {} : {consumer: encode(expression.call.consumer)}),

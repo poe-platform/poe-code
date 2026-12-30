@@ -173,7 +173,7 @@ import {
 import { callNumberMethod, getNumberMember, isNumberMethodName } from "./methods/number.js";
 import { createPendingPromiseCapability, getPromiseMember, pendingPromiseRejectors } from "./promise.js";
 import { importModuleNamespace } from "../modules/registry.js";
-import { acquireSandboxIterator, closeIterator, readIteratorProperty, readIteratorResult, restoreSandboxIterator } from "./iteration.js";
+import { acquireSandboxIterator, closeIterator, readIteratorResult, restoreSandboxIterator } from "./iteration.js";
 import { createIteratorResult } from "./iterator-result.js";
 import type { BinaryConversionState, GeneratorExpressionState } from "./generator-expression-state.js";
 import { assertCollectionMutable } from "./running-state.js";
@@ -6314,16 +6314,24 @@ async function acquireIterator(
   ])};
   const base = createCoercionContext(context);
   const callContext = {...base};
-  callContext.getProperty = (target, key) => {
+  callContext.getProperty = async (target, key) => {
     // A completed lookup must not run again: an active getter can replace itself.
-    if (state.phase !== undefined && state.call !== undefined) {
+    if (state.property === undefined && state.phase !== undefined && state.call !== undefined) {
       if (!isSandboxClosure(state.call.callee) || !Array.isArray(state.call.args)) throw new TypeError("Invalid iterator getter call.");
       return callContext.invokeClosure!(state.call.callee, state.call.args, state.call.thisValue);
     }
-    return readIteratorProperty(target, key, context.budget, base, callContext.invokeClosure!, undefined, state);
+    const lookupContext: SandboxCallContext = {...callContext,
+      getProperty: (value, property, _source, child) => sandboxGetProperty(value, property, value, context.budget, lookupContext, undefined, child)};
+    state.property ??= {phase:"init"};
+    const lookup = target !== null && target !== undefined && typeof target !== "object"
+      ? getBoxedPrototype(target, context.budget) : target;
+    const value = await sandboxGetProperty(lookup, key, target, context.budget, lookupContext, undefined, state.property as PropertyOperationState);
+    delete state.property;
+    return value;
   };
   callContext.invokeClosure = async (callee, args, receiver) => {
-    const call = state.call === undefined ? {callee, args: [...args], thisValue: receiver} : {...state.call};
+    const call = state.call === undefined ? {callee, args: [...args], thisValue: receiver,
+      ...(state.property === undefined ? {} : {property: state.property})} : {...state.call};
     if (!isSandboxClosure(call.callee) || !Array.isArray(call.args)) throw new TypeError("Invalid iterator factory call.");
     state.call = call;
     try {
@@ -6332,7 +6340,7 @@ async function acquireIterator(
         false, undefined, false, createCallFrameExecutor(node, call.callee, invocation, call), call.frame, node, call);
     } finally {delete state.call;}
   };
-  const release = retainValues(context.budget, () => [state.value, state.factory, state.iteratorObject, state.lookup?.value]);
+  const release = retainValues(context.budget, () => [state.value, state.factory, state.iteratorObject, state.lookup?.value, state.property]);
   try {
     if (state.call === undefined && context.generatorResume?.checkpoint && !context.generatorResume.completed &&
         context.generatorResume.yieldNodeId === node.nodeId) {

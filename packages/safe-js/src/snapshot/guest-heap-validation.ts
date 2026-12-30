@@ -5102,7 +5102,13 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (!absent(expression.key) && typeof expression.key !== "string") reference(expression.key, ["symbol"]);
           if (Object.hasOwn(expression, "referenceObject") && expression.phase !== "binding") throw new TypeError("Invalid prepared object pattern reference.");
         } else if (expression.kind === "iterator-acquire") {
-          fields(expression, ["kind", "value", "async", "factory"], ["call", "fromSync", "phase", "iteratorObject", "lookup"]);
+          fields(expression, ["kind", "value", "async", "factory"], ["call", "fromSync", "phase", "iteratorObject", "lookup", "property"]);
+          if (expression.property !== undefined) {
+            const lookup = record(reference(expression.property, ["object"]).entries);
+            if (expression.phase === undefined || expression.lookup !== undefined || !["init", "accessor", "invariant"].includes(String(lookup.phase)) ||
+                lookup.phase === "accessor" && expression.call === undefined)
+              throw new TypeError("Invalid iterator acquisition property lookup.");
+          }
           if (expression.lookup !== undefined) {
             const lookup = record(expression.lookup);
             fields(lookup, ["value", "depth"]);
@@ -5122,11 +5128,15 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               throw new TypeError("Missing iterator acquisition checkpoint.");
           } else {
             const call = record(expression.call);
-            fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "sourceReference", "tail"]);
+            fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "sourceReference", "tail", "property"]);
+            if (call.property !== undefined && reference(call.property) !== reference(expression.property))
+              throw new TypeError("Invalid iterator acquisition property call.");
             sourceReference(call.sourceReference);
             if (call.tail !== undefined && call.tail !== true) throw new TypeError("Invalid tail invocation.");
             callable(call.callee);
-            if (array(reference(call.args, ["array"]).items).length !== 0 && call.tail !== true) throw new TypeError("Invalid iterator factory arguments.");
+            if (array(reference(call.args, ["array"]).items).length !== 0 && call.tail !== true &&
+                (call.property === undefined || record(reference(call.property, ["object"]).entries).phase === "accessor"))
+              throw new TypeError("Invalid iterator factory arguments.");
             if (call.consumer !== undefined) {
               reference(call.consumer, ["iterator-consumer"]);
               if (call.frame !== undefined) throw new TypeError("Conflicting iterator operation frames.");

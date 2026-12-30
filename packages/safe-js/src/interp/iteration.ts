@@ -42,6 +42,7 @@ export type IteratorAwaitState = {kind: "result"} | {kind: "value"; done: boolea
 export type IteratorAcquisition<T = SandboxValue> = {
   factory?: T; fromSync?: true; phase?: "method" | "next"; iteratorObject?: T;
   lookup?: {value?: T; depth?: number};
+  property?: T;
 };
 
 export function readIteratorProperty(value: SandboxValue, key: PropertyKey, budget: Budget,

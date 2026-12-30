@@ -50,3 +50,20 @@ test("active-low label names keep their slash for connectivity and display an ov
   expect(svg).toContain('text-decoration="overline">RESET</text>');
   expect(svg).not.toContain('>/RESET</text>');
 });
+
+test("legacy 207 labels join remote nets without connecting their drawing endpoints", () => {
+  const circuit = parseCircuit(`207 160 128 224 128 0 difference
+r 80 128 160 128 0 1000000
+R 80 128 32 128 0 0 40 5
+R 224 128 256 128 0 0 40 2
+207 160 240 224 240 0 difference
+r 160 240 160 320 0 1000000
+g 160 320 160 352 0`);
+  const state = new CircuitSimulation(circuit).step();
+  expect(elementPins(circuit.elements[0]!)).toEqual([[160, 128]]);
+  expect(state.elements[0]!.voltages).toEqual([2.5]);
+  expect(state.elements[4]!.voltages).toEqual([2.5]);
+  expect(state.elements[3]!.voltage).toBe(2);
+  expect(state.elements[5]!.current).toBeCloseTo(2.5e-6, 12);
+  expect(renderCircuit(circuit, state)).toContain('>difference</text>');
+});

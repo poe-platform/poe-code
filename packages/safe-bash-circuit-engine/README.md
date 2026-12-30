@@ -38,7 +38,7 @@ setting for dense schematics. Legacy decimal character codes (such as `82` for `
 and viewport records are ignored. Probes preserve their saved voltage-label and voltmeter display settings. Audio-output markers expose their input voltage without drawing current; duration, sample rate and output label are retained. Audio playback is not part of the SVG preview. Unknown components fail with their line number.
 
 XML `<cir>` documents also support these basic components, potentiometers (`pt`), diodes, LEDs, bipolar transistors, op-amps
-and logic gates (such as `<Nand>`). Labeled nodes (`<ln>`) connect distant
+and logic gates (such as `<Nand>`). Labeled nodes (`207`, XML `<ln>`) connect distant
 terminals with exactly matching names, including case and whitespace. Names
 starting with `/` display an active-low overbar. Saved states, explicit source phase and
 op-amp gain are preserved. XML ICs and additional electrical models are still

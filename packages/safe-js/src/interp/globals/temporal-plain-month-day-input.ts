@@ -11,7 +11,7 @@ import { isSandboxTemporalPlainDateTime } from "../temporal-plain-date-time.js";
 import { isSandboxTemporalPlainTime } from "../temporal-plain-time.js";
 import { isSandboxTemporalZonedDateTime } from "../temporal-zoned-date-time.js";
 import type { SandboxCallContext, SandboxValue } from "../values.js";
-import { readTemporalCalendarIdentifier } from "./temporal-calendar-identifier.js";
+import { readTemporalCalendarIdentifier, validateTemporalEra } from "./temporal-calendar-identifier.js";
 
 export async function readTemporalPlainMonthDay(input: SandboxValue, options: SandboxValue, budget: Budget, context?: SandboxCallContext, baseFields?: TemporalPlainMonthDayFields) {
   const normalized: Record<string, string | number> = Object.create(null);
@@ -79,9 +79,12 @@ export async function readTemporalPlainMonthDay(input: SandboxValue, options: Sa
     const overflow = current === undefined ? "constrain" : await sandboxString(current, budget, context);
     if (overflow !== "constrain" && overflow !== "reject") throw new RangeError("Invalid Temporal overflow option.");
     if (fields === undefined) {
+      if ((normalized.era === undefined) !== (normalized.eraYear === undefined))
+        throw new TypeError("Calendar era and eraYear must be supplied together.");
       const value = baseFields === undefined
         ? Backend.PlainMonthDay.from(typeof input === "string" ? input : normalized as Backend.DateLikeObject & Record<string, string | number>, { overflow })
         : new Backend.PlainMonthDay(baseFields.isoMonth, baseFields.isoDay, baseFields.calendar, baseFields.isoYear).with(normalized, { overflow });
+      validateTemporalEra(normalized.era);
       fields = hostTemporalPlainMonthDayFields(value)!;
     }
     return createSandboxTemporalPlainMonthDay(fields);

@@ -6,7 +6,7 @@ import { objectToPrimitive, sandboxNumber, sandboxString } from "../string-coerc
 import { prepareTemporalString } from "../temporal-offset-validation.js";
 import { createSandboxTemporalPlainDateTime, hostTemporalPlainDateTimeFields, isSandboxTemporalPlainDateTime, temporalPlainDateTimeFields, type SandboxTemporalPlainDateTime, type TemporalPlainDateTimeFields } from "../temporal-plain-date-time.js";
 import type { SandboxCallContext, SandboxValue } from "../values.js";
-import { readTemporalCalendarWithISODefault } from "./temporal-calendar-identifier.js";
+import { readTemporalCalendarWithISODefault, validateTemporalEra } from "./temporal-calendar-identifier.js";
 import { isSandboxTemporalPlainTime } from "../temporal-plain-time.js";
 import { isSandboxTemporalPlainMonthDay } from "../temporal-plain-month-day.js";
 import { isSandboxTemporalPlainYearMonth } from "../temporal-plain-year-month.js";
@@ -95,6 +95,7 @@ export async function readTemporalPlainDateTime(input: SandboxValue, options: Sa
         : new Backend.PlainDateTime(baseFields.isoYear, baseFields.isoMonth, baseFields.isoDay,
           baseFields.hour, baseFields.minute, baseFields.second, baseFields.millisecond, baseFields.microsecond,
           baseFields.nanosecond, baseFields.calendar).with(normalized, { overflow });
+      validateTemporalEra(normalized.era);
       fields = hostTemporalPlainDateTimeFields(result)!;
     }
     return createSandboxTemporalPlainDateTime(fields);

@@ -7,7 +7,7 @@ import { validateTemporalOffset, prepareTemporalString } from "../temporal-offse
 import { parseTemporalTimeZoneString } from "../temporal-time-zone-string.js";
 import { createSandboxTemporalZonedDateTime, hostTemporalZonedDateTimeFields, isSandboxTemporalZonedDateTime, temporalZonedDateTimeFields, type TemporalZonedDateTimeFields } from "../temporal-zoned-date-time.js";
 import type { SandboxCallContext, SandboxValue } from "../values.js";
-import { readTemporalCalendarWithISODefault } from "./temporal-calendar-identifier.js";
+import { readTemporalCalendarWithISODefault, validateTemporalEra } from "./temporal-calendar-identifier.js";
 import { isSandboxTemporalPlainDate } from "../temporal-plain-date.js";
 import { isSandboxTemporalPlainDateTime } from "../temporal-plain-date-time.js";
 import { isSandboxTemporalPlainTime } from "../temporal-plain-time.js";
@@ -102,6 +102,7 @@ export async function readTemporalZonedDateTime(input: SandboxValue, options: Sa
       const result = baseFields === undefined
         ? Backend.ZonedDateTime.from(typeof input === "string" ? input : normalized as Backend.ZonedDateTimeLikeObject & Record<string, string | number>, settings)
         : new Backend.ZonedDateTime(baseFields.epochNanoseconds, baseFields.timeZone, baseFields.calendar).with(normalized, settings);
+      validateTemporalEra(normalized.era);
       fields = hostTemporalZonedDateTimeFields(result)!;
     }
     return createSandboxTemporalZonedDateTime(fields);

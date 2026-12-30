@@ -296,12 +296,11 @@ export class CircuitSimulation {
       } else if (e.kind === "opamp") {
         const difference = (b < 0 ? 0 : solution[b]!) - (a < 0 ? 0 : solution[a]!);
         const value = e.params[2]! * difference, k = this.sourceIndices[i]!;
-        if (value > e.params[0]!) voltageSource(output, -1, k, e.params[0]!);
-        else if (value < e.params[1]!) voltageSource(output, -1, k, e.params[1]!);
-        else {
-          voltageSource(output, -1, k, 0);
-          add(k, a, e.params[2]!); add(k, b, -e.params[2]!);
-        }
+        const rail = value > e.params[0]! ? e.params[0]! : value < e.params[1]! ? e.params[1]! : undefined;
+        // Falstad's rail segments retain a small, continuous incremental gain.
+        const gain = rail === undefined ? e.params[2]! : 1e-4;
+        voltageSource(output, -1, k, rail === undefined ? 0 : rail * (1 - gain / e.params[2]!));
+        add(k, a, gain); add(k, b, -gain);
       } else if (e.kind === "logic-input") voltageSource(a, -1, this.sourceIndices[i]!, e.params[e.params[0] ? 1 : 2]!);
       else if (["inverter", "and", "nand", "or", "nor", "xor"].includes(e.kind)) {
         const pins = this.nodes[i]!, high = e.kind === "inverter" ? e.params[1]! : e.params[2]!;
@@ -363,7 +362,17 @@ export class CircuitSimulation {
     if (!nonlinear || delta < 1e-8 || junctionsConverged) { solution = next; converged = true; break; }
     // Damping bounds junction voltage changes while Newton finds the operating point.
     let damping = junctionOnly ? 1 : Math.min(1, 0.5 / delta);
-    if (junctionOnly) for (const [i, e] of this.circuit.elements.entries()) {
+    for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "opamp") {
+      const [minus = -1, plus = -1, output = -1] = this.nodes[i]!;
+      const before = at(plus) - at(minus), after = (plus < 0 ? 0 : next[plus]!) - (minus < 0 ? 0 : next[minus]!);
+      const low = e.params[1]! / e.params[2]!, high = e.params[0]! / e.params[2]!, middle = (low + high) / 2;
+      const outputChange = (output < 0 ? 0 : next[output]!) - at(output);
+      // A feedback correction that crosses both knees must visit the linear
+      // segment. Positive feedback is allowed to switch directly between rails.
+      if ((after - before) * outputChange < 0 && ((before < low && after > middle) || (before > high && after < middle)))
+        damping = Math.min(damping, (middle - before) / (after - before));
+    }
+    for (const [i, e] of this.circuit.elements.entries()) {
       const pins = this.nodes[i]!;
       const count = e.kind === "transistor" ? 3 : e.kind === "diode" || e.kind === "led" ? 2 : 0;
       for (let pin = 1; pin < count; pin++) {

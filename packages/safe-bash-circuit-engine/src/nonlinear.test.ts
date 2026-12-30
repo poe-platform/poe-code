@@ -25,7 +25,7 @@ test("op-amp negative feedback follows its input and open loop saturates at its 
   const state = new CircuitSimulation(parseCircuit(source)).step();
   expect(state.elements[4]!.voltage).toBeCloseTo(3, 3);
   const saturated = new CircuitSimulation(parseCircuit("a 100 100 200 100 0 15 -15\nR 100 116 68 116 0 0 40 4 0\nR 100 84 68 84 0 0 40 3 0\nr 200 100 200 180 0 1000\ng 200 180 200 196 0")).step();
-  expect(saturated.elements[3]!.voltage).toBeCloseTo(15, 8);
+  expect(saturated.elements[3]!.voltage).toBeCloseTo(15.000099985, 10);
 });
 
 test.each([false, true])("diode OR gate with second input %s", high => {
@@ -142,5 +142,73 @@ o 16 8 0 4290 5 0.8 1 2 35 0
 `);
   const state = new CircuitSimulation(circuit).advance(0.005);
   expect(state.time).toBeCloseTo(0.005, 12);
+  expect(state.elements.flatMap(e => e.voltages).every(Number.isFinite)).toBe(true);
+});
+
+test.each([-1, 1])("saturated op-amps retain the measured small output slope: %s", input => {
+  const circuit = parseCircuit(`a 100 100 160 100 1 15 -15 100000
+R 100 84 60 84 0 0 40 ${input} 0
+g 100 116 100 132 0`);
+  expect(new CircuitSimulation(circuit).step().elements[0]!.voltages[2]).toBeCloseTo(input * 15.000099985, 10);
+});
+
+// https://www.falstad.com/circuit/circuitjs118/circuits/foldback.txt
+test("the unchanged foldback current limiter starts with its correctly oriented op-amps", () => {
+  const circuit = parseCircuit(`<cir f="1" ts="0.000005" ic="19.867427341514983" cb="44" pb="50" vr="20" mts="5e-11">
+  <R x="128 96 80 96" f="0" wf="0" maxv="20"/>
+  <w x="128 96 192 96" f="0"/>
+  <t x="208 160 208 96" f="1" pn="1" be="200" mo="default" vBE="0.7216736543643876" vBC="-8.870724798330441"/>
+  <w x="224 96 256 96" f="0"/>
+  <r x="256 96 336 96" f="0" r="3.3"/>
+  <r x="256 96 256 176" f="0" r="270"/>
+  <w x="256 176 256 256" f="0"/>
+  <r x="256 256 256 336" f="0" r="1000"/>
+  <g x="256 336 256 352" f="0"/>
+  <t x="256 176 304 176" f="1" pn="1" be="100" mo="default" vBE="-1.8050024589683602" vBC="-2.934313352748628"/>
+  <w x="304 160 336 160" f="0"/>
+  <w x="336 160 336 96" f="0"/>
+  <w x="304 192 304 224" f="0"/>
+  <w x="304 224 208 224" f="0"/>
+  <w x="208 224 208 160" f="0"/>
+  <r x="208 224 208 304" f="0" r="1000"/>
+  <w x="208 304 208 400" f="0"/>
+  <w x="208 400 288 400" f="0"/>
+  <a x="400 400 288 400" f="8" ma="20" mi="0" ga="100000" vd="0.00001784605535259942"/>
+  <w x="336 96 448 96" f="0"/>
+  <w x="448 96 560 96" f="3"/>
+  <r x="448 96 448 224" f="0" r="10000"/>
+  <w x="448 224 448 384" f="0"/>
+  <w x="448 384 400 384" f="0"/>
+  <r x="448 384 448 480" f="0" r="10000"/>
+  <g x="448 480 448 496" f="0"/>
+  <w x="400 416 400 448" f="0"/>
+  <R x="400 448 400 480" f="0" wf="0" maxv="5"/>
+  <r x="560 96 560 224" f="0" r="81.28305161640989"/>
+  <g x="560 224 560 240" f="0"/>
+  <x x="606 166 636 169" f="4" si="16" te="load"/>
+  <x x="254 67 350 70" f="4" si="16" te="current sense"/>
+  <x x="20 130 143 133" f="4" si="16" te="unregulated input"/>
+  <x x="290 472 357 475" f="4" si="16" te="reference"/>
+  <o en="28" sp="64" f="xc2" p="0" xy2x="1" xy2y="0" x="output voltage vs current">
+    <p v="0" sc="20"/>
+    <p v="3" sc="1.6"/>
+  </o>
+  <o en="28" sp="64" f="x2" p="1" x="output voltage">
+    <p v="0" sc="10"/>
+  </o>
+  <o en="28" sp="64" f="x1" p="1" x="output current">
+    <p v="3" sc="1.6"/>
+  </o>
+  <o en="2" sp="64" f="x2" p="2" x="pass transistor power">
+    <p v="7" sc="10"/>
+  </o>
+  <adj e="28" ei="0" en="Resistance (ohms)" mn="0.1" mx="100" st="Load Resistance" log="1"/>
+</cir>
+`);
+  const state = new CircuitSimulation(circuit).advance(0.001);
+  // Independent live Falstad DC measurements: load 9.9997643 V, drive 11.784606 V.
+  expect(state.elements[28]!.voltage).toBeCloseTo(9.9997643, 5);
+  expect(state.elements[18]!.voltage).toBeCloseTo(11.784606, 3);
+  expect(state.elements).toHaveLength(34);
   expect(state.elements.flatMap(e => e.voltages).every(Number.isFinite)).toBe(true);
 });

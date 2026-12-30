@@ -1598,6 +1598,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
       const requests = serialized.requests.map(restoreRequest);
       Object.assign(driver, {generator, requests, phase: serialized.phase, suspension: serialized.suspension, awaitKind: serialized.awaitKind, generation: serialized.generation});
       if (serialized.settlement !== undefined) driver.settlement = deserializeValue(serialized.settlement, state) as SandboxValue;
+      if (serialized.preparation !== undefined) driver.preparation = deserializeValue(serialized.preparation, state) as unknown as AsyncGeneratorDriver["preparation"];
       if (serialized.settling !== undefined) driver.settling = restoreRequest(serialized.settling);
       if (serialized.frame !== undefined) driver.frame = deserializeValue(serialized.frame, state) as unknown as import("../interp/reflection-frame.js").ReflectionFrame;
       asyncGeneratorDrivers.set(generator, driver);

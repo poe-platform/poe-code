@@ -1754,7 +1754,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       }
     }
   } else if (node.kind === "async-generator-driver") {
-    fields(node, ["kind", "generator", "requests", "phase", "suspension", "awaitKind", "generation"], ["settlement", "settling", "frame"]);
+    fields(node, ["kind", "generator", "requests", "phase", "suspension", "awaitKind", "generation"], ["settlement", "settling", "frame", "preparation"]);
     const generator = reference(node.generator, ["guest-generator"]);
     if (generator.async !== true || generator.asyncFunction !== undefined || reference(generator.driver) !== node ||
         !["idle", "waiting"].includes(String(node.phase)) || !["await", "yield"].includes(String(node.suspension)) ||
@@ -1767,11 +1767,41 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if (node.phase === "waiting" && node.settlement === undefined && generator.checkpoint !== true && (node.awaitKind === "body"
       ? generator.state !== "suspended" || generator.awaitPhase === undefined || node.suspension !== "await"
       : generator.state !== "done")) throw new TypeError("Invalid async generator wait position.");
-    if (node.settlement !== undefined) {
-      reference(node.settlement, ["object", "guest-object"]);
+    if (node.settlement !== undefined || node.preparation !== undefined) {
+      if (node.settlement !== undefined) reference(node.settlement, ["object", "guest-object"]);
+      if (node.preparation !== undefined) {
+        if (node.settlement !== undefined || node.awaitKind !== "return") throw new TypeError("Invalid async generator return preparation.");
+        const preparation = record(reference(node.preparation, ["object"]).entries);
+        fields(preparation, ["value", "state", "property"]);
+        const request = record(node.requests[0]);
+        const value = preparation.value, original = request.value;
+        if (request.method !== "return" || value !== original && (value === null || original === null || typeof value !== "object" || typeof original !== "object" ||
+            Object.keys(value).length !== Object.keys(original).length || Object.entries(value).some(([key, entry]) => record(original)[key] !== entry)))
+          throw new TypeError("Invalid async generator return input.");
+        const capability = record(reference(preparation.state, ["object"]).entries);
+        fields(capability, [], ["promise", "resolve", "reject"]);
+        if (capability.promise === undefined) {
+          if (capability.resolve !== undefined || capability.reject !== undefined) throw new TypeError("Missing async generator return promise.");
+        } else {
+          const promise = reference(capability.promise, ["pending-promise", "guest-promise"]);
+          for (const key of ["resolve", "reject"]) {
+            const resolver = reference(capability[key], ["promise-resolver"]);
+            if (reference(resolver.promise) !== promise || (resolver.action !== undefined && resolver.action !== (key === "resolve" ? "fulfilled" : "rejected")))
+              throw new TypeError("Invalid async generator return resolver.");
+          }
+        }
+        reference(preparation.property, ["object"]);
+      }
       const frame = reference(node.frame, ["reflection-frame"]);
       if (node.phase !== "waiting" || !String(frame.operation).startsWith("AsyncGenerator.") || reference(frame.state) !== node || frame.call === undefined)
         throw new TypeError("Invalid async generator settlement frame.");
+      if (node.preparation !== undefined && frame.operation === "AsyncGenerator.return") {
+        const returned = reference(frame.returnValue, ["pending-promise", "guest-promise"]);
+        // An abrupt preparation can settle this call and synchronously start
+        // the next queued request before returning the original promise.
+        if (returned !== reference(record(record(node.requests[0]).capability).promise) && returned.kind !== "guest-promise")
+          throw new TypeError("Invalid async generator return promise owner.");
+      }
     } else if (node.frame !== undefined) throw new TypeError("Unexpected async generator settlement frame.");
     const owners = new Set<object>();
     for (const value of [...node.requests, ...(node.settling === undefined ? [] : [node.settling])]) {
@@ -1799,7 +1829,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     const generator = reference(driver.generator, ["guest-generator"]);
     if (node.generation === driver.generation && generator.checkpoint === true)
       throw new TypeError("Checkpoint frame has an active await reaction.");
-    if (driver.phase === "waiting" && driver.settlement === undefined && node.generation === driver.generation &&
+    if (driver.phase === "waiting" && driver.settlement === undefined && driver.preparation === undefined && node.generation === driver.generation &&
         reference(record(record((driver.requests as unknown[])[0]).capability).promise) !== owner) throw new TypeError("Invalid async generator active handler owner.");
     state(node.state);
   } else if (node.kind === "async-function-driver") {
@@ -2383,13 +2413,27 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     if (String(node.operation).startsWith("AsyncGenerator.")) {
       const driver = reference(node.state, ["async-generator-driver"]);
-      const request = record(driver.settling);
       const call = record(node.call);
       const args = array(reference(call.args, ["array"]).items);
+      if (driver.preparation !== undefined) {
+        if (reference(driver.frame) !== node || call.construct !== undefined)
+          throw new TypeError("Invalid async generator return preparation call.");
+        const preparation = record(reference(driver.preparation, ["object"]).entries);
+        const capability = record(reference(preparation.state, ["object"]).entries);
+        if (capability.promise !== undefined && (reference(call.callee) !== reference(capability.resolve) ||
+            !absent(call.thisValue) || args.length !== 1 || call.getter !== undefined || call.tail !== undefined))
+          throw new TypeError("Invalid async generator return resolution target.");
+        const value = args[0], original = preparation.value;
+        if (capability.promise !== undefined && value !== original && (value === null || original === null || typeof value !== "object" || typeof original !== "object" ||
+            Object.keys(value).length !== Object.keys(original).length || Object.entries(value).some(([key, entry]) => record(original)[key] !== entry)))
+          throw new TypeError("Invalid async generator return resolution value.");
+      } else {
+      const request = record(driver.settling);
       if (reference(driver.frame) !== node || reference(call.callee) !== reference(record(request.capability).resolve) ||
           !absent(call.thisValue) || args.length !== 1 || reference(args[0]) !== reference(driver.settlement) ||
           call.getter !== undefined || call.construct !== undefined || call.tail !== undefined)
         throw new TypeError("Invalid async generator settlement target.");
+      }
     }
     if (node.operation === "AsyncCleanup" || node.operation === "AsyncDisposableStack.disposeAsync" || node.operation === "Scope.dispose") {
       const cleanup = reference(node.state, ["async-cleanup"]);

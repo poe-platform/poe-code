@@ -1,6 +1,6 @@
 import {TailCallHandoff} from "../tail-call.js";
 import { generatorIterator } from "../iteration.js";
-import { enqueueAsyncGeneratorRequest, finishGeneratorRequest, type AsyncGeneratorDriver } from "../async-generator-driver.js";
+import { awaitGeneratorRequest, enqueueAsyncGeneratorRequest, finishGeneratorRequest, type AsyncGeneratorDriver } from "../async-generator-driver.js";
 import { getGeneratorOrigin } from "../closure-origin.js";
 import {
   allocateProducedSandboxValue,
@@ -43,7 +43,8 @@ export function callGeneratorMethod(
   if (async && context?.reflectionFrame?.operation === `AsyncGenerator.${method}`) {
     const driver = context.reflectionFrame.state as AsyncGeneratorDriver;
     const promise = context.reflectionFrame.returnValue!;
-    return finishGeneratorRequest(driver, budget, context).then(() => promise);
+    return (driver.preparation === undefined ? finishGeneratorRequest(driver, budget, context)
+      : awaitGeneratorRequest(driver, driver.preparation.value, "return", budget, context)).then(() => promise);
   }
   if (async && isSandboxGenerator(target) && target.async === true)
     return enqueueAsyncGeneratorRequest(target, method, value, budget, context);

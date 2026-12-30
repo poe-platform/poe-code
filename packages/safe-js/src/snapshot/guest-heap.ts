@@ -118,7 +118,7 @@ export type GuestHeapNode<T> =
   | {kind: "mapped-arguments"; scope: T; parameters: Array<[string, string]>; state: GuestObjectState<T>; nativeIterator: boolean}
   | {kind: "guest-arguments"; state: GuestObjectState<T>; nativeIterator: boolean; restrictedCallee: boolean}
   | {kind: "async-generator-driver"; generator: T; requests: AsyncGeneratorRequestData<T>[];
-      phase:"idle"|"waiting";suspension:"await"|"yield";awaitKind:"body"|"return";generation:number;settlement?:T;settling?:AsyncGeneratorRequestData<T>;frame?:T}
+      phase:"idle"|"waiting";suspension:"await"|"yield";awaitKind:"body"|"return";generation:number;settlement?:T;settling?:AsyncGeneratorRequestData<T>;frame?:T;preparation?:T}
   | {kind: "async-generator-handler"; driver:T;owner:T;action:"fulfilled"|"rejected";generation:number;state:GuestObjectState<T>}
   | {kind: "async-function-driver"; generator: T; capability: {promise:T;resolve:T;reject:T}; phase:"waiting"|"done";generation:number}
   | {kind: "async-function-handler"; driver:T;action:"fulfilled"|"rejected";generation:number;state:GuestObjectState<T>}
@@ -389,6 +389,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
       ...(generatorDriver.settlement === undefined ? {} : {settlement: encode(generatorDriver.settlement)}),
       ...(generatorDriver.settling === undefined ? {} : {settling: request(generatorDriver.settling)}),
       ...(generatorDriver.frame === undefined ? {} : {frame: encode(generatorDriver.frame)}),
+      ...(generatorDriver.preparation === undefined ? {} : {preparation: encode(generatorDriver.preparation)}),
       suspension: generatorDriver.suspension, awaitKind: generatorDriver.awaitKind, generation: generatorDriver.generation,
       requests: generatorDriver.requests.map(request)};
   }

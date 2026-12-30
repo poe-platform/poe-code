@@ -444,6 +444,10 @@ class Evaluator {
     }
     if (statement.kind === "block") return yield* this.scope(statement.statements, scope, scope);
     if (statement.kind !== "call" || statement.modifiers.includes("*")) return [];
+    if (statement.modifiers.length) {
+      const children = yield* this.statement({ ...statement, modifiers: [] }, scope);
+      return [this.scene("union", {}, children, statement)];
+    }
     if (statement.name === "for" || statement.name === "intersection_for") {
       const bindings = statement.arguments.map(argument => {
         if (argument.name === undefined) throw new ScadEvaluationError("Loop binding requires a name", statement.location);
@@ -499,7 +503,6 @@ class Evaluator {
         }
         local.values.set("$children", count);
         const children = yield* this.scope([module.body], local, local);
-        if (statement.modifiers.length) return [this.scene("union", {}, children, statement)];
         return children;
       } finally { this.callDepth--; }
     }

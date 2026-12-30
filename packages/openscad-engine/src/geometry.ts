@@ -245,6 +245,14 @@ function* build(node: SceneNode, context: BuildContext, depth: number): Generato
 
 export async function buildGeometry(scene: readonly SceneNode[], options: BuildGeometryOptions = {}): Promise<Geometry | undefined> {
   const budget = new GeometryBudget(options);
+  const pending = [...scene].reverse();
+  while (pending.length) {
+    if (budget.step()) await new Promise<void>(resolve => setTimeout(resolve, 0));
+    const node = pending.pop()!;
+    if (node.modifiers.includes("*")) continue;
+    if (node.modifiers.includes("!")) { scene = [node]; break; }
+    for (let i = node.children.length - 1; i >= 0; i--) pending.push(node.children[i]!);
+  }
   const assets = await loadAssets(scene, options, budget);
   const fonts: TrueTypeFont[] = [];
   for (const bytes of options.fonts?.values() ?? []) {

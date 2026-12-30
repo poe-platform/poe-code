@@ -74,6 +74,23 @@ test("extrudes holes with almost identical horizontal levels without losing side
   expectClosed(result);
 });
 
+test("preserves background modifiers on children, loops and let expressions", async () => {
+  const result = await mesh("module ghost(){%children();}difference(){cube(2);ghost()cube(3);}%for(i=[1:2])cube(10);%let(x=2)cube(x);");
+  expect(meshVolume(result)).toBeCloseTo(8, 10);
+});
+
+test("uses the first root-marked subtree and does not load excluded assets", async () => {
+  const scene = (await evaluateScad('import("missing.stl");difference(){cube(10);!cube([2,3,4]);}!cube(20);')).scene;
+  const result = await buildGeometry(scene);
+  if (result?.dimension !== 3) throw new Error("Expected root solid");
+  expect(meshVolume(result)).toBeCloseTo(24, 10);
+});
+
+test("applies modifiers to conditional geometry", async () => {
+  const result = await mesh("cube(2);%if(true)cube(10);else cube(20);!if(false)cube(30);else cube([2,3,4]);");
+  expect(meshVolume(result)).toBeCloseTo(24, 10);
+});
+
 test("tessellates primitives with outward faces and exact dimensions", async () => {
   const cube = await mesh("cube([2,3,4],center=true);");
   expect(meshBounds(cube)).toEqual({min:[-1,-1.5,-2],max:[1,1.5,2]});

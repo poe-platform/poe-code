@@ -336,10 +336,33 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
           const nativePromises = new WeakMap<object, SandboxPromise>();
           const inputPromiseReplacements = new WeakMap<SandboxPromise, SandboxPromise>();
           const restoredInputPromises = new Map<SandboxPromise, string>();
+          let suppliedBindings = options.bindings;
+          if (durable && restoredSnapshot?.initialInputs !== undefined && suppliedBindings !== undefined) {
+            const required = new Set<string>();
+            const pending: unknown[] = [restoredSnapshot.initialInputs];
+            while (pending.length > 0) {
+              const value = pending.pop();
+              if (value === null || typeof value !== "object") continue;
+              const entry = value as Record<string, unknown>;
+              if ((entry.tag === "capability" || entry.tag === "promise-capability" ||
+                  entry.kind === "capability" || entry.kind === "promise-capability") && typeof entry.id === "string") {
+                let path: unknown;
+                try {path = JSON.parse(entry.id);}
+                catch {continue;} // The input decoder validates reachable capability paths.
+                if (Array.isArray(path) && path[0] === "bindings" && typeof path[1] === "string") required.add(path[1]);
+              }
+              for (const child of Object.values(entry)) if (child !== null && typeof child === "object") pending.push(child);
+            }
+            // Data already belongs to the saved heap. Only external capabilities
+            // need the caller's current values to reconnect their implementations.
+            suppliedBindings = Object.fromEntries(Object.getOwnPropertyNames(suppliedBindings).flatMap(name =>
+              required.has(name) && Object.getOwnPropertyDescriptor(suppliedBindings!, name)?.enumerable
+                ? [[name, suppliedBindings![name]]] : []));
+          }
           const callerBindings = convertInitialInput(() =>
-            options.bindings === undefined
+            suppliedBindings === undefined
               ? {}
-              : wrapCallerInjectedBindings(options.bindings, {
+              : wrapCallerInjectedBindings(suppliedBindings, {
                   budget,
                   compileOwner: operation.owner,
                   hostCalls,

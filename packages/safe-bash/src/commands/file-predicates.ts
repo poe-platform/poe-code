@@ -1,6 +1,10 @@
 import { statFusePath, resolveFusePath, type ResolvedFusePath } from "@poe-code/safe-fs/runtime-core";
 import { FsError, type CommandContext, type FuseStat } from "../contracts/index.js";
-import { codeOf, pathOf } from "./internal.js";
+import { BytePath } from "@poe-code/safe-fs/contracts";
+import { codeOf } from "./internal.js";
+import { equalBytes } from "../byte-encoding.js";
+import { shellValueBytes, shellValueText, type ShellValue } from "../contracts/value.js";
+import { streamPath } from "./stream-input.js";
 import { assertCommandRequirements } from "../contracts/command-requirements.js";
 import { predicateRequirements } from "./portable-requirements.js";
 
@@ -11,17 +15,18 @@ export interface PredicateIdentity {
 
 type FilePredicateContext = Pick<CommandContext, "fs" | "cwd" | "signal"> & { readonly command?: string; readonly statCwdChild?: (name: Uint8Array) => Promise<FuseStat>; readonly shellPredicates?: Pick<NonNullable<CommandContext["shellPredicates"]>, "descriptorStat" | "sameFile"> };
 
-function fileDescriptorNumber(path: string): number | undefined {
+function fileDescriptorNumber(value: ShellValue): number | undefined {
+  const path = shellValueText(value);
   const name = path.startsWith("/dev/fd/") ? path.slice(8) : "";
   return path === "/dev/stdin" ? 0 : path === "/dev/stdout" ? 1 : path === "/dev/stderr" ? 2
     : name.length > 0 && [...name].every(character => character >= "0" && character <= "9") ? Number(name) : undefined;
 }
 
 export interface FilePredicateMetadataScope {
-  parent?: { path: string; revision: object; entry: ResolvedFusePath };
+  parent?: { path: Uint8Array; revision: object; entry: ResolvedFusePath };
 }
 
-export async function filePredicateMetadata(context: FilePredicateContext, path: string, link = false, scope?: FilePredicateMetadataScope): Promise<FuseStat | undefined> {
+export async function filePredicateMetadata(context: FilePredicateContext, path: ShellValue, link = false, scope?: FilePredicateMetadataScope): Promise<FuseStat | undefined> {
   const descriptorStat = context.shellPredicates?.descriptorStat;
   if (!link && descriptorStat) {
     const descriptor = fileDescriptorNumber(path);
@@ -34,25 +39,29 @@ export async function filePredicateMetadata(context: FilePredicateContext, path:
   const requirementsContext = { ...context, command: context.command ?? "[[" };
   assertCommandRequirements(requirementsContext, predicateRequirements, ["metadata"]);
   try {
-    const absolute = pathOf(context, path);
+    const absolute = streamPath(context, path);
+    const bytes = typeof absolute === "string" ? new TextEncoder().encode(absolute) : absolute.bytes();
+    const text = shellValueText(path);
     let stat: FuseStat | undefined;
     const revision = context.fs.metadataRevision;
-    const slash = absolute.lastIndexOf("/");
-    const parent = absolute.slice(0, slash);
-    const name = absolute.slice(slash + 1);
-    if (scope?.parent && (scope.parent.revision !== revision || scope.parent.path !== parent)) {
+    const slash = bytes.lastIndexOf(47);
+    const parent = bytes.subarray(0, slash);
+    const name = bytes.subarray(slash + 1);
+    const leaf = text.slice(text.lastIndexOf("/") + 1);
+    if (scope?.parent && (scope.parent.revision !== revision || !equalBytes(scope.parent.path, parent))) {
       const previous = scope.parent;
       delete scope.parent;
       await previous.entry.forget();
     }
-    if (scope && revision !== undefined && path.startsWith("/") && !path.startsWith("/dev/")
-      && name && name !== "." && name !== ".." && !absolute.includes("\0")) {
-      const bytes = new TextEncoder().encode(absolute);
-      if (new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes) === absolute
-        && bytes.length <= (context.fs.pathLimits?.maxPathBytes ?? Infinity)
-        && absolute.split("/").filter(Boolean).length <= (context.fs.pathLimits?.maxPathComponents ?? Infinity)) {
+    const reusable = (typeof absolute !== "string" || new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes) === absolute)
+      && bytes.length <= (context.fs.pathLimits?.maxPathBytes ?? Infinity)
+      && bytes.reduce((count, byte, index) => count + Number(byte !== 47 && (index === 0 || bytes[index - 1] === 47)), 0)
+        <= (context.fs.pathLimits?.maxPathComponents ?? Infinity);
+    if (scope && revision !== undefined && text.startsWith("/") && !text.startsWith("/dev/")
+      && leaf && leaf !== "." && leaf !== ".." && !bytes.includes(0)) {
+      if (reusable) {
         if (scope.parent) {
-          stat = await statFusePath(context.fs, name, {
+          stat = await statFusePath(context.fs, new BytePath(name), {
             root: scope.parent.entry.ancestors.at(-1)!.parent, signal: context.signal, followFinal: false,
           });
         } else {
@@ -62,19 +71,16 @@ export async function filePredicateMetadata(context: FilePredicateContext, path:
           try {
             stat = entry.attr;
             if (revision === context.fs.metadataRevision && entry.ancestors.length
-              && new TextDecoder("utf-8", { ignoreBOM: true }).decode(entry.canonicalPath.bytes()) === absolute) {
+              && equalBytes(entry.canonicalPath.bytes(), bytes)) {
               scope.parent = { path: parent, revision, entry };
             }
           } finally { if (scope.parent?.entry !== entry) await entry.forget(); }
         }
       }
     }
-    if (!stat && context.statCwdChild && path && path !== "." && path !== ".." && !path.includes("/") && !path.includes("\0")) {
-      const bytes = new TextEncoder().encode(path);
-      if (new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes) === path
-        && new TextEncoder().encode(absolute).length <= (context.fs.pathLimits?.maxPathBytes ?? Infinity)
-        && absolute.split("/").filter(Boolean).length <= (context.fs.pathLimits?.maxPathComponents ?? Infinity)) {
-        stat = await context.statCwdChild(bytes);
+    if (!stat && context.statCwdChild && text && text !== "." && text !== ".." && !text.includes("/") && !text.includes("\0")) {
+      if (reusable) {
+        stat = await context.statCwdChild(shellValueBytes(path));
       }
     }
     // Following from a borrowed cwd would change absolute and parent-relative
@@ -91,7 +97,7 @@ export async function filePredicateMetadata(context: FilePredicateContext, path:
   }
 }
 
-export async function evaluateFilePredicate(context: FilePredicateContext, operator: string, left: string, right?: string, identity: PredicateIdentity = {}): Promise<boolean> {
+export async function evaluateFilePredicate(context: FilePredicateContext, operator: string, left: ShellValue, right?: ShellValue, identity: PredicateIdentity = {}): Promise<boolean> {
   if (operator === "-ef" && right !== undefined && context.shellPredicates?.sameFile
     && (fileDescriptorNumber(left) !== undefined || fileDescriptorNumber(right) !== undefined)) {
     // Validate descriptor metadata once; sameFile owns pathname resolution and cleanup.
@@ -102,7 +108,7 @@ export async function evaluateFilePredicate(context: FilePredicateContext, opera
     }
     let same: boolean;
     try {
-      same = await context.shellPredicates.sameFile(pathOf(context, left), pathOf(context, right));
+      same = await context.shellPredicates.sameFile(streamPath(context, left), streamPath(context, right));
       context.signal.throwIfAborted();
     } catch (error) {
       context.signal.throwIfAborted();
@@ -114,8 +120,8 @@ export async function evaluateFilePredicate(context: FilePredicateContext, opera
   }
   if (operator === "-ef" && right !== undefined && fileDescriptorNumber(left) === undefined && fileDescriptorNumber(right) === undefined) {
     assertCommandRequirements({ ...context, command: context.command ?? "[[" }, predicateRequirements, ["metadata"]);
-    const resolve = async (path: string) => {
-      try { return await resolveFusePath(context.fs, pathOf(context, path), { signal: context.signal }); }
+    const resolve = async (path: ShellValue) => {
+      try { return await resolveFusePath(context.fs, streamPath(context, path), { signal: context.signal }); }
       catch (error) {
         context.signal.throwIfAborted();
         if (["ENOENT", "ENOTDIR", "EACCES", "ELOOP"].includes(codeOf(error) ?? "")) return undefined;
@@ -140,9 +146,9 @@ export async function evaluateFilePredicate(context: FilePredicateContext, opera
     if (operator === "-nt") return first !== undefined && (!second || first.mtimeNs! > second.mtimeNs!);
     if (operator === "-ot") return second !== undefined && (!first || first.mtimeNs! < second.mtimeNs!);
     if (!first || !second) return false;
-    const a = await resolveFusePath(context.fs, pathOf(context, left), { signal: context.signal });
+    const a = await resolveFusePath(context.fs, streamPath(context, left), { signal: context.signal });
     try {
-      const b = await resolveFusePath(context.fs, pathOf(context, right), { signal: context.signal });
+      const b = await resolveFusePath(context.fs, streamPath(context, right), { signal: context.signal });
       try { return a.ino === b.ino; }
       finally { await b.forget(); }
     } finally { await a.forget(); }

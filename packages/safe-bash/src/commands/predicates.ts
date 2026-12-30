@@ -2,7 +2,8 @@ import { accessFusePath } from "@poe-code/safe-fs/runtime-core";
 import { compareByteArrays } from "../byte-encoding.js";
 import { FsError, getCommandArguments, type CommandDefinition, type CommandHandler } from "../contracts/index.js";
 import { shellValueByteLength } from "../contracts/value.js";
-import { codeOf, define, pathOf, UsageError } from "./internal.js";
+import { codeOf, define, UsageError } from "./internal.js";
+import { streamPath } from "./stream-input.js";
 import { assertCommandRequirements } from "../contracts/command-requirements.js";
 import { predicateRequirements } from "./portable-requirements.js";
 import { filePredicateMetadata, evaluateFilePredicate, type PredicateIdentity } from "./file-predicates.js";
@@ -98,11 +99,12 @@ export function predicateCommands(identity: { readonly effectiveUid?: number; re
             if (operator === "!=") return order !== 0;
             return operator === "<" ? order < 0 : order > 0;
           }
-          return evaluateFilePredicate(context, operator, token, right);
+          return evaluateFilePredicate(context, operator, argumentValues.values[leftIndex]!, argumentValues.values[rightIndex]!);
         };
       }
       // A final word is a string test, even when it names a unary operator.
       if (unary.has(token) && offset < args.length) {
+        const operandValue = argumentValues.values[argumentOffset + offset]!;
         const operand = args[offset++]!;
         return async () => {
           if (token === "-n") return operand !== "";
@@ -123,15 +125,15 @@ export function predicateCommands(identity: { readonly effectiveUid?: number; re
           if (["-r", "-w", "-x"].includes(token)) {
             assertCommandRequirements(context, predicateRequirements, ["access"]);
             try {
-              await accessFusePath(context.fs, pathOf(context, operand), token === "-r" ? 4 : token === "-w" ? 2 : 1, { signal: context.signal });
+              await accessFusePath(context.fs, streamPath(context, operandValue), token === "-r" ? 4 : token === "-w" ? 2 : 1, { signal: context.signal });
               return true;
             }
             catch (error) { context.signal.throwIfAborted(); if (["ENOENT", "ENOTDIR", "EACCES", "EPERM", "ELOOP", "EROFS"].includes(codeOf(error) ?? "")) return false; throw error; }
           }
           if (["-b", "-p", "-S", "-u", "-g", "-k", "-O", "-G", "-N"].includes(token)) {
-            return evaluateFilePredicate(context, token, operand, undefined, context.capabilities?.predicateIdentity as PredicateIdentity | undefined ?? identity);
+            return evaluateFilePredicate(context, token, operandValue, undefined, context.capabilities?.predicateIdentity as PredicateIdentity | undefined ?? identity);
           }
-          const stat = await filePredicateMetadata(context, operand, token === "-L" || token === "-h");
+          const stat = await filePredicateMetadata(context, operandValue, token === "-L" || token === "-h");
           if (!stat) return false;
           if (token === "-f") return stat.type === "file";
           if (token === "-c") return stat.type === "character";

@@ -4,7 +4,7 @@ import { shellValueByteLength, shellValueBytes, shellValueText, type ShellValue 
 import { yieldTurn } from "../contracts/yield.js";
 import type { CommandContext } from "../contracts/index.js";
 import { isFsError } from "../contracts/index.js";
-import { pathOf } from "../commands/internal.js";
+import { streamPath } from "../commands/stream-input.js";
 import type { Word } from "./parser.js";
 import { descriptorPath } from "./descriptor-filesystem.js";
 import { matchesPattern, patternText } from "./pattern.js";
@@ -91,10 +91,11 @@ function charge(context: ConditionalContext, amount = 1): void | Promise<void> {
 }
 
 interface ConditionalMetadata extends FilePredicateMetadataScope {
-  current?: { path: string; link: boolean; revision: object; stat: FuseStat | undefined };
+  current?: { path: ShellValue; link: boolean; revision: object; stat: FuseStat | undefined };
 }
 
-async function unary(operator: string, value: string, operand: Word, context: ConditionalContext, files: ConditionalMetadata): Promise<boolean> {
+async function unary(operator: string, path: ShellValue, operand: Word, context: ConditionalContext, files: ConditionalMetadata): Promise<boolean> {
+  const value = shellValueText(path);
   if (operator === "-n") return value.length > 0;
   if (operator === "-z") return value.length === 0;
   if (operator === "-v") return context.present(value, operand);
@@ -103,7 +104,7 @@ async function unary(operator: string, value: string, operand: Word, context: Co
   // Virtual shell descriptors do not expose terminal capabilities.
   if (operator === "-t") return false;
   if (["-b", "-p", "-S", "-u", "-g", "-k", "-O", "-G", "-N"].includes(operator)) {
-    try { return await evaluateFilePredicate(context, operator, value, undefined, context.predicateIdentity); }
+    try { return await evaluateFilePredicate(context, operator, path, undefined, context.predicateIdentity); }
     catch (error) {
       context.signal.throwIfAborted();
       if (isFsError(error) && ["ENOTSUP", "EOPNOTSUPP", "ENOSYS"].includes(error.code)) unsupported(error.message);
@@ -119,18 +120,19 @@ async function unary(operator: string, value: string, operand: Word, context: Co
   const access = ["-r", "-w", "-x"].includes(operator);
   try {
     if (access) {
-      await accessFusePath(context.fs, pathOf(context, value), operator === "-r" ? 4 : operator === "-w" ? 2 : 1, { signal: context.signal });
+      await accessFusePath(context.fs, streamPath(context, path), operator === "-r" ? 4 : operator === "-w" ? 2 : 1, { signal: context.signal });
       context.signal.throwIfAborted(); return true;
     }
     const link = operator === "-L" || operator === "-h";
     // Descriptor bindings can change independently of filesystem metadata.
     const revision = value.startsWith("/dev/") ? undefined : context.fs.metadataRevision;
     const cached = files.current;
-    const reuse = revision !== undefined && cached?.revision === revision && cached.path === value && cached.link === link;
-    const metadata = reuse ? cached.stat : await filePredicateMetadata(context, value, link, files);
+    const reuse = revision !== undefined && cached?.revision === revision && cached.link === link
+      && (cached.path === path || equalBytes(shellValueBytes(cached.path), shellValueBytes(path)));
+    const metadata = reuse ? cached.stat : await filePredicateMetadata(context, path, link, files);
     context.signal.throwIfAborted();
     if (!reuse && revision !== undefined && revision === context.fs.metadataRevision) {
-      files.current = { path: value, link, revision, stat: metadata };
+      files.current = { path, link, revision, stat: metadata };
     }
     if (!metadata) return false;
     if (operator === "-f") return metadata.type === "file";
@@ -153,10 +155,11 @@ async function unary(operator: string, value: string, operand: Word, context: Co
 async function leaf(node: Extract<ConditionalExpression, { kind: "nonempty" | "unary" | "binary" }>, context: ConditionalContext, negated: boolean, collation: ConditionalCollationCache, files: ConditionalMetadata): Promise<boolean | number> {
   const prefix = negated ? "! " : "";
   if (node.kind === "nonempty" || node.kind === "unary") {
-    const value = shellValueText(await context.expand(node.operand));
+    const expanded = await context.expand(node.operand);
+    const value = shellValueText(expanded);
     const operator = node.kind === "unary" ? node.operator : "-n";
     await context.trace?.(`${prefix}${operator} ${value || "''"}`);
-    return node.kind === "nonempty" ? value.length > 0 : unary(operator, value, node.operand, context, files);
+    return node.kind === "nonempty" ? value.length > 0 : unary(operator, expanded, node.operand, context, files);
   }
   const leftValue = await context.expand(node.left);
   const left = shellValueText(leftValue);
@@ -168,7 +171,7 @@ async function leaf(node: Extract<ConditionalExpression, { kind: "nonempty" | "u
   await context.trace?.(`${prefix}${left || "''"} ${node.operator} ${(literal ? right.replace(/./gsu, "\\$&") : right) || "''"}`);
   if (node.operator === "=~") unsupported(node.operator);
   if (["-nt", "-ot", "-ef"].includes(node.operator)) {
-    try { return await evaluateFilePredicate(context, node.operator, left, right); }
+    try { return await evaluateFilePredicate(context, node.operator, leftValue, rightValue); }
     catch (error) {
       context.signal.throwIfAborted();
       if (isFsError(error) && ["ENOTSUP", "EOPNOTSUPP", "ENOSYS"].includes(error.code)) unsupported("filesystem capability");

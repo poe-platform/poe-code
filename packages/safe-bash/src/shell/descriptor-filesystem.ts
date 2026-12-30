@@ -5,10 +5,12 @@ import type { Descriptor, IO } from "./runtime.js";
 import { ShellInput } from "./input.js";
 import { yieldTurn } from "../contracts/yield.js";
 import { createAdmittedFuseSource } from "../contracts/command.js";
+import type { BytePath } from "@poe-code/safe-fs/contracts";
 
 export const descriptorFileSystems = new WeakMap<NonNullable<Descriptor["file"]>, FuseFileSystem>();
 
-export function descriptorPath(target: string): number | undefined {
+export function descriptorPath(path: string | BytePath): number | undefined {
+  const target = typeof path === "string" ? path : new TextDecoder("utf-8", { ignoreBOM: true }).decode(path.bytes());
   if (target === "/dev/stdin") return 0;
   if (target === "/dev/stdout") return 1;
   if (target === "/dev/stderr") return 2;
@@ -17,9 +19,9 @@ export function descriptorPath(target: string): number | undefined {
 }
 
 /** Compare retained entries through the filesystem view that owns each inode. */
-export async function sameDescriptorFile(fs: FuseFileSystem, io: Pick<IO, "descriptors">, left: string, right: string, signal: AbortSignal): Promise<boolean> {
+export async function sameDescriptorFile(fs: FuseFileSystem, io: Pick<IO, "descriptors">, left: string | BytePath, right: string | BytePath, signal: AbortSignal): Promise<boolean> {
   const retained: Awaited<ReturnType<typeof resolveFusePath>>[] = [];
-  const inode = async (path: string) => {
+  const inode = async (path: string | BytePath) => {
     const number = descriptorPath(path);
     if (number !== undefined) {
       const descriptor = io.descriptors?.get(number);

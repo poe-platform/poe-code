@@ -5,7 +5,7 @@ import { toByteSource, type CommandDefinition } from "safe-bash-contracts";
 import { createMoreCommand, createMoreCommands, moreCommands } from "./index.js";
 
 for (const locale of ["C", "POSIX", "C.UTF-8"]) {
-  for (const literal of ["é", "Ω", "資料", "heading"]) {
+  for (const literal of ["é", "Ω", "資料", "😀", "heading"]) {
     for (const file of [false, true]) {
       test(`more finds literal ${literal} in ${locale} from ${file ? "file" : "stdin"} through each entry point`, async t => {
         const fs = createMemoryFuseFileSystem();

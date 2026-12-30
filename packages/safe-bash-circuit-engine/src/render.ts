@@ -358,7 +358,8 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     if (element.kind === "inductor") label = formatQuantity(element.params[0]!, "H");
     if (element.kind === "memristor") label = formatQuantity(measurement.resistance
       ?? element.params[0]! * (element.params[2]! / element.params[3]!) + element.params[1]! * (1 - element.params[2]! / element.params[3]!), "Ω");
-    if (element.kind === "voltage" || element.kind === "rail") label = formatQuantity(element.kind === "voltage" ? -measurement.voltage : measurement.voltage, "V");
+    if (element.kind === "voltage" || element.kind === "rail") label = formatQuantity(element.params[6]
+      ? element.params[2]! + element.params[3]! : element.kind === "voltage" ? -measurement.voltage : measurement.voltage, "V");
     if (element.kind === "probe") label = element.flags & 1 ? formatQuantity(measurement.voltage, "V") : element.type === "O" ? "out" : "";
     if ((element.kind === "voltage" || element.kind === "rail") && element.params[0]! > 0) label = formatQuantity(element.params[1]!, "Hz");
     if (element.kind === "sweep") label = `${formatQuantity(element.params[0]!, "Hz")}–${formatQuantity(element.params[1]!, "Hz")}`;

@@ -105,9 +105,8 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): string
       params = [get("l", "1"), get("i", "0")]; get("ic"); // Likewise, i is the saved current.
       if (Number(get("isat", "0")) !== 0) throw new Error("unsupported inductor saturation 'isat'");
     } else if (name === "v" || name === "R" || name === "VarRail") {
-      params = [get("wf", name === "VarRail" ? "7" : "0"), get("fr", name === "VarRail" ? "0" : "40"), get("maxv", "5"), get("bias", "0"), get("phaseShift", "0"), get("dutyCycle", "0.5")];
+      params = [get("wf", name === "VarRail" ? "7" : "0"), get("fr", name === "VarRail" ? "0" : "40"), get("maxv", "5"), get("bias", "0"), get("phaseShift", "0"), get("dutyCycle", "0.5"), get("ir", "0")];
       if (name === "VarRail") get("st");
-      if (Number(get("ir", "0")) !== 0) throw new Error("unsupported source internal resistance 'ir'");
     } else if (name === "sw") params = [get("mi", "20"), get("ma", "4000"), get("mv", "5"), get("sw", "0.1")];
     else if (name === "i") params = [get("cu", "0.01")];
     else if (name === "s" || name === "L") {

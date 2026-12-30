@@ -358,7 +358,7 @@ export class CircuitSimulation {
       return id;
     };
     for (const [i, e] of circuit.elements.entries()) {
-      if (["voltage", "rail", "sweep", "logic-input"].includes(e.kind))
+      if (["voltage", "rail", "sweep", "logic-input"].includes(e.kind) && !e.params[6])
         idealParents[idealRoot(this.nodes[i]![0]!)] = idealRoot(this.nodes[i]![1] ?? -1);
     }
     const series = circuit.elements.map(e => e.kind === "capacitor" ? e.params[2] ?? 0 : 0);
@@ -608,6 +608,7 @@ export class CircuitSimulation {
         const positive = e.kind === "voltage" ? b : a, negative = e.kind === "voltage" ? a : b;
         // Waveforms, like sweeps, sample the start of this integration interval.
         voltageSource(positive, negative, k, e.kind === "sweep" ? e.params[2]! * Math.sin(this.sweeps.get(i)!.phase) : waveform(e.params, this.state.time));
+        if (e.kind !== "sweep") add(k, k, -(e.params[6] ?? 0));
       } else if (e.kind === "diode" || e.kind === "led") {
         const voltage = (a < 0 ? 0 : solution[a]!) - (b < 0 ? 0 : solution[b]!);
         const model = junction(voltage, e);

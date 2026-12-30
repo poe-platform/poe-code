@@ -44,6 +44,7 @@ starting with `/` display an active-low overbar. Saved states, explicit source p
 op-amp gain are preserved. XML ICs and additional electrical models are still
 unsupported; unknown components or electrical attributes produce errors.
 DTD declarations are rejected and XML parsing is bounded by resource limits.
+XML voltage sources and rails support internal series resistance (`ir`), including voltage drop under load and finite current between parallel supplies. Their labels retain the specified voltage.
 Variable rails retain the saved slider setting at its original resolution;
 the preview does not add editing controls. Logic inputs preserve custom high/low
 voltages; outputs respect thresholds and H/L or numeric labels. Changeover switches preserve the saved

@@ -64,7 +64,6 @@ test("XML source phase and op-amp gain use explicit attributes", () => {
 
 test("XML models cannot silently lose unsupported electrical behavior", () => {
   expect(() => parseCircuit('<cir><l x="0 0 80 0" l="0.1" isat="0.3"/></cir>')).toThrow("isat");
-  expect(() => parseCircuit('<cir><R x="0 0 80 0" ir="1"/></cir>')).toThrow("ir");
   expect(() => parseCircuit('<cir><r x="0 0 80 0" r="1000"><r x="0 0 80 0" r="1"/></r></cir>')).toThrow();
 });
 

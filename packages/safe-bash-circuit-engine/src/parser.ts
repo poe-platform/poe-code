@@ -228,6 +228,11 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
           fail("text contains a character invalid in XML");
       }
     }
+    if (xml && (kind === "voltage" || kind === "rail")) {
+      const resistance = number(12, 0);
+      if (resistance < 0) fail("source internal resistance must be nonnegative");
+      params.push(resistance);
+    }
     elements.push(Object.freeze({ kind: kind!, type, start: [coordinates[0]!, coordinates[1]!] as const,
       end: [coordinates[2]!, coordinates[3]!] as const, flags, params: Object.freeze(params), label, line: index + 1 }));
   }

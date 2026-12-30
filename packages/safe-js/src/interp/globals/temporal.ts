@@ -1,3 +1,4 @@
+import { reflectionMethods } from "../reflection-frame.js";
 import type { Budget } from "../budget.js";
 import { prepareTemporalString } from "../temporal-offset-validation.js";
 import { Temporal as TemporalBackend } from "temporal-polyfill/full/implementation";
@@ -167,6 +168,7 @@ export function createTemporalGlobal(realmBudget: Budget, clock: SandboxClosure,
       const milliseconds=Number(epoch<0n && epoch%1000000n!==0n?quotient-1n:quotient);
       return formatDateLocale("toLocaleString",milliseconds,args,budget,context);
     }});
+  reflectionMethods.set(toLocaleString,"Temporal.Instant.toLocaleString");
   const toZonedDateTimeISO=createSandboxClosure({guest:true,sandbox:true,name:"toZonedDateTimeISO",length:1,
     call:([input],context)=>{
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);

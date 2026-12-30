@@ -311,6 +311,10 @@ export class CircuitSimulation {
         connect(pins[2]!, pins[3]!);
         continue;
       }
+      if (e.kind === "adc" || e.kind === "dac") {
+        pins.forEach((pin, index) => connect(pin, (e.kind === "dac" ? index === e.params[0] : index < e.params[0]!) ? ground : pin));
+        continue;
+      }
       if (e.kind === "multiplexer" || e.kind === "demultiplexer") {
         pins.forEach((pin, index) => connect(pin, (e.kind === "multiplexer" ? index === pins.length - 1 : index < 2 ** e.params[0]!) ? ground : pin));
         continue;
@@ -426,7 +430,7 @@ export class CircuitSimulation {
     this.capacitorResistance = series;
     let size = this.nodeCount;
     this.sourceIndices = circuit.elements.map(e => {
-      const count = e.kind === "multiplexer" ? 1 : e.kind === "demultiplexer" ? 2 ** e.params[0]! : e.kind === "segment-decoder" ? 7 : e.kind === "vco" ? 3 : e.kind === "flip-flop" ? 2 : (e.kind === "decade" || e.kind === "binary-counter") ? e.params[0]! : ["ammeter", "voltage", "rail", "sweep", "am-source", "fm-source", "opamp", "comparator", "phase-comparator", "current-conveyor", "logic-input", "inverter", "schmitt", "and", "nand", "or", "nor", "xor"].includes(e.kind) ? 1 : 0;
+      const count = e.kind === "dac" ? 1 : e.kind === "adc" ? e.params[0]! : e.kind === "multiplexer" ? 1 : e.kind === "demultiplexer" ? 2 ** e.params[0]! : e.kind === "segment-decoder" ? 7 : e.kind === "vco" ? 3 : e.kind === "flip-flop" ? 2 : (e.kind === "decade" || e.kind === "binary-counter") ? e.params[0]! : ["ammeter", "voltage", "rail", "sweep", "am-source", "fm-source", "opamp", "comparator", "phase-comparator", "current-conveyor", "logic-input", "inverter", "schmitt", "and", "nand", "or", "nor", "xor"].includes(e.kind) ? 1 : 0;
       const offset = size; size += count; return count ? offset : -1;
     });
     this.size = size;
@@ -561,7 +565,7 @@ export class CircuitSimulation {
     // linear circuit propagates one stage per step; analog devices can request
     // further solves that propagate those outputs within the same timestep.
     const nonlinear = this.circuit.elements.some(e => ["diode", "led", "transistor", "mosfet", "jfet", "opamp", "comparator", "decade"].includes(e.kind));
-    const hasLogic = this.circuit.elements.some(e => ["and", "nand", "or", "nor", "xor", "flip-flop", "binary-counter", "phase-comparator", "segment-decoder", "multiplexer", "demultiplexer", "timer", "decade"].includes(e.kind));
+    const hasLogic = this.circuit.elements.some(e => ["and", "nand", "or", "nor", "xor", "flip-flop", "binary-counter", "phase-comparator", "segment-decoder", "adc", "dac", "multiplexer", "demultiplexer", "timer", "decade"].includes(e.kind));
     const junctionOnly = !hasLogic && !this.circuit.elements.some(e => e.kind === "opamp" || e.kind === "comparator");
     // Transistors and internal series junctions limit their own Newton steps.
     // Global damping as well changes their startup when logic is present.
@@ -870,6 +874,20 @@ export class CircuitSimulation {
           target = Math.max(previous.voltage - change, Math.min(previous.voltage + change, target));
         }
         voltageSource(pins.at(-1)!, -1, this.sourceIndices[i]!, target);
+      } else if (e.kind === "adc" || e.kind === "dac") {
+        const bits = e.params[0]!, pins = this.nodes[i]!, maximum = 2 ** bits - 1;
+        const sample = (pin: number): number => this.steps === 1 && iteration === 0 || pins[pin]! < 0 ? 0 : sampled[pins[pin]!]!;
+        if (e.kind === "dac") {
+          const value = pins.slice(0, bits).reduce((value, _, bit) => value + (sample(bit) > 2.5 ? 2 ** bit : 0), 0);
+          voltageSource(pins[bits]!, -1, this.sourceIndices[i]!, value * sample(bits + 1) / maximum);
+        } else {
+          // ADCs sample the completed interval, even when analog devices iterate.
+          const input = pins[bits]! < 0 ? 0 : this.solution[pins[bits]!]!;
+          const reference = pins[bits + 1]! < 0 ? 0 : this.solution[pins[bits + 1]!]!;
+          const scaled = Math.floor(input * maximum / reference);
+          const value = Number.isNaN(scaled) ? 0 : Math.max(0, Math.min(maximum, scaled));
+          for (let bit = 0; bit < bits; bit++) voltageSource(pins[bit]!, -1, this.sourceIndices[i]! + bit, Math.floor(value / 2 ** bit) % 2 ? 5 : 0);
+        }
       } else if (e.kind === "multiplexer" || e.kind === "demultiplexer") {
         const pins = this.nodes[i]!, count = 2 ** e.params[0]!, mux = e.kind === "multiplexer";
         const high = (pin: number): boolean => pins[pin]! >= 0 && sampled[pins[pin]!]! > 2.5;
@@ -1164,6 +1182,10 @@ export class CircuitSimulation {
         currents[output] = solution[this.sourceIndices[i]!]!;
         currents[output + 1] = solution[this.sourceIndices[i]! + 1]!;
         amperes = currents[output]! + currents[output + 1]!;
+      } else if (e.kind === "dac") {
+        currents[e.params[0]!] = solution[this.sourceIndices[i]!]!;
+      } else if (e.kind === "adc") {
+        for (let pin = 0; pin < e.params[0]!; pin++) currents[pin] = solution[this.sourceIndices[i]! + pin]!;
       } else if (e.kind === "multiplexer") {
         currents[currents.length - 1] = solution[this.sourceIndices[i]!]!;
       } else if (e.kind === "demultiplexer") {

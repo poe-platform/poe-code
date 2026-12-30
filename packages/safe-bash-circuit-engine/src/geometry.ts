@@ -15,6 +15,13 @@ export function elementPins(element: CircuitElement, circuitFlags = 0): readonly
       y + (element.flags & 2048 ? 3 - row : row) * spacing];
     return [point(0, 0), point(0, 3), point(3, 0), point(3, 1), point(3, 2), point(3, 3)];
   }
+  if (element.kind === "adc" || element.kind === "dac") {
+    const bits = element.params[0]!, height = Math.max(2, bits) - 1, dac = element.kind === "dac";
+    const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32;
+    const point = (column: number, row: number): Point => [x + (element.flags & 1024 ? 3 - column : column) * spacing,
+      y + (element.flags & 2048 ? height - row : row) * spacing];
+    return [...Array.from({ length: bits }, (_, pin) => point(dac ? 0 : 3, bits - 1 - pin)), point(dac ? 3 : 0, 0), point(dac ? 3 : 0, height)];
+  }
   if (element.kind === "multiplexer" || element.kind === "demultiplexer") {
     const bits = element.params[0]!, count = 2 ** bits, width = bits + 2, mux = element.kind === "multiplexer";
     const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32;

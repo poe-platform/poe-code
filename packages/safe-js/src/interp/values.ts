@@ -1863,6 +1863,7 @@ function measureSandboxDataWithSeen(
             if (value.state === "suspended") {
               for (const completion of origin.finallyCompletions?.values() ?? []) visit(completion.value, depth + 1);
               for (const completion of origin.statementCompletions?.values() ?? []) visit(completion.value, depth + 1);
+              visit(origin.joinedAwait, depth + 1);
               for (const expression of origin.expressionStates?.values() ?? []) {
                 if (expression.kind === "iterator-acquire" || expression.kind === "object") visit(expression.lookup?.value, depth + 1);
                 if (expression.kind === "for-in") visit(expression.traversal, depth + 1);
@@ -1985,6 +1986,10 @@ function measureSandboxDataWithSeen(
           if (invocation !== undefined) {
             visit(invocation.capability, depth + 1);
             visit(invocation.args, depth + 1);
+            for (const frame of invocation.nested ?? []) {
+              visit(frame.source, depth + 1);
+              visit("status" in frame ? frame.value : frame.execution, depth + 1);
+            }
             for (const callback of invocation.callbacks)
               if (callback !== undefined) visit("pending" in callback ? callback.pending : callback.value, depth + 1);
           }

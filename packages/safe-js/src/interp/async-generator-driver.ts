@@ -6,7 +6,7 @@ import { getGeneratorOrigin } from "./closure-origin.js";
 import { createOrdinaryObject, getSandboxPrototype } from "./object-model.js";
 import { createThrowCompletion } from "./exceptions.js";
 import { SandboxJobQueue, runAsyncPrefix, runPromiseJob } from "./jobs.js";
-import { executionCheckpoint, type GeneratorChannelResult } from "./generator.js";
+import { executionAwait, executionCheckpoint, type GeneratorChannelResult } from "./generator.js";
 import { attachPendingPromiseReaction, createPendingPromiseCapability, pendingPromiseRejectors, prepareAwaitedPromise } from "./promise.js";
 import { linkPromiseAggregateProducer } from "./promise-continuations.js";
 import { promiseReplayContext } from "./promise-replay.js";
@@ -218,7 +218,7 @@ export async function advanceAsyncGenerator(driver: AsyncGeneratorDriver, method
     let result: GeneratorChannelResult;
     for (;;) {
       generator.state = "running";
-      if (origin !== undefined) delete origin.checkpoint;
+      if (origin !== undefined) {delete origin.checkpoint; delete origin.joinedAwait;}
       result = firstStep === undefined ? await generator.channel[method](value, record) : await firstStep();
       firstStep = undefined;
       if (result.done || result.yieldedResult !== executionCheckpoint) break;
@@ -239,6 +239,10 @@ export async function advanceAsyncGenerator(driver: AsyncGeneratorDriver, method
       } finally {delete origin.checkpoint;}
       driver.phase = "running";
       record = false;
+    }
+    if (!result.done && result.yieldedResult === executionAwait && origin !== undefined) {
+      origin.joinedAwait = result.value as import("./values.js").SandboxPromise;
+      driver.suspension = "await";
     }
     generator.state = result.done ? "done" : "suspended";
     const produced = result.value as SandboxValue;

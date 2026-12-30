@@ -12,7 +12,7 @@ import {classConstructorNode, implicitConstructorCalls} from "../parse/class-con
 import {invokeRawClosure} from "./values.js";
 import {TailCallHandoff, runCallTrampoline, type InvocationResult} from "./tail-call.js";
 import { asyncFunctionResultOwners, asyncFunctionSuspensionNotifications, startAsyncFunction } from "./async-function-driver.js";
-import { createGeneratorChannel, executionCheckpoint } from "./generator.js";
+import { createGeneratorChannel, executionAwait, executionCheckpoint } from "./generator.js";
 import { generatorMethods } from "./generator-prototypes.js";
 import { advanceAsyncGenerator, asyncGeneratorDrivers } from "./async-generator-driver.js";
 import { observeSandboxPromise } from "./promise-tracker.js";
@@ -230,6 +230,7 @@ import {
   type SandboxMap,
   type SandboxObject,
   type SandboxPrimitive,
+  type SandboxPromise,
   type SandboxSet,
   type SandboxValue
 } from "./values.js";
@@ -5905,11 +5906,13 @@ export async function invokeJobCall(
     shouldCheckpoint:caller?.shouldCheckpoint ?? caller?.execution?.shouldCheckpoint ?? defining?.shouldCheckpoint,
     compilation:caller?.compilation ?? caller?.execution?.compilation ?? defining?.compilation,sourceReference:caller?.sourceReference,rootNode:node,checkpointRoot:node,
     ...(resumed?{generatorResume:{checkpoint:true,sent:[],yieldNodeId:0}}:{}),
-    generatorYield:async()=>{
+    generatorYield:async(value,_nodeId,yieldedResult)=>{
       invocation.phase="checkpoint";
       try{
         if(entering){entering=false;if(signal?.aborted)return {type:"throw",value:signal.reason};}
         if(signal?.aborted) SandboxJobQueue.requestFailureCheckpoint();
+        if (yieldedResult === executionAwait && isSandboxPromise(value))
+          return {type:"normal",value:await suspendJob(awaitSandboxValue(value,signal,budget,undefined,true))};
         await SandboxJobQueue.checkpoint();return {type:"normal",value:undefined};
       }
       catch(error){return {type:"throw",value:error};}
@@ -6042,6 +6045,11 @@ async function invokeSandboxClosure(
                 (!["Class.construct", "Function.construct"].includes(reflectionMethod ?? "") || ((nativeFrame as unknown as ReflectionFrame).state as {phase?: string})?.phase !== "body"))
               await suspendBudgetFailure(error, callNode, context);
             throw error;
+        }
+        if (reflectionMethod === "Host.await" && nativeFrame !== undefined && callNode !== undefined &&
+            isSandboxPromise(result) && context.generatorYield !== undefined) {
+          result = await suspendAsyncFunctionValue(result, callNode as ParseResult, {...context,
+            generatorYield: (value, nodeId) => context.generatorYield!(value, nodeId, executionAwait)});
         }
         if (result instanceof TailCallHandoff) return result;
         if (isSandboxPromise(result) && result.synchronousPrefix !== undefined) {
@@ -6186,16 +6194,29 @@ function createCallFrameExecutor(
       const suspend = async () => {
         context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
           context.generatorExpressionStates, context.statementCompletions);
-        completion = await context.generatorYield!(undefined, node.nodeId, executionCheckpoint);
+        const awaited = frameOrigin?.joinedAwait;
+        completion = await context.generatorYield!(awaited, node.nodeId, awaited === undefined ? executionCheckpoint : executionAwait);
         if (context.generatorResume !== undefined) context.generatorResume.completed = true;
       };
       const advanceFrame = async (): Promise<import("./generator.js").GeneratorChannelResult> => {
         if (resuming) await suspend();
         for (;;) {
           frame.state = "running";
+          if (frameOrigin !== undefined) delete frameOrigin.joinedAwait;
           if (generatorDriver !== undefined) generatorDriver.phase = "running";
           if (generatorBody) delete frameOrigin!.checkpoint;
           const result = await frame.channel[completion.type === "normal" ? "next" : completion.type](completion.value, false);
+          if (!result.done && result.yieldedResult === executionAwait) {
+            frame.state = "suspended";
+            if (frameOrigin !== undefined) frameOrigin.joinedAwait = result.value as SandboxPromise;
+            if (generatorDriver !== undefined) {generatorDriver.phase = "waiting"; generatorDriver.awaitKind = "body";}
+            try {
+              const value = await suspendAsyncFunctionValue(result.value as SandboxValue, node as ParseResult, {...context,
+                generatorYield: (value, nodeId) => context.generatorYield!(value, nodeId, executionAwait)});
+              completion = {type: "normal", value};
+            } catch (error) {completion = {type: "throw", value: error};}
+            continue;
+          }
           if (generatorBody && (result.done || result.yieldedResult !== executionCheckpoint)) {
             frame.state = result.done ? "done" : "suspended";
             if (settlementFrame !== undefined) state.frame = settlementFrame as unknown as SandboxValue;

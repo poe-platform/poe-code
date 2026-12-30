@@ -138,7 +138,7 @@ export type GuestHeapNode<T> =
   | { kind: "guest-regex"; source: string; flags: string; pattern?: T; state: GuestObjectState<T> }
   | { kind: "guest-promise"; importGroup?: T; cancellationOwned?: true; handled?: true; asyncOwner?: T; hostCallId?: string; status: "fulfilled" | "rejected"; value: T; reactions?: T[]; producers?: T[]; generatorOwner?: T; state: GuestObjectState<T> }
   | { kind: "promise-resolver"; promise: T; action?: "fulfilled" | "rejected"; state: GuestObjectState<T> }
-  | { kind: "pending-promise"; importGroup?: T; handled?: true; asyncOwner?: T; cancellationOwned?: true; imported?: {callId: string; node: number}; hostCall?: {id: string; capability: T; args: T[]; callbacks: Array<({status: "fulfilled" | "rejected"; value: T} | {pending: T}) & {callbackIds?: number[]}>}; atomicWait?: {view: T; index: number; remaining: number | null; order: number}; adoption?: T; thenable?: T; resolution?: T; reactions: T[]; producers?: T[]; generatorOwner?: T; state: GuestObjectState<T> }
+  | { kind: "pending-promise"; importGroup?: T; handled?: true; asyncOwner?: T; cancellationOwned?: true; imported?: {callId: string; node: number}; hostCall?: {id: string; capability: T; args: T[]; nested?: Array<{source: string} & ({execution: T} | {queued: true} | {status: "rejected"; value: T})>; callbacks: Array<({status: "fulfilled" | "rejected"; value: T} | {pending: T}) & {callbackIds?: number[]}>}; atomicWait?: {view: T; index: number; remaining: number | null; order: number}; adoption?: T; thenable?: T; resolution?: T; reactions: T[]; producers?: T[]; generatorOwner?: T; state: GuestObjectState<T> }
   | { kind: "promise-adoption"; owner: T; source: T }
   | { kind: "adoption-resolver"; bridge: T; action: "fulfilled" | "rejected" }
   | { kind: "promise-reaction"; importGroup?: T; handled?: true; queuedOrder?: number; cancellationOwned?: true; source: T; onFulfilled: T; onRejected: T; reactions: T[]; producers?: T[];
@@ -196,6 +196,7 @@ export type GuestHeapNode<T> =
       returnResolution?: {value:T;lookup?:T} | {resolve:T;frame:T};
       syncFrame?: {stack: string[]; callee?: T; parameters?: {args: T; index: number; rest?: T; initialize?: true}};
       checkpoint?: true;
+      joinedAwait?: T;
       executionRoot?: {checkpoint?: true; strict?: boolean; script?: true; moduleInstantiated?: boolean; entryPointArgs?: number};
       resultPrototype?: T;
       driver?: T;
@@ -539,7 +540,10 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
       if (hostCall.callbacks.includes(undefined) ||
           hostCall.callbacks.length !== (value.hostCall?.callbacks?.length ?? hostCall.callbacks.length))
         throw new SnapshotNotReadyError("Cannot snapshot an active host callback.");
-      return {kind: "pending-promise", hostCall: {...hostCall, capability: encode(hostCall.capability), args: hostCall.args.map(encode),
+      if (hostCall.nested?.some(frame => !("status" in frame) && frame.execution === undefined && frame.queued !== true))
+        throw new SnapshotNotReadyError("Cannot snapshot nested execution before its frame is ready.");
+      return {kind: "pending-promise", hostCall: {id: hostCall.id, ...(hostCall.nested === undefined ? {} : {nested: hostCall.nested.map(frame => ({source: frame.source,
+        ...("status" in frame ? {status: frame.status, value: encode(frame.value)} : frame.queued ? {queued: true as const} : {execution: encode(frame.execution!)})}))}), capability: encode(hostCall.capability), args: hostCall.args.map(encode),
         callbacks: hostCall.callbacks.map(callback => ({...("pending" in callback! ? {pending: encode(callback.pending)}
           : {status: callback!.status, value: encode(callback!.value)}),
           ...(callback!.callbackIds === undefined ? {} : {callbackIds: [...callback!.callbackIds]})}))},
@@ -786,6 +790,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
         resolve: encode(origin.returnResolution.resolve), frame: encode(origin.returnResolution.frame)}}),
       ...(origin.syncFrame ? {syncFrame: {stack: [...origin.syncFrame.stack], ...(origin.syncFrame.callee === undefined ? {} : {callee: encode(origin.syncFrame.callee)}), ...(origin.syncFrame.parameters === undefined ? {} : {parameters: {index: origin.syncFrame.parameters.index, args: encode(origin.syncFrame.parameters.args), ...(origin.syncFrame.parameters.initialize ? {initialize: true as const} : {}), ...(origin.syncFrame.parameters.rest === undefined ? {} : {rest: encode(origin.syncFrame.parameters.rest)})}})}} : {}),
       ...(origin.checkpoint === undefined ? {} : {checkpoint: true as const}),
+      ...(origin.joinedAwait === undefined ? {} : {joinedAwait: encode(origin.joinedAwait)}),
       ...(origin.executionRoot === undefined ? {} : {executionRoot: {...origin.executionRoot}}),
       ...(generatorDriver === undefined ? {} : {driver: encode(generatorDriver)}),
       ...(origin.awaitPhase === undefined ? {} : {awaitPhase: origin.awaitPhase}),

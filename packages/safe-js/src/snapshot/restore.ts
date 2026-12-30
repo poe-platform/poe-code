@@ -2,7 +2,7 @@ import { restrictedArgumentsAccessors } from "../interp/accessors.js";
 import {dynamicCompilations, type DynamicCompilationProgress} from "../parse/dynamic-compilation.js";
 import {buildDynamicCompilationSyntax} from "../parse/parser.js";
 import {mapImportExpression, mapBindingExpression, mapBinaryConversionState, mapUpdateExpression} from "../interp/generator-expression-state.js";
-import {reflectionFrames,mapReflectionFrame,type ReflectionFrame} from "../interp/reflection-frame.js";
+import {reflectionFrames,reflectionMethods,mapReflectionFrame,type ReflectionFrame} from "../interp/reflection-frame.js";
 import {iteratorHelperExecutions, iteratorHelperFrames, mapIteratorHelperFrame, type IteratorHelperFrame} from "../interp/iterator-helper-frame.js";
 import {promiseThenFrames,mapPromiseThenFrame,type PromiseThenFrame} from "../interp/promise-then-frame.js";
 import {mapSavedCall} from "../interp/iterator-consumer-state.js";
@@ -1822,7 +1822,13 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
           const target = deserializeValue(saved.capability, state);
           if (!isSandboxClosure(target)) throw new TypeError("Invalid host invocation capability.");
           const args = saved.args.map(entry => deserializeValue(entry, state) as SandboxValue);
-          const invocation = {...saved, capability: target, args, callbacks: saved.callbacks.map(callback => {
+          const invocation = {id: saved.id, ...(saved.nested === undefined ? {} : {nested: saved.nested.map(frame => {
+            if ("queued" in frame) return {source: frame.source, queued: frame.queued};
+            if ("status" in frame) return {source: frame.source, status: frame.status, value: deserializeValue(frame.value, state) as SandboxValue};
+            const execution = deserializeValue(frame.execution, state);
+            if (!isSandboxPromise(execution)) throw new TypeError("Invalid nested execution.");
+            return {source: frame.source, execution};
+          })}), capability: target, args, callbacks: saved.callbacks.map(callback => {
             if ("pending" in callback) {
               const pending = deserializeValue(callback.pending, state);
               if (!isSandboxPromise(pending)) throw new TypeError("Invalid pending host callback.");
@@ -2102,6 +2108,8 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
           return properties;
         }
       });
+      const reflection = reflectionMethods.get(capability);
+      if (reflection !== undefined) reflectionMethods.set(value as SandboxClosure, reflection);
       if (serialized.kind === "module-function")
         moduleFunctionOrigins.set(value as SandboxClosure, { module: serialized.module, path: [...serialized.path] });
       else {
@@ -2442,6 +2450,7 @@ function restoreGuestGenerator(
   origin.asyncFunction = serialized.asyncFunction;
   origin.syncFrame = serialized.syncFrame === undefined ? undefined : {stack: [...serialized.syncFrame.stack]};
   origin.checkpoint = serialized.checkpoint ?? serialized.executionRoot?.checkpoint;
+  if (serialized.joinedAwait !== undefined) origin.joinedAwait = deserializeValue(serialized.joinedAwait, state) as SandboxPromise;
   if (serialized.executionRoot !== undefined) {
     const {checkpoint: ignoredCheckpoint, ...root} = serialized.executionRoot;
     origin.executionRoot = root;

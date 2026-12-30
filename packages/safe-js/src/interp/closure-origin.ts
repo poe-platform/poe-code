@@ -20,6 +20,7 @@ export type GeneratorOrigin = Omit<ClosureOrigin, "node"> & {
   node: ParseResult;
   syncFrame?: {stack: string[]; callee?: SandboxClosure; parameters?: {args: readonly SandboxValue[]; index: number; rest?: SandboxValue[]; initialize?: true}};
   checkpoint?: true;
+  joinedAwait?: import("./values.js").SandboxPromise;
   executionRoot?: {strict?: boolean; script?: true; moduleInstantiated?: boolean; entryPointArgs?: number};
   realmIdentity?: object;
   signal?: AbortSignal;

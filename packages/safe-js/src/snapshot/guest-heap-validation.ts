@@ -776,7 +776,28 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     if (node.kind === "pending-promise" && Object.hasOwn(node, "hostCall")) {
       const invocation = record(node.hostCall);
-      fields(invocation, ["id", "capability", "args", "callbacks"]);
+      fields(invocation, ["id", "capability", "args", "callbacks"], ["nested"]);
+      if (invocation.nested !== undefined) for (const raw of array(invocation.nested)) {
+        const frame = record(raw);
+        if (typeof frame.source !== "string") throw new TypeError("Invalid nested source.");
+        if (frame.queued !== undefined) {
+          fields(frame, ["source", "queued"]);
+          if (frame.queued !== true) throw new TypeError("Invalid queued nested execution.");
+          continue;
+        }
+        if (frame.status !== undefined) {
+          fields(frame, ["source", "status", "value"]);
+          if (frame.status !== "rejected") throw new TypeError("Invalid nested failure.");
+          continue;
+        }
+        fields(frame, ["source", "execution"]);
+        const execution = reference(frame.execution, ["pending-promise", "guest-promise"]);
+        const driver = reference(execution.asyncOwner, ["async-function-driver"]);
+        const generator = reference(driver.generator, ["guest-generator"]);
+        const source = reference(generator.dynamicSource, ["guest-source", "guest-script"]);
+        if (generator.executionRoot === undefined || generator.astNodeId !== 0 || source.body !== frame.source)
+          throw new TypeError("Nested execution does not match its source root.");
+      }
       if (typeof invocation.id !== "string" ||
           Object.hasOwn(node, "atomicWait") || Object.hasOwn(node, "adoption") || Object.hasOwn(node, "thenable"))
         throw new TypeError("Invalid host invocation.");
@@ -906,6 +927,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             ? reference(progress.thenable) !== callee
             : callee.kind !== "promise-resolver" || reference(callee.promise) !== reference(progress.promise)))
             throw new TypeError("Invalid promise resolution callback owner.");
+        } else if (frame.kind === "reflection-frame" && frame.operation === "Host.await") {
+          if (!["host-function", "module-function"].includes(String(callee.kind)))
+            throw new TypeError("Invalid joined host callback owner.");
         } else {
           const path = frame.kind === "reflection-frame" ? reflectionPaths[frame.operation as keyof typeof reflectionPaths]
             : frame.kind === "native-string-frame" ? nativeStringPaths[frame.method as keyof typeof nativeStringPaths]
@@ -1771,9 +1795,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if (["AsyncGenerator.next", "AsyncGenerator.return", "AsyncGenerator.throw"].includes(String(node.operation)))
       reference(node.returnValue, ["pending-promise", "guest-promise"]);
     else if (node.returnValue !== undefined) throw new TypeError("Unexpected native return value.");
-    if((!Object.hasOwn(reflectionPaths,String(node.operation)) && node.operation !== "Proxy.apply" && node.operation !== "Proxy.construct" && node.operation !== "Bound.construct" && node.operation !== "Class.construct" && node.operation !== "Function.construct" && node.operation !== "Promise.fulfill" && node.operation !== "Promise.aggregate" && node.operation !== "Promise.finally" && node.operation !== "Import" && node.operation !== "AsyncCleanup" && node.operation !== "AsyncGenerator.resume" && node.operation !== "Scope.dispose" && node.operation !== "Class.heritage" && node.operation !== "Class.key") || !["key","read"].includes(String(node.phase)))throw new TypeError("Invalid reflection frame.");
+    if((!Object.hasOwn(reflectionPaths,String(node.operation)) && node.operation !== "Proxy.apply" && node.operation !== "Proxy.construct" && node.operation !== "Bound.construct" && node.operation !== "Class.construct" && node.operation !== "Function.construct" && node.operation !== "Promise.fulfill" && node.operation !== "Promise.aggregate" && node.operation !== "Promise.finally" && node.operation !== "Import" && node.operation !== "AsyncCleanup" && node.operation !== "AsyncGenerator.resume" && node.operation !== "Scope.dispose" && node.operation !== "Class.heritage" && node.operation !== "Class.key" && node.operation !== "Host.await") || !["key","read"].includes(String(node.phase)))throw new TypeError("Invalid reflection frame.");
     reference(node.property,["object","guest-object"]);
-    if(!absent(node.state))reference(node.state, node.operation === "Eval.parse" ? ["object", "dynamic-compilation"] : node.operation === "Class.key" ? objectKinds : String(node.operation).startsWith("AsyncGenerator.") ? ["async-generator-driver"] : node.operation === "AsyncCleanup" || node.operation === "AsyncDisposableStack.disposeAsync" || node.operation === "Scope.dispose" ? ["async-cleanup"] : ["object","guest-object"]);
+    if(!absent(node.state))reference(node.state, node.operation === "Host.await" ? ["pending-promise", "guest-promise"] : node.operation === "Eval.parse" ? ["object", "dynamic-compilation"] : node.operation === "Class.key" ? objectKinds : String(node.operation).startsWith("AsyncGenerator.") ? ["async-generator-driver"] : node.operation === "AsyncCleanup" || node.operation === "AsyncDisposableStack.disposeAsync" || node.operation === "Scope.dispose" ? ["async-cleanup"] : ["object","guest-object"]);
     if ((node.operation === "String.replace" || node.operation === "String.replaceAll") && !absent(node.state)) {
       const literal = record(reference(node.state, ["object"]).entries).literal;
       if (literal !== undefined) {
@@ -4576,6 +4600,10 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         for (const entry of entries) if (array(reference(entry, ["array"]).items).length !== 2) throw new TypeError("Invalid import attribute entry.");
         if (progress.property !== undefined) reference(progress.property, ["object"]);
       }
+    } else if (node.operation === "Host.await") {
+      if (node.call !== undefined || node.conversion !== undefined || node.phase !== "key" || !absent(node.key))
+        throw new TypeError("Invalid joined host continuation.");
+      reference(node.state, ["pending-promise", "guest-promise"]);
     } else if (node.operation === "Eval.parse") {
       if (node.call !== undefined || node.conversion !== undefined || node.phase !== "key" || !absent(node.key))
         throw new TypeError("Invalid eval compilation continuation.");
@@ -4790,7 +4818,11 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     state(node.state);
   } else if (node.kind === "guest-generator") {
-    fields(node, ["kind", "state", "astNodeId", "async", "scope", "closureScope", "sent"], ["suspendedScope", "yieldNodeId", "environment", "blockScopes", "finallyCompletions", "statementCompletions", "expressionStates", "objectState", "asyncFunction", "syncFrame", "executionRoot", "checkpoint", "driver", "awaitPhase", "dynamicSource", "resultPrototype", "realm", "sourceReference", "returnResolution"]);
+    if (node.joinedAwait !== undefined) {
+      reference(node.joinedAwait, ["pending-promise", "guest-promise"]);
+      if (node.state !== "suspended" || node.checkpoint === true) throw new TypeError("Invalid joined host suspension.");
+    }
+    fields(node, ["kind", "state", "astNodeId", "async", "scope", "closureScope", "sent"], ["suspendedScope", "yieldNodeId", "environment", "blockScopes", "finallyCompletions", "statementCompletions", "expressionStates", "objectState", "asyncFunction", "syncFrame", "executionRoot", "checkpoint", "joinedAwait", "driver", "awaitPhase", "dynamicSource", "resultPrototype", "realm", "sourceReference", "returnResolution"]);
     sourceReference(node.sourceReference);
     if (node.returnResolution !== undefined) {
       const resolution = record(node.returnResolution);
@@ -5142,7 +5174,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               if (call.frame !== undefined) throw new TypeError("Conflicting iterator operation frames.");
             } else {
               const frame = reference(call.frame, ["guest-generator", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"]);
-              if (!["native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"].includes(String(frame.kind)) && ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended"))
+              if (!["native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"].includes(String(frame.kind)) && ((frame.syncFrame === undefined && (frame.joinedAwait === undefined && (frame.checkpoint !== true || frame.asyncFunction === true))) || frame.state !== "suspended"))
                 throw new TypeError("Invalid iterator factory frame.");
             }
           }
@@ -5185,7 +5217,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
                 if (call.frame !== undefined) throw new TypeError("Conflicting iterator operation frames.");
               } else {
                 const frame = reference(call.frame, ["guest-generator", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"]);
-                if (!["native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"].includes(String(frame.kind)) && ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended"))
+                if (!["native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"].includes(String(frame.kind)) && ((frame.syncFrame === undefined && frame.joinedAwait === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended"))
                   throw new TypeError("Invalid spread iterator frame.");
               }
             }
@@ -5243,7 +5275,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
                   if (call.frame !== undefined) throw new TypeError("Conflicting iterator operation frames.");
                 } else {
                   const frame = reference(call.frame, ["guest-generator", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"]);
-                  if (!["native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"].includes(String(frame.kind)) && ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended"))
+                  if (!["native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"].includes(String(frame.kind)) && ((frame.syncFrame === undefined && frame.joinedAwait === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended"))
                     throw new TypeError("Invalid delegated call frame.");
                 }
               } else if (expression.phase === "return" || expression.phase === "resume-return") {
@@ -5294,7 +5326,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
                 if (call.frame !== undefined) throw new TypeError("Conflicting iterator operation frames.");
               } else {
                 const frame = reference(call.frame, ["guest-generator", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"]);
-                if (!["native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"].includes(String(frame.kind)) && ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended"))
+                if (!["native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"].includes(String(frame.kind)) && ((frame.syncFrame === undefined && frame.joinedAwait === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended"))
                   throw new TypeError("Invalid pattern iterator frame.");
               }
             }
@@ -5355,7 +5387,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
                 if (call.frame !== undefined) throw new TypeError("Conflicting iterator operation frames.");
               } else {
                 const frame = reference(call.frame, ["guest-generator", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"]);
-                if (!["native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"].includes(String(frame.kind)) && ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended"))
+                if (!["native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"].includes(String(frame.kind)) && ((frame.syncFrame === undefined && frame.joinedAwait === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended"))
                   throw new TypeError("Invalid iterator call frame.");
               }
             } else if ((expression.phase === "next" || expression.phase === "close" && expression.closeProperty === undefined) &&
@@ -5629,7 +5661,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           }
           if (expression.frame !== undefined) {
             const frame = reference(expression.frame, ["guest-generator", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"]);
-            if (!["native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"].includes(String(frame.kind)) && ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended"))
+            if (!["native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"].includes(String(frame.kind)) && ((frame.syncFrame === undefined && frame.joinedAwait === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended"))
               throw new TypeError("Invalid synchronous call continuation.");
           }
           integer(expression.index);

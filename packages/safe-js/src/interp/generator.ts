@@ -3,6 +3,7 @@ import { enterRunningState } from "./running-state.js";
 import { createResumableJobContext } from "./jobs.js";
 
 export const executionCheckpoint = Symbol("execution checkpoint");
+export const executionAwait = Symbol("joined host await");
 
 export type GeneratorCompletion = {
   type: "normal" | "return" | "throw";

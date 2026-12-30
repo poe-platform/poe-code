@@ -1,3 +1,4 @@
+import {reflectionMethods} from "./reflection-frame.js";
 import { restrictedArgumentsAccessors } from "./accessors.js";
 import {SnapshotValidationError} from "../error/shape.js";
 import {invokeRawClosure} from "./values.js";
@@ -146,7 +147,7 @@ export type RealmBridge = {
   prepareInputPromise?(create: () => SandboxPromise, id: string): SandboxPromise | undefined;
   assertActive(): void;
   wrapCallback(closure: SandboxClosure, owned?: boolean, queued?: boolean, journal?: HostCallbacks, exports?: CallbackExports): (...args: readonly unknown[]) => Promise<unknown>;
-  invoke(operation: CallerInjectedFunction, call: () => unknown): unknown;
+  invoke(operation: CallerInjectedFunction, call: () => unknown, nested?: import("./host-call-state.js").HostCallInvocation["nested"]): unknown;
   awaitResult(operation: CallerInjectedFunction): boolean;
   captureArguments(operation: CallerInjectedFunction, args: readonly SandboxValue[], copy: (
     values: readonly SandboxValue[], wrapClosure?: RealmBridge["wrapCallback"]
@@ -352,7 +353,8 @@ function wrapCallerInjectedFunction(
   if (options.realm?.hostCalls !== undefined && options.hostCalls === undefined)
     options = {...options, hostCalls: declaredPolicy === undefined ? undefined : capabilities};
   const callable = value as (...args: readonly unknown[]) => unknown;
-  const awaitResult = awaitedHostOperations.has(value) || options.realm?.awaitResult(callable) === true;
+  const nestedOperation = options.realm?.awaitResult(callable) === true;
+  const awaitResult = awaitedHostOperations.has(value) || nestedOperation;
   if (awaitResult && schedulesHostCallbacks(callable)) throw new TypeError("Queued callbacks cannot be combined with awaitResult or nestedOperation.");
 
   const definingOptions = options;
@@ -363,6 +365,8 @@ function wrapCallerInjectedFunction(
       const options = context?.execution === undefined ? definingOptions : {...definingOptions,
         budget: context.execution.budget, compileOwner: context.compilation?.owner, signal: context.execution.signal};
       options.realm?.assertActive();
+      const waiting = context?.reflectionFrame?.operation === "Host.await" ? context.reflectionFrame : undefined;
+      if (waiting !== undefined && isSandboxPromise(waiting.state)) return waiting.state;
       const hostCalls = options.hostCalls?.disposed ? undefined : options.hostCalls;
       const operationLease = options.budget.acquireCompileOwner(false, options.compileOwner);
       const compilation = new CompileScope(operationLease.owner);
@@ -385,6 +389,7 @@ function wrapCallerInjectedFunction(
           outcomes: context?.restoredHostCall?.callbacks ?? [],
           restored: []
         };
+        const nested = hostCalls !== undefined && nestedOperation ? context?.restoredHostCall?.nested ?? [] : undefined;
         const exportedSharedArguments: SharedArrayBuffer[] = [];
         const copyArguments = (values: readonly SandboxValue[], wrapClosure?: RealmBridge["wrapCallback"]) => deepCopyFromSandbox([...values], {
           compilation,
@@ -417,7 +422,7 @@ function wrapCallerInjectedFunction(
           ? invokeOperation
           : () => runResources.run(resources, invokeOperation);
         const callOperation = options.realm === undefined ? invoke : () => {
-          const result = options.realm!.invoke(callable, invoke);
+          const result = options.realm!.invoke(callable, invoke, nested);
           // A successful invocation transfers its captured references to the host.
           captured = undefined;
           return result;
@@ -579,7 +584,7 @@ function wrapCallerInjectedFunction(
           context?.span,
           callbacks,
           hostOperationReplayHandlers.get(value)?.bind(undefined, hostArgs),
-          awaitResult
+          awaitResult && waiting === undefined
         );
         // The restored promise owns this internal reissue before the async bridge returns it.
         if (context?.restoredHostCall !== undefined && isSandboxPromise(result)) observeSandboxPromise(result, true);
@@ -587,13 +592,16 @@ function wrapCallerInjectedFunction(
         const identity = isSandboxClosure(closure) ? hostCapabilityIdentities.get(closure) : undefined;
         const capability = identity === undefined ? undefined : hostCalls.resolveCapability(identity);
         if (capability !== undefined) {
-          const invocation = {id: issued.record.id, capability, args: invocationArgs, callbacks: callbacks.outcomes};
+          const invocation = {id: issued.record.id, capability, args: invocationArgs, callbacks: callbacks.outcomes, ...(nested === undefined ? {} : {nested})};
           if (isSandboxPromise(result)) {
             hostCallInvocations.set(result, invocation);
             if (context?.restoredHostCall === undefined) hostCalls.pendingPromises.set(issued.record.id, result);
           }
           if (callbacks.sourceFunctions.size > 0 || hostOperationReplayHandlers.has(value))
             hostCalls.reconnectableCalls.set(issued.record.id, invocation);
+        }
+        if (waiting !== undefined && isSandboxPromise(result)) {
+          waiting.state = result; return result;
         }
         return awaitResult && isSandboxPromise(result)
           ? resolveSandboxValue(result)
@@ -619,6 +627,7 @@ function wrapCallerInjectedFunction(
     name: bindingName,
     properties: (closure) => {
       state.seen.set(value, closure);
+      if (awaitResult && options.hostCalls !== undefined) reflectionMethods.set(closure, "Host.await");
       // Constructor callbacks are operations, not host function property sources.
       if (validateResult !== undefined) return {};
       if (options.registerCapabilities) {

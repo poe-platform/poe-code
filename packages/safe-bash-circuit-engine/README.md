@@ -30,7 +30,7 @@ const svg = renderCircuit(circuit, state, { theme: "dark" });
 Supported records: wires (`w`), grounds (`g`), resistors (`r`), memristors (`m`), capacitors (`c`),
 inductors (`l`), linear transformers (`T`), transmission lines (`171`, XML `<tl>`), three-terminal potentiometers (`174`), current conveyors (`179`, XML `<CC2>`), voltage/current sources (`v`, `R`, `i`), variable rails (`172`), frequency sweeps (`170`, XML `<sw>`), switches (`s`, `S`), analog switches (`159`, `160`, XML `<as>`, `<as2>`), probes
 (`O`, `p`), text (`x`), silicon diodes (`d`), Zener diodes (`z`), LEDs (`162`), op-amps (`a`), logic
-binary/ternary inputs and outputs (`L`, `M`), inverters (`I`), AND/NAND/OR/NOR/XOR (`150`–`154`),
+binary/ternary inputs and outputs (`L`, `M`), inverters (`I`), AND/NAND/OR/NOR/XOR (`150`–`154`), D/JK flip-flops (`155`, `156`, XML `<DFlipFlop>`, `<JKFlipFlop>`),
 555 timers (`165`), ring counters (`163`), bipolar transistors (`t`), MOSFETs (`f`), and JFETs (`j`). Header timestep and saved
 capacitor voltage/inductor current are respected, along with the saved hide-values
 setting for dense schematics. Legacy decimal character codes (such as `82` for `R`,
@@ -77,6 +77,11 @@ in legacy and XML circuits. Current advances the doped boundary between its two
 physical limits; reversing current reverses its motion. Snapshots expose the
 resistance used for the step and the updated doped width. Diagrams show both the
 changing resistance and the doped portion of the device.
+
+D and JK flip-flops preserve saved outputs, clock polarity, asynchronous reset
+and D set inputs, including active-low controls and mirrored/small symbols.
+Their inputs are sampled once per timestep, preserving feedback pulse timing
+when analog devices need additional solver iterations.
 
 JFETs preserve N/P polarity, mirrored terminals and saved channel parameters in
 text and XML. Their gate-to-source junction includes reverse leakage and forward

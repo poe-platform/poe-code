@@ -5,7 +5,7 @@ const kinds: Readonly<Record<string, ElementKind>> = {
   w: "wire", g: "ground", r: "resistor", m: "memristor", c: "capacitor", pc: "capacitor", l: "inductor", T: "transformer", cr: "crystal",
   v: "voltage", R: "rail", "172": "rail", "170": "sweep", i: "current", s: "switch", S: "switch", O: "probe", p: "probe", x: "text", ln: "label",
   "171": "transmission-line", "174": "potentiometer", "179": "current-conveyor", "159": "analog-switch", "160": "analog-switch", d: "diode", z: "diode", "162": "led", a: "opamp", f: "mosfet", j: "jfet", L: "logic-input", M: "logic-output", I: "inverter",
-  "150": "and", "151": "nand", "152": "or", "153": "nor", "154": "xor", "165": "timer", "163": "decade", t: "transistor"
+  "150": "and", "151": "nand", "152": "or", "153": "nor", "154": "xor", "155": "flip-flop", "156": "flip-flop", "165": "timer", "163": "decade", t: "transistor"
 };
 
 function tokens(line: string): string[] {
@@ -168,6 +168,11 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       if (!Number.isInteger(params[0]) || params[0]! < 1 || params[0]! > 16) fail("logic gate input count must be 1..16");
       if (params[2]! <= 0) fail("gate high voltage must be positive");
     } else if (kind === "inverter") params = [number(6, 0.5), number(7, 5)];
+    else if (kind === "flip-flop") {
+      const saved = number(6, 0);
+      params = [saved, xml ? number(7) : saved > 2.5 ? 0 : 5];
+      if (flags & ~3087) fail("unsupported flip-flop flags");
+    }
     else if (kind === "timer") params = [number(6, 0)];
     else if (kind === "decade") {
       const count = number(6, 10);

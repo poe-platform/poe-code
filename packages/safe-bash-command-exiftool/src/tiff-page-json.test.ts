@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { deflateSync } from "node:zlib";
 import { CommandRegistry } from "safe-bash-contracts/command";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { createExiftoolCommand, createExiftoolCommands, exiftoolCommands } from "./command.js";
+import { createExiftoolCommand, createExiftoolCommands, evalSyncExiftool, exiftoolCommands } from "./command.js";
+import { pngChunk } from "./png.js";
 import { createExiftoolArguments } from "./sdk.js";
 import recordings from "./fixtures/tiff-page-json.json" with { type: "json" };
 
@@ -14,6 +16,24 @@ exiftoolCommands().setup({ commands,
 });
 const routes = [createExiftoolCommand(), createExiftoolCommands()[0]!, commands.get("exiftool")!];
 const signal = new AbortController().signal;
+
+test("TIFF pages embedded in one PNG chunk retain their extraction order", () => {
+  const header = new Uint8Array(13);
+  const view = new DataView(header.buffer);
+  view.setUint32(0, 1); view.setUint32(4, 1); header[8] = 8;
+  const input = Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), pngChunk("IHDR", header),
+    pngChunk("eXIf", Buffer.from(recordings.fixtures[0]!.input, "base64")),
+    pngChunk("IDAT", deflateSync(new Uint8Array([0, 0]))), pngChunk("IEND", new Uint8Array()),
+  ]);
+  for (const [name, expected] of Object.entries(recordings.fixtures[0]!.tags)) {
+    assert.equal(evalSyncExiftool(undefined, ["-s3", "-" + name, "in.png"], () => input), expected.preferred + "\n");
+    for (const tags of [[name], Object.keys(expected.pages), Object.keys(expected.pages).reverse()]) {
+      assert.deepEqual(JSON.parse(evalSyncExiftool(undefined, ["-j", ...tags.map(tag => "-" + tag), "in.png"], () => input)!),
+        [{ SourceFile: "in.png", [name]: expected.preferred }]);
+    }
+  }
+});
 
 for (const fixture of recordings.fixtures) for (const [name, expected] of Object.entries(fixture.tags)) {
   test(`TIFF JSON page preference ${fixture.name}: ${name}`, async () => {

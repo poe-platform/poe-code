@@ -48,8 +48,10 @@ import { encodeJsonTagValue, renderPresentation, sortTags, textTagGroup, textTag
 
 export interface ExiftoolCommandOptions { readonly replace?: boolean; readonly limits?: Partial<ResourceLimits> }
 function preferredTiffPage(a: MetadataTag, b: MetadataTag): MetadataTag {
-  const first = a.index < b.index ? a : b;
-  const last = a.index < b.index ? b : a;
+  // Embedded TIFF pages may share a container chunk index.
+  const aFirst = a.index < b.index || a.index === b.index && a.instance < b.instance;
+  const first = aFirst ? a : b;
+  const last = aFirst ? b : a;
   // These descriptive tags use the last page; image fields prefer IFD0.
   if (last.group !== "IFD0" && first.group === "IFD0" &&
     last.name !== "Artist" && last.name !== "Copyright" && last.name !== "Software" && last.name !== "ModifyDate") return first;

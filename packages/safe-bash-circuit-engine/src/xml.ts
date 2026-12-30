@@ -66,7 +66,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): string
     const flagValue = Number(flags);
     if (!Number.isSafeInteger(flagValue) || flagValue < 0) throw new Error(`invalid flags on <${name}>`);
     let params: string[];
-    if (["w", "g", "O"].includes(name)) {
+    if (["w", "g", "O", "b", "Line"].includes(name)) {
       params = [];
       if (name === "g") get("sy");
       if (name === "O") get("sc");

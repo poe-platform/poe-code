@@ -1222,6 +1222,15 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
     graph.entry = serialized.entry;
     graph.groups = serialized.groups?.map(group => deserializeValue(group, state));
     graph.entryGroup = serialized.entryGroup;
+    graph.linking = serialized.linking;
+    graph.resolutions = serialized.resolutions?.map(([key, progress]) => [key, {...progress,
+      frames: progress.frames.map(({candidate, ...frame}) => ({...frame, ...(candidate === undefined ? {} : {candidate:
+        "namespace" in candidate ? {...candidate, namespace: deserializeValue(candidate.namespace, state)} : candidate})}))
+    }]);
+    graph.namespaces = serialized.namespaces?.map(([id, progress]) => [id, {...progress,
+      bindings: progress.bindings.map(([name, binding]) => [name,
+        "namespace" in binding ? {...binding, namespace: deserializeValue(binding.namespace, state)} : binding])
+    }]);
     graph.evaluationStack = serialized.evaluationStack;
     graph.scope = state.guestScopes.get((serialized.scope as SerializedReferenceValue).id)!;
     graph.records = serialized.records.map(record => ({...record,

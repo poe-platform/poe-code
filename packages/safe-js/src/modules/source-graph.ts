@@ -36,6 +36,8 @@ type RecordEntry = {
   scope: Scope;
   dependencies: Map<string, RecordEntry | SandboxObject>;
   namespace?: SandboxObject;
+  registration?: number;
+  loaded?: true;
   linked?: Promise<void>;
   evaluation?: Promise<void>;
   execution?: SandboxPromise;
@@ -52,18 +54,44 @@ type RecordEntry = {
   cycleRoot?: RecordEntry;
 };
 export const sourceModuleGraphSnapshots = new WeakSet<object>();
+type LinkProgress = {
+  phase: "visit" | "instantiate" | "exports" | "imports" | "namespaces";
+  pending: string[];
+  records: string[];
+  index: number;
+  element: number;
+  charged?: true;
+};
+type NamesProgress = {
+  frames: Array<{id: string; index: number; names: string[]; entered?: true}>;
+  visited: string[];
+  result?: string[];
+};
+type SavedBinding<T = SandboxObject> = {record: string; name: string} | {namespace: T; name: string; whole?: true};
+type ResolveProgress<T = SandboxObject> = {
+  frames: Array<{id: string; name: string; index: number; entered?: true; direct?: true; candidate?: SavedBinding<T>}>;
+  visited: string[];
+};
+type NamespaceProgress<T = SandboxObject> = {
+  names: NamesProgress;
+  index: number;
+  bindings: Array<[string, SavedBinding<T>]>;
+};
 export type SourceModuleGraphSnapshot<T = unknown> = {
   entry?: string;
   groups?: T[];
   entryGroup?: number;
   evaluationStack?: string[];
   scope: T;
+  linking?: Array<[string, LinkProgress]>;
+  resolutions?: Array<[string, ResolveProgress<T>]>;
+  namespaces?: Array<[string, NamespaceProgress<T>]>;
   records: Array<{
     id: string; source: string; scope: T; namespace?: T; type?: "json"; json?: T;
     dependencies: Array<[string | SourceRequest, {id: string} | {namespace: T}]>;
     execution?: T; waitingOn: string[]; started: boolean; linked: boolean;
     async: boolean; completed: boolean; failure?: {reason: T}; cycleRoot?: string; dfsIndex?: number;
-    dependencyIndex?: number; dfsAncestor?: number; group?: number;
+    dependencyIndex?: number; dfsAncestor?: number; group?: number; registration?: number; loaded?: true;
   }>;
   requests: Array<[string, {id: string} | {failure: T}]>;
   imports: Array<{specifier: string; referrer: string; attributes?: Array<[string, string]>; group?: number; capability: {promise: T; resolve: T; reject: T}}> ;
@@ -94,6 +122,10 @@ export class SourceModuleGraph {
   private readonly requestResults = new Map<string, {id: string} | {failure: unknown}>();
   private traversing = 0;
   private linking = 0;
+  private readonly activeLinks = new Map<string, Promise<void>>();
+  private readonly linkProgress = new Map<string, LinkProgress>();
+  private readonly resolveProgress = new Map<string, ResolveProgress>();
+  private readonly namespaceProgress = new Map<string, NamespaceProgress>();
   private restored = false;
   private entry?: string;
   private requestDataSize = 0;
@@ -147,6 +179,9 @@ export class SourceModuleGraph {
         roots[roots.length] = entry.capability.resolve;
         roots[roots.length] = entry.capability.reject;
       }
+      for (const progress of this.linkProgress.values()) roots[roots.length] = progress as unknown as SandboxValue;
+      for (const progress of this.resolveProgress.values()) roots[roots.length] = progress as unknown as SandboxValue;
+      for (const progress of this.namespaceProgress.values()) roots[roots.length] = progress as unknown as SandboxValue;
       return setRetainedArrayPrototype(roots, retainedArrayPrototype);
     });
   }
@@ -161,8 +196,19 @@ export class SourceModuleGraph {
       ...(this.entry === undefined ? {} : {entry: this.entry}),
       evaluationStack: this.evaluationStack.map(record => record.id),
       scope: this.options.scope,
+      ...(this.linkProgress.size === 0 ? {} : {linking: [...this.linkProgress].map(([id, progress]) => [id, structuredClone(progress)] as [string, LinkProgress])}),
+      ...(this.resolveProgress.size === 0 ? {} : {resolutions: [...this.resolveProgress].map(([key, progress]) => [key, {
+        visited: [...progress.visited], frames: progress.frames.map(frame => ({...frame,
+          ...(frame.candidate === undefined ? {} : {candidate: {...frame.candidate}})}))
+      }] as [string, ResolveProgress])}),
+      ...(this.namespaceProgress.size === 0 ? {} : {namespaces: [...this.namespaceProgress].map(([id, progress]) => [id, {
+        names: structuredClone(progress.names), index: progress.index,
+        bindings: progress.bindings.map(([name, binding]) => [name, {...binding}])
+      }] as [string, NamespaceProgress])}),
       records: [...this.records.values()].map(record => ({
         id: record.id, source: record.source, scope: record.scope,
+        ...(record.registration === undefined ? {} : {registration: record.registration}),
+        ...(record.loaded ? {loaded: true as const} : {}),
         ...(record.parsed === undefined ? {type: "json" as const, json: record.json} : {}),
         ...(record.group === undefined || !groups.has(record.group) ? {} : {group: groups.get(record.group)}),
         ...(record.namespace === undefined ? {} : {namespace: record.namespace}),
@@ -199,8 +245,9 @@ export class SourceModuleGraph {
       for (const group of groups) this.importGroups.set(group, new Set());
       this.entryGroup = snapshot.entryGroup === undefined ? undefined : groups[snapshot.entryGroup];
       for (const saved of snapshot.records) {
-        const record = this.register({id: saved.id, source: saved.source, type: saved.type}, undefined, saved.json as SandboxValue);
+        const record = this.register({id: saved.id, source: saved.source, type: saved.type}, undefined, saved.json as SandboxValue, saved.registration);
         record.scope = saved.scope as Scope;
+        record.loaded = saved.loaded ?? (saved.linked ? true : undefined);
         record.namespace = saved.namespace as SandboxObject | undefined;
         record.execution = saved.execution as SandboxPromise | undefined;
         record.group = saved.group === undefined ? undefined : groups[saved.group];
@@ -231,6 +278,15 @@ export class SourceModuleGraph {
         record.cycleRoot = saved.cycleRoot === undefined ? undefined : required(saved.cycleRoot);
         if (saved.started && saved.dependencyIndex === undefined) record.traversal = Promise.resolve();
       }
+      for (const [id, progress] of snapshot.linking ?? []) this.linkProgress.set(id, structuredClone(progress));
+      for (const [key, progress] of snapshot.resolutions ?? []) this.resolveProgress.set(key, {
+        visited: [...progress.visited], frames: progress.frames.map(({candidate, ...frame}) => ({...frame,
+          ...(candidate === undefined ? {} : {candidate: {...candidate} as SavedBinding})}))
+      });
+      for (const [id, progress] of snapshot.namespaces ?? []) this.namespaceProgress.set(id, {
+        names: structuredClone(progress.names), index: progress.index,
+        bindings: progress.bindings.map(([name, binding]) => [name, {...binding} as NamespaceProgress["bindings"][number][1]])
+      });
       for (const id of snapshot.evaluationStack ?? []) {
         const record = required(id);
         record.onStack = true;
@@ -248,7 +304,7 @@ export class SourceModuleGraph {
       for (const entry of snapshot.imports) this.importContinuations.add({...entry,
         group: entry.group === undefined ? undefined : groups[entry.group],
         capability: entry.capability as SourceImportCapability});
-      for (const record of this.records.values())
+      if (this.linkProgress.size === 0) for (const record of this.records.values())
         if (record.linked !== undefined) this.namespace(record);
       this.restored = true;
     } finally {resumeSteps?.();}
@@ -318,6 +374,10 @@ export class SourceModuleGraph {
     this.lookupDataSize = 0;
     this.requestDataSize = 0;
     this.records.clear();
+    this.linkProgress.clear();
+    this.activeLinks.clear();
+    this.namespaceProgress.clear();
+    this.resolveProgress.clear();
     this.requests.clear();
     this.requestResults.clear();
     this.importContinuations.clear();
@@ -429,7 +489,7 @@ export class SourceModuleGraph {
     const entry = this.options.serializePreparation
       ? await this.jobs.run(() => this.register(source)) : this.register(source);
     if (entry.linked === undefined) await this.loadGraph(entry);
-    if (!restored || entry.linked === undefined) {
+    if (!restored || entry.linked === undefined || this.linkProgress.has(entry.id)) {
       if (this.options.serializePreparation) await this.jobs.run(() => this.link(entry));
       else await this.link(entry);
     }
@@ -439,14 +499,15 @@ export class SourceModuleGraph {
     return this.namespace(entry);
   }
 
-  register(source: SourceModule, prepared?: import("../parse/source-module.js").ParsedSourceModule, json?: SandboxValue): RecordEntry {
-      this.options.assertActive?.();
-      this.options.signal?.throwIfAborted();
-      const known = this.records.get(source.id);
-      if (known !== undefined) {
-        if (known.source !== source.source || (known.parsed === undefined) !== (source.type === "json")) throw new TypeError(`Source identity '${source.id}' changed within the graph.`);
-        return known;
-      }
+  register(source: SourceModule, prepared?: import("../parse/source-module.js").ParsedSourceModule, json?: SandboxValue, registrationEnd?: number): RecordEntry {
+    this.options.assertActive?.();
+    this.options.signal?.throwIfAborted();
+    let record = this.records.get(source.id);
+    if (record !== undefined) {
+      if (record.source !== source.source || (record.parsed === undefined) !== (source.type === "json"))
+        throw new TypeError(`Source identity '${source.id}' changed within the graph.`);
+      if (record.registration === undefined) return record;
+    } else {
       this.options.budget?.chargeDataUsage(source.source.length + source.id.length + 1);
       if (source.type !== undefined && source.type !== "json") throw new TypeError("Unsupported source module type.");
       if (source.type === "json" && json === undefined) {
@@ -455,42 +516,51 @@ export class SourceModuleGraph {
         json = copyJsonToSandbox(JSON.parse(source.source), budget);
       }
       const parsed = source.type === "json" ? undefined : createSourceModule(source.source, this.options.compilation?.owner ?? this.options.compileOwner, source.id, prepared);
-      const explicitExports = new Map<string, SourceExport>();
-      const localImports = new Map<string, SourceImport>();
-      const starExports: SourceExport[] = [];
-      for (const entry of parsed?.exports ?? [{exported: "default", local: "default"}]) {
-        this.options.budget?.visitNode();
+      const importMeta = Object.create(null) as SandboxObject;
+      setSandboxPrototype(importMeta, null);
+      record = {id: source.id, source: source.source, parsed, json,
+        explicitExports: new Map(), localImports: new Map(), starExports: [], registration: 0,
+        requests: new Map((parsed?.moduleRequests ?? []).map(request => [requestKey(request.specifier, request.attributes), request])),
+        scope: new Scope({this: undefined}, this.options.scope, importMeta, {functionBoundary: true}), dependencies: new Map()};
+      record.scope.moduleEnvironment = this.options.modules;
+      record.scope.moduleId = record.id;
+      sourceRecords.add(record);
+      this.records.set(source.id, record);
+    }
+    const exports = record.parsed?.exports ?? [{exported: "default", local: "default"}];
+    const imports = record.parsed?.imports ?? [];
+    const end = registrationEnd ?? exports.length + imports.length;
+    if (!Number.isSafeInteger(end) || end < 0 || end > exports.length + imports.length)
+      throw new TypeError("Invalid module registration cursor.");
+    // Restore rebuilds exactly the admitted metadata prefix. Normal execution
+    // continues the same loop with the saved cursor and active step accounting.
+    for (; record.registration! < end; record.registration!++) {
+      this.options.budget?.visitNode();
+      if (record.registration! < exports.length) {
+        const entry = exports[record.registration!];
         if (entry.exported === undefined) {
           const lookupDataSize = this.lookupDataSize + 1;
           this.options.budget?.setRetainedDataUsage(this.records, lookupDataSize);
           this.lookupDataSize = lookupDataSize;
-          starExports.push(entry);
-        } else if (!explicitExports.has(entry.exported)) {
+          record.starExports.push(entry);
+        } else if (!record.explicitExports.has(entry.exported)) {
           const lookupDataSize = this.lookupDataSize + entry.exported.length + 2;
           this.options.budget?.setRetainedDataUsage(this.records, lookupDataSize);
           this.lookupDataSize = lookupDataSize;
-          explicitExports.set(entry.exported, entry);
+          record.explicitExports.set(entry.exported, entry);
         }
-      }
-      for (const entry of parsed?.imports ?? []) {
-        this.options.budget?.visitNode();
-        if (!localImports.has(entry.local)) {
+      } else {
+        const entry = imports[record.registration! - exports.length];
+        if (!record.localImports.has(entry.local)) {
           const lookupDataSize = this.lookupDataSize + entry.local.length + 2;
           this.options.budget?.setRetainedDataUsage(this.records, lookupDataSize);
           this.lookupDataSize = lookupDataSize;
-          localImports.set(entry.local, entry);
+          record.localImports.set(entry.local, entry);
         }
       }
-      const importMeta = Object.create(null) as SandboxObject;
-      setSandboxPrototype(importMeta,null);
-      const record: RecordEntry = {id:source.id, source:source.source, parsed, json, explicitExports, localImports, starExports,
-        requests: new Map((parsed?.moduleRequests ?? []).map(request => [requestKey(request.specifier, request.attributes), request])),
-        scope: new Scope({this:undefined},this.options.scope,importMeta, {functionBoundary:true}), dependencies:new Map()};
-      record.scope.moduleEnvironment = this.options.modules;
-      record.scope.moduleId = record.id;
-      sourceRecords.add(record);
-      this.records.set(source.id,record);
-      return record;
+    }
+    if (record.registration === exports.length + imports.length) delete record.registration;
+    return record;
   }
 
   private load(specifier: string, referrer: string, attributes: Array<[string, string]> = []): Promise<RecordEntry | SandboxObject> {
@@ -532,13 +602,18 @@ export class SourceModuleGraph {
   }
 
   private loadGraph(root: RecordEntry): Promise<void> {
+    if (root.loaded) return Promise.resolve();
     return new Promise((resolve, reject) => {
       const visited = new Set<RecordEntry>();
       let pending = 1;
       let loading = true;
       const fail = (reason: unknown) => {loading = false; reject(reason);};
       const finish = () => {
-        if (--pending === 0 && loading) {loading = false; resolve();}
+        if (--pending === 0 && loading) {
+          for (const record of visited) record.loaded = true;
+          loading = false;
+          resolve();
+        }
       };
       const visit = (record: RecordEntry) => {
         this.options.budget?.visitNode();
@@ -563,112 +638,207 @@ export class SourceModuleGraph {
     });
   }
 
-  private async link(root: RecordEntry): Promise<void> {
-    this.linking++;
-    try {
-    const pending = [root];
-    const visited = new Set<RecordEntry>();
-    while (pending.length > 0) {
-      this.options.budget?.visitNode();
-      const record = pending.pop()!;
-      if (visited.has(record)) continue;
-      visited.add(record);
-      for (const dependency of record.dependencies.values()) if (isRecord(dependency)) pending.push(dependency);
-    }
-    // Instantiate all local cells and hoisted functions before creating any import.
-    for (const record of visited) if (record.linked === undefined) {
-      record.linked = this.execute(record,"link");
-      await record.linked;
-    } else await record.linked;
-    for (const record of visited) {
-      for (const entry of [...record.explicitExports.values(), ...record.starExports]) {
-        this.options.budget?.visitNode();
-        if (entry.exported !== undefined && entry.request !== undefined) this.requireExport(record,entry.exported);
+  private link(root: RecordEntry): Promise<void> {
+    const active = this.activeLinks.get(root.id);
+    if (active !== undefined) return active;
+    const pending = (async () => {
+      this.linking++;
+      const progress: LinkProgress = this.linkProgress.get(root.id) ?? {
+        phase: "visit", pending: [root.id], records: [], index: 0, element: 0
+      };
+      this.linkProgress.set(root.id, progress);
+      try {
+        if (progress.phase === "visit") {
+          while (progress.pending.length > 0) {
+            this.options.budget?.visitNode();
+            const id = progress.pending.pop()!;
+            if (progress.records.includes(id)) continue;
+            progress.records.push(id);
+            for (const dependency of this.records.get(id)!.dependencies.values())
+              if (isRecord(dependency)) progress.pending.push(dependency.id);
+          }
+          progress.phase = "instantiate";
+        }
+        if (progress.phase === "instantiate") {
+          for (; progress.index < progress.records.length; progress.index++) {
+            const record = this.records.get(progress.records[progress.index])!;
+            record.linked ??= this.execute(record, "link");
+            await record.linked;
+          }
+          progress.phase = "exports";
+          progress.index = 0;
+        }
+        if (progress.phase === "exports" || progress.phase === "imports") {
+          while (progress.index < progress.records.length) {
+            const record = this.records.get(progress.records[progress.index])!;
+            const entries = progress.phase === "exports"
+              ? [...record.explicitExports.values(), ...record.starExports] : [...record.localImports.values()];
+            for (; progress.element < entries.length; progress.element++) {
+              if (!progress.charged) {this.options.budget?.visitNode(); progress.charged = true;}
+              if (progress.phase === "exports") {
+                const entry = entries[progress.element] as SourceExport;
+                if (entry.exported !== undefined && entry.request !== undefined) this.requireExport(record, entry.exported);
+              } else {
+                const entry = entries[progress.element] as SourceImport;
+                if (!record.scope.hasOwnBinding(entry.local)) {
+                  const dependency = record.dependencies.get(requestKey(entry.request, entry.attributes))!;
+                  if (entry.namespace === true) {
+                    record.scope.declare(entry.local, "const", isRecord(dependency) ? this.namespace(dependency) : dependency);
+                  } else {
+                    const binding = isRecord(dependency) ? this.requireExport(dependency, entry.imported)
+                      : Object.hasOwn(dependency, entry.imported) ? {namespace: dependency, name: entry.imported} : undefined;
+                    if (binding === undefined) throw new SyntaxError(`Module '${entry.request}' does not export '${entry.imported}'.`);
+                    if ("record" in binding) record.scope.declareImport(entry.local, binding.record.scope, binding.name);
+                    else record.scope.declare(entry.local, "const", binding.whole ? binding.namespace : binding.namespace[binding.name]);
+                  }
+                }
+              }
+              delete progress.charged;
+            }
+            progress.element = 0;
+            if (progress.phase === "exports") progress.phase = "imports";
+            else {progress.phase = "exports"; progress.index++;}
+          }
+          progress.phase = "namespaces";
+          progress.index = 0;
+        }
+        for (; progress.index < progress.records.length; progress.index++) this.namespace(this.records.get(progress.records[progress.index])!);
+        this.linkProgress.delete(root.id);
+      } catch (error) {
+        if (!(isFatalSandboxError(error) && error.code === "budgetExceeded") && !this.options.signal?.aborted)
+          this.linkProgress.delete(root.id);
+        throw error;
+      } finally {
+        this.linking--;
+        if (this.linking === 0) this.options.onCheckpointReady?.();
       }
-      for (const entry of record.localImports.values()) {
+    })();
+    this.activeLinks.set(root.id, pending);
+    const release = () => {this.activeLinks.delete(root.id);};
+    void pending.then(release, release);
+    return pending;
+  }
+
+  private names(progress: NamesProgress): string[] {
+    if (progress.result !== undefined) return progress.result;
+    const releases: Array<(() => void) | undefined> = [];
+    const finish = (names: string[]) => {
+      const frame = progress.frames.pop()!;
+      if (frame.entered) releases.pop()?.();
+      const parent = progress.frames.at(-1);
+      if (parent === undefined) progress.result = names;
+      else for (const name of names) if (name !== "default" && !parent.names.includes(name)) parent.names.push(name);
+    };
+    try {
+      for (const frame of progress.frames) if (frame.entered) releases.push(this.options.budget?.enterCall());
+      while (progress.frames.length > 0) {
+        const frame = progress.frames.at(-1)!;
+        if (!frame.entered) {
+          this.options.budget?.visitNode();
+          if (progress.visited.includes(frame.id)) {finish([]); continue;}
+          releases.push(this.options.budget?.enterCall());
+          frame.entered = true;
+          progress.visited.push(frame.id);
+        }
+        const current = this.records.get(frame.id)!;
+        const entries = [...current.explicitExports.values(), ...current.starExports];
+        if (frame.index === entries.length) {finish(frame.names); continue;}
         this.options.budget?.visitNode();
-        if (record.scope.hasOwnBinding(entry.local)) continue;
-        const dependency = record.dependencies.get(requestKey(entry.request, entry.attributes))!;
-        if (entry.namespace === true) {
-          record.scope.declare(entry.local,"const",isRecord(dependency) ? this.namespace(dependency) : dependency);
+        const entry = entries[frame.index++];
+        if (entry.exported !== undefined) {
+          if (!frame.names.includes(entry.exported)) frame.names.push(entry.exported);
+        } else {
+          const dependency = current.dependencies.get(requestKey(entry.request!, entry.attributes))!;
+          if (isRecord(dependency)) progress.frames.push({id: dependency.id, index: 0, names: []});
+          else for (const name of Object.keys(dependency))
+            if (name !== "default" && !frame.names.includes(name)) frame.names.push(name);
+        }
+      }
+      return progress.result!;
+    } finally {for (const release of releases.reverse()) release?.();}
+  }
+
+  private resolve(record: RecordEntry, name: string): Binding | typeof ambiguous | undefined {
+    const key = JSON.stringify([record.id, name]);
+    const progress = this.resolveProgress.get(key) ?? {frames: [{id: record.id, name, index: 0}], visited: []};
+    this.resolveProgress.set(key, progress);
+    const releases: Array<(() => void) | undefined> = [];
+    let result: SavedBinding | typeof ambiguous | undefined;
+    const finish = (value: typeof result) => {
+      for (;;) {
+        const frame = progress.frames.pop()!;
+        if (frame.entered) releases.pop()?.();
+        const parent = progress.frames.at(-1);
+        if (parent === undefined) {result = value; return;}
+        if (parent.direct || value === ambiguous) continue;
+        if (value === undefined) return;
+        const previous = parent.candidate;
+        if (previous !== undefined && (previous.name !== value.name ||
+            ("record" in previous && "record" in value ? previous.record !== value.record
+              : !("namespace" in previous && "namespace" in value && previous.namespace === value.namespace && previous.whole === value.whole)))) {
+          value = ambiguous;
           continue;
         }
-        const binding = isRecord(dependency) ? this.requireExport(dependency,entry.imported)
-          : Object.hasOwn(dependency,entry.imported) ? {namespace:dependency,name:entry.imported} : undefined;
-        if (binding === undefined) throw new SyntaxError(`Module '${entry.request}' does not export '${entry.imported}'.`);
-        if ("record" in binding) record.scope.declareImport(entry.local,binding.record.scope,binding.name);
-        else record.scope.declare(entry.local,"const",binding.whole ? binding.namespace : binding.namespace[binding.name]);
+        parent.candidate = value;
+        return;
       }
-    }
-    // Resolve namespaces while linking, including dependencies imported by name
-    // or for side effects. Later dynamic imports reuse these complete live cells.
-    for (const record of visited) this.namespace(record);
-    } finally {
-      this.linking--;
-      if (this.linking === 0) this.options.onCheckpointReady?.();
-    }
-  }
-
-  private names(record: RecordEntry, visited = new Set<RecordEntry>()): Set<string> {
-    this.options.budget?.visitNode();
-    if (visited.has(record)) return new Set();
-    const leave = this.options.budget?.enterCall();
+    };
+    const dependency = (current: RecordEntry, request: string, name: string, whole = false, attributes: Array<[string, string]> = []) => {
+      const target = current.dependencies.get(requestKey(request, attributes))!;
+      if (whole) {
+        if (!isRecord(target)) return finish({namespace: target, name: "", whole: true});
+        const local = "*namespace*";
+        if (!target.scope.hasOwnBinding(local)) target.scope.declare(local, "var", target.namespace);
+        finish({record: target.id, name: local});
+      } else if (isRecord(target)) progress.frames.push({id: target.id, name, index: 0});
+      else finish(Object.hasOwn(target, name) ? {namespace: target, name} : undefined);
+    };
     try {
-      visited.add(record);
-      const names = new Set<string>();
-      for (const entry of [...record.explicitExports.values(), ...record.starExports]) {
+      for (const frame of progress.frames) if (frame.entered) releases.push(this.options.budget?.enterCall());
+      while (progress.frames.length > 0) {
+        const frame = progress.frames.at(-1)!;
+        const current = this.records.get(frame.id)!;
+        if (!frame.entered) {
+          this.options.budget?.visitNode();
+          const identity = JSON.stringify([frame.id, frame.name]);
+          if (progress.visited.includes(identity)) {finish(undefined); continue;}
+          releases.push(this.options.budget?.enterCall());
+          frame.entered = true;
+          progress.visited.push(identity);
+          const explicit = current.explicitExports.get(frame.name);
+          if (explicit?.local !== undefined) {
+            const imported = current.localImports.get(explicit.local);
+            if (imported === undefined) finish({record: current.id, name: explicit.local});
+            else {frame.direct = true; dependency(current, imported.request, imported.imported, imported.namespace, imported.attributes);}
+            continue;
+          }
+          if (explicit?.request !== undefined) {
+            frame.direct = true;
+            dependency(current, explicit.request, explicit.imported!, explicit.namespace, explicit.attributes);
+            continue;
+          }
+          if (frame.name === "default") {finish(undefined); continue;}
+        }
+        if (frame.index === current.starExports.length) {finish(frame.candidate); continue;}
         this.options.budget?.visitNode();
-        if (entry.exported !== undefined) names.add(entry.exported);
-        else {
-          const dependency = record.dependencies.get(requestKey(entry.request!, entry.attributes))!;
-          for (const name of isRecord(dependency) ? this.names(dependency,visited) : Object.keys(dependency))
-            if (name !== "default") names.add(name);
+        const entry = current.starExports[frame.index++];
+        const target = current.dependencies.get(requestKey(entry.request!, entry.attributes))!;
+        if (isRecord(target)) progress.frames.push({id: target.id, name: frame.name, index: 0});
+        else if (Object.hasOwn(target, frame.name)) {
+          const candidate: SavedBinding = {namespace: target, name: frame.name};
+          const previous = frame.candidate;
+          if (previous !== undefined && !("namespace" in previous && previous.namespace === target && previous.name === frame.name && !previous.whole)) finish(ambiguous);
+          else frame.candidate = candidate;
         }
       }
-      return names;
-    } finally { leave?.(); }
-  }
-
-  private resolve(record: RecordEntry, name: string, visited = new Set<string>()): Binding | typeof ambiguous | undefined {
-    this.options.budget?.visitNode();
-    const key = JSON.stringify([record.id,name]);
-    if (visited.has(key)) return undefined;
-    const leave = this.options.budget?.enterCall();
-    try {
-      visited.add(key);
-      const explicit = record.explicitExports.get(name);
-      if (explicit?.local !== undefined) {
-        const imported = record.localImports.get(explicit.local);
-        if (imported === undefined) return {record,name:explicit.local};
-        return this.resolveDependency(record, imported.request, imported.imported,visited, imported.namespace, imported.attributes);
-      }
-      if (explicit?.request !== undefined) return this.resolveDependency(record,explicit.request,explicit.imported!,visited,explicit.namespace,explicit.attributes);
-      if (name === "default") return undefined;
-      let resolved: Binding | undefined;
-      for (const entry of record.starExports) {
-        this.options.budget?.visitNode();
-        const candidate = this.resolveDependency(record,entry.request!,name,visited,false,entry.attributes);
-        if (candidate === ambiguous) return ambiguous;
-        if (candidate === undefined) continue;
-        if (resolved !== undefined && !sameBinding(resolved,candidate)) return ambiguous;
-        resolved = candidate;
-      }
-      return resolved;
-    } finally { leave?.(); }
-  }
-
-  private resolveDependency(record: RecordEntry, request: string, name: string, visited: Set<string>, whole = false, attributes: Array<[string, string]> = []): Binding | typeof ambiguous | undefined {
-    const dependency = record.dependencies.get(requestKey(request, attributes))!;
-    if (whole) {
-      if (!isRecord(dependency)) return {namespace:dependency,name:"",whole:true};
-      const local = "*namespace*";
-      // Linking resolves namespace exports to a cell before any namespace is
-      // published. Filling the cell later also closes self and mutual cycles.
-      if (!dependency.scope.hasOwnBinding(local)) dependency.scope.declare(local,"var",dependency.namespace);
-      return {record:dependency,name:local};
-    }
-    return isRecord(dependency) ? this.resolve(dependency,name,visited)
-      : Object.hasOwn(dependency,name) ? {namespace:dependency,name} : undefined;
+      this.resolveProgress.delete(key);
+      return result === undefined || result === ambiguous ? result
+        : "record" in result ? {record: this.records.get(result.record)!, name: result.name} : result;
+    } catch (error) {
+      if (!(isFatalSandboxError(error) && error.code === "budgetExceeded") && !this.options.signal?.aborted)
+        this.resolveProgress.delete(key);
+      throw error;
+    } finally {for (const release of releases.reverse()) release?.();}
   }
 
   private requireExport(record: RecordEntry, name: string): Binding {
@@ -684,30 +854,44 @@ export class SourceModuleGraph {
       const saved = record.scope.lookup("*namespace*");
       if (saved.found && saved.value !== undefined) return record.namespace = saved.value as SandboxObject;
     }
-    const bindings = new Map<string,Binding>();
-    const links = new Map<string, {scope: Scope; name: string}>();
-    for (const name of this.names(record)) {
-      const resolved = this.resolve(record,name);
-      if (resolved !== undefined && resolved !== ambiguous) {
-        bindings.set(name,resolved);
-        if ("record" in resolved) links.set(name, {scope: resolved.record.scope, name: resolved.name});
+    const progress: NamespaceProgress = this.namespaceProgress.get(record.id) ?? {
+      names: {frames: [{id: record.id, index: 0, names: []}], visited: []}, index: 0, bindings: []
+    };
+    this.namespaceProgress.set(record.id, progress);
+    try {
+      const names = this.names(progress.names);
+      for (; progress.index < names.length; progress.index++) {
+        const name = names[progress.index];
+        const resolved = this.resolve(record, name);
+        if (resolved !== undefined && resolved !== ambiguous)
+          progress.bindings.push([name, "record" in resolved ? {record: resolved.record.id, name: resolved.name} : resolved]);
       }
+      const bindings = new Map<string, Binding>(progress.bindings.map(([name, binding]) => [name,
+        "record" in binding ? {record: this.records.get(binding.record)!, name: binding.name} : binding]));
+      const links = new Map<string, {scope: Scope; name: string}>();
+      for (const [name, binding] of bindings)
+        if ("record" in binding) links.set(name, {scope: binding.record.scope, name: binding.name});
+      record.namespace = createModuleNamespace(Object.fromEntries([...bindings.keys()].map(name => [name,undefined])), name => {
+        const binding = bindings.get(name)!;
+        if ("namespace" in binding) return binding.whole ? binding.namespace : binding.namespace[binding.name];
+        const value = binding.record.scope.lookup(binding.name);
+        if (!value.found) throw new ReferenceError(`Uninitialized module export '${name}'.`);
+        return value.value;
+      }, () => {
+        const scopes = new Set([record.scope, ...[...links.values()].map(link => link.scope)]);
+        return [...[...scopes].flatMap(scope => scope.retainedDataRoots()),
+          ...[...bindings.values()].flatMap(binding => "namespace" in binding ? [binding.namespace] : [])];
+      });
+      moduleNamespaceBindings.set(record.namespace, links);
+      moduleNamespaceScopes.set(record.namespace, record.scope);
+      if (record.scope.hasOwnBinding("*namespace*")) record.scope.assignOwnBinding("*namespace*", record.namespace);
+      this.namespaceProgress.delete(record.id);
+      return record.namespace;
+    } catch (error) {
+      if (!(isFatalSandboxError(error) && error.code === "budgetExceeded") && !this.options.signal?.aborted)
+        this.namespaceProgress.delete(record.id);
+      throw error;
     }
-    record.namespace = createModuleNamespace(Object.fromEntries([...bindings.keys()].map(name => [name,undefined])), name => {
-      const binding = bindings.get(name)!;
-      if ("namespace" in binding) return binding.whole ? binding.namespace : binding.namespace[binding.name];
-      const value = binding.record.scope.lookup(binding.name);
-      if (!value.found) throw new ReferenceError(`Uninitialized module export '${name}'.`);
-      return value.value;
-    }, () => {
-      const scopes = new Set([record.scope, ...[...links.values()].map(link => link.scope)]);
-      return [...[...scopes].flatMap(scope => scope.retainedDataRoots()),
-        ...[...bindings.values()].flatMap(binding => "namespace" in binding ? [binding.namespace] : [])];
-    });
-    moduleNamespaceBindings.set(record.namespace, links);
-    moduleNamespaceScopes.set(record.namespace, record.scope);
-    if (record.scope.hasOwnBinding("*namespace*")) record.scope.assignOwnBinding("*namespace*", record.namespace);
-    return record.namespace;
   }
 
   private async evaluate(record: RecordEntry): Promise<void> {
@@ -808,11 +992,6 @@ export class SourceModuleGraph {
 function isRecord(value: RecordEntry | SandboxObject): value is RecordEntry {
   return sourceRecords.has(value);
 }
-function sameBinding(left: Binding, right: Binding): boolean {
-  return left.name === right.name && ("record" in left && "record" in right ? left.record === right.record
-    : "namespace" in left && "namespace" in right && left.namespace === right.namespace && left.whole === right.whole);
-}
-
 function requestKey(specifier: string, attributes: Array<[string, string]> = []): string {
   return JSON.stringify([specifier, [...attributes].sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)]);
 }

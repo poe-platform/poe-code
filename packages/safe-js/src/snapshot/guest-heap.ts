@@ -287,6 +287,14 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
       ...(graph.evaluationStack === undefined ? {} : {evaluationStack: graph.evaluationStack}),
       ...(graph.groups === undefined ? {} : {groups: graph.groups.map(encode)}),
       ...(graph.entryGroup === undefined ? {} : {entryGroup: graph.entryGroup}),
+      ...(graph.resolutions === undefined ? {} : {resolutions: graph.resolutions.map(([key, progress]) => [key, {...progress,
+        frames: progress.frames.map(({candidate, ...frame}) => ({...frame, ...(candidate === undefined ? {} : {candidate:
+          "namespace" in candidate ? {...candidate, namespace: encode(candidate.namespace)} : candidate})}))
+      }])}),
+      ...(graph.linking === undefined ? {} : {linking: graph.linking}),
+      ...(graph.namespaces === undefined ? {} : {namespaces: graph.namespaces.map(([id, progress]) => [id, {...progress,
+        bindings: progress.bindings.map(([name, binding]) => [name, "namespace" in binding ? {...binding, namespace: encode(binding.namespace)} : binding])
+      }])}),
       records: graph.records.map(({scope, namespace, execution, failure, dependencies, json, ...record}) => ({...record, scope: encode(scope),
         ...(record.type === "json" ? {json: encode(json)} : {}),
         ...(namespace === undefined ? {} : {namespace: encode(namespace)}),

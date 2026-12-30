@@ -1,5 +1,5 @@
 import {parseRegex} from "../interp/regex/parse.js";
-import {buildDynamicCompilationSyntax} from "../parse/parser.js";
+import {buildDynamicCompilationSyntax, parseSourceModule} from "../parse/parser.js";
 import type {DynamicCompilationInput} from "../parse/dynamic-compilation.js";
 import { validateRegexPattern } from "./regex-pattern.js";
 import { localeBaseOptions, localeExtensionOptions } from "../interp/intl-locale.js";
@@ -364,7 +364,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
   };
   if (node.kind === "source-module-graph") {
-    fields(node, ["kind", "scope", "records", "requests", "imports"], ["entry", "evaluationStack", "groups", "entryGroup"]);
+    fields(node, ["kind", "scope", "records", "requests", "imports"], ["entry", "evaluationStack", "groups", "entryGroup", "linking", "namespaces", "resolutions"]);
     reference(node.scope, ["scope-frame"]);
     const attributes = (value: unknown) => {
       const names = new Set<string>();
@@ -388,13 +388,136 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       records.some(entry => typeof entry.id !== "string" || entry.id.length === 0))
       throw new TypeError("Invalid module graph identities.");
     if (node.entry !== undefined && !ids.has(node.entry)) throw new TypeError("Unknown module entry.");
+    const metadata = new Map<unknown, Pick<ReturnType<typeof parseSourceModule>, "exports" | "imports" | "moduleRequests">>();
+    const syntax = (id: unknown) => {
+      let parsed = metadata.get(id);
+      if (parsed === undefined) {
+        const entry = records.find(entry => entry.id === id);
+        if (entry === undefined || typeof entry.source !== "string" || entry.registration !== undefined)
+          throw new TypeError("Module preparation requires completed registration.");
+        parsed = entry.type === "json" ? {exports: [{exported: "default", local: "default"}], imports: [], moduleRequests: []}
+          : parseSourceModule(entry.source);
+        metadata.set(id, parsed);
+      }
+      return parsed;
+    };
+    const linkOwners = new Set<unknown>();
+    for (const raw of array(node.linking ?? [])) {
+      const pair = array(raw), progress = record(pair[1]);
+      if (pair.length !== 2 || !ids.has(pair[0]) || linkOwners.has(pair[0])) throw new TypeError("Invalid linking owner.");
+      linkOwners.add(pair[0]);
+      fields(progress, ["phase", "pending", "records", "index", "element"], ["charged"]);
+      if (!["visit", "instantiate", "exports", "imports", "namespaces"].includes(String(progress.phase)) ||
+          array(progress.pending).some(id => !ids.has(id)) || array(progress.records).some(id => !ids.has(id)) ||
+          integer(progress.index) > array(progress.records).length ||
+          progress.charged !== undefined && progress.charged !== true) throw new TypeError("Invalid linking cursor.");
+      const visited = array(progress.records), pending = array(progress.pending);
+      const index = integer(progress.index), element = integer(progress.element);
+      if (new Set(visited).size !== visited.length ||
+          progress.phase !== "visit" && (pending.length !== 0 || !visited.includes(pair[0])) ||
+          progress.phase === "visit" && (index !== 0 || !pending.includes(pair[0]) && !visited.includes(pair[0])))
+        throw new TypeError("Invalid linking traversal.");
+      if (progress.phase === "exports" || progress.phase === "imports") {
+        if (index >= visited.length) throw new TypeError("Invalid linking record cursor.");
+        const parsed = syntax(visited[index]);
+        const length = progress.phase === "exports" ? parsed.exports.length : parsed.imports.length;
+        if (element > length || progress.charged && element === length) throw new TypeError("Invalid linking element cursor.");
+      } else if (element !== 0 || progress.charged !== undefined) throw new TypeError("Unexpected linking element cursor.");
+    }
+    const validateBinding = (binding: Record<string, unknown>) => {
+      if (typeof binding.name !== "string") throw new TypeError("Invalid module binding name.");
+      if (binding.record !== undefined) {
+        fields(binding, ["record", "name"]);
+        if (!ids.has(binding.record)) throw new TypeError("Unknown namespace binding module.");
+      } else {
+        fields(binding, ["namespace", "name"], ["whole"]);
+        reference(binding.namespace, ["module-namespace"]);
+        if (binding.whole !== undefined && binding.whole !== true) throw new TypeError("Invalid namespace binding.");
+      }
+    };
+    const resolutionOwners = new Set<unknown>();
+    for (const raw of array(node.resolutions ?? [])) {
+      const pair = array(raw), progress = record(pair[1]);
+      if (pair.length !== 2 || typeof pair[0] !== "string" || resolutionOwners.has(pair[0]))
+        throw new TypeError("Invalid export resolution owner.");
+      resolutionOwners.add(pair[0]);
+      fields(progress, ["frames", "visited"]);
+      const frames = array(progress.frames).map(record);
+      if (frames.length === 0 || pair[0] !== JSON.stringify([frames[0].id, frames[0].name]) ||
+          !array(progress.visited).every(key => typeof key === "string")) throw new TypeError("Invalid export resolution cursor.");
+      const visited = array(progress.visited);
+      if (new Set(visited).size !== visited.length) throw new TypeError("Duplicate export resolution visit.");
+      for (const key of visited) {
+        const identity = JSON.parse(key as string);
+        if (!Array.isArray(identity) || identity.length !== 2 || !ids.has(identity[0]) || typeof identity[1] !== "string" ||
+            key !== JSON.stringify(identity)) throw new TypeError("Invalid export resolution visit.");
+      }
+      for (const [position, frame] of frames.entries()) {
+        fields(frame, ["id", "name", "index"], ["entered", "direct", "candidate"]);
+        if (!ids.has(frame.id) || typeof frame.name !== "string" ||
+            frame.entered !== undefined && frame.entered !== true || frame.direct !== undefined && frame.direct !== true)
+          throw new TypeError("Invalid export resolution frame.");
+        const index = integer(frame.index);
+        if (index > syntax(frame.id).exports.filter(entry => entry.exported === undefined).length ||
+            (frame.entered ? !visited.includes(JSON.stringify([frame.id, frame.name]))
+              : position !== frames.length - 1 || index !== 0 || frame.direct !== undefined || frame.candidate !== undefined))
+          throw new TypeError("Invalid export resolution position.");
+        if (frame.direct && (index !== 0 || position === frames.length - 1 || frame.candidate !== undefined))
+          throw new TypeError("Invalid direct export resolution.");
+        if (frame.candidate !== undefined) validateBinding(record(frame.candidate));
+      }
+    }
+    const namespaceOwners = new Set<unknown>();
+    for (const raw of array(node.namespaces ?? [])) {
+      const pair = array(raw), progress = record(pair[1]);
+      if (pair.length !== 2 || !ids.has(pair[0]) || namespaceOwners.has(pair[0])) throw new TypeError("Invalid namespace owner.");
+      namespaceOwners.add(pair[0]);
+      fields(progress, ["names", "index", "bindings"]);
+      integer(progress.index);
+      const names = record(progress.names);
+      fields(names, ["frames", "visited"], ["result"]);
+      if (array(names.visited).some(id => !ids.has(id)) ||
+          names.result !== undefined && !array(names.result).every(name => typeof name === "string"))
+        throw new TypeError("Invalid namespace names.");
+      const frames = array(names.frames).map(record), visited = array(names.visited);
+      const completed = names.result === undefined ? undefined : array(names.result);
+      if (new Set(visited).size !== visited.length ||
+          (completed === undefined ? frames.length === 0 || frames[0].id !== pair[0] || progress.index !== 0
+            : frames.length !== 0 || new Set(completed).size !== completed.length || integer(progress.index) > completed.length))
+        throw new TypeError("Invalid namespace name cursor.");
+      for (const [position, frame] of frames.entries()) {
+        fields(frame, ["id", "index", "names"], ["entered"]);
+        if (!ids.has(frame.id) || !array(frame.names).every(name => typeof name === "string") ||
+            frame.entered !== undefined && frame.entered !== true) throw new TypeError("Invalid namespace traversal.");
+        if (integer(frame.index) > syntax(frame.id).exports.length || new Set(array(frame.names)).size !== array(frame.names).length ||
+            (frame.entered ? !visited.includes(frame.id) : position !== frames.length - 1 || frame.index !== 0 || array(frame.names).length !== 0))
+          throw new TypeError("Invalid namespace traversal cursor.");
+      }
+      const bound = new Set<unknown>();
+      for (const rawBinding of array(progress.bindings)) {
+        const entry = array(rawBinding), binding = record(entry[1]);
+        if (entry.length !== 2 || typeof entry[0] !== "string" || typeof binding.name !== "string")
+          throw new TypeError("Invalid namespace binding.");
+        if (bound.has(entry[0]) || completed === undefined || completed.indexOf(entry[0]) < 0 ||
+            completed.indexOf(entry[0]) >= integer(progress.index)) throw new TypeError("Invalid completed namespace binding.");
+        bound.add(entry[0]);
+        validateBinding(binding);
+      }
+    }
     const stack = node.evaluationStack === undefined ? [] : array(node.evaluationStack);
     const stacked = new Set(stack);
     if (stacked.size !== stack.length || stack.some(id => !ids.has(id)))
       throw new TypeError("Invalid module evaluation stack.");
     for (const entry of records) {
       fields(entry, ["id", "source", "scope", "dependencies", "waitingOn", "started", "linked", "async", "completed"],
-        ["namespace", "execution", "failure", "cycleRoot", "dfsIndex", "dfsAncestor", "dependencyIndex", "group", "type", "json"]);
+        ["namespace", "execution", "failure", "cycleRoot", "dfsIndex", "dfsAncestor", "dependencyIndex", "group", "type", "json", "registration", "loaded"]);
+      if (entry.loaded !== undefined && entry.loaded !== true) throw new TypeError("Invalid module loading state.");
+      if (entry.registration !== undefined) {
+        integer(entry.registration);
+        if (entry.loaded || entry.started || entry.linked || entry.completed || entry.namespace !== undefined || entry.execution !== undefined ||
+            array(entry.dependencies).length !== 0 || array(entry.waitingOn).length !== 0)
+          throw new TypeError("Incomplete module registration has execution state.");
+      }
       if (entry.type !== undefined && entry.type !== "json" || (entry.type === "json") !== (entry.json !== undefined))
         throw new TypeError("Invalid JSON module record.");
       if (entry.group !== undefined && integer(entry.group) >= groups) throw new TypeError("Invalid module evaluation group.");
@@ -433,6 +556,17 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           fields(target, ["id"]);
           if (!ids.has(target.id)) throw new TypeError("Unknown module dependency.");
         } else { fields(target, ["namespace"]); reference(target.namespace, ["module-namespace"]); }
+      }
+      if (entry.loaded || entry.linked) {
+        const key = (request: {specifier: string; attributes: Array<[string, string]>}) =>
+          JSON.stringify([request.specifier, [...request.attributes].sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)]);
+        const available = new Set(array(entry.dependencies).map(raw => {
+          const request = array(raw)[0];
+          return key(typeof request === "string" ? {specifier: request, attributes: []}
+            : request as {specifier: string; attributes: Array<[string, string]>});
+        }));
+        if (syntax(entry.id).moduleRequests.some(request => !available.has(key(request))))
+          throw new TypeError("Loaded module is missing a requested dependency.");
       }
       if (entry.failure !== undefined) fields(record(entry.failure), ["reason"]);
     }

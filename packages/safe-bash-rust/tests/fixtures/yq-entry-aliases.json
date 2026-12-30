@@ -1,0 +1,506 @@
+[
+  {
+    "name": "entries-alias-40",
+    "stdin": "base: &b {leaf: one}\ncopy: *b\n",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_entries",
+      "input.yml"
+    ],
+    "expected": {
+      "stdout": "[{\"key\":\"base\",\"value\":{\"leaf\":\"one\"}},{\"key\":\"copy\",\"value\":{\"leaf\":\"one\"}}]\n",
+      "stderr": "",
+      "exitCode": 0,
+      "file": "base: &b {leaf: one}\ncopy: *b\n"
+    }
+  },
+  {
+    "name": "entries-alias-41",
+    "stdin": "base: &b {leaf: one}\ncopy: *b\n",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_entries | from_entries",
+      "input.yml"
+    ],
+    "expected": {
+      "stdout": "{\"base\":{\"leaf\":\"one\"},\"copy\":{\"leaf\":\"one\"}}\n",
+      "stderr": "",
+      "exitCode": 0,
+      "file": "base: &b {leaf: one}\ncopy: *b\n"
+    }
+  },
+  {
+    "name": "entries-alias-42",
+    "stdin": "base: &b {leaf: one}\ncopy: *b\n",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "with_entries(.)",
+      "input.yml"
+    ],
+    "expected": {
+      "stdout": "{\"base\":{\"leaf\":\"one\"},\"copy\":{\"leaf\":\"one\"}}\n",
+      "stderr": "",
+      "exitCode": 0,
+      "file": "base: &b {leaf: one}\ncopy: *b\n"
+    }
+  },
+  {
+    "name": "entries-alias-43",
+    "stdin": "base: &b {leaf: one}\ncopy: *b\n",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "with_entries(.key |= upcase)",
+      "input.yml"
+    ],
+    "expected": {
+      "stdout": "{\"BASE\":{\"leaf\":\"one\"},\"COPY\":{\"leaf\":\"one\"}}\n",
+      "stderr": "",
+      "exitCode": 0,
+      "file": "base: &b {leaf: one}\ncopy: *b\n"
+    }
+  },
+  {
+    "name": "entries-alias-44",
+    "stdin": "base: &b one\ncopy: *b\n",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_entries",
+      "input.yml"
+    ],
+    "expected": {
+      "stdout": "[{\"key\":\"base\",\"value\":\"one\"},{\"key\":\"copy\",\"value\":\"one\"}]\n",
+      "stderr": "",
+      "exitCode": 0,
+      "file": "base: &b one\ncopy: *b\n"
+    }
+  },
+  {
+    "name": "entries-alias-45",
+    "stdin": "base: &b one\ncopy: *b\n",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_entries | from_entries",
+      "input.yml"
+    ],
+    "expected": {
+      "stdout": "{\"base\":\"one\",\"copy\":\"one\"}\n",
+      "stderr": "",
+      "exitCode": 0,
+      "file": "base: &b one\ncopy: *b\n"
+    }
+  },
+  {
+    "name": "entries-alias-46",
+    "stdin": "base: &b one\ncopy: *b\n",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "with_entries(.)",
+      "input.yml"
+    ],
+    "expected": {
+      "stdout": "{\"base\":\"one\",\"copy\":\"one\"}\n",
+      "stderr": "",
+      "exitCode": 0,
+      "file": "base: &b one\ncopy: *b\n"
+    }
+  },
+  {
+    "name": "entries-alias-47",
+    "stdin": "base: &b one\ncopy: *b\n",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "with_entries(.key |= upcase)",
+      "input.yml"
+    ],
+    "expected": {
+      "stdout": "{\"BASE\":\"one\",\"COPY\":\"one\"}\n",
+      "stderr": "",
+      "exitCode": 0,
+      "file": "base: &b one\ncopy: *b\n"
+    }
+  },
+  {
+    "name": "entries-alias-48",
+    "stdin": "base: &b [one, two]\ncopy: *b\n",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_entries",
+      "input.yml"
+    ],
+    "expected": {
+      "stdout": "[{\"key\":\"base\",\"value\":[\"one\",\"two\"]},{\"key\":\"copy\",\"value\":[\"one\",\"two\"]}]\n",
+      "stderr": "",
+      "exitCode": 0,
+      "file": "base: &b [one, two]\ncopy: *b\n"
+    }
+  },
+  {
+    "name": "entries-alias-49",
+    "stdin": "base: &b [one, two]\ncopy: *b\n",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_entries | from_entries",
+      "input.yml"
+    ],
+    "expected": {
+      "stdout": "{\"base\":[\"one\",\"two\"],\"copy\":[\"one\",\"two\"]}\n",
+      "stderr": "",
+      "exitCode": 0,
+      "file": "base: &b [one, two]\ncopy: *b\n"
+    }
+  },
+  {
+    "name": "entries-alias-50",
+    "stdin": "base: &b [one, two]\ncopy: *b\n",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "with_entries(.)",
+      "input.yml"
+    ],
+    "expected": {
+      "stdout": "{\"base\":[\"one\",\"two\"],\"copy\":[\"one\",\"two\"]}\n",
+      "stderr": "",
+      "exitCode": 0,
+      "file": "base: &b [one, two]\ncopy: *b\n"
+    }
+  },
+  {
+    "name": "entries-alias-51",
+    "stdin": "base: &b [one, two]\ncopy: *b\n",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "with_entries(.key |= upcase)",
+      "input.yml"
+    ],
+    "expected": {
+      "stdout": "{\"BASE\":[\"one\",\"two\"],\"COPY\":[\"one\",\"two\"]}\n",
+      "stderr": "",
+      "exitCode": 0,
+      "file": "base: &b [one, two]\ncopy: *b\n"
+    }
+  },
+  {
+    "name": "entries-alias-52",
+    "stdin": "base: {leaf: one}\ncopy: {leaf: one}\n",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_entries",
+      "input.yml"
+    ],
+    "expected": {
+      "stdout": "[{\"key\":\"base\",\"value\":{\"leaf\":\"one\"}},{\"key\":\"copy\",\"value\":{\"leaf\":\"one\"}}]\n",
+      "stderr": "",
+      "exitCode": 0,
+      "file": "base: {leaf: one}\ncopy: {leaf: one}\n"
+    }
+  },
+  {
+    "name": "entries-alias-53",
+    "stdin": "base: {leaf: one}\ncopy: {leaf: one}\n",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_entries | from_entries",
+      "input.yml"
+    ],
+    "expected": {
+      "stdout": "{\"base\":{\"leaf\":\"one\"},\"copy\":{\"leaf\":\"one\"}}\n",
+      "stderr": "",
+      "exitCode": 0,
+      "file": "base: {leaf: one}\ncopy: {leaf: one}\n"
+    }
+  },
+  {
+    "name": "entries-alias-54",
+    "stdin": "base: {leaf: one}\ncopy: {leaf: one}\n",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "with_entries(.)",
+      "input.yml"
+    ],
+    "expected": {
+      "stdout": "{\"base\":{\"leaf\":\"one\"},\"copy\":{\"leaf\":\"one\"}}\n",
+      "stderr": "",
+      "exitCode": 0,
+      "file": "base: {leaf: one}\ncopy: {leaf: one}\n"
+    }
+  },
+  {
+    "name": "entries-alias-55",
+    "stdin": "base: {leaf: one}\ncopy: {leaf: one}\n",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "with_entries(.key |= upcase)",
+      "input.yml"
+    ],
+    "expected": {
+      "stdout": "{\"BASE\":{\"leaf\":\"one\"},\"COPY\":{\"leaf\":\"one\"}}\n",
+      "stderr": "",
+      "exitCode": 0,
+      "file": "base: {leaf: one}\ncopy: {leaf: one}\n"
+    }
+  },
+  {
+    "name": "entries-alias-56",
+    "stdin": "a: [&b {leaf: one}, *b]\n",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_entries",
+      "input.yml"
+    ],
+    "expected": {
+      "stdout": "[{\"key\":\"a\",\"value\":[{\"leaf\":\"one\"},{\"leaf\":\"one\"}]}]\n",
+      "stderr": "",
+      "exitCode": 0,
+      "file": "a: [&b {leaf: one}, *b]\n"
+    }
+  },
+  {
+    "name": "entries-alias-57",
+    "stdin": "a: [&b {leaf: one}, *b]\n",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_entries | from_entries",
+      "input.yml"
+    ],
+    "expected": {
+      "stdout": "{\"a\":[{\"leaf\":\"one\"},{\"leaf\":\"one\"}]}\n",
+      "stderr": "",
+      "exitCode": 0,
+      "file": "a: [&b {leaf: one}, *b]\n"
+    }
+  },
+  {
+    "name": "entries-alias-58",
+    "stdin": "a: [&b {leaf: one}, *b]\n",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "with_entries(.)",
+      "input.yml"
+    ],
+    "expected": {
+      "stdout": "{\"a\":[{\"leaf\":\"one\"},{\"leaf\":\"one\"}]}\n",
+      "stderr": "",
+      "exitCode": 0,
+      "file": "a: [&b {leaf: one}, *b]\n"
+    }
+  },
+  {
+    "name": "entries-alias-59",
+    "stdin": "a: [&b {leaf: one}, *b]\n",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "with_entries(.key |= upcase)",
+      "input.yml"
+    ],
+    "expected": {
+      "stdout": "{\"A\":[{\"leaf\":\"one\"},{\"leaf\":\"one\"}]}\n",
+      "stderr": "",
+      "exitCode": 0,
+      "file": "a: [&b {leaf: one}, *b]\n"
+    }
+  },
+  {
+    "name": "entries-alias-60",
+    "stdin": "base: &b {leaf: one}\ncopy: {<<: *b, extra: two}\n",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_entries",
+      "input.yml"
+    ],
+    "expected": {
+      "stdout": "[{\"key\":\"base\",\"value\":{\"leaf\":\"one\"}},{\"key\":\"copy\",\"value\":{\"leaf\":\"one\",\"extra\":\"two\"}}]\n",
+      "stderr": "--yaml-fix-merge-anchor-to-spec is false; causing merge anchors to override the existing values which isn't to the yaml spec. This flag will default to true in late 2025.",
+      "exitCode": 0,
+      "file": "base: &b {leaf: one}\ncopy: {<<: *b, extra: two}\n"
+    }
+  },
+  {
+    "name": "entries-alias-61",
+    "stdin": "base: &b {leaf: one}\ncopy: {<<: *b, extra: two}\n",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_entries | from_entries",
+      "input.yml"
+    ],
+    "expected": {
+      "stdout": "{\"base\":{\"leaf\":\"one\"},\"copy\":{\"leaf\":\"one\",\"extra\":\"two\"}}\n",
+      "stderr": "--yaml-fix-merge-anchor-to-spec is false; causing merge anchors to override the existing values which isn't to the yaml spec. This flag will default to true in late 2025.",
+      "exitCode": 0,
+      "file": "base: &b {leaf: one}\ncopy: {<<: *b, extra: two}\n"
+    }
+  },
+  {
+    "name": "entries-alias-62",
+    "stdin": "base: &b {leaf: one}\ncopy: {<<: *b, extra: two}\n",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "with_entries(.)",
+      "input.yml"
+    ],
+    "expected": {
+      "stdout": "{\"base\":{\"leaf\":\"one\"},\"copy\":{\"leaf\":\"one\",\"extra\":\"two\"}}\n",
+      "stderr": "--yaml-fix-merge-anchor-to-spec is false; causing merge anchors to override the existing values which isn't to the yaml spec. This flag will default to true in late 2025.",
+      "exitCode": 0,
+      "file": "base: &b {leaf: one}\ncopy: {<<: *b, extra: two}\n"
+    }
+  },
+  {
+    "name": "entries-alias-63",
+    "stdin": "base: &b {leaf: one}\ncopy: {<<: *b, extra: two}\n",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "with_entries(.key |= upcase)",
+      "input.yml"
+    ],
+    "expected": {
+      "stdout": "{\"BASE\":{\"leaf\":\"one\"},\"COPY\":{\"leaf\":\"one\",\"extra\":\"two\"}}\n",
+      "stderr": "--yaml-fix-merge-anchor-to-spec is false; causing merge anchors to override the existing values which isn't to the yaml spec. This flag will default to true in late 2025.",
+      "exitCode": 0,
+      "file": "base: &b {leaf: one}\ncopy: {<<: *b, extra: two}\n"
+    }
+  },
+  {
+    "name": "alias-output-0",
+    "stdin": "base: &b one\ncopy: *b\n",
+    "args": [
+      "to_entries",
+      "input.yml"
+    ],
+    "expected": {
+      "stdout": "- key: base\n  value: &b one\n- key: copy\n  value: *b\n",
+      "stderr": "",
+      "exitCode": 0,
+      "file": "base: &b one\ncopy: *b\n"
+    }
+  },
+  {
+    "name": "alias-output-1",
+    "stdin": "base: &b one\ncopy: *b\n",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_entries",
+      "input.yml"
+    ],
+    "expected": {
+      "stdout": "[{\"key\":\"base\",\"value\":\"one\"},{\"key\":\"copy\",\"value\":\"one\"}]\n",
+      "stderr": "",
+      "exitCode": 0,
+      "file": "base: &b one\ncopy: *b\n"
+    }
+  },
+  {
+    "name": "alias-output-2",
+    "stdin": "base: &b one\ncopy: *b\n",
+    "args": [
+      "to_entries | from_entries",
+      "input.yml"
+    ],
+    "expected": {
+      "stdout": "base: &b one\ncopy: *b\n",
+      "stderr": "",
+      "exitCode": 0,
+      "file": "base: &b one\ncopy: *b\n"
+    }
+  },
+  {
+    "name": "alias-output-3",
+    "stdin": "base: &b one\ncopy: *b\n",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_entries | from_entries",
+      "input.yml"
+    ],
+    "expected": {
+      "stdout": "{\"base\":\"one\",\"copy\":\"one\"}\n",
+      "stderr": "",
+      "exitCode": 0,
+      "file": "base: &b one\ncopy: *b\n"
+    }
+  },
+  {
+    "name": "alias-output-4",
+    "stdin": "base: &b one\ncopy: *b\n",
+    "args": [
+      "with_entries(.)",
+      "input.yml"
+    ],
+    "expected": {
+      "stdout": "base: &b one\ncopy: *b\n",
+      "stderr": "",
+      "exitCode": 0,
+      "file": "base: &b one\ncopy: *b\n"
+    }
+  },
+  {
+    "name": "alias-output-5",
+    "stdin": "base: &b one\ncopy: *b\n",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "with_entries(.)",
+      "input.yml"
+    ],
+    "expected": {
+      "stdout": "{\"base\":\"one\",\"copy\":\"one\"}\n",
+      "stderr": "",
+      "exitCode": 0,
+      "file": "base: &b one\ncopy: *b\n"
+    }
+  },
+  {
+    "name": "alias-output-6",
+    "stdin": "base: &b one\ncopy: *b\n",
+    "args": [
+      "with_entries(.key |= upcase)",
+      "input.yml"
+    ],
+    "expected": {
+      "stdout": "BASE: &b one\nCOPY: *b\n",
+      "stderr": "",
+      "exitCode": 0,
+      "file": "base: &b one\ncopy: *b\n"
+    }
+  },
+  {
+    "name": "alias-output-7",
+    "stdin": "base: &b one\ncopy: *b\n",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "with_entries(.key |= upcase)",
+      "input.yml"
+    ],
+    "expected": {
+      "stdout": "{\"BASE\":\"one\",\"COPY\":\"one\"}\n",
+      "stderr": "",
+      "exitCode": 0,
+      "file": "base: &b one\ncopy: *b\n"
+    }
+  }
+]

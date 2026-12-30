@@ -153,7 +153,11 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       if (xml && words[8] !== undefined) params.push(number(8), number(9));
       if (params[1]! <= 0) fail("FET beta must be positive");
     } else if (kind === "diode") {
-      params = [(words[6] === "default" || type === "z" && words[6] === "default-zener") ? 0.805904783 : number(6, 0.805904783)];
+      const schottky = type === "d" && words[6] === "BAT85" && (xml || !!(flags & 2));
+      params = [schottky ? .026459895 * Math.log1p(1 / 2.076e-7)
+        : (words[6] === "default" || type === "z" && words[6] === "default-zener") ? 0.805904783 : number(6, 0.805904783)];
+      // Measured BAT85 I/V: Is=207.6 nA, n=1.023 at 300 K, Rs=2.326 ohm.
+      if (schottky) params.push(0, 0, 0, .026459895, 2.076e-7, 2.326);
       if (params[0]! <= 0) fail("expected positive diode forward voltage");
       if (type === "z") {
         params.push(number(7, 5.6));

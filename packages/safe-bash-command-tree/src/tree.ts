@@ -344,7 +344,7 @@ class Walker {
         entry.error = message(error, this.budget);
       }
     }
-    if (directory(entry)) { if (depth > 0 || children.length || entry.limited) this.directories++; }
+    if (directory(entry)) { if (entry.input || depth > 0 || children.length || entry.limited) this.directories++; }
     else if (type(entry)) this.files++;
     if (entry.error) {
       this.budget.text(entry.error);

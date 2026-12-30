@@ -47,7 +47,9 @@ contact, including multiple throws and an optional center-off position.
 The solver uses modified nodal analysis, partial pivoting, damped Newton
 iterations for nonlinear devices, and trapezoidal integration from the imported
 state. Capacitor current and inductor voltage histories start at zero, as in Falstad.
-Component flag `2` selects backward Euler throughout. Sweeps support linear or
+Component flag `2` selects backward Euler throughout. Capacitors support series
+resistance (`sr` in XML, flag `4` in legacy records) and retain the saved internal
+capacitor voltage. Sweeps support linear or
 logarithmic frequency ramps, repeating or bidirectional, with continuous phase. Diodes
 use Shockley's equation; op-amps use finite gain and output rails.
 NPN/PNP transistors use the default Ebers–Moll model with configurable forward

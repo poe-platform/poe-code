@@ -60,6 +60,11 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       params = [number(6), number(7, 0)];
       if (params[0]! <= 0) fail(`expected positive ${kind === "resistor" ? "resistance" : kind === "capacitor" ? "capacitance" : "inductance"}`);
       if (kind === "resistor") params.pop();
+      if (kind === "capacitor") {
+        const series = xml || flags & 4 ? number(9, 0) : 0;
+        if (series < 0) fail("capacitor series resistance must be nonnegative");
+        params.push(series);
+      }
     } else if (kind === "sweep") {
       params = [number(6), number(7), number(8, 5), number(9, 0.1)];
       if (params[0]! <= 0 || params[1]! <= params[0]! || params[3]! <= 0) fail("invalid sweep frequency range or duration");

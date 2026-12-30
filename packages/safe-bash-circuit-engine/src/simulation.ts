@@ -283,9 +283,11 @@ export class CircuitSimulation {
       const [a = -1, b = -1, output = -1] = this.nodes[i]!, previous = this.state.elements[i]!;
       if (e.kind === "resistor") conductance(a, b, 1 / e.params[0]!);
       else if (e.kind === "capacitor") {
-        const trapezoidal = !(e.flags & 2);
-        const g = (trapezoidal ? 2 : 1) * e.params[0]! / timeStep;
-        conductance(a, b, g); current(a, b, -g * previous.voltage - (trapezoidal ? previous.current : 0));
+        const trapezoidal = !(e.flags & 2), series = e.params[2] ?? 0;
+        const resistance = timeStep / ((trapezoidal ? 2 : 1) * e.params[0]!);
+        const g = 1 / (resistance + series);
+        const internal = previous.voltage - series * previous.current;
+        conductance(a, b, g); current(a, b, -g * (internal + (trapezoidal ? resistance * previous.current : 0)));
       } else if (e.kind === "inductor") {
         const trapezoidal = !(e.flags & 2);
         const g = timeStep / ((trapezoidal ? 2 : 1) * e.params[0]!);
@@ -415,7 +417,10 @@ export class CircuitSimulation {
       let amperes = 0;
       if (e.kind === "resistor") amperes = voltage / e.params[0]!;
       const previous = this.state.elements[i]!, trapezoidal = !(e.flags & 2);
-      if (e.kind === "capacitor") amperes = (trapezoidal ? 2 : 1) * e.params[0]! / timeStep * (voltage - previous.voltage) - (trapezoidal ? previous.current : 0);
+      if (e.kind === "capacitor") {
+        const series = e.params[2] ?? 0, resistance = timeStep / ((trapezoidal ? 2 : 1) * e.params[0]!);
+        amperes = (voltage - previous.voltage + (series - (trapezoidal ? resistance : 0)) * previous.current) / (resistance + series);
+      }
       if (e.kind === "inductor") amperes = previous.current + timeStep / ((trapezoidal ? 2 : 1) * e.params[0]!) * (voltage + (trapezoidal ? previous.voltage : 0));
       if (e.kind === "current") amperes = e.params[0]!;
       if (e.kind === "voltage" || e.kind === "rail" || e.kind === "sweep") amperes = solution[this.sourceIndices[i]!]! * (e.kind === "voltage" ? -1 : 1);

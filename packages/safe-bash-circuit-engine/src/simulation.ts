@@ -39,7 +39,7 @@ function waveform(params: readonly number[], time: number): number {
   if (kind === 2) value = wrapped <= 2 * Math.PI * duty ? 1 : -1;
   if (kind === 3) value = 1 - 4 * Math.abs(position - 0.5);
   if (kind === 4) value = 2 * position - 1;
-  if (kind === 5) value = wrapped <= 2 * Math.PI * .2 ? 1 : 0;
+  if (kind === 5) value = wrapped < 1 ? 1 : 0;
   return offset + amplitude * value;
 }
 

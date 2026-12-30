@@ -61,7 +61,7 @@ state. Capacitor current and inductor voltage histories start at zero, as in Fal
 Snapshot time counts completed integration intervals; time-varying sources are
 sampled at the start of each interval, including time zero after import/reset.
 Square waves honor their duty setting and include the exact falling-edge boundary;
-pulse sources use Falstad's fixed 20% pulse width. Negative phases wrap into the cycle.
+pulse sources stay high for one radian of each cycle (about 15.9%), with the falling edge excluded. Negative phases wrap into the cycle.
 Component flag `2` selects backward Euler throughout. Capacitors support series
 resistance (`sr` in XML, flag `4` in legacy records) and retain the saved internal
 capacitor voltage. XML polarized capacitors (`<pc>`) show their positive terminal

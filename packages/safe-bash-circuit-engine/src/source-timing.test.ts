@@ -47,3 +47,27 @@ test.each([
   const simulation = new CircuitSimulation(parseCircuit(`$ 1 ${timeStep} 1 50 5\nR 240 240 208 208 0 ${kind} ${frequency} 5 0 ${phase} ${duty}`));
   for (const voltage of expected) expect(simulation.step().elements[0]!.voltage).toBe(voltage);
 });
+
+// The live pulse source falls at one radian, excluding the exact boundary.
+// Coarse quarter-cycle samples cannot distinguish this from a 20% pulse.
+test.each([
+  [0, [5, 0, 0, 0, 0, 0, 0, 5]],
+  [1, [0, 0, 0, 0, 0, 0, 5, 0]],
+  [-1, [0, 5, 0, 0, 0, 0, 0, 0]]
+] as const)("pulse phase %s preserves the measured one-radian boundary", (phase, expected) => {
+  const simulation = new CircuitSimulation(parseCircuit(`$ 1 ${1 / (2 * Math.PI)} 1 50 5\nR 0 0 -32 0 0 5 1 5 0 ${phase} .5`));
+  expect(expected.map(() => simulation.step().elements[0]!.voltage)).toEqual(expected);
+});
+
+test.each([.1, .5, .9])("60 Hz pulse preserves measured edges independent of saved duty %s", duty => {
+  const simulation = new CircuitSimulation(parseCircuit(`R 0 0 -32 0 0 5 60 6 2.5 0 ${duty}`));
+  const edges: number[] = [];
+  let previous: number | undefined;
+  for (let step = 1; step <= 12000; step++) {
+    const voltage = simulation.step().elements[0]!.voltage;
+    if (voltage !== previous) edges.push(step);
+    previous = voltage;
+  }
+  // Unchanged opamp-regulator's load source has these same measured edges.
+  expect(edges).toEqual([1, 532, 3335, 3865, 6668, 7199, 10002, 10532]);
+});

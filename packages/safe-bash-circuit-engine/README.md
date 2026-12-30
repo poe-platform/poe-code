@@ -61,7 +61,7 @@ state. Capacitor current and inductor voltage histories start at zero, as in Fal
 Snapshot time counts completed integration intervals; time-varying sources are
 sampled at the start of each interval, including time zero after import/reset.
 Square waves honor their duty setting and include the exact falling-edge boundary;
-pulse sources use Falstad's fixed 20% pulse width. Negative phases wrap into the cycle.
+pulse sources stay high for one radian of each cycle (about 15.9%), with the falling edge excluded. Negative phases wrap into the cycle.
 Component flag `2` selects backward Euler throughout. Capacitors support series
 resistance (`sr` in XML, flag `4` in legacy records) and retain the saved internal
 capacitor voltage. XML polarized capacitors (`<pc>`) show their positive terminal
@@ -75,8 +75,7 @@ logarithmic frequency ramps, repeating or bidirectional, with continuous phase. 
 use Shockley's equation. Zener diodes include reverse breakdown at the saved
 voltage and a bent-cathode symbol. XML `default-zener` and custom `<dm>` Zener
 models preserve saturation current, ideality, breakdown voltage and series
-resistance. Some combined op-amp/transistor circuits still fail to converge;
-unsupported model parameters produce errors. Modern `default-led` LEDs include their series resistance,
+resistance. Unsupported model parameters produce errors. Modern `default-led` LEDs include their series resistance,
 ideality and saturation current. XML LEDs without a model use this modern default;
 legacy records retain `old-default-led` behavior. Op-amps use finite gain and output rails.
 NPN/PNP transistors use the default Ebers–Moll model with configurable forward

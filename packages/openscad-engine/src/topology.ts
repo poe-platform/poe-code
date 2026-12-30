@@ -56,7 +56,9 @@ export function* triangulateFace(mesh: Mesh, face: Face, budget: GeometryBudget)
   const sign = Math.sign(normal[drop]);
   const turn = (a: number, b: number, c: number): number => {
     const p = points.get(a)!, q = points.get(b)!, r = points.get(c)!;
-    return sign * ((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+    const first = (q[0] - p[0]) * (r[1] - p[1]), second = (q[1] - p[1]) * (r[0] - p[0]);
+    const value = first - second;
+    return Math.abs(value) <= Number.EPSILON * 16 * (Math.abs(first) + Math.abs(second)) ? 0 : sign * value;
   };
   const remaining = [...face.vertices], result: Face[] = [];
   while (remaining.length > 3) {

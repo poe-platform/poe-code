@@ -393,6 +393,8 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
       }
       const entry = applyPax(header, global, local, longName, longLink);
       entry.pax = localPax;
+      // Local PAX headers retain nanosecond precision even without mtime.
+      if (localPax) entry.subsecondMtime = true;
       await readSparse(header, local, entry, reader, budget.limits);
       local = new Map(); localPax = false; pending = false; longName = undefined; longLink = undefined;
       checkPath(entry.name, budget.limits);

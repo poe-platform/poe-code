@@ -1,0 +1,731 @@
+{
+  "reference": "GNU tar 1.35: --format=FORMAT -cf input.tar data; replace data and set exact sourceNs; --format=FORMAT -uf input.tar data",
+  "cases": [
+    {
+      "format": "gnu",
+      "baseNs": "0",
+      "archive": "H4sIAAAAAAAA/+3OsQqDQBCE4a19inuEWbmzFwkkbYr0B9pooSSX908lViGkiBL4v2YWZortc8n2Y5LURJliTJ7ilivXdksm99prC7IdPB8l30OwaZyXYXq/+9T/qfbanS+3U3X0HwAAAAAAAAAAAAAAAAAA+8oL0CSANwAoAAA=",
+      "cases": [
+        {
+          "sourceNs": "-1000",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": true
+        },
+        {
+          "sourceNs": "-1",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": true
+        },
+        {
+          "sourceNs": "0",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": true
+        },
+        {
+          "sourceNs": "1",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": true
+        },
+        {
+          "sourceNs": "1000",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": true
+        }
+      ],
+      "name": "gnu 0"
+    },
+    {
+      "format": "gnu",
+      "baseNs": "1700000000000000000",
+      "archive": "H4sIAAAAAAAA/+3OsQrCQBCE4a19inuE2WMvqUUEbVPYH8TGKxSN728lViIWGgL/10wxU8xYp2o/JkldyBRRvMQrn1zmUXL0vUIyuecSlmR/cL9N9ZqStdP5cmzvd5/6hVoPm93+sF3N/QMAAAAAAAAAAAAAAAAAYF95AIfN0QMAKAAA",
+      "cases": [
+        {
+          "sourceNs": "1699999999999999000",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "1700000000000000000",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": true
+        },
+        {
+          "sourceNs": "1699999999999999999",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "1700000000000000000",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": true
+        },
+        {
+          "sourceNs": "1700000000000000000",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "1700000000000000000",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": true
+        },
+        {
+          "sourceNs": "1700000000000000001",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "1700000000000000000",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": true
+        },
+        {
+          "sourceNs": "1700000000000001000",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "1700000000000000000",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": true
+        }
+      ],
+      "name": "gnu 1700000000000000000"
+    },
+    {
+      "format": "ustar",
+      "baseNs": "0",
+      "archive": "H4sIAAAAAAAA/+3OsQqDQBCE4a3zFD7C7HFnLyFgWgv7A220MCTn+1uJVQgpkhD4v2YWZoodcsn2YZJUR5liTJ7ikTvXcUsm95CCVbIvWB8l302ap+U2zs93r/o/1XTn9tpfTr/+AwAAAAAAAAAAAAAAAABgb9kA8ZH4GQAoAAA=",
+      "cases": [
+        {
+          "sourceNs": "0",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": true
+        },
+        {
+          "sourceNs": "1",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": true
+        },
+        {
+          "sourceNs": "1000",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": true
+        }
+      ],
+      "name": "ustar 0"
+    },
+    {
+      "format": "ustar",
+      "baseNs": "1700000000000000000",
+      "archive": "H4sIAAAAAAAA/+3OMQ6CUBCE4a05BUeYlX1QG2OCrYX9S7SBAoNwfytiZYiFGJP/a6aYKeaap2xfJkl1yBSRPMUrFy7zSLtoGoVkcq88rJRtYH5MeTSp74b7rX+/W+v/1P58aE+XY/HrHwAAAAAAAAAAAAAAAAAA+8gTrK1MwQAoAAA=",
+      "cases": [
+        {
+          "sourceNs": "1699999999999999000",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "1700000000000000000",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": true
+        },
+        {
+          "sourceNs": "1699999999999999999",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "1700000000000000000",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": true
+        },
+        {
+          "sourceNs": "1700000000000000000",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "1700000000000000000",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": true
+        },
+        {
+          "sourceNs": "1700000000000000001",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "1700000000000000000",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": true
+        },
+        {
+          "sourceNs": "1700000000000001000",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "1700000000000000000",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": true
+        }
+      ],
+      "name": "ustar 1700000000000000000"
+    },
+    {
+      "format": "pax",
+      "baseNs": "0",
+      "archive": "H4sIAAAAAAAA/+3TvQrCMBSG4cxeRa+gPQlJqoODiFA3cXAP2kGLKG2FXr5YEMUfXLQivs/yHZIznOWLk1losjys8rJKVqEO6v1ERLy1bYrIbYq4q/n0rrV4p6JGdeBQ1aFUIuo/aR2Fer3Nh9Izg2jZjjod9L31PrWxSVNv+t70vn0nPuNDlX/Qf1FirdPOXvJM3/XfOKMi6bL/xWa3z4vne6/+f9RoPs6miwn9BgAAAAAAAAAAAAAAUL/pCEXNqwsAKAAA",
+      "cases": [
+        {
+          "sourceNs": "-1000",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": true
+        },
+        {
+          "sourceNs": "-1",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": true
+        },
+        {
+          "sourceNs": "0",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": true
+        },
+        {
+          "sourceNs": "1",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            },
+            {
+              "name": "data",
+              "mtimeNs": "1",
+              "payload": "Q1VSUkVOVAo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": false
+        },
+        {
+          "sourceNs": "1000",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            },
+            {
+              "name": "data",
+              "mtimeNs": "1000",
+              "payload": "Q1VSUkVOVAo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": false
+        }
+      ],
+      "name": "pax 0"
+    },
+    {
+      "format": "pax",
+      "baseNs": "1700000000000000000",
+      "archive": "H4sIAAAAAAAA/+3TsWoCQRSF4Vv7FPsEemb2zuxaWIQQMF1IkX7QLVRCRDfg44shEpCENMYg/l9z4M4UFy5nOHoqu2lX5t1mO5qXvtj5SVJ2/0hJpynlaMFT9KaRH+YhhDpatbMLeN/2ZWOS3aaoqvSL124SmuM1BrWq2eds3GbPufFhHLcpZdXt4L83xjn9UeW/6b9M7ikk/8qjoNP+18Gt0iX7v1q+rbvVz/9+e79Sd8/308eXB1oNAAAAAAAAAAAAAABg12kPqBVSIAAoAAA=",
+      "cases": [
+        {
+          "sourceNs": "1699999999999999000",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "1700000000000000000",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": true
+        },
+        {
+          "sourceNs": "1699999999999999999",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "1700000000000000000",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": true
+        },
+        {
+          "sourceNs": "1700000000000000000",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "1700000000000000000",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": true
+        },
+        {
+          "sourceNs": "1700000000000000001",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "1700000000000000000",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            },
+            {
+              "name": "data",
+              "mtimeNs": "1700000000000000001",
+              "payload": "Q1VSUkVOVAo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": false
+        },
+        {
+          "sourceNs": "1700000000000001000",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "1700000000000000000",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            },
+            {
+              "name": "data",
+              "mtimeNs": "1700000000000001000",
+              "payload": "Q1VSUkVOVAo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": false
+        }
+      ],
+      "name": "pax 1700000000000000000"
+    },
+    {
+      "format": "pax",
+      "baseNs": "100123456789",
+      "archive": "H4sIAAAAAAAA/+3TsUpDQRCF4a3zFPcJbs7szt1NCgsJQuzEwn4xt9AQlOQG8viiQoQQEUEjwf9rDsxMM8Vpxzd1N+/rol9vxos61PDzJCm7v6Wkw5TZfid7vTNTKaHZhRPYboa6DlL4n2JqVsPDqr8wqbWYvMtlMh3F1NQj46Tm/n1cppPs2aU2F3ez1MXRX/+C7/ulyh/pv4LcO+v8I/el12H/Y06h0Sn7v3x8eu6Xn999tT9Tl7ez+fXdFd0FAAAAAAAAAAAAAAAI5+kFfdrs6wAoAAA=",
+      "cases": [
+        {
+          "sourceNs": "100123455789",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "100123456789",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": true
+        },
+        {
+          "sourceNs": "100123456788",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "100123456789",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": true
+        },
+        {
+          "sourceNs": "100123456789",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "100123456789",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": true
+        },
+        {
+          "sourceNs": "100123456790",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "100123456789",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            },
+            {
+              "name": "data",
+              "mtimeNs": "100123456790",
+              "payload": "Q1VSUkVOVAo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": false
+        },
+        {
+          "sourceNs": "100123457789",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "100123456789",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            },
+            {
+              "name": "data",
+              "mtimeNs": "100123457789",
+              "payload": "Q1VSUkVOVAo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": false
+        }
+      ],
+      "name": "pax 100123456789"
+    },
+    {
+      "format": "pax",
+      "baseNs": "-100123456789",
+      "archive": "H4sIAAAAAAAA/+3UsUoDQRSF4anzFPsCbs6dvTObLSwkCLETC/vBbKEhKMkG8vjCFhFCRASNBP+vOcOdaaY4t57el/2iL8t+s50uy1DCz5Ok7D6mpOOUWT6cx7mZWoVqH85gtx3KJkjhf4perYfndX99ZVJtsfGU21k3iV6VU/NG1dM4t7abZc8u1W2TolsXbfLXv8F3/VLlT/RfQe7Jkn/kYQHouP8xxVDpnP1fvby+9avP3311f6FuHuaLu8dbmgsAAAAAAAAAAAAAABAu0zttMH6jACgAAA==",
+      "cases": [
+        {
+          "sourceNs": "-100123457789",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "-100123456789",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": true
+        },
+        {
+          "sourceNs": "-100123456790",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "-100123456789",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": true
+        },
+        {
+          "sourceNs": "-100123456789",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "-100123456789",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": true
+        },
+        {
+          "sourceNs": "-100123456788",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "-100123456789",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            },
+            {
+              "name": "data",
+              "mtimeNs": "-100123456788",
+              "payload": "Q1VSUkVOVAo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": false
+        },
+        {
+          "sourceNs": "-100123455789",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "-100123456789",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            },
+            {
+              "name": "data",
+              "mtimeNs": "-100123455789",
+              "payload": "Q1VSUkVOVAo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": false
+        }
+      ],
+      "name": "pax -100123456789"
+    },
+    {
+      "format": "pax",
+      "baseNs": "1700000000123456789",
+      "archive": "H4sIAAAAAAAA/+3UvUoDQRTF8anzFPsEm3N37s5MCgsRIXZiYT+YLTQEJVkhjy+KHxD8KjQS/P+aA3OnGYZz2+l53c6HuhjWm+mijjX8PElK7k8paTdlsQvmfec5yx/PzSwqNNuwB/ebsa6DFP6nqGY1Xq+GI8sv39FaF71PucwmUU39dHr1PJ2V5MmltnhJuSseJ3/9MnzHL1X+nf4ryL233t/ydQFot//RPDTaZ/+XN7d3w/Lje1/ND9Txxcn87PKUtgIAAAAAAAAAAAAAAITD9AAU4SDMACgAAA==",
+      "cases": [
+        {
+          "sourceNs": "1700000000123455789",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "1700000000123456789",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": true
+        },
+        {
+          "sourceNs": "1700000000123456788",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "1700000000123456789",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": true
+        },
+        {
+          "sourceNs": "1700000000123456789",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "1700000000123456789",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": true
+        },
+        {
+          "sourceNs": "1700000000123456790",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "1700000000123456789",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            },
+            {
+              "name": "data",
+              "mtimeNs": "1700000000123456790",
+              "payload": "Q1VSUkVOVAo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": false
+        },
+        {
+          "sourceNs": "1700000000123457789",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "1700000000123456789",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            },
+            {
+              "name": "data",
+              "mtimeNs": "1700000000123457789",
+              "payload": "Q1VSUkVOVAo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": false
+        }
+      ],
+      "name": "pax 1700000000123456789"
+    },
+    {
+      "name": "x-unknown",
+      "format": "pax",
+      "baseNs": "1700000000000000000",
+      "archive": "H4sIAAAAAAAA/wtIrPBITUxJLWKgHTAwMDAwMzEA0wYGGLSBgZERg6GJqZGJubmBCVjc3MzckEGhgoEOoLS4JLGIwcCAYWQCQwuFstS8lPwivdzUkkTbjEyugXbRKKAnSEksSaS1HQTzv6EBWv43MzMyY1CgS54c4fnfMcjZwzPMdTTXj4JRMApGAcPIAgByGwAdAAwAAA==",
+      "cases": [
+        {
+          "sourceNs": "1700000000000000001",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "1700000000000000000",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            },
+            {
+              "name": "data",
+              "mtimeNs": "1700000000000000001",
+              "payload": "Q1VSUkVOVAo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": false
+        }
+      ]
+    },
+    {
+      "name": "x-empty",
+      "format": "pax",
+      "baseNs": "1700000000000000000",
+      "archive": "H4sIAAAAAAAA/wtIrPBITUxJLWKgHTAwMDAwMzEA0wYGGDSYbWhiamRibm5gAhY3NzMzZVCoYKADKC0uSSxiMDBgGJkgJbEkkdZ2EIx/Q/T4NzMzMmNQoEucjPD4dwxy9vAMc+UaaHeMglEwCkbBKGCgKwAA5l5DswAKAAA=",
+      "cases": [
+        {
+          "sourceNs": "1700000000000000001",
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "1700000000000000000",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            },
+            {
+              "name": "data",
+              "mtimeNs": "1700000000000000001",
+              "payload": "Q1VSUkVOVAo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": false
+        }
+      ]
+    },
+    {
+      "name": "x-prior",
+      "format": "pax",
+      "baseNs": "1700000000000000000",
+      "archive": "H4sIAAAAAAAA/+3VsQrCMBDG8Zt9ijzCd0lMJgeRQpyUIu6BFHQSagp9fKFjHXRJOuR+y0GWy/JPrnEOQ0zDSOUAgLNYJvA1ATbEdq+t97DLuXeeSc1UwfTOcSSA2sSspmc6sDa7ra8iNvDKj6Lt/9U/3Lp/WEOqSpON93+5ha6X9JuVYo6ld/z+/7Hq3zntpP8ajv0pnO+dvABCCEFt+QANLlf2ABAAAA==",
+      "cases": [
+        {
+          "sourceNs": "1700000000000000001",
+          "members": [
+            {
+              "name": "other",
+              "mtimeNs": "1700000000000000000",
+              "payload": "T1RIRVIK",
+              "mode": 416
+            },
+            {
+              "name": "data",
+              "mtimeNs": "1700000000000000000",
+              "payload": "QVJDSElWRQo=",
+              "mode": 416
+            }
+          ],
+          "unchanged": false
+        }
+      ]
+    }
+  ]
+}

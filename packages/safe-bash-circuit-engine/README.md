@@ -31,11 +31,11 @@ Supported records: wires (`w`), grounds (`g`), resistors (`r`), capacitors (`c`)
 inductors (`l`), voltage/current sources (`v`, `R`, `i`), switches (`s`), probes
 (`O`, `p`), text (`x`), silicon diodes (`d`), LEDs (`162`), op-amps (`a`), logic
 inputs/outputs (`L`, `M`), inverters (`I`), AND/NAND/OR/NOR/XOR (`150`–`154`),
-555 timers (`165`), and ring counters (`163`). Header timestep and saved
+555 timers (`165`), ring counters (`163`), and bipolar transistors (`t`). Header timestep and saved
 capacitor voltage/inductor current are respected. Display-only scope, slider,
 and viewport records are ignored. Unknown components fail with their line number.
 
-XML `<cir>` documents also support these basic components, diodes, LEDs, op-amps
+XML `<cir>` documents also support these basic components, diodes, LEDs, bipolar transistors, op-amps
 and logic gates (such as `<Nand>`). Saved states, explicit source phase and
 op-amp gain are preserved. XML ICs and additional electrical models are still
 unsupported; unknown components or electrical attributes produce errors.
@@ -44,7 +44,11 @@ DTD declarations are rejected and XML parsing is bounded by resource limits.
 The solver uses modified nodal analysis, partial pivoting, damped Newton
 iterations for nonlinear devices, and trapezoidal integration after an initial
 backward-Euler step. Component flag `2` selects backward Euler throughout. Diodes
-use Shockley's equation; op-amps use finite gain and output rails. Logic gates
+use Shockley's equation; op-amps use finite gain and output rails.
+NPN/PNP transistors use the default Ebers–Moll model with configurable forward
+beta, including cutoff, reverse operation and saturation. Terminal measurements
+are ordered base, collector, emitter; scalar current reports collector current.
+Custom transistor models remain unsupported. Logic gates
 and ICs use behavioral models; this is not a transistor-level timing or thermal
 model. Custom diode model declarations and unsupported component types are not
 silently approximated. A 555 uses its control-voltage divider, supply-relative comparators, reset

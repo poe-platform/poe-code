@@ -4,6 +4,13 @@ import type { CircuitElement, Point } from "./types.js";
 export function elementPins(element: CircuitElement): readonly Point[] {
   if (element.kind === "text") return [];
   if (element.type === "O" || ["rail", "ground", "logic-input", "logic-output"].includes(element.kind)) return [element.start];
+  if (element.kind === "transistor") {
+    const dx = element.end[0] - element.start[0], dy = element.end[1] - element.start[1], length = Math.hypot(dx, dy);
+    if (!length) throw new Error(`line ${element.line}: transistor requires a direction`);
+    const offset = 16 * element.params[0]! * (element.flags & 1 ? -1 : 1) * Math.sign(dy || dx);
+    return [element.start, [element.end[0] + dy / length * offset, element.end[1] - dx / length * offset],
+      [element.end[0] - dy / length * offset, element.end[1] + dx / length * offset]];
+  }
   if (element.kind === "timer" || element.kind === "decade") {
     const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32;
     const point = (a: number, b: number): Point => [x + a * spacing, y + b * spacing];

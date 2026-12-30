@@ -5,7 +5,7 @@ const kinds: Readonly<Record<string, ElementKind>> = {
   w: "wire", g: "ground", r: "resistor", c: "capacitor", l: "inductor",
   v: "voltage", R: "rail", i: "current", s: "switch", O: "probe", p: "probe", x: "text",
   d: "diode", "162": "led", a: "opamp", L: "logic-input", M: "logic-output", I: "inverter",
-  "150": "and", "151": "nand", "152": "or", "153": "nor", "154": "xor", "165": "timer", "163": "decade"
+  "150": "and", "151": "nand", "152": "or", "153": "nor", "154": "xor", "165": "timer", "163": "decade", t: "transistor"
 };
 
 function tokens(line: string): string[] {
@@ -64,6 +64,11 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       params = [number(6), number(7, 40), number(8, 5), number(9, 0), !xml && flags & 2 ? Math.PI / 2 : number(10, 0), number(11, 0.5)];
       if (!Number.isInteger(params[0]) || params[0]! < 0 || params[0]! > 5) fail("unsupported voltage waveform");
       if (params[1]! < 0 || params[5]! < 0 || params[5]! > 1) fail("invalid waveform frequency or duty cycle");
+    } else if (kind === "transistor") {
+      params = [number(6), number(7, 0), number(8, 0), number(9, 100)];
+      if (params[0] !== 1 && params[0] !== -1) fail("transistor polarity must be 1 or -1");
+      if (params[3]! <= 0) fail("transistor beta must be positive");
+      if (words[10] !== undefined && words[10] !== "default") fail(`unsupported transistor model '${words[10]}'`);
     } else if (kind === "diode") {
       params = [words[6] === "default" ? 0.805904783 : number(6, 0.805904783)];
       if (params[0]! <= 0) fail("expected positive diode forward voltage");

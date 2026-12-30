@@ -50,6 +50,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): string
     } else if (name === "I") params = [get("sl", "0.5"), get("hi", "5")];
     else if (["And", "Nand", "Or", "Nor", "Xor"].includes(name)) params = [get("in", "2"), get("o", "0"), "5"];
     else if (name === "d") params = [get("mo", "default")];
+    else if (name === "t") params = [get("pn", "1"), get("vBC", "0"), get("vBE", "0"), get("be", "100"), get("mo", "default")];
     else if (name === "LED") {
       params = [get("mo", "old-default-led"), get("cr", "1"), get("cg", "0"), get("cb", "0")]; get("mbc");
     } else if (name === "a") {

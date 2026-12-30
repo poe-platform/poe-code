@@ -51,6 +51,19 @@ function junction(voltage: number, forward: number): { current: number; conducta
     conductance: saturation * exponential / thermal + 1e-12 };
 }
 
+/** Ebers–Moll transport model: default Is=100 fA, reverse beta=1, at 300 K.
+ * The B/C/E Jacobian and terminal currents share the same two junctions. */
+function bipolar(voltages: readonly number[], polarity: number, beta: number): { currents: number[]; conductances: number[][] } {
+  const be = polarity * (voltages[0]! - voltages[2]!), bc = polarity * (voltages[0]! - voltages[1]!);
+  const forwardExp = Math.exp(Math.min(80, be / 0.025865)), reverseExp = Math.exp(Math.min(80, bc / 0.025865));
+  const forward = 1e-13 * (forwardExp - 1) + 1e-12 * be, reverse = 1e-13 * (reverseExp - 1) + 1e-12 * bc;
+  const gf = 1e-13 * forwardExp / 0.025865 + 1e-12, gr = 1e-13 * reverseExp / 0.025865 + 1e-12;
+  const base = polarity * (forward / beta + reverse), collector = polarity * (forward - 2 * reverse);
+  const conductances = [[gf / beta + gr, -gr, -gf / beta], [gf - 2 * gr, 2 * gr, -gf]];
+  conductances.push(conductances[0]!.map((g, pin) => -g - conductances[1]![pin]!));
+  return { currents: [base, collector, -base - collector], conductances };
+}
+
 /** Recover ideal connector currents by KCL on a spanning forest. Circulating
  * current in an ideal wire loop is indeterminate; unused loop edges carry zero. */
 function connectorCurrents(circuit: Circuit, elements: ElementState[]): void {
@@ -209,7 +222,7 @@ export class CircuitSimulation {
     if (!Number.isFinite(timeStep) || timeStep <= 0 || timeStep > this.circuit.timeStep)
       throw new Error("simulation time step must be positive and no larger than the circuit time step");
     if (++this.steps > this.limits.maxSteps) throw new Error("circuit step limit exceeded");
-    const nonlinear = this.circuit.elements.some(e => ["diode", "led", "opamp", "inverter", "and", "nand", "or", "nor", "xor", "timer", "decade"].includes(e.kind));
+    const nonlinear = this.circuit.elements.some(e => ["diode", "led", "transistor", "opamp", "inverter", "and", "nand", "or", "nor", "xor", "timer", "decade"].includes(e.kind));
     const junctionOnly = !this.circuit.elements.some(e => ["opamp", "inverter", "and", "nand", "or", "nor", "xor", "timer", "decade"].includes(e.kind));
     let solution: Float64Array<ArrayBufferLike> = this.solution.slice(), converged = !nonlinear;
     if (this.steps === 1) {
@@ -270,6 +283,16 @@ export class CircuitSimulation {
         const model = junction(voltage, e.params[0]!);
         conductance(a, b, model.conductance);
         current(a, b, model.current - model.conductance * voltage);
+      } else if (e.kind === "transistor") {
+        const pins = this.nodes[i]!, voltages = pins.map(at), model = bipolar(voltages, e.params[0]!, e.params[3]!);
+        for (let row = 0; row < 3; row++) {
+          let offset = model.currents[row]!;
+          for (let column = 0; column < 3; column++) {
+            const g = model.conductances[row]![column]!;
+            add(pins[row]!, pins[column]!, g); offset -= g * voltages[column]!;
+          }
+          current(pins[row]!, -1, offset);
+        }
       } else if (e.kind === "opamp") {
         const difference = (b < 0 ? 0 : solution[b]!) - (a < 0 ? 0 : solution[a]!);
         const value = e.params[2]! * difference, k = this.sourceIndices[i]!;
@@ -321,6 +344,14 @@ export class CircuitSimulation {
     // all branch equations are already satisfied. Check junction KCL residuals
     // instead of requiring an arbitrary common-mode voltage to stop moving.
     const junctionsConverged = junctionOnly && this.circuit.elements.every((e, i) => {
+      if (e.kind === "transistor") {
+        const pins = this.nodes[i]!, before = pins.map(at), after = pins.map(node => node < 0 ? 0 : next[node]!);
+        const model = bipolar(before, e.params[0]!, e.params[3]!), actual = bipolar(after, e.params[0]!, e.params[3]!);
+        return actual.currents.every((value, row) => {
+          const linear = model.currents[row]! + model.conductances[row]!.reduce((sum, g, col) => sum + g * (after[col]! - before[col]!), 0);
+          return Math.abs(value - linear) <= 1e-12 + 1e-8 * Math.abs(value);
+        });
+      }
       if (e.kind !== "diode" && e.kind !== "led") return true;
       const [a = -1, b = -1] = this.nodes[i]!;
       const previous = at(a) - at(b), voltage = (a < 0 ? 0 : next[a]!) - (b < 0 ? 0 : next[b]!);
@@ -331,7 +362,21 @@ export class CircuitSimulation {
     });
     if (!nonlinear || delta < 1e-8 || junctionsConverged) { solution = next; converged = true; break; }
     // Damping bounds junction voltage changes while Newton finds the operating point.
-    const damping = Math.min(1, 0.5 / delta);
+    let damping = junctionOnly ? 1 : Math.min(1, 0.5 / delta);
+    if (junctionOnly) for (const [i, e] of this.circuit.elements.entries()) {
+      const pins = this.nodes[i]!;
+      const count = e.kind === "transistor" ? 3 : e.kind === "diode" || e.kind === "led" ? 2 : 0;
+      for (let pin = 1; pin < count; pin++) {
+        const a = pins[0]!, b = pins[pin]!;
+        const polarity = e.kind === "transistor" ? e.params[0]! : 1;
+        const oldVoltage = polarity * (at(a) - at(b));
+        const newVoltage = polarity * ((a < 0 ? 0 : next[a]!) - (b < 0 ? 0 : next[b]!));
+        // Reverse-biased junctions can move freely. Bound forward excursions
+        // before their exponential current overwhelms the Newton linearization.
+        const ceiling = Math.max(0.5, oldVoltage + 0.1);
+        if (newVoltage > ceiling) damping = Math.min(damping, (ceiling - oldVoltage) / (newVoltage - oldVoltage));
+      }
+    }
     for (let i = 0; i < next.length; i++) solution[i] = solution[i]! + damping * (next[i]! - solution[i]!);
     }
     if (!converged) throw new Error("circuit did not converge within the iteration limit");
@@ -350,8 +395,9 @@ export class CircuitSimulation {
       if (outputDevice || e.kind === "logic-input") amperes = solution[this.sourceIndices[i]!]!;
       if (e.kind === "diode" || e.kind === "led") amperes = junction(voltage, e.params[0]!).current;
       if (!Number.isFinite(amperes)) throw new Error("circuit numerical overflow");
-      const currents = voltages.map(() => 0);
-      if (outputDevice) currents[currents.length - 1] = amperes;
+      const currents = e.kind === "transistor" ? bipolar(voltages, e.params[0]!, e.params[3]!).currents : voltages.map(() => 0);
+      if (e.kind === "transistor") amperes = currents[1]!;
+      else if (outputDevice) currents[currents.length - 1] = amperes;
       else if (e.kind === "timer") {
         amperes = solution[this.sourceIndices[i]!]!;
         const ground = voltages[7] ?? 0;

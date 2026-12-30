@@ -73,7 +73,8 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       const key = point.join(","), previous = connections.get(key);
       connections.set(key, { x: point[0], y: point[1], count: (previous?.count ?? 0) + 1 });
     }
-    emit(`<g data-element="${index}" data-kind="${element.kind}" stroke="${color}"><title>${escape(`${element.kind}: ${formatQuantity(measurement.voltage, "V")}, ${formatQuantity(measurement.current, "A")}`)}</title>`);
+    const name = element.kind === "transistor" ? element.params[0] === 1 ? "NPN" : "PNP" : element.kind;
+    emit(`<g data-element="${index}" data-kind="${element.kind}" stroke="${color}"><title>${escape(`${name}: ${formatQuantity(measurement.voltage, "V")}, ${formatQuantity(measurement.current, "A")}`)}</title>`);
     if (element.kind === "timer" || element.kind === "decade") {
       const spacing = element.flags & 1 ? 16 : 32, timer = element.kind === "timer";
       const bodyX = x + spacing / 2, bodyY = y - spacing / 2;
@@ -116,6 +117,16 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       if (glow) emit(`<circle cx="${f(center)}" cy="0" r="21" fill="${ledColor}" opacity="0.15" stroke="none"/>`);
       emit(`<path d="M${f(left)} 0H${f(center - 10)}M${f(center + 10)} 0H${f(right)}M${f(center - 10)} -11L${f(center + 10)} 0L${f(center - 10)} 11ZM${f(center + 10)} -12V12" fill="${glow ? ledColor : palette.surface}"/>`);
       if (element.kind === "led") emit(`<path d="M${f(center + 2)} -17l8 -8m-5 0h5v5M${f(center + 12)} -14l8 -8m-5 0h5v5"/>`);
+    } else if (element.kind === "transistor") {
+      const polarity = element.params[0]!, orientation = polarity * (element.flags & 1 ? -1 : 1) * Math.sign(dy || dx);
+      emit(`<path d="M0 0H${f(center - 10)}M${f(center - 10)} -12V12"/>`);
+      emit(`<path d="M${f(center - 10)} ${-8 * orientation}L${f(center + 12)} ${-16 * orientation}H${f(length)}" stroke="${voltageColor(measurement.voltages[1]!)}"/>`);
+      const emitterColor = voltageColor(measurement.voltages[2]!);
+      emit(`<path d="M${f(center - 10)} ${8 * orientation}L${f(center + 12)} ${16 * orientation}H${f(length)}" stroke="${emitterColor}"/>`);
+      const ux = 22 / Math.hypot(22, 8), uy = 8 * orientation / Math.hypot(22, 8);
+      const ax = center + 3, ay = (8 + 13 * 8 / 22) * orientation;
+      const bx = ax - polarity * ux * 8, by = ay - polarity * uy * 8;
+      emit(`<path d="M${f(ax)} ${f(ay)}L${f(bx - uy * 3)} ${f(by + ux * 3)}L${f(bx + uy * 3)} ${f(by - ux * 3)}Z" fill="${emitterColor}" stroke="${emitterColor}"/>`);
     } else if (["and", "nand", "or", "nor", "xor", "inverter"].includes(element.kind)) {
       const count = element.kind === "inverter" ? 1 : element.params[0]!, spacing = element.flags & 1 ? 8 : 16;
       const inverted = ["nand", "nor", "inverter"].includes(element.kind), halfHeight = Math.max(20, (Math.floor(count / 2) + 0.5) * spacing);
@@ -150,7 +161,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         emit(uprightText(center - gap, -12, "+") + uprightText(center + gap, -12, "−"));
       } else emit(`<path d="M0 0H${f(length)}"/><circle cx="${f(length)}" cy="0" r="3" fill="${palette.surface}"/>`);
     }
-    if (Math.abs(measurement.current) > 1e-10 && length > 40 && !["opamp", "inverter", "and", "nand", "or", "nor", "xor"].includes(element.kind)) {
+    if (Math.abs(measurement.current) > 1e-10 && length > 40 && !["transistor", "opamp", "inverter", "and", "nand", "or", "nor", "xor"].includes(element.kind)) {
       const phase = ((measurement.charge * 50_000) % 1 + 1) % 1;
       emit(`<circle cx="${f(4 + phase * Math.max(4, left - 8))}" cy="0" r="2.5" fill="${palette.accent}" stroke="none"/>`);
     }

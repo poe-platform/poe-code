@@ -86,7 +86,8 @@ test("RC sinusoidal steady state matches analytical gain and phase", () => {
   const circuit = parseCircuit(`$ 1 0.0000005 10 50 5\nR 0 0 -32 0 0 1 ${frequency} 1 0\nr 0 0 80 0 0 ${resistance}\nc 80 0 80 80 0 ${capacitance} 0\ng 80 80 80 96 0`);
   const state = new CircuitSimulation(circuit).advance(time);
   const omega = 2 * Math.PI * frequency, ratio = omega * resistance * capacitance;
-  const expected = (Math.sin(omega * time) - ratio * Math.cos(omega * time)) / (1 + ratio ** 2);
+  const sampledTime = time - circuit.timeStep;
+  const expected = (Math.sin(omega * sampledTime) - ratio * Math.cos(omega * sampledTime)) / (1 + ratio ** 2);
   expect(state.elements[2]!.voltage).toBeCloseTo(expected, 5);
 });
 

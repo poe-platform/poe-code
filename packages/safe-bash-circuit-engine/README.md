@@ -49,6 +49,8 @@ contact, including multiple throws and an optional center-off position.
 The solver uses modified nodal analysis, partial pivoting, damped Newton
 iterations for nonlinear devices, and trapezoidal integration from the imported
 state. Capacitor current and inductor voltage histories start at zero, as in Falstad.
+Snapshot time counts completed integration intervals; time-varying sources are
+sampled at the start of each interval, including time zero after import/reset.
 Component flag `2` selects backward Euler throughout. Capacitors support series
 resistance (`sr` in XML, flag `4` in legacy records) and retain the saved internal
 capacitor voltage. Ideal capacitor/voltage-source loops receive 0.1 Ω of series

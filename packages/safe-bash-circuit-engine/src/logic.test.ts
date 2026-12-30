@@ -56,7 +56,8 @@ test("decade counter advances one-hot on clock edges and resets", () => {
   const first = sim.step().elements[0]!.voltages.slice(2);
   expect(first.filter(v => v > 2.5)).toHaveLength(1);
   const initial = first.findIndex(v => v > 2.5);
-  const later = sim.advance(0.01).elements[0]!.voltages.slice(2);
+  // Include the interval sampling the rising edge, clear of rounding at 10 ms.
+  const later = sim.advance(0.01002).elements[0]!.voltages.slice(2);
   expect(later.filter(v => v > 2.5)).toHaveLength(1);
   expect(later.findIndex(v => v > 2.5)).toBe((initial + 1) % 10);
   const reset = new CircuitSimulation(parseCircuit(source.replace("0 1 false 5 0", "0 0 false 5 0"))).advance(0.02).elements[0]!.voltages.slice(2);

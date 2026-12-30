@@ -368,7 +368,8 @@ export class CircuitSimulation {
         const k = this.sourceIndices[i]!;
         // Falstad two-terminal sources raise potential from start to end.
         const positive = e.kind === "voltage" ? b : a, negative = e.kind === "voltage" ? a : b;
-        voltageSource(positive, negative, k, e.kind === "sweep" ? e.params[2]! * Math.sin(this.sweeps.get(i)!.phase) : waveform(e.params, time));
+        // Waveforms, like sweeps, sample the start of this integration interval.
+        voltageSource(positive, negative, k, e.kind === "sweep" ? e.params[2]! * Math.sin(this.sweeps.get(i)!.phase) : waveform(e.params, this.state.time));
       } else if (e.kind === "diode" || e.kind === "led") {
         const voltage = (a < 0 ? 0 : solution[a]!) - (b < 0 ? 0 : solution[b]!);
         const model = junction(voltage, e.params[0]!);

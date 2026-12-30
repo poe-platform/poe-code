@@ -141,7 +141,7 @@ test.each(["2 1 80 5 0", "2 1 80 5 0 0 0.5", "2 1 80 5 0 0.3 0.5"])("legacy volt
   // Public indmultind.txt uses flag 2 rather than an explicit phase field.
   const circuit = parseCircuit(`v 224 144 224 80 ${fields}\nr 224 80 224 144 0 100`);
   const state = new CircuitSimulation(circuit).step();
-  expect(state.elements[0]!.voltage).toBeCloseTo(-5 * Math.cos(2 * Math.PI * 80 * state.time), 10);
+  expect(state.elements[0]!.voltage).toBeCloseTo(-5 * Math.cos(2 * Math.PI * 80 * (state.time - circuit.timeStep)), 10);
 });
 
 // Black-box imported RC/RL states after two 1 ms steps in the live simulator.

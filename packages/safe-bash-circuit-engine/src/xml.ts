@@ -12,7 +12,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): string
   const settings = new Map(root.attributes.map(a => [a.name, a.value]));
   const records: string[][] = [["$", settings.get("f") ?? "1", settings.get("ts") ?? "0.000005"]];
   const aliases: Readonly<Record<string, string>> = {
-    And: "150", Nand: "151", Or: "152", Nor: "153", Xor: "154", LED: "162", VarRail: "172", sw: "170", as: "159", as2: "160", pt: "174", CC2: "179", tl: "171"
+    And: "150", Nand: "151", Or: "152", Nor: "153", Xor: "154", DFlipFlop: "155", JKFlipFlop: "156", LED: "162", VarRail: "172", sw: "170", as: "159", as2: "160", pt: "174", CC2: "179", tl: "171"
   };
   const zenerModels = new Map<string, string[]>();
   const mosModels = new Map<string, { flags: number; params: string[] }>();
@@ -110,6 +110,12 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): string
       params = [get("p", "0"), get("mm", "false"), get("li", "0"), get("th", "2")];
     } else if (name === "as" || name === "as2") params = [get("ron", "20"), get("roff", "10000000000"), get("th", "2.5")];
     else if (name === "I") params = [get("sl", "0.5"), get("hi", "5")];
+    else if (name === "DFlipFlop" || name === "JKFlipFlop") {
+      const saved = get(name === "DFlipFlop" ? "v1" : "v3");
+      // A new XML JK device initially leaves both outputs low; an explicitly
+      // saved output initializes its complement before the first solve.
+      params = [saved || "0", !saved && name === "JKFlipFlop" ? "0" : Number(saved || "0") > 2.5 ? "0" : "5"];
+    }
     else if (["And", "Nand", "Or", "Nor", "Xor"].includes(name)) params = [get("in", "2"), get("o", "0"), "5"];
     else if (name === "z") {
       const model = get("mo", "default-zener"), custom = zenerModels.get(model);

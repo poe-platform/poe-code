@@ -283,6 +283,11 @@ export class CircuitSimulation {
         connect(pins[2]!, pins[2]!); // Z is an independent current output.
         continue;
       }
+      if (e.kind === "flip-flop") {
+        const output = e.type === "155" ? 1 : 3;
+        pins.forEach((pin, i) => connect(pin, i === output || i === output + 1 ? ground : pin));
+        continue;
+      }
       if (e.kind === "timer" || e.kind === "transmission-line") {
         // Live terminal probes show no connectivity through the IC when
         // selecting references, even though its divider is stamped below.
@@ -362,14 +367,15 @@ export class CircuitSimulation {
     this.capacitorResistance = series;
     let size = this.nodeCount;
     this.sourceIndices = circuit.elements.map(e => {
-      const count = e.kind === "decade" ? e.params[0]! : ["voltage", "rail", "sweep", "opamp", "current-conveyor", "logic-input", "inverter", "and", "nand", "or", "nor", "xor"].includes(e.kind) ? 1 : 0;
+      const count = e.kind === "flip-flop" ? 2 : e.kind === "decade" ? e.params[0]! : ["voltage", "rail", "sweep", "opamp", "current-conveyor", "logic-input", "inverter", "and", "nand", "or", "nor", "xor"].includes(e.kind) ? 1 : 0;
       const offset = size; size += count; return count ? offset : -1;
     });
     this.size = size;
     if (size > this.limits.maxMatrixSize) throw new Error("circuit matrix size limit exceeded");
     this.state = this.initialState();
     this.solution = new Float64Array(size);
-    this.initialDigital = circuit.elements.map(e => e.kind === "decade" ? Math.max(0, e.params.slice(1).findIndex(v => v > 2.5)) : 0);
+    this.initialDigital = circuit.elements.map(e => e.kind === "flip-flop" ? (e.params[0]! > 2.5 ? 1 : 0) | (e.params[1]! > 2.5 ? 2 : 0)
+      : e.kind === "decade" ? Math.max(0, e.params.slice(1).findIndex(v => v > 2.5)) : 0);
     this.digital = [...this.initialDigital];
     // A high clock on load is an initial level, not a rising edge.
     this.clockHigh = circuit.elements.map(() => true);
@@ -471,7 +477,7 @@ export class CircuitSimulation {
     // linear circuit propagates one stage per step; analog devices can request
     // further solves that propagate those outputs within the same timestep.
     const nonlinear = this.circuit.elements.some(e => ["diode", "led", "transistor", "mosfet", "jfet", "opamp", "decade"].includes(e.kind));
-    const hasLogic = this.circuit.elements.some(e => ["and", "nand", "or", "nor", "xor", "timer", "decade"].includes(e.kind));
+    const hasLogic = this.circuit.elements.some(e => ["and", "nand", "or", "nor", "xor", "flip-flop", "timer", "decade"].includes(e.kind));
     const junctionOnly = !hasLogic && !this.circuit.elements.some(e => e.kind === "opamp");
     const hasFet = this.circuit.elements.some(e => e.kind === "mosfet" || e.kind === "jfet");
     let solution: Float64Array<ArrayBufferLike> = this.solution.slice(), converged = !nonlinear;
@@ -490,6 +496,7 @@ export class CircuitSimulation {
       }
     }
     const digital = [...this.digital];
+    const clockHigh = [...this.clockHigh];
     const time = this.state.time + timeStep;
     const channelVoltages = this.circuit.elements.map((e, i) => (e.kind === "mosfet" || e.kind === "jfet")
       ? this.nodes[i]!.map(node => node < 0 ? 0 : this.solution[node]!) : []);
@@ -659,6 +666,28 @@ export class CircuitSimulation {
           target = Math.max(previous.voltage - change, Math.min(previous.voltage + change, target));
         }
         voltageSource(pins.at(-1)!, -1, this.sourceIndices[i]!, target);
+      } else if (e.kind === "flip-flop") {
+        const pins = this.nodes[i]!, d = e.type === "155", clock = d ? 3 : 1, output = d ? 1 : 3;
+        // Saved outputs and the initial clock level survive the first step.
+        // Like the timer latch, flip-flops sample once per timestep, even when
+        // analog devices require more solves and propagate feedback reset.
+        if (this.steps > 1 && iteration === 0) {
+          const high = at(pins[clock]!) > 2.5, rising = d || Boolean(e.flags & 4);
+          if (high !== clockHigh[i] && high === rising) {
+            const q = d ? at(pins[0]!) > 2.5
+              : digital[i]! & 1 ? at(pins[2]!) <= 2.5 : at(pins[0]!) > 2.5;
+            digital[i] = q ? 1 : 2;
+          }
+          digital[i] = digital[i]! & 1 ? 1 : 2;
+          const inverted = Boolean(e.flags & 8);
+          const reset = pins[d ? 4 : 5], set = d ? pins[5] : undefined;
+          const resetting = reset !== undefined && (at(reset) > 2.5) !== inverted;
+          const setting = set !== undefined && (at(set) > 2.5) !== inverted;
+          if (resetting || setting) digital[i] = (setting ? 1 : 0) | (resetting ? 2 : 0);
+          clockHigh[i] = high;
+        }
+        voltageSource(pins[output]!, -1, this.sourceIndices[i]!, digital[i]! & 1 ? 5 : 0);
+        voltageSource(pins[output + 1]!, -1, this.sourceIndices[i]! + 1, digital[i]! & 2 ? 5 : 0);
       } else if (e.kind === "timer") {
         const pins = this.nodes[i]!, [discharge, , , supply, control, out] = pins as [number, number, number, number, number, number];
         const ground = pins[7] ?? -1, reset = pins[6];
@@ -853,6 +882,11 @@ export class CircuitSimulation {
         currents[4] = lower - upper;
         currents[5] = outputCurrent;
         if (currents.length > 7) currents[7] = -lower - currents[0]! - (digital[i] ? 0 : outputCurrent);
+      } else if (e.kind === "flip-flop") {
+        const output = e.type === "155" ? 1 : 3;
+        currents[output] = solution[this.sourceIndices[i]!]!;
+        currents[output + 1] = solution[this.sourceIndices[i]! + 1]!;
+        amperes = currents[output]! + currents[output + 1]!;
       } else if (e.kind === "decade") {
         for (let pin = 2; pin < e.params[0]! + 2; pin++) currents[pin] = solution[this.sourceIndices[i]! + pin - 2]!;
         amperes = currents.reduce((sum, value) => sum + value, 0);
@@ -908,7 +942,9 @@ export class CircuitSimulation {
     }
     this.solution = solution;
     this.digital = digital;
-    this.clockHigh = this.nodes.map(pins => voltageAt(pins[0] ?? -1) > 2.5);
+    this.clockHigh = this.nodes.map((pins, i) => this.circuit.elements[i]!.kind === "flip-flop"
+      ? this.steps === 1 ? voltageAt(pins[this.circuit.elements[i]!.type === "155" ? 3 : 1]!) > 2.5 : clockHigh[i]!
+      : voltageAt(pins[0] ?? -1) > 2.5);
     this.state = { time, elements };
     return this.snapshot();
   }

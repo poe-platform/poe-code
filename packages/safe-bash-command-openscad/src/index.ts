@@ -97,8 +97,8 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
           const evaluation = await evaluateScad(source, { ...limits, maxSourceBytes: limits.maxInputBytes, filename, readFile, libraryPaths,
             defines, signal: context.signal });
           check();
-          echoes = evaluation.echoes.map(echo => `ECHO: ${echo.text}\n`).join("");
           if (!args.quiet) {
+            echoes = evaluation.echoes.map(echo => `${echo.text}\n`).join("");
             if (echoes && !args.outputs.some(output => output.format === "echo")) await diagnostics(echoes);
             for (const diagnostic of evaluation.diagnostics) await diagnostics(`${diagnostic.severity.toUpperCase()}: ${diagnostic.message} in file ${diagnostic.location.file}, line ${diagnostic.location.line}\n`);
           }

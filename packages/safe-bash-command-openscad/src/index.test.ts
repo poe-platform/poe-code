@@ -12,6 +12,39 @@ async function run(args: string[], source = "cube([2,3,4]);", options: OpenScadC
   return { ...result, fs, stdout: new Uint8Array(stdout.flatMap(x => [...x])), stderr: new TextDecoder().decode(new Uint8Array(stderr.flatMap(x => [...x]))) };
 }
 
+// Exact .echo output recorded with OpenSCAD 2021.01 and 2026.11-RC1.
+// Both versions suppress echo records with --quiet, including file output.
+const echoCases = [
+  { name: "string and number", source: 'echo("hello",7);', output: 'ECHO: "hello", 7\n' },
+  { name: "empty echo", source: "echo();", output: "ECHO: \n" },
+  { name: "array, boolean and undef", source: "echo([1,2],true,undef);", output: "ECHO: [1, 2], true, undef\n" },
+  { name: "module echo", source: 'module show(){echo("nested");}show();', output: 'ECHO: "nested"\n' },
+  { name: "no echo", source: "cube(1);", output: "" }
+];
+
+for (const input of ["model.scad", "-"]) for (const quiet of [false, true]) {
+  const flags = quiet ? ["--quiet"] : [];
+  test.each(echoCases)(`matches native .echo output for $name (input=${input}, quiet=${quiet})`, async ({ source, output }) => {
+    const result = await run([input, "-o", "out.echo", ...flags], source);
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout).toEqual(new Uint8Array());
+    expect(result.stderr).toBe("");
+    expect(new TextDecoder().decode(await readFuseFile(result.fs, "/out.echo"))).toBe(quiet ? "" : output);
+    expect(new TextDecoder().decode(await readFuseFile(result.fs, "/model.scad"))).toBe(source);
+  });
+
+  test.each(echoCases)(`formats model echo diagnostics for $name (input=${input}, quiet=${quiet})`, async ({ source, output }) => {
+    const baseline = await run([input, "-o", "out.stl", ...flags], "cube(1);");
+    const model = source + "\ncube(1);";
+    const result = await run([input, "-o", "out.stl", ...flags], model);
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout).toEqual(new Uint8Array());
+    expect(result.stderr).toBe(quiet ? "" : output);
+    expect(await readFuseFile(result.fs, "/out.stl")).toEqual(await readFuseFile(baseline.fs, "/out.stl"));
+    expect(new TextDecoder().decode(await readFuseFile(result.fs, "/model.scad"))).toBe(model);
+  });
+}
+
 test("renders one SCAD model to STL, PNG and self-contained HTML through the virtual filesystem", async () => {
   const result = await run(["model.scad", "-o", "model.stl", "-o", "model.png", "-o", "model.html", "--imgsize=64,48"]);
   expect(result.exitCode, result.stderr).toBe(0);

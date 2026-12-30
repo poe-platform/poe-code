@@ -4,7 +4,7 @@ import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, t
 const kinds: Readonly<Record<string, ElementKind>> = {
   w: "wire", g: "ground", r: "resistor", c: "capacitor", pc: "capacitor", l: "inductor", cr: "crystal",
   v: "voltage", R: "rail", "172": "rail", "170": "sweep", i: "current", s: "switch", S: "switch", O: "probe", p: "probe", x: "text", ln: "label",
-  "159": "analog-switch", "160": "analog-switch", d: "diode", "162": "led", a: "opamp", f: "mosfet", L: "logic-input", M: "logic-output", I: "inverter",
+  "174": "potentiometer", "159": "analog-switch", "160": "analog-switch", d: "diode", "162": "led", a: "opamp", f: "mosfet", L: "logic-input", M: "logic-output", I: "inverter",
   "150": "and", "151": "nand", "152": "or", "153": "nor", "154": "xor", "165": "timer", "163": "decade", t: "transistor"
 };
 
@@ -63,7 +63,15 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
     const flags = number(5);
     if (!Number.isSafeInteger(flags) || flags < 0) fail("invalid flags");
     let params: number[] = [], label = "";
-    if (kind === "resistor" || kind === "capacitor" || kind === "inductor") {
+    if (kind === "potentiometer") {
+      const resistance = number(6), saved = number(7);
+      if (resistance <= 0) fail("potentiometer resistance must be positive");
+      if (flags & ~1) fail("unsupported potentiometer flags");
+      let position = Math.round((saved - .005) * 100 / .99);
+      if (xml) position = Math.max(0, Math.min(100, position));
+      params = [resistance, .005 + .99 * position / 100];
+      if (!Number.isFinite(params[1])) fail("potentiometer numerical overflow");
+    } else if (kind === "resistor" || kind === "capacitor" || kind === "inductor") {
       params = [number(6), number(7, 0)];
       if (params[0]! <= 0) fail(`expected positive ${kind === "resistor" ? "resistance" : kind === "capacitor" ? "capacitance" : "inductance"}`);
       if (kind === "resistor") params.pop();

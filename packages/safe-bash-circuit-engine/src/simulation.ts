@@ -403,7 +403,10 @@ export class CircuitSimulation {
     for (const [i, e] of this.circuit.elements.entries()) {
       const [a = -1, b = -1, output = -1] = this.nodes[i]!, previous = this.state.elements[i]!;
       if (e.kind === "resistor") conductance(a, b, 1 / e.params[0]!);
-      else if (e.kind === "analog-switch") {
+      else if (e.kind === "potentiometer") {
+        conductance(a, output, 1 / (e.params[0]! * e.params[1]!));
+        conductance(b, output, 1 / (e.params[0]! * (1 - e.params[1]!)));
+      } else if (e.kind === "analog-switch") {
         const pins = this.nodes[i]!, closed = (at(pins.at(-1)!) >= e.params[2]!) !== !!(e.flags & 1);
         digital[i] = closed ? 1 : 0;
         conductance(a, b, 1 / e.params[closed ? 0 : 1]!);
@@ -615,6 +618,11 @@ export class CircuitSimulation {
         : channel ? channel.currents : voltages.map(() => 0);
       if (e.kind === "transistor") amperes = currents[1]!;
       else if (channel) amperes = channel.current;
+      else if (e.kind === "potentiometer") {
+        currents[0] = (voltages[0]! - voltages[2]!) / (e.params[0]! * e.params[1]!);
+        currents[1] = (voltages[1]! - voltages[2]!) / (e.params[0]! * (1 - e.params[1]!));
+        currents[2] = -currents[0]! - currents[1]!;
+      }
       else if (e.kind === "analog-switch") {
         const closed = !!digital[i];
         for (let pin = 1; pin < voltages.length - 1; pin++) {

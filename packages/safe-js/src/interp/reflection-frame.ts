@@ -6,6 +6,7 @@ import type {PrimitiveConversionState} from "./string-coercion.js";
 import type {SandboxCallContext,SandboxClosure,SandboxValue} from "./values.js";
 
 export const reflectionPaths = {
+  "Temporal.PlainTime.create": ["PlainTime"],
   "Temporal.Duration.create": ["Duration"],
   "Temporal.Duration.toLocaleString": ["Duration", "prototype", "toLocaleString"],
   "Intl.DurationFormat.create": ["Intl", "DurationFormat"],
@@ -419,7 +420,7 @@ export const reflectionPaths = {
 export type ReflectionOperation=keyof typeof reflectionPaths | "Host.await" | "Proxy.apply" | "Proxy.construct" | "Bound.construct" | "Class.construct" | "Function.construct" | "Import" | "Promise.fulfill" | "Promise.aggregate" | "Promise.finally" | "AsyncCleanup" | "Scope.dispose" | "Class.heritage" | "Class.key" | "AsyncGenerator.resume";
 // These operations retain their own progress when a step limit interrupts native work.
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
-  "Temporal.Duration.create", "Temporal.Duration.toLocaleString", "Intl.DurationFormat.create", "Intl.DurationFormat.format", "Intl.DurationFormat.formatToParts",
+  "Temporal.PlainTime.create", "Temporal.Duration.create", "Temporal.Duration.toLocaleString", "Intl.DurationFormat.create", "Intl.DurationFormat.format", "Intl.DurationFormat.formatToParts",
   "Temporal.PlainTime.toLocaleString",
   "Temporal.PlainDate.toLocaleString",
   "Temporal.PlainDateTime.toLocaleString",

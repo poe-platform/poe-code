@@ -4329,6 +4329,47 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         callable(progress.method);
       } else throw new TypeError("Invalid object locale phase.");
     }
+    validatePlainTimeConstructor();
+    function validatePlainTimeConstructor(): void {
+      if(node.operation!=="Temporal.PlainTime.create")return;
+      if(node.phase!=="key" || !absent(node.key) || node.conversion!==undefined)throw new TypeError("Invalid PlainTime constructor frame.");
+      const resolve=(value:unknown)=>record(reference(value,["object"]).entries);
+      const progress=resolve(node.state),phase=String(progress.phase),index=integer(progress.index);
+      fields(progress,["phase","index","fields"],["conversion","result","prototype","property","lookup"]);
+      if(!["fields","prototype","install"].includes(phase) || (phase==="fields"?index>=temporalPlainTimeFieldNames.length:index!==temporalPlainTimeFieldNames.length))
+        throw new TypeError("Invalid PlainTime constructor position.");
+      const values=resolve(progress.fields);fields(values,temporalPlainTimeFieldNames.slice(0,index));
+      if(Object.values(values).some(value=>typeof value!=="number" || !Number.isInteger(value) || Object.is(value,-0)))
+        throw new TypeError("Invalid PlainTime constructor fields.");
+      if(phase==="fields") {
+        if(progress.result!==undefined || progress.prototype!==undefined || progress.property!==undefined || progress.lookup!==undefined)
+          throw new TypeError("Unexpected PlainTime constructor result.");
+        if(progress.conversion!==undefined) {
+          const conversion=resolve(progress.conversion);
+          fields(conversion,["phase","index","hook"],["fallback","property","visited"]);
+          if(!["exotic-get","exotic-call","ordinary-get","ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index)>1 ||
+              conversion.fallback!==undefined && !absent(conversion.fallback) && conversion.fallback!=="string" && conversion.fallback!=="value" ||
+              conversion.visited!==undefined && conversion.visited!==true)throw new TypeError("Invalid PlainTime constructor conversion.");
+          if(conversion.property!==undefined)reference(conversion.property,["object"]);
+        }
+      } else {
+        reference(progress.result,["guest-temporal-plain-time"]);
+        createSandboxTemporalPlainTime(values as TemporalPlainTimeFields);
+        if(progress.conversion!==undefined)throw new TypeError("Unexpected PlainTime constructor conversion.");
+        if(phase==="prototype") {
+          if(progress.prototype!==undefined || progress.lookup!==undefined)throw new TypeError("Unexpected PlainTime constructor prototype.");
+          if(progress.property!==undefined)reference(progress.property,["object"]);
+        } else {
+          reference(progress.prototype,objectKinds);
+          if(progress.property!==undefined || node.call!==undefined)throw new TypeError("Unexpected PlainTime constructor lookup.");
+          if(progress.lookup!==undefined) {
+            const lookup=resolve(progress.lookup);fields(lookup,[],["value","depth"]);
+            if(lookup.value!==undefined)reference(lookup.value,objectKinds);
+            if(lookup.depth!==undefined)integer(lookup.depth);
+          }
+        }
+      }
+    }
     validateDurationConstructor();
     function validateDurationConstructor(): void {
       if(node.operation!=="Temporal.Duration.create")return;
@@ -4409,7 +4450,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (lookup.value !== undefined) reference(lookup.value, objectKinds);
         if (lookup.depth !== undefined) integer(lookup.depth);
       }
-    } else if (String(node.operation).startsWith("Temporal.") && !dateLocale && !durationLocale && node.operation!=="Temporal.Duration.create") {
+    } else if (String(node.operation).startsWith("Temporal.") && !dateLocale && !durationLocale && node.operation!=="Temporal.Duration.create" && node.operation!=="Temporal.PlainTime.create") {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Temporal input frame.");
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
       fields(progress, ["phase", "index", "cursor", "normalized"], ["fields", "source", "hasEra", "calendar", "field", "settings", "result", "lookup"]);

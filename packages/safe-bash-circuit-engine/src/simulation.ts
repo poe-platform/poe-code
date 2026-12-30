@@ -198,6 +198,7 @@ export class CircuitSimulation {
   readonly circuit: Circuit;
   readonly limits: CircuitLimits;
   private readonly nodes: readonly (readonly number[])[];
+  private readonly amplifierNodes: readonly (readonly number[])[];
   private readonly sourceIndices: readonly number[];
   private readonly nodeCount: number;
   private readonly weakGroundNodes: readonly number[];
@@ -292,6 +293,10 @@ export class CircuitSimulation {
         connect(pins[0]!, pins[2]!); connect(pins[1]!, pins[3]!);
         continue;
       }
+      if (e.kind === "comparator") {
+        connect(pins[0]!, pins[0]!); connect(pins[1]!, pins[1]!); connect(pins[2]!, ground);
+        continue;
+      }
       if (e.kind === "current-conveyor") {
         connect(pins[0]!, ground); // X is a voltage output following Y.
         connect(pins[1]!, pins[1]!); // Y is a high-impedance voltage input.
@@ -360,7 +365,10 @@ export class CircuitSimulation {
       return ids.get(value)!;
     };
     this.nodes = circuit.elements.map(e => elementPins(e, circuit.flags).map(node));
-    this.nodeCount = ids.size - 1;
+    let nodeCount = ids.size - 1;
+    this.amplifierNodes = circuit.elements.map((e, i) => e.kind === "comparator"
+      ? [this.nodes[i]![1]!, this.nodes[i]![0]!, nodeCount++] : this.nodes[i]!);
+    this.nodeCount = nodeCount;
     this.weakGroundNodes = weakGrounds.map(point => ids.get(root(point))!);
     if (this.nodeCount > this.limits.maxNodes) throw new Error("circuit node limit exceeded");
     // Ideal voltage branches and capacitors cannot impose conflicting saved
@@ -386,7 +394,7 @@ export class CircuitSimulation {
     this.capacitorResistance = series;
     let size = this.nodeCount;
     this.sourceIndices = circuit.elements.map(e => {
-      const count = e.kind === "flip-flop" ? 2 : (e.kind === "decade" || e.kind === "binary-counter") ? e.params[0]! : ["voltage", "rail", "sweep", "opamp", "current-conveyor", "logic-input", "inverter", "schmitt", "and", "nand", "or", "nor", "xor"].includes(e.kind) ? 1 : 0;
+      const count = e.kind === "flip-flop" ? 2 : (e.kind === "decade" || e.kind === "binary-counter") ? e.params[0]! : ["voltage", "rail", "sweep", "opamp", "comparator", "current-conveyor", "logic-input", "inverter", "schmitt", "and", "nand", "or", "nor", "xor"].includes(e.kind) ? 1 : 0;
       const offset = size; size += count; return count ? offset : -1;
     });
     this.size = size;
@@ -513,9 +521,9 @@ export class CircuitSimulation {
     // Gates and sampled switches do not request nonlinear iterations. A purely
     // linear circuit propagates one stage per step; analog devices can request
     // further solves that propagate those outputs within the same timestep.
-    const nonlinear = this.circuit.elements.some(e => ["diode", "led", "transistor", "mosfet", "jfet", "opamp", "decade"].includes(e.kind));
+    const nonlinear = this.circuit.elements.some(e => ["diode", "led", "transistor", "mosfet", "jfet", "opamp", "comparator", "decade"].includes(e.kind));
     const hasLogic = this.circuit.elements.some(e => ["and", "nand", "or", "nor", "xor", "flip-flop", "binary-counter", "timer", "decade"].includes(e.kind));
-    const junctionOnly = !hasLogic && !this.circuit.elements.some(e => e.kind === "opamp");
+    const junctionOnly = !hasLogic && !this.circuit.elements.some(e => e.kind === "opamp" || e.kind === "comparator");
     const hasJunction = this.circuit.elements.some(e => ["diode", "led", "transistor"].includes(e.kind));
     const hasFet = this.circuit.elements.some(e => e.kind === "mosfet" || e.kind === "jfet");
     let solution: Float64Array<ArrayBufferLike> = this.solution.slice(), converged = !nonlinear;
@@ -532,7 +540,7 @@ export class CircuitSimulation {
       }
     }
     let sampled = solution;
-    const opampInputs = this.nodes.map(([minus = -1, plus = -1]) =>
+    const opampInputs = this.amplifierNodes.map(([minus = -1, plus = -1]) =>
       (plus < 0 ? 0 : solution[plus]!) - (minus < 0 ? 0 : solution[minus]!));
     const opampLinear: boolean[] = [];
     const opampReversed = new Set<number>();
@@ -696,7 +704,12 @@ export class CircuitSimulation {
         const k = this.sourceIndices[i]!;
         voltageSource(a, -1, k, 0); add(k, b, -1);
         add(this.nodes[i]![2]!, k, e.params[0]!);
-      } else if (e.kind === "opamp") {
+      } else if (e.kind === "opamp" || e.kind === "comparator") {
+        const [a = -1, b = -1, output = -1] = this.amplifierNodes[i]!;
+        if (e.kind === "comparator") {
+          digital[i] = at(output) >= 2.5 ? 1 : 0;
+          conductance(this.nodes[i]![2]!, -1, (digital[i] ? .05 : 0) + 1e-10);
+        }
         // Saved input bias chooses the initial rail in positive-feedback loops.
         const difference = this.steps === 1 && iteration === 0 ? e.params[3]!
           : (b < 0 ? 0 : solution[b]!) - (a < 0 ? 0 : solution[a]!);
@@ -809,8 +822,8 @@ export class CircuitSimulation {
     // instead of requiring an arbitrary common-mode voltage to stop moving.
     const devicesConverged = this.circuit.elements.every((e, i) => {
       if (e.kind === "decade") return false;
-      if (e.kind === "opamp") {
-        const [minus = -1, plus = -1] = this.nodes[i]!;
+      if (e.kind === "opamp" || e.kind === "comparator") {
+        const [minus = -1, plus = -1] = this.amplifierNodes[i]!;
         const midpoint = e.params[0]! / 2 + e.params[1]! / 2;
         const afterInput = (plus < 0 ? 0 : next[plus]!) - (minus < 0 ? 0 : next[minus]!);
         const after = midpoint + e.params[2]! * afterInput;
@@ -862,8 +875,8 @@ export class CircuitSimulation {
       for (const node of this.nodes[i]!) if (node >= 0 && next[node] !== solution[node])
         damping = Math.min(damping, (0.5 + 0.1 * Math.abs(solution[node]!)) / Math.abs(next[node]! - solution[node]!));
     }
-    for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "opamp") {
-      const [minus = -1, plus = -1, output = -1] = this.nodes[i]!;
+    for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "opamp" || e.kind === "comparator") {
+      const [minus = -1, plus = -1, output = -1] = this.amplifierNodes[i]!;
       const before = at(plus) - at(minus), after = (plus < 0 ? 0 : next[plus]!) - (minus < 0 ? 0 : next[minus]!);
       const midpoint = e.params[0]! / 2 + e.params[1]! / 2;
       const low = (e.params[1]! - midpoint) / e.params[2]!, high = (e.params[0]! - midpoint) / e.params[2]!, middle = 0;
@@ -906,7 +919,7 @@ export class CircuitSimulation {
     const nextCrystals = new Map(this.crystals);
     const elements: ElementState[] = this.circuit.elements.map((e, i) => {
       const voltages = this.nodes[i]!.map(voltageAt);
-      const outputDevice = ["opamp", "inverter", "schmitt", "and", "nand", "or", "nor", "xor"].includes(e.kind);
+      const outputDevice = ["opamp", "comparator", "inverter", "schmitt", "and", "nand", "or", "nor", "xor"].includes(e.kind);
       const voltage = e.kind === "timer" ? voltages[5]! - (voltages[7] ?? 0) : outputDevice ? voltages.at(-1)! : (voltages[0] ?? 0) - (voltages[1] ?? 0);
       let amperes = 0;
       if (e.kind === "resistor") amperes = voltage / e.params[0]!;
@@ -983,6 +996,7 @@ export class CircuitSimulation {
         amperes = -currents[e.type === "160" && !closed ? 2 : 1]!;
       }
       else if (e.kind === "logic-output" && e.flags & 4) currents[0] = voltages[0]! / 1e6;
+      else if (e.kind === "comparator") currents[2] = voltages[2]! * ((digital[i] ? .05 : 0) + 1e-10);
       else if (outputDevice) currents[currents.length - 1] = amperes;
       else if (e.kind === "timer") {
         const ground = voltages[7] ?? 0;

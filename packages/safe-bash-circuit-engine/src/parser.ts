@@ -4,7 +4,7 @@ import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, t
 const kinds: Readonly<Record<string, ElementKind>> = {
   w: "wire", g: "ground", r: "resistor", m: "memristor", c: "capacitor", pc: "capacitor", l: "inductor", T: "transformer", cr: "crystal",
   v: "voltage", R: "rail", n: "rail", "172": "rail", "170": "sweep", i: "current", s: "switch", S: "switch", O: "probe", p: "probe", "211": "audio-output", x: "text", b: "box", Line: "line", ln: "label", "207": "label",
-  "182": "schmitt", "183": "schmitt", "178": "relay", "171": "transmission-line", "174": "potentiometer", "179": "current-conveyor", "159": "analog-switch", "160": "analog-switch", d: "diode", z: "diode", "162": "led", a: "opamp", f: "mosfet", j: "jfet", L: "logic-input", M: "logic-output", I: "inverter",
+  Comparator: "comparator", "182": "schmitt", "183": "schmitt", "178": "relay", "171": "transmission-line", "174": "potentiometer", "179": "current-conveyor", "159": "analog-switch", "160": "analog-switch", d: "diode", z: "diode", "162": "led", a: "opamp", f: "mosfet", j: "jfet", L: "logic-input", M: "logic-output", I: "inverter",
   "150": "and", "151": "nand", "152": "or", "153": "nor", "154": "xor", "155": "flip-flop", "156": "flip-flop", "165": "timer", "163": "decade", "164": "binary-counter", "419": "decimal-display", t: "transistor"
 };
 
@@ -165,7 +165,8 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       params = [forward, number(color, 1), number(color + 1, 0), number(color + 2, 0)];
       if (params.slice(1).some(c => c < 0 || c > 1)) fail("LED color channels must be between 0 and 1");
       if (flags & 2 && words[6] === "default-led") params.push(3.73 * .025865, 9.32e-11, .042);
-    } else if (kind === "opamp") {
+    } else if (kind === "comparator") params = [15, -15, 100000, number(6, 0)];
+    else if (kind === "opamp") {
       params = [number(6, 15), number(7, -15), xml ? number(8, 100000) : flags & 4 ? 1000 : 100000,
         xml ? number(9, 0) : number(10, 0) - number(9, 0)];
       if (!Number.isFinite(params[3])) fail("op-amp saved input numerical overflow");

@@ -302,12 +302,13 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       else emit(uprightText(center, 0, element.kind === "and" || element.kind === "nand" ? "&" : element.kind === "xor" ? "=1" : element.kind === "inverter" ? "1" : "≥1", 14));
       emit(`<path d="M${f(right + (inverted ? 7 : 0))} 0H${f(length)}" stroke="${voltageColor(measurement.voltages[count]!)}"/>`);
       if (inverted) emit(`<circle cx="${f(right + 3.5)}" cy="0" r="3.5" fill="${palette.surface}" stroke="${voltageColor(measurement.voltages[count]!)}"/>`);
-    } else if (element.kind === "opamp") {
-      const offset = element.flags & 2 ? 8 : 16;
-      const reversed = !!(element.flags & 1) !== (Math.sign(dy || dx) < 0);
+    } else if (element.kind === "opamp" || element.kind === "comparator") {
+      const offset = element.kind !== "comparator" && element.flags & 2 ? 8 : 16;
+      const reversed = !!(element.flags & (element.kind === "comparator" ? 4 : 1)) !== (Math.sign(dy || dx) < 0);
       emit(`<path d="M0 -${offset}H${f(left)}M0 ${offset}H${f(left)}M${f(left)} -${offset * 2}L${f(right)} 0L${f(left)} ${offset * 2}ZM${f(right)} 0H${f(length)}" fill="${palette.surface}"/>`);
       emit(uprightText(left + 7, -offset, reversed ? "+" : "−"));
       emit(uprightText(left + 7, offset, reversed ? "−" : "+"));
+      if (element.kind === "comparator") emit(uprightText(center + 3, 0, "≥", 12));
     } else if (element.kind === "voltage" || element.kind === "current" || (element.kind === "rail" && element.params[0]! > 0)) {
       const sourceCenter = element.kind === "rail" ? length : center;
       if (element.kind === "rail") emit(`<path d="M0 0H${f(Math.max(0, length - 18))}"/>`);
@@ -368,7 +369,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         emit(uprightText(leadLength - 4, -12, "+"));
       } else emit(`<path d="M0 0H${f(length)}"/><circle cx="${f(length)}" cy="0" r="3" fill="${palette.surface}"/>`);
     }
-    if (Math.abs(measurement.current) > 1e-10 && length > 40 && !["transistor", "mosfet", "jfet", "opamp", "inverter", "schmitt", "and", "nand", "or", "nor", "xor"].includes(element.kind)) {
+    if (Math.abs(measurement.current) > 1e-10 && length > 40 && !["transistor", "mosfet", "jfet", "opamp", "comparator", "inverter", "schmitt", "and", "nand", "or", "nor", "xor"].includes(element.kind)) {
       const phase = ((measurement.charge * 50_000) % 1 + 1) % 1;
       emit(`<circle cx="${f(4 + phase * Math.max(4, left - 8))}" cy="0" r="2.5" fill="${palette.accent}" stroke="none"/>`);
     }

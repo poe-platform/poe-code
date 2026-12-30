@@ -70,7 +70,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): string
     if (element.namespace) throw new Error(`unsupported circuit namespace on <${name}>`);
     if (["o", "adj"].includes(name)) continue;
     if (records.length > limits.maxElements) throw new Error("circuit element limit exceeded");
-    if ((element.children.length && name !== "cr") || element.text.trim()) throw new Error(`unsupported nested content in <${name}>`);
+    if ((element.children.length && name !== "cr" && name !== "Comparator") || element.text.trim()) throw new Error(`unsupported nested content in <${name}>`);
     const attributes = new Map(element.attributes.map(a => [a.name, a.value]));
     const get = (key: string, fallback = ""): string => {
       const value = attributes.get(key); attributes.delete(key); return value ?? fallback;
@@ -91,6 +91,17 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): string
       flags = String(model?.flags ?? 22);
       params = [...(model?.params ?? ["1", ".2", "0", ".05", "1000000", ".02", "20", ".015", ".005", "0"])];
       params[2] = get("i", "0"); params[9] = get("ip", "0");
+    } else if (name === "Comparator") {
+      let saved = "0";
+      if (element.children.length > 1) throw new Error("invalid comparator saved state");
+      for (const child of element.children) {
+        const state = new Map(child.attributes.map(a => [a.name, a.value]));
+        if (child.name !== "a" || child.namespace || child.children.length || child.text.trim()
+          || state.get("ix") !== "0" || [...state.keys()].some(key => !["ix", "vd"].includes(key)))
+          throw new Error("unsupported comparator saved state");
+        saved = state.get("vd") ?? "0";
+      }
+      params = [saved];
     } else if (name === "aout") params = [get("du", "1"), get("sa", "8000"), get("la", "1")];
     else if (name === "tl") params = [get("de", "1"), get("im", "75"), get("wi", "0")];
     else if (name === "T") params = [get("in", "4"), get("ra", "1"), get("c0", "0"), get("c1", "0"), get("co", ".999"), get("isat", "0"), get("wi", "32")];

@@ -3,6 +3,54 @@ import { test } from 'node:test';
 import { createMemoryFuseFileSystem, mkdirFusePath, readFuseFile, writeFuseFile } from '@poe-code/safe-fs/core';
 import { runner } from '../tests/support.js';
 
+// Filename bytes and Boolean results recorded from native Git 2.56.1, LC_ALL=C.
+for (const stored of [undefined, 'false', 'true']) {
+  for (const [setting, expected] of [
+    ['core.quotePath', true],
+    ['core.quotePath=', false],
+    ['core.quotePath=true', true],
+    ['core.quotePath=false', false],
+  ] as const) {
+    test(`published Git Boolean override ${setting} with stored ${stored}`, async () => {
+      const fs = createMemoryFuseFileSystem();
+      try {
+        await mkdirFusePath(fs, '/repo', { recursive: true });
+        const run = runner(fs);
+        const ok = async (args: string[]) => {
+          const result = await run(args);
+          assert.equal(result.exitCode, 0, result.stderr);
+          assert.equal(result.stderr, '');
+          return result.stdout;
+        };
+        await ok(['init', '-b', 'main']);
+        if (stored !== undefined) await ok(['config', 'core.quotePath', stored]);
+        await writeFuseFile(fs, '/repo/café.txt', new TextEncoder().encode('content\n'));
+        await ok(['add', '.']);
+        const before = await readFuseFile(fs, '/repo/.git/config');
+        const quoted = '"caf\\303\\251.txt"\n';
+        const literal = 'café.txt\n';
+        const checks: [string[], string][] = [
+          [['ls-files'], expected ? quoted : literal],
+          [['config', '--bool', '--get', 'core.quotePath'], `${expected}\n`],
+          [['config', '--bool', '--get-all', 'core.quotePath'], `${stored === undefined ? '' : `${stored}\n`}${expected}\n`],
+        ];
+        if (setting.includes('=')) checks.push([['config', '--get', 'core.quotePath'], `${setting.split('=')[1]}\n`]);
+        for (const [args, output] of checks) {
+          assert.equal(await ok(['-c', setting, ...args]), output);
+          assert.deepEqual(await readFuseFile(fs, '/repo/.git/config'), before);
+          assert.equal(await ok(['ls-files']), stored === 'false' ? literal : quoted);
+          const result = await run(['config', '--bool', '--get', 'core.quotePath']);
+          assert.equal(result.exitCode, stored === undefined ? 1 : 0);
+          assert.equal(result.stdout, stored === undefined ? '' : `${stored}\n`);
+          assert.equal(result.stderr, '');
+        }
+      } finally {
+        await fs.destroy();
+      }
+    });
+  }
+}
+
 test('published Git keeps configuration overrides local across queries, aliases, failures, and edits', async () => {
   const fs = createMemoryFuseFileSystem();
   try {

@@ -139,7 +139,7 @@ export function* export3mf(mesh: Mesh, maximum: number, budget: GeometryBudget):
   };
   write('<?xml version="1.0" encoding="UTF-8"?><model xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" unit="millimeter" xml:lang="en-US"><resources><basematerials id="1">');
   for (const [color, id] of colors) { if (budget.step()) yield; write(`<base name="Color ${id}" displaycolor="${color}"/>`); }
-  write('</basematerials><object id="2" type="model"><mesh><vertices>');
+  write(`</basematerials><object id="2" type="model"${colors.size ? ' pid="1" pindex="0"' : ""}><mesh><vertices>`);
   for (const point of mesh.vertices) {
     if (budget.step()) yield;
     if (!point.every(Number.isFinite)) throw new TypeError("non-finite 3MF vertex");

@@ -57,6 +57,14 @@ test("closes bracing faces whose coincident vertices straddle a spatial bucket",
   expect(meshVolume(result)).toBeCloseTo(2263.9900000416665, 7);
 });
 
+test("partitions concave revolved boundaries within a bounded work budget", async () => {
+  const scene = (await evaluateScad("union(){rotate_extrude($fn=24)translate([5,0])circle(1,$fn=24);translate([0,0,-1])cylinder(r=5,h=1,$fn=24);}")).scene;
+  const result = await buildGeometry(scene, { maxOperations: 750_000 });
+  if (result?.dimension !== 3) throw new Error("Expected a solid");
+  expect(meshVolume(result)).toBeCloseTo(152.02729, 4);
+  expectClosed(result);
+});
+
 test("joins projection triangles when coincident endpoints straddle a precision-grid boundary", () => {
   const first: [number, number][] = [[1.385823,2.074027],[1.469911,2.199874],[-1.148049,2.771641]];
   const second: [number, number][] = [[1.469911,2.199874],[1.678458,2.045204],[1.758312,2.142507]];

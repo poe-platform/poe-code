@@ -237,7 +237,19 @@ test.each([
   ["scale([2,undef,4])", "scale([2,1,1])"],
   ["scale([2,3])", "scale([2,3,1])"],
   ["mirror(0)", "mirror([1,0,0])"], ["mirror([1,2,undef])", "mirror([1,2,0])"],
-  ['rotate("x")', ""], ["rotate(45,[2,undef,4])", "rotate(45,[2,0,1])"]
+  ['rotate("x")', ""], ["rotate(45,[2,undef,4])", "rotate(45,[2,0,1])"],
+  ["rotate([10,undef,30])", "rotate([10,30,30])"],
+  ["rotate([undef,20,30])", "rotate([20,20,30])"],
+  ["rotate([10,20,undef])", "rotate([10,20,0])"],
+  ["rotate([10,true,30])", "rotate([10,30,30])"],
+  ["rotate([undef,undef,30])", "rotate([30,30,30])"],
+  ["rotate([undef,undef,undef,40])", ""],
+  ["rotate([10,20,undef,40])", "rotate([10,20,0])"],
+  ["multmatrix([[1,0,0,5],[0,1,0,6]])", "translate([5,6,0])"],
+  ["multmatrix([[2],[0,3],[0,0,4]])", "scale([2,3,4])"],
+  ["multmatrix([[2,undef,0,5],true,[0,0,4],[]])", "translate([5,0,0])scale([2,1,4])"],
+  ["multmatrix(5)", ""],
+  ["multmatrix([[1,0,0,5],[0,1,0,6],[0,0,1,7],[0,0,0,2]])", "scale(0.5)translate([5,6,7])"]
 ])("uses native transform defaults for %s", async (operation, equivalent) => {
   const actual = await mesh(operation + "cube([2,3,4]);"), expected = await mesh(equivalent + "cube([2,3,4]);");
   expect(meshBounds(actual)).toEqual(meshBounds(expected));

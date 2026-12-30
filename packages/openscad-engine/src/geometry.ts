@@ -67,7 +67,13 @@ function matrix(node: SceneNode): Matrix {
   }
   if (node.operation === "rotate") {
     if (Array.isArray(p.a)) {
-      const [x, y, z] = vector(p.a, [0, 0, 0]);
+      const angles: Vec3 = [0, 0, 0];
+      // Each Euler coordinate takes the next numeric value within the
+      // first three entries; invalid trailing coordinates default to zero.
+      for (let i = 0; i < 3; i++) for (let j = i; j < Math.min(3, p.a.length); j++) {
+        if (typeof p.a[j] === "number") { angles[i] = p.a[j] as number; break; }
+      }
+      const [x, y, z] = angles;
       const sx = sinDegrees(x), sy = sinDegrees(y), sz = sinDegrees(z), cx = cosDegrees(x), cy = cosDegrees(y), cz = cosDegrees(z);
       return [[cy * cz, cy * sz, -sy], [sx * sy * cz - cx * sz, sx * sy * sz + cx * cz, sx * cy], [cx * sy * cz + sx * sz, cx * sy * sz - sx * cz, cx * cy], [0, 0, 0]];
     }
@@ -77,10 +83,15 @@ function matrix(node: SceneNode): Matrix {
     const c = cosDegrees(angle), s = sinDegrees(angle), t = 1 - c;
     return [[t * x * x + c, t * x * y + s * z, t * x * z - s * y], [t * x * y - s * z, t * y * y + c, t * y * z + s * x], [t * x * z + s * y, t * y * z - s * x, t * z * z + c], [0, 0, 0]];
   }
-  if (!Array.isArray(p.m) || p.m.length < 3 || !p.m.slice(0, 3).every(row => Array.isArray(row) && row.length >= 4 && row.every(value => typeof value === "number" && Number.isFinite(value))))
-    throw new TypeError("multmatrix requires a finite 3×4 or 4×4 matrix");
-  const rows = p.m as number[][];
-  return [[rows[0]![0]!, rows[1]![0]!, rows[2]![0]!], [rows[0]![1]!, rows[1]![1]!, rows[2]![1]!], [rows[0]![2]!, rows[1]![2]!, rows[2]![2]!], [rows[0]![3]!, rows[1]![3]!, rows[2]![3]!]];
+  const result: Matrix = [[1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, 0]];
+  if (!Array.isArray(p.m)) return result;
+  const last = p.m[3], divisor = Array.isArray(last) && typeof last[3] === "number" ? last[3] : 1;
+  for (let row = 0; row < 3; row++) for (let column = 0; column < 4; column++) {
+    const values = p.m[row], value = Array.isArray(values) ? values[column] : undefined;
+    result[column]![row] = (typeof value === "number" ? value : result[column]![row]!) / divisor;
+    if (!Number.isFinite(result[column]![row])) throw new TypeError("multmatrix requires finite normalized coordinates");
+  }
+  return result;
 }
 
 function* combine(nodes: readonly SceneNode[], operation: "union" | "difference" | "intersection", context: BuildContext, depth: number): Generator<void, Geometry | undefined> {

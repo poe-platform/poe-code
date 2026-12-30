@@ -38,8 +38,10 @@ for (const [short, long, prefix, invalid, valid, diagnostic] of [
       ]) {
         for (const args of [option, [...option, information]]) {
           const result = await run(args);
-          assert.equal(result.exitCode, 1, args.join(" "));
-          assert.equal(result.stdout, "");
+          const deferred = "bhfn".includes(short) && args.at(-1) === information;
+          assert.equal(result.exitCode, deferred ? 0 : 1, args.join(" "));
+          if (deferred) assert.match(result.stdout, information.startsWith("--h") ? /^Usage: nl / : /^nl \(safe-bash/);
+          else assert.equal(result.stdout, "");
           assert.match(result.stderr, diagnostic);
           assert.equal(result.consumed, false);
         }
@@ -54,6 +56,29 @@ for (const [short, long, prefix, invalid, valid, diagnostic] of [
     });
   }
 }
+
+test("nl retains all style/format diagnostics while parsing subsequent options", async () => {
+  const errors = "nl: invalid numbering style: 'bad'\nnl: invalid line numbering format: 'bad'\n";
+  for (const information of ["--help", "--version"]) {
+    const result = await run(["-bbad", "-nbad", information]);
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stdout, (await run([information])).stdout);
+    assert.equal(result.stderr, errors);
+    assert.equal(result.consumed, false);
+  }
+  for (const suffix of [[], ["-ba", "-nrn"], ["--", "--help"], ["missing", "--help"]]) {
+    const result = await run(["-bbad", "-nbad", ...suffix], { POSIXLY_CORRECT: "" });
+    assert.deepEqual(result, { exitCode: 1, stdout: "", stderr: errors, consumed: false });
+  }
+  for (const fatal of ["-wbad", "--unknown", "-bp["]) {
+    const result = await run(["-bbad", "-nbad", fatal, "--help"]);
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout, "");
+    assert.ok(result.stderr.startsWith(errors), result.stderr);
+    assert.ok(result.stderr.length > errors.length);
+    assert.equal(result.consumed, false);
+  }
+});
 
 test("nl consumes information-looking values and respects option boundaries", async () => {
   const consumed = await run(["--number-s", "--help", "-w1"]);

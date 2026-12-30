@@ -1,7 +1,7 @@
 import { latin1Text } from "safe-bash-byte-engine";
 import { bytesFrom, concatBytes, filledBytes, equalBytes } from "safe-bash-byte-engine";
 import { getCommandArguments, type CommandDefinition } from "safe-bash-contracts";
-import { integer, options, UsageError } from "safe-bash-io-engine/internal";
+import { diagnostic, integer, options, UsageError } from "safe-bash-io-engine/internal";
 import { gnuInformationSync } from "safe-bash-io-engine/gnu-information";
 import { BytePattern } from "safe-bash-regex-engine/text/regex";
 import { Budget } from "safe-bash-io-engine/commands/text-programs/shared";
@@ -24,11 +24,10 @@ class PatternBudget extends Budget {
   override step(count = 1): void { this.session.charge(count); }
 }
 
-function style(text: string, bytes: Uint8Array | undefined): Style {
+function style(text: string, bytes: Uint8Array | undefined): Style | undefined {
   const first = text[0];
   if (first === "a" || first === "t" || first === "n") return first;
   if (text.startsWith("p")) return new BytePattern(latin1Text(bytes!.subarray(1)), false, false, "nl");
-  throw new UsageError(`invalid numbering style: '${text}'`);
 }
 
 function numericArgument(text: string): string {
@@ -65,43 +64,59 @@ export function createNlWithSettings(limits: StreamFormatLimits): CommandDefinit
     let width = 6, format = "rn";
     let information: string | undefined;
     let delimiter: Uint8Array = bytesFrom("\\:");
-    const parsed = options(session.context.args, "h:b:f:v:i:pl:s:w:n:d:", longOptions, session.context.env.POSIXLY_CORRECT !== undefined, undefined, (key, index, offset) => {
-      if (key === "s") separator = bytesFrom(arguments_.bytes(index)!.subarray(offset));
-      if (key === "d") {
-        const next = arguments_.bytes(index)!.subarray(offset);
-        if (next.length === 1 || next.length === 2) {
-          // GNU 9.10 short updates keep the current length, even when disabled.
-          delimiter = concatBytes([next.subarray(0, delimiter.length), delimiter.subarray(next.length)]);
-        } else {
-          delimiter = next;
+    const errors: UsageError[] = [];
+    let parsed;
+    try {
+      parsed = options(session.context.args, "h:b:f:v:i:pl:s:w:n:d:", longOptions, session.context.env.POSIXLY_CORRECT !== undefined, undefined, (key, index, offset) => {
+        if (key === "s") separator = bytesFrom(arguments_.bytes(index)!.subarray(offset));
+        if (key === "d") {
+          const next = arguments_.bytes(index)!.subarray(offset);
+          if (next.length === 1 || next.length === 2) {
+            // GNU 9.10 short updates keep the current length, even when disabled.
+            delimiter = concatBytes([next.subarray(0, delimiter.length), delimiter.subarray(next.length)]);
+          } else {
+            delimiter = next;
+          }
         }
-      }
-      if (key === "h" || key === "b" || key === "f") styles.set(key, arguments_.bytes(index)!.subarray(offset));
-    }, (key, text) => {
-      if (key === "help" || key === "version") {
-        information = gnuInformationSync("nl", [`--${key}`]);
-        return false;
-      }
-      if (text === undefined) return;
-      switch (key) {
-        case "h": header = style(text, styles.get(key)); break;
-        case "b": body = style(text, styles.get(key)); break;
-        case "f": footer = style(text, styles.get(key)); break;
-        case "v": start = signed(text); break;
-        case "i": increment = signed(text); break;
-        case "l": join = blankGroup(text); break;
-        case "w":
-          width = integer(numericArgument(text), 1);
-          if (width > 2147483647) throw new UsageError(`invalid number '${text}'`);
-          break;
-        case "n":
-          if (!["ln", "rn", "rz"].includes(text)) throw new UsageError(`invalid line numbering format: '${text}'`);
-          format = text;
-          break;
-      }
-    });
+        if (key === "h" || key === "b" || key === "f") styles.set(key, arguments_.bytes(index)!.subarray(offset));
+      }, (key, text) => {
+        if (key === "help" || key === "version") {
+          information = gnuInformationSync("nl", [`--${key}`]);
+          return false;
+        }
+        if (text === undefined) return;
+        switch (key) {
+          case "h": case "b": case "f": {
+            const next = style(text, styles.get(key));
+            if (next === undefined) errors.push(new UsageError(`invalid numbering style: '${text}'`));
+            else if (key === "h") header = next;
+            else if (key === "b") body = next;
+            else footer = next;
+            break;
+          }
+          case "v": start = signed(text); break;
+          case "i": increment = signed(text); break;
+          case "l": join = blankGroup(text); break;
+          case "w":
+            width = integer(numericArgument(text), 1);
+            if (width > 2147483647) throw new UsageError(`invalid number '${text}'`);
+            break;
+          case "n":
+            if (!["ln", "rn", "rz"].includes(text)) errors.push(new UsageError(`invalid line numbering format: '${text}'`));
+            else format = text;
+            break;
+        }
+      });
+    } finally {
+      // GNU defers style/format failures, preserving diagnostics even before a fatal option.
+      for (const error of errors) await diagnostic(session.context, error);
+    }
     if (information !== undefined) {
       await session.text(information);
+      return;
+    }
+    if (errors.length) {
+      session.failed = true;
       return;
     }
     session.check(width + separator.length, limits.maxRecordBytes, "number field");

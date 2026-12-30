@@ -3,6 +3,30 @@ import { test } from 'node:test';
 import { createMemoryFuseFileSystem, mkdirFusePath, readFuseFile, writeFuseFile } from '@poe-code/safe-fs/core';
 import { runner } from '../tests/support.js';
 
+for (const value of [' leading', 'trailing ', ' leading and trailing ', '\tvalue\t', '\nvalue\n', '\u00a0value\u00a0', '  ', 'plain', 'first=second', '']) {
+  test(`published Git preserves explicit configuration value ${JSON.stringify(value)}`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    try {
+      await mkdirFusePath(fs, '/repo', { recursive: true });
+      const run = runner(fs);
+      const ok = async (args: string[]) => {
+        const result = await run(args);
+        assert.equal(result.exitCode, 0, result.stderr);
+        assert.equal(result.stderr, '');
+        return result.stdout;
+      };
+      await ok(['init', '-b', 'main']);
+      await ok(['config', 'audit.note', 'original']);
+      const before = await readFuseFile(fs, '/repo/.git/config');
+      assert.equal(await ok(['-c', `audit.note=${value}`, 'config', '--get', 'audit.note']), `${value}\n`);
+      assert.deepEqual(await readFuseFile(fs, '/repo/.git/config'), before);
+      assert.equal(await ok(['config', '--get', 'audit.note']), 'original\n');
+    } finally {
+      await fs.destroy();
+    }
+  });
+}
+
 // Filename bytes and Boolean results recorded from native Git 2.56.1, LC_ALL=C.
 for (const stored of [undefined, 'false', 'true']) {
   for (const [setting, expected] of [

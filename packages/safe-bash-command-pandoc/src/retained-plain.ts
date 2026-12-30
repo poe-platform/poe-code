@@ -18,6 +18,7 @@ type Job = {
   table?: number | undefined; parts?: Job[]; setCount?: number; noJoin?: boolean; always?: boolean;
   flatten?: boolean | undefined;
   leading?: boolean; trailing?: boolean;
+  breaks?: number;
 };
 
 /** All pending writer calls, paths and intermediate text live in caller storage.
@@ -114,19 +115,20 @@ class PlainTape {
   async render(): Promise<TextRange> {
     const blocks = (await this.tree.property(this.tree.rootPosition, "blocks"))!;
     await this.push(this.list(blocks, await this.path(0, "$.blocks"), "block", "", true));
-    let result = emptyText(), count = 0, smallCaps = 0, leading = false, trailing = false;
+    let result = emptyText(), count = 0, smallCaps = 0, leading = false, trailing = false, breaks = 0;
     while (this.top) {
       await this.context.cooperate();
       const frame = await this.read<{parent: number; job: Job}>(this.top);
       this.top = frame.parent;
       const job = frame.job;
-      if (job.op === "empty") {result = emptyText(); count = 0; leading = trailing = false; continue;}
-      if (job.op === "scalar") {result = await this.text.from(this.tree.scalarChunks(job.node)); count = 1; leading = trailing = false; continue;}
+      if (job.op === "empty") {result = emptyText(); count = breaks = 0; leading = trailing = false; continue;}
+      if (job.op === "scalar") {result = await this.text.from(this.tree.scalarChunks(job.node)); count = 1; breaks = 0; leading = trailing = false; continue;}
       if (job.op === "post") {
         if (job.mode === "SmallCaps") smallCaps--;
         if (job.mode === "Subscript" || job.mode === "Superscript") {
           const script = await this.script(result, job.mode === "Subscript" && await this.subscriptInlines(job.node), job.mode === "Subscript" ? "_(" : "^(", leading, trailing);
           result = script.text;
+          breaks = 0;
           if (script.enclosed) leading = trailing = false;
         }
         if (job.mode === "wrap" && !(this.options.wrap === "none" || this.options.wrap === "preserve" || this.options.wrap === undefined && this.options.columns === undefined)) {
@@ -164,7 +166,7 @@ class PlainTape {
       }
       if (job.op === "list" || job.op === "parts") {
         if (!job.stage) {
-          job.text = emptyText(); job.count = 0; job.index = 0;
+          job.text = emptyText(); job.count = 0; job.index = 0; job.breaks = 0;
           if (job.op === "list") {job.cursor = job.node + 32; job.end = (await this.tree.describe(job.node)).end;}
         } else {
           if (job.mode === "inline") {
@@ -172,10 +174,13 @@ class PlainTape {
             // text. This also carries separators through empty nested wrappers.
             if (!job.text!.units) job.leading ||= leading;
             if (result.units) {
-              if (job.text!.units && (job.trailing || leading) && !await this.lineBoundary(job.text!, true) && !await this.lineBoundary(result, false))
+              if (job.text!.units && (job.trailing || leading) && !await this.lineBoundary(job.text!, true) && !await this.lineBoundary(result, false)) {
+                this.context.charge("references", 1); job.breaks!++; job.count!++;
                 await this.text.append(job.text!, await this.text.from([" "], true));
+              }
               job.trailing = trailing;
             } else job.trailing ||= leading || trailing;
+            this.context.charge("references", breaks); job.breaks! += breaks;
           }
           const include = job.byCount ? count > 0 : job.skip ? result.units > 0 : true;
           if (include) {
@@ -185,7 +190,7 @@ class PlainTape {
               await this.text.append(job.text!, await this.text.from([separator]));
             }
             await this.text.append(job.text!, result);
-            job.count! += job.byCount ? count : 1;
+            job.count! += job.mode === "inline" ? result.units ? 1 : 0 : job.byCount ? count : 1;
             if (flattenedBlocks) job.previous = result.units ? "content" : "empty";
             else if (job.tag !== undefined) job.previous = job.tag;
           }
@@ -202,6 +207,7 @@ class PlainTape {
         if (child) {job.stage = 1; await this.push(job); await this.push({...child, table: job.table, flatten: job.flatten});}
         else {
           result = job.text!; count = job.count!;
+          breaks = job.mode === "inline" ? job.breaks! : 0;
           leading = job.mode === "inline" && !!job.leading;
           trailing = job.mode === "inline" && !!job.trailing;
           if (!job.noJoin) this.reserveJoin(result, job.mode === "block" ? Math.max(0, count * 2 - 1) : count);
@@ -261,6 +267,7 @@ class PlainTape {
       }
       if (job.op === "block" || job.op === "inline") {
         leading = trailing = false;
+        breaks = 0;
         const tag = await this.tag(job.node), content = await this.tree.property(job.node, "c");
         const cp = await this.path(job.path, ".c");
         const contentPart = async (op: string, index: number): Promise<Job> => ({op, node: await this.at(content!, index), path: await this.path(cp, `[${index}]`)});

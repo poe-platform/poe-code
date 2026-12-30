@@ -45,6 +45,7 @@ export interface CircuitLimits {
   readonly maxNodes: number;
   readonly maxSteps: number;
   readonly maxDelaySamples: number;
+  readonly maxScopeSamples: number;
   readonly maxIterations: number;
   readonly maxMatrixSize: number;
   readonly maxWork: number;
@@ -56,6 +57,7 @@ export const defaultCircuitLimits: CircuitLimits = Object.freeze({
   maxNodes: 256,
   maxSteps: 200_000,
   maxDelaySamples: 200_000,
+  maxScopeSamples: 200_000,
   maxIterations: 100,
   maxMatrixSize: 384,
   maxWork: 500_000_000,
@@ -91,4 +93,16 @@ export interface ElementState {
 export interface CircuitState {
   readonly time: number;
   readonly elements: readonly ElementState[];
+  readonly scopes?: readonly ScopeState[];
+}
+export interface ScopeSample {
+  readonly start: number;
+  readonly time: number;
+  readonly minimum: readonly number[];
+  readonly maximum: readonly number[];
+  readonly values: readonly number[];
+}
+export interface ScopeState {
+  /** Up to 1024 chronological buckets, including the current partial bucket. */
+  readonly samples: readonly ScopeSample[];
 }

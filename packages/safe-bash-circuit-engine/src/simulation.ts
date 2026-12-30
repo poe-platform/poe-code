@@ -1,4 +1,5 @@
 import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, type CircuitState, type ElementState, type Point } from "./types.js";
+import { ScopeHistory } from "./scope-history.js";
 import { elementPins } from "./geometry.js";
 
 /** Partial-pivot Gaussian elimination for the modified nodal equations. */
@@ -207,6 +208,7 @@ export class CircuitSimulation {
   private readonly initialCurrents: readonly number[];
   private readonly size: number;
   private state: CircuitState;
+  private readonly scopeHistory: ScopeHistory;
   private solution: Float64Array<ArrayBufferLike>;
   private readonly initialDigital: readonly number[];
   private digital: number[];
@@ -441,6 +443,7 @@ export class CircuitSimulation {
     this.size = size;
     if (size > this.limits.maxMatrixSize) throw new Error("circuit matrix size limit exceeded");
     this.state = this.initialState();
+    this.scopeHistory = new ScopeHistory(circuit, this.limits.maxScopeSamples);
     this.solution = new Float64Array(size);
     this.initialDigital = circuit.elements.map(e => e.kind === "flip-flop" ? (e.params[0]! > 2.5 ? 1 : 0) | (e.params[1]! > 2.5 ? 2 : 0)
       : e.kind === "schmitt" ? 1 : e.kind === "decade" ? Math.max(0, e.params.slice(1).findIndex(v => v > 2.5))
@@ -491,16 +494,23 @@ export class CircuitSimulation {
 
   reset(): void {
     this.state = this.initialState(); this.solution.fill(0); this.steps = 0; this.work = 0;
+    this.scopeHistory.reset();
     this.digital = [...this.initialDigital]; this.clockHigh.fill(true);
     for (const [i, sweep] of this.sweeps) { sweep.phase = 0; sweep.frequency = this.circuit.elements[i]!.params[0]!; sweep.direction = 1; }
   }
 
   snapshot(): CircuitState {
     return { time: this.state.time, elements: this.state.elements.map(e => ({ ...e, voltages: [...e.voltages], currents: [...e.currents],
-      ...(e.voltageProfile ? { voltageProfile: [...e.voltageProfile] } : {}) })) };
+      ...(e.voltageProfile ? { voltageProfile: [...e.voltageProfile] } : {}) })),
+      ...(this.circuit.scopes?.length ? { scopes: this.scopeHistory.snapshot() } : {}) };
   }
 
   step(timeStep = this.circuit.timeStep): CircuitState {
+    this.integrate(timeStep);
+    return this.snapshot();
+  }
+
+  private integrate(timeStep: number): void {
     if (!Number.isFinite(timeStep) || timeStep <= 0 || timeStep > this.circuit.timeStep)
       throw new Error("simulation time step must be positive and no larger than the circuit time step");
     if (++this.steps > this.limits.maxSteps) throw new Error("circuit step limit exceeded");
@@ -1296,8 +1306,8 @@ export class CircuitSimulation {
       const clock = e.kind === "binary-counter" ? 0 : e.type === "155" ? 3 : 1;
       return this.steps === 1 ? voltageAt(pins[clock]!) > 2.5 : clockHigh[i]!;
     });
+    this.scopeHistory.record({ time, elements }, this.state.time);
     this.state = { time, elements };
-    return this.snapshot();
   }
 
   advance(duration: number): CircuitState {
@@ -1310,7 +1320,7 @@ export class CircuitSimulation {
       // Preserve a full timestep when only subtraction roundoff makes it short.
       // A spurious shorter step can move a sweep reversal to the next sample.
       const roundoff = Number.EPSILON * Math.max(Math.abs(end), this.circuit.timeStep) * 4;
-      this.step(remaining >= this.circuit.timeStep - roundoff ? this.circuit.timeStep : remaining);
+      this.integrate(remaining >= this.circuit.timeStep - roundoff ? this.circuit.timeStep : remaining);
     }
     return this.snapshot();
   }

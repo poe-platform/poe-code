@@ -66,8 +66,9 @@ test("positive durations smaller than the default time step still advance", () =
 
 test("parallel RC discharge conserves Kirchhoff current and follows its time constant", () => {
   const circuit = parseCircuit("$ 1 0.000001 10 50 5\nc 0 0 0 80 0 0.000001 5\nr 0 0 0 80 0 1000\ng 0 80 0 96 0");
-  const state = new CircuitSimulation(circuit).advance(0.001);
-  expect(state.elements[0]!.voltage).toBeCloseTo(5 / Math.E, 4);
+  const sim = new CircuitSimulation(circuit), initial = sim.step().elements[0]!.voltage;
+  const state = sim.advance(0.001);
+  expect(state.elements[0]!.voltage).toBeCloseTo(initial / Math.E, 4);
   expect(state.elements[0]!.current + state.elements[1]!.current).toBeCloseTo(0, 12);
 });
 
@@ -92,9 +93,11 @@ test("RC sinusoidal steady state matches analytical gain and phase", () => {
 test("underdamped series RLC decay matches its analytical oscillation", () => {
   const inductance = 0.01, capacitance = 1e-6, resistance = 10, initial = 5, time = 0.001;
   const circuit = parseCircuit(`$ 1 0.0000001 10 50 5\nc 0 0 0 80 0 ${capacitance} ${initial}\nl 0 0 80 0 0 ${inductance} 0\nr 80 0 80 80 0 ${resistance}\nw 0 80 80 80 0\ng 0 80 0 96 0`);
-  const state = new CircuitSimulation(circuit).advance(time);
+  const sim = new CircuitSimulation(circuit), start = sim.step().elements[0]!;
+  const state = sim.advance(time);
   const alpha = resistance / (2 * inductance), omega = Math.sqrt(1 / (inductance * capacitance) - alpha ** 2);
-  const expected = initial * Math.exp(-alpha * time) * (Math.cos(omega * time) + alpha / omega * Math.sin(omega * time));
+  const expected = Math.exp(-alpha * time) * (start.voltage * Math.cos(omega * time) +
+    (alpha * start.voltage + start.current / capacitance) / omega * Math.sin(omega * time));
   expect(state.elements[0]!.voltage).toBeCloseTo(expected, 4);
   expect(state.elements[0]!.current + state.elements[1]!.current).toBeCloseTo(0, 10);
 });

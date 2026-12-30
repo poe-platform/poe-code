@@ -265,11 +265,11 @@ export class CircuitSimulation {
       const [a = -1, b = -1, output = -1] = this.nodes[i]!, previous = this.state.elements[i]!;
       if (e.kind === "resistor") conductance(a, b, 1 / e.params[0]!);
       else if (e.kind === "capacitor") {
-        const trapezoidal = !(e.flags & 2) && this.state.time > 0;
+        const trapezoidal = !(e.flags & 2);
         const g = (trapezoidal ? 2 : 1) * e.params[0]! / timeStep;
         conductance(a, b, g); current(a, b, -g * previous.voltage - (trapezoidal ? previous.current : 0));
       } else if (e.kind === "inductor") {
-        const trapezoidal = !(e.flags & 2) && this.state.time > 0;
+        const trapezoidal = !(e.flags & 2);
         const g = timeStep / ((trapezoidal ? 2 : 1) * e.params[0]!);
         conductance(a, b, g); current(a, b, previous.current + (trapezoidal ? g * previous.voltage : 0));
       } else if (e.kind === "current") current(a, b, e.params[0]!);
@@ -396,7 +396,7 @@ export class CircuitSimulation {
       const voltage = e.kind === "timer" ? voltages[5]! - (voltages[7] ?? 0) : outputDevice ? voltages.at(-1)! : (voltages[0] ?? 0) - (voltages[1] ?? 0);
       let amperes = 0;
       if (e.kind === "resistor") amperes = voltage / e.params[0]!;
-      const previous = this.state.elements[i]!, trapezoidal = !(e.flags & 2) && this.state.time > 0;
+      const previous = this.state.elements[i]!, trapezoidal = !(e.flags & 2);
       if (e.kind === "capacitor") amperes = (trapezoidal ? 2 : 1) * e.params[0]! / timeStep * (voltage - previous.voltage) - (trapezoidal ? previous.current : 0);
       if (e.kind === "inductor") amperes = previous.current + timeStep / ((trapezoidal ? 2 : 1) * e.params[0]!) * (voltage + (trapezoidal ? previous.voltage : 0));
       if (e.kind === "current") amperes = e.params[0]!;

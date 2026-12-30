@@ -20,9 +20,12 @@ test("an ungrounded closed circuit uses a reference without changing branch phys
 test("RC charging follows the analytical exponential and saved capacitor voltage", () => {
   const source = "$ 1 0.00001 10 50 5\nR 0 0 -32 0 0 0 40 5 0\nr 0 0 80 0 0 1000\nc 80 0 80 80 0 0.000001 1\ng 80 80 80 96 0";
   const sim = new CircuitSimulation(parseCircuit(source));
+  // Import starts with zero current history. Once the first step settles it,
+  // compare a full time constant with the continuous charging solution.
+  const initial = sim.step().elements[2]!.voltage;
   const state = sim.advance(0.001);
-  expect(state.time).toBeCloseTo(0.001, 12);
-  expect(state.elements[2]!.voltage).toBeCloseTo(5 - 4 / Math.E, 2);
+  expect(state.time).toBeCloseTo(0.00101, 12);
+  expect(state.elements[2]!.voltage).toBeCloseTo(5 - (5 - initial) / Math.E, 4);
 });
 
 test("RL current follows the analytical exponential", () => {
@@ -139,4 +142,25 @@ test.each(["2 1 80 5 0", "2 1 80 5 0 0 0.5", "2 1 80 5 0 0.3 0.5"])("legacy volt
   const circuit = parseCircuit(`v 224 144 224 80 ${fields}\nr 224 80 224 144 0 100`);
   const state = new CircuitSimulation(circuit).step();
   expect(state.elements[0]!.voltage).toBeCloseTo(-5 * Math.cos(2 * Math.PI * 80 * state.time), 10);
+});
+
+// Black-box imported RC/RL states after two 1 ms steps in the live simulator.
+// Trapezoidal integration starts with the serialized voltage/current and zero
+// complementary history, including its first half interval.
+test.each([
+  ["c", "0 .00001 10", 8.616780045351472, -0.008616780045351463],
+  ["c", "2 .00001 10", 8.264462809917356, -0.008264462809917356],
+  ["l", "0 10 .01", -8.616780045351476, 0.008616780045351475],
+  ["l", "2 10 .01", -8.264462809917354, 0.008264462809917356]
+])("%s imports integration history for flags/values %s", (type, fields, voltage, current) => {
+  const sim = new CircuitSimulation(parseCircuit(`$ 1 .001 .01 50 5
+r 0 0 100 0 0 1000
+${type} 0 0 100 0 ${fields}
+g 100 0 100 32 0`));
+  for (let reset = 0; reset < 2; reset++) {
+    const state = sim.advance(.002);
+    expect(state.elements[1]!.voltage).toBeCloseTo(voltage, 10);
+    expect(state.elements[1]!.current).toBeCloseTo(current, 12);
+    sim.reset();
+  }
 });

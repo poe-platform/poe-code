@@ -6,6 +6,16 @@ import type {PrimitiveConversionState} from "./string-coercion.js";
 import type {SandboxCallContext,SandboxClosure,SandboxValue} from "./values.js";
 
 export const reflectionPaths = {
+  "Temporal.PlainDate.from": ["PlainDate", "from"],
+  "Temporal.PlainDate.with": ["PlainDate", "prototype", "with"],
+  "Temporal.PlainDateTime.from": ["PlainDateTime", "from"],
+  "Temporal.PlainDateTime.with": ["PlainDateTime", "prototype", "with"],
+  "Temporal.PlainMonthDay.from": ["PlainMonthDay", "from"],
+  "Temporal.PlainMonthDay.with": ["PlainMonthDay", "prototype", "with"],
+  "Temporal.PlainYearMonth.from": ["PlainYearMonth", "from"],
+  "Temporal.PlainYearMonth.with": ["PlainYearMonth", "prototype", "with"],
+  "Temporal.ZonedDateTime.from": ["ZonedDateTime", "from"],
+  "Temporal.ZonedDateTime.with": ["ZonedDateTime", "prototype", "with"],
   parseInt: ["Number", "parseInt"],
   parseFloat: ["Number", "parseFloat"],
   "AsyncIterator.asyncDispose": ["[Symbol.asyncDispose]"],
@@ -346,6 +356,11 @@ export const reflectionPaths = {
 export type ReflectionOperation=keyof typeof reflectionPaths | "Host.await" | "Proxy.apply" | "Proxy.construct" | "Bound.construct" | "Class.construct" | "Function.construct" | "Import" | "Promise.fulfill" | "Promise.aggregate" | "Promise.finally" | "AsyncCleanup" | "Scope.dispose" | "Class.heritage" | "Class.key" | "AsyncGenerator.resume";
 // These operations retain their own progress when a step limit interrupts native work.
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
+  "Temporal.PlainDate.from", "Temporal.PlainDate.with",
+  "Temporal.PlainDateTime.from", "Temporal.PlainDateTime.with",
+  "Temporal.PlainMonthDay.from", "Temporal.PlainMonthDay.with",
+  "Temporal.PlainYearMonth.from", "Temporal.PlainYearMonth.with",
+  "Temporal.ZonedDateTime.from", "Temporal.ZonedDateTime.with",
   "parseInt", "parseFloat",
   "AsyncIterator.asyncDispose",
   "Error.toString",

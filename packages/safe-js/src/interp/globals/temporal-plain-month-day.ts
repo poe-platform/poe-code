@@ -1,3 +1,5 @@
+import { reflectionMethods } from "../reflection-frame.js";
+import type { TemporalInputState } from "./temporal-input-state.js";
 import { validateTemporalEra } from "./temporal-calendar-identifier.js";
 import { recoverMissingIsoMonth } from "../intl-iso-month.js";
 import { Temporal as Backend } from "temporal-polyfill/full/implementation";
@@ -130,22 +132,28 @@ export function createTemporalPlainMonthDayConstructor(realmBudget: Budget, plai
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const fields = temporalPlainMonthDayFields(context?.thisValue);
       const result = await readTemporalPlainMonthDay(input, options, budget, context, fields);
-      setSandboxPrototype(result, prototype, budget);
+      const frame = context?.reflectionFrame?.operation === "Temporal.PlainMonthDay.with" ? context.reflectionFrame : undefined;
+      const state = frame?.state as unknown as TemporalInputState | undefined;
+      setSandboxPrototype(result, prototype, budget, true, state === undefined ? undefined : state.lookup ??= {});
       createDataCheckpoint(budget, context)(result, 0, true);
       return result;
     }
   });
+  reflectionMethods.set(withFields, "Temporal.PlainMonthDay.with");
   Object.defineProperty(prototype, "with", { value: withFields, writable: true, configurable: true });
   methods.push(withFields);
   const from = createSandboxClosure({ guest: true, sandbox: true, name: "from", length: 1,
     call: async ([input, options], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const result = await readTemporalPlainMonthDay(input, options, budget, context);
-      setSandboxPrototype(result, prototype, budget);
+      const frame = context?.reflectionFrame?.operation === "Temporal.PlainMonthDay.from" ? context.reflectionFrame : undefined;
+      const state = frame?.state as unknown as TemporalInputState | undefined;
+      setSandboxPrototype(result, prototype, budget, true, state === undefined ? undefined : state.lookup ??= {});
       createDataCheckpoint(budget, context)(result, 0, true);
       return result;
     }
   });
+  reflectionMethods.set(from, "Temporal.PlainMonthDay.from");
   Object.defineProperty(materializeFunctionProperties(constructor), "from", { value: from, writable: true, configurable: true });
   const equals = createSandboxClosure({ guest: true, sandbox: true, name: "equals", length: 1,
     call: async ([input], context) => {

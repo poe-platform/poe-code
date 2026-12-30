@@ -3738,6 +3738,119 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         callable(progress.method);
       } else throw new TypeError("Invalid object locale phase.");
     }
+    if (String(node.operation).startsWith("Temporal.")) {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Temporal input frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      fields(progress, ["phase", "index", "cursor", "normalized"], ["fields", "source", "hasEra", "calendar", "field", "settings", "result", "lookup"]);
+      const zoned = String(node.operation).startsWith("Temporal.ZonedDateTime.");
+      const dateTime = String(node.operation).startsWith("Temporal.PlainDateTime.");
+      const yearMonth = String(node.operation).startsWith("Temporal.PlainYearMonth.");
+      const partial = String(node.operation).endsWith(".with");
+      const inputKeys = [...(yearMonth ? [] : ["day"]), ...(progress.hasEra === true ? ["era", "eraYear"] : []),
+        ...(zoned || dateTime ? ["hour", "microsecond", "millisecond", "minute"] : []), "month", "monthCode",
+        ...(zoned || dateTime ? ["nanosecond", ...(zoned ? ["offset"] : []), "second"] : []),
+        ...(zoned && !partial ? ["timeZone"] : []), "year"];
+      if (!["init", "partial", "input", "calendar", "fields", "options", "compute", "done"].includes(phase) ||
+          phase === "partial" && !partial || progress.hasEra !== undefined && typeof progress.hasEra !== "boolean" ||
+          integer(progress.index) > (phase === "partial" ? 2 : phase === "fields" ? inputKeys.length : zoned && ["options", "compute", "done"].includes(phase) ? 3 : 0))
+        throw new TypeError("Invalid Temporal input position.");
+      integer(progress.cursor);
+      if (node.call !== undefined && !["partial", "calendar", "fields", "options"].includes(phase))
+        throw new TypeError("Unexpected Temporal input child call.");
+      if (progress.source !== undefined && typeof progress.source !== "string") throw new TypeError("Invalid Temporal input string.");
+      const normalized = record(reference(progress.normalized, ["object"]).entries);
+      fields(normalized, [], [...inputKeys, ...(!partial ? ["calendar"] : [])]);
+      for (const [key, value] of Object.entries(normalized)) {
+        if (["calendar", "era", "monthCode", "offset", "timeZone"].includes(key) ? typeof value !== "string"
+          : typeof value !== "number" || !Number.isInteger(value) || (key === "day" || key === "month") && value <= 0)
+          throw new TypeError("Invalid normalized Temporal field.");
+      }
+      const optionKeys = zoned ? ["disambiguation", "offset", "overflow"] : ["overflow"];
+      if (progress.settings !== undefined || phase === "compute" || phase === "done") {
+        if (!["options", "compute", "done"].includes(phase)) throw new TypeError("Unexpected Temporal options.");
+        const settings = record(reference(progress.settings, ["object"]).entries);
+        fields(settings, phase === "compute" || phase === "done" ? optionKeys : [], optionKeys);
+        for (const [key, value] of Object.entries(settings)) {
+          const allowed = key === "overflow" ? ["constrain", "reject"] : key === "offset" ? ["prefer", "use", "ignore", "reject"] : ["compatible", "earlier", "later", "reject"];
+          if (!allowed.includes(String(value))) throw new TypeError("Invalid saved Temporal option.");
+        }
+      }
+      if (progress.calendar !== undefined) {
+        if (phase !== "calendar") throw new TypeError("Unexpected Temporal calendar read.");
+        const calendar = record(reference(progress.calendar, ["object"]).entries);
+        fields(calendar, ["phase", "cursor"], ["current", "property"]);
+        if (!["get", "identifier"].includes(String(calendar.phase))) throw new TypeError("Invalid Temporal calendar phase.");
+        integer(calendar.cursor);
+        if (calendar.phase === "identifier") {
+          if (node.call !== undefined || (typeof calendar.current === "string" ? Number(calendar.cursor) > calendar.current.length : calendar.cursor !== 0))
+            throw new TypeError("Invalid Temporal calendar position.");
+          if (!absent(calendar.current) && typeof calendar.current !== "string") reference(calendar.current,
+            ["guest-temporal-plain-date", "guest-temporal-plain-date-time", "guest-temporal-plain-month-day", "guest-temporal-plain-year-month", "guest-temporal-zoned-date-time"]);
+        }
+        if (calendar.property !== undefined) {
+          if (calendar.phase !== "get") throw new TypeError("Unexpected Temporal calendar lookup.");
+          reference(calendar.property, ["object"]);
+        }
+      }
+      if (progress.field !== undefined) {
+        if (!["partial", "fields", "options"].includes(phase)) throw new TypeError("Unexpected Temporal field read.");
+        const field = record(reference(progress.field, ["object"]).entries);
+        fields(field, ["phase", "cursor"], ["current", "property", "conversion"]);
+        if (!["get", "convert", "text", "done"].includes(String(field.phase)) || phase === "partial" && field.phase !== "get")
+          throw new TypeError("Invalid Temporal field phase.");
+        integer(field.cursor);
+        const key = (phase === "options" ? optionKeys : phase === "partial" ? ["calendar", "timeZone"] : inputKeys)[Number(progress.index)];
+        if (key === undefined || node.call !== undefined && (field.phase === "text" || field.phase === "done"))
+          throw new TypeError("Invalid active Temporal field.");
+        if (field.phase === "text" && (phase !== "fields" || !["monthCode", "offset", "timeZone"].includes(key)))
+          throw new TypeError("Unexpected Temporal field text phase.");
+        if (field.phase === "done" && !absent(field.current)) {
+          if (phase === "options" || ["era", "monthCode", "offset", "timeZone"].includes(key) ? typeof field.current !== "string"
+            : typeof field.current !== "number" || !Number.isInteger(field.current) || (key === "day" || key === "month") && field.current <= 0)
+            throw new TypeError("Invalid completed Temporal field.");
+        }
+        if (field.phase === "text" && (typeof field.current !== "string" || Number(field.cursor) > field.current.length))
+          throw new TypeError("Invalid Temporal field string position.");
+        if (field.property !== undefined) {
+          if (field.phase !== "get") throw new TypeError("Unexpected Temporal field lookup.");
+          reference(field.property, ["object"]);
+        }
+        if (field.conversion !== undefined) {
+          if (field.phase !== "convert") throw new TypeError("Unexpected Temporal field conversion.");
+          const conversion = record(reference(field.conversion, ["object"]).entries);
+          fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+          if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+              conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value" ||
+              conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid Temporal field conversion.");
+          if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+        }
+      }
+      if (progress.fields !== undefined) {
+        if (!["options", "compute", "done"].includes(phase)) throw new TypeError("Unexpected Temporal slots.");
+        const slots = record(reference(progress.fields, ["object"]).entries);
+        const numeric = zoned ? [] : ["isoYear", "isoMonth", "isoDay", ...(dateTime ? ["hour", "minute", "second", "millisecond", "microsecond", "nanosecond"] : [])];
+        // PlainDate may carry the time fields of a PlainDateTime input until construction.
+        fields(slots, ["calendar", ...numeric, ...(zoned ? ["epochNanoseconds", "timeZone"] : [])],
+          String(node.operation).startsWith("Temporal.PlainDate.") ? ["hour", "minute", "second", "millisecond", "microsecond", "nanosecond"] : []);
+        if (typeof slots.calendar !== "string" || Object.keys(slots).filter(key => !["calendar", "timeZone", "epochNanoseconds"].includes(key))
+          .some(key => typeof slots[key] !== "number" || !Number.isInteger(slots[key])))
+          throw new TypeError("Invalid Temporal input slots.");
+        if (zoned && (typeof slots.timeZone !== "string" || record(slots.epochNanoseconds).kind !== "bigint")) throw new TypeError("Invalid zoned Temporal input slots.");
+      }
+      if (phase === "done") {
+        const kind = zoned ? "guest-temporal-zoned-date-time" : dateTime ? "guest-temporal-plain-date-time"
+          : String(node.operation).startsWith("Temporal.PlainMonthDay.") ? "guest-temporal-plain-month-day"
+          : String(node.operation).startsWith("Temporal.PlainYearMonth.") ? "guest-temporal-plain-year-month" : "guest-temporal-plain-date";
+        reference(progress.result, [kind]);
+      } else if (progress.result !== undefined) throw new TypeError("Unexpected Temporal result.");
+      if (progress.lookup !== undefined) {
+        if (phase !== "done") throw new TypeError("Unexpected Temporal prototype lookup.");
+        const lookup = record(reference(progress.lookup, ["object"]).entries);
+        fields(lookup, [], ["value", "depth"]);
+        if (lookup.value !== undefined) reference(lookup.value, objectKinds);
+        if (lookup.depth !== undefined) integer(lookup.depth);
+      }
+    }
     if (node.operation === "Date.toJSON") {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid Date JSON frame.");
       const progress = record(reference(node.state, ["object"]).entries);

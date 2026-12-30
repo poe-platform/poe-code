@@ -1,3 +1,5 @@
+import { reflectionMethods } from "../reflection-frame.js";
+import type { TemporalInputState } from "./temporal-input-state.js";
 import { Temporal as Backend } from "temporal-polyfill/full/implementation";
 import type { Budget } from "../budget.js";
 import { accessorAdapter } from "../accessors.js";
@@ -82,22 +84,28 @@ export function createTemporalPlainDateTimeConstructor(realmBudget: Budget, plai
     call: async ([input, options], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const result = await readTemporalPlainDateTime(input, options, budget, context);
-      setSandboxPrototype(result, prototype, budget);
+      const frame = context?.reflectionFrame?.operation === "Temporal.PlainDateTime.from" ? context.reflectionFrame : undefined;
+      const state = frame?.state as unknown as TemporalInputState | undefined;
+      setSandboxPrototype(result, prototype, budget, true, state === undefined ? undefined : state.lookup ??= {});
       createDataCheckpoint(budget, context)(result, 0, true);
       return result;
     }
   });
+  reflectionMethods.set(from, "Temporal.PlainDateTime.from");
   Object.defineProperty(materializeFunctionProperties(constructor), "from", { value: from, writable: true, configurable: true });
   const withFields = createSandboxClosure({ guest: true, sandbox: true, name: "with", length: 1,
     call: async ([input, options], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const fields = temporalPlainDateTimeFields(context?.thisValue);
       const result = await readTemporalPlainDateTime(input, options, budget, context, fields);
-      setSandboxPrototype(result, prototype, budget);
+      const frame = context?.reflectionFrame?.operation === "Temporal.PlainDateTime.with" ? context.reflectionFrame : undefined;
+      const state = frame?.state as unknown as TemporalInputState | undefined;
+      setSandboxPrototype(result, prototype, budget, true, state === undefined ? undefined : state.lookup ??= {});
       createDataCheckpoint(budget, context)(result, 0, true);
       return result;
     }
   });
+  reflectionMethods.set(withFields, "Temporal.PlainDateTime.with");
   Object.defineProperty(prototype, "with", { value: withFields, writable: true, configurable: true });
   const arithmetic: SandboxClosure[] = [];
   for (const name of ["until", "since"] as const) {

@@ -19,7 +19,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): string
     if (element.namespace) throw new Error(`unsupported circuit namespace on <${name}>`);
     if (["o", "adj"].includes(name)) continue;
     if (records.length > limits.maxElements) throw new Error("circuit element limit exceeded");
-    if (element.children.length || element.text.trim()) throw new Error(`unsupported nested content in <${name}>`);
+    if ((element.children.length && name !== "cr") || element.text.trim()) throw new Error(`unsupported nested content in <${name}>`);
     const attributes = new Map(element.attributes.map(a => [a.name, a.value]));
     const get = (key: string, fallback = ""): string => {
       const value = attributes.get(key); attributes.delete(key); return value ?? fallback;
@@ -40,6 +40,18 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): string
       // iv is an editor reset preference; vd is the saved internal capacitor voltage.
       params = [get("c", "0.00001"), get("vd", "0"), get("iv", "0"), get("sr", "0")];
       if (name === "pc") params.push(get("mv", "1"));
+    } else if (name === "cr") {
+      params = [get("pc", "2.87e-11"), get("sc", "1e-13"), get("in", "0.0025"), get("r", "6.4"), "0", "0", "0"];
+      const seen = new Set<number>();
+      for (const child of element.children) {
+        const state = new Map(child.attributes.map(a => [a.name, a.value]));
+        const index = Number(state.get("ix") ?? -1), field = index === 2 ? "i" : "vd";
+        if (child.namespace || child.children.length || child.text.trim() || ![0, 1, 2].includes(index)
+          || child.name !== (index === 2 ? "l" : "c") || seen.has(index)
+          || [...state.keys()].some(key => key !== "ix" && key !== field))
+          throw new Error("unsupported crystal internal state");
+        seen.add(index); params[4 + index] = state.get(field) ?? "0";
+      }
     } else if (name === "l") {
       params = [get("l", "1"), get("i", "0")]; get("ic"); // Likewise, i is the saved current.
       if (Number(get("isat", "0")) !== 0) throw new Error("unsupported inductor saturation 'isat'");

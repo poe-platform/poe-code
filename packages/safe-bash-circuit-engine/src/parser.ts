@@ -2,7 +2,7 @@ import { xmlCircuitRecords } from "./xml.js";
 import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, type ElementKind } from "./types.js";
 
 const kinds: Readonly<Record<string, ElementKind>> = {
-  w: "wire", g: "ground", r: "resistor", c: "capacitor", pc: "capacitor", l: "inductor",
+  w: "wire", g: "ground", r: "resistor", c: "capacitor", pc: "capacitor", l: "inductor", cr: "crystal",
   v: "voltage", R: "rail", "172": "rail", "170": "sweep", i: "current", s: "switch", S: "switch", O: "probe", p: "probe", x: "text",
   d: "diode", "162": "led", a: "opamp", f: "mosfet", L: "logic-input", M: "logic-output", I: "inverter",
   "150": "and", "151": "nand", "152": "or", "153": "nor", "154": "xor", "165": "timer", "163": "decade", t: "transistor"
@@ -72,6 +72,9 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
           params.push(reverse);
         }
       }
+    } else if (kind === "crystal") {
+      params = [number(6), number(7), number(8), number(9), number(10, 0), number(11, 0), number(12, 0)];
+      if (params.slice(0, 4).some(value => value <= 0)) fail("crystal capacitances, inductance and resistance must be positive");
     } else if (kind === "sweep") {
       params = [number(6), number(7), number(8, 5), number(9, 0.1)];
       if (params[0]! <= 0 || params[1]! <= params[0]! || params[3]! <= 0) fail("invalid sweep frequency range or duration");

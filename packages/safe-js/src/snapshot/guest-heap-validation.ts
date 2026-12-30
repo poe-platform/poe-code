@@ -300,19 +300,21 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     return target;
   };
   if (node.kind === "host-input") {
-    fields(node, ["kind", "index", "copied", "frames", "copies"], ["names", "section", "previous", "moduleName", "modules"]);
+    fields(node, ["kind", "index", "copied", "frames", "copies"], ["names", "section", "previous", "moduleName", "modules", "entry"]);
     if (node.section !== undefined) {
-      if (node.section !== "importMeta" && node.section !== "module") throw new TypeError("Invalid host input section.");
-      const previous = reference(node.previous, ["host-input"]);
-      if (node.section === "importMeta" && previous.section !== undefined || previous.index !== array(previous.names ?? []).length || array(previous.frames).length !== 0)
-        throw new TypeError("Incomplete preceding host inputs.");
+      if (node.section !== "importMeta" && node.section !== "module" && node.section !== "entry") throw new TypeError("Invalid host input section.");
+      if (node.previous !== undefined || node.section !== "entry") {
+        const previous = reference(node.previous, ["host-input"]);
+        if (node.section === "importMeta" && previous.section !== undefined || previous.index !== array(previous.names ?? []).length || array(previous.frames).length !== 0)
+          throw new TypeError("Incomplete preceding host inputs.");
+      }
     } else if (node.previous !== undefined) throw new TypeError("Unexpected preceding host inputs.");
     if (node.section === "module" ? typeof node.moduleName !== "string" : node.moduleName !== undefined)
       throw new TypeError("Invalid host input module.");
     const names = node.names === undefined ? [] : array(node.names);
     if (!names.every(name => typeof name === "string") || new Set(names).size !== names.length || integer(node.index) > names.length)
       throw new TypeError("Invalid host input binding position.");
-    reference(node.copied, ["object"]);
+    reference(node.copied, node.section === "entry" ? ["array", "guest-array"] : ["object"]);
     const native = (value: unknown) => {
       const input = record(value);
       if (Object.hasOwn(input, "id")) {
@@ -326,6 +328,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           throw new TypeError("Host input objects require identities.");
       }
     };
+    if (node.section === "entry") for (const value of array(node.entry)) native(value);
+    else if (node.entry !== undefined) throw new TypeError("Unexpected entry arguments.");
     if (node.modules !== undefined) {
       if (node.section !== undefined) throw new TypeError("Module inputs belong to the first preparation frame.");
       const modules = new Set<string>();

@@ -238,6 +238,7 @@ export function wrapCallerInjectedBindings(
     prepareInputPromise: options.prepareInputPromise ?? options.realm?.prepareInputPromise };
   try {
     if (progress !== undefined) reconnectHostInput(progress, identity);
+    if (progress?.section === "entry") options.budget.allocateArrayLength(progress.entry!.length);
     const state: HostCopyState = { seen: progress === undefined ? new WeakMap<object, SandboxValue>() : hostInputStates.get(progress)!.seen, allocation, progress };
     if (state.seen instanceof Map) for (const [native, copied] of state.seen) {
       if (isSandboxArrayBuffer(native) && isSandboxArrayBuffer(copied))
@@ -264,7 +265,7 @@ export function wrapCallerInjectedBindings(
       const name = names[index]!;
       const pending = progress?.frames[0];
       if (pending !== undefined) {
-        const binding = copyHostValueToSandbox(pending.input, [], {...options, operation: name, capabilityPath: [name]}, state, "<root>");
+        const binding = copyHostValueToSandbox(pending.input, [], {...options, operation: name, capabilityPath: [...(options.capabilityPath ?? []), name]}, state, "<root>");
         Object.defineProperty(copied, name, {value: binding, enumerable: true, configurable: true, writable: true});
         if (progress !== undefined) progress.index = index + 1;
         allocation.complete(binding);
@@ -289,8 +290,8 @@ export function wrapCallerInjectedBindings(
         state.depth = 1;
       }
       const binding = typeof value === "function" && !isLiveCapability(value) && !options.dataOnly
-        ? wrapCallerInjectedFunction(name, value, { ...options, capabilityPath: [name] }, state, undefined, false, progress?.frames[0])
-        : copyHostValueToSandbox(value, [], { ...options, operation: name, capabilityPath: [name] }, state, "<root>");
+        ? wrapCallerInjectedFunction(name, value, { ...options, capabilityPath: [...(options.capabilityPath ?? []), name] }, state, undefined, false, progress?.frames[0])
+        : copyHostValueToSandbox(value, [], { ...options, operation: name, capabilityPath: [...(options.capabilityPath ?? []), name] }, state, "<root>");
       if (progress !== undefined) {progress.frames.length = 0; state.depth = 0;}
       Object.defineProperty(copied, name, {value: binding, enumerable: true, configurable: true, writable: true});
       if (progress !== undefined) progress.index = index + 1;

@@ -1,4 +1,4 @@
-import {hostInputStates, resolveHostInputObject, type HostInputProgress, type HostInputIdentity} from "./interp/host-input-state.js";
+import {hostInputStates, reconnectHostInput, resolveHostInputObject, type HostInputProgress, type HostInputIdentity} from "./interp/host-input-state.js";
 import {invokeRawClosure} from "./interp/values.js";
 import {runCallTrampoline} from "./interp/tail-call.js";
 import {coerceThrownValue,createThrowCompletion,isCapturedException} from "./interp/exceptions.js";
@@ -1164,6 +1164,7 @@ class RealmState {
       snapshot = undefined;
       this.restoringSnapshot = false;
     }
+    if (this.initialInput?.section === "entry") this.copyEntryPointArgs();
     if (snapshot === undefined && this.initialInput === undefined) {
       this.initialInput = {index: 0, copied: {}, frames: [], copies: []};
       hostInputStates.set(this.initialInput, {seen: new Map(), identity: this.options.hostInputIdentity});
@@ -1353,6 +1354,39 @@ class RealmState {
       reconcileCompiledValues(this.budget, this.scope.retainedDataRoots(), this.compilation);
     }
     this.restoringSnapshot = false;
+  }
+
+  copyEntryPointArgs(args?: readonly unknown[]): void {
+    const hostCalls = this.hostCalls ??= new HostCallJournal(hashSource(this.source ?? "", undefined, true, this.sourceType), [],
+      this.options.hostCallResumeProvider, undefined, this.budget, this.lease.owner);
+    hostCalls.resumeExecution();
+    if (this.initialInput === undefined) {
+      this.initialInput = {section: "entry", entry: [...args!], copied: [], index: 0, frames: [], copies: []};
+      hostInputStates.set(this.initialInput, {seen: new Map(), identity: this.options.hostInputIdentity});
+    }
+    reconnectHostInput(this.initialInput, this.options.hostInputIdentity);
+    for (const [native, guest] of hostInputStates.get(this.initialInput)!.seen)
+      if (isSandboxPromise(guest)) this.bridge.inputPromises!.set(native, guest);
+    const inputOptions = {...this.bridgeOptions(), hostCalls};
+    try {
+      this.entryPointArgs = wrapCallerInjectedBindings(this.initialInput.entry as unknown as Record<string, CallerInjectedBinding>, {
+        ...inputOptions, dataOnly: true, moduleId: "<bindings>", capabilityPath: ["entryPointData"],
+        prepareInputPromise: (create, id) => {
+          const promise = create();
+          if (promise !== undefined && hostCalls.identifyPromise(promise) !== undefined) return promise;
+          const prepared = createInputPromiseBinding(promise, JSON.stringify(JSON.parse(id).slice(1)), inputOptions).call([]) as SandboxPromise;
+          hostCalls.registerInputPromise(prepared);
+          return prepared;
+        }
+      }, this.initialInput, this.options.hostInputIdentity) as unknown as SandboxValue[];
+      allocateProducedSandboxValue(this.entryPointArgs, this.budget);
+      this.budget.chargeDataUsage(measureSandboxData([this.entryPointArgs]));
+      hostInputStates.delete(this.initialInput);
+      this.initialInput = undefined;
+    } catch (error) {
+      if (isFatalSandboxError(error) && error.code === "budgetExceeded") this.captureFailureSnapshot();
+      throw error;
+    }
   }
 
   private hasActiveCallbackWork(): boolean {
@@ -1935,23 +1969,7 @@ export function runWithExtensions(source: string, options: RunOptions, jobs = ne
       state = new RealmState(readRealmOptions(options, true), jobs, source, options.sourceType);
       if (options.snapshotBackend !== undefined || options.snapshotPath !== undefined)
         state.snapshotScheduler = createSnapshotScheduler(options);
-      if (options.snapshot === undefined && options.entryPointArgs !== undefined) {
-        const hostCalls = state.hostCalls = new HostCallJournal(hashSource(source, undefined, true, options.sourceType), [],
-          options.hostCallResumeProvider, undefined, state.budget, state.lease.owner);
-        hostCalls.resumeExecution();
-        const inputOptions = {...state.bridgeOptions(), hostCalls};
-        state.entryPointArgs = copyHostValueToSandbox([...options.entryPointArgs], [], {...inputOptions,
-          dataOnly: true, registerCapabilities: true, moduleId: "<bindings>", capabilityPath: ["entryPointData"],
-          prepareInputPromise: (create, id) => {
-            const promise = create();
-            const prepared = createInputPromiseBinding(promise, JSON.stringify(JSON.parse(id).slice(1)), inputOptions).call([]) as SandboxPromise;
-            hostCalls.registerInputPromise(prepared);
-            return prepared;
-          }
-        }, {seen: new WeakMap()}, "<root>") as SandboxValue[];
-        allocateProducedSandboxValue(state.entryPointArgs, state.budget);
-        state.budget.chargeDataUsage(measureSandboxData([state.entryPointArgs]));
-      }
+      if (options.snapshot === undefined && options.entryPointArgs !== undefined) state.copyEntryPointArgs(options.entryPointArgs);
       if (options.sourceLocation !== undefined) state.resources.sourceLocation = options.sourceLocation;
       initialized();
       const result = await state.perform(async () => {

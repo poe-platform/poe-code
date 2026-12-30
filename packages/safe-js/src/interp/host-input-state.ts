@@ -25,7 +25,8 @@ export type HostCopyProgress<T = SandboxValue, R = unknown> = {
 };
 
 export type HostInputProgress<T = SandboxValue, R = unknown> = {
-  section?: "importMeta" | "module";
+  section?: "importMeta" | "module" | "entry";
+  entry?: R[];
   moduleName?: string;
   modules?: Array<[string, Array<[string, R]>]>;
   previous?: T;
@@ -48,8 +49,9 @@ export const hostInputStates = new WeakMap<object, {
 export function mapHostInputProgress<T, U, R, S>(
   progress: HostInputProgress<T, R>, map: (value: T) => U, raw: (value: R) => S
 ): HostInputProgress<U, S> {
-  const {previous, modules, ...current} = progress;
+  const {previous, modules, entry, ...current} = progress;
   return {...current, ...(previous === undefined ? {} : {previous: map(previous)}),
+    ...(entry === undefined ? {} : {entry: entry.map(raw)}),
     ...(modules === undefined ? {} : {modules: modules.map(([name, entries]) => [name, entries.map(([key, value]) => [key, raw(value)])])}),
     copied: map(progress.copied), copies: progress.copies.map(([native, guest]) => [raw(native), map(guest)]),
     frames: progress.frames.map(({input, copy, scalar, regex, properties, keys, ...frame}) => ({...frame, input: raw(input),

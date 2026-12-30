@@ -499,7 +499,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
           let bindingInput = initialInput;
           while (bindingInput.previous !== undefined) bindingInput = bindingInput.previous as unknown as HostInputProgress;
           let metadataInput = initialInput;
-          while (metadataInput.section === "module") metadataInput = metadataInput.previous as unknown as HostInputProgress;
+          while (metadataInput.section === "module" || metadataInput.section === "entry") metadataInput = metadataInput.previous as unknown as HostInputProgress;
           let callerBindings: Record<string, SandboxValue>;
           let importMeta: Record<string, SandboxValue>;
           try {
@@ -511,7 +511,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
                   signal: options.signal, lifecycle, nativePromises,
                   prepareInputPromise: durable ? undefined : (create, id) => prepareInputPromise(create(), id)
                 }, initialInput, options.hostInputIdentity));
-            if (initialInput.section === "module") importMeta = (metadataInput.copied as Record<string, SandboxValue>).importMeta as Record<string, SandboxValue>;
+            if (initialInput.section === "module" || initialInput.section === "entry") importMeta = (metadataInput.copied as Record<string, SandboxValue>).importMeta as Record<string, SandboxValue>;
             else if (restoredSnapshot === undefined) {
               if (initialInput.section !== "importMeta") {
                 const previous = initialInput;
@@ -561,18 +561,27 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
             initialInput = moduleOptions.input ?? initialInput;
             failInput(error);
           }
-          for (let frame = moduleOptions.input; frame !== undefined; frame = frame.previous as unknown as HostInputProgress | undefined)
+          initialInput = moduleOptions.input ?? initialInput;
+          let preparedEntry: SandboxValue[] | undefined;
+          try {
+            if (initialInput.section === "entry" || options.entryPointArgs !== undefined && !(durable && legacyInputs === undefined)) {
+              if (initialInput.section !== "entry") {
+                initialInput = {section: "entry", previous: initialInput as unknown as SandboxValue,
+                  entry: [...options.entryPointArgs!], copied: [], index: 0, frames: [], copies: []};
+                hostInputStates.set(initialInput, {seen: new Map(), identity: options.hostInputIdentity});
+              }
+              preparedEntry = convertInitialInput(() => wrapCallerInjectedBindings(initialInput.entry as unknown as Record<string, CallerInjectedBinding>, {
+                budget, compileOwner: operation.owner, hostCalls, signal: options.signal, lifecycle, nativePromises,
+                dataOnly: true, moduleId: "<bindings>", capabilityPath: ["entryPointArgs"],
+                prepareInputPromise: (create, id) => prepareInputPromise(create(), JSON.stringify(JSON.parse(id).slice(1)))
+              }, initialInput, options.hostInputIdentity)) as unknown as SandboxValue[];
+              allocateProducedSandboxValue(preparedEntry, budget);
+            }
+          } catch (error) {failInput(error);}
+          for (let frame: HostInputProgress | undefined = initialInput; frame !== undefined; frame = frame.previous as unknown as HostInputProgress | undefined)
             hostInputStates.delete(frame);
           moduleOptions.input = undefined;
-          const values: ReplayInputs = {
-              bindings: callerBindings, imports,
-              entryPointArgs: convertInitialInput(() =>
-                options.entryPointArgs === undefined || durable && legacyInputs === undefined
-                  ? undefined
-                  : copyInput([...options.entryPointArgs], "entryPointArgs") as SandboxValue[]
-              ),
-              importMeta
-            };
+          const values: ReplayInputs = {bindings: callerBindings, imports, entryPointArgs: preparedEntry, importMeta};
           const initialInputs = legacyInputs === undefined ? {values, snapshot: undefined} : prepareReplayInputs<ReplayInputs>(
             values, legacyInputs,
             prepareInputPromise,

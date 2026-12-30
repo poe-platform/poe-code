@@ -221,6 +221,7 @@ export class CircuitSimulation {
   private readonly noise = new Map<number, number>();
   private readonly romWords = new Map<number, Map<number, number>>();
   private readonly fmPhases = new Map<number, { cycles: number; time: number }>();
+  private readonly antennaPhases = new Map<number, number>();
   private readonly sweeps = new Map<number, { phase: number; frequency: number; direction: number }>();
   private relays = new Map<number, { position: number; target: number; contact: number }>();
   private crystals = new Map<number, { parallelCurrent: number; seriesVoltage: number; seriesCurrent: number; inductorVoltage: number }>();
@@ -481,8 +482,10 @@ export class CircuitSimulation {
     this.fmPhases.clear();
     for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "fm-source")
       this.fmPhases.set(i, { cycles: 0, time: 0 });
+    this.antennaPhases.clear();
+    for (const [i, e] of this.circuit.elements.entries()) if (e.type === "A" && e.params[0]) this.antennaPhases.set(i, 0);
     this.noise.clear(); this.noiseRandom = 0x6d2b79f5;
-    for (const [i, e] of this.circuit.elements.entries()) if ((e.kind === "rail" || e.kind === "voltage") && e.params[0] === 6)
+    for (const [i, e] of this.circuit.elements.entries()) if ((e.kind === "rail" || e.kind === "voltage") && e.type !== "A" && e.params[0] === 6)
       this.noise.set(i, 0);
     for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "relay")
       this.relays.set(i, { position: e.params[9] === 2 ? .5 : e.params[9]!, target: e.params[9] === 1 ? 1 : 0, contact: e.params[9]! });
@@ -768,7 +771,11 @@ export class CircuitSimulation {
         // Falstad two-terminal sources raise potential from start to end.
         const positive = e.kind === "voltage" ? b : a, negative = e.kind === "voltage" ? a : b;
         // Waveforms, like sweeps, sample the start of this integration interval.
-        voltageSource(positive, negative, k, e.kind === "fm-source" ? e.params[2]! * Math.sin(2 * Math.PI * fmCycles.get(i)!) : e.kind === "am-source"
+        const antenna = e.type !== "A" || !e.params[0] ? 0 : 3 * (Math.sin(this.antennaPhases.get(i)!)
+          + Math.sin(2 * Math.PI * 3000 * this.state.time) * (1.3 + Math.sin(2 * Math.PI * 12 * this.state.time))
+          + Math.sin(2 * Math.PI * 2710 * this.state.time) * (1.3 + Math.sin(2 * Math.PI * 13 * this.state.time))
+          + Math.sin(2 * Math.PI * 2433 * this.state.time) * (1.3 + Math.sin(2 * Math.PI * 14 * this.state.time)));
+        voltageSource(positive, negative, k, e.type === "A" ? antenna : e.kind === "fm-source" ? e.params[2]! * Math.sin(2 * Math.PI * fmCycles.get(i)!) : e.kind === "am-source"
           ? e.params[2]! / 2 * (1 + Math.sin(2 * Math.PI * e.params[1]! * this.state.time)) * Math.sin(2 * Math.PI * e.params[0]! * this.state.time)
           : e.kind === "sweep" ? e.params[2]! * Math.sin(this.sweeps.get(i)!.phase) : this.noise.get(i) ?? waveform(e.params, this.state.time));
         if (e.kind !== "sweep") add(k, k, -(e.params[6] ?? 0));
@@ -1375,6 +1382,9 @@ export class CircuitSimulation {
       this.noise.set(i, e.params[3]! + e.params[2]! * ((random >>> 0) / 0x80000000 - 1));
     }
     for (const [i, cycles] of fmCycles) this.fmPhases.set(i, { cycles, time: this.state.time });
+    // Prepare the next antenna sample only after the complete electrical solve.
+    for (const [i, phase] of this.antennaPhases)
+      this.antennaPhases.set(i, phase + 2 * Math.PI * timeStep * (2200 + 100 * Math.sin(2 * Math.PI * 13 * time)));
     this.solution = solution;
     this.digital = digital;
     this.parallelLoads = parallelLoads;

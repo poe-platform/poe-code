@@ -414,6 +414,8 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       emit(uprightText(left + 7, -offset, reversed ? "+" : "−"));
       emit(uprightText(left + 7, offset, reversed ? "−" : "+"));
       if (element.kind === "comparator") emit(uprightText(center + 3, 0, "≥", 12));
+    } else if (element.type === "A") {
+      emit(`<path d="M0 0H${f(length)}"/>`);
     } else if (element.kind === "voltage" || element.kind === "current" || (element.kind === "rail" && element.params[0]! > 0)) {
       const sourceCenter = element.kind === "rail" ? length : center;
       if (element.kind === "rail") emit(`<path d="M0 0H${f(Math.max(0, length - 18))}"/>`);
@@ -511,6 +513,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       ? element.params[2]! + element.params[3]! : element.kind === "voltage" ? -measurement.voltage : measurement.voltage, "V");
     if (element.kind === "probe") label = element.flags & 1 ? formatQuantity(measurement.voltage, "V") : element.type === "O" ? "out" : "";
     if ((element.kind === "voltage" || element.kind === "rail") && element.params[0]! > 0) label = element.params[0] === 6 ? "Noise" : formatQuantity(element.params[1]!, "Hz");
+    if (element.type === "A") label = "Ant";
     if (element.kind === "am-source" || element.kind === "fm-source") label = formatQuantity(element.params[0]!, "Hz");
     if (element.kind === "sweep") label = `${formatQuantity(element.params[0]!, "Hz")}–${formatQuantity(element.params[1]!, "Hz")}`;
     if (element.kind === "ammeter") label = `${element.label ? `${element.label} ` : ""}${formatQuantity(measurement.current, "A")}`;
@@ -524,13 +527,13 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       if (element.flags & 1) label = measurement.voltage > threshold * 1.5 ? "2" : measurement.voltage > threshold * 0.5 ? "1" : "0";
       else label = measurement.voltage >= threshold ? (element.flags & 2 ? "1" : "H") : (element.flags & 2 ? "0" : "L");
     }
-    if ((circuit.flags ?? 1) & 16 && !["logic-input", "logic-output", "probe", "ammeter", "wire", "potentiometer"].includes(element.kind)
+    if ((circuit.flags ?? 1) & 16 && element.type !== "A" && !["logic-input", "logic-output", "probe", "ammeter", "wire", "potentiometer"].includes(element.kind)
       && !(element.kind === "rail" && element.params[0] === 0)) label = "";
     if (label) {
       const vertical = Math.abs(dy) > Math.abs(dx);
       const halfWidth = Array.from(label).length * 3.5 + 3, mx = (x + ex) / 2, my = (y + ey) / 2;
       const clearance = element.kind === "led" || element.kind === "am-source" || element.kind === "fm-source" || ((element.kind === "voltage" || element.kind === "rail") && element.params[0]! > 0) ? 32 : 18;
-      const candidates = element.kind === "mosfet" || element.kind === "jfet"
+      const candidates = element.type === "A" ? [[ex, ey - 10], [ex, ey + 20]] : element.kind === "mosfet" || element.kind === "jfet"
         ? [[ex + halfWidth + (vertical ? 24 : 12), ey + 4], [ex - halfWidth - (vertical ? 24 : 12), ey + 4]]
         : vertical
         ? [[mx + halfWidth + clearance, my + 4], [mx - halfWidth - clearance, my + 4]]
@@ -546,7 +549,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         const intersects = (left: number, top: number, right: number, bottom: number): boolean => box.left < right && box.right > left && box.top < bottom && box.bottom > top;
         let penalty = labelBoxes.filter(b => intersects(b.left, b.top, b.right, b.bottom)).length * 10;
         for (const other of circuit.elements) {
-          if (["voltage", "current", "sweep", "am-source", "fm-source"].includes(other.kind) || (other.kind === "rail" && other.params[0]! > 0)) {
+          if (["voltage", "current", "sweep", "am-source", "fm-source"].includes(other.kind) || (other.kind === "rail" && other.type !== "A" && other.params[0]! > 0)) {
             const terminal = other.kind === "rail" || other.kind === "sweep" || other.kind === "am-source" || other.kind === "fm-source";
             const cx = terminal ? other.end[0] : (other.start[0] + other.end[0]) / 2;
             const cy = terminal ? other.end[1] : (other.start[1] + other.end[1]) / 2;

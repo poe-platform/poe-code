@@ -98,6 +98,12 @@ function junction(voltage: number, element: CircuitElement, resistance = element
     conductance: conductance / (1 + resistance * conductance) };
 }
 
+/** Filament curve measured against saved-temperature controls. */
+function lampResistance(temperature: number, params: readonly number[]): number {
+  const t = Math.min(5390, temperature);
+  return params[2]! ** 2 / params[1]! * (1.26104 - 4.90662 * Math.sqrt(17.1839 / t - .00318794) - 7.8569 / (t - 187.56));
+}
+
 /** Measured space-charge curve and grid conduction, in plate/grid/cathode order. */
 function triode(voltages: readonly number[], params: readonly number[]): { currents: number[]; conductances: number[][] } {
   const plate = voltages[0]! - voltages[2]!, grid = voltages[1]! - voltages[2]!;
@@ -521,6 +527,7 @@ export class CircuitSimulation {
     for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "crystal")
       this.crystals.set(i, { parallelCurrent: 0, seriesVoltage: e.params[5]!, seriesCurrent: e.params[6]!, inductorVoltage: 0 });
     return { time: 0, elements: this.circuit.elements.map((e, i) => ({
+      ...(e.kind === "lamp" ? { temperature: e.params[0]!, resistance: lampResistance(e.params[0]!, e.params) } : {}),
       ...(e.kind === "memristor" ? { dopedWidth: e.params[2]!,
         resistance: e.params[0]! * (e.params[2]! / e.params[3]!) + e.params[1]! * (1 - e.params[2]! / e.params[3]!) } : {}),
       voltage: e.type === "176" ? e.params[1]! : e.kind === "capacitor" ? this.initialCapacitorVoltages[i]! : e.kind === "crystal" ? e.params[4]! : 0,
@@ -574,6 +581,18 @@ export class CircuitSimulation {
     }
     if (this.delaySamples + this.transmissionLines.size > this.limits.maxDelaySamples)
       throw new Error("circuit delay history limit exceeded");
+    const lamps = new Map(this.circuit.elements.flatMap((e, i) => {
+      if (e.kind !== "lamp") return [];
+      const previous = this.state.elements[i]!, resistance = lampResistance(previous.temperature!, e.params);
+      const capacity = .000157 * e.params[1]!;
+      // Resistance precedes heating; the previous electrical interval supplies
+      // heat, then the updated filament cools towards the measured 300 K ambient.
+      let temperature = previous.temperature! + previous.voltage * previous.current * timeStep / (capacity * e.params[3]! / .4);
+      temperature -= (temperature - 300) * timeStep / (capacity * e.params[4]! / .4 * 2600 / e.params[1]!);
+      if (!Number.isFinite(resistance) || !Number.isFinite(temperature) || temperature <= 0)
+        throw new Error("invalid lamp temperature or resistance");
+      return [[i, { temperature, resistance }] as const];
+    }));
     // Junction capacitance uses the previous completed voltage and retains
     // its own trapezoidal current, independently of the parallel diode.
     const varactors = new Map([...this.varactorCurrents].map(([i, current]) => {
@@ -748,6 +767,7 @@ export class CircuitSimulation {
       const [a = -1, b = -1, output = -1] = this.nodes[i]!, previous = this.state.elements[i]!;
       if (e.kind === "logic-output" && e.flags & 4) conductance(a, -1, 1e-6);
       else if (e.kind === "resistor") conductance(a, b, 1 / e.params[0]!);
+      else if (e.kind === "lamp") conductance(a, b, 1 / lamps.get(i)!.resistance);
       else if (e.kind === "spark-gap") conductance(a, b, 1 / e.params[digital[i] ? 0 : 1]!);
       else if (e.kind === "memristor") conductance(a, b, 1 / memristors.get(i)!.resistance);
       else if (e.kind === "potentiometer") {
@@ -1239,6 +1259,7 @@ export class CircuitSimulation {
       const voltage = e.kind === "triode" ? voltages[0]! - voltages[2]! : e.kind === "timer" ? voltages[5]! - (voltages[7] ?? 0) : outputDevice ? voltages.at(-1)! : (voltages[0] ?? 0) - (voltages[1] ?? 0);
       let amperes = 0;
       if (e.kind === "resistor") amperes = voltage / e.params[0]!;
+      if (e.kind === "lamp") amperes = voltage / lamps.get(i)!.resistance;
       if (e.kind === "spark-gap") amperes = voltage / e.params[digital[i] ? 0 : 1]!;
       if (e.kind === "memristor") amperes = voltage / memristors.get(i)!.resistance;
       if (e.kind === "crystal") {
@@ -1386,7 +1407,7 @@ export class CircuitSimulation {
         currents[0] = amperes; if (currents.length > 1) currents[1] = -amperes;
       }
       if (![amperes, ...currents].every(Number.isFinite)) throw new Error("circuit numerical overflow");
-      return { voltage, current: amperes, voltages, currents, charge: 0, ...memristors.get(i),
+      return { voltage, current: amperes, voltages, currents, charge: 0, ...memristors.get(i), ...lamps.get(i),
         ...(e.kind === "decimal-display" || e.kind === "segment-display" ? { displayValue: digital[i]! } : {}),
         ...(e.kind === "relay" ? { relayPosition: relays.get(i)!.position } : {}) };
     });

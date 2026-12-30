@@ -20,7 +20,8 @@ function requestBody(source: ByteSource | undefined, signal: AbortSignal): Reada
         signal.throwIfAborted();
         const next = await iterator.next();
         if (next.done) controller.close();
-        else controller.enqueue(next.value);
+        // Fetch can retain the bytes after the producer reuses its borrowed chunk.
+        else controller.enqueue(Uint8Array.from(next.value));
       } catch (error) { controller.error(error); }
     },
     async cancel(reason) { await iterator.return?.(reason); },

@@ -256,15 +256,15 @@ export function callStringMethod(
   return dispatch();
 }
 
-async function callStringIndexed(
+function callStringIndexed(
   receiver: SandboxValue,
   method: "repeat" | "at" | "charAt" | "charCodeAt" | "codePointAt",
   args: readonly SandboxValue[],
   budget: Budget,
   context?: SandboxCallContext
-): Promise<SandboxValue> {
+): SandboxValue | Promise<SandboxValue> {
   const frame = context?.reflectionFrame?.operation === `String.${method}` ? context.reflectionFrame : undefined;
-  const state = (frame?.state ?? {phase: "receiver", value: receiver}) as {
+  const state = (frame?.state ?? (typeof receiver === "string" ? {phase: "number", text: receiver} : {phase: "receiver", value: receiver})) as {
     phase: "receiver" | "string" | "number" | "apply" | "result";
     value?: SandboxValue; text?: string; number?: number; result?: string | number;
     conversion?: PrimitiveConversionState;
@@ -272,15 +272,27 @@ async function callStringIndexed(
   if (frame !== undefined) frame.state = state as unknown as SandboxValue;
   const release = retainValues(budget, () => [receiver, ...args, state as unknown as SandboxValue]);
   try {
+    const result = advance();
+    if (result instanceof Promise) return result.finally(release);
+    release();
+    return result;
+  } catch (error) {release(); throw error;}
+
+  function advance(): SandboxValue | Promise<SandboxValue> {
     if (state.phase === "receiver") {
-      if (state.value !== null && typeof state.value === "object") state.value = await objectToPrimitive(
+      if (state.value !== null && typeof state.value === "object") return objectToPrimitive(
         state.value, budget, context, new Set(), "string", false,
-        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}).then(value => {
+          state.value = value;
+          delete state.conversion;
+          state.phase = "string";
+          return advance();
+        });
       delete state.conversion;
       state.phase = "string";
     }
     if (state.phase === "string") {
-      try {state.text = await sandboxString(state.value, budget, context);}
+      try {state.text = sandboxString(state.value, budget, context) as string;}
       catch (error) {
         if (frame?.state === state && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
         throw error;
@@ -289,8 +301,15 @@ async function callStringIndexed(
       state.phase = "number";
     }
     if (state.phase === "number") {
-      state.number = await sandboxNumber(args[0], budget, context, false,
+      const number = sandboxNumber(args[0], budget, context, false,
         state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+      if (typeof number !== "number") return number.then(value => {
+        state.number = value;
+        delete state.conversion;
+        state.phase = "apply";
+        return advance();
+      });
+      state.number = number;
       delete state.conversion;
       state.phase = "apply";
     }
@@ -303,7 +322,7 @@ async function callStringIndexed(
       if (frame?.state === state && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
       throw error;
     }
-  } finally {release();}
+  }
 }
 
 function callStringMethodBody(
@@ -419,7 +438,9 @@ function callNormalize(
   context?: SandboxCallContext
 ): string | Promise<string> {
   const frame = context?.reflectionFrame?.operation === "String.normalize" ? context.reflectionFrame : undefined;
-  const state = (frame?.state ?? {phase: "receiver", value: receiver}) as {
+  const state = (frame?.state ?? (typeof receiver !== "string" ? {phase: "receiver", value: receiver}
+    : args[0] === undefined || typeof args[0] === "string" ? {phase: "apply", text: receiver, form: args[0]}
+    : {phase: "form", text: receiver, value: args[0]})) as {
     phase: "receiver" | "receiver-string" | "form" | "form-string" | "apply" | "result";
     value?: SandboxValue; text?: string; form?: string; result?: string; conversion?: PrimitiveConversionState;
   };
@@ -455,8 +476,8 @@ function callNormalize(
         delete state.value;
         if (state.phase === "receiver-string") {
           state.text = text;
-          if (args[0] !== undefined) {state.value = args[0]; state.phase = "form"; continue;}
-          state.form = undefined;
+          if (args[0] !== undefined && typeof args[0] !== "string") {state.value = args[0]; state.phase = "form"; continue;}
+          state.form = args[0];
         } else state.form = text;
         state.phase = "apply";
       }

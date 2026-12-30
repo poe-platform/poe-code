@@ -1,11 +1,12 @@
 import type { CommandDefinition } from "safe-bash-contracts";
-import { integer, options, UsageError } from "safe-bash-io-engine/internal";
+import { integer, UsageError } from "safe-bash-io-engine/internal";
+import { gnuInformationSync } from "safe-bash-io-engine/gnu-information";
 import { ByteOutput, command, type Session, type StreamFormatLimits } from "safe-bash-text-stream-engine/stream-format/shared";
 
-function tabStops(specifications: readonly string[], session: Session): (column: number) => number | undefined {
+function parseArguments(session: Session) {
   const stops: number[] = [];
   let absoluteRepeat = 0, relativeRepeat = 0;
-  for (const specification of specifications) {
+  const addTabs = (specification: string): void => {
     const entries = specification.split(/[, \t]+/u);
     let marker = "";
     for (const entry of entries) {
@@ -14,7 +15,8 @@ function tabStops(specifications: readonly string[], session: Session): (column:
       if (prefix) marker = prefix.at(-1)!;
       const number = entry.slice(prefix.length);
       if (!number) continue;
-      const stop = integer(number, marker ? 0 : 1);
+      if (!/^[0-9]+$/u.test(number)) throw new UsageError(`tab size contains invalid character(s): '${number}'`);
+      const stop = integer(number);
       if (marker === "+") {
         if (relativeRepeat) throw new UsageError("repeating tab stop must be last");
         relativeRepeat = stop;
@@ -22,10 +24,60 @@ function tabStops(specifications: readonly string[], session: Session): (column:
         if (absoluteRepeat) throw new UsageError("repeating tab stop must be last");
         absoluteRepeat = stop;
       } else {
-        if (stop <= (stops.at(-1) ?? 0)) throw new UsageError("tab stops must be ascending");
         stops.push(stop);
       }
     }
+  };
+  const args = session.context.args;
+  const operands: string[] = [];
+  let all = false, firstOnly = false, ended = false, digits = "";
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index]!;
+    if (ended || arg === "-" || !arg.startsWith("-")) {
+      operands.push(arg);
+      ended ||= session.context.env.POSIXLY_CORRECT !== undefined;
+      continue;
+    }
+    if (arg === "--") { ended = true; continue; }
+    if (arg.startsWith("--")) {
+      const equal = arg.indexOf("=");
+      const name = arg.slice(2, equal < 0 ? undefined : equal);
+      const matches = ["all", "tabs", "first-only", "help", "version"].filter(option => name.length > 0 && option.startsWith(name));
+      if (matches.length !== 1) throw new UsageError(`unrecognized option '${arg}'`);
+      const option = matches[0]!;
+      if (option === "tabs") {
+        const value = equal < 0 ? args[++index] : arg.slice(equal + 1);
+        if (value === undefined) throw new UsageError("option '--tabs' requires an argument");
+        addTabs(value);
+        all = true;
+      } else {
+        if (equal >= 0) throw new UsageError(`option '--${option}' does not take an argument`);
+        if (option === "all") all = true;
+        else if (option === "first-only") firstOnly = true;
+        else return { information: gnuInformationSync("unexpand", [`--${option}`])! };
+      }
+      continue;
+    }
+    for (let offset = 1; offset < arg.length; offset++) {
+      const option = arg[offset]!;
+      if (option === "a") all = true;
+      else if (option === "t") {
+        const value = arg.slice(offset + 1) || args[++index];
+        if (value === undefined) throw new UsageError("option requires an argument -- 't'");
+        addTabs(value);
+        all = true;
+        break;
+      } else if (option >= "0" && option <= "9") digits += option;
+      else if (option === ",") {
+        if (digits) { addTabs(digits); digits = ""; }
+      } else throw new UsageError(`invalid option -- '${option}'`);
+    }
+  }
+  // GNU accumulates legacy digits across options and finalizes ordering after information.
+  if (digits) addTabs(digits);
+  for (let index = 0; index < stops.length; index++) {
+    if (stops[index] === 0) throw new UsageError("tab size cannot be 0");
+    if (stops[index]! <= (stops[index - 1] ?? 0)) throw new UsageError("tab stops must be ascending");
   }
   if (absoluteRepeat && relativeRepeat) throw new UsageError("'/' specifier is mutually exclusive with '+'");
   let repeat = absoluteRepeat || relativeRepeat;
@@ -33,13 +85,13 @@ function tabStops(specifications: readonly string[], session: Session): (column:
   if (!stops.length && !repeat) repeat = 8;
   if (stops.length === 1 && !repeat) repeat = stops.pop()!;
   if (!stops.length && repeat > 0 && !relative) {
-    return column => {
+    return { operands, all: all && !firstOnly, nextTab: (column: number) => {
       const next = column + repeat - (column % repeat);
       if (next > Number.MAX_SAFE_INTEGER) session.check(next, Number.MAX_SAFE_INTEGER, "column");
       return next;
-    };
+    } };
   }
-  return column => {
+  return { operands, all: all && !firstOnly, nextTab: (column: number) => {
     let lower = 0, upper = stops.length;
     while (lower < upper) {
       session.charge();
@@ -52,23 +104,17 @@ function tabStops(specifications: readonly string[], session: Session): (column:
     const next = column + repeat - (column - origin) % repeat;
     session.check(next, Number.MAX_SAFE_INTEGER, "column");
     return next;
-  };
+  } };
 }
 
 export function createUnexpandWithSettings(limits: StreamFormatLimits): CommandDefinition {
   return command("unexpand", limits, async session => {
-    const specifications: string[] = [];
-    let digits = "";
-    // GNU accumulates legacy digits across options; only a comma or end of options commits them.
-    const parsed = options(session.context.args, "at:0123456789,", { all: "a", tabs: "t", "first-only": false },
-      session.context.env.POSIXLY_CORRECT !== undefined, undefined, undefined, (key, value) => {
-        if (key === "t") specifications.push(value!);
-        else if (key >= "0" && key <= "9") digits += key;
-        else if (key === "," && digits) { specifications.push(digits); digits = ""; }
-      });
-    if (digits) specifications.push(digits);
-    const nextTab = tabStops(specifications, session);
-    const all = !parsed.flags.has("first-only") && (parsed.flags.has("a") || parsed.flags.has("t"));
+    const parsed = parseArguments(session);
+    if (parsed.information !== undefined) {
+      await session.text(parsed.information);
+      return;
+    }
+    const { nextTab, all } = parsed;
     const output = new ByteOutput(session);
     let column = 0, initial = true, active = true;
     let pendingStart = 0, pendingCount = 0, pendingTab = false;

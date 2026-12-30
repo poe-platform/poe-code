@@ -399,6 +399,15 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
               }
               for (const child of Object.values(entry)) if (child !== null && typeof child === "object") pending.push(child);
             }
+            // A foreign realm can retain a host binding absent from the caller's initial inputs.
+            for (const value of Object.values(restoredSnapshot.heap ?? {})) {
+              const entry = value as {kind?: string; capability?: string};
+              if (entry.kind !== "host-function" || typeof entry.capability !== "string" || !entry.capability.startsWith("host:")) continue;
+              let path: unknown;
+              try {path = JSON.parse(entry.capability.slice("host:".length));}
+              catch {continue;} // Heap validation reports malformed capability identities.
+              if (Array.isArray(path) && path[0] === "<bindings>" && typeof path[1] === "string") required.add(path[1]);
+            }
             // Data already belongs to the saved heap. Only external capabilities
             // need the caller's current values to reconnect their implementations.
             suppliedBindings = Object.fromEntries(Object.getOwnPropertyNames(suppliedBindings).flatMap(name =>

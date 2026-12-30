@@ -189,3 +189,24 @@ it("uses the active run's checkpoint schedule inside foreign eval", async () => 
       .toMatchObject({ok: true, returnValue: 3});
   }
 });
+
+it("reconnects a foreign realm host binding used again after recovery", async () => {
+  const entered = Promise.withResolvers<void>();
+  const owner = await run("return eval", {bindings: {
+    mark: declareHostOperation((value: number) => {if (value === 1) entered.resolve();}, "re-issue")
+  }});
+  const source = 'return foreignEval("mark(1);mark(2);7");';
+  const original = run(source, {bindings: {foreignEval: owner.returnValue}});
+  await Promise.race([entered.promise, original.then(() => {throw new Error("Run completed before mark");})]);
+  let snapshot;
+  try {await original.pause(); snapshot = JSON.parse(await dump(original));}
+  finally {original.resume(); expect(await original).toMatchObject({ok: true, returnValue: 7});}
+  for (let cycle = 0; cycle < 2; cycle++) {
+    const mark = vi.fn();
+    expect(await run(source, {snapshot, bindings: {
+      foreignEval: owner.returnValue, mark: declareHostOperation(mark, "re-issue"),
+      get unused() {throw new Error("Unrelated input was read");}
+    }})).toMatchObject({ok: true, returnValue: 7});
+    expect(mark.mock.calls).toEqual([[2]]);
+  }
+});

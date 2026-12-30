@@ -8,7 +8,7 @@ import { toByteSource } from 'safe-bash-contracts';
 import { loadMediaAssets, mediaWasmLimits, runMediaWasm } from '../dist/index.js';
 import { nativeBuild } from './native-build.mjs';
 
-test('compiled C mktime preserves the DST flag across repeated local hours', async t => {
+test('compiled C localtime and mktime preserve seasonal DST and repeated local hours', async t => {
   const build = await nativeBuild('media-timezone-test');
   t.after(() => rm(build.root, { recursive: true, force: true }));
   build.run(build.compiler, [fileURLToPath(new URL('./fixtures/timezone.c', import.meta.url)),
@@ -33,9 +33,19 @@ test('compiled C mktime preserves the DST flag across repeated local hours', asy
     ['Europe/Dublin', [[1729989000, 1, 3600, 1729989000], [1729992600, 0, 0, 1729989000]]],
     ['Australia/Lord_Howe', [[1712414700, 1, 39600, 1712414700], [1712416500, 0, 37800, 1712414700]]],
     ['Pacific/Chatham', [[1712410200, 1, 49500, 1712410200], [1712413800, 0, 45900, 1712410200]]],
+    // Positive-DST Casablanca profile: +00 standard, +01 daylight. January
+    // and July agree, but the spring suspension must still clear tm_isdst.
+    ['Africa/Casablanca', [
+      [1704067200, 1, 3600, 1704067200],
+      [1710035999, 1, 3600, 1710035999], [1710036000, 0, 0, 1710032400],
+      [1711929600, 0, 0, 1711929600],
+      [1713059999, 0, 0, 1713059999], [1713060000, 1, 3600, 1713060000],
+      [1719792000, 1, 3600, 1719792000],
+    ]],
     // Explicit negative DST: the later occurrence is the one with DST set.
     ['IST-1GMT0,M10.5.0,M3.5.0/1', [[1729989000, 0, 3600, 1729989000], [1729992600, 1, 0, 1729989000]]],
     ['UTC', [[1730611800, 0, 0, 1730611800], [1730615400, 0, 0, 1730615400]]],
+    ['<+0545>-5:45', [[1704067200, 0, 20700, 1704067200]]],
   ];
   for (const [zone, rows] of cases) await t.test(zone, async () => {
     let stdout = '', stderr = '', reserved = 0;
@@ -51,6 +61,8 @@ test('compiled C mktime preserves the DST flag across repeated local hours', asy
     assert.equal(reserved, 0);
     assert.deepEqual(env, { TZ: zone });
     assert.deepEqual(stdout.trim().split('\n').map(line => JSON.parse(line)),
-      rows.map(([instant, dst, offset, unknown]) => [instant, dst, offset, instant, dst, offset, unknown, instant]));
+      rows.map(([instant, dst, offset, unknown]) => [instant, dst, offset, instant, dst, offset, unknown, instant,
+        new Date((instant + offset) * 1000).toISOString().slice(0, 19),
+        Number(rows.some(row => row[1] > 0))]));
   });
 });

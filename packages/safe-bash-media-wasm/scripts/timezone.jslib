@@ -88,10 +88,24 @@ addToLibrary({
     season: (year) => {
       if (mediaZone.year === year) return;
       mediaZone.year = year;
-      const january = mediaZone.offset(Date.UTC(year, 0, 1) / 1000);
-      const july = mediaZone.offset(Date.UTC(year, 6, 1) / 1000);
-      mediaZone.standard = mediaZone.rules ? mediaZone.rules.standard : Math.min(january, july);
-      mediaZone.summer = mediaZone.rules ? mediaZone.rules.summer : Math.max(january, july);
+      const date = new Date(0);
+      date.setUTCFullYear(year, 0, 1);
+      mediaZone.standard = mediaZone.summer = mediaZone.offset(date.getTime() / 1000);
+      if (mediaZone.rules) {
+        mediaZone.standard = mediaZone.rules.standard;
+        mediaZone.summer = mediaZone.rules.summer;
+        return;
+      }
+      // Intl supplies offsets, not DST flags. Retain the positive-DST profile
+      // (minimum = standard, maximum = daylight), including Casablanca's spring
+      // suspension. Sample each UTC day so equal January/July offsets, or a
+      // season between month starts, do not hide the change. This is an annual
+      // offset heuristic, not a reconstruction of historical tzdata DST flags.
+      for (date.setUTCDate(2); date.getUTCFullYear() === year; date.setUTCDate(date.getUTCDate() + 1)) {
+        const offset = mediaZone.offset(date.getTime() / 1000);
+        mediaZone.standard = Math.min(mediaZone.standard, offset);
+        mediaZone.summer = Math.max(mediaZone.summer, offset);
+      }
     },
   },
   _localtime_js__i53abi: true,

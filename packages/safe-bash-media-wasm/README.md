@@ -60,3 +60,15 @@ isolation with `Cross-Origin-Opener-Policy: same-origin` and
 allow the command workers created from `blob:` URLs.
 
 `readCompressedMediaBytes(url, readWasm?, signal?)` restores packaged Brotli assets before compilation. A custom reader receives the `.wasm.br` URL and returns its compressed bytes. Node uses its native decoder; browsers use the bundled portable decoder. Decoding never fetches a codec or starts another runtime.
+
+Compiled tools using `scripts/timezone.jslib` read the command's `TZ` without
+changing the host timezone. For IANA zones, calendar fields and UTC offsets come
+from the host's `Intl` timezone data. Because `Intl` does not expose DST flags,
+the helper samples each UTC day of the requested year and uses its lowest offset
+as standard time and its highest as daylight time. This preserves the positive-DST
+Casablanca profile (+00:00 standard, +01:00 daylight), including its spring
+suspension even when January and July agree. The result is cached for that year
+within the command. This convention does not reproduce every historical tzdata
+DST designation, political offset change, or season shorter than a day. Explicit
+POSIX rules instead use their declared standard and daylight offsets, including
+negative daylight adjustments.

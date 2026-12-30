@@ -23,7 +23,7 @@ function normalizeSyncDiffLines(text: string, opts: ReturnType<typeof flags>): s
     }
     let body = line.endsWith("\n") ? line.slice(0, -1) : line;
     if (opts.ignoreBlank && (body === "" || (opts.whitespace !== "exact" && /^[ \t\v\f\r]*$/u.test(body)))) continue;
-    if (opts.ignoreTabs) body = expandTabs(body, "", opts.tabsize, Infinity, opts.cLocale);
+    if (opts.ignoreTabs) body = expandTabs(body, "", opts.tabsize, Infinity, opts.cLocale, true);
     if (opts.whitespace !== "exact") {
       body = body.replace(/[ \t\v\f\r]+/gu, opts.whitespace === "all" ? "" : " ");
     }

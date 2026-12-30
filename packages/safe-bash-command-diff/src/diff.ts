@@ -28,7 +28,7 @@ async function comparisonLines(lines: string[], options: DiffFlags, budget: Budg
     budget.step(1 + line.length);
     { const c = budget.checkpoint(); if (c) await c; }
     let body = line.endsWith("\n") ? line.slice(0, -1) : line;
-    if (options.ignoreTabs) body = expandTabs(body, "", options.tabsize, budget.limits.maxInputBytes, options.cLocale);
+    if (options.ignoreTabs) body = expandTabs(body, "", options.tabsize, budget.limits.maxInputBytes, options.cLocale, true);
     if (whitespace !== "exact") body = body.replace(/[ \t\v\f\r]+/gu, whitespace === "all" ? "" : " ");
     if (options.ignoreTrailing || whitespace !== "exact") body = body.replace(/[ \t\v\f\r]+$/u, "");
     if (options.ignoreCase) body = body.replace(/[A-Z]/gu, letter => letter.toLowerCase());

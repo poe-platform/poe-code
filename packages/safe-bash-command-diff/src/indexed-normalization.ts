@@ -4,6 +4,7 @@ import { readBytes, type ByteSource } from "safe-bash-contracts";
 import { IndexedDocument } from "safe-bash-diff-engine/document";
 import { decodeBytes, encodeBytes } from "safe-bash-io-engine/byte-encoding";
 import type { DiffFlags } from "./diff-options.js";
+import { displayWidth } from "./diff-output.js";
 
 /** Hold only a pending CR across block boundaries. Lone CRs remain byte text. */
 export async function* stripTrailingCr(source: ByteSource, signal: AbortSignal): ByteSource {
@@ -55,7 +56,7 @@ export async function* expandedSource(document: IndexedDocument, start: number, 
         pending += character;
         if (character === "\r") column = 0;
         else if (character === "\b") column = Math.max(0, column - 1);
-        else if (character !== "\0" && character !== "\u0007" && character !== "\f" && character !== "\v") column += (cLocale && character >= "\u0080" ? 0 : character < "\u00a0" || character === "\u00ad" ? 1 : portableWidth(character.codePointAt(0)!));
+        else column += displayWidth(character, cLocale);
       }
       if (pending.length >= 4096) { yield encodeBytes(pending, utf8 ? "utf8" : "latin1"); pending = ""; }
     }

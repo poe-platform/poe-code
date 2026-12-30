@@ -71,6 +71,11 @@ region with polygon contours (`dimension: 2`). It accepts `signal`,
 two million vertices, one million faces and twenty million operations,
 including intermediate geometry. Unsupported modeling operations throw an
 explicit error. `meshBounds` and `meshVolume` inspect a generated solid.
+`fill()` removes holes from 2D regions while preserving separate outer shapes;
+it leaves 3D geometry unchanged, matching OpenSCAD. Legacy `assign()` bindings
+remain supported for older models, including files that newer native OpenSCAD
+versions no longer evaluate. Partial transform vectors and matrices use the
+native defaults for omitted or nonnumeric entries.
 Text selects supplied TrueType fonts by family and `:style=...`, with bundled
 Liberation Sans Regular as its fallback. `evaluateScad` returns a `fonts` map
 for font-file `use` declarations; pass it to `buildGeometry(scene, { fonts })`.

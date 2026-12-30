@@ -546,7 +546,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     maxX = Math.max(maxX, box.right + 16); maxY = Math.max(maxY, box.bottom + 16);
   }
   const scopes = (circuit.scopes ?? []).map((scope, index) => ({ scope, index }))
-    .filter(({ scope }) => !(scope.flags & 1024) && !(scope.flags & 64 && scope.xy?.slice(2).some(channel => channel >= 0)));
+    .filter(({ scope }) => !(scope.flags & 1024));
   const positions = [...new Set(scopes.map(({ scope }) => scope.position))].sort((a, b) => a - b);
   const scopeColumns = Math.min(3, positions.length);
   const width = Math.max(400, maxX - minX, scopeColumns * 296 + 16), height = Math.max(240, maxY - minY);
@@ -581,6 +581,8 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     if (scope.flags & 64) {
       const plotWidth = panelWidth - 32, plotHeight = 160;
       const samples = state.scopes?.[index]?.samples ?? [];
+      const modulated = scope.xy?.slice(2).some(channel => channel >= 0) ?? false;
+      const rgb = scope.xy?.slice(3).some(channel => channel >= 0) ?? false;
       const channels = [scope.xy?.[0] ?? 0, scope.xy?.[1] ?? 1];
       const axes = channels.map((channel, axis) => {
         const plot = scope.plots[channel];
@@ -597,19 +599,33 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         return { plot, values, coordinate, unit, manual, division: manual ? plot.manualScale! : span / .8 / size * plotHeight / 8 };
       });
       emit(`<g data-scope="${index}"><rect x="${f(x)}" y="${f(y)}" width="${f(panelWidth)}" height="${panelHeight}" rx="8" fill="${palette.surface}" stroke="${palette.border}"/>`);
-      emit(text(x + 16, y + 22, scope.label || "XY plot", palette.text, 12, "start"));
+      emit(text(x + 16, y + 22, scope.label || (rgb ? "RGB XY plot" : modulated ? "XY intensity plot" : "XY plot"), palette.text, 12, "start"));
       emit(`<svg x="${f(x + 16)}" y="${f(y + 40)}" width="${f(plotWidth)}" height="${plotHeight}" viewBox="0 0 ${f(plotWidth)} ${plotHeight}" overflow="hidden">`);
-      for (let tick = 0; tick <= 8; tick++) emit(`<path d="M0 ${tick * 20}H${f(plotWidth)}" stroke="${palette.border}" stroke-width=".5"/>`);
-      for (let tick = plotWidth / 2 % 20; tick < plotWidth; tick += 20) emit(`<path d="M${f(tick)} 0V${plotHeight}" stroke="${palette.border}" stroke-width=".5"/>`);
+      if (modulated) emit(`<rect width="${f(plotWidth)}" height="${plotHeight}" fill="#0b1120"/>`);
+      const grid = modulated ? "#334155" : palette.border;
+      for (let tick = 0; tick <= 8; tick++) emit(`<path d="M0 ${tick * 20}H${f(plotWidth)}" stroke="${grid}" stroke-width=".5"/>`);
+      for (let tick = plotWidth / 2 % 20; tick < plotWidth; tick += 20) emit(`<path d="M${f(tick)} 0V${plotHeight}" stroke="${grid}" stroke-width=".5"/>`);
       for (const [axis, values] of axes.entries()) if (values) {
         const zero = values.manual ? (axis ? plotHeight : plotWidth) / 2 : values.coordinate(0);
         emit(`<path d="${axis ? `M0 ${f(zero)}H${f(plotWidth)}` : `M${f(zero)} 0V${plotHeight}`}" stroke="${palette.muted}" stroke-width=".75"/>`);
       }
       const [horizontal, vertical] = axes;
       if (horizontal && vertical && samples.length) {
-        const path = samples.map((_, i) => `${i ? "L" : "M"}${f(horizontal.coordinate(horizontal.values[i]!))} ${f(vertical.coordinate(vertical.values[i]!))}`).join("");
-        emit(`<path data-scope-xy="${index}" d="${path}" fill="none" stroke="${palette.accent}" stroke-width="1.25"/>`);
-        emit(`<circle data-scope-xy-point="${index}" cx="${f(horizontal.coordinate(horizontal.values.at(-1)!))}" cy="${f(vertical.coordinate(vertical.values.at(-1)!))}" r="2.5" fill="${palette.text}"/>`);
+        const points = samples.map((_, i) => `${f(horizontal.coordinate(horizontal.values[i]!))} ${f(vertical.coordinate(vertical.values[i]!))}`);
+        if (modulated) {
+          let path = "", color = "", opacity = 0;
+          for (let i = 1; i <= samples.length; i++) {
+            const sample = samples[i], values = sample?.coupled?.[1024]?.values ?? sample?.values;
+            const nextColor = values ? `rgb(${[3, 4, 5].map(component => rgb ? Math.floor(255 * Math.max(0, Math.min(1, (values[scope.xy![component]!] ?? 0) / 5))) : 255).join(",")})` : "";
+            const nextOpacity = values ? scope.xy![2]! < 0 ? 1 : Math.min(1, Math.abs(values[scope.xy![2]!] ?? 0) / 5) : 0;
+            if (nextColor !== color || nextOpacity !== opacity || !values) {
+              if (path && opacity) emit(`<path data-scope-color="${index}" d="${path}" fill="none" stroke="${color}" stroke-opacity="${opacity}" stroke-width="1.25"/>`);
+              path = ""; color = nextColor; opacity = nextOpacity;
+            }
+            if (values && opacity) path += `${path ? "" : `M${points[i - 1]}`}L${points[i]}`;
+          }
+        } else emit(`<path data-scope-xy="${index}" d="M${points.join("L")}" fill="none" stroke="${palette.accent}" stroke-width="1.25"/>`);
+        emit(`<circle data-scope-xy-point="${index}" cx="${f(horizontal.coordinate(horizontal.values.at(-1)!))}" cy="${f(vertical.coordinate(vertical.values.at(-1)!))}" r="2.5" fill="${modulated ? "#f8fafc" : palette.text}"/>`);
       }
       emit("</svg>");
       for (const [axis, values] of axes.entries()) if (values) {

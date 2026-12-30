@@ -28,7 +28,8 @@ export class ScopeHistory {
       let error = Infinity;
       const channels = [scope.xy?.[0] ?? 0, scope.xy?.[1] ?? 1];
       if (scope.flags & 64 && first && middle && !scope.plots.some(p => p.flags & 1)
-        && !scope.xy?.slice(2).some(channel => channel >= 0) && channels.every(channel => values[channel] !== undefined)) {
+        && (scope.xy?.slice(2).every(channel => channel < 0 || values[channel] === middle.values[channel] && values[channel] === first.values[channel]) ?? true)
+        && channels.every(channel => values[channel] !== undefined)) {
         const points = channels.map(channel => {
           const a = first.values[channel]!, b = middle.values[channel]!, c = values[channel]!;
           const range = ranges[channel]![1]! - ranges[channel]![0]! || 1;

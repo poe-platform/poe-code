@@ -106,12 +106,13 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       params = [words[6] === "default" ? 0.805904783 : number(6, 0.805904783)];
       if (params[0]! <= 0) fail("expected positive diode forward voltage");
     } else if (kind === "led") {
-      if (flags & 2 && words[6] !== "old-default-led") fail(`unsupported LED model '${words[6]}'`);
+      if (flags & 2 && !["old-default-led", "default-led"].includes(words[6]!)) fail(`unsupported LED model '${words[6]}'`);
       const color = flags & 3 ? 7 : 6;
       const forward = flags & 2 || !(flags & 1) ? 2.1024259 : number(6);
       if (forward <= 0) fail("expected positive LED forward voltage");
       params = [forward, number(color, 1), number(color + 1, 0), number(color + 2, 0)];
       if (params.slice(1).some(c => c < 0 || c > 1)) fail("LED color channels must be between 0 and 1");
+      if (flags & 2 && words[6] === "default-led") params.push(3.73 * .025865, 9.32e-11, .042);
     } else if (kind === "opamp") {
       params = [number(6, 15), number(7, -15), xml ? number(8, 100000) : flags & 4 ? 1000 : 100000];
       if (params[2]! <= 0) fail("expected positive op-amp gain");

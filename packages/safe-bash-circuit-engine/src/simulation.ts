@@ -41,14 +41,30 @@ function waveform(params: readonly number[], time: number): number {
   return offset + amplitude * value;
 }
 
-/** Legacy Falstad junctions use ideality 2 at 300 K. The saved forward
- * voltage specifies the one-ampere point, which sets saturation current. */
-function junction(voltage: number, forward: number): { current: number; conductance: number } {
-  const thermal = 2 * 0.025865;
-  const saturation = 1 / Math.expm1(forward / thermal);
-  const exponential = Math.exp(Math.min(80, voltage / thermal));
-  return { current: saturation * (exponential - 1) + 1e-12 * voltage,
-    conductance: saturation * exponential / thermal + 1e-12 };
+/** Legacy junctions use ideality 2 at 300 K and a saved one-ampere voltage.
+ * Modern LEDs also have an internal series resistor in their measured I/V curve. */
+function junction(voltage: number, element: CircuitElement): { current: number; conductance: number } {
+  const thermal = element.params[4] ?? 2 * 0.025865;
+  const saturation = element.params[5] ?? 1 / Math.expm1(element.params[0]! / thermal);
+  const resistance = element.params[6] ?? 0;
+  let internal = voltage;
+  if (resistance) {
+    // Start above the unique solution of V = Vjunction + R * I(Vjunction).
+    // Newton then decreases monotonically, without large forward exponentials.
+    internal = Math.min(voltage, thermal * Math.log1p(Math.max(0, voltage) / (resistance * saturation)));
+    for (let iteration = 0; iteration < 20; iteration++) {
+      const exponential = Math.exp(Math.min(80, internal / thermal));
+      const correction = (internal + resistance * saturation * (exponential - 1) - voltage)
+        / (1 + resistance * saturation * exponential / thermal);
+      internal -= correction;
+      if (Math.abs(correction) < 1e-12) break;
+    }
+  }
+  const exponential = Math.exp(Math.min(80, internal / thermal));
+  const conductance = saturation * exponential / thermal;
+  const leakage = element.params[5] === undefined ? 1e-12 : 0;
+  return { current: saturation * (exponential - 1) + leakage * voltage,
+    conductance: conductance / (1 + resistance * conductance) + leakage };
 }
 
 /** Ebers–Moll transport model: default Is=100 fA, reverse beta=1, at 300 K.
@@ -400,7 +416,7 @@ export class CircuitSimulation {
         voltageSource(positive, negative, k, e.kind === "sweep" ? e.params[2]! * Math.sin(this.sweeps.get(i)!.phase) : waveform(e.params, this.state.time));
       } else if (e.kind === "diode" || e.kind === "led") {
         const voltage = (a < 0 ? 0 : solution[a]!) - (b < 0 ? 0 : solution[b]!);
-        const model = junction(voltage, e.params[0]!);
+        const model = junction(voltage, e);
         conductance(a, b, model.conductance);
         current(a, b, model.current - model.conductance * voltage);
       } else if (e.kind === "transistor" || e.kind === "mosfet") {
@@ -491,9 +507,9 @@ export class CircuitSimulation {
       if (e.kind !== "diode" && e.kind !== "led") return true;
       const [a = -1, b = -1] = this.nodes[i]!;
       const previous = at(a) - at(b), voltage = (a < 0 ? 0 : next[a]!) - (b < 0 ? 0 : next[b]!);
-      const model = junction(previous, e.params[0]!);
+      const model = junction(previous, e);
       const linear = model.current + model.conductance * (voltage - previous);
-      const actual = junction(voltage, e.params[0]!).current;
+      const actual = junction(voltage, e).current;
       return Math.abs(actual - linear) <= 1e-12 + 1e-8 * Math.abs(actual);
     });
     if (!nonlinear || (!channelLimited && (delta < 1e-8 || junctionsConverged))) { solution = next; converged = true; break; }
@@ -564,7 +580,7 @@ export class CircuitSimulation {
       if (e.kind === "current") amperes = e.params[0]!;
       if (e.kind === "voltage" || e.kind === "rail" || e.kind === "sweep") amperes = solution[this.sourceIndices[i]!]! * (e.kind === "voltage" ? -1 : 1);
       if (outputDevice || e.kind === "logic-input") amperes = solution[this.sourceIndices[i]!]!;
-      if (e.kind === "diode" || e.kind === "led") amperes = junction(voltage, e.params[0]!).current;
+      if (e.kind === "diode" || e.kind === "led") amperes = junction(voltage, e).current;
       if (!Number.isFinite(amperes)) throw new Error("circuit numerical overflow");
       const channel = e.kind === "mosfet" ? mosfet(voltages, e.flags, e.params[0]!, e.params[1]!) : undefined;
       const currents = e.kind === "transistor" ? bipolar(voltages, e.params[0]!, e.params[3]!).currents

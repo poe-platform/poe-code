@@ -2,6 +2,17 @@ import { expect, test } from "vitest";
 import { parseXml } from "@poe-code/xml-ast";
 import { CircuitSimulation, parseCircuit, renderCircuit, formatQuantity } from "./index.js";
 
+test("public bootstrap captions keep their supplied baselines without automatic wrapping", () => {
+  const first = "The high-side gate has to go well above the 24 V supply to turn that MOSFET fully on.";
+  const second = "Flip the switch to run its gate from the 12 V supply instead.";
+  const circuit = parseCircuit(`<cir><x x="50 345 659 348" f="4" si="16" te="${first}"/><x x="50 369 464 372" f="4" si="16" te="${second}"/></cir>`);
+  const svg = renderCircuit(circuit, new CircuitSimulation(circuit).snapshot());
+  expect(svg).toContain(`>${first}</text>`);
+  expect(svg).toContain(`>${second}</text>`);
+  const texts = parseXml(svg).children.flatMap(e => e.children).filter(e => e.name === "text" && [first, second].includes(e.text));
+  expect(texts.map(e => e.attributes.find(a => a.name === "y")?.value)).toEqual(["345", "369"]);
+});
+
 test("the saved hide-values setting keeps dense schematics readable in both formats", () => {
   for (const source of [
     "$ 17 .000005 1 50 5\nr 0 0 80 0 0 1000\nc 80 0 80 80 0 .000001 0\nl 80 80 0 80 0 .01 0\nx 0 -40 80 -40 4 16 Ladder",

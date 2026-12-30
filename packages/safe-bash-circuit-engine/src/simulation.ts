@@ -311,6 +311,10 @@ export class CircuitSimulation {
         connect(pins[2]!, pins[3]!);
         continue;
       }
+      if (e.kind === "multiplexer" || e.kind === "demultiplexer") {
+        pins.forEach((pin, index) => connect(pin, (e.kind === "multiplexer" ? index === pins.length - 1 : index < 2 ** e.params[0]!) ? ground : pin));
+        continue;
+      }
       if (e.kind === "segment-decoder") {
         pins.forEach((pin, index) => connect(pin, index < 7 ? ground : pin));
         continue;
@@ -422,7 +426,7 @@ export class CircuitSimulation {
     this.capacitorResistance = series;
     let size = this.nodeCount;
     this.sourceIndices = circuit.elements.map(e => {
-      const count = e.kind === "segment-decoder" ? 7 : e.kind === "vco" ? 3 : e.kind === "flip-flop" ? 2 : (e.kind === "decade" || e.kind === "binary-counter") ? e.params[0]! : ["ammeter", "voltage", "rail", "sweep", "am-source", "fm-source", "opamp", "comparator", "phase-comparator", "current-conveyor", "logic-input", "inverter", "schmitt", "and", "nand", "or", "nor", "xor"].includes(e.kind) ? 1 : 0;
+      const count = e.kind === "multiplexer" ? 1 : e.kind === "demultiplexer" ? 2 ** e.params[0]! : e.kind === "segment-decoder" ? 7 : e.kind === "vco" ? 3 : e.kind === "flip-flop" ? 2 : (e.kind === "decade" || e.kind === "binary-counter") ? e.params[0]! : ["ammeter", "voltage", "rail", "sweep", "am-source", "fm-source", "opamp", "comparator", "phase-comparator", "current-conveyor", "logic-input", "inverter", "schmitt", "and", "nand", "or", "nor", "xor"].includes(e.kind) ? 1 : 0;
       const offset = size; size += count; return count ? offset : -1;
     });
     this.size = size;
@@ -557,7 +561,7 @@ export class CircuitSimulation {
     // linear circuit propagates one stage per step; analog devices can request
     // further solves that propagate those outputs within the same timestep.
     const nonlinear = this.circuit.elements.some(e => ["diode", "led", "transistor", "mosfet", "jfet", "opamp", "comparator", "decade"].includes(e.kind));
-    const hasLogic = this.circuit.elements.some(e => ["and", "nand", "or", "nor", "xor", "flip-flop", "binary-counter", "phase-comparator", "segment-decoder", "timer", "decade"].includes(e.kind));
+    const hasLogic = this.circuit.elements.some(e => ["and", "nand", "or", "nor", "xor", "flip-flop", "binary-counter", "phase-comparator", "segment-decoder", "multiplexer", "demultiplexer", "timer", "decade"].includes(e.kind));
     const junctionOnly = !hasLogic && !this.circuit.elements.some(e => e.kind === "opamp" || e.kind === "comparator");
     // Transistors and internal series junctions limit their own Newton steps.
     // Global damping as well changes their startup when logic is present.
@@ -866,6 +870,15 @@ export class CircuitSimulation {
           target = Math.max(previous.voltage - change, Math.min(previous.voltage + change, target));
         }
         voltageSource(pins.at(-1)!, -1, this.sourceIndices[i]!, target);
+      } else if (e.kind === "multiplexer" || e.kind === "demultiplexer") {
+        const pins = this.nodes[i]!, count = 2 ** e.params[0]!, mux = e.kind === "multiplexer";
+        const high = (pin: number): boolean => pins[pin]! >= 0 && sampled[pins[pin]!]! > 2.5;
+        const selected = pins.slice(count, -1).reduce((value, _, bit) => value + (high(count + bit) ? 2 ** bit : 0), 0);
+        const input = high(mux ? selected : pins.length - 1);
+        for (let pin = 0; pin < (mux ? 1 : count); pin++) {
+          const on = this.steps === 1 && iteration === 0 ? false : mux || pin === selected ? input : Boolean(e.flags & 16);
+          voltageSource(pins[mux ? pins.length - 1 : pin]!, -1, this.sourceIndices[i]! + pin, on ? 5 : 0);
+        }
       } else if (e.kind === "segment-decoder") {
         const pins = this.nodes[i]!;
         const value = pins.slice(7).reduce((value, node) => 2 * value + (node >= 0 && sampled[node]! > 2.5 ? 1 : 0), 0);
@@ -1151,6 +1164,10 @@ export class CircuitSimulation {
         currents[output] = solution[this.sourceIndices[i]!]!;
         currents[output + 1] = solution[this.sourceIndices[i]! + 1]!;
         amperes = currents[output]! + currents[output + 1]!;
+      } else if (e.kind === "multiplexer") {
+        currents[currents.length - 1] = solution[this.sourceIndices[i]!]!;
+      } else if (e.kind === "demultiplexer") {
+        for (let pin = 0; pin < 2 ** e.params[0]!; pin++) currents[pin] = solution[this.sourceIndices[i]! + pin]!;
       } else if (e.kind === "segment-decoder") {
         for (let pin = 0; pin < 7; pin++) currents[pin] = solution[this.sourceIndices[i]! + pin]!;
       } else if (e.kind === "decade" || e.kind === "binary-counter") {

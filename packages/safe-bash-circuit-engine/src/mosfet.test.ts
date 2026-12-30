@@ -127,3 +127,28 @@ x 422 380 438 380 2 24 Q`);
   expect(state.elements[44]!.voltage).toBeCloseTo(4.999999500201587, 5);
   expect(state.elements[45]!.voltage).toBeCloseTo(.0000028571425946698792, 5);
 });
+
+test.each([
+  ['f="0" vt=".7" be=".2"', .7, .2, 0, .52],
+  ['f="1" vt=".7" be=".2"', .7, .2, 1, 2e-8],
+  ['f="32" vt=".7" be=".2"', .7, .2, 32, .52],
+  ['f="0" vt=".7"', .7, .02, 0, .052],
+  ['f="0" be=".2"', 1.5, .2, 0, .225000005],
+  ['f="0"', 1.5, .02, 0, .022500005],
+  ['f="0" mo="default" vt=".7" be=".2"', 1.5, .02, 32, .022500005]
+])("XML MOSFET numeric attributes and named model precedence: %s", (attributes, threshold, beta, flags, current) => {
+  const circuit = parseCircuit(`<cir><f x="240 240 320 240" ${attributes}/><R x="240 240 208 208" maxv="4"/><R x="320 256 352 288" maxv="1"/><R x="320 224 352 256" maxv="3"/></cir>`);
+  expect(circuit.elements[0]!.params).toEqual([threshold, beta]);
+  expect(circuit.elements[0]!.flags).toBe(flags);
+  const fet = new CircuitSimulation(circuit).step().elements[0]!;
+  expect(fet.current).toBeCloseTo(current, 12);
+  expect(fet.currents[2]).toBeCloseTo(current + (flags & 32 ? 1.7143528192808883e-7 : 0), 12);
+});
+
+test.each([
+  [96, "default-nodiode", 0], [32, "default-digital", 4], [96, "default", 32]
+])("named XML model %s/%s overrides legacy model flags", (flags, model, effective) => {
+  const circuit = parseCircuit(`<cir><f x="240 240 320 240" f="${flags}" mo="${model}"/></cir>`);
+  expect(circuit.elements[0]!.flags).toBe(effective);
+  expect(elementPins(circuit.elements[0]!)).toHaveLength(3);
+});

@@ -65,7 +65,9 @@ cutoff leakage, linear and saturation regions, and analog/digital symbols. Their
 terminal order is gate, source, drain, followed by the optional body terminal.
 Scalar current reports channel drain current; terminal currents also include body
 diodes. XML `default`, `default-body`, `default-nodiode` and `default-digital`
-models are supported. Named custom transistor models remain unsupported. Logic gates
+models are supported. Older XML MOSFETs retain numeric `vt` and `be`; an explicit
+named model takes precedence over those values and legacy model flags. Named
+custom transistor models remain unsupported. Logic gates
 and ICs use behavioral models; this is not a transistor-level timing or thermal
 model. Custom diode model declarations and unsupported component types are not
 silently approximated. A 555 uses its control-voltage divider, supply-relative comparators, reset

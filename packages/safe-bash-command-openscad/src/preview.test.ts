@@ -48,8 +48,8 @@ describe.each(["command", "plugin"])("%s echo preview evaluation", entry => {
 test.each([
   { args: [], defines: { $preview: false }, expected: false },
   { args: [], defines: { $preview: true }, expected: true },
-  { args: ["--preview"], defines: { $preview: false }, expected: true },
-  { args: ["--render"], defines: { $preview: true }, expected: false },
+  { args: ["--preview"], defines: { $preview: false }, expected: false },
+  { args: ["--render"], defines: { $preview: true }, expected: true },
   { args: ["--render", "--preview"], defines: {}, expected: true },
   { args: ["--preview", "--render"], defines: {}, expected: true },
   { args: ["--preview", "--render", "-D", "$preview=false"], defines: {}, expected: false },

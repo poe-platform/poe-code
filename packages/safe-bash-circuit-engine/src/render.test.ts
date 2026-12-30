@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { parseXml } from "@poe-code/xml-ast";
 import { CircuitSimulation, parseCircuit, renderCircuit, formatQuantity } from "./index.js";
 
 test("zero measurements do not acquire a giga prefix", () => {
@@ -74,4 +75,21 @@ test("text annotations use their source origin and preserve complemented signal 
   const svg = renderCircuit(circuit, new CircuitSimulation(circuit).snapshot());
   expect(svg).toContain('text-anchor="start"');
   expect(svg).toContain('text-decoration="overline"');
+});
+
+test("adjacent four-input gates in the public mux8 leave clearance between their bodies", () => {
+  // Unchanged gate records from circuitjs118/circuits/mux8.txt.
+  const circuit = parseCircuit('<cir><And x="448 128 560 128" f="0" in="4"/><And x="448 224 560 224" f="0" in="4"/></cir>');
+  const svg = parseXml(renderCircuit(circuit, new CircuitSimulation(circuit).snapshot()));
+  const drawing = svg.children.find(e => e.name === "g")!;
+  const gates = drawing.children.filter(e => e.attributes.some(a => a.name === "data-kind" && a.value === "and"));
+  const bounds = gates.map((gate, i) => {
+    const rect = gate.children.find(e => e.name === "g")!.children.find(e => e.name === "rect")!;
+    const top = circuit.elements[i]!.start[1] + Number(rect.attributes.find(a => a.name === "y")!.value);
+    return { top, bottom: top + Number(rect.attributes.find(a => a.name === "height")!.value) };
+  });
+  expect(bounds).toHaveLength(2);
+  expect(bounds[0]!.bottom).toBeLessThan(bounds[1]!.top);
+  expect(bounds[0]!.top).toBeLessThan(96); // Encloses the outer input at y=96.
+  expect(bounds[0]!.bottom).toBeGreaterThan(160);
 });

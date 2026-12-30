@@ -117,7 +117,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       if (element.kind === "led") emit(`<path d="M${f(center + 2)} -17l8 -8m-5 0h5v5M${f(center + 12)} -14l8 -8m-5 0h5v5"/>`);
     } else if (["and", "nand", "or", "nor", "xor", "inverter"].includes(element.kind)) {
       const count = element.kind === "inverter" ? 1 : element.params[0]!, spacing = element.flags & 1 ? 8 : 16;
-      const inverted = ["nand", "nor", "inverter"].includes(element.kind), halfHeight = Math.max(20, count * spacing);
+      const inverted = ["nand", "nor", "inverter"].includes(element.kind), halfHeight = Math.max(20, (Math.floor(count / 2) + 0.5) * spacing);
       for (let input = 0; input < count; input++) {
         const pin = elementPins(element)[input]!;
         const offset = length ? ((pin[1] - y) * dx - (pin[0] - x) * dy) / length : 0;

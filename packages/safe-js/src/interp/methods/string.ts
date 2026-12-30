@@ -28,7 +28,7 @@ import {
 } from "../values.js";
 import { callRegexMethod, executeRegex, getRegexMember, regexExec, regexFlagProperties, regexSearch, toMatchArray, type RegexExecState } from "./regex.js";
 import { restoreSandboxRegExpIterator } from "../regexp-iterator.js";
-import { changeStringLocaleCase, compareStringLocale } from "./string-locale.js";
+import { callStringLocale } from "./string-locale.js";
 import { createStringHtml, stringHtmlMethods } from "./string-html.js";
 import { callStringSearch } from "./string-search.js";
 import { callStringTransform } from "./string-transform.js";
@@ -187,6 +187,8 @@ export function callStringMethod(
   if (methodName === "padStart" || methodName === "padEnd") return callStringPadding(value, methodName, args, budget, context);
   if (methodName === "startsWith" || methodName === "endsWith" || methodName === "includes" || methodName === "indexOf" || methodName === "lastIndexOf")
     return callStringSearch(value, methodName, args, budget, context);
+  if (methodName === "toLocaleLowerCase" || methodName === "toLocaleUpperCase" || methodName === "localeCompare")
+    return callStringLocale(value, methodName, args, budget, context);
   if (methodName === "concat") return callConcat(value, args, budget, context);
   if (methodName === "replace" || methodName === "replaceAll")
     return callReplaceLikeMethod(value, methodName, args, budget, callClosure, context);
@@ -363,11 +365,6 @@ function callStringMethodBody(
   if ((methodName === "match" || methodName === "matchAll" || methodName === "search") && !isSandboxRegex(args[0])) {
     return callStringPattern(value, methodName, args[0], budget, parent, context);
   }
-
-  if (methodName === "toLocaleLowerCase" || methodName === "toLocaleUpperCase")
-    return changeStringLocaleCase(value, methodName, args, budget, context);
-  if (methodName === "localeCompare")
-    return compareStringLocale(value, args, budget, context);
 
   const operation = budget.acquireCompileOwner(false, parent?.owner);
   const compilation = new CompileScope(operation.owner);

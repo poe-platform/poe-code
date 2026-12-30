@@ -1,0 +1,386 @@
+[
+  {
+    "name": "TB/single",
+    "direction": "TB",
+    "kind": "single",
+    "outer": "Outer",
+    "inner": "Inner",
+    "args": [
+      "-Tjson0"
+    ],
+    "input": "digraph G {rankdir=TB;subgraph cluster_outer {label=\"Outer\";subgraph cluster_inner {label=\"Inner\";a->b;}}}",
+    "files": {}
+  },
+  {
+    "name": "TB/inner-multiline",
+    "direction": "TB",
+    "kind": "inner-multiline",
+    "outer": "Outer",
+    "inner": "Inner\\nStage two",
+    "args": [
+      "-Tjson0"
+    ],
+    "input": "digraph G {rankdir=TB;subgraph cluster_outer {label=\"Outer\";subgraph cluster_inner {label=\"Inner\\nStage two\";a->b;}}}",
+    "files": {}
+  },
+  {
+    "name": "TB/outer-multiline",
+    "direction": "TB",
+    "kind": "outer-multiline",
+    "outer": "Outer\\nDepartment",
+    "inner": "Inner",
+    "args": [
+      "-Tjson0"
+    ],
+    "input": "digraph G {rankdir=TB;subgraph cluster_outer {label=\"Outer\\nDepartment\";subgraph cluster_inner {label=\"Inner\";a->b;}}}",
+    "files": {}
+  },
+  {
+    "name": "TB/both-multiline",
+    "direction": "TB",
+    "kind": "both-multiline",
+    "outer": "Outer\\nDepartment",
+    "inner": "Inner\\nStage two",
+    "args": [
+      "-Tjson0"
+    ],
+    "input": "digraph G {rankdir=TB;subgraph cluster_outer {label=\"Outer\\nDepartment\";subgraph cluster_inner {label=\"Inner\\nStage two\";a->b;}}}",
+    "files": {}
+  },
+  {
+    "name": "TB/outer-empty",
+    "direction": "TB",
+    "kind": "outer-empty",
+    "outer": "",
+    "inner": "Inner",
+    "args": [
+      "-Tjson0"
+    ],
+    "input": "digraph G {rankdir=TB;subgraph cluster_outer {label=\"\";subgraph cluster_inner {label=\"Inner\";a->b;}}}",
+    "files": {}
+  },
+  {
+    "name": "TB/inner-empty",
+    "direction": "TB",
+    "kind": "inner-empty",
+    "outer": "Outer",
+    "inner": "",
+    "args": [
+      "-Tjson0"
+    ],
+    "input": "digraph G {rankdir=TB;subgraph cluster_outer {label=\"Outer\";subgraph cluster_inner {label=\"\";a->b;}}}",
+    "files": {}
+  },
+  {
+    "name": "TB/both-empty",
+    "direction": "TB",
+    "kind": "both-empty",
+    "outer": "",
+    "inner": "",
+    "args": [
+      "-Tjson0"
+    ],
+    "input": "digraph G {rankdir=TB;subgraph cluster_outer {label=\"\";subgraph cluster_inner {label=\"\";a->b;}}}",
+    "files": {}
+  },
+  {
+    "name": "TB/siblings",
+    "direction": "TB",
+    "kind": "siblings",
+    "outer": "Outer",
+    "inner": "Inner",
+    "args": [
+      "-Tjson0"
+    ],
+    "input": "digraph G {rankdir=TB;subgraph cluster_outer {label=\"Outer\";m->n;}subgraph cluster_inner {label=\"Inner\";a->b;}}",
+    "files": {}
+  },
+  {
+    "name": "BT/single",
+    "direction": "BT",
+    "kind": "single",
+    "outer": "Outer",
+    "inner": "Inner",
+    "args": [
+      "-Tjson0"
+    ],
+    "input": "digraph G {rankdir=BT;subgraph cluster_outer {label=\"Outer\";subgraph cluster_inner {label=\"Inner\";a->b;}}}",
+    "files": {}
+  },
+  {
+    "name": "BT/inner-multiline",
+    "direction": "BT",
+    "kind": "inner-multiline",
+    "outer": "Outer",
+    "inner": "Inner\\nStage two",
+    "args": [
+      "-Tjson0"
+    ],
+    "input": "digraph G {rankdir=BT;subgraph cluster_outer {label=\"Outer\";subgraph cluster_inner {label=\"Inner\\nStage two\";a->b;}}}",
+    "files": {}
+  },
+  {
+    "name": "BT/outer-multiline",
+    "direction": "BT",
+    "kind": "outer-multiline",
+    "outer": "Outer\\nDepartment",
+    "inner": "Inner",
+    "args": [
+      "-Tjson0"
+    ],
+    "input": "digraph G {rankdir=BT;subgraph cluster_outer {label=\"Outer\\nDepartment\";subgraph cluster_inner {label=\"Inner\";a->b;}}}",
+    "files": {}
+  },
+  {
+    "name": "BT/both-multiline",
+    "direction": "BT",
+    "kind": "both-multiline",
+    "outer": "Outer\\nDepartment",
+    "inner": "Inner\\nStage two",
+    "args": [
+      "-Tjson0"
+    ],
+    "input": "digraph G {rankdir=BT;subgraph cluster_outer {label=\"Outer\\nDepartment\";subgraph cluster_inner {label=\"Inner\\nStage two\";a->b;}}}",
+    "files": {}
+  },
+  {
+    "name": "BT/outer-empty",
+    "direction": "BT",
+    "kind": "outer-empty",
+    "outer": "",
+    "inner": "Inner",
+    "args": [
+      "-Tjson0"
+    ],
+    "input": "digraph G {rankdir=BT;subgraph cluster_outer {label=\"\";subgraph cluster_inner {label=\"Inner\";a->b;}}}",
+    "files": {}
+  },
+  {
+    "name": "BT/inner-empty",
+    "direction": "BT",
+    "kind": "inner-empty",
+    "outer": "Outer",
+    "inner": "",
+    "args": [
+      "-Tjson0"
+    ],
+    "input": "digraph G {rankdir=BT;subgraph cluster_outer {label=\"Outer\";subgraph cluster_inner {label=\"\";a->b;}}}",
+    "files": {}
+  },
+  {
+    "name": "BT/both-empty",
+    "direction": "BT",
+    "kind": "both-empty",
+    "outer": "",
+    "inner": "",
+    "args": [
+      "-Tjson0"
+    ],
+    "input": "digraph G {rankdir=BT;subgraph cluster_outer {label=\"\";subgraph cluster_inner {label=\"\";a->b;}}}",
+    "files": {}
+  },
+  {
+    "name": "BT/siblings",
+    "direction": "BT",
+    "kind": "siblings",
+    "outer": "Outer",
+    "inner": "Inner",
+    "args": [
+      "-Tjson0"
+    ],
+    "input": "digraph G {rankdir=BT;subgraph cluster_outer {label=\"Outer\";m->n;}subgraph cluster_inner {label=\"Inner\";a->b;}}",
+    "files": {}
+  },
+  {
+    "name": "LR/single",
+    "direction": "LR",
+    "kind": "single",
+    "outer": "Outer",
+    "inner": "Inner",
+    "args": [
+      "-Tjson0"
+    ],
+    "input": "digraph G {rankdir=LR;subgraph cluster_outer {label=\"Outer\";subgraph cluster_inner {label=\"Inner\";a->b;}}}",
+    "files": {}
+  },
+  {
+    "name": "LR/inner-multiline",
+    "direction": "LR",
+    "kind": "inner-multiline",
+    "outer": "Outer",
+    "inner": "Inner\\nStage two",
+    "args": [
+      "-Tjson0"
+    ],
+    "input": "digraph G {rankdir=LR;subgraph cluster_outer {label=\"Outer\";subgraph cluster_inner {label=\"Inner\\nStage two\";a->b;}}}",
+    "files": {}
+  },
+  {
+    "name": "LR/outer-multiline",
+    "direction": "LR",
+    "kind": "outer-multiline",
+    "outer": "Outer\\nDepartment",
+    "inner": "Inner",
+    "args": [
+      "-Tjson0"
+    ],
+    "input": "digraph G {rankdir=LR;subgraph cluster_outer {label=\"Outer\\nDepartment\";subgraph cluster_inner {label=\"Inner\";a->b;}}}",
+    "files": {}
+  },
+  {
+    "name": "LR/both-multiline",
+    "direction": "LR",
+    "kind": "both-multiline",
+    "outer": "Outer\\nDepartment",
+    "inner": "Inner\\nStage two",
+    "args": [
+      "-Tjson0"
+    ],
+    "input": "digraph G {rankdir=LR;subgraph cluster_outer {label=\"Outer\\nDepartment\";subgraph cluster_inner {label=\"Inner\\nStage two\";a->b;}}}",
+    "files": {}
+  },
+  {
+    "name": "LR/outer-empty",
+    "direction": "LR",
+    "kind": "outer-empty",
+    "outer": "",
+    "inner": "Inner",
+    "args": [
+      "-Tjson0"
+    ],
+    "input": "digraph G {rankdir=LR;subgraph cluster_outer {label=\"\";subgraph cluster_inner {label=\"Inner\";a->b;}}}",
+    "files": {}
+  },
+  {
+    "name": "LR/inner-empty",
+    "direction": "LR",
+    "kind": "inner-empty",
+    "outer": "Outer",
+    "inner": "",
+    "args": [
+      "-Tjson0"
+    ],
+    "input": "digraph G {rankdir=LR;subgraph cluster_outer {label=\"Outer\";subgraph cluster_inner {label=\"\";a->b;}}}",
+    "files": {}
+  },
+  {
+    "name": "LR/both-empty",
+    "direction": "LR",
+    "kind": "both-empty",
+    "outer": "",
+    "inner": "",
+    "args": [
+      "-Tjson0"
+    ],
+    "input": "digraph G {rankdir=LR;subgraph cluster_outer {label=\"\";subgraph cluster_inner {label=\"\";a->b;}}}",
+    "files": {}
+  },
+  {
+    "name": "LR/siblings",
+    "direction": "LR",
+    "kind": "siblings",
+    "outer": "Outer",
+    "inner": "Inner",
+    "args": [
+      "-Tjson0"
+    ],
+    "input": "digraph G {rankdir=LR;subgraph cluster_outer {label=\"Outer\";m->n;}subgraph cluster_inner {label=\"Inner\";a->b;}}",
+    "files": {}
+  },
+  {
+    "name": "RL/single",
+    "direction": "RL",
+    "kind": "single",
+    "outer": "Outer",
+    "inner": "Inner",
+    "args": [
+      "-Tjson0"
+    ],
+    "input": "digraph G {rankdir=RL;subgraph cluster_outer {label=\"Outer\";subgraph cluster_inner {label=\"Inner\";a->b;}}}",
+    "files": {}
+  },
+  {
+    "name": "RL/inner-multiline",
+    "direction": "RL",
+    "kind": "inner-multiline",
+    "outer": "Outer",
+    "inner": "Inner\\nStage two",
+    "args": [
+      "-Tjson0"
+    ],
+    "input": "digraph G {rankdir=RL;subgraph cluster_outer {label=\"Outer\";subgraph cluster_inner {label=\"Inner\\nStage two\";a->b;}}}",
+    "files": {}
+  },
+  {
+    "name": "RL/outer-multiline",
+    "direction": "RL",
+    "kind": "outer-multiline",
+    "outer": "Outer\\nDepartment",
+    "inner": "Inner",
+    "args": [
+      "-Tjson0"
+    ],
+    "input": "digraph G {rankdir=RL;subgraph cluster_outer {label=\"Outer\\nDepartment\";subgraph cluster_inner {label=\"Inner\";a->b;}}}",
+    "files": {}
+  },
+  {
+    "name": "RL/both-multiline",
+    "direction": "RL",
+    "kind": "both-multiline",
+    "outer": "Outer\\nDepartment",
+    "inner": "Inner\\nStage two",
+    "args": [
+      "-Tjson0"
+    ],
+    "input": "digraph G {rankdir=RL;subgraph cluster_outer {label=\"Outer\\nDepartment\";subgraph cluster_inner {label=\"Inner\\nStage two\";a->b;}}}",
+    "files": {}
+  },
+  {
+    "name": "RL/outer-empty",
+    "direction": "RL",
+    "kind": "outer-empty",
+    "outer": "",
+    "inner": "Inner",
+    "args": [
+      "-Tjson0"
+    ],
+    "input": "digraph G {rankdir=RL;subgraph cluster_outer {label=\"\";subgraph cluster_inner {label=\"Inner\";a->b;}}}",
+    "files": {}
+  },
+  {
+    "name": "RL/inner-empty",
+    "direction": "RL",
+    "kind": "inner-empty",
+    "outer": "Outer",
+    "inner": "",
+    "args": [
+      "-Tjson0"
+    ],
+    "input": "digraph G {rankdir=RL;subgraph cluster_outer {label=\"Outer\";subgraph cluster_inner {label=\"\";a->b;}}}",
+    "files": {}
+  },
+  {
+    "name": "RL/both-empty",
+    "direction": "RL",
+    "kind": "both-empty",
+    "outer": "",
+    "inner": "",
+    "args": [
+      "-Tjson0"
+    ],
+    "input": "digraph G {rankdir=RL;subgraph cluster_outer {label=\"\";subgraph cluster_inner {label=\"\";a->b;}}}",
+    "files": {}
+  },
+  {
+    "name": "RL/siblings",
+    "direction": "RL",
+    "kind": "siblings",
+    "outer": "Outer",
+    "inner": "Inner",
+    "args": [
+      "-Tjson0"
+    ],
+    "input": "digraph G {rankdir=RL;subgraph cluster_outer {label=\"Outer\";m->n;}subgraph cluster_inner {label=\"Inner\";a->b;}}",
+    "files": {}
+  }
+]

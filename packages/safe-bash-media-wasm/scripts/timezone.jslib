@@ -107,15 +107,21 @@ addToLibrary({
   _mktime_js__i53abi: true,
   _mktime_js__deps: ['_timegm_js', '_localtime_js', '$mediaZone'],
   _mktime_js: (tmPtr) => {
+    const dst = {{{ makeGetValue('tmPtr', C_STRUCTS.tm.tm_isdst, 'i32') }}};
     // Emscripten wraps this i64-returning import in the BigInt Wasm ABI.
     const wall = Number(__timegm_js(tmPtr));
     if (!Number.isFinite(wall)) return -1;
-    // Check both sides of a possible clock change. Prefer the earlier instant
-    // in a repeated hour, and normalize a skipped hour forward, as Date does.
+    // Check both sides of a possible clock change. Without a known DST flag,
+    // prefer the earlier repeated instant; normalize skipped hours forward.
     const before = wall - mediaZone.offset(wall - 86400);
     const after = wall - mediaZone.offset(wall + 86400);
     const matches = [before, after].filter(time => time + mediaZone.offset(time) === wall);
-    const time = matches.length ? Math.min(...matches) : Math.max(before, after);
+    let time = matches.length ? Math.min(...matches) : Math.max(before, after);
+    if (dst >= 0 && before !== after && matches.length > 1) {
+      mediaZone.season(new Date(wall * 1000).getUTCFullYear());
+      time = matches.find(candidate =>
+        (mediaZone.standard !== mediaZone.summer && mediaZone.offset(candidate) === mediaZone.summer) === (dst > 0)) ?? time;
+    }
     __localtime_js(time, tmPtr);
     return time;
   },

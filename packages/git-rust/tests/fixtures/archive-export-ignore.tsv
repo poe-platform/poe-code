@@ -1,0 +1,11 @@
+# Native Git git version 2.56.1; regular-file names, identical for tar/ZIP and empty/release prefixes.
+HEAD~1			drafts/file.txt,drafts/keep.txt,keep.txt,notes/deep/keep.txt,notes/deep/omit.txt,notes/deep/other.txt,notes/deep/root.txt,notes/deep/scratch.tmp,notes/keep.txt,notes/omit.txt,notes/reset.txt,notes/valued.txt,omit.txt,pattern1.txt,patternx.txt,root.txt,scratch.tmp
+HEAD			.gitattributes,keep.txt,notes/deep/.gitattributes,notes/deep/keep.txt,notes/deep/other.txt,notes/keep.txt,notes/reset.txt,notes/valued.txt,patternx.txt
+HEAD		notes	notes/deep/.gitattributes,notes/deep/keep.txt,notes/deep/other.txt,notes/keep.txt,notes/reset.txt,notes/valued.txt
+HEAD		notes/*.txt	notes/deep/keep.txt,notes/deep/other.txt,notes/keep.txt,notes/reset.txt,notes/valued.txt
+HEAD		drafts/file.txt	
+HEAD		keep.txt,notes/keep.txt	keep.txt,notes/keep.txt
+HEAD	notes		deep/.gitattributes,deep/keep.txt,deep/other.txt,keep.txt,reset.txt,valued.txt
+HEAD	notes	deep	deep/.gitattributes,deep/keep.txt,deep/other.txt
+HEAD		omit.txt	
+HEAD		drafts	

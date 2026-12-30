@@ -4456,10 +4456,14 @@ pub fn execute_git_cli_with_input(
                     return CliResult::err(128, format!("fatal: pathspec '{arg}' did not match any files\n"));
                 }
             }
+            let attributes = match crate::cli_archive::ExportAttributes::from_tree(fs, &gitdir, &tree) {
+                Ok(attributes) => attributes,
+                Err(error) => return CliResult::err(128, format!("fatal: {}\n", error.message)),
+            };
             let mut archive_bytes = Vec::new();
             let mut zip = (format == "zip").then(|| zip::ZipWriter::new(Cursor::new(Vec::new())));
             for (fpath, selected) in files.into_iter().zip(selected) {
-                if !selected { continue; }
+                if !selected || attributes.is_ignored(&fpath) { continue; }
                 let entry = &tree[&fpath];
                 let Ok(blob_res) = crate::commands::plumbing::read_blob(fs, &gitdir, &entry.oid, None) else {
                     continue;

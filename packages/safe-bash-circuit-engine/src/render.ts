@@ -113,6 +113,35 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         (y + ey + pins[0]![1] + pins[1]![1]) / 4 + 4, label, palette.text, 11));
       emit("</g>"); continue;
     }
+    if (element.kind === "relay") {
+      const count = element.params[0]!, sign = Math.sign(dy || dx), left = center - 16, right = center + 16;
+      const position = measurement.relayPosition ?? (element.params[9] === 2 ? .5 : element.params[9]!);
+      emit(`<g transform="translate(${f(x)} ${f(y)}) rotate(${f(angle)}) scale(1 ${sign})">`);
+      if (element.flags & 2) emit(`<rect x="${f(left - 10)}" y="${-48 * (count - 1) - 24}" width="52" height="${48 * (count - 1) + (element.flags & 4 ? 64 : 80)}" rx="5" fill="${palette.surface}" stroke="${palette.border}"/>`);
+      emit(`<path d="M${f(center)} ${-48 * (count - 1)}V26" stroke="${palette.muted}" stroke-width="1" stroke-dasharray="4 4"/>`);
+      for (let pole = 0; pole < count; pole++) {
+        const offset = -48 * pole;
+        emit(`<path d="M0 ${offset}H${f(left)}L${f(right)} ${f(offset - 16 + 32 * position)}" stroke="${voltageColor(measurement.voltages[pole * 3]!)}"/>`);
+        for (let contact = 0; contact < 2; contact++) {
+          const y = offset - 16 + 32 * contact;
+          emit(`<path d="M${f(right)} ${y}H${f(length)}" stroke="${voltageColor(measurement.voltages[pole * 3 + 1 + contact]!)}"/>`);
+          emit(`<circle cx="${f(right)}" cy="${y}" r="2" fill="${palette.surface}" stroke="${palette.muted}"/>`);
+        }
+      }
+      const across = Boolean(element.flags & 4), coilColor = voltageColor(measurement.voltages.at(-2)!);
+      let coil = across ? `M0 32H${f(left)}` : `M0 32H${f(center)}`;
+      for (let turn = 0; turn < 4; turn++) {
+        if (across) coil += `a4 5 0 0 1 8 0`;
+        else coil += `a5 2 0 0 1 0 4`;
+      }
+      coil += across ? `H${f(length)}` : "H0";
+      emit(`<path d="${coil}" stroke="${coilColor}"/>`);
+      if (across && Math.abs(measurement.current) > 1e-8) {
+        const phase = ((measurement.charge * 50_000) % 1 + 1) % 1;
+        for (let dot = 0; dot < 3; dot++) emit(`<circle cx="${f((dot + phase) / 3 * length)}" cy="32" r="2" fill="${palette.accent}" stroke="none"/>`);
+      }
+      emit("</g></g>"); continue;
+    }
     if (element.kind === "transformer") {
       const pins = elementPins(element, circuit.flags), span = element.params[5]!, width = ex - x;
       const middle = (x + ex) / 2;

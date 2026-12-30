@@ -60,6 +60,13 @@ Current conveyors preserve X/Y/Z pin order, small symbols and horizontal/vertica
 flips. X follows the voltage at the high-impedance Y input; Z copies X terminal
 current with the saved signed gain.
 
+Relays preserve coil inductance/resistance, saved current and contact position,
+independent poles, pickup/dropout hysteresis, mechanical travel time and optional
+output pull-downs. Their moving contacts and coil current are visible in the
+schematic. Legacy `178` and XML `<rl>`/`<rlm>` support 1–16 poles and coil styles
+0/1; zero switching time and other coil styles are not yet supported. Relay coils
+always use backward Euler; flag `2` controls the enclosure, not integration.
+
 Transformers preserve both winding currents, coupling, turns ratio, reversed
 secondary polarity and saved winding height, including XML imports. Trapezoidal
 and backward-Euler integration are supported; core saturation and rotated
@@ -95,7 +102,7 @@ Snapshot time counts completed integration intervals; time-varying sources are
 sampled at the start of each interval, including time zero after import/reset.
 Square waves honor their duty setting and include the exact falling-edge boundary;
 pulse sources stay high for one radian of each cycle (about 15.9%), with the falling edge excluded. Negative phases wrap into the cycle.
-Component flag `2` selects backward Euler throughout. Capacitors support series
+Passive component flag `2` selects backward Euler. Capacitors support series
 resistance (`sr` in XML, flag `4` in legacy records) and retain the saved internal
 capacitor voltage. XML polarized capacitors (`<pc>`) show their positive terminal
 and stop simulation when their terminal voltage exceeds the saved reverse limit

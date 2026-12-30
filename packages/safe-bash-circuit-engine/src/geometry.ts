@@ -24,6 +24,16 @@ export function elementPins(element: CircuitElement, circuitFlags = 0): readonly
         ...(element.flags & 6 ? [point(element.flags & 4 ? 3 : 0, 2)] : []), ...(element.flags & 4 ? [point(0, 2)] : [])]
       : [point(0, 0), point(0, 1), point(0, 2), point(3, 0), point(3, 2), ...(element.flags & 2 ? [point(3, 1)] : [])];
   }
+  if (element.kind === "relay") {
+    const [x, y] = element.start, dx = element.end[0] - x, dy = element.end[1] - y, length = Math.hypot(dx, dy);
+    if (!length) throw new Error(`line ${element.line}: relay requires a direction`);
+    const sign = Math.sign(dy || dx);
+    const point = (end: boolean, offset: number): Point => [Math.round((end ? element.end[0] : x) - dy / length * sign * offset),
+      Math.round((end ? element.end[1] : y) + dx / length * sign * offset)];
+    return [...Array.from({ length: element.params[0]! }, (_, pole) =>
+      [point(false, -48 * pole), point(true, -48 * pole - 16), point(true, -48 * pole + 16)]).flat(),
+      point(false, 32), element.flags & 4 ? point(true, 32) : point(false, 48)];
+  }
   if (element.kind === "transmission-line") {
     const [x, y] = element.start, [ex, ey] = element.end, width = element.params[2]!;
     return x === ex ? [[x + width, y], [ex + width, ey], element.start, element.end]

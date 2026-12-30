@@ -210,6 +210,7 @@ export class CircuitSimulation {
   private digital: number[];
   private clockHigh: boolean[];
   private readonly sweeps = new Map<number, { phase: number; frequency: number; direction: number }>();
+  private relays = new Map<number, { position: number; target: number; contact: number }>();
   private crystals = new Map<number, { parallelCurrent: number; seriesVoltage: number; seriesCurrent: number; inductorVoltage: number }>();
   private readonly transmissionLines = new Map<number, { delay: number; samples: { time: number; left: number; right: number }[]; head: number; incoming: number[] }>();
   private delaySamples = 0;
@@ -271,6 +272,14 @@ export class CircuitSimulation {
         connect(pins[0]!, e.kind === "jfet" ? pins[1]! : pins[0]!); // JFET gate-source junction; insulated MOS gate.
         connect(pins[1]!, pins[2]!);
         if (pins.length === 4) connect(pins[1]!, pins[3]!);
+        continue;
+      }
+      if (e.kind === "relay") {
+        for (let pole = 0; pole < e.params[0]!; pole++) {
+          connect(pins[3 * pole]!, pins[3 * pole + 1]!); connect(pins[3 * pole]!, pins[3 * pole + 2]!);
+          if (e.flags & 16) connect(pins[3 * pole]!, ground);
+        }
+        connect(pins.at(-2)!, pins.at(-1)!);
         continue;
       }
       if (e.kind === "transformer") {
@@ -389,7 +398,9 @@ export class CircuitSimulation {
   }
 
   private initialState(): CircuitState {
-    this.crystals.clear();
+    this.crystals.clear(); this.relays.clear();
+    for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "relay")
+      this.relays.set(i, { position: e.params[9] === 2 ? .5 : e.params[9]!, target: e.params[9] === 1 ? 1 : 0, contact: e.params[9]! });
     this.transmissionLines.clear(); this.delaySamples = 0; this.transmissionTime = 0;
     for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "transmission-line") {
       const intervals = Math.floor(e.params[0]! / this.circuit.timeStep);
@@ -402,7 +413,8 @@ export class CircuitSimulation {
       ...(e.kind === "memristor" ? { dopedWidth: e.params[2]!,
         resistance: e.params[0]! * (e.params[2]! / e.params[3]!) + e.params[1]! * (1 - e.params[2]! / e.params[3]!) } : {}),
       voltage: e.kind === "capacitor" ? e.params[1]! : e.kind === "crystal" ? e.params[4]! : 0,
-      current: e.kind === "inductor" ? this.initialInductorCurrents[i]! : 0,
+      ...(e.kind === "relay" ? { relayPosition: this.relays.get(i)!.position } : {}),
+      current: e.kind === "relay" ? e.params[2]! : e.kind === "inductor" ? this.initialInductorCurrents[i]! : 0,
       voltages: elementPins(e, this.circuit.flags).map(() => 0), currents: e.kind === "transformer" ? [e.params[2]!, e.params[3]!, -e.params[2]!, -e.params[3]!] : elementPins(e, this.circuit.flags).map(() => 0), charge: 0
     })) };
   }
@@ -465,6 +477,17 @@ export class CircuitSimulation {
       if (!Number.isFinite(change)) throw new Error("circuit numerical overflow");
       const dopedWidth = Math.max(0, Math.min(e.params[3]!, previous.dopedWidth! + change));
       return [[i, { resistance, dopedWidth }] as const];
+    }));
+    const relays = new Map([...this.relays].map(([i, previous]) => {
+      const e = this.circuit.elements[i]!, coil = Math.abs(this.state.elements[i]!.current);
+      const target = coil > e.params[5]! ? 1 : coil < e.params[7]! ? 0 : previous.target;
+      // The threshold step releases the old contact; arm travel starts on the
+      // following interval. An imported open contact starts halfway across.
+      const position = target !== previous.target ? previous.position : Math.max(0, Math.min(1,
+        previous.position + Math.sign(target - previous.position) * timeStep / e.params[8]!));
+      const contact = target !== previous.target || position > 0 && position < 1 ? 2 : position;
+      const inductive = e.params[1]! / timeStep, conductance = 1 / (inductive + e.params[6]!);
+      return [i, { position, target, contact, conductance, source: this.state.elements[i]!.current * inductive * conductance }] as const;
     }));
     const transformers = new Map(this.circuit.elements.flatMap((e, i) => {
       if (e.kind !== "transformer") return [];
@@ -571,6 +594,17 @@ export class CircuitSimulation {
         digital[i] = closed ? 1 : 0;
         conductance(a, b, 1 / e.params[closed ? 0 : 1]!);
         if (e.type === "160") conductance(a, pins[2]!, 1 / e.params[closed ? 1 : 0]!);
+      }
+      else if (e.kind === "relay") {
+        const relay = relays.get(i)!, pins = this.nodes[i]!;
+        conductance(pins.at(-2)!, pins.at(-1)!, relay.conductance);
+        current(pins.at(-2)!, pins.at(-1)!, relay.source);
+        for (let pole = 0; pole < e.params[0]!; pole++) for (let contact = 0; contact < 2; contact++) {
+          const common = pins[3 * pole]!, post = pins[3 * pole + 1 + contact]!;
+          if (relay.contact === contact || relay.contact === 2 || !(e.flags & 16))
+            conductance(common, post, 1 / e.params[relay.contact === contact ? 3 : 4]!);
+          if (e.flags & 16) conductance(post, -1, 1 / e.params[4]!);
+        }
       }
       else if (e.kind === "crystal") {
         const c = crystals.get(i)!;
@@ -889,6 +923,18 @@ export class CircuitSimulation {
           currents[port] = -currents[port + 2]!;
         }
       }
+      else if (e.kind === "relay") {
+        const relay = relays.get(i)!;
+        amperes = relay.conductance * (voltages.at(-2)! - voltages.at(-1)!) + relay.source;
+        currents[currents.length - 2] = amperes; currents[currents.length - 1] = -amperes;
+        for (let pole = 0; pole < e.params[0]!; pole++) for (let contact = 0; contact < 2; contact++) {
+          const common = 3 * pole, post = common + 1 + contact;
+          const branch = relay.contact === contact || relay.contact === 2 || !(e.flags & 16)
+            ? (voltages[common]! - voltages[post]!) / e.params[relay.contact === contact ? 3 : 4]! : 0;
+          currents[common] = currents[common]! + branch;
+          currents[post] = -branch + (e.flags & 16 ? voltages[post]! / e.params[4]! : 0);
+        }
+      }
       else if (e.kind === "transformer") {
         const t = transformers.get(i)!, v1 = voltages[0]! - voltages[2]!, v2 = voltages[1]! - voltages[3]!;
         currents[0] = t.primary * v1 + t.mutual * v2 + t.source1;
@@ -936,7 +982,8 @@ export class CircuitSimulation {
       }
       if (![amperes, ...currents].every(Number.isFinite)) throw new Error("circuit numerical overflow");
       return { voltage, current: amperes, voltages, currents, charge: 0, ...memristors.get(i),
-        ...(e.kind === "decimal-display" ? { displayValue: digital[i]! } : {}) };
+        ...(e.kind === "decimal-display" ? { displayValue: digital[i]! } : {}),
+        ...(e.kind === "relay" ? { relayPosition: relays.get(i)!.position } : {}) };
     });
     connectorCurrents(this.circuit, elements);
     for (let i = 0; i < elements.length; i++) {
@@ -944,7 +991,7 @@ export class CircuitSimulation {
       if (!Number.isFinite(charge)) throw new Error("circuit numerical overflow");
       elements[i] = { ...elements[i]!, charge };
     }
-    this.crystals = nextCrystals;
+    this.crystals = nextCrystals; this.relays = relays;
     for (const [i, line] of this.transmissionLines) {
       const voltages = elements[i]!.voltages;
       const left = 2 * (voltages[2]! - voltages[0]!) - line.incoming[0]!;

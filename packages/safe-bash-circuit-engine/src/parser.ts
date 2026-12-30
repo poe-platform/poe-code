@@ -4,7 +4,7 @@ import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, t
 const kinds: Readonly<Record<string, ElementKind>> = {
   w: "wire", g: "ground", r: "resistor", m: "memristor", c: "capacitor", pc: "capacitor", l: "inductor", T: "transformer", cr: "crystal",
   v: "voltage", R: "rail", "172": "rail", "170": "sweep", i: "current", s: "switch", S: "switch", O: "probe", p: "probe", "211": "audio-output", x: "text", b: "box", Line: "line", ln: "label",
-  "171": "transmission-line", "174": "potentiometer", "179": "current-conveyor", "159": "analog-switch", "160": "analog-switch", d: "diode", z: "diode", "162": "led", a: "opamp", f: "mosfet", j: "jfet", L: "logic-input", M: "logic-output", I: "inverter",
+  "178": "relay", "171": "transmission-line", "174": "potentiometer", "179": "current-conveyor", "159": "analog-switch", "160": "analog-switch", d: "diode", z: "diode", "162": "led", a: "opamp", f: "mosfet", j: "jfet", L: "logic-input", M: "logic-output", I: "inverter",
   "150": "and", "151": "nand", "152": "or", "153": "nor", "154": "xor", "155": "flip-flop", "156": "flip-flop", "165": "timer", "163": "decade", "164": "binary-counter", "419": "decimal-display", t: "transistor"
 };
 
@@ -69,6 +69,16 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       if (params[3]! <= 0 || params[2]! < 0 || params[2]! > params[3]!) fail("invalid memristor doped or total width");
       if (params[4]! < 0) fail("memristor mobility must be nonnegative");
       if (flags) fail("unsupported memristor flags");
+    } else if (kind === "relay") {
+      params = [number(6, 1), number(7, .2), number(8, 0), number(9, .05), number(10, 1e6),
+        number(11, .02), number(12, 20), number(13, .015), number(14, .005), number(15, 0)];
+      if (!Number.isInteger(params[0]) || params[0]! < 1 || params[0]! > 16) fail("relay pole count must be 1..16");
+      if (params[1]! <= 0) fail("relay inductance must be positive");
+      if ([params[3]!, params[4]!, params[6]!].some(v => v <= 0)) fail("relay resistance must be positive");
+      if (params[7]! < 0 || params[5]! <= params[7]!) fail("invalid relay pickup/dropout threshold");
+      if (params[8]! <= 0) fail("relay switching time must be positive");
+      if (![0, 1, 2].includes(params[9]!)) fail("invalid relay saved position");
+      if (flags & ~22) fail("unsupported relay flags");
     } else if (kind === "transmission-line") {
       params = [number(6, 1), number(7, 75), number(8, 0)];
       if (params[0]! <= 0) fail("transmission line delay must be positive");

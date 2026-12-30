@@ -12,12 +12,27 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): string
   const settings = new Map(root.attributes.map(a => [a.name, a.value]));
   const records: string[][] = [["$", settings.get("f") ?? "1", settings.get("ts") ?? "0.000005"]];
   const aliases: Readonly<Record<string, string>> = {
-    And: "150", Nand: "151", Or: "152", Nor: "153", Xor: "154", DFlipFlop: "155", JKFlipFlop: "156", LED: "162", VarRail: "172", sw: "170", as: "159", as2: "160", pt: "174", CC2: "179", tl: "171", dd: "419", ctr: "164", aout: "211"
+    And: "150", Nand: "151", Or: "152", Nor: "153", Xor: "154", DFlipFlop: "155", JKFlipFlop: "156", LED: "162", VarRail: "172", sw: "170", as: "159", as2: "160", pt: "174", CC2: "179", tl: "171", dd: "419", ctr: "164", aout: "211", rl: "178"
   };
+  const relayModels = new Map<string, { flags: number; params: string[] }>();
   const zenerModels = new Map<string, string[]>();
   const mosModels = new Map<string, { flags: number; params: string[] }>();
   for (const element of root.children) {
     const name = element.name;
+    if (name === "rlm") {
+      if (element.namespace || element.children.length || element.text.trim()) throw new Error("unsupported relay model content");
+      const model = new Map(element.attributes.map(a => [a.name, a.value])), name = model.get("nm");
+      if (!name || relayModels.has(name)) throw new Error("missing or duplicate relay model name");
+      if ([...model.keys()].some(key => !["nm", "f", "in", "ron", "rof", "on", "of", "coR", "sw", "cs", "po", "sb", "pd"].includes(key)))
+        throw new Error("unsupported relay model attribute");
+      if (Number(model.get("f") ?? 0) !== 0) throw new Error("unsupported relay model flags");
+      for (const key of ["cs", "sb", "pd"]) if (model.has(key) && !["0", "1"].includes(model.get(key)!))
+        throw new Error(`unsupported relay model '${key}'`);
+      relayModels.set(name, { flags: (model.get("cs") === "1" ? 0 : 4) | (model.get("sb") === "0" ? 0 : 2) | (model.get("pd") === "0" ? 0 : 16),
+        params: [model.get("po") ?? "1", model.get("in") ?? ".2", "0", model.get("ron") ?? ".05", model.get("rof") ?? "1000000",
+          model.get("on") ?? ".02", model.get("coR") ?? "20", model.get("of") ?? ".015", model.get("sw") ?? ".005", "0"] });
+      continue;
+    }
     if (name === "dm") {
       if (element.namespace || element.children.length || element.text.trim()) throw new Error("unsupported diode model content");
       const model = new Map(element.attributes.map(a => [a.name, a.value]));
@@ -70,6 +85,12 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): string
       params = [];
       if (name === "g") get("sy");
       if (name === "O") get("sc");
+    } else if (name === "rl") {
+      const name = get("mo", "default"), model = relayModels.get(name);
+      if (!model && name !== "default") throw new Error(`unsupported relay model '${name}'`);
+      flags = String(model?.flags ?? 22);
+      params = [...(model?.params ?? ["1", ".2", "0", ".05", "1000000", ".02", "20", ".015", ".005", "0"])];
+      params[2] = get("i", "0"); params[9] = get("ip", "0");
     } else if (name === "aout") params = [get("du", "1"), get("sa", "8000"), get("la", "1")];
     else if (name === "tl") params = [get("de", "1"), get("im", "75"), get("wi", "0")];
     else if (name === "T") params = [get("in", "4"), get("ra", "1"), get("c0", "0"), get("c1", "0"), get("co", ".999"), get("isat", "0"), get("wi", "32")];

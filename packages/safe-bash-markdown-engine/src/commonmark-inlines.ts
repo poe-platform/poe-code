@@ -378,6 +378,7 @@ export async function parseCommonMarkInlines(
       const rawEnd = extensions.raw_tex ? await scanMarkdownRawTex(i, position => text[position], context) : undefined;
       if (rawEnd !== undefined) {append({t: "RawInline", c: ["tex", text.slice(i, rawEnd)]}); i = rawEnd; continue;}
       if (text[i + 1] === "\n") { append({ t: "LineBreak" }); i = skipSpace(text, i + 2, context); }
+      else if (text[i + 1] === " " && extensions.pandoc_markdown) { append("\u00a0"); i += 2; }
       else if (asciiPunctuation(text[i + 1]) || text[i + 1] === " " && (extensions.superscript || extensions.subscript)) { append(text[i + 1]!); i += 2; }
       else { append(char); i++; }
       continue;

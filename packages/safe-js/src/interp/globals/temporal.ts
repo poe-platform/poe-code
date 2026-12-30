@@ -132,15 +132,47 @@ export function createTemporalGlobal(realmBudget: Budget, clock: SandboxClosure,
     const factory=createSandboxClosure({guest:true,sandbox:true,name,length:1,
       call:async ([input],context)=>{
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-        const epoch=name==="from"?await toInstantEpoch(input,context)
-          :name==="fromEpochNanoseconds"?await sandboxBigInt(input,budget,context)
-          :BigInt(await sandboxNumber(input,budget,context))*1000000n;
-        const result=createSandboxTemporalInstant(epoch);
-        setSandboxPrototype(result,prototype,budget);
-        createDataCheckpoint(budget,context)(result,0,true);
-        return result;
+        const frame=context?.reflectionFrame;
+        const state=(frame?.state ?? {phase:"value",index:0}) as {
+          phase:"value"|"cost"|"install";index:number;value?:SandboxValue;conversion?:PrimitiveConversionState;
+          result?:SandboxValue;lookup?:{value?:SandboxValue;depth?:number};
+        };
+        if(frame!==undefined)frame.state=state;
+        const release=retainValues(budget,()=>[input,state]);
+        try {
+          if(state.phase==="value") {
+            if(name==="from" && (isSandboxTemporalInstant(input) || isSandboxTemporalZonedDateTime(input))) {
+              state.result=createSandboxTemporalInstant(isSandboxTemporalInstant(input)?temporalInstantEpoch(input):temporalZonedDateTimeFields(input).epochNanoseconds);
+              state.phase="install";
+            } else {
+              state.value=name==="fromEpochMilliseconds"
+                ?await sandboxNumber(input,budget,context,false,state.conversion ??= {phase:"exotic-get",index:0,hook:undefined})
+                :input!==null && typeof input==="object"
+                  ?await objectToPrimitive(input,budget,context,new Set(),name==="from"?"string":"number",false,
+                    state.conversion ??= {phase:"exotic-get",index:0,hook:undefined}):input;
+              delete state.conversion;state.phase="cost";
+            }
+          }
+          if(state.phase==="cost") {
+            if(name==="from") {
+              if(typeof state.value!=="string")throw new TypeError("Instant input must be a string or Temporal value.");
+              budget.allocateString(state.value);
+              while(state.index<state.value.length){budget.visitNode();state.index++;}
+              const source=budget.allocateString(prepareTemporalString(state.value));
+              state.result=createSandboxTemporalInstant(TemporalBackend.Instant.from(source).epochNanoseconds);
+            } else {
+              const epoch=name==="fromEpochNanoseconds"?budgetedBigInt(state.value,budget,false,state):BigInt(state.value as number)*1000000n;
+              state.result=createSandboxTemporalInstant(epoch);
+            }
+            delete state.value;state.index=0;state.phase="install";
+          }
+          setSandboxPrototype(state.result as object,prototype,budget,true,state.lookup ??= {});
+          createDataCheckpoint(budget,context)(state.result!,0,true);
+          return state.result!;
+        } finally {release();}
       }});
     Object.defineProperty(materializeFunctionProperties(constructor),name,{value:factory,writable:true,configurable:true});
+    reflectionMethods.set(factory,`Temporal.Instant.${name}`);
     factories.push(factory);
   }
   const compare=createSandboxClosure({guest:true,sandbox:true,name:"compare",length:2,

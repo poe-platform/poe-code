@@ -27,6 +27,7 @@ export async function scanMarkdownRawAttribute(
 
 interface Node {
   value: Inline | string;
+  tildeRun?: boolean;
   children: Node | null;
   previous: Node | null;
   next: Node | null;
@@ -232,6 +233,7 @@ export async function parseCommonMarkInlines(
   let serial = 0;
   let inlineMathEnd = text.length, displayMathEnd = text.length;
   let heading = false;
+  const pandocTildes = extensions.pandoc_markdown && extensions.subscript;
   const append = (value: Inline | string, children: Node | null = null): Node => {
     context.charge("nodes", 1);
     context.charge("retainedBytes", 128 + (typeof value === "string" ? value.length * 2 : 0));
@@ -267,7 +269,7 @@ export async function parseCommonMarkInlines(
         if (context.sinceYield !== undefined && context.sinceYield < 255) context.checkpoint(); else await context.cooperate();
         // A quote must not consume an opener that still belongs to formatting.
         if ((closer.char === "'" || closer.char === '"') && opener.open && "*_~^".includes(opener.char)) {opener = null; break;}
-        if (opener.char === closer.char && opener.open && (closer.char === "'" || closer.char === '"' ? opener.node.next !== closer.node : closer.scriptEnd !== undefined ? opener.scriptEnd === closer.position : closer.char === "~" ? opener.original === closer.original : !((closer.open || opener.close) && (opener.original + closer.original) % 3 === 0 && (opener.original % 3 !== 0 || closer.original % 3 !== 0)))) break;
+        if (opener.char === closer.char && opener.open && (closer.char === "'" || closer.char === '"' ? opener.node.next !== closer.node : closer.scriptEnd !== undefined ? opener.scriptEnd === closer.position : closer.char === "~" ? pandocTildes ? opener.scriptEnd === undefined : opener.original === closer.original : !((closer.open || opener.close) && (opener.original + closer.original) % 3 === 0 && (opener.original % 3 !== 0 || closer.original % 3 !== 0)))) break;
         opener = opener.previous;
       }
       if (!opener || opener.index <= floor) {
@@ -282,6 +284,10 @@ export async function parseCommonMarkInlines(
       closer.length -= count;
       opener.node.value = opener.char.repeat(opener.length);
       closer.node.value = closer.char.repeat(closer.length);
+      const pandocStrikeout = pandocTildes && closer.char === "~" && closer.scriptEnd === undefined;
+      // Pandoc permits a closing strikeout run on the next line, trimming that break.
+      const trailing = closer.node.previous;
+      if (pandocStrikeout && trailing && typeof trailing.value !== "string" && trailing.value.t === "SoftBreak") removeNode(trailing);
       const first = opener.node.next;
       const last = closer.node.previous;
       context.charge("nodes", 1);
@@ -294,8 +300,10 @@ export async function parseCommonMarkInlines(
       closer.node.previous = wrap;
       let between = opener.next;
       while (between && between !== closer) { const next = between.next; removeDelimiter(between); between = next; }
-      if (!opener.length) { removeNode(opener.node); removeDelimiter(opener); }
+      if (!opener.length) removeNode(opener.node);
+      if (!opener.length || pandocStrikeout) removeDelimiter(opener);
       if (!closer.length) { const next = closer.next; removeNode(closer.node); removeDelimiter(closer); closer = next; }
+      else if (pandocStrikeout) { closer.close = false; closer = closer.next; }
     }
     while (delimiter && delimiter.index > lower) removeDelimiter(delimiter);
   };
@@ -452,12 +460,12 @@ export async function parseCommonMarkInlines(
         }
         if (scriptEnd === end || text[scriptEnd] !== char) scriptEnd = -1;
       }
-      if (char === "~" && extensions.pandoc_markdown && extensions.subscript && end - i >= 3) {
+      if (char === "~" && pandocTildes && !extensions.strikeout && end - i >= 3) {
         append({t: "Subscript", c: []});
         if ((end - i) % 2) append("~");
         i = end; continue;
       }
-      if (char === "^" && !script || char === "~" && !script && (!extensions.strikeout || end - i !== 2 && !(extensions.single_tilde && end - i === 1))) { append(text.slice(i, end)); i = end; continue; }
+      if (char === "^" && !script || char === "~" && !script && (!extensions.strikeout || end - i !== 2 && !(pandocTildes && end - i > 2) && !(extensions.single_tilde && end - i === 1))) { append(text.slice(i, end)); i = end; continue; }
       const prev = before(text, i), next = after(text, end);
       const left = !unicodeWhitespace(next) && (!unicodePunctuation(next) || unicodeWhitespace(prev) || unicodePunctuation(prev));
       const right = !unicodeWhitespace(prev) && (!unicodePunctuation(prev) || unicodeWhitespace(next) || unicodePunctuation(next));
@@ -465,6 +473,12 @@ export async function parseCommonMarkInlines(
       context.bound("references", ++delimiterCount + bracketCount);
       context.charge("retainedBytes", 96);
       const entry: Delimiter = { node, char, position: i, scriptEnd, length: end - i, original: end - i, open: quote ? left && (char !== "'" || !letter(prev) && !digit(prev)) : script ? scriptEnd !== -1 : char !== "_" ? left : left && (!right || unicodePunctuation(prev)), close: quote ? right && (char !== "'" || !letter(next) && !digit(next)) : script ? true : char !== "_" ? right : right && (!left || unicodePunctuation(next)), index: serial++, previous: delimiter, next: null };
+      if (char === "~" && pandocTildes && !script) {
+        // Keep runs available for strikeout; only unused pairs become empty subscripts.
+        node.tildeRun = true;
+        entry.open = left && entry.length % 2 === 0;
+        entry.close = right || prev === "\n";
+      }
       if (delimiter) delimiter.next = entry;
       delimiter = entry;
       i = end;
@@ -712,7 +726,13 @@ export async function parseCommonMarkInlines(
     };
     for (let node = first; node; node = node.next) {
       if (context.sinceYield !== undefined && context.sinceYield < 255) context.checkpoint(); else await context.cooperate();
-      if (typeof node.value === "string") { addText(node.value); continue; }
+      if (typeof node.value === "string") {
+        if (node.tildeRun && node.value.length >= 2) {
+          flush(); push({t: "Subscript", c: []});
+          if (node.value.length % 2) addText("~");
+        } else addText(node.value);
+        continue;
+      }
       flush();
       let value = node.value;
       if (node.children) {

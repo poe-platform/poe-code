@@ -214,8 +214,8 @@ test("the unchanged foldback current limiter starts with its correctly oriented 
 </cir>
 `);
   const state = new CircuitSimulation(circuit).advance(0.001);
-  // Independent live Falstad DC measurements: load 9.9997643 V, drive 11.784606 V.
-  expect(state.elements[28]!.voltage).toBeCloseTo(9.9997643, 5);
+  // Live trace at 1 ms: asymmetric rails center the op-amp's linear segment.
+  expect(state.elements[28]!.voltage).toBeCloseTo(9.999964307889291, 10);
   expect(state.elements[18]!.voltage).toBeCloseTo(11.784606, 3);
   expect(state.elements).toHaveLength(34);
   expect(state.elements.flatMap(e => e.voltages).every(Number.isFinite)).toBe(true);

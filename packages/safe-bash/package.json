@@ -643,12 +643,12 @@
           "portable": true
         },
         "safe-bash-command-git": {
-          "version": "0.0.122",
+          "version": "0.0.123",
           "dependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67"
           },
           "devDependencies": {
-            "@poe-code/git-rust": "npm:@poe-platform/git-rust@0.1.98",
+            "@poe-code/git-rust": "npm:@poe-platform/git-rust@0.1.99",
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz",
             "brotli": "https://registry.npmjs.org/brotli/-/brotli-2.2.0.tgz",
             "esbuild": "https://registry.npmjs.org/esbuild/-/esbuild-0.28.1.tgz",
@@ -5000,7 +5000,7 @@
     "safe-bash-command-mdq": "npm:@poe-platform/safe-bash-command-mdq@0.0.48",
     "safe-bash-command-xz": "npm:@poe-platform/safe-bash-command-xz@0.0.43",
     "typescript": "https://registry.npmjs.org/@typescript/typescript6/-/typescript6-6.0.2.tgz",
-    "safe-bash-command-git": "npm:@poe-platform/safe-bash-command-git@0.0.122",
+    "safe-bash-command-git": "npm:@poe-platform/safe-bash-command-git@0.0.123",
     "safe-bash-command-join": "npm:@poe-platform/safe-bash-command-join@0.0.50",
     "safe-bash-command-csvcut": "npm:@poe-platform/safe-bash-command-csvcut@0.0.63",
     "safe-bash-command-sleep": "npm:@poe-platform/safe-bash-command-sleep@0.0.39",

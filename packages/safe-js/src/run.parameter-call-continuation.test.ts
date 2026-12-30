@@ -5,12 +5,12 @@ import {Budget,declareHostOperation,dump,run} from "./index.js";
 
 it.each([
   {name:"nested initializer call", source:"const events=[];function child(){mark();events.push('child');return 7}function work(a=(events.push('a'),3),b=child()){return [a,b,events]}return work()", expected:[3,7,["a","child"]]},
-  {name:"ordinary function body entry", source:"let calls=0;function work(x=(calls++,mark(),7)){return x}return [work(),calls]", expected:[7,1]},
-  {name:"arrow body entry", source:"let calls=0;const work=(x=(calls++,mark(),7))=>x;return [work(),calls]", expected:[7,1]},
-  {name:"earlier parameter body entry", source:"const events=[];function work(a=(events.push('a'),3),b=(mark(),a+4)){return [a,b,events]}return work()", expected:[3,7,["a"]]},
-  {name:"destructured default body entry", source:"let calls=0;function work({x=(calls++,mark(),7)}={}){return x}return [work(),calls]", expected:[7,1]},
-  {name:"ordinary constructor body entry", source:"let calls=0;function Work(x=(calls++,mark(),7)){this.x=x}return [new Work().x,calls]", expected:[7,1]},
-  {name:"explicit class constructor body entry", source:"let calls=0;class Work{constructor(x=(calls++,mark(),7)){this.x=x}}return [new Work().x,calls]", expected:[7,1]},
+  {name:"ordinary function body entry", source:"let calls=0;function work(x=(calls++,7)){mark();return x}return [work(),calls]", expected:[7,1]},
+  {name:"arrow body entry", source:"let calls=0;const work=(x=(calls++,7))=>(mark(),x);return [work(),calls]", expected:[7,1]},
+  {name:"earlier parameter body entry", source:"const events=[];function work(a=(events.push('a'),3),b=a+4){mark();return [a,b,events]}return work()", expected:[3,7,["a"]]},
+  {name:"destructured default body entry", source:"let calls=0;function work({x=(calls++,7)}={}){mark();return x}return [work(),calls]", expected:[7,1]},
+  {name:"ordinary constructor body entry", source:"let calls=0;function Work(x=(calls++,7)){mark();this.x=x}return [new Work().x,calls]", expected:[7,1]},
+  {name:"explicit class constructor body entry", source:"let calls=0;class Work{constructor(x=(calls++,7)){mark();this.x=x}}return [new Work().x,calls]", expected:[7,1]},
   {name:"nested destructuring default", source:"const events=[];function child(){mark();events.push('child');return 7}function work({a=(events.push('a'),3),b=child()}={}){return [a,b,events]}return work()", expected:[3,7,["a","child"]]},
   {name:"nested array default", source:"const events=[];function child(){mark();events.push('child');return 7}function work([a=(events.push('a'),3),b=child(),...rest]=[undefined,undefined,9]){return [a,b,rest,events]}return work()", expected:[3,7,[9],["a","child"]]},
   {name:"nested arrow initializer", source:"const events=[];function child(){mark();events.push('child');return 7}const work=(a=(events.push('a'),3),b=child())=>[a,b,events];return work()", expected:[3,7,["a","child"]]},

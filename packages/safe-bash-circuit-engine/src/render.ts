@@ -216,7 +216,12 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     if (element.kind === "diode") label = "Diode";
     if (element.kind === "led") label = "LED";
     if (element.kind === "mosfet" && element.flags & 2) label = formatQuantity(element.params[0]! * (element.flags & 1 ? -1 : 1), "V");
-    if (element.kind === "logic-input" || element.kind === "logic-output") label = measurement.voltage > 2.5 ? "1" : "0";
+    if (element.kind === "logic-input") label = element.flags & 3 ? String(element.params[0]) : element.params[0] ? "H" : "L";
+    if (element.kind === "logic-output") {
+      const threshold = element.params[0]!;
+      if (element.flags & 1) label = measurement.voltage > threshold * 1.5 ? "2" : measurement.voltage > threshold * 0.5 ? "1" : "0";
+      else label = measurement.voltage >= threshold ? (element.flags & 2 ? "1" : "H") : (element.flags & 2 ? "0" : "L");
+    }
     if ((circuit.flags ?? 1) & 16 && !["logic-input", "logic-output", "probe"].includes(element.kind)) label = "";
     if (label) {
       const vertical = Math.abs(dy) > Math.abs(dx);

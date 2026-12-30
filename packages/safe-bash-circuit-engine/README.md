@@ -30,7 +30,7 @@ const svg = renderCircuit(circuit, state, { theme: "dark" });
 Supported records: wires (`w`), grounds (`g`), resistors (`r`), capacitors (`c`),
 inductors (`l`), voltage/current sources (`v`, `R`, `i`), variable rails (`172`), frequency sweeps (`170`, XML `<sw>`), switches (`s`, `S`), probes
 (`O`, `p`), text (`x`), silicon diodes (`d`), LEDs (`162`), op-amps (`a`), logic
-inputs/outputs (`L`, `M`), inverters (`I`), AND/NAND/OR/NOR/XOR (`150`–`154`),
+binary/ternary inputs and outputs (`L`, `M`), inverters (`I`), AND/NAND/OR/NOR/XOR (`150`–`154`),
 555 timers (`165`), ring counters (`163`), bipolar transistors (`t`), and MOSFET channels (`f`). Header timestep and saved
 capacitor voltage/inductor current are respected, along with the saved hide-values
 setting for dense schematics. Display-only scope, slider,
@@ -42,7 +42,8 @@ op-amp gain are preserved. XML ICs and additional electrical models are still
 unsupported; unknown components or electrical attributes produce errors.
 DTD declarations are rejected and XML parsing is bounded by resource limits.
 Variable rails retain the saved slider setting at its original resolution;
-the preview does not add editing controls. Changeover switches preserve the saved
+the preview does not add editing controls. Logic inputs preserve custom high/low
+voltages; outputs respect thresholds and H/L or numeric labels. Changeover switches preserve the saved
 contact, including multiple throws and an optional center-off position.
 
 The solver uses modified nodal analysis, partial pivoting, damped Newton

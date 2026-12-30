@@ -30,11 +30,12 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): string
     const flagValue = Number(flags);
     if (!Number.isSafeInteger(flagValue) || flagValue < 0) throw new Error(`invalid flags on <${name}>`);
     let params: string[];
-    if (["w", "g", "O", "M"].includes(name)) {
+    if (["w", "g", "O"].includes(name)) {
       params = [];
       if (name === "g") get("sy");
       if (name === "O") get("sc");
-    } else if (name === "r") params = [get("r", "1000")];
+    } else if (name === "M") params = [get("th", "2.5")];
+    else if (name === "r") params = [get("r", "1000")];
     else if (name === "c") {
       // iv is an editor reset preference; vd is the saved internal capacitor voltage.
       params = [get("c", "0.00001"), get("vd", "0"), get("iv", "0"), get("sr", "0")];
@@ -49,6 +50,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): string
     else if (name === "i") params = [get("cu", "0.01")];
     else if (name === "s" || name === "L") {
       params = [get("p", "0"), get("mm", "false")];
+      if (name === "L") params.push(get("hi", "5"), get("lo", "0"));
     } else if (name === "S") {
       params = [get("p", "0"), get("mm", "false"), get("li", "0"), get("th", "2")];
     } else if (name === "I") params = [get("sl", "0.5"), get("hi", "5")];

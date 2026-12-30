@@ -28,16 +28,16 @@ const svg = renderCircuit(circuit, state, { theme: "dark" });
 | `renderCircuit(circuit, state, { theme?, limits? })` | Standalone, escaped SVG |
 
 Supported records: wires (`w`), grounds (`g`), resistors (`r`), capacitors (`c`),
-inductors (`l`), voltage/current sources (`v`, `R`, `i`), variable rails (`172`), frequency sweeps (`170`, XML `<sw>`), switches (`s`, `S`), analog switches (`159`, `160`, XML `<as>`, `<as2>`), probes
+inductors (`l`), three-terminal potentiometers (`174`), voltage/current sources (`v`, `R`, `i`), variable rails (`172`), frequency sweeps (`170`, XML `<sw>`), switches (`s`, `S`), analog switches (`159`, `160`, XML `<as>`, `<as2>`), probes
 (`O`, `p`), text (`x`), silicon diodes (`d`), LEDs (`162`), op-amps (`a`), logic
 binary/ternary inputs and outputs (`L`, `M`), inverters (`I`), AND/NAND/OR/NOR/XOR (`150`–`154`),
 555 timers (`165`), ring counters (`163`), bipolar transistors (`t`), and MOSFETs (`f`). Header timestep and saved
 capacitor voltage/inductor current are respected, along with the saved hide-values
 setting for dense schematics. Legacy decimal character codes (such as `82` for `R`,
 `118` for `v`, and `38` for adjustment records) are accepted. Wires retain their requested current and voltage labels. Display-only scope, slider,
-and viewport records are ignored. Unknown components fail with their line number.
+and viewport records are ignored. Probes preserve their saved voltage-label and voltmeter display settings. Unknown components fail with their line number.
 
-XML `<cir>` documents also support these basic components, diodes, LEDs, bipolar transistors, op-amps
+XML `<cir>` documents also support these basic components, potentiometers (`pt`), diodes, LEDs, bipolar transistors, op-amps
 and logic gates (such as `<Nand>`). Labeled nodes (`<ln>`) connect distant
 terminals with exactly matching names, including case and whitespace. Names
 starting with `/` display an active-low overbar. Saved states, explicit source phase and

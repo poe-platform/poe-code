@@ -3,6 +3,15 @@ import type { CircuitElement, Point } from "./types.js";
 /** Terminal locations in the source coordinate system, shared by solver and drawing. */
 export function elementPins(element: CircuitElement, circuitFlags = 0): readonly Point[] {
   if (element.kind === "text") return [];
+  if (element.kind === "potentiometer") {
+    const [x, y] = element.start, dx = element.end[0] - x, dy = element.end[1] - y;
+    const horizontal = Math.abs(dx) > Math.abs(dy), grid = circuitFlags & 2 ? 8 : 16;
+    const direction = horizontal ? dx : dy;
+    if (!direction) throw new Error(`line ${element.line}: potentiometer requires a direction`);
+    const length = Math.max(1, Math.ceil(Math.abs(direction) / (2 * grid))) * 2 * grid * Math.sign(direction);
+    return horizontal ? [element.start, [x + length, y], [x + length / 2, y + (dy || -Math.sign(dx) * grid)]]
+      : [element.start, [x, y + length], [x + (dx || Math.sign(dy) * grid), y + length / 2]];
+  }
   if (element.kind === "analog-switch") {
     const [x, y] = element.start, dx = element.end[0] - x, dy = element.end[1] - y, length = Math.hypot(dx, dy);
     if (!length) throw new Error(`line ${element.line}: analog switch requires a direction`);

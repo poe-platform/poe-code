@@ -57,7 +57,8 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     `<text x="${f(x)}" y="${f(y)}" fill="${color}" stroke="none" font-size="${size}" text-anchor="${anchor}"${overline ? ' text-decoration="overline"' : ""}>${escape(value)}</text>`;
   const connections = new Map<string, { x: number; y: number; count: number }>();
   for (const [index, element] of circuit.elements.entries()) {
-    const [x, y] = element.start, [ex, ey] = element.end, dx = ex - x, dy = ey - y;
+    const [x, y] = element.start, [ex, ey] = element.kind === "potentiometer" ? elementPins(element, circuit.flags)[1]! : element.end;
+    const dx = ex - x, dy = ey - y;
     const length = Math.hypot(dx, dy), center = length / 2;
     const angle = Math.atan2(dy, dx) * 180 / Math.PI;
     const measurement = state.elements[index]!;
@@ -101,9 +102,17 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     const left = Math.max(0, center - 18), right = Math.min(length, center + 18);
     const lead = (): void => emit(`<path d="M0 0H${f(left)}M${f(right)} 0H${f(length)}"/>`);
     if (element.kind === "wire" || element.kind === "label") emit(`<path d="M0 0H${f(length)}"/>`);
-    else if (element.kind === "resistor") {
+    else if (element.kind === "resistor" || element.kind === "potentiometer") {
       lead();
       emit(`<rect x="${f(left)}" y="-6" width="${f(right - left)}" height="12" rx="2" fill="${palette.surface}"/>`);
+      if (element.kind === "potentiometer") {
+        const wiper = elementPins(element, circuit.flags)[2]!;
+        const cx = ((wiper[0] - x) * dx + (wiper[1] - y) * dy) / length;
+        const cy = (-(wiper[0] - x) * dy + (wiper[1] - y) * dx) / length;
+        const tip = left + (right - left) * element.params[1]!, side = Math.sign(cy);
+        emit(`<path d="M${f(right)} 0H${f(length)}" stroke="${voltageColor(measurement.voltages[1]!)}"/>`);
+        emit(`<path d="M${f(cx)} ${f(cy)}V${f(cy / 2)}H${f(tip)}V${6 * side}m-4 ${6 * side}l4 ${-6 * side}l4 ${6 * side}" stroke="${voltageColor(measurement.voltages[2]!)}"/>`);
+      }
     } else if (element.kind === "capacitor") {
       emit(`<path d="M0 0H${f(center - 4)}M${f(center - 4)} -13V13M${f(center + 4)} 0H${f(length)}"/>`);
       if (element.type === "pc") {
@@ -248,6 +257,8 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       if (element.flags & 2) label += `${label ? " " : ""}${formatQuantity(measurement.voltages[0]!, "V")}`;
     }
     if (element.kind === "resistor") label = formatQuantity(element.params[0]!, "Ω");
+    if (element.kind === "potentiometer" && element.flags & 1)
+      label = `${formatQuantity(element.params[0]! * element.params[1]!, "Ω")} / ${formatQuantity(element.params[0]! * (1 - element.params[1]!), "Ω")}`;
     if (element.kind === "capacitor") label = formatQuantity(element.params[0]!, "F");
     if (element.kind === "crystal" && element.flags & 2) label = formatQuantity(1 / (2 * Math.PI * Math.sqrt(element.params[1]! * element.params[2]!)), "Hz");
     if (element.kind === "inductor") label = formatQuantity(element.params[0]!, "H");
@@ -265,7 +276,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       if (element.flags & 1) label = measurement.voltage > threshold * 1.5 ? "2" : measurement.voltage > threshold * 0.5 ? "1" : "0";
       else label = measurement.voltage >= threshold ? (element.flags & 2 ? "1" : "H") : (element.flags & 2 ? "0" : "L");
     }
-    if ((circuit.flags ?? 1) & 16 && !["logic-input", "logic-output", "probe", "wire"].includes(element.kind)
+    if ((circuit.flags ?? 1) & 16 && !["logic-input", "logic-output", "probe", "wire", "potentiometer"].includes(element.kind)
       && !(element.kind === "rail" && element.params[0] === 0)) label = "";
     if (label) {
       const vertical = Math.abs(dy) > Math.abs(dx);
@@ -279,7 +290,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       const sides = [...candidates];
       for (const shift of [-20, 20, -40, 40]) for (const side of sides) {
         candidates.push([side[0]!, side[1]! + shift]);
-        if (element.kind === "mosfet") candidates.push([side[0]! + shift, side[1]!]);
+        if (element.kind === "mosfet" || element.kind === "potentiometer") candidates.push([side[0]! + shift, side[1]!]);
       }
       let position = candidates[0]!, best = Infinity;
       for (const candidate of candidates) {
@@ -293,7 +304,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
             const cy = terminal ? other.end[1] : (other.start[1] + other.end[1]) / 2;
             if (intersects(cx - 20, cy - 20, cx + 20, cy + 20)) penalty += 4;
           }
-          if ((other === element && element.kind !== "mosfet") || other.kind === "text") continue;
+          if ((other === element && !["mosfet", "potentiometer"].includes(element.kind)) || other.kind === "text") continue;
           const pins = [other.start, other.end, ...elementPins(other, circuit.flags)];
           const xs = pins.map(p => p[0]), ys = pins.map(p => p[1]);
           if (intersects(Math.min(...xs) - 3, Math.min(...ys) - 3, Math.max(...xs) + 3, Math.max(...ys) + 3)) penalty += other.kind === "wire" ? 1 : 4;

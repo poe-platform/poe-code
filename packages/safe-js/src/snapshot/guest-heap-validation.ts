@@ -3093,6 +3093,39 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       }
       if (["create", "errors", "step", "append", "finish"].includes(phase) && node.call !== undefined) throw new TypeError("Unexpected Error child call.");
     }
+    if (node.operation === "String.fromCharCode" || node.operation === "String.fromCodePoint") {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid string code frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase), index = integer(progress.index);
+      fields(progress, ["phase", "index", "result"], ["value", "part", "conversion"]);
+      if (!["step", "convert", "append"].includes(phase) || typeof progress.result !== "string" ||
+          progress.result.length < index || progress.result.length > index * (node.operation === "String.fromCodePoint" ? 2 : 1))
+        throw new TypeError("Invalid string code position.");
+      if (phase === "append") {
+        let value = progress.value;
+        if (value !== null && typeof value === "object") {
+          const encoded = record(value);
+          fields(encoded, ["kind", "value"]);
+          if (encoded.kind !== "number" || !["NaN", "Infinity", "-Infinity", "-0"].includes(String(encoded.value)))
+            throw new TypeError("Invalid string code number.");
+          value = Number(encoded.value);
+        }
+        if (typeof value !== "number" || typeof progress.part !== "string") throw new TypeError("Missing string code value.");
+        let expected: string;
+        try {expected = node.operation === "String.fromCodePoint" ? String.fromCodePoint(value) : String.fromCharCode(value);}
+        catch {throw new TypeError("Invalid completed string code.");}
+        if (progress.part !== expected || progress.conversion !== undefined) throw new TypeError("Invalid string code output.");
+      } else if (progress.value !== undefined || progress.part !== undefined) throw new TypeError("Unexpected string code output.");
+      if (progress.conversion !== undefined) {
+        if (phase !== "convert") throw new TypeError("Unexpected string code conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value" ||
+            conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid string code conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+      }
+      if (node.call !== undefined && phase !== "convert") throw new TypeError("Unexpected string code child call.");
+    }
     if (["encodeURI", "encodeURIComponent", "decodeURI", "decodeURIComponent", "escape", "unescape"].includes(String(node.operation))) {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid URI conversion frame.");
       const progress = record(reference(node.state, ["object"]).entries), index = integer(progress.index);

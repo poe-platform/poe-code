@@ -1,6 +1,6 @@
 import type { Budget } from "../budget.js";
 import type {PropertyOperationState} from "../property-operation-state.js";
-import {reflectionMethods} from "../reflection-frame.js";
+import {reflectionMethods, reflectionPaths, type ReflectionOperation} from "../reflection-frame.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
 import {
   createSandboxBox,
@@ -83,12 +83,15 @@ export function createPrimitiveConstructor(
     writable: true,
     configurable: true
   });
-  for (const [name, value] of Object.entries(options.properties ?? {}))
+  for (const [name, value] of Object.entries(options.properties ?? {})) {
     Object.defineProperty(properties, name, {
       value,
       writable: isSandboxClosure(value),
       configurable: isSandboxClosure(value)
     });
+    const operation = `${options.name}.${name}`;
+    if (isSandboxClosure(value) && Object.hasOwn(reflectionPaths, operation)) reflectionMethods.set(value, operation as ReflectionOperation);
+  }
   const methods = new Map<string, SandboxValue>([
     [
       "valueOf",

@@ -1,7 +1,7 @@
 import {reflectionKey, reflectionMethods, reflectionPaths, type ReflectionOperation} from "../reflection-frame.js";
 import type {PropertyOperationState} from "../property-operation-state.js";
 import {createNativeStringFrame, nativeStringMethods} from "../native-string-frame.js";
-import { isFatalSandboxError, type Budget, type CompileOwner } from "../budget.js";
+import { isFatalSandboxError, resumableBudgetErrors, type Budget, type CompileOwner } from "../budget.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
 import { guestProxyStates } from "../guest-proxy.js";
 import { sandboxIsArray } from "../guest-proxy-array.js";
@@ -1583,9 +1583,14 @@ function stringFromCodes(
   budget: Budget,
   context?: SandboxCallContext
 ): string | Promise<string> {
-  let result = "";
-  let index = 0;
-  const release = retainValues(budget, () => [...args, result]);
+  const frame = context?.reflectionFrame;
+  const saved = frame?.operation === "String.fromCharCode" || frame?.operation === "String.fromCodePoint" ? frame : undefined;
+  const state = (saved?.state ?? {phase: "step", index: 0, result: ""}) as {
+    phase: "step" | "convert" | "append"; index: number; result: string;
+    conversion?: PrimitiveConversionState; value?: number; part?: string;
+  };
+  if (saved !== undefined) saved.state = state as unknown as SandboxValue;
+  const release = retainValues(budget, () => [...args, state]);
   try {
     const output = advance();
     if (typeof output !== "string") return output.finally(release);
@@ -1596,17 +1601,34 @@ function stringFromCodes(
     throw error;
   }
 
+  function converted(value: number): void {
+    state.value = value;
+    state.part = convert(value);
+    delete state.conversion;
+    state.phase = "append";
+  }
+
   function advance(): string | Promise<string> {
-    while (index < args.length) {
-      budget.visitNode();
-      const number = sandboxNumber(args[index++], budget, context);
-      if (number instanceof Promise) return number.then(value => {
-        result = budget.allocateString(result + convert(value));
-        return advance();
-      });
-      result = budget.allocateString(result + convert(number));
+    while (state.index < args.length) {
+      if (state.phase === "step") {budget.visitNode(); state.phase = "convert";}
+      if (state.phase === "convert") {
+        const number = sandboxNumber(args[state.index], budget, context, false,
+          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+        if (number instanceof Promise) return number.then(value => {converted(value); return advance();});
+        converted(number);
+      }
+      try {budget.allocateStringLength(state.result.length + state.part!.length);}
+      catch (error) {
+        if (saved?.state === state && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+        throw error;
+      }
+      state.result += state.part!;
+      delete state.value;
+      delete state.part;
+      state.index++;
+      state.phase = "step";
     }
-    return result;
+    return state.result;
   }
 }
 

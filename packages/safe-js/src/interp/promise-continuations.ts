@@ -69,7 +69,7 @@ export type PromiseContinuation =
   | { kind: "capability"; state: {promise: SandboxPromise; settled: boolean};
       resolution?: {status: "fulfilled" | "rejected"; value: SandboxValue; frame?: import("./reflection-frame.js").ReflectionFrame} }
   | { kind: "reaction"; phase: "waiting" | "running" | "checkpoint" | "completed"; call?: import("./iterator-consumer-state.js").SavedCall; queuedOrder?: number; source: SandboxPromise; onFulfilled: SandboxValue; onRejected: SandboxValue;
-      iterator?: {done: boolean; close?: import("./iteration.js").SandboxIterator | import("./iteration.js").IteratorSnapshot};
+      iterator?: {done: boolean; close?: import("./iteration.js").SandboxIterator | import("./iteration.js").IteratorSnapshot; lookup?: SandboxValue};
       settlement?: {status: "fulfilled" | "rejected"; value: SandboxValue};
       aggregate?: SandboxPromise;
       capability?: {promise: SandboxPromise; resolve: SandboxClosure; reject: SandboxClosure} };

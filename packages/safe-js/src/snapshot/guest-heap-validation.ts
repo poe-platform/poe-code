@@ -742,7 +742,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if (node.kind === "pending-promise" && node.asyncOwner !== undefined) reference(node.asyncOwner, ["async-function-driver"]);
     if (Object.hasOwn(node, "iterator")) {
       const iterator = record(node.iterator);
-      fields(iterator, ["done"], ["close"]);
+      fields(iterator, ["done"], ["close", "lookup"]);
       if (typeof iterator.done !== "boolean" || !absent(node.onFulfilled) || !absent(node.onRejected) || node.capability !== undefined)
         throw new TypeError("Invalid async-from-sync reaction.");
       if (iterator.close !== undefined) {
@@ -758,6 +758,13 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (typeof close.value !== "string") reference(close.value,
             ["array", "guest-array", "arguments", "guest-arguments", "mapped-arguments", "map", "set", "guest-generator", "collection-iterator", "regexp-iterator"]);
         } else throw new TypeError("Invalid iterator close continuation.");
+      }
+      if (iterator.lookup !== undefined) {
+        const lookup = record(reference(iterator.lookup, ["object"]).entries);
+        if (iterator.close === undefined || node.settlement !== undefined ||
+            !["init", "accessor", "invariant"].includes(String(lookup.phase)) ||
+            lookup.phase === "accessor" && (node.call === undefined || record(node.call).getter !== true))
+          throw new TypeError("Invalid promise iterator close lookup.");
       }
     }
     if (node.kind === "pending-promise" && Object.hasOwn(node, "imported")) {
@@ -823,7 +830,10 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       }
       if (node.call !== undefined) {
         const call = record(node.call);
-        fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "sourceReference", "tail", "getter", "constructThis", "construction"]);
+        fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "sourceReference", "tail", "getter", "property", "constructThis", "construction"]);
+        if (call.property !== undefined && (node.iterator === undefined || call.getter !== true ||
+            reference(call.property) !== reference(record(node.iterator).lookup)))
+          throw new TypeError("Invalid promise iterator property call.");
         sourceReference(call.sourceReference);
         if ((call.frame === undefined) === (call.consumer === undefined)) throw new TypeError("Invalid promise callback child frame.");
         if (call.construction !== undefined) reference(call.construction, ["construction-environment"]);
@@ -909,7 +919,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           const iterator = record(node.iterator);
           if (source.status !== "rejected" || iterator.close === undefined)
             throw new TypeError("Invalid promise iterator cleanup invocation.");
-          if (call.tail !== true && (args.length !== 0 || reference(call.thisValue) !== reference(record(iterator.close).value)))
+          if (call.tail !== true && (call.property === undefined || record(reference(call.property, ["object"]).entries).phase === "accessor") &&
+              (args.length !== 0 || reference(call.thisValue) !== reference(record(iterator.close).value)))
             throw new TypeError("Invalid promise iterator cleanup arguments.");
         } else if (node.settlement !== undefined) {
           const settlement = record(node.settlement);

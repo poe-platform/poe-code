@@ -2012,6 +2012,7 @@ function measureSandboxDataWithSeen(
             visit(continuation.onFulfilled, depth + 1);
             visit(continuation.onRejected, depth + 1);
             const close = continuation.iterator?.close;
+            visit(continuation.iterator?.lookup, depth + 1);
             if (close !== undefined) {
               if (!("kind" in close)) visit(close.retainedValue, depth + 1);
               else {

@@ -1923,6 +1923,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
             ...(serialized.call === undefined ? {} : {call: mapSavedCall(serialized.call, (value, field) => restoreContinuationValue(value, state, field))}),
             ...(serialized.queuedOrder === undefined ? {} : {queuedOrder: serialized.queuedOrder}),
             ...(serialized.iterator === undefined ? {} : {iterator: {done: serialized.iterator.done,
+              ...(serialized.iterator.lookup === undefined ? {} : {lookup: deserializeValue(serialized.iterator.lookup, state) as SandboxValue}),
               ...(serialized.iterator.close === undefined ? {} : {close: mapIteratorSnapshot(serialized.iterator.close,
                 entry => deserializeValue(entry, state) as SandboxValue)})}}),
             ...(aggregate === undefined ? {} : {aggregate}),

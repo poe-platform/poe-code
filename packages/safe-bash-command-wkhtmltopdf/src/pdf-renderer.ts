@@ -587,7 +587,7 @@ function* parseHtmlDocumentSteps(rawHtml: string, settings: PageSettings, signal
             const h = Number(attribute(child, "height")) * 72 / 96;
             if (w !== 0 && h !== 0) svgPrimitives.push({ kind: "rect", x: Number(attribute(child, "x")) * 72 / 96, y: Number(attribute(child, "y")) * 72 / 96, w, h });
           }
-          else if (child.tagName === "text") svgPrimitives.push({ kind: "text", x: (Number(attribute(child, "x")) || 8) * 72 / 96, y: (Number(attribute(child, "y")) || 16) * 72 / 96, text: nodeText(child).trim() });
+          else if (child.tagName === "text") svgPrimitives.push({ kind: "text", x: Number(attribute(child, "x")) * 72 / 96, y: (Number(attribute(child, "y")) || 16) * 72 / 96, text: nodeText(child).trim() });
           queue.push(...children(child).slice().reverse());
         }
         blocks.push({ kind: "svg", textStyle, displayWidth: (Number(attribute(node, "width")) || 200) * 72 / 96, displayHeight: (Number(attribute(node, "height")) || 100) * 72 / 96, svgPrimitives });

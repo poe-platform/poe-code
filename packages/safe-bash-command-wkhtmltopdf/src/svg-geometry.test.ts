@@ -36,6 +36,45 @@ function near(actual: number, expected: number) {
 
 for (const sdk of [false, true]) {
   for (const args of [[], ["--grayscale"], ["--zoom", "1.5"]]) {
+    for (const size of ['width="0" height="80"', 'width="160" height="0"', 'width="0" height="0"']) {
+      test(`zero SVG viewport ${size} is unpainted through ${sdk ? "SDK" : "command"} ${args.join(" ") || "default"}`, async () => {
+        const doc = await render(`<svg ${size}><rect x="10" y="10" width="40" height="20"/><text x="24" y="48">SVG</text></svg>`, args, sdk);
+        assert.equal(doc.pageCount, 1);
+        const display = doc.getPage(0).evaluateDisplayList();
+        assert.deepEqual(display.paths, []);
+        assert.deepEqual(display.glyphs, []);
+        assert.deepEqual(display.images, []);
+      });
+    }
+
+    test(`omitted SVG viewport dimensions retain defaults through ${sdk ? "SDK" : "command"} ${args.join(" ") || "default"}`, async () => {
+      const content = '<rect x="10" y="10" width="40" height="20"/><text x="24" y="48">SVG</text>';
+      const expected = (await render(`<svg width="200" height="100">${content}</svg>`, args, sdk)).getPage(0).evaluateDisplayList();
+      for (const size of ["", 'width="200"', 'height="100"']) {
+        const doc = await render(`<svg ${size}>${content}</svg>`, args, sdk);
+        assert.deepEqual(doc.getPage(0).evaluateDisplayList(), expected);
+      }
+    });
+
+    test(`SVG text zero and omitted x through ${sdk ? "SDK" : "command"} ${args.join(" ") || "default"}`, async () => {
+      const zoom = args.includes("--zoom") ? 1.5 : 1;
+      const positions: number[] = [];
+      for (const x of ['x="0"', "", 'x="8"', 'x="16"']) {
+        const doc = await render(`<svg width="160" height="80"><text ${x} y="40">X</text></svg>`, args, sdk);
+        assert.equal(doc.pageCount, 1);
+        const glyphs = doc.getPage(0).evaluateDisplayList().glyphs;
+        assert.equal(glyphs.length, 1);
+        assert.equal(glyphs[0]!.unicode, "X");
+        positions.push(glyphs[0]!.matrix[4]);
+      }
+      // Native wkhtmltopdf 0.12.6: omitted x starts at zero, and each
+      // 8 CSS-pixel step moves 6 PDF points (9 points at zoom 1.5).
+      near(positions[0]!, 20);
+      near(positions[1]!, positions[0]!);
+      near(positions[2]! - positions[0]!, 6 * zoom);
+      near(positions[3]! - positions[2]!, 6 * zoom);
+    });
+
     test(`SVG CSS-pixel geometry through ${sdk ? "SDK" : "command"} ${args.join(" ") || "default"}`, async () => {
       const zoom = args.includes("--zoom") ? 1.5 : 1;
       // Native wkhtmltopdf 0.12.6 measures this 40x20 CSS-pixel rectangle as

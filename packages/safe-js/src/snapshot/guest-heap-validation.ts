@@ -5151,6 +5151,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               }
             }
           } else if (expression.kind === "yield-delegate") {
+            const adapter = record(expression.iterator);
+            const operationCheckpoint = adapter.kind === "async-from-sync" && (adapter.operation !== undefined || (adapter.read !== undefined && record(adapter.read).lookup !== undefined));
             fields(expression, ["kind", "async", "value", "current", "iterator"], ["phase", "awaitState", "completion", "call", "iteration", "read", "done", "frame", "awaited"]);
             if (expression.frame !== undefined) {
               if (expression.async !== true || expression.call !== undefined || !["await", "close", "return", "resume-return"].includes(String(expression.phase)) ||
@@ -5165,7 +5167,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
                 throw new TypeError("Invalid delegated result read.");
             } else if (expression.iteration !== undefined || expression.read !== undefined || expression.done !== undefined) throw new TypeError("Unexpected delegated result.");
             if (expression.phase !== undefined) {
-              if (!["await", "close", "return", "resume-return", "read"].includes(String(expression.phase)) || (expression.call === undefined && expression.frame === undefined && (expression.async !== true || node.awaitPhase !== (expression.phase === "resume-return" ? "resume-return" : "await"))) || node.yieldNodeId !== Number(id))
+              if (!["await", "close", "return", "resume-return", "read"].includes(String(expression.phase)) || (expression.call === undefined && expression.frame === undefined && (expression.async !== true || (!operationCheckpoint && node.awaitPhase !== (expression.phase === "resume-return" ? "resume-return" : "await")))) || node.yieldNodeId !== Number(id))
                 throw new TypeError("Invalid delegated iterator wait position.");
               const completion = record(expression.completion);
               fields(completion, ["type", "value"]);
@@ -5174,15 +5176,16 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               if (expression.call !== undefined) {
                 if (expression.phase === "return" || expression.phase === "resume-return" || expression.awaitState !== undefined) throw new TypeError("Invalid delegated call phase.");
                 const call = record(expression.call);
-                fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "sourceReference", "tail", "getter", "proxyTarget"]);
+                fields(call, ["callee", "thisValue", "args"], ["frame", "consumer", "sourceReference", "tail", "getter", "proxyTarget", "property"]);
                 sourceReference(call.sourceReference);
                 if (call.getter !== undefined && (call.getter !== true || (completion.type === "normal" && expression.phase !== "read" && record(expression.iterator).read === undefined && record(expression.iterator).cleanup === undefined))) throw new TypeError("Invalid iterator getter invocation.");
               if (call.tail !== undefined && call.tail !== true) throw new TypeError("Invalid tail invocation.");
                 callable(call.callee);
                 const args = array(reference(call.args, ["array"]).items);
-                if (call.tail !== true && call.proxyTarget === undefined && (expression.phase === "close" || call.getter || record(expression.iterator).cleanup !== undefined ? args.length !== 0 : args.length !== 1))
+                if (call.tail !== true && call.proxyTarget === undefined &&
+                    (call.property === undefined || record(reference(call.property, ["object"]).entries).phase === "accessor") && (expression.phase === "close" || call.getter || record(expression.iterator).cleanup !== undefined || (adapter.operation !== undefined && record(adapter.operation).close === true) ? args.length !== 0 : args.length !== 1))
                   throw new TypeError("Invalid delegated call arguments.");
-                if (call.tail !== true && call.getter !== true && expression.phase !== "close" && record(expression.iterator).cleanup === undefined && !Object.is(args[0], completion.value)) {
+                if (call.tail !== true && call.getter !== true && expression.phase !== "close" && record(expression.iterator).cleanup === undefined && !(adapter.operation !== undefined && record(adapter.operation).close === true) && !Object.is(args[0], completion.value)) {
                   const actual = record(args[0]);
                   const expected = record(completion.value);
                   const entries = Object.entries(expected);
@@ -5199,7 +5202,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
                 }
               } else if (expression.phase === "return" || expression.phase === "resume-return") {
                 if (expression.awaitState !== undefined) throw new TypeError("Unexpected delegated return iterator state.");
-              } else {
+              } else if (!operationCheckpoint) {
               const awaiting = record(expression.awaitState);
               if (awaiting.kind === "result") fields(awaiting, ["kind"]);
               else if (awaiting.kind === "value") {
@@ -5357,7 +5360,22 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             let protocol = false;
             while (iterator.kind === "async-from-sync") {
               if (++depth > 1) throw new TypeError("Invalid nested async iterator adapter.");
-              fields(iterator, ["kind", "inner"], ["read", "cleanup", "prepare"]);
+              fields(iterator, ["kind", "inner"], ["read", "cleanup", "prepare", "operation"]);
+              if (iterator.operation !== undefined) {
+                const operation = record(iterator.operation);
+                fields(operation, ["method"], ["close", "lookup"]);
+                if (expression.kind !== "yield-delegate" || expression.phase !== "await" ||
+                    !["return", "throw"].includes(String(operation.method)) || operation.method !== record(expression.completion).type ||
+                    (operation.close !== undefined && (operation.close !== true || operation.method !== "throw")) ||
+                    iterator.read !== undefined || iterator.prepare !== undefined || iterator.cleanup !== undefined)
+                  throw new TypeError("Invalid async-from-sync operation.");
+                if (operation.lookup !== undefined) {
+                  const lookup = record(reference(operation.lookup, ["object"]).entries);
+                  if (!["init", "accessor", "invariant"].includes(String(lookup.phase)) ||
+                      (lookup.phase === "accessor" && (expression.call === undefined || record(expression.call).getter !== true)))
+                    throw new TypeError("Invalid iterator operation lookup.");
+                } else if (expression.call === undefined) throw new TypeError("Missing iterator operation call.");
+              }
               if (iterator.prepare !== undefined) {
                 const preparation = record(iterator.prepare);
                 fields(preparation, ["value", "done"], ["result"]);
@@ -5392,7 +5410,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
                   throw new TypeError("Invalid async-from-sync Proxy target.");
                 reference(read.iteration, objectKinds);
                 if (read.lookup !== undefined) {
-                  if (expression.kind !== "for-of-iterator") throw new TypeError("Invalid iterator read lookup owner.");
+                  if (expression.kind !== "for-of-iterator" && expression.kind !== "yield-delegate") throw new TypeError("Invalid iterator read lookup owner.");
                   const lookup = record(reference(read.lookup, ["object"]).entries);
                   if (!["init", "accessor", "invariant"].includes(String(lookup.phase))) throw new TypeError("Invalid iterator read lookup phase.");
                   if (lookup.phase === "accessor" && (expression.call === undefined || record(expression.call).getter !== true))
@@ -5409,7 +5427,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               protocol = true;
             }
             if (((expression.kind === "for-of-iterator" && expression.awaitState !== undefined && (expression.phase === "next" || expression.phase === "close")) ||
-                 (expression.kind === "yield-delegate" && expression.call === undefined && expression.phase !== undefined && expression.phase !== "return" && expression.phase !== "resume-return")) &&
+                 (expression.kind === "yield-delegate" && expression.awaitState !== undefined && expression.call === undefined && expression.phase !== undefined && expression.phase !== "return" && expression.phase !== "resume-return")) &&
                 record(expression.awaitState).kind !== (depth === 1 ? "value" : "result"))
               throw new TypeError("Iterator await state does not match its adapter.");
             if (iterator.kind === "guest") {

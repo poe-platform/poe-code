@@ -28,7 +28,7 @@ export type GeneratorExpressionState<T = SandboxValue, S = Scope, I = SandboxIte
   | { kind: "unary"; value: T; phase?: "compute"; index?: number; conversion?: PrimitiveConversionState<T>; call?: SavedCall<T> }
   | { kind: "class"; phase: "heritage" | "prototype" | "keys" | "key" | "static"; scope: S; parent: T; prototypeParent: T; keys: T[]; index: number; frame?: T; classValue?: T; initializerScope?: S; privateScope?: S }
   | { kind: "switch"; phase: "test" | "body"; index: number; statementIndex: number; value: T; scope: S }
-  | { kind: "yield-delegate"; frame?: T; awaited?: T; async: boolean; value: T; current: T; iterator: I; call?: {callee: T; thisValue: T; args: T; sourceReference?: T; frame?: T; consumer?: T; tail?: true; getter?: true; proxyTarget?: T};
+  | { kind: "yield-delegate"; frame?: T; awaited?: T; async: boolean; value: T; current: T; iterator: I; call?: {callee: T; thisValue: T; args: T; sourceReference?: T; frame?: T; consumer?: T; tail?: true; getter?: true; property?: T; proxyTarget?: T};
       phase?: "await" | "close" | "return" | "resume-return" | "read"; iteration?: T; read?: "done" | "value"; done?: boolean; awaitState?: IteratorAwaitState; completion?: {type:"normal"|"return"|"throw";value:T} }
   | ({ kind: "iterator-acquire"; value: T; async: boolean; call?: {callee: T; thisValue: T; args: T; sourceReference?: T; frame?: T; consumer?: T; tail?: true} } & IteratorAcquisition<T>)
   | { kind: "spread"; value: T; values: T; iterator: I; phase?: "admit"; current?: T; iteration?: T; read?: "done" | "value"; call?: {callee: T; thisValue: T; args: T; sourceReference?: T; frame?: T; consumer?: T; tail?: true; getter?: true; proxyTarget?: T} }

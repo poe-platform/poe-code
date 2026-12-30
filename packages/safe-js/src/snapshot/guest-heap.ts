@@ -863,6 +863,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
                 callee: encode(expression.call.callee), thisValue: encode(expression.call.thisValue), args: encode(expression.call.args),
                 ...(expression.call.sourceReference === undefined ? {} : {sourceReference: encode(expression.call.sourceReference)}),
                 ...(expression.call.tail ? {tail: true as const} : {}), ...(expression.call.getter ? {getter: true as const} : {}),
+                ...(expression.call.property === undefined ? {} : {property: encode(expression.call.property)}),
                 ...(expression.call.proxyTarget === undefined ? {} : {proxyTarget: encode(expression.call.proxyTarget)}),
                 ...(expression.call.consumer === undefined ? {} : {consumer: encode(expression.call.consumer)}),
                 ...(expression.call.frame === undefined ? {} : {frame: encode(expression.call.frame)})}}),

@@ -44,12 +44,12 @@ it.each(["sync", "async", "from-sync"])("retains %s iterator result reads with o
 });
 
 it("independently restores each loop property lookup after completed effects", async () => {
-  const source=`const log=[];const it=Object.create({
-    [Symbol.iterator](){return this},next(){log.push('next');return Object.create({
-      get done(){log.push('done');return false},get value(){log.push('value');return 1}})},
-    get return(){log.push('return');return ()=>{log.push('close');return Object.create({done:true})}}
+  const source=`let log='';const it=Object.create({
+    [Symbol.iterator](){return this},next(){log+='next,';return Object.create({
+      get done(){log+='done,';return false},get value(){log+='value,';return 1}})},
+    get return(){log+='return,';return ()=>{log+='close';return Object.create({done:true})}}
   });await 0;for await(const x of it)break;return log`;
-  const expected={ok:true,returnValue:['next','done','value','return','close']};
+  const expected={ok:true,returnValue:'next,done,value,return,close'};
   const initial=run(source);
   let snapshot: RunSnapshot = JSON.parse(await dump(initial)), result;
   expect(await initial).toMatchObject(expected);

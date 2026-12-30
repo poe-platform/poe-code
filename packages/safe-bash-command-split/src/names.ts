@@ -12,6 +12,15 @@ export class Names {
       const start = args.numericStart.padStart(args.suffixLength, "0");
       this.digits = Array.from(start, digit => args.alphabet.indexOf(digit));
     }
+    if (args.mode === "chunks" && args.chunkMode === "round-robin" && !args.selectedChunk && !args.elideEmpty) {
+      // Check the last required suffix without enumerating names or opening files.
+      let carry = args.size - 1n;
+      const base = BigInt(args.alphabet.length);
+      for (let index = this.digits.length - 1; index >= 0 && carry; index--) {
+        carry = (BigInt(this.digits[index]!) + carry) / base;
+      }
+      if (carry) throw new PublicDiagnostic("output file suffixes exhausted");
+    }
   }
 
   next(): string {

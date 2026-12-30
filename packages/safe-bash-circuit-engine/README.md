@@ -28,7 +28,7 @@ const svg = renderCircuit(circuit, state, { theme: "dark" });
 | `renderCircuit(circuit, state, { theme?, limits? })` | Standalone, escaped SVG |
 
 Supported records: wires (`w`), grounds (`g`), resistors (`r`), memristors (`m`), capacitors (`c`),
-inductors (`l`), linear transformers (`T`), transmission lines (`171`, XML `<tl>`), three-terminal potentiometers (`174`), current conveyors (`179`, XML `<CC2>`), voltage/current sources (`v`, `R`, `i`), variable rails (`172`), frequency sweeps (`170`, XML `<sw>`), switches (`s`, `S`), analog switches (`159`, `160`, XML `<as>`, `<as2>`), probes
+inductors (`l`), linear transformers (`T`), transmission lines (`171`, XML `<tl>`), three-terminal potentiometers (`174`), current conveyors (`179`, XML `<CC2>`), voltage/current sources (`v`, `R`, `i`), white-noise sources (`n`, voltage waveform `6`), variable rails (`172`), frequency sweeps (`170`, XML `<sw>`), switches (`s`, `S`), analog switches (`159`, `160`, XML `<as>`, `<as2>`), probes
 (`O`, `p`), audio-output markers (`211`, XML `<aout>`), text (`x`), decorative boxes (`b`) and XML lines (`Line`), silicon diodes (`d`), Zener diodes (`z`), LEDs (`162`), op-amps (`a`), logic
 binary/ternary inputs and outputs (`L`, `M`), inverters (`I`), Schmitt triggers (`182`, `183`, XML `<Schmitt>`, `<InvertingSchmitt>`), AND/NAND/OR/NOR/XOR (`150`–`154`), D/JK flip-flops (`155`, `156`, XML `<DFlipFlop>`, `<JKFlipFlop>`),
 555 timers (`165`), ring counters (`163`), binary counters (`164`, XML `<ctr>`), decimal/hexadecimal/octal displays (`419`, XML `<dd>`), bipolar transistors (`t`), MOSFETs (`f`), and JFETs (`j`). Header timestep and saved
@@ -45,6 +45,7 @@ op-amp gain are preserved. XML ICs and additional electrical models are still
 unsupported; unknown components or electrical attributes produce errors.
 DTD declarations are rejected and XML parsing is bounded by resource limits.
 XML voltage sources and rails support internal series resistance (`ir`), including voltage drop under load and finite current between parallel supplies. Their labels retain the specified voltage.
+Noise sources start at zero, then hold one uniform sample per timestep between bias minus amplitude and bias plus amplitude. Reset reproduces the local noise sequence.
 Variable rails retain the saved slider setting at its original resolution;
 the preview does not add editing controls. Logic inputs preserve custom high/low
 voltages; outputs respect thresholds and H/L or numeric labels. Changeover switches preserve the saved

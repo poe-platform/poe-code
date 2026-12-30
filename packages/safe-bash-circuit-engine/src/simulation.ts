@@ -209,6 +209,8 @@ export class CircuitSimulation {
   private readonly initialDigital: readonly number[];
   private digital: number[];
   private clockHigh: boolean[];
+  private noiseRandom = 0x6d2b79f5;
+  private readonly noise = new Map<number, number>();
   private readonly sweeps = new Map<number, { phase: number; frequency: number; direction: number }>();
   private relays = new Map<number, { position: number; target: number; contact: number }>();
   private crystals = new Map<number, { parallelCurrent: number; seriesVoltage: number; seriesCurrent: number; inductorVoltage: number }>();
@@ -403,6 +405,9 @@ export class CircuitSimulation {
 
   private initialState(): CircuitState {
     this.crystals.clear(); this.relays.clear();
+    this.noise.clear(); this.noiseRandom = 0x6d2b79f5;
+    for (const [i, e] of this.circuit.elements.entries()) if ((e.kind === "rail" || e.kind === "voltage") && e.params[0] === 6)
+      this.noise.set(i, 0);
     for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "relay")
       this.relays.set(i, { position: e.params[9] === 2 ? .5 : e.params[9]!, target: e.params[9] === 1 ? 1 : 0, contact: e.params[9]! });
     this.transmissionLines.clear(); this.delaySamples = 0; this.transmissionTime = 0;
@@ -646,7 +651,7 @@ export class CircuitSimulation {
         // Falstad two-terminal sources raise potential from start to end.
         const positive = e.kind === "voltage" ? b : a, negative = e.kind === "voltage" ? a : b;
         // Waveforms, like sweeps, sample the start of this integration interval.
-        voltageSource(positive, negative, k, e.kind === "sweep" ? e.params[2]! * Math.sin(this.sweeps.get(i)!.phase) : waveform(e.params, this.state.time));
+        voltageSource(positive, negative, k, e.kind === "sweep" ? e.params[2]! * Math.sin(this.sweeps.get(i)!.phase) : this.noise.get(i) ?? waveform(e.params, this.state.time));
         if (e.kind !== "sweep") add(k, k, -(e.params[6] ?? 0));
       } else if (e.kind === "diode" || e.kind === "led") {
         const voltage = (a < 0 ? 0 : solution[a]!) - (b < 0 ? 0 : solution[b]!);
@@ -1048,6 +1053,16 @@ export class CircuitSimulation {
         else sweep.frequency = min;
       } else if (sweep.frequency < min) sweep.direction = 1;
       if (![sweep.phase, sweep.frequency].every(Number.isFinite)) throw new Error("circuit numerical overflow");
+    }
+    // White noise is held through every nonlinear solve, then renewed once
+    // for the next interval. A local seed makes reset and exported previews
+    // reproducible without correlating different source elements.
+    for (const i of this.noise.keys()) {
+      let random = this.noiseRandom;
+      random ^= random << 13; random ^= random >>> 17; random ^= random << 5;
+      this.noiseRandom = random;
+      const e = this.circuit.elements[i]!;
+      this.noise.set(i, e.params[3]! + e.params[2]! * ((random >>> 0) / 0x80000000 - 1));
     }
     this.solution = solution;
     this.digital = digital;

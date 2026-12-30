@@ -460,7 +460,7 @@ export async function parseCommonMarkInlines(
         }
         if (scriptEnd === end || text[scriptEnd] !== char) scriptEnd = -1;
       }
-      if (char === "~" && pandocTildes && !extensions.strikeout && end - i >= 3) {
+      if (char === "~" && pandocTildes && !extensions.strikeout && end - i >= 2) {
         append({t: "Subscript", c: []});
         if ((end - i) % 2) append("~");
         i = end; continue;

@@ -12,6 +12,19 @@ const extensions = {pandoc_markdown: true, subscript: true, strikeout: true};
 const emptySubscript: Inline = {t: "Subscript", c: []};
 const strikeout: Inline = {t: "Strikeout", c: [{t: "Str", c: "alpha"}]};
 
+// Recorded with Pandoc 3.15 -f markdown-strikeout -t json.
+for (const [text, suffix] of [["~~alpha~~", ""], ["~~~~alpha~~", ""], ["~~alpha~~~", "~"]] as const) {
+  test(`Pandoc empty subscripts with strikeout disabled: ${text}`, async () => {
+    const pending = {kind: "pendingInline" as const, lines: [{text, start: {line: 1, column: 1}}]};
+    assert.deepEqual(await parseCommonMarkInlines(pending, [], context, {...extensions, strikeout: false}), [
+      emptySubscript, {t: "Str", c: "alpha"}, emptySubscript, ...suffix ? [{t: "Str", c: suffix}] : [],
+    ]);
+    assert.deepEqual(await parseCommonMarkInlines(pending, [], context, {...extensions, strikeout: false, subscript: false}), [
+      {t: "Str", c: text},
+    ]);
+  });
+}
+
 // Recorded with Pandoc 3.15 -f markdown-smart -t json.
 for (const [text, expected] of [
   ["~~~~alpha~~", [emptySubscript, strikeout]],

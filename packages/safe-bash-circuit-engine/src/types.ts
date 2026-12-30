@@ -10,6 +10,8 @@ export interface CircuitElement {
   readonly end: Point;
   readonly flags: number;
   readonly params: readonly number[];
+  /** Forward LED current at full display brightness. */
+  readonly maxBrightnessCurrent?: number;
   readonly label: string;
   readonly line: number;
 }

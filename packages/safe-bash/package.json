@@ -3455,20 +3455,20 @@
           "portable": true
         },
         "safe-bash-command-sum": {
-          "version": "0.0.1",
+          "version": "0.0.2",
           "dependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.920.tgz",
             "safe-bash-byte-input-engine": "npm:@poe-platform/safe-bash-byte-input-engine@0.0.46",
             "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.57",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.73",
-            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.121"
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.129"
           },
           "devDependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.920.tgz",
             "safe-bash-byte-input-engine": "npm:@poe-platform/safe-bash-byte-input-engine@0.0.46",
             "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.57",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.73",
-            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.121"
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.129"
           },
           "portable": true
         },
@@ -5149,7 +5149,7 @@
     "safe-bash-command-xmllint-wasm": "npm:@poe-platform/safe-bash-command-xmllint-wasm@0.0.9",
     "@poe-code/mp4-ast": "npm:@poe-platform/mp4-ast@0.0.330",
     "safe-bash-command-jpegtran": "npm:@poe-platform/safe-bash-command-jpegtran@0.0.20",
-    "safe-bash-command-sum": "npm:@poe-platform/safe-bash-command-sum@0.0.1",
+    "safe-bash-command-sum": "npm:@poe-platform/safe-bash-command-sum@0.0.2",
     "safe-bash-command-mv": "npm:@poe-platform/safe-bash-command-mv@0.0.3",
     "safe-bash-command-mkdir": "npm:@poe-platform/safe-bash-command-mkdir@0.0.0",
     "safe-bash-command-rm": "npm:@poe-platform/safe-bash-command-rm@0.0.0",

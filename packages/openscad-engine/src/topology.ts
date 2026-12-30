@@ -9,11 +9,15 @@ export function* weldMesh(mesh: Mesh, budget: GeometryBudget): Generator<void, M
   if (epsilon === 0) return { dimension: 3, vertices: [], faces: [] };
   const result: Mesh = { ...mesh, vertices: [], faces: [] }, indices: number[] = [], keys = new Map<string, number[]>();
   for (const point of mesh.vertices) {
-    if (budget.step(27)) yield;
-    const cell = point.map((n, axis) => Math.floor((n - bounds.min[axis]!) / epsilon));
+    if (budget.step(8)) yield;
+    // A cell two tolerances wide needs only its nearer neighbor on each
+    // axis: the tolerance sphere cannot reach the opposite boundary.
+    const coordinates = point.map((n, axis) => (n - bounds.min[axis]!) / (2 * epsilon));
+    const cell = coordinates.map(Math.floor), neighbor = coordinates.map((n, axis) => n - cell[axis]! < 0.5 ? -1 : 1);
     let index: number | undefined, nearest = epsilon;
-    for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) {
-      for (const candidate of keys.get(`${cell[0]! + x},${cell[1]! + y},${cell[2]! + z}`) ?? []) {
+    for (let x = 0; x <= 1; x++) for (let y = 0; y <= 1; y++) for (let z = 0; z <= 1; z++) {
+      for (const candidate of keys.get(`${cell[0]! + x * neighbor[0]!},${cell[1]! + y * neighbor[1]!},${cell[2]! + z * neighbor[2]!}`) ?? []) {
+        if (budget.step()) yield;
         const distance = Math.hypot(...subtract(point, result.vertices[candidate]!));
         if (distance <= nearest) { nearest = distance; index = candidate; }
       }

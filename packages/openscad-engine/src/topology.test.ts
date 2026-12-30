@@ -1,7 +1,43 @@
 import { expect, test } from "vitest";
 import { GeometryBudget } from "./geometry-budget.js";
-import { conformMesh, triangulateFace } from "./topology.js";
+import { conformMesh, triangulateFace, weldMesh } from "./topology.js";
 import type { Face, Mesh } from "./mesh.js";
+
+test("welds repeated facet vertices within a bounded work budget", () => {
+  const mesh: Mesh = { dimension: 3, vertices: [], faces: [] };
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const start = mesh.vertices.length;
+    mesh.vertices.push([x,y,0], [x+1,y,0], [x+1,y+1,0], [x,y,0], [x+1,y+1,0], [x,y+1,0]);
+    mesh.faces.push({ vertices: [start,start+1,start+2] }, { vertices: [start+3,start+4,start+5] });
+  }
+  const execution = weldMesh(mesh, new GeometryBudget({ maxOperations: 20_000 }));
+  for (;;) {
+    const step = execution.next();
+    if (!step.done) continue;
+    expect(step.value.vertices).toHaveLength(17*17);
+    expect(step.value.faces).toHaveLength(16*16*2);
+    break;
+  }
+});
+
+test("welds nearby points across spatial bucket boundaries in every direction", () => {
+  // Bounds set the welding tolerance to one; each pair straddles a bucket
+  // boundary while unrelated points remain outside the tolerance sphere.
+  for (const sign of [-1,1]) for (const offset of [0,1]) {
+    const mesh: Mesh = { dimension: 3, vertices: [[-1e12,0,0],[0,0,0]], faces: [] };
+    for (let i = 0; i < 8; i++) {
+      const point: [number,number,number] = [-1000 + i*10 + offset, -1000, -1000];
+      mesh.vertices.push(point, point.map((v, axis) => v + ((i >> axis) & 1 ? sign : -sign)*0.2) as [number,number,number]);
+    }
+    const execution = weldMesh(mesh, new GeometryBudget({}));
+    for (;;) {
+      const step = execution.next();
+      if (!step.done) continue;
+      expect(step.value.vertices).toHaveLength(10);
+      break;
+    }
+  }
+});
 
 test("conforms long strip edges using nearby vertices within a bounded work budget", () => {
   const mesh: Mesh = { dimension: 3, vertices: [], faces: [] };

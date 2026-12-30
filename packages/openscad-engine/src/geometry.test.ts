@@ -185,6 +185,23 @@ test("applies transforms and preserves outward orientation under reflection", as
   expect(meshBounds(rotated)).toEqual({min:[-3,0,0],max:[0,2,4]});
 });
 
+// Recorded transform matrices from OpenSCAD 2026.11-RC1.
+test.each([
+  ["rotate(90,0)", "rotate(90)"], ["rotate(90,[1])", "rotate(90)"],
+  ["rotate(90,[1,0])", "rotate(90,[1,0,0])"],
+  ["translate(1,2,3)", ""], ["translate([1])", ""],
+  ["translate([1,undef,3])", ""], ["translate([1,2,3,4])", ""],
+  ['scale("x")', ""], ["scale([2])", ""],
+  ["scale([2,undef,4])", "scale([2,1,1])"],
+  ["scale([2,3])", "scale([2,3,1])"],
+  ["mirror(0)", "mirror([1,0,0])"], ["mirror([1,2,undef])", "mirror([1,2,0])"],
+  ['rotate("x")', ""], ["rotate(45,[2,undef,4])", "rotate(45,[2,0,1])"]
+])("uses native transform defaults for %s", async (operation, equivalent) => {
+  const actual = await mesh(operation + "cube([2,3,4]);"), expected = await mesh(equivalent + "cube([2,3,4]);");
+  expect(meshBounds(actual)).toEqual(meshBounds(expected));
+  expect(meshVolume(actual)).toBeCloseTo(meshVolume(expected), 10);
+});
+
 test("computes actual union, subtraction and intersection surfaces", async () => {
   const shapes = "{cube([2,2,2]); translate([1,0,0]) cube([2,2,2]);}";
   expect(meshVolume(await mesh("union()"+shapes))).toBeCloseTo(12,9);

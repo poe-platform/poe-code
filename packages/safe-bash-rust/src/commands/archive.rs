@@ -9746,7 +9746,7 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, Str
     if test_only || effective_pipe || names_only || list_table {
         use std::fmt::Write;
         let list = list_table && !effective_pipe && !test_only;
-        if list {
+        if list && quiet_level < 2 {
             out.push_str(if verbose_list { " Length   Method    Size  Cmpr    Date    Time   CRC-32   Name\n--------  ------  ------- ---- ---------- ----- --------  ----\n" }
                 else { "  Length      Date    Time    Name\n---------  ---------- -----   ----\n" });
         }
@@ -9833,7 +9833,7 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, Str
                 }
             }
         }
-        if list {
+        if list && quiet_level < 2 {
             let count = selected.len();
             let label = if count == 1 { "file" } else { "files" };
             if verbose_list {

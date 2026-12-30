@@ -102,7 +102,8 @@ export function parseCode(source: string, filenameOrLanguage = 'typescript'): Co
     result.named = lezer ? kind[0]! >= 'A' && kind[0]! <= 'Z' : raw.isNamed;
     if (error) errors.push(result);
     let end = from, childIndex = 0;
-    for (let child = raw.firstChild; child; child = child.nextSibling) {
+    // Tree-sitter sibling traversal skips zero-width missing nodes.
+    for (let child = lezer ? raw.firstChild : raw.child(0); child; child = lezer ? child.nextSibling : raw.child(childIndex)) {
       const start = 'from' in child ? child.from : child.startIndex;
       if (start > end) result.children.push(node('Trivia', end, start, true));
       const converted = convert(child);

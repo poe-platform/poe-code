@@ -1,0 +1,265 @@
+{
+  "reference": "ExifTool 13.59",
+  "fixtures": [
+    {
+      "name": "labels-little-1-1",
+      "input": "SUkqAAgAAAASAAABBAABAAAAAwAAAAEBBAABAAAAAgAAAAIBAwABAAAACAAAAAMBAwABAAAAAQAAAAYBAwABAAAAAQAAAA4BAgAHAAAAxAEAABEBBAACAAAA0gEAABIBAwABAAAAAQAAABUBAwABAAAAAQAAABYBBAABAAAAAQAAABcBBAACAAAA2gEAABoBBQABAAAA4gEAABsBBQABAAAA6gEAACgBAwABAAAAAgAAADEBAgAGAAAA8gEAADIBAgAUAAAA+AEAADsBAgAGAAAADAIAAJiCAgAMAAAAEgIAAOYAAAASAAABBAABAAAAAwAAAAEBBAABAAAAAgAAAAIBAwABAAAACAAAAAMBAwABAAAAAQAAAAYBAwABAAAAAQAAAA4BAgAHAAAAHgIAABEBBAACAAAALAIAABIBAwABAAAAAQAAABUBAwABAAAAAQAAABYBBAABAAAAAQAAABcBBAACAAAANAIAABoBBQABAAAAPAIAABsBBQABAAAARAIAACgBAwABAAAAAQAAADEBAgAGAAAATAIAADIBAgAUAAAAUgIAADsBAgAEAAAAQm9iAJiCAgAMAAAAZgIAAAAAAABwYWdlIDAAAQIDBAUGAMsBAADOAQAAAwAAAAMAAABIAAAAAQAAAJAAAAABAAAAYXVkaXQAMjAyNDowMjoyOCAyMzo1OTo1OQBBbGljZQBDb3B5cmlnaHQgMABwYWdlIDEACwwNDg8QACUCAAAoAgAAAwAAAAMAAABIAAAAAQAAAJAAAAABAAAAYXVkaXQAMjAyNDowMjoyOCAyMzo1OTo1OQBDb3B5cmlnaHQgMQA=",
+      "cases": [
+        {
+          "args": [
+            "-config",
+            "",
+            "-s3",
+            "-a",
+            "-Orientation",
+            "-ResolutionUnit",
+            "in.tif"
+          ],
+          "exitCode": 0,
+          "stdout": "Horizontal (normal)\nHorizontal (normal)\ninches\nNone\n",
+          "stderr": ""
+        },
+        {
+          "args": [
+            "-config",
+            "",
+            "-j",
+            "-G1",
+            "-a",
+            "-Orientation",
+            "-ResolutionUnit",
+            "in.tif"
+          ],
+          "exitCode": 0,
+          "stdout": "[{\n  \"SourceFile\": \"in.tif\",\n  \"IFD0:Orientation\": \"Horizontal (normal)\",\n  \"IFD1:Orientation\": \"Horizontal (normal)\",\n  \"IFD0:ResolutionUnit\": \"inches\",\n  \"IFD1:ResolutionUnit\": \"None\"\n}]\n",
+          "stderr": ""
+        },
+        {
+          "args": [
+            "-config",
+            "",
+            "-j",
+            "-G1",
+            "-a",
+            "-n",
+            "-Orientation",
+            "-ResolutionUnit",
+            "in.tif"
+          ],
+          "exitCode": 0,
+          "stdout": "[{\n  \"SourceFile\": \"in.tif\",\n  \"IFD0:Orientation\": 1,\n  \"IFD1:Orientation\": 1,\n  \"IFD0:ResolutionUnit\": 2,\n  \"IFD1:ResolutionUnit\": 1\n}]\n",
+          "stderr": ""
+        },
+        {
+          "args": [
+            "-config",
+            "",
+            "-s3",
+            "-a",
+            "-Orientation#",
+            "-ResolutionUnit#",
+            "in.tif"
+          ],
+          "exitCode": 0,
+          "stdout": "1\n1\n2\n1\n",
+          "stderr": ""
+        }
+      ]
+    },
+    {
+      "name": "labels-big-3-3",
+      "input": "TU0AKgAAAAgAEgEAAAQAAAABAAAAAwEBAAQAAAABAAAAAgECAAMAAAABAAgAAAEDAAMAAAABAAEAAAEGAAMAAAABAAEAAAEOAAIAAAAHAAABxAERAAQAAAACAAAB0gESAAMAAAABAAEAAAEVAAMAAAABAAEAAAEWAAQAAAABAAAAAQEXAAQAAAACAAAB2gEaAAUAAAABAAAB4gEbAAUAAAABAAAB6gEoAAMAAAABAAIAAAExAAIAAAAGAAAB8gEyAAIAAAAUAAAB+AE7AAIAAAAGAAACDIKYAAIAAAAMAAACEgAAAOYAEgEAAAQAAAABAAAAAwEBAAQAAAABAAAAAgECAAMAAAABAAgAAAEDAAMAAAABAAEAAAEGAAMAAAABAAEAAAEOAAIAAAAHAAACHgERAAQAAAACAAACLAESAAMAAAABAAMAAAEVAAMAAAABAAEAAAEWAAQAAAABAAAAAQEXAAQAAAACAAACNAEaAAUAAAABAAACPAEbAAUAAAABAAACRAEoAAMAAAABAAMAAAExAAIAAAAGAAACTAEyAAIAAAAUAAACUgE7AAIAAAAEQm9iAIKYAAIAAAAMAAACZgAAAABwYWdlIDAAAQIDBAUGAAAAAcsAAAHOAAAAAwAAAAMAAABIAAAAAQAAAJAAAAABYXVkaXQAMjAyNDowMjoyOCAyMzo1OTo1OQBBbGljZQBDb3B5cmlnaHQgMABwYWdlIDEACwwNDg8QAAAAAiUAAAIoAAAAAwAAAAMAAABIAAAAAQAAAJAAAAABYXVkaXQAMjAyNDowMjoyOCAyMzo1OTo1OQBDb3B5cmlnaHQgMQA=",
+      "cases": [
+        {
+          "args": [
+            "-config",
+            "",
+            "-s3",
+            "-a",
+            "-Orientation",
+            "-ResolutionUnit",
+            "in.tif"
+          ],
+          "exitCode": 0,
+          "stdout": "Horizontal (normal)\nRotate 180\ninches\ncm\n",
+          "stderr": ""
+        },
+        {
+          "args": [
+            "-config",
+            "",
+            "-j",
+            "-G1",
+            "-a",
+            "-Orientation",
+            "-ResolutionUnit",
+            "in.tif"
+          ],
+          "exitCode": 0,
+          "stdout": "[{\n  \"SourceFile\": \"in.tif\",\n  \"IFD0:Orientation\": \"Horizontal (normal)\",\n  \"IFD1:Orientation\": \"Rotate 180\",\n  \"IFD0:ResolutionUnit\": \"inches\",\n  \"IFD1:ResolutionUnit\": \"cm\"\n}]\n",
+          "stderr": ""
+        },
+        {
+          "args": [
+            "-config",
+            "",
+            "-j",
+            "-G1",
+            "-a",
+            "-n",
+            "-Orientation",
+            "-ResolutionUnit",
+            "in.tif"
+          ],
+          "exitCode": 0,
+          "stdout": "[{\n  \"SourceFile\": \"in.tif\",\n  \"IFD0:Orientation\": 1,\n  \"IFD1:Orientation\": 3,\n  \"IFD0:ResolutionUnit\": 2,\n  \"IFD1:ResolutionUnit\": 3\n}]\n",
+          "stderr": ""
+        },
+        {
+          "args": [
+            "-config",
+            "",
+            "-s3",
+            "-a",
+            "-Orientation#",
+            "-ResolutionUnit#",
+            "in.tif"
+          ],
+          "exitCode": 0,
+          "stdout": "1\n3\n2\n3\n",
+          "stderr": ""
+        }
+      ]
+    },
+    {
+      "name": "labels-little-6-2",
+      "input": "SUkqAAgAAAASAAABBAABAAAAAwAAAAEBBAABAAAAAgAAAAIBAwABAAAACAAAAAMBAwABAAAAAQAAAAYBAwABAAAAAQAAAA4BAgAHAAAAxAEAABEBBAACAAAA0gEAABIBAwABAAAAAQAAABUBAwABAAAAAQAAABYBBAABAAAAAQAAABcBBAACAAAA2gEAABoBBQABAAAA4gEAABsBBQABAAAA6gEAACgBAwABAAAAAgAAADEBAgAGAAAA8gEAADIBAgAUAAAA+AEAADsBAgAGAAAADAIAAJiCAgAMAAAAEgIAAOYAAAASAAABBAABAAAAAwAAAAEBBAABAAAAAgAAAAIBAwABAAAACAAAAAMBAwABAAAAAQAAAAYBAwABAAAAAQAAAA4BAgAHAAAAHgIAABEBBAACAAAALAIAABIBAwABAAAABgAAABUBAwABAAAAAQAAABYBBAABAAAAAQAAABcBBAACAAAANAIAABoBBQABAAAAPAIAABsBBQABAAAARAIAACgBAwABAAAAAgAAADEBAgAGAAAATAIAADIBAgAUAAAAUgIAADsBAgAEAAAAQm9iAJiCAgAMAAAAZgIAAAAAAABwYWdlIDAAAQIDBAUGAMsBAADOAQAAAwAAAAMAAABIAAAAAQAAAJAAAAABAAAAYXVkaXQAMjAyNDowMjoyOCAyMzo1OTo1OQBBbGljZQBDb3B5cmlnaHQgMABwYWdlIDEACwwNDg8QACUCAAAoAgAAAwAAAAMAAABIAAAAAQAAAJAAAAABAAAAYXVkaXQAMjAyNDowMjoyOCAyMzo1OTo1OQBDb3B5cmlnaHQgMQA=",
+      "cases": [
+        {
+          "args": [
+            "-config",
+            "",
+            "-s3",
+            "-a",
+            "-Orientation",
+            "-ResolutionUnit",
+            "in.tif"
+          ],
+          "exitCode": 0,
+          "stdout": "Horizontal (normal)\nRotate 90 CW\ninches\ninches\n",
+          "stderr": ""
+        },
+        {
+          "args": [
+            "-config",
+            "",
+            "-j",
+            "-G1",
+            "-a",
+            "-Orientation",
+            "-ResolutionUnit",
+            "in.tif"
+          ],
+          "exitCode": 0,
+          "stdout": "[{\n  \"SourceFile\": \"in.tif\",\n  \"IFD0:Orientation\": \"Horizontal (normal)\",\n  \"IFD1:Orientation\": \"Rotate 90 CW\",\n  \"IFD0:ResolutionUnit\": \"inches\",\n  \"IFD1:ResolutionUnit\": \"inches\"\n}]\n",
+          "stderr": ""
+        },
+        {
+          "args": [
+            "-config",
+            "",
+            "-j",
+            "-G1",
+            "-a",
+            "-n",
+            "-Orientation",
+            "-ResolutionUnit",
+            "in.tif"
+          ],
+          "exitCode": 0,
+          "stdout": "[{\n  \"SourceFile\": \"in.tif\",\n  \"IFD0:Orientation\": 1,\n  \"IFD1:Orientation\": 6,\n  \"IFD0:ResolutionUnit\": 2,\n  \"IFD1:ResolutionUnit\": 2\n}]\n",
+          "stderr": ""
+        },
+        {
+          "args": [
+            "-config",
+            "",
+            "-s3",
+            "-a",
+            "-Orientation#",
+            "-ResolutionUnit#",
+            "in.tif"
+          ],
+          "exitCode": 0,
+          "stdout": "1\n6\n2\n2\n",
+          "stderr": ""
+        }
+      ]
+    },
+    {
+      "name": "labels-big-8-3",
+      "input": "TU0AKgAAAAgAEgEAAAQAAAABAAAAAwEBAAQAAAABAAAAAgECAAMAAAABAAgAAAEDAAMAAAABAAEAAAEGAAMAAAABAAEAAAEOAAIAAAAHAAABxAERAAQAAAACAAAB0gESAAMAAAABAAEAAAEVAAMAAAABAAEAAAEWAAQAAAABAAAAAQEXAAQAAAACAAAB2gEaAAUAAAABAAAB4gEbAAUAAAABAAAB6gEoAAMAAAABAAIAAAExAAIAAAAGAAAB8gEyAAIAAAAUAAAB+AE7AAIAAAAGAAACDIKYAAIAAAAMAAACEgAAAOYAEgEAAAQAAAABAAAAAwEBAAQAAAABAAAAAgECAAMAAAABAAgAAAEDAAMAAAABAAEAAAEGAAMAAAABAAEAAAEOAAIAAAAHAAACHgERAAQAAAACAAACLAESAAMAAAABAAgAAAEVAAMAAAABAAEAAAEWAAQAAAABAAAAAQEXAAQAAAACAAACNAEaAAUAAAABAAACPAEbAAUAAAABAAACRAEoAAMAAAABAAMAAAExAAIAAAAGAAACTAEyAAIAAAAUAAACUgE7AAIAAAAEQm9iAIKYAAIAAAAMAAACZgAAAABwYWdlIDAAAQIDBAUGAAAAAcsAAAHOAAAAAwAAAAMAAABIAAAAAQAAAJAAAAABYXVkaXQAMjAyNDowMjoyOCAyMzo1OTo1OQBBbGljZQBDb3B5cmlnaHQgMABwYWdlIDEACwwNDg8QAAAAAiUAAAIoAAAAAwAAAAMAAABIAAAAAQAAAJAAAAABYXVkaXQAMjAyNDowMjoyOCAyMzo1OTo1OQBDb3B5cmlnaHQgMQA=",
+      "cases": [
+        {
+          "args": [
+            "-config",
+            "",
+            "-s3",
+            "-a",
+            "-Orientation",
+            "-ResolutionUnit",
+            "in.tif"
+          ],
+          "exitCode": 0,
+          "stdout": "Horizontal (normal)\nRotate 270 CW\ninches\ncm\n",
+          "stderr": ""
+        },
+        {
+          "args": [
+            "-config",
+            "",
+            "-j",
+            "-G1",
+            "-a",
+            "-Orientation",
+            "-ResolutionUnit",
+            "in.tif"
+          ],
+          "exitCode": 0,
+          "stdout": "[{\n  \"SourceFile\": \"in.tif\",\n  \"IFD0:Orientation\": \"Horizontal (normal)\",\n  \"IFD1:Orientation\": \"Rotate 270 CW\",\n  \"IFD0:ResolutionUnit\": \"inches\",\n  \"IFD1:ResolutionUnit\": \"cm\"\n}]\n",
+          "stderr": ""
+        },
+        {
+          "args": [
+            "-config",
+            "",
+            "-j",
+            "-G1",
+            "-a",
+            "-n",
+            "-Orientation",
+            "-ResolutionUnit",
+            "in.tif"
+          ],
+          "exitCode": 0,
+          "stdout": "[{\n  \"SourceFile\": \"in.tif\",\n  \"IFD0:Orientation\": 1,\n  \"IFD1:Orientation\": 8,\n  \"IFD0:ResolutionUnit\": 2,\n  \"IFD1:ResolutionUnit\": 3\n}]\n",
+          "stderr": ""
+        },
+        {
+          "args": [
+            "-config",
+            "",
+            "-s3",
+            "-a",
+            "-Orientation#",
+            "-ResolutionUnit#",
+            "in.tif"
+          ],
+          "exitCode": 0,
+          "stdout": "1\n8\n2\n3\n",
+          "stderr": ""
+        }
+      ]
+    }
+  ]
+}

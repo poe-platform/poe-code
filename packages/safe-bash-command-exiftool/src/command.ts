@@ -130,7 +130,7 @@ function selected(tags: readonly MetadataTag[], names: readonly string[], exclud
   }
   return values;
 }
-const jpegPrintConversions: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+const exifPrintConversions: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   Orientation: {
     "1": "Horizontal (normal)", "2": "Mirror horizontal", "3": "Rotate 180", "4": "Mirror vertical",
     "5": "Mirror horizontal and rotate 270 CW", "6": "Rotate 90 CW",
@@ -163,7 +163,7 @@ function convertWriteAssignments(invocation: Invocation, resources: Resources): 
         continue;
       }
     }
-    const conversions = jpegPrintConversions[assignment.name];
+    const conversions = exifPrintConversions[assignment.name];
     if (!conversions || assignment.numeric || assignment.value === "" || assignment.operation !== "set") {
       invocation.assignments[accepted++] = assignment;
       continue;
@@ -192,7 +192,7 @@ function printConverted(tags: readonly MetadataTag[], invocation: Invocation, re
       else {
         const conversions: Readonly<Record<string, string>> | undefined = tag.group === "JFIF" && tag.name === "ResolutionUnit"
           ? { "0": "None", "1": "inches", "2": "cm" }
-          : tag.group === "IFD0" ? jpegPrintConversions[tag.name] : undefined;
+          : /^IFD\d+$/.test(tag.group) ? exifPrintConversions[tag.name] : undefined;
         if (conversions) tag = { ...tag, value: conversions[tag.value] ?? "Unknown (" + tag.value + ")" };
       }
     }

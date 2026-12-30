@@ -298,7 +298,7 @@ export class CircuitSimulation {
         connect(pins.at(-2)!, pins.at(-1)!);
         continue;
       }
-      if (e.kind === "transformer") {
+      if (e.kind === "transformer" || e.kind === "gyrator") {
         connect(pins[0]!, pins[2]!); connect(pins[1]!, pins[3]!);
         continue;
       }
@@ -706,6 +706,12 @@ export class CircuitSimulation {
       else if (e.kind === "potentiometer") {
         conductance(a, output, 1 / (e.params[0]! * e.params[1]!));
         conductance(b, output, 1 / (e.params[0]! * (1 - e.params[1]!)));
+      } else if (e.kind === "gyrator") {
+        const pins = this.nodes[i]!, g = 1 / e.params[0]!;
+        add(pins[0]!, pins[1]!, g); add(pins[0]!, pins[3]!, -g);
+        add(pins[2]!, pins[1]!, -g); add(pins[2]!, pins[3]!, g);
+        add(pins[1]!, pins[0]!, -g); add(pins[1]!, pins[2]!, g);
+        add(pins[3]!, pins[0]!, g); add(pins[3]!, pins[2]!, -g);
       } else if (e.kind === "analog-switch") {
         const pins = this.nodes[i]!;
         // Saved gate outputs seed feedback gates, but have not reached a
@@ -1198,6 +1204,12 @@ export class CircuitSimulation {
         : channel ? channel.currents : voltages.map(() => 0);
       if (e.kind === "transistor") amperes = currents[1]!;
       else if (channel) amperes = channel.current;
+      else if (e.kind === "gyrator") {
+        currents[0] = (voltages[1]! - voltages[3]!) / e.params[0]!;
+        currents[1] = -(voltages[0]! - voltages[2]!) / e.params[0]!;
+        currents[2] = -currents[0]; currents[3] = -currents[1];
+        amperes = currents[0];
+      }
       else if (e.kind === "transmission-line") {
         if (Math.abs(voltages[0]!) > 1e-5 || Math.abs(voltages[1]!) > 1e-5)
           throw new Error("transmission line return terminals must be grounded");
@@ -1308,6 +1320,11 @@ export class CircuitSimulation {
       const charge = this.state.elements[i]!.charge + elements[i]!.current * timeStep;
       if (!Number.isFinite(charge)) throw new Error("circuit numerical overflow");
       elements[i] = { ...elements[i]!, charge };
+      if (this.circuit.elements[i]!.kind === "gyrator") {
+        const secondaryCharge = (this.state.elements[i]!.secondaryCharge ?? 0) + elements[i]!.currents[1]! * timeStep;
+        if (!Number.isFinite(secondaryCharge)) throw new Error("circuit numerical overflow");
+        elements[i] = { ...elements[i]!, secondaryCharge };
+      }
     }
     this.crystals = nextCrystals; this.relays = relays;
     for (const [i, line] of this.transmissionLines) {

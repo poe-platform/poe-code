@@ -1,5 +1,5 @@
 export type Point = readonly [number, number];
-export type ElementKind = "wire" | "ground" | "resistor" | "memristor" | "potentiometer" | "current-conveyor" | "relay" | "capacitor" | "inductor" | "transformer" | "transmission-line" | "crystal" |
+export type ElementKind = "wire" | "ground" | "resistor" | "memristor" | "potentiometer" | "current-conveyor" | "gyrator" | "relay" | "capacitor" | "inductor" | "transformer" | "transmission-line" | "crystal" |
   "voltage" | "rail" | "sweep" | "am-source" | "fm-source" | "current" | "ammeter" | "spark-gap" | "analog-switch" | "switch" | "probe" | "audio-output" | "text" | "box" | "line" | "label" | "diode" | "led" | "opamp" | "comparator" |
   "logic-input" | "logic-output" | "decimal-display" | "segment-display" | "segment-decoder" | "rom" | "adc" | "dac" | "multiplexer" | "demultiplexer" | "binary-counter" | "latch" | "shift-register" | "vco" | "phase-comparator" | "inverter" | "schmitt" | "and" | "nand" | "or" | "nor" | "xor" | "xnor" | "flip-flop" | "timer" | "decade" | "transistor" | "mosfet" | "jfet";
 
@@ -89,6 +89,8 @@ export interface ElementState {
   readonly relayPosition?: number;
   /** Integrated conventional charge, used to animate current continuously. */
   readonly charge: number;
+  /** Integrated current entering the gyrator's second port. */
+  readonly secondaryCharge?: number;
 }
 export interface CircuitState {
   readonly time: number;

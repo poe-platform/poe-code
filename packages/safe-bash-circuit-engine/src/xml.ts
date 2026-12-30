@@ -126,6 +126,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): { reco
     else if (name === "tl") params = [get("de", "1"), get("im", "75"), get("wi", "0")];
     else if (name === "T") params = [get("in", "4"), get("ra", "1"), get("c0", "0"), get("c1", "0"), get("co", ".999"), get("isat", "0"), get("wi", "32")];
     else if (name === "CC2") params = [get("ga", "1")];
+    else if (name === "Gyrator") params = [get("r", "1000"), get("wi", "32")];
     else if (name === "pt") {
       params = [get("ma", "1000"), get("po", "0.5")]; get("sl");
     } else if (name === "M") params = [get("th", "2.5")];

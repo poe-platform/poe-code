@@ -30,6 +30,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
   // Fixed source annotations reserve their space before automatic values are placed.
   const labelBoxes: { left: number; top: number; right: number; bottom: number }[] = [];
   const points = circuit.elements.flatMap(e => {
+    if (e.kind === "gyrator") return elementPins(e, circuit.flags);
     if (e.type === "rw") {
       let left = e.start[0], right = left, top = e.start[1], bottom = top;
       for (let i = 0; i < e.params.length; i += 2) {
@@ -187,6 +188,26 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         for (let dot = 0; dot < 3; dot++) emit(`<circle cx="${f((dot + phase) / 3 * length)}" cy="32" r="2" fill="${palette.accent}" stroke="none"/>`);
       }
       emit("</g></g>"); continue;
+    }
+    if (element.kind === "gyrator") {
+      const pins = elementPins(element, circuit.flags), middle = (x + ex) / 2;
+      const half = Math.min(12, Math.abs(ex - x) / 4), top = Math.min(y, y + element.params[1]!), height = Math.abs(element.params[1]!);
+      pins.forEach(([px, py], pin) => {
+        const edge = middle + Math.sign(px - middle) * half;
+        emit(`<path d="M${px} ${py}H${f(edge)}" stroke="${voltageColor(measurement.voltages[pin]!)}"/>`);
+        if (Math.abs(measurement.currents[pin]!) > 1e-8) {
+          const charge = (pin % 2 ? measurement.secondaryCharge ?? 0 : measurement.charge) * (pin < 2 ? 1 : -1);
+          const phase = ((charge * 50_000) % 1 + 1) % 1;
+          for (let dot = 0; dot < 2; dot++) emit(`<circle cx="${f(px + (edge - px) * (dot + phase) / 2)}" cy="${py}" r="2" fill="${palette.accent}" stroke="none"/>`);
+        }
+      });
+      emit(`<rect x="${f(middle - half)}" y="${f(top)}" width="${f(2 * half)}" height="${f(height)}" rx="4" fill="${palette.surface}" stroke="${palette.border}"/>`);
+      if (height >= 20) {
+        emit(text(middle, top + height / 2, "π", palette.text, 12));
+        const arrowY = top + height * .75, tip = middle + half * .6, tail = middle - half * .6;
+        emit(`<path d="M${f(tail)} ${f(arrowY)}H${f(tip)}m-3 -3l3 3l-3 3" stroke="${palette.muted}"/>`);
+      }
+      emit("</g>"); continue;
     }
     if (element.kind === "transformer") {
       const pins = elementPins(element, circuit.flags), span = element.params[5]!, width = ex - x;

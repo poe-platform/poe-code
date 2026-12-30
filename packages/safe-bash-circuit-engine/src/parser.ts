@@ -3,7 +3,7 @@ import { xmlCircuitRecords } from "./xml.js";
 import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, type ElementKind } from "./types.js";
 
 const kinds: Readonly<Record<string, ElementKind>> = {
-  w: "wire", rw: "wire", g: "ground", r: "resistor", m: "memristor", c: "capacitor", pc: "capacitor", l: "inductor", T: "transformer", cr: "crystal",
+  w: "wire", rw: "wire", g: "ground", r: "resistor", m: "memristor", c: "capacitor", pc: "capacitor", l: "inductor", T: "transformer", cr: "crystal", Gyrator: "gyrator",
   v: "voltage", R: "rail", n: "rail", "172": "rail", "170": "sweep", i: "current", s: "switch", S: "switch", O: "probe", p: "probe", "211": "audio-output", x: "text", b: "box", Line: "line", ln: "label", "207": "label",
   "187": "spark-gap", "370": "ammeter", "200": "am-source", AM: "am-source", "201": "fm-source", FM: "fm-source", Comparator: "comparator", "182": "schmitt", "183": "schmitt", "178": "relay", "171": "transmission-line", "174": "potentiometer", "179": "current-conveyor", "159": "analog-switch", "160": "analog-switch", d: "diode", z: "diode", "162": "led", a: "opamp", f: "mosfet", j: "jfet", L: "logic-input", M: "logic-output", I: "inverter",
   "150": "and", "151": "nand", "152": "or", "153": "nor", "154": "xor", Xnor: "xnor", "155": "flip-flop", "156": "flip-flop", "158": "vco", "161": "phase-comparator", "165": "timer", "163": "decade", "164": "binary-counter", "168": "latch", "419": "decimal-display", ROM: "rom", SipoShift: "shift-register", PisoShift: "shift-register", "166": "dac", "167": "adc", "184": "multiplexer", "185": "demultiplexer", "157": "segment-display", SevenSegDecoder: "segment-decoder", t: "transistor"
@@ -83,7 +83,13 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
     const flags = number(5);
     if (!Number.isSafeInteger(flags) || flags < 0) fail("invalid flags");
     let params: number[] = [], label = "";
-    if (type === "rw") {
+    if (kind === "gyrator") {
+      params = [number(6, 1000), number(7, 32)];
+      if (params[0]! <= 0) fail("gyrator resistance must be positive");
+      if (!Number.isInteger(params[1]) || !params[1] || Math.abs(params[1]!) > 1_000_000 || coordinates[0] === coordinates[2])
+        fail("gyrator requires distinct port columns and nonzero integer spacing");
+      if (flags & ~3) fail("unsupported gyrator flags");
+    } else if (type === "rw") {
       if (flags & ~3) fail("unsupported routed wire flags");
       const route = words[6]?.trim();
       params = route ? route.split(";").flatMap(point => {

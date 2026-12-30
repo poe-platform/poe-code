@@ -107,6 +107,6 @@ export interface ScopeSample extends ScopeValues {
   readonly coupled?: Readonly<Record<number, ScopeValues>>;
 }
 export interface ScopeState {
-  /** Up to 1024 chronological buckets, including the current partial bucket. */
+  /** Up to 1024 time buckets, or 16384 XY vertices with nearly collinear intervals coalesced. */
   readonly samples: readonly ScopeSample[];
 }

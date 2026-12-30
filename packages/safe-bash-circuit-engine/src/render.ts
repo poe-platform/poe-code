@@ -546,7 +546,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     maxX = Math.max(maxX, box.right + 16); maxY = Math.max(maxY, box.bottom + 16);
   }
   const scopes = (circuit.scopes ?? []).map((scope, index) => ({ scope, index }))
-    .filter(({ scope }) => !(scope.flags & (64 | 1024)));
+    .filter(({ scope }) => !(scope.flags & 1024) && !(scope.flags & 64 && scope.xy?.slice(2).some(channel => channel >= 0)));
   const positions = [...new Set(scopes.map(({ scope }) => scope.position))].sort((a, b) => a - b);
   const scopeColumns = Math.min(3, positions.length);
   const width = Math.max(400, maxX - minX, scopeColumns * 296 + 16), height = Math.max(240, maxY - minY);
@@ -557,8 +557,8 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
   const panels = scopes.map(({ scope, index }) => {
     const plots = scope.plots.map((plot, plotIndex) => ({ plot, plotIndex,
       unit: scopeMeasurement(circuit.elements[plot.element]!, state.elements[plot.element]!, plot.value).unit }))
-      .filter(({ unit }) => unit === "A" ? scope.flags & 1 : unit === "V" ? scope.flags & 2 : true);
-    return { scope, index, plots, height: 202 + Math.ceil(plots.length / legendColumns) * 16 };
+      .filter(({ unit }) => scope.flags & 64 || (unit === "A" ? scope.flags & 1 : unit === "V" ? scope.flags & 2 : true));
+    return { scope, index, plots, height: scope.flags & 64 ? 252 : 202 + Math.ceil(plots.length / legendColumns) * 16 };
   });
   const laidOut = [];
   for (let group = 0; group < positions.length; group++) {
@@ -578,6 +578,47 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
   parts.push(body);
   emit("</g>");
   for (const { scope, index, plots, x, y, height: panelHeight } of laidOut) {
+    if (scope.flags & 64) {
+      const plotWidth = panelWidth - 32, plotHeight = 160;
+      const samples = state.scopes?.[index]?.samples ?? [];
+      const channels = [scope.xy?.[0] ?? 0, scope.xy?.[1] ?? 1];
+      const axes = channels.map((channel, axis) => {
+        const plot = scope.plots[channel];
+        if (!plot) return undefined;
+        const values = samples.map(sample => sample.coupled?.[1024]?.values[channel] ?? sample.values[channel]!);
+        const low = Math.min(0, ...values), high = Math.max(0, ...values);
+        const manual = Boolean(scope.flags & 0x200000 && plot.manualScale !== undefined);
+        const span = high - low || plot.scale * 2;
+        const size = axis ? plotHeight : plotWidth;
+        const coordinate = (value: number): number => manual
+          ? size / 2 + (axis ? -1 : 1) * (value / (plot.manualScale! * 4) + (plot.position ?? 0) / 100) * plotHeight / 2
+          : high === low ? size / 2 : size * (axis ? .9 - .8 * (value - low) / span : .1 + .8 * (value - low) / span);
+        const unit = scopeMeasurement(circuit.elements[plot.element]!, state.elements[plot.element]!, plot.value).unit;
+        return { plot, values, coordinate, unit, manual, division: manual ? plot.manualScale! : span / .8 / size * plotHeight / 8 };
+      });
+      emit(`<g data-scope="${index}"><rect x="${f(x)}" y="${f(y)}" width="${f(panelWidth)}" height="${panelHeight}" rx="8" fill="${palette.surface}" stroke="${palette.border}"/>`);
+      emit(text(x + 16, y + 22, scope.label || "XY plot", palette.text, 12, "start"));
+      emit(`<svg x="${f(x + 16)}" y="${f(y + 40)}" width="${f(plotWidth)}" height="${plotHeight}" viewBox="0 0 ${f(plotWidth)} ${plotHeight}" overflow="hidden">`);
+      for (let tick = 0; tick <= 8; tick++) emit(`<path d="M0 ${tick * 20}H${f(plotWidth)}" stroke="${palette.border}" stroke-width=".5"/>`);
+      for (let tick = plotWidth / 2 % 20; tick < plotWidth; tick += 20) emit(`<path d="M${f(tick)} 0V${plotHeight}" stroke="${palette.border}" stroke-width=".5"/>`);
+      for (const [axis, values] of axes.entries()) if (values) {
+        const zero = values.manual ? (axis ? plotHeight : plotWidth) / 2 : values.coordinate(0);
+        emit(`<path d="${axis ? `M0 ${f(zero)}H${f(plotWidth)}` : `M${f(zero)} 0V${plotHeight}`}" stroke="${palette.muted}" stroke-width=".75"/>`);
+      }
+      const [horizontal, vertical] = axes;
+      if (horizontal && vertical && samples.length) {
+        const path = samples.map((_, i) => `${i ? "L" : "M"}${f(horizontal.coordinate(horizontal.values[i]!))} ${f(vertical.coordinate(vertical.values[i]!))}`).join("");
+        emit(`<path data-scope-xy="${index}" d="${path}" fill="none" stroke="${palette.accent}" stroke-width="1.25"/>`);
+        emit(`<circle data-scope-xy-point="${index}" cx="${f(horizontal.coordinate(horizontal.values.at(-1)!))}" cy="${f(vertical.coordinate(vertical.values.at(-1)!))}" r="2.5" fill="${palette.text}"/>`);
+      }
+      emit("</svg>");
+      for (const [axis, values] of axes.entries()) if (values) {
+        const { plot, unit, division } = values;
+        emit(text(x + 16, y + 220 + axis * 16, `${axis ? "Y" : "X"} · ${unit === "A" ? "I" : unit === "V" ? "V" : unit === "W" ? "P" : "R"}${plot.element + 1} · ${formatQuantity(division, `${unit}/div`)}`, palette.muted, 10, "start"));
+      }
+      emit("</g>");
+      continue;
+    }
     const plotWidth = panelWidth - 32, plotHeight = 110, slots = Math.min(1024, Math.max(2, Math.floor(plotWidth)));
     const bufferSize = Math.max(256, 2 ** Math.ceil(Math.log2(slots)));
     const samples = (state.scopes?.[index]?.samples ?? []).slice(-slots).map(sample =>

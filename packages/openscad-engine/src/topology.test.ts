@@ -1,7 +1,18 @@
 import { expect, test } from "vitest";
 import { GeometryBudget } from "./geometry-budget.js";
-import { triangulateFace } from "./topology.js";
+import { conformMesh, triangulateFace } from "./topology.js";
 import type { Face, Mesh } from "./mesh.js";
+
+test("conforms long strip edges using nearby vertices within a bounded work budget", () => {
+  const mesh: Mesh = { dimension: 3, vertices: [], faces: [] };
+  for (let y = 0; y <= 32; y++) for (let x = 0; x <= 32; x++) mesh.vertices.push([x,y,0]);
+  for (let y = 0; y < 32; y += 2) mesh.faces.push({ vertices: [y*33,y*33+32,(y+1)*33+32,(y+1)*33] });
+  const execution = conformMesh(mesh, new GeometryBudget({ maxOperations: 85_000 }));
+  let result: Mesh;
+  for (;;) { const step = execution.next(); if (step.done) { result = step.value; break; } }
+  expect(result.faces).toHaveLength(16);
+  for (const face of result.faces) expect(face.vertices).toHaveLength(66);
+});
 
 test.each([[0,1,2,3,4,3,2], [3,4,3,2,0,1,2]])("triangulates a face with a retraced boundary spur %j", (...indices) => {
   const mesh: Mesh = { dimension: 3, vertices: [[0,0,0],[4,0,0],[0,4,0],[0,5,0],[0,6,0]], faces: [] };

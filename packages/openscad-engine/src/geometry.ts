@@ -2,6 +2,7 @@ import { loadAssets, type AssetOptions, type GeometryAsset } from "./assets.js";
 import { importMesh } from "./import.js";
 import { importSvg } from "./svg.js";
 import { importDxf } from "./dxf.js";
+import { import3mf } from "./3mf.js";
 import { textRegion } from "./text.js";
 import { TrueTypeFont } from "./truetype.js";
 import { surfaceMesh } from "./surface.js";
@@ -111,6 +112,7 @@ function* build(node: SceneNode, context: BuildContext, depth: number): Generato
     case "text": return yield* textRegion({ text: typeof p.text === "string" ? p.text : "", size: number(p.size, 10), spacing: number(p.spacing, 1), halign: typeof p.halign === "string" ? p.halign : "left", valign: typeof p.valign === "string" ? p.valign : "baseline", direction: typeof p.direction === "string" ? p.direction : "ltr", font: typeof p.font === "string" ? p.font : "Liberation Sans", quality }, context.fonts, budget);
     case "import": {
       const asset = context.assets.get(node)!;
+      if (asset.filename.toLowerCase().endsWith(".3mf")) return yield* import3mf(asset, budget);
       if (asset.filename.toLowerCase().endsWith(".dxf")) return yield* importDxf(asset, p, budget);
       return asset.filename.toLowerCase().endsWith(".svg") ? yield* importSvg(asset, p, budget) : yield* importMesh(asset, budget);
     }

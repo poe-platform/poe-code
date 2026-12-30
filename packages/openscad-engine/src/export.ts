@@ -1,9 +1,10 @@
 import { GeometryBudget, type GeometryOptions } from "./geometry-budget.js";
 import { cross, normalize, subtract, type Geometry, type Mesh } from "./mesh.js";
 import { triangulateFace } from "./topology.js";
+import { export3mf } from "./3mf.js";
 
 export interface ExportOptions extends GeometryOptions {
-  format: "stl" | "asciistl" | "off" | "obj" | "svg" | "dxf" | "amf";
+  format: "stl" | "asciistl" | "off" | "obj" | "svg" | "dxf" | "amf" | "3mf";
   title?: string;
   maxOutputBytes?: number;
 }
@@ -57,6 +58,7 @@ function* encode(geometry: Geometry, options: ExportOptions, budget: GeometryBud
   else {
     const mesh: Mesh = { ...geometry, faces: [] };
     for (const face of geometry.faces) for (const triangle of yield* triangulateFace(geometry, face, budget)) mesh.faces.push(triangle);
+    if (options.format === "3mf") return yield* export3mf(mesh, maximum, budget);
     if (options.format === "stl") {
       const size = 84 + mesh.faces.length * 50;
       if (size > maximum) throw new RangeError("output byte limit exceeded");

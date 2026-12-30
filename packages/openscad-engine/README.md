@@ -31,12 +31,14 @@ const geometry = await buildGeometry(scene, { fonts });
   selection by ID or Inkscape layer, with OpenSCAD's closed-path fill rules.
 - ASCII DXF drawings with lines, arcs, circles, ellipses, polylines, layers and
   transformed block instances, including origin, scale and centering controls.
+- 3MF model packages with ZIP/ZIP64 containers, material colors, build items
+  and nested component transforms; 3MF export retains model colors.
 - Text outlines with a bundled Liberation Sans Regular font, kerning,
   horizontal/vertical alignment and extrusion of curved letters and counters.
 - Height-map surfaces from numeric grids and PNG images, including inversion,
   grayscale, palettes, 16-bit samples and interlaced images.
 - PNG images with model colors, depth testing and configurable cameras.
-- STL, OFF, OBJ, AMF, SVG and DXF export, plus an interactive single-file HTML
+- STL, OFF, OBJ, AMF, 3MF, SVG and DXF export, plus an interactive single-file HTML
   viewer with orbit, zoom, projection controls and image download.
 
 `parseScad` returns `Statement[]` and preserves include/use declarations for the
@@ -77,6 +79,10 @@ supplied fonts also count toward geometry's asset limits. Complex-script
 shaping and CFF outlines are not supported yet. The bundled font is distributed
 under the SIL Open Font License in `OFL.txt`.
 For `import()` and `surface()`, pass `readFile` and optional `libraryPaths` to `buildGeometry`.
+3MF import supports core meshes and components with uniform face colors;
+textures, external model parts and per-vertex color gradients are not supported.
+Like OpenSCAD, it preserves numeric coordinates even when the package specifies
+a different unit. Decompressed package parts count toward the asset-byte limit.
 Relative asset paths resolve from the SCAD file that contains the import.
 Asset loading defaults to 64 MiB total and 1,024 distinct files; configure
 `maxAssetBytes` and `maxAssetFiles` to lower these limits. Repeated imports share

@@ -163,15 +163,29 @@ export function* conformMesh(mesh: Mesh, budget: GeometryBudget): Generator<void
       let inserted = replacements.get(id);
       if (!inserted) {
         const start = mesh.vertices[a]!, end = mesh.vertices[b]!, direction = subtract(end, start), length2 = dot(direction, direction);
-        const axis = Math.abs(direction[0]) >= Math.abs(direction[1]) && Math.abs(direction[0]) >= Math.abs(direction[2]) ? 0 : Math.abs(direction[1]) >= Math.abs(direction[2]) ? 1 : 2;
-        const candidates = sorted[axis]!, minimum = Math.min(start[axis], end[axis]) - epsilon, maximum = Math.max(start[axis], end[axis]) + epsilon;
-        let lower = 0, upper = candidates.length;
-        while (lower < upper) { const mid = (lower + upper) >>> 1; if (mesh.vertices[candidates[mid]!]![axis] < minimum) lower = mid + 1; else upper = mid; }
+        let candidates = sorted[0]!, first = 0, last = candidates.length;
+        // Every point on the edge lies in all three coordinate intervals.
+        // Search the sparsest interval, often perpendicular to a long edge.
+        for (const axis of [0, 1, 2] as const) {
+          const indices = sorted[axis]!, minimum = Math.min(start[axis], end[axis]) - epsilon, maximum = Math.max(start[axis], end[axis]) + epsilon;
+          let lower = 0, upper = indices.length;
+          while (lower < upper) {
+            if (budget.step()) yield;
+            const mid = (lower + upper) >>> 1;
+            if (mesh.vertices[indices[mid]!]![axis] < minimum) lower = mid + 1; else upper = mid;
+          }
+          const begin = lower; upper = indices.length;
+          while (lower < upper) {
+            if (budget.step()) yield;
+            const mid = (lower + upper) >>> 1;
+            if (mesh.vertices[indices[mid]!]![axis] <= maximum) lower = mid + 1; else upper = mid;
+          }
+          if (lower - begin < last - first) { candidates = indices; first = begin; last = lower; }
+        }
         const splits: { index: number; t: number }[] = [];
-        for (let j = lower; j < candidates.length; j++) {
+        for (let j = first; j < last; j++) {
           if (budget.step()) yield;
           const index = candidates[j]!, point = mesh.vertices[index]!;
-          if (point[axis] > maximum) break;
           if (index === a || index === b) continue;
           const relative = subtract(point, start), t = dot(relative, direction) / length2;
           if (t <= 0 || t >= 1) continue;

@@ -16,6 +16,7 @@ type Job = {
   previous?: string; tag?: string; sep?: string; skip?: boolean; byCount?: boolean;
   style?: string; delimiter?: string; start?: number; first?: string; rest?: string; empty?: string;
   table?: number | undefined; parts?: Job[]; setCount?: number; noJoin?: boolean; always?: boolean;
+  flatten?: boolean | undefined;
 };
 
 /** All pending writer calls, paths and intermediate text live in caller storage.
@@ -156,13 +157,15 @@ class PlainTape {
         } else {
           const include = job.byCount ? count > 0 : job.skip ? result.units > 0 : true;
           if (include) {
-            if (job.count) {
-              const separator = job.mode === "block" ? job.previous === "Plain" ? "\n" : "\n\n" : job.sep!;
+            const flattenedBlocks = job.mode === "block" && job.flatten;
+            if (job.count && (!flattenedBlocks || job.index === 1 || job.previous === "content")) {
+              const separator = job.mode === "block" ? job.flatten || job.previous === "Plain" ? "\n" : "\n\n" : job.sep!;
               await this.text.append(job.text!, await this.text.from([separator]));
             }
             await this.text.append(job.text!, result);
             job.count! += job.byCount ? count : 1;
-            if (job.tag !== undefined) job.previous = job.tag;
+            if (flattenedBlocks) job.previous = result.units ? "content" : "empty";
+            else if (job.tag !== undefined) job.previous = job.tag;
           }
           job.index!++;
         }
@@ -174,7 +177,7 @@ class PlainTape {
           if (job.mode === "block") job.tag = await this.tag(node);
           child = {op: job.mode!, node, path, index: job.index!, ...(job.start === undefined ? {} : {start: job.start, style: job.style, delimiter: job.delimiter})};
         }
-        if (child) {job.stage = 1; await this.push(job); await this.push({...child, table: job.table});}
+        if (child) {job.stage = 1; await this.push(job); await this.push({...child, table: job.table, flatten: job.flatten});}
         else {
           result = job.text!; count = job.count!;
           if (!job.noJoin) this.reserveJoin(result, job.mode === "block" ? Math.max(0, count * 2 - 1) : count);
@@ -182,7 +185,7 @@ class PlainTape {
         continue;
       }
       if (job.op === "blocks" || job.op === "inlines" || job.op === "rows") {
-        await this.push({...this.list(job.node, job.path, job.op === "blocks" ? "block" : job.op === "inlines" ? "inline" : "row", job.op === "rows" ? "\n" : "", job.op === "blocks"), noJoin: job.op === "rows", table: job.table});
+        await this.push({...this.list(job.node, job.path, job.op === "blocks" ? "block" : job.op === "inlines" ? "inline" : "row", job.op === "rows" ? "\n" : "", job.op === "blocks" && !job.flatten), noJoin: job.op === "rows", table: job.table, flatten: job.flatten});
         continue;
       }
       const part = async (op: string, index: number): Promise<Job> => ({op, node: await this.at(job.node, index), path: await this.path(job.path, `[${index}]`)});
@@ -193,31 +196,36 @@ class PlainTape {
         continue;
       }
       if (job.op === "item") {
+        if (job.flatten) {await this.push({...job, op: "blocks"}); continue;}
         const prefix = job.start === undefined ? "- " : plainListPrefix(job.start, job.index!, job.style!, job.delimiter!);
         await this.push({...this.post(job.node, job.path, "indent"), first: prefix, rest: " ".repeat(prefix.length), empty: prefix});
         await this.push({...job, op: "blocks"}); continue;
       }
       if (job.op === "definition") {
         const term = await part("term", 0), definitions = await part("definitions", 1);
-        await this.push({...job, op: "parts", parts: [term, definitions], sep: "\n", byCount: true}); continue;
+        await this.push({...job, op: "parts", parts: [term, definitions], sep: job.flatten ? "" : "\n", byCount: true}); continue;
       }
       if (job.op === "term" || job.op === "definitionBody") {
+        if (job.flatten) {
+          if (job.op === "term") await this.push({...this.post(job.node, job.path, "surround"), first: "", rest: ": ", setCount: 1});
+          await this.push({...job, op: job.op === "term" ? "inlines" : "blocks", flatten: job.op !== "term"}); continue;
+        }
         await this.push({...this.post(job.node, job.path, job.op === "term" ? "count" : "indent"), first: "  ", rest: "  ", setCount: 1, always: job.op === "definitionBody"});
         await this.push({...job, op: job.op === "term" ? "inlines" : "blocks"}); continue;
       }
-      if (job.op === "definitions") {await this.push({...this.list(job.node, job.path, "definitionBody", "\n"), noJoin: true}); continue;}
+      if (job.op === "definitions") {await this.push({...this.list(job.node, job.path, "definitionBody", job.flatten ? "" : "\n"), noJoin: true, flatten: job.flatten}); continue;}
       if (job.op === "row") {
         await this.push({...this.post(job.node, job.path, "count"), setCount: 1});
-        const cells = await part("cells", 1); await this.push({...this.list(cells.node, cells.path, "cell", "\t"), table: job.table}); continue;
+        const cells = await part("cells", 1); await this.push({...this.list(cells.node, cells.path, "cell", job.flatten ? "" : "\t"), table: job.table, flatten: job.flatten}); continue;
       }
       if (job.op === "cell") {
-        if (await this.number(await this.at(job.node, 2)) !== 1 || await this.number(await this.at(job.node, 3)) !== 1) {
+        if (!job.flatten && (await this.number(await this.at(job.node, 2)) !== 1 || await this.number(await this.at(job.node, 3)) !== 1)) {
           await this.storage.write(job.table!, new Uint8Array([1]));
           if (!this.options.lossy) await this.fail(job.path, "Flattened cell span");
           this.context.report({code: "W_TABLE_LOSS", operation: "convert", format: "plain", location: await this.location(job.path), message: "Flattened cell span"});
         }
-        await this.push({...this.post(job.node, job.path, "tableCell"), table: job.table});
-        await this.push(await part("blocks", 4)); continue;
+        if (!job.flatten) await this.push({...this.post(job.node, job.path, "tableCell"), table: job.table});
+        await this.push({...await part("blocks", 4), flatten: job.flatten}); continue;
       }
       if (job.op === "body") {
         await this.push({...job, op: "parts", parts: [await part("rows", 2), await part("rows", 3)], sep: "\n", byCount: true, noJoin: true}); continue;
@@ -232,7 +240,7 @@ class PlainTape {
         const cp = await this.path(job.path, ".c");
         const contentPart = async (op: string, index: number): Promise<Job> => ({op, node: await this.at(content!, index), path: await this.path(cp, `[${index}]`)});
         if (["Str", "Space", "SoftBreak", "LineBreak", "HorizontalRule"].includes(tag)) {
-          result = tag === "Str" ? await this.text.from(this.tree.scalarChunks(content!)) : await this.text.from([tag === "Space" ? " " : tag === "SoftBreak" ? this.options.wrap === "preserve" ? "\n" : " " : tag === "HorizontalRule" ? "-".repeat(72) : "\n"]);
+          result = tag === "Str" ? await this.text.from(this.tree.scalarChunks(content!)) : await this.text.from([tag === "Space" ? " " : tag === "SoftBreak" ? this.options.wrap === "preserve" ? "\n" : " " : tag === "HorizontalRule" ? job.flatten ? "" : "-".repeat(72) : "\n"]);
           if (tag === "Str" && smallCaps) {
             if (Number.isFinite(this.context.limits.retainedBytes)) this.context.charge("retainedBytes", result.units * 6);
             const chunks = this.text.unicodeChunks(result);
@@ -256,7 +264,7 @@ class PlainTape {
           count = 1; continue;
         }
         if (tag === "Code" || tag === "CodeBlock") {
-          if (tag === "CodeBlock") await this.push(this.post(job.node, job.path, "code"));
+          if (tag === "CodeBlock" && !job.flatten) await this.push(this.post(job.node, job.path, "code"));
           await this.push(await contentPart("scalar", 1)); continue;
         }
         if (tag === "Strikeout") {
@@ -287,18 +295,24 @@ class PlainTape {
           await this.push({op: "blocks", node: content!, path: cp}); continue;
         }
         if (tag === "Link" || tag === "Span" || tag === "Header" || tag === "Div") {
-          await this.push(await contentPart(tag === "Div" ? "blocks" : "inlines", tag === "Header" ? 2 : 1)); continue;
+          await this.push({...await contentPart(tag === "Div" ? "blocks" : "inlines", tag === "Header" ? 2 : 1), flatten: tag === "Div" && job.flatten}); continue;
         }
         if (tag === "Plain" || tag === "Para") {
-          await this.push(this.post(job.node, job.path, "wrap")); await this.push({op: "inlines", node: content!, path: cp}); continue;
+          if (!job.flatten) await this.push(this.post(job.node, job.path, "wrap"));
+          await this.push({op: "inlines", node: content!, path: cp}); continue;
         }
         if (tag === "BlockQuote") {
-          await this.push({...this.post(job.node, job.path, "indent"), first: "  ", rest: "  "});
-          await this.push({op: "blocks", node: content!, path: cp}); continue;
+          if (!job.flatten) await this.push({...this.post(job.node, job.path, "indent"), first: "  ", rest: "  "});
+          await this.push({op: "blocks", node: content!, path: cp, flatten: job.flatten}); continue;
         }
         if (tag === "LineBlock" || tag === "BulletList" || tag === "OrderedList" || tag === "DefinitionList") {
           const ordered = tag === "OrderedList", node = ordered ? await this.at(content!, 1) : content!, path = ordered ? await this.path(cp, "[1]") : cp;
           const list = this.list(node, path, tag === "LineBlock" ? "inlines" : tag === "DefinitionList" ? "definition" : "item", tag === "DefinitionList" ? "\n\n" : "\n");
+          if (job.flatten) {
+            list.flatten = tag !== "LineBlock";
+            if (tag !== "LineBlock") list.sep = "";
+            await this.push(list); continue;
+          }
           if (ordered) {
             const spec = await this.at(content!, 0);
             list.start = await this.number(await this.at(spec, 0));
@@ -318,6 +332,7 @@ class PlainTape {
         }
         if (tag === "Figure") {
           const body = await contentPart("blocks", 2), attr = await this.at(content!, 0);
+          if (job.flatten) {await this.push({...body, flatten: true}); continue;}
           if ((await this.tree.describe(body.node)).children === 1) {
             const block = await this.at(body.node, 0);
             if (await this.tag(block) === "Plain") {
@@ -326,10 +341,10 @@ class PlainTape {
                 const image = await this.at(inlines, 0);
                 if (await this.tag(image) === "Image") {
                   const imageAttr = await this.at((await this.tree.property(image, "c"))!, 0);
-                  if (await this.tree.smallText(await this.at(imageAttr, 0), 1) === "" && !(await this.tree.describe(await this.at(attr, 1))).children && !(await this.tree.describe(await this.at(attr, 2))).children) {
+                  if (await this.tree.smallText(await this.at(imageAttr, 0), 1) === "" && await this.tree.smallText(await this.at(attr, 0), 1) === "" && !(await this.tree.describe(await this.at(attr, 1))).children && !(await this.tree.describe(await this.at(attr, 2))).children) {
                     const caption = await contentPart("caption", 1);
                     await this.push({...this.post(job.node, job.path, "surround"), first: "[", rest: "]"});
-                    await this.push({op: "blocks", node: await this.at(caption.node, 1), path: await this.path(caption.path, "[1]")});
+                    await this.push({op: "blocks", node: await this.at(caption.node, 1), path: await this.path(caption.path, "[1]"), flatten: true});
                     continue;
                   }
                 }
@@ -339,6 +354,7 @@ class PlainTape {
           await this.push(body); continue;
         }
         if (tag === "Table") {
+          if (job.flatten) {await this.push({op: "tableRows", node: content!, path: cp, flatten: true}); continue;}
           const caption = await contentPart("caption", 1);
           const table = await this.storage.append(new Uint8Array(1));
           const body = {op: "tableRows", node: content!, path: cp, table};

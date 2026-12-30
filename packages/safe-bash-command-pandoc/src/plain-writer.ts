@@ -141,7 +141,7 @@ class Plain {
   async caption(caption: Caption, path: string): Promise<string> {
     return this.join([caption[0] ? await this.inline(caption[0], `${path}[0]`) : "", await this.blocks(caption[1], `${path}[1]`)].filter(Boolean), "\n\n");
   }
-  async blocks(nodes: readonly Block[], path: string): Promise<string> {
+  async blocks(nodes: readonly Block[], path: string, flatten = false): Promise<string> {
     const parts: string[] = [];
     let previous: Block["t"] | undefined;
     for(const [i, node] of nodes.entries()) {
@@ -149,11 +149,12 @@ class Plain {
       const p = `${path}[${i}]`;
       let value = "";
       switch(node.t) {
-        case "Plain": case "Para": value = this.wrap(await this.inline(node.c, `${p}.c`)); break;
+        case "Plain": case "Para": {const text = await this.inline(node.c, `${p}.c`); value = flatten ? text : this.wrap(text); break;}
         case "Header": value = await this.inline(node.c[2], `${p}.c[2]`); break;
-        case "HorizontalRule": value = "-".repeat(72); break;
+        case "HorizontalRule": value = flatten ? "" : "-".repeat(72); break;
         case "CodeBlock": {
           const code = node.c[1];
+          if (flatten) {value = code; break;}
           let end = code.length;
           while (end && code[end - 1] === "\n") end--;
           if (end) value = this.indent(code.slice(0, end), "    ", "    ");
@@ -161,14 +162,15 @@ class Plain {
         }
         case "RawBlock": value = this.raw(node.c[1], p); break;
         case "LineBlock": {const lines: string[] = []; for(const [j, line] of node.c.entries()) lines.push(await this.inline(line, `${p}.c[${j}]`)); value = this.join(lines, "\n"); break;}
-        case "BlockQuote": {const content = await this.blocks(node.c, `${p}.c`); if(content) value = this.indent(content, "  ", "  "); break;}
-        case "Div": value = await this.blocks(node.c[1], `${p}.c[1]`); break;
+        case "BlockQuote": {const content = await this.blocks(node.c, `${p}.c`, flatten); if(content) value = flatten ? content : this.indent(content, "  ", "  "); break;}
+        case "Div": value = await this.blocks(node.c[1], `${p}.c[1]`, flatten); break;
         case "Figure": {
           const body = node.c[2], block = body[0];
+          if (flatten) {value = await this.blocks(body, `${p}.c[2]`, true); break;}
           // Pandoc's implicit image figure uses the long caption as its label.
           // Other figures project only their body.
-          if (body.length === 1 && block?.t === "Plain" && block.c.length === 1 && block.c[0]?.t === "Image" && !block.c[0].c[0][0] && !node.c[0][1].length && !node.c[0][2].length) {
-            value = this.join(["[", await this.blocks(node.c[1][1], `${p}.c[1][1]`), "]"]);
+          if (body.length === 1 && block?.t === "Plain" && block.c.length === 1 && block.c[0]?.t === "Image" && !block.c[0].c[0][0] && !node.c[0][0] && !node.c[0][1].length && !node.c[0][2].length) {
+            value = this.join(["[", await this.blocks(node.c[1][1], `${p}.c[1][1]`, true), "]"]);
           } else value = await this.blocks(body, `${p}.c[2]`);
           break;
         }
@@ -177,20 +179,24 @@ class Plain {
           const rendered: string[] = [];
           for(const [j, item] of items.entries()) {
             const prefix = node.t === "BulletList" ? "- " : plainListPrefix(node.c[0][0], j, node.c[0][1], node.c[0][2]);
-            const content = await this.blocks(item, `${p}.c${node.t === "OrderedList" ? "[1]" : ""}[${j}]`);
-            rendered.push(content ? this.indent(content, prefix, " ".repeat(prefix.length)) : prefix);
+            const content = await this.blocks(item, `${p}.c${node.t === "OrderedList" ? "[1]" : ""}[${j}]`, flatten);
+            rendered.push(flatten ? content : content ? this.indent(content, prefix, " ".repeat(prefix.length)) : prefix);
           }
           const loose = items.some(item => item.length && item[0]!.t !== "Plain" && (item.length > 1 || item[0]!.t !== "BulletList" && item[0]!.t !== "OrderedList"));
-          value = this.join(rendered, loose ? "\n\n" : "\n"); break;
+          value = this.join(rendered, flatten ? "" : loose ? "\n\n" : "\n"); break;
         }
         case "DefinitionList": {
           const entries: string[] = [];
           for(const [j, [term, definitions]] of node.c.entries()) {
             const content = [await this.inline(term, `${p}.c[${j}][0]`)];
-            for(const [k, definition] of definitions.entries()) content.push(this.indent(await this.blocks(definition, `${p}.c[${j}][1][${k}]`), "  ", "  "));
-            entries.push(this.join(content, "\n"));
+            if (flatten) content.push(": ");
+            for(const [k, definition] of definitions.entries()) {
+              const text = await this.blocks(definition, `${p}.c[${j}][1][${k}]`, flatten);
+              content.push(flatten ? text : this.indent(text, "  ", "  "));
+            }
+            entries.push(this.join(content, flatten ? "" : "\n"));
           }
-          value = this.join(entries, "\n\n"); break;
+          value = this.join(entries, flatten ? "" : "\n\n"); break;
         }
         case "Table": {
           const rows: string[][] = [], flatRows: string[] = [], widths = node.c[2].map(() => 2);
@@ -200,22 +206,24 @@ class Plain {
             const cells: string[] = [];
             for(const [k, cell] of row[1].entries()) {
               const cp = `${path}[${j}][1][${k}]`;
-              if(cell[2] !== 1 || cell[3] !== 1) {
+              if(!flatten && (cell[2] !== 1 || cell[3] !== 1)) {
                 simple = false;
                 if(!this.context.lossy) this.fail(cp, "Flattened cell span");
                 this.context.report({code: "W_TABLE_LOSS", operation: this.context.operation ?? "write", format: "plain", location: cp, message: "Flattened cell span"});
               }
-              const text = await this.blocks(cell[4], `${cp}[4]`);
+              const text = await this.blocks(cell[4], `${cp}[4]`, flatten);
               cells.push(text);
+              if (flatten) continue;
               if (/[\n\r\t]/u.test(text)) simple = false;
               let width = 2;
               for (const character of text) {this.context.checkpoint(); width += plainCharacterWidth(character);}
               widths[k] = Math.max(widths[k] ?? 2, width);
             }
             if (cells.length !== node.c[2].length) simple = false;
-            flatRows.push(this.join(cells, "\t"));
+            flatRows.push(this.join(cells, flatten ? "" : "\t"));
             rows.push(cells);
           }
+          if (flatten) {value = this.join(flatRows, "\n"); break;}
           const caption = await this.caption(node.c[1], `${p}.c[1]`);
           const rendered: string[] = [];
           for (const [j, row] of rows.entries()) {
@@ -240,7 +248,11 @@ class Plain {
           value = this.join([...(caption ? [caption] : []), this.join(rendered, "\n")], caption ? "\n" : ""); break;
         }
       }
-      if(value) {if(parts.length) parts.push(previous === "Plain" ? "\n" : "\n\n"); parts.push(value); previous = node.t;}
+      if (flatten) {
+        // Flattened block boundaries are LineBreaks; adjacent boundaries coalesce.
+        if (i && parts.at(-1) !== "\n") parts.push("\n");
+        if (value) parts.push(value);
+      } else if(value) {if(parts.length) parts.push(previous === "Plain" ? "\n" : "\n\n"); parts.push(value); previous = node.t;}
     }
     return this.join(parts);
   }

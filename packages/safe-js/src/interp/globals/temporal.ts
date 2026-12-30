@@ -16,7 +16,7 @@ import { createSandboxTemporalInstant, isSandboxTemporalInstant, temporalInstant
 import { createSandboxClosure, type SandboxCallContext, type SandboxClosure, type SandboxValue } from "../values.js";
 import { budgetedBigInt } from "./bigint.js";
 import { formatTemporalInstant } from "./temporal-instant-format.js";
-import { roundTemporalInstant } from "./temporal-instant-round.js";
+import { roundTemporalInstant, type InstantRoundState } from "./temporal-instant-round.js";
 import { readTemporalDuration, type TemporalDurationInputState } from "./temporal-duration-input.js";
 import { createTemporalDurationConstructor } from "./temporal-duration.js";
 import { createTemporalPlainTimeConstructor } from "./temporal-plain-time.js";
@@ -229,11 +229,21 @@ export function createTemporalGlobal(realmBudget: Budget, clock: SandboxClosure,
     call:async ([options],context)=>{
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const epoch=temporalInstantEpoch(context?.thisValue);
-      const result=createSandboxTemporalInstant(await roundTemporalInstant(epoch,options,budget,context));
-      setSandboxPrototype(result,prototype,budget);
-      createDataCheckpoint(budget,context)(result,0,true);
-      return result;
+      const frame=context?.reflectionFrame;
+      const state=(frame?.state ?? {phase:"options",index:0,normalized:Object.create(null)}) as InstantRoundState;
+      if(frame!==undefined)frame.state=state as unknown as SandboxValue;
+      const release=retainValues(budget,()=>[options,state]);
+      try {
+        if(state.phase==="options") {
+          state.result=createSandboxTemporalInstant(await roundTemporalInstant(epoch,options,budget,context,state));
+          state.phase="install";
+        }
+        setSandboxPrototype(state.result as object,prototype,budget,true,state.lookup ??= {});
+        createDataCheckpoint(budget,context)(state.result!,0,true);
+        return state.result!;
+      } finally {release();}
     }});
+  reflectionMethods.set(round,"Temporal.Instant.round");
   const valueOf=createSandboxClosure({guest:true,sandbox:true,name:"valueOf",length:0,
     call:()=>{throw new TypeError("Temporal Instant cannot be converted to a primitive value.");}});
   const toString=createSandboxClosure({guest:true,sandbox:true,name:"toString",length:0,

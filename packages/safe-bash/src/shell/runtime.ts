@@ -7264,6 +7264,7 @@ export class Runtime {
           if (output && file) budgetedSinks.get(output)!.file = Object.freeze({
             path, seekable: input.seek !== undefined,
             get position() { return BigInt(input.position); },
+            getattr: file.getattr, setattr: file.setattr,
             enableAppend() { options.signal?.throwIfAborted(); appendOutput = true; },
             async seek(position: bigint, controls: FsOptions = {}) {
               if (!input.seek) throw new FsError("ESPIPE", { path, syscall: "seek" });
@@ -7369,6 +7370,7 @@ export class Runtime {
           budgetedSinks.get(output)!.file = Object.freeze({
             path,
             get position() { return fileOutput.position; },
+            getattr: fileOutput.descriptor.getattr, setattr: fileOutput.descriptor.setattr,
             enableAppend: fileOutput.enableAppend,
             seek: fileOutput.seek, sync: fileOutput.descriptor.fsync,
           });

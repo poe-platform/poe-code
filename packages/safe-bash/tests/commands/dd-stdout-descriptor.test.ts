@@ -8,6 +8,32 @@ import { ddCommands } from "../../src/commands/dd/index.js";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
+for (const [input, script, expected] of [
+  ["XY\0\0", "dd if=/input bs=2 conv=sparse,notrunc status=none 1<>/output", "XYcdefgh"],
+  ["XY\0\0", "dd if=/input bs=2 conv=sparse status=none 3<>/output >&3", "XYcdefgh"],
+  ["\0\0XY", "dd if=/input bs=2 seek=1 conv=sparse status=none 1<>/output", "abcdXYgh"],
+  ["XY\0", "{ read -N 2 prefix <&3; dd if=/input bs=2 conv=sparse status=none >&3; printf Z >&3; } 3<>/output", "abXYeZgh"],
+  ["\0".repeat(12), "dd if=/input bs=2 conv=sparse status=none 1<>/output", "abcdefgh\0\0\0\0"],
+  ["\0\0", "{ dd if=/input bs=2 seek=5 conv=sparse status=none >&3; printf Z >&3; } 3<>/output", "abcdefgh\0\0\0\0Z"],
+  ["XY\0\0", "dd if=/input bs=2 conv=sparse status=none >/output", "XY\0\0"],
+  ["XY\0\0", "{ dd if=/input bs=2 conv=sparse status=none; printf Z; } >>/output", "abcdefghXY\0\0Z"],
+  ["\0\0XY", "dd if=/input bs=2 conv=sparse status=none >>/output", "abcdefghXY"],
+  ["\0".repeat(12), "dd if=/input bs=2 conv=sparse status=none >>/output", "abcdefgh\0\0\0\0"],
+  ["XY\0\0", "dd if=/input bs=2 conv=notrunc status=none 1<>/output", "XY\0\0efgh"],
+  ["XY\0\0", "dd if=/input of=/output bs=2 conv=sparse,notrunc status=none", "XYcdefgh"],
+] as const) test(`bundled dd sparse stdout preserves bytes and cursor: ${JSON.stringify(input)} ${script}`, async t => {
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs }).use(ddCommands()).use(printfCommands());
+  t.after(async () => { await shell.dispose(); await fs.destroy(); });
+  await writeFuseFile(fs, "/input", bytes(input));
+  await writeFuseFile(fs, "/output", bytes("abcdefgh"));
+  const result = await shell.exec(script);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, "");
+  assert.equal(result.stderr, "");
+  assert.deepEqual(await readFuseFile(fs, "/output"), bytes(expected));
+});
+
 for (const [script, expected] of [
   ["dd if=/input bs=1 seek=2 conv=notrunc status=none 1<>/output", "abXYefgh"],
   ["{ read -N 2 prefix <&3; dd if=/input bs=1 seek=2 conv=notrunc status=none >&3; printf Z >&3; } 3<>/output", "abcdXYZh"],
@@ -69,5 +95,24 @@ for (const append of [false, true]) test(`stdout seek, sync and append=${append}
   assert.equal(result.stdout, "");
   assert.equal(result.stderr, "");
   assert.deepEqual(await readFuseFile(fs, "/retained"), bytes(append ? "abcdefghXYZ" : "abXYZfgh"));
+  assert.deepEqual(await readFuseFile(fs, "/output"), bytes("replacement"));
+});
+
+test("sparse stdout metadata and extension retain the opened inode after pathname replacement", async t => {
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs }).use(ddCommands()).use(printfCommands());
+  t.after(async () => { await shell.dispose(); await fs.destroy(); });
+  await writeFuseFile(fs, "/input", bytes("\0".repeat(12)));
+  await writeFuseFile(fs, "/output", bytes("abcdefgh"));
+  shell.register({ name: "replace", async execute() {
+    await renameFusePath(fs, "/output", "/retained");
+    await writeFuseFile(fs, "/output", bytes("replacement"));
+    return { exitCode: 0 };
+  } });
+  const result = await shell.exec("{ replace; dd if=/input bs=2 conv=sparse status=none >&3; printf Z >&3; } 3<>/output");
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, "");
+  assert.equal(result.stderr, "");
+  assert.deepEqual(await readFuseFile(fs, "/retained"), bytes("abcdefgh\0\0\0\0Z"));
   assert.deepEqual(await readFuseFile(fs, "/output"), bytes("replacement"));
 });

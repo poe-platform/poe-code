@@ -4697,6 +4697,26 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         }
       }
     }
+    if(node.operation==="Temporal.Instant.toZonedDateTimeISO")validateInstantZoned();
+    function validateInstantZoned():void {
+      if(node.phase!=="key" || !absent(node.key) || node.conversion!==undefined || node.call!==undefined)throw new TypeError("Invalid Instant zoned conversion frame.");
+      const progress=record(reference(node.state,["object"]).entries),phase=String(progress.phase),index=integer(progress.index);
+      fields(progress,["phase","index"],["source","timeZone","result","lookup"]);
+      if(!["input","cost","zone","create","install"].includes(phase))throw new TypeError("Invalid Instant zoned conversion phase.");
+      if(phase==="cost" ? typeof progress.source!=="string" || index>progress.source.length : progress.source!==undefined || index!==0)
+        throw new TypeError("Invalid Instant time-zone cursor.");
+      if(phase==="input" || phase==="cost") {
+        if(progress.timeZone!==undefined)throw new TypeError("Premature Instant time zone.");
+      } else if(typeof progress.timeZone!=="string")throw new TypeError("Missing Instant time zone.");
+      if(phase==="install") {
+        reference(progress.result,["guest-temporal-zoned-date-time"]);
+        if(progress.lookup!==undefined) {
+          const lookup=record(reference(progress.lookup,["object"]).entries);fields(lookup,[],["value","depth"]);
+          if(lookup.value!==undefined)reference(lookup.value,objectKinds);
+          if(lookup.depth!==undefined)integer(lookup.depth);
+        }
+      } else if(progress.result!==undefined || progress.lookup!==undefined)throw new TypeError("Unexpected Instant zoned conversion result.");
+    }
     if(node.operation==="Temporal.Instant.round")validateInstantRounding();
     function validateInstantRounding() {
       if(node.phase!=="key" || !absent(node.key) || node.conversion!==undefined)throw new TypeError("Invalid Instant rounding frame.");
@@ -4841,7 +4861,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (lookup.value !== undefined) reference(lookup.value, objectKinds);
         if (lookup.depth !== undefined) integer(lookup.depth);
       }
-    } else if (String(node.operation).startsWith("Temporal.") && !String(node.operation).startsWith("Temporal.Instant.from") && node.operation!=="Temporal.Instant.until" && node.operation!=="Temporal.Instant.since" && node.operation!=="Temporal.Instant.round" && node.operation!=="Temporal.Instant.toString" && node.operation!=="Temporal.Instant.toJSON" && node.operation!=="Temporal.Instant.compare" && node.operation!=="Temporal.Instant.equals" && !dateLocale && !durationLocale && node.operation!=="Temporal.Duration.create" && node.operation!=="Temporal.PlainTime.create" && node.operation!=="Temporal.PlainDate.create" && node.operation!=="Temporal.PlainDateTime.create" && node.operation!=="Temporal.PlainYearMonth.create" && node.operation!=="Temporal.PlainMonthDay.create" && node.operation!=="Temporal.Instant.create" && node.operation!=="Temporal.ZonedDateTime.create") {
+    } else if (String(node.operation).startsWith("Temporal.") && !String(node.operation).startsWith("Temporal.Instant.from") && node.operation!=="Temporal.Instant.until" && node.operation!=="Temporal.Instant.since" && node.operation!=="Temporal.Instant.round" && node.operation!=="Temporal.Instant.toString" && node.operation!=="Temporal.Instant.toJSON" && node.operation!=="Temporal.Instant.toZonedDateTimeISO" && node.operation!=="Temporal.Instant.compare" && node.operation!=="Temporal.Instant.equals" && !dateLocale && !durationLocale && node.operation!=="Temporal.Duration.create" && node.operation!=="Temporal.PlainTime.create" && node.operation!=="Temporal.PlainDate.create" && node.operation!=="Temporal.PlainDateTime.create" && node.operation!=="Temporal.PlainYearMonth.create" && node.operation!=="Temporal.PlainMonthDay.create" && node.operation!=="Temporal.Instant.create" && node.operation!=="Temporal.ZonedDateTime.create") {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Temporal input frame.");
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
       fields(progress, ["phase", "index", "cursor", "normalized"], ["fields", "source", "hasEra", "calendar", "field", "settings", "result", "lookup"]);

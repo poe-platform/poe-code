@@ -1,6 +1,6 @@
 import type { PropertyOperationState } from "../property-operation-state.js";
 import { reflectionMethods } from "../reflection-frame.js";
-import type { Budget } from "../budget.js";
+import {isFatalSandboxError,resumableBudgetErrors,type Budget} from "../budget.js";
 import { prepareTemporalString } from "../temporal-offset-validation.js";
 import { Temporal as TemporalBackend } from "temporal-polyfill/full/implementation";
 import { accessorAdapter } from "../accessors.js";
@@ -282,22 +282,37 @@ export function createTemporalGlobal(realmBudget: Budget, clock: SandboxClosure,
     call:([input],context)=>{
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const epoch=temporalInstantEpoch(context?.thisValue);
-      let timeZone: string | undefined;
-      let result: SandboxValue;
-      const release=retainValues(budget,()=>[epoch,input,timeZone,result]);
+      const frame=context?.reflectionFrame;
+      const state=(frame?.state ?? {phase:"input",index:0}) as {
+        phase:"input"|"cost"|"zone"|"create"|"install";index:number;source?:string;timeZone?:string;result?:SandboxValue;lookup?:{value?:SandboxValue;depth?:number};
+      };
+      if(frame!==undefined)frame.state=state as unknown as SandboxValue;
+      const release=retainValues(budget,()=>[input,state]);
       try {
-        if (isSandboxTemporalZonedDateTime(input)) timeZone=temporalZonedDateTimeFields(input).timeZone;
-        else {
-          if (typeof input!=="string") throw new TypeError("Time zone must be a string or ZonedDateTime.");
-          budget.visitNode(input.length);
-          timeZone=budget.allocateString(parseTemporalTimeZoneString(input));
+        if(state.phase==="input") {
+          if(isSandboxTemporalZonedDateTime(input)){state.timeZone=temporalZonedDateTimeFields(input).timeZone;state.phase="create";}
+          else {
+            if(typeof input!=="string")throw new TypeError("Time zone must be a string or ZonedDateTime.");
+            state.source=input;state.phase="cost";
+          }
         }
-        result=createSandboxTemporalZonedDateTime({epochNanoseconds:epoch,timeZone,calendar:"iso8601"});
-        setSandboxPrototype(result,zonedDateTimePrototype,budget);
-        createDataCheckpoint(budget,context)(result,0,true);
-        return result;
+        if(state.phase==="cost") {
+          while(state.index<state.source!.length){budget.visitNode();state.index++;}
+          state.timeZone=parseTemporalTimeZoneString(state.source!);delete state.source;state.index=0;state.phase="zone";
+        }
+        if(state.phase==="zone") {budget.allocateString(state.timeZone!);state.phase="create";}
+        if(state.phase==="create") {
+          state.result=createSandboxTemporalZonedDateTime({epochNanoseconds:epoch,timeZone:state.timeZone!,calendar:"iso8601"});state.phase="install";
+        }
+        setSandboxPrototype(state.result as object,zonedDateTimePrototype,budget,true,state.lookup ??= {});
+        createDataCheckpoint(budget,context)(state.result!,0,true);
+        return state.result!;
+      } catch(error) {
+        if(frame?.state===state && isFatalSandboxError(error) && error.budget==="stringLength")resumableBudgetErrors.add(error);
+        throw error;
       } finally {release();}
     }});
+  reflectionMethods.set(toZonedDateTimeISO,"Temporal.Instant.toZonedDateTimeISO");
   Object.defineProperties(prototype,{
     toZonedDateTimeISO:{value:toZonedDateTimeISO,writable:true,configurable:true},
     equals:{value:equals,writable:true,configurable:true},

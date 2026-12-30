@@ -8,6 +8,7 @@ import type {SandboxCallContext,SandboxClosure,SandboxValue} from "./values.js";
 export const reflectionPaths = {
   "Temporal.Instant.toString": ["Temporal", "Instant", "prototype", "toString"],
   "Temporal.Instant.toJSON": ["Temporal", "Instant", "prototype", "toJSON"],
+  "Temporal.Instant.toZonedDateTimeISO": ["Temporal", "Instant", "prototype", "toZonedDateTimeISO"],
   "Temporal.Instant.add": ["Temporal", "Instant", "prototype", "add"],
   "Temporal.Instant.subtract": ["Temporal", "Instant", "prototype", "subtract"],
   "Temporal.Instant.round": ["Temporal", "Instant", "prototype", "round"],
@@ -471,6 +472,7 @@ export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
   "Temporal.Instant.round",
   "Temporal.Instant.until", "Temporal.Instant.since",
   "Temporal.Instant.toString", "Temporal.Instant.toJSON",
+  "Temporal.Instant.toZonedDateTimeISO",
   "Temporal.Instant.compare", "Temporal.Instant.equals",
   "Temporal.Instant.create", "Temporal.ZonedDateTime.create",
   "Temporal.Instant.from", "Temporal.Instant.fromEpochMilliseconds", "Temporal.Instant.fromEpochNanoseconds",

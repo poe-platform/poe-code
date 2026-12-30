@@ -684,17 +684,19 @@ impl Candidate {
         if self.key_node == Some(true)
             && let Some(key) = path.last_mut()
         {
-            *key = JVal::Str(self.value.to_raw_string(true, false));
+            *key = JVal::Str(self.scalar_spelling().map_or_else(
+                || self.value.to_raw_string(true, false),
+                str::to_owned,
+            ));
         }
         path
     }
 
     fn replacement_path(&self) -> Vec<JVal> {
-        if self.key_node == Some(false) {
-            return Vec::new();
-        }
-        let mut path = self.path.clone();
+        let mut path = self.native_path();
+        // Derived values decode integer keys; other keys retain scalar spelling.
         if self.key_node == Some(true)
+            && self.assignment_tag() == "!!int"
             && let Some(key) = path.last_mut()
         {
             *key = (*self.value).clone();

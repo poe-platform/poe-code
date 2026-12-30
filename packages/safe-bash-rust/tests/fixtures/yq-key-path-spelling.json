@@ -1,0 +1,302 @@
+[
+  {
+    "state": "keypath-72",
+    "input": "true: leaf\n",
+    "expression": "[... | select(is_key) | path]",
+    "stdout": "[[\"true\"]]\n"
+  },
+  {
+    "state": "keypath-73",
+    "input": "true: leaf\n",
+    "expression": "[.[] | key | is_key | path]",
+    "stdout": "[[\"true\"]]\n"
+  },
+  {
+    "state": "keypath-74",
+    "input": "true: leaf\n",
+    "expression": "[.[] | key | iskey | path]",
+    "stdout": "[[\"true\"]]\n"
+  },
+  {
+    "state": "keypath-75",
+    "input": "true: leaf\n",
+    "expression": "[.[] | key]",
+    "stdout": "[true]\n"
+  },
+  {
+    "state": "keypath-76",
+    "input": "true: leaf\n",
+    "expression": "[.[] | key | is_key]",
+    "stdout": "[true]\n"
+  },
+  {
+    "state": "keypath-77",
+    "input": "FALSE: leaf\n",
+    "expression": "[... | select(is_key) | path]",
+    "stdout": "[[\"FALSE\"]]\n"
+  },
+  {
+    "state": "keypath-78",
+    "input": "FALSE: leaf\n",
+    "expression": "[.[] | key | is_key | path]",
+    "stdout": "[[\"FALSE\"]]\n"
+  },
+  {
+    "state": "keypath-79",
+    "input": "FALSE: leaf\n",
+    "expression": "[.[] | key | iskey | path]",
+    "stdout": "[[\"FALSE\"]]\n"
+  },
+  {
+    "state": "keypath-80",
+    "input": "FALSE: leaf\n",
+    "expression": "[.[] | key]",
+    "stdout": "[false]\n"
+  },
+  {
+    "state": "keypath-81",
+    "input": "FALSE: leaf\n",
+    "expression": "[.[] | key | is_key]",
+    "stdout": "[true]\n"
+  },
+  {
+    "state": "keypath-82",
+    "input": "null: leaf\n",
+    "expression": "[... | select(is_key) | path]",
+    "stdout": "[[\"null\"]]\n"
+  },
+  {
+    "state": "keypath-83",
+    "input": "null: leaf\n",
+    "expression": "[.[] | key | is_key | path]",
+    "stdout": "[[\"null\"]]\n"
+  },
+  {
+    "state": "keypath-84",
+    "input": "null: leaf\n",
+    "expression": "[.[] | key | iskey | path]",
+    "stdout": "[[\"null\"]]\n"
+  },
+  {
+    "state": "keypath-85",
+    "input": "null: leaf\n",
+    "expression": "[.[] | key]",
+    "stdout": "[null]\n"
+  },
+  {
+    "state": "keypath-86",
+    "input": "null: leaf\n",
+    "expression": "[.[] | key | is_key]",
+    "stdout": "[true]\n"
+  },
+  {
+    "state": "keypath-87",
+    "input": "~: leaf\n",
+    "expression": "[... | select(is_key) | path]",
+    "stdout": "[[\"~\"]]\n"
+  },
+  {
+    "state": "keypath-88",
+    "input": "~: leaf\n",
+    "expression": "[.[] | key | is_key | path]",
+    "stdout": "[[\"~\"]]\n"
+  },
+  {
+    "state": "keypath-89",
+    "input": "~: leaf\n",
+    "expression": "[.[] | key | iskey | path]",
+    "stdout": "[[\"~\"]]\n"
+  },
+  {
+    "state": "keypath-90",
+    "input": "~: leaf\n",
+    "expression": "[.[] | key]",
+    "stdout": "[null]\n"
+  },
+  {
+    "state": "keypath-91",
+    "input": "~: leaf\n",
+    "expression": "[.[] | key | is_key]",
+    "stdout": "[true]\n"
+  },
+  {
+    "state": "keypath-92",
+    "input": "!!null \"null\": leaf\n",
+    "expression": "[... | select(is_key) | path]",
+    "stdout": "[[\"null\"]]\n"
+  },
+  {
+    "state": "keypath-93",
+    "input": "!!null \"null\": leaf\n",
+    "expression": "[.[] | key | is_key | path]",
+    "stdout": "[[\"null\"]]\n"
+  },
+  {
+    "state": "keypath-94",
+    "input": "!!null \"null\": leaf\n",
+    "expression": "[.[] | key | iskey | path]",
+    "stdout": "[[\"null\"]]\n"
+  },
+  {
+    "state": "keypath-95",
+    "input": "!!null \"null\": leaf\n",
+    "expression": "[.[] | key]",
+    "stdout": "[null]\n"
+  },
+  {
+    "state": "keypath-96",
+    "input": "!!null \"null\": leaf\n",
+    "expression": "[.[] | key | is_key]",
+    "stdout": "[true]\n"
+  },
+  {
+    "state": "keypath-97",
+    "input": "1.50: leaf\n",
+    "expression": "[... | select(is_key) | path]",
+    "stdout": "[[\"1.50\"]]\n"
+  },
+  {
+    "state": "keypath-98",
+    "input": "1.50: leaf\n",
+    "expression": "[.[] | key | is_key | path]",
+    "stdout": "[[\"1.50\"]]\n"
+  },
+  {
+    "state": "keypath-99",
+    "input": "1.50: leaf\n",
+    "expression": "[.[] | key | iskey | path]",
+    "stdout": "[[\"1.50\"]]\n"
+  },
+  {
+    "state": "keypath-100",
+    "input": "1.50: leaf\n",
+    "expression": "[.[] | key]",
+    "stdout": "[1.50]\n"
+  },
+  {
+    "state": "keypath-101",
+    "input": "1.50: leaf\n",
+    "expression": "[.[] | key | is_key]",
+    "stdout": "[true]\n"
+  },
+  {
+    "state": "keypath-102",
+    "input": "1e2: leaf\n",
+    "expression": "[... | select(is_key) | path]",
+    "stdout": "[[\"1e2\"]]\n"
+  },
+  {
+    "state": "keypath-103",
+    "input": "1e2: leaf\n",
+    "expression": "[.[] | key | is_key | path]",
+    "stdout": "[[\"1e2\"]]\n"
+  },
+  {
+    "state": "keypath-104",
+    "input": "1e2: leaf\n",
+    "expression": "[.[] | key | iskey | path]",
+    "stdout": "[[\"1e2\"]]\n"
+  },
+  {
+    "state": "keypath-105",
+    "input": "1e2: leaf\n",
+    "expression": "[.[] | key]",
+    "stdout": "[1e2]\n"
+  },
+  {
+    "state": "keypath-106",
+    "input": "1e2: leaf\n",
+    "expression": "[.[] | key | is_key]",
+    "stdout": "[true]\n"
+  },
+  {
+    "state": "keypath-107",
+    "input": "1: leaf\n",
+    "expression": "[... | select(is_key) | path]",
+    "stdout": "[[\"1\"]]\n"
+  },
+  {
+    "state": "keypath-108",
+    "input": "1: leaf\n",
+    "expression": "[.[] | key | is_key | path]",
+    "stdout": "[[1]]\n"
+  },
+  {
+    "state": "keypath-109",
+    "input": "1: leaf\n",
+    "expression": "[.[] | key | iskey | path]",
+    "stdout": "[[1]]\n"
+  },
+  {
+    "state": "keypath-110",
+    "input": "1: leaf\n",
+    "expression": "[.[] | key]",
+    "stdout": "[1]\n"
+  },
+  {
+    "state": "keypath-111",
+    "input": "1: leaf\n",
+    "expression": "[.[] | key | is_key]",
+    "stdout": "[true]\n"
+  },
+  {
+    "state": "keypath-112",
+    "input": "0x10: leaf\n",
+    "expression": "[... | select(is_key) | path]",
+    "stdout": "[[\"0x10\"]]\n"
+  },
+  {
+    "state": "keypath-113",
+    "input": "0x10: leaf\n",
+    "expression": "[.[] | key | is_key | path]",
+    "stdout": "[[16]]\n"
+  },
+  {
+    "state": "keypath-114",
+    "input": "0x10: leaf\n",
+    "expression": "[.[] | key | iskey | path]",
+    "stdout": "[[16]]\n"
+  },
+  {
+    "state": "keypath-115",
+    "input": "0x10: leaf\n",
+    "expression": "[.[] | key]",
+    "stdout": "[16]\n"
+  },
+  {
+    "state": "keypath-116",
+    "input": "0x10: leaf\n",
+    "expression": "[.[] | key | is_key]",
+    "stdout": "[true]\n"
+  },
+  {
+    "state": "keypath-117",
+    "input": "\"true\": leaf\n",
+    "expression": "[... | select(is_key) | path]",
+    "stdout": "[[\"true\"]]\n"
+  },
+  {
+    "state": "keypath-118",
+    "input": "\"true\": leaf\n",
+    "expression": "[.[] | key | is_key | path]",
+    "stdout": "[[\"true\"]]\n"
+  },
+  {
+    "state": "keypath-119",
+    "input": "\"true\": leaf\n",
+    "expression": "[.[] | key | iskey | path]",
+    "stdout": "[[\"true\"]]\n"
+  },
+  {
+    "state": "keypath-120",
+    "input": "\"true\": leaf\n",
+    "expression": "[.[] | key]",
+    "stdout": "[\"true\"]\n"
+  },
+  {
+    "state": "keypath-121",
+    "input": "\"true\": leaf\n",
+    "expression": "[.[] | key | is_key]",
+    "stdout": "[true]\n"
+  }
+]

@@ -79,3 +79,58 @@ fn yq_path_results_remain_bounded() {
     assert!(result.stderr.contains("maxMemoryBytes"), "{result:?}");
     assert!(!result.used_typescript_bridge);
 }
+
+#[test]
+fn yq_key_paths_preserve_nested_ancestry() {
+    for (key, direct, derived) in [
+        ("FALSE", r#""FALSE""#, r#""FALSE""#),
+        ("~", r#""~""#, r#""~""#),
+        ("!!null \"null\"", r#""null""#, r#""null""#),
+        ("1.50", r#""1.50""#, r#""1.50""#),
+        ("1e2", r#""1e2""#, r#""1e2""#),
+        ("1", r#""1""#, "1"),
+        ("0x10", r#""0x10""#, "16"),
+        ("\"true\"", r#""true""#, r#""true""#),
+    ] {
+        for (input, selection, ancestry) in [
+            (format!("{key}: leaf\n"), ".[]", ""),
+            (
+                format!("outer:\n  {key}: leaf\n"),
+                ".outer[]",
+                r#""outer","#,
+            ),
+            (
+                format!("outer:\n  - {{{key}: leaf}}\n"),
+                ".outer[0][]",
+                r#""outer",0,"#,
+            ),
+        ] {
+            for (route, component) in [
+                ("path", direct),
+                ("path | path", derived),
+                ("is_key | path", derived),
+                ("iskey | path", derived),
+            ] {
+                let command = format!("yq -ojson -I0 '{selection} | key | {route}'");
+                let (mut shell, _) = Shell::with_memory_fs();
+                let result = shell
+                    .exec_with_options(
+                        &command,
+                        ExecOptions {
+                            stdin: Some(input.clone()),
+                            ..Default::default()
+                        },
+                    )
+                    .unwrap();
+                assert!(!result.used_typescript_bridge, "{command}");
+                assert_eq!(result.exit_code, 0, "{command}: {result:?}");
+                assert_eq!(result.stderr, "", "{command}");
+                assert_eq!(
+                    result.stdout,
+                    format!("[{ancestry}{component}]\n"),
+                    "{command} on {input:?}",
+                );
+            }
+        }
+    }
+}

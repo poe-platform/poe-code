@@ -25,6 +25,11 @@ fn is_key_matches_recorded_native_queries() {
         serde_json::from_str::<Vec<Case>>(include_str!("../fixtures/yq-null-key-addition.json"))
             .unwrap(),
     );
+    // Key spelling and derived paths recorded with yq 4.53.3 and 4.54.3.
+    cases.extend(
+        serde_json::from_str::<Vec<Case>>(include_str!("../fixtures/yq-key-path-spelling.json"))
+            .unwrap(),
+    );
     let mut failures = Vec::new();
     for redirected in [false, true] {
         let fs = Arc::new(MemoryVfs::new().fuse());

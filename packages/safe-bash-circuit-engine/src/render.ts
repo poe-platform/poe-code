@@ -226,9 +226,14 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       }
     } else if (element.kind === "probe") {
       if (element.type === "p") {
-        const gap = Math.min(8, length / 4);
-        emit(`<path d="M0 0H${f(center - gap)}M${f(center + gap)} 0H${f(length)}"/>`);
-        emit(uprightText(center - gap, -12, "+") + uprightText(center + gap, -12, "−"));
+        const meter = !!(element.flags & 2);
+        const leadLength = element.flags & 3 ? Math.max(0, center - (meter ? 14 : 8)) : Math.min(16, length / 4);
+        emit(`<path d="M0 0H${f(leadLength)}"/><path d="M${f(length - leadLength)} 0H${f(length)}" stroke="${voltageColor(measurement.voltages[1]!)}"/>`);
+        if (meter) {
+          emit(`<circle cx="${f(center)}" cy="0" r="14" fill="${palette.surface}" stroke="${palette.muted}"/>`);
+          emit(uprightText(center, 0, "V"));
+        }
+        emit(uprightText(leadLength - 4, -12, "+"));
       } else emit(`<path d="M0 0H${f(length)}"/><circle cx="${f(length)}" cy="0" r="3" fill="${palette.surface}"/>`);
     }
     if (Math.abs(measurement.current) > 1e-10 && length > 40 && !["transistor", "mosfet", "opamp", "inverter", "and", "nand", "or", "nor", "xor"].includes(element.kind)) {
@@ -246,7 +251,8 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     if (element.kind === "capacitor") label = formatQuantity(element.params[0]!, "F");
     if (element.kind === "crystal" && element.flags & 2) label = formatQuantity(1 / (2 * Math.PI * Math.sqrt(element.params[1]! * element.params[2]!)), "Hz");
     if (element.kind === "inductor") label = formatQuantity(element.params[0]!, "H");
-    if (element.kind === "voltage" || element.kind === "rail" || element.kind === "probe") label = formatQuantity(element.kind === "voltage" ? -measurement.voltage : measurement.voltage, "V");
+    if (element.kind === "voltage" || element.kind === "rail") label = formatQuantity(element.kind === "voltage" ? -measurement.voltage : measurement.voltage, "V");
+    if (element.kind === "probe") label = element.flags & 1 ? formatQuantity(measurement.voltage, "V") : element.type === "O" ? "out" : "";
     if ((element.kind === "voltage" || element.kind === "rail") && element.params[0]! > 0) label = formatQuantity(element.params[1]!, "Hz");
     if (element.kind === "sweep") label = `${formatQuantity(element.params[0]!, "Hz")}–${formatQuantity(element.params[1]!, "Hz")}`;
     if (element.kind === "current") label = formatQuantity(measurement.current, "A");

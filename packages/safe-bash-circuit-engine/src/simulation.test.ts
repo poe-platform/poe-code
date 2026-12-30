@@ -47,6 +47,17 @@ test("independent simulations do not share state; reset restores initial conditi
   expect(a.step()).toEqual(b.snapshot());
 });
 
+test("successive animation advances do not take a zero-length step after roundoff", () => {
+  const sim = new CircuitSimulation(parseCircuit(divider));
+  // Frame times from the unchanged public common-emitter amplifier comparison.
+  for (const target of [0.0032099999999999533, 0.006359999999999825, 0.009494999999999698,
+    0.01241499999999958, 0.015554999999999451, 0.01870500000000039, 0.021855000000001356]) {
+    const state = sim.advance(target - sim.snapshot().time);
+    expect(state.time).toBeCloseTo(target, 14);
+    expect(state.elements[1]!.voltage).toBeCloseTo(5, 12);
+  }
+});
+
 test("differential probes measure both terminals without loading either rail", () => {
   const source = "R 192 208 128 208 0 0 40 5 0\nR 192 256 128 256 0 0 40 2 0\np 192 208 192 256 0";
   const state = new CircuitSimulation(parseCircuit(source)).step();

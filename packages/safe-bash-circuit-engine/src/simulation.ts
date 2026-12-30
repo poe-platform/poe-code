@@ -389,7 +389,7 @@ export class CircuitSimulation {
     const count = duration === 0 ? 0 : Math.max(1, Math.ceil(duration / this.circuit.timeStep - 1e-10));
     if (count > this.limits.maxSteps - this.steps) throw new Error("circuit step limit exceeded");
     const end = this.state.time + duration;
-    for (let i = 0; i < count; i++) this.step(Math.min(this.circuit.timeStep, end - this.state.time));
+    for (let i = 0; i < count && this.state.time < end; i++) this.step(Math.min(this.circuit.timeStep, end - this.state.time));
     return this.snapshot();
   }
 }

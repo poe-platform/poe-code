@@ -204,7 +204,7 @@ export class CircuitSimulation {
   private readonly nodeCount: number;
   private readonly weakGroundNodes: readonly number[];
   private readonly capacitorResistance: readonly number[];
-  private readonly initialInductorCurrents: readonly number[];
+  private readonly initialCurrents: readonly number[];
   private readonly size: number;
   private state: CircuitState;
   private solution: Float64Array<ArrayBufferLike>;
@@ -267,9 +267,9 @@ export class CircuitSimulation {
       }
       if (["text", "box", "line", "probe", "audio-output", "logic-output"].includes(e.kind)) continue;
       const pins = elementPins(e, circuit.flags).map(point => root(key(point)));
-      if (e.kind === "switch") {
+      if (e.kind === "switch" || e.kind === "current") {
         for (const pin of pins) connect(pin, pin);
-        continue; // Only the selected contact is connected by the conductor union.
+        continue; // Current sources supply no return path; closed switches are unioned above.
       }
       if (e.kind === "analog-switch") {
         connect(pins[0]!, pins[1]!);
@@ -338,20 +338,24 @@ export class CircuitSimulation {
       if (["rail", "sweep", "am-source", "fm-source", "logic-input", "opamp", "decade"].includes(e.kind))
         connect(pins[0]!, ground);
     }
-    this.initialInductorCurrents = circuit.elements.map((e, index) => {
-      if (e.kind !== "inductor" || !e.params[1]) return 0;
+    const initialCurrents = circuit.elements.map(e => e.kind === "current" ? e.params[0]! : e.kind === "inductor" ? e.params[1]! : 0);
+    for (const [index, e] of circuit.elements.entries()) {
+      if (!initialCurrents[index]) continue;
       const start = root(key(e.start)), end = root(key(e.end));
       const visited = new Set([start]), pending = [start];
       for (let at = 0; at < pending.length && !visited.has(end); at++) {
         for (const [neighbor, owners] of adjacency.get(pending[at]!) ?? []) {
-          if (visited.has(neighbor) || (owners.size === 1 && owners.has(index))) continue;
+          if (visited.has(neighbor) || [...owners].every(owner => owner === index || e.kind === "current"
+            && circuit.elements[owner]!.kind === "inductor" && Math.abs(initialCurrents[owner]!) > 1e-10)) continue;
           visited.add(neighbor); pending.push(neighbor);
         }
       }
-      // A saved current cannot persist without a return path. Transmission
-      // ports, like independent IC pins, supply no topological connection.
-      return visited.has(end) ? e.params[1]! : 0;
-    });
+      // Live analysis disables open sources and clears unconnected inductor
+      // histories in file order. A source also rejects a path through a winding
+      // whose saved current has not yet been cleared (measured 0.1 nA tolerance).
+      if (!visited.has(end)) initialCurrents[index] = 0;
+    }
+    this.initialCurrents = initialCurrents;
     const visited = new Set<string>();
     // With no explicit ground or rail, only the first voltage source supplies
     // the fallback reference. Additional floating islands use file node order.
@@ -458,7 +462,7 @@ export class CircuitSimulation {
         resistance: e.params[0]! * (e.params[2]! / e.params[3]!) + e.params[1]! * (1 - e.params[2]! / e.params[3]!) } : {}),
       voltage: e.kind === "capacitor" ? this.initialCapacitorVoltages[i]! : e.kind === "crystal" ? e.params[4]! : 0,
       ...(e.kind === "relay" ? { relayPosition: this.relays.get(i)!.position } : {}),
-      current: e.kind === "relay" ? e.params[2]! : e.kind === "inductor" ? this.initialInductorCurrents[i]! : 0,
+      current: e.kind === "relay" ? e.params[2]! : e.kind === "inductor" ? this.initialCurrents[i]! : 0,
       voltages: elementPins(e, this.circuit.flags).map(() => 0),
       // Live analysis clears both saved winding currents when any terminal
       // shares the ground node. A zero-volt rail retains a separate node.
@@ -703,7 +707,7 @@ export class CircuitSimulation {
           add(pins[q!]!, pins[p!]!, t.mutual * sign1! * sign2!);
         }
         current(pins[0]!, pins[2]!, t.source1); current(pins[1]!, pins[3]!, t.source2);
-      } else if (e.kind === "current") current(a, b, e.params[0]!);
+      } else if (e.kind === "current") current(a, b, this.initialCurrents[i]!);
       else if (e.kind === "voltage" || e.kind === "rail" || e.kind === "sweep" || e.kind === "am-source" || e.kind === "fm-source") {
         const k = this.sourceIndices[i]!;
         // Falstad two-terminal sources raise potential from start to end.
@@ -1062,7 +1066,7 @@ export class CircuitSimulation {
       }
       if (e.kind === "inductor") amperes = previous.current + timeStep / ((trapezoidal ? 2 : 1) * e.params[0]!) * (voltage + (trapezoidal ? previous.voltage : 0));
       if (e.kind === "ammeter") amperes = solution[this.sourceIndices[i]!]!;
-      if (e.kind === "current") amperes = e.params[0]!;
+      if (e.kind === "current") amperes = this.initialCurrents[i]!;
       if (e.kind === "voltage" || e.kind === "rail" || e.kind === "sweep" || e.kind === "am-source" || e.kind === "fm-source") amperes = solution[this.sourceIndices[i]!]! * (e.kind === "voltage" || e.kind === "am-source" || e.kind === "fm-source" ? -1 : 1);
       if (outputDevice || e.kind === "logic-input") amperes = solution[this.sourceIndices[i]!]!;
       if (e.kind === "diode" || e.kind === "led") {

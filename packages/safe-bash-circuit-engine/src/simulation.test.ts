@@ -130,11 +130,16 @@ test("a grounded circuit can coexist with a floating voltage-source loop", () =>
   expect(state.elements[1]!.current).toBeCloseTo(0.005, 10);
 });
 
-test("floating references do not conceal conflicting sources or missing current return paths", () => {
-  for (const source of [
-    "v 200 80 200 0 0 0 40 6 0\nv 200 80 200 0 0 0 40 7 0",
-    "i 200 80 200 0 0 0.01"
-  ]) expect(() => new CircuitSimulation(parseCircuit(`${divider}\n${source}`)).step()).toThrow("singular");
+test("floating references do not conceal conflicting voltage sources", () => {
+  const source = "v 200 80 200 0 0 0 40 6 0\nv 200 80 200 0 0 0 40 7 0";
+  expect(() => new CircuitSimulation(parseCircuit(`${divider}\n${source}`)).step()).toThrow("singular");
+});
+
+test("an open current source is disabled without changing a separate voltage divider", () => {
+  const state = new CircuitSimulation(parseCircuit(`${divider}\ni 200 80 200 0 0 0.01`)).step();
+  expect(state.elements[1]!.current).toBeCloseTo(.005, 12);
+  expect(state.elements.at(-1)!.current).toBe(0);
+  expect(state.elements.at(-1)!.voltages).toEqual([0, 0]);
 });
 
 test.each(["2 1 80 5 0", "2 1 80 5 0 0 0.5", "2 1 80 5 0 0.3 0.5"])("legacy voltage flags preserve the cosine phase: %s", fields => {

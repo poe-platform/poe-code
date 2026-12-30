@@ -1,5 +1,5 @@
 export type Point = readonly [number, number];
-export type ElementKind = "wire" | "ground" | "resistor" | "potentiometer" | "current-conveyor" | "capacitor" | "inductor" | "crystal" |
+export type ElementKind = "wire" | "ground" | "resistor" | "potentiometer" | "current-conveyor" | "capacitor" | "inductor" | "transformer" | "crystal" |
   "voltage" | "rail" | "sweep" | "current" | "analog-switch" | "switch" | "probe" | "text" | "label" | "diode" | "led" | "opamp" |
   "logic-input" | "logic-output" | "inverter" | "and" | "nand" | "or" | "nor" | "xor" | "timer" | "decade" | "transistor" | "mosfet" | "jfet";
 

@@ -1,3 +1,4 @@
+import { validateTemporalEra } from "./temporal-calendar-identifier.js";
 import { recoverMissingIsoMonth } from "../intl-iso-month.js";
 import { Temporal as Backend } from "temporal-polyfill/full/implementation";
 import type { Budget } from "../budget.js";
@@ -114,6 +115,7 @@ export function createTemporalPlainMonthDayConstructor(realmBudget: Budget, plai
         }
         const value = new Backend.PlainMonthDay(fields.isoMonth, fields.isoDay, fields.calendar, fields.isoYear)
           .toPlainDate(normalized as Backend.PlainMonthDayToPlainDateOptions & Record<string, string | number>);
+        validateTemporalEra(normalized.era);
         result = createSandboxTemporalPlainDate(hostTemporalPlainDateFields(value)!);
         setSandboxPrototype(result, plainDatePrototype, budget);
         createDataCheckpoint(budget, context)(result, 0, true);

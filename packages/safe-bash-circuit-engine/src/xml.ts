@@ -70,7 +70,8 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): string
       params = [];
       if (name === "g") get("sy");
       if (name === "O") get("sc");
-    } else if (name === "CC2") params = [get("ga", "1")];
+    } else if (name === "T") params = [get("in", "4"), get("ra", "1"), get("c0", "0"), get("c1", "0"), get("co", ".999"), get("isat", "0"), get("wi", "32")];
+    else if (name === "CC2") params = [get("ga", "1")];
     else if (name === "pt") {
       params = [get("ma", "1000"), get("po", "0.5")]; get("sl");
     } else if (name === "M") params = [get("th", "2.5")];

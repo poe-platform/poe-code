@@ -10,6 +10,16 @@ import type { SandboxCallContext, SandboxValue } from "../values.js";
 import { sandboxGetProperty } from "../guest-proxy-get.js";
 import { retainValues } from "../resources.js";
 
+// CanonicalizeEraInCalendar matches these names and aliases exactly. The
+// backend also accepts case folding, punctuation, accents, and "a"/"b".
+const calendarEras = new Set(["be", "am", "aa", "ce", "ad", "bce", "bc", "shaka", "ah", "bh",
+  "reiwa", "heisei", "showa", "taisho", "meiji", "ap", "roc", "broc"]);
+
+export function validateTemporalEra(era: string | number | undefined): void {
+  if (era !== undefined && (typeof era !== "string" || !calendarEras.has(era)))
+    throw new RangeError("Invalid calendar era.");
+}
+
 export async function readTemporalCalendarWithISODefault(value: SandboxValue, budget: Budget, context?: SandboxCallContext): Promise<string> {
   if (isSandboxTemporalPlainDate(value) || isSandboxTemporalPlainDateTime(value) ||
       isSandboxTemporalPlainMonthDay(value) || isSandboxTemporalPlainYearMonth(value) ||

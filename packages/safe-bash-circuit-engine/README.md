@@ -28,7 +28,7 @@ const svg = renderCircuit(circuit, state, { theme: "dark" });
 | `renderCircuit(circuit, state, { theme?, limits? })` | Standalone, escaped SVG |
 
 Supported records: wires (`w`), grounds (`g`), resistors (`r`), capacitors (`c`),
-inductors (`l`), three-terminal potentiometers (`174`), current conveyors (`179`, XML `<CC2>`), voltage/current sources (`v`, `R`, `i`), variable rails (`172`), frequency sweeps (`170`, XML `<sw>`), switches (`s`, `S`), analog switches (`159`, `160`, XML `<as>`, `<as2>`), probes
+inductors (`l`), linear transformers (`T`), three-terminal potentiometers (`174`), current conveyors (`179`, XML `<CC2>`), voltage/current sources (`v`, `R`, `i`), variable rails (`172`), frequency sweeps (`170`, XML `<sw>`), switches (`s`, `S`), analog switches (`159`, `160`, XML `<as>`, `<as2>`), probes
 (`O`, `p`), text (`x`), silicon diodes (`d`), Zener diodes (`z`), LEDs (`162`), op-amps (`a`), logic
 binary/ternary inputs and outputs (`L`, `M`), inverters (`I`), AND/NAND/OR/NOR/XOR (`150`–`154`),
 555 timers (`165`), ring counters (`163`), bipolar transistors (`t`), MOSFETs (`f`), and JFETs (`j`). Header timestep and saved
@@ -58,6 +58,11 @@ Analog-switch flag `2` is not yet supported.
 Current conveyors preserve X/Y/Z pin order, small symbols and horizontal/vertical
 flips. X follows the voltage at the high-impedance Y input; Z copies X terminal
 current with the saved signed gain.
+
+Transformers preserve both winding currents, coupling, turns ratio, reversed
+secondary polarity and saved winding height, including XML imports. Trapezoidal
+and backward-Euler integration are supported; core saturation and rotated
+transformer symbols are not yet supported.
 
 JFETs preserve N/P polarity, mirrored terminals and saved channel parameters in
 text and XML. Their gate-to-source junction includes reverse leakage and forward

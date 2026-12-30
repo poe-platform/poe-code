@@ -3,6 +3,10 @@ import type { CircuitElement, Point } from "./types.js";
 /** Terminal locations in the source coordinate system, shared by solver and drawing. */
 export function elementPins(element: CircuitElement, circuitFlags = 0): readonly Point[] {
   if (element.kind === "text") return [];
+  if (element.kind === "transformer") {
+    const [x, y] = element.start, right = element.end[0], bottom = y + element.params[5]!;
+    return [[x, y], [right, element.flags & 4 ? bottom : y], [x, bottom], [right, element.flags & 4 ? y : bottom]];
+  }
   if (element.kind === "current-conveyor") {
     const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32;
     const inputX = element.flags & 1024 ? x + 3 * spacing : x;

@@ -78,6 +78,25 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       : element.kind === "mosfet" ? element.flags & 1 ? "P-MOSFET" : "N-MOSFET"
         : element.kind === "jfet" ? element.flags & 1 ? "P-JFET" : "N-JFET" : element.kind;
     emit(`<g data-element="${index}" data-kind="${element.kind}" stroke="${color}"><title>${escape(`${name}: ${formatQuantity(measurement.voltage, "V")}, ${formatQuantity(measurement.current, "A")}`)}</title>`);
+    if (element.kind === "transformer") {
+      const pins = elementPins(element, circuit.flags), span = element.params[5]!, width = ex - x;
+      const middle = (x + ex) / 2;
+      for (let winding = 0; winding < 2; winding++) {
+        const [px, py] = pins[winding]!, [qx, qy] = pins[winding + 2]!;
+        const coilX = middle + (winding ? 10 : -10) * Math.sign(width || 1);
+        const segment = (qy - py) / 4, bulge = (winding ? -8 : 8) * Math.sign(width || 1);
+        let path = `M${f(px)} ${f(py)}H${f(coilX)}`;
+        for (let turn = 0; turn < 4; turn++) {
+          const startY = py + segment * turn;
+          path += `C${f(coilX + bulge)} ${f(startY)} ${f(coilX + bulge)} ${f(startY + segment)} ${f(coilX)} ${f(startY + segment)}`;
+        }
+        path += `H${f(qx)}`;
+        emit(`<path d="${path}" stroke="${voltageColor(measurement.voltages[winding]!)}"/>`);
+        emit(`<circle cx="${f(coilX + (winding ? 7 : -7))}" cy="${f(py + Math.sign(qy - py) * 5)}" r="2" fill="${palette.muted}" stroke="none"/>`);
+      }
+      emit(`<path d="M${f(middle - 2)} ${f(y)}v${f(span)}M${f(middle + 2)} ${f(y)}v${f(span)}" stroke="${palette.muted}"/>`);
+      emit("</g>"); continue;
+    }
     if (element.kind === "timer" || element.kind === "decade" || element.kind === "current-conveyor") {
       const spacing = element.flags & 1 ? 16 : 32, timer = element.kind === "timer", conveyor = element.kind === "current-conveyor";
       const bodyX = x + spacing / 2, bodyY = y - spacing / 2;

@@ -11,7 +11,7 @@ import { isSandboxTemporalPlainMonthDay } from "../temporal-plain-month-day.js";
 import { isSandboxTemporalPlainYearMonth } from "../temporal-plain-year-month.js";
 import { isSandboxTemporalZonedDateTime, temporalZonedDateTimeFields } from "../temporal-zoned-date-time.js";
 import type { SandboxCallContext, SandboxValue } from "../values.js";
-import { readTemporalCalendarWithISODefault } from "./temporal-calendar-identifier.js";
+import { readTemporalCalendarWithISODefault, validateTemporalEra } from "./temporal-calendar-identifier.js";
 
 export async function readTemporalPlainDate(input: SandboxValue, options: SandboxValue, budget: Budget, context?: SandboxCallContext, baseFields?: TemporalPlainDateFields): Promise<SandboxTemporalPlainDate> {
   const normalized: Record<string, string | number> = Object.create(null);
@@ -87,6 +87,7 @@ export async function readTemporalPlainDate(input: SandboxValue, options: Sandbo
       const result = baseFields === undefined
         ? Backend.PlainDate.from(normalized as Backend.DateLikeObject & Record<string, string | number>, { overflow })
         : new Backend.PlainDate(baseFields.isoYear, baseFields.isoMonth, baseFields.isoDay, baseFields.calendar).with(normalized, { overflow });
+      validateTemporalEra(normalized.era);
       fields = hostTemporalPlainDateFields(result)!;
     }
     return createSandboxTemporalPlainDate(fields);

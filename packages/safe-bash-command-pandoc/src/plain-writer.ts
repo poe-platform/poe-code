@@ -96,7 +96,10 @@ class Plain {
         case "Math": this.fail(p, "Plain cannot preserve math meaning"); break;
         case "Cite": this.fail(p, "Plain cannot resolve citation meaning"); break;
         case "RawInline": parts.push(this.raw(node.c[1], p)); break;
-        case "Quoted": {const quote = node.c[0] === "DoubleQuote" ? '"' : "'"; parts.push(this.join([quote, await this.inline(node.c[1], `${p}.c[1]`), quote])); break;}
+        case "Quoted": {
+          const double = node.c[0] === "DoubleQuote";
+          parts.push(this.join([double ? "“" : "‘", await this.inline(node.c[1], `${p}.c[1]`), double ? "”" : "’"])); break;
+        }
         case "Link": parts.push(await this.inline(node.c[1], `${p}.c[1]`)); break;
         case "Image": {
           const alternate = node.c[1];

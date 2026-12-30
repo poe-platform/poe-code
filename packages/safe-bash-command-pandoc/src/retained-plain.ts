@@ -269,8 +269,8 @@ class PlainTape {
           await this.push({op: "inlines", node: content!, path: cp}); continue;
         }
         if (tag === "Quoted") {
-          const quote = await this.tag(await this.at(content!, 0)) === "DoubleQuote" ? '"' : "'";
-          await this.push({...this.post(job.node, job.path, "surround"), first: quote, rest: quote});
+          const double = await this.tag(await this.at(content!, 0)) === "DoubleQuote";
+          await this.push({...this.post(job.node, job.path, "surround"), first: double ? "“" : "‘", rest: double ? "”" : "’"});
           await this.push(await contentPart("inlines", 1)); continue;
         }
         if (tag === "Image") {

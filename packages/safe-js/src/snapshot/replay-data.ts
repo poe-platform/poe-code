@@ -416,7 +416,9 @@ export function encodeReplayData(
       }
       nodes[id] = {
         kind: Array.isArray(entry) ? "array" : "object",
-        ...(Array.isArray(entry) && hasManagedDescriptors(entry) ? {managedDescriptors: true as const} : {}),
+        ...(Array.isArray(entry) && hasManagedDescriptors(entry) &&
+          !Object.keys(properties).some(key => key !== "length" && !isArrayIndexKey(key))
+          ? {managedDescriptors: true as const} : {}),
         nullPrototype: prototype === null,
         ...(hasNullObjectPrototype(entry) ? { sandboxNullPrototype: true as const } : {}),
         ...(errorType === undefined ? {} : { errorType }),

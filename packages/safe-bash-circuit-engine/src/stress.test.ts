@@ -47,7 +47,7 @@ test.each(["constructor", "toString", "__proto__", "valueOf"])("inherited object
   expect(() => parseCircuit(`${type} 0 0 0 0 0`)).toThrow("unsupported element");
 });
 
-test.each(["%00", "%01", "%EF%BF%BE", "%EF%BF%BF"])("rejects text character %s that cannot appear in XML SVG", encoded => {
+test.each(["\u0000", "\u0001", "\ufffe", "\uffff"])("rejects text character %s that cannot appear in XML SVG", encoded => {
   expect(() => {
     const circuit = parseCircuit(`x 0 0 80 0 4 16 before${encoded}after`);
     renderCircuit(circuit, new CircuitSimulation(circuit).snapshot());
@@ -124,6 +124,6 @@ test("a returned snapshot cannot mutate the simulator's next state", () => {
 });
 
 test("render limits reject escaped text amplification", () => {
-  const circuit = parseCircuit(`x 0 0 80 0 4 16 ${"%26".repeat(500)}`);
+  const circuit = parseCircuit(`x 0 0 80 0 4 16 ${"&".repeat(500)}`);
   expect(() => renderCircuit(circuit, new CircuitSimulation(circuit).snapshot(), { limits: { maxOutputBytes: 1500 } })).toThrow("output byte limit");
 });

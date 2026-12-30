@@ -36,9 +36,9 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
   const points = circuit.elements.flatMap(e => {
     if (e.kind !== "text") return [e.start, e.end, ...elementPins(e)];
     const lines = labelLines(e.label), font = Math.min(24, Math.max(10, e.params[0]!));
-    const half = Math.max(...lines.map(line => Array.from(line).length)) * font / 2;
-    return [e.start, e.end, [e.start[0] - half, e.start[1] - font] as const,
-      [e.start[0] + half, e.start[1] + lines.length * font * 1.4] as const];
+    const width = Math.max(...lines.map(line => Array.from(line).length)) * font * 0.65;
+    return [e.start, e.end, [e.start[0], e.start[1] - font] as const,
+      [e.start[0] + width, e.start[1] + lines.length * font * 1.4] as const];
   });
   let bytes = 0;
   const parts: string[] = [];
@@ -51,8 +51,8 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     if (!Number.isFinite(value)) throw new Error("non-finite circuit render geometry");
     return String(Math.round(value * 1000) / 1000);
   };
-  const text = (x: number, y: number, value: string, color = palette.muted, size = 12): string =>
-    `<text x="${f(x)}" y="${f(y)}" fill="${color}" stroke="none" font-size="${size}" text-anchor="middle">${escape(value)}</text>`;
+  const text = (x: number, y: number, value: string, color = palette.muted, size = 12, anchor = "middle", overline = false): string =>
+    `<text x="${f(x)}" y="${f(y)}" fill="${color}" stroke="none" font-size="${size}" text-anchor="${anchor}"${overline ? ' text-decoration="overline"' : ""}>${escape(value)}</text>`;
   const connections = new Map<string, { x: number; y: number; count: number }>();
   const labelBoxes: { left: number; top: number; right: number; bottom: number }[] = [];
   for (const [index, element] of circuit.elements.entries()) {
@@ -65,7 +65,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     const color = voltageColor(measurement.voltages[0] ?? 0);
     if (element.kind === "text") {
       const font = Math.min(24, Math.max(10, element.params[0]!));
-      labelLines(element.label).forEach((line, i) => emit(text(x, y + i * font * 1.4, line, palette.text, font)));
+      labelLines(element.label).forEach((line, i) => emit(text(x, y + i * font * 1.4, line, palette.text, font, "start", !!(element.flags & 2))));
       continue;
     }
     for (const point of elementPins(element)) {

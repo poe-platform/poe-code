@@ -11,7 +11,7 @@ function tokens(line: string): string[] {
   const result: string[] = [];
   let start = -1;
   for (let i = 0; i <= line.length; i++) {
-    if (i === line.length || line.charCodeAt(i) <= 32) {
+    if (i === line.length || [9, 13, 32].includes(line.charCodeAt(i))) {
       if (start >= 0) result.push(line.slice(start, i));
       start = -1;
     } else if (start < 0) start = i;
@@ -87,8 +87,14 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       params = [words[6] === "true" || words[6] === "1" ? 1 : 0];
     } else if (kind === "text") {
       params = [number(6, 16)];
-      try { label = decodeURIComponent(words.slice(7).join(" ")); }
-      catch { fail("invalid text escape"); }
+      const encoded = words.slice(7).join(" ");
+      for (let i = 0; i < encoded.length; i++) {
+        const character = encoded[i]!;
+        if (flags & 4 && character === "\\" && i + 1 < encoded.length) {
+          const escaped = encoded[++i]!;
+          label += escaped === "s" ? " " : escaped === "n" ? "\n" : escaped === "r" ? "\r" : escaped === "p" ? "+" : escaped === "q" ? "=" : escaped;
+        } else label += character;
+      }
       for (const character of label) {
         const code = character.codePointAt(0)!;
         if ((code < 32 && ![9, 10, 13].includes(code)) || (code >= 0xd800 && code <= 0xdfff) || code === 0xfffe || code === 0xffff)

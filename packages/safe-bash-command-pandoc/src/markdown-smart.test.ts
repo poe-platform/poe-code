@@ -52,7 +52,8 @@ for (const retained of [false, true]) {
       expect(JSON.parse(await render(`"${marker}x${marker}"`, "markdown", "json")).blocks[0].c).toEqual([
         {t: "Quoted", c: [{t: "DoubleQuote"}, [{t: kind, c: [{t: "Str", c: "x"}]}]]}
       ]);
-      expect(await render(`"${marker}x"`)).toBe(`<p>“${marker}x”</p>\n`);
+      // Pandoc 3.15 falls back to an empty subscript for unmatched strikeout.
+      expect(await render(`"${marker}x"`)).toBe(`<p>“${marker === "~~" ? "<sub></sub>" : marker}x”</p>\n`);
     }
   });
   it(`handles nested formatting, apostrophes and protected syntax (retained=${retained})`, async () => {

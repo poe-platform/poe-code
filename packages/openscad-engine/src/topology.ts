@@ -7,7 +7,7 @@ export function* weldMesh(mesh: Mesh, budget: GeometryBudget): Generator<void, M
   const bounds = meshBounds(mesh);
   const epsilon = Math.max(...subtract(bounds.max, bounds.min).map(n => n * 1e-12), ...bounds.min.map(n => Math.abs(n) * Number.EPSILON * 8), ...bounds.max.map(n => Math.abs(n) * Number.EPSILON * 8));
   if (epsilon === 0) return { dimension: 3, vertices: [], faces: [] };
-  const result: Mesh = { dimension: 3, vertices: [], faces: [] }, indices: number[] = [], keys = new Map<string, number>();
+  const result: Mesh = { ...mesh, vertices: [], faces: [] }, indices: number[] = [], keys = new Map<string, number>();
   for (const point of mesh.vertices) {
     if (budget.step()) yield;
     const key = point.map((n, axis) => Math.round((n - bounds.min[axis]!) / epsilon)).join(",");

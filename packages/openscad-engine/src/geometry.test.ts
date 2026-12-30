@@ -181,3 +181,24 @@ test("repairs Boolean intersection edges into a closed indexed surface", async (
   expectClosed(await mesh("difference(){cube([4,4,2],center=true);cylinder(r=1,h=4,center=true,$fn=9);}"));
   expectClosed(await mesh("union(){cube(2);translate([1,0.5,0.5])cube(2);}"));
 });
+
+test("clips finely tessellated convex primitives without quadratic BSP construction", async () => {
+  const scene = (await evaluateScad("intersection(){sphere($fn=96);cube(0.1,center=true);}")).scene;
+  const result = await buildGeometry(scene,{maxOperations:1000000});
+  if(result?.dimension!==3)throw new Error("Expected solid");
+  expect(meshVolume(result)).toBeCloseTo(0.001,10);
+});
+
+test("treats rotation around a zero axis as the identity", async () => {
+  const result=await mesh("rotate(90,[0,0,0])cube([2,3,4]);");
+  expect(meshVolume(result)).toBeCloseTo(24,10);
+  expect(meshBounds(result)).toEqual({min:[0,0,0],max:[2,3,4]});
+});
+
+test("derives extrusion slices from angular resolution and tapered helix length", async () => {
+  // Z-level counts recorded from native OpenSCAD 2026.11-RC1 exports.
+  const coarse = await mesh("linear_extrude(20,twist=90,$fn=8)square([20,10],center=true);");
+  expect(new Set(coarse.vertices.map(p=>p[2])).size).toBe(3);
+  const tapered = await mesh("linear_extrude(40,twist=-360,scale=0,$fs=1,$fa=1)square([20,10],center=true);");
+  expect(new Set(tapered.vertices.map(p=>p[2])).size).toBe(57);
+});

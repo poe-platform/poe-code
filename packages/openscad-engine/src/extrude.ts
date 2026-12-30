@@ -4,9 +4,17 @@ import { cosDegrees, sinDegrees } from "./math.js";
 import { boundaryEdges, triangulateRegion } from "./triangulate.js";
 import { weldMesh } from "./topology.js";
 
-export function* linearExtrude(region: Region, height: number, center: boolean, twist: number, slices: number, scale: Vec2, segments: number | undefined, quality: [number, number, number], budget: GeometryBudget): Generator<void, Mesh> {
+export function* linearExtrude(region: Region, height: number, center: boolean, twist: number, slices: number | undefined, scale: Vec2, segments: number | undefined, quality: [number, number, number], budget: GeometryBudget): Generator<void, Mesh> {
   const result: Mesh = { dimension: 3, vertices: [], faces: [] };
   if (![height, twist, ...scale].every(Number.isFinite) || height <= 0 || scale.some(n => n < 0)) return result;
+  if (slices === undefined) {
+    let radius = 0;
+    for (const contour of region.contours) for (const point of contour) { if (budget.step()) yield; radius = Math.max(radius, Math.hypot(...point)); }
+    const start = Math.abs(twist) * Math.PI / 180 * radius, end = start * Math.max(...scale);
+    const integral = (x: number): number => (x * Math.hypot(x, height) + height * height * Math.asinh(x / height)) / 2;
+    const length = start === end ? Math.hypot(start, height) : (integral(end) - integral(start)) / (end - start);
+    slices = twist === 0 ? 1 : Math.max(1, Math.ceil(quality[0] > 0 ? Math.abs(twist) * quality[0] / 360 : Math.min(Math.abs(twist) / Math.max(0.01, quality[1]), length / Math.max(0.01, quality[2]))));
+  }
   if (!Number.isSafeInteger(slices) || slices < 1) throw new RangeError("extrusion slices must be a positive integer");
   const refined: Region = { dimension: 2, contours: [] };
   for (const contour of region.contours) {
@@ -14,10 +22,20 @@ export function* linearExtrude(region: Region, height: number, center: boolean, 
     const perimeter = lengths.reduce((a, b) => a + b, 0);
     const target = segments ?? (quality[0] > 0 ? quality[0] : twist === 0 ? contour.length : Math.min(360 / quality[1], perimeter * Math.max(1, ...scale) / quality[2]));
     if (!Number.isFinite(target) || target < 0) throw new RangeError("extrusion segments must be finite and nonnegative");
+    const subdivisions = contour.map(() => 1);
+    budget.allocate(Math.max(contour.length, Math.ceil(target)), 0);
+    for (let total = contour.length; total < Math.floor(target); total++) {
+      let longest = 0;
+      for (let i = 1; i < contour.length; i++) {
+        if (budget.step()) yield;
+        if (lengths[i]! / subdivisions[i]! > lengths[longest]! / subdivisions[longest]!) longest = i;
+      }
+      subdivisions[longest] = subdivisions[longest]! + 1;
+    }
     const points: Vec2[] = [];
     for (let i = 0; i < contour.length; i++) {
       const a = contour[i]!, b = contour[(i + 1) % contour.length]!;
-      const count = Math.max(1, Math.ceil(target * lengths[i]! / perimeter));
+      const count = subdivisions[i]!;
       budget.allocate(count, 0);
       for (let j = 0; j < count; j++) {
         if (budget.step()) yield;

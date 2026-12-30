@@ -658,7 +658,7 @@ export class CircuitSimulation {
           e.params[0]! * ((base < 0 ? 0 : solution[base]!) - (node < 0 ? 0 : solution[node]!)));
       }
     }
-    this.work += Math.max(1, this.size ** 3) + this.circuit.elements.length * 8;
+    this.work += Math.max(1, this.size ** 3) + this.circuit.elements.length * 8 + this.scopeHistory.workPerStep;
     if (this.work > this.limits.maxWork) throw new Error("circuit work limit exceeded");
     const matrix = Array.from({ length: this.size }, () => new Float64Array(this.size));
     const rhs = new Float64Array(this.size);

@@ -52,3 +52,12 @@ test("voltage traces in one scope share an automatic scale so amplitudes stay co
   expect(svg).toContain('V1 · 1.25 V/div');
   expect(svg).toContain('V2 · 1.25 V/div');
 });
+
+test("AC-coupled scopes remain visible and identify their coupling", () => {
+  const circuit = parseCircuit('<cir><R x="0 0 64 0" maxv="5"/><o en="0" sp="1" f="x2"><p v="0" sc="5" f="1"/></o></cir>');
+  const svg = renderCircuit(circuit, new CircuitSimulation(circuit).advance(.001));
+  expect(svg).toContain('data-scope="0"');
+  expect(svg).toContain('data-scope-trace="0"');
+  expect(svg).toContain('max 0 V');
+  expect(svg).toContain('V1 AC');
+});

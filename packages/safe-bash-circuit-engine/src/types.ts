@@ -95,12 +95,16 @@ export interface CircuitState {
   readonly elements: readonly ElementState[];
   readonly scopes?: readonly ScopeState[];
 }
-export interface ScopeSample {
-  readonly start: number;
-  readonly time: number;
+export interface ScopeValues {
   readonly minimum: readonly number[];
   readonly maximum: readonly number[];
   readonly values: readonly number[];
+}
+export interface ScopeSample extends ScopeValues {
+  readonly start: number;
+  readonly time: number;
+  /** AC-coupled values for 256, 512 and 1024-bucket display buffers. */
+  readonly coupled?: Readonly<Record<number, ScopeValues>>;
 }
 export interface ScopeState {
   /** Up to 1024 chronological buckets, including the current partial bucket. */

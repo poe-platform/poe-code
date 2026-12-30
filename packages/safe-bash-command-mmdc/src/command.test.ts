@@ -14,6 +14,7 @@ import {
   MermaidError,
   parseMmdcArguments,
   renderMermaidPng,
+  renderMermaidPdf,
   renderMermaidSvg,
   runMmdc,
   type MmdcSettings
@@ -111,6 +112,33 @@ it("publishes authored node and link opacity through the mmdc command", async ()
   const svg = new TextDecoder().decode(await readFuseFile(vfs.files, "/vfs/output.svg"));
   assert.ok(svg.includes('data-id="A" opacity="0.25"'));
   assert.ok(svg.split('<g class="mmdc-edge"')[1]!.split(">")[0]!.includes('opacity="0.5"'));
+});
+
+it("publishes full viewport backgrounds through CLI arguments and SDK settings", async () => {
+  const source = "flowchart TB\nA[Draft] --> B[Ready]\n";
+  const vfs = await createTestVfs({ "/vfs/input.mmd": source });
+  try {
+    for (const size of [{ width: 420, height: 260 }, { width: 220, height: 600 }]) {
+      for (const backgroundColor of ["#123456", "transparent"]) {
+        const options = { ...size, backgroundColor, pdfFit: true };
+        for (const [format, expected] of [
+          ["svg", new TextEncoder().encode(renderMermaidSvg(source, options).svg)],
+          ["pdf", renderMermaidPdf(source, options).pdf],
+          ["png", renderMermaidPng(source, options).png]
+        ] as const) {
+          const output = `output.${format}`;
+          const cli = createMockContext(["-i", "input.mmd", "-o", output, "-w", String(size.width), "-H", String(size.height), "-b", backgroundColor, "--pdfFit", "-q"], vfs);
+          assert.equal((await createMmdcCommand().execute(cli.context)).exitCode, 0, cli.stderrText());
+          assert.deepEqual(await readFuseFile(vfs.fs, `/vfs/${output}`), expected);
+          const sdk = createMockContext([], vfs);
+          assert.equal((await runMmdc(sdk.context, { ...options, input: "input.mmd", output, quiet: true })).exitCode, 0, sdk.stderrText());
+          assert.deepEqual(await readFuseFile(vfs.fs, `/vfs/${output}`), expected);
+        }
+      }
+    }
+  } finally {
+    await vfs.fs.destroy();
+  }
 });
 
 it("preserves stroke opacity through the public mmdc command", async () => {

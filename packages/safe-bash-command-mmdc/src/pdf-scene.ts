@@ -139,7 +139,9 @@ export function* drawPdfSceneSteps(scene: MermaidScene, document: PdfDocument, b
     ops.push({ kind: "graphics-group", ops: [state("cm", c, s, -s, c, mark.tip.x, mark.tip.y), ...ops.splice(start)] });
   }
 
-  path(roundedRect(0, 0, scene.viewBox.width, scene.viewBox.height), scene.backgroundColor);
+  // PDF places the diagram at the viewport's top left; paint its full canvas.
+  const scale = Math.min(scene.width / scene.viewBox.width, scene.height / scene.viewBox.height);
+  path(roundedRect(scene.viewBox.x, scene.viewBox.y, scene.width / scale, scene.height / scale), scene.backgroundColor);
   for (const backgrounds of [true, false]) {
     if (!backgrounds) for (const life of scene.lifelines) line(life.x, life.y1, life.x, life.y2, life.stroke, 1.25, true);
     for (const group of scene.groups) {

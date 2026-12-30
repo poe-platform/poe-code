@@ -6,6 +6,13 @@ import type {PrimitiveConversionState} from "./string-coercion.js";
 import type {SandboxCallContext,SandboxClosure,SandboxValue} from "./values.js";
 
 export const reflectionPaths = {
+  "Temporal.PlainTime.toLocaleString": ["PlainTime", "prototype", "toLocaleString"],
+  "Temporal.PlainDate.toLocaleString": ["PlainDate", "prototype", "toLocaleString"],
+  "Temporal.PlainDateTime.toLocaleString": ["PlainDateTime", "prototype", "toLocaleString"],
+  "Temporal.PlainMonthDay.toLocaleString": ["PlainMonthDay", "prototype", "toLocaleString"],
+  "Temporal.PlainYearMonth.toLocaleString": ["PlainYearMonth", "prototype", "toLocaleString"],
+  "Temporal.ZonedDateTime.toLocaleString": ["ZonedDateTime", "prototype", "toLocaleString"],
+
   "String.fromCharCode": ["String", "fromCharCode"],
   "String.fromCodePoint": ["String", "fromCodePoint"],
   "String.raw": ["String", "raw"],
@@ -407,6 +414,13 @@ export const reflectionPaths = {
 export type ReflectionOperation=keyof typeof reflectionPaths | "Host.await" | "Proxy.apply" | "Proxy.construct" | "Bound.construct" | "Class.construct" | "Function.construct" | "Import" | "Promise.fulfill" | "Promise.aggregate" | "Promise.finally" | "AsyncCleanup" | "Scope.dispose" | "Class.heritage" | "Class.key" | "AsyncGenerator.resume";
 // These operations retain their own progress when a step limit interrupts native work.
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
+  "Temporal.PlainTime.toLocaleString",
+  "Temporal.PlainDate.toLocaleString",
+  "Temporal.PlainDateTime.toLocaleString",
+  "Temporal.PlainMonthDay.toLocaleString",
+  "Temporal.PlainYearMonth.toLocaleString",
+  "Temporal.ZonedDateTime.toLocaleString",
+
   "String.toLocaleLowerCase", "String.toLocaleUpperCase", "String.localeCompare",
   "String.normalize",
   "String.padStart",

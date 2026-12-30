@@ -1,3 +1,4 @@
+import { formatTemporalLocale } from "./temporal-locale.js";
 import { reflectionMethods } from "../reflection-frame.js";
 import type { TemporalInputState } from "./temporal-input-state.js";
 import { Temporal as Backend } from "temporal-polyfill/full/implementation";
@@ -20,8 +21,6 @@ import { readTemporalRoundingOptions } from "./temporal-rounding-options.js";
 import { addTemporalPlainDateTime } from "./temporal-plain-date-time-arithmetic.js";
 import { readTemporalDifferenceOptions } from "./temporal-difference-options.js";
 import { createSandboxTemporalDuration, temporalDurationFieldNames } from "../temporal-duration.js";
-import { readDateTimeFormatOptions } from "../date-locale.js";
-import { canonicalizeGuestLocales } from "../intl-options.js";
 import { createSandboxTemporalPlainDate } from "../temporal-plain-date.js";
 import { createSandboxTemporalZonedDateTime, isSandboxTemporalZonedDateTime, temporalZonedDateTimeFields } from "../temporal-zoned-date-time.js";
 import { parseTemporalTimeZoneString } from "../temporal-time-zone-string.js";
@@ -293,21 +292,20 @@ export function createTemporalPlainDateTimeConstructor(realmBudget: Budget, plai
     call: async (args, context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const fields = temporalPlainDateTimeFields(context?.thisValue);
-      let locales: string[] = [];
-      let options: Record<string, string | number | boolean> = Object.create(null);
-      const release = retainValues(budget, () => [fields, ...args, locales, options]);
+      const release = retainValues(budget, () => [fields, ...args]);
       try {
-        locales = await canonicalizeGuestLocales(args[0], budget, context);
-        options = await readDateTimeFormatOptions(args[1], budget, context);
-        // The zone has been validated in guest read order. PlainDateTime
-        // formats wall-clock fields, including on hosts without offset zones.
-        delete options.timeZone;
-        const value = new Backend.PlainDateTime(fields.isoYear, fields.isoMonth, fields.isoDay,
-          fields.hour, fields.minute, fields.second, fields.millisecond, fields.microsecond, fields.nanosecond, fields.calendar);
-        return budget.allocateString(value.toLocaleString(locales, options as Intl.DateTimeFormatOptions));
+        return await formatTemporalLocale(args,budget,context,(locales,options)=>{
+          // The zone has been validated in guest read order. PlainDateTime
+          // formats wall-clock fields, including on hosts without offset zones.
+          delete options.timeZone;
+          const value = new Backend.PlainDateTime(fields.isoYear, fields.isoMonth, fields.isoDay,
+            fields.hour, fields.minute, fields.second, fields.millisecond, fields.microsecond, fields.nanosecond, fields.calendar);
+          return value.toLocaleString(locales, options as Intl.DateTimeFormatOptions);
+        });
       } finally { release(); }
     }
   });
+  reflectionMethods.set(toLocaleString,"Temporal.PlainDateTime.toLocaleString");
   Object.defineProperty(prototype, "toLocaleString", { value: toLocaleString, writable: true, configurable: true });
   formatting.push(toLocaleString);
   for (const name of ["toString", "toJSON"] as const) {

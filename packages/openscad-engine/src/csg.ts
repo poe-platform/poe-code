@@ -70,6 +70,7 @@ function* clip(polygons: Polygon[], tree: BspNode, epsilon: number, budget: Geom
   const pending = [{ polygons, tree }];
   while (pending.length) {
     const task = pending.pop()!;
+    if (!task.polygons.length) continue;
     if (!task.tree.plane) { for (const polygon of task.polygons) result.push(polygon); continue; }
     const front: Polygon[] = [], back: Polygon[] = [];
     for (const polygon of task.polygons) {
@@ -110,12 +111,6 @@ function invert(tree: BspNode): void {
     if (back) node.front = back; else delete node.front;
     if (front) node.back = front; else delete node.back;
   }
-}
-
-function allPolygons(tree: BspNode): Polygon[] {
-  const result: Polygon[] = [];
-  for (const node of nodes(tree)) for (const polygon of node.polygons) result.push(polygon);
-  return result;
 }
 
 function polygons(mesh: Mesh): Polygon[] {
@@ -174,11 +169,12 @@ export function* booleanMesh(operation: "union" | "difference" | "intersection",
     yield* clipTree(a, b, epsilon, budget); yield* clipTree(b, a, epsilon, budget);
     invert(b); yield* clipTree(b, a, epsilon, budget); invert(b);
   }
-  yield* build(a, allPolygons(b), epsilon, budget);
-  if (operation !== "union") invert(a);
+  // Clipping has already selected the boundary. Rebuilding a combined BSP
+  // only subdivides those surviving faces; no further classification uses it.
+  if (operation !== "union") { invert(a); invert(b); }
   const result: Mesh = { dimension: 3, vertices: [], faces: [] };
   const vertices = new Map<string, number>();
-  for (const node of nodes(a)) for (const polygon of node.polygons) {
+  for (const tree of [a, b]) for (const node of nodes(tree)) for (const polygon of node.polygons) {
     if (budget.step(polygon.points.length)) yield;
     const indices: number[] = [];
     for (const point of polygon.points) {

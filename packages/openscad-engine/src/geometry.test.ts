@@ -42,6 +42,15 @@ test("unions arrays of separate planar regions within the same bounded work budg
   expect(result.contours.reduce((sum, contour) => sum + regionArea(contour), 0)).toBeCloseTo(128, 10);
 });
 
+test("assembles clipped Boolean surfaces without repartitioning the final boundary", async () => {
+  const scene = (await evaluateScad("union(){sphere(3,$fn=24);translate([2,0,0])sphere(3,$fn=24);}")).scene;
+  const result = await buildGeometry(scene, { maxOperations: 900_000 });
+  if (result?.dimension !== 3) throw new Error("Expected a solid");
+  expect(meshVolume(result)).toBeCloseTo(163.39435, 3);
+  expect(meshBounds(result).min[0]).toBeCloseTo(-3 * Math.cos(Math.PI / 24), 10);
+  expectClosed(result);
+});
+
 test("joins projection triangles when coincident endpoints straddle a precision-grid boundary", () => {
   const first: [number, number][] = [[1.385823,2.074027],[1.469911,2.199874],[-1.148049,2.771641]];
   const second: [number, number][] = [[1.469911,2.199874],[1.678458,2.045204],[1.758312,2.142507]];

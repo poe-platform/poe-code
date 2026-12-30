@@ -1,0 +1,69 @@
+import { expect, test } from "vitest";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { createCommandArguments, readFuseFile, writeFuseFile, toByteSource } from "safe-bash-contracts";
+import { createOpenScadCommand, createOpenScadCommands, openScadCommands, type OpenScadCommandsOptions } from "./index.js";
+
+async function run(args: string[], source = "cube([2,3,4]);", options: OpenScadCommandsOptions = {}, signal = new AbortController().signal) {
+  const fs = createMemoryFuseFileSystem(), stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
+  await writeFuseFile(fs, "/model.scad", new TextEncoder().encode(source));
+  const result = await createOpenScadCommand(options).execute({ command: "openscad", args: createCommandArguments(args).args,
+    cwd: "/", env: {}, fs, signal, stdin: toByteSource(source),
+    stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
+  return { ...result, fs, stdout: new Uint8Array(stdout.flatMap(x => [...x])), stderr: new TextDecoder().decode(new Uint8Array(stderr.flatMap(x => [...x]))) };
+}
+
+test("renders one SCAD model to STL, PNG and self-contained HTML through the virtual filesystem", async () => {
+  const result = await run(["model.scad", "-o", "model.stl", "-o", "model.png", "-o", "model.html", "--imgsize=64,48"]);
+  expect(result.exitCode, result.stderr).toBe(0);
+  const stl = await readFuseFile(result.fs, "/model.stl"), png = await readFuseFile(result.fs, "/model.png");
+  expect(stl.length).toBe(84 + 12 * 50);
+  expect([...png.subarray(0, 8)]).toEqual([137,80,78,71,13,10,26,10]);
+  expect(new DataView(png.buffer, png.byteOffset).getUint32(16)).toBe(64);
+  const html = new TextDecoder().decode(await readFuseFile(result.fs, "/model.html"));
+  expect(html).toContain("<!doctype html>");
+  expect(html).toContain('id="model"');
+  expect(html).not.toContain('<script src=');
+});
+
+test("evaluates -D expressions in the model's scope and exports stdin to stdout", async () => {
+  const result = await run(["-", "-o", "-", "--export-format=off", "-D", "size=base*2"], "base=3;size=1;cube(size);");
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(new TextDecoder().decode(result.stdout)).toContain("6 6 6");
+  const overridden = await run(["-o","-","--export-format=off","-Dsize=6"], "cube(size);", {defines:{size:1}});
+  expect(new TextDecoder().decode(overridden.stdout)).toContain("6 6 6");
+});
+
+test("does not turn a failed diagnostic sink into a model error", async () => {
+  const failure = new Error("diagnostic consumer closed"); let writes = 0;
+  await expect(createOpenScadCommand().execute({command:"openscad",args:createCommandArguments(["-o","-","--export-format=off"]).args,
+    cwd:"/",env:{},fs:createMemoryFuseFileSystem(),signal:new AbortController().signal,stdin:toByteSource("echo(1);cube();"),stdout:{async write(){}},
+    stderr:{async write(){if(++writes===1)throw failure;}}})).rejects.toBe(failure);
+  expect(writes).toBe(1);
+});
+
+test("resolves includes, geometry assets and dependency output using only the supplied filesystem", async () => {
+  const fs = createMemoryFuseFileSystem(), enc = new TextEncoder();
+  for (const [path, source] of [["/main.scad", 'include <lib.scad> surface("heights.dat");'],["/lib.scad", 'echo("library");'],["/heights.dat", "1 2\n3 4"]]) await writeFuseFile(fs, path!, enc.encode(source!));
+  let errors = "";
+  const result = await createOpenScadCommand().execute({ command: "openscad", args: createCommandArguments(["main.scad","-o","out.off","-d","out.d"]).args,
+    cwd:"/",env:{},fs,signal:new AbortController().signal,stdin:toByteSource(""),stdout:{async write(){}},stderr:{async write(b){errors+=new TextDecoder().decode(b);}} });
+  expect(result.exitCode,errors).toBe(0);
+  expect(errors).toContain('ECHO: "library"');
+  const deps=new TextDecoder().decode(await readFuseFile(fs,"/out.d"));
+  for (const name of ["/main.scad","/lib.scad","/heights.dat"]) expect(deps).toContain(name);
+});
+
+test("rejects invalid options and resource limits without producing model output", async () => {
+  for (const args of [["-o"],["--unknown"],["-o","out.bad"],["-o","out.png","--imgsize=0,10"]]) expect((await run(args)).exitCode).toBe(1);
+  expect((await run(["-o","out.png"], undefined, {limits:{maxPixels:10}})).exitCode).toBe(1);
+  await expect(run(["-o","out.off"], "cube();", {limits:{maxInputBytes:1}})).rejects.toThrow("input byte limit");
+});
+
+test("preserves cancellation reasons and exposes the standard command plugin contract", async () => {
+  const reason = new Error("cancel model");
+  await expect(run(["-o","out.stl"], undefined, {}, AbortSignal.abort(reason))).rejects.toBe(reason);
+  expect(createOpenScadCommands().map(command=>command.name)).toEqual(["openscad"]);
+  const registered: string[]=[];
+  openScadCommands().setup({commands:{register(command: {name:string}){registered.push(command.name);}}} as never);
+  expect(registered).toEqual(["openscad"]);
+});

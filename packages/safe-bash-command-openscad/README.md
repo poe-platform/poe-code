@@ -1,0 +1,48 @@
+# OpenSCAD for Safe Bash
+
+Build parametric models from SCAD files, render PNG images, and share an
+interactive model as a single HTML file. Everything runs in JavaScript using
+an independent modeling engine and your shell's virtual filesystem.
+
+```sh
+openscad mount.scad -D 'diameter=24' -o mount.stl
+openscad mount.scad -o mount.png --imgsize=1200,900
+openscad mount.scad -o mount.html --title 'Mounting bracket'
+openscad profile.scad -o profile.svg
+```
+
+- SCAD modules, functions, includes and parameters.
+- Solid and planar Boolean operations, transforms, extrusion, hulls and offsets.
+- Text and TrueType fonts, height maps, STL/OFF/OBJ imports.
+- STL, OFF, OBJ, AMF, SVG and DXF model exports, plus PNG and HTML.
+- Multiple `-o` outputs share one model evaluation.
+- Configurable input, output, geometry, evaluation and image limits; cancellation.
+
+The HTML viewer includes its model and works offline in a browser with WebGL.
+Drag to orbit, scroll to zoom, reset the view or save a PNG image.
+
+Register the command through the standard Safe Bash plugin interface:
+
+```ts
+import { openScadCommands } from "@poe-platform/safe-bash-command-openscad";
+
+const plugin = openScadCommands({
+  defines: { diameter: 24 },
+  libraryPaths: ["/libraries"],
+  limits: { maxInputBytes: 8 * 1024 * 1024, maxPixels: 4_000_000 },
+});
+// Install plugin in your VirtualShell, or register createOpenScadCommand().
+```
+
+`createOpenScadCommand`, `createOpenScadCommands`, `openScadCommands`,
+`OpenScadCommandsOptions` and `OpenScadLimits` are public exports. CLI `-D`
+assignments override the plugin's `defines`. `OPENSCADPATH` adds library search
+paths within the virtual filesystem. Use `-d model.d` to export dependencies,
+`--hardwarnings` to reject evaluation warnings, and `--help` for camera and
+output options. A `-` input reads stdin; `-o -` writes stdout and requires
+`--export-format`.
+
+This is an independent engine, with compatibility still being expanded.
+Complex-script text shaping, CFF fonts, SVG/DXF/3MF imports and some newer
+OpenSCAD language features are not supported yet. It does not launch a native
+OpenSCAD process or load OpenSCAD's WebAssembly runtime.

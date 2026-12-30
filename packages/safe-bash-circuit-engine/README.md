@@ -32,7 +32,8 @@ inductors (`l`), voltage/current sources (`v`, `R`, `i`), variable rails (`172`)
 (`O`, `p`), text (`x`), silicon diodes (`d`), LEDs (`162`), op-amps (`a`), logic
 inputs/outputs (`L`, `M`), inverters (`I`), AND/NAND/OR/NOR/XOR (`150`–`154`),
 555 timers (`165`), ring counters (`163`), and bipolar transistors (`t`). Header timestep and saved
-capacitor voltage/inductor current are respected. Display-only scope, slider,
+capacitor voltage/inductor current are respected, along with the saved hide-values
+setting for dense schematics. Display-only scope, slider,
 and viewport records are ignored. Unknown components fail with their line number.
 
 XML `<cir>` documents also support these basic components, diodes, LEDs, bipolar transistors, op-amps

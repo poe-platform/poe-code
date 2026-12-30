@@ -2,6 +2,20 @@ import { expect, test } from "vitest";
 import { parseXml } from "@poe-code/xml-ast";
 import { CircuitSimulation, parseCircuit, renderCircuit, formatQuantity } from "./index.js";
 
+test("the saved hide-values setting keeps dense schematics readable in both formats", () => {
+  for (const source of [
+    "$ 17 .000005 1 50 5\nr 0 0 80 0 0 1000\nc 80 0 80 80 0 .000001 0\nl 80 80 0 80 0 .01 0\nx 0 -40 80 -40 4 16 Ladder",
+    '<cir f="17"><r x="0 0 80 0" r="1000"/><c x="80 0 80 80" c=".000001"/><l x="80 80 0 80" l=".01"/><x x="0 -40 80 -40" te="Ladder"/></cir>'
+  ]) {
+    const circuit = parseCircuit(source), svg = renderCircuit(circuit, new CircuitSimulation(circuit).snapshot());
+    expect(svg).not.toContain(">1 kΩ</text>");
+    expect(svg).not.toContain(">1 µF</text>");
+    expect(svg).not.toContain(">10 mH</text>");
+    expect(svg).toContain(">Ladder</text>");
+    expect(svg).toContain('data-kind="capacitor"');
+  }
+});
+
 test("zero measurements do not acquire a giga prefix", () => {
   expect(formatQuantity(0, "V")).toBe("0 V");
   expect(formatQuantity(0, "s")).toBe("0 s");

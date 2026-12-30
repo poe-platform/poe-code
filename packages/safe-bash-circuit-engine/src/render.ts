@@ -202,6 +202,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     if (element.kind === "diode") label = "Diode";
     if (element.kind === "led") label = "LED";
     if (element.kind === "logic-input" || element.kind === "logic-output") label = measurement.voltage > 2.5 ? "1" : "0";
+    if ((circuit.flags ?? 1) & 16 && !["logic-input", "logic-output", "probe"].includes(element.kind)) label = "";
     if (label) {
       const vertical = Math.abs(dy) > Math.abs(dx);
       const halfWidth = Array.from(label).length * 3.5 + 3, mx = (x + ex) / 2, my = (y + ey) / 2;

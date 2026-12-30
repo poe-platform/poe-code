@@ -25,7 +25,7 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
   if (source.length > limits.maxInputBytes || new TextEncoder().encode(source).length > limits.maxInputBytes)
     throw new Error("circuit input byte limit exceeded");
   const elements: CircuitElement[] = [];
-  let timeStep = 5e-6;
+  let timeStep = 5e-6, displayFlags = 1;
   const xml = source.trimStart().startsWith("<");
   let hasHeader = xml;
   const records = xml ? xmlCircuitRecords(source, limits) : source.split("\n").map(tokens);
@@ -40,6 +40,8 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       return value;
     };
     if (type === "$") {
+      displayFlags = number(1);
+      if (!Number.isSafeInteger(displayFlags) || displayFlags < 0) fail("invalid circuit display flags");
       timeStep = number(2);
       if (timeStep <= 0 || timeStep > 1) fail("time step must be between 0 and 1 second");
       hasHeader = true;
@@ -143,5 +145,5 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       end: [coordinates[2]!, coordinates[3]!] as const, flags, params: Object.freeze(params), label, line: index + 1 }));
   }
   if (!elements.length && !hasHeader) throw new Error("circuit contains no elements");
-  return Object.freeze({ elements: Object.freeze(elements), timeStep });
+  return Object.freeze({ elements: Object.freeze(elements), timeStep, flags: displayFlags });
 }

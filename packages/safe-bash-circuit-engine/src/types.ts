@@ -16,6 +16,7 @@ export interface CircuitElement {
 export interface Circuit {
   readonly elements: readonly CircuitElement[];
   readonly timeStep: number;
+  readonly flags?: number;
 }
 export interface CircuitLimits {
   readonly maxInputBytes: number;

@@ -174,6 +174,8 @@ export function callStringMethod(
 ): SandboxValue | Promise<SandboxValue> {
   if (value === null || value === undefined)
     throw new TypeError(`String#${methodName} requires a non-null receiver.`);
+  if (Object.hasOwn(stringHtmlMethods, methodName))
+    return createStringHtml(value, methodName as keyof typeof stringHtmlMethods, args[0], budget, context);
   if (methodName === "toLowerCase" || methodName === "toUpperCase" || methodName === "trim" || methodName === "trimStart" || methodName === "trimEnd")
     return callStringTransform(value, methodName, budget, context);
   if (methodName === "isWellFormed" || methodName === "toWellFormed") return callStringWellFormed(value, methodName, budget, context);
@@ -341,9 +343,6 @@ function callStringMethodBody(
   parent?: CompileScope,
   context?: SandboxCallContext
 ): SandboxValue | Promise<SandboxValue> {
-  if (Object.hasOwn(stringHtmlMethods, methodName)) {
-    return createStringHtml(value, stringHtmlMethods[methodName as keyof typeof stringHtmlMethods], args[0], budget, context);
-  }
 
 
 

@@ -1,3 +1,4 @@
+import {stringHtmlMethods} from "../interp/methods/string-html.js";
 import {parseRegex} from "../interp/regex/parse.js";
 import {admitJson, type JsonAdmissionState} from "../interp/globals/json-admission.js";
 import {buildDynamicCompilationSyntax, parseSourceModule} from "../parse/parser.js";
@@ -3308,6 +3309,43 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (conversion.property !== undefined) reference(conversion.property, ["object"]);
       }
       if (node.call !== undefined && !["receiver", "match", "search", "position"].includes(phase)) throw new TypeError("Unexpected string search child call.");
+    }
+    validateStringHtml();
+    function validateStringHtml(): void {
+      const method = String(node.operation).slice(7);
+      if (!String(node.operation).startsWith("String.") || !Object.hasOwn(stringHtmlMethods, method)) return;
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid HTML string frame.");
+      const [tag, attributeName] = stringHtmlMethods[method as keyof typeof stringHtmlMethods];
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      const phases: Record<string, string[]> = {receiver: ["value"], "receiver-string": ["value"], attribute: ["text", "value"],
+        "attribute-string": ["text", "value"], charge: ["text", "attribute", "index"],
+        apply: ["text", "attribute", "index"], result: ["text", "attribute", "index", "result"]};
+      if (!Object.hasOwn(phases, phase)) throw new TypeError("Invalid HTML string phase.");
+      fields(progress, ["phase", ...phases[phase]], ["conversion"]);
+      if (progress.text !== undefined && typeof progress.text !== "string") throw new TypeError("Invalid HTML receiver.");
+      if (progress.attribute !== undefined && (typeof progress.attribute !== "string" || attributeName === "" && progress.attribute !== "")) throw new TypeError("Invalid HTML attribute.");
+      if (attributeName === "" && (phase === "attribute" || phase === "attribute-string")) throw new TypeError("Unexpected HTML attribute conversion.");
+      if (progress.index !== undefined) {
+        const index = integer(progress.index), length = (progress.text as string).length + (progress.attribute as string).length;
+        if (index > length || phase !== "charge" && index !== length) throw new TypeError("Invalid HTML string charge position.");
+      }
+      if (phase === "result") {
+        const opening = attributeName === "" ? `<${tag}>` : `<${tag} ${attributeName}="${(progress.attribute as string).replaceAll('"', "&quot;")}">`;
+        if (progress.result !== `${opening}${progress.text}</${tag}>`) throw new TypeError("Invalid HTML string result.");
+      }
+      if ((phase === "receiver-string" || phase === "attribute-string") && progress.value !== null && typeof progress.value === "object" &&
+          !["undefined", "bigint", "number"].includes(String(record(progress.value).kind)) && reference(progress.value).kind !== "symbol")
+        throw new TypeError("Invalid HTML string primitive.");
+      if (progress.conversion !== undefined) {
+        if (phase !== "receiver" && phase !== "attribute") throw new TypeError("Unexpected HTML string conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value" ||
+            conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid HTML string conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+      }
+      if (node.call !== undefined && phase !== "receiver" && phase !== "attribute") throw new TypeError("Unexpected HTML string child call.");
     }
     if (node.operation === "String.concat") validateStringConcat();
     function validateStringConcat(): void {

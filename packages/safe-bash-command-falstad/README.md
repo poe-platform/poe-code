@@ -1,7 +1,7 @@
 # Circuit simulation and previews
 
 Render circuit diagrams, inspect electrical values, or embed a live offline
-preview from Falstad plain text. Source files can use `.falstad` or `.circuit`;
+preview from Falstad legacy text or XML. Source files can use `.falstad` or `.circuit`;
 the command also accepts any filename or stdin.
 
 ```ts

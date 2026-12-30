@@ -1,3 +1,4 @@
+import { xmlCircuitRecords } from "./xml.js";
 import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, type ElementKind } from "./types.js";
 
 const kinds: Readonly<Record<string, ElementKind>> = {
@@ -25,10 +26,12 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
     throw new Error("circuit input byte limit exceeded");
   const elements: CircuitElement[] = [];
   let timeStep = 5e-6;
-  for (const [index, line] of source.split("\n").entries()) {
-    const words = tokens(line), type = words[0];
+  const xml = source.trimStart().startsWith("<");
+  const records = xml ? xmlCircuitRecords(source, limits) : source.split("\n").map(tokens);
+  for (const [index, words] of records.entries()) {
+    const type = words[0];
     if (!type || type.startsWith("#")) continue;
-    const fail = (message: string): never => { throw new Error(`line ${index + 1}: ${message}`); };
+    const fail = (message: string): never => { throw new Error(`${xml ? "XML record" : "line"} ${index + 1}: ${message}`); };
     const number = (position: number, fallback?: number): number => {
       if (words[position] === undefined && fallback !== undefined) return fallback;
       const value = Number(words[position]);
@@ -56,7 +59,7 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       if (params[0]! <= 0) fail(`expected positive ${kind === "resistor" ? "resistance" : kind === "capacitor" ? "capacitance" : "inductance"}`);
       if (kind === "resistor") params.pop();
     } else if (kind === "voltage" || kind === "rail") {
-      params = [number(6), number(7, 40), number(8, 5), number(9, 0), flags & 2 ? Math.PI / 2 : number(10, 0), number(11, 0.5)];
+      params = [number(6), number(7, 40), number(8, 5), number(9, 0), !xml && flags & 2 ? Math.PI / 2 : number(10, 0), number(11, 0.5)];
       if (!Number.isInteger(params[0]) || params[0]! < 0 || params[0]! > 5) fail("unsupported voltage waveform");
       if (params[1]! < 0 || params[5]! < 0 || params[5]! > 1) fail("invalid waveform frequency or duty cycle");
     } else if (kind === "diode") {
@@ -70,7 +73,8 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       params = [forward, number(color, 1), number(color + 1, 0), number(color + 2, 0)];
       if (params.slice(1).some(c => c < 0 || c > 1)) fail("LED color channels must be between 0 and 1");
     } else if (kind === "opamp") {
-      params = [number(6, 15), number(7, -15), 100000];
+      params = [number(6, 15), number(7, -15), xml ? number(8, 100000) : 100000];
+      if (params[2]! <= 0) fail("expected positive op-amp gain");
       if (params[0]! <= params[1]!) fail("invalid op-amp voltage rails");
     } else if (kind === "logic-input") {
       params = [words[6] === "true" ? 0 : words[6] === "false" ? 1 : number(6, 0), number(8, 5), number(9, 0)];
@@ -94,7 +98,7 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       const encoded = words.slice(7).join(" ");
       for (let i = 0; i < encoded.length; i++) {
         const character = encoded[i]!;
-        if (flags & 4 && character === "\\" && i + 1 < encoded.length) {
+        if (!xml && flags & 4 && character === "\\" && i + 1 < encoded.length) {
           const escaped = encoded[++i]!;
           label += escaped === "s" ? " " : escaped === "n" ? "\n" : escaped === "r" ? "\r" : escaped === "p" ? "+" : escaped === "q" ? "=" : escaped;
         } else label += character;

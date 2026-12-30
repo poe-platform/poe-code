@@ -1,6 +1,6 @@
 # Circuit engine
 
-Turn Falstad plain-text circuits into electrical measurements and SVG diagrams.
+Turn Falstad legacy text and XML circuits into electrical measurements and SVG diagrams.
 The engine runs entirely in JavaScript, without network access, native processes,
 or browser globals. Light and dark diagrams use the same slate/blue palette as
 the repository's visualization tools.
@@ -34,6 +34,12 @@ inputs/outputs (`L`, `M`), inverters (`I`), AND/NAND/OR/NOR/XOR (`150`–`154`),
 555 timers (`165`), and ring counters (`163`). Header timestep and saved
 capacitor voltage/inductor current are respected. Display-only scope, slider,
 and viewport records are ignored. Unknown components fail with their line number.
+
+XML `<cir>` documents also support these basic components, diodes, LEDs, op-amps
+and logic gates (such as `<Nand>`). Saved states, explicit source phase and
+op-amp gain are preserved. XML ICs and additional electrical models are still
+unsupported; unknown components or electrical attributes produce errors.
+DTD declarations are rejected and XML parsing is bounded by resource limits.
 
 The solver uses modified nodal analysis, partial pivoting, damped Newton
 iterations for nonlinear devices, and trapezoidal integration after an initial

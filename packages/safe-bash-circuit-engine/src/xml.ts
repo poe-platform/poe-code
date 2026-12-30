@@ -1,0 +1,69 @@
+import { parseXml } from "@poe-code/xml-ast";
+import type { CircuitLimits } from "./types.js";
+
+/** XML and legacy dumps share component validation after reading their fields. */
+export function xmlCircuitRecords(source: string, limits: CircuitLimits): string[][] {
+  const root = parseXml(source, {
+    maxDepth: 16, maxNodes: Math.min(65536, limits.maxElements * 16 + 128),
+    maxAttributesPerElement: 64, maxAttributes: 131072, maxTextLength: limits.maxInputBytes,
+    retainContent: true
+  });
+  if (root.name !== "cir" || root.namespace || root.text.trim()) throw new Error("expected a Falstad <cir> document");
+  const settings = new Map(root.attributes.map(a => [a.name, a.value]));
+  const records: string[][] = [["$", "1", settings.get("ts") ?? "0.000005"]];
+  const aliases: Readonly<Record<string, string>> = {
+    And: "150", Nand: "151", Or: "152", Nor: "153", Xor: "154", LED: "162"
+  };
+  for (const element of root.children) {
+    const name = element.name;
+    if (element.namespace) throw new Error(`unsupported circuit namespace on <${name}>`);
+    if (["o", "adj"].includes(name)) continue;
+    if (records.length > limits.maxElements) throw new Error("circuit element limit exceeded");
+    if (element.children.length || element.text.trim()) throw new Error(`unsupported nested content in <${name}>`);
+    const attributes = new Map(element.attributes.map(a => [a.name, a.value]));
+    const get = (key: string, fallback = ""): string => {
+      const value = attributes.get(key); attributes.delete(key); return value ?? fallback;
+    };
+    const coordinates = get("x").trim().split(" ").filter(Boolean);
+    if (coordinates.length !== 4) throw new Error(`invalid coordinates on <${name}>`);
+    const flags = get("f", "0"), flagValue = Number(flags);
+    if (!Number.isSafeInteger(flagValue) || flagValue < 0) throw new Error(`invalid flags on <${name}>`);
+    let params: string[];
+    if (["w", "g", "O", "M"].includes(name)) {
+      params = [];
+      if (name === "g") get("sy");
+      if (name === "O") get("sc");
+    } else if (name === "r") params = [get("r", "1000")];
+    else if (name === "c") {
+      params = [get("c", "0.00001"), get("vd", "0")];
+      get("iv"); // Editor reset preference; vd is the state loaded by import.
+      if (Number(get("sr", "0")) !== 0) throw new Error("unsupported capacitor series resistance 'sr'");
+    } else if (name === "l") {
+      params = [get("l", "1"), get("i", "0")]; get("ic"); // Likewise, i is the saved current.
+      if (Number(get("isat", "0")) !== 0) throw new Error("unsupported inductor saturation 'isat'");
+    } else if (name === "v" || name === "R") {
+      params = [get("wf", "0"), get("fr", "40"), get("maxv", "5"), get("bias", "0"), get("phaseShift", "0"), get("dutyCycle", "0.5")];
+      if (Number(get("ir", "0")) !== 0) throw new Error("unsupported source internal resistance 'ir'");
+    } else if (name === "i") params = [get("cu", "0.01")];
+    else if (name === "s" || name === "L") {
+      params = [get("p", "0"), get("mm", "false")];
+    } else if (name === "I") params = [get("sl", "0.5"), get("hi", "5")];
+    else if (["And", "Nand", "Or", "Nor", "Xor"].includes(name)) params = [get("in", "2"), get("o", "0"), "5"];
+    else if (name === "d") params = [get("mo", "default")];
+    else if (name === "LED") {
+      params = [get("mo", "old-default-led"), get("cr", "1"), get("cg", "0"), get("cb", "0")]; get("mbc");
+    } else if (name === "a") {
+      params = [get("ma", "15"), get("mi", "-15"), get("ga", "100000")]; get("vd");
+    } else if (name === "x") params = [get("si", "16"), get("te")];
+    else if (name === "p") {
+      params = []; get("sc");
+      if (Number(get("re", "0")) !== 0) throw new Error("unsupported probe resistance 're'");
+      if (Number(get("me", "0")) !== 0) throw new Error("unsupported probe measurement 'me'");
+      get("lb");
+    } else throw new Error(`unsupported XML element <${name}>`);
+    if (attributes.size) throw new Error(`unsupported attribute '${attributes.keys().next().value}' on <${name}>`);
+    records.push([Object.hasOwn(aliases, name) ? aliases[name]! : name, ...coordinates,
+      name === "LED" ? String(flagValue + (flagValue & 2 ? 0 : 2)) : flags, ...params]);
+  }
+  return records;
+}

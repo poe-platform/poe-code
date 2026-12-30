@@ -13,6 +13,23 @@ for (const [type, operation] of [
   });
 }
 
+test.each([
+  ["150", "2 5 5", 0], ["151", "2 5 5", 5], ["152", "2 5 5", 0],
+  ["153", "2 5 5", 5], ["154", "2 5 5", 0],
+  ["I", ".5 5", 5], ["182", ".5 1.66 3.33 5 0", 0], ["183", ".5 1.66 3.33 5 0", 5]
+])("isolated gate %s gives each floating input a reference", (type, params, output) => {
+  // Public simulator probes: isolated input terminals remain at zero;
+  // their ideal outputs retain the saved first interval and then propagate.
+  const sim = new CircuitSimulation(parseCircuit(`${type} 80 128 160 128 0 ${params}`));
+  for (let run = 0; run < 2; run++) {
+    const first = sim.step().elements[0]!;
+    expect(first.voltages.slice(0, -1)).toEqual(Array(first.voltages.length - 1).fill(0));
+    expect(first.voltages.at(-1)).toBe(type === "182" ? 0 : 5);
+    expect(sim.step().elements[0]!.voltages.at(-1)).toBe(output);
+    sim.reset();
+  }
+});
+
 test("inverter chains propagate one stage per timestep and retain load currents", () => {
   const source = "L 0 0 -32 0 0 0 false 5 0\nI 0 0 100 0 0 0.5\nI 100 0 200 0 0 0.5\nr 100 0 100 80 0 1000\ng 100 80 100 96 0\nM 200 0 232 0 0 2.5";
   const sim = new CircuitSimulation(parseCircuit(source)), state = sim.step();

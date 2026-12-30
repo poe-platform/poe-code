@@ -695,7 +695,7 @@ pub(super) fn lines(
                 } else {
                     String::new()
                 };
-                out.put(&format!("{prefix}{amount}\n"));
+                out.put(&format!("{prefix}{amount}{term}"));
             }
         }
         if !out.writable || cfg.quiet && found && !cfg.json_output && !cfg.stats {

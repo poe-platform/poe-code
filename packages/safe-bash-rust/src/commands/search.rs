@@ -8733,12 +8733,11 @@ fn run_grep_engine(
             if is_rg && count_val == 0 && !cfg.include_zero {
                 continue;
             }
-            let count_end = if is_rg { '\n' } else { rec_term };
             if show_filename {
                 if let Some(f) = fname {
                     let fsep = if cfg.null_delim { '\0' } else { ':' };
                     out.push_str(&format!(
-                        "{}{fsep}{count_val}{count_end}",
+                        "{}{fsep}{count_val}{rec_term}",
                         rg_style(f, "\x1b[35m", cfg.rg_color)
                     ));
                     if !finish_piece(&mut out, &mut stream) {
@@ -8747,7 +8746,7 @@ fn run_grep_engine(
                     continue;
                 }
             }
-            out.push_str(&format!("{count_val}{count_end}"));
+            out.push_str(&format!("{count_val}{rec_term}"));
             if !finish_piece(&mut out, &mut stream) {
                 break;
             }

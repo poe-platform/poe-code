@@ -479,6 +479,7 @@ export class CircuitSimulation {
     const nonlinear = this.circuit.elements.some(e => ["diode", "led", "transistor", "mosfet", "jfet", "opamp", "decade"].includes(e.kind));
     const hasLogic = this.circuit.elements.some(e => ["and", "nand", "or", "nor", "xor", "flip-flop", "timer", "decade"].includes(e.kind));
     const junctionOnly = !hasLogic && !this.circuit.elements.some(e => e.kind === "opamp");
+    const hasJunction = this.circuit.elements.some(e => ["diode", "led", "transistor"].includes(e.kind));
     const hasFet = this.circuit.elements.some(e => e.kind === "mosfet" || e.kind === "jfet");
     let solution: Float64Array<ArrayBufferLike> = this.solution.slice(), converged = !nonlinear;
     if (this.steps === 1) {
@@ -494,6 +495,10 @@ export class CircuitSimulation {
       }
     }
     let sampled = solution;
+    const opampInputs = this.nodes.map(([minus = -1, plus = -1]) =>
+      (plus < 0 ? 0 : solution[plus]!) - (minus < 0 ? 0 : solution[minus]!));
+    const opampLinear: boolean[] = [];
+    const opampReversed = new Set<number>();
     const digital = [...this.digital];
     const clockHigh = [...this.clockHigh];
     const time = this.state.time + timeStep;
@@ -548,7 +553,7 @@ export class CircuitSimulation {
     };
     const at = (node: number): number => node < 0 ? 0 : solution[node]!;
     for (const node of this.weakGroundNodes) conductance(node, -1, 1e-8);
-    let channelLimited = false;
+    let channelLimited = false, opampTransition = false;
     for (const [i, e] of this.circuit.elements.entries()) {
       const [a = -1, b = -1, output = -1] = this.nodes[i]!, previous = this.state.elements[i]!;
       if (e.kind === "resistor") conductance(a, b, 1 / e.params[0]!);
@@ -645,7 +650,14 @@ export class CircuitSimulation {
         const difference = (b < 0 ? 0 : solution[b]!) - (a < 0 ? 0 : solution[a]!);
         const midpoint = e.params[0]! / 2 + e.params[1]! / 2;
         const value = midpoint + e.params[2]! * difference, k = this.sourceIndices[i]!;
+        // Settle a large rail reversal with one additional solve. Repeated live
+        // probes vary in how far dependent gates propagate; choose a stable,
+        // deterministic path without an unbounded open-loop intermediate.
+        const reversal = !opampReversed.has(i) && difference * opampInputs[i]! < 0 && Math.abs(difference - opampInputs[i]!) > .1;
         const rail = value > e.params[0]! ? e.params[0]! : value < e.params[1]! ? e.params[1]! : undefined;
+        if (reversal) { opampReversed.add(i); opampTransition = true; }
+        opampInputs[i] = difference;
+        opampLinear[i] = rail === undefined;
         // Falstad's rail segments retain a small, continuous incremental gain.
         const gain = rail === undefined ? e.params[2]! : 1e-4;
         voltageSource(output, -1, k, rail === undefined ? midpoint : rail - gain * (rail - midpoint) / e.params[2]!);
@@ -727,13 +739,14 @@ export class CircuitSimulation {
       if (e.kind === "opamp") {
         const [minus = -1, plus = -1] = this.nodes[i]!;
         const midpoint = e.params[0]! / 2 + e.params[1]! / 2;
-        const before = midpoint + e.params[2]! * (at(plus) - at(minus));
-        const after = midpoint + e.params[2]! * ((plus < 0 ? 0 : next[plus]!) - (minus < 0 ? 0 : next[minus]!));
-        // A solved linear segment needs another iteration only if the input
-        // moved across a rail knee. Unrelated voltage changes do not force
-        // additional propagation through inverters or analog switches.
-        return (before > e.params[0]!) === (after > e.params[0]!)
-          && (before < e.params[1]!) === (after < e.params[1]!);
+        const afterInput = (plus < 0 ? 0 : next[plus]!) - (minus < 0 ? 0 : next[minus]!);
+        const after = midpoint + e.params[2]! * afterInput;
+        // Live step probes retain a saturated segment when the input changes
+        // by at most 0.1 V. A linear segment leaving the rails still requires
+        // another solve, even with a tiny differential-input correction.
+        const sampledInput = (plus < 0 ? 0 : sampled[plus]!) - (minus < 0 ? 0 : sampled[minus]!);
+        return Math.abs(afterInput - sampledInput) <= .1
+          && (!opampLinear[i] || (after >= e.params[1]! && after <= e.params[0]!));
       }
       if (e.kind === "transistor" || e.kind === "mosfet" || e.kind === "jfet") {
         const pins = this.nodes[i]!, before = pins.map(at), after = pins.map(node => node < 0 ? 0 : next[node]!);
@@ -762,12 +775,12 @@ export class CircuitSimulation {
       const actual = junction(voltage, e).current;
       return Math.abs(actual - linear) <= 1e-12 + 1e-8 * Math.abs(actual);
     });
-    if (!nonlinear || (!channelLimited && (delta < 1e-8 || devicesConverged))) { solution = next; converged = true; break; }
+    if (!nonlinear || (!channelLimited && !opampTransition && (delta < 1e-8 || devicesConverged))) { solution = next; converged = true; break; }
     // Gates sample the last solved terminals, before numerical damping changes
     // the analog guess. Damping must not delay a fixed logic input crossing.
     sampled = next;
     // Damping bounds junction voltage changes while Newton finds the operating point.
-    let damping = recoverBipolar || hasFet || junctionOnly ? 1 : Math.min(1, 0.5 / delta);
+    let damping = recoverBipolar || hasFet || junctionOnly || !hasJunction ? 1 : Math.min(1, 0.5 / delta);
     // Keep the normal startup path that resolves symmetric CMOS latches. If
     // it stalls, use the remaining iteration budget to damp all FET terminals
     // together: floating gate guesses can otherwise jump between remote bias

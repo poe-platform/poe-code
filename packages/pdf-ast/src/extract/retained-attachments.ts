@@ -37,9 +37,9 @@ export async function* walkRetainedAttachments(document: PdfRetainedDocument, st
     if (ef?.kind !== "dict") return;
     const data = await document.lookup(dictGet(ef, "UF") ?? dictGet(ef, "F") ?? dictGet(ef, "DOS") ?? dictGet(ef, "Mac") ?? dictGet(ef, "Unix"));
     if (!data?.stream || !data.reference) return;
-    // Names are labels, not identity. Only repeated references to one filespec
-    // (for example through AF and an annotation) describe the same attachment.
-    if (resolved.reference && !await filespecs.add(resolved.reference.objectNumber)) return;
+    // Each name-tree key is an entry, even when its filespec is shared. Still
+    // record the reference so later AF/annotation aliases remain suppressed.
+    if (resolved.reference && !await filespecs.add(resolved.reference.objectNumber) && key === undefined) return;
     const reference = data.reference;
     yield { index: count++, name, filename, unicodeFilename, description: dictGet(spec, "Desc"), metadata: data.value.kind === "dict" ? data.value : undefined, ...(key !== undefined ? { key } : {}), ...(keyBytes !== undefined ? { keyBytes } : {}), contents: () => document.objects.decodeStream(reference.objectNumber, reference.generationNumber) };
   }

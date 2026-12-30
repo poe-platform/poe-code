@@ -375,7 +375,7 @@ export class CircuitSimulation {
     let nodeCount = ids.size - 1;
     this.amplifierNodes = circuit.elements.map((e, i) => e.kind === "comparator"
       ? [this.nodes[i]![1]!, this.nodes[i]![0]!, nodeCount++] : this.nodes[i]!);
-    this.junctionNodes = circuit.elements.map((e, i) => e.type === "d" && (e.params[6] ?? 0) > 0
+    this.junctionNodes = circuit.elements.map((e, i) => (e.type === "d" || e.kind === "led") && (e.params[6] ?? 0) > 0
       ? [nodeCount++, this.nodes[i]![1]!] : this.nodes[i]!);
     this.nodeCount = nodeCount;
     this.weakGroundNodes = weakGrounds.map(point => ids.get(root(point))!);
@@ -536,7 +536,10 @@ export class CircuitSimulation {
     const nonlinear = this.circuit.elements.some(e => ["diode", "led", "transistor", "mosfet", "jfet", "opamp", "comparator", "decade"].includes(e.kind));
     const hasLogic = this.circuit.elements.some(e => ["and", "nand", "or", "nor", "xor", "flip-flop", "binary-counter", "phase-comparator", "timer", "decade"].includes(e.kind));
     const junctionOnly = !hasLogic && !this.circuit.elements.some(e => e.kind === "opamp" || e.kind === "comparator");
-    const hasJunction = this.circuit.elements.some(e => ["diode", "led", "transistor"].includes(e.kind));
+    // Internal series junctions already limit their own Newton steps. Applying
+    // global damping as well changes their startup when logic is present.
+    const hasJunction = this.circuit.elements.some((e, i) => ["diode", "led", "transistor"].includes(e.kind)
+      && this.junctionNodes[i] === this.nodes[i]);
     const hasFet = this.circuit.elements.some(e => e.kind === "mosfet" || e.kind === "jfet");
     let solution: Float64Array<ArrayBufferLike> = this.solution.slice(), converged = !nonlinear;
     if (this.steps === 1) {
@@ -618,7 +621,7 @@ export class CircuitSimulation {
     };
     const at = (node: number): number => node < 0 ? 0 : solution[node]!;
     for (const node of this.weakGroundNodes) conductance(node, -1, 1e-8);
-    let channelLimited = false, opampTransition = false;
+    let channelLimited = false, opampTransition = false, junctionLimited = false;
     for (const [i, e] of this.circuit.elements.entries()) {
       const [a = -1, b = -1, output = -1] = this.nodes[i]!, previous = this.state.elements[i]!;
       if (e.kind === "logic-output" && e.flags & 4) conductance(a, -1, 1e-6);
@@ -694,6 +697,7 @@ export class CircuitSimulation {
           const thermal = e.params[4]!, saturation = e.params[5]!, previous = diodeVoltages[i]!;
           const critical = thermal * Math.log(thermal / (Math.SQRT2 * saturation));
           if (voltage > critical && Math.abs(voltage - previous) > 2 * thermal) {
+            junctionLimited = true;
             const ratio = 1 + (voltage - previous) / thermal;
             voltage = previous > 0 ? ratio > 0 ? previous + thermal * Math.log(ratio) : critical
               : thermal * Math.log(voltage / thermal);
@@ -937,7 +941,7 @@ export class CircuitSimulation {
       const actual = junction(voltage, e).current;
       return Math.abs(actual - linear) <= 1e-12 + 1e-8 * Math.abs(actual);
     });
-    if (!nonlinear || (!channelLimited && !opampTransition && (delta < 1e-8 || devicesConverged))) { solution = next; converged = true; break; }
+    if (!nonlinear || (!channelLimited && !opampTransition && ((!junctionLimited && delta < 1e-8) || devicesConverged))) { solution = next; converged = true; break; }
     // Gates sample the last solved terminals, before numerical damping changes
     // the analog guess. Damping must not delay a fixed logic input crossing.
     sampled = next;

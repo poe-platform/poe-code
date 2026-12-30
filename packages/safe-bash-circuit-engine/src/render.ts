@@ -155,6 +155,11 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         emit(`<path d="M${f(right)} 0H${f(length)}" stroke="${voltageColor(measurement.voltages[1]!)}"/>`);
         emit(`<path d="M${f(cx)} ${f(cy)}V${f(cy / 2)}H${f(tip)}V${6 * side}m-4 ${6 * side}l4 ${-6 * side}l4 ${6 * side}" stroke="${voltageColor(measurement.voltages[2]!)}"/>`);
       }
+    } else if (element.kind === "memristor") {
+      lead();
+      emit(`<rect x="${f(left)}" y="-10" width="${f(right - left)}" height="20" rx="2" fill="${palette.surface}"/>`);
+      emit(`<rect x="${f(left)}" y="-10" width="${f((right - left) * (measurement.dopedWidth ?? element.params[2]!) / element.params[3]!)}" height="20" fill="${palette.accent}" opacity=".25" stroke="none"/>`);
+      emit(`<path d="M${f(left + 4)} 0v-5h${f((right - left - 8) / 3)}v10h${f((right - left - 8) / 3)}v-10h${f((right - left - 8) / 3)}v5"/>`);
     } else if (element.kind === "capacitor") {
       emit(`<path d="M0 0H${f(center - 4)}M${f(center - 4)} -13V13M${f(center + 4)} 0H${f(length)}"/>`);
       if (element.type === "pc") {
@@ -311,6 +316,8 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     if (element.kind === "capacitor") label = formatQuantity(element.params[0]!, "F");
     if (element.kind === "crystal" && element.flags & 2) label = formatQuantity(1 / (2 * Math.PI * Math.sqrt(element.params[1]! * element.params[2]!)), "Hz");
     if (element.kind === "inductor") label = formatQuantity(element.params[0]!, "H");
+    if (element.kind === "memristor") label = formatQuantity(measurement.resistance
+      ?? element.params[0]! * (element.params[2]! / element.params[3]!) + element.params[1]! * (1 - element.params[2]! / element.params[3]!), "Ω");
     if (element.kind === "voltage" || element.kind === "rail") label = formatQuantity(element.kind === "voltage" ? -measurement.voltage : measurement.voltage, "V");
     if (element.kind === "probe") label = element.flags & 1 ? formatQuantity(measurement.voltage, "V") : element.type === "O" ? "out" : "";
     if ((element.kind === "voltage" || element.kind === "rail") && element.params[0]! > 0) label = formatQuantity(element.params[1]!, "Hz");

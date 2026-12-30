@@ -388,6 +388,8 @@ export class CircuitSimulation {
     for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "crystal")
       this.crystals.set(i, { parallelCurrent: 0, seriesVoltage: e.params[5]!, seriesCurrent: e.params[6]!, inductorVoltage: 0 });
     return { time: 0, elements: this.circuit.elements.map((e, i) => ({
+      ...(e.kind === "memristor" ? { dopedWidth: e.params[2]!,
+        resistance: e.params[0]! * (e.params[2]! / e.params[3]!) + e.params[1]! * (1 - e.params[2]! / e.params[3]!) } : {}),
       voltage: e.kind === "capacitor" ? e.params[1]! : e.kind === "crystal" ? e.params[4]! : 0,
       current: e.kind === "inductor" ? this.initialInductorCurrents[i]! : 0,
       voltages: elementPins(e, this.circuit.flags).map(() => 0), currents: e.kind === "transformer" ? [e.params[2]!, e.params[3]!, -e.params[2]!, -e.params[3]!] : elementPins(e, this.circuit.flags).map(() => 0), charge: 0
@@ -441,6 +443,17 @@ export class CircuitSimulation {
       const seriesSource = -seriesConductance * (history.seriesVoltage + (this.steps === 1 ? 0 : seriesResistance * history.seriesCurrent)
         - inductorResistance * history.seriesCurrent - history.inductorVoltage);
       return [i, { parallelConductance, parallelSource, seriesConductance, seriesSource, seriesResistance, inductorResistance }] as const;
+    }));
+    const memristors = new Map(this.circuit.elements.flatMap((e, i) => {
+      if (e.kind !== "memristor") return [];
+      const previous = this.state.elements[i]!, fraction = previous.dopedWidth! / e.params[3]!;
+      // The measured model samples resistance before advancing the doped
+      // boundary with the previous step's current: dw/dt = mobility*Ron*I/D.
+      const resistance = e.params[0]! * fraction + e.params[1]! * (1 - fraction);
+      const change = e.params[4]! * e.params[0]! * previous.current / e.params[3]! * timeStep;
+      if (!Number.isFinite(change)) throw new Error("circuit numerical overflow");
+      const dopedWidth = Math.max(0, Math.min(e.params[3]!, previous.dopedWidth! + change));
+      return [[i, { resistance, dopedWidth }] as const];
     }));
     const transformers = new Map(this.circuit.elements.flatMap((e, i) => {
       if (e.kind !== "transformer") return [];
@@ -533,6 +546,7 @@ export class CircuitSimulation {
     for (const [i, e] of this.circuit.elements.entries()) {
       const [a = -1, b = -1, output = -1] = this.nodes[i]!, previous = this.state.elements[i]!;
       if (e.kind === "resistor") conductance(a, b, 1 / e.params[0]!);
+      else if (e.kind === "memristor") conductance(a, b, 1 / memristors.get(i)!.resistance);
       else if (e.kind === "potentiometer") {
         conductance(a, output, 1 / (e.params[0]! * e.params[1]!));
         conductance(b, output, 1 / (e.params[0]! * (1 - e.params[1]!)));
@@ -768,6 +782,7 @@ export class CircuitSimulation {
       const voltage = e.kind === "timer" ? voltages[5]! - (voltages[7] ?? 0) : outputDevice ? voltages.at(-1)! : (voltages[0] ?? 0) - (voltages[1] ?? 0);
       let amperes = 0;
       if (e.kind === "resistor") amperes = voltage / e.params[0]!;
+      if (e.kind === "memristor") amperes = voltage / memristors.get(i)!.resistance;
       if (e.kind === "crystal") {
         const c = crystals.get(i)!, history = this.crystals.get(i)!;
         const parallelCurrent = c.parallelConductance * voltage + c.parallelSource;
@@ -845,7 +860,7 @@ export class CircuitSimulation {
         currents[0] = amperes; if (currents.length > 1) currents[1] = -amperes;
       }
       if (![amperes, ...currents].every(Number.isFinite)) throw new Error("circuit numerical overflow");
-      return { voltage, current: amperes, voltages, currents, charge: 0 };
+      return { voltage, current: amperes, voltages, currents, charge: 0, ...memristors.get(i) };
     });
     connectorCurrents(this.circuit, elements);
     for (let i = 0; i < elements.length; i++) {

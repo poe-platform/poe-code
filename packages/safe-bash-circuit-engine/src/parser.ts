@@ -4,7 +4,7 @@ import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, t
 const kinds: Readonly<Record<string, ElementKind>> = {
   w: "wire", g: "ground", r: "resistor", c: "capacitor", l: "inductor",
   v: "voltage", R: "rail", "172": "rail", "170": "sweep", i: "current", s: "switch", S: "switch", O: "probe", p: "probe", x: "text",
-  d: "diode", "162": "led", a: "opamp", L: "logic-input", M: "logic-output", I: "inverter",
+  d: "diode", "162": "led", a: "opamp", f: "mosfet", L: "logic-input", M: "logic-output", I: "inverter",
   "150": "and", "151": "nand", "152": "or", "153": "nor", "154": "xor", "165": "timer", "163": "decade", t: "transistor"
 };
 
@@ -90,6 +90,10 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       if (params[0] !== 1 && params[0] !== -1) fail("transistor polarity must be 1 or -1");
       if (params[3]! <= 0) fail("transistor beta must be positive");
       if (words[10] !== undefined && words[10] !== "default") fail(`unsupported transistor model '${words[10]}'`);
+    } else if (kind === "mosfet") {
+      if (flags & 32) fail("unsupported MOSFET body diode model");
+      params = [number(6, 1.5), number(7, 0.02)];
+      if (params[1]! <= 0) fail("MOSFET beta must be positive");
     } else if (kind === "diode") {
       params = [words[6] === "default" ? 0.805904783 : number(6, 0.805904783)];
       if (params[0]! <= 0) fail("expected positive diode forward voltage");

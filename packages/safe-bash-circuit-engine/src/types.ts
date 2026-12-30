@@ -1,7 +1,7 @@
 export type Point = readonly [number, number];
 export type ElementKind = "wire" | "ground" | "resistor" | "capacitor" | "inductor" |
   "voltage" | "rail" | "sweep" | "current" | "switch" | "probe" | "text" | "diode" | "led" | "opamp" |
-  "logic-input" | "logic-output" | "inverter" | "and" | "nand" | "or" | "nor" | "xor" | "timer" | "decade" | "transistor";
+  "logic-input" | "logic-output" | "inverter" | "and" | "nand" | "or" | "nor" | "xor" | "timer" | "decade" | "transistor" | "mosfet";
 
 export interface CircuitElement {
   readonly kind: ElementKind;
@@ -48,7 +48,7 @@ export function circuitLimits(options: Partial<CircuitLimits> = {}): CircuitLimi
 export interface ElementState {
   /** Start minus end voltage; a rail is measured against ground. */
   readonly voltage: number;
-  /** Conventional branch current; bipolar transistors report collector current. */
+  /** Conventional branch current; transistors report collector/drain current. */
   readonly current: number;
   readonly voltages: readonly number[];
   /** Current entering each physical terminal, in elementPins order. */

@@ -76,7 +76,8 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       const key = point.join(","), previous = connections.get(key);
       connections.set(key, { x: point[0], y: point[1], count: (previous?.count ?? 0) + 1 });
     }
-    const name = element.kind === "transistor" ? element.params[0] === 1 ? "NPN" : "PNP" : element.kind;
+    const name = element.kind === "transistor" ? element.params[0] === 1 ? "NPN" : "PNP"
+      : element.kind === "mosfet" ? element.flags & 1 ? "P-MOSFET" : "N-MOSFET" : element.kind;
     emit(`<g data-element="${index}" data-kind="${element.kind}" stroke="${color}"><title>${escape(`${name}: ${formatQuantity(measurement.voltage, "V")}, ${formatQuantity(measurement.current, "A")}`)}</title>`);
     if (element.kind === "timer" || element.kind === "decade") {
       const spacing = element.flags & 1 ? 16 : 32, timer = element.kind === "timer";
@@ -130,6 +131,19 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       const ax = center + 3, ay = (8 + 13 * 8 / 22) * orientation;
       const bx = ax - polarity * ux * 8, by = ay - polarity * uy * 8;
       emit(`<path d="M${f(ax)} ${f(ay)}L${f(bx - uy * 3)} ${f(by + ux * 3)}L${f(bx + uy * 3)} ${f(by - ux * 3)}Z" fill="${emitterColor}" stroke="${emitterColor}"/>`);
+    } else if (element.kind === "mosfet") {
+      const orientation = (element.flags & 8 ? -1 : 1) * Math.sign(dy || dx), sourceY = 16 * orientation;
+      const gate = center - 8, channel = center, pChannel = !!(element.flags & 1), digital = !!(element.flags & 4);
+      emit(`<path d="M0 0H${f(gate - (digital && pChannel ? 6 : 0))}M${f(gate)} -18V18"/>`);
+      if (digital && pChannel) emit(`<circle cx="${f(gate - 3)}" cy="0" r="3" fill="${palette.surface}"/>`);
+      emit(`<path d="M${f(length)} ${sourceY}H${f(channel)}V${sourceY / 2}M${f(channel)} ${-sourceY / 2}V${-sourceY}H${f(length)}" stroke="${palette.muted}"/>`);
+      emit(`<path d="M${f(channel)} ${digital ? -18 : -6}V${digital ? 18 : 6}" stroke="${palette.muted}"/>`);
+      for (const [pin, offset] of [[1, sourceY], [2, -sourceY]])
+        emit(`<path d="M${f(channel)} ${offset}H${f(length)}" stroke="${voltageColor(measurement.voltages[pin!]!)}"/>`);
+      if (!digital) {
+        const tip = channel + (pChannel ? 9 : 2), back = channel + (pChannel ? 2 : 9);
+        emit(`<path d="M${f(channel)} 0H${f(channel + 13)}V${sourceY}M${f(tip)} 0L${f(back)} -3V3Z" stroke="${palette.muted}"/>`);
+      }
     } else if (["and", "nand", "or", "nor", "xor", "inverter"].includes(element.kind)) {
       const count = element.kind === "inverter" ? 1 : element.params[0]!, spacing = element.flags & 1 ? 8 : 16;
       const inverted = ["nand", "nor", "inverter"].includes(element.kind), halfHeight = Math.max(20, (Math.floor(count / 2) + 0.5) * spacing);
@@ -186,7 +200,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         emit(uprightText(center - gap, -12, "+") + uprightText(center + gap, -12, "−"));
       } else emit(`<path d="M0 0H${f(length)}"/><circle cx="${f(length)}" cy="0" r="3" fill="${palette.surface}"/>`);
     }
-    if (Math.abs(measurement.current) > 1e-10 && length > 40 && !["transistor", "opamp", "inverter", "and", "nand", "or", "nor", "xor"].includes(element.kind)) {
+    if (Math.abs(measurement.current) > 1e-10 && length > 40 && !["transistor", "mosfet", "opamp", "inverter", "and", "nand", "or", "nor", "xor"].includes(element.kind)) {
       const phase = ((measurement.charge * 50_000) % 1 + 1) % 1;
       emit(`<circle cx="${f(4 + phase * Math.max(4, left - 8))}" cy="0" r="2.5" fill="${palette.accent}" stroke="none"/>`);
     }
@@ -201,6 +215,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     if (element.kind === "current") label = formatQuantity(measurement.current, "A");
     if (element.kind === "diode") label = "Diode";
     if (element.kind === "led") label = "LED";
+    if (element.kind === "mosfet" && element.flags & 2) label = formatQuantity(element.params[0]! * (element.flags & 1 ? -1 : 1), "V");
     if (element.kind === "logic-input" || element.kind === "logic-output") label = measurement.voltage > 2.5 ? "1" : "0";
     if ((circuit.flags ?? 1) & 16 && !["logic-input", "logic-output", "probe"].includes(element.kind)) label = "";
     if (label) {

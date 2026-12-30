@@ -59,7 +59,7 @@ test("closes bracing faces whose coincident vertices straddle a spatial bucket",
 
 test("partitions concave revolved boundaries within a bounded work budget", async () => {
   const scene = (await evaluateScad("union(){rotate_extrude($fn=24)translate([5,0])circle(1,$fn=24);translate([0,0,-1])cylinder(r=5,h=1,$fn=24);}")).scene;
-  const result = await buildGeometry(scene, { maxOperations: 750_000 });
+  const result = await buildGeometry(scene, { maxOperations: 600_000 });
   if (result?.dimension !== 3) throw new Error("Expected a solid");
   expect(meshVolume(result)).toBeCloseTo(152.02729, 4);
   expectClosed(result);

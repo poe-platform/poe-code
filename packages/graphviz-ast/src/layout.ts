@@ -390,23 +390,22 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
     const children = clusters.filter(child => child.parent === c.id);
     separate(members, children);
     const margin = numeric(c.attributes.margin, 8);
-    const label = c.attributes.label;
-    const html =
-      label !== undefined && isHtmlId(c.attributes, "label", label) ? htmlLabel(label, c.attributes) : undefined;
+    const label = labelSize(c.attributes);
+    const header = c.attributes.label ? label.height + 12 : 0;
     const x = (members.length ? Math.min(...members.map((n) => n.x - n.width / 2)) : 0) - margin;
     const y =
       (members.length ? Math.min(...members.map((n) => n.y - n.height / 2)) : 0) -
       margin -
-      (html ? html.height + 12 : c.attributes.label ? 24 : 0);
+      header;
     const right =
-      Math.max(...members.map((n) => n.x + n.width / 2), x + (html?.width ?? 0) + margin) + margin;
+      Math.max(...members.map((n) => n.x + n.width / 2), x + label.width + margin) + margin;
     const bottom = Math.max(...members.map((n) => n.y + n.height / 2), y) + margin;
     const cluster = { ...c, x: finite(x), y: finite(y), width: finite(right - x), height: finite(bottom - y) };
     for (const child of children) {
       const right = Math.max(cluster.x + cluster.width, child.x + child.width + 8);
       const bottom = Math.max(cluster.y + cluster.height, child.y + child.height + 8);
       cluster.x = Math.min(cluster.x, child.x - 8);
-      cluster.y = Math.min(cluster.y, child.y - 8);
+      cluster.y = Math.min(cluster.y, child.y - 8 - header);
       cluster.width = finite(right - cluster.x);
       cluster.height = finite(bottom - cluster.y);
     }

@@ -10,7 +10,7 @@ import { polygonVertices } from "./polygons.js";
 import { wedges } from "./wedges.js";
 import { escapeXml as escape, hyperlink } from "./xml.js";
 import type { GraphLayout, LayoutNode, Point } from "./layout.js";
-import { labelTextLines, nodePeripheries, numeric, recordFields, textWidth, type RecordField } from "./metrics.js";
+import { labelSize, labelTextLines, nodePeripheries, numeric, recordFields, textWidth, type RecordField } from "./metrics.js";
 function style(a: Attributes, filled = false): string {
   const parts = [
     `fill="${escape(filled || a.style?.split(",").some(style => ["filled", "radial"].includes(style.trim())) ? graphvizColor(a.fillcolor ?? "lightgrey", a.colorscheme) : "none")}"`,
@@ -237,7 +237,7 @@ export function renderSvg(layout: GraphLayout, maxOutputBytes = 16 * 1024 * 1024
   for (const c of [...layout.clusters].reverse()) {
     checkBudget?.();
     append(
-      `<g class="cluster"><title>${escape(c.id)}</title>${hyperlink(`<rect ${style(c.attributes)} x="${f(c.x)}" y="${f(c.y)}" width="${f(c.width)}" height="${f(c.height)}"/>${c.attributes.label ? text(c.attributes.label, c.x + c.width / 2, c.y + (isHtmlId(c.attributes, "label", c.attributes.label) ? htmlLabel(c.attributes.label, c.attributes).height / 2 + 6 : 12), c.attributes) : ""}`, c.attributes)}</g>`
+      `<g class="cluster"><title>${escape(c.id)}</title>${hyperlink(`<rect ${style(c.attributes)} x="${f(c.x)}" y="${f(c.y)}" width="${f(c.width)}" height="${f(c.height)}"/>${c.attributes.label ? text(c.attributes.label, c.x + c.width / 2, c.y + labelSize(c.attributes).height / 2 + 6, c.attributes) : ""}`, c.attributes)}</g>`
     );
   }
   for (const e of layout.edges) {

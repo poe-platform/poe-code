@@ -6,6 +6,21 @@ import { Shell } from "../../src/shell/shell.js";
 import { agentCommands } from "../../src/plugins/index.js";
 import * as core from "../../src/core.js";
 
+test("OpenSCAD shell arguments select preview by default for echo exports", async context => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/model.scad", new TextEncoder().encode("module probe() { echo($preview ? 1 : 2); } probe();"));
+  const shell = new Shell({ fs });
+  context.after(() => shell.dispose());
+  shell.use(core.openScadCommands());
+  for (const flags of ["", "--preview", "--render"]) {
+    const result = await shell.exec(`openscad /model.scad -o /out.echo ${flags}`);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, "");
+    assert.equal(result.stderr, "");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out.echo")), flags === "--render" ? "ECHO: 2\n" : "ECHO: 1\n");
+  }
+});
+
 test("default agent renders a virtual SCAD model to mesh, PNG and offline HTML", async context => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/model.scad", new TextEncoder().encode("cube([2,3,4]);"));

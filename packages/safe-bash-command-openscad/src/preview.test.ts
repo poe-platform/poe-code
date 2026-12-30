@@ -18,8 +18,8 @@ async function run(args: string[], source: string, options: OpenScadCommandsOpti
 describe.each(["command", "plugin"])("%s echo preview evaluation", entry => {
   describe.each([
     { name: "boolean", source: "echo($preview);", preview: "ECHO: true\n", render: "ECHO: false\n" },
-    { name: "conditional", source: "echo($preview ? 1 : 2);", preview: "ECHO: 1\n", render: "ECHO: 2\n" },
-    { name: "module", source: "module probe() { echo($preview ? 1 : 2); } probe();", preview: "ECHO: 1\n", render: "ECHO: 2\n" }
+    { name: "conditional", source: "echo($preview?1:2);", preview: "ECHO: 1\n", render: "ECHO: 2\n" },
+    { name: "module", source: "module show(){echo($preview);}show();", preview: "ECHO: true\n", render: "ECHO: false\n" }
   ])("$name", ({ source, preview, render }) => {
     test.each([{ mode: "default", flags: [] }, { mode: "preview", flags: ["--preview"] }, { mode: "render", flags: ["--render"] }])("native echo mode $mode", async ({ flags }) => {
       const commands: CommandDefinition[] = [];

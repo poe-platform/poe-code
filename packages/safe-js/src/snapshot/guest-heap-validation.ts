@@ -3093,6 +3093,35 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       }
       if (["create", "errors", "step", "append", "finish"].includes(phase) && node.call !== undefined) throw new TypeError("Unexpected Error child call.");
     }
+    if (["encodeURI", "encodeURIComponent", "decodeURI", "decodeURIComponent", "escape", "unescape"].includes(String(node.operation))) {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid URI conversion frame.");
+      const progress = record(reference(node.state, ["object"]).entries), index = integer(progress.index);
+      fields(progress, ["index"], ["text", "primitive", "conversion", "result"]);
+      if (progress.text === undefined ? index !== 0 || progress.result !== undefined
+        : typeof progress.text !== "string" || index > progress.text.length || progress.conversion !== undefined || Object.hasOwn(progress, "primitive"))
+        throw new TypeError("Invalid URI input cursor.");
+      if (progress.result !== undefined && (typeof progress.result !== "string" || index !== String(progress.text).length))
+        throw new TypeError("Invalid URI result.");
+      if (progress.result !== undefined) {
+        const convert = {encodeURI, encodeURIComponent, decodeURI, decodeURIComponent, escape, unescape}[node.operation as "encodeURI"];
+        let expected: string;
+        try {expected = convert(progress.text as string);}
+        catch {throw new TypeError("Invalid completed URI input.");}
+        if (progress.result !== expected) throw new TypeError("Invalid completed URI result.");
+      }
+      if (Object.hasOwn(progress, "primitive") && (progress.conversion !== undefined ||
+          progress.primitive !== null && typeof progress.primitive === "object" && !["undefined", "bigint", "number"].includes(String(record(progress.primitive).kind)) &&
+          reference(progress.primitive).kind !== "symbol")) throw new TypeError("Invalid URI primitive.");
+      if (progress.conversion !== undefined) {
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value")
+          throw new TypeError("Invalid URI primitive conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+        if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid URI conversion entry.");
+      } else if (node.call !== undefined) throw new TypeError("Unexpected URI child call.");
+    }
     if (node.operation === "parseInt" || node.operation === "parseFloat") {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid numeric parser frame.");
       const progress = record(reference(node.state, ["object"]).entries);

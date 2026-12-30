@@ -868,20 +868,17 @@ inspect the resulting state before repeating the action.
             const needsSubjectCheck = (asciiDescriptor !== undefined || descriptor.unicode && binaryFiles.mode !== "text" && !binary) &&
               batch.some(line => hasNulOrNonAscii(line.bytes, 0, line.bytes.length));
             if (asciiDescriptor && !needsSubjectCheck) return session.runSync(asciiDescriptor, batch);
-            if (descriptor.unicode && binaryFiles.mode !== "text" && !binary && needsSubjectCheck && !isOnlyMatching) return (async () => {
+            if (descriptor.unicode && binaryFiles.mode !== "text" && !binary && needsSubjectCheck && displayLines && !isOnlyMatching) return (async () => {
+              const results = await (vmMatcher ? vmMatcher.batch(batch, patterns, vmLimits!, context.signal) : session.runSync(descriptor, batch));
               subjectLedger ??= new EreLedger({ maxExpansionBytes: Infinity, maxExpansionFields: Infinity });
               for (let index = 0; index < batch.length; index++) {
-                if (await isBinarySubject(batch[index]!.bytes, subjectLedger, context.signal)) {
-                  // Invalid UTF-8 changes classification at this row, unlike NULs.
+                // Unlike NUL input, invalid UTF-8 matters only on selected output.
+                if ((results[index]!.length > 0) !== invertMatch && await isBinarySubject(batch[index]!.bytes, subjectLedger, context.signal)) {
                   binaryFrom = index;
-                  if (binaryFiles.mode === "without-match") {
-                    batch = batch.slice(0, index);
-                    trustedInputRows.add(batch);
-                  }
                   break;
                 }
               }
-              return vmMatcher ? vmMatcher.batch(batch, patterns, vmLimits!, context.signal) : session.runSync(descriptor, batch);
+              return results;
             })();
             return vmMatcher ? vmMatcher.batch(batch, patterns, vmLimits!, context.signal) : session.runSync(descriptor, batch);
           };

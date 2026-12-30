@@ -177,7 +177,8 @@ export function command(name: string, limits: StreamFormatLimits, run: (session:
     try {
       session = new Session(context, limits);
       try {
-        const infoPromise = gnuInformation(name, {
+        // Unexpand validates tab values in argument order before handling information.
+        const infoPromise = name === "unexpand" ? undefined : gnuInformation(name, {
           ...context, stdout: { write: session.output.bind(session) },
         });
         if (infoPromise) {

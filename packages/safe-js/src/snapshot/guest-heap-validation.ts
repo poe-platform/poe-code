@@ -3918,7 +3918,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     const listConstructor = node.operation === "Intl.ListFormat.create";
     const segmenterConstructor = node.operation === "Intl.Segmenter.create";
     const intlConstructor = node.operation === "Intl.DateTimeFormat.create" || collatorConstructor || displayNamesConstructor || numberConstructor || pluralConstructor || listConstructor || relativeConstructor || segmenterConstructor;
-    const dateLocale = ["Date.toLocaleString", "Date.toLocaleDateString", "Date.toLocaleTimeString"].includes(String(node.operation));
+    const dateLocale = ["Date.toLocaleString", "Date.toLocaleDateString", "Date.toLocaleTimeString", "Temporal.Instant.toLocaleString"].includes(String(node.operation));
     const numericLocale = node.operation === "Number.toLocaleString" || node.operation === "BigInt.toLocaleString";
     validateIntlLocales();
     function validateIntlLocales(): void {
@@ -4074,7 +4074,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         fields(progress, ["phase", "time"], ["locales", "options", "result"]);
         if (!["step", "locales", "options", "result"].includes(phase) ||
             !(typeof progress.time === "number" && Number.isInteger(progress.time) && Math.abs(progress.time) <= 8.64e15 ||
-              typeof progress.time === "object" && progress.time !== null && record(progress.time).kind === "number" && record(progress.time).value === "NaN"))
+              node.operation !== "Temporal.Instant.toLocaleString" && typeof progress.time === "object" && progress.time !== null && record(progress.time).kind === "number" && record(progress.time).value === "NaN"))
           throw new TypeError("Invalid Date locale progress.");
         if (phase === "result" ? typeof progress.result !== "string" || progress.locales !== undefined || node.call !== undefined : progress.result !== undefined)
           throw new TypeError("Invalid Date locale result.");
@@ -4240,7 +4240,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (lookup.value !== undefined) reference(lookup.value, objectKinds);
         if (lookup.depth !== undefined) integer(lookup.depth);
       }
-    } else if (String(node.operation).startsWith("Temporal.")) {
+    } else if (String(node.operation).startsWith("Temporal.") && !dateLocale) {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Temporal input frame.");
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
       fields(progress, ["phase", "index", "cursor", "normalized"], ["fields", "source", "hasEra", "calendar", "field", "settings", "result", "lookup"]);

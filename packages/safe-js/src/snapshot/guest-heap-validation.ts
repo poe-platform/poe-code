@@ -4174,7 +4174,15 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (durationLocale && phase==="locales" && progress.options!==undefined)throw new TypeError("Unexpected Duration options.");
       }
       if (phase==="record") {
-        const input=resolve(progress.input);fields(input,["phase","index","fields"],["current","property","conversion"]);
+        const input=resolve(progress.input);fields(input,["phase","index","fields"],["source","current","property","conversion"]);
+        if(input.phase==="string") {
+          if(typeof input.source!=="string" || integer(input.index)>input.source.length || node.call!==undefined ||
+              input.current!==undefined || input.property!==undefined || input.conversion!==undefined)
+            throw new TypeError("Invalid Duration string position.");
+          fields(resolve(input.fields),[]);
+          return;
+        }
+        if(input.source!==undefined)throw new TypeError("Unexpected Duration string input.");
         const keys=["days","hours","microseconds","milliseconds","minutes","months","nanoseconds","seconds","weeks","years"];
         const index=integer(input.index);
         if(!["step","get","convert"].includes(String(input.phase)) || index>=keys.length)throw new TypeError("Invalid Duration record position.");

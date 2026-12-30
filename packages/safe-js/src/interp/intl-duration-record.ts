@@ -1,22 +1,30 @@
+import {Temporal as TemporalBackend} from "temporal-polyfill/full/implementation";
 import type { Budget } from "./budget.js";
 import {readIntlProperty} from "./intl-options.js";
 import {sandboxNumber,type PrimitiveConversionState} from "./string-coercion.js";
 import type {PropertyOperationState} from "./property-operation-state.js";
 import { retainValues } from "./resources.js";
 import type { SandboxCallContext, SandboxValue } from "./values.js";
-import { isSandboxTemporalDuration, temporalDurationFields } from "./temporal-duration.js";
+import { isSandboxTemporalDuration, temporalDurationFields, temporalDurationFieldNames } from "./temporal-duration.js";
 
 export type DurationRecordState = {
-  phase:"step" | "get" | "convert"; index:number; fields:Record<string,number>;
-  current?:SandboxValue; property?:PropertyOperationState; conversion?:PrimitiveConversionState;
+  phase:"step" | "get" | "convert" | "string"; index:number; fields:Record<string,number>;
+  source?:string; current?:SandboxValue; property?:PropertyOperationState; conversion?:PrimitiveConversionState;
 };
 
 export async function readDurationRecord(input: SandboxValue, budget: Budget, context?: SandboxCallContext,
   state: DurationRecordState = {phase:"step",index:0,fields:Object.create(null)}) {
   if (isSandboxTemporalDuration(input)) return { ...temporalDurationFields(input) };
-  if (typeof input === "string") throw new RangeError("Duration strings are not supported.");
-  if (typeof input !== "object" || input === null) throw new TypeError("Expected a duration object.");
   const record = { years: 0, months: 0, weeks: 0, days: 0, hours: 0, minutes: 0, seconds: 0, milliseconds: 0, microseconds: 0, nanoseconds: 0 };
+  if (typeof input === "string") {
+    state.phase="string";state.source=input;
+    budget.allocateString(input);
+    while(state.index<input.length){budget.visitNode();state.index++;}
+    const duration=TemporalBackend.Duration.from(input);
+    for(const key of temporalDurationFieldNames)record[key]=duration[key];
+    return record;
+  }
+  if (typeof input !== "object" || input === null) throw new TypeError("Expected a duration object.");
   const release = retainValues(budget, () => [input, record, state]);
   try {
     const keys=["days","hours","microseconds","milliseconds","minutes","months","nanoseconds","seconds","weeks","years"];

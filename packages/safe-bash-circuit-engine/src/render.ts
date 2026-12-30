@@ -546,7 +546,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     maxX = Math.max(maxX, box.right + 16); maxY = Math.max(maxY, box.bottom + 16);
   }
   const scopes = (circuit.scopes ?? []).map((scope, index) => ({ scope, index }))
-    .filter(({ scope }) => !(scope.flags & (64 | 1024)) && !scope.plots.some(plot => plot.flags & 1));
+    .filter(({ scope }) => !(scope.flags & (64 | 1024)));
   const positions = [...new Set(scopes.map(({ scope }) => scope.position))].sort((a, b) => a - b);
   const scopeColumns = Math.min(3, positions.length);
   const width = Math.max(400, maxX - minX, scopeColumns * 296 + 16), height = Math.max(240, maxY - minY);
@@ -578,8 +578,10 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
   parts.push(body);
   emit("</g>");
   for (const { scope, index, plots, x, y, height: panelHeight } of laidOut) {
-    const plotWidth = panelWidth - 32, plotHeight = 110, slots = Math.max(2, Math.floor(plotWidth));
-    const samples = (state.scopes?.[index]?.samples ?? []).slice(-slots);
+    const plotWidth = panelWidth - 32, plotHeight = 110, slots = Math.min(1024, Math.max(2, Math.floor(plotWidth)));
+    const bufferSize = Math.max(256, 2 ** Math.ceil(Math.log2(slots)));
+    const samples = (state.scopes?.[index]?.samples ?? []).slice(-slots).map(sample =>
+      sample.coupled?.[bufferSize] ? { ...sample, ...sample.coupled[bufferSize] } : sample);
     const end = samples.at(-1)?.time ?? state.time, duration = slots * scope.speed * circuit.timeStep;
     emit(`<g data-scope="${index}"><rect x="${f(x)}" y="${f(y)}" width="${f(panelWidth)}" height="${f(panelHeight)}" rx="8" fill="${palette.surface}" stroke="${palette.border}"/>`);
     emit(text(x + 16, y + 22, scope.label || `${circuit.elements[scope.element]!.kind} · ${scope.element + 1}`, palette.text, 12, "start"));
@@ -626,7 +628,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       const color = plots.length === 1 && unit === "A" ? colors[1]! : colors[trace % colors.length]!;
       emit(text(x + 16 + trace % legendColumns * (panelWidth - 32) / legendColumns,
         y + 178 + Math.floor(trace / legendColumns) * 16,
-        `${unit === "A" ? "I" : unit === "V" ? "V" : unit === "W" ? "P" : "R"}${plot.element + 1} · ${formatQuantity(ranges[trace]! / 4, `${unit}/div`)}`, color, 10, "start"));
+        `${unit === "A" ? "I" : unit === "V" ? "V" : unit === "W" ? "P" : "R"}${plot.element + 1}${plot.flags & 1 ? " AC" : ""} · ${formatQuantity(ranges[trace]! / 4, `${unit}/div`)}`, color, 10, "start"));
     }
     emit(text(x + 16, y + panelHeight - 12, formatQuantity(end - duration, "s"), palette.muted, 10, "start"));
     emit(text(x + panelWidth - 16, y + panelHeight - 12, formatQuantity(end, "s"), palette.muted, 10, "end"));

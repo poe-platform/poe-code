@@ -1017,9 +1017,10 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
             continue;
         }
         if (block.kind === "svg") {
+            const w = block.displayWidth ?? 200;
             const h = block.displayHeight ?? 100;
             ensureHeight(h + 8);
-            if (block.displayWidth === 0 || h === 0) {
+            if (w === 0 || h === 0) {
                 cursorY -= h + 8;
                 continue;
             }
@@ -1029,13 +1030,16 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
             currentActions.push(function* (page, _doc, grayscale) {
                 for (const p of prims) {
                     if (p.kind === "rect") {
-                        const rw = p.w ?? 40;
-                        const rh = p.h ?? 20;
+                        const left = Math.max(0, p.x);
+                        const top = Math.max(0, p.y);
+                        const right = Math.min(w, p.x + (p.w ?? 40));
+                        const bottom = Math.min(h, p.y + (p.h ?? 20));
+                        if (right <= left || bottom <= top) continue;
                         page.drawRect({
-                            x: contentLeft + p.x,
-                            y: topBoxY - p.y - rh,
-                            width: rw,
-                            height: rh,
+                            x: contentLeft + left,
+                            y: topBoxY - bottom,
+                            width: right - left,
+                            height: bottom - top,
                             fill: rgbColor(0, 0, 0, grayscale),
                         });
                     }

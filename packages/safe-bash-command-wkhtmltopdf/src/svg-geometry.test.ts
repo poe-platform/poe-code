@@ -36,6 +36,42 @@ function near(actual: number, expected: number) {
 
 for (const sdk of [false, true]) {
   for (const args of [[], ["--grayscale"], ["--zoom", "1.5"]]) {
+    // Native wkhtmltopdf 0.12.6 (patched Qt), rasterized by Poppler at
+    // 96 dpi: crossing edges retain 10x10 pixels, outside shapes are blank,
+    // and the covering shape retains exactly the 80x40-pixel viewport.
+    for (const { name, shape, visible } of [
+      { name: "right", shape: [70, 10, 20, 10], visible: [70, 10, 10, 10] },
+      { name: "left", shape: [-10, 10, 20, 10], visible: [0, 10, 10, 10] },
+      { name: "top", shape: [10, -10, 10, 20], visible: [10, 0, 10, 10] },
+      { name: "bottom", shape: [10, 30, 10, 20], visible: [10, 30, 10, 10] },
+      { name: "outside", shape: [90, 50, 20, 10], visible: [] },
+      { name: "outside left", shape: [-30, 10, 20, 10], visible: [] },
+      { name: "outside top", shape: [10, -30, 10, 20], visible: [] },
+      { name: "right boundary", shape: [80, 10, 20, 10], visible: [] },
+      { name: "bottom boundary", shape: [10, 40, 10, 20], visible: [] },
+      { name: "cover", shape: [-10, -10, 100, 80], visible: [0, 0, 80, 40] },
+      { name: "inside", shape: [10, 10, 20, 10], visible: [10, 10, 20, 10] },
+    ]) {
+      test(`SVG rectangle clipped at ${name} through ${sdk ? "SDK" : "command"} ${args.join(" ") || "default"}`, async () => {
+        const [x, y, width, height] = shape;
+        const doc = await render(`<style>body { margin: 0; padding: 0; }</style><svg width="80" height="40"><rect x="${x}" y="${y}" width="${width}" height="${height}"/></svg>`, args, sdk);
+        assert.equal(doc.pageCount, 1);
+        const paths = doc.getPage(0).evaluateDisplayList().paths;
+        if (visible.length === 0) {
+          assert.deepEqual(paths, []);
+          return;
+        }
+        assert.equal(paths.length, 1);
+        const rect = paths[0]!.segments.find(segment => segment.kind === "rect");
+        assert.ok(rect?.kind === "rect");
+        const scale = 72 / 96 * (args.includes("--zoom") ? 1.5 : 1);
+        near(rect.x, 20 + visible[0]! * scale);
+        near(rect.y, 280 - (visible[1]! + visible[3]!) * scale);
+        near(rect.width, visible[2]! * scale);
+        near(rect.height, visible[3]! * scale);
+      });
+    }
+
     for (const size of ['width="0" height="80"', 'width="160" height="0"', 'width="0" height="0"']) {
       test(`zero SVG viewport ${size} is unpainted through ${sdk ? "SDK" : "command"} ${args.join(" ") || "default"}`, async () => {
         const doc = await render(`<svg ${size}><rect x="10" y="10" width="40" height="20"/><text x="24" y="48">SVG</text></svg>`, args, sdk);

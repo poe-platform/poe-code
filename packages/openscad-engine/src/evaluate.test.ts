@@ -1,6 +1,23 @@
 import { expect, test } from "vitest";
 import { evaluateScad } from "./evaluate.js";
 
+test("applies CLI definitions without source overwrite warnings in model scope", async () => {
+  for (const source of ["base=3;size=2;cube(size);", "base=3;cube(size);"]) {
+    const result = await evaluateScad(source, { definitions: "size=4;size=base*2;", defines: { size: 1 } });
+    expect(result.diagnostics).toEqual([]);
+    expect(result.scene[0]?.parameters.size).toBe(6);
+  }
+  const result = await evaluateScad("size=1;\nsize=2;cube(size);", { definitions: "size=5;" });
+  expect(result.scene[0]?.parameters.size).toBe(5);
+  expect(result.diagnostics).toMatchObject([{ message: '"size" was assigned on line 1 but was overwritten', location: { line: 2 } }]);
+});
+
+test("validates CLI definitions and includes them in parser limits", async () => {
+  await expect(evaluateScad("cube();", { definitions: "cube(5);" })).rejects.toThrow("-D requires a variable assignment");
+  await expect(evaluateScad("cube();", { definitions: "size=5;", maxSourceBytes: 10 })).rejects.toThrow("source byte limit");
+  await expect(evaluateScad("cube();", { definitions: "a=1;b=2;c=3;", maxNodes: 5 })).rejects.toThrow("node limit");
+});
+
 test("uses native assignment ordering and lexical function scope", async () => {
   const result = await evaluateScad(`
     a=1; b=a; a=2;

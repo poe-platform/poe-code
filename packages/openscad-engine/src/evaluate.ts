@@ -6,6 +6,8 @@ import { binary, formatValue, objectMember, truth, valueType, type ScadFunction,
 
 export interface EvaluateOptions extends SourceOptions {
   defines?: Readonly<Record<string, ScadValue>>;
+  /** Command-line assignments, evaluated in model scope without overwrite warnings. */
+  definitions?: string;
   maxSteps?: number;
   maxCallDepth?: number;
   maxValues?: number;
@@ -72,6 +74,7 @@ class Evaluator {
   private readonly maxOutputBytes: number;
   private location: SourceLocation;
   imports = new Map<Statement, Statement[]>();
+  definitions = new Set<Statement>();
   private globals = newScope();
   private readonly libraries = new Map<Statement[], Scope>();
 
@@ -159,16 +162,19 @@ class Evaluator {
         for (const [name, fn] of library.functions) scope.functions.set(name, fn);
         for (const [name, module] of library.modules) scope.modules.set(name, module);
       } else if (statement.kind === "assignment") {
-        if (assignments.has(statement.name)) this.warn(`"${statement.name}" was assigned on line ${assignments.get(statement.name)!.location.line} but was overwritten`, statement.location);
+        if (assignments.has(statement.name) && !this.definitions.has(statement)) this.warn(`"${statement.name}" was assigned on line ${assignments.get(statement.name)!.location.line} but was overwritten`, statement.location);
         assignments.set(statement.name, statement);
       } else if (statement.kind === "function") scope.functions.set(statement.name, { kind: "function", parameters: statement.parameters, body: statement.body, scope });
       else if (statement.kind === "module") scope.modules.set(statement.name, { parameters: statement.parameters, body: statement.body, scope });
     }
     for (const [name, statement] of assignments) {
-      const defined = root && this.options.defines && Object.hasOwn(this.options.defines, name);
+      const defined = root && !this.definitions.has(statement) && this.options.defines && Object.hasOwn(this.options.defines, name);
       scope.values.set(name, defined ? this.options.defines![name] : yield* this.expression(statement.value, scope));
     }
-    if (root) for (const [name, value] of Object.entries(this.options.defines ?? {})) scope.values.set(name, value);
+    if (root) for (const [name, value] of Object.entries(this.options.defines ?? {})) {
+      const assignment = assignments.get(name);
+      if (!assignment || !this.definitions.has(assignment)) scope.values.set(name, value);
+    }
     return flat;
   }
 
@@ -539,7 +545,11 @@ class Evaluator {
 
 export async function evaluateScad(source: string, options: EvaluateOptions = {}): Promise<Evaluation> {
   const evaluator = new Evaluator(options);
-  const sources = await loadSources(source, { ...options, onDiagnostic: evaluator.diagnostic });
+  const sources = await loadSources(source + (options.definitions ? `\n${options.definitions}` : ""), { ...options, onDiagnostic: evaluator.diagnostic });
+  for (const statement of sources.statements) if (statement.location.offset >= source.length) {
+    if (statement.kind === "assignment") evaluator.definitions.add(statement);
+    else if (statement.kind !== "empty") throw new ScadEvaluationError("-D requires a variable assignment", statement.location);
+  }
   evaluator.imports = sources.imports;
   evaluator.result.fonts = sources.fonts;
   const execution = evaluator.run(sources.statements);

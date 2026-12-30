@@ -227,7 +227,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
     if (arg === "-G3") { result.groupFamily = 3; continue; }
     if (arg === "-G1") { result.groupFamily = 1; continue; }
     if (arg === "-G8") { result.groupFamily = 8; continue; }
-    if (arg === "-X" || option === "-xmlformat") { result.xml = true; continue; }
+    if (arg === "-X" || option === "-xmlformat") { result.xml = true; result.duplicates = true; continue; }
     if (arg === "-x" || option === "-exclude") {
       const name = value();
       if (!name || name.startsWith("-")) throw new Error("Invalid exclusion for " + arg);

@@ -538,6 +538,7 @@ export function createJoinCommand(factory: TableTextCommandsOptions = {}): Comma
           const row = rows[file]!;
           rows[file] = await next(file);
           releaseRow(row);
+          if (warned.has(file) && !options.unpaired.has(file)) break;
         }
       }
       if (warned.size) throw new PublicDiagnostic("input is not in sorted order");

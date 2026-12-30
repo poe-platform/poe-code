@@ -1433,6 +1433,10 @@ pub fn execute_git_cli_with_input(
                                 options.mode = crate::cli_files::DiffMode::Status;
                                 continue;
                             }
+                            "--raw" => {
+                                options.mode = crate::cli_files::DiffMode::Raw;
+                                continue;
+                            }
                             "--stat" => {
                                 options.mode = crate::cli_files::DiffMode::Stat;
                                 continue;

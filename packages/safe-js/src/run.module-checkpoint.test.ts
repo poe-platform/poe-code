@@ -92,7 +92,7 @@ it.each([false, true])("resumes scheduled module checkpoints (dynamic=%s)", asyn
   const now=vi.spyOn(Date, "now").mockImplementation(() => ++time);
   try {
     expect(await run(source, {sourceType: "module", filename: "entry", sourceResolver: id => ({id, source: leaf}),
-      snapshotIntervalMs: 1, snapshotBackend: {
+      snapshotIntervalMs: 4, snapshotBackend: {
         async read() {return undefined;},
         async write(snapshot) {checkpoints.push(JSON.parse(serializeSafeJSSnapshot(snapshot)));},
         async remove() {}

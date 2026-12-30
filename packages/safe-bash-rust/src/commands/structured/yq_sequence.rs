@@ -3528,16 +3528,25 @@ fn evaluate_operator(
                         )?,
                     };
                     let comparison = matches!(op, "==" | "!=" | "<" | "<=" | ">" | ">=");
+                    let null_addition = op == "+" && matches!(l, JVal::Null);
                     let style = if comparison {
                         None
                     } else {
                         arithmetic_style(first, second, op, &value)?
                     };
-                    let path = if comparison {
+                    let mut path = if comparison {
                         first.replacement_path()
                     } else {
                         first.path.clone()
                     };
+                    // A null key becomes a value at its original scalar path,
+                    // without the tag or quotes used in the internal mapping key.
+                    if null_addition && first.key_node == Some(true)
+                        && let Some(text) = first.scalar_spelling()
+                        && let Some(key) = path.last_mut()
+                    {
+                        *key = JVal::Str(text.to_owned());
+                    }
                     let reset_metadata = comparison && path.is_empty();
                     if emit(Candidate {
                         parsed_children: !matches!(value, JVal::Array(_) | JVal::Object(_))
@@ -3545,7 +3554,11 @@ fn evaluate_operator(
                         source: None,
                         value: Rc::new(value),
                         path,
-                        key_node: if comparison { None } else { first.key_node },
+                        key_node: if comparison || null_addition {
+                            None
+                        } else {
+                            first.key_node
+                        },
                         missing: false,
                         style,
                         scalar_text: None,

@@ -9,13 +9,22 @@ struct Case {
     input: String,
     expression: String,
     stdout: String,
+    #[serde(default)]
+    stderr: String,
+    #[serde(default)]
+    exit_code: i32,
 }
 
 #[test]
 fn is_key_matches_recorded_native_queries() {
     // Mike Farah yq 4.53.3 recordings. No external executable runs in tests.
-    let cases: Vec<Case> =
+    let mut cases: Vec<Case> =
         serde_json::from_str(include_str!("../fixtures/yq-is-key.json")).unwrap();
+    // Includes null-key arithmetic recordings from yq 4.53.3.
+    cases.extend(
+        serde_json::from_str::<Vec<Case>>(include_str!("../fixtures/yq-null-key-addition.json"))
+            .unwrap(),
+    );
     let mut failures = Vec::new();
     for redirected in [false, true] {
         let fs = Arc::new(MemoryVfs::new().fuse());
@@ -59,7 +68,7 @@ fn is_key_matches_recorded_native_queries() {
                 result.exit_code,
                 result.stdout.as_str(),
                 result.stderr.as_str(),
-            ) != (0, case.stdout.as_str(), "")
+            ) != (case.exit_code, case.stdout.as_str(), case.stderr.as_str())
             {
                 failures.push(format!(
                     "{}: {command}: {result:?}, expected {:?}",

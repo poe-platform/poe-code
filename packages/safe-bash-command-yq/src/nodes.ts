@@ -8,6 +8,7 @@ import { unicodeBreak, unicodeBlockValue, unicodeFlowSource } from "./unicode-br
 export type YamlModule = typeof import("yaml");
 export interface NativeDocument {
   doc: Document<Node>;
+  implicit?: boolean;
   filename: string;
   fileIndex: number;
   documentIndex: number;
@@ -716,7 +717,7 @@ export async function decodeDocuments(input: string | AsyncIterable<string>, fil
       doc.contents.comment = emptyEntryComments.join("\n");
       doc.comment = null;
     }
-    const document = { doc, filename: implicit ? "" : filename, fileIndex, documentIndex: documentCount++, format };
+    const document = { doc, implicit, filename: implicit && originalText.length === 0 ? "" : filename, fileIndex, documentIndex: documentCount++, format };
     if (onDocument) await onDocument(document);
     else documents.push(document);
   };

@@ -188,6 +188,9 @@ async function runCommand(context: CommandContext, limits: MikeLimits, work: Nat
       let hasDocument = false;
       for (const [fileIndex, filename] of (operands.length ? operands : ["-"]).entries()) {
         const accept = async (document: NativeDocument) => {
+          // Native eval-all preprocesses headers only for the first operand;
+          // later whitespace/comment-only YAML contributes no document.
+          if (options.all && options.headerPreprocess && fileIndex > 0 && document.implicit) return;
           hasDocument = true;
           const node = document.doc.contents;
           if (options.headerPreprocess && document.documentIndex === 0 && yaml.isScalar(node) && node.commentBefore) {

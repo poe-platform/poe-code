@@ -181,7 +181,7 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
             try {
               await decodeDocuments(source, "-", 0, "yaml", yaml, work, async document => {
                 const inferred = document.doc.contents!;
-                if (document.filename || !source.startsWith("\ufeff")) tag = nodeTag(inferred, yaml);
+                if (!document.implicit || !source.startsWith("\ufeff")) tag = nodeTag(inferred, yaml);
                 if (yaml.isScalar(inferred) && inferred.type === "PLAIN" && !inferred.tag) tag = customNumericTag(inferred.source ?? "") ?? tag;
                 throw first;
               });

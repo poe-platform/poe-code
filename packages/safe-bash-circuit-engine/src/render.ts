@@ -90,7 +90,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     `<text x="${f(x)}" y="${f(y)}" fill="${color}" stroke="none" font-size="${size}" text-anchor="${anchor}"${overline ? ' text-decoration="overline"' : ""}>${escape(value)}</text>`;
   const connections = new Map<string, { x: number; y: number; count: number }>();
   for (const [index, element] of circuit.elements.entries()) {
-    const [x, y] = element.start, [ex, ey] = element.kind === "potentiometer" ? elementPins(element, circuit.flags)[1]! : element.end;
+    const [x, y] = element.start, [ex, ey] = ["potentiometer", "scr"].includes(element.kind) ? elementPins(element, circuit.flags)[1]! : element.end;
     const dx = ex - x, dy = ey - y;
     const length = Math.hypot(dx, dy), center = length / 2;
     const angle = Math.atan2(dy, dx) * 180 / Math.PI;
@@ -375,6 +375,23 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         emit(`<path d="M${f(right)} 0H${f(length)}" stroke="${voltageColor(measurement.voltages[1]!)}"/>`);
         emit(`<path d="M${f(cx)} ${f(cy)}V${f(cy / 2)}H${f(tip)}V${6 * side}m-4 ${6 * side}l4 ${-6 * side}l4 ${6 * side}" stroke="${voltageColor(measurement.voltages[2]!)}"/>`);
       }
+    } else if (element.kind === "scr") {
+      const gate = elementPins(element, circuit.flags)[2]!;
+      const gx = length ? ((gate[0] - x) * dx + (gate[1] - y) * dy) / length : 0;
+      const gy = length ? (-(gate[0] - x) * dy + (gate[1] - y) * dx) / length : 0;
+      emit(`<path d="M0 0H${f(center - 8)}"/><path d="M${f(center + 8)} 0H${f(length)}" stroke="${voltageColor(measurement.voltages[1]!)}"/>`);
+      emit(`<path d="M${f(center - 8)} -9L${f(center + 8)} 0L${f(center - 8)} 9Z" fill="${color}"/>`);
+      emit(`<path d="M${f(center + 8)} -9V9" stroke="${voltageColor(measurement.voltages[1]!)}"/>`);
+      emit(`<path data-scr-gate="true" d="M${f(gx)} ${f(gy)}L${f(center + 8)} 0" stroke="${voltageColor(measurement.voltages[2]!)}"/>`);
+      const gateCharge = measurement.secondaryCharge ?? 0;
+      for (const [name, x1, y1, x2, y2, current, charge] of [
+        ["anode", 0, 0, center + 8, 0, measurement.current, measurement.charge],
+        ["cathode", center + 8, 0, length, 0, -measurement.currents[1]!, measurement.charge + gateCharge],
+        ["gate", gx, gy, center + 8, 0, measurement.currents[2]!, gateCharge]
+      ] as const) if (Math.abs(current) > 1e-10) {
+        const phase = ((charge * 50_000 % 1 + 1) % 1);
+        emit(`<circle data-scr-current="${name}" cx="${f(x1 + (x2 - x1) * phase)}" cy="${f(y1 + (y2 - y1) * phase)}" r="2.5" fill="${palette.accent}" stroke="none"/>`);
+      }
     } else if (element.kind === "spark-gap") {
       emit(`<path d="M0 0H${f(center - 10)}M${f(center + 10)} 0H${f(length)}"/>`);
       emit(`<path d="M${f(center - 10)} -6L${f(center - 4)} 0L${f(center - 10)} 6Z" fill="${voltageColor(measurement.voltages[0]!)}"/>`);
@@ -565,7 +582,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         emit(uprightText(leadLength - 4, -12, "+"));
       } else emit(`<path d="M0 0H${f(length)}"/><circle cx="${f(length)}" cy="0" r="3" fill="${palette.surface}"/>`);
     }
-    if (Math.abs(measurement.current) > 1e-10 && length > 40 && !["transistor", "mosfet", "jfet", "triode", "opamp", "comparator", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(element.kind)) {
+    if (Math.abs(measurement.current) > 1e-10 && length > 40 && !["transistor", "mosfet", "jfet", "triode", "scr", "opamp", "comparator", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(element.kind)) {
       const phase = ((measurement.charge * (["am-source", "fm-source"].includes(element.kind) ? -50_000 : 50_000)) % 1 + 1) % 1;
       emit(`<circle cx="${f(4 + phase * Math.max(4, left - 8))}" cy="0" r="2.5" fill="${palette.accent}" stroke="none"/>`);
     }

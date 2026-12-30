@@ -86,9 +86,10 @@ class Plain {
         case "Quoted": {const quote = node.c[0] === "DoubleQuote" ? '"' : "'"; parts.push(this.join([quote, await this.inline(node.c[1], `${p}.c[1]`), quote])); break;}
         case "Link": parts.push(await this.inline(node.c[1], `${p}.c[1]`)); break;
         case "Image": {
-          const label = await this.inline(node.c[1], `${p}.c[1]`), title = node.c[2][1];
-          const value = label || " ";
-          parts.push(title ? this.join([value, ' "', title, '"']) : value); break;
+          const alternate = node.c[1];
+          const label = alternate.length === 1 && alternate[0]?.t === "Str" && alternate[0].c === node.c[2][0]
+            ? "" : await this.inline(alternate, `${p}.c[1]`);
+          parts.push(this.join(["[", label, "]"])); break;
         }
         case "Note": parts.push(this.join(["[note: ", await this.blocks(node.c, `${p}.c`), "]"])); break;
         case "Span": parts.push(await this.inline(node.c[1], `${p}.c[1]`)); break;

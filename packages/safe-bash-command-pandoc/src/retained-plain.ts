@@ -14,7 +14,7 @@ type Job = {
   op: string; node: number; path: number; stage?: number; mode?: string;
   cursor?: number; end?: number; index?: number; text?: TextRange; count?: number;
   previous?: string; tag?: string; sep?: string; skip?: boolean; byCount?: boolean;
-  style?: string; delimiter?: string; start?: number; first?: string; rest?: string; empty?: string; title?: number;
+  style?: string; delimiter?: string; start?: number; first?: string; rest?: string; empty?: string;
   table?: number | undefined; parts?: Job[]; setCount?: number; noJoin?: boolean; always?: boolean;
 };
 
@@ -140,11 +140,6 @@ class PlainTape {
         if (job.mode === "surround") {
           const output = await this.text.from([job.first!]); await this.text.append(output, result); await this.text.append(output, await this.text.from([job.rest!])); result = output; this.reserveJoin(result, 3);
         }
-        if (job.mode === "image") {
-          if (!result.units) result = await this.text.from([" "]);
-          const title = await this.text.from(this.tree.scalarChunks(job.title!));
-          if (title.units) {await this.text.append(result, await this.text.from([' "'])); await this.text.append(result, title); await this.text.append(result, await this.text.from(['"'])); this.reserveJoin(result, 4);}
-        }
         if (job.mode === "tableCell") {
           for await (const chunk of this.text.chunks(result)) if (/[\n\r\t]/u.test(chunk)) {
             await this.storage.write(job.table!, new Uint8Array([1])); break;
@@ -266,8 +261,13 @@ class PlainTape {
           await this.push(await contentPart("inlines", 1)); continue;
         }
         if (tag === "Image") {
-          await this.push({...this.post(job.node, job.path, "image"), title: await this.at(await this.at(content!, 2), 1)});
-          await this.push(await contentPart("inlines", 1)); continue;
+          const alternate = await contentPart("inlines", 1);
+          if ((await this.tree.describe(alternate.node)).children === 1) {
+            const label = await this.at(alternate.node, 0);
+            if (await this.tag(label) === "Str" && await this.tree.equalText((await this.tree.property(label, "c"))!, await this.at(await this.at(content!, 2), 0))) alternate.op = "empty";
+          }
+          await this.push({...this.post(job.node, job.path, "surround"), first: "[", rest: "]"});
+          await this.push(alternate); continue;
         }
         if (tag === "Note") {
           await this.push({...this.post(job.node, job.path, "surround"), first: "[note: ", rest: "]"});

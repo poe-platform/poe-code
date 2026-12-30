@@ -45,7 +45,7 @@ it("renders nested and empty list items with hanging indentation and meaningful 
 });
 it("renders link labels, empty image boundaries and inline notes", async () => {
   const url = "https://example.test/" + "segment/".repeat(30);
-  expect(await plain(d(p({t: "Link", c: [a, [s("label")], [url, "Title"]]}, {t: "Space"}, {t: "Link", c: [a, [s(url)], [url, ""]]}, {t: "Space"}, s("before"), {t: "Image", c: [a, [], ["pic.png", ""]]}, s("after"), {t: "Note", c: [p(s("one")), p(s("two"))]})))).toMatchObject({text: `label ${url} before after[note: one\n\ntwo]\n`});
+  expect(await plain(d(p({t: "Link", c: [a, [s("label")], [url, "Title"]]}, {t: "Space"}, {t: "Link", c: [a, [s(url)], [url, ""]]}, {t: "Space"}, s("before"), {t: "Image", c: [a, [], ["pic.png", ""]]}, s("after"), {t: "Note", c: [p(s("one")), p(s("two"))]})))).toMatchObject({text: `label ${url} before[]after[note: one\n\ntwo]\n`});
 });
 it("preserves multi-paragraph cells, captions and all physical rows", async () => {
   expect(await plain(d({t: "Table", c: [a, [[s("Short")], [p(s("Long"))]], [["AlignDefault", {t: "ColWidthDefault"}], ["AlignDefault", {t: "ColWidthDefault"}]], [a, []], [[a, 0, [], [[a, [[a, "AlignDefault", 1, 1, [p(s("one")), p(s("two"))]], [a, "AlignDefault", 1, 1, [p(s("end"))]]]]]]], [a, []]]}))).toMatchObject({text: "Short\n\nLong\none\n\ntwo\tend\n"});
@@ -80,7 +80,7 @@ it("preserves line blocks, inline code, definitions, figure body content", async
     {t: "DefinitionList", c: [[[s("term")], [[p(s("first")), p(s("second"))]]]]},
     {t: "Figure", c: [a, [[s("short")], [p(s("caption"))]], [p({t: "Image", c: [a, [s("alt")], ["image.png", "image title"]]})]]},
     {t: "BlockQuote", c: [p(s("quoted"))]}, {t: "HorizontalRule"}
-  ))).toMatchObject({text: `one   a\tb   two\n三\n\nأربعة\n\nterm\n  first\n\n  second\n\nalt "image title"\n\n  quoted\n\n${"-".repeat(72)}\n`, diagnostics: []});
+  ))).toMatchObject({text: `one   a\tb   two\n三\n\nأربعة\n\nterm\n  first\n\n  second\n\n[alt]\n\n  quoted\n\n${"-".repeat(72)}\n`, diagnostics: []});
 });
 it("preserves raw block source, bounds diagnostics, and accepts a bounded columns policy", async () => {
   const document = d({t: "RawBlock", c: ["latex", "a\\quad b"]});

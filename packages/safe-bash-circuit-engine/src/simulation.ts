@@ -695,7 +695,11 @@ export class CircuitSimulation {
         conductance(a, output, 1 / (e.params[0]! * e.params[1]!));
         conductance(b, output, 1 / (e.params[0]! * (1 - e.params[1]!)));
       } else if (e.kind === "analog-switch") {
-        const pins = this.nodes[i]!, closed = (at(pins.at(-1)!) >= e.params[2]!) !== !!(e.flags & 1);
+        const pins = this.nodes[i]!;
+        // Saved gate outputs seed feedback gates, but have not reached a
+        // switch's control terminal before the first electrical solve.
+        const control = this.steps === 1 && iteration === 0 ? 0 : at(pins.at(-1)!);
+        const closed = (control >= e.params[2]!) !== !!(e.flags & 1);
         digital[i] = closed ? 1 : 0;
         conductance(a, b, 1 / e.params[closed ? 0 : 1]!);
         if (e.type === "160") conductance(a, pins[2]!, 1 / e.params[closed ? 1 : 0]!);

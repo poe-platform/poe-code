@@ -51,7 +51,7 @@ voltages; outputs respect thresholds and H/L or numeric labels. Changeover switc
 contact, including multiple throws and an optional center-off position. Analog switches
 preserve on/off resistance, control threshold, inversion and flipped terminal layout.
 Their control pin draws no current. Terminal currents include off-contact leakage;
-the scalar current reports the selected contact. Switches use the current solver
+the scalar current reports the selected contact. Switch controls start at zero before the first electrical solve, even when a connected gate has a saved high output. Switches then use the current solver
 estimate without requesting additional iterations, as in Falstad. The drawn arm
 follows the displayed control; measurements retain the contact used by that step.
 Analog-switch flag `2` is not yet supported.

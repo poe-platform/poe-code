@@ -119,7 +119,7 @@ use Shockley's equation. Zener diodes include reverse breakdown at the saved
 voltage and a bent-cathode symbol. XML `default-zener` and custom `<dm>` Zener
 models preserve saturation current, ideality, breakdown voltage and series
 resistance. Unsupported model parameters produce errors. Modern `default-led` LEDs include their series resistance,
-ideality and saturation current. XML LEDs without a model use this modern default;
+ideality and saturation current. LED brightness follows forward current on the imported logarithmic scale and respects the saved full-brightness current (`mbc` in XML). XML LEDs without a model use this modern default;
 legacy records retain `old-default-led` behavior. Op-amps use finite gain and output rails. Saved differential input bias selects their initial feedback state. Comparator settling is deterministic; oscillator edge timing can differ by a timestep from Falstad, whose convergence path can vary between identical imports.
 NPN/PNP transistors use the default Ebers–Moll model with configurable forward
 beta, including cutoff, reverse operation and saturation. Terminal measurements

@@ -274,8 +274,10 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       if (resistance < 0) fail("source internal resistance must be nonnegative");
       params.push(resistance);
     }
+    const maxBrightnessCurrent = kind === "led" ? number(flags & 3 ? 10 : 9, .01) : undefined;
     elements.push(Object.freeze({ kind: kind!, type, start: [coordinates[0]!, coordinates[1]!] as const,
-      end: [coordinates[2]!, coordinates[3]!] as const, flags, params: Object.freeze(params), label, line: index + 1 }));
+      end: [coordinates[2]!, coordinates[3]!] as const, flags, params: Object.freeze(params),
+      ...(maxBrightnessCurrent === undefined ? {} : { maxBrightnessCurrent }), label, line: index + 1 }));
   }
   if (!elements.length && !hasHeader) throw new Error("circuit contains no elements");
   return Object.freeze({ elements: Object.freeze(elements), timeStep, flags: displayFlags });

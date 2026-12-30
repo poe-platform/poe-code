@@ -189,7 +189,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): string
       get("vG"); get("vS"); get("vD");
     }
     else if (name === "LED") {
-      params = [get("mo", "default-led"), get("cr", "1"), get("cg", "0"), get("cb", "0")]; get("mbc");
+      params = [get("mo", "default-led"), get("cr", "1"), get("cg", "0"), get("cb", "0"), get("mbc", ".01")];
     } else if (name === "a") {
       params = [get("ma", "15"), get("mi", "-15"), get("ga", "100000"), get("vd", "0")];
     } else if (name === "x") params = [get("si", "16"), get("te")];

@@ -4,7 +4,7 @@ import type { Budget } from "./budget.js";
 import { canonicalizeIntlOffsetZone } from "./intl-offset-zone.js";
 import { canonicalizeGuestLocales, convertIntlOption, intlOptionsObject, readIntlProperty, type IntlOptionType, type LocaleListState, type IntlOptionState } from "./intl-options.js";
 import { retainValues } from "./resources.js";
-import { sandboxNumber, sandboxString, type PrimitiveConversionState } from "./string-coercion.js";
+import { sandboxNumber, type PrimitiveConversionState } from "./string-coercion.js";
 import type { SandboxCallContext, SandboxValue } from "./values.js";
 
 const NativeDateTimeFormat = Intl.DateTimeFormat;
@@ -71,12 +71,8 @@ export async function readDateTimeFormatOptions(
             throw new RangeError("fractionalSecondDigits must be between 1 and 3.");
           state.options[key] = Math.floor(number);
         } else if (type === "zone") {
-          const option = state.option ??= {cursor: 0};
-          option.text ??= await sandboxString(value, budget, context, new Set(),
-            option.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
-          delete option.conversion;
-          const text = option.text;
-          while (option.cursor < text.length) {budget.visitNode(); option.cursor++;}
+          const text = await convertIntlOption(value, key, undefined, budget, context, undefined,
+            state.option ??= {cursor: 0}) as string;
           // Validate before accessing later guest options, independently of
           // host ICU support for fixed-offset identifiers.
           const offset = canonicalizeIntlOffsetZone(text);

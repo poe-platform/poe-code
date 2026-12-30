@@ -280,8 +280,10 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       emit(`<path d="${path}"/>`);
     } else if (element.kind === "diode" || element.kind === "led") {
       lead();
-      const glow = element.kind === "led" && measurement.current > 1e-5;
-      const ledColor = `rgb(${element.params.slice(1, 4).map(c => Math.round(c * 255)).join(",")})`;
+      const brightness = element.kind === "led" && measurement.current > 0 && (element.maxBrightnessCurrent ?? .01) >= 0
+        ? Math.max(0, Math.min(1, 1 + .2 * Math.log(measurement.current / (element.maxBrightnessCurrent ?? .01)))) : 0;
+      const glow = brightness > 0;
+      const ledColor = `rgb(${element.params.slice(1, 4).map(c => Math.floor(c * brightness * 255)).join(",")})`;
       if (glow) emit(`<circle cx="${f(center)}" cy="0" r="21" fill="${ledColor}" opacity="0.15" stroke="none"/>`);
       emit(`<path d="M${f(left)} 0H${f(center - 10)}M${f(center + 10)} 0H${f(right)}M${f(center - 10)} -11L${f(center + 10)} 0L${f(center - 10)} 11ZM${f(center + 10)} -12V12${element.type === "z" ? `h-5m5 -24h5` : ""}" fill="${glow ? ledColor : palette.surface}"/>`);
       if (element.kind === "led") emit(`<path d="M${f(center + 2)} -17l8 -8m-5 0h5v5M${f(center + 12)} -14l8 -8m-5 0h5v5"/>`);

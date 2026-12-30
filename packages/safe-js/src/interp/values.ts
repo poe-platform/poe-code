@@ -6,7 +6,7 @@ import {importGroupContext, promiseImportGroups} from "./import-group.js";
 import { hostCallInvocations } from "./host-call-state.js";
 import { createTrackedProxy } from "../platform/types.js";
 import { runDataCopy, type DataCopyOperation } from "./data-copy.js";
-import { withMeasurementSeen, type MeasurementSeen } from "./measurement-seen.js";
+import { createMeasurementSeen, withMeasurementSeen, type MeasurementSeen } from "./measurement-seen.js";
 import { readNativeMap, readNativeSet } from "./native-collections.js";
 import { nativeConstructorName } from "./native-constructor-name.js";
 import { bindOtelSpan, getBoundOtelSpan } from "../observability/otel.js";
@@ -1109,6 +1109,19 @@ export function measureSandboxData(
   return withMeasurementSeen(seen => measureSandboxDataWithSeen(values, options, seen, false, onRootMeasured, onSymbolMeasured));
 }
 
+interface DataMeasurement {
+  add(value: unknown): number;
+  size(): number;
+  dispose(): void;
+}
+
+export function createSandboxDataMeasurement(
+  options: Parameters<typeof measureSandboxData>[1] = defaultDataMeasurementOptions,
+  onSymbolMeasured?: (symbol: symbol) => void
+): DataMeasurement {
+  return initializeDataMeasurement(options, createMeasurementSeen(), false, onSymbolMeasured);
+}
+
 function measureSandboxDataWithSeen(
   values: Iterable<unknown>,
   options: {
@@ -1123,8 +1136,40 @@ function measureSandboxDataWithSeen(
   onRootMeasured?: (usage: number) => void,
   onSymbolMeasured?: (symbol: symbol) => void
 ): number {
+  const measurement = initializeDataMeasurement(options, seen, retainCode, onSymbolMeasured);
+  try {
+    if (retainCode) return 0;
+    for (const value of values) {
+      const usage = measurement.add(value);
+      onRootMeasured?.(usage);
+    }
+    return measurement.size();
+  } finally { measurement.dispose(); }
+}
+
+function initializeDataMeasurement(
+  options: {
+    ignoreClosures?: boolean;
+    ignoreClosureCaptures?: boolean;
+    ignoreHostObjectPrototypes?: boolean;
+    compileTickets?: Set<CompileTicket>;
+    excludedValues?: WeakSet<object>;
+  },
+  seen: MeasurementSeen,
+  retainCode: boolean,
+  onSymbolMeasured?: (symbol: symbol) => void
+): DataMeasurement {
   const seenSymbols = retainCode ? new NativeMeasurementSet<symbol>() : new Set<symbol>();
   let usage = 0;
+  let projectedCharges: Map<object, number> | undefined;
+  const markSeen = (value: object): void => {
+    seen.add(value);
+    const projected = projectedCharges?.get(value);
+    if (projected !== undefined) {
+      usage -= projected;
+      projectedCharges!.delete(value);
+    }
+  };
   const projectedPrimitives: Array<{ target: object; values: readonly unknown[]; depth: number }> = [];
   let pendingArguments: Array<{ state: Pick<DeferredArgumentsData, "read">; units: number | undefined; depth: number }> | undefined;
   let pendingFunctions: Array<DeferredFunctionData | undefined> | undefined;
@@ -1365,7 +1410,7 @@ function measureSandboxDataWithSeen(
         if (seen.has(value) || options.excludedValues?.has(value)) break entry;
         const intrinsicRoot = intrinsicDataRoots.get(value);
         if (intrinsicRoot !== undefined) {
-          seen.add(value);
+          markSeen(value);
           if (seen.has(intrinsicRoot.target)) break entry;
           projectedPrimitives.push({ ...intrinsicRoot, depth });
           // Traverse references now, so another projection can expose an owner
@@ -1376,7 +1421,7 @@ function measureSandboxDataWithSeen(
         }
         const bindingRoot = readScopeAccountingRoot(value);
         if (bindingRoot !== undefined) {
-          seen.add(value);
+          markSeen(value);
           if (bindingRoot.arguments !== undefined) {
             const state = bindingRoot.arguments;
             const current = state.read();
@@ -1415,7 +1460,7 @@ function measureSandboxDataWithSeen(
             }
             assertSandboxDataDepth(depth);
             if (!rootOwnsCharge && !seen.has(deferred.chargeIdentity)) {
-              seen.add(deferred.chargeIdentity);
+              markSeen(deferred.chargeIdentity);
               usage++;
             }
             // Private parallel vectors retain each original depth without
@@ -1476,7 +1521,7 @@ function measureSandboxDataWithSeen(
         }
         const closureData = readFrozenClosureData(value);
         assertSandboxDataDepth(depth);
-        seen.add(value);
+        markSeen(value);
 
         const unlocked = waiting?.get(value);
         if (unlocked !== undefined) {
@@ -1488,7 +1533,7 @@ function measureSandboxDataWithSeen(
         const chargeIdentity = closureData?.chargeIdentity;
         if (chargeIdentity === undefined) usage++;
         else if (!seen.has(chargeIdentity)) {
-          seen.add(chargeIdentity);
+          markSeen(chargeIdentity);
           usage++;
         }
         const moduleRoots = moduleNamespaceRetainedValues.get(value);
@@ -1793,7 +1838,7 @@ function measureSandboxDataWithSeen(
         if (isSandboxSharedArrayBuffer(value)) {
           const storage = sharedArrayBufferStorage(value);
           if (!seen.has(storage.block)) {
-            seen.add(storage.block);
+            markSeen(storage.block);
             usage += storage.byteLength;
           }
         }
@@ -2279,20 +2324,12 @@ function measureSandboxDataWithSeen(
     }
   };
 
-  if (retainCode) {
-    retainedMeasurementCode = visit;
-    collector.close();
-    return 0;
-  }
-  try {
-    for (const value of values) {
-      visit(value);
-      onRootMeasured?.(usage);
-    }
+  if (retainCode) retainedMeasurementCode = visit;
+  let readyIndex = 0;
+  let primitiveIndex = 0;
+  const size = (): number => {
     // Weak values may expose further keys or collections. Newly unlocked entries
     // append to this worklist, so unrooted cycles never bootstrap themselves.
-    let readyIndex = 0;
-    let primitiveIndex = 0;
     let materialized: boolean;
     do {
       const revision = getDeferredMaterializationRevision();
@@ -2334,8 +2371,16 @@ function measureSandboxDataWithSeen(
       for (; primitiveIndex < projectedPrimitives.length; primitiveIndex++) {
         const projection = projectedPrimitives[primitiveIndex]!;
         if (seen.has(projection.target)) continue;
+        const before = usage;
         for (const item of projection.values)
           if ((typeof item !== "object" || item === null) && typeof item !== "symbol") visit(item, projection.depth);
+        // Convert each primitive once in this walk. If a later root or deferred
+        // binding exposes the carrier, markSeen removes this provisional charge.
+        const units = usage - before;
+        if (units !== 0) {
+          projectedCharges ??= new Map();
+          projectedCharges.set(projection.target, (projectedCharges.get(projection.target) ?? 0) + units);
+        }
       }
       // Primitive conversion hooks can also force an earlier pending binding.
       if ((pendingArguments !== undefined || pendingFunctions !== undefined) && primitiveIndex !== previousPrimitiveIndex)
@@ -2348,7 +2393,8 @@ function measureSandboxDataWithSeen(
     } while ((pendingArguments !== undefined || pendingFunctions !== undefined) &&
       (materialized || readyIndex < (ready?.length ?? 0)));
     return usage;
-  } finally {
+  };
+  const dispose = (): void => {
     collector.close();
     firstSeenCapture = undefined;
     secondSeenCapture = undefined;
@@ -2380,7 +2426,8 @@ function measureSandboxDataWithSeen(
         frame.collection = undefined;
       }
     }
-  }
+  };
+  return {add(value) { visit(value); return usage; }, size, dispose};
 }
 
 export function reconcileCompiledValues(

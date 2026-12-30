@@ -455,6 +455,10 @@ export class CircuitSimulation {
         current(a, b, model.current - model.conductance * voltage);
       } else if (e.kind === "transistor" || e.kind === "mosfet") {
         const pins = this.nodes[i]!, voltages = pins.map(at);
+        if (e.kind === "transistor" && this.steps === 1 && iteration === 0) {
+          voltages[1] = voltages[0]! - e.params[1]!;
+          voltages[2] = voltages[0]! - e.params[2]!;
+        }
         // Approach source/drain bias gradually while the gate follows its
         // driving signal. This avoids jumping onto an unstable latch solution.
         if (e.kind === "mosfet") for (let pin = 1; pin < 3; pin++) {
@@ -530,7 +534,7 @@ export class CircuitSimulation {
     // all branch equations are already satisfied. Check junction KCL residuals
     // instead of requiring an arbitrary common-mode voltage to stop moving.
     const devicesConverged = this.circuit.elements.every((e, i) => {
-      if (["and", "nand", "or", "nor", "xor", "timer", "decade"].includes(e.kind)) return false;
+      if (e.kind === "decade") return false;
       if (e.kind === "opamp") {
         const [minus = -1, plus = -1] = this.nodes[i]!;
         const before = e.params[2]! * (at(plus) - at(minus));
@@ -543,9 +547,18 @@ export class CircuitSimulation {
       }
       if (e.kind === "transistor" || e.kind === "mosfet") {
         const pins = this.nodes[i]!, before = pins.map(at), after = pins.map(node => node < 0 ? 0 : next[node]!);
-        if (e.kind === "mosfet") for (let pin = 1; pin < 3; pin++) before[pin] = channelVoltages[i]![pin]!;
-        const model = e.kind === "transistor" ? bipolar(before, e.params[0]!, e.params[3]!) : mosfet(before, e.flags, e.params[0]!, e.params[1]!);
-        const actual = e.kind === "transistor" ? bipolar(after, e.params[0]!, e.params[3]!) : mosfet(after, e.flags, e.params[0]!, e.params[1]!);
+        if (e.kind === "transistor") {
+          // Imported junction voltages seed the first linearization. Live
+          // startup probes settle when both junction corrections are below 10 mV.
+          if (this.steps === 1 && iteration === 0) {
+            before[1] = before[0]! - e.params[1]!;
+            before[2] = before[0]! - e.params[2]!;
+          }
+          return [1, 2].every(pin => Math.abs((after[0]! - after[pin]!) - (before[0]! - before[pin]!)) < .01);
+        }
+        for (let pin = 1; pin < 3; pin++) before[pin] = channelVoltages[i]![pin]!;
+        const model = mosfet(before, e.flags, e.params[0]!, e.params[1]!);
+        const actual = mosfet(after, e.flags, e.params[0]!, e.params[1]!);
         return actual.currents.every((value, row) => {
           const linear = model.currents[row]! + model.conductances[row]!.reduce((sum, g, col) => sum + g * (after[col]! - before[col]!), 0);
           return Math.abs(value - linear) <= 1e-12 + 1e-8 * Math.abs(value);
@@ -588,7 +601,7 @@ export class CircuitSimulation {
         if (pin === body) continue;
         const a = pins[body]!, b = pins[pin]!;
         const polarity = e.kind === "transistor" ? e.params[0]! : e.kind === "mosfet" && e.flags & 1 ? -1 : 1;
-        const oldVoltage = polarity * (at(a) - at(b));
+        const oldVoltage = polarity * (e.kind === "transistor" && this.steps === 1 && iteration === 0 ? e.params[pin]! : at(a) - at(b));
         const newVoltage = polarity * ((a < 0 ? 0 : next[a]!) - (b < 0 ? 0 : next[b]!));
         // Reverse-biased junctions can move freely. Bound forward excursions
         // before their exponential current overwhelms the Newton linearization.

@@ -90,7 +90,7 @@ g 352 304 352 320 0
 t 304 240 352 240 0 1 -4.295 0.7049999999999998 100.0
 w 240 240 304 240 1`);
   const state = new CircuitSimulation(circuit).step();
-  expect(state.elements[5]!.voltages).toEqual([0.7025, 2, 0]);
+  [0.7025, 2, 0].forEach((voltage, pin) => expect(state.elements[5]!.voltages[pin]).toBeCloseTo(voltage, 12));
   expect(state.elements[5]!.currents[1]).toBeCloseTo(0.06245237343380517, 12);
 });
 

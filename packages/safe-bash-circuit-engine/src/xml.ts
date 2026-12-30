@@ -14,7 +14,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): { reco
   const records: string[][] = [["$", settings.get("f") ?? "1", settings.get("ts") ?? "0.000005"]];
   const scopes: CircuitScope[] = [];
   const aliases: Readonly<Record<string, string>> = {
-    Triode: "173",
+    Triode: "173", tt: "169",
     Lamp: "181",
     TunnelDiode: "175", Varactor: "176", Latch: "168", DAC: "166", ADC: "167", mux: "184", dmux: "185", ssd: "157", SparkGap: "187", Ammeter: "370", PhaseComp: "161", VCO: "158", And: "150", Nand: "151", Or: "152", Nor: "153", Xor: "154", DFlipFlop: "155", JKFlipFlop: "156", LED: "162", VarRail: "172", sw: "170", as: "159", as2: "160", pt: "174", CC2: "179", tl: "171", dd: "419", ctr: "164", aout: "211", rl: "178", Schmitt: "182", InvertingSchmitt: "183"
   };
@@ -129,6 +129,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): { reco
     else if (name === "FM") params = [get("cf", "800"), get("sf", "40"), get("mv", "5"), get("dv", "200")];
     else if (name === "aout") params = [get("du", "1"), get("sa", "8000"), get("la", "1")];
     else if (name === "tl") params = [get("de", "1"), get("im", "75"), get("wi", "0")];
+    else if (name === "tt") params = [get("in", "4"), get("ra", "1"), get("c0", "0"), get("c1", "0"), get("c2", "0"), get("co", ".99")];
     else if (name === "T") params = [get("in", "4"), get("ra", "1"), get("c0", "0"), get("c1", "0"), get("co", ".999"), get("isat", "0"), get("wi", "32")];
     else if (name === "CC2") params = [get("ga", "1")];
     else if (name === "Gyrator") params = [get("r", "1000"), get("wi", "32")];

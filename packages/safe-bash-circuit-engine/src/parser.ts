@@ -3,7 +3,7 @@ import { xmlCircuitRecords } from "./xml.js";
 import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, type ElementKind } from "./types.js";
 
 const kinds: Readonly<Record<string, ElementKind>> = {
-  "173": "triode",
+  "173": "triode", "169": "tapped-transformer",
   "181": "lamp", WattmeterTrue: "wattmeter",
   w: "wire", rw: "wire", g: "ground", r: "resistor", ThermistorNTC: "resistor", m: "memristor", c: "capacitor", pc: "capacitor", l: "inductor", T: "transformer", cr: "crystal", Gyrator: "gyrator",
   v: "voltage", R: "rail", A: "rail", n: "rail", "172": "rail", "170": "sweep", i: "current", s: "switch", S: "switch", O: "probe", p: "probe", "211": "audio-output", x: "text", b: "box", Line: "line", ln: "label", "207": "label",
@@ -131,6 +131,12 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       if (params[1]! <= 0) fail("transmission line impedance must be positive");
       if (flags) fail("unsupported transmission line flags");
       if (coordinates[0] !== coordinates[2] && coordinates[1] !== coordinates[3]) fail("transmission line must be horizontal or vertical");
+    } else if (kind === "tapped-transformer") {
+      params = [number(6, 4), number(7, 1), number(8, 0), number(9, 0), number(10, 0), number(11, .99)];
+      if (params[0]! <= 0) fail("transformer inductance must be positive");
+      if (params[1]! <= 0) fail("transformer ratio must be positive");
+      if (params[5]! < 0 || params[5]! >= 1) fail("transformer coupling must be between zero and one, excluding one");
+      if (flags & ~3) fail("unsupported tapped transformer flags");
     } else if (kind === "transformer") {
       params = [number(6, 4), number(7, 1), number(8, 0), number(9, 0), number(10, .999),
         xml ? number(12, coordinates[3]! - coordinates[1]! || 32) : coordinates[3]! - coordinates[1]! || 32];

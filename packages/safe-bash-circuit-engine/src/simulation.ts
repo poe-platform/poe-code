@@ -331,6 +331,7 @@ export class CircuitSimulation {
     // iterations. A purely linear circuit therefore propagates one stage per step.
     const nonlinear = this.circuit.elements.some(e => ["diode", "led", "transistor", "mosfet", "opamp", "and", "nand", "or", "nor", "xor", "timer", "decade"].includes(e.kind));
     const junctionOnly = !this.circuit.elements.some(e => ["opamp", "and", "nand", "or", "nor", "xor", "timer", "decade"].includes(e.kind));
+    const hasMosfet = this.circuit.elements.some(e => e.kind === "mosfet");
     let solution: Float64Array<ArrayBufferLike> = this.solution.slice(), converged = !nonlinear;
     if (this.steps === 1) {
       // Saved gate outputs break the symmetric, unstable solution of latches.
@@ -408,8 +409,9 @@ export class CircuitSimulation {
         // driving signal. This avoids jumping onto an unstable latch solution.
         if (e.kind === "mosfet") for (let pin = 1; pin < 3; pin++) {
           const previous = channelVoltages[i]![pin]!;
-          channelLimited ||= Math.abs(voltages[pin]! - previous) > 0.5;
-          voltages[pin] = previous + Math.max(-0.5, Math.min(0.5, voltages[pin]! - previous));
+          const bound = Math.max(0.5, 0.1 * Math.abs(previous));
+          channelLimited ||= Math.abs(voltages[pin]! - previous) > bound;
+          voltages[pin] = previous + Math.max(-bound, Math.min(bound, voltages[pin]! - previous));
           channelVoltages[i]![pin] = voltages[pin]!;
         }
         const model = e.kind === "transistor" ? bipolar(voltages, e.params[0]!, e.params[3]!) : mosfet(voltages, e.flags, e.params[0]!, e.params[1]!);
@@ -496,7 +498,15 @@ export class CircuitSimulation {
     });
     if (!nonlinear || (!channelLimited && (delta < 1e-8 || junctionsConverged))) { solution = next; converged = true; break; }
     // Damping bounds junction voltage changes while Newton finds the operating point.
-    let damping = junctionOnly ? 1 : Math.min(1, 0.5 / delta);
+    let damping = hasMosfet || junctionOnly ? 1 : Math.min(1, 0.5 / delta);
+    // Keep the normal startup path that resolves symmetric CMOS latches. If
+    // it stalls, use the remaining iteration budget to damp all MOS terminals
+    // together: floating gate guesses can otherwise jump between remote bias
+    // points despite the source/drain stamp limits.
+    if (hasMosfet && iteration >= Math.floor(this.limits.maxIterations / 2)) for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "mosfet") {
+      for (const node of this.nodes[i]!) if (node >= 0 && next[node] !== solution[node])
+        damping = Math.min(damping, (0.5 + 0.1 * Math.abs(solution[node]!)) / Math.abs(next[node]! - solution[node]!));
+    }
     for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "opamp") {
       const [minus = -1, plus = -1, output = -1] = this.nodes[i]!;
       const before = at(plus) - at(minus), after = (plus < 0 ? 0 : next[plus]!) - (minus < 0 ? 0 : next[minus]!);

@@ -108,7 +108,11 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       lead();
       emit(`<rect x="${f(left)}" y="-6" width="${f(right - left)}" height="12" rx="2" fill="${palette.surface}"/>`);
     } else if (element.kind === "capacitor") {
-      emit(`<path d="M0 0H${f(center - 4)}M${f(center - 4)} -13V13M${f(center + 4)} -13V13M${f(center + 4)} 0H${f(length)}"/>`);
+      emit(`<path d="M0 0H${f(center - 4)}M${f(center - 4)} -13V13M${f(center + 4)} 0H${f(length)}"/>`);
+      if (element.type === "pc") {
+        emit(`<path d="M${f(center + 8)} -13Q${f(center)} 0 ${f(center + 8)} 13"/>`);
+        emit(uprightText(center - 14, -10, "+"));
+      } else emit(`<path d="M${f(center + 4)} -13V13"/>`);
     } else if (element.kind === "inductor") {
       lead();
       let path = `M${f(left)} 0`;

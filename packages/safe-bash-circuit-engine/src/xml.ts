@@ -36,9 +36,10 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): string
       if (name === "O") get("sc");
     } else if (name === "M") params = [get("th", "2.5")];
     else if (name === "r") params = [get("r", "1000")];
-    else if (name === "c") {
+    else if (name === "c" || name === "pc") {
       // iv is an editor reset preference; vd is the saved internal capacitor voltage.
       params = [get("c", "0.00001"), get("vd", "0"), get("iv", "0"), get("sr", "0")];
+      if (name === "pc") params.push(get("mv", "1"));
     } else if (name === "l") {
       params = [get("l", "1"), get("i", "0")]; get("ic"); // Likewise, i is the saved current.
       if (Number(get("isat", "0")) !== 0) throw new Error("unsupported inductor saturation 'isat'");

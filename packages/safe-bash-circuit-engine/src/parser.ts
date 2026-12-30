@@ -2,7 +2,7 @@ import { xmlCircuitRecords } from "./xml.js";
 import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, type ElementKind } from "./types.js";
 
 const kinds: Readonly<Record<string, ElementKind>> = {
-  w: "wire", g: "ground", r: "resistor", c: "capacitor", l: "inductor",
+  w: "wire", g: "ground", r: "resistor", c: "capacitor", pc: "capacitor", l: "inductor",
   v: "voltage", R: "rail", "172": "rail", "170": "sweep", i: "current", s: "switch", S: "switch", O: "probe", p: "probe", x: "text",
   d: "diode", "162": "led", a: "opamp", f: "mosfet", L: "logic-input", M: "logic-output", I: "inverter",
   "150": "and", "151": "nand", "152": "or", "153": "nor", "154": "xor", "165": "timer", "163": "decade", t: "transistor"
@@ -66,6 +66,11 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
         const series = xml || flags & 4 ? number(9, 0) : 0;
         if (series < 0) fail("capacitor series resistance must be nonnegative");
         params.push(series);
+        if (type === "pc") {
+          const reverse = number(10, 1);
+          if (reverse < 0) fail("capacitor reverse voltage limit must be nonnegative");
+          params.push(reverse);
+        }
       }
     } else if (kind === "sweep") {
       params = [number(6), number(7), number(8, 5), number(9, 0.1)];

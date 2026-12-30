@@ -503,6 +503,7 @@ export class CircuitSimulation {
       if (e.kind === "resistor") amperes = voltage / e.params[0]!;
       const previous = this.state.elements[i]!, trapezoidal = !(e.flags & 2);
       if (e.kind === "capacitor") {
+        if (e.type === "pc" && voltage < -e.params[3]!) throw new Error("capacitor exceeded max reverse voltage");
         const series = this.capacitorResistance[i]!, resistance = timeStep / ((trapezoidal ? 2 : 1) * e.params[0]!);
         amperes = (voltage - previous.voltage + (series - (trapezoidal ? resistance : 0)) * previous.current) / (resistance + series);
       }

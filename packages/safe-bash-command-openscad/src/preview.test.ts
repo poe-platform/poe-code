@@ -1,0 +1,84 @@
+import { describe, expect, test } from "vitest";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { createCommandArguments, readFuseFile, writeFuseFile, toByteSource, type CommandDefinition } from "safe-bash-contracts";
+import { createOpenScadCommand, openScadCommands, type OpenScadCommandsOptions } from "./index.js";
+
+async function run(args: string[], source: string, options: OpenScadCommandsOptions = {}, command = createOpenScadCommand(options)) {
+  const signal = new AbortController().signal;
+  const fs = createMemoryFuseFileSystem(), stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
+  await writeFuseFile(fs, "/model.scad", new TextEncoder().encode(source));
+  const result = await command.execute({ command: "openscad", args: createCommandArguments(args).args,
+    cwd: "/", env: {}, fs, signal, stdin: toByteSource(source),
+    stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
+  return { ...result, fs, stdout: new Uint8Array(stdout.flatMap(x => [...x])), stderr: new TextDecoder().decode(new Uint8Array(stderr.flatMap(x => [...x]))) };
+}
+
+// Recorded with native OpenSCAD 2021.01 and 2026.11-RC1:
+// openscad model.scad -o out.echo [--preview | --render]. Both versions agree.
+describe.each(["command", "plugin"])("%s echo preview evaluation", entry => {
+  describe.each([
+    { name: "boolean", source: "echo($preview);", preview: "ECHO: true\n", render: "ECHO: false\n" },
+    { name: "conditional", source: "echo($preview ? 1 : 2);", preview: "ECHO: 1\n", render: "ECHO: 2\n" },
+    { name: "module", source: "module probe() { echo($preview ? 1 : 2); } probe();", preview: "ECHO: 1\n", render: "ECHO: 2\n" }
+  ])("$name", ({ source, preview, render }) => {
+    test.each([{ mode: "default", flags: [] }, { mode: "preview", flags: ["--preview"] }, { mode: "render", flags: ["--render"] }])("native echo mode $mode", async ({ flags }) => {
+      const commands: CommandDefinition[] = [];
+      if (entry === "plugin") openScadCommands().setup({ commands: { register(command: CommandDefinition) { commands.push(command); } } } as never);
+      else commands.push(createOpenScadCommand());
+      expect(commands).toHaveLength(1);
+      const result = await run(["model.scad", "-o", "out.echo", ...flags], source, {}, commands[0]);
+      expect(result.exitCode).toBe(0);
+      expect(result.stdout).toHaveLength(0);
+      expect(result.stderr).toBe("");
+      expect(new TextDecoder().decode(await readFuseFile(result.fs, "/model.scad"))).toBe(source);
+      const output = new TextDecoder().decode(await readFuseFile(result.fs, "/out.echo"));
+      expect(output).toBe(flags.includes("--render") ? render : preview);
+    });
+  });
+});
+
+test.each([
+  { args: [], defines: { $preview: false }, expected: false },
+  { args: [], defines: { $preview: true }, expected: true },
+  { args: ["--preview"], defines: { $preview: false }, expected: true },
+  { args: ["--render"], defines: { $preview: true }, expected: false },
+  { args: ["--render", "--preview"], defines: {}, expected: true },
+  { args: ["--preview", "--render"], defines: {}, expected: false },
+  { args: ["--preview", "-D", "$preview=false"], defines: {}, expected: false },
+  { args: ["--render", "-D", "$preview=true"], defines: {}, expected: true }
+])("preserves preview define and flag precedence: $args $defines", async ({ args, defines, expected }) => {
+  const result = await run(["model.scad", "-o", "out.echo", ...args], "echo($preview);", { defines });
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(new TextDecoder().decode(await readFuseFile(result.fs, "/out.echo"))).toBe(`ECHO: ${expected}\n`);
+});
+
+test("uses echo preview defaults for an explicit export format and stdout", async () => {
+  const result = await run(["model.scad", "-o", "-", "--export-format=echo"], "echo($preview);");
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(new TextDecoder().decode(result.stdout)).toBe("ECHO: true\n");
+});
+
+test.each(["echo", "stl"])("preserves model assignments to $preview for %s exports", async format => {
+  const result = await run(["model.scad", "-o", `out.${format}`], "$preview = true; echo($preview); cube();");
+  expect(result.exitCode, result.stderr).toBe(0);
+  const output = format === "echo" ? new TextDecoder().decode(await readFuseFile(result.fs, "/out.echo")) : result.stderr;
+  expect(output).toBe("ECHO: true\n");
+  const overridden = await run(["model.scad", "-o", `out.${format}`], "$preview = false; echo($preview); cube();");
+  expect(overridden.exitCode, overridden.stderr).toBe(0);
+  const overriddenOutput = format === "echo" ? new TextDecoder().decode(await readFuseFile(overridden.fs, "/out.echo")) : overridden.stderr;
+  expect(overriddenOutput).toBe("ECHO: false\n");
+});
+
+test("preserves the default for mixed echo and model exports", async () => {
+  const result = await run(["model.scad", "-o", "out.echo", "-o", "out.stl"], "echo($preview); cube();");
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(new TextDecoder().decode(await readFuseFile(result.fs, "/out.echo"))).toBe("ECHO: false\n");
+});
+
+// These preserve existing geometry/image defaults, without claiming native parity.
+test.each(["stl", "png", "html", "svg"])("preserves the existing %s default", async format => {
+  const result = await run(["model.scad", "-o", `out.${format}`, "--imgsize=8,8"], `echo($preview); ${format === "svg" ? "square();" : "cube();"}`);
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(result.stderr).toBe("ECHO: false\n");
+});
+

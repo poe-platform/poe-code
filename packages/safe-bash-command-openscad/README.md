@@ -42,6 +42,12 @@ paths within the virtual filesystem. Use `-d model.d` to export dependencies,
 output options. A `-` input reads stdin; `-o -` writes stdout and requires
 `--export-format`.
 
+Echo-only exports (`-o out.echo` or `--export-format=echo`) default `$preview`
+to `true`. `--render` selects `false`, and `--preview` selects `true`; the last
+flag wins. Plugin `defines` override the default, explicit flags override those
+defines, and `-D` assignments take precedence over both. Other output formats,
+including mixed echo/model exports, retain their existing default of `false`.
+
 This is an independent engine, with compatibility still being expanded.
 Complex-script text shaping, CFF fonts, SVG/DXF/3MF imports and some newer
 OpenSCAD language features are not supported yet. It does not launch a native

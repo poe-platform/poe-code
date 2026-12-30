@@ -91,7 +91,7 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
           const libraryPaths = [...options.libraryPaths ?? [], ...context.env.OPENSCADPATH?.split(":").filter(Boolean) ?? []].map(path => pathOf(context, path));
           const source = decodeScadSource(bytes);
           const evaluation = await evaluateScad(source, { ...limits, maxSourceBytes: limits.maxInputBytes, filename, readFile, libraryPaths,
-            defines, definitions: args.defines.map(definition => `${definition};`).join("\n"), signal: context.signal });
+            defines, preview: args.outputs.every(output => output.format === "echo"), definitions: args.defines.map(definition => `${definition};`).join("\n"), signal: context.signal });
           check();
           if (!args.quiet) {
             echoes = evaluation.echoes.map(echo => `${echo.text}\n`).join("");

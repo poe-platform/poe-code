@@ -56,11 +56,24 @@ function* build(tree: BspNode, polygons: Polygon[], epsilon: number, budget: Geo
       // chains through ordered revolved and extruded surfaces.
       if (task.polygons.length > 32) {
         let best = Infinity;
-        for (let candidate = 0; candidate < 8; candidate++) {
-          const plane = task.polygons[Math.floor(candidate * task.polygons.length / 8)]!.plane;
+        const sampleCount = Math.min(32, Math.ceil(Math.sqrt(task.polygons.length)));
+        const minimum: Vec3 = [Infinity, Infinity, Infinity], maximum: Vec3 = [-Infinity, -Infinity, -Infinity];
+        for (const polygon of task.polygons) {
+          for (const point of polygon.points) {
+            if (budget.step()) yield;
+            for (const axis of [0, 1, 2] as const) { minimum[axis] = Math.min(minimum[axis], point[axis]); maximum[axis] = Math.max(maximum[axis], point[axis]); }
+          }
+        }
+        const candidates = Array.from({ length: 8 }, (_, candidate) => task.polygons[Math.floor(candidate * task.polygons.length / 8)]!.plane);
+        for (const axis of [0, 1, 2] as const) {
+          const normal: Vec3 = [0, 0, 0]; normal[axis] = 1;
+          candidates.push({ normal, distance: (minimum[axis] + maximum[axis]) / 2 });
+        }
+        for (let candidate = 0; candidate < candidates.length; candidate++) {
+          const plane = candidates[candidate]!;
           let front = 0, back = 0, spanning = 0;
-          for (let sample = 0; sample < 32; sample++) {
-            const polygon = task.polygons[Math.floor(sample * task.polygons.length / 32)]!;
+          for (let sample = 0; sample < sampleCount; sample++) {
+            const polygon = task.polygons[Math.floor(sample * task.polygons.length / sampleCount)]!;
             if (budget.step(polygon.points.length)) yield;
             let positive = false, negative = false;
             for (const point of polygon.points) {
@@ -72,7 +85,26 @@ function* build(tree: BspNode, polygons: Polygon[], epsilon: number, budget: Geo
             if (positive && negative) spanning++;
           }
           const score = Math.abs(front - back) + spanning * 3;
-          if (score < best) { best = score; task.tree.plane = plane; }
+          if (score >= best) continue;
+          if (candidate >= 8) {
+            // A spatial separator has no boundary of its own. Both children
+            // must contain boundary faces, and no face may lie on or cross
+            // the cut. This avoids new fragments; every solid/empty leaf is
+            // still classified by an oriented boundary face.
+            let positive = 0, negative = 0, invalid = false;
+            for (const polygon of task.polygons) {
+              if (budget.step(polygon.points.length)) yield;
+              let p = false, n = false;
+              for (const point of polygon.points) {
+                const distance = dot(plane.normal, point) - plane.distance;
+                p ||= distance > epsilon; n ||= distance < -epsilon;
+              }
+              if ((!p && !n) || (p && n)) { invalid = true; break; }
+              if (p) positive++; if (n) negative++;
+            }
+            if (invalid || !positive || !negative || Math.max(positive, negative) >= task.polygons.length * 0.9) continue;
+          }
+          best = score; task.tree.plane = plane;
         }
       }
     }

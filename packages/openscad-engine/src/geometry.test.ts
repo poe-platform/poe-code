@@ -65,6 +65,17 @@ test("partitions concave revolved boundaries within a bounded work budget", asyn
   expectClosed(result);
 });
 
+test("balances a curved boundary without changing solid classification", async () => {
+  const torus = "rotate_extrude($fn=48)translate([5,0])circle(1,$fn=48);";
+  const scene = (await evaluateScad("intersection(){" + torus + "translate([0,-10,-2])cube([10,20,4]);}")).scene;
+  const result = await buildGeometry(scene, { maxOperations: 1_500_000 });
+  if (result?.dimension !== 3) throw new Error("Expected a solid");
+  // Half a polygonal torus: half the cross-section area times the
+  // polygonal path length at its centroid radius.
+  expect(meshVolume(result)).toBeCloseTo(48 * 48 / 4 * 5 * Math.sin(Math.PI / 24) ** 2, 8);
+  expectClosed(result);
+});
+
 test.each([
   { slices: "0", levels: 2 }, { slices: "-1", levels: 2 },
   { slices: "1.5", levels: 2 }, { slices: "2.9", levels: 3 },

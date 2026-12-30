@@ -30,7 +30,7 @@ const svg = renderCircuit(circuit, state, { theme: "dark" });
 Supported records: wires (`w`), grounds (`g`), resistors (`r`), memristors (`m`), capacitors (`c`),
 inductors (`l`), linear transformers (`T`), transmission lines (`171`, XML `<tl>`), three-terminal potentiometers (`174`), current conveyors (`179`, XML `<CC2>`), voltage/current sources (`v`, `R`, `i`), variable rails (`172`), frequency sweeps (`170`, XML `<sw>`), switches (`s`, `S`), analog switches (`159`, `160`, XML `<as>`, `<as2>`), probes
 (`O`, `p`), audio-output markers (`211`, XML `<aout>`), text (`x`), decorative boxes (`b`) and XML lines (`Line`), silicon diodes (`d`), Zener diodes (`z`), LEDs (`162`), op-amps (`a`), logic
-binary/ternary inputs and outputs (`L`, `M`), inverters (`I`), AND/NAND/OR/NOR/XOR (`150`–`154`), D/JK flip-flops (`155`, `156`, XML `<DFlipFlop>`, `<JKFlipFlop>`),
+binary/ternary inputs and outputs (`L`, `M`), inverters (`I`), Schmitt triggers (`182`, `183`, XML `<Schmitt>`, `<InvertingSchmitt>`), AND/NAND/OR/NOR/XOR (`150`–`154`), D/JK flip-flops (`155`, `156`, XML `<DFlipFlop>`, `<JKFlipFlop>`),
 555 timers (`165`), ring counters (`163`), binary counters (`164`, XML `<ctr>`), decimal/hexadecimal/octal displays (`419`, XML `<dd>`), bipolar transistors (`t`), MOSFETs (`f`), and JFETs (`j`). Header timestep and saved
 capacitor voltage/inductor current are respected, along with the saved hide-values
 setting for dense schematics. Legacy decimal character codes (such as `82` for `R`,
@@ -55,6 +55,7 @@ the scalar current reports the selected contact. Switches use the current solver
 estimate without requesting additional iterations, as in Falstad. The drawn arm
 follows the displayed control; measurements retain the contact used by that step.
 Analog-switch flag `2` is not yet supported.
+Schmitt triggers preserve hysteresis thresholds, output rails and slew rate; their inputs draw no current.
 
 Current conveyors preserve X/Y/Z pin order, small symbols and horizontal/vertical
 flips. X follows the voltage at the high-impedance Y input; Z copies X terminal

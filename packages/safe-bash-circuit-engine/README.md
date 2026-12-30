@@ -73,8 +73,10 @@ terminal order is gate, source, drain, followed by the optional body terminal.
 Scalar current reports channel drain current; terminal currents also include body
 diodes. XML `default`, `default-body`, `default-nodiode` and `default-digital`
 models are supported. Older XML MOSFETs retain numeric `vt` and `be`; an explicit
-named model takes precedence over those values and legacy model flags. Named
-custom transistor models remain unsupported. Logic gates
+named model takes precedence over those values and legacy model flags. XML `<mm>`
+declarations support custom threshold/beta, bulk and body-diode settings, and
+analog/digital symbols. MOS capacitances and custom bipolar transistor models
+remain unsupported. Logic gates
 and ICs use behavioral models; inverters honor the saved slew rate in V/ns and
 propagate one stage per timestep in linear circuits. They participate in analog
 iterations when nonlinear devices are present. This is not a transistor-level timing or thermal
@@ -84,7 +86,7 @@ and discharge leakage. A ring counter advances on rising edges, preserves its
 saved count on load, and has active-low reset and optional clock enable. Ideal wire-loop circulating current is indeterminate; the reported currents
 satisfy KCL using a spanning tree.
 
-Only coincident terminals connect. Crossing wires without a shared terminal do
+Coincident terminals and exactly matching labeled nodes connect. Crossing wires without a shared terminal do
 not connect. Each independent circuit island without a ground or ground-referenced source
 uses one terminal as its voltage reference. Conflicting ideal sources, unresolved floating nodes,
 overflow, convergence failure and exceeded resource limits produce errors.

@@ -103,8 +103,9 @@ function selected(tags: readonly MetadataTag[], names: readonly string[], exclud
       } else if (chosen.group === "PDF" && chosen.name !== "PDFVersion" && chosen.name !== "CreateDate" && chosen.name !== "ModifyDate") {
         chosen = instances.find(tag => tag.group.startsWith("XMP-")) ?? chosen;
       }
-      // Artist and Copyright use the last page; image fields prefer IFD0.
-      if (chosen.group.startsWith("IFD") && chosen.group !== "IFD0" && chosen.name !== "Artist" && chosen.name !== "Copyright") chosen = instances.find(tag => tag.group === "IFD0") ?? chosen;
+      // These descriptive tags use the last page; image fields prefer IFD0.
+      if (chosen.group.startsWith("IFD") && chosen.group !== "IFD0" &&
+        chosen.name !== "Artist" && chosen.name !== "Copyright" && chosen.name !== "Software" && chosen.name !== "ModifyDate") chosen = instances.find(tag => tag.group === "IFD0") ?? chosen;
       values.push(spiffResolution ?? chosen);
     }
     if (valueConvTags.includes(index)) {

@@ -3,11 +3,21 @@ import { test } from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createExiftoolCommand } from "./command.js";
-import recordings from "./fixtures/tiff-page-selection.json" with { type: "json" };
+import artistRecordings from "./fixtures/tiff-page-selection.json" with { type: "json" };
+import softwareRecordings from "./fixtures/tiff-software-date-selection.json" with { type: "json" };
 
-// Native ExifTool 13.59 prefers later Artist/Copyright but first-page image tags.
-for (const fixture of recordings.fixtures) {
-  for (const query of recordings.queries) {
+// Native ExifTool 13.59 prefers later descriptive metadata but first-page image tags.
+for (const recordings of [artistRecordings, ...softwareRecordings]) for (const fixture of recordings.fixtures) {
+  // These ASCII tags have identical printed and numeric values.
+  const plain = recordings.queries.find(query => query.args.includes("-s3") && query.args.includes("-Software"));
+  const numericQueries = plain ? [["-n", "-Software", "-ModifyDate"], ["-Software#", "-ModifyDate#"]].map(args => ({
+    args: ["-s3", ...args, "in.tif"], exitCode: 0, stderr: "",
+    stdout: {
+      forward: plain.stdout.forward.split("\n").slice(0, 2).join("\n") + "\n",
+      reverse: plain.stdout.reverse.split("\n").slice(0, 2).join("\n") + "\n",
+    },
+  })) : [];
+  for (const query of [...recordings.queries, ...numericQueries]) {
     for (const byteReads of [false, true]) {
       test(`TIFF page selection ${fixture.name}, ${byteReads ? "byte" : "whole"} reads: ${query.args.join(" ")}`, async () => {
         const input = new Uint8Array(Buffer.from(fixture.input, "base64"));

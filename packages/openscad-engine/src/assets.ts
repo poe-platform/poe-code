@@ -1,6 +1,7 @@
 import { readFileWithSignal, resolvePath } from "./files.js";
 import type { SceneNode } from "./scene.js";
 import type { GeometryBudget } from "./geometry-budget.js";
+import { isPng, readHeightImage, type HeightImage } from "./png-read.js";
 
 export interface AssetOptions {
   readFile?: (filename: string) => Promise<Uint8Array>;
@@ -9,7 +10,7 @@ export interface AssetOptions {
   maxAssetFiles?: number;
   signal?: AbortSignal;
 }
-export interface GeometryAsset { filename: string; bytes: Uint8Array }
+export interface GeometryAsset { filename: string; bytes: Uint8Array; image?: HeightImage }
 
 export async function loadAssets(scene: readonly SceneNode[], options: AssetOptions, budget: GeometryBudget): Promise<Map<SceneNode, GeometryAsset>> {
   const assets = new Map<SceneNode, GeometryAsset>(), cache = new Map<string, GeometryAsset>();
@@ -46,6 +47,7 @@ export async function loadAssets(scene: readonly SceneNode[], options: AssetOpti
       }
     }
     if (!found) throw new Error(`Cannot open geometry asset '${filename}'`);
+    if (node.operation === "surface" && !found.image && isPng(found.bytes)) found.image = await readHeightImage(found.bytes, budget);
     assets.set(node, found);
   }
   return assets;

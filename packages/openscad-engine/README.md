@@ -29,6 +29,8 @@ const geometry = await buildGeometry(scene);
 - STL, OFF and OBJ assets read through your supplied filesystem callback.
 - Text outlines with a bundled Liberation Sans Regular font, kerning,
   horizontal/vertical alignment and extrusion of curved letters and counters.
+- Height-map surfaces from numeric grids and PNG images, including inversion,
+  grayscale, palettes, 16-bit samples and interlaced images.
 - PNG images with model colors, depth testing and configurable cameras.
 - STL, OFF, OBJ, AMF, SVG and DXF export, plus an interactive single-file HTML
   viewer with orbit, zoom, projection controls and image download.
@@ -65,7 +67,7 @@ explicit error. `meshBounds` and `meshVolume` inspect a generated solid.
 Text currently uses the bundled regular font for every font name; selecting
 other fonts and complex-script shaping are not supported yet. The bundled
 font is distributed under the SIL Open Font License in `OFL.txt`.
-For `import()`, pass `readFile` and optional `libraryPaths` to `buildGeometry`.
+For `import()` and `surface()`, pass `readFile` and optional `libraryPaths` to `buildGeometry`.
 Relative asset paths resolve from the SCAD file that contains the import.
 Asset loading defaults to 64 MiB total and 1,024 distinct files; configure
 `maxAssetBytes` and `maxAssetFiles` to lower these limits. Repeated imports share

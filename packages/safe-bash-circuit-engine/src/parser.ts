@@ -156,7 +156,9 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       if (params.slice(1).some(c => c < 0 || c > 1)) fail("LED color channels must be between 0 and 1");
       if (flags & 2 && words[6] === "default-led") params.push(3.73 * .025865, 9.32e-11, .042);
     } else if (kind === "opamp") {
-      params = [number(6, 15), number(7, -15), xml ? number(8, 100000) : flags & 4 ? 1000 : 100000];
+      params = [number(6, 15), number(7, -15), xml ? number(8, 100000) : flags & 4 ? 1000 : 100000,
+        xml ? number(9, 0) : number(10, 0) - number(9, 0)];
+      if (!Number.isFinite(params[3])) fail("op-amp saved input numerical overflow");
       if (params[2]! <= 0) fail("expected positive op-amp gain");
       if (params[0]! <= params[1]!) fail("invalid op-amp voltage rails");
     } else if (kind === "logic-input") {

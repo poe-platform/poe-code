@@ -652,7 +652,9 @@ export class CircuitSimulation {
         voltageSource(a, -1, k, 0); add(k, b, -1);
         add(this.nodes[i]![2]!, k, e.params[0]!);
       } else if (e.kind === "opamp") {
-        const difference = (b < 0 ? 0 : solution[b]!) - (a < 0 ? 0 : solution[a]!);
+        // Saved input bias chooses the initial rail in positive-feedback loops.
+        const difference = this.steps === 1 && iteration === 0 ? e.params[3]!
+          : (b < 0 ? 0 : solution[b]!) - (a < 0 ? 0 : solution[a]!);
         const midpoint = e.params[0]! / 2 + e.params[1]! / 2;
         const value = midpoint + e.params[2]! * difference, k = this.sourceIndices[i]!;
         // Settle a large rail reversal with one additional solve. Repeated live

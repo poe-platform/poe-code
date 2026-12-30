@@ -59,7 +59,7 @@ test("XML loads saved capacitor and inductor states, not the editor's reset pref
 test("XML source phase and op-amp gain use explicit attributes", () => {
   const source = parseCircuit('<cir><R x="0 0 -32 0" f="2" wf="1" phaseShift="0"/><a x="0 80 80 80" ga="2000"/></cir>');
   expect(source.elements[0]!.params[4]).toBe(0);
-  expect(source.elements[1]!.params).toEqual([15, -15, 2000]);
+  expect(source.elements[1]!.params).toEqual([15, -15, 2000, 0]);
 });
 
 test("XML models cannot silently lose unsupported electrical behavior", () => {

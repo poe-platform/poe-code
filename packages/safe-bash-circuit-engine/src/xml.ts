@@ -12,7 +12,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): string
   const settings = new Map(root.attributes.map(a => [a.name, a.value]));
   const records: string[][] = [["$", "1", settings.get("ts") ?? "0.000005"]];
   const aliases: Readonly<Record<string, string>> = {
-    And: "150", Nand: "151", Or: "152", Nor: "153", Xor: "154", LED: "162"
+    And: "150", Nand: "151", Or: "152", Nor: "153", Xor: "154", LED: "162", VarRail: "172"
   };
   for (const element of root.children) {
     const name = element.name;
@@ -41,8 +41,9 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): string
     } else if (name === "l") {
       params = [get("l", "1"), get("i", "0")]; get("ic"); // Likewise, i is the saved current.
       if (Number(get("isat", "0")) !== 0) throw new Error("unsupported inductor saturation 'isat'");
-    } else if (name === "v" || name === "R") {
-      params = [get("wf", "0"), get("fr", "40"), get("maxv", "5"), get("bias", "0"), get("phaseShift", "0"), get("dutyCycle", "0.5")];
+    } else if (name === "v" || name === "R" || name === "VarRail") {
+      params = [get("wf", name === "VarRail" ? "7" : "0"), get("fr", name === "VarRail" ? "0" : "40"), get("maxv", "5"), get("bias", "0"), get("phaseShift", "0"), get("dutyCycle", "0.5")];
+      if (name === "VarRail") get("st");
       if (Number(get("ir", "0")) !== 0) throw new Error("unsupported source internal resistance 'ir'");
     } else if (name === "i") params = [get("cu", "0.01")];
     else if (name === "s" || name === "L") {

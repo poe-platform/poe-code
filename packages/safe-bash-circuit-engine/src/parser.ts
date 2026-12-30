@@ -3,7 +3,7 @@ import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, t
 
 const kinds: Readonly<Record<string, ElementKind>> = {
   w: "wire", g: "ground", r: "resistor", c: "capacitor", l: "inductor",
-  v: "voltage", R: "rail", i: "current", s: "switch", O: "probe", p: "probe", x: "text",
+  v: "voltage", R: "rail", "172": "rail", i: "current", s: "switch", O: "probe", p: "probe", x: "text",
   d: "diode", "162": "led", a: "opamp", L: "logic-input", M: "logic-output", I: "inverter",
   "150": "and", "151": "nand", "152": "or", "153": "nor", "154": "xor", "165": "timer", "163": "decade", t: "transistor"
 };
@@ -60,6 +60,17 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       params = [number(6), number(7, 0)];
       if (params[0]! <= 0) fail(`expected positive ${kind === "resistor" ? "resistance" : kind === "capacitor" ? "capacitance" : "inductance"}`);
       if (kind === "resistor") params.pop();
+    } else if (type === "172") {
+      const waveform = number(6), saved = number(7), max = number(8), min = number(9, 0);
+      if (waveform !== 6 && waveform !== 7) fail("unsupported variable voltage waveform");
+      if (max <= min) fail("variable voltage maximum must exceed minimum");
+      // The imported control selects one of 100 positions. Legacy constructors
+      // retain out-of-range positions; XML imports use the clamping setter.
+      let position = Math.trunc((saved - min) * 100 / (max - min));
+      if (xml) position = Math.max(0, Math.min(100, position));
+      const voltage = min + (max - min) * position / 100;
+      if (!Number.isFinite(voltage)) fail("variable voltage numerical overflow");
+      params = [0, 0, voltage, 0, 0, 0.5];
     } else if (kind === "voltage" || kind === "rail") {
       params = [number(6), number(7, 40), number(8, 5), number(9, 0), !xml && flags & 2 ? Math.PI / 2 : number(10, 0), number(11, 0.5)];
       if (!Number.isInteger(params[0]) || params[0]! < 0 || params[0]! > 5) fail("unsupported voltage waveform");

@@ -58,6 +58,39 @@ test("successive animation advances do not take a zero-length step after roundof
   }
 });
 
+test.each([
+  [0.705, 0.75, 0.5, 0.7025], [1.2975, 1.5, 1.25, 1.2975], [3.3, 5, 0, 3.3],
+  [-7.89, -6, -9, -7.89], [0.72, 0.77, -1, 0.7168999999999999]
+])("variable rails preserve the live slider resolution: %s", (saved, max, min, expected) => {
+  for (const source of [
+    `172 100 100 60 100 0 6 ${saved} ${max} ${min} 0 0.5 Voltage`,
+    `<cir><VarRail x="100 100 60 100" wf="7" fr="${saved}" maxv="${max}" bias="${min}" st="Voltage"/></cir>`
+  ]) {
+    const sim = new CircuitSimulation(parseCircuit(source));
+    expect(sim.step().elements[0]!.voltage).toBeCloseTo(expected, 12);
+    expect(sim.advance(0.0001).elements[0]!.voltage).toBeCloseTo(expected, 12);
+  }
+});
+
+test("XML variable rails clamp their slider while legacy dumps preserve out-of-range saved positions", () => {
+  expect(new CircuitSimulation(parseCircuit("172 0 0 -32 0 0 6 8 5 0 0 0.5 Voltage")).step().elements[0]!.voltage).toBe(8);
+  expect(new CircuitSimulation(parseCircuit('<cir><VarRail x="0 0 -32 0" wf="7" fr="8" maxv="5"/></cir>')).step().elements[0]!.voltage).toBe(5);
+});
+
+test("the unchanged public NPN example uses its saved base and collector controls", () => {
+  const circuit = parseCircuit(`$ 1 5.0E-6 10.812258501325767 43 2.0 50
+172 240 240 208 240 0 6 0.705 0.75 0.5 0.0 0.5 Base Voltage
+w 352 256 352 304 1
+w 352 224 352 176 1
+172 352 176 352 144 0 6 2.0 2.0 0.0 0.0 0.5 Collector Voltage
+g 352 304 352 320 0
+t 304 240 352 240 0 1 -4.295 0.7049999999999998 100.0
+w 240 240 304 240 1`);
+  const state = new CircuitSimulation(circuit).step();
+  expect(state.elements[5]!.voltages).toEqual([0.7025, 2, 0]);
+  expect(state.elements[5]!.currents[1]).toBeCloseTo(0.06245237343380517, 12);
+});
+
 test("differential probes measure both terminals without loading either rail", () => {
   const source = "R 192 208 128 208 0 0 40 5 0\nR 192 256 128 256 0 0 40 2 0\np 192 208 192 256 0";
   const state = new CircuitSimulation(parseCircuit(source)).step();

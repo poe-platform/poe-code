@@ -69,14 +69,14 @@ export function createRmCommand(configuration: RmCommandsOptions = {}): CommandD
         const modes = new Set(matches.map(name => policies[name as keyof typeof policies]));
         if (modes.size !== 1) throw new UsageError(`${modes.size ? "ambiguous" : "invalid"} argument '${policy}' for 'interactive'`);
         interactive = [...modes][0]!;
-        if (interactive === "always") force = false;
+        if (interactive !== "never") force = false;
         continue;
       }
       const flags = argument === "--force" ? "f" : argument.startsWith("-") && !argument.startsWith("--") ? argument.slice(1) : "";
       for (const flag of flags) {
         if (flag === "f") { force = true; interactive = "never"; }
         else if (flag === "i") { interactive = "always"; force = false; }
-        else if (flag === "I") interactive = "once";
+        else if (flag === "I") { interactive = "once"; force = false; }
       }
       args.push(name);
     }

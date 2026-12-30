@@ -1048,9 +1048,13 @@ interface DataContinuation {
   proxy: { handler: SandboxValue } | undefined;
   host: SandboxObject | undefined;
   closure: SandboxClosure | undefined;
+  collection: Generator<unknown, void> | undefined;
 }
 const nativeDataArrayAppend = Function.prototype.call.bind(Array.prototype.push);
 const nativeDataArraySetPrototype = Object.setPrototypeOf;
+const dataGeneratorPrototype = Object.getPrototypeOf((function* () {})());
+const nextDataCollection = Function.prototype.call.bind(dataGeneratorPrototype.next);
+const closeDataCollection = Function.prototype.call.bind(dataGeneratorPrototype.return);
 const MAX_REUSABLE_CAPTURE_LENGTH = 64;
 // Shallow property walks avoid an extra continuation for each method table.
 // Bound recursion well below the native stack limit, even before JIT warmup.
@@ -1131,11 +1135,11 @@ function measureSandboxDataWithSeen(
   // the segment above their entry count; completed frames release guest roots.
   let pending: DataContinuation[] | undefined;
   let pendingCount = 0;
-  const appendContinuation = (values: readonly unknown[] | undefined, depth: number, capture?: CaptureBuffer, proxy?: { handler: SandboxValue }, host?: SandboxObject, closure?: SandboxClosure): void => {
+  const appendContinuation = (values: readonly unknown[] | undefined, depth: number, capture?: CaptureBuffer, proxy?: { handler: SandboxValue }, host?: SandboxObject, closure?: SandboxClosure, collection?: Generator<unknown, void>): void => {
     const frames = pending ??= nativeDataArraySetPrototype([], null) as DataContinuation[];
     let frame = frames[pendingCount];
     if (frame === undefined) {
-      frame = { values, index: 1, depth, capture, proxy, host, closure };
+      frame = { values, index: 1, depth, capture, proxy, host, closure, collection };
       nativeDataArrayAppend(frames, frame);
     } else {
       frame.values = values;
@@ -1145,9 +1149,33 @@ function measureSandboxDataWithSeen(
       frame.proxy = proxy;
       frame.host = host;
       frame.closure = closure;
+      frame.collection = collection;
     }
     pendingCount++;
   };
+
+  // Suspend each live property/entry iterator while its descendant is walked.
+  // Retained callbacks can change later descriptors or append collection entries.
+  function* collectionReferences(value: SandboxMap | SandboxSet): Generator<unknown, void> {
+    const properties = getCollectionProperties(value);
+    for (const key of Reflect.ownKeys(properties)) {
+      const descriptor = Object.getOwnPropertyDescriptor(properties, key)!;
+      usage += 1 + (typeof key === "string" ? key.length : 0);
+      if (typeof key === "symbol") yield key;
+      if ("value" in descriptor) yield descriptor.value;
+      else for (const closure of retainedAccessorClosures(descriptor)) yield closure;
+    }
+    if (isSandboxMap(value)) {
+      usage += value.entries.size;
+      for (const [key, entry] of value.entries) {
+        yield key;
+        yield entry;
+      }
+    } else {
+      usage += value.values.size;
+      for (const entry of value.values) yield entry;
+    }
+  }
 
   let captures: CaptureBuffer | undefined;
   let freeCaptures: Array<CaptureBuffer | undefined> | undefined;
@@ -1814,21 +1842,7 @@ function measureSandboxDataWithSeen(
           continue walk;
         }
         if (isSandboxMap(value) || isSandboxSet(value)) {
-          const properties = getCollectionProperties(value);
-          for (const key of Reflect.ownKeys(properties)) {
-            const descriptor = Object.getOwnPropertyDescriptor(properties, key)!;
-            usage += 1 + (typeof key === "string" ? key.length : 0);
-            if (typeof key === "symbol") visit(key, depth + 1);
-            if ("value" in descriptor) visit(descriptor.value, depth + 1);
-            else for (const closure of retainedAccessorClosures(descriptor)) visit(closure, depth + 1);
-          }
-        }
-        if (isSandboxMap(value)) {
-          usage += value.entries.size;
-          for (const [key, entry] of value.entries) {
-            visit(key, depth + 1);
-            visit(entry, depth + 1);
-          }
+          appendContinuation(undefined, depth + 1, undefined, undefined, undefined, undefined, collectionReferences(value));
           break entry;
         }
         if (isSandboxArrayIterator(value)) visit(arrayIteratorState(value).source, depth + 1);
@@ -1857,11 +1871,6 @@ function measureSandboxDataWithSeen(
             if ("value" in descriptor) visit(descriptor.value, depth + 1);
             else for (const closure of retainedAccessorClosures(descriptor)) visit(closure, depth + 1);
           }
-          break entry;
-        }
-        if (isSandboxSet(value)) {
-          usage += value.values.size;
-          for (const entry of value.values) visit(entry, depth + 1);
           break entry;
         }
         if (isSandboxGenerator(value)) {
@@ -2212,6 +2221,17 @@ function measureSandboxDataWithSeen(
       while (pendingCount > floor) {
         const frame = pending![pendingCount - 1]!;
         const references = frame.values;
+        if (frame.collection !== undefined) {
+          const item: IteratorResult<unknown> = nextDataCollection(frame.collection);
+          if (!item.done) {
+            value = item.value;
+            depth = frame.depth;
+            continue walk;
+          }
+          frame.collection = undefined;
+          pendingCount--;
+          continue;
+        }
         if (frame.closure !== undefined) {
           const closure = frame.closure;
           depth = frame.depth;
@@ -2351,6 +2371,11 @@ function measureSandboxDataWithSeen(
       frame.proxy = undefined;
       frame.host = undefined;
       frame.closure = undefined;
+      if (frame.collection !== undefined) {
+        try { closeDataCollection(frame.collection); }
+        catch { /* Iterator cleanup must preserve the original measurement failure. */ }
+        frame.collection = undefined;
+      }
     }
   }
 }

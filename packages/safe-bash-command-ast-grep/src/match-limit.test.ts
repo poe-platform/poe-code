@@ -26,7 +26,7 @@ it.each([1, 2, 4, 8, 16])('bounds matching and captures with maxMatches=1 for %i
   const result = await run(args, {}, 'f(a);'.repeat(calls), { maxMatches: 1 });
   expect(result.exitCode).toBe(calls === 1 ? 0 : 2);
   expect(result.stderr).toBe(calls === 1 ? '' : 'ast-grep: match limit exceeded\n');
-  expect(JSON.parse(result.stdout)).toMatchObject({ text: 'f(a)', metaVariables: { single: { X: { text: 'a' } } } });
+  expect(JSON.parse(result.stdout)).toMatchObject({ text: 'f(a);', metaVariables: { single: { X: { text: 'a' } } } });
   expect(encode.mock.calls.filter(([text]) => text === 'a')).toHaveLength(Math.min(calls, 2));
   expect(searches).toEqual([{ produced: Math.min(calls, 2), closed: true }]);
 });

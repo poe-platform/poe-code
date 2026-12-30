@@ -40,3 +40,31 @@ test("reports nonlinear convergence failure instead of returning guessed measure
   const source = "R 0 0 -32 0 0 0 40 5 0\nr 0 0 100 0 0 1000\nd 100 0 100 80 0\ng 100 80 100 96 0";
   expect(() => new CircuitSimulation(parseCircuit(source), { maxIterations: 1 }).step()).toThrow("converge");
 });
+
+test("a charged bridge filter converges through the interval when all diodes block", () => {
+  // Unchanged electrical records from the public fullrectf.txt example.
+  const source = `$ 1 0.000019999999999999998 3.1763992386181834 50 5 48
+v 96 336 96 48 0 1 40 5 0 0 0.5
+w 96 48 224 48 0
+w 224 48 224 112 0
+d 224 112 288 176 1 0.805904783
+d 224 240 288 176 1 0.805904783
+d 160 176 224 112 1 0.805904783
+d 160 176 224 240 1 0.805904783
+w 224 240 224 336 0
+w 224 336 96 336 0
+w 160 176 160 272 0
+w 288 176 336 176 0
+w 160 272 336 272 0
+c 336 176 336 272 0 0.000102 3.5256269570800893
+w 336 176 416 176 0
+w 336 272 416 272 0
+r 416 176 416 272 0 430`;
+  const sim = new CircuitSimulation(parseCircuit(source));
+  for (let i = 0; i < 1500; i++) {
+    const state = sim.step(), e = state.elements;
+    expect(e[12]!.voltage).toBeGreaterThan(0);
+    expect(e[12]!.voltage).toBeLessThan(5);
+    expect(Math.abs(e[12]!.current + e[15]!.current - e[3]!.current - e[4]!.current)).toBeLessThan(1e-9);
+  }
+});

@@ -199,6 +199,7 @@ export class CircuitSimulation {
       throw new Error("simulation time step must be positive and no larger than the circuit time step");
     if (++this.steps > this.limits.maxSteps) throw new Error("circuit step limit exceeded");
     const nonlinear = this.circuit.elements.some(e => ["diode", "led", "opamp", "inverter", "and", "nand", "or", "nor", "xor", "timer", "decade"].includes(e.kind));
+    const junctionOnly = !this.circuit.elements.some(e => ["opamp", "inverter", "and", "nand", "or", "nor", "xor", "timer", "decade"].includes(e.kind));
     let solution: Float64Array<ArrayBufferLike> = this.solution.slice(), converged = !nonlinear;
     if (this.steps === 1) {
       // Saved gate outputs break the symmetric, unstable solution of latches.
@@ -303,7 +304,22 @@ export class CircuitSimulation {
     const next = solve(matrix, rhs);
     let delta = 0;
     for (let i = 0; i < this.nodeCount; i++) delta = Math.max(delta, Math.abs(next[i]! - solution[i]!));
-    if (!nonlinear || delta < 1e-8) { solution = next; converged = true; break; }
+    // An off diode bridge leaves the capacitor's common-mode voltage weakly
+    // constrained by leakage. Matrix roundoff can move that potential while
+    // all branch equations are already satisfied. Check junction KCL residuals
+    // instead of requiring an arbitrary common-mode voltage to stop moving.
+    const junctionsConverged = junctionOnly && this.circuit.elements.every((e, i) => {
+      if (e.kind !== "diode" && e.kind !== "led") return true;
+      const [a = -1, b = -1] = this.nodes[i]!;
+      const previous = at(a) - at(b), voltage = (a < 0 ? 0 : next[a]!) - (b < 0 ? 0 : next[b]!);
+      const thermal = e.params[0]! / Math.log1p(1e14);
+      const exponential = Math.exp(Math.min(40, previous / thermal));
+      const linear = 1e-14 * (exponential - 1) + 1e-12 * previous
+        + (1e-14 * exponential / thermal + 1e-12) * (voltage - previous);
+      const actual = 1e-14 * Math.expm1(Math.min(40, voltage / thermal)) + 1e-12 * voltage;
+      return Math.abs(actual - linear) <= 1e-12 + 1e-8 * Math.abs(actual);
+    });
+    if (!nonlinear || delta < 1e-8 || junctionsConverged) { solution = next; converged = true; break; }
     // Damping bounds junction voltage changes while Newton finds the operating point.
     const damping = Math.min(1, 0.5 / delta);
     for (let i = 0; i < next.length; i++) solution[i] = solution[i]! + damping * (next[i]! - solution[i]!);

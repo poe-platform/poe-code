@@ -4904,6 +4904,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     } else if (String(node.operation).startsWith("Temporal.") && !String(node.operation).startsWith("Temporal.Instant.from") && node.operation!=="Temporal.Instant.until" && node.operation!=="Temporal.Instant.since" && node.operation!=="Temporal.Instant.round" && node.operation!=="Temporal.PlainTime.round" && node.operation!=="Temporal.Instant.toString" && node.operation!=="Temporal.Instant.toJSON" && node.operation!=="Temporal.PlainTime.toString" && node.operation!=="Temporal.PlainTime.toJSON" && node.operation!=="Temporal.PlainDate.toString" && node.operation!=="Temporal.PlainDate.toJSON" && node.operation!=="Temporal.Instant.toZonedDateTimeISO" && node.operation!=="Temporal.Instant.compare" && node.operation!=="Temporal.Instant.equals" && !dateLocale && !durationLocale && node.operation!=="Temporal.Duration.create" && node.operation!=="Temporal.PlainTime.create" && node.operation!=="Temporal.PlainDate.create" && node.operation!=="Temporal.PlainDateTime.create" && node.operation!=="Temporal.PlainYearMonth.create" && node.operation!=="Temporal.PlainMonthDay.create" && node.operation!=="Temporal.Instant.create" && node.operation!=="Temporal.ZonedDateTime.create") {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Temporal input frame.");
       const outer = record(reference(node.state, ["object"]).entries);
+      const dateTimeConversion = node.operation === "Temporal.PlainDate.toPlainDateTime";
       const dateComparison = node.operation === "Temporal.PlainDate.compare";
       const comparison = dateComparison || node.operation === "Temporal.PlainTime.compare";
       const timeDifference = node.operation === "Temporal.PlainTime.until" || node.operation === "Temporal.PlainTime.since";
@@ -4929,7 +4930,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       const zoned = String(node.operation).startsWith("Temporal.ZonedDateTime.");
       const dateTime = String(node.operation).startsWith("Temporal.PlainDateTime.");
       const yearMonth = String(node.operation).startsWith("Temporal.PlainYearMonth.");
-      const time = String(node.operation).startsWith("Temporal.PlainTime.");
+      const time = dateTimeConversion || String(node.operation).startsWith("Temporal.PlainTime.");
       const partial = String(node.operation).endsWith(".with");
       const inputKeys = time ? ["hour", "microsecond", "millisecond", "minute", "nanosecond", "second"] : [...(yearMonth ? [] : ["day"]), ...(progress.hasEra === true ? ["era", "eraYear"] : []),
         ...(zoned || dateTime ? ["hour", "microsecond", "millisecond", "minute"] : []), "month", "monthCode",
@@ -5024,12 +5025,12 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (!time && typeof slots.calendar !== "string" || Object.keys(slots).filter(key => !["calendar", "timeZone", "epochNanoseconds"].includes(key))
           .some(key => typeof slots[key] !== "number" || !Number.isInteger(slots[key])))
           throw new TypeError("Invalid Temporal input slots.");
-        if (predicate) createSandboxTemporalPlainTime(slots as TemporalPlainTimeFields);
+        if (predicate || dateTimeConversion) createSandboxTemporalPlainTime(slots as TemporalPlainTimeFields);
         if (zoned && (typeof slots.timeZone !== "string" || record(slots.epochNanoseconds).kind !== "bigint")) throw new TypeError("Invalid zoned Temporal input slots.");
       }
-      if (predicate && phase === "done" && progress.fields === undefined) throw new TypeError("Missing PlainTime comparison fields.");
+      if ((predicate || dateTimeConversion) && phase === "done" && progress.fields === undefined) throw new TypeError("Missing PlainTime comparison fields.");
       if (phase === "done" && !predicate) {
-        const kind = time ? "guest-temporal-plain-time" : zoned ? "guest-temporal-zoned-date-time" : dateTime ? "guest-temporal-plain-date-time"
+        const kind = dateTimeConversion ? "guest-temporal-plain-date-time" : time ? "guest-temporal-plain-time" : zoned ? "guest-temporal-zoned-date-time" : dateTime ? "guest-temporal-plain-date-time"
           : String(node.operation).startsWith("Temporal.PlainMonthDay.") ? "guest-temporal-plain-month-day"
           : String(node.operation).startsWith("Temporal.PlainYearMonth.") ? "guest-temporal-plain-year-month" : "guest-temporal-plain-date";
         reference(progress.result, [kind]);

@@ -183,7 +183,7 @@ test('archive bytes and linked worktree state survive the WASM filesystem bounda
   await run(['archive', 'HEAD', '-o', '/output.tar']);
   assert.deepEqual(archive, await readFuseFile(fs, '/output.tar'));
   assert.equal(text(archive.slice(257, 262)), 'ustar');
-  assert.deepEqual(archive.slice(512, 516), new Uint8Array([0, 255, 128, 10]));
+  assert.deepEqual(archive.slice(1536, 1540), new Uint8Array([0, 255, 128, 10]));
   await run(['worktree', 'add', '/topic']);
   assert.deepEqual(await readFuseFile(fs, '/topic/nested/data'), new Uint8Array([0, 255, 128, 10]));
   assert.equal(text(await run(['rev-parse', 'HEAD'], '/topic')), main);

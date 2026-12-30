@@ -13,6 +13,7 @@ test('archive writes ZIP files for an explicit format or output extension throug
   assert.equal((await run(['add', '-A'])).exitCode, 0);
   assert.equal((await run(['commit', '-m', 'release'])).exitCode, 0);
 
+  const head = (await run(['rev-parse', 'HEAD'])).stdout.trim();
   for (const args of [
     ['--format=zip', '-o', 'release.zip'],
     ['--format', 'zip', '--output=release.zip'],
@@ -22,7 +23,8 @@ test('archive writes ZIP files for an explicit format or output extension throug
     assert.equal(result.exitCode, 0, result.stderr);
     const bytes = await readFuseFile(fs, '/repo/release.zip');
     assert.deepEqual(bytes.subarray(0, 4), new Uint8Array([80, 75, 3, 4]));
-    assert.deepEqual(bytes.subarray(-22, -18), new Uint8Array([80, 75, 5, 6]));
+    assert.deepEqual(bytes.subarray(-62, -58), new Uint8Array([80, 75, 5, 6]));
+    assert.equal(new TextDecoder().decode(bytes.subarray(-40)), head);
   }
 
   const result = await run(['archive', '--format=tar', '-o', 'release.zip', 'HEAD']);
@@ -54,9 +56,9 @@ test('archive ZIP keeps committed executable bits through WASM', async () => {
     assert.equal(result.exitCode, 0, result.stderr);
     const bytes = await readFuseFile(fs, '/repo/release.zip');
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    assert.equal(view.getUint32(bytes.length - 22, true), 0x06054b50);
-    assert.equal(view.getUint16(bytes.length - 12, true), 1);
-    const directory = view.getUint32(bytes.length - 6, true);
+    assert.equal(view.getUint32(bytes.length - 62, true), 0x06054b50);
+    assert.equal(view.getUint16(bytes.length - 52, true), 1);
+    const directory = view.getUint32(bytes.length - 46, true);
     assert.equal(view.getUint32(directory, true), 0x02014b50);
     assert.equal((view.getUint32(directory + 38, true) >>> 16) & 0o111, executable);
     const nameLength = view.getUint16(directory + 28, true);

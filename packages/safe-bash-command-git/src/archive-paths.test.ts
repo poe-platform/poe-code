@@ -21,10 +21,10 @@ test('archive exports only the selected committed report through WASM', async ()
   const result = await run(['archive', '--format=tar', '-o', 'release.tar', 'HEAD', 'report']);
   assert.equal(result.exitCode, 0, result.stderr);
   const bytes = await readFuseFile(fs, '/repo/release.tar');
-  assert.equal(new TextDecoder().decode(bytes.subarray(0, 7)), 'report\0');
-  assert.equal(new TextDecoder().decode(bytes.subarray(512, 521)), 'approved\n');
-  assert.equal(bytes.length, 2048);
-  assert.ok(bytes.subarray(1024).every(byte => byte === 0), 'no extra archive members');
+  assert.equal(new TextDecoder().decode(bytes.subarray(1024, 1031)), 'report\0');
+  assert.equal(new TextDecoder().decode(bytes.subarray(1536, 1545)), 'approved\n');
+  assert.equal(bytes.length, 3072);
+  assert.ok(bytes.subarray(2048).every(byte => byte === 0), 'no extra archive members');
 
   const missing = await run(['archive', '-o', 'release.tar', 'HEAD', 'report', 'missing']);
   assert.equal(missing.exitCode, 128);

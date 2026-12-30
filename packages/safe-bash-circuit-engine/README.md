@@ -63,7 +63,9 @@ frequency when requested. Their internal network uses trapezoidal integration
 and the observed additional 1 Ω series loss. Ideal capacitor/voltage-source loops receive 0.1 Ω of series
 resistance, matching Falstad's automatic loop handling. Sweeps support linear or
 logarithmic frequency ramps, repeating or bidirectional, with continuous phase. Diodes
-use Shockley's equation; op-amps use finite gain and output rails.
+use Shockley's equation; modern `default-led` LEDs include their series resistance,
+ideality and saturation current. XML LEDs without a model use this modern default;
+legacy records retain `old-default-led` behavior. Op-amps use finite gain and output rails.
 NPN/PNP transistors use the default Ebers–Moll model with configurable forward
 beta, including cutoff, reverse operation and saturation. Terminal measurements
 are ordered base, collector, emitter; scalar current reports collector current.

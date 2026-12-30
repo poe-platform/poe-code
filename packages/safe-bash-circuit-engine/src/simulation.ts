@@ -319,7 +319,7 @@ export class CircuitSimulation {
         continue;
       }
       for (const pin of pins) connect(pins[0]!, pin);
-      if (["rail", "sweep", "logic-input", "opamp", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "decade"].includes(e.kind))
+      if (["rail", "sweep", "am-source", "logic-input", "opamp", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "decade"].includes(e.kind))
         connect(pins[0]!, ground);
     }
     this.initialInductorCurrents = circuit.elements.map((e, index) => {
@@ -339,7 +339,7 @@ export class CircuitSimulation {
     const visited = new Set<string>();
     // With no explicit ground or rail, only the first voltage source supplies
     // the fallback reference. Additional floating islands use file node order.
-    const firstSource = circuit.elements.some(e => ["ground", "rail", "sweep", "logic-input"].includes(e.kind))
+    const firstSource = circuit.elements.some(e => ["ground", "rail", "sweep", "am-source", "logic-input"].includes(e.kind))
       ? undefined : circuit.elements.find(e => e.kind === "voltage");
     const weakGrounds: string[] = [];
     const references = firstSource ? [firstSource, ...circuit.elements] : circuit.elements;
@@ -381,7 +381,7 @@ export class CircuitSimulation {
       return id;
     };
     for (const [i, e] of circuit.elements.entries()) {
-      if (["voltage", "rail", "sweep", "logic-input"].includes(e.kind) && !e.params[6])
+      if (["voltage", "rail", "sweep", "am-source", "logic-input"].includes(e.kind) && !e.params[6])
         idealParents[idealRoot(this.nodes[i]![0]!)] = idealRoot(this.nodes[i]![1] ?? -1);
     }
     const series = circuit.elements.map(e => e.kind === "capacitor" ? e.params[2] ?? 0 : 0);
@@ -394,7 +394,7 @@ export class CircuitSimulation {
     this.capacitorResistance = series;
     let size = this.nodeCount;
     this.sourceIndices = circuit.elements.map(e => {
-      const count = e.kind === "flip-flop" ? 2 : (e.kind === "decade" || e.kind === "binary-counter") ? e.params[0]! : ["voltage", "rail", "sweep", "opamp", "comparator", "current-conveyor", "logic-input", "inverter", "schmitt", "and", "nand", "or", "nor", "xor"].includes(e.kind) ? 1 : 0;
+      const count = e.kind === "flip-flop" ? 2 : (e.kind === "decade" || e.kind === "binary-counter") ? e.params[0]! : ["voltage", "rail", "sweep", "am-source", "opamp", "comparator", "current-conveyor", "logic-input", "inverter", "schmitt", "and", "nand", "or", "nor", "xor"].includes(e.kind) ? 1 : 0;
       const offset = size; size += count; return count ? offset : -1;
     });
     this.size = size;
@@ -654,12 +654,14 @@ export class CircuitSimulation {
         }
         current(pins[0]!, pins[2]!, t.source1); current(pins[1]!, pins[3]!, t.source2);
       } else if (e.kind === "current") current(a, b, e.params[0]!);
-      else if (e.kind === "voltage" || e.kind === "rail" || e.kind === "sweep") {
+      else if (e.kind === "voltage" || e.kind === "rail" || e.kind === "sweep" || e.kind === "am-source") {
         const k = this.sourceIndices[i]!;
         // Falstad two-terminal sources raise potential from start to end.
         const positive = e.kind === "voltage" ? b : a, negative = e.kind === "voltage" ? a : b;
         // Waveforms, like sweeps, sample the start of this integration interval.
-        voltageSource(positive, negative, k, e.kind === "sweep" ? e.params[2]! * Math.sin(this.sweeps.get(i)!.phase) : this.noise.get(i) ?? waveform(e.params, this.state.time));
+        voltageSource(positive, negative, k, e.kind === "am-source"
+          ? e.params[2]! / 2 * (1 + Math.sin(2 * Math.PI * e.params[1]! * this.state.time)) * Math.sin(2 * Math.PI * e.params[0]! * this.state.time)
+          : e.kind === "sweep" ? e.params[2]! * Math.sin(this.sweeps.get(i)!.phase) : this.noise.get(i) ?? waveform(e.params, this.state.time));
         if (e.kind !== "sweep") add(k, k, -(e.params[6] ?? 0));
       } else if (e.kind === "diode" || e.kind === "led") {
         const voltage = (a < 0 ? 0 : solution[a]!) - (b < 0 ? 0 : solution[b]!);
@@ -942,7 +944,7 @@ export class CircuitSimulation {
       }
       if (e.kind === "inductor") amperes = previous.current + timeStep / ((trapezoidal ? 2 : 1) * e.params[0]!) * (voltage + (trapezoidal ? previous.voltage : 0));
       if (e.kind === "current") amperes = e.params[0]!;
-      if (e.kind === "voltage" || e.kind === "rail" || e.kind === "sweep") amperes = solution[this.sourceIndices[i]!]! * (e.kind === "voltage" ? -1 : 1);
+      if (e.kind === "voltage" || e.kind === "rail" || e.kind === "sweep" || e.kind === "am-source") amperes = solution[this.sourceIndices[i]!]! * (e.kind === "voltage" || e.kind === "am-source" ? -1 : 1);
       if (outputDevice || e.kind === "logic-input") amperes = solution[this.sourceIndices[i]!]!;
       if (e.kind === "diode" || e.kind === "led") amperes = junction(voltage, e).current;
       if (!Number.isFinite(amperes)) throw new Error("circuit numerical overflow");
@@ -1016,7 +1018,8 @@ export class CircuitSimulation {
       } else if (e.kind === "decade" || e.kind === "binary-counter") {
         for (let pin = 2; pin < e.params[0]! + 2; pin++) currents[pin] = solution[this.sourceIndices[i]! + pin - 2]!;
         amperes = currents.reduce((sum, value) => sum + value, 0);
-      } else if (currents.length) {
+      } else if (e.kind === "am-source") currents[0] = -amperes;
+      else if (currents.length) {
         currents[0] = amperes; if (currents.length > 1) currents[1] = -amperes;
       }
       if (![amperes, ...currents].every(Number.isFinite)) throw new Error("circuit numerical overflow");

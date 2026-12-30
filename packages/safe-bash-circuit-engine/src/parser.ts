@@ -4,7 +4,7 @@ import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, t
 const kinds: Readonly<Record<string, ElementKind>> = {
   w: "wire", g: "ground", r: "resistor", m: "memristor", c: "capacitor", pc: "capacitor", l: "inductor", T: "transformer", cr: "crystal",
   v: "voltage", R: "rail", n: "rail", "172": "rail", "170": "sweep", i: "current", s: "switch", S: "switch", O: "probe", p: "probe", "211": "audio-output", x: "text", b: "box", Line: "line", ln: "label", "207": "label",
-  Comparator: "comparator", "182": "schmitt", "183": "schmitt", "178": "relay", "171": "transmission-line", "174": "potentiometer", "179": "current-conveyor", "159": "analog-switch", "160": "analog-switch", d: "diode", z: "diode", "162": "led", a: "opamp", f: "mosfet", j: "jfet", L: "logic-input", M: "logic-output", I: "inverter",
+  "200": "am-source", AM: "am-source", Comparator: "comparator", "182": "schmitt", "183": "schmitt", "178": "relay", "171": "transmission-line", "174": "potentiometer", "179": "current-conveyor", "159": "analog-switch", "160": "analog-switch", d: "diode", z: "diode", "162": "led", a: "opamp", f: "mosfet", j: "jfet", L: "logic-input", M: "logic-output", I: "inverter",
   "150": "and", "151": "nand", "152": "or", "153": "nor", "154": "xor", "155": "flip-flop", "156": "flip-flop", "165": "timer", "163": "decade", "164": "binary-counter", "419": "decimal-display", t: "transistor"
 };
 
@@ -122,6 +122,9 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
     } else if (kind === "crystal") {
       params = [number(6), number(7), number(8), number(9), number(10, 0), number(11, 0), number(12, 0)];
       if (params.slice(0, 4).some(value => value <= 0)) fail("crystal capacitances, inductance and resistance must be positive");
+    } else if (kind === "am-source") {
+      params = [number(6, 1000), number(7, 40), number(8, 5)];
+      if (params[0]! < 0 || params[1]! < 0) fail("AM frequencies must be nonnegative");
     } else if (kind === "sweep") {
       params = [number(6), number(7), number(8, 5), number(9, 0.1)];
       if (params[0]! <= 0 || params[1]! <= params[0]! || params[3]! <= 0) fail("invalid sweep frequency range or duration");

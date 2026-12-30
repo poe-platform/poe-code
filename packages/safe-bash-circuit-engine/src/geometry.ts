@@ -88,7 +88,7 @@ export function elementPins(element: CircuitElement, circuitFlags = 0): readonly
       return [element.end[0] - dy / length * offset, element.end[1] + dx / length * offset];
     })];
   }
-  if (element.type === "O" || ["rail", "sweep", "ground", "label", "audio-output", "logic-input", "logic-output"].includes(element.kind)) return [element.start];
+  if (element.type === "O" || ["rail", "sweep", "am-source", "ground", "label", "audio-output", "logic-input", "logic-output"].includes(element.kind)) return [element.start];
   if (element.kind === "mosfet" || element.kind === "jfet") {
     const dx = element.end[0] - element.start[0], dy = element.end[1] - element.start[1], length = Math.hypot(dx, dy);
     if (!length) throw new Error(`line ${element.line}: FET requires a direction`);

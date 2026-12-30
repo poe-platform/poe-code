@@ -1,6 +1,7 @@
 import { loadAssets, type AssetOptions, type GeometryAsset } from "./assets.js";
 import { importMesh } from "./import.js";
 import { textRegion } from "./text.js";
+import { surfaceMesh } from "./surface.js";
 import { booleanMesh } from "./csg.js";
 import { GeometryBudget, type GeometryOptions } from "./geometry-budget.js";
 import { sinDegrees, cosDegrees, fragments } from "./math.js";
@@ -85,6 +86,7 @@ function* build(node: SceneNode, context: BuildContext, depth: number): Generato
   switch (node.operation) {
     case "text": return yield* textRegion({ text: typeof p.text === "string" ? p.text : "", size: number(p.size, 10), spacing: number(p.spacing, 1), halign: typeof p.halign === "string" ? p.halign : "left", valign: typeof p.valign === "string" ? p.valign : "baseline", direction: typeof p.direction === "string" ? p.direction : "ltr", quality }, budget);
     case "import": return yield* importMesh(context.assets.get(node)!, budget);
+    case "surface": return yield* surfaceMesh(context.assets.get(node)!, p.center === true, p.invert === true, budget);
     case "square": {
       const [x, y] = vector(p.size, [1, 1, 0], true);
       if (![x, y].every(n => Number.isFinite(n) && n > 0)) return { dimension: 2, contours: [] };

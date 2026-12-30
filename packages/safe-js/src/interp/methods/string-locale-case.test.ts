@@ -4,7 +4,7 @@ import { dump } from "../../dump.js";
 import { restore } from "../../restore.js";
 import { Budget } from "../budget.js";
 import { runInNewContext } from "node:vm";
-import { changeStringLocaleCase } from "./string-locale.js";
+import { callStringLocale } from "./string-locale.js";
 
 const methods = ["toLocaleLowerCase", "toLocaleUpperCase"];
 
@@ -96,7 +96,7 @@ it("bounds case-expanding output", async () => {
 it("charges case-mapping work before invoking native conversion", async () => {
   const native = vi.spyOn(String.prototype, "toLocaleUpperCase");
   try {
-    await expect(changeStringLocaleCase("ßß", "toLocaleUpperCase", [], new Budget({ maxSteps: 1 })))
+    await expect(callStringLocale("ßß", "toLocaleUpperCase", [], new Budget({ maxSteps: 1 })))
       .rejects.toMatchObject({ code: "budgetExceeded", budget: "steps" });
     expect(native).not.toHaveBeenCalled();
   } finally { native.mockRestore(); }
@@ -105,7 +105,7 @@ it("charges case-mapping work before invoking native conversion", async () => {
 it("does not execute raw native locale getters without a guest context", async () => {
   let reads = 0;
   const locales = { length: 1, get 0() { reads++; return "tr"; } };
-  await expect(changeStringLocaleCase("I", "toLocaleLowerCase", [locales], new Budget()))
+  await expect(callStringLocale("I", "toLocaleLowerCase", [locales], new Budget()))
     .rejects.toThrow("Native accessors cannot execute");
   expect(reads).toBe(0);
 });

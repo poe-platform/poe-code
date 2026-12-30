@@ -296,6 +296,9 @@ export const reflectionPaths = {
   "String.slice": ["String", "prototype", "slice"],
   "String.substring": ["String", "prototype", "substring"],
   "String.substr": ["String", "prototype", "substr"],
+  "String.toLocaleLowerCase": ["String", "prototype", "toLocaleLowerCase"],
+  "String.toLocaleUpperCase": ["String", "prototype", "toLocaleUpperCase"],
+  "String.localeCompare": ["String", "prototype", "localeCompare"],
   "String.normalize": ["String", "prototype", "normalize"],
   "String.padStart": ["String", "prototype", "padStart"],
   "String.padEnd": ["String", "prototype", "padEnd"],
@@ -403,6 +406,7 @@ export const reflectionPaths = {
 export type ReflectionOperation=keyof typeof reflectionPaths | "Host.await" | "Proxy.apply" | "Proxy.construct" | "Bound.construct" | "Class.construct" | "Function.construct" | "Import" | "Promise.fulfill" | "Promise.aggregate" | "Promise.finally" | "AsyncCleanup" | "Scope.dispose" | "Class.heritage" | "Class.key" | "AsyncGenerator.resume";
 // These operations retain their own progress when a step limit interrupts native work.
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
+  "String.toLocaleLowerCase", "String.toLocaleUpperCase", "String.localeCompare",
   "String.normalize",
   "String.padStart",
   "String.padEnd",

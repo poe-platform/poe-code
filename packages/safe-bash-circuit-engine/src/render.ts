@@ -1,5 +1,6 @@
 import { circuitLimits, type Circuit, type CircuitLimits, type CircuitState } from "./types.js";
 import { elementPins } from "./geometry.js";
+import { scopeSpectrum } from "./scope-spectrum.js";
 import { scopeMeasurement } from "./scope-measurement.js";
 
 export interface CircuitRenderOptions {
@@ -545,8 +546,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     minX = Math.min(minX, box.left - 16); minY = Math.min(minY, box.top - 16);
     maxX = Math.max(maxX, box.right + 16); maxY = Math.max(maxY, box.bottom + 16);
   }
-  const scopes = (circuit.scopes ?? []).map((scope, index) => ({ scope, index }))
-    .filter(({ scope }) => !(scope.flags & 1024));
+  const scopes = (circuit.scopes ?? []).map((scope, index) => ({ scope, index }));
   const positions = [...new Set(scopes.map(({ scope }) => scope.position))].sort((a, b) => a - b);
   const scopeColumns = Math.min(3, positions.length);
   const width = Math.max(400, maxX - minX, scopeColumns * 296 + 16), height = Math.max(240, maxY - minY);
@@ -558,7 +558,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     const plots = scope.plots.map((plot, plotIndex) => ({ plot, plotIndex,
       unit: scopeMeasurement(circuit.elements[plot.element]!, state.elements[plot.element]!, plot.value).unit }))
       .filter(({ unit }) => scope.flags & 64 || (unit === "A" ? scope.flags & 1 : unit === "V" ? scope.flags & 2 : true));
-    return { scope, index, plots, height: scope.flags & 64 ? 252 : 202 + Math.ceil(plots.length / legendColumns) * 16 };
+    return { scope, index, plots, height: scope.flags & 64 ? 252 : 202 + Math.ceil(plots.length / legendColumns) * 16 + (scope.flags & 1024 ? 20 : 0) };
   });
   const laidOut = [];
   for (let group = 0; group < positions.length; group++) {
@@ -680,15 +680,42 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         emit(`<path data-scope-trace="${plotIndex}" d="${path}${envelope}" fill="none" stroke="${color}" stroke-width="1.25"/>`);
       }
     }
+    if (scope.flags & 1024 && scope.plots.length) {
+      const completed = (state.scopes?.[index]?.samples ?? [])
+        .filter(sample => sample.time - sample.start >= scope.speed * circuit.timeStep * (1 - 1e-8)).slice(-bufferSize);
+      if (completed.length) {
+        const values = Array<number>(bufferSize - completed.length).fill(0);
+        for (const sample of completed) {
+          const channels = sample.coupled?.[bufferSize] ?? sample;
+          values.push(channels.average?.[0] ?? channels.values[0]!);
+        }
+        const magnitudes = scopeSpectrum(values), maximum = Math.max(...magnitudes);
+        const logarithmic = Boolean(scope.flags & 65536);
+        const spectrumPath = Array.from(magnitudes, (magnitude, bin) => {
+          const relative = maximum > 0 ? magnitude / maximum : 0;
+          const level = logarithmic ? Math.max(0, 1 + Math.log10(Math.max(1e-4, relative)) / 4) : relative;
+          return `${bin ? "L" : "M"}${f(bin * plotWidth / magnitudes.length)} ${f(plotHeight * (1 - level))}`;
+        }).join("");
+        emit(`<path data-scope-spectrum="0" d="${spectrumPath}" fill="none" stroke="${dark ? "#fb923c" : "#c2410c"}" stroke-width="1.25"/>`);
+      }
+    }
     emit("</svg>");
+    if (scope.flags & 1024) {
+      const nyquist = 1 / (2 * circuit.timeStep * scope.speed);
+      emit(text(x + 16, y + 174, "0 Hz", palette.muted, 10, "start"));
+      emit(text(x + panelWidth - 16, y + 174, formatQuantity(nyquist, "Hz"), palette.muted, 10, "end"));
+      emit(text(x + panelWidth / 2, y + 174, scope.flags & 65536 ? "Spectrum · −80 dB to 0 dB" : "Spectrum · normalized", dark ? "#fb923c" : "#c2410c", 10));
+    }
     for (const [trace, { plot, unit }] of plots.entries()) {
       const color = plots.length === 1 && unit === "A" ? colors[1]! : colors[trace % colors.length]!;
       emit(text(x + 16 + trace % legendColumns * (panelWidth - 32) / legendColumns,
-        y + 178 + Math.floor(trace / legendColumns) * 16,
+        y + 178 + (scope.flags & 1024 ? 20 : 0) + Math.floor(trace / legendColumns) * 16,
         `${unit === "A" ? "I" : unit === "V" ? "V" : unit === "W" ? "P" : "R"}${plot.element + 1}${plot.flags & 1 ? " AC" : ""} · ${formatQuantity(ranges[trace]! / 4, `${unit}/div`)}`, color, 10, "start"));
     }
-    emit(text(x + 16, y + panelHeight - 12, formatQuantity(end - duration, "s"), palette.muted, 10, "start"));
-    emit(text(x + panelWidth - 16, y + panelHeight - 12, formatQuantity(end, "s"), palette.muted, 10, "end"));
+    if (plots.length) {
+      emit(text(x + 16, y + panelHeight - 12, formatQuantity(end - duration, "s"), palette.muted, 10, "start"));
+      emit(text(x + panelWidth - 16, y + panelHeight - 12, formatQuantity(end, "s"), palette.muted, 10, "end"));
+    }
     emit("</g>");
   }
   emit("</svg>");

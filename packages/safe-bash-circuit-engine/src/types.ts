@@ -96,6 +96,8 @@ export interface CircuitState {
   readonly scopes?: readonly ScopeState[];
 }
 export interface ScopeValues {
+  /** Arithmetic bucket means retained for spectrum plots. */
+  readonly average?: readonly number[];
   readonly minimum: readonly number[];
   readonly maximum: readonly number[];
   readonly values: readonly number[];

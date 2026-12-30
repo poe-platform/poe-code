@@ -15,7 +15,7 @@ import { createSandboxClosure, type SandboxClosure, type SandboxValue } from "..
 import { readTemporalPlainTime } from "./temporal-plain-time-input.js";
 import { readTemporalDuration } from "./temporal-duration-input.js";
 import { formatTemporalPlainTime } from "./temporal-plain-time-format.js";
-import { roundTemporalPlainTime } from "./temporal-plain-time-round.js";
+import { roundTemporalPlainTime, type PlainTimeRoundState } from "./temporal-plain-time-round.js";
 import { readTemporalDifferenceOptions } from "./temporal-difference-options.js";
 import { createSandboxTemporalDuration, temporalDurationFieldNames } from "../temporal-duration.js";
 import { formatTemporalPlainTimeLocale } from "./temporal-plain-time-locale.js";
@@ -95,12 +95,22 @@ export function createTemporalPlainTimeConstructor(realmBudget: Budget, duration
   const round = createSandboxClosure({ guest: true, sandbox: true, name: "round", length: 1,
     call: async ([options], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-      const result = await roundTemporalPlainTime(temporalPlainTimeFields(context?.thisValue), options, budget, context);
-      setSandboxPrototype(result, prototype, budget);
-      createDataCheckpoint(budget, context)(result, 0, true);
-      return result;
+      const fields = temporalPlainTimeFields(context?.thisValue), frame = context?.reflectionFrame;
+      const state = (frame?.state ?? {phase: "options", index: 0, normalized: Object.create(null)}) as PlainTimeRoundState;
+      if (frame !== undefined) frame.state = state;
+      const release = retainValues(budget, () => [options, state]);
+      try {
+        if (state.phase === "options") {
+          state.result = await roundTemporalPlainTime(fields, options, budget, context, state);
+          state.phase = "install";
+        }
+        setSandboxPrototype(state.result as object, prototype, budget, true, state.lookup ??= {});
+        createDataCheckpoint(budget, context)(state.result!, 0, true);
+        return state.result!;
+      } finally {release();}
     }
   });
+  reflectionMethods.set(round, "Temporal.PlainTime.round");
   Object.defineProperty(prototype, "round", { value: round, writable: true, configurable: true });
   const withMethod = createSandboxClosure({ guest: true, sandbox: true, name: "with", length: 1,
     call: async ([input, options], context) => {

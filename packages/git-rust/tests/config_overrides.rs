@@ -14,6 +14,117 @@ fn repository() -> MemoryFs {
     fs
 }
 
+fn boolean_override(value: &str, expected: bool) {
+    for stored in [None, Some("false"), Some("true")] {
+        let fs = repository();
+        if let Some(value) = stored {
+            ok(&fs, &["config", "core.quotePath", value]);
+        }
+        fs.write_str("/repo/café.txt", "content\n");
+        ok(&fs, &["add", "."]);
+        let before = fs.read("/repo/.git/config");
+        let quoted = "\"caf\\303\\251.txt\"\n";
+        let literal = "café.txt\n";
+        let mut checks = vec![
+            (
+                vec!["ls-files"],
+                if expected {
+                    quoted.to_string()
+                } else {
+                    literal.to_string()
+                },
+            ),
+            (
+                vec!["config", "--bool", "--get", "core.quotePath"],
+                format!("{expected}\n"),
+            ),
+        ];
+        if let Some((_, raw)) = value.split_once('=') {
+            checks.push((
+                vec!["config", "--get", "core.quotePath"],
+                format!("{raw}\n"),
+            ));
+        }
+        for (args, output) in checks {
+            let mut overridden = vec!["-c", value];
+            overridden.extend(args);
+            let result = execute_git_cli(&fs, "/repo", &overridden);
+            assert_eq!(
+                (
+                    result.exit_code,
+                    result.stdout.as_str(),
+                    result.stderr.as_str()
+                ),
+                (0, output.as_str(), ""),
+                "stored={stored:?}, {overridden:?}"
+            );
+            assert_eq!(fs.read("/repo/.git/config"), before);
+            assert_eq!(
+                ok(&fs, &["ls-files"]),
+                if stored == Some("false") {
+                    literal
+                } else {
+                    quoted
+                }
+            );
+            let result = execute_git_cli(
+                &fs,
+                "/repo",
+                &["config", "--bool", "--get", "core.quotePath"],
+            );
+            assert_eq!(
+                (result.exit_code, result.stdout, result.stderr),
+                (
+                    if stored.is_some() { 0 } else { 1 },
+                    stored.map_or(String::new(), |v| format!("{v}\n")),
+                    String::new()
+                )
+            );
+        }
+    }
+}
+
+#[test]
+fn omitted_boolean_override_is_true() {
+    boolean_override("core.quotePath", true);
+}
+
+#[test]
+fn empty_boolean_override_is_false() {
+    boolean_override("core.quotePath=", false);
+}
+
+#[test]
+fn explicit_boolean_overrides() {
+    boolean_override("core.quotePath=true", true);
+    boolean_override("core.quotePath=false", false);
+}
+
+#[test]
+fn typed_boolean_queries_preserve_raw_empty_values() {
+    let fs = repository();
+    ok(&fs, &["config", "core.quotePath", ""]);
+    assert_eq!(ok(&fs, &["config", "--get", "core.quotePath"]), "\n");
+    assert_eq!(
+        ok(&fs, &["config", "--bool", "--get", "core.quotePath"]),
+        "false\n"
+    );
+    assert_eq!(
+        ok(
+            &fs,
+            &[
+                "-c",
+                "core.quotePath",
+                "config",
+                "--bool",
+                "--get-all",
+                "core.quotePath"
+            ]
+        ),
+        "false\ntrue\n"
+    );
+}
+
 // Expected values recorded with native Git, isolated global/system config, C locale.
 #[test]
 fn overrides_preserve_config_bytes_and_multivalue_order() {

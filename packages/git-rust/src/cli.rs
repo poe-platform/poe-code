@@ -140,9 +140,8 @@ pub fn execute_git_cli_with_input(
             continue;
         }
         if filtered.is_empty() && args[idx] == "-c" && idx + 1 < args.len() {
-            if let Some((k, v)) = args[idx + 1].split_once('=') {
-                config_scope.add(k.trim(), v.trim());
-            }
+            let (k, v) = args[idx + 1].split_once('=').unwrap_or((args[idx + 1], "true"));
+            config_scope.add(k.trim(), v.trim());
             idx += 2;
             continue;
         }
@@ -2989,6 +2988,15 @@ pub fn execute_git_cli_with_input(
             }
             let non_flags: Vec<&str> = sub_args.iter().copied()
                 .skip_while(|a| a.starts_with('-')).collect();
+            let format_value = |value: crate::models::git_config::ConfigValue| {
+                if options.contains(&"--bool") {
+                    value.as_bool().map(|value| format!("{value}\n")).ok_or_else(|| {
+                        CliResult::err(128, format!("fatal: bad boolean config value '{}' for '{}'\n", value.as_str(), non_flags[0].to_ascii_lowercase()))
+                    })
+                } else {
+                    Ok(format!("{}\n", value.as_str()))
+                }
+            };
             if unset_mode {
                 if let Some(&key) = non_flags.first() {
                     if crate::GitConfigManager::get_stored(fs, &gitdir).get(key).is_none() { return CliResult::err(5, ""); }
@@ -3005,13 +3013,19 @@ pub fn execute_git_cli_with_input(
                     if vals.is_empty() {
                         return CliResult::err(1, "");
                     }
-                    return CliResult::ok(vals.into_iter().map(|v| format!("{}\n", v.as_str())).collect::<String>());
+                    return match vals.into_iter().map(format_value).collect::<Result<String, _>>() {
+                        Ok(out) => CliResult::ok(out),
+                        Err(error) => error,
+                    };
                 }
                 return CliResult::err(1, "");
             }
             if non_flags.len() == 1 {
                 match get_config(fs, &gitdir, non_flags[0]) {
-                    Some(v) => CliResult::ok(format!("{}\n", v.as_str())),
+                    Some(v) => match format_value(v) {
+                        Ok(out) => CliResult::ok(out),
+                        Err(error) => error,
+                    },
                     None => CliResult::err(1, ""),
                 }
             } else if non_flags.len() >= 2 {

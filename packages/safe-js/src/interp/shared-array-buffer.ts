@@ -24,7 +24,7 @@ export function createSharedArrayBufferStorage(length: number, maxByteLength: nu
     throw new TypeError("Growable SharedArrayBuffer requires host runtime support.");
   requireSharedByteLength();
   budget.allocateArrayLength(maxByteLength ?? length);
-  budget.provisionDataUsage(length + 1)();
+  budget.checkDataUsage(budget.currentDataSize + length + 1);
   const buffer = Reflect.construct(SharedArrayBuffer,[length,
     maxByteLength === undefined ? undefined : {maxByteLength}]) as SharedArrayBuffer;
   sharedBlocks.set(buffer, {});
@@ -65,7 +65,7 @@ export function receiveSharedArrayBufferStorage(value: SharedArrayBuffer, budget
   const byteLength = Reflect.apply(requireSharedByteLength(), value, []) as number;
   const maxByteLength = readMaxByteLength === undefined ? byteLength : Reflect.apply(readMaxByteLength, value, []) as number;
   budget.allocateArrayLength(maxByteLength);
-  budget.provisionDataUsage(byteLength + 1)();
+  budget.checkDataUsage(budget.currentDataSize + byteLength + 1);
   sharedBlocks.set(value, {});
   return value;
 }

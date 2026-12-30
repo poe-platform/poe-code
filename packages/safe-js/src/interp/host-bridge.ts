@@ -1595,7 +1595,7 @@ function* copyHostValueNode(
     const buffer = dataViewBuffer(value);
     const length = arrayBufferLength(buffer);
     budget.allocateArrayLength(arrayBufferOptions(buffer)?.maxByteLength ?? length);
-    budget.provisionDataUsage(length + 2)();
+    budget.checkDataUsage(budget.currentDataSize + length + 2);
     const copy = copyDataViewStorage(value, state);
     state.seen.set(value, copy);
     yield copyHostValueNode(buffer, stackFrames,
@@ -1615,7 +1615,7 @@ function* copyHostValueNode(
     if (existing !== undefined) return existing;
     const length = arrayBufferLength(value);
     budget.allocateArrayLength(arrayBufferOptions(value)?.maxByteLength ?? length);
-    budget.provisionDataUsage(length + 1)();
+    budget.checkDataUsage(budget.currentDataSize + length + 1);
     const copy = copyArrayBufferStorage(value, state);
     state.seen.set(value, copy);
     if (isSandboxSharedArrayBuffer(copy)) {

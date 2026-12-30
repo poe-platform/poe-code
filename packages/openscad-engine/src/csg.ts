@@ -47,6 +47,7 @@ function partition(polygon: Polygon, plane: Plane, epsilon: number, budget: Geom
 
 function* build(tree: BspNode, polygons: Polygon[], epsilon: number, budget: GeometryBudget): Generator<void> {
   const pending = [{ tree, polygons }];
+  const bounds = new WeakMap<Polygon, { min: Vec3; max: Vec3 }>();
   while (pending.length) {
     const task = pending.pop()!;
     if (!task.polygons.length) continue;
@@ -59,10 +60,17 @@ function* build(tree: BspNode, polygons: Polygon[], epsilon: number, budget: Geo
         const sampleCount = Math.min(32, Math.ceil(Math.sqrt(task.polygons.length)));
         const minimum: Vec3 = [Infinity, Infinity, Infinity], maximum: Vec3 = [-Infinity, -Infinity, -Infinity];
         for (const polygon of task.polygons) {
-          for (const point of polygon.points) {
-            if (budget.step()) yield;
-            for (const axis of [0, 1, 2] as const) { minimum[axis] = Math.min(minimum[axis], point[axis]); maximum[axis] = Math.max(maximum[axis], point[axis]); }
+          if (budget.step()) yield;
+          let extent = bounds.get(polygon);
+          if (!extent) {
+            extent = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
+            for (const point of polygon.points) {
+              if (budget.step()) yield;
+              for (const axis of [0, 1, 2] as const) { extent.min[axis] = Math.min(extent.min[axis], point[axis]); extent.max[axis] = Math.max(extent.max[axis], point[axis]); }
+            }
+            bounds.set(polygon, extent);
           }
+          for (const axis of [0, 1, 2] as const) { minimum[axis] = Math.min(minimum[axis], extent.min[axis]); maximum[axis] = Math.max(maximum[axis], extent.max[axis]); }
         }
         const candidates = Array.from({ length: 8 }, (_, candidate) => task.polygons[Math.floor(candidate * task.polygons.length / 8)]!.plane);
         for (const axis of [0, 1, 2] as const) {

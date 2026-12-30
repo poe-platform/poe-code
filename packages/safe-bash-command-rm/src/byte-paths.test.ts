@@ -39,6 +39,30 @@ async function run(fs: FuseFileSystem, values: readonly ShellValue[], stdin = ""
   return { ...result, stderr: Buffer.concat(stderr).toString() };
 }
 
+for (const flags of ["-r", "-rv", "-ri", "-rI"]) {
+  for (const [maxDirectoryEntries, count] of [[0, 1], [1, 2], [0, 0], [1, 1], [2, 2], [undefined, 2], [Infinity, 2]] as const) {
+    test(`rm ${flags} honors entry limit ${maxDirectoryEntries} with ${count} files`, async t => {
+      const fs = createMemoryFuseFileSystem();
+      t.after(() => fs.destroy?.());
+      await mkdirFusePath(fs, "/batch");
+      const files = ["/batch/a", "/batch/b"].slice(0, count);
+      for (const file of files) await writeFuseFile(fs, file, Buffer.from("keep"));
+      const result = await run(fs, [flags, "batch"], "y\ny\ny\ny\n", {
+        limits: maxDirectoryEntries === undefined ? {} : { maxDirectoryEntries },
+      });
+      if (count > (maxDirectoryEntries ?? Infinity)) {
+        assert.equal(result.exitCode, 1, result.stderr);
+        assert.match(result.stderr, /EFBIG/u);
+        assert.equal((await statFusePath(fs, "/batch")).type, "directory");
+        for (const file of files) assert.equal(Buffer.from(await readFuseFile(fs, file)).toString(), "keep");
+      } else {
+        assert.equal(result.exitCode, 0, result.stderr);
+        await assert.rejects(statFusePath(fs, "/batch"), { code: "ENOENT" });
+      }
+    });
+  }
+}
+
 // Recorded GNU coreutils 9.10 expectations: status 0; only the exact name removed.
 for (const name of [Uint8Array.of(120, 255), Uint8Array.of(120, 254), Buffer.from("ascii"), Buffer.from("xé")]) {
   for (const neighbor of [false, true]) test(`rm preserves ${Buffer.from(name).toString("hex")} with neighbor=${neighbor}`, async t => {

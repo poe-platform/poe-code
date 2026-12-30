@@ -51,7 +51,8 @@ export function createRmCommand(configuration: RmCommandsOptions = {}): CommandD
   if (maxRecursiveDirectoryDepth !== Infinity && (!Number.isSafeInteger(maxRecursiveDirectoryDepth) || maxRecursiveDirectoryDepth < 0)) {
     throw new RangeError("maxRecursiveDirectoryDepth must be a nonnegative safe integer or Infinity");
   }
-  const readByteDirectory = createByteDirectoryReader(configuration.limits?.maxDirectoryEntries);
+  const maxDirectoryEntries = configuration.limits?.maxDirectoryEntries ?? Infinity;
+  const readByteDirectory = createByteDirectoryReader(maxDirectoryEntries);
   const definition = define("rm", async context => {
     let interactive: "never" | "once" | "always" = "never";
     let force = false;
@@ -85,7 +86,7 @@ export function createRmCommand(configuration: RmCommandsOptions = {}): CommandD
     if (force) parsed.flags.add("f"); else parsed.flags.delete("f");
     if (!parsed.flags.has("f")) requireOperands(parsed.operands);
     const recursive = parsed.flags.has("r") || parsed.flags.has("R");
-    const recursiveTraversal = recursive && (parsed.flags.has("v") || interactive === "always" || maxRecursiveDirectoryDepth !== Infinity);
+    const recursiveTraversal = recursive && (parsed.flags.has("v") || interactive === "always" || maxRecursiveDirectoryDepth !== Infinity || maxDirectoryEntries !== Infinity);
     let answers: AsyncGenerator<{ bytes: Uint8Array }> | undefined;
     const confirm = async (question: string): Promise<boolean> => {
       answers ??= lines(readBytes(context.stdin, context.signal));

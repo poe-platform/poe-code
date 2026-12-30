@@ -120,7 +120,7 @@ This is the safe-bash virtual implementation; filesystem operations require back
 
 export function gnuInformation(name: string, context: CommandContext): Promise<CommandResult | undefined> | undefined {
   // These commands validate and expand options before handling information.
-  if (name === "uniq" || name === "env") return undefined;
+  if (name === "uniq" || name === "env" || name === "nl") return undefined;
   const posix = context.env.POSIXLY_CORRECT !== undefined;
   if (name === "echo" && posix) return undefined;
   const ext = Boolean((context as { externalInvocation?: boolean }).externalInvocation);

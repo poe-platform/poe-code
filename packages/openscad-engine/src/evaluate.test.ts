@@ -149,3 +149,42 @@ test("is_undef suppresses an unknown bare variable but retains expression diagno
   expect(result.echoes[0]?.text).toBe("ECHO: true, true");
   expect(result.diagnostics.map(d=>d.message)).toEqual(['Ignoring unknown variable "noexist"','undefined operation (undefined + number)']);
 });
+
+
+test("matches native seeded random sequences for integer, fractional and extreme seeds", async () => {
+  const cases: [number, number[]][] = [
+    [0, [0.592845,0.844266,0.857946]], [1, [0.997185,0.932557,0.128124]],
+    [123, [0.712955,0.428471,0.690885]], [1.1, [0.382074,0.901394,0.612646]],
+    [1.9, [0.416665,0.191312,0.562465]], [-1, [0.111607,0.562693,0.526321]],
+    [-1.1, [0.308476,0.658566,0.0616696]], [4294967296, [0.185082,0.931541,0.947731]],
+    [4.1e100, [0.218885,0.781842,0.318787]], [-4.1e100, [0.471017,0.340055,0.714183]],
+    [4.1e-100, [0.718367,0.208648,0.883957]], [-4.1e-100, [0.183522,0.969077,0.435369]],
+    [5e-324, [0.632398,0.608402,0.98283]]
+  ];
+  for (const [seed, expected] of cases) {
+    const result = await evaluateScad(`echo(rands(0,1,3,${seed}));`);
+    const actual = JSON.parse(result.echoes[0]!.text.slice(6)) as number[];
+    expect(actual, `seed ${seed}`).toHaveLength(3);
+    for (let i = 0; i < 3; i++) expect(actual[i], `seed ${seed}, value ${i}`).toBeCloseTo(expected[i]!, 5);
+    expect(result.diagnostics).toEqual([]);
+  }
+});
+
+test("normalizes random bounds and counts and admits output before allocating it", async () => {
+  const result = await evaluateScad('echo(rands(2,1,-2.9,0),rands(3,3,3),rands(0,1,0,0));');
+  const values = JSON.parse('[' + result.echoes[0]!.text.slice(6) + ']') as number[][];
+  expect(values[0]).toEqual([1.59284,1.84427]);
+  expect(values[0]).toHaveLength(2);
+  expect(values.slice(1)).toEqual([[3,3,3],[]]);
+  await expect(evaluateScad('echo(rands(0,1,10000,0));', {maxValues:100})).rejects.toThrow('value limit exceeded');
+  const invalid = await evaluateScad('echo(rands(0,1,"bad",0),rands(0,1,1,"bad"),rands(0,1,1,undef));');
+  expect(invalid.echoes[0]!.text).toBe("ECHO: undef, undef, undef");
+});
+
+test("continues random sequences across state refreshes and handles nonfinite seeds", async () => {
+  const result = await evaluateScad('v=rands(seed_value=123,min_value=0,max_value=1,value_count=1000);echo([for(i=[0,311,312,623,624,999])v[i]]);echo(rands(0,1,1,1/0),rands(0,1,1,-1/0),rands(0,1,1,0/0));');
+  expect(result.echoes.map(echo => echo.text)).toEqual([
+    'ECHO: [0.712955, 0.246395, 0.0775184, 0.122141, 0.883515, 0.84365]',
+    'ECHO: [0.0776717], [0.458262], [0.592845]'
+  ]);
+});

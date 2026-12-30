@@ -1,5 +1,6 @@
 import { binary, compare, equal, formatValue, valueType, type ScadValue } from "./values.js";
 import { sinDegrees, cosDegrees, tanDegrees, inverseDegrees, fragments } from "./math.js";
+import { randomNumbers } from "./random.js";
 
 interface Builtin {
   parameters: readonly string[];
@@ -15,6 +16,16 @@ const unaryMath: Readonly<Record<string, (value: number) => number>> = {
 };
 
 export const builtins: Readonly<Record<string, Builtin>> = {
+  rands: { parameters: ["min_value", "max_value", "value_count", "seed_value"], evaluate: (args, allocate) => {
+    let [min, max, count] = args;
+    const seed = args[3];
+    if (typeof min !== "number" || typeof max !== "number" || typeof count !== "number" || (3 in args && typeof seed !== "number")) return undefined;
+    min = Number.isFinite(min) ? min : -Number.MAX_VALUE / 2;
+    max = Number.isFinite(max) ? max : Number.MAX_VALUE / 2;
+    count = Number.isFinite(count) ? Math.abs(Math.trunc(count)) : 1;
+    allocate(count);
+    return randomNumbers(Math.min(min, max), Math.max(min, max), count, typeof seed === "number" ? seed : Math.floor(Math.random() * 2147483647));
+  } },
   ...Object.fromEntries(Object.entries(unaryMath).map(([name, operation]) => [name, {
     parameters: ["x"], evaluate: ([value]: ScadValue[]) => typeof value === "number" ? operation(value) : undefined
   }])),

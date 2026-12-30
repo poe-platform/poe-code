@@ -38,15 +38,31 @@ function vector(value: ScadValue, fallback: Vec3, scalar = false): Vec3 {
   return [number(value[0], fallback[0]), number(value[1], fallback[1]), number(value[2], fallback[2])];
 }
 
+/** Transform vectors accept two or three coordinates. Scale, mirror and
+ * axis rotation keep the successfully converted prefix on invalid input. */
+function transformVector(value: ScadValue, fallback: Vec3, missingZ: number): Vec3 {
+  const result: Vec3 = [...fallback];
+  if (!Array.isArray(value) || (value.length !== 2 && value.length !== 3)) return result;
+  for (let i = 0; i < value.length; i++) {
+    if (typeof value[i] !== "number") return result;
+    result[i] = value[i] as number;
+  }
+  if (value.length === 2) result[2] = missingZ;
+  return result;
+}
+
 function matrix(node: SceneNode): Matrix {
   const p = node.parameters;
-  if (node.operation === "translate") return [[1, 0, 0], [0, 1, 0], [0, 0, 1], vector(p.v, [0, 0, 0])];
+  if (node.operation === "translate") {
+    const valid = Array.isArray(p.v) && (p.v.length === 2 || p.v.length === 3) && p.v.every(n => typeof n === "number" && Number.isFinite(n));
+    return [[1, 0, 0], [0, 1, 0], [0, 0, 1], valid ? vector(p.v, [0, 0, 0]) : [0, 0, 0]];
+  }
   if (node.operation === "scale") {
-    const v = vector(p.v, [1, 1, 1], true);
+    const v = typeof p.v === "number" ? [p.v, p.v, p.v] as Vec3 : transformVector(p.v, [1, 1, 1], 1);
     return [[v[0], 0, 0], [0, v[1], 0], [0, 0, v[2]], [0, 0, 0]];
   }
   if (node.operation === "mirror") {
-    const [x, y, z] = normalize(vector(p.v, [1, 0, 0]));
+    const [x, y, z] = normalize(transformVector(p.v, [1, 0, 0], 0));
     return [[1 - 2 * x * x, -2 * x * y, -2 * x * z], [-2 * x * y, 1 - 2 * y * y, -2 * y * z], [-2 * x * z, -2 * y * z, 1 - 2 * z * z], [0, 0, 0]];
   }
   if (node.operation === "rotate") {
@@ -55,9 +71,10 @@ function matrix(node: SceneNode): Matrix {
       const sx = sinDegrees(x), sy = sinDegrees(y), sz = sinDegrees(z), cx = cosDegrees(x), cy = cosDegrees(y), cz = cosDegrees(z);
       return [[cy * cz, cy * sz, -sy], [sx * sy * cz - cx * sz, sx * sy * sz + cx * cz, sx * cy], [cx * sy * cz + sx * sz, cx * sy * sz - sx * cz, cx * cy], [0, 0, 0]];
     }
-    const [x, y, z] = normalize(vector(p.v, [0, 0, 1]));
+    const [x, y, z] = normalize(transformVector(p.v, [0, 0, 1], 0));
     if (x === 0 && y === 0 && z === 0) return [[1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, 0]];
-    const c = cosDegrees(number(p.a, 0)), s = sinDegrees(number(p.a, 0)), t = 1 - c;
+    const angle = typeof p.a === "number" && Number.isFinite(p.a) ? p.a : 0;
+    const c = cosDegrees(angle), s = sinDegrees(angle), t = 1 - c;
     return [[t * x * x + c, t * x * y + s * z, t * x * z - s * y], [t * x * y - s * z, t * y * y + c, t * y * z + s * x], [t * x * z + s * y, t * y * z - s * x, t * z * z + c], [0, 0, 0]];
   }
   if (!Array.isArray(p.m) || p.m.length < 3 || !p.m.slice(0, 3).every(row => Array.isArray(row) && row.length >= 4 && row.every(value => typeof value === "number" && Number.isFinite(value))))

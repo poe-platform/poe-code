@@ -784,6 +784,7 @@ inspect the resulting state before repeating the action.
       let anySelected = false;
       let failed = false;
       const processTarget = async ({ name, nested, size }: GrepFile, prefetched?: ByteSource) => {
+        const previouslySelected = anySelected;
         let count = 0;
         let number = 0;
         let byteOffset = 0;
@@ -984,7 +985,13 @@ inspect the resulting state before repeating the action.
           if (maxCount > 0) await forEachGrepLineBatch(source, delimiterByte, binaryFiles.mode === "binary" && delimiterByte !== 0, limits.maxLineBytes ?? Infinity, () => batchSize, extractMatches, chunk => {
             // Detect NULs in the input buffer before matcher batching or early matches.
             if (binaryFiles.mode !== "text" && delimiterByte !== 0) binary ||= chunk.includes(0);
-            return !binary || binaryFiles.mode !== "without-match";
+            if (binary && binaryFiles.mode === "without-match") {
+              // Discard only this file's matches; output already streamed stays written.
+              count = 0;
+              anySelected = previouslySelected;
+              return false;
+            }
+            return true;
           }, (batch, endOfChunk) => {
             const resOrPromise = runGrepBatch(batch);
             if (resOrPromise instanceof Promise || !canFastBufferLines || binary) {

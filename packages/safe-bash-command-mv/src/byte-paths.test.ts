@@ -36,6 +36,19 @@ async function run(fs: FuseFileSystem, args: readonly (string | Uint8Array)[], o
 }
 
 const content = new TextEncoder().encode("input\n"), neighbor = new TextEncoder().encode("unicode\n");
+test("mv strips trailing slashes without decoding source bytes", async t => {
+  const fs = fixture();
+  t.after(() => fs.destroy());
+  const source = Buffer.from([120, 255]);
+  await writeFuseFile(fs, new BytePath(source), content);
+  await writeFuseFile(fs, "/x�", neighbor);
+  assert.deepEqual(await run(fs, ["--strip-trailing-slashes", Buffer.concat([source, Buffer.from("///")]), "output"]),
+    { exitCode: 0, stdout: "", stderr: "" });
+  assert.deepEqual(await readFuseFile(fs, "/output"), content);
+  assert.deepEqual(await readFuseFile(fs, "/x�"), neighbor);
+  await assert.rejects(statFusePath(fs, new BytePath(source)), { code: "ENOENT" });
+});
+
 test("mv verbose retains operand spelling and trims redundant target slashes", async t => {
   const fs = fixture();
   t.after(() => fs.destroy());

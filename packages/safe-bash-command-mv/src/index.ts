@@ -15,7 +15,7 @@ import { pathOf, basename, dirname, joinPath, appendPath, equalPaths, equalBytes
 
 const MV_LONG_OPTIONS = Object.freeze({
   force: "f", interactive: "i", "no-clobber": "n", update: "update::", verbose: "v", backup: "backup:", suffix: "S",
-  "no-target-directory": "T", "target-directory": "t",
+  "no-target-directory": "T", "target-directory": "t", "strip-trailing-slashes": false,
 } as const);
 
 export interface MvLimits {
@@ -37,7 +37,7 @@ export function createMvCommand(configuration: MvCommandsOptions = {}): CommandD
     let optionValue = false;
     let overwrite: "f" | "i" | "n" | undefined;
     const commandArgs = getCommandArguments(context);
-    const operands: ShellValue[] = [];
+    let operands: ShellValue[] = [];
     let targetDirectory: ShellValue | undefined;
     let suffixValue: ShellValue | undefined;
     const args = commandArgs.args.map(argument => {
@@ -92,6 +92,16 @@ export function createMvCommand(configuration: MvCommandsOptions = {}): CommandD
     if (targetDirectory !== undefined && parsed.flags.has("T")) throw new UsageError("cannot combine --target-directory and --no-target-directory");
     requireOperands(parsed.operands, targetDirectory === undefined ? 2 : 1, parsed.flags.has("T") ? 2 : Infinity);
     const targetOperand = targetDirectory ?? operands.pop()!;
+    if (parsed.flags.has("strip-trailing-slashes")) {
+      operands = operands.map(operand => {
+        const bytes = shellValueBytes(operand);
+        let end = bytes.length;
+        while (end > 1 && bytes[end - 1] === 47) end--;
+        return end === bytes.length ? operand : typeof operand === "string"
+          ? operand.slice(0, operand.length - (bytes.length - end))
+          : shellValueFromBytes(bytes.subarray(0, end));
+      });
+    }
     const destination = pathOf(context, targetOperand);
     let directory = false;
     if (!parsed.flags.has("T")) {

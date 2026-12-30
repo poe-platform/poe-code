@@ -4471,8 +4471,18 @@ pub fn execute_git_cli_with_input(
                 let entry_name = format!("{prefix}{}", &fpath[directory_prefix.len()..]);
                 if let Some(zip) = &mut zip {
                     let options = zip::write::SimpleFileOptions::default()
-                        .compression_method(zip::CompressionMethod::Stored)
-                        .unix_permissions(if entry.mode == "100755" { 0o755 } else { 0o644 });
+                        .compression_method(zip::CompressionMethod::Stored);
+                    if entry.mode == "120000" {
+                        let target = match std::str::from_utf8(&blob_res.blob) {
+                            Ok(target) => target,
+                            Err(error) => return CliResult::err(128, format!("fatal: {error}\n")),
+                        };
+                        if let Err(error) = zip.add_symlink(&entry_name, target, options) {
+                            return CliResult::err(128, format!("fatal: {error}\n"));
+                        }
+                        continue;
+                    }
+                    let options = options.unix_permissions(if entry.mode == "100755" { 0o755 } else { 0o644 });
                     if let Err(error) = zip.start_file(&entry_name, options) {
                         return CliResult::err(128, format!("fatal: {error}\n"));
                     }

@@ -135,6 +135,40 @@ fn archive_zip_supports_an_empty_commit() {
 }
 
 #[test]
+fn archive_zip_preserves_committed_symlink_types_and_targets() {
+    let fs = repo();
+    let target = "../nested/雪.bin";
+    fs.mkdir("/repo/links").unwrap();
+    fs.symlink(target, "/repo/links/report").unwrap();
+    ok(&fs, &["add", "links/report"]);
+    ok(&fs, &["commit", "-m", "link"]);
+    assert!(ok(&fs, &["ls-tree", "-r", "HEAD"]).stdout.contains("120000 blob"));
+    fs.unlink("/repo/links/report").unwrap();
+    fs.symlink("changed", "/repo/links/report").unwrap();
+    ok(&fs, &["add", "links/report"]);
+
+    for prefix in ["", "release/"] {
+        for explicit_format in [false, true] {
+            let prefix_arg = format!("--prefix={prefix}");
+            let mut args = vec!["archive", &prefix_arg, "-o", "release.zip", "HEAD"];
+            if explicit_format {
+                args.push("--format=zip");
+            }
+            ok(&fs, &args);
+            let bytes = fs.read("/repo/release.zip").unwrap();
+            let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+            assert_eq!(archive.len(), 5);
+            let mut entry = archive.by_name(&format!("{prefix}links/report")).unwrap();
+            // unix_mode is read from the central directory's external attributes.
+            assert_eq!(entry.unix_mode().unwrap() & 0o170000, 0o120000);
+            let mut content = Vec::new();
+            entry.read_to_end(&mut content).expect("valid ZIP CRC");
+            assert_eq!(content, target.as_bytes());
+        }
+    }
+}
+
+#[test]
 fn archive_preserves_committed_executable_bits() {
     let fs = MemoryFs::new();
     ok(&fs, &["init", "-b", "main"]);

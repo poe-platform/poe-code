@@ -39,7 +39,7 @@ test("cp drains multi-chunk replies without retaining reply buffers or consuming
     } finally { reading = false; closed = true; }
   } };
   const replyAllocations: number[] = [];
-  t.mock.method(globalThis, "Uint8Array", new Proxy(Uint8Array, {
+  const constructorMock = t.mock.method(globalThis, "Uint8Array", new Proxy(Uint8Array, {
     construct(target, args) {
       const array = Reflect.construct(target, args) as Uint8Array;
       if (reading) replyAllocations.push(array.byteLength);
@@ -62,6 +62,7 @@ test("cp drains multi-chunk replies without retaining reply buffers or consuming
       } },
     });
     assert.deepEqual(replyAllocations, [], "reply storage must not grow with the answer");
+    constructorMock.mock.restore();
     assert.equal(result.exitCode, 1);
     assert.equal(prompts, 2);
     assert.equal(pulls, 3);
@@ -69,7 +70,10 @@ test("cp drains multi-chunk replies without retaining reply buffers or consuming
     assert.equal(live, 0);
     assert.deepEqual(await readFuseFile(fs, "/out/a"), Uint8Array.of(1));
     assert.deepEqual(await readFuseFile(fs, "/out/b"), Uint8Array.of(2));
-  } finally { await fs.destroy(); }
+  } finally {
+    constructorMock.mock.restore();
+    await fs.destroy();
+  }
 });
 
 for (const [chunks, expected] of [

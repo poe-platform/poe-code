@@ -98,8 +98,9 @@ export function patternNode(pattern: string, language: Language, selector?: (nod
   }
   let result = selected ?? tree.root;
   while (result === tree.root || wrappers.has(result.kind)) {
-    // A Rust statement's explicit terminator belongs to its match and rewrite span.
-    if (language === 'rust' && result.kind === 'expression_statement' && tree.source === source
+    // An explicit terminator belongs to the statement's match and rewrite span.
+    if ((result.kind === 'ExpressionStatement'
+        || ((language === 'c' || language === 'rust') && result.kind === 'expression_statement')) && tree.source === source
         && result.children.some(node => node.kind === ';')) break;
     const significant = result.children.filter(n => !n.trivia && n.kind !== ';' && n.kind !== 'php_tag' && !(n.kind === 'ERROR' && !n.text));
     if (significant.length !== 1) break;

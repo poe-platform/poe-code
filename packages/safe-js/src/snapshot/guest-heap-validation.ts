@@ -4810,24 +4810,60 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if(node.call!==undefined && (fieldPhase==="get" ? field.property===undefined : field.conversion===undefined))throw new TypeError("Missing Temporal format child operation.");
       }
     }
-    if (["Temporal.Duration.from", "Temporal.Duration.with", "Temporal.Instant.add", "Temporal.Instant.subtract", "Temporal.PlainTime.add", "Temporal.PlainTime.subtract"].includes(String(node.operation))) {
+    function validateDateArithmeticOptions(outer: Record<string, unknown>, inputPhase: string): void {
+      const resolve=(value:unknown)=>record(reference(value,["object"]).entries);
+      if(outer.phase!=="duration") {
+        if(inputPhase!=="done")throw new TypeError("Incomplete date arithmetic duration.");
+        const duration=resolve(outer.duration);fields(duration,[...temporalDurationFieldNames]);
+        createSandboxTemporalDuration(duration);
+      } else if(outer.duration!==undefined || outer.field!==undefined)throw new TypeError("Premature date arithmetic options.");
+      if(outer.field===undefined) {
+        if(outer.phase==="options" && node.call!==undefined)throw new TypeError("Missing date arithmetic option.");
+        return;
+      }
+      if(outer.phase!=="options")throw new TypeError("Unexpected date arithmetic option.");
+      const field=resolve(outer.field),phase=String(field.phase);
+      fields(field,["phase","cursor"],["current","property","conversion"]);
+      if(!["get","convert","string","done"].includes(phase) || field.cursor!==0 ||
+        node.call!==undefined && (phase==="string" || phase==="done"))throw new TypeError("Invalid date arithmetic option phase.");
+      if(phase!=="get" && !Object.hasOwn(field,"current"))throw new TypeError("Missing date arithmetic option value.");
+      if(phase==="string" && field.current!==null && typeof field.current==="object" && !["undefined","bigint","number"].includes(String(record(field.current).kind)))throw new TypeError("Invalid date arithmetic option primitive.");
+      if(phase==="done" && !absent(field.current) && typeof field.current!=="string")throw new TypeError("Invalid completed date arithmetic option.");
+      if(field.property!==undefined) {
+        if(phase!=="get")throw new TypeError("Unexpected date arithmetic lookup.");
+        reference(field.property,["object"]);
+      }
+      if(field.conversion!==undefined) {
+        if(phase!=="convert")throw new TypeError("Unexpected date arithmetic conversion.");
+        const conversion=resolve(field.conversion);
+        fields(conversion,["phase","index","hook"],["fallback","property","visited"]);
+        if(!["exotic-get","exotic-call","ordinary-get","ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index)>1 ||
+          conversion.fallback!==undefined && !absent(conversion.fallback) && conversion.fallback!=="string" && conversion.fallback!=="value" ||
+          conversion.visited!==undefined && conversion.visited!==true)throw new TypeError("Invalid date arithmetic conversion.");
+        if(conversion.property!==undefined)reference(conversion.property,["object"]);
+      }
+      if(node.call!==undefined && (phase==="get" ? field.property===undefined : field.conversion===undefined))throw new TypeError("Missing date arithmetic child operation.");
+    }
+    if (["Temporal.Duration.from", "Temporal.Duration.with", "Temporal.Instant.add", "Temporal.Instant.subtract", "Temporal.PlainTime.add", "Temporal.PlainTime.subtract", "Temporal.PlainDate.add", "Temporal.PlainDate.subtract"].includes(String(node.operation))) {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Duration input frame.");
       const arithmetic=node.operation!=="Temporal.Duration.from" && node.operation!=="Temporal.Duration.with";
+      const dateArithmetic=node.operation==="Temporal.PlainDate.add" || node.operation==="Temporal.PlainDate.subtract";
       const outer=record(reference(node.state,["object"]).entries);
       const progress=arithmetic?record(reference(outer.input,["object"]).entries):outer, phase=String(progress.phase);
       if(arithmetic) {
-        fields(outer,["phase","input"],["result","lookup"]);
+        fields(outer,["phase","input"],["result","lookup",...(dateArithmetic?["duration","field"]:[])]);
         if(outer.phase==="install") {
           if(phase!=="done" || node.call!==undefined)throw new TypeError("Incomplete Temporal duration input.");
-          reference(outer.result,[String(node.operation).startsWith("Temporal.PlainTime.") ? "guest-temporal-plain-time" : "guest-temporal-instant"]);
+          reference(outer.result,[dateArithmetic ? "guest-temporal-plain-date" : String(node.operation).startsWith("Temporal.PlainTime.") ? "guest-temporal-plain-time" : "guest-temporal-instant"]);
           if(outer.lookup!==undefined) {
             const lookup=record(reference(outer.lookup,["object"]).entries);fields(lookup,[],["value","depth"]);
             if(lookup.value!==undefined)reference(lookup.value,objectKinds);
             if(lookup.depth!==undefined)integer(lookup.depth);
           }
-        } else if(outer.phase!=="duration" || outer.result!==undefined || outer.lookup!==undefined)
+        } else if((outer.phase!=="duration" && !(dateArithmetic && outer.phase==="options")) || outer.result!==undefined || outer.lookup!==undefined)
           throw new TypeError("Invalid Temporal arithmetic state.");
         if(progress.result!==undefined || progress.lookup!==undefined)throw new TypeError("Unexpected Temporal duration result.");
+        if(dateArithmetic)validateDateArithmeticOptions(outer,phase);
       }
       fields(progress, ["phase", "index", "cursor", "fields"], ["source", "current", "property", "conversion", "result", "lookup"]);
       const keys = ["days","hours","microseconds","milliseconds","minutes","months","nanoseconds","seconds","weeks","years"];
@@ -4840,7 +4876,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       const values = record(reference(progress.fields, ["object"]).entries);
       fields(values, [], keys.slice(0, index));
       if (Object.values(values).some(value => typeof value !== "number" || !Number.isInteger(value))) throw new TypeError("Invalid Duration input field.");
-      if (progress.current !== undefined || progress.property !== undefined || progress.conversion !== undefined || node.call !== undefined) {
+      if (progress.current !== undefined || progress.property !== undefined || progress.conversion !== undefined || node.call !== undefined && !(dateArithmetic && outer.phase === "options")) {
         if (phase !== "fields" || index >= keys.length) throw new TypeError("Unexpected Duration field operation.");
       }
       if (progress.property !== undefined) {

@@ -1,0 +1,69 @@
+import { cross, dot, meshBounds, normalize, subtract, type Face, type Mesh, type Vec2 } from "./mesh.js";
+import type { GeometryBudget } from "./geometry-budget.js";
+
+/** Merge coincident vertices, including extrusion axes and collapsed tips. */
+export function* weldMesh(mesh: Mesh, budget: GeometryBudget): Generator<void, Mesh> {
+  if (!mesh.vertices.length) return mesh;
+  const bounds = meshBounds(mesh);
+  const epsilon = Math.max(...subtract(bounds.max, bounds.min).map(n => n * 1e-12), ...bounds.min.map(n => Math.abs(n) * Number.EPSILON * 8), ...bounds.max.map(n => Math.abs(n) * Number.EPSILON * 8));
+  if (epsilon === 0) return { dimension: 3, vertices: [], faces: [] };
+  const result: Mesh = { dimension: 3, vertices: [], faces: [] }, indices: number[] = [], keys = new Map<string, number>();
+  for (const point of mesh.vertices) {
+    if (budget.step()) yield;
+    const key = point.map((n, axis) => Math.round((n - bounds.min[axis]!) / epsilon)).join(",");
+    let index = keys.get(key);
+    if (index === undefined) { budget.allocate(1, 0); index = result.vertices.length; result.vertices.push(point); keys.set(key, index); }
+    indices.push(index);
+  }
+  for (const face of mesh.faces) {
+    if (budget.step(face.vertices.length)) yield;
+    const vertices: number[] = [];
+    for (const index of face.vertices) if (vertices.at(-1) !== indices[index]) vertices.push(indices[index]!);
+    if (vertices[0] === vertices.at(-1)) vertices.pop();
+    if (new Set(vertices).size >= 3) { budget.allocate(0, 1); result.faces.push({ ...face, vertices }); }
+  }
+  return result;
+}
+
+/** Ear clipping preserves the input boundary of a planar face, including
+ * collinear boundary vertices shared with adjacent polyhedron faces. */
+export function* triangulateFace(mesh: Mesh, face: Face, budget: GeometryBudget): Generator<void, Face[]> {
+  if (face.vertices.length < 3) return [];
+  if (face.vertices.length === 3) return [face];
+  let normal = [0, 0, 0] as [number, number, number];
+  const origin = mesh.vertices[face.vertices[0]!]!;
+  for (let i = 1; i + 1 < face.vertices.length; i++) {
+    if (budget.step()) yield;
+    const n = cross(subtract(mesh.vertices[face.vertices[i]!]!, origin), subtract(mesh.vertices[face.vertices[i + 1]!]!, origin));
+    normal = [normal[0] + n[0], normal[1] + n[1], normal[2] + n[2]];
+  }
+  normal = normalize(normal);
+  if (dot(normal, normal) === 0) return [];
+  const drop = Math.abs(normal[0]) >= Math.abs(normal[1]) && Math.abs(normal[0]) >= Math.abs(normal[2]) ? 0 : Math.abs(normal[1]) >= Math.abs(normal[2]) ? 1 : 2;
+  const axes = drop === 0 ? [1, 2] : drop === 1 ? [2, 0] : [0, 1];
+  const points = new Map<number, Vec2>();
+  for (const index of face.vertices) { const p = mesh.vertices[index]!; points.set(index, [p[axes[0]!]!, p[axes[1]!]!]); }
+  const sign = Math.sign(normal[drop]);
+  const turn = (a: number, b: number, c: number): number => {
+    const p = points.get(a)!, q = points.get(b)!, r = points.get(c)!;
+    return sign * ((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+  };
+  const remaining = [...face.vertices], result: Face[] = [];
+  while (remaining.length > 3) {
+    let removed = false;
+    for (let i = 0; i < remaining.length; i++) {
+      const a = remaining[(i + remaining.length - 1) % remaining.length]!, b = remaining[i]!, c = remaining[(i + 1) % remaining.length]!;
+      if (turn(a, b, c) <= 0) continue;
+      let blocked = false;
+      for (const p of remaining) {
+        if (budget.step()) yield;
+        if (p !== a && p !== b && p !== c && turn(a, b, p) >= 0 && turn(b, c, p) >= 0 && turn(c, a, p) >= 0) { blocked = true; break; }
+      }
+      if (blocked) continue;
+      budget.allocate(0, 1); result.push({ ...face, vertices: [a, b, c] }); remaining.splice(i, 1); removed = true; break;
+    }
+    if (!removed) throw new TypeError("Polyhedron face is self-intersecting or degenerate");
+  }
+  if (remaining.length === 3) { budget.allocate(0, 1); result.push({ ...face, vertices: remaining }); }
+  return result;
+}

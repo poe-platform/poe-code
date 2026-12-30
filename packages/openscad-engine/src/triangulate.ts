@@ -1,0 +1,86 @@
+import type { GeometryBudget } from "./geometry-budget.js";
+import type { Mesh, Region, Vec2 } from "./mesh.js";
+
+interface Edge { a: Vec2; b: Vec2 }
+interface Slab { lower: number; upper: number; bottom: [number, number]; top: [number, number] }
+
+/** Horizontal decomposition handles concavities, disconnected components and
+ * holes together. Shared slab boundaries use identical subdivisions, so cap
+ * triangles meet edge-to-edge rather than introducing T-junctions. */
+export function* triangulateRegion(region: Region, budget: GeometryBudget): Generator<void, Mesh> {
+  const mesh: Mesh = { dimension: 3, vertices: [], faces: [] };
+  const edges: Edge[] = [], heights = new Set<number>();
+  let magnitude = 0, minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const contour of region.contours) for (let i = 0; i < contour.length; i++) {
+    if (budget.step()) yield;
+    const a = contour[i]!, b = contour[(i + 1) % contour.length]!;
+    heights.add(a[1]); magnitude = Math.max(magnitude, Math.abs(a[0]), Math.abs(a[1]));
+    minX = Math.min(minX, a[0]); maxX = Math.max(maxX, a[0]); minY = Math.min(minY, a[1]); maxY = Math.max(maxY, a[1]);
+    if (a[1] !== b[1]) edges.push({ a, b });
+  }
+  if (!edges.length) return mesh;
+  const epsilon = Math.max((maxX - minX) * 1e-12, (maxY - minY) * 1e-12, magnitude * Number.EPSILON * 8);
+  const ys = [...heights].sort((a, b) => a - b), levels = ys.map(() => new Set<number>()), slabs: Slab[] = [];
+  const levelIndex = new Map(ys.map((y, i) => [y, i]));
+  for (const contour of region.contours) for (const [x, y] of contour) levels[levelIndex.get(y)!]!.add(x);
+  const xAt = (edge: Edge, y: number): number => {
+    if (y === edge.a[1]) return edge.a[0];
+    if (y === edge.b[1]) return edge.b[0];
+    return edge.a[0] + (y - edge.a[1]) * (edge.b[0] - edge.a[0]) / (edge.b[1] - edge.a[1]);
+  };
+  for (let i = 0; i + 1 < ys.length; i++) {
+    const y = (ys[i]! + ys[i + 1]!) / 2, active: Edge[] = [];
+    for (const edge of edges) {
+      if (budget.step()) yield;
+      if ((edge.a[1] > y) !== (edge.b[1] > y)) active.push(edge);
+    }
+    active.sort((a, b) => xAt(a, y) - xAt(b, y));
+    if (active.length % 2) throw new Error("Polygon has an unpaired boundary");
+    for (let j = 0; j < active.length; j += 2) {
+      const a = active[j]!, b = active[j + 1]!;
+      const bottom: [number, number] = [xAt(a, ys[i]!), xAt(b, ys[i]!)];
+      const top: [number, number] = [xAt(a, ys[i + 1]!), xAt(b, ys[i + 1]!)];
+      if (bottom[1] - bottom[0] <= epsilon && top[1] - top[0] <= epsilon) continue;
+      budget.allocate(4, 0);
+      slabs.push({ lower: i, upper: i + 1, bottom, top });
+      for (const x of bottom) levels[i]!.add(x);
+      for (const x of top) levels[i + 1]!.add(x);
+    }
+  }
+  const cuts = levels.map(level => [...level].sort((a, b) => a - b));
+  const indices = new Map<string, number>();
+  const vertex = (x: number, y: number): number => {
+    const key = `${Math.round((x - minX) / epsilon)},${Math.round((y - minY) / epsilon)}`;
+    let index = indices.get(key);
+    if (index === undefined) { budget.allocate(1, 0); index = mesh.vertices.length; indices.set(key, index); mesh.vertices.push([x, y, 0]); }
+    return index;
+  };
+  for (const slab of slabs) {
+    const boundary: number[] = [];
+    for (const x of cuts[slab.lower]!) {
+      if (budget.step()) yield;
+      if (x >= slab.bottom[0] - epsilon && x <= slab.bottom[1] + epsilon) boundary.push(vertex(x, ys[slab.lower]!));
+    }
+    for (const x of [...cuts[slab.upper]!].reverse()) {
+      if (budget.step()) yield;
+      if (x >= slab.top[0] - epsilon && x <= slab.top[1] + epsilon) boundary.push(vertex(x, ys[slab.upper]!));
+    }
+    const center = vertex((slab.bottom[0] + slab.bottom[1] + slab.top[0] + slab.top[1]) / 4, (ys[slab.lower]! + ys[slab.upper]!) / 2);
+    for (let i = 0; i < boundary.length; i++) {
+      const a = boundary[i]!, b = boundary[(i + 1) % boundary.length]!;
+      if (a === b) continue;
+      budget.allocate(0, 1); mesh.faces.push({ vertices: [center, a, b] });
+    }
+  }
+  return mesh;
+}
+
+export function* boundaryEdges(mesh: Mesh, budget: GeometryBudget): Generator<void, [number, number][]> {
+  const edges = new Map<string, [number, number]>();
+  for (const face of mesh.faces) for (let i = 0; i < face.vertices.length; i++) {
+    if (budget.step()) yield;
+    const a = face.vertices[i]!, b = face.vertices[(i + 1) % face.vertices.length]!;
+    if (!edges.delete(`${b},${a}`)) edges.set(`${a},${b}`, [a, b]);
+  }
+  return [...edges.values()];
+}

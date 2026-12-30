@@ -4,3 +4,5 @@ export { evaluateScad, ScadEvaluationError, type EvaluateOptions, type Evaluatio
 export { decodeScadSource, type SourceOptions } from "./sources.js";
 export { type ScadValue, type ScadRange, type ScadFunction, type ScadObject } from "./values.js";
 export { type SceneNode } from "./scene.js";
+export { buildGeometry, type GeometryOptions, type Geometry, type Mesh, type Region, type Face, type Vec2, type Vec3, type Color } from "./geometry.js";
+export { meshBounds, meshVolume } from "./mesh.js";

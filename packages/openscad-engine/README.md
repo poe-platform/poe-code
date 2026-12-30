@@ -1,10 +1,10 @@
 # OpenSCAD engine
 
-Parse OpenSCAD source and evaluate it into a geometry scene without running a
+Parse OpenSCAD source and build geometry without running a
 native program or executing JavaScript from the input.
 
 ```ts
-import { evaluateScad, parseScad } from "@poe-platform/openscad-engine";
+import { evaluateScad, parseScad, buildGeometry } from "@poe-platform/openscad-engine";
 
 const source = `
   module peg(radius = 3) { cylinder(r = radius, h = 12); }
@@ -12,6 +12,7 @@ const source = `
 `;
 const statements = parseScad(source, { filename: "pegs.scad" });
 const { scene, echoes, diagnostics } = await evaluateScad(source);
+const geometry = await buildGeometry(scene);
 ```
 
 - Modules, functions, variables, expressions and child geometry syntax.
@@ -22,6 +23,8 @@ const { scene, echoes, diagnostics } = await evaluateScad(source);
 - Lexical function closures, dynamic special variables, tail calls, vector and
   matrix arithmetic, and evaluated module children.
 - Include/use libraries loaded only through your supplied `readFile` callback.
+- Independent polygon and solid Boolean operations, primitives, affine
+  transforms, polyhedra, convex hulls, linear extrusion and revolved profiles.
 
 `parseScad` returns `Statement[]` and preserves include/use declarations for the
 caller. It does not open files, evaluate expressions or create geometry.
@@ -45,3 +48,10 @@ allows at most 1,024 files and 64 include levels. Evaluation yields periodically
 and cancellation preserves the supplied signal's reason, including during file
 loading. Unknown functions and modules produce diagnostics; this is not yet a
 claim of complete OpenSCAD compatibility.
+
+`buildGeometry(scene)` returns an indexed polygon mesh (`dimension: 3`) or a
+region with polygon contours (`dimension: 2`). It accepts `signal`,
+`maxVertices`, `maxFaces` and `maxOperations`; the default cumulative limits are
+two million vertices, one million faces and twenty million operations,
+including intermediate geometry. Unsupported modeling operations throw an
+explicit error. `meshBounds` and `meshVolume` inspect a generated solid.

@@ -1,0 +1,54 @@
+import type { GeometryBudget } from "./geometry-budget.js";
+
+export type Vec3 = [number, number, number];
+export type Vec2 = [number, number];
+export type Color = [number, number, number, number];
+export interface Face { vertices: number[]; color?: Color }
+export interface Mesh { dimension: 3; vertices: Vec3[]; faces: Face[] }
+export interface Region { dimension: 2; contours: Vec2[][] }
+export type Geometry = Mesh | Region;
+export type Matrix = [Vec3, Vec3, Vec3, Vec3];
+
+export function subtract(a: Vec3, b: Vec3): Vec3 { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
+export function dot(a: Vec3, b: Vec3): number { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+export function cross(a: Vec3, b: Vec3): Vec3 { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+export function normalize(vector: Vec3): Vec3 {
+  const length = Math.hypot(...vector);
+  return length === 0 ? [0, 0, 0] : [vector[0] / length, vector[1] / length, vector[2] / length];
+}
+
+export function meshBounds(mesh: Mesh): { min: Vec3; max: Vec3 } {
+  const min: Vec3 = [Infinity, Infinity, Infinity], max: Vec3 = [-Infinity, -Infinity, -Infinity];
+  for (const vertex of mesh.vertices) for (const axis of [0, 1, 2] as const) {
+    min[axis] = Math.min(min[axis], vertex[axis]); max[axis] = Math.max(max[axis], vertex[axis]);
+  }
+  return { min, max };
+}
+
+export function meshVolume(mesh: Mesh): number {
+  let volume = 0;
+  // Translate to a nearby origin to keep small solids at large coordinates stable.
+  const origin = mesh.vertices[0];
+  if (!origin) return 0;
+  for (const face of mesh.faces) {
+    const first = subtract(mesh.vertices[face.vertices[0]!]!, origin);
+    for (let i = 1; i + 1 < face.vertices.length; i++)
+      volume += dot(first, cross(subtract(mesh.vertices[face.vertices[i]!]!, origin), subtract(mesh.vertices[face.vertices[i + 1]!]!, origin))) / 6;
+  }
+  return volume;
+}
+
+/** Affine matrix stored as three columns followed by the translation vector. */
+export function* transformMesh(mesh: Mesh, matrix: Matrix, budget: GeometryBudget): Generator<void, Mesh> {
+  budget.allocate(mesh.vertices.length, 0);
+  const vertices: Vec3[] = [];
+  for (const point of mesh.vertices) {
+    if (budget.step()) yield;
+    const transformed: Vec3 = [0, 0, 0];
+    for (const axis of [0, 1, 2] as const) transformed[axis] = matrix[0][axis] * point[0] + matrix[1][axis] * point[1] + matrix[2][axis] * point[2] + matrix[3][axis];
+    if (!transformed.every(Number.isFinite)) throw new RangeError("non-finite transformed geometry");
+    vertices.push(transformed);
+  }
+  const reflected = dot(matrix[0], cross(matrix[1], matrix[2])) < 0;
+  return { dimension: 3, vertices, faces: reflected ? mesh.faces.map(face => ({ ...face, vertices: [...face.vertices].reverse() })) : mesh.faces };
+}

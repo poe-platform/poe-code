@@ -3866,12 +3866,15 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (!["partial", "fields", "options"].includes(phase)) throw new TypeError("Unexpected Temporal field read.");
         const field = record(reference(progress.field, ["object"]).entries);
         fields(field, ["phase", "cursor"], ["current", "property", "conversion"]);
-        if (!["get", "convert", "text", "done"].includes(String(field.phase)) || phase === "partial" && field.phase !== "get")
+        if (!["get", "convert", "string", "text", "done"].includes(String(field.phase)) || phase === "partial" && field.phase !== "get")
           throw new TypeError("Invalid Temporal field phase.");
         integer(field.cursor);
         const key = (phase === "options" ? optionKeys : phase === "partial" ? ["calendar", "timeZone"] : inputKeys)[Number(progress.index)];
-        if (key === undefined || node.call !== undefined && (field.phase === "text" || field.phase === "done"))
+        if (key === undefined || node.call !== undefined && (field.phase === "string" || field.phase === "text" || field.phase === "done"))
           throw new TypeError("Invalid active Temporal field.");
+        if (field.phase === "string" && (phase !== "options" && key !== "era" || field.cursor !== 0 || !Object.hasOwn(field, "current") ||
+            field.current !== null && typeof field.current === "object" && !["undefined", "bigint", "number"].includes(String(record(field.current).kind))))
+          throw new TypeError("Invalid Temporal string primitive.");
         if (field.phase === "text" && (phase !== "fields" || !["monthCode", "offset", "timeZone"].includes(key)))
           throw new TypeError("Unexpected Temporal field text phase.");
         if (field.phase === "done" && !absent(field.current)) {

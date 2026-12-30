@@ -1,8 +1,8 @@
 import { Temporal as Backend } from "temporal-polyfill/full/implementation";
-import type { Budget } from "../budget.js";
+import {isFatalSandboxError, resumableBudgetErrors, type Budget} from "../budget.js";
 import { sandboxGetProperty } from "../guest-proxy-get.js";
 import type { PropertyOperationState } from "../property-operation-state.js";
-import { objectToPrimitive, sandboxNumber, sandboxString, type PrimitiveConversionState } from "../string-coercion.js";
+import { objectToPrimitive, sandboxNumber, type PrimitiveConversionState } from "../string-coercion.js";
 import { validateTemporalOffset } from "../temporal-offset-validation.js";
 import { parseTemporalTimeZoneString } from "../temporal-time-zone-string.js";
 import { isSandboxTemporalZonedDateTime, temporalZonedDateTimeFields } from "../temporal-zoned-date-time.js";
@@ -10,7 +10,7 @@ import type { SandboxCallContext, SandboxValue } from "../values.js";
 import type { TemporalCalendarState } from "./temporal-calendar-identifier.js";
 
 export type TemporalFieldState = {
-  phase: "get" | "convert" | "text" | "done";
+  phase: "get" | "convert" | "string" | "text" | "done";
   current?: SandboxValue;
   property?: PropertyOperationState;
   conversion?: PrimitiveConversionState;
@@ -32,6 +32,27 @@ export type TemporalInputState<Fields = unknown> = {
   lookup?: { value?: SandboxValue; depth?: number };
 };
 
+async function convertTemporalInputString(state: TemporalFieldState, budget: Budget, context?: SandboxCallContext): Promise<void> {
+  if (state.phase === "convert") {
+    if (state.current !== null && typeof state.current === "object")
+      state.current = await objectToPrimitive(state.current, budget, context, new Set(), "string", false,
+        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+    if (typeof state.current === "symbol") throw new TypeError("Cannot convert a Symbol value to a string");
+    if (typeof state.current === "function") throw new TypeError("Expected a sandbox value.");
+    delete state.conversion;
+    state.phase = "string";
+  }
+  if (state.phase === "string") {
+    try {state.current = budget.allocateString(String(state.current));}
+    catch (error) {
+      const owner = context?.reflectionFrame?.state as unknown as TemporalInputState | undefined;
+      if (owner?.field === state && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+      throw error;
+    }
+    state.phase = "done";
+  }
+}
+
 export async function readTemporalInputField(input: SandboxValue, key: string, budget: Budget,
   context: SandboxCallContext | undefined, state: TemporalFieldState): Promise<string | number | undefined> {
   if (state.phase === "get") {
@@ -39,12 +60,9 @@ export async function readTemporalInputField(input: SandboxValue, key: string, b
     delete state.property;
     state.phase = state.current === undefined ? "done" : "convert";
   }
+  if (key === "era" && (state.phase === "convert" || state.phase === "string")) await convertTemporalInputString(state, budget, context);
   if (state.phase === "convert") {
-    if (key === "era") {
-      state.current = await sandboxString(state.current, budget, context, new Set(),
-        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
-      state.phase = "done";
-    } else if (key === "timeZone") {
+    if (key === "timeZone") {
       if (isSandboxTemporalZonedDateTime(state.current)) {
         state.current = temporalZonedDateTimeFields(state.current).timeZone;
         state.phase = "done";
@@ -92,11 +110,6 @@ export async function readTemporalInputOption(options: SandboxValue, key: string
     delete state.property;
     state.phase = state.current === undefined ? "done" : "convert";
   }
-  if (state.phase === "convert") {
-    state.current = await sandboxString(state.current, budget, context, new Set(),
-      state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
-    delete state.conversion;
-    state.phase = "done";
-  }
+  if (state.phase === "convert" || state.phase === "string") await convertTemporalInputString(state, budget, context);
   return state.current as string | undefined;
 }

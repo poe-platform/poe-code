@@ -50,7 +50,32 @@ function* build(tree: BspNode, polygons: Polygon[], epsilon: number, budget: Geo
   while (pending.length) {
     const task = pending.pop()!;
     if (!task.polygons.length) continue;
-    task.tree.plane ??= task.polygons[0]!.plane;
+    if (!task.tree.plane) {
+      task.tree.plane = task.polygons[0]!.plane;
+      // Sampling keeps plane selection linear overall while avoiding long
+      // chains through ordered revolved and extruded surfaces.
+      if (task.polygons.length > 32) {
+        let best = Infinity;
+        for (let candidate = 0; candidate < 8; candidate++) {
+          const plane = task.polygons[Math.floor(candidate * task.polygons.length / 8)]!.plane;
+          let front = 0, back = 0, spanning = 0;
+          for (let sample = 0; sample < 32; sample++) {
+            const polygon = task.polygons[Math.floor(sample * task.polygons.length / 32)]!;
+            if (budget.step(polygon.points.length)) yield;
+            let positive = false, negative = false;
+            for (const point of polygon.points) {
+              const distance = dot(plane.normal, point) - plane.distance;
+              positive ||= distance > epsilon; negative ||= distance < -epsilon;
+            }
+            if (positive) front++;
+            if (negative) back++;
+            if (positive && negative) spanning++;
+          }
+          const score = Math.abs(front - back) + spanning * 3;
+          if (score < best) { best = score; task.tree.plane = plane; }
+        }
+      }
+    }
     const front: Polygon[] = [], back: Polygon[] = [];
     for (const polygon of task.polygons) {
       if (budget.step(polygon.points.length)) yield;

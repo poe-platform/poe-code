@@ -202,6 +202,7 @@ export class CircuitSimulation {
   private readonly nodeCount: number;
   private readonly weakGroundNodes: readonly number[];
   private readonly capacitorResistance: readonly number[];
+  private readonly initialInductorCurrents: readonly number[];
   private readonly size: number;
   private state: CircuitState;
   private solution: Float64Array<ArrayBufferLike>;
@@ -210,6 +211,9 @@ export class CircuitSimulation {
   private clockHigh: boolean[];
   private readonly sweeps = new Map<number, { phase: number; frequency: number; direction: number }>();
   private crystals = new Map<number, { parallelCurrent: number; seriesVoltage: number; seriesCurrent: number; inductorVoltage: number }>();
+  private readonly transmissionLines = new Map<number, { delay: number; samples: { time: number; left: number; right: number }[]; head: number; incoming: number[] }>();
+  private delaySamples = 0;
+  private transmissionTime = 0;
   private steps = 0;
   private work = 0;
 
@@ -238,14 +242,19 @@ export class CircuitSimulation {
     }
     // Coordinate unions above represent ideal conductors. This separate graph
     // finds electrical islands without shorting their component branches.
-    const adjacency = new Map<string, Set<string>>();
+    const adjacency = new Map<string, Map<string, Set<number>>>();
+    let connectingElement = -1;
     const connect = (a: string, b: string): void => {
-      if (!adjacency.has(a)) adjacency.set(a, new Set());
-      if (!adjacency.has(b)) adjacency.set(b, new Set());
-      adjacency.get(a)!.add(b); adjacency.get(b)!.add(a);
+      for (const [from, to] of [[a, b], [b, a]] as const) {
+        if (!adjacency.has(from)) adjacency.set(from, new Map());
+        const neighbors = adjacency.get(from)!;
+        if (!neighbors.has(to)) neighbors.set(to, new Set());
+        neighbors.get(to)!.add(connectingElement);
+      }
     };
     const ground = root("ground");
-    for (const e of circuit.elements) {
+    for (const [i, e] of circuit.elements.entries()) {
+      connectingElement = i;
       if (["text", "probe", "logic-output"].includes(e.kind)) continue;
       const pins = elementPins(e, circuit.flags).map(point => root(key(point)));
       if (e.kind === "switch") {
@@ -274,7 +283,7 @@ export class CircuitSimulation {
         connect(pins[2]!, pins[2]!); // Z is an independent current output.
         continue;
       }
-      if (e.kind === "timer") {
+      if (e.kind === "timer" || e.kind === "transmission-line") {
         // Live terminal probes show no connectivity through the IC when
         // selecting references, even though its divider is stamped below.
         for (const pin of pins) connect(pin, pin);
@@ -284,6 +293,20 @@ export class CircuitSimulation {
       if (["rail", "sweep", "logic-input", "opamp", "inverter", "and", "nand", "or", "nor", "xor", "decade"].includes(e.kind))
         connect(pins[0]!, ground);
     }
+    this.initialInductorCurrents = circuit.elements.map((e, index) => {
+      if (e.kind !== "inductor" || !e.params[1]) return 0;
+      const start = root(key(e.start)), end = root(key(e.end));
+      const visited = new Set([start]), pending = [start];
+      for (let at = 0; at < pending.length && !visited.has(end); at++) {
+        for (const [neighbor, owners] of adjacency.get(pending[at]!) ?? []) {
+          if (visited.has(neighbor) || (owners.size === 1 && owners.has(index))) continue;
+          visited.add(neighbor); pending.push(neighbor);
+        }
+      }
+      // A saved current cannot persist without a return path. Transmission
+      // ports, like independent IC pins, supply no topological connection.
+      return visited.has(end) ? e.params[1]! : 0;
+    });
     const visited = new Set<string>();
     // With no explicit ground or rail, only the first voltage source supplies
     // the fallback reference. Additional floating islands use file node order.
@@ -296,7 +319,7 @@ export class CircuitSimulation {
       if (!adjacency.has(candidate) || visited.has(candidate)) continue;
       const island = [candidate]; visited.add(candidate);
       for (let i = 0; i < island.length; i++) {
-        for (const neighbor of adjacency.get(island[i]!) ?? []) {
+        for (const neighbor of adjacency.get(island[i]!)?.keys() ?? []) {
           if (visited.has(neighbor)) continue;
           visited.add(neighbor); island.push(neighbor);
         }
@@ -356,11 +379,17 @@ export class CircuitSimulation {
 
   private initialState(): CircuitState {
     this.crystals.clear();
+    this.transmissionLines.clear(); this.delaySamples = 0; this.transmissionTime = 0;
+    for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "transmission-line") {
+      const intervals = Math.floor(e.params[0]! / this.circuit.timeStep);
+      if (intervals < 1) throw new Error("transmission line delay must be at least one circuit time step");
+      this.transmissionLines.set(i, { delay: intervals, samples: [], head: 0, incoming: [0, 0] });
+    }
     for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "crystal")
       this.crystals.set(i, { parallelCurrent: 0, seriesVoltage: e.params[5]!, seriesCurrent: e.params[6]!, inductorVoltage: 0 });
-    return { time: 0, elements: this.circuit.elements.map(e => ({
+    return { time: 0, elements: this.circuit.elements.map((e, i) => ({
       voltage: e.kind === "capacitor" ? e.params[1]! : e.kind === "crystal" ? e.params[4]! : 0,
-      current: e.kind === "inductor" ? e.params[1]! : 0,
+      current: e.kind === "inductor" ? this.initialInductorCurrents[i]! : 0,
       voltages: elementPins(e, this.circuit.flags).map(() => 0), currents: e.kind === "transformer" ? [e.params[2]!, e.params[3]!, -e.params[2]!, -e.params[3]!] : elementPins(e, this.circuit.flags).map(() => 0), charge: 0
     })) };
   }
@@ -372,13 +401,32 @@ export class CircuitSimulation {
   }
 
   snapshot(): CircuitState {
-    return { time: this.state.time, elements: this.state.elements.map(e => ({ ...e, voltages: [...e.voltages], currents: [...e.currents] })) };
+    return { time: this.state.time, elements: this.state.elements.map(e => ({ ...e, voltages: [...e.voltages], currents: [...e.currents],
+      ...(e.voltageProfile ? { voltageProfile: [...e.voltageProfile] } : {}) })) };
   }
 
   step(timeStep = this.circuit.timeStep): CircuitState {
     if (!Number.isFinite(timeStep) || timeStep <= 0 || timeStep > this.circuit.timeStep)
       throw new Error("simulation time step must be positive and no larger than the circuit time step");
     if (++this.steps > this.limits.maxSteps) throw new Error("circuit step limit exceeded");
+    // Each port launches V + Z*I; the opposite port receives that wave after
+    // the imported delay, rounded down to whole circuit intervals. Timestamps
+    // also preserve travel time when advance() ends with a shorter interval.
+    // Measure this clock in intervals so full steps have no accumulated drift.
+    for (const line of this.transmissionLines.values()) {
+      const target = this.transmissionTime - line.delay;
+      const roundoff = Number.EPSILON * Math.max(this.transmissionTime, line.delay) * 8;
+      while (line.samples[line.head] && line.samples[line.head]!.time <= target + roundoff) {
+        const sample = line.samples[line.head++]!;
+        line.incoming = [sample.right, sample.left]; this.delaySamples--;
+      }
+      if (line.head > 1024 && line.head * 2 > line.samples.length) {
+        line.samples = line.samples.slice(line.head); line.head = 0;
+      }
+      this.work += 66 * Math.max(1, Math.ceil(Math.log2(line.samples.length + 1)));
+    }
+    if (this.delaySamples + this.transmissionLines.size > this.limits.maxDelaySamples)
+      throw new Error("circuit delay history limit exceeded");
     // A crystal is Cp in parallel with Cs, L and R in series. Its internal
     // devices always use trapezoidal integration; outer flags control display.
     const crystals = new Map([...this.crystals].map(([i, history]) => {
@@ -509,6 +557,12 @@ export class CircuitSimulation {
         const trapezoidal = !(e.flags & 2);
         const g = timeStep / ((trapezoidal ? 2 : 1) * e.params[0]!);
         conductance(a, b, g); current(a, b, previous.current + (trapezoidal ? g * previous.voltage : 0));
+      } else if (e.kind === "transmission-line") {
+        const line = this.transmissionLines.get(i)!, pins = this.nodes[i]!;
+        for (let port = 0; port < 2; port++) {
+          conductance(pins[port + 2]!, pins[port]!, 1 / e.params[1]!);
+          current(pins[port]!, pins[port + 2]!, line.incoming[port]! / e.params[1]!);
+        }
       } else if (e.kind === "transformer") {
         const t = transformers.get(i)!, pins = this.nodes[i]!;
         conductance(pins[0]!, pins[2]!, t.primary); conductance(pins[1]!, pins[3]!, t.secondary);
@@ -741,6 +795,15 @@ export class CircuitSimulation {
         : channel ? channel.currents : voltages.map(() => 0);
       if (e.kind === "transistor") amperes = currents[1]!;
       else if (channel) amperes = channel.current;
+      else if (e.kind === "transmission-line") {
+        if (Math.abs(voltages[0]!) > 1e-5 || Math.abs(voltages[1]!) > 1e-5)
+          throw new Error("transmission line return terminals must be grounded");
+        const line = this.transmissionLines.get(i)!;
+        for (let port = 0; port < 2; port++) {
+          currents[port + 2] = (voltages[port + 2]! - voltages[port]! - line.incoming[port]!) / e.params[1]!;
+          currents[port] = -currents[port + 2]!;
+        }
+      }
       else if (e.kind === "transformer") {
         const t = transformers.get(i)!, v1 = voltages[0]! - voltages[2]!, v2 = voltages[1]! - voltages[3]!;
         currents[0] = t.primary * v1 + t.mutual * v2 + t.source1;
@@ -791,6 +854,29 @@ export class CircuitSimulation {
       elements[i] = { ...elements[i]!, charge };
     }
     this.crystals = nextCrystals;
+    for (const [i, line] of this.transmissionLines) {
+      const voltages = elements[i]!.voltages;
+      const left = 2 * (voltages[2]! - voltages[0]!) - line.incoming[0]!;
+      const right = 2 * (voltages[3]! - voltages[1]!) - line.incoming[1]!;
+      if (!Number.isFinite(left) || !Number.isFinite(right)) throw new Error("circuit numerical overflow");
+      line.samples.push({ time: this.transmissionTime,
+        left, right });
+      this.delaySamples++;
+      const wave = (target: number, left: boolean): number => {
+        let low = line.head, high = line.samples.length;
+        const roundoff = Number.EPSILON * Math.max(this.transmissionTime, line.delay) * 8;
+        while (low < high) {
+          const middle = (low + high) >>> 1;
+          if (line.samples[middle]!.time <= target + roundoff) low = middle + 1;
+          else high = middle;
+        }
+        return low > line.head ? line.samples[low - 1]![left ? "left" : "right"] : line.incoming[left ? 1 : 0]!;
+      };
+      elements[i] = { ...elements[i]!, voltageProfile: Array.from({ length: 33 }, (_, position) =>
+        (wave(this.transmissionTime - line.delay * position / 32, true)
+          + wave(this.transmissionTime - line.delay * (1 - position / 32), false)) / 2) };
+    }
+    this.transmissionTime += timeStep / this.circuit.timeStep;
     for (const [i, sweep] of this.sweeps) {
       const e = this.circuit.elements[i]!, [min, max, , duration] = e.params as readonly [number, number, number, number];
       // Integrate phase using the current frequency, then move to the next

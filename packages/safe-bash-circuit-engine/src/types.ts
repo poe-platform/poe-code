@@ -1,5 +1,5 @@
 export type Point = readonly [number, number];
-export type ElementKind = "wire" | "ground" | "resistor" | "potentiometer" | "current-conveyor" | "capacitor" | "inductor" | "transformer" | "crystal" |
+export type ElementKind = "wire" | "ground" | "resistor" | "potentiometer" | "current-conveyor" | "capacitor" | "inductor" | "transformer" | "transmission-line" | "crystal" |
   "voltage" | "rail" | "sweep" | "current" | "analog-switch" | "switch" | "probe" | "text" | "label" | "diode" | "led" | "opamp" |
   "logic-input" | "logic-output" | "inverter" | "and" | "nand" | "or" | "nor" | "xor" | "timer" | "decade" | "transistor" | "mosfet" | "jfet";
 
@@ -23,6 +23,7 @@ export interface CircuitLimits {
   readonly maxElements: number;
   readonly maxNodes: number;
   readonly maxSteps: number;
+  readonly maxDelaySamples: number;
   readonly maxIterations: number;
   readonly maxMatrixSize: number;
   readonly maxWork: number;
@@ -33,6 +34,7 @@ export const defaultCircuitLimits: CircuitLimits = Object.freeze({
   maxElements: 1024,
   maxNodes: 256,
   maxSteps: 200_000,
+  maxDelaySamples: 200_000,
   maxIterations: 100,
   maxMatrixSize: 384,
   maxWork: 500_000_000,
@@ -53,6 +55,8 @@ export interface ElementState {
   readonly voltages: readonly number[];
   /** Current entering each physical terminal, in elementPins order. */
   readonly currents: readonly number[];
+  /** Transmission-line voltage along the signal conductor, from start to end. */
+  readonly voltageProfile?: readonly number[];
   /** Integrated conventional charge, used to animate current continuously. */
   readonly charge: number;
 }

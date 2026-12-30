@@ -78,6 +78,27 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       : element.kind === "mosfet" ? element.flags & 1 ? "P-MOSFET" : "N-MOSFET"
         : element.kind === "jfet" ? element.flags & 1 ? "P-JFET" : "N-JFET" : element.kind;
     emit(`<g data-element="${index}" data-kind="${element.kind}" stroke="${color}"><title>${escape(`${name}: ${formatQuantity(measurement.voltage, "V")}, ${formatQuantity(measurement.current, "A")}`)}</title>`);
+    if (element.kind === "transmission-line") {
+      const pins = elementPins(element, circuit.flags), width = element.params[2]!;
+      const offset = dx ? width * Math.sign(dx) : -width * Math.sign(dy);
+      emit(`<g transform="translate(${f(x)} ${f(y)}) rotate(${f(angle)})">`);
+      emit(`<rect x="8" y="${f(Math.min(0, offset))}" width="${f(Math.max(0, length - 16))}" height="${f(Math.abs(offset))}" rx="4" fill="${palette.surface}" stroke="${palette.border}"/>`);
+      const profile = measurement.voltageProfile ?? [measurement.voltages[2]!, measurement.voltages[3]!];
+      for (let segment = 0; segment < profile.length - 1; segment++) {
+        const left = length * segment / (profile.length - 1), right = length * (segment + 1) / (profile.length - 1);
+        const voltage = profile[segment]!, stroke = voltageColor(voltage);
+        emit(`<path d="M${f(left)} 0H${f(right)}" stroke="${stroke}" stroke-width="3"/>`);
+        if (Math.abs(offset) > 8) emit(`<path d="M${f(left)} ${f(offset / 2)}H${f(right)}" stroke="${stroke}" stroke-width="${f(Math.abs(offset) - 8)}" stroke-linecap="butt" opacity="${f(Math.min(.45, Math.abs(voltage) / 12))}"/>`);
+      }
+      emit(`<path d="M0 ${f(offset)}H${f(length)}" stroke="${palette.muted}"/></g>`);
+      const impedance = formatQuantity(element.params[1]!, "Ω");
+      const details = `${impedance} · ${formatQuantity(element.params[0]!, "s")}`;
+      const space = dx ? length - 16 : Math.abs(width) - 8;
+      const label = details.length * 6 < space ? details : impedance.length * 6 < space ? impedance : "";
+      if (label && !((circuit.flags ?? 1) & 16)) emit(text((x + ex + pins[0]![0] + pins[1]![0]) / 4,
+        (y + ey + pins[0]![1] + pins[1]![1]) / 4 + 4, label, palette.text, 11));
+      emit("</g>"); continue;
+    }
     if (element.kind === "transformer") {
       const pins = elementPins(element, circuit.flags), span = element.params[5]!, width = ex - x;
       const middle = (x + ex) / 2;

@@ -45,8 +45,8 @@ async function convertTemporalInputString(state: TemporalFieldState, budget: Bud
   if (state.phase === "string") {
     try {state.current = budget.allocateString(String(state.current));}
     catch (error) {
-      const owner = context?.reflectionFrame?.state as unknown as TemporalInputState | undefined;
-      if (owner?.field === state && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+      const owner = context?.reflectionFrame?.state as unknown as (TemporalInputState & {input?: TemporalInputState}) | undefined;
+      if ((owner?.field === state || owner?.input?.field === state) && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
       throw error;
     }
     state.phase = "done";

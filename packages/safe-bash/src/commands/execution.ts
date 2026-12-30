@@ -234,12 +234,13 @@ export function executionCommands(execute: CommandHandler, configuration: Execut
             cwd: context.cwd, env, stdout: context.stdout, stderr: context.stderr, signal: childSignal,
           });
           return execute({ ...context, command, args, argumentValues: childArguments, stdin: childInput, ...(childInputIsDefault === undefined ? {} : { stdinIsDefault: childInputIsDefault }), env, signal: childSignal });
-        }).then(result => {
+        }).then(async result => {
           const exitCode = result.exitCode;
           if (!terminal && (exitCode === 255 || result.launchFailure && (exitCode === 126 || exitCode === 127))) {
             terminal = true;
             status = exitCode === 255 ? 124 : exitCode;
             stopInput();
+            if (exitCode === 255) await writeDiagnostic(context.stderr, `xargs: ${command}: exited with status 255; aborting\n`, context.signal);
           } else if (!terminal && exitCode !== 0) status = 123;
         }).catch(fail).then(() => { slots.delete(slot); active.delete(pending); notify(); });
         active.add(pending);

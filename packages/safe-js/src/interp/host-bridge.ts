@@ -364,7 +364,10 @@ function wrapCallerInjectedFunction(
   const capabilities = options.hostCalls ?? options.realm?.hostCalls;
   const existing = state.seen.get(value) ?? capabilities?.nativeClosures.get(value);
   if (existing !== undefined) {
-    if (!state.seen.has(value)) state.mutableReferences = true;
+    if (!state.seen.has(value)) {
+      state.mutableReferences = true;
+      if (typeof existing === "object" && existing !== null) state.allocation?.references.add(existing);
+    }
     if (isSandboxClosure(existing) && options.moduleCapabilities !== undefined && options.moduleId !== undefined)
       options.moduleCapabilities.set(JSON.stringify([options.moduleId, ...(options.capabilityPath ?? [name])]), existing);
     return existing;

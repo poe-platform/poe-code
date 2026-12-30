@@ -2,7 +2,7 @@ import {expect, it} from "vitest";
 import {Budget} from "./budget.js";
 import {HostCallJournal} from "./host-call.js";
 import {importedPromiseSnapshots} from "./promise-state.js";
-import {copyHostValueToSandbox, wrapCallerInjectedBindings} from "./host-bridge.js";
+import {copyHostValueToSandbox, wrapCallerInjectedBindings, type HostBridgeOptions} from "./host-bridge.js";
 import {createSandboxClosure, isSandboxClosure, isSandboxPromise, measureSandboxData, reconcileCompiledValues} from "./values.js";
 
 it.each([
@@ -93,7 +93,7 @@ it.each([158, 159])("includes earlier copied buffer storage in compiler scratch 
   else expect(() => copy()).not.toThrow();
 });
 
-it.each(["callback", "proof"] as const)("does not charge a recovered %s closure and its captures as copied data", kind => {
+it.each(["callback", "proof", "realm"] as const)("does not charge a recovered %s closure and its captures as copied data", kind => {
   const budget = new Budget();
   const guest = createSandboxClosure({call: () => undefined, retainedValues: () => ["x".repeat(100)]});
   budget.chargeDataUsage(measureSandboxData([guest]));
@@ -102,7 +102,8 @@ it.each(["callback", "proof"] as const)("does not charge a recovered %s closure 
   const hostCalls = new HostCallJournal("source");
   hostCalls.nativeClosures.set(native, guest);
   const copied = copyHostValueToSandbox({fn: native, text: "new"}, [],
-    {budget, ...(kind === "callback" ? {hostCalls} : {proofFunctions: new WeakMap([[native, guest]])})},
+    {budget, ...(kind === "proof" ? {proofFunctions: new WeakMap([[native, guest]])}
+      : kind === "realm" ? {realm: {hostCalls} as HostBridgeOptions["realm"]} : {hostCalls})},
     {seen: new WeakMap()}, "<root>") as {fn: unknown};
   expect(copied.fn).toBe(guest);
   expect(budget.currentDataSize - before).toBe(measureSandboxData([{fn: undefined, text: "new"}]));

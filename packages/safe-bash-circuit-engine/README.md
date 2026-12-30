@@ -28,7 +28,7 @@ const svg = renderCircuit(circuit, state, { theme: "dark" });
 | `renderCircuit(circuit, state, { theme?, limits? })` | Standalone, escaped SVG |
 
 Supported records: wires (`w`), grounds (`g`), resistors (`r`), capacitors (`c`),
-inductors (`l`), voltage/current sources (`v`, `R`, `i`), variable rails (`172`), switches (`s`), probes
+inductors (`l`), voltage/current sources (`v`, `R`, `i`), variable rails (`172`), frequency sweeps (`170`, XML `<sw>`), switches (`s`), probes
 (`O`, `p`), text (`x`), silicon diodes (`d`), LEDs (`162`), op-amps (`a`), logic
 inputs/outputs (`L`, `M`), inverters (`I`), AND/NAND/OR/NOR/XOR (`150`–`154`),
 555 timers (`165`), ring counters (`163`), and bipolar transistors (`t`). Header timestep and saved
@@ -44,8 +44,10 @@ Variable rails retain the saved slider setting at its original resolution;
 the preview does not add editing controls.
 
 The solver uses modified nodal analysis, partial pivoting, damped Newton
-iterations for nonlinear devices, and trapezoidal integration after an initial
-backward-Euler step. Component flag `2` selects backward Euler throughout. Diodes
+iterations for nonlinear devices, and trapezoidal integration from the imported
+state. Capacitor current and inductor voltage histories start at zero, as in Falstad.
+Component flag `2` selects backward Euler throughout. Sweeps support linear or
+logarithmic frequency ramps, repeating or bidirectional, with continuous phase. Diodes
 use Shockley's equation; op-amps use finite gain and output rails.
 NPN/PNP transistors use the default Ebers–Moll model with configurable forward
 beta, including cutoff, reverse operation and saturation. Terminal measurements

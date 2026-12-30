@@ -3,7 +3,7 @@ import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, t
 
 const kinds: Readonly<Record<string, ElementKind>> = {
   w: "wire", g: "ground", r: "resistor", c: "capacitor", l: "inductor",
-  v: "voltage", R: "rail", "172": "rail", i: "current", s: "switch", O: "probe", p: "probe", x: "text",
+  v: "voltage", R: "rail", "172": "rail", "170": "sweep", i: "current", s: "switch", O: "probe", p: "probe", x: "text",
   d: "diode", "162": "led", a: "opamp", L: "logic-input", M: "logic-output", I: "inverter",
   "150": "and", "151": "nand", "152": "or", "153": "nor", "154": "xor", "165": "timer", "163": "decade", t: "transistor"
 };
@@ -60,6 +60,9 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       params = [number(6), number(7, 0)];
       if (params[0]! <= 0) fail(`expected positive ${kind === "resistor" ? "resistance" : kind === "capacitor" ? "capacitance" : "inductance"}`);
       if (kind === "resistor") params.pop();
+    } else if (kind === "sweep") {
+      params = [number(6), number(7), number(8, 5), number(9, 0.1)];
+      if (params[0]! <= 0 || params[1]! <= params[0]! || params[3]! <= 0) fail("invalid sweep frequency range or duration");
     } else if (type === "172") {
       const waveform = number(6), saved = number(7), max = number(8), min = number(9, 0);
       if (waveform !== 6 && waveform !== 7) fail("unsupported variable voltage waveform");

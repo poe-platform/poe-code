@@ -3,7 +3,7 @@ import type { CircuitElement, Point } from "./types.js";
 /** Terminal locations in the source coordinate system, shared by solver and drawing. */
 export function elementPins(element: CircuitElement): readonly Point[] {
   if (element.kind === "text") return [];
-  if (element.type === "O" || ["rail", "ground", "logic-input", "logic-output"].includes(element.kind)) return [element.start];
+  if (element.type === "O" || ["rail", "sweep", "ground", "logic-input", "logic-output"].includes(element.kind)) return [element.start];
   if (element.kind === "transistor") {
     const dx = element.end[0] - element.start[0], dy = element.end[1] - element.start[1], length = Math.hypot(dx, dy);
     if (!length) throw new Error(`line ${element.line}: transistor requires a direction`);

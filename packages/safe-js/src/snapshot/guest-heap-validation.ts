@@ -3821,12 +3821,12 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         const tag = record(reference(progress.tag, ["object"]).entries), phase = String(tag.phase);
         const index = integer(tag.index), cursor = integer(tag.cursor);
         fields(tag, ["phase", "index", "cursor"], ["tag", "options", "base", "extensions", "current", "conversion", "property", "option"]);
-        if (!["init", "tag", "base-step", "base-get", "base-convert", "extension-step", "extension-get", "weekday", "extension-convert"].includes(phase))
+        if (!["init", "string", "tag", "base-step", "base-get", "base-convert", "extension-step", "extension-get", "weekday", "weekday-string", "extension-convert"].includes(phase))
           throw new TypeError("Invalid Locale tag phase.");
-        const base = phase.startsWith("base-"), extension = phase.startsWith("extension-") || phase === "weekday";
+        const base = phase.startsWith("base-"), extension = phase.startsWith("extension-") || phase === "weekday" || phase === "weekday-string";
         if (base ? index >= localeBaseOptions.length : extension ? index >= localeExtensionOptions.length : index !== 0)
           throw new TypeError("Invalid Locale option position.");
-        if (phase === "init") {
+        if (phase === "init" || phase === "string") {
           if (tag.tag !== undefined || tag.options !== undefined) throw new TypeError("Unexpected Locale tag.");
         } else {
           if (typeof tag.tag !== "string") throw new TypeError("Invalid Locale tag.");
@@ -3857,8 +3857,12 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         else if (tag.property !== undefined) throw new TypeError("Unexpected Locale option lookup.");
         if (phase === "init" || phase === "weekday") conversion(tag.conversion);
         else if (tag.conversion !== undefined) throw new TypeError("Unexpected Locale conversion.");
-        if (phase === "weekday" && index !== 2) throw new TypeError("Invalid Locale weekday position.");
-        if (phase.endsWith("-convert") || phase === "weekday") {
+        if ((phase === "weekday" || phase === "weekday-string") && index !== 2) throw new TypeError("Invalid Locale weekday position.");
+        if (phase === "string" || phase === "weekday-string") {
+          if (!Object.hasOwn(tag, "current") || tag.current !== null && typeof tag.current === "object" &&
+              !["undefined", "bigint", "number"].includes(String(record(tag.current).kind)) && reference(tag.current).kind !== "symbol")
+            throw new TypeError("Invalid Locale string primitive.");
+        } else if (phase.endsWith("-convert") || phase === "weekday") {
           if (!Object.hasOwn(tag, "current") || absent(tag.current)) throw new TypeError("Missing Locale option value.");
         } else if (tag.current !== undefined) throw new TypeError("Unexpected Locale option value.");
         if (phase.endsWith("-convert")) {
@@ -3872,7 +3876,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           } else if (typeof option.text !== "string" || cursor > option.text.length || option.conversion !== undefined || node.call !== undefined)
             throw new TypeError("Invalid Locale option text.");
         } else if (tag.option !== undefined) throw new TypeError("Unexpected Locale option conversion.");
-        if ((phase.endsWith("-step") || phase === "tag") && node.call !== undefined) throw new TypeError("Unexpected Locale child call.");
+        if ((phase.endsWith("-step") || phase === "tag" || phase === "string" || phase === "weekday-string") && node.call !== undefined) throw new TypeError("Unexpected Locale child call.");
       }
     }
     if (node.operation === "Intl.DisplayNames.of") {

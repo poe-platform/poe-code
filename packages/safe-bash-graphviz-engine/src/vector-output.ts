@@ -214,6 +214,7 @@ export function imageMap(
     checkBudget?.();
     let href = attributes.href ?? attributes.URL ?? attributes.url ?? "";
     const substitutions: Record<string, string> = {
+      "\\\\": "\\",
       "\\N": nodeName ?? label,
       "\\G": graphName,
       "\\L": edge ? (edge.attributes.label ?? "") : label,
@@ -223,7 +224,7 @@ export function imageMap(
         "\\E": `${edge.tail.id}${graph.directed ? "->" : "--"}${edge.head.id}`
       })
     };
-    href = href.replace(/\\[NGLTHE]/g, (escape) => substitutions[escape] ?? escape);
+    href = href.replace(/\\(\\|[NGLTHE])/g, (escape) => substitutions[escape] ?? escape);
     let title = label;
     if (attributes.tooltip !== undefined) {
       title = "";
@@ -411,7 +412,9 @@ export function imageMap(
   const href = graph.attributes.href ?? graph.attributes.URL ?? graph.attributes.url;
   if (href && !client) {
     lines.write("default ");
-    lines.write(href, mapUrl);
+    lines.write(href.replace(/\\(\\|[GL])/g, (escape) =>
+      escape === "\\\\" ? "\\" : escape === "\\G" ? name : graph.attributes.label ?? name
+    ), mapUrl);
     if (format === "ismap") {
       lines.write(" ");
       lines.write(name, mapTitle);

@@ -9,11 +9,11 @@ export function cube(size: Vec3, center: boolean, budget: GeometryBudget): Mesh 
   const vertices: Vec3[] = [];
   for (let z = 0; z < 2; z++) for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++)
     vertices.push([(x - (center ? 0.5 : 0)) * size[0], (y - (center ? 0.5 : 0)) * size[1], (z - (center ? 0.5 : 0)) * size[2]]);
-  return { dimension: 3, vertices, faces: [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]].map(vertices => ({ vertices })) };
+  return { dimension: 3, convex: true, vertices, faces: [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]].map(vertices => ({ vertices })) };
 }
 
 export function* cylinder(height: number, bottom: number, top: number, center: boolean, quality: [number, number, number], budget: GeometryBudget): Generator<void, Mesh> {
-  const mesh: Mesh = { dimension: 3, vertices: [], faces: [] };
+  const mesh: Mesh = { dimension: 3, convex: true, vertices: [], faces: [] };
   if (![height, bottom, top].every(Number.isFinite) || height <= 0 || bottom < 0 || top < 0 || bottom === 0 && top === 0) return mesh;
   const sides = fragments(Math.max(bottom, top), ...quality);
   if (!sides) return mesh;
@@ -34,7 +34,7 @@ export function* cylinder(height: number, bottom: number, top: number, center: b
 }
 
 export function* sphere(radius: number, quality: [number, number, number], budget: GeometryBudget): Generator<void, Mesh> {
-  const mesh: Mesh = { dimension: 3, vertices: [], faces: [] };
+  const mesh: Mesh = { dimension: 3, convex: true, vertices: [], faces: [] };
   if (!Number.isFinite(radius) || radius <= 0) return mesh;
   const sides = fragments(radius, ...quality);
   if (!sides) return mesh;

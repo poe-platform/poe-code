@@ -128,6 +128,21 @@ function polygons(mesh: Mesh): Polygon[] {
   return result;
 }
 
+function* meshTree(mesh: Mesh, epsilon: number, budget: GeometryBudget): Generator<void, BspNode> {
+  const root: BspNode = { polygons: [] };
+  const faces = polygons(mesh);
+  if (!mesh.convex) { yield* build(root, faces, epsilon, budget); return root; }
+  // A convex solid is the intersection of the back half-spaces of its faces.
+  // Its BSP has no front branches, so no polygon partitioning is necessary.
+  let node = root;
+  for (let i = 0; i < faces.length; i++) {
+    if (budget.step()) yield;
+    node.plane = faces[i]!.plane; node.polygons.push(faces[i]!);
+    if (i + 1 < faces.length) { node.back = { polygons: [] }; node = node.back; }
+  }
+  return root;
+}
+
 export function* booleanMesh(operation: "union" | "difference" | "intersection", left: Mesh, right: Mesh, budget: GeometryBudget): Generator<void, Mesh> {
   if (!left.faces.length) return operation === "union" ? right : left;
   if (!right.faces.length) return operation === "intersection" ? right : left;
@@ -150,8 +165,7 @@ export function* booleanMesh(operation: "union" | "difference" | "intersection",
   }
   const scale = Math.max(...subtract(max, min));
   const epsilon = Math.max(scale * 1e-9, ...min.map(value => Math.abs(value) * Number.EPSILON * 16), ...max.map(value => Math.abs(value) * Number.EPSILON * 16));
-  const a: BspNode = { polygons: [] }, b: BspNode = { polygons: [] };
-  yield* build(a, polygons(left), epsilon, budget); yield* build(b, polygons(right), epsilon, budget);
+  const a = yield* meshTree(left, epsilon, budget), b = yield* meshTree(right, epsilon, budget);
   if (operation !== "union") invert(a);
   if (operation === "intersection") {
     yield* clipTree(b, a, epsilon, budget); invert(b);
@@ -183,6 +197,7 @@ export function* booleanMesh(operation: "union" | "difference" | "intersection",
  * cells. Minkowski sums distribute over this union, including concave inputs. */
 export function* convexCells(mesh: Mesh, budget: GeometryBudget): Generator<void, Vec3[][]> {
   if (!mesh.faces.length) return [];
+  if (mesh.convex) return [mesh.vertices];
   const bounds = meshBounds(mesh), span = subtract(bounds.max, bounds.min);
   const epsilon = Math.max(...span.map(n => n * 1e-9), ...bounds.min.map(n => Math.abs(n) * Number.EPSILON * 16), ...bounds.max.map(n => Math.abs(n) * Number.EPSILON * 16));
   const boundary = polygons(mesh);

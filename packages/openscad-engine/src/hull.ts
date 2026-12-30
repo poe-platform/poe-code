@@ -70,7 +70,7 @@ export function* hull3(points: Vec3[], budget: GeometryBudget): Generator<void, 
     for (const [a, b] of horizon.values()) retained.push(triangle(a, b, i));
     faces = retained;
   }
-  const result: Mesh = { dimension: 3, vertices: [], faces: [] }, indices = new Map<number, number>();
+  const result: Mesh = { dimension: 3, convex: true, vertices: [], faces: [] }, indices = new Map<number, number>();
   for (const face of faces) {
     if (budget.step()) yield;
     const vertices: number[] = [];

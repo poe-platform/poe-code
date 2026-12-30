@@ -50,6 +50,7 @@ function matrix(node: SceneNode): Matrix {
       return [[cy * cz, cy * sz, -sy], [sx * sy * cz - cx * sz, sx * sy * sz + cx * cz, sx * cy], [cx * sy * cz + sx * sz, cx * sy * sz - sx * cz, cx * cy], [0, 0, 0]];
     }
     const [x, y, z] = normalize(vector(p.v, [0, 0, 1]));
+    if (x === 0 && y === 0 && z === 0) return [[1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, 0]];
     const c = cosDegrees(number(p.a, 0)), s = sinDegrees(number(p.a, 0)), t = 1 - c;
     return [[t * x * x + c, t * x * y + s * z, t * x * z - s * y], [t * x * y - s * z, t * y * y + c, t * y * z + s * x], [t * x * z + s * y, t * y * z - s * x, t * z * z + c], [0, 0, 0]];
   }
@@ -130,7 +131,7 @@ function* build(node: SceneNode, context: BuildContext, depth: number): Generato
       if (!child) return undefined;
       if (child.dimension !== 2) throw new TypeError("linear_extrude requires 2D geometry");
       const scale = vector(p.scale, [1, 1, 1], true), twist = number(p.twist, 0);
-      return yield* linearExtrude(child, number(p.height, 100), p.center === true, twist, number(p.slices, Math.max(1, Math.ceil(Math.abs(twist) / 12))), [scale[0], scale[1]], p.segments === undefined ? undefined : number(p.segments, 0), quality, budget);
+      return yield* linearExtrude(child, number(p.height, 100), p.center === true, twist, p.slices === undefined ? undefined : number(p.slices, 1), [scale[0], scale[1]], p.segments === undefined ? undefined : number(p.segments, 0), quality, budget);
     }
     case "rotate_extrude": {
       const child = yield* combine(node.children, "union", context, depth + 1);

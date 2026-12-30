@@ -444,7 +444,8 @@ class Evaluator {
     if (this.tick(statement.location)) yield;
     if (statement.kind === "if") {
       const selected = truth(yield* this.expression(statement.condition, scope)) ? statement.then : statement.otherwise;
-      return selected ? yield* this.scope([selected], scope, scope) : [];
+      const children = selected ? yield* this.scope([selected], scope, scope) : [];
+      return children.length > 1 ? [this.scene("union", {}, children, statement)] : children;
     }
     if (statement.kind === "block") return yield* this.scope(statement.statements, scope, scope);
     if (statement.kind !== "call" || statement.modifiers.includes("*")) return [];
@@ -452,6 +453,11 @@ class Evaluator {
       const children = yield* this.statement({ ...statement, modifiers: [] }, scope);
       return [this.scene("union", {}, children, statement)];
     }
+    const children = yield* this.moduleCall(statement, scope);
+    return children.length > 1 ? [this.scene("union", {}, children, statement)] : children;
+  }
+
+  private *moduleCall(statement: Extract<Statement, { kind: "call" }>, scope: Scope): Generator<void, SceneNode[]> {
     if (statement.name === "for" || statement.name === "intersection_for") {
       const bindings = statement.arguments.map(argument => {
         if (argument.name === undefined) throw new ScadEvaluationError("Loop binding requires a name", statement.location);
@@ -525,9 +531,9 @@ class Evaluator {
     return [this.scene(statement.name, parameters, yield* this.scope(statement.children, childScope, childScope), statement)];
   }
 
-  private scene(operation: string, parameters: Record<string, ScadValue>, children: SceneNode[], statement: Extract<Statement, { kind: "call" }>): SceneNode {
+  private scene(operation: string, parameters: Record<string, ScadValue>, children: SceneNode[], statement: Extract<Statement, { kind: "call" | "if" }>): SceneNode {
     if (++this.sceneNodes > this.maxSceneNodes) throw new ScadEvaluationError("scene node limit exceeded", statement.location);
-    return { operation, parameters, children, modifiers: statement.modifiers, location: statement.location };
+    return { operation, parameters, children, modifiers: statement.kind === "call" ? statement.modifiers : [], location: statement.location };
   }
 }
 

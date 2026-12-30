@@ -74,10 +74,10 @@ test("expands modules and children into a reusable evaluated geometry scene", as
     module pair(distance=2) { for(x=[-distance,distance]) translate([x,0,0]) children(); }
     pair(3) cube([1,2,3],center=true);
   `);
-  expect(result.scene).toMatchObject([
+  expect(result.scene).toMatchObject([{ operation: "union", children: [
     { operation: "translate", parameters: { v: [-3,0,0] }, children: [{ operation: "cube", parameters: { size: [1,2,3], center: true } }] },
     { operation: "translate", parameters: { v: [3,0,0] }, children: [{ operation: "cube", parameters: { size: [1,2,3], center: true } }] }
-  ]);
+  ] }]);
 });
 
 test("rejects assertions and bounded work without hiding cancellation", async () => {

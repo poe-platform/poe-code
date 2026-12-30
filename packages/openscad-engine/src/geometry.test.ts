@@ -11,6 +11,20 @@ async function mesh(source: string): Promise<Mesh> {
   return result;
 }
 
+test("preserves implicit unions at module and control-flow boundaries", async () => {
+  const pair = "{cube(2);translate([3,0,0])cube(2);}";
+  for (const child of ["pair();", "for(x=[0,3])translate([x,0,0])cube(2);", "if(true)" + pair,
+    "let(x=1)" + pair, "assign(x=1)" + pair, "echo(1)" + pair, "assert(true)" + pair,
+    "forward()" + pair]) {
+    const result = await mesh("module pair()" + pair + "module forward(){children();}difference(){" + child + "cube();}");
+    expect(meshVolume(result), child).toBeCloseTo(15, 10);
+    expect(meshBounds(result)).toEqual({ min: [0, 0, 0], max: [5, 2, 2] });
+    expectClosed(result);
+  }
+  // A bare block supplies separate Boolean operands, unlike a module call.
+  expect(meshVolume(await mesh("difference(){" + pair + "cube();}"))).toBeCloseTo(7, 10);
+});
+
 test("unions arrays of separate solids without repeatedly copying the growing mesh", async () => {
   const scene = (await evaluateScad("for(i=[0:127])translate([i*2,0,0])cube();")).scene;
   const result = await buildGeometry(scene, { maxVertices: 15_000, maxFaces: 15_000 });

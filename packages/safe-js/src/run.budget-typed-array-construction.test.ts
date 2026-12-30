@@ -22,7 +22,7 @@ it.each([
     let log='';const input={[Symbol.iterator](){let index=0;return {next(){index++;return {get done(){log+='d'+index;return index>1},get value(){log+='v'+index;return 42}}}}}};
     const a=new Uint8Array(input);return [log,a[0],a.length];`, ['d1v1d2',42,1]],
   ["proxy iterator results", `
-    let log='';const input={[Symbol.iterator](){let index=0;return {next(){index++;return new Proxy({done:index>1,value:42},{get(t,k,r){log+=k+',';return Reflect.get(t,k,r)}})}}}};
+    let log='';const input={[Symbol.iterator](){let index=0;return {next(){index++;return new Proxy({done:index>1,value:42},{get(t,k){log+=k+',';return t[k]}})}}}};
     const a=new Uint8Array(input);return [log,a[0],a.length];`, ['done,value,done,',42,1]],
   ["iterable collection before element conversion", `
     let log="";function* values(){log+="a";yield {valueOf(){log+="x";return 1}};log+="b";yield {valueOf(){log+="y";return 2}};log+="c"}

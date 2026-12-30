@@ -124,6 +124,7 @@ export class CircuitSimulation {
   private readonly nodes: readonly (readonly number[])[];
   private readonly sourceIndices: readonly number[];
   private readonly nodeCount: number;
+  private readonly capacitorResistance: readonly number[];
   private readonly size: number;
   private state: CircuitState;
   private solution: Float64Array<ArrayBufferLike>;
@@ -201,6 +202,27 @@ export class CircuitSimulation {
     this.nodes = circuit.elements.map(e => elementPins(e).map(node));
     this.nodeCount = ids.size - 1;
     if (this.nodeCount > this.limits.maxNodes) throw new Error("circuit node limit exceeded");
+    // Ideal voltage branches and capacitors cannot impose conflicting saved
+    // voltages around a lossless loop. Match the imported simulator's 0.1 Ω
+    // series resistance on the first capacitor in each such loop.
+    const idealParents = Int32Array.from({ length: this.nodeCount + 1 }, (_, i) => i);
+    const idealRoot = (node: number): number => {
+      let id = node + 1;
+      while (idealParents[id] !== id) { idealParents[id] = idealParents[idealParents[id]!]!; id = idealParents[id]!; }
+      return id;
+    };
+    for (const [i, e] of circuit.elements.entries()) {
+      if (["voltage", "rail", "sweep", "logic-input"].includes(e.kind))
+        idealParents[idealRoot(this.nodes[i]![0]!)] = idealRoot(this.nodes[i]![1] ?? -1);
+    }
+    const series = circuit.elements.map(e => e.kind === "capacitor" ? e.params[2] ?? 0 : 0);
+    for (let i = circuit.elements.length - 1; i >= 0; i--) {
+      if (circuit.elements[i]!.kind !== "capacitor" || series[i]) continue;
+      const a = idealRoot(this.nodes[i]![0]!), b = idealRoot(this.nodes[i]![1]!);
+      if (a === b) series[i] = 0.1;
+      else idealParents[a] = b;
+    }
+    this.capacitorResistance = series;
     let size = this.nodeCount;
     this.sourceIndices = circuit.elements.map(e => {
       const count = e.kind === "decade" ? e.params[0]! : ["voltage", "rail", "sweep", "opamp", "logic-input", "inverter", "and", "nand", "or", "nor", "xor", "timer"].includes(e.kind) ? 1 : 0;
@@ -283,7 +305,7 @@ export class CircuitSimulation {
       const [a = -1, b = -1, output = -1] = this.nodes[i]!, previous = this.state.elements[i]!;
       if (e.kind === "resistor") conductance(a, b, 1 / e.params[0]!);
       else if (e.kind === "capacitor") {
-        const trapezoidal = !(e.flags & 2), series = e.params[2] ?? 0;
+        const trapezoidal = !(e.flags & 2), series = this.capacitorResistance[i]!;
         const resistance = timeStep / ((trapezoidal ? 2 : 1) * e.params[0]!);
         const g = 1 / (resistance + series);
         const internal = previous.voltage - series * previous.current;
@@ -418,7 +440,7 @@ export class CircuitSimulation {
       if (e.kind === "resistor") amperes = voltage / e.params[0]!;
       const previous = this.state.elements[i]!, trapezoidal = !(e.flags & 2);
       if (e.kind === "capacitor") {
-        const series = e.params[2] ?? 0, resistance = timeStep / ((trapezoidal ? 2 : 1) * e.params[0]!);
+        const series = this.capacitorResistance[i]!, resistance = timeStep / ((trapezoidal ? 2 : 1) * e.params[0]!);
         amperes = (voltage - previous.voltage + (series - (trapezoidal ? resistance : 0)) * previous.current) / (resistance + series);
       }
       if (e.kind === "inductor") amperes = previous.current + timeStep / ((trapezoidal ? 2 : 1) * e.params[0]!) * (voltage + (trapezoidal ? previous.voltage : 0));

@@ -34,7 +34,7 @@ test("parallel ideal wires need not share equally but their total feeds the load
 });
 
 test("finite input values cannot publish non-finite electrical state", () => {
-  const source = "c 0 0 80 0 0 1e308 1\ng 0 0 0 16 0\ng 80 0 80 16 0";
+  const source = "c 0 0 80 0 0 1e308 1e308\ng 0 0 0 16 0\ng 80 0 80 16 0";
   expect(() => new CircuitSimulation(parseCircuit(source)).step()).toThrow();
 });
 

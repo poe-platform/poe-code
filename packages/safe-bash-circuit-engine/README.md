@@ -50,7 +50,8 @@ iterations for nonlinear devices, and trapezoidal integration from the imported
 state. Capacitor current and inductor voltage histories start at zero, as in Falstad.
 Component flag `2` selects backward Euler throughout. Capacitors support series
 resistance (`sr` in XML, flag `4` in legacy records) and retain the saved internal
-capacitor voltage. Sweeps support linear or
+capacitor voltage. Ideal capacitor/voltage-source loops receive 0.1 Ω of series
+resistance, matching Falstad's automatic loop handling. Sweeps support linear or
 logarithmic frequency ramps, repeating or bidirectional, with continuous phase. Diodes
 use Shockley's equation; op-amps use finite gain and output rails.
 NPN/PNP transistors use the default Ebers–Moll model with configurable forward

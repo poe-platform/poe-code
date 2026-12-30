@@ -35,3 +35,20 @@ test.each([[0, 2.9308559764179876], [2, 2.9774129734117794]])("series resistance
   expect(state.elements[2]!.voltage).toBeCloseTo(voltage!, 10);
   expect(state.elements[2]!.current).toBeCloseTo((5 - voltage!) / 100, 10);
 });
+
+test("ideal capacitor loops receive the reference simulator's 0.1 ohm series resistance", () => {
+  const circuit = parseCircuit("$ 1 .0001 1 50 5\nR 0 0 -40 0 0 0 40 5 0\nr 0 0 0 80 0 100\nc 0 80 80 80 0 .00001 1\nc 0 80 80 80 0 .00002 2\ng 80 80 80 112 0");
+  const state = new CircuitSimulation(circuit).advance(.0006);
+  expect(state.elements[2]!.voltage).toBeCloseTo(2.2210485774482422, 9);
+  // The first capacitor carries the loop's series resistance; its internal
+  // voltage is distinct from the terminal voltage, as exported by live Falstad.
+  expect(state.elements[2]!.voltage - .1 * state.elements[2]!.current).toBeCloseTo(2.231624792874651, 9);
+  expect(circuit.elements[2]!.params[2]).toBe(0); // Source data remains unchanged.
+});
+
+test("capacitors directly across an ideal voltage source also break the lossless loop", () => {
+  const circuit = parseCircuit("$ 1 .0001 1 50 5\nR 0 0 -40 0 0 0 40 5 0\nc 0 0 0 80 0 .00001 1\ng 0 80 0 112 0");
+  const state = new CircuitSimulation(circuit).advance(.0007);
+  expect(state.elements[1]!.voltage).toBe(5);
+  expect(5 - .1 * state.elements[1]!.current).toBeCloseTo(4.938305671895301, 9);
+});

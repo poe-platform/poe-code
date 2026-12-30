@@ -19,7 +19,7 @@ async function run(input: string, args: string[] = [], signal = new AbortControl
 }
 
 test("electrical overflow cannot become successful JSON with null measurements", async () => {
-  const input = "c 0 0 80 0 0 1e308 1\ng 0 0 0 16 0\ng 80 0 80 16 0";
+  const input = "c 0 0 80 0 0 1e308 1e308\ng 0 0 0 16 0\ng 80 0 80 16 0";
   const result = await run(input, ["--format", "json", "-o", "result.json"]);
   expect(result.exitCode).toBe(1);
   expect(new TextDecoder().decode(await readFuseFile(result.fs, "/result.json"))).toBe("previous result");

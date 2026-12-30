@@ -34,7 +34,7 @@ import { createSandboxTemporalPlainDate, hostTemporalPlainDateFields } from "./t
 import { createSandboxTemporalPlainMonthDay, hostTemporalPlainMonthDayFields } from "./temporal-plain-month-day.js";
 import { createSandboxTemporalPlainYearMonth, hostTemporalPlainYearMonthFields } from "./temporal-plain-year-month.js";
 import { createSandboxTemporalZonedDateTime, hostTemporalZonedDateTimeFields } from "./temporal-zoned-date-time.js";
-import { createIntrinsicObject, getArrayValuesIntrinsic, getSandboxPrototype, hasExplicitSandboxPrototype, hasNullObjectPrototype, materializeFunctionProperties, setSandboxPrototype } from "./object-model.js";
+import { createIntrinsicObject, getArrayValuesIntrinsic, getSandboxPrototype, hasExplicitSandboxPrototype, hasNullObjectPrototype, hasManagedDescriptors, markDescriptorObject, materializeFunctionProperties, setSandboxPrototype } from "./object-model.js";
 import { copySandboxArgumentPropertiesOperation, createSandboxArguments, isSandboxArguments, unrestrictedArgumentObjects } from "./arguments.js";
 import { boxedDataProperties, createSandboxBox, nativeBoxedValue } from "./boxed.js";
 import { exportHostCapability, importHostCapability, isGuestHostObject, isLiveCapability } from "./host-capabilities.js";
@@ -1836,6 +1836,7 @@ function* copyHostValueNode(
     budget.allocateArrayLength(value.length);
     state.allocation!.stage(1 + value.length);
     const copy = new Array(value.length) as SandboxValue[];
+    if (hasManagedDescriptors(value)) markDescriptorObject(copy);
     state.seen.set(value, copy);
 
     const descriptors = Object.getOwnPropertyDescriptors(value);
@@ -1863,6 +1864,7 @@ function* copyHostValueNode(
           entryPath
         )
       );
+      if (typeof key === "string" && !indexed) markDescriptorObject(copy);
     }
 
     return copy;

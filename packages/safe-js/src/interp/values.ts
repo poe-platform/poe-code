@@ -100,7 +100,7 @@ import { parseRegex, type RegexParseState, type RegexPattern } from "./regex/par
 import { assertSandboxDataDepth } from "../graph-depth.js";
 import { sandboxErrorNames, sandboxErrorTypes, type SandboxErrorName } from "../error/shape.js";
 import { readHostErrorDiagnostic } from "../error/host-diagnostics.js";
-import { hasPropertyBrand, getGuestFunctionProperties, materializeFunctionProperties, getSandboxPropertyDescriptor, getSandboxPrototype, getArrayValuesIntrinsic, hasExplicitSandboxPrototype, hasGuestObjectState, hasManagedDescriptors, hasNullObjectPrototype, intrinsicFunctionDataDescriptors, isIntrinsicFunction, isTrackedIntrinsicObject, registerGuestClosure, setSandboxPrototype, trackedPropertyDataDescriptors, trackedPropertyStringData, trackedPropertySymbols, trackedArrayElementData } from "./object-model.js";
+import { hasPropertyBrand, getGuestFunctionProperties, materializeFunctionProperties, getSandboxPropertyDescriptor, getSandboxPrototype, getArrayValuesIntrinsic, hasExplicitSandboxPrototype, hasGuestObjectState, hasManagedDescriptors, markDescriptorObject, hasNullObjectPrototype, intrinsicFunctionDataDescriptors, isIntrinsicFunction, isTrackedIntrinsicObject, registerGuestClosure, setSandboxPrototype, trackedPropertyDataDescriptors, trackedPropertyStringData, trackedPropertySymbols, trackedArrayElementData } from "./object-model.js";
 import type { FunctionSource } from "../parse/function-source.js";
 import { builtinSourceNames, dynamicSourceRecords, dynamicValueSources, type DynamicSource } from "../parse/function-source.js";
 import {
@@ -2951,6 +2951,7 @@ function* copyToSandboxNode(
     }
 
     const copy = new Array(value.length) as SandboxArray;
+    if (hasManagedDescriptors(value)) markDescriptorObject(copy);
     state.seen.set(value, copy);
 
     for (const entry of getEnumerableArrayEntries(value, path, !state.structuredClone)) {
@@ -2970,6 +2971,7 @@ function* copyToSandboxNode(
           depth + 1
         ))
       );
+      if (typeof entry.key === "string" && !isArrayIndexKey(entry.key)) markDescriptorObject(copy);
     }
 
     return copy;

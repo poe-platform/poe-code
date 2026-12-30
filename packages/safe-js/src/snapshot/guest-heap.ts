@@ -27,7 +27,7 @@ import { boundFunctionStates } from "../interp/bound-function-state.js";
 import { sandboxErrorTypes, type SandboxErrorName } from "../error/shape.js";
 import { getGeneratorProperties } from "../interp/generator-properties.js";
 import { getIntrinsicIdentity, getIntrinsicRealmIdentity } from "../interp/intrinsics.js";
-import { getSandboxPrototype, hasExplicitSandboxPrototype, hasGuestObjectState, isGuestClosure, materializeFunctionProperties } from "../interp/object-model.js";
+import { getSandboxPrototype, hasExplicitSandboxPrototype, hasGuestObjectState, hasManagedDescriptors, isGuestClosure, materializeFunctionProperties } from "../interp/object-model.js";
 import { isLiveCapability } from "../interp/host-capabilities.js";
 import { retainedAccessorClosures } from "../interp/accessors.js";
 import { templateOrigins, templateCookedArrays, templateRealmIdentities } from "../interp/template-objects.js";
@@ -988,7 +988,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
     if (Array.isArray(value) && Object.values(Object.getOwnPropertyDescriptors(value)).some(descriptor =>
       !("value" in descriptor) && retainedAccessorClosures(descriptor).length !==
         Number(descriptor.get !== undefined) + Number(descriptor.set !== undefined))) return undefined;
-    if (Array.isArray(value) && (!Object.isExtensible(value) || hasExplicitSandboxPrototype(value) ||
+    if (Array.isArray(value) && (hasManagedDescriptors(value) || !Object.isExtensible(value) || hasExplicitSandboxPrototype(value) ||
         Reflect.ownKeys(value).some(key => {
           const descriptor = Object.getOwnPropertyDescriptor(value, key)!;
           return key === "length" ? descriptor.writable !== true

@@ -153,7 +153,7 @@ import { restoreSandboxRegExpIterator } from "../interp/regexp-iterator.js";
 import { wellKnownSymbols } from "../interp/symbols.js";
 import { restoreSymbolProperties } from "./symbols.js";
 import { restoreDateProperties } from "./date-properties.js";
-import { isSandboxClosure, isSandboxMap, isSandboxSet, isSandboxRegex, getRegexProperties } from "../interp/values.js";
+import { isArrayIndexKey, isSandboxClosure, isSandboxMap, isSandboxSet, isSandboxRegex, getRegexProperties } from "../interp/values.js";
 import {
   createSandboxArguments,
   createSandboxClosure,
@@ -1359,6 +1359,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
         enumerable: true,
         writable: true
       });
+      if (!isArrayIndexKey(key)) markDescriptorObject(array);
     }
 
     restoreSymbolProperties(array, serialized.symbolEntries, entry => deserializeValue(entry, state));

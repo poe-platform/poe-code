@@ -1,0 +1,402 @@
+[
+  {
+    "language": "rust",
+    "file": "input.rs",
+    "source": "// π🙂\nfn main() { let x = 1; foo(x); ; }\n",
+    "matches": [
+      {
+        "text": ";",
+        "range": {
+          "byteOffset": {
+            "start": 31,
+            "end": 32
+          },
+          "start": {
+            "line": 1,
+            "column": 21
+          },
+          "end": {
+            "line": 1,
+            "column": 22
+          }
+        },
+        "file": "input.rs",
+        "lines": "fn main() { let x = 1; foo(x); ; }",
+        "charCount": {
+          "leading": 21,
+          "trailing": 12
+        },
+        "replacement": "; /* marker */",
+        "replacementOffsets": {
+          "start": 31,
+          "end": 32
+        },
+        "language": "Rust"
+      },
+      {
+        "text": ";",
+        "range": {
+          "byteOffset": {
+            "start": 39,
+            "end": 40
+          },
+          "start": {
+            "line": 1,
+            "column": 29
+          },
+          "end": {
+            "line": 1,
+            "column": 30
+          }
+        },
+        "file": "input.rs",
+        "lines": "fn main() { let x = 1; foo(x); ; }",
+        "charCount": {
+          "leading": 29,
+          "trailing": 4
+        },
+        "replacement": "; /* marker */",
+        "replacementOffsets": {
+          "start": 39,
+          "end": 40
+        },
+        "language": "Rust"
+      },
+      {
+        "text": ";",
+        "range": {
+          "byteOffset": {
+            "start": 41,
+            "end": 42
+          },
+          "start": {
+            "line": 1,
+            "column": 31
+          },
+          "end": {
+            "line": 1,
+            "column": 32
+          }
+        },
+        "file": "input.rs",
+        "lines": "fn main() { let x = 1; foo(x); ; }",
+        "charCount": {
+          "leading": 31,
+          "trailing": 2
+        },
+        "replacement": "; /* marker */",
+        "replacementOffsets": {
+          "start": 41,
+          "end": 42
+        },
+        "language": "Rust"
+      }
+    ],
+    "update": {
+      "stdout": "",
+      "stderr": "Applied 3 changes\n",
+      "exitCode": 0,
+      "file": "// π🙂\nfn main() { let x = 1; /* marker */ foo(x); /* marker */ ; /* marker */ }\n"
+    }
+  },
+  {
+    "language": "javascript",
+    "file": "input.js",
+    "source": "// π🙂\nlet x = 1; foo(x); ;\n",
+    "matches": [
+      {
+        "text": ";",
+        "range": {
+          "byteOffset": {
+            "start": 19,
+            "end": 20
+          },
+          "start": {
+            "line": 1,
+            "column": 9
+          },
+          "end": {
+            "line": 1,
+            "column": 10
+          }
+        },
+        "file": "input.js",
+        "lines": "let x = 1; foo(x); ;",
+        "charCount": {
+          "leading": 9,
+          "trailing": 10
+        },
+        "replacement": "; /* marker */",
+        "replacementOffsets": {
+          "start": 19,
+          "end": 20
+        },
+        "language": "JavaScript"
+      },
+      {
+        "text": ";",
+        "range": {
+          "byteOffset": {
+            "start": 27,
+            "end": 28
+          },
+          "start": {
+            "line": 1,
+            "column": 17
+          },
+          "end": {
+            "line": 1,
+            "column": 18
+          }
+        },
+        "file": "input.js",
+        "lines": "let x = 1; foo(x); ;",
+        "charCount": {
+          "leading": 17,
+          "trailing": 2
+        },
+        "replacement": "; /* marker */",
+        "replacementOffsets": {
+          "start": 27,
+          "end": 28
+        },
+        "language": "JavaScript"
+      },
+      {
+        "text": ";",
+        "range": {
+          "byteOffset": {
+            "start": 29,
+            "end": 30
+          },
+          "start": {
+            "line": 1,
+            "column": 19
+          },
+          "end": {
+            "line": 1,
+            "column": 20
+          }
+        },
+        "file": "input.js",
+        "lines": "let x = 1; foo(x); ;",
+        "charCount": {
+          "leading": 19,
+          "trailing": 0
+        },
+        "replacement": "; /* marker */",
+        "replacementOffsets": {
+          "start": 29,
+          "end": 30
+        },
+        "language": "JavaScript"
+      }
+    ],
+    "update": {
+      "stdout": "",
+      "stderr": "Applied 3 changes\n",
+      "exitCode": 0,
+      "file": "// π🙂\nlet x = 1; /* marker */ foo(x); /* marker */ ; /* marker */\n"
+    }
+  },
+  {
+    "language": "typescript",
+    "file": "input.ts",
+    "source": "// π🙂\nlet x: number = 1; foo(x); ;\n",
+    "matches": [
+      {
+        "text": ";",
+        "range": {
+          "byteOffset": {
+            "start": 27,
+            "end": 28
+          },
+          "start": {
+            "line": 1,
+            "column": 17
+          },
+          "end": {
+            "line": 1,
+            "column": 18
+          }
+        },
+        "file": "input.ts",
+        "lines": "let x: number = 1; foo(x); ;",
+        "charCount": {
+          "leading": 17,
+          "trailing": 10
+        },
+        "replacement": "; /* marker */",
+        "replacementOffsets": {
+          "start": 27,
+          "end": 28
+        },
+        "language": "TypeScript"
+      },
+      {
+        "text": ";",
+        "range": {
+          "byteOffset": {
+            "start": 35,
+            "end": 36
+          },
+          "start": {
+            "line": 1,
+            "column": 25
+          },
+          "end": {
+            "line": 1,
+            "column": 26
+          }
+        },
+        "file": "input.ts",
+        "lines": "let x: number = 1; foo(x); ;",
+        "charCount": {
+          "leading": 25,
+          "trailing": 2
+        },
+        "replacement": "; /* marker */",
+        "replacementOffsets": {
+          "start": 35,
+          "end": 36
+        },
+        "language": "TypeScript"
+      },
+      {
+        "text": ";",
+        "range": {
+          "byteOffset": {
+            "start": 37,
+            "end": 38
+          },
+          "start": {
+            "line": 1,
+            "column": 27
+          },
+          "end": {
+            "line": 1,
+            "column": 28
+          }
+        },
+        "file": "input.ts",
+        "lines": "let x: number = 1; foo(x); ;",
+        "charCount": {
+          "leading": 27,
+          "trailing": 0
+        },
+        "replacement": "; /* marker */",
+        "replacementOffsets": {
+          "start": 37,
+          "end": 38
+        },
+        "language": "TypeScript"
+      }
+    ],
+    "update": {
+      "stdout": "",
+      "stderr": "Applied 3 changes\n",
+      "exitCode": 0,
+      "file": "// π🙂\nlet x: number = 1; /* marker */ foo(x); /* marker */ ; /* marker */\n"
+    }
+  },
+  {
+    "language": "c",
+    "file": "input.c",
+    "source": "// π🙂\nvoid f() { int x = 1; foo(x); ; }\n",
+    "matches": [
+      {
+        "text": ";",
+        "range": {
+          "byteOffset": {
+            "start": 30,
+            "end": 31
+          },
+          "start": {
+            "line": 1,
+            "column": 20
+          },
+          "end": {
+            "line": 1,
+            "column": 21
+          }
+        },
+        "file": "input.c",
+        "lines": "void f() { int x = 1; foo(x); ; }",
+        "charCount": {
+          "leading": 20,
+          "trailing": 12
+        },
+        "replacement": "; /* marker */",
+        "replacementOffsets": {
+          "start": 30,
+          "end": 31
+        },
+        "language": "C"
+      },
+      {
+        "text": ";",
+        "range": {
+          "byteOffset": {
+            "start": 38,
+            "end": 39
+          },
+          "start": {
+            "line": 1,
+            "column": 28
+          },
+          "end": {
+            "line": 1,
+            "column": 29
+          }
+        },
+        "file": "input.c",
+        "lines": "void f() { int x = 1; foo(x); ; }",
+        "charCount": {
+          "leading": 28,
+          "trailing": 4
+        },
+        "replacement": "; /* marker */",
+        "replacementOffsets": {
+          "start": 38,
+          "end": 39
+        },
+        "language": "C"
+      },
+      {
+        "text": ";",
+        "range": {
+          "byteOffset": {
+            "start": 40,
+            "end": 41
+          },
+          "start": {
+            "line": 1,
+            "column": 30
+          },
+          "end": {
+            "line": 1,
+            "column": 31
+          }
+        },
+        "file": "input.c",
+        "lines": "void f() { int x = 1; foo(x); ; }",
+        "charCount": {
+          "leading": 30,
+          "trailing": 2
+        },
+        "replacement": "; /* marker */",
+        "replacementOffsets": {
+          "start": 40,
+          "end": 41
+        },
+        "language": "C"
+      }
+    ],
+    "update": {
+      "stdout": "",
+      "stderr": "Applied 3 changes\n",
+      "exitCode": 0,
+      "file": "// π🙂\nvoid f() { int x = 1; /* marker */ foo(x); /* marker */ ; /* marker */ }\n"
+    }
+  }
+]

@@ -2,7 +2,7 @@ import { formatTemporalLocale } from "./temporal-locale.js";
 import { reflectionMethods } from "../reflection-frame.js";
 import type { TemporalInputState } from "./temporal-input-state.js";
 import { Temporal as Backend } from "temporal-polyfill/full/implementation";
-import type { Budget } from "../budget.js";
+import { isFatalSandboxError, resumableBudgetErrors, type Budget } from "../budget.js";
 import { accessorAdapter } from "../accessors.js";
 import { createDataCheckpoint } from "../data-checkpoint.js";
 import { getFunctionRealmPrototype, registerRealmPrototype } from "../function-realm.js";
@@ -270,17 +270,28 @@ export function createTemporalPlainDateTimeConstructor(realmBudget: Budget, plai
     call: ([input], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const fields = temporalPlainDateTimeFields(context?.thisValue);
-      let result: SandboxValue;
-      const release = retainValues(budget, () => [fields, input, result]);
+      const frame = context?.reflectionFrame;
+      const state = (frame?.state ?? {phase: "input", cursor: 0}) as {
+        phase: "input" | "install"; cursor: number; result?: SandboxValue; lookup?: {value?: SandboxValue; depth?: number};
+      };
+      if (frame !== undefined) frame.state = state;
+      const release = retainValues(budget, () => [fields, input, state]);
       try {
-        const calendar = readTemporalCalendarIdentifier(input, budget);
-        result = createSandboxTemporalPlainDateTime({ ...fields, calendar });
-        setSandboxPrototype(result, prototype, budget);
-        createDataCheckpoint(budget, context)(result, 0, true);
-        return result;
+        if (state.phase === "input") {
+          const calendar = readTemporalCalendarIdentifier(input, budget, state);
+          state.result = createSandboxTemporalPlainDateTime({ ...fields, calendar });
+          state.phase = "install";
+        }
+        setSandboxPrototype(state.result as object, prototype, budget, true, state.lookup ??= {});
+        createDataCheckpoint(budget, context)(state.result!, 0, true);
+        return state.result!;
+      } catch (error) {
+        if (frame?.state === state && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+        throw error;
       } finally { release(); }
     }
   });
+  reflectionMethods.set(withCalendar, "Temporal.PlainDateTime.withCalendar");
   Object.defineProperties(prototype, {
     toPlainTime: { value: toPlainTime, writable: true, configurable: true },
     toPlainDate: { value: toPlainDate, writable: true, configurable: true },

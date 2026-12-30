@@ -13,7 +13,7 @@ import { sandboxNumber, type PrimitiveConversionState } from "../string-coercion
 import { createSandboxTemporalPlainTime, temporalPlainTimeFieldNames, temporalPlainTimeFields, type TemporalPlainTimeFields } from "../temporal-plain-time.js";
 import { createSandboxClosure, type SandboxClosure, type SandboxValue } from "../values.js";
 import { readTemporalPlainTime } from "./temporal-plain-time-input.js";
-import { readTemporalDuration } from "./temporal-duration-input.js";
+import { readTemporalDuration, type TemporalDurationInputState } from "./temporal-duration-input.js";
 import { formatTemporalPlainTime } from "./temporal-plain-time-format.js";
 import { roundTemporalPlainTime, type PlainTimeRoundState } from "./temporal-plain-time-round.js";
 import { readTemporalDifferenceOptions } from "./temporal-difference-options.js";
@@ -158,17 +158,26 @@ export function createTemporalPlainTimeConstructor(realmBudget: Budget, duration
       call: async ([input], context) => {
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const fields = temporalPlainTimeFields(context?.thisValue);
-        const release = retainValues(budget, () => [fields, input]);
+        const frame = context?.reflectionFrame;
+        const state = (frame?.state ?? {phase: "duration", input: {phase: "input", index: 0, cursor: 0, fields: Object.create(null)}}) as {
+          phase: "duration" | "install"; input: TemporalDurationInputState; result?: SandboxValue; lookup?: {value?: SandboxValue; depth?: number};
+        };
+        if (frame !== undefined) frame.state = state as unknown as SandboxValue;
+        const release = retainValues(budget, () => [fields, input, state]);
         try {
-          const duration = await readTemporalDuration(input, budget, context);
-          const time = Backend.PlainTime.from(fields)[name](duration);
-          const result = createSandboxTemporalPlainTime(Object.fromEntries(temporalPlainTimeFieldNames.map(field => [field, time[field]])));
-          setSandboxPrototype(result, prototype, budget);
-          createDataCheckpoint(budget, context)(result, 0, true);
-          return result;
+          if (state.phase === "duration") {
+            const duration = await readTemporalDuration(input, budget, context, state.input);
+            const time = Backend.PlainTime.from(fields)[name](duration);
+            state.result = createSandboxTemporalPlainTime(Object.fromEntries(temporalPlainTimeFieldNames.map(field => [field, time[field]])));
+            state.phase = "install";
+          }
+          setSandboxPrototype(state.result as object, prototype, budget, true, state.lookup ??= {});
+          createDataCheckpoint(budget, context)(state.result!, 0, true);
+          return state.result!;
         } finally { release(); }
       }
     });
+    reflectionMethods.set(method, name === "add" ? "Temporal.PlainTime.add" : "Temporal.PlainTime.subtract");
     Object.defineProperty(prototype, name, { value: method, writable: true, configurable: true });
     arithmetic.push(method);
   }

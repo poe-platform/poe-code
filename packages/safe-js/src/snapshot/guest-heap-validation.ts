@@ -3228,6 +3228,37 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       }
       if (node.call !== undefined && !["receiver", "length", "filler"].includes(phase)) throw new TypeError("Unexpected padding child call.");
     }
+    if (["String.startsWith", "String.endsWith", "String.includes", "String.indexOf", "String.lastIndexOf"].includes(String(node.operation))) validateStringSearch();
+    function validateStringSearch(): void {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid string search frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      const phases: Record<string, string[]> = {receiver: ["value"], "receiver-string": ["value"], match: ["text"],
+        search: ["text", "value"], "search-string": ["text", "value"], position: ["text", "search"], apply: ["text", "search", "position"]};
+      if (!Object.hasOwn(phases, phase)) throw new TypeError("Invalid string search phase.");
+      fields(progress, ["phase", ...phases[phase]], ["conversion", "property"]);
+      for (const key of ["text", "search"]) if (progress[key] !== undefined && typeof progress[key] !== "string") throw new TypeError("Invalid string search text.");
+      if (progress.position !== undefined && !absent(progress.position) && typeof progress.position !== "number") {
+        const encoded = record(progress.position); fields(encoded, ["kind", "value"]);
+        if (encoded.kind !== "number" || !["NaN", "Infinity", "-Infinity", "-0"].includes(String(encoded.value))) throw new TypeError("Invalid string search position.");
+      }
+      if ((phase === "receiver-string" || phase === "search-string") && progress.value !== null && typeof progress.value === "object" &&
+          !["undefined", "bigint", "number"].includes(String(record(progress.value).kind)) && reference(progress.value).kind !== "symbol")
+        throw new TypeError("Invalid string search primitive.");
+      if (progress.property !== undefined) {
+        if (phase !== "match" || node.operation === "String.indexOf" || node.operation === "String.lastIndexOf") throw new TypeError("Unexpected string search property lookup.");
+        reference(progress.property, ["object"]);
+      }
+      if (progress.conversion !== undefined) {
+        if (!["receiver", "search", "position"].includes(phase)) throw new TypeError("Unexpected string search conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value" ||
+            conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid string search conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+      }
+      if (node.call !== undefined && !["receiver", "match", "search", "position"].includes(phase)) throw new TypeError("Unexpected string search child call.");
+    }
     if (node.operation === "String.concat") validateStringConcat();
     function validateStringConcat(): void {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid string concatenation frame.");

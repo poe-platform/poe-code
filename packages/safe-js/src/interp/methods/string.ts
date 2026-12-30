@@ -178,6 +178,8 @@ export function callStringMethod(
     return callStringRange(value, methodName, args, budget, context);
   if (methodName === "normalize") return callNormalize(value, args, budget, context);
   if (methodName === "padStart" || methodName === "padEnd") return callStringPadding(value, methodName, args, budget, context);
+  if (methodName === "startsWith" || methodName === "endsWith" || methodName === "includes" || methodName === "indexOf" || methodName === "lastIndexOf")
+    return callStringSearch(value, methodName, args, budget, context);
   if (methodName === "concat") return callConcat(value, args, budget, context);
   if (methodName === "replace" || methodName === "replaceAll")
     return callReplaceLikeMethod(value, methodName, args, budget, callClosure, context);
@@ -337,11 +339,7 @@ function callStringMethodBody(
   if (Object.hasOwn(stringHtmlMethods, methodName)) {
     return createStringHtml(value, stringHtmlMethods[methodName as keyof typeof stringHtmlMethods], args[0], budget, context);
   }
-  if (methodName === "startsWith" || methodName === "endsWith" || methodName === "includes" || methodName === "indexOf" || methodName === "lastIndexOf") {
-    if (args.slice(0, 2).every(argument => argument === null || (typeof argument !== "object" && typeof argument !== "function")))
-      return value[methodName](args[0] as string, args[1] as number | undefined);
-    return callStringSearch(value, methodName, args, budget, context);
-  }
+
 
 
   if (methodName === "isWellFormed") {

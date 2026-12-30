@@ -225,17 +225,37 @@ export function wrapCallerInjectedBindings(
   const operation = options.budget.acquireCompileOwner(false, options.compileOwner);
   options = { ...options, resources: options.resources ?? runResources.getStore(), registerCapabilities: true, compileOwner: operation.owner };
   try {
-    const state = { seen: new WeakMap<object, SandboxValue>() };
+    const state: HostCopyState = { seen: new WeakMap<object, SandboxValue>() };
     const copied: Record<string, SandboxValue> = {};
-    for (const name of Object.getOwnPropertyNames(bindings)) {
-      if (!Object.getOwnPropertyDescriptor(bindings, name)?.enumerable) continue;
-      const value = bindings[name];
-      const binding = typeof value === "function" && !isLiveCapability(value)
-        ? wrapCallerInjectedFunction(name, value, { ...options, capabilityPath: [name] }, state)
-        : copyHostValueToSandbox(value, [], { ...options, operation: name, capabilityPath: [name] }, state, "<root>");
-      Object.defineProperty(copied, name, {value: binding, enumerable: true, configurable: true, writable: true});
+    let mutableSize: number | undefined;
+    const proxyBindings = types.isProxy(bindings);
+    function* copyBindings() {
+      for (const name of Object.getOwnPropertyNames(bindings)) {
+        const descriptor = Object.getOwnPropertyDescriptor(bindings, name);
+        if (proxyBindings && state.mutableReferences) {
+          mutableSize = measureSandboxData(Object.values(copied));
+          options.budget.checkDataUsage(options.budget.currentDataSize + mutableSize);
+        }
+        if (!descriptor?.enumerable) continue;
+        const value = bindings[name];
+        const binding = typeof value === "function" && !isLiveCapability(value)
+          ? wrapCallerInjectedFunction(name, value, { ...options, capabilityPath: [name] }, state)
+          : copyHostValueToSandbox(value, [], { ...options, operation: name, capabilityPath: [name] }, state, "<root>");
+        Object.defineProperty(copied, name, {value: binding, enumerable: true, configurable: true, writable: true});
+        if (state.mutableReferences) {
+          // Accessors and complex conversions can change an earlier guest
+          // capture. Plain scalar data properties cannot; add only their size.
+          mutableSize = mutableSize !== undefined && !proxyBindings && "value" in descriptor &&
+            (binding === null || binding === undefined || typeof binding === "string" || typeof binding === "number" || typeof binding === "boolean")
+            ? mutableSize + measureSandboxData([binding]) : measureSandboxData(Object.values(copied));
+          options.budget.checkDataUsage(options.budget.currentDataSize + mutableSize);
+        } else {
+          yield binding;
+        }
+      }
     }
-    options.budget.chargeDataUsage(measureSandboxData(Object.values(copied)));
+    const size = measureSandboxData(copyBindings(), defaultDataMeasurementOptions, options.budget);
+    options.budget.chargeDataUsage(mutableSize ?? size);
     return copied;
   } finally {
     operation.release();
@@ -331,12 +351,13 @@ function wrapCallerInjectedFunction(
   name: string,
   value: CallerInjectedFunction,
   options: HostBridgeOptions,
-  state: { seen: WeakMap<object, SandboxValue> },
+  state: HostCopyState,
   validateResult?: (result: unknown) => unknown
 ): SandboxValue {
   const capabilities = options.hostCalls ?? options.realm?.hostCalls;
   const existing = state.seen.get(value) ?? capabilities?.nativeClosures.get(value);
   if (existing !== undefined) {
+    if (!state.seen.has(value)) state.mutableReferences = true;
     if (isSandboxClosure(existing) && options.moduleCapabilities !== undefined && options.moduleId !== undefined)
       options.moduleCapabilities.set(JSON.stringify([options.moduleId, ...(options.capabilityPath ?? [name])]), existing);
     return existing;
@@ -1294,6 +1315,7 @@ function wrapHostPromiseWithSignal<TValue>(
 
 type HostCopyState = {
   seen: WeakMap<object, SandboxValue>;
+  mutableReferences?: boolean;
   float32Buffers?: WeakMap<ArrayBufferLike, ArrayBufferLike>;
   promiseIdentities?: WeakMap<object, SandboxValue>;
 };
@@ -1319,6 +1341,7 @@ function* copyHostValueNode(
 
   if (isLiveCapability(value)) {
     if (options.realm === undefined || options.errorData) throw new TypeError("Live capabilities are not portable replay or error data.");
+    state.mutableReferences = true;
     return importHostCapability(value as object, options.realm.owner);
   }
 
@@ -1351,7 +1374,10 @@ function* copyHostValueNode(
     const copy: SandboxObject = {};
     state.seen.set(value, copy);
     sandboxErrorTypes.set(copy, sandboxErrorTypes.get(value)!);
-    if (hasExplicitSandboxPrototype(value)) setSandboxPrototype(copy, getSandboxPrototype(value));
+    if (hasExplicitSandboxPrototype(value)) {
+      state.mutableReferences = true;
+      setSandboxPrototype(copy, getSandboxPrototype(value));
+    }
     for (const key of Reflect.ownKeys(value)) {
       if (typeof key === "symbol" && internalSymbols.has(key)) continue;
       const descriptor = Object.getOwnPropertyDescriptor(value, key)!;
@@ -1380,6 +1406,7 @@ function* copyHostValueNode(
   }
 
   if (isSandboxClosure(value) || isSandboxPromise(value)) {
+    state.mutableReferences = true;
     if (options.proofFunctions !== undefined)
       throw new TypeError(`Unsupported proof value at ${path}: sandbox capability`);
     if (isSandboxPromise(value)) {
@@ -1457,10 +1484,14 @@ function* copyHostValueNode(
       const sourceClosure = options.proofFunctions.get(value);
       if (sourceClosure === undefined)
         throw new TypeError(`Unsupported proof value at ${path}: function`);
+      state.mutableReferences = true;
       return sourceClosure;
     }
     const sourceClosure = options.hostCalls?.nativeClosures.get(value);
-    if (sourceClosure !== undefined) return sourceClosure;
+    if (sourceClosure !== undefined) {
+      state.mutableReferences = true;
+      return sourceClosure;
+    }
     const callable = value as (...args: readonly unknown[]) => unknown;
     const existing = state.seen.get(value);
     if (existing !== undefined) {
@@ -1587,7 +1618,10 @@ function* copyHostValueNode(
     budget.provisionDataUsage(length + 1)();
     const copy = copyArrayBufferStorage(value, state);
     state.seen.set(value, copy);
-    if (isSandboxSharedArrayBuffer(copy)) options.hostCalls?.registerSharedStorage(copy);
+    if (isSandboxSharedArrayBuffer(copy)) {
+      state.mutableReferences = true;
+      options.hostCalls?.registerSharedStorage(copy);
+    }
     for (const [key, descriptor] of arrayBufferDataProperties(value)) {
       if (typeof key === "symbol") throw new TypeError("Host ArrayBuffer symbol properties require an explicit capability path.");
       Object.defineProperty(copy, key, { ...descriptor,
@@ -1632,6 +1666,7 @@ function* copyHostValueNode(
       ? options.nativePromises ?? options.realm?.inputPromises ?? new WeakMap<object, SandboxValue>() : new WeakMap<object, SandboxValue>();
     const existing = state.seen.get(value) ?? promiseIdentities.get(value);
     if (existing !== undefined) {
+      if (!state.seen.has(value)) state.mutableReferences = true;
       if (isSandboxPromise(existing) && existing.hostCall === undefined && options.registerCapabilities && options.realm?.prepareInputPromise !== undefined) {
         const path = options.moduleId === undefined
           ? ["bindings", ...(options.capabilityPath ?? [])]

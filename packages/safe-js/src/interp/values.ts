@@ -1075,7 +1075,10 @@ export function measureSandboxData(
      */
     ignoreHostObjectPrototypes?: boolean;
     compileTickets?: Set<CompileTicket>;
-  } = defaultDataMeasurementOptions
+  } = defaultDataMeasurementOptions,
+  // Check copied input roots before requesting the next value. The caller
+  // commits the final charge only after the entire admission succeeds.
+  admissionBudget?: Budget
 ): number {
   // Keep one inert instance of the visitor alive so GC does not discard its
   // optimized code between walks. Touch only an undefined leaf to keep its code
@@ -1083,7 +1086,7 @@ export function measureSandboxData(
   if (retainedMeasurementCode === undefined)
     withMeasurementSeen(seen => measureSandboxDataWithSeen([], defaultDataMeasurementOptions, seen, true));
   retainedMeasurementCode!(undefined);
-  return withMeasurementSeen(seen => measureSandboxDataWithSeen(values, options, seen));
+  return withMeasurementSeen(seen => measureSandboxDataWithSeen(values, options, seen, false, admissionBudget));
 }
 
 function measureSandboxDataWithSeen(
@@ -1095,7 +1098,8 @@ function measureSandboxDataWithSeen(
     compileTickets?: Set<CompileTicket>;
   },
   seen: MeasurementSeen,
-  retainCode = false
+  retainCode = false,
+  admissionBudget?: Budget
 ): number {
   const seenSymbols = retainCode ? new NativeMeasurementSet<symbol>() : new Set<symbol>();
   let usage = 0;
@@ -2238,7 +2242,10 @@ function measureSandboxDataWithSeen(
     return 0;
   }
   try {
-    for (const value of values) visit(value);
+    for (const value of values) {
+      visit(value);
+      if (admissionBudget !== undefined) admissionBudget.checkDataUsage(admissionBudget.currentDataSize + usage);
+    }
     // Weak values may expose further keys or collections. Newly unlocked entries
     // append to this worklist, so unrooted cycles never bootstrap themselves.
     let readyIndex = 0;

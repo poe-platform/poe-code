@@ -256,6 +256,10 @@ export class CircuitSimulation {
     const ground = root("ground");
     for (const [i, e] of circuit.elements.entries()) {
       connectingElement = i;
+      if (e.kind === "logic-output" && e.flags & 4) {
+        connect(root(key(e.start)), ground);
+        continue;
+      }
       if (["text", "box", "line", "probe", "audio-output", "logic-output"].includes(e.kind)) continue;
       const pins = elementPins(e, circuit.flags).map(point => root(key(point)));
       if (e.kind === "switch") {
@@ -584,7 +588,8 @@ export class CircuitSimulation {
     let channelLimited = false, opampTransition = false;
     for (const [i, e] of this.circuit.elements.entries()) {
       const [a = -1, b = -1, output = -1] = this.nodes[i]!, previous = this.state.elements[i]!;
-      if (e.kind === "resistor") conductance(a, b, 1 / e.params[0]!);
+      if (e.kind === "logic-output" && e.flags & 4) conductance(a, -1, 1e-6);
+      else if (e.kind === "resistor") conductance(a, b, 1 / e.params[0]!);
       else if (e.kind === "memristor") conductance(a, b, 1 / memristors.get(i)!.resistance);
       else if (e.kind === "potentiometer") {
         conductance(a, output, 1 / (e.params[0]! * e.params[1]!));
@@ -958,6 +963,7 @@ export class CircuitSimulation {
         }
         amperes = -currents[e.type === "160" && !closed ? 2 : 1]!;
       }
+      else if (e.kind === "logic-output" && e.flags & 4) currents[0] = voltages[0]! / 1e6;
       else if (outputDevice) currents[currents.length - 1] = amperes;
       else if (e.kind === "timer") {
         const ground = voltages[7] ?? 0;

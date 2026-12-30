@@ -45,10 +45,9 @@ function waveform(params: readonly number[], time: number): number {
 
 /** Legacy junctions use ideality 2 at 300 K and a saved one-ampere voltage.
  * Modern LEDs also have an internal series resistor in their measured I/V curve. */
-function junction(voltage: number, element: CircuitElement): { current: number; conductance: number } {
+function junction(voltage: number, element: CircuitElement, resistance = element.params[6] ?? 0): { current: number; conductance: number } {
   const thermal = element.params[4] ?? 2 * 0.025865;
   const saturation = element.params[5] ?? 1 / Math.expm1(element.params[0]! / thermal);
-  const resistance = element.params[6] ?? 0;
   if (element.type === "z") {
     // Live I/V measurements place the reverse knee at 5 mA, with a
     // single thermal-voltage slope independent of forward ideality.
@@ -199,6 +198,7 @@ export class CircuitSimulation {
   readonly limits: CircuitLimits;
   private readonly nodes: readonly (readonly number[])[];
   private readonly amplifierNodes: readonly (readonly number[])[];
+  private readonly junctionNodes: readonly (readonly number[])[];
   private readonly sourceIndices: readonly number[];
   private readonly nodeCount: number;
   private readonly weakGroundNodes: readonly number[];
@@ -368,6 +368,8 @@ export class CircuitSimulation {
     let nodeCount = ids.size - 1;
     this.amplifierNodes = circuit.elements.map((e, i) => e.kind === "comparator"
       ? [this.nodes[i]![1]!, this.nodes[i]![0]!, nodeCount++] : this.nodes[i]!);
+    this.junctionNodes = circuit.elements.map((e, i) => e.type === "d" && (e.params[6] ?? 0) > 0
+      ? [nodeCount++, this.nodes[i]![1]!] : this.nodes[i]!);
     this.nodeCount = nodeCount;
     this.weakGroundNodes = weakGrounds.map(point => ids.get(root(point))!);
     if (this.nodeCount > this.limits.maxNodes) throw new Error("circuit node limit exceeded");
@@ -552,6 +554,8 @@ export class CircuitSimulation {
     const bipolarVoltages = this.circuit.elements.map((e, i) => e.kind === "transistor"
       ? [1, 2].map(pin => e.params[0]! * (this.steps === 1 ? e.params[pin]!
         : (this.solution[this.nodes[i]![0]!] ?? 0) - (this.solution[this.nodes[i]![pin]!] ?? 0))) : []);
+    const diodeVoltages = this.junctionNodes.map(([a = -1, b = -1]) =>
+      (a < 0 ? 0 : solution[a]!) - (b < 0 ? 0 : solution[b]!));
     for (let iteration = 0; iteration < (nonlinear ? this.limits.maxIterations : 1); iteration++) {
     const recoverBipolar = !hasFet && iteration >= Math.floor(this.limits.maxIterations / 2)
       && bipolarVoltages.some(voltages => voltages.length > 0);
@@ -664,8 +668,26 @@ export class CircuitSimulation {
           : e.kind === "sweep" ? e.params[2]! * Math.sin(this.sweeps.get(i)!.phase) : this.noise.get(i) ?? waveform(e.params, this.state.time));
         if (e.kind !== "sweep") add(k, k, -(e.params[6] ?? 0));
       } else if (e.kind === "diode" || e.kind === "led") {
-        const voltage = (a < 0 ? 0 : solution[a]!) - (b < 0 ? 0 : solution[b]!);
-        const model = junction(voltage, e);
+        const [a = -1, b = -1] = this.junctionNodes[i]!, series = this.junctionNodes[i] !== this.nodes[i];
+        let voltage = at(a) - at(b);
+        if (series) {
+          conductance(a, this.nodes[i]![0]!, 1 / e.params[6]!);
+          // Standard PN-junction limiting bounds an exponential Newton jump.
+          // Keep the resistor and junction as separate branches: collapsing
+          // their DC curve changes the sampled transient linearization.
+          const thermal = e.params[4]!, saturation = e.params[5]!, previous = diodeVoltages[i]!;
+          const critical = thermal * Math.log(thermal / (Math.SQRT2 * saturation));
+          if (voltage > critical && Math.abs(voltage - previous) > 2 * thermal) {
+            const ratio = 1 + (voltage - previous) / thermal;
+            voltage = previous > 0 ? ratio > 0 ? previous + thermal * Math.log(ratio) : critical
+              : thermal * Math.log(voltage / thermal);
+          }
+          diodeVoltages[i] = voltage;
+        }
+        const model = junction(voltage, e, series ? 0 : e.params[6] ?? 0);
+        // Measured transient probes identify this tangent regularization;
+        // it does not add leakage to the physical junction current.
+        if (series) model.conductance += .01 * e.params[5]!;
         conductance(a, b, model.conductance);
         current(a, b, model.current - model.conductance * voltage);
       } else if (e.kind === "transistor" || e.kind === "mosfet" || e.kind === "jfet") {
@@ -856,6 +878,10 @@ export class CircuitSimulation {
         });
       }
       if (e.kind !== "diode" && e.kind !== "led") return true;
+      if (this.junctionNodes[i] !== this.nodes[i]) {
+        const [a = -1, b = -1] = this.junctionNodes[i]!;
+        return Math.abs((a < 0 ? 0 : next[a]!) - (b < 0 ? 0 : next[b]!) - diodeVoltages[i]!) < .01;
+      }
       const [a = -1, b = -1] = this.nodes[i]!;
       const previous = at(a) - at(b), voltage = (a < 0 ? 0 : next[a]!) - (b < 0 ? 0 : next[b]!);
       const model = junction(previous, e);
@@ -889,7 +915,8 @@ export class CircuitSimulation {
         damping = Math.min(damping, (middle - before) / (after - before));
     }
     for (const [i, e] of this.circuit.elements.entries()) {
-      const pins = this.nodes[i]!;
+      if (this.junctionNodes[i] !== this.nodes[i]) continue; // Limited in the junction stamp above.
+      const pins = this.junctionNodes[i]!;
       const count = (e.kind === "transistor" && !recoverBipolar) || (e.kind === "mosfet" && e.flags & 32) ? 3 : e.kind === "jfet" || e.kind === "diode" || e.kind === "led" ? 2 : 0;
       const body = e.kind === "mosfet" ? pins.length === 4 ? 3 : e.flags & 1 ? 2 : 1 : 0;
       for (let pin = 1; pin < count; pin++) {
@@ -946,7 +973,11 @@ export class CircuitSimulation {
       if (e.kind === "current") amperes = e.params[0]!;
       if (e.kind === "voltage" || e.kind === "rail" || e.kind === "sweep" || e.kind === "am-source") amperes = solution[this.sourceIndices[i]!]! * (e.kind === "voltage" || e.kind === "am-source" ? -1 : 1);
       if (outputDevice || e.kind === "logic-input") amperes = solution[this.sourceIndices[i]!]!;
-      if (e.kind === "diode" || e.kind === "led") amperes = junction(voltage, e).current;
+      if (e.kind === "diode" || e.kind === "led") {
+        const [a = -1, b = -1] = this.junctionNodes[i]!;
+        amperes = this.junctionNodes[i] !== this.nodes[i]
+          ? junction(voltageAt(a) - voltageAt(b), e, 0).current : junction(voltage, e).current;
+      }
       if (!Number.isFinite(amperes)) throw new Error("circuit numerical overflow");
       const channel = (e.kind === "mosfet" || e.kind === "jfet") ? fieldEffect(voltages, e) : undefined;
       const currents = e.kind === "transistor" ? bipolar(voltages, e.params[0]!, e.params[3]!).currents

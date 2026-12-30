@@ -680,9 +680,20 @@ export function createSandboxPromise(
     // Preserve the original data, not the mutable object exposed to the guest.
     if (importedPromises.has(sandboxPromise) && !importedPromiseSnapshots.has(sandboxPromise)) {
       const compilation = new CompileScope(metadata.importCompileOwner);
+      let operation: ReturnType<Budget["acquireCompileOwner"]> | undefined;
       try {
+        const budget = metadata.importCompileOwner?.budget;
+        operation = budget?.acquireCompileOwner(false, metadata.importCompileOwner);
         const captured = cloneSandboxValue(value, { compilation, sharedBufferSnapshots: new WeakMap(), captureImportedProperties: true });
-        metadata.importCompileOwner?.budget.chargeDataUsage(measureSandboxData([captured]));
+        if (budget !== undefined) {
+          const size = measureSandboxData([captured]);
+          let compiled = 0;
+          for (const ticket of compilation.tickets) compiled += budget.compileTicketUsage(ticket);
+          budget.checkDataUsage(budget.currentDataSize - compiled + size);
+          const retained = budget.reconciliationDeferred ? compiled : 0;
+          compilation.dispose();
+          budget.chargeDataUsage(size - retained);
+        }
         importedPromiseSnapshots.set(sandboxPromise, {
           ok: true, state: { status, value: captured }
         });
@@ -692,6 +703,7 @@ export function createSandboxPromise(
         importedPromiseSnapshots.set(sandboxPromise, { ok: false, error });
       } finally {
         compilation.dispose();
+        operation?.release();
       }
     }
   };
@@ -1063,7 +1075,7 @@ export const defaultDataMeasurementOptions = freezeValueShape({
   ignoreClosureCaptures: false,
   ignoreHostObjectPrototypes: false,
   compileTickets: undefined as Set<CompileTicket> | undefined,
-  bufferAllocations: undefined as Set<object> | undefined
+  excludedValues: undefined as WeakSet<object> | undefined
 });
 
 export function measureSandboxData(
@@ -1076,11 +1088,12 @@ export function measureSandboxData(
      */
     ignoreHostObjectPrototypes?: boolean;
     compileTickets?: Set<CompileTicket>;
-    bufferAllocations?: Set<object>;
+    /** Host-copy allocation excludes references already owned by its realm or journal. */
+    excludedValues?: WeakSet<object>;
   } = defaultDataMeasurementOptions,
   // Check copied input roots before requesting the next value. The caller
   // commits the final charge only after the entire admission succeeds.
-  admissionBudget?: Budget
+  onRootMeasured?: (usage: number) => void
 ): number {
   // Keep one inert instance of the visitor alive so GC does not discard its
   // optimized code between walks. Touch only an undefined leaf to keep its code
@@ -1088,7 +1101,7 @@ export function measureSandboxData(
   if (retainedMeasurementCode === undefined)
     withMeasurementSeen(seen => measureSandboxDataWithSeen([], defaultDataMeasurementOptions, seen, true));
   retainedMeasurementCode!(undefined);
-  return withMeasurementSeen(seen => measureSandboxDataWithSeen(values, options, seen, false, admissionBudget));
+  return withMeasurementSeen(seen => measureSandboxDataWithSeen(values, options, seen, false, onRootMeasured));
 }
 
 function measureSandboxDataWithSeen(
@@ -1098,11 +1111,11 @@ function measureSandboxDataWithSeen(
     ignoreClosureCaptures?: boolean;
     ignoreHostObjectPrototypes?: boolean;
     compileTickets?: Set<CompileTicket>;
-    bufferAllocations?: Set<object>;
+    excludedValues?: WeakSet<object>;
   },
   seen: MeasurementSeen,
   retainCode = false,
-  admissionBudget?: Budget
+  onRootMeasured?: (usage: number) => void
 ): number {
   const seenSymbols = retainCode ? new NativeMeasurementSet<symbol>() : new Set<symbol>();
   let usage = 0;
@@ -1318,7 +1331,7 @@ function measureSandboxDataWithSeen(
           break entry;
         }
         if (typeof value !== "object" || value === null) break entry;
-        if (seen.has(value)) break entry;
+        if (seen.has(value) || options.excludedValues?.has(value)) break entry;
         const intrinsicRoot = intrinsicDataRoots.get(value);
         if (intrinsicRoot !== undefined) {
           seen.add(value);
@@ -1745,23 +1758,18 @@ function measureSandboxDataWithSeen(
         if (prototype !== null) visit(prototype, depth + 1);
         if (isSandboxArrayBuffer(value)) {
           usage += arrayBufferLength(value);
-          options.bufferAllocations?.add(value);
         }
         if (isSandboxSharedArrayBuffer(value)) {
-          options.bufferAllocations?.add(value);
           const storage = sharedArrayBufferStorage(value);
           if (!seen.has(storage.block)) {
             seen.add(storage.block);
             usage += storage.byteLength;
-            options.bufferAllocations?.add(storage.block);
           }
         }
         if (isSandboxDataView(value)) {
-          options.bufferAllocations?.add(value);
           visit(dataViewBuffer(value), depth + 1);
         }
         if (isNumericTypedArray(value)) {
-          options.bufferAllocations?.add(value);
           const storage = typedArrayStorage(value);
           visit(storage.buffer, depth + 1);
           for (const [key, descriptor] of typedArrayProperties(value)) {
@@ -2256,7 +2264,7 @@ function measureSandboxDataWithSeen(
   try {
     for (const value of values) {
       visit(value);
-      if (admissionBudget !== undefined) admissionBudget.checkDataUsage(admissionBudget.currentDataSize + usage);
+      onRootMeasured?.(usage);
     }
     // Weak values may expose further keys or collections. Newly unlocked entries
     // append to this worklist, so unrooted cycles never bootstrap themselves.

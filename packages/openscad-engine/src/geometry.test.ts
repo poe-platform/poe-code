@@ -118,6 +118,14 @@ test("balances a curved boundary without changing solid classification", async (
   expectClosed(result);
 });
 
+test("clips a finely tessellated annulus within a bounded partition budget", async () => {
+  const scene = (await evaluateScad("difference(){difference(){cylinder(r=5,h=2,$fn=128);cylinder(r=3,h=2,$fn=128);}translate([0,-6,-1])cube([6,12,4]);}")).scene;
+  const result = await buildGeometry(scene, { maxOperations: 330_000 });
+  if (result?.dimension !== 3) throw new Error("Expected half an annulus");
+  expect(meshVolume(result)).toBeCloseTo(16 * 64 * Math.sin(Math.PI / 64), 9);
+  expectClosed(result);
+});
+
 test.each([
   { slices: "0", levels: 2 }, { slices: "-1", levels: 2 },
   { slices: "1.5", levels: 2 }, { slices: "2.9", levels: 3 },

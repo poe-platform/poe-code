@@ -661,9 +661,10 @@ export class SourceModuleGraph {
     const dependency = record.dependencies.get(requestKey(request, attributes))!;
     if (whole) {
       if (!isRecord(dependency)) return {namespace:dependency,name:"",whole:true};
-      const namespace = this.namespace(dependency);
       const local = "*namespace*";
-      if (!dependency.scope.hasOwnBinding(local)) dependency.scope.declare(local,"const",namespace);
+      // Linking resolves namespace exports to a cell before any namespace is
+      // published. Filling the cell later also closes self and mutual cycles.
+      if (!dependency.scope.hasOwnBinding(local)) dependency.scope.declare(local,"var",dependency.namespace);
       return {record:dependency,name:local};
     }
     return isRecord(dependency) ? this.resolve(dependency,name,visited)
@@ -679,19 +680,20 @@ export class SourceModuleGraph {
 
   private namespace(record: RecordEntry): SandboxObject {
     if (record.namespace !== undefined) return record.namespace;
+    if (record.scope.hasOwnBinding("*namespace*")) {
+      const saved = record.scope.lookup("*namespace*");
+      if (saved.found && saved.value !== undefined) return record.namespace = saved.value as SandboxObject;
+    }
     const bindings = new Map<string,Binding>();
     const links = new Map<string, {scope: Scope; name: string}>();
-    record.namespace = createModuleNamespace(namespace => {
-      record.namespace = namespace;
-      for (const name of this.names(record)) {
-        const resolved = this.resolve(record,name);
-        if (resolved !== undefined && resolved !== ambiguous) {
-          bindings.set(name,resolved);
-          if ("record" in resolved) links.set(name, {scope: resolved.record.scope, name: resolved.name});
-        }
+    for (const name of this.names(record)) {
+      const resolved = this.resolve(record,name);
+      if (resolved !== undefined && resolved !== ambiguous) {
+        bindings.set(name,resolved);
+        if ("record" in resolved) links.set(name, {scope: resolved.record.scope, name: resolved.name});
       }
-      return Object.fromEntries([...bindings.keys()].map(name => [name,undefined]));
-    }, name => {
+    }
+    record.namespace = createModuleNamespace(Object.fromEntries([...bindings.keys()].map(name => [name,undefined])), name => {
       const binding = bindings.get(name)!;
       if ("namespace" in binding) return binding.whole ? binding.namespace : binding.namespace[binding.name];
       const value = binding.record.scope.lookup(binding.name);
@@ -704,6 +706,7 @@ export class SourceModuleGraph {
     });
     moduleNamespaceBindings.set(record.namespace, links);
     moduleNamespaceScopes.set(record.namespace, record.scope);
+    if (record.scope.hasOwnBinding("*namespace*")) record.scope.assignOwnBinding("*namespace*", record.namespace);
     return record.namespace;
   }
 

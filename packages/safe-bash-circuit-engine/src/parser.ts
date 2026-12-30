@@ -102,7 +102,8 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       params = [words[6] === "true" || words[6] === "1" ? 1 : 0];
     } else if (kind === "text") {
       params = [number(6, 16)];
-      const encoded = words.slice(7).join(" ");
+      const text = words.slice(7).join(" ");
+      const encoded = !xml && !(flags & 4) ? text.replaceAll("+", " ").replaceAll("%2b", "+").replaceAll("%2B", "+") : text;
       for (let i = 0; i < encoded.length; i++) {
         const character = encoded[i]!;
         if (!xml && flags & 4 && character === "\\" && i + 1 < encoded.length) {

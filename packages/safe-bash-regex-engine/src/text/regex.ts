@@ -774,6 +774,7 @@ export class Pattern {
       if (token === ".") {
         const all = dotAll;
         return { type: "character", accepts: character =>
+          !(nlSyntax && character === "\0") &&
           !(unicode && dialect === "sed" && character >= "\udc80" && character <= "\udcff") &&
           (all || character !== "\n" && character !== this.recordSeparator) };
       }

@@ -270,6 +270,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
     }
     if (arg === "-t" || option === "-tab") { result.tab = true; continue; }
     if (option === "-a" || option === "-duplicates") { result.duplicates = true; continue; }
+    if (option === "--duplicates") { result.duplicates = false; continue; }
     if (option === "-b" || option === "-binary") { result.binary = true; continue; }
     // MakerNote base repair has no effect on the currently extracted tags.
     if (arg === "-F" || arg === "-F0" || option === "-fixbase") continue;

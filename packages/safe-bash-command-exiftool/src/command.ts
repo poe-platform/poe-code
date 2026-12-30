@@ -47,7 +47,7 @@ import { filterExtensions } from "./extension-filter.js";
 import { encodeJsonTagValue, renderPresentation, sortTags, textTagGroup, textTagId, textTagLabel, xmlHeader } from "./presentation.js";
 
 export interface ExiftoolCommandOptions { readonly replace?: boolean; readonly limits?: Partial<ResourceLimits> }
-function selected(tags: readonly MetadataTag[], names: readonly string[], excluded: ReadonlySet<string>, duplicates: boolean, resources: Resources, listItem?: number, valueConvTags: readonly number[] = [], struct = false): MetadataTag[] {
+function selected(tags: readonly MetadataTag[], names: readonly string[], excluded: ReadonlySet<string>, duplicates: boolean, resources: Resources, listItem?: number, valueConvTags: readonly number[] = [], struct = false, jsonGroupFamily?: Invocation["groupFamily"]): MetadataTag[] {
   if (struct) tags = structureXmpTags(tags, names, resources);
   resources.admit("work", tags.length + names.length * (valueConvTags.length + 1));
   resources.admit("retained", tags.length * 32);
@@ -82,10 +82,18 @@ function selected(tags: readonly MetadataTag[], names: readonly string[], exclud
     for (const instances of groups.values()) {
       const spiffResolution = instances.find(tag => tag.group === "SPIFF" && (tag.name === "ResolutionUnit" || tag.name === "XResolution" || tag.name === "YResolution"));
       if (duplicates || name.includes(":")) {
+        // Family-1 JSON has one key per group: PNG text uses its last instance.
+        let pngText: MetadataTag | undefined;
+        if (jsonGroupFamily === 1) {
+          resources.admit("work", instances.length * 2);
+          for (const tag of instances) if (tag.group === "PNG" &&
+            (tag.chunkType === "tEXt" || tag.chunkType === "zTXt" || tag.chunkType === "iTXt")) pngText = tag;
+        }
         // Preferred resolution precedes the original duplicates.
         if (spiffResolution) values.push(spiffResolution);
         for (const tag of instances) if (tag.group === "Photoshop") values.push(tag);
-        for (const tag of instances) if (tag.group !== "Photoshop" && tag !== spiffResolution) values.push(tag);
+        for (const tag of instances) if (tag.group !== "Photoshop" && tag !== spiffResolution &&
+          (!pngText || tag.group !== "PNG" || tag === pngText)) values.push(tag);
         continue;
       }
       let chosen = instances[instances.length - 1]!;
@@ -813,7 +821,7 @@ Limits:
           }
           read++;
           if (dump !== undefined) await output(dump);
-          const rawChosen = selected(tags, invocation.tags, invocation.excludedTags, invocation.json || invocation.php ? invocation.groupFamily !== undefined : invocation.duplicates && !invocation.csv, resources, invocation.listItem, invocation.valueConvTags, invocation.struct);
+          const rawChosen = selected(tags, invocation.tags, invocation.excludedTags, invocation.json || invocation.php ? invocation.groupFamily !== undefined : invocation.duplicates && !invocation.csv, resources, invocation.listItem, invocation.valueConvTags, invocation.struct, invocation.json ? invocation.groupFamily : undefined);
           sortTags(rawChosen, invocation, resources);
           const chosen = printConverted(rawChosen, invocation, resources);
           if (plot) { plot.add(chosen); continue; }
@@ -1228,7 +1236,7 @@ export function evalSyncExiftool(
       if (invocation.scanForXMP) metadata = scanXmp(bytes, metadata, resources);
       if (invocation.htmlDump !== undefined) emit(renderHtmlDump(bytes, file, invocation.htmlDump, resources));
       const tags = [...systemTags(file, bytes.length, metadata, invocation, resources), ...metadata];
-      const rawChosen = selected(tags, invocation.tags, invocation.excludedTags, invocation.json || invocation.php ? invocation.groupFamily !== undefined : invocation.duplicates && !invocation.csv, resources, invocation.listItem, invocation.valueConvTags, invocation.struct);
+      const rawChosen = selected(tags, invocation.tags, invocation.excludedTags, invocation.json || invocation.php ? invocation.groupFamily !== undefined : invocation.duplicates && !invocation.csv, resources, invocation.listItem, invocation.valueConvTags, invocation.struct, invocation.json ? invocation.groupFamily : undefined);
       sortTags(rawChosen, invocation, resources);
       const chosen = printConverted(rawChosen, invocation, resources);
       if (invocation.php || invocation.html || invocation.argFormat || invocation.xml || invocation.tab || invocation.tabular || invocation.template !== undefined) {

@@ -6,6 +6,8 @@ import { binary, formatValue, objectMember, truth, valueType, type ScadFunction,
 
 export interface EvaluateOptions extends SourceOptions {
   defines?: Readonly<Record<string, ScadValue>>;
+  /** Initial $preview value; model assignments and defines can override it. */
+  preview?: boolean;
   /** Command-line assignments, evaluated in model scope without overwrite warnings. */
   definitions?: string;
   maxSteps?: number;
@@ -128,7 +130,7 @@ class Evaluator {
 
   *run(statements: Statement[]): Generator<void, Evaluation> {
     const globals = this.globals;
-    for (const [name, value] of Object.entries({ PI: Math.PI, $fn: 0, $fa: 12, $fs: 2, $t: 0, $preview: false,
+    for (const [name, value] of Object.entries({ PI: Math.PI, $fn: 0, $fa: 12, $fs: 2, $t: 0, $preview: this.options.preview ?? false,
       $vpt: [0, 0, 0], $vpr: [55, 0, 25], $vpd: 140, $vpf: 22.5 })) globals.values.set(name, value);
     this.result.scene = yield* this.scope(statements, globals, globals, true);
     return this.result;

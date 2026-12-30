@@ -3,6 +3,15 @@ import type { CircuitElement, Point } from "./types.js";
 /** Terminal locations in the source coordinate system, shared by solver and drawing. */
 export function elementPins(element: CircuitElement): readonly Point[] {
   if (element.kind === "text") return [];
+  if (element.type === "S") {
+    const dx = element.end[0] - element.start[0], dy = element.end[1] - element.start[1], length = Math.hypot(dx, dy);
+    if (!length) throw new Error(`line ${element.line}: switch requires a direction`);
+    const count = element.params[1]!;
+    return [element.start, ...Array.from({ length: count }, (_, i): Point => {
+      const offset = (2 * i - count + 1) * 16;
+      return [element.end[0] - dy / length * offset, element.end[1] + dx / length * offset];
+    })];
+  }
   if (element.type === "O" || ["rail", "sweep", "ground", "logic-input", "logic-output"].includes(element.kind)) return [element.start];
   if (element.kind === "transistor") {
     const dx = element.end[0] - element.start[0], dy = element.end[1] - element.start[1], length = Math.hypot(dx, dy);

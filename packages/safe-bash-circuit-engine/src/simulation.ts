@@ -1,4 +1,4 @@
-import { circuitLimits, type Circuit, type CircuitLimits, type CircuitState, type ElementState, type Point } from "./types.js";
+import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, type CircuitState, type ElementState, type Point } from "./types.js";
 import { elementPins } from "./geometry.js";
 
 /** Partial-pivot Gaussian elimination for the modified nodal equations. */
@@ -64,6 +64,12 @@ function bipolar(voltages: readonly number[], polarity: number, beta: number): {
   return { currents: [base, collector, -base - collector], conductances };
 }
 
+function closedSwitchPin(element: CircuitElement): number {
+  if (element.kind !== "switch") return -1;
+  return element.type === "S" ? element.params[0]! < element.params[1]! ? element.params[0]! + 1 : -1
+    : element.params[0] === 0 ? 1 : -1;
+}
+
 /** Recover ideal connector currents by KCL on a spanning forest. Circulating
  * current in an ideal wire loop is indeterminate; unused loop edges carry zero. */
 function connectorCurrents(circuit: Circuit, elements: ElementState[]): void {
@@ -75,8 +81,9 @@ function connectorCurrents(circuit: Circuit, elements: ElementState[]): void {
     balances.set(point, total);
   };
   for (const [index, e] of circuit.elements.entries()) {
-    const a = e.start.join(","), b = e.kind === "ground" ? "ground" : e.end.join(",");
-    if (e.kind === "wire" || e.kind === "ground" || (e.kind === "switch" && !e.params[0])) {
+    const selected = closedSwitchPin(e);
+    const a = e.start.join(","), b = e.kind === "ground" ? "ground" : selected >= 0 ? elementPins(e)[selected]!.join(",") : e.end.join(",");
+    if (e.kind === "wire" || e.kind === "ground" || selected >= 0) {
       if (!adjacency.has(a)) adjacency.set(a, []);
       if (!adjacency.has(b)) adjacency.set(b, []);
       adjacency.get(a)!.push({ to: b, index, forward: true });
@@ -103,8 +110,9 @@ function connectorCurrents(circuit: Circuit, elements: ElementState[]): void {
     for (let i = order.length - 1; i > 0; i--) {
       const entry = order[i]!, value = balances.get(entry.vertex) ?? 0;
       const amperes = entry.forward ? value : -value;
+      const element = circuit.elements[entry.index!]!, selected = closedSwitchPin(element);
       elements[entry.index!] = { ...elements[entry.index!]!, current: amperes,
-        currents: circuit.elements[entry.index!]!.kind === "ground" ? [amperes] : [amperes, -amperes] };
+        currents: elementPins(element).map((_, pin) => pin === 0 ? amperes : pin === (selected >= 0 ? selected : 1) ? -amperes : 0) };
       charge(entry.parent!, value);
     }
   }
@@ -143,7 +151,9 @@ export class CircuitSimulation {
     const union = (a: string, b: string): void => { parent.set(root(a), root(b)); };
     root("ground");
     for (const element of circuit.elements) {
-      if (element.kind === "wire" || (element.kind === "switch" && !element.params[0])) union(key(element.start), key(element.end));
+      const selected = closedSwitchPin(element);
+      if (element.kind === "wire") union(key(element.start), key(element.end));
+      if (selected >= 0) union(key(element.start), key(elementPins(element)[selected]!));
       if (element.kind === "ground") union(key(element.start), "ground");
     }
     // Coordinate unions above represent ideal conductors. This separate graph
@@ -156,8 +166,12 @@ export class CircuitSimulation {
     };
     const ground = root("ground");
     for (const e of circuit.elements) {
-      if (["text", "probe", "logic-output"].includes(e.kind) || (e.kind === "switch" && e.params[0])) continue;
+      if (["text", "probe", "logic-output"].includes(e.kind)) continue;
       const pins = elementPins(e).map(point => root(key(point)));
+      if (e.kind === "switch") {
+        for (const pin of pins) connect(pin, pin);
+        continue; // Only the selected contact is connected by the conductor union.
+      }
       for (const pin of pins) connect(pins[0]!, pin);
       if (["rail", "sweep", "logic-input", "opamp", "inverter", "and", "nand", "or", "nor", "xor", "decade"].includes(e.kind) || (e.kind === "timer" && !(e.flags & 4)))
         connect(pins[0]!, ground);
@@ -166,8 +180,8 @@ export class CircuitSimulation {
     // Prefer a voltage source's negative terminal so legacy single-loop
     // examples retain their existing reference, independently in each island.
     const references = [...circuit.elements.filter(e => e.kind === "voltage"), ...circuit.elements];
-    for (const e of references) {
-      const candidate = root(key(e.start));
+    for (const point of references.flatMap(e => elementPins(e))) {
+      const candidate = root(key(point));
       if (!adjacency.has(candidate) || visited.has(candidate)) continue;
       const island = [candidate]; visited.add(candidate);
       for (let i = 0; i < island.length; i++) {

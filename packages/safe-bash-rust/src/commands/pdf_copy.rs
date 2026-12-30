@@ -136,7 +136,7 @@ pub(super) struct Outline {
 
 pub(super) type PageTree<'a> = BTreeMap<ObjectId, Option<Value<'a>>>;
 
-fn attribute<'a, 'p, T>(
+pub(super) fn attribute<'a, 'p, T>(
     o: &mut Objects<'a>,
     tree: &'p PageTree<'a>,
     mut page: &'p Value<'a>,

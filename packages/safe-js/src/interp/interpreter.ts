@@ -3551,6 +3551,7 @@ async function yieldGeneratorValue(value: SandboxValue, node: YieldExpression, c
     span: node.span
   });
   const completion = await (context.asyncGenerator && frame === undefined ? suspendJob(completionPromise) : completionPromise);
+  if (context.generatorResume !== undefined) context.generatorResume.completed = true;
   if (context.asyncGenerator && completion.type === "return") {
     if (delegation !== undefined) {
       delegation.phase = "resume-return";

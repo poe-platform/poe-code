@@ -47,7 +47,10 @@ export async function compareArchive(context: CommandContext, options: TarOption
       if (stat.gid === undefined) fail("filesystem lacks ownership required for archive comparison");
       if (stat.gid !== entry.gid) await difference("Gid differs");
     }
-    if (entry.type !== "2" && entry.mtimeNs !== undefined && wholeSeconds(stat.mtimeNs) !== wholeSeconds(entry.mtimeNs)) await difference("Mod time differs");
+    if (entry.type !== "2" && entry.mtimeNs !== undefined) {
+      // PAX retains nanoseconds even when mtime comes from the integer header field.
+      if (entry.pax ? stat.mtimeNs !== entry.mtimeNs : wholeSeconds(stat.mtimeNs) !== wholeSeconds(entry.mtimeNs)) await difference("Mod time differs");
+    }
     if (entry.type === "2") {
       if (!context.fs.readlink) fail("filesystem lacks readlink required for archive comparison");
       if (await operation(context, () => readlinkFusePath(context.fs, path, { signal: context.signal })) !== entry.linkname) await difference("Symlink differs");

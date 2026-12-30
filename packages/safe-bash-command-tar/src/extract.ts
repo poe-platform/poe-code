@@ -222,6 +222,7 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
   const transformedNames = new TransformedNames(context, options.transforms, budget.limits);
   const global = new Map<string, string>();
   let local = new Map<string, string>();
+  let localPax = false;
   let pending = false;
   let memberStart = 0;
   let longName: string | undefined;
@@ -376,7 +377,7 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
           if (header.type === "g") {
             if ([...values.keys()].some(key => key.startsWith("GNU.sparse."))) fail("GNU sparse metadata requires a local PAX header");
             for (const [key, value] of values) global.set(key, value);
-          } else { for (const [key, value] of values) local.set(key, value); pending = true; }
+          } else { for (const [key, value] of values) local.set(key, value); pending = true; localPax = true; }
           for (const state of [global, local]) {
             if ([...state].reduce((size, [key, value]) => size + byteLength(key) + byteLength(value), 0) > budget.limits.maxPaxBytes) fail("PAX state byte limit exceeded");
           }
@@ -391,8 +392,9 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
         continue;
       }
       const entry = applyPax(header, global, local, longName, longLink);
+      entry.pax = localPax;
       await readSparse(header, local, entry, reader, budget.limits);
-      local = new Map(); pending = false; longName = undefined; longLink = undefined;
+      local = new Map(); localPax = false; pending = false; longName = undefined; longLink = undefined;
       checkPath(entry.name, budget.limits);
       if (entry.mtimeNs !== undefined && (entry.mtimeNs < -8_640_000_000_000_000_000_000n || entry.mtimeNs > 8_640_000_000_000_000_000_000n)) fail("archive timestamp is outside the supported range");
       if (entry.linkname) checkPath(entry.linkname, budget.limits);

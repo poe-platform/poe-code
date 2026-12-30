@@ -24,6 +24,7 @@ export interface ReadEntry extends Omit<Entry, "uid" | "gid" | "mtimeNs" | "atim
   mtimeNs: bigint | undefined;
   atimeNs: bigint | undefined;
   atimeDeleted: boolean;
+  pax?: boolean;
   subsecondMtime?: boolean;
   sparse?: SparseData;
   device?: { major: number; minor: number };

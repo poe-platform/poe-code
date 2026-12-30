@@ -1,0 +1,239 @@
+{
+  "reference": "GNU tar 1.35, LC_ALL=C TZ=UTC: tar --format=FORMAT -cf input.tar data; os.utime(data, ns=(mtimeNs, liveMtimeNs)); tar -df input.tar. Archives are gzip/base64; content, mode and ownership stay unchanged. Global-only PAX uses Python tarfile with a global comment header; the mixed fixture concatenates the PAX member and the USTAR archive. Compare expectations are recorded from GNU tar.",
+  "payload": "ARCHIVE\n",
+  "mode": 416,
+  "uid": 150124,
+  "gid": 150124,
+  "cases": [
+    {
+      "format": "pax",
+      "mtimeNs": "1700000000000000000",
+      "mtimeKeyword": false,
+      "archive": "H4sIAAAAAAAA/+3TsWpCQRCF4al9ivsEevbu7F4tLIIIpgsp7Jd4i0TEoFfw8cUQCUiCjTFI/q85MLvFwHD6g6eyn7Vl0W62g0Xpil2fJGX3j5R0nlKuLXiqvWnkx3kIIdZW7e0GdtuubEyy/6lWVbrXVTsOzekavajq5XM2GmbPo+z9eMyUhrH31xvjmn6p8t/0Xyb3FJJ/5UnQef9jcKt0y/4v39bv7fLnf5fe79TD82T2OJ/SagAAAAAAAAAAAAAAALtPB3Jbh/MAKAAA",
+      "comparisons": [
+        {
+          "mtimeNs": "1699999999999999999",
+          "exitCode": 1,
+          "stdout": "data: Mod time differs\n",
+          "stderr": ""
+        },
+        {
+          "mtimeNs": "1700000000000000000",
+          "exitCode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "mtimeNs": "1700000000000000001",
+          "exitCode": 1,
+          "stdout": "data: Mod time differs\n",
+          "stderr": ""
+        },
+        {
+          "mtimeNs": "1700000000999999999",
+          "exitCode": 1,
+          "stdout": "data: Mod time differs\n",
+          "stderr": ""
+        },
+        {
+          "mtimeNs": "1700000001000000000",
+          "exitCode": 1,
+          "stdout": "data: Mod time differs\n",
+          "stderr": ""
+        }
+      ]
+    },
+    {
+      "format": "pax",
+      "mtimeNs": "100123456789",
+      "mtimeKeyword": true,
+      "archive": "H4sIAAAAAAAA/+3TsUoDQRSF4anzFPMEm3NnZmd2CwsJQuzEwn4wW2gISrKBPL6oECFERNBI8P+aA/fe5hanmd7U3Xyoi2G9mS7qWN3Pk6Sc0ltKOkyZ7Xey1zszleL8zp3AdjPWtZPc/xSiX40Pq+HCpMZCTG0uXT8J0dcj4yh//z4ufZdT7nNqYrFgpctp8te/4Pt+qfJH+i+nlFpr00fuS6/D/occndcp+798fHoelp/ffbU/U5e3s/n13RXdBQAAAAAAAAAAAAAAcOfpBQVvvPAAKAAA",
+      "comparisons": [
+        {
+          "mtimeNs": "100123456788",
+          "exitCode": 1,
+          "stdout": "data: Mod time differs\n",
+          "stderr": ""
+        },
+        {
+          "mtimeNs": "100123456789",
+          "exitCode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "mtimeNs": "100123456790",
+          "exitCode": 1,
+          "stdout": "data: Mod time differs\n",
+          "stderr": ""
+        },
+        {
+          "mtimeNs": "101123456788",
+          "exitCode": 1,
+          "stdout": "data: Mod time differs\n",
+          "stderr": ""
+        },
+        {
+          "mtimeNs": "101123456789",
+          "exitCode": 1,
+          "stdout": "data: Mod time differs\n",
+          "stderr": ""
+        }
+      ]
+    },
+    {
+      "format": "pax",
+      "mtimeNs": "1700000000123456789",
+      "mtimeKeyword": true,
+      "archive": "H4sIAAAAAAAA/+3UvUoDQRTF8anzFPsEm3N37sxkCwsRIXZiYT+YLTQEJVkhjy+KHxD8KjQS/P+aA3OnGYZz2+l53c6HuhjWm+mijjX8PEnK7k8paTdlsQvmqfNS5I/nZhYVmm3Yg/vNWNdBCv9TVLMar1fDkZWX72iti55ymfWTqKZ+Or16nvaz7LnP3saSPVmXfPLXL8N3/FLl3+m/gtyTJX/L1wWg3f5H89Bon/1f3tzeDcuP7301P1DHFyfzs8tT2goAAAAAAAAAAAAAABAO0wPMKRT1ACgAAA==",
+      "comparisons": [
+        {
+          "mtimeNs": "1700000000123456788",
+          "exitCode": 1,
+          "stdout": "data: Mod time differs\n",
+          "stderr": ""
+        },
+        {
+          "mtimeNs": "1700000000123456789",
+          "exitCode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "mtimeNs": "1700000000123456790",
+          "exitCode": 1,
+          "stdout": "data: Mod time differs\n",
+          "stderr": ""
+        },
+        {
+          "mtimeNs": "1700000001123456788",
+          "exitCode": 1,
+          "stdout": "data: Mod time differs\n",
+          "stderr": ""
+        },
+        {
+          "mtimeNs": "1700000001123456789",
+          "exitCode": 1,
+          "stdout": "data: Mod time differs\n",
+          "stderr": ""
+        }
+      ]
+    },
+    {
+      "format": "gnu",
+      "mtimeNs": "1700000000000000000",
+      "mtimeKeyword": false,
+      "archive": "H4sIAAAAAAAA/+3OsQrCQBCE4a19inuE2WMvqUUEbVPYH8TGKxSN728lViIWGgL/10wxU8xYp2o/JkldyBRRvMQrn1zmUXL0vUIyuecSlmR/cL9N9ZqStdP5cmzvd5/6hVoPm93+sF3N/QMAAAAAAAAAAAAAAAAAYF95AIfN0QMAKAAA",
+      "comparisons": [
+        {
+          "mtimeNs": "1699999999999999999",
+          "exitCode": 1,
+          "stdout": "data: Mod time differs\n",
+          "stderr": ""
+        },
+        {
+          "mtimeNs": "1700000000000000000",
+          "exitCode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "mtimeNs": "1700000000000000001",
+          "exitCode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "mtimeNs": "1700000000999999999",
+          "exitCode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "mtimeNs": "1700000001000000000",
+          "exitCode": 1,
+          "stdout": "data: Mod time differs\n",
+          "stderr": ""
+        }
+      ]
+    },
+    {
+      "format": "ustar",
+      "mtimeNs": "1700000000000000000",
+      "mtimeKeyword": false,
+      "archive": "H4sIAAAAAAAA/+3OMQ6CUBCE4a05BUeYlX1QG2OCrYX9S7SBAoNwfytiZYiFGJP/a6aYKeaap2xfJkl1yBSRPMUrFy7zSLtoGoVkcq88rJRtYH5MeTSp74b7rX+/W+v/1P58aE+XY/HrHwAAAAAAAAAAAAAAAAAA+8gTrK1MwQAoAAA=",
+      "comparisons": [
+        {
+          "mtimeNs": "1699999999999999999",
+          "exitCode": 1,
+          "stdout": "data: Mod time differs\n",
+          "stderr": ""
+        },
+        {
+          "mtimeNs": "1700000000000000000",
+          "exitCode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "mtimeNs": "1700000000000000001",
+          "exitCode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "mtimeNs": "1700000000999999999",
+          "exitCode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "mtimeNs": "1700000001000000000",
+          "exitCode": 1,
+          "stdout": "data: Mod time differs\n",
+          "stderr": ""
+        }
+      ]
+    },
+    {
+      "format": "pax-global",
+      "mtimeNs": "1700000000000000000",
+      "mtimeKeyword": false,
+      "archive": "H4sIAAAAAAAA/+3UsQrCQAzG8cw+RZ/A5o5rbxIsItRNHMT1tKVLa6FW8PFFRZwcW5H+f0tClmT5Mo/n8XIbbnkZirKTQejLt6pq00//mBs13kpUyQiulz50oirTZG10apumPPeLqm6PoY622WH266swliL0Yegdj1CnTkWdS0ziPvXNqBiXWOe9uudfSL06iUbJ5MTzn+1W+Wa/JvEAAAAAAAAAAAAAAADyn+4rmo+dACgAAA==",
+      "comparisons": [
+        {
+          "mtimeNs": "1700000000000000000",
+          "exitCode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "mtimeNs": "1700000000000000001",
+          "exitCode": 0,
+          "stdout": "",
+          "stderr": ""
+        }
+      ]
+    },
+    {
+      "format": "pax-then-ustar",
+      "mtimeNs": "1700000000000000000",
+      "mtimeKeyword": false,
+      "archive": "H4sIAAAAAAAA/+3TsWoCQRRG4Vv7FPsE+s/OnVktUogI2oUU6QfdIpGQoCv4+MGgBCQhjVHE8zUX7kwxMJz+4LHsZm1ZtuvNYFm6YucnSdn9a0o6nVKuLXiqvWnk+30IIdZW7ewCtpuurE2y+1SrKt3LW/sQmuNv9KKqxWE3GmbPo+z9uJ8pDWPv2i/GOf1T8j/0L5N7Csm/51HQaf8xuFW6ZP+r1/ePdvX7vb/Ob9T4aTKbP0+p+k7RP/3TPwAAAAAAAAAAAAAAAADYzfkE50FNVwAwAAA=",
+      "comparisons": [
+        {
+          "mtimeNs": "1700000000000000000",
+          "exitCode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "mtimeNs": "1700000000000000001",
+          "exitCode": 1,
+          "stdout": "data: Mod time differs\n",
+          "stderr": ""
+        }
+      ]
+    }
+  ]
+}

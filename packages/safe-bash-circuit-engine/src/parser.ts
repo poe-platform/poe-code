@@ -4,7 +4,7 @@ import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, t
 const kinds: Readonly<Record<string, ElementKind>> = {
   w: "wire", g: "ground", r: "resistor", c: "capacitor", pc: "capacitor", l: "inductor", cr: "crystal",
   v: "voltage", R: "rail", "172": "rail", "170": "sweep", i: "current", s: "switch", S: "switch", O: "probe", p: "probe", x: "text", ln: "label",
-  "174": "potentiometer", "159": "analog-switch", "160": "analog-switch", d: "diode", z: "diode", "162": "led", a: "opamp", f: "mosfet", L: "logic-input", M: "logic-output", I: "inverter",
+  "174": "potentiometer", "179": "current-conveyor", "159": "analog-switch", "160": "analog-switch", d: "diode", z: "diode", "162": "led", a: "opamp", f: "mosfet", L: "logic-input", M: "logic-output", I: "inverter",
   "150": "and", "151": "nand", "152": "or", "153": "nor", "154": "xor", "165": "timer", "163": "decade", t: "transistor"
 };
 
@@ -63,7 +63,10 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
     const flags = number(5);
     if (!Number.isSafeInteger(flags) || flags < 0) fail("invalid flags");
     let params: number[] = [], label = "";
-    if (kind === "potentiometer") {
+    if (kind === "current-conveyor") {
+      params = [number(6, 1)];
+      if (flags & ~3073) fail("unsupported current conveyor flags");
+    } else if (kind === "potentiometer") {
       const resistance = number(6), saved = number(7);
       if (resistance <= 0) fail("potentiometer resistance must be positive");
       if (flags & ~1) fail("unsupported potentiometer flags");

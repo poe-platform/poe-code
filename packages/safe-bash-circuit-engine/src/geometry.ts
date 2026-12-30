@@ -3,6 +3,13 @@ import type { CircuitElement, Point } from "./types.js";
 /** Terminal locations in the source coordinate system, shared by solver and drawing. */
 export function elementPins(element: CircuitElement, circuitFlags = 0): readonly Point[] {
   if (element.kind === "text") return [];
+  if (element.kind === "current-conveyor") {
+    const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32;
+    const inputX = element.flags & 1024 ? x + 3 * spacing : x;
+    return [[inputX, element.flags & 2048 ? y + 2 * spacing : y],
+      [inputX, element.flags & 2048 ? y : y + 2 * spacing],
+      [element.flags & 1024 ? x : x + 3 * spacing, y + spacing]];
+  }
   if (element.kind === "potentiometer") {
     const [x, y] = element.start, dx = element.end[0] - x, dy = element.end[1] - y;
     const horizontal = Math.abs(dx) > Math.abs(dy), grid = circuitFlags & 2 ? 8 : 16;

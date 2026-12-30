@@ -263,6 +263,12 @@ export class CircuitSimulation {
         if (pins.length === 4) connect(pins[1]!, pins[3]!);
         continue;
       }
+      if (e.kind === "current-conveyor") {
+        connect(pins[0]!, ground); // X is a voltage output following Y.
+        connect(pins[1]!, pins[1]!); // Y is a high-impedance voltage input.
+        connect(pins[2]!, pins[2]!); // Z is an independent current output.
+        continue;
+      }
       if (e.kind === "timer") {
         // Live terminal probes show no connectivity through the IC when
         // selecting references, even though its divider is stamped below.
@@ -328,7 +334,7 @@ export class CircuitSimulation {
     this.capacitorResistance = series;
     let size = this.nodeCount;
     this.sourceIndices = circuit.elements.map(e => {
-      const count = e.kind === "decade" ? e.params[0]! : ["voltage", "rail", "sweep", "opamp", "logic-input", "inverter", "and", "nand", "or", "nor", "xor"].includes(e.kind) ? 1 : 0;
+      const count = e.kind === "decade" ? e.params[0]! : ["voltage", "rail", "sweep", "opamp", "current-conveyor", "logic-input", "inverter", "and", "nand", "or", "nor", "xor"].includes(e.kind) ? 1 : 0;
       const offset = size; size += count; return count ? offset : -1;
     });
     this.size = size;
@@ -520,6 +526,10 @@ export class CircuitSimulation {
           }
           current(pins[row]!, -1, offset);
         }
+      } else if (e.kind === "current-conveyor") {
+        const k = this.sourceIndices[i]!;
+        voltageSource(a, -1, k, 0); add(k, b, -1);
+        add(this.nodes[i]![2]!, k, e.params[0]!);
       } else if (e.kind === "opamp") {
         const difference = (b < 0 ? 0 : solution[b]!) - (a < 0 ? 0 : solution[a]!);
         const value = e.params[2]! * difference, k = this.sourceIndices[i]!;
@@ -694,6 +704,10 @@ export class CircuitSimulation {
         : channel ? channel.currents : voltages.map(() => 0);
       if (e.kind === "transistor") amperes = currents[1]!;
       else if (channel) amperes = channel.current;
+      else if (e.kind === "current-conveyor") {
+        currents[0] = solution[this.sourceIndices[i]!]!;
+        currents[2] = e.params[0]! * currents[0]!;
+      }
       else if (e.kind === "potentiometer") {
         currents[0] = (voltages[0]! - voltages[2]!) / (e.params[0]! * e.params[1]!);
         currents[1] = (voltages[1]! - voltages[2]!) / (e.params[0]! * (1 - e.params[1]!));

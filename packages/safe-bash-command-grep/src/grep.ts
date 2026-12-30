@@ -907,12 +907,11 @@ inspect the resulting state before repeating the action.
               const found = results[index]!;
               const selected = count < maxCount && (found.length > 0) !== invertMatch;
               if (!selected) {
-                if (binary) continue;
                 if (remainingAfter > 0) {
                   if (!await emitContext(line, number, byteOffset, found)) return false;
                   remainingAfter--;
                   if (count >= maxCount && remainingAfter === 0) return false;
-                } else if (before > 0) {
+                } else if (!binary && before > 0) {
                   if (pending!.size >= before) {
                     const oldest = pending!.keys().next().value!;
                     const previous = pending!.get(oldest)!;

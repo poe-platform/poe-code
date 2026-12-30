@@ -121,7 +121,7 @@ export function normalizeGrepArguments(args: readonly string[], stopAtOperand = 
 async function forEachGrepLineBatch(
   source: ByteSource,
   separator: number,
-  binaryCount: boolean,
+  splitNul: boolean,
   maxLineBytes: number,
   maxRecords: () => number,
   all: boolean,
@@ -153,7 +153,7 @@ async function forEachGrepLineBatch(
       if (!onChunk(chunk)) return;
       let start = 0;
       let pooledLines = 0;
-      let nul = binaryCount ? chunk.indexOf(0) : -1;
+      let nul = splitNul ? chunk.indexOf(0) : -1;
       let lineEnd = chunk.indexOf(separator);
       let next = lineEnd;
       if (nul >= 0 && (next < 0 || nul < next)) next = nul;
@@ -981,7 +981,7 @@ inspect the resulting state before repeating the action.
             if (endOfChunk || lineBuffered || outUsed - outStart >= 8192) await flushOut();
             return true;
           };
-          if (maxCount > 0) await forEachGrepLineBatch(source, delimiterByte, isCountOnly && binaryFiles.mode === "binary" && delimiterByte !== 0, limits.maxLineBytes ?? Infinity, () => batchSize, extractMatches, chunk => {
+          if (maxCount > 0) await forEachGrepLineBatch(source, delimiterByte, binaryFiles.mode === "binary" && delimiterByte !== 0, limits.maxLineBytes ?? Infinity, () => batchSize, extractMatches, chunk => {
             // Detect NULs in the input buffer before matcher batching or early matches.
             if (binaryFiles.mode !== "text" && delimiterByte !== 0) binary ||= chunk.includes(0);
             return !binary || binaryFiles.mode !== "without-match";

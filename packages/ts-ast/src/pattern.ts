@@ -96,6 +96,8 @@ export function patternNode(pattern: string, language: Language, selector?: (nod
     if (!selected) throw new Error('Pattern selector did not match');
     return selected;
   }
+  // A bare terminator selects the token, not its empty-statement wrapper.
+  if (source.trim() === ';') selected = [...tree.walk()].find(node => node.kind === ';');
   let result = selected ?? tree.root;
   while (result === tree.root || wrappers.has(result.kind)) {
     // An explicit terminator belongs to the statement's match and rewrite span.

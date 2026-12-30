@@ -109,3 +109,36 @@ test.each(["$ 1 5.0E-6 10 50 5.0\n", '<cir ts="0.000005"/>'])("intentionally emp
     expect(value).toBeLessThan(1000);
   }
 });
+
+test.each([
+  ["r 256 96 336 96 0 3.3", "x 254 67 350 70 4 16 current sense", 254, 67, "current sense"],
+  ["r 560 96 560 224 0 81.28305161640989", "x 606 166 636 169 4 16 load", 606, 166, "load"],
+  ["c 336 176 336 272 0 .000102 3.5256269570800893\nr 416 176 416 272 0 430", "x 451 232 481 235 4 16 load", 451, 232, "load"]
+] as const)("component values avoid the fixed public foldback annotation: %s", (resistor, annotation, x, y, label) => {
+  const circuit = parseCircuit(`${resistor}\n${annotation}`);
+  const root = parseXml(renderCircuit(circuit, new CircuitSimulation(circuit).snapshot()));
+  const drawing = root.children.find(e => e.name === "g")!;
+  const resistorNode = drawing.children.find(e => e.attributes.some(a => a.name === "data-kind" && a.value === "resistor"))!;
+  const value = resistorNode.children.find(e => e.name === "text")!;
+  const px = Number(value.attributes.find(a => a.name === "x")!.value), py = Number(value.attributes.find(a => a.name === "y")!.value);
+  const halfWidth = value.text.length * 3.5 + 3;
+  const overlaps = px - halfWidth < x + label.length * 16 * .65 && px + halfWidth > x && py - 12 < y + 3 && py + 3 > y - 16;
+  expect(overlaps).toBe(false);
+});
+
+test("crowded foldback values prefer wire clearance over covering a transistor", () => {
+  const circuit = parseCircuit(`t 208 160 208 96 1 1 0 0 200
+r 256 96 336 96 0 3.3
+r 256 96 256 176 0 270
+t 256 176 304 176 1 1 0 0 100
+w 304 160 336 160 0
+w 336 160 336 96 0
+w 208 224 208 160 0
+x 254 67 350 70 4 16 current sense`);
+  const root = parseXml(renderCircuit(circuit, new CircuitSimulation(circuit).snapshot()));
+  const drawing = root.children.find(e => e.name === "g")!;
+  const value = drawing.children.flatMap(e => e.children).find(e => e.name === "text" && e.text === "270 Ω")!;
+  const x = Number(value.attributes.find(a => a.name === "x")!.value), y = Number(value.attributes.find(a => a.name === "y")!.value);
+  const halfWidth = value.text.length * 3.5 + 3;
+  expect(x - halfWidth < 224 && x + halfWidth > 192 && y - 12 < 160 && y + 3 > 96).toBe(false);
+});

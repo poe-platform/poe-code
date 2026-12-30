@@ -33,10 +33,14 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     ? { canvas: "#0b1120", surface: "#1e293b", text: "#f8fafc", muted: "#94a3b8", border: "#334155", accent: "#60a5fa", accentSurface: "#172554" }
     : { canvas: "#f8fafc", surface: "#ffffff", text: "#0f172a", muted: "#475569", border: "#cbd5e1", accent: "#2563eb", accentSurface: "#eff6ff" };
   if (state.elements.length !== circuit.elements.length) throw new Error("circuit state does not match element count");
+  // Fixed source annotations reserve their space before automatic values are placed.
+  const labelBoxes: { left: number; top: number; right: number; bottom: number }[] = [];
   const points = circuit.elements.flatMap(e => {
     if (e.kind !== "text") return [e.start, e.end, ...elementPins(e)];
     const lines = labelLines(e.label), font = Math.min(24, Math.max(10, e.params[0]!));
     const width = Math.max(...lines.map(line => Array.from(line).length)) * font * 0.65;
+    labelBoxes.push({ left: e.start[0], top: e.start[1] - font, right: e.start[0] + width,
+      bottom: e.start[1] + (lines.length - 1) * font * 1.4 + font * .3 });
     return [e.start, e.end, [e.start[0], e.start[1] - font] as const,
       [e.start[0] + width, e.start[1] + lines.length * font * 1.4] as const];
   });
@@ -55,7 +59,6 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
   const text = (x: number, y: number, value: string, color = palette.muted, size = 12, anchor = "middle", overline = false): string =>
     `<text x="${f(x)}" y="${f(y)}" fill="${color}" stroke="none" font-size="${size}" text-anchor="${anchor}"${overline ? ' text-decoration="overline"' : ""}>${escape(value)}</text>`;
   const connections = new Map<string, { x: number; y: number; count: number }>();
-  const labelBoxes: { left: number; top: number; right: number; bottom: number }[] = [];
   for (const [index, element] of circuit.elements.entries()) {
     const [x, y] = element.start, [ex, ey] = element.end, dx = ex - x, dy = ey - y;
     const length = Math.hypot(dx, dy), center = length / 2;
@@ -187,6 +190,9 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       const candidates = vertical
         ? [[mx + halfWidth + clearance, my + 4], [mx - halfWidth - clearance, my + 4]]
         : [[mx, my - (element.kind === "led" ? 38 : 24)], [mx, my + 30]];
+      const sides = [...candidates];
+      for (const shift of [-20, 20, -40, 40]) for (const side of sides)
+        candidates.push([side[0]!, side[1]! + shift]);
       let position = candidates[0]!, best = Infinity;
       for (const candidate of candidates) {
         const box = { left: candidate[0]! - halfWidth, right: candidate[0]! + halfWidth, top: candidate[1]! - 12, bottom: candidate[1]! + 3 };
@@ -196,7 +202,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
           if (other === element || other.kind === "text") continue;
           const pins = [other.start, other.end, ...elementPins(other)];
           const xs = pins.map(p => p[0]), ys = pins.map(p => p[1]);
-          if (intersects(Math.min(...xs) - 3, Math.min(...ys) - 3, Math.max(...xs) + 3, Math.max(...ys) + 3)) penalty++;
+          if (intersects(Math.min(...xs) - 3, Math.min(...ys) - 3, Math.max(...xs) + 3, Math.max(...ys) + 3)) penalty += other.kind === "wire" ? 1 : 4;
         }
         if (penalty < best) { best = penalty; position = candidate; }
       }

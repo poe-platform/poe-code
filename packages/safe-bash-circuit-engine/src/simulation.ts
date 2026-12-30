@@ -451,7 +451,11 @@ export class CircuitSimulation {
       voltage: e.kind === "capacitor" ? this.initialCapacitorVoltages[i]! : e.kind === "crystal" ? e.params[4]! : 0,
       ...(e.kind === "relay" ? { relayPosition: this.relays.get(i)!.position } : {}),
       current: e.kind === "relay" ? e.params[2]! : e.kind === "inductor" ? this.initialInductorCurrents[i]! : 0,
-      voltages: elementPins(e, this.circuit.flags).map(() => 0), currents: e.kind === "transformer" ? [e.params[2]!, e.params[3]!, -e.params[2]!, -e.params[3]!] : elementPins(e, this.circuit.flags).map(() => 0), charge: 0
+      voltages: elementPins(e, this.circuit.flags).map(() => 0),
+      // Live analysis clears both saved winding currents when any terminal
+      // shares the ground node. A zero-volt rail retains a separate node.
+      currents: e.kind === "transformer" && !this.nodes[i]!.includes(-1)
+        ? [e.params[2]!, e.params[3]!, -e.params[2]!, -e.params[3]!] : elementPins(e, this.circuit.flags).map(() => 0), charge: 0
     })) };
   }
 

@@ -151,6 +151,9 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       else emit(`<path d="M${f(center - 10)} -4V4M${f(center + 10)} -4V4M${f(center + 6)} 0h8"/>`);
     } else if (element.kind === "ground") {
       emit(`<path d="M0 0H12M12 -10V10M17 -6V6M22 -2V2"/>`);
+    } else if (element.kind === "sweep") {
+      emit(`<path d="M0 0H${f(Math.max(0, length - 18))}"/><circle cx="${f(length)}" cy="0" r="18" fill="${palette.surface}"/>`);
+      emit(`<path d="M${f(length - 12)} 0q6 -14 12 0t12 0M${f(length - 10)} 12l20 -24m-6 1l6 -1l1 6"/>`);
     } else if (element.kind === "rail" || element.kind === "logic-input" || element.kind === "logic-output") {
       emit(`<path d="M0 0H${f(length)}"/><circle cx="${f(length)}" cy="0" r="4" fill="${palette.accentSurface}"/>`);
     } else if (element.kind === "switch") {
@@ -172,6 +175,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     if (element.kind === "capacitor") label = formatQuantity(element.params[0]!, "F");
     if (element.kind === "inductor") label = formatQuantity(element.params[0]!, "H");
     if (element.kind === "voltage" || element.kind === "rail" || element.kind === "probe") label = formatQuantity(element.kind === "voltage" ? -measurement.voltage : measurement.voltage, "V");
+    if (element.kind === "sweep") label = `${formatQuantity(element.params[0]!, "").trim()}–${formatQuantity(element.params[1]!, "Hz")}`;
     if (element.kind === "current") label = formatQuantity(measurement.current, "A");
     if (element.kind === "diode") label = "Diode";
     if (element.kind === "led") label = "LED";

@@ -122,6 +122,7 @@ export class CircuitSimulation {
   private readonly initialDigital: readonly number[];
   private digital: number[];
   private clockHigh: boolean[];
+  private readonly sweeps = new Map<number, { phase: number; frequency: number; direction: number }>();
   private steps = 0;
   private work = 0;
 
@@ -158,7 +159,7 @@ export class CircuitSimulation {
       if (["text", "probe", "logic-output"].includes(e.kind) || (e.kind === "switch" && e.params[0])) continue;
       const pins = elementPins(e).map(point => root(key(point)));
       for (const pin of pins) connect(pins[0]!, pin);
-      if (["rail", "logic-input", "opamp", "inverter", "and", "nand", "or", "nor", "xor", "decade"].includes(e.kind) || (e.kind === "timer" && !(e.flags & 4)))
+      if (["rail", "sweep", "logic-input", "opamp", "inverter", "and", "nand", "or", "nor", "xor", "decade"].includes(e.kind) || (e.kind === "timer" && !(e.flags & 4)))
         connect(pins[0]!, ground);
     }
     const visited = new Set<string>();
@@ -188,7 +189,7 @@ export class CircuitSimulation {
     if (this.nodeCount > this.limits.maxNodes) throw new Error("circuit node limit exceeded");
     let size = this.nodeCount;
     this.sourceIndices = circuit.elements.map(e => {
-      const count = e.kind === "decade" ? e.params[0]! : ["voltage", "rail", "opamp", "logic-input", "inverter", "and", "nand", "or", "nor", "xor", "timer"].includes(e.kind) ? 1 : 0;
+      const count = e.kind === "decade" ? e.params[0]! : ["voltage", "rail", "sweep", "opamp", "logic-input", "inverter", "and", "nand", "or", "nor", "xor", "timer"].includes(e.kind) ? 1 : 0;
       const offset = size; size += count; return count ? offset : -1;
     });
     this.size = size;
@@ -199,6 +200,8 @@ export class CircuitSimulation {
     this.digital = [...this.initialDigital];
     // A high clock on load is an initial level, not a rising edge.
     this.clockHigh = circuit.elements.map(() => true);
+    for (const [i, e] of circuit.elements.entries()) if (e.kind === "sweep")
+      this.sweeps.set(i, { phase: 0, frequency: e.params[0]!, direction: 1 });
   }
 
   private initialState(): CircuitState {
@@ -212,6 +215,7 @@ export class CircuitSimulation {
   reset(): void {
     this.state = this.initialState(); this.solution.fill(0); this.steps = 0; this.work = 0;
     this.digital = [...this.initialDigital]; this.clockHigh.fill(true);
+    for (const [i, sweep] of this.sweeps) { sweep.phase = 0; sweep.frequency = this.circuit.elements[i]!.params[0]!; sweep.direction = 1; }
   }
 
   snapshot(): CircuitState {
@@ -273,11 +277,11 @@ export class CircuitSimulation {
         const g = timeStep / ((trapezoidal ? 2 : 1) * e.params[0]!);
         conductance(a, b, g); current(a, b, previous.current + (trapezoidal ? g * previous.voltage : 0));
       } else if (e.kind === "current") current(a, b, e.params[0]!);
-      else if (e.kind === "voltage" || e.kind === "rail") {
+      else if (e.kind === "voltage" || e.kind === "rail" || e.kind === "sweep") {
         const k = this.sourceIndices[i]!;
         // Falstad two-terminal sources raise potential from start to end.
-        const positive = e.kind === "rail" ? a : b, negative = e.kind === "rail" ? b : a;
-        voltageSource(positive, negative, k, waveform(e.params, time));
+        const positive = e.kind === "voltage" ? b : a, negative = e.kind === "voltage" ? a : b;
+        voltageSource(positive, negative, k, e.kind === "sweep" ? e.params[2]! * Math.sin(this.sweeps.get(i)!.phase) : waveform(e.params, time));
       } else if (e.kind === "diode" || e.kind === "led") {
         const voltage = (a < 0 ? 0 : solution[a]!) - (b < 0 ? 0 : solution[b]!);
         const model = junction(voltage, e.params[0]!);
@@ -400,7 +404,7 @@ export class CircuitSimulation {
       if (e.kind === "capacitor") amperes = (trapezoidal ? 2 : 1) * e.params[0]! / timeStep * (voltage - previous.voltage) - (trapezoidal ? previous.current : 0);
       if (e.kind === "inductor") amperes = previous.current + timeStep / ((trapezoidal ? 2 : 1) * e.params[0]!) * (voltage + (trapezoidal ? previous.voltage : 0));
       if (e.kind === "current") amperes = e.params[0]!;
-      if (e.kind === "voltage" || e.kind === "rail") amperes = solution[this.sourceIndices[i]!]! * (e.kind === "voltage" ? -1 : 1);
+      if (e.kind === "voltage" || e.kind === "rail" || e.kind === "sweep") amperes = solution[this.sourceIndices[i]!]! * (e.kind === "voltage" ? -1 : 1);
       if (outputDevice || e.kind === "logic-input") amperes = solution[this.sourceIndices[i]!]!;
       if (e.kind === "diode" || e.kind === "led") amperes = junction(voltage, e.params[0]!).current;
       if (!Number.isFinite(amperes)) throw new Error("circuit numerical overflow");
@@ -431,6 +435,20 @@ export class CircuitSimulation {
       const charge = this.state.elements[i]!.charge + elements[i]!.current * timeStep;
       if (!Number.isFinite(charge)) throw new Error("circuit numerical overflow");
       elements[i] = { ...elements[i]!, charge };
+    }
+    for (const [i, sweep] of this.sweeps) {
+      const e = this.circuit.elements[i]!, [min, max, , duration] = e.params as readonly [number, number, number, number];
+      // Integrate phase using the current frequency, then move to the next
+      // sweep sample. Reversals retain their endpoint sample and phase.
+      sweep.phase += 2 * Math.PI * sweep.frequency * timeStep;
+      const multiplier = (max / min) ** (timeStep / duration);
+      sweep.frequency = e.flags & 1 ? sweep.frequency * (sweep.direction > 0 ? multiplier : 1 / multiplier)
+        : sweep.frequency + sweep.direction * (max - min) * timeStep / duration;
+      if (sweep.frequency > max) {
+        if (e.flags & 2) sweep.direction = -1;
+        else sweep.frequency = min;
+      } else if (sweep.frequency < min) sweep.direction = 1;
+      if (![sweep.phase, sweep.frequency].every(Number.isFinite)) throw new Error("circuit numerical overflow");
     }
     this.solution = solution;
     this.digital = digital;

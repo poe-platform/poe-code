@@ -264,6 +264,10 @@ export class CircuitSimulation {
         if (pins.length === 4) connect(pins[1]!, pins[3]!);
         continue;
       }
+      if (e.kind === "transformer") {
+        connect(pins[0]!, pins[2]!); connect(pins[1]!, pins[3]!);
+        continue;
+      }
       if (e.kind === "current-conveyor") {
         connect(pins[0]!, ground); // X is a voltage output following Y.
         connect(pins[1]!, pins[1]!); // Y is a high-impedance voltage input.
@@ -357,7 +361,7 @@ export class CircuitSimulation {
     return { time: 0, elements: this.circuit.elements.map(e => ({
       voltage: e.kind === "capacitor" ? e.params[1]! : e.kind === "crystal" ? e.params[4]! : 0,
       current: e.kind === "inductor" ? e.params[1]! : 0,
-      voltages: elementPins(e, this.circuit.flags).map(() => 0), currents: elementPins(e, this.circuit.flags).map(() => 0), charge: 0
+      voltages: elementPins(e, this.circuit.flags).map(() => 0), currents: e.kind === "transformer" ? [e.params[2]!, e.params[3]!, -e.params[2]!, -e.params[3]!] : elementPins(e, this.circuit.flags).map(() => 0), charge: 0
     })) };
   }
 
@@ -389,6 +393,18 @@ export class CircuitSimulation {
       const seriesSource = -seriesConductance * (history.seriesVoltage + (this.steps === 1 ? 0 : seriesResistance * history.seriesCurrent)
         - inductorResistance * history.seriesCurrent - history.inductorVoltage);
       return [i, { parallelConductance, parallelSource, seriesConductance, seriesSource, seriesResistance, inductorResistance }] as const;
+    }));
+    const transformers = new Map(this.circuit.elements.flatMap((e, i) => {
+      if (e.kind !== "transformer") return [];
+      const ratio = e.params[1]!, coupling = e.params[4]!, previous = this.state.elements[i]!, trapezoidal = !(e.flags & 2);
+      // Invert the two-winding inductance matrix. Mutual inductance is k*sqrt(L1*L2).
+      const primary = timeStep / ((trapezoidal ? 2 : 1) * e.params[0]! * (1 - coupling * coupling));
+      const mutual = -primary * coupling / ratio, secondary = primary / (ratio * ratio);
+      const v1 = trapezoidal ? previous.voltages[0]! - previous.voltages[2]! : 0;
+      const v2 = trapezoidal ? previous.voltages[1]! - previous.voltages[3]! : 0;
+      return [[i, { primary, mutual, secondary,
+        source1: previous.currents[0]! + primary * v1 + mutual * v2,
+        source2: previous.currents[1]! + mutual * v1 + secondary * v2 }] as const];
     }));
     // Gates and sampled switches do not request nonlinear iterations. A purely
     // linear circuit propagates one stage per step; analog devices can request
@@ -481,6 +497,14 @@ export class CircuitSimulation {
         const trapezoidal = !(e.flags & 2);
         const g = timeStep / ((trapezoidal ? 2 : 1) * e.params[0]!);
         conductance(a, b, g); current(a, b, previous.current + (trapezoidal ? g * previous.voltage : 0));
+      } else if (e.kind === "transformer") {
+        const t = transformers.get(i)!, pins = this.nodes[i]!;
+        conductance(pins[0]!, pins[2]!, t.primary); conductance(pins[1]!, pins[3]!, t.secondary);
+        for (const [p, sign1] of [[0, 1], [2, -1]]) for (const [q, sign2] of [[1, 1], [3, -1]]) {
+          add(pins[p!]!, pins[q!]!, t.mutual * sign1! * sign2!);
+          add(pins[q!]!, pins[p!]!, t.mutual * sign1! * sign2!);
+        }
+        current(pins[0]!, pins[2]!, t.source1); current(pins[1]!, pins[3]!, t.source2);
       } else if (e.kind === "current") current(a, b, e.params[0]!);
       else if (e.kind === "voltage" || e.kind === "rail" || e.kind === "sweep") {
         const k = this.sourceIndices[i]!;
@@ -705,6 +729,12 @@ export class CircuitSimulation {
         : channel ? channel.currents : voltages.map(() => 0);
       if (e.kind === "transistor") amperes = currents[1]!;
       else if (channel) amperes = channel.current;
+      else if (e.kind === "transformer") {
+        const t = transformers.get(i)!, v1 = voltages[0]! - voltages[2]!, v2 = voltages[1]! - voltages[3]!;
+        currents[0] = t.primary * v1 + t.mutual * v2 + t.source1;
+        currents[1] = t.mutual * v1 + t.secondary * v2 + t.source2;
+        currents[2] = -currents[0]; currents[3] = -currents[1];
+      }
       else if (e.kind === "current-conveyor") {
         currents[0] = solution[this.sourceIndices[i]!]!;
         currents[2] = e.params[0]! * currents[0]!;

@@ -2,7 +2,7 @@ import { xmlCircuitRecords } from "./xml.js";
 import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, type ElementKind } from "./types.js";
 
 const kinds: Readonly<Record<string, ElementKind>> = {
-  w: "wire", g: "ground", r: "resistor", c: "capacitor", pc: "capacitor", l: "inductor", cr: "crystal",
+  w: "wire", g: "ground", r: "resistor", c: "capacitor", pc: "capacitor", l: "inductor", T: "transformer", cr: "crystal",
   v: "voltage", R: "rail", "172": "rail", "170": "sweep", i: "current", s: "switch", S: "switch", O: "probe", p: "probe", x: "text", ln: "label",
   "174": "potentiometer", "179": "current-conveyor", "159": "analog-switch", "160": "analog-switch", d: "diode", z: "diode", "162": "led", a: "opamp", f: "mosfet", j: "jfet", L: "logic-input", M: "logic-output", I: "inverter",
   "150": "and", "151": "nand", "152": "or", "153": "nor", "154": "xor", "165": "timer", "163": "decade", t: "transistor"
@@ -63,7 +63,16 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
     const flags = number(5);
     if (!Number.isSafeInteger(flags) || flags < 0) fail("invalid flags");
     let params: number[] = [], label = "";
-    if (kind === "current-conveyor") {
+    if (kind === "transformer") {
+      params = [number(6, 4), number(7, 1), number(8, 0), number(9, 0), number(10, .999),
+        xml ? number(12, coordinates[3]! - coordinates[1]! || 32) : coordinates[3]! - coordinates[1]! || 32];
+      if (params[0]! <= 0) fail("transformer inductance must be positive");
+      if (params[1]! <= 0) fail("transformer ratio must be positive");
+      if (params[4]! < 0 || params[4]! >= 1) fail("transformer coupling must be between zero and one, excluding one");
+      if (number(11, 0) !== 0) fail("unsupported transformer saturation");
+      if (!params[5]) fail("transformer winding span must be nonzero");
+      if (flags & ~7) fail("unsupported transformer flags");
+    } else if (kind === "current-conveyor") {
       params = [number(6, 1)];
       if (flags & ~3073) fail("unsupported current conveyor flags");
     } else if (kind === "potentiometer") {

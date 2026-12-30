@@ -752,7 +752,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
                 ...(restoredSnapshot.pendingHostCalls === undefined ? {} : {pendingHostCalls: restoredSnapshot.pendingHostCalls as import("./snapshot/serialize.js").SerializedSnapshotValue})}}],
               heap: (restoredSnapshot.heap ?? {}) as SerializedSnapshot["heap"], callStack: [], pendingPromises: [], moduleBindings: {}
             }, {source, importSpecifiers: options.importSpecifiers, budget, hostCalls, hostBindings: restoredSnapshot.hostBindings as import("./snapshot/serialize.js").SerializedSnapshotValue | undefined, modules: suppliedModules,
-              moduleOptions: {nativePromises,promiseReplacements:inputPromiseReplacements,
+              moduleOptions: {nativePromises,promiseReplacements:inputPromiseReplacements,hostInputIdentity:options.hostInputIdentity,
                 prepareInputPromise: legacyInputs === undefined ? (create, id) => prepareInputPromise(create(), id) : undefined}, signal: options.signal, jobs,
               globals: {sink: options.sink, random: random.generator.next, clock: options.clock}, shouldCheckpoint: () => activeSnapshotScheduler.checkpointDue, onYield: onRestoredYield}, operation.owner);
             for (const [promise, id] of restoredInputPromises) {

@@ -2,7 +2,7 @@ import {hostInputStates, resolveHostInputObject, type HostInputProgress, type Ho
 import {invokeRawClosure} from "./interp/values.js";
 import {runCallTrampoline} from "./interp/tail-call.js";
 import {coerceThrownValue,createThrowCompletion,isCapturedException} from "./interp/exceptions.js";
-import {createInputPromiseBinding, reconnectInputPromises} from "./snapshot/replay-inputs.js";
+import {createInputPromiseBinding, reconnectInputPromises, projectHeapModuleInputs} from "./snapshot/replay-inputs.js";
 import {callEntryPoint} from "./entry-point.js";
 import {HostCallJournal} from "./interp/host-call.js";
 import {promiseContinuations, thenableResolvers} from "./interp/promise-continuations.js";
@@ -286,7 +286,8 @@ class RealmState {
     }
     if (options.classicScripts && ["this", "globalThis"].some(name => Object.hasOwn(this.globals, name)))
       throw new TypeError("Classic Script receiver bindings cannot be replaced.");
-    this.modules = readModules(options.modules);
+    this.modules = readModules(options.snapshot === undefined || options.modules === undefined ? options.modules
+      : projectHeapModuleInputs(options.modules, options.snapshot.heap as SerializedSnapshot["heap"]));
     const grants = new Set(readStringList(options.grants ?? [], "Realm grants"));
     for (const extension of this.extensions) getExtensionSetup(extension);
     const overrides = readDataRecord(options.builtinOverrides === undefined ? {} : options.builtinOverrides, "Builtin overrides");
@@ -1221,6 +1222,7 @@ class RealmState {
       if (this.options.stringCompilation === "deny") denyGuestStringCompilation(this.scope);
     }
     if (snapshot !== undefined) {
+      this.bridge.inputPromises = new WeakMap();
       wrapCallerInjectedBindings(this.globals, this.bridgeOptions());
       const restored = restoreExecution({sourceHash: snapshot.sourceHash, currentAstNodeId: 0,
         ...(this.sourceType === undefined ? {} : {sourceType: this.sourceType}),
@@ -1237,6 +1239,7 @@ class RealmState {
       }, {...this.bridgeOptions(), source: this.source ?? "", jobs: this.queue,
         onYield: this.checkpoint, shouldCheckpoint: () => this.failure !== undefined && this.failureSnapshot === undefined || (this.snapshotScheduler?.checkpointDue ?? false),
         hostBindings: snapshot.hostBindings as import("./snapshot/serialize.js").SerializedSnapshotValue | undefined,
+        moduleOptions: {hostInputIdentity: this.options.hostInputIdentity, nativePromises: this.bridge.inputPromises},
         modules: this.modules, globals: {sink: this.options.sink, random: this.random.next, clock: this.options.clock}
       }, this.lease.owner);
       const args = restored.currentScope.lookup("entryPointArgs");
@@ -1253,7 +1256,6 @@ class RealmState {
       }
       if (restored.rootScope === undefined) throw new TypeError("Missing saved realm scope.");
       this.scope = restored.rootScope;
-      this.bridge.inputPromises = new WeakMap();
       if (entryInputs !== undefined) reconnectInputPromises({entryPointArgs: entryInputs, entryPointData: entryInputs}, this.hostCalls, this.bridge.inputPromises, this.budget, true);
       for (const [name, input] of Object.entries(this.globals)) {
         const saved = this.scope.lookup(name);
@@ -1293,7 +1295,7 @@ class RealmState {
       for (const [name, namespace] of Object.entries(this.scope.lookupModuleEnvironment()?.namespaces ?? {}))
         this.convertedModules.set(name, namespace as Record<string, SandboxValue>);
       if (this.options.sourceResolver !== undefined) {
-        const moduleOptions = {...this.bridgeOptions(), wrappedModules: this.convertedModules};
+        const moduleOptions = {...this.bridgeOptions(), hostInputIdentity: this.options.hostInputIdentity, wrappedModules: this.convertedModules};
         const moduleEnvironment = this.scope.lookupModuleEnvironment() ?? (
           Object.keys(this.modules).length === 0 && this.convertedModules.size === 0
             ? createImmutableEmptyModuleEnvironment(moduleOptions) : createModuleEnvironment(this.modules, moduleOptions));
@@ -1502,10 +1504,10 @@ class RealmState {
     this.assertOpen();
     this.initialize();
     if (this.sourceGraph !== undefined) return this.sourceGraph;
-    const moduleOptions = {...this.bridgeOptions(), wrappedModules: this.convertedModules};
-    const modules = Object.keys(this.modules).length === 0 && this.convertedModules.size === 0
+    const moduleOptions = {...this.bridgeOptions(), hostInputIdentity: this.options.hostInputIdentity, wrappedModules: this.convertedModules};
+    const modules = this.scope!.lookupModuleEnvironment() ?? (Object.keys(this.modules).length === 0 && this.convertedModules.size === 0
       ? createImmutableEmptyModuleEnvironment(moduleOptions)
-      : createModuleEnvironment(this.modules, moduleOptions);
+      : createModuleEnvironment(this.modules, moduleOptions));
     return (this.sourceGraph ??= new SourceModuleGraph({
       resolver: this.options.sourceResolver ?? (() => undefined),
       scope: this.scope!,
@@ -1584,10 +1586,10 @@ class RealmState {
       if (savedOrigin === undefined && sourceReference) this.budget.chargeDataUsage(measureSandboxData([sourceReference]));
       this.initialize();
       if (module !== undefined) {
-        const moduleOptions = {...this.bridgeOptions(), wrappedModules: this.convertedModules};
-        const moduleEnvironment = script && Object.keys(this.modules).length === 0 && this.convertedModules.size === 0
+        const moduleOptions = {...this.bridgeOptions(), hostInputIdentity: this.options.hostInputIdentity, wrappedModules: this.convertedModules};
+        const moduleEnvironment = this.scope!.lookupModuleEnvironment() ?? (script && Object.keys(this.modules).length === 0 && this.convertedModules.size === 0
           ? createImmutableEmptyModuleEnvironment(moduleOptions)
-          : createModuleEnvironment(this.modules, moduleOptions);
+          : createModuleEnvironment(this.modules, moduleOptions));
         if (sourceReference)
           attachSourceLoader(moduleEnvironment,
             (specifier, referrer, capability, attributes) => this.ensureSourceGraph().import(specifier, referrer, capability, attributes),

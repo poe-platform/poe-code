@@ -6819,11 +6819,17 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (expression.parent === null && expression.prototypeParent !== null) throw new TypeError("Invalid null class heritage.");
           if (!absent(expression.prototypeParent) && expression.prototypeParent !== null) reference(expression.prototypeParent, objectKinds);
         } else if (expression.kind === "dynamic-import") {
-          fields(expression,["kind","source"],["phase","options","specifier","attributes","frame","capability"]);
+          fields(expression,["kind","source"],["phase","options","specifier","attributes","frame","capability","entries"]);
           if (expression.phase !== undefined) {
-            if (!["specifier","with","attributes"].includes(String(expression.phase)) ||
+            if (!["specifier","with","attributes","load"].includes(String(expression.phase)) ||
                 !Object.hasOwn(expression,"options") || reference(expression.frame,["reflection-frame"]).operation !== "Import")
               throw new TypeError("Invalid dynamic import state.");
+            if (expression.phase === "load") {
+              for (const entry of array(expression.entries)) {
+                const pair = array(entry);
+                if (pair.length !== 2 || pair.some(value => typeof value !== "string")) throw new TypeError("Invalid import attribute entry.");
+              }
+            } else if (expression.entries !== undefined) throw new TypeError("Unexpected completed import attributes.");
             const capability = record(expression.capability);
             fields(capability,["promise","resolve","reject"]);
             reference(capability.promise,["pending-promise"]);
@@ -7450,7 +7456,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (Object.hasOwn(environment, "construction")) reference(environment.construction, ["construction-environment"]);
     }
   } else {
-    fields(node, ["kind", "parent", "importMeta", "functionBoundary", "chargeData", "bindings", "cells"], ["restoredBindings", "privateNames", "resourceState", "objectEnvironment", "withObject", "moduleEnvironment", "moduleId", "globalEnvironment", "globalVarNames", "simpleCatchParameter"]);
+    fields(node, ["kind", "parent", "importMeta", "functionBoundary", "chargeData", "bindings", "cells"], ["restoredBindings", "privateNames", "resourceState", "objectEnvironment", "withObject", "moduleEnvironment", "moduleInput", "moduleId", "globalEnvironment", "globalVarNames", "simpleCatchParameter"]);
     if (node.moduleId !== undefined && typeof node.moduleId !== "string") throw new TypeError("Invalid module identity.");
     if (node.simpleCatchParameter !== undefined) {
       const bindings = array(node.bindings);
@@ -7465,6 +7471,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     if (node.globalEnvironment !== undefined && typeof node.globalEnvironment !== "boolean")
       throw new TypeError("Invalid global environment flag.");
+    if (node.moduleInput !== undefined && (node.moduleEnvironment === undefined || reference(node.moduleInput, ["host-input"]).section !== "module"))
+      throw new TypeError("Invalid pending module input.");
     if (node.moduleEnvironment !== undefined) {
       const environment = record(node.moduleEnvironment);
       fields(environment,["available","namespaces"]);

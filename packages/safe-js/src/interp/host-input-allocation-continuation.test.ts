@@ -4,7 +4,8 @@ import {wrapCallerInjectedBindings} from "./host-bridge.js";
 import {hostInputStates, type HostInputProgress} from "./host-input-state.js";
 import {serialize, type RuntimeSnapshotValue} from "../snapshot/serialize.js";
 import {restore} from "../snapshot/restore.js";
-import {deepCopyFromSandbox} from "./values.js";
+import {Scope} from "./scope.js";
+import {deepCopyFromSandbox, measureSandboxData} from "./values.js";
 
 it("retains a Date value read before its allocation fails", () => {
   const input = new Date(1234);
@@ -39,4 +40,15 @@ it.each([{regexCompileAllocations: 15}, {regexCompileAllocations: 30}, {regexCom
   if (!saved.found) throw new Error("Missing input continuation");
   const copied = wrapCallerInjectedBindings({}, {budget: restored.budget}, saved.value as unknown as HostInputProgress, identity);
   expect(deepCopyFromSandbox(copied.input)).toEqual(input);
+});
+
+it("accounts for pending module copies without traversing native resolver objects", () => {
+  const native = {get unread(): never {throw new Error("Native getter must not run during accounting");}};
+  const progress: HostInputProgress = {section: "module", moduleName: "input", index: 0,
+    copied: {}, frames: [{input: native, kind: "object", index: 0, descriptorUnits: 0, copy: {saved: "x".repeat(1024)}}], copies: []};
+  hostInputStates.set(progress, {seen: new Map([[native, progress.frames[0]!.copy!]])});
+  const scope = new Scope();
+  scope.moduleEnvironment = {available: ["input"], namespaces: {}, input: progress};
+  expect(measureSandboxData(scope.retainedValues())).toBeGreaterThanOrEqual(1024);
+  expect(measureSandboxData(scope.retainedDataRoots())).toBeGreaterThanOrEqual(1024);
 });

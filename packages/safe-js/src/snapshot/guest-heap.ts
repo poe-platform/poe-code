@@ -225,6 +225,7 @@ export type GuestHeapNode<T> =
       globalEnvironment?: boolean;
       globalVarNames?: string[];
       moduleEnvironment?: {available: string[]; namespaces: T};
+      moduleInput?: T;
       objectEnvironment?: T;
       withObject?: T;
       resourceState?: T;
@@ -780,6 +781,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
       ...(frame.moduleEnvironment === undefined ? {} : {moduleEnvironment: {
         available: [...frame.moduleEnvironment.available], namespaces: encode(frame.moduleEnvironment.namespaces)
       }}),
+      ...(frame.moduleEnvironment?.input === undefined ? {} : {moduleInput: encode(frame.moduleEnvironment.input)}),
       ...(frame.objectEnvironment === undefined ? {} : {objectEnvironment: encode(frame.objectEnvironment)}),
       ...(frame.withObject === undefined ? {} : {withObject: encode(frame.withObject)}),
       ...(frame.resourceState === undefined ? {} : {resourceState: encode(frame.resourceState)}),

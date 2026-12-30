@@ -227,6 +227,7 @@ function validateDumpHeap(root: Record<string, unknown>, state: ValidationState)
 }
 
 const internalContinuationReferences: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  "scope-frame": {moduleInput: "host-input"},
   intrinsic: { symbolRegistry: "symbol-registry" },
   "reflection-frame": {aggregate: "promise-aggregate", state: "async-cleanup"},
   "disposable-stack": {cleanup: "reflection-frame"},

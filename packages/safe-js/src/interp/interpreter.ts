@@ -425,7 +425,7 @@ const dispatchTable: DispatchTable = {
     };
     const retained: SandboxValue[] = [];
     const release = retainValues(context.budget,()=>[state.source,state.options,state.specifier,state.attributes,state.frame,
-      state.capability?.promise,state.capability?.resolve,state.capability?.reject,...retained]);
+      state.capability?.promise,state.capability?.resolve,state.capability?.reject,state.entries,...retained]);
     try {
     if (state.phase === undefined) {
       const options = node.options === undefined ? {kind:"normal" as const,value:undefined}
@@ -443,7 +443,8 @@ const dispatchTable: DispatchTable = {
     const capability = state.capability as import("../modules/registry.js").SourceImportCapability;
     const rejectNative = pendingPromiseRejectors.get(capability.promise)!;
     try {
-      const importAttributes: Array<[string, string]> = [];
+      const importAttributes: Array<[string, string]> = state.entries ?? [];
+      let namespace!: ReturnType<typeof importModuleNamespace>;
       try {
         if (frame.call === undefined && context.generatorResume?.checkpoint && !context.generatorResume.completed &&
             context.generatorResume.yieldNodeId === node.nodeId && context.generatorYield !== undefined) {
@@ -466,7 +467,7 @@ const dispatchTable: DispatchTable = {
           }
           state.phase = "attributes";
         }
-        if (state.attributes !== undefined) {
+        if (state.phase === "attributes" && state.attributes !== undefined) {
           if (typeof state.attributes !== "object" || state.attributes === null) throw new TypeError("Import attributes must be an object.");
           const values = await getOwnEnumerableProperties(state.attributes,"key+value",context.budget,callContext);
           retained.push(values);
@@ -478,11 +479,13 @@ const dispatchTable: DispatchTable = {
             if (key !== "type") throw new TypeError(`Unsupported import attribute '${key}'.`);
           }
         }
+        state.entries = importAttributes;
+        state.phase = "load";
+        const specifier = state.specifier!;
+        const environment = context.scope.lookupModuleEnvironment();
+        if (environment === undefined) throw new Error(`Unknown module '${specifier}'. No modules are registered.`);
+        namespace = importModuleNamespace(environment,specifier,context.sourceReference?.referrer ?? context.scope.lookupModuleId(),capability,importAttributes);
       } catch (error) {await suspendBudgetFailure(error, node, context);}
-      const specifier = state.specifier!;
-      const environment = context.scope.lookupModuleEnvironment();
-      if (environment === undefined) throw new Error(`Unknown module '${specifier}'. No modules are registered.`);
-      const namespace = importModuleNamespace(environment,specifier,context.sourceReference?.referrer ?? context.scope.lookupModuleId(),capability,importAttributes);
       if (namespace instanceof Promise) {
         void namespace.then(
           value => invokeBuiltinClosure(capability.resolve,[value],context.budget,callContext,undefined),

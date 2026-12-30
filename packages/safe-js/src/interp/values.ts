@@ -1,3 +1,4 @@
+import {hostInputStates, type HostInputProgress} from "./host-input-state.js";
 import {runCallTrampoline, type InvocationResult} from "./tail-call.js";
 import {textEncoderInstances} from "./globals/text-encoder.js";
 import {isCapturedException} from "./exceptions.js";
@@ -1408,6 +1409,23 @@ function initializeDataMeasurement(
         }
         if (typeof value !== "object" || value === null) break entry;
         if (seen.has(value) || options.excludedValues?.has(value)) break entry;
+        const hostInput = hostInputStates.get(value);
+        if (hostInput !== undefined) {
+          markSeen(value);
+          const input = value as HostInputProgress;
+          visit(input.copied, depth + 1);
+          visit(input.previous, depth + 1);
+          for (const guest of hostInput.seen.values()) visit(guest, depth + 1);
+          for (const [, guest] of input.copies) visit(guest, depth + 1);
+          for (const frame of input.frames) {
+            visit(frame.copy, depth + 1);
+            visit(frame.scalar, depth + 1);
+            visit(frame.regex, depth + 1);
+            visit(frame.keys, depth + 1);
+            for (const property of frame.properties ?? []) visit(property.key, depth + 1);
+          }
+          break entry;
+        }
         const intrinsicRoot = intrinsicDataRoots.get(value);
         if (intrinsicRoot !== undefined) {
           markSeen(value);

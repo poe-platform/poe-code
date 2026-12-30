@@ -91,6 +91,7 @@ export function hydrateGuestScopes(
       bindings: frame.bindings,
       ...(frame.moduleEnvironment === undefined ? {} : {moduleEnvironment: {
         available: [...frame.moduleEnvironment.available],
+        ...(frame.moduleInput === undefined ? {} : {input: decode(frame.moduleInput) as unknown as import("../interp/host-input-state.js").HostInputProgress}),
         namespaces: decode(frame.moduleEnvironment.namespaces) as Record<string,SandboxValue>
       }}),
       ...(frame.objectEnvironment === undefined ? {} : {objectEnvironment: decode(frame.objectEnvironment) as SandboxObject}),

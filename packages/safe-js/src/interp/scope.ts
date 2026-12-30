@@ -300,7 +300,10 @@ export class Scope {
   retainedValues(): InterpreterValue[] {
     const values = this.parent?.retainedValues() ?? [];
     if (this.moduleId !== undefined) values.push(this.moduleId);
-    if (this.moduleEnvironment !== undefined) values.push(...Object.values(this.moduleEnvironment.namespaces));
+    if (this.moduleEnvironment !== undefined) {
+      values.push(...Object.values(this.moduleEnvironment.namespaces));
+      if (this.moduleEnvironment.input !== undefined) values.push(this.moduleEnvironment.input as unknown as InterpreterValue);
+    }
     if (this.resourceState !== undefined) values.push(this.resourceState);
     if (this.options.chargeData !== false) {
       if (this.importMeta !== undefined) values.push(this.importMeta);
@@ -404,6 +407,7 @@ export class Scope {
           if (current.withEnvironment && current.objectEnvironment !== undefined) append(current.objectEnvironment);
           if (current.moduleEnvironment !== undefined) {
             const environment = current.moduleEnvironment;
+            if (environment.input !== undefined) append(environment.input as unknown as InterpreterValue);
             if (!hasImmutableEmptyModuleEnvironment(environment)) {
               const namespaces = Object.values(environment.namespaces);
               for (let key = 0; key < namespaces.length; key++) append(namespaces[key]);

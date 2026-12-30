@@ -1,6 +1,7 @@
+import {projectHeapModuleInputs} from "./replay-inputs.js";
 import { restrictedArgumentsAccessors } from "../interp/accessors.js";
 import {dynamicCompilations, type DynamicCompilationProgress} from "../parse/dynamic-compilation.js";
-import {hostInputStates, mapHostInputProgress, type HostInputProgress} from "../interp/host-input-state.js";
+import {hostInputStates, mapHostInputProgress, reconnectHostInput, resolveHostInputObject, type HostInputProgress} from "../interp/host-input-state.js";
 import {buildDynamicCompilationSyntax} from "../parse/parser.js";
 import {mapImportExpression, mapBindingExpression, mapBinaryConversionState, mapUpdateExpression} from "../interp/generator-expression-state.js";
 import {reflectionFrames,reflectionMethods,mapReflectionFrame,type ReflectionFrame} from "../interp/reflection-frame.js";
@@ -95,7 +96,7 @@ import { SnapshotMismatchError } from "../restore.js";
 import { createCoercionContext, evaluateNode, invokeJobCall, Scope, setSandboxProperty } from "../interp/interpreter.js";
 import { getGuestFunctionProperties, getGuestFunctionProperty, getSandboxDataProperty, materializeFunctionProperties, registerGuestClosure, releaseObjectPrototype, setSandboxPrototype, storePrototype } from "../interp/object-model.js";
 import { functionSources } from "../parse/function-source.js";
-import { wrapCallerInjectedBindings, type CallerInjectedBinding, type RealmBridge } from "../interp/host-bridge.js";
+import { reconnectHostInputFunction, wrapCallerInjectedBindings, type CallerInjectedBinding, type RealmBridge } from "../interp/host-bridge.js";
 import { restoreSandboxCollectionIterator } from "../interp/collection-iterator.js";
 import { restoreSandboxArrayIterator } from "../interp/array-iterator.js";
 import { restoreSandboxStringIterator } from "../interp/string-iterator.js";
@@ -224,7 +225,7 @@ export type RestoreOptions = {
   source: string;
   importSpecifiers?: readonly string[];
   modules?: ModuleRegistry;
-  moduleOptions?: Pick<ModuleEnvironmentOptions, "nativePromises" | "promiseReplacements" | "prepareInputPromise">;
+  moduleOptions?: Pick<ModuleEnvironmentOptions, "nativePromises" | "promiseReplacements" | "prepareInputPromise" | "hostInputIdentity">;
   budget?: Budget;
   signal?: AbortSignal;
 };
@@ -349,6 +350,21 @@ export function restore(
       throw new Error(`Snapshot references unknown AST node ${snapshot.currentAstNodeId}.`);
     }
 
+    const suppliedModules = projectHeapModuleInputs(options.modules ?? {}, snapshot.heap);
+    const inputObjects = new Map<string, object>();
+    if (Object.values(snapshot.heap ?? {}).some(node => node.kind === "scope-frame" && node.moduleInput !== undefined)) {
+      for (const frame of Object.values(snapshot.heap ?? {})) {
+        if (frame.kind !== "host-input") continue;
+        for (const [native, guest] of frame.copies) {
+          const closure = typeof guest === "object" && guest !== null && "kind" in guest && guest.kind === "ref" ? snapshot.heap![String(guest.id)] : undefined;
+          if (closure?.kind !== "host-function" && closure?.kind !== "module-function") continue;
+          if (!("id" in native)) throw new TypeError("Missing host input function identity.");
+          const value = resolveHostInputObject(native.id, options.moduleOptions?.hostInputIdentity, inputObjects);
+          const capability = closure.kind === "host-function" ? closure.capability : `host:${JSON.stringify([closure.module, ...closure.path])}`;
+          reconnectHostInputFunction(value, capability, {...options, budget, compileOwner: operation.owner});
+        }
+      }
+    }
     const pendingYields: import("../interp/async.js").InterpreterYieldPoint[] = [];
     const executionRoots: AsyncFunctionDriver[] = [];
     const onAwaitReady = options.onYield === undefined ? undefined : () => {
@@ -367,7 +383,7 @@ export function restore(
       resumeHostCalls: [],
       finalizationActivation,
       atomicWaits: [],
-      moduleFunctions: createModuleEnvironment(options.modules, {...options.moduleOptions,budget,compileOwner:operation.owner,signal:options.signal,hostCalls:options.hostCalls,realm:options.realm}),
+      moduleFunctions: createModuleEnvironment(suppliedModules, {...options.moduleOptions,budget,compileOwner:operation.owner,signal:options.signal,hostCalls:options.hostCalls ?? options.realm?.hostCalls,realm:options.realm}),
       promiseReactionRecords: new Map(),
       constructionEnvironments: new Map(),
       thenableBridges: new Map(),
@@ -409,13 +425,6 @@ export function restore(
     state.guestScopes = allocateGuestScopes(guestFrames, budget);
     hydrateGuestScopes(guestFrames, state.guestScopes,
       value => deserializeValue(value as SerializedSnapshotValue, state) as SandboxValue, budget);
-    for (const scope of state.guestScopes.values()) {
-      if (scope.moduleEnvironment !== undefined) {
-        scope.moduleEnvironment = createModuleEnvironment(options.modules,{
-          ...options.moduleOptions, budget,compileOwner:operation.owner,signal:options.signal,hostCalls:options.hostCalls,realm:options.realm
-        },scope.moduleEnvironment);
-      }
-    }
 
     const pendingPromises = snapshot.pendingPromises.map((entry) =>
       restorePendingPromise(entry, state)
@@ -437,6 +446,19 @@ export function restore(
     const callStack = snapshot.callStack.map((frame) => restoreCallFrame(frame, state));
     const hostBindings = options.hostBindings === undefined ? [] : deserializeValue(options.hostBindings, state);
     for (const initialize of state.initializeIterators) initialize();
+    for (const scope of state.guestScopes.values()) {
+      if (scope.moduleEnvironment !== undefined) {
+        for (let input = scope.moduleEnvironment.input; input !== undefined; input = input.previous as unknown as HostInputProgress | undefined) {
+          hostInputStates.get(input)!.objects = inputObjects;
+          reconnectHostInput(input, options.moduleOptions?.hostInputIdentity);
+          for (const [native, guest] of hostInputStates.get(input)!.seen)
+            if (isSandboxPromise(guest)) options.moduleOptions?.nativePromises?.set(native, guest);
+        }
+        scope.moduleEnvironment = createModuleEnvironment(suppliedModules,{
+          ...options.moduleOptions, budget,compileOwner:operation.owner,signal:options.signal,hostCalls:options.hostCalls ?? options.realm?.hostCalls,realm:options.realm
+        },scope.moduleEnvironment);
+      }
+    }
     // Patterns share normal heap hydration, but become immutable before guest execution.
     const patterns: object[] = [...state.heapValueById.values()].filter(isSandboxRegex).map(getSandboxRegexPattern);
     const frozenPatterns = new Set<object>();

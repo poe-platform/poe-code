@@ -42,6 +42,9 @@ export type ReplayInputs = {
 };
 
 export function projectHeapModuleInputs(modules: ModuleRegistry, heap: import("./serialize.js").SerializedSnapshot["heap"]): ModuleRegistry {
+  // A pending copy owns the normalized registry. Reconnect it from its saved
+  // identities after heap hydration instead of reading export getters again.
+  if (Object.values(heap ?? {}).some(node => node.kind === "scope-frame" && node.moduleInput !== undefined)) return new Map();
   const saved = new Set<string>();
   const required = new Map<string, Set<string>>();
   for (const node of Object.values(heap ?? {})) {

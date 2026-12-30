@@ -73,9 +73,10 @@ export function createTemporalPlainTimeConstructor(realmBudget: Budget, duration
     call: (_args, context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const fields = temporalPlainTimeFields(context?.thisValue);
-      return budget.allocateString(Backend.PlainTime.from(fields).toJSON());
+      return formatTemporalPlainTime(fields, undefined, budget, context);
     }
   });
+  reflectionMethods.set(toJSON, "Temporal.PlainTime.toJSON");
   Object.defineProperty(prototype, "toJSON", { value: toJSON, writable: true, configurable: true });
   const toString = createSandboxClosure({ guest: true, sandbox: true, name: "toString", length: 0,
     call: ([options], context) => {
@@ -83,6 +84,7 @@ export function createTemporalPlainTimeConstructor(realmBudget: Budget, duration
       return formatTemporalPlainTime(temporalPlainTimeFields(context?.thisValue), options, budget, context);
     }
   });
+  reflectionMethods.set(toString, "Temporal.PlainTime.toString");
   Object.defineProperty(prototype, "toString", { value: toString, writable: true, configurable: true });
   const toLocaleString = createSandboxClosure({ guest: true, sandbox: true, name: "toLocaleString", length: 0,
     call: (args, context) => {

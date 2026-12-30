@@ -73,7 +73,7 @@ export function parseArguments(args: readonly string[]): Arguments {
     else if (!end && name === "-d") result.dependencies = value();
     else if (!end && (arg === "--quiet" || arg === "-q")) result.quiet = true;
     else if (!end && arg === "--hardwarnings") result.hardwarnings = true;
-    else if (!end && arg === "--render") result.preview = false;
+    else if (!end && arg === "--render") result.preview ??= false;
     else if (!end && arg === "--preview") result.preview = true;
     else if (!end && (arg === "--viewall" || arg === "--autocenter")) continue;
     else if (!end && (arg === "--help" || arg === "-h")) result.help = true;

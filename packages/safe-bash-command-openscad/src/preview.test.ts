@@ -14,25 +14,33 @@ async function run(args: string[], source: string, options: OpenScadCommandsOpti
 }
 
 // Recorded with native OpenSCAD 2021.01 and 2026.11-RC1:
-// openscad model.scad -o out.echo [--preview | --render]. Both versions agree.
+// openscad model.scad -o out.echo [--preview] [--render]. Both versions agree.
 describe.each(["command", "plugin"])("%s echo preview evaluation", entry => {
-  describe.each([
-    { name: "boolean", source: "echo($preview);", preview: "ECHO: true\n", render: "ECHO: false\n" },
-    { name: "conditional", source: "echo($preview?1:2);", preview: "ECHO: 1\n", render: "ECHO: 2\n" },
-    { name: "module", source: "module show(){echo($preview);}show();", preview: "ECHO: true\n", render: "ECHO: false\n" }
-  ])("$name", ({ source, preview, render }) => {
-    test.each([{ mode: "default", flags: [] }, { mode: "preview", flags: ["--preview"] }, { mode: "render", flags: ["--render"] }])("native echo mode $mode", async ({ flags }) => {
-      const commands: CommandDefinition[] = [];
-      if (entry === "plugin") openScadCommands().setup({ commands: { register(command: CommandDefinition) { commands.push(command); } } } as never);
-      else commands.push(createOpenScadCommand());
-      expect(commands).toHaveLength(1);
-      const result = await run(["model.scad", "-o", "out.echo", ...flags], source, {}, commands[0]);
-      expect(result.exitCode).toBe(0);
-      expect(result.stdout).toHaveLength(0);
-      expect(result.stderr).toBe("");
-      expect(new TextDecoder().decode(await readFuseFile(result.fs, "/model.scad"))).toBe(source);
-      const output = new TextDecoder().decode(await readFuseFile(result.fs, "/out.echo"));
-      expect(output).toBe(flags.includes("--render") ? render : preview);
+  describe.each(["model.scad", "-"])("input %s", input => {
+    describe.each([
+      { name: "boolean", source: "echo($preview);", preview: "ECHO: true\n", render: "ECHO: false\n" },
+      { name: "conditional", source: "echo($preview?1:2);", preview: "ECHO: 1\n", render: "ECHO: 2\n" },
+      { name: "module", source: "module show(){echo($preview);}show();", preview: "ECHO: true\n", render: "ECHO: false\n" }
+    ])("$name", ({ source, preview, render }) => {
+      test.each([
+        { mode: "default", flags: [], expected: preview },
+        { mode: "preview", flags: ["--preview"], expected: preview },
+        { mode: "render", flags: ["--render"], expected: render },
+        { mode: "preview then render", flags: ["--preview", "--render"], expected: preview },
+        { mode: "render then preview", flags: ["--render", "--preview"], expected: preview }
+      ])("native echo mode $mode", async ({ flags, expected }) => {
+        const commands: CommandDefinition[] = [];
+        if (entry === "plugin") openScadCommands().setup({ commands: { register(command: CommandDefinition) { commands.push(command); } } } as never);
+        else commands.push(createOpenScadCommand());
+        expect(commands).toHaveLength(1);
+        const result = await run([input, "-o", "out.echo", ...flags], source, {}, commands[0]);
+        expect(result.exitCode).toBe(0);
+        expect(result.stdout).toHaveLength(0);
+        expect(result.stderr).toBe("");
+        expect(new TextDecoder().decode(await readFuseFile(result.fs, "/model.scad"))).toBe(source);
+        const output = new TextDecoder().decode(await readFuseFile(result.fs, "/out.echo"));
+        expect(output).toBe(expected);
+      });
     });
   });
 });
@@ -43,7 +51,11 @@ test.each([
   { args: ["--preview"], defines: { $preview: false }, expected: true },
   { args: ["--render"], defines: { $preview: true }, expected: false },
   { args: ["--render", "--preview"], defines: {}, expected: true },
-  { args: ["--preview", "--render"], defines: {}, expected: false },
+  { args: ["--preview", "--render"], defines: {}, expected: true },
+  { args: ["--preview", "--render", "-D", "$preview=false"], defines: {}, expected: false },
+  { args: ["--preview", "--render", "-D", "$preview=true"], defines: {}, expected: true },
+  { args: ["--render", "--preview", "-D", "$preview=false"], defines: {}, expected: false },
+  { args: ["--render", "--preview", "-D", "$preview=true"], defines: {}, expected: true },
   { args: ["--preview", "-D", "$preview=false"], defines: {}, expected: false },
   { args: ["--render", "-D", "$preview=true"], defines: {}, expected: true }
 ])("preserves preview define and flag precedence: $args $defines", async ({ args, defines, expected }) => {

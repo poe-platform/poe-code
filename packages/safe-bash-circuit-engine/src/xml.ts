@@ -70,7 +70,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): string
     if (element.namespace) throw new Error(`unsupported circuit namespace on <${name}>`);
     if (["o", "adj"].includes(name)) continue;
     if (records.length > limits.maxElements) throw new Error("circuit element limit exceeded");
-    if ((element.children.length && name !== "cr" && name !== "Comparator") || (element.text.trim() && name !== "rw")) throw new Error(`unsupported nested content in <${name}>`);
+    if ((element.children.length && name !== "cr" && name !== "Comparator") || (element.text.trim() && name !== "rw" && name !== "ROM")) throw new Error(`unsupported nested content in <${name}>`);
     const attributes = new Map(element.attributes.map(a => [a.name, a.value]));
     const get = (key: string, fallback = ""): string => {
       const value = attributes.get(key); attributes.delete(key); return value ?? fallback;
@@ -113,6 +113,11 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): string
       params = [get("ma", "1000"), get("po", "0.5")]; get("sl");
     } else if (name === "M") params = [get("th", "2.5")];
     else if (name === "dd") params = [get("bc", "4"), get("dm", "0")];
+    else if (name === "ROM") {
+      const empty = get("em", "0");
+      if (!["0", "1"].includes(empty)) throw new Error("invalid ROM empty-memory flag");
+      get("bi"); params = [get("ab", "4"), get("db", "4"), element.text];
+    }
     else if (name === "ADC" || name === "DAC") params = [get("bi", "4")];
     else if (name === "mux" || name === "dmux") params = [get("se", "2"), get("im", "0")];
     else if (name === "ssd") { params = [get("ba", "7"), get("ex", "0"), get("di", "0")]; get("bi"); }

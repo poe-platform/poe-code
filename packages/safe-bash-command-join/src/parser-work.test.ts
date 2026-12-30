@@ -72,11 +72,12 @@ for (const args of [
   const lookup = t.mock.method(context.fs, "lookup");
   const step = Budget.prototype.step;
   let quantum = false;
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let immediate: ReturnType<typeof setImmediate> | undefined;
   t.mock.method(Budget.prototype, "step", function (this: Budget) {
    if (this.steps === 1023) {
     quantum = true;
-    timer = setTimeout(() => controller.abort(reason), 0);
+    // Queue cancellation before the parser's yield on the same host queue.
+    immediate = setImmediate(() => controller.abort(reason));
    }
    return step.call(this);
   });
@@ -84,7 +85,7 @@ for (const args of [
    await assert.rejects(async () => createJoinCommand().execute({ ...context, signal: controller.signal }), error => error === reason);
    assert.equal(quantum, true);
    assert.equal(lookup.mock.callCount(), 0);
-  } finally { clearTimeout(timer); }
+  } finally { clearImmediate(immediate); }
  });
 }
 

@@ -30,3 +30,36 @@ test('archive writes ZIP files for an explicit format or output extension throug
   const bytes = await readFuseFile(fs, '/repo/release.zip');
   assert.equal(new TextDecoder().decode(bytes.subarray(257, 262)), 'ustar');
 });
+
+test('archive ZIP keeps committed executable bits through WASM', async () => {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, '/repo', { recursive: true });
+  const run = runner(fs);
+  assert.equal((await run(['init', '-b', 'main'])).exitCode, 0);
+  for (const [name, mode] of [['program', 0o755], ['document', 0o644]] as const) {
+    await writeFuseFile(fs, `/repo/${name}`, new TextEncoder().encode(`${name}\n`), { mode });
+  }
+  for (const args of [['add', '.'], ['commit', '-m', 'release']]) {
+    const result = await run(args);
+    assert.equal(result.exitCode, 0, result.stderr);
+  }
+  const tree = await run(['ls-tree', 'HEAD']);
+  assert.match(tree.stdout, /100755 blob [a-f0-9]+\tprogram/);
+  assert.match(tree.stdout, /100644 blob [a-f0-9]+\tdocument/);
+
+  // Recorded Git 2.56.1 ZIP external attributes: program has 0o111,
+  // document has zero executable bits. Read the central directory directly.
+  for (const [name, executable] of [['program', 0o111], ['document', 0]] as const) {
+    const result = await run(['archive', '--format=zip', '--prefix=release/', '-o', 'release.zip', 'HEAD', name]);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const bytes = await readFuseFile(fs, '/repo/release.zip');
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    assert.equal(view.getUint32(bytes.length - 22, true), 0x06054b50);
+    assert.equal(view.getUint16(bytes.length - 12, true), 1);
+    const directory = view.getUint32(bytes.length - 6, true);
+    assert.equal(view.getUint32(directory, true), 0x02014b50);
+    assert.equal((view.getUint32(directory + 38, true) >>> 16) & 0o111, executable);
+    const nameLength = view.getUint16(directory + 28, true);
+    assert.equal(new TextDecoder().decode(bytes.subarray(directory + 46, directory + 46 + nameLength)), `release/${name}`);
+  }
+});

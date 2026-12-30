@@ -738,7 +738,7 @@
           "portable": true
         },
         "safe-bash-command-pandoc": {
-          "version": "0.0.105",
+          "version": "0.0.106",
           "dependencies": {
             "@poe-code/compression": "npm:@poe-platform/compression@0.0.41",
             "@poe-code/document-converter-rust": "npm:@poe-platform/document-converter-rust@0.1.42",
@@ -5037,7 +5037,7 @@
     "safe-bash-search-engine": "npm:@poe-platform/safe-bash-search-engine@0.0.62",
     "safe-bash-command-column": "npm:@poe-platform/safe-bash-command-column@0.0.66",
     "safe-bash-command-sponge": "npm:@poe-platform/safe-bash-command-sponge@0.0.44",
-    "safe-bash-command-pandoc": "npm:@poe-platform/safe-bash-command-pandoc@0.0.105",
+    "safe-bash-command-pandoc": "npm:@poe-platform/safe-bash-command-pandoc@0.0.106",
     "safe-bash-command-rg": "npm:@poe-platform/safe-bash-command-rg@0.0.76",
     "@types/node": "^22.20.1",
     "safe-bash-command-openssl": "npm:@poe-platform/safe-bash-command-openssl@0.0.48",

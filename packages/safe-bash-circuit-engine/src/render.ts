@@ -40,6 +40,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     return [e.start, e.end, [e.start[0], e.start[1] - font] as const,
       [e.start[0] + width, e.start[1] + lines.length * font * 1.4] as const];
   });
+  if (!points.length) points.push([0, 0], [240, 80]);
   let bytes = 0;
   const parts: string[] = [];
   const emit = (value: string): void => {
@@ -202,6 +203,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
   emit(`<svg xmlns="http://www.w3.org/2000/svg" width="${f(width)}" height="${f(height + 52)}" viewBox="0 0 ${f(width)} ${f(height + 52)}" role="img" aria-label="Circuit simulation" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">`);
   emit(`<rect width="100%" height="100%" rx="12" fill="${palette.canvas}"/><path d="M0 52H${f(width)}" stroke="${palette.border}"/>`);
   emit(`<text x="24" y="32" fill="${palette.text}" font-size="14" font-weight="600">Circuit</text><text x="${f(width - 24)}" y="32" fill="${palette.muted}" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" text-anchor="end">${escape(formatQuantity(state.time, "s"))}</text>`);
+  if (!circuit.elements.length) emit(text(width / 2, 52 + height / 2, "Empty circuit", palette.muted, 14));
   emit(`<g transform="translate(${f(-minX)} ${f(52 - minY)})" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none">`);
   parts.push(body);
   emit("</g></svg>");

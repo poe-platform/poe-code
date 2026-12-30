@@ -24,6 +24,11 @@ test("bounds input and element counts before solving", () => {
   expect(() => parseCircuit("r 0 0 80 0 0 1", { maxElements: 0 })).toThrow("element limit");
 });
 
+test("missing input does not masquerade as an intentionally empty circuit", () => {
+  expect(() => parseCircuit(" \n\t")).toThrow("circuit contains no elements");
+  expect(() => parseCircuit("# just a comment")).toThrow("circuit contains no elements");
+});
+
 test("preserves escaped text without treating it as electrical data", () => {
   const circuit = parseCircuit(String.raw`x 0 0 80 0 4 24 A\s&\sB`);
   expect(circuit.elements[0]!.label).toBe("A & B");

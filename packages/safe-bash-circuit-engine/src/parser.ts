@@ -27,6 +27,7 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
   const elements: CircuitElement[] = [];
   let timeStep = 5e-6;
   const xml = source.trimStart().startsWith("<");
+  let hasHeader = xml;
   const records = xml ? xmlCircuitRecords(source, limits) : source.split("\n").map(tokens);
   for (const [index, words] of records.entries()) {
     const type = words[0];
@@ -41,6 +42,7 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
     if (type === "$") {
       timeStep = number(2);
       if (timeStep <= 0 || timeStep > 1) fail("time step must be between 0 and 1 second");
+      hasHeader = true;
       continue;
     }
     // Scope display settings, sliders, and viewport metadata carry no circuit branches.
@@ -112,6 +114,6 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
     elements.push(Object.freeze({ kind: kind!, type, start: [coordinates[0]!, coordinates[1]!] as const,
       end: [coordinates[2]!, coordinates[3]!] as const, flags, params: Object.freeze(params), label, line: index + 1 }));
   }
-  if (!elements.length) throw new Error("circuit contains no elements");
+  if (!elements.length && !hasHeader) throw new Error("circuit contains no elements");
   return Object.freeze({ elements: Object.freeze(elements), timeStep });
 }

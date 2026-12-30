@@ -93,3 +93,19 @@ test("adjacent four-input gates in the public mux8 leave clearance between their
   expect(bounds[0]!.top).toBeLessThan(96); // Encloses the outer input at y=96.
   expect(bounds[0]!.bottom).toBeGreaterThan(160);
 });
+
+test.each(["$ 1 5.0E-6 10 50 5.0\n", '<cir ts="0.000005"/>'])("intentionally empty circuit renders a bounded empty state: %s", source => {
+  // The legacy source is the unchanged public circuits/blank.txt example.
+  const circuit = parseCircuit(source), simulation = new CircuitSimulation(circuit);
+  const state = simulation.advance(0.001);
+  expect(state.elements).toEqual([]);
+  expect(state.time).toBeCloseTo(0.001, 12);
+  const svg = renderCircuit(circuit, state);
+  expect(svg).toContain("Empty circuit");
+  const root = parseXml(svg);
+  for (const name of ["width", "height"]) {
+    const value = Number(root.attributes.find(a => a.name === name)!.value);
+    expect(value).toBeGreaterThan(0);
+    expect(value).toBeLessThan(1000);
+  }
+});

@@ -131,3 +131,19 @@ it.each([
   expect(snapshot.execution).toBeDefined();
   expect(await run(source,{snapshot})).toMatchObject({ok:true,returnValue:1});
 });
+
+it("advances inherited Proxy iterator lookup with one step per slice",async()=>{
+  const source=`const log=[];const proto=new Proxy({[Symbol.iterator](){log.push("factory");let i=0;return {next(){return {done:i>0,value:i++}}}}},
+    {get(t,k,r){log.push(typeof k==="symbol"?"iterator":k);return Reflect.get(t,k,r)}});
+    const value=Object.create(proto);await 0;return [[...value],log]`;
+  const expected={ok:true,returnValue:[[0],["iterator","factory"]]};
+  const live=run(source);let snapshot=JSON.parse(await dump(live)),result;
+  expect(await live).toMatchObject(expected);
+  for(let slice=0;slice<100;slice++){
+    const task=run(source,{snapshot,budget:new Budget({maxSteps:1})});
+    try{result=await task;break}catch(error){expect(error).toMatchObject({code:"budgetExceeded",budget:"steps"})}
+    snapshot=JSON.parse(await dump(task,{onFailure:"checkpoint"}));
+    expect(snapshot.execution).toBeDefined();
+  }
+  expect(result).toMatchObject(expected);
+});

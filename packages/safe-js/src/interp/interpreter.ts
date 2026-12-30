@@ -4200,9 +4200,9 @@ function getPropertyValue(
   let proxyBoundary: object | undefined;
   const lookup: {value?: SandboxValue; depth?: number} = progress === undefined ? {} : progress.lookup ??= {};
   const descriptor = getSandboxPropertyDescriptor(target, property, context.budget, proxy => { proxyBoundary = proxy; }, undefined, lookup);
-  if (progress !== undefined) delete progress.lookup;
   if (proxyBoundary !== undefined)
     return sandboxGetProperty(proxyBoundary as SandboxValue, property, receiver, context.budget, services,undefined,progress);
+  if (progress !== undefined) delete progress.lookup;
   if (descriptor !== undefined) {
     return readPropertyDescriptor(descriptor, receiver, progress === undefined ? services : {
       ...services, invokeClosure: (getter, args, thisValue) => {
@@ -6342,9 +6342,7 @@ async function acquireIterator(
     const lookupContext: SandboxCallContext = {...callContext,
       getProperty: (value, property, _source, child) => sandboxGetProperty(value, property, value, context.budget, lookupContext, undefined, child)};
     state.property ??= {phase:"init"};
-    const lookup = target !== null && target !== undefined && typeof target !== "object"
-      ? getBoxedPrototype(target, context.budget) : target;
-    const value = await sandboxGetProperty(lookup, key, target, context.budget, lookupContext, undefined, state.property as PropertyOperationState);
+    const value = await getPropertyValue(target, key, context, target, lookupContext, state.property as PropertyOperationState);
     delete state.property;
     return value;
   };

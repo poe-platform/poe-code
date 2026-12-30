@@ -29,14 +29,16 @@ fn entries(bytes: &[u8]) -> Vec<(String, Vec<u8>)> {
                     .to_string(),
             );
         } else if header[156] != b'g' {
-            assert_eq!(header[156], b'0');
+            assert!(matches!(header[156], b'0' | b'5'));
             let name = long_name.take().unwrap_or_else(|| {
                 std::str::from_utf8(&header[..100])
                     .unwrap()
                     .trim_end_matches('\0')
                     .to_string()
             });
-            entries.push((name, data.to_vec()));
+            if header[156] == b'0' {
+                entries.push((name, data.to_vec()));
+            }
         }
         offset += 512 + size.div_ceil(512) * 512;
     }

@@ -4474,23 +4474,50 @@ pub fn execute_git_cli_with_input(
                     append_tar_record(&mut archive_bytes, "pax_global_header", comment.as_bytes(), b'g', 0o666, &[]);
                 }
             }
-            for (fpath, selected) in files.into_iter().zip(selected) {
-                if !selected || attributes.is_ignored(&fpath) { continue; }
-                let entry = &tree[&fpath];
-                let Ok(mut blob_res) = crate::commands::plumbing::read_blob(fs, &gitdir, &entry.oid, None) else {
-                    continue;
+            // Retain parents before filtering children: an ignored placeholder
+            // must not erase its directory. Trailing slashes also give Git's tree order.
+            let mut entries = std::collections::BTreeSet::new();
+            for (fpath, selected) in files.iter().zip(selected) {
+                if !selected { continue; }
+                entries.insert(fpath.clone());
+                let mut path = fpath.as_str();
+                while let Some((parent, _)) = path.rsplit_once('/') {
+                    if parent.len() < directory_prefix.len() { break; }
+                    entries.insert(format!("{parent}/"));
+                    path = parent;
+                }
+            }
+            // Git writes the prefix itself only when it ends with a slash.
+            for fpath in std::iter::once(String::new()).filter(|_| prefix.ends_with('/')).chain(entries) {
+                let is_directory = fpath.is_empty() || fpath.ends_with('/');
+                if !fpath.is_empty() && attributes.is_ignored(fpath.trim_end_matches('/'), is_directory) { continue; }
+                let (mode, mut data) = if is_directory {
+                    ("040000", Vec::new())
+                } else {
+                    let entry = &tree[&fpath];
+                    let Ok(blob) = crate::commands::plumbing::read_blob(fs, &gitdir, &entry.oid, None) else {
+                        continue;
+                    };
+                    (entry.mode.as_str(), blob.blob)
                 };
-                if entry.mode != "120000" && attributes.is_substituted(&fpath)
+                if !is_directory && mode != "120000" && attributes.is_substituted(&fpath)
                     && let Some(commit) = &commit
                 {
-                    blob_res.blob = crate::cli_archive::substitute(&blob_res.blob, &commit.oid, &commit.commit);
+                    data = crate::cli_archive::substitute(&data, &commit.oid, &commit.commit);
                 }
-                let entry_name = format!("{prefix}{}", &fpath[directory_prefix.len()..]);
+                let entry_name = if fpath.is_empty() { prefix.clone() }
+                    else { format!("{prefix}{}", &fpath[directory_prefix.len()..]) };
                 if let Some(zip) = &mut zip {
                     let options = zip::write::SimpleFileOptions::default()
                         .compression_method(zip::CompressionMethod::Stored);
-                    if entry.mode == "120000" {
-                        let target = match std::str::from_utf8(&blob_res.blob) {
+                    if is_directory {
+                        if let Err(error) = zip.add_directory(&entry_name, options.unix_permissions(0o755)) {
+                            return CliResult::err(128, format!("fatal: {error}\n"));
+                        }
+                        continue;
+                    }
+                    if mode == "120000" {
+                        let target = match std::str::from_utf8(&data) {
                             Ok(target) => target,
                             Err(error) => return CliResult::err(128, format!("fatal: {error}\n")),
                         };
@@ -4499,15 +4526,15 @@ pub fn execute_git_cli_with_input(
                         }
                         continue;
                     }
-                    let options = options.unix_permissions(if entry.mode == "100755" { 0o755 } else { 0o644 });
+                    let options = options.unix_permissions(if mode == "100755" { 0o755 } else { 0o644 });
                     if let Err(error) = zip.start_file(&entry_name, options) {
                         return CliResult::err(128, format!("fatal: {error}\n"));
                     }
-                    if let Err(error) = zip.write_all(&blob_res.blob) {
+                    if let Err(error) = zip.write_all(&data) {
                         return CliResult::err(128, format!("fatal: {error}\n"));
                     }
                 } else {
-                    append_tar_entry(&mut archive_bytes, &entry_name, &blob_res.blob, &entry.mode);
+                    append_tar_entry(&mut archive_bytes, &entry_name, &data, mode);
                 }
             }
             if let Some(zip) = zip {
@@ -6430,6 +6457,8 @@ fn append_tar_entry(out: &mut Vec<u8>, name: &str, data: &[u8], mode: &str) {
             append_tar_record(out, "././@LongLink", &long_link, b'K', 0o644, &[]);
         }
         append_tar_record(out, name, &[], b'2', 0o777, data);
+    } else if mode == "040000" {
+        append_tar_record(out, name, &[], b'5', 0o755, &[]);
     } else {
         append_tar_record(out, name, data, b'0', if mode == "100755" { 0o755 } else { 0o644 }, &[]);
     }

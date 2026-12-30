@@ -61,6 +61,9 @@ fn archive(
         let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
         for index in 0..zip.len() {
             let mut entry = zip.by_index(index).unwrap();
+            if entry.is_dir() {
+                continue;
+            }
             let mut content = Vec::new();
             entry.read_to_end(&mut content).expect("valid ZIP CRC");
             entries.insert(entry.name().to_string(), content);

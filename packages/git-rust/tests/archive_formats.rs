@@ -22,7 +22,8 @@ fn repo() -> MemoryFs {
 
 fn assert_zip(bytes: &[u8], prefix: &str) {
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).expect("readable ZIP directory");
-    assert_eq!(archive.len(), 4);
+    assert_eq!(archive.len(), 5 + usize::from(!prefix.is_empty()));
+    assert!(archive.by_name(&format!("{prefix}nested/")).unwrap().is_dir());
     for (name, expected) in [
         ("report", b"approved\n".as_slice()),
         ("forecast", b"draft\n".as_slice()),
@@ -157,7 +158,7 @@ fn archive_zip_preserves_committed_symlink_types_and_targets() {
             ok(&fs, &args);
             let bytes = fs.read("/repo/release.zip").unwrap();
             let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
-            assert_eq!(archive.len(), 5);
+            assert_eq!(archive.len(), 7 + usize::from(!prefix.is_empty()));
             let mut entry = archive.by_name(&format!("{prefix}links/report")).unwrap();
             // unix_mode is read from the central directory's external attributes.
             assert_eq!(entry.unix_mode().unwrap() & 0o170000, 0o120000);
@@ -210,6 +211,9 @@ fn archive_preserves_committed_executable_bits() {
                     let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
                     for index in 0..archive.len() {
                         let mut entry = archive.by_index(index).unwrap();
+                        if entry.is_dir() {
+                            continue;
+                        }
                         let mut content = Vec::new();
                         entry.read_to_end(&mut content).expect("valid ZIP CRC");
                         entries.push((
@@ -222,7 +226,7 @@ fn archive_preserves_committed_executable_bits() {
                     let mut archive = tar::Archive::new(bytes.as_slice());
                     for entry in archive.entries().unwrap() {
                         let mut entry = entry.unwrap();
-                        if entry.header().entry_type().is_pax_global_extensions() {
+                        if !entry.header().entry_type().is_file() {
                             continue;
                         }
                         let mut content = Vec::new();

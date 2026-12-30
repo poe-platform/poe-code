@@ -68,12 +68,12 @@ impl ExportAttributes {
         Ok(Self(attributes))
     }
 
-    pub(crate) fn is_ignored(&self, path: &str) -> bool {
+    pub(crate) fn is_ignored(&self, path: &str, is_directory: bool) -> bool {
         // Git prunes excluded directories before considering child overrides.
         std::iter::successors(Some(path), |path| {
             path.rsplit_once('/').map(|(parent, _)| parent)
         })
-        .any(|candidate| self.attribute_is_set(candidate, candidate != path, |rule| rule.ignored))
+        .any(|candidate| self.attribute_is_set(candidate, is_directory || candidate != path, |rule| rule.ignored))
     }
 
     pub(crate) fn is_substituted(&self, path: &str) -> bool {

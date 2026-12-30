@@ -176,6 +176,7 @@ export function callStringMethod(
     return callStringIndexed(value, methodName, args, budget, context);
   if (methodName === "slice" || methodName === "substring" || methodName === "substr")
     return callStringRange(value, methodName, args, budget, context);
+  if (methodName === "concat") return callConcat(value, args, budget, context);
   if (methodName === "replace" || methodName === "replaceAll")
     return callReplaceLikeMethod(value, methodName, args, budget, callClosure, context);
   const symbol = methodName === "match" ? Symbol.match
@@ -320,9 +321,6 @@ function callStringMethodBody(
       return value[methodName](args[0] as string, args[1] as number | undefined);
     return callStringSearch(value, methodName, args, budget, context);
   }
-  if (methodName === "concat" && args.some(argument => argument !== null && typeof argument === "object")) {
-    return callConcat(value, args, budget, context);
-  }
   if (methodName === "normalize") {
     const form = args[0];
     if (form === null || (typeof form !== "object" && typeof form !== "function"))
@@ -405,8 +403,6 @@ function callStringMethodBody(
     }
 
     switch (methodName) {
-      case "concat":
-        return budget.allocateString(value.concat(...args as string[]));
       case "toLowerCase":
         return budget.allocateString(value.toLowerCase());
       case "toUpperCase":
@@ -424,22 +420,71 @@ function callStringMethodBody(
   }
 }
 
-async function callConcat(
-  value: string,
+function callConcat(
+  receiver: SandboxValue,
   args: readonly SandboxValue[],
   budget: Budget,
   context?: SandboxCallContext
-): Promise<string> {
-  let result = budget.allocateString(value);
-  const release = retainValues(budget, () => [result]);
+): string | Promise<string> {
+  const frame = context?.reflectionFrame?.operation === "String.concat" ? context.reflectionFrame : undefined;
+  const state = (frame?.state ?? {phase: "step", index: 0, result: ""}) as {
+    phase: "step" | "primitive" | "string" | "append";
+    index: number; result: string; value?: SandboxValue; part?: string; conversion?: PrimitiveConversionState;
+  };
+  if (frame !== undefined) frame.state = state as unknown as SandboxValue;
+  const release = retainValues(budget, () => [receiver, ...args, state as unknown as SandboxValue]);
   try {
-    for (const argument of args) {
-      const text = sandboxString(argument, budget, context);
-      result = budget.allocateString(result + (typeof text === "string" ? text : await text));
-    }
-    return result;
-  } finally {
+    const result = advance();
+    if (typeof result !== "string") return result.finally(release);
     release();
+    return result;
+  } catch (error) {release(); throw error;}
+
+  function advance(): string | Promise<string> {
+    while (state.index <= args.length) {
+      if (state.phase === "step") {
+        budget.visitNode();
+        state.value = state.index === 0 ? receiver : args[state.index - 1];
+        state.phase = "primitive";
+      }
+      if (state.phase === "primitive") {
+        if (state.value !== null && typeof state.value === "object") return objectToPrimitive(
+          state.value, budget, context, new Set(), "string", false,
+          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}).then(value => {
+            state.value = value;
+            delete state.conversion;
+            state.phase = "string";
+            return advance();
+          });
+        delete state.conversion;
+        state.phase = "string";
+      }
+      if (state.phase === "string") {
+        try {
+          const part = sandboxString(state.value, budget, context);
+          if (typeof part !== "string") return part.then(text => {
+            state.part = text; delete state.value; state.phase = "append"; return advance();
+          });
+          state.part = part;
+        }
+        catch (error) {
+          if (frame?.state === state && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+          throw error;
+        }
+        delete state.value;
+        state.phase = "append";
+      }
+      try {budget.allocateStringLength(state.result.length + state.part!.length);}
+      catch (error) {
+        if (frame?.state === state && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+        throw error;
+      }
+      state.result += state.part!;
+      delete state.part;
+      state.index++;
+      state.phase = "step";
+    }
+    return state.result;
   }
 }
 

@@ -289,6 +289,7 @@ export const reflectionPaths = {
   "String.slice": ["String", "prototype", "slice"],
   "String.substring": ["String", "prototype", "substring"],
   "String.substr": ["String", "prototype", "substr"],
+  "String.concat": ["String", "prototype", "concat"],
   "String.match": ["String", "prototype", "match"],
   "String.search": ["String", "prototype", "search"],
   "String.matchAll": ["String", "prototype", "matchAll"],
@@ -374,6 +375,7 @@ export const reflectionPaths = {
 export type ReflectionOperation=keyof typeof reflectionPaths | "Host.await" | "Proxy.apply" | "Proxy.construct" | "Bound.construct" | "Class.construct" | "Function.construct" | "Import" | "Promise.fulfill" | "Promise.aggregate" | "Promise.finally" | "AsyncCleanup" | "Scope.dispose" | "Class.heritage" | "Class.key" | "AsyncGenerator.resume";
 // These operations retain their own progress when a step limit interrupts native work.
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
+  "String.concat",
   "String.repeat", "String.at", "String.charAt", "String.charCodeAt", "String.codePointAt",
   "String.slice", "String.substring", "String.substr",
   "String.fromCharCode", "String.fromCodePoint",

@@ -3163,6 +3163,29 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       }
       if (node.call !== undefined && (phase === "string" || phase === "apply")) throw new TypeError("Unexpected string range child call.");
     }
+    if (node.operation === "String.concat") validateStringConcat();
+    function validateStringConcat(): void {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid string concatenation frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase), index = integer(progress.index);
+      const phases: Record<string, string[]> = {step: [], primitive: ["value"], string: ["value"], append: ["part"]};
+      if (!Object.hasOwn(phases, phase)) throw new TypeError("Invalid string concatenation phase.");
+      fields(progress, ["phase", "index", "result", ...phases[phase]], ["conversion"]);
+      if (typeof progress.result !== "string" || index === 0 && progress.result !== "") throw new TypeError("Invalid string concatenation prefix.");
+      if (phase === "append" && typeof progress.part !== "string") throw new TypeError("Invalid string concatenation part.");
+      if (phase === "string" && progress.value !== null && typeof progress.value === "object" &&
+          !["undefined", "bigint", "number"].includes(String(record(progress.value).kind)) && reference(progress.value).kind !== "symbol")
+        throw new TypeError("Invalid string concatenation primitive.");
+      if (progress.conversion !== undefined) {
+        if (phase !== "primitive") throw new TypeError("Unexpected string concatenation conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value" ||
+            conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid string concatenation conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+      }
+      if (node.call !== undefined && phase !== "primitive") throw new TypeError("Unexpected string concatenation child call.");
+    }
     if (node.operation === "String.fromCharCode" || node.operation === "String.fromCodePoint") {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid string code frame.");
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase), index = integer(progress.index);

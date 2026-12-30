@@ -221,6 +221,8 @@ async function runCommand(context: CommandContext, limits: MikeLimits, work: Nat
           }
         }
         work.assertOpen();
+        // Zero-byte YAML operands contribute no documents; fallback is invocation-wide.
+        if (!bytes.length && (format === "yaml" || format === "kyaml")) continue;
         let text: string;
         try { text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes); }
         catch { throw new MikeError(`bad file '${filename}': invalid UTF-8`); }
@@ -244,14 +246,14 @@ async function runCommand(context: CommandContext, limits: MikeLimits, work: Nat
         }
         await decodeFormat(text, filename, fileIndex, options.frontMatter !== undefined && fileIndex === 0 ? "yaml" : format, yaml, work, accept, options);
       }
-      if (format === "json" && !hasDocument) {
+      if (!hasDocument && (format === "json" || format === "yaml" || format === "kyaml")) {
         work.document();
         work.node();
         const node = new yaml.Scalar(null);
         node.source = "";
         const doc = new yaml.Document<import("yaml").Node>();
         doc.contents = node;
-        const candidate = root({doc, filename: "", fileIndex: 0, documentIndex: 0, format: "json"});
+        const candidate = root({doc, filename: "", fileIndex: 0, documentIndex: 0, format: format === "json" ? "json" : "yaml"});
         if (options.all) all.push(candidate);
         else await print(await evaluator.run(program, [candidate]));
       }

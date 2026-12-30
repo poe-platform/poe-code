@@ -1,0 +1,2712 @@
+[
+  {
+    "name": "empty-0-eval-0",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      ".",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "{\"v\":3}\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-0-eval-1",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      "filename",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "\"b.yml\"\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-0-eval-2",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      "[fileIndex,documentIndex,.v]",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "[1,0,3]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-0-eval-3",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      ". as $d ireduce ([]; . + [$d.v])",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "[3]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-0-eval-4",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      "select(false) as $d ireduce ([42]; . + [$d])",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "[42]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-0-eval-5",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      "[.]",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "[{\"v\":3}]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-0-eval-all-0",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      ".",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "{\"v\":3}\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-0-eval-all-1",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      "filename",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "\"b.yml\"\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-0-eval-all-2",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      "[fileIndex,documentIndex,.v]",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "[1,0,3]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-0-eval-all-3",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      ". as $d ireduce ([]; . + [$d.v])",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "[3]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-0-eval-all-4",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      "select(false) as $d ireduce ([42]; . + [$d])",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "[42]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-0-eval-all-5",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      "[.]",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "[{\"v\":3}]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-1-eval-0",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      ".",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "v: 3\n",
+      "b.yml": ""
+    },
+    "expected": {
+      "stdout": "{\"v\":3}\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-1-eval-1",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      "filename",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "v: 3\n",
+      "b.yml": ""
+    },
+    "expected": {
+      "stdout": "\"a.yml\"\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-1-eval-2",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      "[fileIndex,documentIndex,.v]",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "v: 3\n",
+      "b.yml": ""
+    },
+    "expected": {
+      "stdout": "[0,0,3]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-1-eval-3",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      ". as $d ireduce ([]; . + [$d.v])",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "v: 3\n",
+      "b.yml": ""
+    },
+    "expected": {
+      "stdout": "[3]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-1-eval-4",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      "select(false) as $d ireduce ([42]; . + [$d])",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "v: 3\n",
+      "b.yml": ""
+    },
+    "expected": {
+      "stdout": "[42]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-1-eval-5",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      "[.]",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "v: 3\n",
+      "b.yml": ""
+    },
+    "expected": {
+      "stdout": "[{\"v\":3}]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-1-eval-all-0",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      ".",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "v: 3\n",
+      "b.yml": ""
+    },
+    "expected": {
+      "stdout": "{\"v\":3}\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-1-eval-all-1",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      "filename",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "v: 3\n",
+      "b.yml": ""
+    },
+    "expected": {
+      "stdout": "\"a.yml\"\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-1-eval-all-2",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      "[fileIndex,documentIndex,.v]",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "v: 3\n",
+      "b.yml": ""
+    },
+    "expected": {
+      "stdout": "[0,0,3]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-1-eval-all-3",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      ". as $d ireduce ([]; . + [$d.v])",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "v: 3\n",
+      "b.yml": ""
+    },
+    "expected": {
+      "stdout": "[3]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-1-eval-all-4",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      "select(false) as $d ireduce ([42]; . + [$d])",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "v: 3\n",
+      "b.yml": ""
+    },
+    "expected": {
+      "stdout": "[42]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-1-eval-all-5",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      "[.]",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "v: 3\n",
+      "b.yml": ""
+    },
+    "expected": {
+      "stdout": "[{\"v\":3}]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-2-eval-0",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      ".",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "",
+      "b.yml": ""
+    },
+    "expected": {
+      "stdout": "null\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-2-eval-1",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      "filename",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "",
+      "b.yml": ""
+    },
+    "expected": {
+      "stdout": "\"\"\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-2-eval-2",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      "[fileIndex,documentIndex,.v]",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "",
+      "b.yml": ""
+    },
+    "expected": {
+      "stdout": "[0,0,null]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-2-eval-3",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      ". as $d ireduce ([]; . + [$d.v])",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "",
+      "b.yml": ""
+    },
+    "expected": {
+      "stdout": "[]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-2-eval-4",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      "select(false) as $d ireduce ([42]; . + [$d])",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "",
+      "b.yml": ""
+    },
+    "expected": {
+      "stdout": "[42]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-2-eval-5",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      "[.]",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "",
+      "b.yml": ""
+    },
+    "expected": {
+      "stdout": "[null]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-2-eval-all-0",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      ".",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "",
+      "b.yml": ""
+    },
+    "expected": {
+      "stdout": "null\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-2-eval-all-1",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      "filename",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "",
+      "b.yml": ""
+    },
+    "expected": {
+      "stdout": "\"\"\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-2-eval-all-2",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      "[fileIndex,documentIndex,.v]",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "",
+      "b.yml": ""
+    },
+    "expected": {
+      "stdout": "[0,0,null]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-2-eval-all-3",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      ". as $d ireduce ([]; . + [$d.v])",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "",
+      "b.yml": ""
+    },
+    "expected": {
+      "stdout": "[]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-2-eval-all-4",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      "select(false) as $d ireduce ([42]; . + [$d])",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "",
+      "b.yml": ""
+    },
+    "expected": {
+      "stdout": "[42]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-2-eval-all-5",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      "[.]",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "",
+      "b.yml": ""
+    },
+    "expected": {
+      "stdout": "[null]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-3-eval-0",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      ".",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": " \n",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "null\n{\"v\":3}\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-3-eval-3",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      ". as $d ireduce ([]; . + [$d.v])",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": " \n",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "[]\n[3]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-3-eval-5",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      "[.]",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": " \n",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "[null]\n[{\"v\":3}]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-3-eval-all-0",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      ".",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": " \n",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "null\n{\"v\":3}\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-3-eval-all-3",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      ". as $d ireduce ([]; . + [$d.v])",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": " \n",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "[3]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-3-eval-all-5",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      "[.]",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": " \n",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "[null,{\"v\":3}]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-4-eval-0",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      ".",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "# heading\n",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "null\n{\"v\":3}\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-4-eval-3",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      ". as $d ireduce ([]; . + [$d.v])",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "# heading\n",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "[]\n[3]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-4-eval-5",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      "[.]",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "# heading\n",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "[null]\n[{\"v\":3}]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-4-eval-all-0",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      ".",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "# heading\n",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "null\n{\"v\":3}\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-4-eval-all-3",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      ". as $d ireduce ([]; . + [$d.v])",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "# heading\n",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "[3]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-4-eval-all-5",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      "[.]",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "# heading\n",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "[null,{\"v\":3}]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-5-eval-0",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      ".",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "---\n",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "null\n{\"v\":3}\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-5-eval-3",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      ". as $d ireduce ([]; . + [$d.v])",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "---\n",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "[]\n[3]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-5-eval-5",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      "[.]",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "---\n",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "[null]\n[{\"v\":3}]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-5-eval-all-0",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      ".",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "---\n",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "null\n{\"v\":3}\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-5-eval-all-3",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      ". as $d ireduce ([]; . + [$d.v])",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "---\n",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "[3]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-5-eval-all-5",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      "[.]",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "---\n",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "[null,{\"v\":3}]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-6-eval-0",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      ".",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "null\n",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "null\n{\"v\":3}\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-6-eval-3",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      ". as $d ireduce ([]; . + [$d.v])",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "null\n",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "[]\n[3]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-6-eval-5",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      "[.]",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "null\n",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "[null]\n[{\"v\":3}]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-6-eval-all-0",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      ".",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "null\n",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "null\n{\"v\":3}\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-6-eval-all-3",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      ". as $d ireduce ([]; . + [$d.v])",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "null\n",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "[3]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-6-eval-all-5",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      "[.]",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "null\n",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "[null,{\"v\":3}]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-7-eval-0",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      ".",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "v: 1\n",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "{\"v\":1}\n{\"v\":3}\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-7-eval-3",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      ". as $d ireduce ([]; . + [$d.v])",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "v: 1\n",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "[1]\n[3]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-7-eval-5",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      "[.]",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "v: 1\n",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "[{\"v\":1}]\n[{\"v\":3}]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-7-eval-all-0",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      ".",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "v: 1\n",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "{\"v\":1}\n{\"v\":3}\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-7-eval-all-3",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      ". as $d ireduce ([]; . + [$d.v])",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "v: 1\n",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "[1,3]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "empty-7-eval-all-5",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      "[.]",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "v: 1\n",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "[{\"v\":1},{\"v\":3}]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "2-eval-stdin-first-0",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      ". as $d ireduce ([]; . + [$d.v])",
+      "-",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "",
+      "b.yml": "v: 3\nitems: [3]\n"
+    },
+    "expected": {
+      "stdout": "[3]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "2-eval-stdin-first-9",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      ". as $d ireduce ([]; . + [{\"v\":$d.v,\"file\":($d | fileIndex),\"doc\":($d | documentIndex)}])",
+      "-",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "",
+      "b.yml": "v: 3\nitems: [3]\n"
+    },
+    "expected": {
+      "stdout": "[{\"v\":3,\"file\":1,\"doc\":0}]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "2-eval-stdin-last-0",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      ". as $d ireduce ([]; . + [$d.v])",
+      "a.yml",
+      "-"
+    ],
+    "stdin": "v: 3\nitems: [3]\n",
+    "files": {
+      "a.yml": "",
+      "b.yml": "v: 3\nitems: [3]\n"
+    },
+    "expected": {
+      "stdout": "[3]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "2-eval-stdin-last-9",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      ". as $d ireduce ([]; . + [{\"v\":$d.v,\"file\":($d | fileIndex),\"doc\":($d | documentIndex)}])",
+      "a.yml",
+      "-"
+    ],
+    "stdin": "v: 3\nitems: [3]\n",
+    "files": {
+      "a.yml": "",
+      "b.yml": "v: 3\nitems: [3]\n"
+    },
+    "expected": {
+      "stdout": "[{\"v\":3,\"file\":1,\"doc\":0}]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "2-eval-all-stdin-first-0",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      ". as $d ireduce ([]; . + [$d.v])",
+      "-",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "",
+      "b.yml": "v: 3\nitems: [3]\n"
+    },
+    "expected": {
+      "stdout": "[3]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "2-eval-all-stdin-first-9",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      ". as $d ireduce ([]; . + [{\"v\":$d.v,\"file\":($d | fileIndex),\"doc\":($d | documentIndex)}])",
+      "-",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "",
+      "b.yml": "v: 3\nitems: [3]\n"
+    },
+    "expected": {
+      "stdout": "[{\"v\":3,\"file\":1,\"doc\":0}]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "2-eval-all-stdin-last-0",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      ". as $d ireduce ([]; . + [$d.v])",
+      "a.yml",
+      "-"
+    ],
+    "stdin": "v: 3\nitems: [3]\n",
+    "files": {
+      "a.yml": "",
+      "b.yml": "v: 3\nitems: [3]\n"
+    },
+    "expected": {
+      "stdout": "[3]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "2-eval-all-stdin-last-9",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      ". as $d ireduce ([]; . + [{\"v\":$d.v,\"file\":($d | fileIndex),\"doc\":($d | documentIndex)}])",
+      "a.yml",
+      "-"
+    ],
+    "stdin": "v: 3\nitems: [3]\n",
+    "files": {
+      "a.yml": "",
+      "b.yml": "v: 3\nitems: [3]\n"
+    },
+    "expected": {
+      "stdout": "[{\"v\":3,\"file\":1,\"doc\":0}]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "implicit-stdin-eval-.",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      "."
+    ],
+    "stdin": "",
+    "files": {},
+    "expected": {
+      "stdout": "null\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "implicit-stdin-eval-42",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      "42"
+    ],
+    "stdin": "",
+    "files": {},
+    "expected": {
+      "stdout": "42\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "implicit-stdin-eval-[filename,fileIndex,documentIndex]",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      "[filename,fileIndex,documentIndex]"
+    ],
+    "stdin": "",
+    "files": {},
+    "expected": {
+      "stdout": "[\"\",0,0]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "implicit-stdin-eval-select(false)",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      "select(false)"
+    ],
+    "stdin": "",
+    "files": {},
+    "expected": {
+      "stdout": "",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "stdin-eval-.",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      ".",
+      "-"
+    ],
+    "stdin": "",
+    "files": {},
+    "expected": {
+      "stdout": "null\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "stdin-eval-42",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      "42",
+      "-"
+    ],
+    "stdin": "",
+    "files": {},
+    "expected": {
+      "stdout": "42\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "stdin-eval-[filename,fileIndex,documentIndex]",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      "[filename,fileIndex,documentIndex]",
+      "-"
+    ],
+    "stdin": "",
+    "files": {},
+    "expected": {
+      "stdout": "[\"\",0,0]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "stdin-eval-select(false)",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      "select(false)",
+      "-"
+    ],
+    "stdin": "",
+    "files": {},
+    "expected": {
+      "stdout": "",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "file-eval-.",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      ".",
+      "a.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": ""
+    },
+    "expected": {
+      "stdout": "null\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "file-eval-42",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      "42",
+      "a.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": ""
+    },
+    "expected": {
+      "stdout": "42\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "file-eval-[filename,fileIndex,documentIndex]",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      "[filename,fileIndex,documentIndex]",
+      "a.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": ""
+    },
+    "expected": {
+      "stdout": "[\"\",0,0]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "file-eval-select(false)",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      "select(false)",
+      "a.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": ""
+    },
+    "expected": {
+      "stdout": "",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "stdin-file-eval-.",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      ".",
+      "-",
+      "a.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": ""
+    },
+    "expected": {
+      "stdout": "null\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "stdin-file-eval-42",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      "42",
+      "-",
+      "a.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": ""
+    },
+    "expected": {
+      "stdout": "42\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "stdin-file-eval-[filename,fileIndex,documentIndex]",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      "[filename,fileIndex,documentIndex]",
+      "-",
+      "a.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": ""
+    },
+    "expected": {
+      "stdout": "[\"\",0,0]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "stdin-file-eval-select(false)",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      "select(false)",
+      "-",
+      "a.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": ""
+    },
+    "expected": {
+      "stdout": "",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "file-stdin-eval-.",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      ".",
+      "a.yml",
+      "-"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": ""
+    },
+    "expected": {
+      "stdout": "null\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "file-stdin-eval-42",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      "42",
+      "a.yml",
+      "-"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": ""
+    },
+    "expected": {
+      "stdout": "42\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "file-stdin-eval-[filename,fileIndex,documentIndex]",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      "[filename,fileIndex,documentIndex]",
+      "a.yml",
+      "-"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": ""
+    },
+    "expected": {
+      "stdout": "[\"\",0,0]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "file-stdin-eval-select(false)",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      "select(false)",
+      "a.yml",
+      "-"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": ""
+    },
+    "expected": {
+      "stdout": "",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "implicit-stdin-eval-all-.",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      "."
+    ],
+    "stdin": "",
+    "files": {},
+    "expected": {
+      "stdout": "null\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "implicit-stdin-eval-all-42",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      "42"
+    ],
+    "stdin": "",
+    "files": {},
+    "expected": {
+      "stdout": "42\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "implicit-stdin-eval-all-[filename,fileIndex,documentIndex]",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      "[filename,fileIndex,documentIndex]"
+    ],
+    "stdin": "",
+    "files": {},
+    "expected": {
+      "stdout": "[\"\",0,0]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "implicit-stdin-eval-all-select(false)",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      "select(false)"
+    ],
+    "stdin": "",
+    "files": {},
+    "expected": {
+      "stdout": "",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "stdin-eval-all-.",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      ".",
+      "-"
+    ],
+    "stdin": "",
+    "files": {},
+    "expected": {
+      "stdout": "null\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "stdin-eval-all-42",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      "42",
+      "-"
+    ],
+    "stdin": "",
+    "files": {},
+    "expected": {
+      "stdout": "42\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "stdin-eval-all-[filename,fileIndex,documentIndex]",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      "[filename,fileIndex,documentIndex]",
+      "-"
+    ],
+    "stdin": "",
+    "files": {},
+    "expected": {
+      "stdout": "[\"\",0,0]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "stdin-eval-all-select(false)",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      "select(false)",
+      "-"
+    ],
+    "stdin": "",
+    "files": {},
+    "expected": {
+      "stdout": "",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "file-eval-all-.",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      ".",
+      "a.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": ""
+    },
+    "expected": {
+      "stdout": "null\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "file-eval-all-42",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      "42",
+      "a.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": ""
+    },
+    "expected": {
+      "stdout": "42\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "file-eval-all-[filename,fileIndex,documentIndex]",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      "[filename,fileIndex,documentIndex]",
+      "a.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": ""
+    },
+    "expected": {
+      "stdout": "[\"\",0,0]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "file-eval-all-select(false)",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      "select(false)",
+      "a.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": ""
+    },
+    "expected": {
+      "stdout": "",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "stdin-file-eval-all-.",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      ".",
+      "-",
+      "a.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": ""
+    },
+    "expected": {
+      "stdout": "null\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "stdin-file-eval-all-42",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      "42",
+      "-",
+      "a.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": ""
+    },
+    "expected": {
+      "stdout": "42\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "stdin-file-eval-all-[filename,fileIndex,documentIndex]",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      "[filename,fileIndex,documentIndex]",
+      "-",
+      "a.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": ""
+    },
+    "expected": {
+      "stdout": "[\"\",0,0]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "stdin-file-eval-all-select(false)",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      "select(false)",
+      "-",
+      "a.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": ""
+    },
+    "expected": {
+      "stdout": "",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "file-stdin-eval-all-.",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      ".",
+      "a.yml",
+      "-"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": ""
+    },
+    "expected": {
+      "stdout": "null\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "file-stdin-eval-all-42",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      "42",
+      "a.yml",
+      "-"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": ""
+    },
+    "expected": {
+      "stdout": "42\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "file-stdin-eval-all-[filename,fileIndex,documentIndex]",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      "[filename,fileIndex,documentIndex]",
+      "a.yml",
+      "-"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": ""
+    },
+    "expected": {
+      "stdout": "[\"\",0,0]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "file-stdin-eval-all-select(false)",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      "select(false)",
+      "a.yml",
+      "-"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": ""
+    },
+    "expected": {
+      "stdout": "",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "yaml-eval-''",
+    "args": [
+      "eval",
+      ".",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "v: 3\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "yaml-eval-'# heading\\n'",
+    "args": [
+      "eval",
+      ".",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "# heading\n",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "# heading\n---\nv: 3\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "yaml-eval-'---\\n'",
+    "args": [
+      "eval",
+      ".",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "---\n",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "---\n---\nv: 3\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "yaml-eval-'null\\n'",
+    "args": [
+      "eval",
+      ".",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "null\n",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "null\n---\nv: 3\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "yaml-eval-all-''",
+    "args": [
+      "eval-all",
+      ".",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "v: 3\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "yaml-eval-all-'# heading\\n'",
+    "args": [
+      "eval-all",
+      ".",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "# heading\n",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "# heading\n---\nv: 3\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "yaml-eval-all-'---\\n'",
+    "args": [
+      "eval-all",
+      ".",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "---\n",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "---\n---\nv: 3\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "yaml-eval-all-'null\\n'",
+    "args": [
+      "eval-all",
+      ".",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "null\n",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "null\n---\nv: 3\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "indexes-eval",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      "[fileIndex,documentIndex,.v]",
+      "a.yml",
+      "b.yml",
+      "c.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "",
+      "b.yml": "v: 1\n---\nv: 2\n",
+      "c.yml": ""
+    },
+    "expected": {
+      "stdout": "[1,0,1]\n[1,1,2]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "order-eval",
+    "args": [
+      "eval",
+      "-o=json",
+      "-I=0",
+      "[.]",
+      "a.yml",
+      "b.yml",
+      "c.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "v: 1\n",
+      "b.yml": "",
+      "c.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "[{\"v\":1}]\n[{\"v\":3}]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "exit-status-empty-eval",
+    "args": [
+      "eval",
+      "-e",
+      "-o=json",
+      "-I=0",
+      ".",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "",
+      "b.yml": ""
+    },
+    "expected": {
+      "stdout": "null\n",
+      "stderr": "Error: no matches found\n",
+      "exitCode": 1
+    }
+  },
+  {
+    "name": "exit-status-real-eval",
+    "args": [
+      "eval",
+      "-e",
+      "-o=json",
+      "-I=0",
+      ".",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "{\"v\":3}\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "kyaml-empty-eval",
+    "args": [
+      "eval",
+      "-p=kyaml",
+      "-o=json",
+      "-I=0",
+      "[.]",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "",
+      "b.yml": ""
+    },
+    "expected": {
+      "stdout": "[null]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "kyaml-real-eval",
+    "args": [
+      "eval",
+      "-p=kyaml",
+      "-o=json",
+      "-I=0",
+      "[.]",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "[{\"v\":3}]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "indexes-eval-all",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      "[fileIndex,documentIndex,.v]",
+      "a.yml",
+      "b.yml",
+      "c.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "",
+      "b.yml": "v: 1\n---\nv: 2\n",
+      "c.yml": ""
+    },
+    "expected": {
+      "stdout": "[1,0,1,1,1,2]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "order-eval-all",
+    "args": [
+      "eval-all",
+      "-o=json",
+      "-I=0",
+      "[.]",
+      "a.yml",
+      "b.yml",
+      "c.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "v: 1\n",
+      "b.yml": "",
+      "c.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "[{\"v\":1},{\"v\":3}]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "exit-status-empty-eval-all",
+    "args": [
+      "eval-all",
+      "-e",
+      "-o=json",
+      "-I=0",
+      ".",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "",
+      "b.yml": ""
+    },
+    "expected": {
+      "stdout": "null\n",
+      "stderr": "Error: no matches found\n",
+      "exitCode": 1
+    }
+  },
+  {
+    "name": "exit-status-real-eval-all",
+    "args": [
+      "eval-all",
+      "-e",
+      "-o=json",
+      "-I=0",
+      ".",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "{\"v\":3}\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "kyaml-empty-eval-all",
+    "args": [
+      "eval-all",
+      "-p=kyaml",
+      "-o=json",
+      "-I=0",
+      "[.]",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "",
+      "b.yml": ""
+    },
+    "expected": {
+      "stdout": "[null]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  },
+  {
+    "name": "kyaml-real-eval-all",
+    "args": [
+      "eval-all",
+      "-p=kyaml",
+      "-o=json",
+      "-I=0",
+      "[.]",
+      "a.yml",
+      "b.yml"
+    ],
+    "stdin": "",
+    "files": {
+      "a.yml": "",
+      "b.yml": "v: 3\n"
+    },
+    "expected": {
+      "stdout": "[{\"v\":3}]\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  }
+]

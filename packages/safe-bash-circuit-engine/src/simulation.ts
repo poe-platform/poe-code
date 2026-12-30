@@ -409,7 +409,12 @@ export class CircuitSimulation {
     const time = this.state.time + timeStep;
     const channelVoltages = this.circuit.elements.map((e, i) => e.kind === "mosfet"
       ? this.nodes[i]!.map(node => node < 0 ? 0 : this.solution[node]!) : []);
+    const bipolarVoltages = this.circuit.elements.map((e, i) => e.kind === "transistor"
+      ? [1, 2].map(pin => e.params[0]! * (this.steps === 1 ? e.params[pin]!
+        : (this.solution[this.nodes[i]![0]!] ?? 0) - (this.solution[this.nodes[i]![pin]!] ?? 0))) : []);
     for (let iteration = 0; iteration < (nonlinear ? this.limits.maxIterations : 1); iteration++) {
+    const recoverBipolar = !hasMosfet && iteration >= Math.floor(this.limits.maxIterations / 2)
+      && bipolarVoltages.some(voltages => voltages.length > 0);
     // At a hysteresis knee the previous operating point can trap Newton's
     // method. Try the opposite transistor bias within the remaining budget;
     // the guess must still solve the original circuit equations.
@@ -486,6 +491,16 @@ export class CircuitSimulation {
         if (e.kind === "transistor" && this.steps === 1 && iteration === 0) {
           voltages[1] = voltages[0]! - e.params[1]!;
           voltages[2] = voltages[0]! - e.params[2]!;
+        }
+        // A stalled mixed circuit needs its supplies to reach their imposed
+        // values. Limit each transistor's junction stamp during recovery,
+        // instead of scaling every node by one tiny Newton damping factor.
+        if (e.kind === "transistor" && recoverBipolar) for (let pin = 1; pin < 3; pin++) {
+          const previous = bipolarVoltages[i]![pin - 1]!, proposed = e.params[0]! * (voltages[0]! - voltages[pin]!);
+          const limited = Math.min(proposed, Math.max(.5, previous + .1));
+          channelLimited ||= limited !== proposed;
+          bipolarVoltages[i]![pin - 1] = limited;
+          voltages[pin] = voltages[0]! - e.params[0]! * limited;
         }
         // Approach source/drain bias gradually while the gate follows its
         // driving signal. This avoids jumping onto an unstable latch solution.
@@ -602,7 +617,7 @@ export class CircuitSimulation {
     });
     if (!nonlinear || (!channelLimited && (delta < 1e-8 || devicesConverged))) { solution = next; converged = true; break; }
     // Damping bounds junction voltage changes while Newton finds the operating point.
-    let damping = hasMosfet || junctionOnly ? 1 : Math.min(1, 0.5 / delta);
+    let damping = recoverBipolar || hasMosfet || junctionOnly ? 1 : Math.min(1, 0.5 / delta);
     // Keep the normal startup path that resolves symmetric CMOS latches. If
     // it stalls, use the remaining iteration budget to damp all MOS terminals
     // together: floating gate guesses can otherwise jump between remote bias
@@ -623,7 +638,7 @@ export class CircuitSimulation {
     }
     for (const [i, e] of this.circuit.elements.entries()) {
       const pins = this.nodes[i]!;
-      const count = e.kind === "transistor" || (e.kind === "mosfet" && e.flags & 32) ? 3 : e.kind === "diode" || e.kind === "led" ? 2 : 0;
+      const count = (e.kind === "transistor" && !recoverBipolar) || (e.kind === "mosfet" && e.flags & 32) ? 3 : e.kind === "diode" || e.kind === "led" ? 2 : 0;
       const body = e.kind === "mosfet" ? pins.length === 4 ? 3 : e.flags & 1 ? 2 : 1 : 0;
       for (let pin = 1; pin < count; pin++) {
         if (pin === body) continue;

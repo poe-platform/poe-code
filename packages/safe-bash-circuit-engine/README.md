@@ -75,8 +75,7 @@ logarithmic frequency ramps, repeating or bidirectional, with continuous phase. 
 use Shockley's equation. Zener diodes include reverse breakdown at the saved
 voltage and a bent-cathode symbol. XML `default-zener` and custom `<dm>` Zener
 models preserve saturation current, ideality, breakdown voltage and series
-resistance. Some combined op-amp/transistor circuits still fail to converge;
-unsupported model parameters produce errors. Modern `default-led` LEDs include their series resistance,
+resistance. Unsupported model parameters produce errors. Modern `default-led` LEDs include their series resistance,
 ideality and saturation current. XML LEDs without a model use this modern default;
 legacy records retain `old-default-led` behavior. Op-amps use finite gain and output rails.
 NPN/PNP transistors use the default Ebers–Moll model with configurable forward

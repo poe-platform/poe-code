@@ -249,9 +249,11 @@ export class CircuitSimulation {
         connect(pins[0]!, ground);
     }
     const visited = new Set<string>();
-    // Prefer a voltage source's negative terminal so legacy single-loop
-    // examples retain their existing reference, independently in each island.
-    const references = [...circuit.elements.filter(e => e.kind === "voltage"), ...circuit.elements];
+    // With no explicit ground or rail, only the first voltage source supplies
+    // the fallback reference. Additional floating islands use file node order.
+    const firstSource = circuit.elements.some(e => ["ground", "rail", "sweep", "logic-input"].includes(e.kind))
+      ? undefined : circuit.elements.find(e => e.kind === "voltage");
+    const references = firstSource ? [firstSource, ...circuit.elements] : circuit.elements;
     for (const point of references.flatMap(e => elementPins(e, circuit.flags))) {
       const candidate = root(key(point));
       if (!adjacency.has(candidate) || visited.has(candidate)) continue;

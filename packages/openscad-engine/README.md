@@ -29,6 +29,8 @@ const geometry = await buildGeometry(scene, { fonts });
 - STL, OFF, OBJ and SVG assets read through your supplied filesystem callback.
   SVG supports paths, curves, strokes, transforms, internal references and
   selection by ID or Inkscape layer, with OpenSCAD's closed-path fill rules.
+- ASCII DXF drawings with lines, arcs, circles, ellipses, polylines, layers and
+  transformed block instances, including origin, scale and centering controls.
 - Text outlines with a bundled Liberation Sans Regular font, kerning,
   horizontal/vertical alignment and extrusion of curved letters and counters.
 - Height-map surfaces from numeric grids and PNG images, including inversion,

@@ -368,6 +368,13 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       } else
       emit(`<path d="M${f(left)} 0H${f(center - 10)}M${f(center + 10)} 0H${f(right)}M${f(center - 10)} -11L${f(center + 10)} 0L${f(center - 10)} 11ZM${f(center + 10)} -12V12${element.type === "z" ? `h-5m5 -24h5` : ""}" fill="${glow ? ledColor : palette.surface}"/>`);
       if (element.kind === "led") emit(`<path d="M${f(center + 2)} -17l8 -8m-5 0h5v5M${f(center + 12)} -14l8 -8m-5 0h5v5"/>`);
+    } else if (element.kind === "triode") {
+      const orientation = (element.flags & 1 ? -1 : 1) * (element.flags & 2 ? Math.sign(dy || dx) : 1);
+      emit(`<circle cx="${f(length)}" cy="0" r="24" fill="${palette.surface}" stroke="${palette.muted}"/>`);
+      emit(`<path d="M0 0H${f(length - 24)}" stroke="${voltageColor(measurement.voltages[1]!)}"/>`);
+      emit(`<path data-triode-grid="true" d="M${f(length - 20)} 0H${f(length + 20)}" stroke-dasharray="5 5" stroke="${voltageColor(measurement.voltages[1]!)}"/>`);
+      emit(`<path d="M${f(length)} ${-32 * orientation}V${-8 * orientation}M${f(length - 18)} ${-8 * orientation}H${f(length + 18)}" stroke="${voltageColor(measurement.voltages[0]!)}"/>`);
+      emit(`<path d="M${f(length - 16)} ${32 * orientation}V${8 * orientation}H${f(length + 16)}V${12 * orientation}" stroke="${voltageColor(measurement.voltages[2]!)}"/>`);
     } else if (element.kind === "transistor") {
       const polarity = element.params[0]!, orientation = polarity * (element.flags & 1 ? -1 : 1) * Math.sign(dy || dx);
       emit(`<path d="M0 0H${f(center - 10)}M${f(center - 10)} -12V12"/>`);
@@ -504,7 +511,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         emit(uprightText(leadLength - 4, -12, "+"));
       } else emit(`<path d="M0 0H${f(length)}"/><circle cx="${f(length)}" cy="0" r="3" fill="${palette.surface}"/>`);
     }
-    if (Math.abs(measurement.current) > 1e-10 && length > 40 && !["transistor", "mosfet", "jfet", "opamp", "comparator", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(element.kind)) {
+    if (Math.abs(measurement.current) > 1e-10 && length > 40 && !["transistor", "mosfet", "jfet", "triode", "opamp", "comparator", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(element.kind)) {
       const phase = ((measurement.charge * (["am-source", "fm-source"].includes(element.kind) ? -50_000 : 50_000)) % 1 + 1) % 1;
       emit(`<circle cx="${f(4 + phase * Math.max(4, left - 8))}" cy="0" r="2.5" fill="${palette.accent}" stroke="none"/>`);
     }

@@ -3,6 +3,13 @@ import type { CircuitElement, Point } from "./types.js";
 /** Terminal locations in the source coordinate system, shared by solver and drawing. */
 export function elementPins(element: CircuitElement, circuitFlags = 0): readonly Point[] {
   if (["text", "box", "line"].includes(element.kind)) return [];
+  if (element.kind === "triode") {
+    const [x, y] = element.start, [ex, ey] = element.end, dx = ex - x, dy = ey - y, length = Math.hypot(dx, dy);
+    if (!length) throw new Error(`line ${element.line}: triode requires a direction`);
+    const orientation = (element.flags & 1 ? -1 : 1) * (element.flags & 2 ? Math.sign(dy || dx) : 1);
+    return [[ex + 32 * dy / length * orientation, ey - 32 * dx / length * orientation], element.start,
+      [ex - (16 * dx + 32 * dy * orientation) / length, ey + (32 * dx * orientation - 16 * dy) / length]];
+  }
   if (element.kind === "phase-comparator") {
     const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32;
     const point = (column: number, row: number): Point => [x + (element.flags & 1024 ? 3 - column : column) * spacing,

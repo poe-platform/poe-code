@@ -98,6 +98,16 @@ function junction(voltage: number, element: CircuitElement, resistance = element
     conductance: conductance / (1 + resistance * conductance) };
 }
 
+/** Measured space-charge curve and grid conduction, in plate/grid/cathode order. */
+function triode(voltages: readonly number[], params: readonly number[]): { currents: number[]; conductances: number[][] } {
+  const plate = voltages[0]! - voltages[2]!, grid = voltages[1]! - voltages[2]!;
+  const drive = grid + plate / params[0]!;
+  const gm = drive > 0 ? 1.5 * Math.sqrt(drive) / params[1]! : 0;
+  const gp = drive > 0 ? gm / params[0]! : 1e-8, gg = grid > .01 ? 1 / 6000 : 0;
+  const ip = drive > 0 ? drive ** 1.5 / params[1]! : plate * gp, ig = grid * gg;
+  return { currents: [ip, ig, -ip - ig], conductances: [[gp, gm, -gp - gm], [0, gg, -gg], [-gp, -gm - gg, gp + gm + gg]] };
+}
+
 /** Ebers–Moll transport with Early effect: default Is=100 fA, reverse beta=1, at 300 K.
  * The B/C/E Jacobian and terminal currents share the same two junctions. */
 function bipolar(voltages: readonly number[], params: readonly number[]): { currents: number[]; conductances: number[][] } {
@@ -624,7 +634,7 @@ export class CircuitSimulation {
     // Gates and sampled switches do not request nonlinear iterations. A purely
     // linear circuit propagates one stage per step; analog devices can request
     // further solves that propagate those outputs within the same timestep.
-    const nonlinear = this.circuit.elements.some(e => ["diode", "led", "transistor", "mosfet", "jfet", "opamp", "comparator", "decade"].includes(e.kind));
+    const nonlinear = this.circuit.elements.some(e => ["diode", "led", "transistor", "mosfet", "jfet", "triode", "opamp", "comparator", "decade"].includes(e.kind));
     const hasLogic = this.circuit.elements.some(e => ["and", "nand", "or", "nor", "xor", "xnor", "flip-flop", "binary-counter", "latch", "shift-register", "phase-comparator", "segment-decoder", "rom", "adc", "dac", "multiplexer", "demultiplexer", "timer", "decade"].includes(e.kind));
     const junctionOnly = !hasLogic && !this.circuit.elements.some(e => e.kind === "opamp" || e.kind === "comparator");
     // Transistors and internal series junctions limit their own Newton steps.
@@ -848,7 +858,7 @@ export class CircuitSimulation {
         if (e.type !== "z" && e.type !== "175") model.conductance += .01 * (e.params[5] ?? 1 / Math.expm1(e.params[0]! / (2 * .025865)));
         conductance(a, b, model.conductance);
         current(a, b, model.current - model.conductance * voltage);
-      } else if (e.kind === "transistor" || e.kind === "mosfet" || e.kind === "jfet") {
+      } else if (e.kind === "transistor" || e.kind === "mosfet" || e.kind === "jfet" || e.kind === "triode") {
         const pins = this.nodes[i]!, voltages = pins.map(at);
         if (e.kind === "transistor" && this.steps === 1 && iteration === 0) {
           voltages[1] = voltages[0]! - e.params[1]!;
@@ -879,7 +889,10 @@ export class CircuitSimulation {
           voltages[pin] = previous + Math.max(-bound, Math.min(bound, voltages[pin]! - previous));
           channelVoltages[i]![pin] = voltages[pin]!;
         }
-        const model = e.kind === "transistor" ? bipolar(voltages, e.params) : fieldEffect(voltages, e);
+        // The measured off-grid shunt affects loaded voltage, but is not part
+        // of the triode's reported grid current.
+        if (e.kind === "triode" && voltages[1]! - voltages[2]! <= .01) conductance(pins[1]!, pins[2]!, 1e-8);
+        const model = e.kind === "triode" ? triode(voltages, e.params) : e.kind === "transistor" ? bipolar(voltages, e.params) : fieldEffect(voltages, e);
         for (let row = 0; row < pins.length; row++) {
           let offset = model.currents[row]!;
           for (let column = 0; column < pins.length; column++) {
@@ -1145,6 +1158,8 @@ export class CircuitSimulation {
           return Math.abs(value - linear) <= 1e-12 + 1e-8 * Math.abs(value);
         });
       }
+      // Triodes use the full nodal tolerance, without PN-junction early exit.
+      if (e.kind === "triode") return false;
       if (e.kind !== "diode" && e.kind !== "led") return true;
       if (e.type !== "z") {
         const [a = -1, b = -1] = this.junctionNodes[i]!;
@@ -1221,7 +1236,7 @@ export class CircuitSimulation {
     const elements: ElementState[] = this.circuit.elements.map((e, i) => {
       const voltages = this.nodes[i]!.map(voltageAt);
       const outputDevice = ["opamp", "comparator", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind);
-      const voltage = e.kind === "timer" ? voltages[5]! - (voltages[7] ?? 0) : outputDevice ? voltages.at(-1)! : (voltages[0] ?? 0) - (voltages[1] ?? 0);
+      const voltage = e.kind === "triode" ? voltages[0]! - voltages[2]! : e.kind === "timer" ? voltages[5]! - (voltages[7] ?? 0) : outputDevice ? voltages.at(-1)! : (voltages[0] ?? 0) - (voltages[1] ?? 0);
       let amperes = 0;
       if (e.kind === "resistor") amperes = voltage / e.params[0]!;
       if (e.kind === "spark-gap") amperes = voltage / e.params[digital[i] ? 0 : 1]!;
@@ -1259,9 +1274,10 @@ export class CircuitSimulation {
       }
       if (!Number.isFinite(amperes)) throw new Error("circuit numerical overflow");
       const channel = (e.kind === "mosfet" || e.kind === "jfet") ? fieldEffect(voltages, e) : undefined;
-      const currents = e.kind === "transistor" ? bipolar(voltages, e.params).currents
+      const currents = e.kind === "triode" ? triode(voltages, e.params).currents : e.kind === "transistor" ? bipolar(voltages, e.params).currents
         : channel ? channel.currents : voltages.map(() => 0);
-      if (e.kind === "transistor") amperes = currents[1]!;
+      if (e.kind === "triode") amperes = -currents[2]!;
+      else if (e.kind === "transistor") amperes = currents[1]!;
       else if (channel) amperes = channel.current;
       else if (e.kind === "gyrator") {
         currents[0] = (voltages[1]! - voltages[3]!) / e.params[0]!;

@@ -66,3 +66,11 @@ for (const pandoc_markdown of [false, true]) {
     await compare(text, {pandoc_markdown, strikeout: true});
   });
 }
+
+for (const strikeout of [false, true]) {
+  for (const subscript of [false, true]) {
+    it.each(["~alpha~", "~alpha~~", "~alpha~~~", "~alpha~~~~", "~雪~~", "Status: ~H2O~~.", "**~雪~~**"])(`retains subscript closing runs and budgets (${strikeout}, ${subscript}): %s`, async text => {
+      await compare(text, {pandoc_markdown: true, strikeout, subscript});
+    });
+  }
+}

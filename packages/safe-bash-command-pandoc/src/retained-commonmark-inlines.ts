@@ -45,6 +45,7 @@ export async function parseRetainedCommonMarkInlines(
   // Literal flag 2 stores source start/end in value/first child until emission.
   // Literal flag 3 stores the unused Pandoc tilde count in value.
   const root = await add([0, 0, 0, 0, 0]); let tail = root, delimiter = 0, bracket = 0, bracketCount = 0, delimiterCount = 0, serial = 0;
+  let subscriptOpener = 0;
   let spanStack = 0, spanDepth = 0;
   const append = async (value: RtfValue, text = false, children = 0) => {
     context.charge("nodes", 1); context.charge("retainedBytes", 128 + (text ? (await ast.range(value)).units * 2 : 0));
@@ -61,6 +62,7 @@ export async function parseRetainedCommonMarkInlines(
   };
   // Delimiters: node, character code, length, original, opens, closes, serial, previous, next, source position, script end (-2 for emphasis).
   const removeDelimiter = async (entry: number) => {
+    if (entry === subscriptOpener) subscriptOpener = 0;
     const fields = await get(entry, 9), previous = fields[7]!, next = fields[8]!;
     if (previous) await put(previous + 64, [next]);
     if (next) await put(next + 56, [previous]); else delimiter = previous;
@@ -269,7 +271,9 @@ export async function parseRetainedCommonMarkInlines(
     }
     const quote = extensions.smart && (unit === "'" || unit === '"');
     if (quote || unit === "*" || unit === "_" || unit === "^" && extensions.superscript || unit === "~" && (extensions.strikeout || extensions.subscript)) {
-      let end = i; while (await char(end) === unit && (!quote || end === i)) {await context.cooperate(); end++;}
+      // Reserve the first tilde for the active subscript; scan the remainder separately.
+      const subscriptClose = unit === "~" && subscriptOpener && (await get(subscriptOpener, 11))[10] === i;
+      let end = i; while (await char(end) === unit && (!(quote || subscriptClose) || end === i)) {await context.cooperate(); end++;}
       const script = end - i === 1 && (unit === "^" && extensions.superscript || unit === "~" && extensions.subscript);
       let scriptEnd = -2;
       if (script) {
@@ -297,7 +301,10 @@ export async function parseRetainedCommonMarkInlines(
         if (extensions.subscript) await put(node, [end - i, 3, 0]);
         await put(entry + 32, [Number(left && (!extensions.subscript || (end - i) % 2 === 0)), Number(right || previous === "\n")]);
       }
-      if (delimiter) await put(delimiter + 64, [entry]); delimiter = entry; i = end; continue;
+      if (delimiter) await put(delimiter + 64, [entry]); delimiter = entry;
+      if (subscriptClose) subscriptOpener = 0;
+      else if (pandocTildes && unit === "~" && script && scriptEnd !== -1) subscriptOpener = entry;
+      i = end; continue;
     }
     if (unit === "[" || unit === "!" && await char(i + 1) === "[") {
       if (unit === "[" && await char(i + 1) === "^" && footnote) {
@@ -458,7 +465,13 @@ export async function parseRetainedCommonMarkInlines(
   // Materialize directly into the backed AST. Traversal frames and the string
   // being coalesced use backing storage, including arbitrarily deep emphasis.
   const output = await ast.array(); let out = output, node = (await get(root, 5))[4]!, frame = 0, depth = 1, pending: RtfValue | undefined, fragments = 0, length = 0;
-  const push = async (value: RtfValue) => {context.charge("nodes", 1); context.charge("retainedBytes", 64); await ast.push(out, value);};
+  const push = async (value: RtfValue) => {
+    if (pandocTildes && await ast.name(value) === "Subscript" && !await ast.edge((await ast.content(value))!)) {
+      const previous = await ast.edge(out, true);
+      if (previous && await ast.name(previous) === "Subscript") return;
+    }
+    context.charge("nodes", 1); context.charge("retainedBytes", 64); await ast.push(out, value);
+  };
   const flush = async () => {
     if (pending) {context.checkpoint(fragments); context.charge("retainedBytes", length * 2); await push(await ast.tag("Str", pending)); pending = undefined; fragments = length = 0;}
   };

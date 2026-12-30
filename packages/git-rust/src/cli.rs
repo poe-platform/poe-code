@@ -141,7 +141,7 @@ pub fn execute_git_cli_with_input(
         }
         if filtered.is_empty() && args[idx] == "-c" && idx + 1 < args.len() {
             let (k, v) = args[idx + 1].split_once('=').unwrap_or((args[idx + 1], "true"));
-            config_scope.add(k.trim(), v.trim());
+            config_scope.add(k.trim(), v);
             idx += 2;
             continue;
         }
@@ -149,7 +149,7 @@ pub fn execute_git_cli_with_input(
             && let Some(kv) = args[idx].strip_prefix("-c")
             && let Some((k, v)) = kv.split_once('=')
         {
-            config_scope.add(k.trim(), v.trim());
+            config_scope.add(k.trim(), v);
             idx += 1;
             continue;
         }

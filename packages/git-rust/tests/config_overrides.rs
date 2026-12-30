@@ -14,6 +14,39 @@ fn repository() -> MemoryFs {
     fs
 }
 
+#[test]
+fn explicit_string_overrides_preserve_whitespace() {
+    let fs = repository();
+    ok(&fs, &["config", "audit.note", "original"]);
+    let before = fs.read("/repo/.git/config");
+    for value in [
+        " leading",
+        "trailing ",
+        " leading and trailing ",
+        "\tvalue\t",
+        "\nvalue\n",
+        "\u{a0}value\u{a0}",
+        "  ",
+        "plain",
+        "first=second",
+        "",
+    ] {
+        let setting = format!("audit.note={value}");
+        let result = execute_git_cli(
+            &fs,
+            "/repo",
+            &["-c", &setting, "config", "--get", "audit.note"],
+        );
+        assert_eq!(
+            (result.exit_code, result.stdout, result.stderr),
+            (0, format!("{value}\n"), String::new()),
+            "value={value:?}"
+        );
+        assert_eq!(fs.read("/repo/.git/config"), before);
+        assert_eq!(ok(&fs, &["config", "--get", "audit.note"]), "original\n");
+    }
+}
+
 fn boolean_override(value: &str, expected: bool) {
     for stored in [None, Some("false"), Some("true")] {
         let fs = repository();

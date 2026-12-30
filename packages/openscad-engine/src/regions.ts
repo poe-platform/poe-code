@@ -14,8 +14,8 @@ export function regionArea(contour: readonly Vec2[]): number {
   return area;
 }
 
-function* contains(region: Region, point: Vec2, direction: Vec2, budget: GeometryBudget): Generator<void, boolean> {
-  let inside = false;
+function* contains(region: Region, point: Vec2, direction: Vec2, budget: GeometryBudget, fillRule: "evenodd" | "nonzero"): Generator<void, boolean> {
+  let winding = 0;
   for (const contour of region.contours) for (let i = 0; i < contour.length; i++) {
     if (budget.step()) yield;
     const a = contour[i]!, b = contour[(i + 1) % contour.length]!;
@@ -26,36 +26,45 @@ function* contains(region: Region, point: Vec2, direction: Vec2, budget: Geometr
     // Classify p + infinitesimal * direction. A fixed offset can cross an
     // unrelated edge and erase narrow features at nearly tangent intersections.
     const side = Math.abs(orientation) <= roundoff ? cross(u, direction) : orientation;
-    if (u[1] > 0 ? side > 0 : side < 0) inside = !inside;
+    if (u[1] > 0 ? side > 0 : side < 0) winding += u[1] > 0 ? 1 : -1;
   }
-  return inside;
+  return fillRule === "nonzero" ? winding !== 0 : winding % 2 !== 0;
 }
 
 /** Merge nearby regions in a balanced tree so early unions stay small. */
 export function* unionRegions(regions: Region[], budget: GeometryBudget): Generator<void, Region> {
-  const items: { region: Region; x: number }[] = [];
+  const items: { region: Region; min: number; max: number }[] = [];
   for (const region of regions) {
     let min = Infinity, max = -Infinity;
     for (const contour of region.contours) for (const point of contour) {
       if (budget.step()) yield;
       min = Math.min(min, point[0]); max = Math.max(max, point[0]);
     }
-    if (min <= max) items.push({ region, x: (min + max) / 2 });
+    if (min <= max) items.push({ region, min, max });
   }
   if (budget.step(items.length * Math.ceil(Math.log2(items.length + 1)))) yield;
-  items.sort((a, b) => a.x - b.x);
-  let level = items.map(item => item.region);
+  items.sort((a, b) => a.min + a.max - b.min - b.max);
+  let level = items;
   while (level.length > 1) {
-    const next: Region[] = [];
-    for (let i = 0; i < level.length; i += 2) next.push(level[i + 1] ? yield* booleanRegion("union", level[i]!, level[i + 1]!, budget) : level[i]!);
+    const next: typeof items = [];
+    for (let i = 0; i < level.length; i += 2) {
+      const a = level[i]!, b = level[i + 1];
+      if (!b) { next.push(a); continue; }
+      if (budget.step()) yield;
+      const region: Region = a.max < b.min || b.max < a.min
+        ? { ...a.region, contours: [...a.region.contours, ...b.region.contours] }
+        : yield* booleanRegion("union", a.region, b.region, budget);
+      next.push({ region, min: Math.min(a.min, b.min), max: Math.max(a.max, b.max) });
+    }
     level = next;
   }
-  return level[0] ?? { dimension: 2, contours: [] };
+  return level[0]?.region ?? { dimension: 2, contours: [] };
 }
 
 /** Split the planar arrangement, retaining edges separating filled and empty space.
- * Input paths use the even-odd fill rule; output paths have material on the left. */
-export function* booleanRegion(operation: "union" | "difference" | "intersection", left: Region, right: Region, budget: GeometryBudget): Generator<void, Region> {
+ * Output paths have material on the left. Fonts use nonzero winding; SCAD
+ * polygons use even-odd filling, independent of the input path orientations. */
+export function* booleanRegion(operation: "union" | "difference" | "intersection", left: Region, right: Region, budget: GeometryBudget, fillRule: "evenodd" | "nonzero" = "evenodd"): Generator<void, Region> {
   const segments: Segment[] = [];
   const min: Vec2 = [Infinity, Infinity], max: Vec2 = [-Infinity, -Infinity];
   for (const region of [left, right]) for (const contour of region.contours) for (let i = 0; i < contour.length; i++) {
@@ -104,7 +113,7 @@ export function* booleanRegion(operation: "union" | "difference" | "intersection
   };
   const edges = new Map<string, [number, number]>();
   const occupied = function* (point: Vec2, direction: Vec2): Generator<void, boolean> {
-    const a = yield* contains(left, point, direction, budget), b = yield* contains(right, point, direction, budget);
+    const a = yield* contains(left, point, direction, budget, fillRule), b = yield* contains(right, point, direction, budget, fillRule);
     return operation === "union" ? a || b : operation === "difference" ? a && !b : a && b;
   };
   for (const segment of segments) {

@@ -557,7 +557,15 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
             if (intersects(cx - 20, cy - 20, cx + 20, cy + 20)) penalty += 4;
           }
           if ((other === element && !["mosfet", "jfet", "potentiometer"].includes(element.kind)) || ["text", "box", "line"].includes(other.kind)) continue;
-          const pins = [other.start, other.end, ...elementPins(other, circuit.flags)];
+          let pins = [other.start, other.end, ...elementPins(other, circuit.flags)];
+          if (other.kind === "ground") {
+            // The endpoint sets orientation, not the length of the ground
+            // symbol. Reserve its drawn bars instead of that invisible guide.
+            const angle = Math.atan2(other.end[1] - other.start[1], other.end[0] - other.start[0]);
+            const cos = Math.cos(angle), sin = Math.sin(angle);
+            pins = ([[0, 0], [12, -10], [12, 10], [17, -6], [17, 6], [22, -2], [22, 2]] as const)
+              .map(([x, y]) => [other.start[0] + x * cos - y * sin, other.start[1] + x * sin + y * cos] as const);
+          }
           const xs = pins.map(p => p[0]), ys = pins.map(p => p[1]);
           if (intersects(Math.min(...xs) - 3, Math.min(...ys) - 3, Math.max(...xs) + 3, Math.max(...ys) + 3)) penalty += other.kind === "wire" ? 1 : 4;
         }

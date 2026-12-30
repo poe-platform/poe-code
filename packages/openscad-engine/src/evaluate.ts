@@ -18,6 +18,7 @@ export interface Evaluation {
   scene: SceneNode[];
   echoes: ScadEcho[];
   diagnostics: Diagnostic[];
+  fonts: ReadonlyMap<string, Uint8Array>;
 }
 
 export class ScadEvaluationError extends Error {
@@ -57,7 +58,7 @@ function lookup(scope: Scope, name: string): { value: ScadValue } | undefined {
 }
 
 class Evaluator {
-  readonly result: Evaluation = { scene: [], echoes: [], diagnostics: [] };
+  readonly result: Evaluation = { scene: [], echoes: [], diagnostics: [], fonts: new Map() };
   private steps = 0;
   private values = 0;
   private callDepth = 0;
@@ -527,6 +528,7 @@ export async function evaluateScad(source: string, options: EvaluateOptions = {}
   const evaluator = new Evaluator(options);
   const sources = await loadSources(source, { ...options, onDiagnostic: evaluator.diagnostic });
   evaluator.imports = sources.imports;
+  evaluator.result.fonts = sources.fonts;
   const execution = evaluator.run(sources.statements);
   try {
     for (;;) {

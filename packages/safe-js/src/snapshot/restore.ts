@@ -518,6 +518,8 @@ export function restore(
               const aborted = state.signal?.aborted === true;
               return createAsyncFunctionHandler(driver, aborted ? "rejected" : "fulfilled", driver.generation, budget)
                 .call(aborted ? [createThrowCompletion(state.signal!.reason, budget, []).value] : []);
+            }).then(() => {
+              if (driver.phase === "waiting") asyncFunctionSuspensionNotifications.get(driver)?.();
             }).catch(error => {
               driver.phase = "done";
               driver.generator!.state = "done";

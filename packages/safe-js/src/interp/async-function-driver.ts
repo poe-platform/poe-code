@@ -60,6 +60,7 @@ export function bindAsyncFunctionSignal(driver: AsyncFunctionDriver, signal: Abo
     if (!(isFatalSandboxError(reason) || isFatalHostError(reason)) && (status === "fulfilled" || status === "rejected")) return;
     if ((isFatalSandboxError(reason) || isFatalHostError(reason))) {
       release();
+      driver.generation++;
       driver.phase = "running";
       await withFatalPromiseCleanup(() => advanceAsyncFunction(driver, "rejected", reason, budget, context));
       return;
@@ -120,6 +121,7 @@ export function createAsyncFunctionHandler(driver: AsyncFunctionDriver, action: 
     call: async ([value]) => {
       if (driver.phase !== "waiting" || driver.generation !== generation) return undefined;
       abortReleases.get(driver)?.();
+      driver.generation++;
       driver.phase = "running";
       if (driver.generator?.state === "done") {
         driver.phase = "done";

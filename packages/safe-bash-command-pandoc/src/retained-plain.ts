@@ -17,6 +17,7 @@ type Job = {
   style?: string; delimiter?: string; start?: number; first?: string; rest?: string; empty?: string;
   table?: number | undefined; parts?: Job[]; setCount?: number; noJoin?: boolean; always?: boolean;
   flatten?: boolean | undefined;
+  leading?: boolean; trailing?: boolean;
 };
 
 /** All pending writer calls, paths and intermediate text live in caller storage.
@@ -38,6 +39,11 @@ class PlainTape {
     let lines = 1;
     for await (const chunk of this.text.chunks(value)) for (const char of chunk) if (char === "\n") lines++;
     return lines;
+  }
+  private async lineBoundary(value: TextRange, end: boolean): Promise<boolean> {
+    for await (const chunk of this.text.chunks(end ? {...value, first: value.last} : value))
+      return end ? chunk.endsWith("\n") : chunk.startsWith("\n");
+    return false;
   }
   private async record(value: unknown): Promise<number> {
     const payload = new TextEncoder().encode(JSON.stringify(value)), bytes = new Uint8Array(8 + payload.length);
@@ -88,37 +94,40 @@ class PlainTape {
       }
     }
   }
-  private async script(value: TextRange, subscript: boolean, prefix: string): Promise<TextRange> {
+  private async script(value: TextRange, subscript: boolean, prefix: string, leading: boolean, trailing: boolean): Promise<{text: TextRange; enclosed: boolean}> {
     if (Number.isFinite(this.context.limits.retainedBytes)) this.context.charge("retainedBytes", value.units * 2);
     // Check the entire script before emitting Unicode: a later unsupported
     // character makes the whole script fall back to its original text.
     for await (const chunk of this.text.chunks(value)) if (plainScriptText(chunk, subscript) === undefined) {
-      const output = await this.text.from([prefix]);
-      await this.text.append(output, value);
-      await this.text.append(output, await this.text.from([")"]));
+      const output = await this.text.from([prefix, leading ? " " : ""]);
+      // Pandoc renders the entire script as literal text, including its spaces.
+      await this.text.append(output, await this.text.from(this.text.chunks(value)));
+      await this.text.append(output, await this.text.from([trailing ? " " : "", ")"]));
       this.reserveJoin(output, 3);
-      return output;
+      return {text: output, enclosed: true};
     }
     const chunks = this.text.chunks(value);
-    return this.text.from((async function* () {
+    return {text: await this.text.from((async function* () {
       for await (const chunk of chunks) yield plainScriptText(chunk, subscript)!;
-    })());
+    })()), enclosed: false};
   }
   async render(): Promise<TextRange> {
     const blocks = (await this.tree.property(this.tree.rootPosition, "blocks"))!;
     await this.push(this.list(blocks, await this.path(0, "$.blocks"), "block", "", true));
-    let result = emptyText(), count = 0, smallCaps = 0;
+    let result = emptyText(), count = 0, smallCaps = 0, leading = false, trailing = false;
     while (this.top) {
       await this.context.cooperate();
       const frame = await this.read<{parent: number; job: Job}>(this.top);
       this.top = frame.parent;
       const job = frame.job;
-      if (job.op === "empty") {result = emptyText(); count = 0; continue;}
-      if (job.op === "scalar") {result = await this.text.from(this.tree.scalarChunks(job.node)); count = 1; continue;}
+      if (job.op === "empty") {result = emptyText(); count = 0; leading = trailing = false; continue;}
+      if (job.op === "scalar") {result = await this.text.from(this.tree.scalarChunks(job.node)); count = 1; leading = trailing = false; continue;}
       if (job.op === "post") {
         if (job.mode === "SmallCaps") smallCaps--;
         if (job.mode === "Subscript" || job.mode === "Superscript") {
-          result = await this.script(result, job.mode === "Subscript" && await this.subscriptInlines(job.node), job.mode === "Subscript" ? "_(" : "^(");
+          const script = await this.script(result, job.mode === "Subscript" && await this.subscriptInlines(job.node), job.mode === "Subscript" ? "_(" : "^(", leading, trailing);
+          result = script.text;
+          if (script.enclosed) leading = trailing = false;
         }
         if (job.mode === "wrap" && !(this.options.wrap === "none" || this.options.wrap === "preserve" || this.options.wrap === undefined && this.options.columns === undefined)) {
           if (Number.isFinite(this.context.limits.retainedBytes)) this.context.charge("retainedBytes", result.units * 4);
@@ -140,7 +149,10 @@ class PlainTape {
           } else result = await this.text.from([job.empty ?? ""]);
         }
         if (job.mode === "surround") {
-          const output = await this.text.from([job.first!]); await this.text.append(output, result); await this.text.append(output, await this.text.from([job.rest!])); result = output; this.reserveJoin(result, 3);
+          const output = await this.text.from([job.first!, leading ? " " : ""]);
+          await this.text.append(output, result);
+          await this.text.append(output, await this.text.from([trailing && result.units ? " " : "", job.rest!]));
+          result = output; leading = trailing = false; this.reserveJoin(result, 3);
         }
         if (job.mode === "tableCell") {
           for await (const chunk of this.text.chunks(result)) if (/[\n\r\t]/u.test(chunk)) {
@@ -155,6 +167,16 @@ class PlainTape {
           job.text = emptyText(); job.count = 0; job.index = 0;
           if (job.op === "list") {job.cursor = job.node + 32; job.end = (await this.tree.describe(job.node)).end;}
         } else {
+          if (job.mode === "inline") {
+            // Persist pending semantic separators in the job, never in literal
+            // text. This also carries separators through empty nested wrappers.
+            if (!job.text!.units) job.leading ||= leading;
+            if (result.units) {
+              if (job.text!.units && (job.trailing || leading) && !await this.lineBoundary(job.text!, true) && !await this.lineBoundary(result, false))
+                await this.text.append(job.text!, await this.text.from([" "], true));
+              job.trailing = trailing;
+            } else job.trailing ||= leading || trailing;
+          }
           const include = job.byCount ? count > 0 : job.skip ? result.units > 0 : true;
           if (include) {
             const flattenedBlocks = job.mode === "block" && job.flatten;
@@ -180,6 +202,8 @@ class PlainTape {
         if (child) {job.stage = 1; await this.push(job); await this.push({...child, table: job.table, flatten: job.flatten});}
         else {
           result = job.text!; count = job.count!;
+          leading = job.mode === "inline" && !!job.leading;
+          trailing = job.mode === "inline" && !!job.trailing;
           if (!job.noJoin) this.reserveJoin(result, job.mode === "block" ? Math.max(0, count * 2 - 1) : count);
         }
         continue;
@@ -236,11 +260,13 @@ class PlainTape {
         await this.push({...job, op: "parts", parts: [await rows(head), {...this.list(bodies.node, bodies.path, "body", "\n", false, true), noJoin: true}, await rows(foot)], sep: "\n", byCount: true, noJoin: true}); continue;
       }
       if (job.op === "block" || job.op === "inline") {
+        leading = trailing = false;
         const tag = await this.tag(job.node), content = await this.tree.property(job.node, "c");
         const cp = await this.path(job.path, ".c");
         const contentPart = async (op: string, index: number): Promise<Job> => ({op, node: await this.at(content!, index), path: await this.path(cp, `[${index}]`)});
         if (["Str", "Space", "SoftBreak", "LineBreak", "HorizontalRule"].includes(tag)) {
-          result = tag === "Str" ? await this.text.from(this.tree.scalarChunks(content!)) : await this.text.from([tag === "Space" ? " " : tag === "SoftBreak" ? this.options.wrap === "preserve" ? "\n" : " " : tag === "HorizontalRule" ? job.flatten ? "" : "-".repeat(72) : "\n"]);
+          leading = trailing = tag === "Space" || tag === "SoftBreak" && this.options.wrap !== "preserve";
+          result = leading ? emptyText() : tag === "Str" ? await this.text.from(this.tree.scalarChunks(content!)) : await this.text.from([tag === "HorizontalRule" ? job.flatten ? "" : "-".repeat(72) : "\n"]);
           if (tag === "Str" && smallCaps) {
             if (Number.isFinite(this.context.limits.retainedBytes)) this.context.charge("retainedBytes", result.units * 6);
             const chunks = this.text.unicodeChunks(result);

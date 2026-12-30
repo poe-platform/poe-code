@@ -17,12 +17,13 @@ export class BackedText {
     target.last = source.last;
     target.units += source.units;
   }
-  async from(source: Iterable<string> | AsyncIterable<string>): Promise<TextRange> {
+  async from(source: Iterable<string> | AsyncIterable<string>, breakable = false): Promise<TextRange> {
     const result = emptyText();
     for await (const text of source) for (let offset = 0; offset < text.length; offset += 4096) {
       const count = Math.min(4096, text.length - offset), bytes = new Uint8Array(16 + count * 2);
       const view = new DataView(bytes.buffer);
-      view.setFloat64(8, count, true);
+      view.setUint32(8, count, true);
+      view.setUint8(12, breakable ? 1 : 0);
       for (let i = 0; i < count; i++) view.setUint16(16 + i * 2, text.charCodeAt(offset + i), true);
       const position = await this.storage.append(bytes);
       await this.append(result, {first: position, last: position, units: count});
@@ -31,15 +32,18 @@ export class BackedText {
     return result;
   }
   async *chunks(value: TextRange): AsyncGenerator<string> {
+    for await (const piece of this.pieces(value)) yield piece.text;
+  }
+  private async *pieces(value: TextRange): AsyncGenerator<{text: string; breakable: boolean}> {
     let position = value.first;
     while (position) {
       const header = await this.storage.read(position, 16), view = new DataView(header.buffer, header.byteOffset, header.length);
-      const count = view.getFloat64(8, true);
+      const count = view.getUint32(8, true);
       const bytes = await this.storage.read(position + 16, count * 2), text = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
       let chunk = "";
       for (let i = 0; i < count; i++) chunk += String.fromCharCode(text.getUint16(i * 2, true));
       await this.cooperate(count);
-      yield chunk;
+      yield {text: chunk, breakable: view.getUint8(12) !== 0};
       if (position === value.last) break;
       position = view.getFloat64(0, true);
     }
@@ -171,9 +175,9 @@ export class BackedText {
       await this.append(output, word); lineWidth += wordWidth;
       word = emptyText(); wordWidth = 0;
     };
-    const process = async (text: string) => {
+    const process = async (text: string, breakable: boolean) => {
       for (const char of text) {
-        if (char === " " || char === "\t" || char === "\n") {
+        if (breakable && (char === " " || char === "\t") || char === "\n") {
           await flush();
           if (char === "\n") {await this.append(output, await this.from(["\n"])); lineWidth = 0;}
         } else {
@@ -182,13 +186,13 @@ export class BackedText {
         }
       }
     };
-    for await (const chunk of this.chunks(value)) {
-      const text = pending + chunk, last = text.charCodeAt(text.length - 1);
+    for await (const piece of this.pieces(value)) {
+      const text = pending + piece.text, last = text.charCodeAt(text.length - 1);
       const end = last >= 0xd800 && last <= 0xdbff ? text.length - 1 : text.length;
       pending = text.slice(end);
-      await process(text.slice(0, end));
+      await process(text.slice(0, end), piece.breakable);
     }
-    await process(pending); await flush();
+    await process(pending, false); await flush();
     return output;
   }
 }

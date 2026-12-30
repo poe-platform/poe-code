@@ -56,75 +56,114 @@ class Plain {
     }
     return true;
   }
-  async inline(nodes: readonly Inline[], path: string): Promise<string> {
+  async inline(nodes: readonly Inline[], path: string, enclosed = false): Promise<string> {
+    return (await this.inlineContent(nodes, path, enclosed)).text;
+  }
+  async inlineContent(nodes: readonly Inline[], path: string, enclosed = false): Promise<{text: string; leading: boolean; trailing: boolean; breaks: number[]}> {
     const parts: string[] = [];
+    const breaks: number[] = [];
+    let length = 0;
+    let leading = false, trailing = false;
     for(const [i, node] of nodes.entries()) {
       await this.context.cooperate();
       const p = `${path}[${i}]`;
+      let text = "", start = false, end = false;
+      let childBreaks: number[] = [], prefix = 0;
       switch(node.t) {
         case "Str": {
           if (this.smallCaps) {
             this.context.checkpoint(node.c.length + 1);
             this.context.charge("retainedBytes", node.c.length * 6);
           }
-          parts.push(this.smallCaps ? node.c.toUpperCase() : node.c); break;
+          text = this.smallCaps ? node.c.toUpperCase() : node.c; break;
         }
         case "SmallCaps": {
           this.smallCaps++;
-          try {parts.push(await this.inline(node.c, `${p}.c`));}
+          try {({text, leading: start, trailing: end, breaks: childBreaks} = await this.inlineContent(node.c, `${p}.c`));}
           finally {this.smallCaps--;}
           break;
         }
-        case "Space": parts.push(" "); break;
-        case "SoftBreak": parts.push(this.context.wrap === "preserve" ? "\n" : " "); break;
-        case "LineBreak": parts.push("\n"); break;
+        case "Space": start = end = true; break;
+        case "SoftBreak": if (this.context.wrap === "preserve") text = "\n"; else start = end = true; break;
+        case "LineBreak": text = "\n"; break;
         case "Strikeout": {
-          if (node.c.length) parts.push(this.join(["~~", await this.inline(node.c, `${p}.c`), "~~"]));
+          if (node.c.length) {
+            ({text, breaks: childBreaks} = await this.inlineContent(node.c, `${p}.c`, true));
+            text = this.join(["~~", text, "~~"]); prefix = 2;
+          }
           break;
         }
         case "Subscript": case "Superscript": {
-          const text = await this.inline(node.c, `${p}.c`);
+          ({text, leading: start, trailing: end} = await this.inlineContent(node.c, `${p}.c`));
           this.context.checkpoint(text.length + 1);
           this.context.charge("retainedBytes", text.length * 2);
           // Native Pandoc retries rendered content as superscript when the
           // subscript contains other inline kinds (for example Emph or Code).
           const script = plainScriptText(text, node.t === "Subscript" && await this.subscriptInlines(node.c));
-          parts.push(script ?? this.join([node.t === "Subscript" ? "_(" : "^(", text, ")"]));
+          if (script !== undefined) text = script;
+          else {
+            text = this.join([node.t === "Subscript" ? "_(" : "^(", start ? " " : "", text, end ? " " : "", ")"]);
+            start = end = false;
+          }
           break;
         }
-        case "Code": parts.push(node.c[1]); break;
+        case "Code": text = node.c[1]; break;
         case "Math": this.fail(p, "Plain cannot preserve math meaning"); break;
         case "Cite": this.fail(p, "Plain cannot resolve citation meaning"); break;
-        case "RawInline": parts.push(this.raw(node.c[1], p)); break;
+        case "RawInline": text = this.raw(node.c[1], p); break;
         case "Quoted": {
           const double = node.c[0] === "DoubleQuote";
-          parts.push(this.join([double ? "“" : "‘", await this.inline(node.c[1], `${p}.c[1]`), double ? "”" : "’"])); break;
+          ({text, breaks: childBreaks} = await this.inlineContent(node.c[1], `${p}.c[1]`, true));
+          text = this.join([double ? "“" : "‘", text, double ? "”" : "’"]); prefix = 1; break;
         }
-        case "Link": parts.push(await this.inline(node.c[1], `${p}.c[1]`)); break;
+        case "Link": ({text, leading: start, trailing: end, breaks: childBreaks} = await this.inlineContent(node.c[1], `${p}.c[1]`)); break;
         case "Image": {
           const alternate = node.c[1];
-          const label = alternate.length === 1 && alternate[0]?.t === "Str" && alternate[0].c === node.c[2][0]
-            ? "" : await this.inline(alternate, `${p}.c[1]`);
-          parts.push(this.join(["[", label, "]"])); break;
+          if (!(alternate.length === 1 && alternate[0]?.t === "Str" && alternate[0].c === node.c[2][0]))
+            ({text, breaks: childBreaks} = await this.inlineContent(alternate, `${p}.c[1]`, true));
+          text = this.join(["[", text, "]"]); prefix = 1; break;
         }
-        case "Note": parts.push(this.join(["[note: ", await this.blocks(node.c, `${p}.c`), "]"])); break;
-        case "Span": parts.push(await this.inline(node.c[1], `${p}.c[1]`)); break;
-        default: parts.push(await this.inline(node.c, `${p}.c`));
+        case "Note": text = this.join(["[note: ", await this.blocks(node.c, `${p}.c`), "]"]); break;
+        case "Span": ({text, leading: start, trailing: end, breaks: childBreaks} = await this.inlineContent(node.c[1], `${p}.c[1]`)); break;
+        default: ({text, leading: start, trailing: end, breaks: childBreaks} = await this.inlineContent(node.c, `${p}.c`));
       }
+      // Keep layout separators separate from literal Str/Code whitespace until
+      // visible output arrives. Empty wrappers carry their separators outward.
+      if (!parts.length) leading ||= start;
+      if (text) {
+        if (parts.length && (trailing || start) && !parts.at(-1)!.endsWith("\n") && !text.startsWith("\n")) {
+          this.context.charge("references", 1); breaks.push(length++); parts.push(" ");
+        }
+        this.context.charge("references", childBreaks.length);
+        for (const position of childBreaks) breaks.push(length + prefix + position);
+        parts.push(text);
+        length += text.length;
+        trailing = end;
+      } else trailing ||= start || end;
     }
-    return this.join(parts);
+    let text = this.join(parts);
+    if (enclosed) {
+      if (leading) {
+        for (let i = 0; i < breaks.length; i++) breaks[i]!++;
+        this.context.charge("references", 1); breaks.unshift(0);
+      }
+      if (trailing && text) {this.context.charge("references", 1); breaks.push(text.length + (leading ? 1 : 0));}
+      text = this.join([leading ? " " : "", text, trailing && text ? " " : ""]);
+    }
+    return {text, leading, trailing, breaks};
   }
   indent(text: string, first: string, rest: string): string {
     // Charge before split/map allocate; retain whitespace on code lines.
     this.context.charge("retainedBytes", (text.length + (text.length + 1) * Math.max(first.length, rest.length)) * 2);
     return this.join(text.split("\n").map((line, i) => line ? (i ? rest : first) + line : ""), "\n");
   }
-  wrap(text: string): string {
+  wrap(text: string, breaks: readonly number[]): string {
     if (this.context.wrap === "none" || this.context.wrap === "preserve" || this.context.wrap === undefined && this.context.columns === undefined) return text;
     const width = this.context.columns ?? 72;
     this.context.charge("retainedBytes", text.length * 4);
     this.context.charge("references", text.length + 1);
     const lines: string[] = [];
+    let offset = 0, nextBreak = 0;
     for (const line of text.split("\n")) {
       let out = ""; let word = ""; let outWidth = 0; let wordWidth = 0;
       const append = () => {
@@ -133,8 +172,14 @@ class Plain {
         else {outWidth += (out ? 1 : 0) + wordWidth; out += (out ? " " : "") + word;}
         word = ""; wordWidth = 0;
       };
-      for (const ch of line) {this.context.checkpoint(); if (ch === " " || ch === "\t") append(); else {word += ch; wordWidth++;}}
+      for (const ch of line) {
+        this.context.checkpoint();
+        if (offset === breaks[nextBreak]) {append(); nextBreak++;}
+        else {word += ch; wordWidth++;}
+        offset += ch.length;
+      }
       append(); lines.push(out);
+      offset++;
     }
     return this.join(lines, "\n");
   }
@@ -149,7 +194,11 @@ class Plain {
       const p = `${path}[${i}]`;
       let value = "";
       switch(node.t) {
-        case "Plain": case "Para": {const text = await this.inline(node.c, `${p}.c`); value = flatten ? text : this.wrap(text); break;}
+        case "Plain": case "Para": {
+          // Only semantic separators may wrap; spaces inside Str/Code are literal.
+          const {text, breaks} = await this.inlineContent(node.c, `${p}.c`);
+          value = flatten ? text : this.wrap(text, breaks); break;
+        }
         case "Header": value = await this.inline(node.c[2], `${p}.c[2]`); break;
         case "HorizontalRule": value = flatten ? "" : "-".repeat(72); break;
         case "CodeBlock": {

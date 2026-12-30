@@ -9,6 +9,7 @@ const moved = { existing: "old data\n", new: "new data\n" };
 const cases: { args: string[]; target: string; exitCode: number; files: Record<string, string> }[] = [];
 for (const pair of [
   ["--backup=none", "-n"],
+  ["--backup=none", "--no-clob"],
   ["--backup=none", "--update=none"],
   ["--backup=none", "--update=none-fail"],
   ["--backup=numbered", "-n"],

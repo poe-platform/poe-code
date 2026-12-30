@@ -66,6 +66,18 @@ test("mv honors backup environment settings", async () => {
   assert.equal(Buffer.from(await readFuseFile(fs, "/work/output.env")).toString(), "old");
 });
 
+for (const args of [["--backup=numbered", "--backup"], ["--back"], ["--backup", "--backup=simple"]]) {
+  test(`mv ${args.join(" ")} selects the last backup option`, async t => {
+    const fs = await fixture({ input: "new", output: "old" });
+    t.after(() => fs.destroy());
+    const result = await run("mv", [...args, "input", "output"], { fs, env: { VERSION_CONTROL: "simple" } });
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(Buffer.from(await readFuseFile(fs, "/work/output")).toString(), "new");
+    assert.equal(Buffer.from(await readFuseFile(fs, "/work/output~")).toString(), "old");
+    await assert.rejects(statFusePath(fs, "/work/output.~1~"), { code: "ENOENT" });
+  });
+}
+
 test("mv restores the destination if source rename fails", async () => {
   const backing = await fixture({ input: "new", output: "old" });
   const fs = backing, rename = fs.rename!.bind(fs);

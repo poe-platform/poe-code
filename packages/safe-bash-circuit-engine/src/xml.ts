@@ -86,6 +86,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): string
     } else if (name === "a") {
       params = [get("ma", "15"), get("mi", "-15"), get("ga", "100000")]; get("vd");
     } else if (name === "x") params = [get("si", "16"), get("te")];
+    else if (name === "ln") params = [get("te")];
     else if (name === "p") {
       params = []; get("sc");
       if (Number(get("re", "0")) !== 0) throw new Error("unsupported probe resistance 're'");

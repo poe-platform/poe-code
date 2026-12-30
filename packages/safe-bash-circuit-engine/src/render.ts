@@ -36,6 +36,11 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
   // Fixed source annotations reserve their space before automatic values are placed.
   const labelBoxes: { left: number; top: number; right: number; bottom: number }[] = [];
   const points = circuit.elements.flatMap(e => {
+    if (e.kind === "label") {
+      const dx = e.end[0] - e.start[0], dy = e.end[1] - e.start[1], width = Array.from(e.label.startsWith("/") ? e.label.slice(1) : e.label).length * 7.8;
+      const x = e.end[0] + Math.sign(dx) * 8, y = e.end[1] + (dx ? 4 : dy > 0 ? 18 : -8);
+      labelBoxes.push({ left: x - (dx < 0 ? width : dx ? 0 : width / 2), right: x + (dx > 0 ? width : dx ? 0 : width / 2), top: y - 12, bottom: y + 3 });
+    }
     if (e.kind !== "text") return [e.start, e.end, ...elementPins(e)];
     const lines = labelLines(e.label), font = Math.min(24, Math.max(10, e.params[0]!));
     const width = Math.max(...lines.map(line => Array.from(line).length)) * font * 0.65;
@@ -103,7 +108,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       `<g transform="rotate(${f(-angle)} ${f(px)} ${f(py)})">${text(px, py + size / 3, value, palette.text, size)}</g>`;
     const left = Math.max(0, center - 18), right = Math.min(length, center + 18);
     const lead = (): void => emit(`<path d="M0 0H${f(left)}M${f(right)} 0H${f(length)}"/>`);
-    if (element.kind === "wire") emit(`<path d="M0 0H${f(length)}"/>`);
+    if (element.kind === "wire" || element.kind === "label") emit(`<path d="M0 0H${f(length)}"/>`);
     else if (element.kind === "resistor") {
       lead();
       emit(`<rect x="${f(left)}" y="-6" width="${f(right - left)}" height="12" rx="2" fill="${palette.surface}"/>`);
@@ -215,6 +220,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       emit(`<circle cx="${f(4 + phase * Math.max(4, left - 8))}" cy="0" r="2.5" fill="${palette.accent}" stroke="none"/>`);
     }
     emit("</g>");
+    if (element.kind === "label") emit(text(ex + Math.sign(dx) * 8, ey + (dx ? 4 : dy > 0 ? 18 : -8), element.label.startsWith("/") ? element.label.slice(1) : element.label, palette.text, 12, dx > 0 ? "start" : dx < 0 ? "end" : "middle", element.label.startsWith("/")));
     let label = "";
     if (element.kind === "wire") {
       if (element.flags & 1) label = formatQuantity(Math.abs(measurement.current), "A");

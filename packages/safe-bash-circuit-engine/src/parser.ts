@@ -3,7 +3,7 @@ import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, t
 
 const kinds: Readonly<Record<string, ElementKind>> = {
   w: "wire", g: "ground", r: "resistor", c: "capacitor", pc: "capacitor", l: "inductor", cr: "crystal",
-  v: "voltage", R: "rail", "172": "rail", "170": "sweep", i: "current", s: "switch", S: "switch", O: "probe", p: "probe", x: "text",
+  v: "voltage", R: "rail", "172": "rail", "170": "sweep", i: "current", s: "switch", S: "switch", O: "probe", p: "probe", x: "text", ln: "label",
   d: "diode", "162": "led", a: "opamp", f: "mosfet", L: "logic-input", M: "logic-output", I: "inverter",
   "150": "and", "151": "nand", "152": "or", "153": "nor", "154": "xor", "165": "timer", "163": "decade", t: "transistor"
 };
@@ -136,9 +136,9 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       if (!Number.isInteger(count) || count < 1 || count > 16) fail("switch throw count must be 1..16");
       if (!Number.isInteger(position) || position < 0 || position >= count + (type === "s" || flags & 1 ? 1 : 0)) fail("invalid switch position");
       params = type === "S" ? [position, count] : [position];
-    } else if (kind === "text") {
-      params = [number(6, 16)];
-      const text = words.slice(7).join(" ");
+    } else if (kind === "text" || kind === "label") {
+      params = kind === "text" ? [number(6, 16)] : [];
+      const text = words.slice(kind === "text" ? 7 : 6).join(" ");
       const encoded = !xml && !(flags & 4) ? text.replaceAll("+", " ").replaceAll("%2b", "+").replaceAll("%2B", "+") : text;
       for (let i = 0; i < encoded.length; i++) {
         const character = encoded[i]!;

@@ -121,8 +121,8 @@ function connectorCurrents(circuit: Circuit, elements: ElementState[]): void {
   };
   for (const [index, e] of circuit.elements.entries()) {
     const selected = closedSwitchPin(e);
-    const a = e.start.join(","), b = e.kind === "ground" ? "ground" : selected >= 0 ? elementPins(e)[selected]!.join(",") : e.end.join(",");
-    if (e.kind === "wire" || e.kind === "ground" || selected >= 0) {
+    const a = e.start.join(","), b = e.kind === "ground" ? "ground" : e.kind === "label" ? `label:${e.label}` : selected >= 0 ? elementPins(e)[selected]!.join(",") : e.end.join(",");
+    if (e.kind === "wire" || e.kind === "ground" || e.kind === "label" || selected >= 0) {
       if (!adjacency.has(a)) adjacency.set(a, []);
       if (!adjacency.has(b)) adjacency.set(b, []);
       adjacency.get(a)!.push({ to: b, index, forward: true });
@@ -196,6 +196,7 @@ export class CircuitSimulation {
       if (element.kind === "wire") union(key(element.start), key(element.end));
       if (selected >= 0) union(key(element.start), key(elementPins(element)[selected]!));
       if (element.kind === "ground") union(key(element.start), "ground");
+      if (element.kind === "label") union(key(element.start), `label:${element.label}`);
     }
     // Coordinate unions above represent ideal conductors. This separate graph
     // finds electrical islands without shorting their component branches.

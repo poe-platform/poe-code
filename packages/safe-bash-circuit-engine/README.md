@@ -37,7 +37,9 @@ setting for dense schematics. Wires retain their requested current and voltage l
 and viewport records are ignored. Unknown components fail with their line number.
 
 XML `<cir>` documents also support these basic components, diodes, LEDs, bipolar transistors, op-amps
-and logic gates (such as `<Nand>`). Saved states, explicit source phase and
+and logic gates (such as `<Nand>`). Labeled nodes (`<ln>`) connect distant
+terminals with exactly matching names, including case and whitespace. Names
+starting with `/` display an active-low overbar. Saved states, explicit source phase and
 op-amp gain are preserved. XML ICs and additional electrical models are still
 unsupported; unknown components or electrical attributes produce errors.
 DTD declarations are rejected and XML parsing is bounded by resource limits.

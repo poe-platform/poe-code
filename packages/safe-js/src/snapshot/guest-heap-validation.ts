@@ -3163,6 +3163,36 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       }
       if (node.call !== undefined && (phase === "string" || phase === "apply")) throw new TypeError("Unexpected string range child call.");
     }
+    if (node.operation === "String.normalize") validateStringNormalization();
+    function validateStringNormalization(): void {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid normalization frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      const phases: Record<string, string[]> = {receiver: ["value"], "receiver-string": ["value"], form: ["text", "value"],
+        "form-string": ["text", "value"], apply: ["text", "form"], result: ["text", "form", "result"]};
+      if (!Object.hasOwn(phases, phase)) throw new TypeError("Invalid normalization phase.");
+      fields(progress, ["phase", ...phases[phase]], ["conversion"]);
+      if (progress.text !== undefined && typeof progress.text !== "string") throw new TypeError("Invalid normalization receiver.");
+      if (progress.form !== undefined && !absent(progress.form) && typeof progress.form !== "string") throw new TypeError("Invalid normalization form.");
+      if (phase === "result") {
+        let expected: string;
+        try {expected = (progress.text as string).normalize(absent(progress.form) ? undefined : progress.form as string);}
+        catch {throw new TypeError("Invalid completed normalization form.");}
+        if (progress.result !== expected) throw new TypeError("Invalid normalization result.");
+      }
+      if ((phase === "receiver-string" || phase === "form-string") && progress.value !== null && typeof progress.value === "object" &&
+          !["undefined", "bigint", "number"].includes(String(record(progress.value).kind)) && reference(progress.value).kind !== "symbol")
+        throw new TypeError("Invalid normalization primitive.");
+      if (progress.conversion !== undefined) {
+        if (phase !== "receiver" && phase !== "form") throw new TypeError("Unexpected normalization conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value" ||
+            conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid normalization conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+      }
+      if (node.call !== undefined && phase !== "receiver" && phase !== "form") throw new TypeError("Unexpected normalization child call.");
+    }
     if (node.operation === "String.concat") validateStringConcat();
     function validateStringConcat(): void {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid string concatenation frame.");

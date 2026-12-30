@@ -30,7 +30,7 @@ test("tar identifies the symlink ancestor that prevents extraction", async () =>
     await mkdirFusePath(fs, "/dest");
     await mkdirFusePath(fs, "/outside");
     await symlinkFusePath(fs, "/outside", "/dest/link");
-    const archive = Buffer.concat([headerBytes({ name: "link/file", type: "0", linkname: "", size: 0, mode: 0o644, uid: 0, gid: 0, mtime: 0 }), new Uint8Array(1024)]);
+    const archive = Buffer.concat([headerBytes({ name: "link/file", type: "0", linkname: "", size: 0, mode: 0o644, uid: 0, gid: 0, mtimeNs: 0n }), new Uint8Array(1024)]);
     await writeFuseFile(fs, "/archive", archive);
     assert.deepEqual(await run(createTarCommand(), ["xf", "archive", "-C", "dest"], "", fs), {
       exitCode: 2, stdout: "", stderr: "tar: unsafe non-directory or symlink ancestor: /dest/link\n",
@@ -113,7 +113,7 @@ for (const [limits, contents, diagnostic] of [
 for (const trailing of [0, 1, 100, 511]) for (const mode of ["tf", "xOf"]) test(`tar ${mode} accepts ${trailing} bytes of a trailing header`, async () => {
   const fs = createMemoryFuseFileSystem();
   try {
-    const header = headerBytes({ name: "a.txt", type: "0", linkname: "", size: 3, mode: 0o644, uid: 0, gid: 0, mtime: 0 });
+    const header = headerBytes({ name: "a.txt", type: "0", linkname: "", size: 3, mode: 0o644, uid: 0, gid: 0, mtimeNs: 0n });
     await writeFuseFile(fs, "/archive", Buffer.concat([header, Buffer.from("hi\n"), Buffer.alloc(509), header.subarray(0, trailing)]));
     assert.deepEqual(await run(createTarCommand(), [mode, "archive"], "", fs), {
       exitCode: 0, stdout: mode === "tf" ? "a.txt\n" : "hi\n", stderr: "",
@@ -124,10 +124,10 @@ for (const trailing of [0, 1, 100, 511]) for (const mode of ["tf", "xOf"]) test(
 for (const defect of ["first header", "payload", "padding", "checksum", "extended header", "mutation"] as const) test(`tar rejects incomplete archives: ${defect}`, async () => {
   const fs = createMemoryFuseFileSystem();
   try {
-    const header = headerBytes({ name: "a.txt", type: "0", linkname: "", size: 3, mode: 0o644, uid: 0, gid: 0, mtime: 0 });
+    const header = headerBytes({ name: "a.txt", type: "0", linkname: "", size: 3, mode: 0o644, uid: 0, gid: 0, mtimeNs: 0n });
     const member = Buffer.concat([header, Buffer.from("hi\n"), Buffer.alloc(509)]);
     const badHeader = header.slice(); badHeader[0] = 0;
-    const extended = headerBytes({ name: "PaxHeader", type: "x", linkname: "", size: 0, mode: 0o644, uid: 0, gid: 0, mtime: 0 });
+    const extended = headerBytes({ name: "PaxHeader", type: "x", linkname: "", size: 0, mode: 0o644, uid: 0, gid: 0, mtimeNs: 0n });
     const archive = defect === "first header" ? header.subarray(0, 100)
       : defect === "payload" ? member.subarray(0, 514)
       : defect === "padding" ? member.subarray(0, 515)
@@ -299,7 +299,7 @@ test("tar lists and extracts the legacy Opus release archive", async () => {
 });
 
 for (const defect of ["checksum", "magic", "mode", "numeric"] as const) test(`tar rejects legacy headers with invalid ${defect}`, () => {
-  const header = headerBytes({ name: "file", type: "0", linkname: "", size: 0, mode: 0o644, uid: 0, gid: 0, mtime: 0 });
+  const header = headerBytes({ name: "file", type: "0", linkname: "", size: 0, mode: 0o644, uid: 0, gid: 0, mtimeNs: 0n });
   header.fill(0, 257, 265);
   if (defect === "magic") header[257] = 1;
   if (defect === "mode") header.set(new TextEncoder().encode("0010000\0"), 100);
@@ -316,7 +316,7 @@ for (const type of ["x", "g"]) test(`tar lists and extracts unknown ${type} PAX 
   const fs = createMemoryFuseFileSystem();
   const metadata = paxRecord("vendor.meta", "hello");
   const data = new TextEncoder().encode("one\n");
-  const entry = { name: "a.txt", type: "0", linkname: "", size: data.length, mode: 0o644, uid: 0, gid: 0, mtime: 0 };
+  const entry = { name: "a.txt", type: "0", linkname: "", size: data.length, mode: 0o644, uid: 0, gid: 0, mtimeNs: 0n };
   await writeFuseFile(fs, "/archive.tar", Buffer.concat([
     headerBytes({ ...entry, name: "PaxHeader", type, size: metadata.length }),
     metadata, new Uint8Array(512 - metadata.length),
@@ -333,10 +333,10 @@ for (const type of ["x", "g"]) test(`tar lists and extracts unknown ${type} PAX 
 
 for (const transform of [false, true]) for (const touch of [false, true]) test(`tar restores symlink timestamps (transform=${transform}, touch=${touch})`, async () => {
   const fs = createMemoryFuseFileSystem();
-  const entry = { name: "install-sh", type: "0", linkname: "", size: 0, mode: 0o755, uid: 0, gid: 0, mtime: 1700000001 };
+  const entry = { name: "install-sh", type: "0", linkname: "", size: 0, mode: 0o755, uid: 0, gid: 0, mtimeNs: 1700000001000000000n };
   await writeFuseFile(fs, "/archive.tar", Buffer.concat([
     headerBytes(entry),
-    headerBytes({ ...entry, name: "installer", type: "2", linkname: "install-sh", mtime: 1699000003 }),
+    headerBytes({ ...entry, name: "installer", type: "2", linkname: "install-sh", mtimeNs: 1699000003000000000n }),
     new Uint8Array(1024),
   ]));
   await mkdirFusePath(fs, "/dest");
@@ -624,7 +624,7 @@ for (const strip of [1, 2]) for (const show of [false, true]) for (const verbose
   test(`tar stdin listing preserves stripped members (strip=${strip}, show=${show}, verbose=${verbose})`, async () => {
     const names = ["sub/", "sub/b.txt"];
     const archive = Buffer.concat([
-      ...names.map(name => headerBytes({ name, type: name.endsWith("/") ? "5" : "0", linkname: "", size: 0, mode: 0o755, uid: 0, gid: 0, mtime: 0 })),
+      ...names.map(name => headerBytes({ name, type: name.endsWith("/") ? "5" : "0", linkname: "", size: 0, mode: 0o755, uid: 0, gid: 0, mtimeNs: 0n })),
       new Uint8Array(1024),
     ]);
     const result = await run(createTarCommand(), [verbose ? "-tvf" : "-tf", "-", `--strip-components=${strip}`, ...(show ? ["--show-transformed-names"] : [])], archive.toString());
@@ -754,7 +754,7 @@ for (const date of ["", " ", "@", "not-a-date"]) test(`tar rejects invalid mtime
 for (const [flags, expected] of [[[], 0o755], [["-p"], 0o6755], [["--no-same-permissions"], 0o755]] as const) test(`tar restores permissions ${flags}`, async () => {
   const fs = createMemoryFuseFileSystem();
   try {
-    await writeFuseFile(fs, "/archive", Buffer.concat([headerBytes({ name: "file", type: "0", linkname: "", size: 0, mode: 0o6755, uid: 0, gid: 0, mtime: 0 }), new Uint8Array(1024)]));
+    await writeFuseFile(fs, "/archive", Buffer.concat([headerBytes({ name: "file", type: "0", linkname: "", size: 0, mode: 0o6755, uid: 0, gid: 0, mtimeNs: 0n }), new Uint8Array(1024)]));
     assert.deepEqual(await run(createTarCommand(), ["xf", "archive", ...flags], "", fs), { exitCode: 0, stdout: "", stderr: "" });
     assert.equal((await statFusePath(fs, "/file")).mode! & 0o7777, expected);
   } finally { await fs.destroy(); }
@@ -776,7 +776,7 @@ for (const owner of ["alice", "a".repeat(40), "élise"]) test(`tar supports owne
 test("tar --same-owner retains matching ownership without requiring chown", async () => {
   const fs = createMemoryFuseFileSystem();
   try {
-    await writeFuseFile(fs, "/archive", Buffer.concat([headerBytes({ name: "file", type: "0", linkname: "", size: 0, mode: 0o644, uid: 0, gid: 0, mtime: 0 }), new Uint8Array(1024)]));
+    await writeFuseFile(fs, "/archive", Buffer.concat([headerBytes({ name: "file", type: "0", linkname: "", size: 0, mode: 0o644, uid: 0, gid: 0, mtimeNs: 0n }), new Uint8Array(1024)]));
     assert.deepEqual(await run(createTarCommand(), ["xf", "archive", "--same-owner"], "", fs), { exitCode: 0, stdout: "", stderr: "" });
     assert.equal((await statFusePath(fs, "/file")).mode! & 0o7777, 0o644);
   } finally { await fs.destroy(); }
@@ -787,7 +787,7 @@ for (const keyword of ["SCHILY.acl.access", "SCHILY.xattr.user.test", "LIBARCHIV
 });
 
 test("tar retains PAX owner names and honors local deletion", () => {
-  const header = parseHeader(headerBytes({ name: "file", type: "0", linkname: "", size: 0, mode: 0o644, uid: 12, gid: 34, mtime: 0 }));
+  const header = parseHeader(headerBytes({ name: "file", type: "0", linkname: "", size: 0, mode: 0o644, uid: 12, gid: 34, mtimeNs: 0n }));
   const global = new Map([["uname", "global"], ["gname", "staff"]]);
   assert.equal(applyPax(header, global, new Map([["uname", "local"]])).uname, "local");
   assert.equal(applyPax(header, global, new Map([["uname", ""]])).uname, "");
@@ -797,7 +797,7 @@ test("tar retains PAX owner names and honors local deletion", () => {
 for (const sameOwner of [false, true]) test(`tar ownership restoration respects backend support (${sameOwner})`, async () => {
   const fs = createMemoryFuseFileSystem();
   try {
-    await writeFuseFile(fs, "/archive", Buffer.concat([headerBytes({ name: "file", type: "0", linkname: "", size: 0, mode: 0o644, uid: 123, gid: 456, mtime: 0 }), new Uint8Array(1024)]));
+    await writeFuseFile(fs, "/archive", Buffer.concat([headerBytes({ name: "file", type: "0", linkname: "", size: 0, mode: 0o644, uid: 123, gid: 456, mtimeNs: 0n }), new Uint8Array(1024)]));
     const result = await run(createTarCommand(), ["xf", "archive", sameOwner ? "--same-owner" : "--no-same-owner"], "", fs);
     assert.equal(result.exitCode, sameOwner ? 2 : 0, result.stderr);
     if (sameOwner) assert.match(result.stderr, /ENOTSUP|not supported/);
@@ -810,7 +810,7 @@ for (const sameOwner of [false, true]) test(`tar ownership restoration respects 
 for (const type of ["0", "5", "2"]) test(`tar restores ownership through guarded metadata for type ${type}`, async () => {
   const fs = createMemoryFuseFileSystem();
   try {
-    await writeFuseFile(fs, "/archive", Buffer.concat([headerBytes({ name: "member", type, linkname: type === "2" ? "target" : "", size: 0, mode: 0o755, uid: 123, gid: 456, mtime: 0 }), new Uint8Array(1024)]));
+    await writeFuseFile(fs, "/archive", Buffer.concat([headerBytes({ name: "member", type, linkname: type === "2" ? "target" : "", size: 0, mode: 0o755, uid: 123, gid: 456, mtimeNs: 0n }), new Uint8Array(1024)]));
     const setattr = fs.setattr!.bind(fs);
     const owners: number[][] = [];
     fs.setattr = async (ino, changes, fh, options) => {

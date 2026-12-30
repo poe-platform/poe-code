@@ -47,7 +47,7 @@ export interface TarOptions {
   excludeVcsIgnores?: boolean;
   recursion: boolean;
   occurrence?: number;
-  metadata: { mtime?: number; uid?: number; gid?: number; mode?: ReturnType<typeof modeChange>; uname?: string; gname?: string; sameOwner?: boolean; numericOwner?: boolean; touch?: boolean; permissions?: boolean; fullTime?: boolean; delayDirectories?: boolean; preserveAtime?: boolean };
+  metadata: { mtimeNs?: bigint; uid?: number; gid?: number; mode?: ReturnType<typeof modeChange>; uname?: string; gname?: string; sameOwner?: boolean; numericOwner?: boolean; touch?: boolean; permissions?: boolean; fullTime?: boolean; delayDirectories?: boolean; preserveAtime?: boolean };
   overwrite: "replace" | "keep" | "skip" | "newer";
   backup?: CopyBackup;
   newer?: { seconds: number; ctime: boolean };
@@ -258,13 +258,9 @@ export async function parseOptions(context: CommandContext, limits: ArchiveLimit
       else { metadata.gid = number; metadata.gname = name; }
     } else if (flag === "mtime") {
       if (!value?.trim()) fail(`invalid mtime: ${value}`);
-      let seconds: number;
       try {
-        seconds = value!.startsWith("@") ? Number(value!.slice(1))
-          : Number(parseDate(value!, new TimeZone(ownEnvironment(context, "TZ") ?? "UTC"), () => BigInt(Date.now()) * 1000000n)) / 1e9;
+        metadata.mtimeNs = parseDate(value!, new TimeZone(ownEnvironment(context, "TZ") ?? "UTC"), () => BigInt(Date.now()) * 1000000n);
       } catch { fail(`invalid mtime: ${value}`); }
-      if (!value || value === "@" || !Number.isFinite(seconds) || Math.abs(seconds * 1000) > 8.64e15) fail(`invalid mtime: ${value}`);
-      metadata.mtime = seconds;
     }
     else if (flag === "S") sparse = true;
     else if (flag === "W") verify = true;

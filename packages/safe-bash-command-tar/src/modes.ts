@@ -10,6 +10,7 @@ import { createArchiveScratchFactory } from "safe-bash-io-engine/commands/archiv
 import type { SourceEntry } from "./manifest-storage.js";
 import { createArchive,manifest } from "./create.js";
 import { readArchive } from "./extract.js";
+import { wholeSeconds } from "./format.js";
 import { entryBody } from "./sparse.js";
 import { quoteName } from "./listing.js";
 import type { TarOptions } from "./options.js";
@@ -46,7 +47,7 @@ export async function compareArchive(context: CommandContext, options: TarOption
       if (stat.gid === undefined) fail("filesystem lacks ownership required for archive comparison");
       if (stat.gid !== entry.gid) await difference("Gid differs");
     }
-    if (entry.type !== "2" && entry.mtime !== undefined && Number(stat.mtimeNs / 1_000_000_000n) !== Math.floor(entry.mtime)) await difference("Mod time differs");
+    if (entry.type !== "2" && entry.mtimeNs !== undefined && wholeSeconds(stat.mtimeNs) !== wholeSeconds(entry.mtimeNs)) await difference("Mod time differs");
     if (entry.type === "2") {
       if (!context.fs.readlink) fail("filesystem lacks readlink required for archive comparison");
       if (await operation(context, () => readlinkFusePath(context.fs, path, { signal: context.signal })) !== entry.linkname) await difference("Symlink differs");
@@ -112,7 +113,7 @@ export async function mutateArchive(context: CommandContext, options: TarOptions
     // Seed only actual update candidates; null means absent from the archive.
     // The manifest and timestamp map both spill when their bounded windows fill.
     const update = options.mode === "u" ? await manifest(context, options, budget, backing) : undefined;
-    const times = new ArchiveMetadataMap<{ mtime: number | undefined; subsecond: boolean } | null>(scratch, signal);
+    const times = new ArchiveMetadataMap<{ mtimeNs: bigint | undefined; subsecond: boolean } | null>(scratch, signal);
     if (update) for await (const source of update.entries) {
       const name = source.entry.name.endsWith("/") ? source.entry.name.slice(0, -1) : source.entry.name;
       await times.set(name, null);
@@ -164,7 +165,7 @@ export async function mutateArchive(context: CommandContext, options: TarOptions
             if (options.mode === "u") {
               const name = entry.name.endsWith("/") ? entry.name.slice(0, -1) : entry.name;
               const prior = await times.get(name);
-              if (prior !== undefined && (prior === null || entry.mtime === undefined || (prior.mtime !== undefined && entry.mtime > prior.mtime))) await times.set(name, { mtime: entry.mtime, subsecond: entry.subsecondMtime ?? false });
+              if (prior !== undefined && (prior === null || entry.mtimeNs === undefined || (prior.mtimeNs !== undefined && entry.mtimeNs > prior.mtimeNs))) await times.set(name, { mtimeNs: entry.mtimeNs, subsecond: entry.subsecondMtime ?? false });
             }
             await reader.discard(entry.size);
           },
@@ -188,9 +189,9 @@ export async function mutateArchive(context: CommandContext, options: TarOptions
             const name = source.entry.name.endsWith("/") ? source.entry.name.slice(0, -1) : source.entry.name;
             const archived = await times.get(name);
             if (archived) {
-              if (archived.mtime === undefined) fail("archive lacks mtime required for update");
-              const seconds = Number(source.stat.mtimeNs!) / 1e9;
-              if ((archived.subsecond ? seconds : Math.floor(seconds)) <= archived.mtime) continue;
+              if (archived.mtimeNs === undefined) fail("archive lacks mtime required for update");
+              const mtimeNs = source.stat.mtimeNs!;
+              if ((archived.subsecond ? mtimeNs : wholeSeconds(mtimeNs) * 1_000_000_000n) <= archived.mtimeNs) continue;
             }
           }
           changed = true;

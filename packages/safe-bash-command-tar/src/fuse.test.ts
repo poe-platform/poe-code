@@ -33,7 +33,7 @@ for (const mounted of [false, true]) for (const unavailable of ["method", "admis
     const fs = mounted ? createMountFuseFileSystem([
       { path: "/", core: outer, readOnly: false }, { path: "/host", core: target, readOnly: false },
     ]) : target;
-    const entry = { name: "package/", type: "5", linkname: "", size: 0, mode: 0o755, uid: 0, gid: 0, mtime: 0 };
+    const entry = { name: "package/", type: "5", linkname: "", size: 0, mode: 0o755, uid: 0, gid: 0, mtimeNs: 0n };
     const archive = Buffer.concat([headerBytes(entry), headerBytes({ ...entry, name: "package/file", type: "0", size: 7 }),
       Buffer.from("payload"), new Uint8Array(505), new Uint8Array(1024)]);
     await writeFuseFile(backing, "/archive.tar", archive);

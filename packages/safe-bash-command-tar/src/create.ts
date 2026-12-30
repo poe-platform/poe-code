@@ -86,17 +86,17 @@ export async function manifest(context: CommandContext, options: TarOptions, bud
     const transformedName = options.transforms.length ? await transformedNames.apply(rawName) : rawName;
     if (!transformedName || transformedName.split("/").includes("..")) fail(`unsafe transformed member name: ${display(transformedName)}`);
     if (stat.size > BigInt(Number.MAX_SAFE_INTEGER)) fail("entry byte limit exceeded");
-    if (stat.mtimeNs === undefined && options.metadata.mtime === undefined) fail("filesystem lacks archive source modification time");
+    if (stat.mtimeNs === undefined && options.metadata.mtimeNs === undefined) fail("filesystem lacks archive source modification time");
     const entry: Entry = {
       name: stat.type === "directory" && !transformedName.endsWith("/") ? `${transformedName}/` : transformedName,
       type: stat.type === "directory" ? "5" : stat.type === "symlink" ? "2" : "0",
       linkname: "", size: stat.type === "file" ? Number(stat.size) : 0,
       mode: options.metadata.mode?.({ type: stat.type, mode: stat.mode ?? (stat.type === "directory" ? 0o755 : 0o644) }) ?? ((stat.mode ?? (stat.type === "directory" ? 0o755 : 0o644)) & 0o7777), uid: options.metadata.uid ?? stat.uid ?? 0, gid: options.metadata.gid ?? stat.gid ?? 0,
-      mtime: options.format !== "pax" ? Math.floor(options.metadata.mtime ?? (Number(stat.mtimeNs! / 1_000_000_000n) + Number(stat.mtimeNs! % 1_000_000_000n) / 1e9)) : options.metadata.mtime ?? (Number(stat.mtimeNs! / 1_000_000_000n) + Number(stat.mtimeNs! % 1_000_000_000n) / 1e9),
+      mtimeNs: options.metadata.mtimeNs ?? stat.mtimeNs!,
     };
     if (options.metadata.uname !== undefined) entry.uname = options.metadata.uname;
     if (options.metadata.gname !== undefined) entry.gname = options.metadata.gname;
-    if (options.format === "pax" && stat.atimeNs !== undefined) entry.atime = (Number(stat.atimeNs / 1_000_000_000n) + Number(stat.atimeNs % 1_000_000_000n) / 1e9);
+    if (options.format === "pax" && stat.atimeNs !== undefined) entry.atimeNs = stat.atimeNs;
     let sourceLink: string | undefined;
     if (stat.type === "symlink") {
       try { entry.linkname = await operation(context, () => readlinkFusePath(context.fs, path, { signal: context.signal })); }

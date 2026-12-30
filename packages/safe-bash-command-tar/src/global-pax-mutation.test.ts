@@ -20,7 +20,7 @@ async function run(fs: FuseFileSystem, args: string[], limits: Partial<TarLimits
 
 function record(name: string, type: string, payload: Uint8Array) {
   return Buffer.concat([
-    headerBytes({ name, type, size: payload.length, linkname: "", mode: 0o644, uid: 3, gid: 0, mtime: 10 }),
+    headerBytes({ name, type, size: payload.length, linkname: "", mode: 0o644, uid: 3, gid: 0, mtimeNs: 10000000000n }),
     payload, Buffer.alloc((512 - payload.length % 512) % 512),
   ]);
 }

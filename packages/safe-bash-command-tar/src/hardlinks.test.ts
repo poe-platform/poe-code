@@ -12,7 +12,7 @@ import { headerBytes } from "./format.js";
 function archive(entries: Array<[name: string, type: string, value: string]>): Uint8Array {
   return Buffer.concat([...entries.flatMap(([name, type, value]) => {
     const body = type === "0" ? Buffer.from(value) : Buffer.alloc(0);
-    return [headerBytes({ name, type, linkname: type === "1" || type === "2" ? value : "", size: body.length, mode: type === "5" ? 0o755 : 0o644, uid: 0, gid: 0, mtime: 0 }), body, Buffer.alloc((512 - body.length % 512) % 512)];
+    return [headerBytes({ name, type, linkname: type === "1" || type === "2" ? value : "", size: body.length, mode: type === "5" ? 0o755 : 0o644, uid: 0, gid: 0, mtimeNs: 0n }), body, Buffer.alloc((512 - body.length % 512) % 512)];
   }), Buffer.alloc(1024)]);
 }
 

@@ -3,6 +3,7 @@ import test, { type TestContext } from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { toByteSource, type CommandContext } from "safe-bash-contracts";
 import { registerYieldCheckpoint } from "safe-bash-contracts/yield";
+import { Pattern } from "safe-bash-regex-engine";
 import { createPagerCommand } from "./index.js";
 
 function fixture(t: TestContext, name: "less" | "more", input: Uint8Array, pattern = "^a") {
@@ -58,8 +59,15 @@ for (const name of ["less", "more"] as const) {
     const suffix = Buffer.from([...Array.from({ length: 32 }, (_, i) => 0x80 + i), 0, 0xff]);
     const line = Buffer.concat([Buffer.alloc(16383, 97), suffix]);
     const input = Buffer.concat([Buffer.from("skip\n"), line]);
-    const f = fixture(t, name, input, suffix.toString("latin1") + "$");
+    const subjects: string[] = [];
+    const find = Pattern.prototype.find;
+    t.mock.method(Pattern.prototype, "find", function (this: Pattern, ...args: Parameters<Pattern["find"]>) {
+      subjects.push(args[0]);
+      return find.apply(this, args);
+    });
+    const f = fixture(t, name, input, "^a");
     assert.deepEqual(await createPagerCommand(name).execute(f.context), { exitCode: 0 });
+    assert.deepEqual(subjects, ["skip", line.toString("latin1")]);
     assert.deepEqual(Buffer.concat(f.output), line);
     assert.equal(f.live, 0);
   });

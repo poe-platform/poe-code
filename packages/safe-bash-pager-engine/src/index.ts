@@ -276,6 +276,13 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
         const passThrough = !lineNumbers && !squeezeBlank && startLine === 1 && !startSearch;
         const decoder = startSearch ? searchDecoder(name === "less" ? context.env
           : { ...context.env, LESSCHARSET: "", LESSCHARDEF: "" }) : undefined;
+        if (name === "more" && startSearch && !decoder && /[\u0080-\uffff]/u.test(startSearch)) {
+          // More receives UTF-8 argument bytes, just like its input. Preserve
+          // ASCII BRE syntax while representing each byte as one character.
+          let pattern = "";
+          for (const byte of textEncoder.encode(startSearch)) pattern += String.fromCharCode(byte);
+          startSearch = pattern;
+        }
         let exitCode = 0;
         let fileError = false;
         const fileChunks = async function* (file: string): AsyncGenerator<Uint8Array> {

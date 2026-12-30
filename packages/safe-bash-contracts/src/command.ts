@@ -312,6 +312,8 @@ export interface CommandContext {
     readonly path: string;
     readonly seekable?: boolean;
     readonly position?: bigint | undefined;
+    /** Enable append for this open descriptor and all duplicates, without moving its cursor. */
+    enableAppend?(): void;
     readonly getattr?: CommandFileDescriptor["getattr"];
     readonly setattr?: CommandFileDescriptor["setattr"];
     seek?(position: bigint, options?: import("@poe-code/safe-fs").FsOptions): Promise<void>;

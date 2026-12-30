@@ -173,7 +173,8 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       if (params[0]! <= 0 || params[1]! <= 0) fail("analog switch resistances must be positive");
       if (flags & ~5) fail("unsupported analog switch flags");
     } else if (kind === "switch") {
-      const count = type === "S" ? number(9, 2) : 1;
+      const legacySuffix = !xml && (words[9] === "true" || words[9] === "false");
+      const count = type === "S" ? legacySuffix ? 2 : number(9, 2) : 1;
       const position = words[6] === "true" ? 1 : words[6] === "false" ? 0 : number(6);
       if (!Number.isInteger(count) || count < 1 || count > 16) fail("switch throw count must be 1..16");
       if (!Number.isInteger(position) || position < 0 || position >= count + (type === "s" || flags & 1 ? 1 : 0)) fail("invalid switch position");

@@ -2,7 +2,7 @@ import { xmlCircuitRecords } from "./xml.js";
 import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, type ElementKind } from "./types.js";
 
 const kinds: Readonly<Record<string, ElementKind>> = {
-  w: "wire", g: "ground", r: "resistor", m: "memristor", c: "capacitor", pc: "capacitor", l: "inductor", T: "transformer", cr: "crystal",
+  w: "wire", rw: "wire", g: "ground", r: "resistor", m: "memristor", c: "capacitor", pc: "capacitor", l: "inductor", T: "transformer", cr: "crystal",
   v: "voltage", R: "rail", n: "rail", "172": "rail", "170": "sweep", i: "current", s: "switch", S: "switch", O: "probe", p: "probe", "211": "audio-output", x: "text", b: "box", Line: "line", ln: "label", "207": "label",
   "200": "am-source", AM: "am-source", "201": "fm-source", FM: "fm-source", Comparator: "comparator", "182": "schmitt", "183": "schmitt", "178": "relay", "171": "transmission-line", "174": "potentiometer", "179": "current-conveyor", "159": "analog-switch", "160": "analog-switch", d: "diode", z: "diode", "162": "led", a: "opamp", f: "mosfet", j: "jfet", L: "logic-input", M: "logic-output", I: "inverter",
   "150": "and", "151": "nand", "152": "or", "153": "nor", "154": "xor", "155": "flip-flop", "156": "flip-flop", "158": "vco", "161": "phase-comparator", "165": "timer", "163": "decade", "164": "binary-counter", "419": "decimal-display", t: "transistor"
@@ -63,7 +63,21 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
     const flags = number(5);
     if (!Number.isSafeInteger(flags) || flags < 0) fail("invalid flags");
     let params: number[] = [], label = "";
-    if (kind === "memristor") {
+    if (type === "rw") {
+      if (flags & ~3) fail("unsupported routed wire flags");
+      const route = words[6]?.trim();
+      params = route ? route.split(";").flatMap(point => {
+        const pair = point.split(",");
+        if (pair.length !== 2 || pair.some(value => !value.trim())) fail("invalid routed wire point");
+        const values = pair.map(Number);
+        if (values.some(value => !Number.isInteger(value) || Math.abs(value) > 1_000_000)) fail("invalid routed wire coordinate");
+        return values;
+      }) : [];
+      // Missing or stale routes use the measured horizontal-then-vertical path.
+      if (params.length < 4 || params[0] !== coordinates[0] || params[1] !== coordinates[1]
+        || params.at(-2) !== coordinates[2] || params.at(-1) !== coordinates[3])
+        params = [coordinates[0]!, coordinates[1]!, coordinates[2]!, coordinates[1]!, coordinates[2]!, coordinates[3]!];
+    } else if (kind === "memristor") {
       params = [number(6, 100), number(7, 16000), number(8, 0), number(9, 1e-8), number(10, 1e-10)];
       if (params[0]! <= 0 || params[1]! <= 0) fail("memristor resistance must be positive");
       if (params[3]! <= 0 || params[2]! < 0 || params[2]! > params[3]!) fail("invalid memristor doped or total width");

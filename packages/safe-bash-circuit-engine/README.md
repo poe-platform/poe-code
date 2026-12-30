@@ -143,6 +143,8 @@ and discharge leakage. A VCO uses its external timing capacitor and resistor cur
 saved count on load, and has active-low reset and optional clock enable. Numeric displays support 1–32 independent inputs, small/mirrored layouts, and a strict 2.5 V logic threshold. Their `displayValue` samples inputs before each solve, preserving the one-step display delay in linear circuits. Logic-output flag `4` retains its 1 MΩ pull-down load, including wire current accounting. Ideal wire-loop circulating current is indeterminate; the reported currents
 satisfy KCL using a spanning tree.
 
+XML routed wires (`<rw>`) retain their bends, voltage/current labels and current animation. Only their two endpoints connect electrically; intermediate bends and crossings do not create junctions.
+
 Coincident terminals and exactly matching labeled nodes connect. Crossing wires without a shared terminal do
 not connect. Each independent circuit island without a ground or ground-referenced source
 uses one terminal as its voltage reference. Conflicting ideal sources, unresolved floating nodes,

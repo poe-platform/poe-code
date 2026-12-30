@@ -70,7 +70,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): string
     if (element.namespace) throw new Error(`unsupported circuit namespace on <${name}>`);
     if (["o", "adj"].includes(name)) continue;
     if (records.length > limits.maxElements) throw new Error("circuit element limit exceeded");
-    if ((element.children.length && name !== "cr" && name !== "Comparator") || element.text.trim()) throw new Error(`unsupported nested content in <${name}>`);
+    if ((element.children.length && name !== "cr" && name !== "Comparator") || (element.text.trim() && name !== "rw")) throw new Error(`unsupported nested content in <${name}>`);
     const attributes = new Map(element.attributes.map(a => [a.name, a.value]));
     const get = (key: string, fallback = ""): string => {
       const value = attributes.get(key); attributes.delete(key); return value ?? fallback;
@@ -85,7 +85,8 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): string
       params = [];
       if (name === "g") get("sy");
       if (name === "O") get("sc");
-    } else if (name === "rl") {
+    } else if (name === "rw") params = [element.text.trim()];
+    else if (name === "rl") {
       const name = get("mo", "default"), model = relayModels.get(name);
       if (!model && name !== "default") throw new Error(`unsupported relay model '${name}'`);
       flags = String(model?.flags ?? 22);

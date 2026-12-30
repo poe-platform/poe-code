@@ -28,6 +28,14 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
   // Fixed source annotations reserve their space before automatic values are placed.
   const labelBoxes: { left: number; top: number; right: number; bottom: number }[] = [];
   const points = circuit.elements.flatMap(e => {
+    if (e.type === "rw") {
+      let left = e.start[0], right = left, top = e.start[1], bottom = top;
+      for (let i = 0; i < e.params.length; i += 2) {
+        left = Math.min(left, e.params[i]!); right = Math.max(right, e.params[i]!);
+        top = Math.min(top, e.params[i + 1]!); bottom = Math.max(bottom, e.params[i + 1]!);
+      }
+      return [[left, top] as const, [right, bottom] as const];
+    }
     if (e.kind === "decimal-display") {
       const spacing = e.flags & 1 ? 16 : 32;
       return [e.start, e.end, ...elementPins(e, circuit.flags),
@@ -92,6 +100,35 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       : element.kind === "mosfet" ? element.flags & 1 ? "P-MOSFET" : "N-MOSFET"
         : element.kind === "jfet" ? element.flags & 1 ? "P-JFET" : "N-JFET" : element.kind;
     emit(`<g data-element="${index}" data-kind="${element.kind}" stroke="${color}"><title>${escape(`${name}: ${formatQuantity(measurement.voltage, "V")}, ${formatQuantity(measurement.current, "A")}`)}</title>`);
+    if (element.type === "rw") {
+      const route = element.params, lengths: number[] = [];
+      let path = `M${route[0]} ${route[1]}`, total = 0;
+      for (let i = 2; i < route.length; i += 2) {
+        path += `L${route[i]} ${route[i + 1]}`;
+        const segment = Math.hypot(route[i]! - route[i - 2]!, route[i + 1]! - route[i - 1]!);
+        lengths.push(segment); total += segment;
+      }
+      emit(`<path d="${path}"/>`);
+      if (Math.abs(measurement.current) > 1e-10 && total > 40) {
+        let distance = ((measurement.charge * 50_000 % 1 + 1) % 1) * total;
+        for (const [segment, span] of lengths.entries()) {
+          if (span > 0 && distance <= span) {
+            const i = 2 * segment, fraction = distance / span;
+            emit(`<circle cx="${f(route[i]! + fraction * (route[i + 2]! - route[i]!))}" cy="${f(route[i + 1]! + fraction * (route[i + 3]! - route[i + 1]!))}" r="2.5" fill="${palette.accent}" stroke="none"/>`);
+            break;
+          }
+          distance -= span;
+        }
+      }
+      let label = element.flags & 1 ? formatQuantity(Math.abs(measurement.current), "A") : "";
+      if (element.flags & 2) label += `${label ? " " : ""}${formatQuantity(measurement.voltages[0]!, "V")}`;
+      if (label) {
+        const px = (route[0]! + route[2]!) / 2, py = (route[1]! + route[3]!) / 2 - 12;
+        emit(text(px, py, label));
+        labelBoxes.push({ left: px - label.length * 4, right: px + label.length * 4, top: py - 12, bottom: py + 3 });
+      }
+      emit("</g>"); continue;
+    }
     if (element.kind === "transmission-line") {
       const pins = elementPins(element, circuit.flags), width = element.params[2]!;
       const offset = dx ? width * Math.sign(dx) : -width * Math.sign(dy);

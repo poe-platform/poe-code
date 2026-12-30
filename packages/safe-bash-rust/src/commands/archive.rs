@@ -9844,6 +9844,11 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, Str
         }
         let status = password_status(bad_passwords, selection_status);
         if test_only {
+            if status == 0 {
+                // Successful integrity reports include the option warning on stdout.
+                out.insert_str(0, warning);
+                stderr.clear();
+            }
             out.push_str(&unmatched);
             out.push_str(&unmatched_exclusions);
             if quiet_level < 2 {

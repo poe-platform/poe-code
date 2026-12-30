@@ -1,7 +1,7 @@
 import type { Expression, Parameter, Statement } from "./ast.js";
 
 export interface ScadRange { kind: "range"; start: number; step: number; end: number }
-export interface ScadFunction { kind: "function"; parameters: Parameter[]; body: Expression; scope: Scope }
+export interface ScadFunction { kind: "function"; parameters: Parameter[]; body: Expression; scope: Scope; receiver?: ScadObject }
 export interface ScadBuiltin { kind: "builtin"; name: string }
 export interface ScadObject { kind: "object"; members: Map<string, ScadValue> }
 export type ScadValue = undefined | boolean | number | string | ScadValue[] | ScadRange | ScadFunction | ScadBuiltin | ScadObject;
@@ -56,11 +56,22 @@ export function compare(a: ScadValue, b: ScadValue): number | undefined {
 }
 
 export function equal(a: ScadValue, b: ScadValue): boolean {
+  if (a === b) return true;
   if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((value, index) => equal(value, b[index]));
   if (a && b && typeof a === "object" && typeof b === "object" && !Array.isArray(a) && !Array.isArray(b)) {
     if (a.kind === "range" && b.kind === "range") return a.start === b.start && a.step === b.step && a.end === b.end;
+    if (a.kind === "object" && b.kind === "object") return a.members.size === b.members.size && [...a.members].every(([name,value]) => b.members.has(name) && equal(value,b.members.get(name)));
+    if (a.kind === "function" && b.kind === "function") return a.body === b.body && a.scope === b.scope && a.receiver === b.receiver;
   }
   return a === b;
+}
+
+export function objectMember(object: ScadObject, name: string, allocate: (count: number) => void): ScadValue {
+  const value = object.members.get(name);
+  if (value && typeof value === "object" && !Array.isArray(value) && value.kind === "function" && value.parameters.some(parameter => parameter.name === "this")) {
+    allocate(1); return { ...value, receiver: object };
+  }
+  return value;
 }
 
 function numericVector(value: ScadValue): value is number[] {
@@ -139,9 +150,16 @@ export function formatValue(value: ScadValue, quoteStrings = true, consume?: (te
       emit("["); visit(value.start); emit(" : "); visit(value.step); emit(" : "); visit(value.end); emit("]"); return;
     }
     if (value.kind === "object") {
-      emit("object("); let index = 0;
-      for (const [name, item] of value.members) { if (index++) emit(", "); emit(name + " = "); visit(item); }
-      emit(")"); return;
+      emit("{ "); let index = 0;
+      for (const [name, item] of value.members) {
+        if (index++) emit(", ");
+        // Native object display uses ASCII names, independently of source identifiers.
+        const plain = [...name].every((character, i) => character >= "a" && character <= "z"
+          || character >= "A" && character <= "Z" || character === "_"
+          || (i === 0 ? character === "$" : character >= "0" && character <= "9"));
+        emit((plain ? name : JSON.stringify(name)) + " : "); visit(item);
+      }
+      emit(index ? " }" : "}"); return;
     }
     if (value.kind === "builtin") { emit(value.name); return; }
     emit("function(" + value.parameters.map(parameter => parameter.name + (parameter.value ? " = " + formatExpression(parameter.value) : "")).join(", ") + ") ");

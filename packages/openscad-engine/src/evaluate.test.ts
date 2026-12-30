@@ -188,3 +188,22 @@ test("continues random sequences across state refreshes and handles nonfinite se
     'ECHO: [0.0776717], [0.458262], [0.592845]'
   ]);
 });
+
+test("constructs and edits ordered objects with string indexing and structural equality", async () => {
+  const result=await evaluateScad('o=object(z=3,a=1,b=undef);echo(o,len(o),[for(k=o)k],has_key(o,"b"),o["a"]);echo(object(o,[["z"],["a",4]],b=2));echo(object(a=[1,2],b=object(x=3))==object(b=object(x=3),a=[1,2]));');
+  expect(result.echoes.map(echo=>echo.text)).toEqual([
+    'ECHO: { z : 3, a : 1, b : undef }, 3, ["z", "a", "b"], true, 1',
+    'ECHO: { a : 4, b : 2 }', 'ECHO: true'
+  ]);
+});
+
+test("binds opt-in object methods without leaking this to other function calls", async () => {
+  const result=await evaluateScad('o=object(a=7,m=function(x,this) x+this.a);f=o.m;p=object(o,a=10);echo(f(2),p.m(2),f(this=object(a=30),x=2));factorial=object(f=function(n,this)n>1?n*this.f(n-1):1).f;echo(factorial(5));c=function(this)this;holder=object(f=function(f2,this)f2());echo(holder.f(c));');
+  expect(result.echoes.map(echo=>echo.text)).toEqual(['ECHO: 9, 12, 9','ECHO: 120','ECHO: undef']);
+  expect(result.diagnostics).toEqual([]);
+});
+
+test("quotes object keys using the native ASCII display rules", async () => {
+  const result = await evaluateScad('echo(object(),object([["x y",1],["",2],["1x",3],["é",4],["a-b",5],["$x",6],["abc123",7]]));');
+  expect(result.echoes.map(echo => echo.text)).toEqual(['ECHO: { }, { "x y" : 1,  : 2, "1x" : 3, "é" : 4, "a-b" : 5, $x : 6, abc123 : 7 }']);
+});

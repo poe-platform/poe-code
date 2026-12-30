@@ -2,7 +2,7 @@ import { type Argument, type Diagnostic, type Expression, type Parameter, type S
 import { builtins } from "./builtins.js";
 import { geometryParameters, type SceneNode } from "./scene.js";
 import { loadSources, type SourceOptions } from "./sources.js";
-import { binary, formatValue, truth, valueType, type ScadFunction, type ScadValue, type Scope } from "./values.js";
+import { binary, formatValue, objectMember, truth, valueType, type ScadFunction, type ScadObject, type ScadValue, type Scope } from "./values.js";
 
 export interface EvaluateOptions extends SourceOptions {
   defines?: Readonly<Record<string, ScadValue>>;
@@ -186,19 +186,21 @@ class Evaluator {
     return values;
   }
 
-  private *parameters(parameters: readonly Parameter[], args: readonly Argument[], caller: Scope, definition: Scope): Generator<void, Scope> {
+  private *parameters(parameters: readonly Parameter[], args: readonly Argument[], caller: Scope, definition: Scope, receiver?: ScadObject): Generator<void, Scope> {
     const scope = newScope(definition, caller);
     const values = yield* this.arguments(args, caller);
     const supplied = new Map<string, ScadValue>();
     let position = 0;
+    const positional = receiver ? parameters.filter(parameter => parameter.name !== "this") : parameters;
     for (const argument of values) {
-      const name = argument.name ?? parameters[position++]?.name;
+      const name = argument.name ?? positional[position++]?.name;
       if (name === undefined) { this.warn("Too many positional arguments"); continue; }
       if (!name.startsWith("$") && !parameters.some(parameter => parameter.name === name)) { this.warn(`variable "${name}" not specified as parameter`); continue; }
       if (supplied.has(name)) this.warn(`variable "${name}" specified more than once`);
       supplied.set(name, argument.value);
     }
     for (const parameter of parameters) {
+      if (receiver && parameter.name === "this") { scope.values.set("this",receiver); continue; }
       scope.values.set(parameter.name, supplied.has(parameter.name) ? supplied.get(parameter.name)
         : parameter.value ? yield* this.expression(parameter.value, newScope(definition, caller)) : undefined);
     }
@@ -209,7 +211,7 @@ class Evaluator {
   private *invoke(fn: ScadFunction, args: readonly Argument[], caller: Scope): Generator<void, ScadValue> {
     if (++this.callDepth > this.maxCallDepth) throw new ScadEvaluationError("call depth limit exceeded", this.location);
     try {
-      let scope = yield* this.parameters(fn.parameters, args, caller, fn.scope);
+      let scope = yield* this.parameters(fn.parameters, args, caller, fn.scope, fn.receiver);
       let body = fn.body;
       for (;;) {
         if (this.tick(body.location)) yield;
@@ -230,7 +232,7 @@ class Evaluator {
           const dynamic = newScope();
           for (let current: Scope | undefined = scope; current; current = current.dynamic)
             for (const [name, value] of current.values) if (name.startsWith("$") && !dynamic.values.has(name)) dynamic.values.set(name, value);
-          const next = yield* this.parameters(target.parameters, body.arguments, scope, target.scope);
+          const next = yield* this.parameters(target.parameters, body.arguments, scope, target.scope, target.receiver);
           next.dynamic = dynamic;
           scope = next; body = target.body;
         } else return yield* this.expression(body, scope);
@@ -270,7 +272,7 @@ class Evaluator {
           return lookup(scope, name)?.value === undefined && !Object.hasOwn(builtins, name);
         }
         const args = yield* this.arguments(arguments_, scope);
-        if (builtin.variadic) return builtin.evaluate(args.map(argument => argument.value), this.allocate);
+        if (builtin.variadic) return builtin.evaluate(args.map(argument => argument.value), this.allocate, args.map(argument => argument.name));
         const values: ScadValue[] = []; let position = 0;
         for (const argument of args) {
           const index = argument.name === undefined ? position++ : builtin.parameters.indexOf(argument.name);
@@ -305,6 +307,7 @@ class Evaluator {
   private *iterable(value: ScadValue): Generator<ScadValue> {
     if (value === undefined) return;
     if (Array.isArray(value) || typeof value === "string") { yield* value; return; }
+    if (typeof value === "object" && value.kind === "object") { yield* value.members.keys(); return; }
     if (typeof value === "object" && value.kind === "range") {
       if (!Number.isFinite(value.start) || !Number.isFinite(value.end) || !Number.isFinite(value.step) || value.step === 0) return;
       const count = Math.max(0, Math.floor((value.end - value.start) / value.step + 1e-12) + 1);
@@ -406,6 +409,7 @@ class Evaluator {
         case "conditional": return yield* this.expression(truth(yield* this.expression(expression.condition, scope)) ? expression.then : expression.otherwise, scope);
         case "index": {
           const target = yield* this.expression(expression.target, scope); const index = yield* this.expression(expression.index, scope);
+          if (target && typeof target === "object" && !Array.isArray(target) && target.kind === "object" && typeof index === "string") return objectMember(target,index,this.allocate);
           if (typeof index !== "number" || !Number.isFinite(index)) return undefined;
           if (typeof target === "string") return [...target][Math.trunc(index)];
           if (Array.isArray(target)) return target[Math.trunc(index)];
@@ -415,7 +419,7 @@ class Evaluator {
         case "member": {
           const target = yield* this.expression(expression.target, scope);
           if (Array.isArray(target)) return target[["x", "y", "z"].indexOf(expression.name)];
-          if (target && typeof target === "object" && target.kind === "object") return target.members.get(expression.name);
+          if (target && typeof target === "object" && target.kind === "object") return objectMember(target,expression.name,this.allocate);
           return undefined;
         }
         case "function": return { kind: "function", parameters: expression.parameters, body: expression.body, scope };

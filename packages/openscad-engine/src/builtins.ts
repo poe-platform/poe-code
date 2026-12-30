@@ -5,7 +5,7 @@ import { randomNumbers } from "./random.js";
 interface Builtin {
   parameters: readonly string[];
   variadic?: boolean;
-  evaluate: (args: ScadValue[], allocate: (count: number) => void) => ScadValue;
+  evaluate: (args: ScadValue[], allocate: (count: number) => void, names?: readonly (string | undefined)[]) => ScadValue;
 }
 
 const unaryMath: Readonly<Record<string, (value: number) => number>> = {
@@ -16,6 +16,25 @@ const unaryMath: Readonly<Record<string, (value: number) => number>> = {
 };
 
 export const builtins: Readonly<Record<string, Builtin>> = {
+  object: { parameters: [], variadic: true, evaluate: (args, allocate, names = []) => {
+    const members = new Map<string, ScadValue>();
+    for (let i = 0; i < args.length; i++) {
+      const name = names[i], value = args[i];
+      if (name !== undefined) { allocate(1); members.set(name, value); }
+      else if (value && typeof value === "object" && !Array.isArray(value) && value.kind === "object") {
+        allocate(value.members.size);
+        for (const [key, item] of value.members) members.set(key, item);
+      } else if (Array.isArray(value)) {
+        for (const entry of value) {
+          if (!Array.isArray(entry) || (entry.length !== 1 && entry.length !== 2) || typeof entry[0] !== "string") return undefined;
+          allocate(1);
+          if (entry.length === 1) members.delete(entry[0]); else members.set(entry[0], entry[1]);
+        }
+      } else return undefined;
+    }
+    return { kind: "object", members };
+  } },
+  has_key: { parameters: ["object", "key"], evaluate: ([object, key]) => object && typeof object === "object" && !Array.isArray(object) && object.kind === "object" && typeof key === "string" ? object.members.has(key) : undefined },
   rands: { parameters: ["min_value", "max_value", "value_count", "seed_value"], evaluate: (args, allocate) => {
     let [min, max, count] = args;
     const seed = args[3];

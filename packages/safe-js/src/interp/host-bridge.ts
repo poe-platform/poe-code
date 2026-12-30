@@ -226,20 +226,15 @@ export function wrapCallerInjectedBindings(
   options = { ...options, resources: options.resources ?? runResources.getStore(), registerCapabilities: true, compileOwner: operation.owner };
   try {
     const state = { seen: new WeakMap<object, SandboxValue>() };
-    const copied = Object.fromEntries(
-      Object.entries(bindings).map(([name, value]) => [
-        name,
-        typeof value === "function" && !isLiveCapability(value)
-          ? wrapCallerInjectedFunction(name, value, { ...options, capabilityPath: [name] }, state)
-          : copyHostValueToSandbox(
-              value,
-              [],
-              { ...options, operation: name, capabilityPath: [name] },
-              state,
-              "<root>"
-            )
-      ])
-    );
+    const copied: Record<string, SandboxValue> = {};
+    for (const name of Object.getOwnPropertyNames(bindings)) {
+      if (!Object.getOwnPropertyDescriptor(bindings, name)?.enumerable) continue;
+      const value = bindings[name];
+      const binding = typeof value === "function" && !isLiveCapability(value)
+        ? wrapCallerInjectedFunction(name, value, { ...options, capabilityPath: [name] }, state)
+        : copyHostValueToSandbox(value, [], { ...options, operation: name, capabilityPath: [name] }, state, "<root>");
+      Object.defineProperty(copied, name, {value: binding, enumerable: true, configurable: true, writable: true});
+    }
     options.budget.chargeDataUsage(measureSandboxData(Object.values(copied)));
     return copied;
   } finally {

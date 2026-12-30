@@ -392,6 +392,16 @@ export class CircuitSimulation {
     const channelVoltages = this.circuit.elements.map((e, i) => e.kind === "mosfet"
       ? this.nodes[i]!.map(node => node < 0 ? 0 : this.solution[node]!) : []);
     for (let iteration = 0; iteration < (nonlinear ? this.limits.maxIterations : 1); iteration++) {
+    // At a hysteresis knee the previous operating point can trap Newton's
+    // method. Try the opposite transistor bias within the remaining budget;
+    // the guess must still solve the original circuit equations.
+    if (!hasMosfet && iteration > 0 && iteration === Math.floor(this.limits.maxIterations / 2)) {
+      for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "transistor") {
+        const [base = -1, , emitter = -1] = this.nodes[i]!, previous = this.state.elements[i]!.voltages;
+        const conducting = e.params[0]! * (previous[0]! - previous[2]!) > .6;
+        if (base >= 0) solution[base] = (emitter < 0 ? 0 : solution[emitter]!) + (conducting ? 0 : e.params[0]! * .7);
+      }
+    }
     this.work += Math.max(1, this.size ** 3) + this.circuit.elements.length * 8;
     if (this.work > this.limits.maxWork) throw new Error("circuit work limit exceeded");
     const matrix = Array.from({ length: this.size }, () => new Float64Array(this.size));

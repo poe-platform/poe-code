@@ -15,10 +15,29 @@ export interface CircuitElement {
   readonly label: string;
   readonly line: number;
 }
+export interface ScopePlot {
+  readonly element: number;
+  readonly value: number;
+  readonly scale: number;
+  readonly flags: number;
+  readonly manualScale?: number;
+  readonly position?: number;
+}
+export interface CircuitScope {
+  readonly element: number;
+  readonly speed: number;
+  readonly flags: number;
+  readonly position: number;
+  readonly label: string;
+  readonly plots: readonly ScopePlot[];
+  /** Plot indices for X, Y, brightness, red, green and blue. */
+  readonly xy?: readonly number[];
+}
 export interface Circuit {
   readonly elements: readonly CircuitElement[];
   readonly timeStep: number;
   readonly flags?: number;
+  readonly scopes?: readonly CircuitScope[];
 }
 export interface CircuitLimits {
   readonly maxInputBytes: number;

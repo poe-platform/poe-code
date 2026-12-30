@@ -1,3 +1,4 @@
+import { readLegacyScope } from "./scopes.js";
 import { xmlCircuitRecords } from "./xml.js";
 import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, type ElementKind } from "./types.js";
 
@@ -28,7 +29,9 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
   let timeStep = 5e-6, displayFlags = 1;
   const xml = source.trimStart().startsWith("<");
   let hasHeader = xml;
-  const records = xml ? xmlCircuitRecords(source, limits) : source.split("\n").map(tokens);
+  const parsed = xml ? xmlCircuitRecords(source, limits) : { records: source.split("\n").map(tokens), scopes: [] };
+  const { records, scopes } = parsed;
+  const legacyScopes: string[][] = [];
   for (const [index, words] of records.entries()) {
     let type = words[0];
     // Older dumps can encode component and adjustment names as decimal character codes.
@@ -52,8 +55,12 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       hasHeader = true;
       continue;
     }
-    // Scope display settings, sliders, and viewport metadata carry no circuit branches.
-    if (["o", "h", "&", "%", "?", "B"].includes(type)) continue;
+    if (type === "o") {
+      if (legacyScopes.length >= limits.maxElements) fail("circuit scope limit exceeded");
+      legacyScopes.push(words); continue;
+    }
+    // Sliders and viewport metadata carry no circuit branches.
+    if (["h", "&", "%", "?", "B"].includes(type)) continue;
     const kind = Object.hasOwn(kinds, type) ? kinds[type] : undefined;
     if (!kind) fail(`unsupported element '${type}'`);
     if (words.length < 6) fail("missing coordinates or flags");
@@ -321,5 +328,10 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       ...(maxBrightnessCurrent === undefined ? {} : { maxBrightnessCurrent }), label, line: index + 1 }));
   }
   if (!elements.length && !hasHeader) throw new Error("circuit contains no elements");
-  return Object.freeze({ elements: Object.freeze(elements), timeStep, flags: displayFlags });
+  const elementTypes = elements.map(e => e.type);
+  scopes.push(...legacyScopes.map((words, i) => readLegacyScope(words, i, elementTypes, displayFlags)));
+  for (const scope of scopes) if (scope.element >= elements.length || scope.plots.some(p => p.element >= elements.length))
+    throw new Error("scope references an unavailable circuit element");
+  return Object.freeze({ elements: Object.freeze(elements), timeStep, flags: displayFlags,
+    ...(scopes.length ? { scopes: Object.freeze(scopes) } : {}) });
 }

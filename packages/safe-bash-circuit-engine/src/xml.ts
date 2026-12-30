@@ -1,8 +1,9 @@
 import { parseXml } from "@poe-code/xml-ast";
-import type { CircuitLimits } from "./types.js";
+import { readXmlScope } from "./scopes.js";
+import type { CircuitLimits, CircuitScope } from "./types.js";
 
 /** XML and legacy dumps share component validation after reading their fields. */
-export function xmlCircuitRecords(source: string, limits: CircuitLimits): string[][] {
+export function xmlCircuitRecords(source: string, limits: CircuitLimits): { records: string[][]; scopes: CircuitScope[] } {
   const root = parseXml(source, {
     maxDepth: 16, maxNodes: Math.min(65536, limits.maxElements * 16 + 128),
     maxAttributesPerElement: 64, maxAttributes: 131072, maxTextLength: limits.maxInputBytes,
@@ -11,6 +12,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): string
   if (root.name !== "cir" || root.namespace || root.text.trim()) throw new Error("expected a Falstad <cir> document");
   const settings = new Map(root.attributes.map(a => [a.name, a.value]));
   const records: string[][] = [["$", settings.get("f") ?? "1", settings.get("ts") ?? "0.000005"]];
+  const scopes: CircuitScope[] = [];
   const aliases: Readonly<Record<string, string>> = {
     DAC: "166", ADC: "167", mux: "184", dmux: "185", ssd: "157", SparkGap: "187", Ammeter: "370", PhaseComp: "161", VCO: "158", And: "150", Nand: "151", Or: "152", Nor: "153", Xor: "154", DFlipFlop: "155", JKFlipFlop: "156", LED: "162", VarRail: "172", sw: "170", as: "159", as2: "160", pt: "174", CC2: "179", tl: "171", dd: "419", ctr: "164", aout: "211", rl: "178", Schmitt: "182", InvertingSchmitt: "183"
   };
@@ -68,7 +70,11 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): string
       continue;
     }
     if (element.namespace) throw new Error(`unsupported circuit namespace on <${name}>`);
-    if (["o", "adj"].includes(name)) continue;
+    if (name === "o") {
+      if (scopes.length >= limits.maxElements) throw new Error("circuit scope limit exceeded");
+      scopes.push(readXmlScope(element)); continue;
+    }
+    if (name === "adj") continue;
     if (records.length > limits.maxElements) throw new Error("circuit element limit exceeded");
     if ((element.children.length && name !== "cr" && name !== "Comparator") || (element.text.trim() && name !== "rw" && name !== "ROM")) throw new Error(`unsupported nested content in <${name}>`);
     const attributes = new Map(element.attributes.map(a => [a.name, a.value]));
@@ -221,5 +227,5 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): string
     records.push([Object.hasOwn(aliases, name) ? aliases[name]! : name, ...coordinates,
       name === "LED" ? String(flagValue + (flagValue & 2 ? 0 : 2)) : flags, ...params]);
   }
-  return records;
+  return { records, scopes };
 }

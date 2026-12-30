@@ -20,6 +20,49 @@ async function run(args: (string | Uint8Array)[], options: SeqCommandsOptions = 
   } finally { await fs.destroy(); }
 }
 
+// Recorded GNU coreutils 9.4, x86_64 Linux/glibc, LC_ALL=C.
+// Formatting options select long-double arithmetic, including rounded endpoints.
+for (const { operands, floating } of [
+  {
+    operands: ["18446744073709551616", "1", "18446744073709551622"],
+    floating: ["18446744073709551616", "18446744073709551616", "18446744073709551618", "18446744073709551620", "18446744073709551620", "18446744073709551620", "18446744073709551622"],
+  },
+  {
+    operands: ["99999999999999999990", "1", "99999999999999999996"],
+    floating: [...Array<string>(4).fill("99999999999999999992"), ...Array<string>(9).fill("100000000000000000000")],
+  },
+]) {
+  for (const { options, separator, exact } of [
+    { options: ["-w"], separator: Buffer.from("\n"), exact: false },
+    ...["", "::", "é"].map(separator => ({ options: ["-s", separator], separator: Buffer.from(separator), exact: false })),
+    { options: ["-f", "%.0f"], separator: Buffer.from("\n"), exact: false },
+    { options: [], separator: Buffer.from("\n"), exact: true },
+    ...[Buffer.from(","), Buffer.from([0xff])].map(separator => ({ options: ["-s", separator], separator, exact: true })),
+  ]) {
+    for (const maxChunkBytes of [16384, 7]) {
+      test(`seq arithmetic routing ${operands[0]} ${options.map(String).join(" ")} chunk ${maxChunkBytes}`, async () => {
+        const numbers = exact ? Array.from({ length: 7 }, (_, index) => String(BigInt(operands[0]!) + BigInt(index))) : floating;
+        const result = await run([...options, ...operands], { limits: { maxChunkBytes } });
+        assert.equal(result.exitCode, 0, result.stderr);
+        assert.equal(result.stderr, "");
+        assert.deepEqual(result.stdout, Buffer.concat(numbers.flatMap((number, index) => [index ? separator : Buffer.alloc(0), Buffer.from(number)]).concat(Buffer.from("\n"))));
+        assert.ok(result.chunks.every(chunk => chunk.length <= maxChunkBytes));
+      });
+    }
+  }
+}
+
+for (const separator of [undefined, ","]) {
+  test(`seq preserves arbitrary-size exact integers with separator ${separator}`, async () => {
+    const first = 10n ** 81n - 1n;
+    const numbers = [first, first + 1n, first + 2n].map(String);
+    const result = await run([...(separator === undefined ? [] : ["-s", separator]), numbers[0]!, "1", numbers[2]!]);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    assert.equal(result.stdout.toString(), numbers.join(separator ?? "\n") + "\n");
+  });
+}
+
 // Byte-exact GNU seq outputs; no native executable is needed to run these tests.
 for (const separator of [Buffer.from([0xff]), Buffer.from([0xc3]), Buffer.from([0x80, 0xfe]), Buffer.from("é🙂"), Buffer.from(":"), Buffer.alloc(0)]) {
   for (const option of [["-s", separator], [Buffer.concat([Buffer.from("-s"), separator])], [Buffer.concat([Buffer.from("--separator="), separator])], ["--separator", separator]]) {

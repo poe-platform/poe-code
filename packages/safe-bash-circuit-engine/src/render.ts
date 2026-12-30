@@ -76,6 +76,13 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       element.label.split("\n").forEach((line, i) => emit(text(x, y + i * font * 1.4, line, palette.text, font, "start", !!(element.flags & 2))));
       continue;
     }
+    if (element.kind === "box" || element.kind === "line") {
+      emit(`<g data-element="${index}" data-kind="${element.kind}" stroke="${palette.muted}" fill="none" stroke-width="1">`);
+      if (element.kind === "box") emit(`<rect x="${f(Math.min(x, ex))}" y="${f(Math.min(y, ey))}" width="${f(Math.abs(dx))}" height="${f(Math.abs(dy))}" stroke-dasharray="16 6"/>`);
+      else emit(`<path d="M${f(x)} ${f(y)}L${f(ex)} ${f(ey)}"/>`);
+      emit("</g>");
+      continue;
+    }
     for (const point of elementPins(element, circuit.flags)) {
       const key = point.join(","), previous = connections.get(key);
       connections.set(key, { x: point[0], y: point[1], count: (previous?.count ?? 0) + 1 });
@@ -390,7 +397,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
             const cy = terminal ? other.end[1] : (other.start[1] + other.end[1]) / 2;
             if (intersects(cx - 20, cy - 20, cx + 20, cy + 20)) penalty += 4;
           }
-          if ((other === element && !["mosfet", "jfet", "potentiometer"].includes(element.kind)) || other.kind === "text") continue;
+          if ((other === element && !["mosfet", "jfet", "potentiometer"].includes(element.kind)) || ["text", "box", "line"].includes(other.kind)) continue;
           const pins = [other.start, other.end, ...elementPins(other, circuit.flags)];
           const xs = pins.map(p => p[0]), ys = pins.map(p => p[1]);
           if (intersects(Math.min(...xs) - 3, Math.min(...ys) - 3, Math.max(...xs) + 3, Math.max(...ys) + 3)) penalty += other.kind === "wire" ? 1 : 4;

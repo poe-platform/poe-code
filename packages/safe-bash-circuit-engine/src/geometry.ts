@@ -2,7 +2,7 @@ import type { CircuitElement, Point } from "./types.js";
 
 /** Terminal locations in the source coordinate system, shared by solver and drawing. */
 export function elementPins(element: CircuitElement, circuitFlags = 0): readonly Point[] {
-  if (element.kind === "text") return [];
+  if (["text", "box", "line"].includes(element.kind)) return [];
   if (element.kind === "decimal-display") {
     const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32, count = element.params[0]!;
     return Array.from({ length: count }, (_, bit): Point => [x + (element.flags & 1024 ? 4 * spacing : 0),

@@ -107,6 +107,8 @@ This is the safe-bash virtual implementation; filesystem operations require back
         if (!flags.has(spelling)) return undefined;
         if (baseEncoding && spelling === "-w") return undefined;
         if (flags.get(spelling) === "required") {
+          // Join validates values and conflicting selections in option order.
+          if (name === "join") return undefined;
           if (offset + 1 === arg.length) index++;
           break;
         }

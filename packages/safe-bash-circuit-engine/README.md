@@ -28,7 +28,7 @@ const svg = renderCircuit(circuit, state, { theme: "dark" });
 | `renderCircuit(circuit, state, { theme?, limits? })` | Standalone, escaped SVG |
 
 Supported records: wires (`w`), grounds (`g`), resistors (`r`), capacitors (`c`),
-inductors (`l`), linear transformers (`T`), three-terminal potentiometers (`174`), current conveyors (`179`, XML `<CC2>`), voltage/current sources (`v`, `R`, `i`), variable rails (`172`), frequency sweeps (`170`, XML `<sw>`), switches (`s`, `S`), analog switches (`159`, `160`, XML `<as>`, `<as2>`), probes
+inductors (`l`), linear transformers (`T`), transmission lines (`171`, XML `<tl>`), three-terminal potentiometers (`174`), current conveyors (`179`, XML `<CC2>`), voltage/current sources (`v`, `R`, `i`), variable rails (`172`), frequency sweeps (`170`, XML `<sw>`), switches (`s`, `S`), analog switches (`159`, `160`, XML `<as>`, `<as2>`), probes
 (`O`, `p`), text (`x`), silicon diodes (`d`), Zener diodes (`z`), LEDs (`162`), op-amps (`a`), logic
 binary/ternary inputs and outputs (`L`, `M`), inverters (`I`), AND/NAND/OR/NOR/XOR (`150`–`154`),
 555 timers (`165`), ring counters (`163`), bipolar transistors (`t`), MOSFETs (`f`), and JFETs (`j`). Header timestep and saved
@@ -63,6 +63,14 @@ Transformers preserve both winding currents, coupling, turns ratio, reversed
 secondary polarity and saved winding height, including XML imports. Trapezoidal
 and backward-Euler integration are supported; core saturation and rotated
 transformer symbols are not yet supported.
+
+Transmission lines preserve impedance, travel delay and reflections at both ends.
+The signal conductor shows the traveling voltage profile; all four terminal
+currents are available in snapshots. Return terminals must be grounded, and the
+delay must cover at least one circuit timestep. Delays round down to whole
+circuit intervals. The shared `maxDelaySamples` limit bounds stored wave history
+across all lines (200,000 samples by default). Horizontal and vertical lines are
+supported; diagonal lines and nonzero flags are rejected.
 
 JFETs preserve N/P polarity, mirrored terminals and saved channel parameters in
 text and XML. Their gate-to-source junction includes reverse leakage and forward

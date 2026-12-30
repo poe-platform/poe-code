@@ -3,6 +3,11 @@ import type { CircuitElement, Point } from "./types.js";
 /** Terminal locations in the source coordinate system, shared by solver and drawing. */
 export function elementPins(element: CircuitElement, circuitFlags = 0): readonly Point[] {
   if (element.kind === "text") return [];
+  if (element.kind === "transmission-line") {
+    const [x, y] = element.start, [ex, ey] = element.end, width = element.params[2]!;
+    return x === ex ? [[x + width, y], [ex + width, ey], element.start, element.end]
+      : [[x, y + width], [ex, ey + width], element.start, element.end];
+  }
   if (element.kind === "transformer") {
     const [x, y] = element.start, right = element.end[0], bottom = y + element.params[5]!;
     return [[x, y], [right, element.flags & 4 ? bottom : y], [x, bottom], [right, element.flags & 4 ? y : bottom]];

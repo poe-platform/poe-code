@@ -4,7 +4,7 @@ import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, t
 const kinds: Readonly<Record<string, ElementKind>> = {
   w: "wire", g: "ground", r: "resistor", c: "capacitor", pc: "capacitor", l: "inductor", T: "transformer", cr: "crystal",
   v: "voltage", R: "rail", "172": "rail", "170": "sweep", i: "current", s: "switch", S: "switch", O: "probe", p: "probe", x: "text", ln: "label",
-  "174": "potentiometer", "179": "current-conveyor", "159": "analog-switch", "160": "analog-switch", d: "diode", z: "diode", "162": "led", a: "opamp", f: "mosfet", j: "jfet", L: "logic-input", M: "logic-output", I: "inverter",
+  "171": "transmission-line", "174": "potentiometer", "179": "current-conveyor", "159": "analog-switch", "160": "analog-switch", d: "diode", z: "diode", "162": "led", a: "opamp", f: "mosfet", j: "jfet", L: "logic-input", M: "logic-output", I: "inverter",
   "150": "and", "151": "nand", "152": "or", "153": "nor", "154": "xor", "165": "timer", "163": "decade", t: "transistor"
 };
 
@@ -63,7 +63,13 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
     const flags = number(5);
     if (!Number.isSafeInteger(flags) || flags < 0) fail("invalid flags");
     let params: number[] = [], label = "";
-    if (kind === "transformer") {
+    if (kind === "transmission-line") {
+      params = [number(6, 1), number(7, 75), number(8, 0)];
+      if (params[0]! <= 0) fail("transmission line delay must be positive");
+      if (params[1]! <= 0) fail("transmission line impedance must be positive");
+      if (flags) fail("unsupported transmission line flags");
+      if (coordinates[0] !== coordinates[2] && coordinates[1] !== coordinates[3]) fail("transmission line must be horizontal or vertical");
+    } else if (kind === "transformer") {
       params = [number(6, 4), number(7, 1), number(8, 0), number(9, 0), number(10, .999),
         xml ? number(12, coordinates[3]! - coordinates[1]! || 32) : coordinates[3]! - coordinates[1]! || 32];
       if (params[0]! <= 0) fail("transformer inductance must be positive");

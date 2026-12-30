@@ -73,7 +73,9 @@ diodes. XML `default`, `default-body`, `default-nodiode` and `default-digital`
 models are supported. Older XML MOSFETs retain numeric `vt` and `be`; an explicit
 named model takes precedence over those values and legacy model flags. Named
 custom transistor models remain unsupported. Logic gates
-and ICs use behavioral models; this is not a transistor-level timing or thermal
+and ICs use behavioral models; inverters honor the saved slew rate in V/ns and
+propagate one stage per timestep in linear circuits. They participate in analog
+iterations when nonlinear devices are present. This is not a transistor-level timing or thermal
 model. Custom diode model declarations and unsupported component types are not
 silently approximated. A 555 uses its control-voltage divider, supply-relative comparators, reset
 and discharge leakage. A ring counter advances on rising edges, preserves its

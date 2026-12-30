@@ -326,8 +326,10 @@ export class CircuitSimulation {
         - inductorResistance * history.seriesCurrent - history.inductorVoltage);
       return [i, { parallelConductance, parallelSource, seriesConductance, seriesSource, seriesResistance, inductorResistance }] as const;
     }));
-    const nonlinear = this.circuit.elements.some(e => ["diode", "led", "transistor", "mosfet", "opamp", "inverter", "and", "nand", "or", "nor", "xor", "timer", "decade"].includes(e.kind));
-    const junctionOnly = !this.circuit.elements.some(e => ["opamp", "inverter", "and", "nand", "or", "nor", "xor", "timer", "decade"].includes(e.kind));
+    // Inverters read the current voltage guess but do not request nonlinear
+    // iterations. A purely linear circuit therefore propagates one stage per step.
+    const nonlinear = this.circuit.elements.some(e => ["diode", "led", "transistor", "mosfet", "opamp", "and", "nand", "or", "nor", "xor", "timer", "decade"].includes(e.kind));
+    const junctionOnly = !this.circuit.elements.some(e => ["opamp", "and", "nand", "or", "nor", "xor", "timer", "decade"].includes(e.kind));
     let solution: Float64Array<ArrayBufferLike> = this.solution.slice(), converged = !nonlinear;
     if (this.steps === 1) {
       // Saved gate outputs break the symmetric, unstable solution of latches.
@@ -435,7 +437,12 @@ export class CircuitSimulation {
         if (e.kind === "and" || e.kind === "nand") on = inputs.every(Boolean) !== (e.kind === "nand");
         if (e.kind === "or" || e.kind === "nor") on = inputs.some(Boolean) !== (e.kind === "nor");
         if (e.kind === "xor") on = inputs.filter(Boolean).length % 2 === 1;
-        voltageSource(pins.at(-1)!, -1, this.sourceIndices[i]!, on ? high : 0);
+        let target = on ? high : 0;
+        if (e.kind === "inverter") {
+          const change = e.params[0]! * timeStep * 1e9;
+          target = Math.max(previous.voltage - change, Math.min(previous.voltage + change, target));
+        }
+        voltageSource(pins.at(-1)!, -1, this.sourceIndices[i]!, target);
       } else if (e.kind === "timer") {
         const pins = this.nodes[i]!, [discharge, trigger, threshold, supply, control, out] = pins as [number, number, number, number, number, number];
         const ground = pins[7] ?? -1, reset = pins[6];

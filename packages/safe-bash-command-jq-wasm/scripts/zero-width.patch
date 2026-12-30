@@ -1,0 +1,15 @@
+--- a/src/builtin.c
++++ b/src/builtin.c
+@@ -1086,7 +1086,10 @@
+         onig_foreach_name(reg, f_match_name_iter, &captures);
+         match = jv_object_set(match, jv_string("captures"), captures);
+         result = jv_array_append(result, match);
+-        // ensure '"qux" | match("(?=u)"; "g")' matches just once
+-        start = (const UChar*)(input_string+region->end[0]+1);
++        // Resume at the next UTF-8 codepoint, never a continuation byte.
++        start = (const UChar*)(input_string+region->end[0]);
++        if (start == end)
++          break;
++        start += jvp_utf8_decode_length(*start);
+         continue;
+       }

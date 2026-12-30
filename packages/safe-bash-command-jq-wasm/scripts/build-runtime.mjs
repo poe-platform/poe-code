@@ -18,6 +18,7 @@ const link = ['-O2', '-sMODULARIZE=1', '-sEXPORT_NAME=createMedia', '-sENVIRONME
   '-sEXPORTED_RUNTIME_METHODS=SYSCALLS,HEAPU8,mmapAlloc,FS,callMain,ENV', '-sEXPORTED_FUNCTIONS=_main,_free', '-sFORCE_FILESYSTEM=1'];
 const directory = join(root, 'jq-1.8.2');
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/module-order.patch')]);
+run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/zero-width.patch')]);
 run('patch', ['--batch', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/stdout-buffer.patch')]);
 run('patch', ['--batch', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/directory-input.patch')]);
 run('patch', ['--batch', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/input-buffer.patch')]);

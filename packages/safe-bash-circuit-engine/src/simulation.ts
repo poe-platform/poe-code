@@ -889,6 +889,12 @@ export class CircuitSimulation {
       }
     }
     for (let i = 0; i < next.length; i++) solution[i] = solution[i]! + damping * (next[i]! - solution[i]!);
+    // A sampled digital branch fixes its output for this solve. Analog damping
+    // must not move that output through a comparator's linear region.
+    for (const [i, e] of this.circuit.elements.entries()) if (["schmitt", "inverter", "and", "nand", "or", "nor", "xor"].includes(e.kind)) {
+      const output = this.nodes[i]!.at(-1)!;
+      if (output >= 0) solution[output] = next[output]!;
+    }
     }
     if (!converged) throw new Error("circuit did not converge within the iteration limit");
     const voltageAt = (node: number): number => node < 0 ? 0 : solution[node]!;

@@ -12,7 +12,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): string
   const settings = new Map(root.attributes.map(a => [a.name, a.value]));
   const records: string[][] = [["$", settings.get("f") ?? "1", settings.get("ts") ?? "0.000005"]];
   const aliases: Readonly<Record<string, string>> = {
-    Ammeter: "370", PhaseComp: "161", VCO: "158", And: "150", Nand: "151", Or: "152", Nor: "153", Xor: "154", DFlipFlop: "155", JKFlipFlop: "156", LED: "162", VarRail: "172", sw: "170", as: "159", as2: "160", pt: "174", CC2: "179", tl: "171", dd: "419", ctr: "164", aout: "211", rl: "178", Schmitt: "182", InvertingSchmitt: "183"
+    SparkGap: "187", Ammeter: "370", PhaseComp: "161", VCO: "158", And: "150", Nand: "151", Or: "152", Nor: "153", Xor: "154", DFlipFlop: "155", JKFlipFlop: "156", LED: "162", VarRail: "172", sw: "170", as: "159", as2: "160", pt: "174", CC2: "179", tl: "171", dd: "419", ctr: "164", aout: "211", rl: "178", Schmitt: "182", InvertingSchmitt: "183"
   };
   const relayModels = new Map<string, { flags: number; params: string[] }>();
   const zenerModels = new Map<string, string[]>();
@@ -196,6 +196,8 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): string
       params = [get("mo", "default-led"), get("cr", "1"), get("cg", "0"), get("cb", "0"), get("mbc", ".01")];
     } else if (name === "a") {
       params = [get("ma", "15"), get("mi", "-15"), get("ga", "100000"), get("vd", "0")];
+    } else if (name === "SparkGap") {
+      params = [get("on", "1000"), get("of", "1000000000"), get("br", "1000"), get("ho", ".001")];
     } else if (name === "Ammeter") {
       params = [get("me", "0"), get("lb")]; get("sc");
     } else if (name === "x") params = [get("si", "16"), get("te")];

@@ -567,6 +567,13 @@ export class CircuitSimulation {
     const opampLinear: boolean[] = [];
     const opampReversed = new Set<number>();
     const digital = [...this.digital];
+    // Breakdown and extinction sample the completed interval once. A spark
+    // cannot ignite early merely because another device needs Newton solves.
+    for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "spark-gap") {
+      const previous = this.state.elements[i]!;
+      if (Math.abs(previous.current) < e.params[3]!) digital[i] = 0;
+      if (Math.abs(previous.voltage) > e.params[2]!) digital[i] = 1;
+    }
     const clockHigh = [...this.clockHigh];
     const time = this.state.time + timeStep;
     const channelVoltages = this.circuit.elements.map((e, i) => (e.kind === "mosfet" || e.kind === "jfet")
@@ -633,6 +640,7 @@ export class CircuitSimulation {
       const [a = -1, b = -1, output = -1] = this.nodes[i]!, previous = this.state.elements[i]!;
       if (e.kind === "logic-output" && e.flags & 4) conductance(a, -1, 1e-6);
       else if (e.kind === "resistor") conductance(a, b, 1 / e.params[0]!);
+      else if (e.kind === "spark-gap") conductance(a, b, 1 / e.params[digital[i] ? 0 : 1]!);
       else if (e.kind === "memristor") conductance(a, b, 1 / memristors.get(i)!.resistance);
       else if (e.kind === "potentiometer") {
         conductance(a, output, 1 / (e.params[0]! * e.params[1]!));
@@ -1015,6 +1023,7 @@ export class CircuitSimulation {
       const voltage = e.kind === "timer" ? voltages[5]! - (voltages[7] ?? 0) : outputDevice ? voltages.at(-1)! : (voltages[0] ?? 0) - (voltages[1] ?? 0);
       let amperes = 0;
       if (e.kind === "resistor") amperes = voltage / e.params[0]!;
+      if (e.kind === "spark-gap") amperes = voltage / e.params[digital[i] ? 0 : 1]!;
       if (e.kind === "memristor") amperes = voltage / memristors.get(i)!.resistance;
       if (e.kind === "crystal") {
         const c = crystals.get(i)!, history = this.crystals.get(i)!;

@@ -259,6 +259,10 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         emit(`<path d="M${f(right)} 0H${f(length)}" stroke="${voltageColor(measurement.voltages[1]!)}"/>`);
         emit(`<path d="M${f(cx)} ${f(cy)}V${f(cy / 2)}H${f(tip)}V${6 * side}m-4 ${6 * side}l4 ${-6 * side}l4 ${6 * side}" stroke="${voltageColor(measurement.voltages[2]!)}"/>`);
       }
+    } else if (element.kind === "spark-gap") {
+      emit(`<path d="M0 0H${f(center - 10)}M${f(center + 10)} 0H${f(length)}"/>`);
+      emit(`<path d="M${f(center - 10)} -6L${f(center - 4)} 0L${f(center - 10)} 6Z" fill="${voltageColor(measurement.voltages[0]!)}"/>`);
+      emit(`<path d="M${f(center + 10)} -6L${f(center + 4)} 0L${f(center + 10)} 6Z" fill="${voltageColor(measurement.voltages[1]!)}" stroke="${voltageColor(measurement.voltages[1]!)}"/>`);
     } else if (element.kind === "memristor") {
       lead();
       emit(`<rect x="${f(left)}" y="-10" width="${f(right - left)}" height="20" rx="2" fill="${palette.surface}"/>`);

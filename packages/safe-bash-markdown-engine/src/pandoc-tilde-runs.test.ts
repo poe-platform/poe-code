@@ -58,12 +58,28 @@ test("an incomplete four-tilde fence preserves strikeout in its paragraph fallba
 });
 
 test("long tilde runs retain CommonMark and GFM behavior", async () => {
-  for (const extensions of [{}, {strikeout: true}, {pandoc_markdown: true, strikeout: true}]) {
+  for (const extensions of [{}, {strikeout: true}]) {
     assert.deepEqual(await parseCommonMarkInlines({kind: "pendingInline", lines: [
       {text: "~~~~alpha~~", start: {line: 1, column: 1}},
     ]}, [], context, extensions), [{t: "Str", c: "~~~~alpha~~"}]);
   }
 });
+
+for (const pandoc_markdown of [false, true]) {
+  for (const [text, expected] of [
+    ["~~alpha~~~", [strikeout, {t: "Str", c: "~"}]],
+    ["~~~alpha~~~", [{t: "Str", c: "~"}, strikeout, {t: "Str", c: "~"}]],
+    ["~~~~alpha~~", pandoc_markdown ? [{t: "Str", c: "~~"}, strikeout] : [{t: "Str", c: "~~~~alpha~~"}]],
+    ["~~~~alpha~~~~", pandoc_markdown ? [{t: "Str", c: "~~"}, strikeout, {t: "Str", c: "~~"}] : [{t: "Strikeout", c: [strikeout]}]],
+    ["~~~~~~alpha~~", [{t: "Str", c: "~~~~"}, strikeout]],
+  ] satisfies [string, Inline[]][]) {
+    test(`strikeout without subscript (${pandoc_markdown}): ${text}`, async () => {
+      assert.deepEqual(await parseCommonMarkInlines({kind: "pendingInline", lines: [
+        {text, start: {line: 1, column: 1}},
+      ]}, [], context, {pandoc_markdown, strikeout: true}), expected);
+    });
+  }
+}
 
 test("long Pandoc tilde runs use linear work and retain cancellation and accounting", async () => {
   const pending = {kind: "pendingInline" as const, lines: [

@@ -1,6 +1,6 @@
 import { rejectNonIanaTimeZone } from "./time-zone-identifier.js";
 import type {PropertyOperationState} from "./property-operation-state.js";
-import type { Budget } from "./budget.js";
+import { isFatalSandboxError, resumableBudgetErrors, type Budget } from "./budget.js";
 import { canonicalizeIntlOffsetZone } from "./intl-offset-zone.js";
 import { canonicalizeGuestLocales, convertIntlOption, intlOptionsObject, readIntlProperty, type IntlOptionType, type LocaleListState, type IntlOptionState } from "./intl-options.js";
 import { retainValues } from "./resources.js";
@@ -102,34 +102,43 @@ export async function formatDateLocale(
 ): Promise<string> {
   const frame = context?.reflectionFrame;
   const state = (frame === undefined ? {phase: "step", time} : frame.state ??= {phase: "step", time}) as {
-    phase: string; time: number; locales?: LocaleListState; options?: DateTimeOptionsState;
+    phase: string; time: number; result?: string; locales?: LocaleListState; options?: DateTimeOptionsState;
   };
   const release = retainValues(budget, () => [state]);
   try {
     if (state.phase === "step") {budget.visitNode(); state.phase = "locales";}
-    if (Number.isNaN(state.time)) return budget.allocateString("Invalid Date");
+    if (Number.isNaN(state.time) && state.phase !== "result") {state.result = "Invalid Date"; state.phase = "result";}
     if (state.phase === "locales") {
       await canonicalizeGuestLocales(args[0], budget, context,
         state.locales ??= {phase: "init", locales: [], length: 0, index: 0, cursor: 0});
       state.phase = "options";
     }
-    const locales = state.locales!.locales;
-    const options = await readDateTimeFormatOptions(args[1], budget, context, false,
-      state.options ??= {phase: "init", index: 0, options: Object.create(null)});
-    const date = name !== "toLocaleTimeString";
-    const clock = name !== "toLocaleDateString";
-    if (options.dateStyle !== undefined || options.timeStyle !== undefined) {
-      if (!date && options.dateStyle !== undefined || !clock && options.timeStyle !== undefined)
-        throw new TypeError("Date/time style is incompatible with this locale method.");
-    } else {
-      const hasDate = date && ["weekday", "year", "month", "day"].some(key => options[key] !== undefined);
-      const hasTime = clock && ["dayPeriod", "hour", "minute", "second", "fractionalSecondDigits"].some(key => options[key] !== undefined);
-      if (!hasDate && !hasTime) {
-        if (date) for (const key of ["year", "month", "day"]) options[key] = "numeric";
-        if (clock) for (const key of ["hour", "minute", "second"]) options[key] = "numeric";
+    if (state.phase === "options") {
+      const locales = state.locales!.locales;
+      const options = await readDateTimeFormatOptions(args[1], budget, context, false,
+        state.options ??= {phase: "init", index: 0, options: Object.create(null)});
+      const date = name !== "toLocaleTimeString";
+      const clock = name !== "toLocaleDateString";
+      if (options.dateStyle !== undefined || options.timeStyle !== undefined) {
+        if (!date && options.dateStyle !== undefined || !clock && options.timeStyle !== undefined)
+          throw new TypeError("Date/time style is incompatible with this locale method.");
+      } else {
+        const hasDate = date && ["weekday", "year", "month", "day"].some(key => options[key] !== undefined);
+        const hasTime = clock && ["dayPeriod", "hour", "minute", "second", "fractionalSecondDigits"].some(key => options[key] !== undefined);
+        if (!hasDate && !hasTime) {
+          if (date) for (const key of ["year", "month", "day"]) options[key] = "numeric";
+          if (clock) for (const key of ["hour", "minute", "second"]) options[key] = "numeric";
+        }
       }
+      const formatter = new NativeDateTimeFormat(locales, options as Intl.DateTimeFormatOptions);
+      state.result = formatter.format(state.time);
+      delete state.locales; delete state.options;
+      state.phase = "result";
     }
-    const formatter = new NativeDateTimeFormat(locales, options as Intl.DateTimeFormatOptions);
-    return budget.allocateString(formatter.format(state.time));
+    return budget.allocateString(state.result!);
+  } catch (error) {
+    if (frame?.state === state && state.phase === "result" && isFatalSandboxError(error) && error.budget === "stringLength")
+      resumableBudgetErrors.add(error);
+    throw error;
   } finally { release(); }
 }

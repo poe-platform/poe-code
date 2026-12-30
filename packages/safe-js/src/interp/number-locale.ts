@@ -1,5 +1,5 @@
 import type {PropertyOperationState} from "./property-operation-state.js";
-import type { Budget } from "./budget.js";
+import { isFatalSandboxError, resumableBudgetErrors, type Budget } from "./budget.js";
 import { createNumberFormatter, numberFormatterOptions, numberFormatterResult } from "./numberformat-backend.js";
 import { canonicalizeGuestLocales, convertIntlOption, intlOptionsObject, readIntlProperty, type IntlOptionState, type LocaleListState } from "./intl-options.js";
 import { retainValues } from "./resources.js";
@@ -74,7 +74,7 @@ export async function readNumberFormatOptions(inputValue: SandboxValue, locales:
 export async function formatNumberLocale(value: number | bigint, args: readonly SandboxValue[], budget: Budget, context?: SandboxCallContext): Promise<string> {
   const frame = context?.reflectionFrame;
   const state = (frame?.state ?? {phase: "locales", index: 0}) as {
-    phase: "locales" | "options" | "format"; index: number;
+    phase: "locales" | "options" | "format" | "result"; index: number; result?: string;
     locales?: LocaleListState; options?: NumberFormatOptionsState;
   };
   if (frame !== undefined) frame.state = state as unknown as SandboxValue;
@@ -91,11 +91,21 @@ export async function formatNumberLocale(value: number | bigint, args: readonly 
         state.options ??= {phase: "init", index: 0, options: Object.create(null)});
       state.phase = "format";
     }
-    const size = typeof value === "bigint" ? value.toString(16).length * 4 : 64;
-    while (state.index < size) {budget.visitNode(); state.index++;}
-    budget.setRetainedDataUsage(allocation, size);
-    const formatter = createNumberFormatter(state.locales!.locales, state.options!.options);
-    return budget.allocateString(numberFormatterResult(formatter, "format", [value]) as string);
+    if (state.phase === "format") {
+      const size = typeof value === "bigint" ? value.toString(16).length * 4 : 64;
+      while (state.index < size) {budget.visitNode(); state.index++;}
+      budget.setRetainedDataUsage(allocation, size);
+      const formatter = createNumberFormatter(state.locales!.locales, state.options!.options);
+      state.result = numberFormatterResult(formatter, "format", [value]) as string;
+      delete state.locales; delete state.options;
+      state.index = 0;
+      state.phase = "result";
+    }
+    return budget.allocateString(state.result!);
+  } catch (error) {
+    if (frame?.state === state && state.phase === "result" && isFatalSandboxError(error) && error.budget === "stringLength")
+      resumableBudgetErrors.add(error);
+    throw error;
   } finally {
     budget.setRetainedDataUsage(allocation, 0);
     release();

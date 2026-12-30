@@ -1,4 +1,5 @@
 import { runResources, type RunResources } from "../interp/resources.js";
+import {hostInputStates, type HostInputProgress, type HostInputIdentity} from "../interp/host-input-state.js";
 import { attachErrorSpan } from "../error/shape.js";
 import { createModuleNamespace } from "../interp/module-namespace.js";
 import type { Budget, CompileOwner } from "../interp/budget.js";
@@ -45,6 +46,8 @@ export type ModuleEnvironment = {
 };
 
 export type ModuleEnvironmentOptions = {
+  input?: HostInputProgress;
+  hostInputIdentity?: HostInputIdentity;
   prepareInputPromise?: HostBridgeOptions["prepareInputPromise"];
   resources?: RunResources;
   budget: Budget;
@@ -67,13 +70,23 @@ const moduleEnvironments = new WeakMap<ModuleEnvironment, {
 }>();
 
 export function createModuleEnvironment(modules: ModuleRegistry | undefined, options: ModuleEnvironmentOptions, restored?: ModuleEnvironment): ModuleEnvironment {
-  const registry = normalizeModuleRegistry(modules);
+  let preparation = options.input;
+  while (preparation?.previous !== undefined) preparation = preparation.previous as unknown as HostInputProgress;
+  const registry = preparation?.modules === undefined ? normalizeModuleRegistry(modules)
+    : new Map(preparation.modules.map(([name, entries]) => [name, new Map(entries as Array<[string, CallerInjectedBinding]>)]));
+  if (preparation?.modules !== undefined) registerModuleHostOperationPolicies(registry);
+  if (preparation !== undefined && preparation.modules === undefined)
+    preparation.modules = [...registry].map(([name, entries]) => [name, [...entries]]);
   const environment: ModuleEnvironment = restored ?? {
     available: [...registry.keys()],
     namespaces: createBindingRecord(Object.fromEntries(options.wrappedModules ?? []))
   };
   revokeImmutableEmptyModuleEnvironment(environment);
   moduleEnvironments.set(environment, {registry,options,resources:options.resources ?? runResources.getStore(),prepared:new Set(),capabilities:new Map()});
+  for (let input = options.input?.previous as unknown as HostInputProgress | undefined; input !== undefined; input = input.previous as unknown as HostInputProgress | undefined) {
+    if (input.section === "module") environment.namespaces[input.moduleName!] = createModuleNamespace(
+      wrapCancelableBindings(input.copied as Record<string, SandboxValue>, options.signal));
+  }
   return environment;
 }
 
@@ -107,13 +120,18 @@ export function resolveModuleNamespace(environment: ModuleEnvironment, moduleNam
   }
   const exports = backend.registry.get(moduleName);
   if (exports === undefined) throw new Error(createUnknownModuleMessage(moduleName,[...backend.registry.keys()]));
+  if (options.input !== undefined && (options.input.section !== "module" || options.input.moduleName !== moduleName)) {
+    options.input = {section: "module", moduleName, previous: options.input as unknown as SandboxValue,
+      index: 0, copied: {}, frames: [], copies: []};
+    hostInputStates.set(options.input, {seen: new Map(), identity: options.hostInputIdentity});
+  }
   let namespace = createModuleNamespace(wrapCancelableBindings(
     wrapCallerInjectedBindings(Object.fromEntries(exports), {
       resources: backend.resources, realm: options.realm, budget: options.budget, compileOwner: options.compileOwner,
       hostCalls: options.hostCalls, moduleId: moduleName, signal: options.signal,
       moduleCapabilities: backend.capabilities, nativePromises: options.nativePromises,
       promiseReplacements: options.promiseReplacements, prepareInputPromise: options.prepareInputPromise
-    }),options.signal
+    }, options.input, options.hostInputIdentity),options.signal
   ));
   if (prepare && options.prepareNamespace !== undefined) {
     namespace = options.prepareNamespace(namespace,moduleName);

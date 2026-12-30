@@ -3,6 +3,13 @@ import type { CircuitElement, Point } from "./types.js";
 /** Terminal locations in the source coordinate system, shared by solver and drawing. */
 export function elementPins(element: CircuitElement, circuitFlags = 0): readonly Point[] {
   if (["text", "box", "line"].includes(element.kind)) return [];
+  if (element.kind === "wattmeter") {
+    const [x, y] = element.start, [ex, ey] = element.end, dx = ex - x, dy = ey - y, length = Math.hypot(dx, dy);
+    if (!length) throw new Error(`line ${element.line}: wattmeter requires a direction`);
+    const offset = element.params[0]! * (dy ? -Math.sign(dy) : Math.sign(dx));
+    const ox = Math.round(-dy / length * offset), oy = Math.round(dx / length * offset);
+    return [[ex + ox, ey + oy], [x + ox, y + oy], element.start, element.end];
+  }
   if (element.kind === "triode") {
     const [x, y] = element.start, [ex, ey] = element.end, dx = ex - x, dy = ey - y, length = Math.hypot(dx, dy);
     if (!length) throw new Error(`line ${element.line}: triode requires a direction`);

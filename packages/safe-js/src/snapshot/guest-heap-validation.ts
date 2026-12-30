@@ -300,13 +300,15 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     return target;
   };
   if (node.kind === "host-input") {
-    fields(node, ["kind", "index", "copied", "frames", "copies"], ["names", "section", "previous"]);
+    fields(node, ["kind", "index", "copied", "frames", "copies"], ["names", "section", "previous", "moduleName", "modules"]);
     if (node.section !== undefined) {
-      if (node.section !== "importMeta") throw new TypeError("Invalid host input section.");
+      if (node.section !== "importMeta" && node.section !== "module") throw new TypeError("Invalid host input section.");
       const previous = reference(node.previous, ["host-input"]);
-      if (previous.section !== undefined || previous.index !== array(previous.names ?? []).length || array(previous.frames).length !== 0)
+      if (node.section === "importMeta" && previous.section !== undefined || previous.index !== array(previous.names ?? []).length || array(previous.frames).length !== 0)
         throw new TypeError("Incomplete preceding host inputs.");
     } else if (node.previous !== undefined) throw new TypeError("Unexpected preceding host inputs.");
+    if (node.section === "module" ? typeof node.moduleName !== "string" : node.moduleName !== undefined)
+      throw new TypeError("Invalid host input module.");
     const names = node.names === undefined ? [] : array(node.names);
     if (!names.every(name => typeof name === "string") || new Set(names).size !== names.length || integer(node.index) > names.length)
       throw new TypeError("Invalid host input binding position.");
@@ -324,6 +326,22 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           throw new TypeError("Host input objects require identities.");
       }
     };
+    if (node.modules !== undefined) {
+      if (node.section !== undefined) throw new TypeError("Module inputs belong to the first preparation frame.");
+      const modules = new Set<string>();
+      for (const entry of array(node.modules)) {
+        const pair = array(entry);
+        if (pair.length !== 2 || typeof pair[0] !== "string" || modules.has(pair[0])) throw new TypeError("Invalid pending module inputs.");
+        modules.add(pair[0]);
+        const exports = new Set<string>();
+        for (const value of array(pair[1])) {
+          const exported = array(value);
+          if (exported.length !== 2 || typeof exported[0] !== "string" || exports.has(exported[0])) throw new TypeError("Invalid pending module exports.");
+          exports.add(exported[0]);
+          native(exported[1]);
+        }
+      }
+    }
     for (const entry of array(node.copies)) {
       const pair = array(entry);
       if (pair.length !== 2) throw new TypeError("Invalid host input identity mapping.");
@@ -7562,6 +7580,7 @@ export function validateGuestHeapGraphs(
   const entries = Object.entries(heap);
   for (const [kind, edge, message] of [
     ["scope-frame", "parent", "Cyclic guest scope parent graph."],
+    ["host-input", "previous", "Cyclic host input preparation."],
     ["promise-reaction", "source", "Cyclic promise reaction source graph."]
   ] as const) {
     const finished = new Set<string>();
@@ -7575,7 +7594,7 @@ export function validateGuestHeapGraphs(
         if (node.kind !== kind) break;
         path.add(current);
         const parent: unknown = node[edge];
-        current = parent === null || absent(parent) ? undefined : String(record(parent).id);
+        current = parent === undefined || parent === null || absent(parent) ? undefined : String(record(parent).id);
       }
       for (const visited of path) finished.add(visited);
     }

@@ -227,19 +227,23 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       const vertical = Math.abs(dy) > Math.abs(dx);
       const halfWidth = Array.from(label).length * 3.5 + 3, mx = (x + ex) / 2, my = (y + ey) / 2;
       const clearance = element.kind === "led" || ((element.kind === "voltage" || element.kind === "rail") && element.params[0]! > 0) ? 32 : 18;
-      const candidates = vertical
+      const candidates = element.kind === "mosfet"
+        ? [[ex + halfWidth + (vertical ? 24 : 12), ey + 4], [ex - halfWidth - (vertical ? 24 : 12), ey + 4]]
+        : vertical
         ? [[mx + halfWidth + clearance, my + 4], [mx - halfWidth - clearance, my + 4]]
         : [[mx, my - (element.kind === "led" ? 38 : 24)], [mx, my + 30]];
       const sides = [...candidates];
-      for (const shift of [-20, 20, -40, 40]) for (const side of sides)
+      for (const shift of [-20, 20, -40, 40]) for (const side of sides) {
         candidates.push([side[0]!, side[1]! + shift]);
+        if (element.kind === "mosfet") candidates.push([side[0]! + shift, side[1]!]);
+      }
       let position = candidates[0]!, best = Infinity;
       for (const candidate of candidates) {
         const box = { left: candidate[0]! - halfWidth, right: candidate[0]! + halfWidth, top: candidate[1]! - 12, bottom: candidate[1]! + 3 };
         const intersects = (left: number, top: number, right: number, bottom: number): boolean => box.left < right && box.right > left && box.top < bottom && box.bottom > top;
         let penalty = labelBoxes.filter(b => intersects(b.left, b.top, b.right, b.bottom)).length * 10;
         for (const other of circuit.elements) {
-          if (other === element || other.kind === "text") continue;
+          if ((other === element && element.kind !== "mosfet") || other.kind === "text") continue;
           const pins = [other.start, other.end, ...elementPins(other)];
           const xs = pins.map(p => p[0]), ys = pins.map(p => p[1]);
           if (intersects(Math.min(...xs) - 3, Math.min(...ys) - 3, Math.max(...xs) + 3, Math.max(...ys) + 3)) penalty += other.kind === "wire" ? 1 : 4;

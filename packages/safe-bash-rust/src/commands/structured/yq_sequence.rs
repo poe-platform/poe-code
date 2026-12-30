@@ -720,6 +720,7 @@ impl Candidate {
     }
 
     fn selected(&self, value: JVal, key: &str, entry: Option<usize>) -> Self {
+        let mapping_key = entry.and_then(|index| self.style.as_ref()?.keys.get(index));
         let mut path = self
             .style
             .as_ref()
@@ -728,7 +729,25 @@ impl Candidate {
         path.push(if matches!(&*self.value, JVal::Array(_)) {
             JVal::Number(key.parse::<usize>().unwrap_or_default() as f64, None)
         } else {
-            JVal::Str(key.to_owned())
+            mapping_key
+                .and_then(|key| {
+                    let style = key.style.as_deref();
+                    let tag = style
+                        .and_then(|style| {
+                            style.custom_tag.as_deref()
+                                .or_else(|| style.typed.as_ref().map(|(tag, _)| *tag))
+                        })
+                        .unwrap_or_else(|| super::yq_tag(&key.value));
+                    if tag != "!!int" || style.is_some_and(|style| style.float.is_some()) {
+                        return None;
+                    }
+                    let text = style
+                        .and_then(|style| style.typed.as_ref().map(|(_, text)| text.as_str()))
+                        .or_else(|| style.and_then(|style| style.scalar_text.as_deref()));
+                    // YQ leaves keys that its integer decoder rejects as strings.
+                    integer(text.unwrap_or(&key.value.to_raw_string(true, false))).ok()
+                })
+                .unwrap_or_else(|| JVal::Str(key.to_owned()))
         });
         let missing = matches!(&value, JVal::Null)
             && match &*self.value {
@@ -743,7 +762,7 @@ impl Candidate {
             path,
             key_node: None,
             key_parsed: self.parsed_children || matches!(&*self.value, JVal::Object(_)),
-            key: None,
+            key: mapping_key.cloned(),
             key_quote: if matches!(&*self.value, JVal::Object(_)) {
                 self.style
                     .as_ref()
@@ -791,13 +810,7 @@ impl Candidate {
             unreachable!()
         };
         let (name, value) = &entries[index];
-        let mut selected = self.selected(value.clone(), name, Some(index));
-        selected.key = self
-            .style
-            .as_ref()
-            .and_then(|style| style.keys.get(index))
-            .cloned();
-        selected
+        self.selected(value.clone(), name, Some(index))
     }
 
     fn lookup(&self, index: &JVal, vars: &JqScope<'_>) -> Result<Self, JqFault> {
@@ -1835,7 +1848,7 @@ pub(super) fn split_name(
     }))
 }
 
-fn custom_numeric_tag(source: &str) -> Option<&'static str> {
+pub(super) fn custom_numeric_tag(source: &str) -> Option<&'static str> {
     if matches!(
         source,
         "-0" | ".inf"

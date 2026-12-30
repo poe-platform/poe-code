@@ -674,6 +674,14 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                     let text = String::from_utf16_lossy(&key.text);
                     let value = super::yaml_document_value(pair[0], doc, &mut BTreeMap::new());
                     let mut key_style = build(pair[0], doc, quoted, &|_| None, head_comment, anchors, path);
+                    if key.kind == Kind::Scalar && !key.quoted && key.block.is_none() && key.tag.is_none()
+                        && super::yq_sequence::custom_numeric_tag(&text) == Some("!!int")
+                        && let Some(style) = &mut key_style
+                    {
+                        let style = Rc::make_mut(style);
+                        style.typed = Some(("!!int", text.clone()));
+                        style.bytes = style.bytes.saturating_add(text.len());
+                    }
                     if text == "<<" && !key.quoted && key.block.is_none() && key.tag.is_none()
                         && let Some(style) = &mut key_style
                     {

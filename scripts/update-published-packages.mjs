@@ -17,6 +17,7 @@ export async function updatePublishedPackages(root, metadata, refreshLock, depen
       ? manifest.name : "@poe-platform/" + directory;
     const entry = { directory, file, original, manifest, name };
     manifests.set(directory, entry);
+    names.set(directory, entry);
     names.set(manifest.name, entry);
     names.set(name, entry);
   }

@@ -30,7 +30,12 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
   let hasHeader = xml;
   const records = xml ? xmlCircuitRecords(source, limits) : source.split("\n").map(tokens);
   for (const [index, words] of records.entries()) {
-    const type = words[0];
+    let type = words[0];
+    // Older dumps can encode component and adjustment names as decimal character codes.
+    if (!xml && type && [...type].every(character => character >= "0" && character <= "9")) {
+      const code = Number(type), character = String.fromCharCode(code);
+      if (code < 128 && (Object.hasOwn(kinds, character) || ["o", "h", "&", "%", "?", "B"].includes(character))) type = character;
+    }
     if (!type || type.startsWith("#")) continue;
     const fail = (message: string): never => { throw new Error(`${xml ? "XML record" : "line"} ${index + 1}: ${message}`); };
     const number = (position: number, fallback?: number): number => {

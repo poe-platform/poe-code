@@ -96,7 +96,7 @@ import {SnapshotNotReadyError} from "./snapshot/not-ready.js";
 import { DUMP_FORMAT_VERSION, EXECUTION_SEMANTICS, inMemoryRunSnapshots, serializeSafeJSSnapshot } from "./snapshot/dump-format.js";
 import { createSnapshotScheduler, type SnapshotScheduler } from "./snapshot/scheduler.js";
 import { UnsnapshotableValueError } from "./snapshot/serialize.js";
-import { createInputPromiseBinding, prepareReplayInputs, type ReplayInputs } from "./snapshot/replay-inputs.js";
+import { createInputPromiseBinding, prepareReplayInputs, projectRestoredModuleInputs, type ReplayInputs } from "./snapshot/replay-inputs.js";
 import {
   decodeReplayData,
   MissingReplayCapabilityError,
@@ -439,6 +439,8 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
             return prepared;
           };
           let moduleEnvironment: ModuleEnvironment | undefined;
+          const suppliedModules = durable && restoredSnapshot?.initialInputs !== undefined && options.modules !== undefined
+            ? projectRestoredModuleInputs(options.modules, restoredSnapshot.initialInputs as ReplayData) : options.modules;
           const moduleOptions: ModuleEnvironmentOptions = {budget,compileOwner:operation.owner,hostCalls,signal:options.signal,nativePromises};
           const moduleInputOwner = {};
           let moduleInputSize = 0;
@@ -446,7 +448,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
             {
               bindings: callerBindings,
               imports: convertInitialInput(() => {
-                const modules = options.modules;
+                const modules = suppliedModules;
                 moduleEnvironment = createModuleEnvironment(modules, moduleOptions);
                 return sourceType === "module" ? {} : resolveModuleImports(module, modules, {
                   environment: moduleEnvironment,
@@ -623,7 +625,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
                 ...(restoredSnapshot.queuedPromiseJobs === undefined ? {} : {queuedPromiseJobs: restoredSnapshot.queuedPromiseJobs as import("./snapshot/serialize.js").SerializedSnapshotValue}),
                 ...(restoredSnapshot.pendingHostCalls === undefined ? {} : {pendingHostCalls: restoredSnapshot.pendingHostCalls as import("./snapshot/serialize.js").SerializedSnapshotValue})}}],
               heap: (restoredSnapshot.heap ?? {}) as SerializedSnapshot["heap"], callStack: [], pendingPromises: [], moduleBindings: {}
-            }, {source, importSpecifiers: options.importSpecifiers, budget, hostCalls, hostBindings: restoredSnapshot.hostBindings as import("./snapshot/serialize.js").SerializedSnapshotValue | undefined, modules: options.modules,
+            }, {source, importSpecifiers: options.importSpecifiers, budget, hostCalls, hostBindings: restoredSnapshot.hostBindings as import("./snapshot/serialize.js").SerializedSnapshotValue | undefined, modules: suppliedModules,
               moduleOptions: {nativePromises,promiseReplacements:inputPromiseReplacements}, signal: options.signal, jobs,
               globals: {sink: options.sink, random: random.generator.next, clock: options.clock}, shouldCheckpoint: () => activeSnapshotScheduler.checkpointDue, onYield: onRestoredYield}, operation.owner);
             for (const [promise, id] of restoredInputPromises) {

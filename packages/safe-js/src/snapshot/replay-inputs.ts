@@ -1,4 +1,4 @@
-import {declareHostOperation, wrapCallerInjectedBindings, type HostBridgeOptions} from "../interp/host-bridge.js";
+import {declareHostOperation, wrapCallerInjectedBindings, type CallerInjectedBinding, type HostBridgeOptions} from "../interp/host-bridge.js";
 import {observeSandboxPromise} from "../interp/promise-tracker.js";
 import { collectionIteratorState, isSandboxCollectionIterator } from "../interp/collection-iterator.js";
 import { regexpIteratorState, isSandboxRegExpIterator } from "../interp/regexp-iterator.js";
@@ -29,6 +29,7 @@ import type { Budget } from "../interp/budget.js";
 import { getCollectionProperties } from "../interp/collection-properties.js";
 import { dataViewBuffer, isSandboxDataView } from "../interp/data-view.js";
 import { isNumericTypedArray, typedArrayStorage } from "../interp/typed-array.js";
+import type {ModuleExports, ModuleRegistry} from "../modules/registry.js";
 
 
 export type ReplayInputs = {
@@ -40,6 +41,55 @@ export type ReplayInputs = {
 };
 
 type ModuleReplayInputs = {namespace: Record<string,SandboxValue>};
+
+export function projectRestoredModuleInputs(modules: ModuleRegistry, saved: ReplayData): ModuleRegistry {
+  validateSnapshotData(saved);
+  const external = new Set<number>();
+  const parents = new Map<number, Set<number>>();
+  for (let id = 0; id < saved.nodes.length; id++) {
+    const pending: unknown[] = [saved.nodes[id]];
+    while (pending.length > 0) {
+      const value = pending.pop();
+      if (value === null || typeof value !== "object") continue;
+      const entry = value as Record<string, unknown>;
+      if (entry.kind === "capability" || entry.kind === "promise-capability" ||
+          entry.tag === "capability" || entry.tag === "promise-capability") external.add(id);
+      if (entry.tag === "ref" && typeof entry.id === "number") {
+        let references = parents.get(entry.id);
+        if (references === undefined) parents.set(entry.id, references = new Set());
+        references.add(id);
+      } else for (const child of Object.values(entry)) if (child !== null && typeof child === "object") pending.push(child);
+    }
+  }
+  // Propagate through the saved graph once, including cyclic and shared values.
+  const pending = [...external];
+  while (pending.length > 0) {
+    for (const parent of parents.get(pending.pop()!) ?? []) {
+      if (!external.has(parent)) {external.add(parent); pending.push(parent);}
+    }
+  }
+  const projected = new Map<string, ModuleExports>();
+  for (const name of modules instanceof Map ? modules.keys() : Object.getOwnPropertyNames(modules)) {
+    if (!(modules instanceof Map) && !Object.getOwnPropertyDescriptor(modules, name)?.enumerable) continue;
+    const root = Object.hasOwn(saved.namespaceRoots ?? {}, name) ? saved.namespaceRoots![name] : undefined;
+    const namespace = root !== null && typeof root === "object" && root.tag === "ref" ? saved.nodes[root.id] : undefined;
+    const required = namespace?.kind === "module-namespace" ? new Set(namespace.entries.flatMap(([key, value]) =>
+      value !== null && typeof value === "object" &&
+        (value.tag === "capability" || value.tag === "promise-capability" || value.tag === "ref" && external.has(value.id)) ? [key] : [])) : undefined;
+    const exports = new Map<string, CallerInjectedBinding>();
+    if (required?.size === 0) {projected.set(name, exports); continue;}
+    const current: ModuleExports = modules instanceof Map ? modules.get(name)! : Reflect.get(modules, name);
+    if (required === undefined) {projected.set(name, current); continue;}
+    if (current instanceof Map) {
+      for (const [key, value] of current) if (required.has(key)) exports.set(key, value);
+    } else {
+      for (const key of Object.getOwnPropertyNames(current))
+        if (required.has(key) && Object.getOwnPropertyDescriptor(current, key)?.enumerable) exports.set(key, Reflect.get(current, key));
+    }
+    projected.set(name, exports);
+  }
+  return projected;
+}
 
 export function reconnectEntryInputPromises(args: readonly unknown[], journal: HostCallJournal,
   identities: WeakMap<object, SandboxPromise>, budget: Budget): void {

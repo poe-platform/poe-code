@@ -168,6 +168,22 @@ x 254 67 350 70 4 16 current sense`);
   expect(x - halfWidth < 224 && x + halfWidth > 192 && y - 12 < 160 && y + 3 > 96).toBe(false);
 });
 
+test("ground orientation-guide length does not displace a value into a diagonal rail", () => {
+  const positions = [1, 4].map(distance => {
+    const circuit = parseCircuit(`<cir><R x="272 128 64 64" maxv="5"/>
+      <ThermistorNTC x="272 128 160 128" mnt="20" mxt="30" ps=".25"/>
+      <g x="160 128 ${160 + 35 * distance} ${128 + 43 * distance}"/></cir>`);
+    const root = parseXml(renderCircuit(circuit, new CircuitSimulation(circuit).snapshot()));
+    const drawing = root.children.find(e => e.name === "g")!;
+    const label = drawing.children.flatMap(e => e.children).find(e => e.name === "text" && e.text.startsWith("23 °C"))!;
+    return ["x", "y"].map(name => Number(label.attributes.find(a => a.name === name)!.value));
+  });
+  // Both files draw exactly the same ground. Its remote endpoint only sets
+  // orientation, and must not reserve the empty space below the resistor.
+  expect(positions[1]).toEqual(positions[0]);
+  expect(positions[1]![1]! - 12).toBeGreaterThan(128);
+});
+
 
 test("public ternary gate threshold labels stay clear of their own MOSFET pins", () => {
   const circuit = parseCircuit(`$ 1 5.0E-6 11.251013186076355 50 5.0 50

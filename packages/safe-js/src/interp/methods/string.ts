@@ -177,6 +177,7 @@ export function callStringMethod(
   if (methodName === "slice" || methodName === "substring" || methodName === "substr")
     return callStringRange(value, methodName, args, budget, context);
   if (methodName === "normalize") return callNormalize(value, args, budget, context);
+  if (methodName === "padStart" || methodName === "padEnd") return callStringPadding(value, methodName, args, budget, context);
   if (methodName === "concat") return callConcat(value, args, budget, context);
   if (methodName === "replace" || methodName === "replaceAll")
     return callReplaceLikeMethod(value, methodName, args, budget, callClosure, context);
@@ -341,11 +342,7 @@ function callStringMethodBody(
       return value[methodName](args[0] as string, args[1] as number | undefined);
     return callStringSearch(value, methodName, args, budget, context);
   }
-  if (methodName === "padStart" || methodName === "padEnd") {
-    if (args.slice(0, 2).every(argument => argument === null || (typeof argument !== "object" && typeof argument !== "function")))
-      return budget.allocateString(value[methodName](args[0] as number, args[1] as string | undefined));
-    return callStringPadding(value, methodName, args, budget, context);
-  }
+
 
   if (methodName === "isWellFormed") {
     for (let index = 0; index < value.length; index++) {

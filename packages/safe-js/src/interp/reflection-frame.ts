@@ -290,6 +290,8 @@ export const reflectionPaths = {
   "String.substring": ["String", "prototype", "substring"],
   "String.substr": ["String", "prototype", "substr"],
   "String.normalize": ["String", "prototype", "normalize"],
+  "String.padStart": ["String", "prototype", "padStart"],
+  "String.padEnd": ["String", "prototype", "padEnd"],
   "String.concat": ["String", "prototype", "concat"],
   "String.match": ["String", "prototype", "match"],
   "String.search": ["String", "prototype", "search"],
@@ -377,6 +379,8 @@ export type ReflectionOperation=keyof typeof reflectionPaths | "Host.await" | "P
 // These operations retain their own progress when a step limit interrupts native work.
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
   "String.normalize",
+  "String.padStart",
+  "String.padEnd",
   "String.concat",
   "String.repeat", "String.at", "String.charAt", "String.charCodeAt", "String.codePointAt",
   "String.slice", "String.substring", "String.substr",

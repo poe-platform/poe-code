@@ -3193,6 +3193,41 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       }
       if (node.call !== undefined && phase !== "receiver" && phase !== "form") throw new TypeError("Unexpected normalization child call.");
     }
+    if (node.operation === "String.padStart" || node.operation === "String.padEnd") validateStringPadding();
+    function validateStringPadding(): void {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid string padding frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      const phases: Record<string, string[]> = {receiver: ["value"], "receiver-string": ["value"], length: ["text"],
+        filler: ["text", "length", "value"], "filler-string": ["text", "length", "value"],
+        apply: ["text", "length", "filler"], result: ["text", "length", "filler", "result"]};
+      if (!Object.hasOwn(phases, phase)) throw new TypeError("Invalid string padding phase.");
+      fields(progress, ["phase", ...phases[phase]], ["conversion"]);
+      if (progress.text !== undefined && typeof progress.text !== "string") throw new TypeError("Invalid padding receiver.");
+      if (progress.length !== undefined) integer(progress.length);
+      if (progress.filler !== undefined && !absent(progress.filler) && typeof progress.filler !== "string") throw new TypeError("Invalid padding filler.");
+      if (phase === "result") {
+        const text = progress.text as string, length = progress.length as number;
+        const filler = absent(progress.filler) ? undefined : progress.filler as string;
+        if (typeof progress.result !== "string" || progress.result.length !== (length <= text.length || filler === "" ? text.length : length) ||
+            progress.result !== text[node.operation === "String.padStart" ? "padStart" : "padEnd"](length, filler))
+          throw new TypeError("Invalid padding result.");
+      }
+      if ((phase === "filler" || phase === "filler-string" || phase === "apply") && (progress.length as number) <= (progress.text as string).length)
+        throw new TypeError("Unexpected padding filler conversion.");
+      if ((phase === "receiver-string" || phase === "filler-string") && progress.value !== null && typeof progress.value === "object" &&
+          !["undefined", "bigint", "number"].includes(String(record(progress.value).kind)) && reference(progress.value).kind !== "symbol")
+        throw new TypeError("Invalid padding primitive.");
+      if (progress.conversion !== undefined) {
+        if (!["receiver", "length", "filler"].includes(phase)) throw new TypeError("Unexpected padding conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value" ||
+            conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid padding conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+      }
+      if (node.call !== undefined && !["receiver", "length", "filler"].includes(phase)) throw new TypeError("Unexpected padding child call.");
+    }
     if (node.operation === "String.concat") validateStringConcat();
     function validateStringConcat(): void {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid string concatenation frame.");

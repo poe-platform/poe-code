@@ -1062,7 +1062,8 @@ export const defaultDataMeasurementOptions = freezeValueShape({
   ignoreClosures: false,
   ignoreClosureCaptures: false,
   ignoreHostObjectPrototypes: false,
-  compileTickets: undefined as Set<CompileTicket> | undefined
+  compileTickets: undefined as Set<CompileTicket> | undefined,
+  bufferAllocations: undefined as Set<object> | undefined
 });
 
 export function measureSandboxData(
@@ -1075,6 +1076,7 @@ export function measureSandboxData(
      */
     ignoreHostObjectPrototypes?: boolean;
     compileTickets?: Set<CompileTicket>;
+    bufferAllocations?: Set<object>;
   } = defaultDataMeasurementOptions,
   // Check copied input roots before requesting the next value. The caller
   // commits the final charge only after the entire admission succeeds.
@@ -1096,6 +1098,7 @@ function measureSandboxDataWithSeen(
     ignoreClosureCaptures?: boolean;
     ignoreHostObjectPrototypes?: boolean;
     compileTickets?: Set<CompileTicket>;
+    bufferAllocations?: Set<object>;
   },
   seen: MeasurementSeen,
   retainCode = false,
@@ -1740,16 +1743,25 @@ function measureSandboxDataWithSeen(
         }
         const prototype = getSandboxPrototype(value);
         if (prototype !== null) visit(prototype, depth + 1);
-        if (isSandboxArrayBuffer(value)) usage += arrayBufferLength(value);
+        if (isSandboxArrayBuffer(value)) {
+          usage += arrayBufferLength(value);
+          options.bufferAllocations?.add(value);
+        }
         if (isSandboxSharedArrayBuffer(value)) {
+          options.bufferAllocations?.add(value);
           const storage = sharedArrayBufferStorage(value);
           if (!seen.has(storage.block)) {
             seen.add(storage.block);
             usage += storage.byteLength;
+            options.bufferAllocations?.add(storage.block);
           }
         }
-        if (isSandboxDataView(value)) visit(dataViewBuffer(value), depth + 1);
+        if (isSandboxDataView(value)) {
+          options.bufferAllocations?.add(value);
+          visit(dataViewBuffer(value), depth + 1);
+        }
         if (isNumericTypedArray(value)) {
+          options.bufferAllocations?.add(value);
           const storage = typedArrayStorage(value);
           visit(storage.buffer, depth + 1);
           for (const [key, descriptor] of typedArrayProperties(value)) {

@@ -44,10 +44,9 @@ import { attachErrorSpan, replaceErrorStack, type ErrorSourceSpan } from "../err
 import { SandboxError, type Budget, type CompileOwner } from "./budget.js";
 import { CompileScope } from "./regex/compile-guard.js";
 import { arrayBufferDataProperties, arrayBufferLength, arrayBufferOptions, copyArrayBufferStorage, isSandboxArrayBuffer } from "./array-buffer.js";
-import { isSandboxSharedArrayBuffer } from "./shared-array-buffer.js";
+import { isSandboxSharedArrayBuffer, sharedArrayBufferStorage } from "./shared-array-buffer.js";
 import { copyDataViewStorage, dataViewBuffer, dataViewDataProperties, isSandboxDataView } from "./data-view.js";
 import {
-  checkTypedArrayAllocation,
   copyTypedArrayStorage,
   typedArrayDataProperties,
   typedArrayStorage,
@@ -938,7 +937,7 @@ function createHostErrorValue(
   stackFrames: readonly string[],
   budget: Budget,
   span?: ErrorSourceSpan,
-  state: { seen: WeakMap<object, SandboxValue> } = { seen: new WeakMap() },
+  state: HostCopyState = { seen: new WeakMap() },
   chargeBudget = false
 ): SandboxObject {
   const proxy = types.isProxy(reason);
@@ -978,7 +977,7 @@ function createHostErrorValue(
         "<error>"
       ) as SandboxObject;
       Object.defineProperties(error, Object.getOwnPropertyDescriptors(copied));
-      budget.chargeDataUsage(measureSandboxData([error]));
+      chargeHostCopyData(error, budget, state);
     }
   }
 
@@ -1318,7 +1317,46 @@ type HostCopyState = {
   mutableReferences?: boolean;
   float32Buffers?: WeakMap<ArrayBufferLike, ArrayBufferLike>;
   promiseIdentities?: WeakMap<object, SandboxValue>;
+  bufferDataSize?: number;
+  sharedBufferSizes?: WeakMap<object, number>;
+  bufferAllocations?: WeakMap<object, {units: number}>;
+  bufferSourceAllocations?: WeakMap<object, {units: number}>;
 };
+
+function checkHostBufferAllocation(buffer: ArrayBufferLike, view: object | undefined, budget: Budget, state: HostCopyState): void {
+  const length = arrayBufferLength(buffer);
+  budget.allocateArrayLength(arrayBufferOptions(buffer)?.maxByteLength ?? length);
+  const shared = isSandboxSharedArrayBuffer(buffer) ? sharedArrayBufferStorage(buffer) : undefined;
+  const copied = state.float32Buffers?.has(buffer) === true;
+  const storageUnits = shared === undefined ? copied ? 0 : length
+    : length - (state.sharedBufferSizes?.get(shared.block) ?? 0);
+  const size = (state.bufferDataSize ?? 0) + (view === undefined ? 0 : 1) + (copied ? 0 : 1) + storageUnits;
+  budget.checkDataUsage(budget.currentDataSize + size);
+  state.bufferDataSize = size;
+  const allocations = state.bufferAllocations ??= new WeakMap();
+  const sources = state.bufferSourceAllocations ??= new WeakMap();
+  if (view !== undefined) sources.set(view, {units: 1});
+  if (!copied) sources.set(buffer, {units: 1 + (shared === undefined ? length : 0)});
+  if (shared !== undefined) {
+    (state.sharedBufferSizes ??= new WeakMap()).set(shared.block, length);
+    const allocation = allocations.get(shared.block);
+    if (allocation === undefined) allocations.set(shared.block, {units: storageUnits});
+    else allocation.units += storageUnits;
+  }
+}
+
+function chargeHostCopyData(value: SandboxValue, budget: Budget, state: HostCopyState): void {
+  const included = state.bufferDataSize ? new Set<object>() : undefined;
+  budget.chargeDataUsage(measureSandboxData([value], {...defaultDataMeasurementOptions, bufferAllocations: included}));
+  // A completed subtree now owns these storage charges. Only its measured
+  // identities leave the pending copy total; sibling allocations stay pending.
+  for (const allocation of included ?? []) {
+    const pending = state.bufferAllocations?.get(allocation);
+    if (pending === undefined) continue;
+    state.bufferDataSize! -= pending.units;
+    pending.units = 0;
+  }
+}
 
 export function copyHostValueToSandbox(
   value: unknown,
@@ -1387,7 +1425,7 @@ function* copyHostValueNode(
         value: yield copyHostValueNode(descriptor.value, stackFrames, options, state, joinPath(path, String(key)))});
     }
     if (!Object.isExtensible(value)) Object.preventExtensions(copy);
-    budget.chargeDataUsage(measureSandboxData([copy]));
+    chargeHostCopyData(copy, budget, state);
     return copy;
   }
 
@@ -1472,7 +1510,7 @@ function* copyHostValueNode(
         });
       }
       if (!Object.isExtensible(properties)) Object.preventExtensions(getRegexProperties(copy));
-      budget.chargeDataUsage(measureSandboxData([copy]));
+      chargeHostCopyData(copy, budget, state);
       return copy;
     } finally {
       compilation.dispose();
@@ -1519,7 +1557,7 @@ function* copyHostValueNode(
     if (existing !== undefined) return existing;
     const copy = createSandboxBox(primitive);
     state.seen.set(original, copy);
-    budget.chargeDataUsage(measureSandboxData([copy]));
+    chargeHostCopyData(copy, budget, state);
     const descriptors = runResources.getStore()?.hostDataMetadata === false
       ? boxedDataProperties(original) : boxedDataProperties(original, true);
     const hasSymbols = descriptors.some(([key]) => typeof key === "symbol");
@@ -1566,7 +1604,7 @@ function* copyHostValueNode(
                   ? createSandboxTemporalPlainYearMonth(yearMonthFields)
                   : createSandboxTemporalZonedDateTime(zonedFields!);
     state.seen.set(original, copy);
-    budget.chargeDataUsage(measureSandboxData([copy]));
+    chargeHostCopyData(copy, budget, state);
     if (Object.getPrototypeOf(original) === null) setSandboxPrototype(copy, null);
     for (const key of Reflect.ownKeys(original)) {
       if (typeof key !== "string") throw new TypeError("Host Temporal symbol properties require an explicit capability path.");
@@ -1593,10 +1631,10 @@ function* copyHostValueNode(
     const existing = state.seen.get(value);
     if (existing !== undefined) return existing;
     const buffer = dataViewBuffer(value);
-    const length = arrayBufferLength(buffer);
-    budget.allocateArrayLength(arrayBufferOptions(buffer)?.maxByteLength ?? length);
-    budget.checkDataUsage(budget.currentDataSize + length + 2);
+    checkHostBufferAllocation(buffer, value, budget, state);
     const copy = copyDataViewStorage(value, state);
+    state.bufferAllocations!.set(copy, state.bufferSourceAllocations!.get(value)!);
+    state.bufferAllocations!.set(dataViewBuffer(copy), state.bufferSourceAllocations!.get(buffer)!);
     state.seen.set(value, copy);
     yield copyHostValueNode(buffer, stackFrames,
       { ...options, capabilityPath: [...(options.capabilityPath ?? []), "buffer"] }, state, `${path}.buffer`);
@@ -1613,10 +1651,9 @@ function* copyHostValueNode(
   if (isSandboxArrayBuffer(value) || isSandboxSharedArrayBuffer(value)) {
     const existing = state.seen.get(value);
     if (existing !== undefined) return existing;
-    const length = arrayBufferLength(value);
-    budget.allocateArrayLength(arrayBufferOptions(value)?.maxByteLength ?? length);
-    budget.checkDataUsage(budget.currentDataSize + length + 1);
+    checkHostBufferAllocation(value, undefined, budget, state);
     const copy = copyArrayBufferStorage(value, state);
+    state.bufferAllocations!.set(copy, state.bufferSourceAllocations!.get(value)!);
     state.seen.set(value, copy);
     if (isSandboxSharedArrayBuffer(copy)) {
       state.mutableReferences = true;
@@ -1635,11 +1672,11 @@ function* copyHostValueNode(
   if (isNumericTypedArray(value)) {
     const existing = state.seen.get(value);
     if (existing !== undefined) return existing;
-    const capacity = arrayBufferOptions(typedArrayStorage(value).buffer)?.maxByteLength;
-    if (capacity !== undefined) budget.allocateArrayLength(capacity);
     const storage = typedArrayStorage(value);
-    checkTypedArrayAllocation(Math.ceil(storage.byteLength / storage.elementSize), budget, storage.elementSize);
+    checkHostBufferAllocation(storage.buffer, value, budget, state);
     const copy = copyTypedArrayStorage(value, state, true);
+    state.bufferAllocations!.set(copy, state.bufferSourceAllocations!.get(value)!);
+    state.bufferAllocations!.set(typedArrayStorage(copy).buffer, state.bufferSourceAllocations!.get(storage.buffer)!);
     state.seen.set(value, copy);
     yield copyHostValueNode(typedArrayStorage(value).buffer, stackFrames,
       { ...options, capabilityPath: [...(options.capabilityPath ?? []), "buffer"] }, state, `${path}.buffer`);

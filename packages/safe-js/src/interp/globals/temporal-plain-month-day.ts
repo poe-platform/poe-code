@@ -4,14 +4,15 @@ import type { TemporalInputState } from "./temporal-input-state.js";
 import { validateTemporalEra } from "./temporal-calendar-identifier.js";
 import { recoverMissingIsoMonth } from "../intl-iso-month.js";
 import { Temporal as Backend } from "temporal-polyfill/full/implementation";
-import type { Budget } from "../budget.js";
+import {isFatalSandboxError,resumableBudgetErrors,type Budget} from "../budget.js";
 import { accessorAdapter } from "../accessors.js";
 import { createDataCheckpoint } from "../data-checkpoint.js";
 import { getFunctionRealmPrototype, registerRealmPrototype } from "../function-realm.js";
 import { sandboxGetProperty } from "../guest-proxy-get.js";
 import { getSandboxPrototype, materializeFunctionProperties, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype } from "../object-model.js";
 import { retainValues } from "../resources.js";
-import { sandboxNumber, sandboxString } from "../string-coercion.js";
+import type {PropertyOperationState} from "../property-operation-state.js";
+import { sandboxNumber, sandboxString, type PrimitiveConversionState } from "../string-coercion.js";
 import { createSandboxTemporalPlainMonthDay, temporalPlainMonthDayFields } from "../temporal-plain-month-day.js";
 import { createSandboxClosure, type SandboxClosure, type SandboxObject, type SandboxValue } from "../values.js";
 import { readTemporalPlainMonthDay } from "./temporal-plain-month-day-input.js";
@@ -23,33 +24,57 @@ export function createTemporalPlainMonthDayConstructor(realmBudget: Budget, plai
     call: () => { throw new TypeError("Temporal.PlainMonthDay requires new."); },
     construct: async (args, context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-      const fields: number[] = [];
-      let result: SandboxValue;
-      let selected: SandboxValue;
-      let calendar: SandboxValue;
-      const release = retainValues(budget, () => [...args, ...fields, result, selected, calendar]);
+      const frame=context?.reflectionFrame;
+      const state=(frame?.state ?? {phase:"fields",index:0,cursor:0,fields:[]}) as {
+        phase:string;index:number;cursor:number;fields:number[];source?:string;calendar?:string;
+        conversion?:PrimitiveConversionState;result?:SandboxValue;prototype?:SandboxValue;
+        property?:PropertyOperationState;lookup?:{value?:SandboxValue;depth?:number};
+      };
+      if(frame!==undefined)frame.state=state;
+      const release=retainValues(budget,()=>[args,state]);
       try {
-        for (let index = 0; index < 2; index++) {
-          const number = await sandboxNumber(args[index], budget, context);
-          if (!Number.isFinite(number)) throw new RangeError("PlainMonthDay fields must be finite numbers.");
-          fields.push(Math.trunc(number));
+        if(state.phase==="fields") {
+          while(state.index<2) {
+            const number=await sandboxNumber(args[state.index],budget,context,false,state.conversion ??= {phase:"exotic-get",index:0,hook:undefined});
+            if(!Number.isFinite(number))throw new RangeError("PlainMonthDay fields must be finite numbers.");
+            state.fields.push(Math.trunc(number) || 0);delete state.conversion;state.index++;
+          }
+          state.phase="calendar";
         }
-        calendar = args[2] === undefined ? "iso8601" : args[2];
-        if (typeof calendar !== "string") throw new TypeError("PlainMonthDay calendar must be a string.");
-        budget.visitNode(calendar.length);
-        calendar = budget.allocateString(new Backend.PlainMonthDay(1, 1, calendar).calendarId);
-        const year = await sandboxNumber(args[3] === undefined ? 1972 : args[3], budget, context);
-        if (!Number.isFinite(year)) throw new RangeError("PlainMonthDay reference year must be finite.");
-        result = createSandboxTemporalPlainMonthDay({ isoYear: Math.trunc(year), isoMonth: fields[0], isoDay: fields[1], calendar });
-        const target = context?.newTarget ?? constructor;
-        selected = await sandboxGetProperty(target, "prototype", target, budget, context);
-        if (selected === null || typeof selected !== "object") selected = getFunctionRealmPrototype(target, "Temporal.PlainMonthDay", prototype);
-        setSandboxPrototype(result, selected, budget);
-        createDataCheckpoint(budget, context)(result, 0, true);
-        return result;
-      } finally { release(); }
+        if(state.phase==="calendar") {
+          const source=args[2]===undefined?"iso8601":args[2];
+          if(typeof source!=="string")throw new TypeError("PlainMonthDay calendar must be a string.");
+          state.source=source;
+          while(state.cursor<source.length){budget.visitNode();state.cursor++;}
+          state.calendar=new Backend.PlainMonthDay(1,1,source).calendarId;state.phase="calendar-result";
+        }
+        if(state.phase==="calendar-result") {
+          try{budget.allocateString(state.calendar!);}
+          catch(error){
+            if(context?.reflectionFrame?.state===state && isFatalSandboxError(error) && error.budget==="stringLength")resumableBudgetErrors.add(error);
+            throw error;
+          }
+          state.phase="reference";
+        }
+        if(state.phase==="reference") {
+          const number=await sandboxNumber(args[3]===undefined?1972:args[3],budget,context,false,state.conversion ??= {phase:"exotic-get",index:0,hook:undefined});
+          if(!Number.isFinite(number))throw new RangeError("PlainMonthDay reference year must be finite.");
+          state.result=createSandboxTemporalPlainMonthDay({isoYear:Math.trunc(number) || 0,isoMonth:state.fields[0],isoDay:state.fields[1],calendar:state.calendar!});
+          delete state.conversion;state.phase="prototype";
+        }
+        if(state.phase==="prototype") {
+          const target=context?.newTarget ?? constructor;
+          const selected=await sandboxGetProperty(target,"prototype",target,budget,context,undefined,state.property ??= {phase:"init"});
+          state.prototype=selected!==null && typeof selected==="object"?selected:getFunctionRealmPrototype(target,"Temporal.PlainMonthDay",prototype);
+          delete state.property;state.phase="install";
+        }
+        setSandboxPrototype(state.result as object,state.prototype as object,budget,true,state.lookup ??= {});
+        createDataCheckpoint(budget,context)(state.result!,0,true);
+        return state.result!;
+      } finally {release();}
     }
   });
+  reflectionMethods.set(constructor,"Temporal.PlainMonthDay.create");
   Object.defineProperty(materializeFunctionProperties(constructor), "prototype", { value: prototype, writable: false });
   Object.defineProperties(prototype, {
     constructor: { value: constructor, writable: true, configurable: true },

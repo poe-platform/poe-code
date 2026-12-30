@@ -4381,6 +4381,61 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         callable(progress.method);
       } else throw new TypeError("Invalid object locale phase.");
     }
+    validatePartialDateConstructor();
+    function validatePartialDateConstructor(): void {
+      if(node.operation!=="Temporal.PlainYearMonth.create" && node.operation!=="Temporal.PlainMonthDay.create")return;
+      const yearMonth=node.operation==="Temporal.PlainYearMonth.create";
+      if(node.phase!=="key" || !absent(node.key) || node.conversion!==undefined)throw new TypeError("Invalid partial date constructor frame.");
+      const resolve=(value:unknown)=>record(reference(value,["object"]).entries);
+      const progress=resolve(node.state),phase=String(progress.phase),index=integer(progress.index),cursor=integer(progress.cursor);
+      fields(progress,["phase","index","cursor","fields"],["source","calendar","conversion","result","prototype","property","lookup"]);
+      if(!["fields","calendar","calendar-result","reference","prototype","install"].includes(phase) || (phase==="fields"?index>=2:index!==2))
+        throw new TypeError("Invalid partial date constructor position.");
+      const values=array(reference(progress.fields,["array"]).items);
+      if(values.length!==index || values.some(value=>typeof value!=="number" || !Number.isInteger(value) || Object.is(value,-0)))
+        throw new TypeError("Invalid partial date constructor fields.");
+      if(phase==="fields") {
+        if(cursor!==0 || progress.source!==undefined || progress.calendar!==undefined)throw new TypeError("Unexpected partial date calendar.");
+      } else {
+        if(typeof progress.source!=="string" || cursor>progress.source.length || phase!=="calendar" && cursor!==progress.source.length)
+          throw new TypeError("Invalid partial date calendar position.");
+        if(phase==="calendar") {
+          if(progress.calendar!==undefined)throw new TypeError("Unexpected partial date calendar result.");
+        } else {
+          if(typeof progress.calendar!=="string")throw new TypeError("Missing partial date calendar result.");
+          const canonical=yearMonth?temporalPlainYearMonthFields(createSandboxTemporalPlainYearMonth({isoYear:2000,isoMonth:1,isoDay:1,calendar:progress.calendar})).calendar
+            :temporalPlainMonthDayFields(createSandboxTemporalPlainMonthDay({isoYear:1972,isoMonth:1,isoDay:1,calendar:progress.calendar})).calendar;
+          if(canonical!==progress.calendar)throw new TypeError("Invalid partial date calendar result.");
+        }
+      }
+      if(progress.conversion!==undefined) {
+        if(phase!=="fields" && phase!=="reference")throw new TypeError("Unexpected partial date conversion.");
+        const conversion=resolve(progress.conversion);
+        fields(conversion,["phase","index","hook"],["fallback","property","visited"]);
+        if(!["exotic-get","exotic-call","ordinary-get","ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index)>1 ||
+            conversion.fallback!==undefined && !absent(conversion.fallback) && conversion.fallback!=="string" && conversion.fallback!=="value" ||
+            conversion.visited!==undefined && conversion.visited!==true)throw new TypeError("Invalid partial date constructor conversion.");
+        if(conversion.property!==undefined)reference(conversion.property,["object"]);
+      }
+      if(node.call!==undefined && (phase==="fields" || phase==="reference"?progress.conversion===undefined:phase==="prototype"?progress.property===undefined:true))
+        throw new TypeError("Invalid partial date constructor child call.");
+      if(phase==="prototype" || phase==="install") {
+        reference(progress.result,[yearMonth?"guest-temporal-plain-year-month":"guest-temporal-plain-month-day"]);
+        if(phase==="prototype") {
+          if(progress.prototype!==undefined || progress.lookup!==undefined)throw new TypeError("Unexpected partial date prototype.");
+          if(progress.property!==undefined)reference(progress.property,["object"]);
+        } else {
+          reference(progress.prototype,objectKinds);
+          if(progress.property!==undefined)throw new TypeError("Unexpected partial date constructor lookup.");
+          if(progress.lookup!==undefined) {
+            const lookup=resolve(progress.lookup);fields(lookup,[],["value","depth"]);
+            if(lookup.value!==undefined)reference(lookup.value,objectKinds);
+            if(lookup.depth!==undefined)integer(lookup.depth);
+          }
+        }
+      } else if(progress.result!==undefined || progress.prototype!==undefined || progress.property!==undefined || progress.lookup!==undefined)
+        throw new TypeError("Unexpected partial date constructor result.");
+    }
     validatePlainTimeConstructor();
     function validatePlainTimeConstructor(): void {
       if(node.operation!=="Temporal.PlainTime.create")return;
@@ -4502,7 +4557,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (lookup.value !== undefined) reference(lookup.value, objectKinds);
         if (lookup.depth !== undefined) integer(lookup.depth);
       }
-    } else if (String(node.operation).startsWith("Temporal.") && !dateLocale && !durationLocale && node.operation!=="Temporal.Duration.create" && node.operation!=="Temporal.PlainTime.create" && node.operation!=="Temporal.PlainDate.create" && node.operation!=="Temporal.PlainDateTime.create") {
+    } else if (String(node.operation).startsWith("Temporal.") && !dateLocale && !durationLocale && node.operation!=="Temporal.Duration.create" && node.operation!=="Temporal.PlainTime.create" && node.operation!=="Temporal.PlainDate.create" && node.operation!=="Temporal.PlainDateTime.create" && node.operation!=="Temporal.PlainYearMonth.create" && node.operation!=="Temporal.PlainMonthDay.create") {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Temporal input frame.");
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
       fields(progress, ["phase", "index", "cursor", "normalized"], ["fields", "source", "hasEra", "calendar", "field", "settings", "result", "lookup"]);

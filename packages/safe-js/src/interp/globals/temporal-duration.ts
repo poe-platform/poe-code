@@ -1,4 +1,5 @@
 import type { Budget } from "../budget.js";
+import {reflectionMethods} from "../reflection-frame.js";
 import { Temporal as TemporalBackend } from "temporal-polyfill/full/implementation";
 import { accessorAdapter } from "../accessors.js";
 import { createDataCheckpoint } from "../data-checkpoint.js";
@@ -9,7 +10,7 @@ import { retainValues } from "../resources.js";
 import { sandboxNumber } from "../string-coercion.js";
 import { createSandboxTemporalDuration, temporalDurationFieldNames, temporalDurationFields } from "../temporal-duration.js";
 import { createSandboxClosure, type SandboxClosure, type SandboxValue } from "../values.js";
-import { readTemporalDuration, readTemporalPartialDuration } from "./temporal-duration-input.js";
+import { readTemporalDuration, readTemporalPartialDuration, type TemporalDurationInputState } from "./temporal-duration-input.js";
 import { formatTemporalDuration } from "./temporal-duration-format.js";
 import { canonicalizeGuestLocales } from "../intl-options.js";
 import { readDurationOptions } from "../intl-duration-options.js";
@@ -144,24 +145,40 @@ export function createTemporalDurationConstructor(realmBudget: Budget): SandboxC
     call: async ([input], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const fields = temporalDurationFields(context?.thisValue);
-      const partial = await readTemporalPartialDuration(input, budget, context);
-      const result = createSandboxTemporalDuration({ ...fields, ...partial });
-      setSandboxPrototype(result, prototype, budget);
+      const frame = context?.reflectionFrame?.operation === "Temporal.Duration.with" ? context.reflectionFrame : undefined;
+      let state = frame?.state as unknown as TemporalDurationInputState | undefined;
+      let result = state?.result;
+      if (result === undefined) {
+        const partial = await readTemporalPartialDuration(input, budget, context);
+        result = createSandboxTemporalDuration({ ...fields, ...partial });
+        state = frame?.state as unknown as TemporalDurationInputState | undefined;
+        if (state !== undefined) state.result = result;
+      }
+      setSandboxPrototype(result, prototype, budget, true, state === undefined ? undefined : state.lookup ??= {});
       createDataCheckpoint(budget, context)(result, 0, true);
       return result;
     }
   });
+  reflectionMethods.set(withMethod, "Temporal.Duration.with");
   Object.defineProperty(prototype, "with", { value: withMethod, writable: true, configurable: true });
   const from = createSandboxClosure({ guest: true, sandbox: true, name: "from", length: 1,
     call: async ([input], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-      const duration = await readTemporalDuration(input, budget, context);
-      const result = createSandboxTemporalDuration(Object.fromEntries(temporalDurationFieldNames.map(name => [name, duration[name]])));
-      setSandboxPrototype(result, prototype, budget);
+      const frame = context?.reflectionFrame?.operation === "Temporal.Duration.from" ? context.reflectionFrame : undefined;
+      let state = frame?.state as unknown as TemporalDurationInputState | undefined;
+      let result = state?.result;
+      if (result === undefined) {
+        const duration = await readTemporalDuration(input, budget, context);
+        result = createSandboxTemporalDuration(Object.fromEntries(temporalDurationFieldNames.map(name => [name, duration[name]])));
+        state = frame?.state as unknown as TemporalDurationInputState | undefined;
+        if (state !== undefined) state.result = result;
+      }
+      setSandboxPrototype(result, prototype, budget, true, state === undefined ? undefined : state.lookup ??= {});
       createDataCheckpoint(budget, context)(result, 0, true);
       return result;
     }
   });
+  reflectionMethods.set(from, "Temporal.Duration.from");
   Object.defineProperty(materializeFunctionProperties(constructor), "from", { value: from, writable: true, configurable: true });
   for (const name of ["negated", "abs"] as const) {
     const method = createSandboxClosure({ guest: true, sandbox: true, name, length: 0,

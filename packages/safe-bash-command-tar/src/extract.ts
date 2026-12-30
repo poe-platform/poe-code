@@ -197,12 +197,14 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
     const suffix = entry.type === "2" ? ` -> ${quoteName(entry.linkname, options.quotingStyle, context.env)}` : entry.type === "1" ? ` link to ${quoteName(entry.linkname, options.quotingStyle, context.env)}` : entry.type === "V" ? "--Volume Header--" : "";
     let timestamp = "-";
     if (entry.mtimeNs !== undefined) {
-      const fields = zone!.fields(entry.mtimeNs);
+      // GNU tar displays negative fractions with seconds truncated toward zero.
+      const remainder = entry.mtimeNs % 1_000_000_000n;
+      const fields = zone!.fields(entry.mtimeNs - remainder);
       const pad = (value: number) => String(value).padStart(2, "0");
       timestamp = `${String(fields.year).padStart(4, "0")}-${pad(fields.month)}-${pad(fields.day)} ${pad(fields.hour)}:${pad(fields.minute)}`;
       if (options.metadata.fullTime) {
         timestamp += `:${pad(fields.second)}`;
-        const fraction = String((entry.mtimeNs % 1_000_000_000n + 1_000_000_000n) % 1_000_000_000n).padStart(9, "0").replace(/0+$/u, "");
+        const fraction = String(remainder < 0n ? -remainder : remainder).padStart(9, "0").replace(/0+$/u, "");
         if (fraction) timestamp += `.${fraction}`;
       }
     }

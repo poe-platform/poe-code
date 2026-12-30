@@ -6,6 +6,7 @@ import { readFuseFile, setattrFusePath, statFusePath, writeFuseFile } from "@poe
 import { createCommandArguments, type FuseFileSystem } from "safe-bash-contracts";
 import { createTarCommand } from "./index.js";
 import reference from "./fixtures/time-precision-reference.json" with { type: "json" };
+import negativeReference from "./fixtures/time-negative-reference.json" with { type: "json" };
 
 async function run(fs: FuseFileSystem, args: string[], chunkSize: number, input = new Uint8Array()) {
   const values = createCommandArguments(args);
@@ -36,9 +37,9 @@ function archivedTime(bytes: Uint8Array): bigint {
       assert.equal(parseInt(header.subarray(100, 108).toString(), 8), reference.mode);
       assert.deepEqual(archive.subarray(offset + 512, offset + 512 + size), Buffer.from(reference.payload, "base64"));
       if (mtime === undefined) return BigInt(`0o${header.subarray(136, 148).toString().replace(/\0.*$/u, "").trim()}`) * 1_000_000_000n;
-      assert.match(mtime, /^\d+(?:\.\d{1,9})?$/u);
-      const [whole, fraction = ""] = mtime.split(".");
-      return BigInt(whole!) * 1_000_000_000n + BigInt(fraction.padEnd(9, "0"));
+      assert.match(mtime, /^-?\d+(?:\.\d{1,9})?$/u);
+      const [whole, fraction = ""] = mtime.replace(/^-/, "").split(".");
+      return (mtime.startsWith("-") ? -1n : 1n) * (BigInt(whole!) * 1_000_000_000n + BigInt(fraction.padEnd(9, "0")));
     }
     assert.ok(Number.isSafeInteger(size) && size >= 0, "valid member size");
     offset += 512 + Math.ceil(size / 512) * 512;
@@ -46,7 +47,9 @@ function archivedTime(bytes: Uint8Array): bigint {
   assert.fail("missing data member");
 }
 
-for (const fixture of reference.cases) for (const chunkSize of [1, 65536]) {
+for (const fixture of [...reference.cases, ...negativeReference.cases.map(fixture => ({
+  ...fixture, stdout: fixture.listings.find(listing => listing.tz === "UTC" && listing.fullTime)!.stdout,
+}))]) for (const chunkSize of [1, 65536]) {
   for (const route of ["file", "stdin"]) for (const stage of ["listing", "extraction", "roundtrip"]) {
     test(`tar preserves PAX ${fixture.stamp} in ${stage}, ${route}, ${chunkSize}-byte chunks`, async () => {
       const fs = createMemoryFuseFileSystem();

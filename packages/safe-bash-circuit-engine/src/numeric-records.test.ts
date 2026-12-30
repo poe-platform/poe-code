@@ -25,6 +25,12 @@ test("numeric adjustment records preserve the circuit and carry no electrical br
   expect(circuit.elements[0]!.kind).toBe("resistor");
 });
 
-test.each(["65536", "65618", "1e2", "128", "32", "36"])("numeric code %s does not alias another record or header", code => {
+test.each(["65536", "65618", "1e2", "128", "36"])("numeric code %s does not alias another record or header", code => {
   expect(() => parseCircuit(`${code} 0 0 80 0 0 1000`)).toThrow("unsupported element");
+});
+
+test("numeric code 32 declares a transistor model without creating an electrical element", () => {
+  const circuit = parseCircuit("32 early 0 1e-13 0 0 1.5 0 0 2 1 1 .02 0 1\nr 0 0 80 0 0 1000");
+  expect(circuit.elements).toHaveLength(1);
+  expect(circuit.elements[0]!.kind).toBe("resistor");
 });

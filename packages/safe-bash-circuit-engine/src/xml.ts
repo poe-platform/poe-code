@@ -21,6 +21,17 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): { reco
   const mosModels = new Map<string, { flags: number; params: string[] }>();
   for (const element of root.children) {
     const name = element.name;
+    if (name === "tm") {
+      if (element.namespace || element.children.length || element.text.trim()) throw new Error("unsupported transistor model content");
+      const model = new Map(element.attributes.map(a => [a.name, a.value]));
+      if ([...model.keys()].some(key => !["nm", "f", "is", "ikf", "ise", "ne", "ikr", "isc", "nc", "nf", "nr", "vaf", "var", "br"].includes(key)))
+        throw new Error("unsupported transistor model attribute");
+      records.push(["32", model.get("nm") ?? "", model.get("f") ?? "0",
+        model.get("is") ?? "1e-13", model.get("ikf") ?? "0", model.get("ise") ?? "0", model.get("ne") ?? "1.5",
+        model.get("ikr") ?? "0", model.get("isc") ?? "0", model.get("nc") ?? "2", model.get("nf") ?? "1", model.get("nr") ?? "1",
+        model.get("vaf") ?? "0", model.get("var") ?? "0", model.get("br") ?? "1"]);
+      continue;
+    }
     if (name === "rlm") {
       if (element.namespace || element.children.length || element.text.trim()) throw new Error("unsupported relay model content");
       const model = new Map(element.attributes.map(a => [a.name, a.value])), name = model.get("nm");

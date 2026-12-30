@@ -60,3 +60,9 @@ it.each(["x^2^ and H~2~O", "^*bold*^ ~a\\ b~ ~~gone~~", "^a b^ ~a b~ ^open ~open
 it.each(["~~~~alpha~~", "~~~~~~alpha~~", "~~~~alpha~~~", "~~~~alpha~~~~", "~~~~text\nalpha\n~~~", "~~~text", "~~~~alpha", "~~alpha~~", "~alpha~"])("retains Pandoc tilde syntax and budgets: %s", async text => {
   await compare(text, {pandoc_markdown: true, subscript: true, strikeout: true});
 });
+
+for (const pandoc_markdown of [false, true]) {
+  it.each(["~~alpha~~~", "~~~alpha~~~", "~~~~alpha~~", "~~~~alpha~~~~", "~~~~~~alpha~~"])(`retains strikeout without subscript and budgets (${pandoc_markdown}): %s`, async text => {
+    await compare(text, {pandoc_markdown, strikeout: true});
+  });
+}

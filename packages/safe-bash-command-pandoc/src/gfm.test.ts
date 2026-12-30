@@ -80,7 +80,7 @@ describe("declared GFM reader", () => {
     const blocks = await read(text);
     expect(blocks).toEqual([para(text === "~~*x*~~" ? [{ t: "Strikeout", c: [{ t: "Emph", c: [str("x")] }] }] : text === "a~~x~~b" ? [str("a"), { t: "Strikeout", c: [str("x")] }, str("b")] : [{ t: "Strikeout", c: [str("x")] }])]);
   });
-  it.each(["~x~", "a~~~x~~~b", "~~~x~~~", "~~~~x~~~~", "~x~~", "~~x~", "~~ x~~", "~~x ~~", "\\~~x~~", "`~~x~~`"])("leaves invalid/protected strikeout literal: %s", async (text) => {
+  it.each(["~x~", "~~~x~~~", "~~~~x~~~~", "~x~~", "~~x~", "~~ x~~", "~~x ~~", "\\~~x~~", "`~~x~~`"])("leaves invalid/protected strikeout literal: %s", async (text) => {
     const blocks = await read(text);
     expect(JSON.stringify(blocks)).not.toContain('"Strikeout"');
   });

@@ -75,6 +75,28 @@ for (const sdk of [false, true]) {
       near(positions[3]! - positions[2]!, 6 * zoom);
     });
 
+    test(`SVG text zero and omitted y through ${sdk ? "SDK" : "command"} ${args.join(" ") || "default"}`, async () => {
+      const zoom = args.includes("--zoom") ? 1.5 : 1;
+      const positions: number[] = [];
+      for (const y of ['y="0"', "", 'y="8"', 'y="16"', 'y="32"', 'y="48"']) {
+        const doc = await render(`<html><body style="margin:0"><svg width="80" height="40"><text x="24" ${y}>X</text></svg></body></html>`, args, sdk);
+        assert.equal(doc.pageCount, 1);
+        const glyphs = doc.getPage(0).evaluateDisplayList().glyphs;
+        assert.equal(glyphs.length, 1);
+        assert.equal(glyphs[0]!.unicode, "X");
+        positions.push(glyphs[0]!.baselineY);
+      }
+      // Native wkhtmltopdf 0.12.6, measured by Poppler 24.02.0 -bbox:
+      // zero/omitted -> 16 moves down 12pt (18pt at zoom 1.5).
+      // PDF baselines decrease downward; compare deltas independently of fonts.
+      near(positions[0]! - positions[3]!, 12 * zoom);
+      near(positions[1]! - positions[3]!, 12 * zoom);
+      near(positions[1]!, positions[0]!);
+      near(positions[2]! - positions[3]!, 6 * zoom);
+      near(positions[3]! - positions[4]!, 12 * zoom);
+      near(positions[4]! - positions[5]!, 12 * zoom);
+    });
+
     test(`SVG CSS-pixel geometry through ${sdk ? "SDK" : "command"} ${args.join(" ") || "default"}`, async () => {
       const zoom = args.includes("--zoom") ? 1.5 : 1;
       // Native wkhtmltopdf 0.12.6 measures this 40x20 CSS-pixel rectangle as

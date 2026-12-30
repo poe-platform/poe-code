@@ -4176,7 +4176,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if(difference && progress.phase!=="input" && phase!=="done")throw new TypeError("Incomplete Instant difference input.");
       if(node.call!==undefined && (!difference || progress.phase==="input") && (phase!=="value" || input.conversion===undefined))throw new TypeError("Unexpected Instant comparison child call.");
     }
-    if(["Temporal.Instant.until", "Temporal.Instant.since", "Temporal.PlainTime.until", "Temporal.PlainTime.since"].includes(String(node.operation)))validateTemporalDifference();
+    if(["Temporal.Instant.until", "Temporal.Instant.since", "Temporal.PlainTime.until", "Temporal.PlainTime.since", "Temporal.PlainDate.until", "Temporal.PlainDate.since"].includes(String(node.operation)))validateTemporalDifference();
     function validateTemporalDifference():void {
       const resolve=(value:unknown)=>record(reference(value,["object"]).entries),progress=resolve(node.state);
       fields(progress,["phase","input","index","normalized"],["field","result","lookup"]);
@@ -4868,8 +4868,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       const outer = record(reference(node.state, ["object"]).entries);
       const dateComparison = node.operation === "Temporal.PlainDate.compare";
       const comparison = dateComparison || node.operation === "Temporal.PlainTime.compare";
-      const difference = node.operation === "Temporal.PlainTime.until" || node.operation === "Temporal.PlainTime.since";
-      const predicate = node.operation === "Temporal.PlainTime.compare" || difference || node.operation === "Temporal.PlainTime.equals";
+      const timeDifference = node.operation === "Temporal.PlainTime.until" || node.operation === "Temporal.PlainTime.since";
+      const difference = timeDifference || node.operation === "Temporal.PlainDate.until" || node.operation === "Temporal.PlainDate.since";
+      const predicate = node.operation === "Temporal.PlainTime.compare" || timeDifference || node.operation === "Temporal.PlainTime.equals";
       if (comparison) {
         fields(outer, ["phase", "input"], ["first"]);
         if (outer.phase === "second") {
@@ -4884,7 +4885,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         } else if (outer.phase !== "first" || outer.first !== undefined) throw new TypeError("Invalid Temporal comparison position.");
       }
       const progress = comparison || difference ? record(reference(outer.input, ["object"]).entries) : outer, phase = String(progress.phase);
-      if (difference && outer.phase !== "input" && phase !== "done") throw new TypeError("Incomplete PlainTime difference input.");
+      if (difference && outer.phase !== "input" && phase !== "done") throw new TypeError("Incomplete Temporal difference input.");
       if (predicate && (progress.result !== undefined || progress.lookup !== undefined)) throw new TypeError("Unexpected PlainTime comparison result.");
       fields(progress, ["phase", "index", "cursor", "normalized"], ["fields", "source", "hasEra", "calendar", "field", "settings", "result", "lookup"]);
       const zoned = String(node.operation).startsWith("Temporal.ZonedDateTime.");

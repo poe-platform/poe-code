@@ -644,11 +644,12 @@ export class CircuitSimulation {
         add(this.nodes[i]![2]!, k, e.params[0]!);
       } else if (e.kind === "opamp") {
         const difference = (b < 0 ? 0 : solution[b]!) - (a < 0 ? 0 : solution[a]!);
-        const value = e.params[2]! * difference, k = this.sourceIndices[i]!;
+        const midpoint = e.params[0]! / 2 + e.params[1]! / 2;
+        const value = midpoint + e.params[2]! * difference, k = this.sourceIndices[i]!;
         const rail = value > e.params[0]! ? e.params[0]! : value < e.params[1]! ? e.params[1]! : undefined;
         // Falstad's rail segments retain a small, continuous incremental gain.
         const gain = rail === undefined ? e.params[2]! : 1e-4;
-        voltageSource(output, -1, k, rail === undefined ? 0 : rail * (1 - gain / e.params[2]!));
+        voltageSource(output, -1, k, rail === undefined ? midpoint : rail - gain * (rail - midpoint) / e.params[2]!);
         add(k, a, gain); add(k, b, -gain);
       } else if (e.kind === "logic-input") voltageSource(a, -1, this.sourceIndices[i]!, e.params[2]! + e.params[0]! * (e.params[1]! - e.params[2]!) / (e.flags & 1 ? 2 : 1));
       else if (["inverter", "and", "nand", "or", "nor", "xor"].includes(e.kind)) {
@@ -724,8 +725,9 @@ export class CircuitSimulation {
       if (e.kind === "decade") return false;
       if (e.kind === "opamp") {
         const [minus = -1, plus = -1] = this.nodes[i]!;
-        const before = e.params[2]! * (at(plus) - at(minus));
-        const after = e.params[2]! * ((plus < 0 ? 0 : next[plus]!) - (minus < 0 ? 0 : next[minus]!));
+        const midpoint = e.params[0]! / 2 + e.params[1]! / 2;
+        const before = midpoint + e.params[2]! * (at(plus) - at(minus));
+        const after = midpoint + e.params[2]! * ((plus < 0 ? 0 : next[plus]!) - (minus < 0 ? 0 : next[minus]!));
         // A solved linear segment needs another iteration only if the input
         // moved across a rail knee. Unrelated voltage changes do not force
         // additional propagation through inverters or analog switches.
@@ -773,7 +775,8 @@ export class CircuitSimulation {
     for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "opamp") {
       const [minus = -1, plus = -1, output = -1] = this.nodes[i]!;
       const before = at(plus) - at(minus), after = (plus < 0 ? 0 : next[plus]!) - (minus < 0 ? 0 : next[minus]!);
-      const low = e.params[1]! / e.params[2]!, high = e.params[0]! / e.params[2]!, middle = (low + high) / 2;
+      const midpoint = e.params[0]! / 2 + e.params[1]! / 2;
+      const low = (e.params[1]! - midpoint) / e.params[2]!, high = (e.params[0]! - midpoint) / e.params[2]!, middle = 0;
       const outputChange = (output < 0 ? 0 : next[output]!) - at(output);
       // A feedback correction that crosses both knees must visit the linear
       // segment. Positive feedback is allowed to switch directly between rails.

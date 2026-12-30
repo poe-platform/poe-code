@@ -200,6 +200,19 @@ export class CircuitSimulation {
     if (++this.steps > this.limits.maxSteps) throw new Error("circuit step limit exceeded");
     const nonlinear = this.circuit.elements.some(e => ["diode", "led", "opamp", "inverter", "and", "nand", "or", "nor", "xor", "timer", "decade"].includes(e.kind));
     let solution: Float64Array<ArrayBufferLike> = this.solution.slice(), converged = !nonlinear;
+    if (this.steps === 1) {
+      // Saved gate outputs break the symmetric, unstable solution of latches.
+      // Seed their connected nodes before the first nonlinear iteration.
+      for (const [i, e] of this.circuit.elements.entries()) {
+        if (["and", "nand", "or", "nor", "xor"].includes(e.kind)) {
+          const output = this.nodes[i]!.at(-1)!;
+          if (output >= 0) solution[output] = e.params[1]!;
+        } else if (e.kind === "logic-input") {
+          const output = this.nodes[i]![0]!;
+          if (output >= 0) solution[output] = e.params[e.params[0] ? 1 : 2]!;
+        }
+      }
+    }
     const digital = [...this.digital];
     const time = this.state.time + timeStep;
     for (let iteration = 0; iteration < (nonlinear ? this.limits.maxIterations : 1); iteration++) {

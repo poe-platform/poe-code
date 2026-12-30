@@ -88,3 +88,28 @@ R 176 224 144 224 0 0 40 2 0`;
   expect(state.voltages[5]).toBe(2 + output);
   expect(state.currents.reduce((sum, current) => sum + current, 0)).toBeCloseTo(0, 10);
 });
+
+test("saved NAND latch outputs select the initial stable state after load and reset", () => {
+  // Electrical records from the public nandff.txt example, unchanged.
+  const source = `151 256 160 368 160 0 2 0.0
+151 256 288 368 288 0 2 5.0
+w 368 160 368 192 0
+w 368 192 256 256 0
+w 368 288 368 256 0
+w 368 256 256 192 0
+w 256 192 256 176 0
+w 256 256 256 272 0
+L 256 304 176 304 0 false true 5.0 0.0
+L 256 144 176 144 0 false true 5.0 0.0
+M 368 160 448 160 0 2.5
+M 368 288 448 288 0 2.5`;
+  const sim = new CircuitSimulation(parseCircuit(source));
+  for (let reset = 0; reset < 2; reset++) {
+    for (let step = 0; step < 5; step++) {
+      const state = sim.step();
+      expect(state.elements[10]!.voltage).toBe(0);
+      expect(state.elements[11]!.voltage).toBe(5);
+    }
+    sim.reset();
+  }
+});

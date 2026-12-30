@@ -14,7 +14,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): { reco
   const records: string[][] = [["$", settings.get("f") ?? "1", settings.get("ts") ?? "0.000005"]];
   const scopes: CircuitScope[] = [];
   const aliases: Readonly<Record<string, string>> = {
-    DAC: "166", ADC: "167", mux: "184", dmux: "185", ssd: "157", SparkGap: "187", Ammeter: "370", PhaseComp: "161", VCO: "158", And: "150", Nand: "151", Or: "152", Nor: "153", Xor: "154", DFlipFlop: "155", JKFlipFlop: "156", LED: "162", VarRail: "172", sw: "170", as: "159", as2: "160", pt: "174", CC2: "179", tl: "171", dd: "419", ctr: "164", aout: "211", rl: "178", Schmitt: "182", InvertingSchmitt: "183"
+    Latch: "168", DAC: "166", ADC: "167", mux: "184", dmux: "185", ssd: "157", SparkGap: "187", Ammeter: "370", PhaseComp: "161", VCO: "158", And: "150", Nand: "151", Or: "152", Nor: "153", Xor: "154", DFlipFlop: "155", JKFlipFlop: "156", LED: "162", VarRail: "172", sw: "170", as: "159", as2: "160", pt: "174", CC2: "179", tl: "171", dd: "419", ctr: "164", aout: "211", rl: "178", Schmitt: "182", InvertingSchmitt: "183"
   };
   const relayModels = new Map<string, { flags: number; params: string[] }>();
   const zenerModels = new Map<string, string[]>();
@@ -128,6 +128,11 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): { reco
     else if (name === "mux" || name === "dmux") params = [get("se", "2"), get("im", "0")];
     else if (name === "ssd") { params = [get("ba", "7"), get("ex", "0"), get("di", "0")]; get("bi"); }
     else if (name === "SevenSegDecoder") params = [get("bi", "4"), get("sgt", "0")];
+    else if (name === "Latch") {
+      const bits = get("bi", "4"), count = Number(bits);
+      if (!Number.isInteger(count) || count < 1 || count > 32) throw new Error("latch bit count must be 1..32");
+      params = [bits, ...Array.from({ length: count }, (_, bit) => get(`v${count + bit}`, "0"))];
+    }
     else if (name === "ctr") {
       const bits = get("bi", "4"), count = Number(bits);
       if (!Number.isInteger(count) || count < 1 || count > 32) throw new Error("counter bit count must be 1..32");

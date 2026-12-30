@@ -82,9 +82,8 @@ function junction(voltage: number, element: CircuitElement, resistance = element
   }
   const exponential = Math.exp(Math.min(80, internal / thermal));
   const conductance = saturation * exponential / thermal;
-  const leakage = element.params[5] === undefined ? 1e-12 : 0;
-  return { current: saturation * (exponential - 1) + leakage * voltage,
-    conductance: conductance / (1 + resistance * conductance) + leakage };
+  return { current: saturation * (exponential - 1),
+    conductance: conductance / (1 + resistance * conductance) };
 }
 
 /** Ebers–Moll transport with Early effect: default Is=100 fA, reverse beta=1, at 300 K.
@@ -611,6 +610,7 @@ export class CircuitSimulation {
     const hasJunction = this.circuit.elements.some((e, i) => ["diode", "led"].includes(e.kind)
       && this.junctionNodes[i] === this.nodes[i]);
     const hasFet = this.circuit.elements.some(e => e.kind === "mosfet" || e.kind === "jfet");
+    const hasBipolar = this.circuit.elements.some(e => e.kind === "transistor");
     let solution: Float64Array<ArrayBufferLike> = this.solution.slice(), converged = !nonlinear;
     if (this.steps === 1) {
       // Saved gate outputs break the symmetric, unstable solution of latches.
@@ -784,12 +784,13 @@ export class CircuitSimulation {
       } else if (e.kind === "diode" || e.kind === "led") {
         const [a = -1, b = -1] = this.junctionNodes[i]!, series = this.junctionNodes[i] !== this.nodes[i];
         let voltage = at(a) - at(b);
-        if (series) {
-          conductance(a, this.nodes[i]![0]!, 1 / e.params[6]!);
+        if (series) conductance(a, this.nodes[i]![0]!, 1 / e.params[6]!);
+        if (e.type !== "z") {
           // Standard PN-junction limiting bounds an exponential Newton jump.
           // Keep the resistor and junction as separate branches: collapsing
           // their DC curve changes the sampled transient linearization.
-          const thermal = e.params[4]!, saturation = e.params[5]!, previous = diodeVoltages[i]!;
+          const thermal = e.params[4] ?? 2 * .025865;
+          const saturation = e.params[5] ?? 1 / Math.expm1(e.params[0]! / thermal), previous = diodeVoltages[i]!;
           const critical = thermal * Math.log(thermal / (Math.SQRT2 * saturation));
           if (voltage > critical && Math.abs(voltage - previous) > 2 * thermal) {
             junctionLimited = true;
@@ -802,7 +803,7 @@ export class CircuitSimulation {
         const model = junction(voltage, e, series ? 0 : e.params[6] ?? 0);
         // Measured transient probes identify this tangent regularization;
         // it does not add leakage to the physical junction current.
-        if (series) model.conductance += .01 * e.params[5]!;
+        if (e.type !== "z") model.conductance += .01 * (e.params[5] ?? 1 / Math.expm1(e.params[0]! / (2 * .025865)));
         conductance(a, b, model.conductance);
         current(a, b, model.current - model.conductance * voltage);
       } else if (e.kind === "transistor" || e.kind === "mosfet" || e.kind === "jfet") {
@@ -1103,7 +1104,7 @@ export class CircuitSimulation {
         });
       }
       if (e.kind !== "diode" && e.kind !== "led") return true;
-      if (this.junctionNodes[i] !== this.nodes[i]) {
+      if (e.type !== "z") {
         const [a = -1, b = -1] = this.junctionNodes[i]!;
         return Math.abs((a < 0 ? 0 : next[a]!) - (b < 0 ? 0 : next[b]!) - diodeVoltages[i]!) < .01;
       }
@@ -1140,7 +1141,10 @@ export class CircuitSimulation {
         damping = Math.min(damping, (middle - before) / (after - before));
     }
     for (const [i, e] of this.circuit.elements.entries()) {
-      if (this.junctionNodes[i] !== this.nodes[i]) continue; // Limited in the junction stamp above.
+      // Standalone PN junctions limit their own stamp. With coupled transistor
+      // branches retain the shared forward bound so the other node guesses
+      // approach saturation together (including transformer-driven startup).
+      if (this.junctionNodes[i] !== this.nodes[i] || !hasBipolar && (e.type === "d" || e.kind === "led")) continue;
       const pins = this.junctionNodes[i]!;
       const count = (e.kind === "mosfet" && e.flags & 32) ? 3 : e.kind === "jfet" || e.kind === "diode" || e.kind === "led" ? 2 : 0;
       const body = e.kind === "mosfet" ? pins.length === 4 ? 3 : e.flags & 1 ? 2 : 1 : 0;

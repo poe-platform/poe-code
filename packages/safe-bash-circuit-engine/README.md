@@ -116,7 +116,9 @@ frequency when requested. Their internal network uses trapezoidal integration
 and the observed additional 1 Ω series loss. Ideal capacitor/voltage-source loops receive 0.1 Ω of series
 resistance, matching Falstad's automatic loop handling. Sweeps support linear or
 logarithmic frequency ramps, repeating or bidirectional, with continuous phase. Diodes
-use Shockley's equation. Zener diodes include reverse breakdown at the saved
+use Shockley's equation. Diode and LED junction iterations stop within 10 mV,
+matching measured Falstad transients; instantaneous physical currents can retain
+a small Kirchhoff residual before settling. Zener diodes include reverse breakdown at the saved
 voltage and a bent-cathode symbol. XML `default-zener` and custom `<dm>` Zener
 models preserve saturation current, ideality, breakdown voltage and series
 resistance. Unsupported model parameters produce errors. Modern `default-led` LEDs include their series resistance,

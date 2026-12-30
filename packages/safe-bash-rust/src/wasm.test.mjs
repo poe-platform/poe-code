@@ -516,6 +516,11 @@ function overrideAttributes(fs, adjust) {
   fs.getattr = async (ino, ...args) => adjust(ino, await getattr(ino, ...args));
 }
 
+// The published ZIP reference writes UTC DOS fields but reads them through host Date.
+// Keep its host clock and the native runtime in the same zone for parity fixtures.
+// Explicit timezone behavior is covered by unzip-timezone.wasm.test.mjs.
+process.env.TZ = "UTC";
+
 const hasJspi = typeof WebAssembly.Suspending === "function" && typeof WebAssembly.promising === "function";
 
 

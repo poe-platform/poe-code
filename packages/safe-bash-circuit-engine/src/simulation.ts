@@ -223,6 +223,7 @@ export class CircuitSimulation {
   private readonly antennaPhases = new Map<number, number>();
   private readonly sweeps = new Map<number, { phase: number; frequency: number; direction: number }>();
   private relays = new Map<number, { position: number; target: number; contact: number }>();
+  private varactorCurrents = new Map<number, number>();
   private crystals = new Map<number, { parallelCurrent: number; seriesVoltage: number; seriesCurrent: number; inductorVoltage: number }>();
   private readonly transmissionLines = new Map<number, { delay: number; samples: { time: number; left: number; right: number }[]; head: number; incoming: number[] }>();
   private delaySamples = 0;
@@ -475,7 +476,8 @@ export class CircuitSimulation {
   }
 
   private initialState(): CircuitState {
-    this.crystals.clear(); this.relays.clear(); this.parallelLoads.clear();
+    this.crystals.clear(); this.relays.clear(); this.parallelLoads.clear(); this.varactorCurrents.clear();
+    for (const [i, e] of this.circuit.elements.entries()) if (e.type === "176") this.varactorCurrents.set(i, 0);
     for (const [i, e] of this.circuit.elements.entries()) if (e.type === "PisoShift")
       this.parallelLoads.set(i, { high: true, output: e.params[2]! > 2.5 ? 5 : 0 });
     this.fmPhases.clear();
@@ -499,7 +501,7 @@ export class CircuitSimulation {
     return { time: 0, elements: this.circuit.elements.map((e, i) => ({
       ...(e.kind === "memristor" ? { dopedWidth: e.params[2]!,
         resistance: e.params[0]! * (e.params[2]! / e.params[3]!) + e.params[1]! * (1 - e.params[2]! / e.params[3]!) } : {}),
-      voltage: e.kind === "capacitor" ? this.initialCapacitorVoltages[i]! : e.kind === "crystal" ? e.params[4]! : 0,
+      voltage: e.type === "176" ? e.params[1]! : e.kind === "capacitor" ? this.initialCapacitorVoltages[i]! : e.kind === "crystal" ? e.params[4]! : 0,
       ...(e.kind === "relay" ? { relayPosition: this.relays.get(i)!.position } : {}),
       current: e.kind === "relay" ? e.params[2]! : e.kind === "inductor" ? this.initialCurrents[i]! : 0,
       voltages: elementPins(e, this.circuit.flags).map(() => 0),
@@ -550,6 +552,14 @@ export class CircuitSimulation {
     }
     if (this.delaySamples + this.transmissionLines.size > this.limits.maxDelaySamples)
       throw new Error("circuit delay history limit exceeded");
+    // Junction capacitance uses the previous completed voltage and retains
+    // its own trapezoidal current, independently of the parallel diode.
+    const varactors = new Map([...this.varactorCurrents].map(([i, current]) => {
+      const e = this.circuit.elements[i]!, voltage = this.state.elements[i]!.voltage;
+      const capacitance = e.params[2]! / Math.sqrt(1 - Math.min(voltage, 0) / e.params[0]!);
+      const conductance = 2 * capacitance / timeStep;
+      return [i, { conductance, source: -voltage * conductance - current }];
+    }));
     // A crystal is Cp in parallel with Cs, L and R in series. Its internal
     // devices always use trapezoidal integration; outer flags control display.
     const crystals = new Map([...this.crystals].map(([i, history]) => {
@@ -783,6 +793,8 @@ export class CircuitSimulation {
         voltageSource(a, b, this.sourceIndices[i]!, 0);
       } else if (e.kind === "diode" || e.kind === "led") {
         const [a = -1, b = -1] = this.junctionNodes[i]!, series = this.junctionNodes[i] !== this.nodes[i];
+        const capacitor = varactors.get(i);
+        if (capacitor) { conductance(a, b, capacitor.conductance); current(a, b, capacitor.source); }
         let voltage = at(a) - at(b);
         if (series) conductance(a, this.nodes[i]![0]!, 1 / e.params[6]!);
         if (e.type !== "z") {
@@ -1174,6 +1186,7 @@ export class CircuitSimulation {
     }
     if (!converged) throw new Error("circuit did not converge within the iteration limit");
     const voltageAt = (node: number): number => node < 0 ? 0 : solution[node]!;
+    const nextVaractorCurrents = new Map<number, number>();
     const nextCrystals = new Map(this.crystals);
     const elements: ElementState[] = this.circuit.elements.map((e, i) => {
       const voltages = this.nodes[i]!.map(voltageAt);
@@ -1208,6 +1221,11 @@ export class CircuitSimulation {
         const [a = -1, b = -1] = this.junctionNodes[i]!;
         amperes = this.junctionNodes[i] !== this.nodes[i]
           ? junction(voltageAt(a) - voltageAt(b), e, 0).current : junction(voltage, e).current;
+        const capacitor = varactors.get(i);
+        if (capacitor) {
+          const current = capacitor.conductance * voltage + capacitor.source;
+          nextVaractorCurrents.set(i, current); amperes += current;
+        }
       }
       if (!Number.isFinite(amperes)) throw new Error("circuit numerical overflow");
       const channel = (e.kind === "mosfet" || e.kind === "jfet") ? fieldEffect(voltages, e) : undefined;
@@ -1337,7 +1355,7 @@ export class CircuitSimulation {
         elements[i] = { ...elements[i]!, secondaryCharge };
       }
     }
-    this.crystals = nextCrystals; this.relays = relays;
+    this.crystals = nextCrystals; this.varactorCurrents = nextVaractorCurrents; this.relays = relays;
     for (const [i, line] of this.transmissionLines) {
       const voltages = elements[i]!.voltages;
       const left = 2 * (voltages[2]! - voltages[0]!) - line.incoming[0]!;

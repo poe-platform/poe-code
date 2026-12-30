@@ -1,4 +1,4 @@
-import { circuitLimits, type Circuit, type CircuitLimits, type CircuitState } from "./types.js";
+import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, type CircuitState, type Point } from "./types.js";
 import { elementPins } from "./geometry.js";
 import { scopeSpectrum } from "./scope-spectrum.js";
 import { scopeMeasurement } from "./scope-measurement.js";
@@ -20,6 +20,13 @@ function escape(value: string): string {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&apos;");
 }
 
+function groundPoints(element: CircuitElement): Point[] {
+  const angle = Math.atan2(element.end[1] - element.start[1], element.end[0] - element.start[0]);
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  return [element.start, ...([[0, -10], [0, 10], [5, -6], [5, 6], [10, -2], [10, 2]] as const)
+    .map(([x, y]) => [element.end[0] + x * cos - y * sin, element.end[1] + x * sin + y * cos] as const)];
+}
+
 export function renderCircuit(circuit: Circuit, state: CircuitState, options: CircuitRenderOptions = {}): string {
   const limits = circuitLimits(options.limits);
   const dark = options.theme === "dark";
@@ -31,6 +38,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
   const labelBoxes: { left: number; top: number; right: number; bottom: number }[] = [];
   const points = circuit.elements.flatMap(e => {
     if (e.kind === "gyrator") return elementPins(e, circuit.flags);
+    if (e.kind === "ground") return groundPoints(e);
     if (e.type === "rw") {
       let left = e.start[0], right = left, top = e.start[1], bottom = top;
       for (let i = 0; i < e.params.length; i += 2) {
@@ -351,6 +359,10 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       const glow = brightness > 0;
       const ledColor = `rgb(${element.params.slice(1, 4).map(c => Math.floor(c * brightness * 255)).join(",")})`;
       if (glow) emit(`<circle cx="${f(center)}" cy="0" r="21" fill="${ledColor}" opacity="0.15" stroke="none"/>`);
+      if (element.type === "176") {
+        emit(`<path d="M${f(left)} 0H${f(center - 14)}M${f(center + 10)} 0H${f(right)}M${f(center - 14)} -11L${f(center + 2)} 0L${f(center - 14)} 11Z" fill="${palette.surface}"/>`);
+        emit(`<path data-varactor-plates="true" d="M${f(center + 2)} -12V12M${f(center + 10)} -12V12"/>`);
+      } else
       emit(`<path d="M${f(left)} 0H${f(center - 10)}M${f(center + 10)} 0H${f(right)}M${f(center - 10)} -11L${f(center + 10)} 0L${f(center - 10)} 11ZM${f(center + 10)} -12V12${element.type === "z" ? `h-5m5 -24h5` : ""}" fill="${glow ? ledColor : palette.surface}"/>`);
       if (element.kind === "led") emit(`<path d="M${f(center + 2)} -17l8 -8m-5 0h5v5M${f(center + 12)} -14l8 -8m-5 0h5v5"/>`);
     } else if (element.kind === "transistor") {
@@ -429,7 +441,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       }
       else emit(`<path d="M${f(center - 10)} -4V4M${f(center + 10)} -4V4M${f(center + 6)} 0h8"/>`);
     } else if (element.kind === "ground") {
-      emit(`<path d="M0 0H12M12 -10V10M17 -6V6M22 -2V2"/>`);
+      emit(`<path d="M0 0H${f(length)}M${f(length)} -10V10M${f(length + 5)} -6V6M${f(length + 10)} -2V2"/>`);
     } else if (element.kind === "am-source" || element.kind === "fm-source") {
       emit(`<path d="M0 0H${f(Math.max(0, length - 18))}"/><circle cx="${f(length)}" cy="0" r="18" fill="${palette.surface}"/>`);
       emit(uprightText(length, 0, element.kind === "am-source" ? "AM" : "FM", 12));
@@ -519,7 +531,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     if (element.kind === "sweep") label = `${formatQuantity(element.params[0]!, "Hz")}–${formatQuantity(element.params[1]!, "Hz")}`;
     if (element.kind === "ammeter") label = `${element.label ? `${element.label} ` : ""}${formatQuantity(measurement.current, "A")}`;
     if (element.kind === "current") label = formatQuantity(measurement.current, "A");
-    if (element.kind === "diode") label = element.type === "z" ? `${formatQuantity(element.params[1]!, "V")} Zener` : "Diode";
+    if (element.kind === "diode") label = element.type === "176" ? `${formatQuantity(element.params[2]!, "F")} Varactor` : element.type === "z" ? `${formatQuantity(element.params[1]!, "V")} Zener` : "Diode";
     if (element.kind === "led") label = "LED";
     if ((element.kind === "mosfet" || element.kind === "jfet") && element.flags & 2) label = formatQuantity(element.params[0]! * (element.flags & 1 ? -1 : 1), "V");
     if (element.kind === "logic-input") label = element.flags & 3 ? String(element.params[0]) : element.params[0] ? "H" : "L";
@@ -542,7 +554,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       const sides = [...candidates];
       for (const shift of [-20, 20, -40, 40]) for (const side of sides) {
         candidates.push([side[0]!, side[1]! + shift]);
-        if (element.kind === "mosfet" || element.kind === "jfet" || element.kind === "potentiometer") candidates.push([side[0]! + shift, side[1]!]);
+        if (element.kind === "mosfet" || element.kind === "jfet" || element.kind === "potentiometer" || element.kind === "resistor") candidates.push([side[0]! + shift, side[1]!]);
       }
       let position = candidates[0]!, best = Infinity;
       for (const candidate of candidates) {
@@ -557,15 +569,31 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
             if (intersects(cx - 20, cy - 20, cx + 20, cy + 20)) penalty += 4;
           }
           if ((other === element && !["mosfet", "jfet", "potentiometer"].includes(element.kind)) || ["text", "box", "line"].includes(other.kind)) continue;
-          let pins = [other.start, other.end, ...elementPins(other, circuit.flags)];
-          if (other.kind === "ground") {
-            // The endpoint sets orientation, not the length of the ground
-            // symbol. Reserve its drawn bars instead of that invisible guide.
-            const angle = Math.atan2(other.end[1] - other.start[1], other.end[0] - other.start[0]);
-            const cos = Math.cos(angle), sin = Math.sin(angle);
-            pins = ([[0, 0], [12, -10], [12, 10], [17, -6], [17, 6], [22, -2], [22, 2]] as const)
-              .map(([x, y]) => [other.start[0] + x * cos - y * sin, other.start[1] + x * sin + y * cos] as const);
+          if (other.kind === "ground" || other.type === "w" || other.kind === "rail" && other.params[0] === 0) {
+            const segments: [Point, Point][] = [[other.start, other.end]];
+            if (other.kind === "ground") {
+              const points = groundPoints(other);
+              for (let i = 1; i < points.length; i += 2) segments.push([points[i]!, points[i + 1]!]);
+            }
+            // A diagonal lead occupies its line, not its entire bounding box.
+            // Clip the segment against the label rectangle with stroke clearance.
+            const hit = segments.some(([start, end]) => {
+              let low = 0, high = 1;
+              for (const [axis, min, max] of [[0, box.left - 3, box.right + 3], [1, box.top - 3, box.bottom + 3]] as const) {
+                const delta = end[axis] - start[axis];
+                if (delta === 0) { if (start[axis] < min || start[axis] > max) return false; }
+                else {
+                  const a = (min - start[axis]) / delta, b = (max - start[axis]) / delta;
+                  low = Math.max(low, Math.min(a, b)); high = Math.min(high, Math.max(a, b));
+                  if (low > high) return false;
+                }
+              }
+              return true;
+            });
+            if (hit) penalty += other.kind === "wire" ? 1 : 4;
+            continue;
           }
+          const pins = [other.start, other.end, ...elementPins(other, circuit.flags)];
           const xs = pins.map(p => p[0]), ys = pins.map(p => p[1]);
           if (intersects(Math.min(...xs) - 3, Math.min(...ys) - 3, Math.max(...xs) + 3, Math.max(...ys) + 3)) penalty += other.kind === "wire" ? 1 : 4;
         }

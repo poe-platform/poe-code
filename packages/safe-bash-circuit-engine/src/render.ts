@@ -33,7 +33,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       const x = e.end[0] + Math.sign(dx) * 8, y = e.end[1] + (dx ? 4 : dy > 0 ? 18 : -8);
       labelBoxes.push({ left: x - (dx < 0 ? width : dx ? 0 : width / 2), right: x + (dx > 0 ? width : dx ? 0 : width / 2), top: y - 12, bottom: y + 3 });
     }
-    if (e.kind !== "text") return [e.start, e.end, ...elementPins(e)];
+    if (e.kind !== "text") return [e.start, e.end, ...elementPins(e, circuit.flags)];
     const lines = e.label.split("\n"), font = Math.min(24, Math.max(10, e.params[0]!));
     const width = Math.max(...lines.map(line => Array.from(line).length)) * font * 0.65;
     labelBoxes.push({ left: e.start[0], top: e.start[1] - font, right: e.start[0] + width,
@@ -69,7 +69,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       element.label.split("\n").forEach((line, i) => emit(text(x, y + i * font * 1.4, line, palette.text, font, "start", !!(element.flags & 2))));
       continue;
     }
-    for (const point of elementPins(element)) {
+    for (const point of elementPins(element, circuit.flags)) {
       const key = point.join(","), previous = connections.get(key);
       connections.set(key, { x: point[0], y: point[1], count: (previous?.count ?? 0) + 1 });
     }
@@ -83,7 +83,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       const bodyHeight = timer ? spacing * 5 : spacing * 2;
       emit(`<rect x="${bodyX}" y="${bodyY}" width="${bodyWidth}" height="${bodyHeight}" rx="8" fill="${palette.surface}" stroke="${palette.border}"/>`);
       emit(text(bodyX + bodyWidth / 2, bodyY + bodyHeight / 2 + 4, timer ? "555" : "Ring", palette.text, 16));
-      const pins = elementPins(element), names = timer ? ["DIS", "TRIG", "THR", "VCC", "CTL", "OUT", "RST", "GND"] : ["CLK", "RST", ...Array.from({ length: element.params[0]! }, (_, i) => `Q${i}`), ...(element.flags & 2 ? ["CE"] : [])];
+      const pins = elementPins(element, circuit.flags), names = timer ? ["DIS", "TRIG", "THR", "VCC", "CTL", "OUT", "RST", "GND"] : ["CLK", "RST", ...Array.from({ length: element.params[0]! }, (_, i) => `Q${i}`), ...(element.flags & 2 ? ["CE"] : [])];
       pins.forEach(([px, py], pin) => {
         const top = py < bodyY, bottom = py > bodyY + bodyHeight;
         const bx = top || bottom ? px : px < bodyX ? bodyX : bodyX + bodyWidth;
@@ -163,7 +163,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       const count = element.kind === "inverter" ? 1 : element.params[0]!, spacing = element.flags & 1 ? 8 : 16;
       const inverted = ["nand", "nor", "inverter"].includes(element.kind), halfHeight = Math.max(20, (Math.floor(count / 2) + 0.5) * spacing);
       for (let input = 0; input < count; input++) {
-        const pin = elementPins(element)[input]!;
+        const pin = elementPins(element, circuit.flags)[input]!;
         const offset = length ? ((pin[1] - y) * dx - (pin[0] - x) * dy) / length : 0;
         emit(`<path d="M0 ${offset}H${f(left)}" stroke="${voltageColor(measurement.voltages[input]!)}"/>`);
       }
@@ -198,7 +198,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       emit(`<path d="M0 0H${f(length)}"/><circle cx="${f(length)}" cy="0" r="4" fill="${palette.accentSurface}"/>`);
     } else if (element.kind === "analog-switch") {
       const closed = (measurement.voltages.at(-1)! >= element.params[2]!) !== !!(element.flags & 1);
-      const pins = elementPins(element), side = element.flags & 4 ? -1 : 1;
+      const pins = elementPins(element, circuit.flags), side = element.flags & 4 ? -1 : 1;
       const control = pins.at(-1)!, cx = ((control[0] - x) * dx + (control[1] - y) * dy) / length;
       const cy = (-(control[0] - x) * dy + (control[1] - y) * dx) / length;
       emit(`<path d="M0 0H${f(left)}"/><circle cx="${f(left)}" cy="0" r="2.5"/>`);
@@ -288,7 +288,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
             if (intersects(cx - 20, cy - 20, cx + 20, cy + 20)) penalty += 4;
           }
           if ((other === element && element.kind !== "mosfet") || other.kind === "text") continue;
-          const pins = [other.start, other.end, ...elementPins(other)];
+          const pins = [other.start, other.end, ...elementPins(other, circuit.flags)];
           const xs = pins.map(p => p[0]), ys = pins.map(p => p[1]);
           if (intersects(Math.min(...xs) - 3, Math.min(...ys) - 3, Math.max(...xs) + 3, Math.max(...ys) + 3)) penalty += other.kind === "wire" ? 1 : 4;
         }

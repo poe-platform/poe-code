@@ -1,7 +1,7 @@
 import type { CircuitElement, Point } from "./types.js";
 
 /** Terminal locations in the source coordinate system, shared by solver and drawing. */
-export function elementPins(element: CircuitElement): readonly Point[] {
+export function elementPins(element: CircuitElement, circuitFlags = 0): readonly Point[] {
   if (element.kind === "text") return [];
   if (element.kind === "analog-switch") {
     const [x, y] = element.start, dx = element.end[0] - x, dy = element.end[1] - y, length = Math.hypot(dx, dy);
@@ -9,12 +9,13 @@ export function elementPins(element: CircuitElement): readonly Point[] {
     const side = element.flags & 4 ? -1 : 1, changeover = element.type === "160";
     const offset = 16 * side * (changeover ? -1 : 1);
     let cx = x + dx / 2 - dy / length * offset, cy = y + dy / 2 + dx / length * offset;
-    // Axial control posts snap to the 16-unit grid. Half-grid ties go down,
+    // Axial control posts snap to the saved 8- or 16-unit grid. Half-grid ties go down,
     // except the x coordinate when the symbol is flipped. Diagonals retain
     // their rounded interpolated coordinates, as measured on live imports.
     if (!dx || !dy) {
-      cx = 16 * (element.flags & 4 ? Math.floor(cx / 16 + .5) : Math.ceil(cx / 16 - .5));
-      cy = 16 * Math.ceil(cy / 16 - .5);
+      const grid = circuitFlags & 2 ? 8 : 16;
+      cx = grid * (element.flags & 4 ? Math.floor(cx / grid + .5) : Math.ceil(cx / grid - .5));
+      cy = grid * Math.ceil(cy / grid - .5);
     }
     const control: Point = [Math.round(cx), Math.round(cy)];
     return changeover ? [element.start,

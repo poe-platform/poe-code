@@ -139,7 +139,7 @@ function connectorCurrents(circuit: Circuit, elements: ElementState[]): void {
   };
   for (const [index, e] of circuit.elements.entries()) {
     const selected = closedSwitchPin(e);
-    const a = e.start.join(","), b = e.kind === "ground" ? "ground" : e.kind === "label" ? `label:${e.label}` : selected >= 0 ? elementPins(e)[selected]!.join(",") : e.end.join(",");
+    const a = e.start.join(","), b = e.kind === "ground" ? "ground" : e.kind === "label" ? `label:${e.label}` : selected >= 0 ? elementPins(e, circuit.flags)[selected]!.join(",") : e.end.join(",");
     if (e.kind === "wire" || e.kind === "ground" || e.kind === "label" || selected >= 0) {
       if (!adjacency.has(a)) adjacency.set(a, []);
       if (!adjacency.has(b)) adjacency.set(b, []);
@@ -147,7 +147,7 @@ function connectorCurrents(circuit: Circuit, elements: ElementState[]): void {
       adjacency.get(b)!.push({ to: a, index, forward: false });
     } else {
       const currents = elements[index]!.currents;
-      for (const [pin, point] of elementPins(e).entries()) charge(point.join(","), currents[pin] ?? 0);
+      for (const [pin, point] of elementPins(e, circuit.flags).entries()) charge(point.join(","), currents[pin] ?? 0);
       charge("ground", -currents.reduce((sum, value) => sum + value, 0));
     }
   }
@@ -169,7 +169,7 @@ function connectorCurrents(circuit: Circuit, elements: ElementState[]): void {
       const amperes = entry.forward ? value : -value;
       const element = circuit.elements[entry.index!]!, selected = closedSwitchPin(element);
       elements[entry.index!] = { ...elements[entry.index!]!, current: amperes,
-        currents: elementPins(element).map((_, pin) => pin === 0 ? amperes : pin === (selected >= 0 ? selected : 1) ? -amperes : 0) };
+        currents: elementPins(element, circuit.flags).map((_, pin) => pin === 0 ? amperes : pin === (selected >= 0 ? selected : 1) ? -amperes : 0) };
       charge(entry.parent!, value);
     }
   }
@@ -212,7 +212,7 @@ export class CircuitSimulation {
     for (const element of circuit.elements) {
       const selected = closedSwitchPin(element);
       if (element.kind === "wire") union(key(element.start), key(element.end));
-      if (selected >= 0) union(key(element.start), key(elementPins(element)[selected]!));
+      if (selected >= 0) union(key(element.start), key(elementPins(element, circuit.flags)[selected]!));
       if (element.kind === "ground") union(key(element.start), "ground");
       if (element.kind === "label") union(key(element.start), `label:${element.label}`);
     }
@@ -227,7 +227,7 @@ export class CircuitSimulation {
     const ground = root("ground");
     for (const e of circuit.elements) {
       if (["text", "probe", "logic-output"].includes(e.kind)) continue;
-      const pins = elementPins(e).map(point => root(key(point)));
+      const pins = elementPins(e, circuit.flags).map(point => root(key(point)));
       if (e.kind === "switch") {
         for (const pin of pins) connect(pin, pin);
         continue; // Only the selected contact is connected by the conductor union.
@@ -252,7 +252,7 @@ export class CircuitSimulation {
     // Prefer a voltage source's negative terminal so legacy single-loop
     // examples retain their existing reference, independently in each island.
     const references = [...circuit.elements.filter(e => e.kind === "voltage"), ...circuit.elements];
-    for (const point of references.flatMap(e => elementPins(e))) {
+    for (const point of references.flatMap(e => elementPins(e, circuit.flags))) {
       const candidate = root(key(point));
       if (!adjacency.has(candidate) || visited.has(candidate)) continue;
       const island = [candidate]; visited.add(candidate);
@@ -270,7 +270,7 @@ export class CircuitSimulation {
       if (!ids.has(value)) ids.set(value, ids.size - 1);
       return ids.get(value)!;
     };
-    this.nodes = circuit.elements.map(e => elementPins(e).map(node));
+    this.nodes = circuit.elements.map(e => elementPins(e, circuit.flags).map(node));
     this.nodeCount = ids.size - 1;
     if (this.nodeCount > this.limits.maxNodes) throw new Error("circuit node limit exceeded");
     // Ideal voltage branches and capacitors cannot impose conflicting saved
@@ -318,7 +318,7 @@ export class CircuitSimulation {
     return { time: 0, elements: this.circuit.elements.map(e => ({
       voltage: e.kind === "capacitor" ? e.params[1]! : e.kind === "crystal" ? e.params[4]! : 0,
       current: e.kind === "inductor" ? e.params[1]! : 0,
-      voltages: elementPins(e).map(() => 0), currents: elementPins(e).map(() => 0), charge: 0
+      voltages: elementPins(e, this.circuit.flags).map(() => 0), currents: elementPins(e, this.circuit.flags).map(() => 0), charge: 0
     })) };
   }
 

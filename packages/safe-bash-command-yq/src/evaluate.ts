@@ -1342,7 +1342,9 @@ export class Evaluator {
             result.document = { doc: new yaml.Document(node), filename: "", fileIndex: 0, documentIndex: 0, format: "yaml" };
             result.outputOrigin = { fileIndex: 0, documentIndex: 0 };
           }
-          if (["+", "-", "*", "/", "%"].includes(operator) && first.keyNode !== undefined) {
+          // Null-left addition adopts a value, retaining its source path without key-node status.
+          if (["+", "-", "*", "/", "%"].includes(operator) && first.keyNode !== undefined
+            && !(operator === "+" && nodeTag(first.node, yaml) === "!!null")) {
             result.keyNode = first.keyNode;
             if (first.ancestry) result.ancestry = first.ancestry;
           }

@@ -8,7 +8,7 @@ for (const [type, operation] of [
 ] as const) {
   test.each([[false, false], [false, true], [true, false], [true, true]])(`gate ${type} truth table %s %s`, (a, b) => {
     const source = `${type} 100 100 200 100 0 2 0\nL 100 84 68 84 0 ${a ? 1 : 0} false 5 0\nL 100 116 68 116 0 ${b ? 1 : 0} false 5 0\nM 200 100 232 100 0 2.5`;
-    const state = new CircuitSimulation(parseCircuit(source)).step();
+    const state = new CircuitSimulation(parseCircuit(source)).advance(.00001);
     expect(state.elements[3]!.voltage).toBeCloseTo(operation(a, b) ? 5 : 0, 8);
   });
 }

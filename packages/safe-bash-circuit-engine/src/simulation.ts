@@ -365,9 +365,10 @@ export class CircuitSimulation {
         - inductorResistance * history.seriesCurrent - history.inductorVoltage);
       return [i, { parallelConductance, parallelSource, seriesConductance, seriesSource, seriesResistance, inductorResistance }] as const;
     }));
-    // Inverters and analog switches read the voltage guess but do not request nonlinear
-    // iterations. A purely linear circuit therefore propagates one stage per step.
-    const nonlinear = this.circuit.elements.some(e => ["diode", "led", "transistor", "mosfet", "opamp", "and", "nand", "or", "nor", "xor", "timer", "decade"].includes(e.kind));
+    // Gates and sampled switches do not request nonlinear iterations. A purely
+    // linear circuit propagates one stage per step; analog devices can request
+    // further solves that propagate those outputs within the same timestep.
+    const nonlinear = this.circuit.elements.some(e => ["diode", "led", "transistor", "mosfet", "opamp", "decade"].includes(e.kind));
     const hasLogic = this.circuit.elements.some(e => ["and", "nand", "or", "nor", "xor", "timer", "decade"].includes(e.kind));
     const junctionOnly = !hasLogic && !this.circuit.elements.some(e => e.kind === "opamp");
     const hasMosfet = this.circuit.elements.some(e => e.kind === "mosfet");
@@ -489,7 +490,8 @@ export class CircuitSimulation {
         if (e.kind === "and" || e.kind === "nand") on = inputs.every(Boolean) !== (e.kind === "nand");
         if (e.kind === "or" || e.kind === "nor") on = inputs.some(Boolean) !== (e.kind === "nor");
         if (e.kind === "xor") on = inputs.filter(Boolean).length % 2 === 1;
-        let target = on ? high : 0;
+        let target = this.steps === 1 && iteration === 0 && e.kind !== "inverter"
+          ? e.params[1]! > high / 2 ? high : 0 : on ? high : 0;
         if (e.kind === "inverter") {
           const change = e.params[0]! * timeStep * 1e9;
           target = Math.max(previous.voltage - change, Math.min(previous.voltage + change, target));

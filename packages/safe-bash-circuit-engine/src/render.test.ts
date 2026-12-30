@@ -60,7 +60,7 @@ test("rejects oversized output before returning a partial SVG", () => {
 
 test("rotated logic glyphs stay upright and output leads use their own voltage", () => {
   const circuit = parseCircuit("151 100 100 100 200 0 2 0\nL 116 100 148 100 0 0 false 5 0\nL 84 100 52 100 0 1 false 5 0");
-  const svg = renderCircuit(circuit, new CircuitSimulation(circuit).step());
+  const svg = renderCircuit(circuit, new CircuitSimulation(circuit).advance(.00001));
   expect(svg).toContain('rotate(-90 50 0)');
   expect(svg).toContain('d="M75 0H100" stroke="#2563eb"');
   expect(svg).toContain('d="M0 -16H32" stroke="#475569"');

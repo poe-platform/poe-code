@@ -386,6 +386,40 @@ fn node_children_use_virtual_dispatch_and_live_pipes() {
 }
 
 #[test]
+fn node_sync_children_forward_encoded_stderr_once() {
+    let (mut shell, _) = shell();
+    for method in ["execSync", "execFileSync"] {
+        for (encoding, expected) in [
+            ("buffer", "café\n"),
+            ("utf8", "café\n"),
+            ("hex", "636166c3a90a"),
+            ("base64", "Y2Fmw6kK"),
+            ("latin1", "cafÃ©\n"),
+        ] {
+            for status in [0, 7] {
+                let source = format!(
+                    r#"const cp = require('child_process');
+                    const command = "printf 'café\\n' >&2; exit {status}";
+                    try {{
+                        const output = cp.{method}(...('{method}' === 'execSync'
+                            ? [command, {{encoding:'{encoding}'}}]
+                            : ['sh', ['-c', command], {{encoding:'{encoding}'}}]));
+                        console.log(output.length);
+                    }} catch (error) {{ console.log(error.status, error.stdout.length); }}"#
+                );
+                let result = shell
+                    .exec(&format!("node -e {}", safe_quote(&source)))
+                    .unwrap();
+                assert_eq!(result.exit_code, 0, "{source}: {}", result.stderr);
+                assert_eq!(result.stderr, expected, "{method} {encoding} {status}");
+                assert_eq!(result.stdout, if status == 0 { "0\n" } else { "7 0\n" });
+                assert!(!result.used_typescript_bridge);
+            }
+        }
+    }
+}
+
+#[test]
 fn node_hash_copy_keeps_native_branches_independent() {
     let (mut shell, _) = shell();
     let result = shell.exec(r#"node -e '

@@ -234,7 +234,6 @@ impl safe_bash_command_node::Host for Node<'_, '_> {
                     },
                     &mut input,
                 )?;
-                self.emit(&stream_string_to_bytes(&result.stderr), true)?;
                 Ok(
                     json!({"status":result.exit_code,"output":[stream_string_to_bytes(&result.stdout),stream_string_to_bytes(&result.stderr)]}),
                 )

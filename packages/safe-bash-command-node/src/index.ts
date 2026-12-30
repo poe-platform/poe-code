@@ -1021,7 +1021,6 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
                 bound(childOutputBytes, limits.outputBytes, 'child output');
                 totals[stream]! += bytes.length;
                 chunks[stream]!.push(new Uint8Array(bytes));
-                if (stream === 1) await emit(bytes, true);
                 check();
               };
               const result = await context.invoke(values[0], values[1], {

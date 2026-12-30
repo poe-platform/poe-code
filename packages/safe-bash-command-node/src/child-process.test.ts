@@ -8,16 +8,16 @@ import type { NodeLimits } from './index.js';
 
 async function run(source: string, invoke: CommandInvoker, limits?: Partial<NodeLimits>) {
   const fs = createMemoryFuseFileSystem();
-  let stdout = '', stderr = '';
+  const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   await mkdirFusePath(fs, '/work/sub', { recursive: true });
   try {
     const result = await createNodeCommand(limits ? { limits } : {}).execute({
       command: 'node', args: ['-e', source], fs, cwd: '/work', env: { ORIGINAL: 'yes' }, invoke,
       signal: new AbortController().signal, stdin: toByteSource(''),
-      stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-      stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+      stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
+      stderr: { async write(bytes) { stderr.push(bytes.slice()); } },
     });
-    return { ...result, stdout, stderr };
+    return { ...result, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() };
   } finally { await fs.destroy(); }
 }
 
@@ -67,7 +67,54 @@ test('failed children retain both encoded output streams and inherit stderr', as
   });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, '7 null 00ff 657272 null true true\n'.repeat(2));
-  assert.equal(result.stderr, 'errerr');
+  assert.equal(result.stderr, '657272err');
+});
+
+for (const method of ['execSync', 'execFileSync']) {
+  for (const encoding of ['buffer', 'utf8', 'hex', 'base64', 'latin1'] as const) {
+    for (const status of [0, 7]) test(`${method} forwards ${encoding} stderr after exit ${status}`, async () => {
+      const payload = Buffer.from('café\n');
+      const encoded = encoding === 'buffer' ? payload : payload.toString(encoding);
+      const result = await run(`
+        const cp = require('child_process');
+        const describe = value => Buffer.isBuffer(value) ? value.toString('hex') : value;
+        try {
+          console.log(JSON.stringify([describe(cp.${method}('tool', {encoding:'${encoding}'}))]));
+        } catch (error) {
+          console.log(JSON.stringify([error.status, describe(error.stdout), describe(error.stderr),
+            error.output[1] === error.stdout, error.output[2] === error.stderr]));
+        }
+      `, async (_name, _args, options) => {
+        // Reuse borrowed storage and split the UTF-8 character across child writes.
+        const chunk = new Uint8Array(1);
+        for (const byte of payload) {
+          chunk[0] = byte;
+          await options!.stdout!.write(chunk);
+          await options!.stderr!.write(chunk);
+        }
+        chunk[0] = 0;
+        return { exitCode: status };
+      });
+      const captured = Buffer.isBuffer(encoded) ? encoded.toString('hex') : encoded;
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stdout, JSON.stringify(status === 0 ? [captured] : [status, captured, captured, true, true]) + '\n');
+      assert.equal(result.stderr, Buffer.isBuffer(encoded) ? encoded.toString() : encoded);
+    });
+  }
+}
+
+test('encoded child stderr counts its expanded bytes against the parent output limit', async () => {
+  for (const outputBytes of [7, 8]) {
+    const result = await run(`try { require('child_process').execSync('tool', {encoding:'hex'}); } catch {}`,
+      async (_name, _args, options) => {
+        await options!.stderr!.write(Buffer.from('note'));
+        return { exitCode: 0 };
+      }, { outputBytes });
+    assert.equal(result.exitCode, outputBytes === 8 ? 0 : 1);
+    assert.equal(result.stdout, '');
+    if (outputBytes === 8) assert.equal(result.stderr, '6e6f7465');
+    else assert.notEqual(result.stderr, '6e6f7465');
+  }
 });
 
 for (const launchFailure of [true, false]) test(`execFileSync distinguishes launch failure ${launchFailure} from exit 127`, async () => {

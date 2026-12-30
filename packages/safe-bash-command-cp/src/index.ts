@@ -162,6 +162,7 @@ async function copy(
     if (settings.update === "none-fail") throw new PublicDiagnostic(`not replacing ${quoteShellOperand(displayTarget)}`);
     return 0;
   }
+  if (flags.has("n") && sourceStat.type !== "directory" && await maybeStat(context, target, false)) return 0;
   const physicalSource = preserveLink
     ? joinPath(await realpathFusePath(context.fs, dirname(source), { signal: context.signal }), basename(source))
     : await realpathFusePath(context.fs, source, { signal: context.signal });
@@ -197,7 +198,6 @@ async function copy(
       if (identity === "unknown") throw new FsError("ENOTSUP", { path: source, dest: target, message: "copy requires authoritative distinctness" });
     }
   }
-  if (flags.has("n") && sourceStat.type !== "directory" && await maybeStat(context, target, false)) return 0;
   if (targetEntry && comparison === "unknown") throw new FsError("ENOTSUP", { path: source, dest: target, message: "copy requires authoritative distinctness" });
   const links = preserve.has("links") && sourceStat.type !== "directory" ? copiedLinks : undefined;
   // Private provider identities join aliases across view tokens; stat fields are display-only.

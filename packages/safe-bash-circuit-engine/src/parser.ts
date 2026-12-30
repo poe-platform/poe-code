@@ -101,7 +101,7 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       params = [forward, number(color, 1), number(color + 1, 0), number(color + 2, 0)];
       if (params.slice(1).some(c => c < 0 || c > 1)) fail("LED color channels must be between 0 and 1");
     } else if (kind === "opamp") {
-      params = [number(6, 15), number(7, -15), xml ? number(8, 100000) : 100000];
+      params = [number(6, 15), number(7, -15), xml ? number(8, 100000) : flags & 4 ? 1000 : 100000];
       if (params[2]! <= 0) fail("expected positive op-amp gain");
       if (params[0]! <= params[1]!) fail("invalid op-amp voltage rails");
     } else if (kind === "logic-input") {

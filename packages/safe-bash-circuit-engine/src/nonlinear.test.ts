@@ -28,6 +28,14 @@ test("op-amp negative feedback follows its input and open loop saturates at its 
   expect(saturated.elements[3]!.voltage).toBeCloseTo(15.000099985, 10);
 });
 
+test.each([[0, 1], [4, .01], [6, .01]])("legacy op-amp flag %s preserves its measured open-loop gain", (flags, voltage) => {
+  const offset = flags! & 2 ? 8 : 16;
+  const source = `a 200 200 320 200 ${flags}\nR 200 ${200 - offset} 160 ${200 - offset} 0 0 40 0 0\nR 200 ${200 + offset} 160 ${200 + offset} 0 0 40 .00001 0\nr 320 200 320 280 0 1000\ng 320 280 320 300 0`;
+  const state = new CircuitSimulation(parseCircuit(source)).step();
+  expect(state.elements[0]!.voltage).toBeCloseTo(voltage!, 12);
+  expect(state.elements[3]!.current).toBeCloseTo(voltage! / 1000, 12);
+});
+
 test.each([false, true])("diode OR gate with second input %s", high => {
   const source = `R 0 0 -32 0 0 0 40 0 0\nR 0 80 -32 80 0 0 40 ${high ? 5 : 0} 0\nd 0 0 100 0 0\nd 0 80 100 80 0\nw 100 0 100 80 0\nr 100 80 100 160 0 1000\ng 100 160 100 176 0`;
   const state = new CircuitSimulation(parseCircuit(source)).step();

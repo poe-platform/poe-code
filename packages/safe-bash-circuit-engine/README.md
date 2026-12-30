@@ -27,7 +27,7 @@ const svg = renderCircuit(circuit, state, { theme: "dark" });
 | `snapshot()` / `reset()` | Read a copy of state or restore initial conditions |
 | `renderCircuit(circuit, state, { theme?, limits? })` | Standalone, escaped SVG |
 
-Supported records: wires (`w`), grounds (`g`), resistors (`r`), capacitors (`c`),
+Supported records: wires (`w`), grounds (`g`), resistors (`r`), memristors (`m`), capacitors (`c`),
 inductors (`l`), linear transformers (`T`), transmission lines (`171`, XML `<tl>`), three-terminal potentiometers (`174`), current conveyors (`179`, XML `<CC2>`), voltage/current sources (`v`, `R`, `i`), variable rails (`172`), frequency sweeps (`170`, XML `<sw>`), switches (`s`, `S`), analog switches (`159`, `160`, XML `<as>`, `<as2>`), probes
 (`O`, `p`), text (`x`), silicon diodes (`d`), Zener diodes (`z`), LEDs (`162`), op-amps (`a`), logic
 binary/ternary inputs and outputs (`L`, `M`), inverters (`I`), AND/NAND/OR/NOR/XOR (`150`–`154`),
@@ -71,6 +71,12 @@ delay must cover at least one circuit timestep. Delays round down to whole
 circuit intervals. The shared `maxDelaySamples` limit bounds stored wave history
 across all lines (200,000 samples by default). Horizontal and vertical lines are
 supported; diagonal lines and nonzero flags are rejected.
+
+Memristors preserve on/off resistance, doped width, device width and ion mobility
+in legacy and XML circuits. Current advances the doped boundary between its two
+physical limits; reversing current reverses its motion. Snapshots expose the
+resistance used for the step and the updated doped width. Diagrams show both the
+changing resistance and the doped portion of the device.
 
 JFETs preserve N/P polarity, mirrored terminals and saved channel parameters in
 text and XML. Their gate-to-source junction includes reverse leakage and forward

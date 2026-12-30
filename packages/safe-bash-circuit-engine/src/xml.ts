@@ -77,6 +77,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): string
       params = [get("ma", "1000"), get("po", "0.5")]; get("sl");
     } else if (name === "M") params = [get("th", "2.5")];
     else if (name === "r") params = [get("r", "1000")];
+    else if (name === "m") params = [get("ron", "100"), get("rof", "16000"), get("do", "0"), get("to", "1e-8"), get("mo", "1e-10")];
     else if (name === "c" || name === "pc") {
       // iv is an editor reset preference; vd is the saved internal capacitor voltage.
       params = [get("c", "0.00001"), get("vd", "0"), get("iv", "0"), get("sr", "0")];

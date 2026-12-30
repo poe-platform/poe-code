@@ -2,7 +2,7 @@ import { xmlCircuitRecords } from "./xml.js";
 import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, type ElementKind } from "./types.js";
 
 const kinds: Readonly<Record<string, ElementKind>> = {
-  w: "wire", g: "ground", r: "resistor", c: "capacitor", pc: "capacitor", l: "inductor", T: "transformer", cr: "crystal",
+  w: "wire", g: "ground", r: "resistor", m: "memristor", c: "capacitor", pc: "capacitor", l: "inductor", T: "transformer", cr: "crystal",
   v: "voltage", R: "rail", "172": "rail", "170": "sweep", i: "current", s: "switch", S: "switch", O: "probe", p: "probe", x: "text", ln: "label",
   "171": "transmission-line", "174": "potentiometer", "179": "current-conveyor", "159": "analog-switch", "160": "analog-switch", d: "diode", z: "diode", "162": "led", a: "opamp", f: "mosfet", j: "jfet", L: "logic-input", M: "logic-output", I: "inverter",
   "150": "and", "151": "nand", "152": "or", "153": "nor", "154": "xor", "165": "timer", "163": "decade", t: "transistor"
@@ -63,7 +63,13 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
     const flags = number(5);
     if (!Number.isSafeInteger(flags) || flags < 0) fail("invalid flags");
     let params: number[] = [], label = "";
-    if (kind === "transmission-line") {
+    if (kind === "memristor") {
+      params = [number(6, 100), number(7, 16000), number(8, 0), number(9, 1e-8), number(10, 1e-10)];
+      if (params[0]! <= 0 || params[1]! <= 0) fail("memristor resistance must be positive");
+      if (params[3]! <= 0 || params[2]! < 0 || params[2]! > params[3]!) fail("invalid memristor doped or total width");
+      if (params[4]! < 0) fail("memristor mobility must be nonnegative");
+      if (flags) fail("unsupported memristor flags");
+    } else if (kind === "transmission-line") {
       params = [number(6, 1), number(7, 75), number(8, 0)];
       if (params[0]! <= 0) fail("transmission line delay must be positive");
       if (params[1]! <= 0) fail("transmission line impedance must be positive");
@@ -173,7 +179,8 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       if (params[0]! <= 0 || params[1]! <= 0) fail("analog switch resistances must be positive");
       if (flags & ~5) fail("unsupported analog switch flags");
     } else if (kind === "switch") {
-      const count = type === "S" ? number(9, 2) : 1;
+      const legacySuffix = !xml && (words[9] === "true" || words[9] === "false");
+      const count = type === "S" ? legacySuffix ? 2 : number(9, 2) : 1;
       const position = words[6] === "true" ? 1 : words[6] === "false" ? 0 : number(6);
       if (!Number.isInteger(count) || count < 1 || count > 16) fail("switch throw count must be 1..16");
       if (!Number.isInteger(position) || position < 0 || position >= count + (type === "s" || flags & 1 ? 1 : 0)) fail("invalid switch position");

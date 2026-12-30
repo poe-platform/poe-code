@@ -1,5 +1,5 @@
 export type Point = readonly [number, number];
-export type ElementKind = "wire" | "ground" | "resistor" | "potentiometer" | "current-conveyor" | "capacitor" | "inductor" | "transformer" | "transmission-line" | "crystal" |
+export type ElementKind = "wire" | "ground" | "resistor" | "memristor" | "potentiometer" | "current-conveyor" | "capacitor" | "inductor" | "transformer" | "transmission-line" | "crystal" |
   "voltage" | "rail" | "sweep" | "current" | "analog-switch" | "switch" | "probe" | "text" | "label" | "diode" | "led" | "opamp" |
   "logic-input" | "logic-output" | "inverter" | "and" | "nand" | "or" | "nor" | "xor" | "timer" | "decade" | "transistor" | "mosfet" | "jfet";
 
@@ -57,6 +57,9 @@ export interface ElementState {
   readonly currents: readonly number[];
   /** Transmission-line voltage along the signal conductor, from start to end. */
   readonly voltageProfile?: readonly number[];
+  /** Memristor resistance used for this step and doped width for the next step. */
+  readonly resistance?: number;
+  readonly dopedWidth?: number;
   /** Integrated conventional charge, used to animate current continuously. */
   readonly charge: number;
 }

@@ -51,3 +51,14 @@ test("unconnected switch contacts have independent floating references", () => {
 test.each(["0 2 false 0 2", "0 -1 false 0 2", "0 0 false 0 0", "0 0 false 0 999999"])("rejects invalid changeover fields %s", fields => {
   expect(() => parseCircuit(`S 0 0 80 0 ${fields}`)).toThrow("switch");
 });
+
+test.each(["false 0", "true 0", "false 1", "true 1"])("old changeover suffix %s keeps two throws", suffix => {
+  for (const position of [0, 1]) {
+    // Saved mr-crossbar uses this older suffix instead of a numeric throw count.
+    const circuit = parseCircuit(`S 96 176 208 176 0 ${position} false 0 ${suffix}\nR 96 176 64 176 0 0 40 5\nr 208 160 272 160 0 1000\nr 208 192 272 192 0 2000\ng 272 160 304 160 0\ng 272 192 304 192 0`);
+    expect(elementPins(circuit.elements[0]!)).toEqual([[96, 176], [208, 160], [208, 192]]);
+    const state = new CircuitSimulation(circuit).step();
+    expect(state.elements[0]!.voltages).toEqual(position ? [5, 0, 5] : [5, 5, 0]);
+    expect(state.elements[0]!.current).toBe(position ? .0025 : .005);
+  }
+});

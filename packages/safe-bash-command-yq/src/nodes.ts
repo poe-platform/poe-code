@@ -225,7 +225,7 @@ export async function replace(candidate: Candidate, incoming: Node, yaml: YamlMo
   if (yaml.isCollection(node) && yaml.isCollection(previous) && previous.flow
     && nodeTag(node, yaml) === nodeTag(previous, yaml)) node.flow = true;
   if (candidate.parent) {
-    if (yaml.isMap(candidate.parent)) (candidate.parent.items[candidate.slot!] as Pair).value = node;
+    if (yaml.isMap(candidate.parent)) (candidate.parent.items[candidate.slot!] as Pair)[candidate.keyNode ? "key" : "value"] = node;
     else candidate.parent.items[candidate.slot!] = node;
   } else if (candidate.isDocumentRoot || previous === candidate.document.doc.contents) candidate.document.doc.contents = node;
   candidate.node = node;

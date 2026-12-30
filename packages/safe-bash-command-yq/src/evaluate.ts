@@ -1116,8 +1116,7 @@ export class Evaluator {
         const children: Candidate[] = [];
         if (yaml.isMap(base.node)) {
           if (expression.kind === "recursive") base.node.items.forEach((pair, slot) => {
-            if (expression.includeKeys) children.push({ ...this.child(pair.key as Node, base),
-              ancestry: { parent: base, key: pair.key as Node, parsedKey: true }, keyNode: true });
+            if (expression.includeKeys) children.push({ ...this.child(pair.key as Node, base, base.node as YAMLMap, slot), keyNode: true });
             children.push(this.child(pair.value as Node, base, base.node as YAMLMap, slot));
           });
           else children.push(...(await this.entries(base)).values());
@@ -1215,7 +1214,7 @@ export class Evaluator {
           const target = targets[operator === "|=" && !attribute ? targets.length - 1 - index : index]!;
           if (compound) {
             // Earlier RHS expressions may have replaced a later target's value.
-            if (target.parent) target.node = (yaml.isMap(target.parent) ? target.parent.items[target.slot!]!.value : target.parent.items[target.slot!]) as Node;
+            if (target.parent) target.node = (yaml.isMap(target.parent) ? target.parent.items[target.slot!]![target.keyNode ? "key" : "value"] : target.parent.items[target.slot!]) as Node;
             else if (target.isDocumentRoot) target.node = target.document.doc.contents!;
             // Each RHS result uses the original target, while later targets see earlier updates.
             const original = { ...target, node: await cloneNode(target.node, yaml, this.work) };

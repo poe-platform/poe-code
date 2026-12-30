@@ -2,6 +2,7 @@ import { latin1Text } from "safe-bash-byte-engine";
 import { bytesFrom, concatBytes, filledBytes, equalBytes } from "safe-bash-byte-engine";
 import { getCommandArguments, type CommandDefinition } from "safe-bash-contracts";
 import { integer, options, UsageError } from "safe-bash-io-engine/internal";
+import { gnuInformationSync } from "safe-bash-io-engine/gnu-information";
 import { BytePattern } from "safe-bash-regex-engine/text/regex";
 import { Budget } from "safe-bash-io-engine/commands/text-programs/shared";
 import { command, forEachRecord, type Session, type StreamFormatLimits } from "safe-bash-text-stream-engine/stream-format/shared";
@@ -62,6 +63,7 @@ export function createNlWithSettings(limits: StreamFormatLimits): CommandDefinit
     let start = 1n, increment = 1n;
     let join = 1n;
     let width = 6, format = "rn";
+    let information: string | undefined;
     let delimiter: Uint8Array = bytesFrom("\\:");
     const parsed = options(session.context.args, "h:b:f:v:i:pl:s:w:n:d:", longOptions, session.context.env.POSIXLY_CORRECT !== undefined, undefined, (key, index, offset) => {
       if (key === "s") separator = bytesFrom(arguments_.bytes(index)!.subarray(offset));
@@ -76,6 +78,10 @@ export function createNlWithSettings(limits: StreamFormatLimits): CommandDefinit
       }
       if (key === "h" || key === "b" || key === "f") styles.set(key, arguments_.bytes(index)!.subarray(offset));
     }, (key, text) => {
+      if (key === "help" || key === "version") {
+        information = gnuInformationSync("nl", [`--${key}`]);
+        return false;
+      }
       if (text === undefined) return;
       switch (key) {
         case "h": header = style(text, styles.get(key)); break;
@@ -94,6 +100,10 @@ export function createNlWithSettings(limits: StreamFormatLimits): CommandDefinit
           break;
       }
     });
+    if (information !== undefined) {
+      await session.text(information);
+      return;
+    }
     session.check(width + separator.length, limits.maxRecordBytes, "number field");
     session.admitOutput(width + separator.length);
     const delimiters = [1, 2, 3].map(count => concatBytes(Array.from({ length: count }, () => delimiter)));

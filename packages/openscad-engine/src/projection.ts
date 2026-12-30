@@ -1,10 +1,17 @@
 import type { GeometryBudget } from "./geometry-budget.js";
 import { meshBounds, subtract, type Mesh, type Region, type Vec2 } from "./mesh.js";
-import { booleanRegion, regionArea } from "./regions.js";
+import { unionRegions, regionArea } from "./regions.js";
+import { convexHull } from "./hull.js";
 
 export function* projectMesh(mesh: Mesh, cut: boolean, budget: GeometryBudget): Generator<void, Region> {
-  let result: Region = { dimension: 2, contours: [] };
-  if (!mesh.vertices.length) return result;
+  const regions: Region[] = [];
+  if (!mesh.vertices.length) return { dimension: 2, contours: [] };
+  if (mesh.convex && !cut) {
+    const points: Vec2[] = [];
+    budget.allocate(mesh.vertices.length, 0);
+    for (const point of mesh.vertices) { if (budget.step()) yield; points.push([point[0], point[1]]); }
+    return (yield* convexHull([{ dimension: 2, contours: [points] }], budget)) as Region;
+  }
   const bounds = meshBounds(mesh), epsilon = Math.max(...subtract(bounds.max, bounds.min).map(n => n * 1e-10), ...bounds.min.map(n => Math.abs(n) * Number.EPSILON * 16), ...bounds.max.map(n => Math.abs(n) * Number.EPSILON * 16));
   const vertices: Vec2[] = [], ids = new Map<string, number>(), segments = new Map<string, [number, number]>();
   const vertex = (point: Vec2): number => {
@@ -19,7 +26,7 @@ export function* projectMesh(mesh: Mesh, cut: boolean, budget: GeometryBudget): 
     if (!cut || points.every(p => Math.abs(p[2]) <= epsilon)) {
       const contour: Vec2[] = points.map(p => [p[0], p[1]]);
       if (regionArea(contour) > epsilon * epsilon || cut && Math.abs(regionArea(contour)) > epsilon * epsilon)
-        result = yield* booleanRegion("union", result, { dimension: 2, contours: [contour] }, budget);
+        regions.push({ dimension: 2, contours: [contour] });
       continue;
     }
     const intersections: number[] = [];
@@ -52,6 +59,6 @@ export function* projectMesh(mesh: Mesh, cut: boolean, budget: GeometryBudget): 
     }
     if (contour.length >= 3) contours.push(contour);
   }
-  if (contours.length) result = yield* booleanRegion("union", result, { dimension: 2, contours }, budget);
-  return result;
+  if (contours.length) regions.push({ dimension: 2, contours });
+  return yield* unionRegions(regions, budget);
 }

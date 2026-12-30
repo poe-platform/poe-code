@@ -51,7 +51,7 @@ test("555 astable changes state at one-third/two-thirds supply and oscillates", 
 });
 
 test("decade counter advances one-hot on clock edges and resets", () => {
-  const source = "$ 1 0.00001 10 50 5\n163 160 272 208 272 0 10 5 0 0 0 0 0 0 0 0 0\nR 160 304 112 304 0 2 100 2.5 2.5\nL 480 336 480 368 0 0 false 5 0";
+  const source = "$ 1 0.00001 10 50 5\n163 160 272 208 272 0 10 5 0 0 0 0 0 0 0 0 0\nR 160 304 112 304 0 2 100 2.5 2.5\nL 480 336 480 368 0 1 false 5 0";
   const sim = new CircuitSimulation(parseCircuit(source));
   const first = sim.step().elements[0]!.voltages.slice(2);
   expect(first.filter(v => v > 2.5)).toHaveLength(1);
@@ -59,7 +59,7 @@ test("decade counter advances one-hot on clock edges and resets", () => {
   const later = sim.advance(0.01).elements[0]!.voltages.slice(2);
   expect(later.filter(v => v > 2.5)).toHaveLength(1);
   expect(later.findIndex(v => v > 2.5)).toBe((initial + 1) % 10);
-  const reset = new CircuitSimulation(parseCircuit(source.replace("0 0 false 5 0", "0 1 false 5 0"))).advance(0.02).elements[0]!.voltages.slice(2);
+  const reset = new CircuitSimulation(parseCircuit(source.replace("0 1 false 5 0", "0 0 false 5 0"))).advance(0.02).elements[0]!.voltages.slice(2);
   expect(reset[0]).toBe(5);
   expect(reset.slice(1)).toEqual(Array(9).fill(0));
 });
@@ -112,4 +112,27 @@ M 368 288 448 288 0 2.5`;
     }
     sim.reset();
   }
+});
+
+test.each([0, 5])("ring counter preserves saved count at a high clock and gates edges with CE=%s", enable => {
+  const source = `$ 1 0.00001 10 50 5
+163 160 272 208 272 2 10 0 0 0 0 0 0 0 0 5 0
+R 480 336 480 368 0 0 40 5 0
+R 160 304 112 304 0 2 100 2.5 2.5 0 0.5
+R 224 336 224 368 0 0 40 ${enable} 0`;
+  const sim = new CircuitSimulation(parseCircuit(source));
+  expect(sim.advance(0.001).elements[0]!.voltages.slice(2, 12).findIndex(v => v > 2.5)).toBe(8);
+  expect(sim.advance(0.005).elements[0]!.voltages.slice(2, 12).findIndex(v => v > 2.5)).toBe(8);
+  expect(sim.advance(0.005).elements[0]!.voltages.slice(2, 12).findIndex(v => v > 2.5)).toBe(enable ? 8 : 9);
+  sim.reset();
+  expect(sim.advance(0.001).elements[0]!.voltages.slice(2, 12).findIndex(v => v > 2.5)).toBe(8);
+});
+
+test("an initially high combinational clock does not create a synthetic edge", () => {
+  const source = `163 160 272 208 272 0 10 0 0 0 0 0 0 0 0 5 0
+R 480 336 480 368 0 0 40 5 0
+I 80 304 160 304 0 0.5 5
+R 80 304 48 304 0 0 40 0 0`;
+  const state = new CircuitSimulation(parseCircuit(source)).step();
+  expect(state.elements[0]!.voltages.slice(2).findIndex(v => v > 2.5)).toBe(8);
 });

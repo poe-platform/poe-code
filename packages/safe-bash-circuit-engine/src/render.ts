@@ -79,15 +79,15 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       const bodyWidth = timer ? spacing * 3 : spacing * element.params[0]!;
       const bodyHeight = timer ? spacing * 5 : spacing * 2;
       emit(`<rect x="${bodyX}" y="${bodyY}" width="${bodyWidth}" height="${bodyHeight}" rx="8" fill="${palette.surface}" stroke="${palette.border}"/>`);
-      emit(text(bodyX + bodyWidth / 2, bodyY + bodyHeight / 2 + 4, timer ? "555" : "4017", palette.text, 16));
-      const pins = elementPins(element), names = timer ? ["DIS", "TRIG", "THR", "VCC", "CTL", "OUT", "RST", "GND"] : ["CLK", "RST", ...Array.from({ length: element.params[0]! }, (_, i) => `Q${i}`)];
+      emit(text(bodyX + bodyWidth / 2, bodyY + bodyHeight / 2 + 4, timer ? "555" : "Ring", palette.text, 16));
+      const pins = elementPins(element), names = timer ? ["DIS", "TRIG", "THR", "VCC", "CTL", "OUT", "RST", "GND"] : ["CLK", "RST", ...Array.from({ length: element.params[0]! }, (_, i) => `Q${i}`), ...(element.flags & 2 ? ["CE"] : [])];
       pins.forEach(([px, py], pin) => {
         const top = py < bodyY, bottom = py > bodyY + bodyHeight;
         const bx = top || bottom ? px : px < bodyX ? bodyX : bodyX + bodyWidth;
         const by = top ? bodyY : bottom ? bodyY + bodyHeight : py;
         const active = measurement.voltages[pin]! > 2.5;
         emit(`<path d="M${px} ${py}L${bx} ${by}" stroke="${active ? palette.accent : palette.muted}"/>`);
-        emit(text(top || bottom ? px : bx + (px < bodyX ? 16 : -16), top ? by + 14 : bottom ? by - 6 : by + 4, names[pin]!, palette.muted, 9));
+        emit(text(top || bottom ? px : bx + (px < bodyX ? 16 : -16), top ? by + 14 : bottom ? by - 6 : by + 4, names[pin]!, palette.muted, 9, "middle", !timer && (pin === 1 || pin === element.params[0]! + 2)));
         emit(`<circle cx="${px}" cy="${py}" r="2.5" fill="${active ? palette.accent : palette.surface}"/>`);
       });
       emit("</g>"); continue;

@@ -14,7 +14,8 @@ export function elementPins(element: CircuitElement): readonly Point[] {
       return pins;
     }
     const count = element.params[0]!;
-    return [point(0, 1), point(count, 2), ...Array.from({ length: count }, (_, i) => point(i + 1, -1))];
+    return [point(0, 1), point(count, 2), ...Array.from({ length: count }, (_, i) => point(i + 1, -1)),
+      ...(element.flags & 2 ? [point(2, 2)] : [])];
   }
   if (["and", "nand", "or", "nor", "xor"].includes(element.kind)) {
     const count = element.params[0]!, spacing = element.flags & 1 ? 8 : 16;

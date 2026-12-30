@@ -31,7 +31,7 @@ Supported records: wires (`w`), grounds (`g`), resistors (`r`), capacitors (`c`)
 inductors (`l`), voltage/current sources (`v`, `R`, `i`), switches (`s`), probes
 (`O`, `p`), text (`x`), silicon diodes (`d`), LEDs (`162`), op-amps (`a`), logic
 inputs/outputs (`L`, `M`), inverters (`I`), AND/NAND/OR/NOR/XOR (`150`–`154`),
-555 timers (`165`), and decade counters (`163`). Header timestep and saved
+555 timers (`165`), and ring counters (`163`). Header timestep and saved
 capacitor voltage/inductor current are respected. Display-only scope, slider,
 and viewport records are ignored. Unknown components fail with their line number.
 
@@ -41,14 +41,14 @@ backward-Euler step. Component flag `2` selects backward Euler throughout. Diode
 use Shockley's equation; op-amps use finite gain and output rails. Logic gates
 and ICs use behavioral models; this is not a transistor-level timing or thermal
 model. Custom diode model declarations and unsupported component types are not
-silently approximated. A 555 uses supply-relative one-third/two-thirds thresholds
-and discharge leakage; a decade counter advances on rising edges and resets
-high. Ideal wire-loop circulating current is indeterminate; the reported currents
+silently approximated. A 555 uses its control-voltage divider, supply-relative comparators, reset
+and discharge leakage. A ring counter advances on rising edges, preserves its
+saved count on load, and has active-low reset and optional clock enable. Ideal wire-loop circulating current is indeterminate; the reported currents
 satisfy KCL using a spanning tree.
 
 Only coincident terminals connect. Crossing wires without a shared terminal do
-not connect. With no ground or ground-referenced source, one terminal supplies
-the voltage reference. Conflicting ideal sources, unresolved floating nodes,
+not connect. Each independent circuit island without a ground or ground-referenced source
+uses one terminal as its voltage reference. Conflicting ideal sources, unresolved floating nodes,
 overflow, convergence failure and exceeded resource limits produce errors.
 
 Default bounds are 1 MiB input, 1,024 elements, 256 nodes, a 384-row matrix,

@@ -184,7 +184,8 @@ export class CircuitSimulation {
     this.solution = new Float64Array(size);
     this.initialDigital = circuit.elements.map(e => e.kind === "decade" ? Math.max(0, e.params.slice(1).findIndex(v => v > 2.5)) : e.kind === "timer" && e.params[0]! > 2.5 ? 1 : 0);
     this.digital = [...this.initialDigital];
-    this.clockHigh = circuit.elements.map(() => false);
+    // A high clock on load is an initial level, not a rising edge.
+    this.clockHigh = circuit.elements.map(() => true);
   }
 
   private initialState(): CircuitState {
@@ -197,7 +198,7 @@ export class CircuitSimulation {
 
   reset(): void {
     this.state = this.initialState(); this.solution.fill(0); this.steps = 0; this.work = 0;
-    this.digital = [...this.initialDigital]; this.clockHigh.fill(false);
+    this.digital = [...this.initialDigital]; this.clockHigh.fill(true);
   }
 
   snapshot(): CircuitState {
@@ -305,8 +306,11 @@ export class CircuitSimulation {
         voltageSource(out, digital[i] ? supply : ground, this.sourceIndices[i]!, 0);
       } else if (e.kind === "decade") {
         const pins = this.nodes[i]!;
-        digital[i] = at(pins[1]!) > 2.5 ? 0 : (this.digital[i]! + (at(pins[0]!) > 2.5 && !this.clockHigh[i] ? 1 : 0)) % e.params[0]!;
-        for (let pin = 2; pin < pins.length; pin++) voltageSource(pins[pin]!, -1, this.sourceIndices[i]! + pin - 2, digital[i] === pin - 2 ? 5 : 0);
+        const count = e.params[0]!, enable = pins[count + 2];
+        const rising = at(pins[0]!) > 2.5 && !this.clockHigh[i];
+        const enabled = enable === undefined || at(enable) <= 2.5;
+        digital[i] = at(pins[1]!) <= 2.5 ? 0 : (this.digital[i]! + (rising && enabled ? 1 : 0)) % count;
+        for (let pin = 2; pin < count + 2; pin++) voltageSource(pins[pin]!, -1, this.sourceIndices[i]! + pin - 2, digital[i] === pin - 2 ? 5 : 0);
       }
     }
     const next = solve(matrix, rhs);
@@ -359,7 +363,7 @@ export class CircuitSimulation {
         currents[5] = amperes;
         if (currents.length > 7) currents[7] = -lower - currents[0]! - (digital[i] ? 0 : amperes);
       } else if (e.kind === "decade") {
-        for (let pin = 2; pin < currents.length; pin++) currents[pin] = solution[this.sourceIndices[i]! + pin - 2]!;
+        for (let pin = 2; pin < e.params[0]! + 2; pin++) currents[pin] = solution[this.sourceIndices[i]! + pin - 2]!;
         amperes = currents.reduce((sum, value) => sum + value, 0);
       } else if (currents.length) {
         currents[0] = amperes; if (currents.length > 1) currents[1] = -amperes;

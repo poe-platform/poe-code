@@ -33,3 +33,9 @@ test.each([[0, 6], [2, 7], [4, 8], [6, 8]])("555 flag %i exposes %i public termi
   const pins = [[176, 128], [176, 192], [176, 224], [240, 64], [240, 256], [304, 160], [304, 128], [272, 256]];
   expect(elementPins(timer)).toEqual(pins.slice(0, count));
 });
+
+test("ring counter clock enable occupies its optional bottom terminal", () => {
+  const counter = parseCircuit("163 368 320 384 320 2 10 0 0 0 0 0 0 0 5 0 0").elements[0]!;
+  expect(elementPins(counter)).toHaveLength(13);
+  expect(elementPins(counter)[12]).toEqual([432, 384]);
+});

@@ -45,7 +45,7 @@ for (const option of ["--fromfile", "--fromtabfile"]) {
           const filtered = filter !== "none";
           if (format === "json") {
             assert.deepEqual(JSON.parse(stdout), [
-              { type: "directory", name: label, contents: [
+              { type: source === "file" ? "file" : "directory", name: label, contents: [
                 { type: "directory", name: "dir", contents: [
                   ...(!filtered ? [{ type: "file", name: "inside.tmp" }] : []), { type: "file", name: "readme.md" },
                 ] },
@@ -57,7 +57,7 @@ for (const option of ["--fromfile", "--fromtabfile"]) {
             assert.equal(stdout, filtered ? `${label}\n|-- dir\n|   \`-- readme.md\n\`-- keep.txt\n\n2 directories, 2 files\n`
               : `${label}\n|-- dir\n|   |-- inside.tmp\n|   \`-- readme.md\n|-- drop.tmp\n\`-- keep.txt\n\n2 directories, 4 files\n`);
           } else {
-            assert.equal(stdout, `<?xml version="1.0" encoding="ASCII"?><tree><directory name="${label}">\n<directory name="dir">\n${filtered ? "" : '<file name="inside.tmp"></file>'}<file name="readme.md"></file></directory>${filtered ? "" : '<file name="drop.tmp"></file>'}<file name="keep.txt"></file></directory><report><directories>2</directories><files>${filtered ? 2 : 4}</files></report></tree>\n`);
+            assert.equal(stdout, `<?xml version="1.0" encoding="ASCII"?><tree><${source === "file" ? "file" : "directory"} name="${label}">\n<directory name="dir">\n${filtered ? "" : '<file name="inside.tmp"></file>'}<file name="readme.md"></file></directory>${filtered ? "" : '<file name="drop.tmp"></file>'}<file name="keep.txt"></file></${source === "file" ? "file" : "directory"}><report><directories>2</directories><files>${filtered ? 2 : 4}</files></report></tree>\n`);
           }
         });
       }
@@ -70,7 +70,7 @@ for (const option of ["--fromfile", "--fromtabfile"]) {
         const stdout = await run(option, source, input, "/root.tmp\ndir/inside.tmp\n!dir/inside.tmp\ncache/\n*.log\n!dir/keep.log\n",
           ["--gitfile", "rules.ignore", "-Ji", ...(patterns ? ["-I", "inside.tmp", "-P", "*.tmp", "--prune"] : [])]);
         assert.deepEqual(JSON.parse(stdout), [
-          { type: "directory", name: source === "file" ? "list.txt" : ".", contents: [
+          { type: source === "file" ? "file" : "directory", name: source === "file" ? "list.txt" : ".", contents: [
             { type: "directory", name: "dir", contents: [
               ...(!patterns ? [{ type: "file", name: "inside.tmp" }, { type: "file", name: "keep.log" }] : []),
               { type: "file", name: "root.tmp" },

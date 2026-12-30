@@ -27,6 +27,7 @@ interface Entry {
   info?: readonly string[];
   stat?: FuseStat;
   input?: InputEntry;
+  inputRootType?: FuseStat["type"];
   page?: boolean;
   children?: Entry[];
   size?: bigint;
@@ -40,10 +41,12 @@ interface Entry {
 }
 
 function type(entry: Entry): FuseStat["type"] | undefined {
-  return entry.input ? entry.target !== undefined ? "symlink" : entry.input.directory ? "directory" : "file" : entry.stat?.type;
+  return entry.inputRootType ?? (entry.input ? entry.target !== undefined ? "symlink" : entry.input.directory ? "directory" : "file" : entry.stat?.type);
 }
 
-function directory(entry: Entry): boolean { return (entry.followed?.type ?? type(entry)) === "directory"; }
+function directory(entry: Entry): boolean {
+  return entry.input ? entry.target === undefined && entry.input.directory : (entry.followed?.type ?? type(entry)) === "directory";
+}
 
 function serialized(value: Readonly<Fields>, budget: WalkBudget): string {
   const entries = Object.entries(value).map(([key, field]) =>
@@ -523,7 +526,13 @@ class Walker {
         const path = new BytePath(operand[0] === 47 ? operand : joinName(bytesFrom(this.budget.context.cwd), operand));
         if (this.args.input !== "filesystem") {
           entry = { path, display, name: operand, relative: undefined, ignores: [], comments: [] };
-          try { entry.input = await readListing(new TextDecoder("utf-8", { ignoreBOM: true }).decode(operand), this.args, this.budget); }
+          try {
+            const source = new TextDecoder("utf-8", { ignoreBOM: true }).decode(operand);
+            entry.input = await readListing(source, this.args, this.budget);
+            // Only the operand has filesystem metadata; its listed children remain declarative.
+            if (source !== "." && source !== "-") entry.inputRootType = (await this.budget.fs(() =>
+              statFusePath(this.budget.context.fs, path, { signal: this.budget.context.signal, followFinal: false }))).type;
+          }
           catch (error) {
             this.budget.context.signal.throwIfAborted();
             if (error instanceof TreeLimitError) throw error;

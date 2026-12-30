@@ -1367,6 +1367,17 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         // Reads/writes address volatile storage directly, with no cache or blocking device.
         if (flags.has("noatime")) handles.get(fh)!.noAtime = true;
       },
+      readAll: async (ino, maxBytes, options = {}) => {
+        const node = inode(ino, "readAll").node;
+        options.signal?.throwIfAborted();
+        if (node.type !== "file") return fail("ENOTSUP", "readAll");
+        if (maxBytes !== Infinity && (!Number.isSafeInteger(maxBytes) || maxBytes < 0)) return fail("EINVAL", "readAll");
+        this.permission(node, 4, "readAll", "");
+        if (node.byteLength > maxBytes) return fail("EFBIG", "readAll");
+        this._metadataRevision = undefined;
+        node.atimeNs = BigInt(Date.now()) * 1000000n;
+        return node.data.slice();
+      },
       openSnapshot: async (ino, options = {}) => {
         const retained = inode(ino, "openSnapshot"), node = retained.node;
         options.signal?.throwIfAborted();

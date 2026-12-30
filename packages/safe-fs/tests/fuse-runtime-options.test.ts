@@ -99,6 +99,7 @@ test("native opens retain independent read and readwrite handles without truncat
 });
 test("native reads treat unsupported descriptor information as unknown", async () => {
     const core = await fixture();
+    delete core.readAll;
     const view = { ...core, async fileInfo() { throw new FsError("ENOTSUP"); } };
     try {
         assert.equal(new TextDecoder().decode(await readFuseFile(view, "/file", { maxBytes: 6 })), "abcdef");
@@ -147,6 +148,7 @@ test("nonexclusive native opens refuse cleanup acquisition before effects", asyn
 });
 test("native reads preserve descriptor information failures and falsey cancellation", async () => {
     const core = await fixture();
+    delete core.readAll;
     let releases = 0;
     const view = { ...core,
         async release(...args: Parameters<typeof core.release>) { releases++; await core.release(...args); },

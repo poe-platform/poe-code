@@ -114,6 +114,7 @@ test("cancellation after lookup and open settles every acquired reference", asyn
             async open(...args) { const fh = await core.open(...args); if (phase === "open")
                 controller.abort(reason); return fh; },
         };
+        delete wrapped.readAll;
         if (phase === "open") delete wrapped.openSnapshot;
         await assert.rejects(readFuseFile(wrapped, "/dir/file", { signal: controller.signal }), error => error === reason);
         assert.deepEqual(usage(fs), before);
@@ -135,6 +136,7 @@ test("stream early return and range reads release pins without materializing the
 });
 test("whole-file caps precede reads, malformed oversized replies fail, and cleanup preserves read errors", async () => {
     const fs = await fixture();
+    delete fs.readAll;
     const core = fs;
     const before = usage(fs);
     let reads = 0;
@@ -427,6 +429,7 @@ test("destroy attempts every owned retirement and memoizes the first cleanup fai
 });
 test("runtime preserves a primary read failure if the owning core is destroyed", async () => {
     const fs = await fixture();
+    delete fs.readAll;
     const core = fs;
     const reason = new Error("primary read failure");
     const failing: FuseFileSystem = { ...core, async read() { await core.destroy(); throw reason; } };

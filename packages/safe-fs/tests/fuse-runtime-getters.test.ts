@@ -110,10 +110,11 @@ for (const failure of ["second-inode-read", "metadata"] as const)
             await core.destroy();
         }
     });
-for (const method of ["getattr", "lookup", "readlink", "access", "open", "fileInfo", "read", "create", "setattr", "append", "write", "flush", "opendir", "readdir"] as const) {
+for (const method of ["getattr", "lookup", "readlink", "access", "open", "fileInfo", "read", "readAll", "create", "setattr", "append", "write", "flush", "opendir", "readdir"] as const) {
     for (const reason of [false, 0, "", null])
         test(`${method} getter cancellation refuses method admission: ${JSON.stringify(reason)}`, async () => {
             const memory = createMemoryFuseFileSystem();
+            if (method !== "readAll") delete memory.readAll;
             await writeFuseFile(memory, "/input", Uint8Array.of(65));
             await symlinkFusePath(memory, "input", "/link");
             const controller = new AbortController();

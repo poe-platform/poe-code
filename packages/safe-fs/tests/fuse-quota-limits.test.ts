@@ -7,6 +7,7 @@ import { toByteSource } from '../src/contracts/io.js';
 const bytes = (value: string) => new TextEncoder().encode(value);
 test('concurrent creation stays charged while a publication producer is suspended', async () => {
     const backing = createMemoryFuseFileSystem();
+    delete backing.readAll;
     await writeFuseFile(backing, '/source', bytes('value'));
     const core = createQuotaFuseFileSystem(backing, { maxOpenFiles: 1 });
     let resume!: () => void, enter!: () => void;

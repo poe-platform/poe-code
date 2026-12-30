@@ -109,6 +109,7 @@ test("stream acquisition retires a snapshot returned during cancellation", async
 
 test("stream snapshot negotiation falls back only on unsupported without acquired effects", async () => {
   const fs = createMemoryFuseFileSystem();
+  delete fs.readAll;
   await writeFuseFile(fs, "/file", bytes("content"));
   const open = fs.open;
   let opens = 0;

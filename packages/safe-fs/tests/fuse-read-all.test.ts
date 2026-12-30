@@ -185,6 +185,8 @@ test("scope cancellation after a bounded read still drains lookup cleanup", asyn
 
 test("views do not advertise whole-file reads when no backing provides them", async () => {
   const core = createMemoryFuseFileSystem(), lower = createMemoryFuseFileSystem();
+  delete core.readAll;
+  delete lower.readAll;
   const views = [
     scopeFuseFileSystem(core, () => {}, new AbortController().signal),
     createReadOnlyFuseFileSystem(core),

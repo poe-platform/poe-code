@@ -25,6 +25,19 @@ test("bounds input and element counts before solving", () => {
 });
 
 test("preserves escaped text without treating it as electrical data", () => {
-  const circuit = parseCircuit("x 0 0 80 0 4 24 A%20%26%20B");
+  const circuit = parseCircuit(String.raw`x 0 0 80 0 4 24 A\s&\sB`);
   expect(circuit.elements[0]!.label).toBe("A & B");
+});
+
+test.each([
+  [String.raw`Phase\sA`, "Phase A"],
+  [String.raw`JK\q00:\sNo\sChange`, "JK=00: No Change"],
+  [String.raw`a\pb\qc\nnext\rline\\end`, "a+b=c\nnext\rline\\end"],
+  ["100% A%20B", "100% A%20B"]
+])("decodes Falstad text escapes without URL decoding: %s", (encoded, expected) => {
+  expect(parseCircuit(`x 0 0 80 0 4 16 ${encoded}`).elements[0]!.label).toBe(expected);
+});
+
+test("legacy text without the escape flag preserves literal backslashes", () => {
+  expect(parseCircuit(String.raw`x 0 0 80 0 0 16 Phase\sA`).elements[0]!.label).toBe(String.raw`Phase\sA`);
 });

@@ -20,7 +20,7 @@ test("renders electrical symbols with the existing slate/blue design tokens", ()
 });
 
 test("escapes source labels and keeps user data out of executable markup", () => {
-  const circuit = parseCircuit("x -100 -100 0 0 4 16 %3Cscript%3E%26%22");
+  const circuit = parseCircuit("x -100 -100 0 0 4 16 <script>&\"");
   const svg = renderCircuit(circuit, new CircuitSimulation(circuit).snapshot());
   expect(svg).toContain("&lt;script&gt;&amp;&quot;");
   expect(svg).not.toContain("<script>");
@@ -67,4 +67,11 @@ test("loaded logic outputs do not animate current on ideal zero-current inputs",
   expect(Math.abs(state.elements[1]!.current)).toBeGreaterThan(0.001);
   const gate = renderCircuit(circuit, state).split('data-element="1"')[1]!.split('data-element="2"')[0]!;
   expect(gate).not.toContain('fill="#2563eb" stroke="none"');
+});
+
+test("text annotations use their source origin and preserve complemented signal labels", () => {
+  const circuit = parseCircuit("x 438 266 454 266 2 24 Q");
+  const svg = renderCircuit(circuit, new CircuitSimulation(circuit).snapshot());
+  expect(svg).toContain('text-anchor="start"');
+  expect(svg).toContain('text-decoration="overline"');
 });

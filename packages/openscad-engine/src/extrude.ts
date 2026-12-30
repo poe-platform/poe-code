@@ -77,7 +77,7 @@ export function* rotateExtrude(region: Region, angle: number, start: number, seg
   if (cap.vertices.some(p => p[0] < 0) && cap.vertices.some(p => p[0] > 0)) throw new TypeError("rotate_extrude profile crosses the rotation axis");
   const negative = cap.vertices.some(p => p[0] < 0);
   const count = cap.vertices.length, closed = Math.abs(angle) === 360, rings = closed ? segments : segments + 1;
-  budget.allocate(count * rings, boundary.length * segments * 2 + (closed ? 0 : cap.faces.length * 2));
+  budget.allocate(count * rings, boundary.length * segments + (closed ? 0 : cap.faces.length * 2));
   for (let ring = 0; ring < rings; ring++) {
     const c = cosDegrees(start + angle * ring / segments), s = sinDegrees(start + angle * ring / segments);
     for (const [radius, z] of cap.vertices) {
@@ -88,7 +88,9 @@ export function* rotateExtrude(region: Region, angle: number, start: number, seg
   for (let ring = 0; ring < segments; ring++) for (const [a, b] of boundary) {
     if (budget.step()) yield;
     const a0 = a + ring * count, b0 = b + ring * count, a1 = a + (ring + 1) % rings * count, b1 = b + (ring + 1) % rings * count;
-    result.faces.push({ vertices: [a0, a1, b1] }, { vertices: [a0, b1, b0] });
+    // A straight profile edge swept between two angular samples is planar.
+    // Keep that face intact so subsequent Booleans do not split its diagonal.
+    result.faces.push({ vertices: [a0, a1, b1, b0] });
   }
   if (!closed) for (const face of cap.faces) {
     if (budget.step()) yield;

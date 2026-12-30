@@ -1,6 +1,7 @@
 import { builtInDirectContextExecutors } from "./runtime-control.js";
 import type { FuseStat, FuseFileSystem } from "./filesystem.js";
 import type { CommandFileSystemRequirement } from "./command-requirements.js";
+import type { CommandFileDescriptor } from "./filesystem-descriptor.js";
 import type { ByteSink, ByteSource } from "./io.js";
 import type { ProcessSignals } from "./process.js";
 import type { AdmittedHandles } from "./descriptor-lease.js";
@@ -311,6 +312,8 @@ export interface CommandContext {
     readonly path: string;
     readonly seekable?: boolean;
     readonly position?: bigint | undefined;
+    readonly getattr?: CommandFileDescriptor["getattr"];
+    readonly setattr?: CommandFileDescriptor["setattr"];
     seek?(position: bigint, options?: import("@poe-code/safe-fs").FsOptions): Promise<void>;
     sync?(dataOnly: boolean, options?: import("@poe-code/safe-fs").FsOptions): Promise<void>;
   };

@@ -1,3 +1,4 @@
+import type { PropertyOperationState } from "../property-operation-state.js";
 import { reflectionMethods } from "../reflection-frame.js";
 import type { Budget } from "../budget.js";
 import { prepareTemporalString } from "../temporal-offset-validation.js";
@@ -10,10 +11,10 @@ import { sandboxGetProperty } from "../guest-proxy-get.js";
 import { registerBuiltinIdentities } from "../intrinsics.js";
 import { createIntrinsicObject, getSandboxPrototype, materializeFunctionProperties, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype } from "../object-model.js";
 import { retainValues } from "../resources.js";
-import { objectToPrimitive, sandboxNumber } from "../string-coercion.js";
+import { objectToPrimitive, sandboxNumber, type PrimitiveConversionState } from "../string-coercion.js";
 import { createSandboxTemporalInstant, isSandboxTemporalInstant, temporalInstantEpoch } from "../temporal-instant.js";
 import { createSandboxClosure, type SandboxCallContext, type SandboxClosure, type SandboxValue } from "../values.js";
-import { sandboxBigInt } from "./bigint.js";
+import { budgetedBigInt, sandboxBigInt } from "./bigint.js";
 import { formatTemporalInstant } from "./temporal-instant-format.js";
 import { roundTemporalInstant } from "./temporal-instant-round.js";
 import { readTemporalDuration } from "./temporal-duration-input.js";
@@ -47,22 +48,42 @@ export function createTemporalGlobal(realmBudget: Budget, clock: SandboxClosure,
     call:()=>{throw new TypeError("Temporal.Instant requires new.");},
     construct:async ([input],context)=>{
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-      let result: SandboxValue;
-      let selected: SandboxValue;
-      const release=retainValues(budget,()=>[input,result,selected]);
+      const frame = context?.reflectionFrame;
+      const state = (frame?.state ?? {phase: "value", index: 0}) as {
+        phase: "value" | "cost" | "prototype" | "install"; index: number; value?: SandboxValue;
+        conversion?: PrimitiveConversionState; result?: SandboxValue; prototype?: SandboxValue;
+        property?: PropertyOperationState; lookup?: {value?: SandboxValue; depth?: number};
+      };
+      if (frame !== undefined) frame.state = state;
+      const release = retainValues(budget, () => [input, state]);
       try {
-        const epoch=await sandboxBigInt(input,budget,context);
-        result=createSandboxTemporalInstant(epoch);
-        const target=context?.newTarget??constructor;
-        selected=await sandboxGetProperty(target,"prototype",target,budget,context);
-        if (selected===null || typeof selected!=="object")
-          selected=getFunctionRealmPrototype(target,"Temporal.Instant",prototype);
-        setSandboxPrototype(result,selected,budget);
-        createDataCheckpoint(budget,context)(result,0,true);
-        return result;
-      } finally {release();}
+        if (state.phase === "value") {
+          state.value = input !== null && typeof input === "object"
+            ? await objectToPrimitive(input, budget, context, new Set(), "number", false,
+              state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}) : input;
+          delete state.conversion;
+          state.phase = "cost";
+        }
+        if (state.phase === "cost") {
+          state.value = budgetedBigInt(state.value, budget, false, state);
+          state.result = createSandboxTemporalInstant(state.value);
+          state.index = 0;
+          state.phase = "prototype";
+        }
+        if (state.phase === "prototype") {
+          const target = context?.newTarget ?? constructor;
+          const selected = await sandboxGetProperty(target, "prototype", target, budget, context, undefined, state.property ??= {phase: "init"});
+          state.prototype = selected !== null && typeof selected === "object" ? selected : getFunctionRealmPrototype(target, "Temporal.Instant", prototype);
+          delete state.property;
+          state.phase = "install";
+        }
+        setSandboxPrototype(state.result as object, state.prototype as object, budget, true, state.lookup ??= {});
+        createDataCheckpoint(budget, context)(state.result!, 0, true);
+        return state.result!;
+      } finally { release(); }
     }
   });
+  reflectionMethods.set(constructor, "Temporal.Instant.create");
   Object.defineProperty(materializeFunctionProperties(constructor),"prototype",{value:prototype,writable:false});
   Object.defineProperties(prototype,{
     constructor:{value:constructor,writable:true,configurable:true},

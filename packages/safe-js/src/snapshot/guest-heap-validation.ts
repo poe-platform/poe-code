@@ -4142,16 +4142,19 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     validateInstantComparison();
     function validateInstantComparison(): void {
-      if(node.operation!=="Temporal.Instant.compare" && node.operation!=="Temporal.Instant.equals")return;
+      const difference=node.operation==="Temporal.Instant.until" || node.operation==="Temporal.Instant.since";
+      if(node.operation!=="Temporal.Instant.compare" && node.operation!=="Temporal.Instant.equals" && !difference)return;
       if(node.phase!=="key" || !absent(node.key) || node.conversion!==undefined)throw new TypeError("Invalid Instant comparison frame.");
       const resolve=(value:unknown)=>record(reference(value,["object"]).entries);
-      const progress=resolve(node.state);fields(progress,["phase","input"],node.operation==="Temporal.Instant.compare"?["first"]:[]);
+      const progress=resolve(node.state);
+      if(!difference)fields(progress,["phase","input"],node.operation==="Temporal.Instant.compare"?["first"]:[]);
       const epoch=(value:unknown)=>{
         const saved=record(value);fields(saved,["kind","value"]);
         if(saved.kind!=="bigint")throw new TypeError("Invalid Instant comparison epoch.");
         validateBigIntData(saved.value);createSandboxTemporalInstant(BigInt(saved.value));
       };
-      if(progress.phase==="second"){if(node.operation==="Temporal.Instant.compare")epoch(progress.first);}
+      if(difference){if(!["input","options","install"].includes(String(progress.phase)))throw new TypeError("Invalid Instant difference phase.");}
+      else if(progress.phase==="second"){if(node.operation==="Temporal.Instant.compare")epoch(progress.first);}
       else if(progress.phase!=="first" || node.operation!=="Temporal.Instant.compare" || progress.first!==undefined)
         throw new TypeError("Invalid Instant comparison phase.");
       const input=resolve(progress.input),phase=String(input.phase),index=integer(input.index);
@@ -4170,7 +4173,56 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             conversion.visited!==undefined && conversion.visited!==true)throw new TypeError("Invalid Instant comparison conversion.");
         if(conversion.property!==undefined)reference(conversion.property,["object"]);
       }
-      if(node.call!==undefined && (phase!=="value" || input.conversion===undefined))throw new TypeError("Unexpected Instant comparison child call.");
+      if(difference && progress.phase!=="input" && phase!=="done")throw new TypeError("Incomplete Instant difference input.");
+      if(node.call!==undefined && (!difference || progress.phase==="input") && (phase!=="value" || input.conversion===undefined))throw new TypeError("Unexpected Instant comparison child call.");
+    }
+    if(node.operation==="Temporal.Instant.until" || node.operation==="Temporal.Instant.since")validateInstantDifference();
+    function validateInstantDifference():void {
+      const resolve=(value:unknown)=>record(reference(value,["object"]).entries),progress=resolve(node.state);
+      fields(progress,["phase","input","index","normalized"],["field","result","lookup"]);
+      const keys=["largestUnit","roundingIncrement","roundingMode","smallestUnit"],index=integer(progress.index),normalized=resolve(progress.normalized);
+      if(index>keys.length)throw new TypeError("Invalid Instant difference option position.");
+      fields(normalized,[],keys.slice(0,index));
+      for(const [key,value] of Object.entries(normalized)) {
+        if(key==="roundingIncrement" ? typeof value!=="number" || !Number.isInteger(value) || value<1 || value>1000000000
+          :key==="roundingMode" ? !["ceil","floor","expand","trunc","halfCeil","halfFloor","halfExpand","halfTrunc","halfEven"].includes(String(value))
+          :!["year","month","week","day","hour","minute","second","millisecond","microsecond","nanosecond","auto"].includes(String(value)))throw new TypeError("Invalid Instant difference option.");
+      }
+      if(progress.phase==="input" && (index!==0 || progress.field!==undefined))throw new TypeError("Premature Instant difference options.");
+      if(progress.phase==="install") {
+        if(index!==keys.length || progress.field!==undefined || node.call!==undefined)throw new TypeError("Incomplete Instant difference options.");
+        reference(progress.result,["guest-temporal-duration"]);
+        if(progress.lookup!==undefined) {
+          const lookup=resolve(progress.lookup);fields(lookup,[],["value","depth"]);
+          if(lookup.value!==undefined)reference(lookup.value,objectKinds);
+          if(lookup.depth!==undefined)integer(lookup.depth);
+        }
+      } else if(progress.result!==undefined || progress.lookup!==undefined)throw new TypeError("Unexpected Instant difference result.");
+      if(node.call!==undefined && progress.phase==="options" && progress.field===undefined)throw new TypeError("Missing Instant difference field.");
+      if(progress.field!==undefined) {
+        if(progress.phase!=="options" || index>=keys.length)throw new TypeError("Unexpected Instant difference field.");
+        const field=resolve(progress.field),phase=String(field.phase);
+        fields(field,["phase","cursor"],["current","property","conversion"]);
+        if(!["get","convert","string","done"].includes(phase) || field.cursor!==0 || phase==="string" && index===1 ||
+          node.call!==undefined && (phase==="string" || phase==="done"))throw new TypeError("Invalid Instant difference field phase.");
+        if(phase!=="get" && !Object.hasOwn(field,"current"))throw new TypeError("Missing Instant difference value.");
+        if(phase==="string" && field.current!==null && typeof field.current==="object" && !["undefined","bigint","number"].includes(String(record(field.current).kind)))throw new TypeError("Invalid Instant difference primitive.");
+        if(phase==="done" && !absent(field.current) && (index===1 ? typeof field.current!=="number" || !Number.isInteger(field.current) : typeof field.current!=="string"))throw new TypeError("Invalid completed Instant difference value.");
+        if(field.property!==undefined) {
+          if(phase!=="get")throw new TypeError("Unexpected Instant difference lookup.");
+          reference(field.property,["object"]);
+        }
+        if(field.conversion!==undefined) {
+          if(phase!=="convert")throw new TypeError("Unexpected Instant difference conversion.");
+          const conversion=resolve(field.conversion);
+          fields(conversion,["phase","index","hook"],["fallback","property","visited"]);
+          if(!["exotic-get","exotic-call","ordinary-get","ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index)>1 ||
+            conversion.fallback!==undefined && !absent(conversion.fallback) && conversion.fallback!=="string" && conversion.fallback!=="value" ||
+            conversion.visited!==undefined && conversion.visited!==true)throw new TypeError("Invalid Instant difference conversion.");
+          if(conversion.property!==undefined)reference(conversion.property,["object"]);
+        }
+        if(node.call!==undefined && (phase==="get" ? field.property===undefined : field.conversion===undefined))throw new TypeError("Missing Instant difference child operation.");
+      }
     }
     validateEpochConstructor();
     function validateEpochConstructor(): void {
@@ -4747,7 +4799,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (lookup.value !== undefined) reference(lookup.value, objectKinds);
         if (lookup.depth !== undefined) integer(lookup.depth);
       }
-    } else if (String(node.operation).startsWith("Temporal.") && !String(node.operation).startsWith("Temporal.Instant.from") && node.operation!=="Temporal.Instant.round" && node.operation!=="Temporal.Instant.compare" && node.operation!=="Temporal.Instant.equals" && !dateLocale && !durationLocale && node.operation!=="Temporal.Duration.create" && node.operation!=="Temporal.PlainTime.create" && node.operation!=="Temporal.PlainDate.create" && node.operation!=="Temporal.PlainDateTime.create" && node.operation!=="Temporal.PlainYearMonth.create" && node.operation!=="Temporal.PlainMonthDay.create" && node.operation!=="Temporal.Instant.create" && node.operation!=="Temporal.ZonedDateTime.create") {
+    } else if (String(node.operation).startsWith("Temporal.") && !String(node.operation).startsWith("Temporal.Instant.from") && node.operation!=="Temporal.Instant.until" && node.operation!=="Temporal.Instant.since" && node.operation!=="Temporal.Instant.round" && node.operation!=="Temporal.Instant.compare" && node.operation!=="Temporal.Instant.equals" && !dateLocale && !durationLocale && node.operation!=="Temporal.Duration.create" && node.operation!=="Temporal.PlainTime.create" && node.operation!=="Temporal.PlainDate.create" && node.operation!=="Temporal.PlainDateTime.create" && node.operation!=="Temporal.PlainYearMonth.create" && node.operation!=="Temporal.PlainMonthDay.create" && node.operation!=="Temporal.Instant.create" && node.operation!=="Temporal.ZonedDateTime.create") {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Temporal input frame.");
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
       fields(progress, ["phase", "index", "cursor", "normalized"], ["fields", "source", "hasEra", "calendar", "field", "settings", "result", "lookup"]);

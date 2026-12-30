@@ -25,6 +25,7 @@ import { createTemporalPlainDateConstructor } from "./temporal-plain-date.js";
 import { createTemporalPlainMonthDayConstructor } from "./temporal-plain-month-day.js";
 import { createTemporalPlainYearMonthConstructor } from "./temporal-plain-year-month.js";
 import { createTemporalZonedDateTimeConstructor } from "./temporal-zoned-date-time.js";
+import type {TemporalDifferenceOptionsState} from "./temporal-difference-options.js";
 import { differenceTemporalInstant } from "./temporal-instant-difference.js";
 import { createSandboxTemporalZonedDateTime, isSandboxTemporalZonedDateTime, temporalZonedDateTimeFields } from "../temporal-zoned-date-time.js";
 import { parseTemporalTimeZoneString } from "../temporal-time-zone-string.js";
@@ -102,17 +103,27 @@ export function createTemporalGlobal(realmBudget: Budget, clock: SandboxClosure,
       call:async ([other,options],context)=>{
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const epoch=temporalInstantEpoch(context?.thisValue);
-        let result: SandboxValue;
-        const release=retainValues(budget,()=>[other,options,result]);
+        const frame=context?.reflectionFrame;
+        const state=(frame?.state ?? {phase:"input",input:{phase:"value",index:0},index:0,normalized:Object.create(null)}) as TemporalDifferenceOptionsState & {
+          phase:"input"|"options"|"install";input:InstantInputState;result?:SandboxValue;lookup?:{value?:SandboxValue;depth?:number};
+        };
+        if(frame!==undefined)frame.state=state as unknown as SandboxValue;
+        const release=retainValues(budget,()=>[other,options,state]);
         try {
-          const otherEpoch=await toInstantEpoch(other,context);
-          result=await differenceTemporalInstant(name,epoch,otherEpoch,options,budget,context);
-          setSandboxPrototype(result,durationPrototype,budget);
-          createDataCheckpoint(budget,context)(result,0,true);
-          return result;
+          if(state.phase==="input") {
+            await toInstantEpoch(other,context,state.input);state.phase="options";
+          }
+          if(state.phase==="options") {
+            state.result=await differenceTemporalInstant(name,epoch,state.input.epoch!,options,budget,context,state);
+            state.phase="install";
+          }
+          setSandboxPrototype(state.result as object,durationPrototype,budget,true,state.lookup ??= {});
+          createDataCheckpoint(budget,context)(state.result!,0,true);
+          return state.result!;
         } finally {release();}
       }});
     Object.defineProperty(prototype,name,{value:method,writable:true,configurable:true});
+    reflectionMethods.set(method,`Temporal.Instant.${name}`);
     arithmetic.push(method);
   }
   for (const name of ["add","subtract"] as const) {

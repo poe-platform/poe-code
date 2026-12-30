@@ -84,14 +84,15 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
         let geometry: Geometry | undefined, echoes = "";
         try {
           if (args.outputs.length > limits.maxFiles) throw new RangeError("output file limit exceeded");
-          const defines: Record<string, ScadValue> = { ...options.defines, ...(args.preview !== undefined ? { $preview: args.preview } : {}) };
+          const preview = args.outputs.every(output => ["echo", "png", "html"].includes(output.format))
+            ? args.preview ?? args.outputs.every(output => output.format === "echo") : false;
           const bytes = args.input === "-" ? await collectBytes(context.stdin, { signal: context.signal, maxBytes: limits.maxInputBytes }) : await readFile(args.input);
           if (args.input === "-") inputBytes += bytes.length;
           const filename = args.input === "-" ? pathOf(context, "stdin.scad") : pathOf(context, args.input);
           const libraryPaths = [...options.libraryPaths ?? [], ...context.env.OPENSCADPATH?.split(":").filter(Boolean) ?? []].map(path => pathOf(context, path));
           const source = decodeScadSource(bytes);
           const evaluation = await evaluateScad(source, { ...limits, maxSourceBytes: limits.maxInputBytes, filename, readFile, libraryPaths,
-            defines, preview: args.outputs.every(output => output.format === "echo"), definitions: args.defines.map(definition => `${definition};`).join("\n"), signal: context.signal });
+            defines: options.defines ?? {}, preview, definitions: args.defines.map(definition => `${definition};`).join("\n"), signal: context.signal });
           check();
           if (!args.quiet) {
             echoes = evaluation.echoes.map(echo => `${echo.text}\n`).join("");

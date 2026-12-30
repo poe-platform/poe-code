@@ -48,6 +48,10 @@ flag wins. Plugin `defines` override the default, explicit flags override those
 defines, and `-D` assignments take precedence over both. Other output formats,
 including mixed echo/model exports, retain their existing default of `false`.
 
+Solid exports (STL, OFF, OBJ, AMF, SVG and DXF) ignore `--preview` and
+`--render`, including when combined with echo or image output. They evaluate
+with `$preview=false` unless the source, plugin `defines`, or `-D` overrides it.
+
 This is an independent engine, with compatibility still being expanded.
 Complex-script text shaping, CFF fonts, SVG/DXF/3MF imports and some newer
 OpenSCAD language features are not supported yet. It does not launch a native

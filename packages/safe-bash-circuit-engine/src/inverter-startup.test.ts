@@ -89,3 +89,20 @@ test("unchanged up/down counter preserves inverter startup propagation", () => {
     state.elements.forEach((element, i) => element.voltages.forEach((voltage, pin) => expect(voltage).toBeCloseTo(expected[i]![pin]!, 10)));
   }
 });
+
+// Saved gate outputs do not preload a following inverter's first input sample.
+test.each(['And', 'Nand', 'Or', 'Nor', 'Xor'])("inverter startup after a saved-high %s gate", tag => {
+  for (const reverse of [false, true]) {
+    const gate = `<${tag} x="160 128 256 128" o="5"/>`, inverter = '<I x="256 128 352 128" sl="0.5" hi="5"/>';
+    const sim = new CircuitSimulation(parseCircuit(`<cir>${reverse ? inverter + gate : gate + inverter}<r x="352 128 352 208" r="1000"/><g x="352 208 352 240"/></cir>`));
+    const output = reverse ? 0 : 1, invertedGate = tag === 'Nand' || tag === 'Nor';
+    for (let run = 0; run < 2; run++) {
+      for (const voltage of [5, 0, invertedGate ? 0 : 5, invertedGate ? 0 : 5]) {
+        const state = sim.step().elements[output]!;
+        expect(state.voltages[1]).toBe(voltage);
+        expect(state.currents[1]).toBeCloseTo(-voltage / 1000, 12);
+      }
+      sim.reset();
+    }
+  }
+});

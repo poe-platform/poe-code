@@ -861,7 +861,7 @@ export class CircuitSimulation {
       }
       else if (["inverter", "and", "nand", "or", "nor", "xor"].includes(e.kind)) {
         const pins = this.nodes[i]!, high = e.kind === "inverter" ? e.params[1]! : e.params[2]!;
-        const inputs = pins.slice(0, -1).map(node => (node < 0 ? 0 : sampled[node]!) > high / 2);
+        const inputs = pins.slice(0, -1).map(node => (node < 0 || e.kind === "inverter" && this.steps === 1 && iteration === 0 ? 0 : sampled[node]!) > high / 2);
         let on = false;
         if (e.kind === "inverter") on = !inputs[0];
         if (e.kind === "and" || e.kind === "nand") on = inputs.every(Boolean) !== (e.kind === "nand");

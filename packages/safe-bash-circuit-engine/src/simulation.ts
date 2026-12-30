@@ -30,14 +30,16 @@ function solve(matrix: Float64Array[], rhs: Float64Array): Float64Array {
 
 function waveform(params: readonly number[], time: number): number {
   const [kind = 0, frequency = 40, amplitude = 5, offset = 0, phase = 0, duty = 0.5] = params;
-  const cycles = time * frequency + phase / (Math.PI * 2);
-  const position = ((cycles % 1) + 1) % 1;
+  const angle = 2 * Math.PI * time * frequency + phase;
+  let wrapped = angle % (2 * Math.PI);
+  if (wrapped < 0) wrapped += 2 * Math.PI;
+  const position = wrapped / (2 * Math.PI);
   let value = 1;
-  if (kind === 1) value = Math.sin(cycles * Math.PI * 2);
-  if (kind === 2) value = position < duty ? 1 : -1;
+  if (kind === 1) value = Math.sin(angle);
+  if (kind === 2) value = wrapped <= 2 * Math.PI * duty ? 1 : -1;
   if (kind === 3) value = 1 - 4 * Math.abs(position - 0.5);
   if (kind === 4) value = 2 * position - 1;
-  if (kind === 5) value = position < duty ? 1 : 0;
+  if (kind === 5) value = wrapped <= 2 * Math.PI * .2 ? 1 : 0;
   return offset + amplitude * value;
 }
 

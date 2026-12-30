@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, readFuseFile, writeFuseFile, toByteSource } from "safe-bash-contracts";
 import { createOpenScadCommand, createOpenScadCommands, openScadCommands, type OpenScadCommandsOptions } from "./index.js";
+import overrides from "./overrides.native.json" with { type: "json" };
 
 async function run(args: string[], source = "cube([2,3,4]);", options: OpenScadCommandsOptions = {}, signal = new AbortController().signal) {
   const fs = createMemoryFuseFileSystem(), stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
@@ -59,11 +60,45 @@ test("renders one SCAD model to STL, PNG and self-contained HTML through the vir
 });
 
 test("evaluates -D expressions in the model's scope and exports stdin to stdout", async () => {
-  const result = await run(["-", "-o", "-", "--export-format=off", "-D", "size=base*2"], "base=3;size=1;cube(size);");
+  // Recorded OpenSCAD 2021.01 and 2026.11-RC1: size=base*2 evaluates to 6 without warnings.
+  const result = await run(["-", "-o", "-", "--export-format=off", "-D", "size=base*2", "--hardwarnings"], "base=3;size=2;cube(size);");
   expect(result.exitCode, result.stderr).toBe(0);
+  expect(result.stderr).toBe("");
   expect(new TextDecoder().decode(result.stdout)).toContain("6 6 6");
   const overridden = await run(["-o","-","--export-format=off","-Dsize=6"], "cube(size);", {defines:{size:1}});
   expect(new TextDecoder().decode(overridden.stdout)).toContain("6 6 6");
+});
+
+function offBounds(source: string) {
+  const tokens = source.trim().split(/\s+/);
+  expect(tokens[0]).toBe("OFF");
+  const count = Number(tokens[1]);
+  const vertices = Array.from({ length: count }, (_, index) => tokens.slice(4 + index * 3, 7 + index * 3).map(Number));
+  return [0, 1, 2].map(axis => [Math.min(...vertices.map(vertex => vertex[axis]!)), Math.max(...vertices.map(vertex => vertex[axis]!))]);
+}
+
+test.each(overrides.cases)("matches recorded native parameter overrides: $name", async ({ source, args, references }) => {
+  const result = await run(args.map(arg => arg === "main.scad" ? "model.scad" : arg), source);
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(result.stderr).toBe("");
+  const output = new TextDecoder().decode(await readFuseFile(result.fs, "/out.off"));
+  for (const reference of references) {
+    expect(result.exitCode).toBe(reference.exitCode);
+    expect(reference.stderr).not.toContain("WARNING:");
+    expect(offBounds(output)).toEqual(offBounds(reference.output));
+  }
+  expect(new TextDecoder().decode(await readFuseFile(result.fs, "/model.scad"))).toBe(source);
+});
+
+test("retains genuine source assignment warnings when a CLI override is present", async () => {
+  const source = "size=1;\nsize=2;\ncube(size);";
+  for (const flags of [[], ["--hardwarnings"], ["--hardwarnings", "--quiet"]]) {
+    const result = await run(["model.scad", "-o", "out.off", "-Dsize=5", ...flags], source);
+    expect(result.exitCode).toBe(flags.includes("--hardwarnings") ? 1 : 0);
+    if (!flags.includes("--quiet")) expect(result.stderr).toContain('WARNING: "size" was assigned on line 1 but was overwritten in file /model.scad, line 2');
+    if (flags.includes("--hardwarnings")) await expect(readFuseFile(result.fs, "/out.off")).rejects.toThrow();
+    else expect(offBounds(new TextDecoder().decode(await readFuseFile(result.fs, "/out.off")))).toEqual([[0, 5], [0, 5], [0, 5]]);
+  }
 });
 
 test("does not turn a failed diagnostic sink into a model error", async () => {

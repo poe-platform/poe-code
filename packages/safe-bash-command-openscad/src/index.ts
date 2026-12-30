@@ -1,5 +1,5 @@
 import {
-  buildGeometry, decodeScadSource, encodePng, evaluateScad, exportGeometry, exportHtml, parseScad, renderImage,
+  buildGeometry, decodeScadSource, encodePng, evaluateScad, exportGeometry, exportHtml, renderImage,
   type Geometry, type ScadValue
 } from "openscad-engine";
 import {
@@ -85,17 +85,13 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
         try {
           if (args.outputs.length > limits.maxFiles) throw new RangeError("output file limit exceeded");
           const defines: Record<string, ScadValue> = { ...options.defines, ...(args.preview !== undefined ? { $preview: args.preview } : {}) };
-          for (const definition of args.defines) for (const statement of parseScad(definition + ";", { ...limits, maxSourceBytes: limits.maxInputBytes, signal: context.signal })) {
-            if (statement.kind === "assignment") delete defines[statement.name];
-            else if (statement.kind !== "empty") throw new Error("-D requires a variable assignment");
-          }
           const bytes = args.input === "-" ? await collectBytes(context.stdin, { signal: context.signal, maxBytes: limits.maxInputBytes }) : await readFile(args.input);
           if (args.input === "-") inputBytes += bytes.length;
           const filename = args.input === "-" ? pathOf(context, "stdin.scad") : pathOf(context, args.input);
           const libraryPaths = [...options.libraryPaths ?? [], ...context.env.OPENSCADPATH?.split(":").filter(Boolean) ?? []].map(path => pathOf(context, path));
-          const source = decodeScadSource(bytes) + args.defines.map(definition => `\n${definition};`).join("");
+          const source = decodeScadSource(bytes);
           const evaluation = await evaluateScad(source, { ...limits, maxSourceBytes: limits.maxInputBytes, filename, readFile, libraryPaths,
-            defines, signal: context.signal });
+            defines, definitions: args.defines.map(definition => `${definition};`).join("\n"), signal: context.signal });
           check();
           if (!args.quiet) {
             echoes = evaluation.echoes.map(echo => `${echo.text}\n`).join("");

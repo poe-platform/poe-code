@@ -4645,17 +4645,33 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         }
       }
     }
-    if (node.operation === "Temporal.Duration.from" || node.operation === "Temporal.Duration.with") {
+    if (["Temporal.Duration.from", "Temporal.Duration.with", "Temporal.Instant.add", "Temporal.Instant.subtract"].includes(String(node.operation))) {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Duration input frame.");
-      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      const instant=node.operation==="Temporal.Instant.add" || node.operation==="Temporal.Instant.subtract";
+      const outer=record(reference(node.state,["object"]).entries);
+      const progress=instant?record(reference(outer.input,["object"]).entries):outer, phase=String(progress.phase);
+      if(instant) {
+        fields(outer,["phase","input"],["result","lookup"]);
+        if(outer.phase==="install") {
+          if(phase!=="done" || node.call!==undefined)throw new TypeError("Incomplete Instant duration input.");
+          reference(outer.result,["guest-temporal-instant"]);
+          if(outer.lookup!==undefined) {
+            const lookup=record(reference(outer.lookup,["object"]).entries);fields(lookup,[],["value","depth"]);
+            if(lookup.value!==undefined)reference(lookup.value,objectKinds);
+            if(lookup.depth!==undefined)integer(lookup.depth);
+          }
+        } else if(outer.phase!=="duration" || outer.result!==undefined || outer.lookup!==undefined)
+          throw new TypeError("Invalid Instant arithmetic state.");
+        if(progress.result!==undefined || progress.lookup!==undefined)throw new TypeError("Unexpected Instant duration result.");
+      }
       fields(progress, ["phase", "index", "cursor", "fields"], ["source", "current", "property", "conversion", "result", "lookup"]);
       const keys = ["days","hours","microseconds","milliseconds","minutes","months","nanoseconds","seconds","weeks","years"];
       const index = integer(progress.index), cursor = integer(progress.cursor);
       if (!["input", "fields", "done"].includes(phase) || index > keys.length ||
-          phase === "input" && (index !== 0 || node.operation !== "Temporal.Duration.from"))
+          phase === "input" && (index !== 0 || node.operation !== "Temporal.Duration.from" && !instant))
         throw new TypeError("Invalid Duration input position.");
       if (progress.source !== undefined ? typeof progress.source !== "string" || cursor > progress.source.length ||
-          phase === "fields" || node.operation !== "Temporal.Duration.from" : cursor !== 0) throw new TypeError("Invalid Duration input string.");
+          phase === "fields" || node.operation !== "Temporal.Duration.from" && !instant : cursor !== 0) throw new TypeError("Invalid Duration input string.");
       const values = record(reference(progress.fields, ["object"]).entries);
       fields(values, [], keys.slice(0, index));
       if (Object.values(values).some(value => typeof value !== "number" || !Number.isInteger(value))) throw new TypeError("Invalid Duration input field.");
@@ -4675,7 +4691,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid Duration field conversion.");
         if (conversion.property !== undefined) reference(conversion.property, ["object"]);
       }
-      if (phase === "done") reference(progress.result, ["guest-temporal-duration"]);
+      if (phase === "done" && !instant) reference(progress.result, ["guest-temporal-duration"]);
       else if (progress.result !== undefined) throw new TypeError("Unexpected Duration result.");
       if (progress.lookup !== undefined) {
         if (phase !== "done") throw new TypeError("Unexpected Duration prototype lookup.");

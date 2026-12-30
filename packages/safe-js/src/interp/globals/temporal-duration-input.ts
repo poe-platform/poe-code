@@ -20,9 +20,9 @@ export type TemporalDurationInputState = {
   lookup?: {value?: SandboxValue; depth?: number};
 };
 
-export async function readTemporalDuration(input: SandboxValue, budget: Budget, context?: SandboxCallContext): Promise<TemporalBackend.Duration> {
+export async function readTemporalDuration(input: SandboxValue, budget: Budget, context?: SandboxCallContext, progress?: TemporalDurationInputState): Promise<TemporalBackend.Duration> {
   const frame = context?.reflectionFrame?.operation === "Temporal.Duration.from" ? context.reflectionFrame : undefined;
-  const state = (frame?.state ?? {phase: "input", index: 0, cursor: 0, fields: Object.create(null)}) as TemporalDurationInputState;
+  const state = (progress ?? frame?.state ?? {phase: "input", index: 0, cursor: 0, fields: Object.create(null)}) as TemporalDurationInputState;
   if (frame !== undefined) frame.state = state as unknown as SandboxValue;
   if (isSandboxTemporalDuration(input)) {
     state.phase = "done";
@@ -37,14 +37,14 @@ export async function readTemporalDuration(input: SandboxValue, budget: Budget, 
     return result;
   }
   state.phase = "fields";
-  return TemporalBackend.Duration.from(await readTemporalPartialDuration(input, budget, context));
+  return TemporalBackend.Duration.from(await readTemporalPartialDuration(input, budget, context, state));
 }
 
-export async function readTemporalPartialDuration(input: SandboxValue, budget: Budget, context?: SandboxCallContext): Promise<Record<string, number>> {
+export async function readTemporalPartialDuration(input: SandboxValue, budget: Budget, context?: SandboxCallContext, progress?: TemporalDurationInputState): Promise<Record<string, number>> {
   if (input === null || typeof input !== "object") throw new TypeError("Partial Duration requires an object.");
   const frame = context?.reflectionFrame;
   const saved = frame?.operation === "Temporal.Duration.from" || frame?.operation === "Temporal.Duration.with" ? frame : undefined;
-  const state = (saved?.state ?? {phase: "fields", index: 0, cursor: 0, fields: Object.create(null)}) as TemporalDurationInputState;
+  const state = (progress ?? saved?.state ?? {phase: "fields", index: 0, cursor: 0, fields: Object.create(null)}) as TemporalDurationInputState;
   if (saved !== undefined) saved.state = state as unknown as SandboxValue;
   const fields = state.fields;
   const release = retainValues(budget,()=>[input,state]);

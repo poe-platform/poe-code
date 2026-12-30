@@ -17,7 +17,7 @@ import { createSandboxClosure, type SandboxCallContext, type SandboxClosure, typ
 import { budgetedBigInt } from "./bigint.js";
 import { formatTemporalInstant } from "./temporal-instant-format.js";
 import { roundTemporalInstant } from "./temporal-instant-round.js";
-import { readTemporalDuration } from "./temporal-duration-input.js";
+import { readTemporalDuration, type TemporalDurationInputState } from "./temporal-duration-input.js";
 import { createTemporalDurationConstructor } from "./temporal-duration.js";
 import { createTemporalPlainTimeConstructor } from "./temporal-plain-time.js";
 import { createTemporalPlainDateTimeConstructor } from "./temporal-plain-date-time.js";
@@ -120,17 +120,29 @@ export function createTemporalGlobal(realmBudget: Budget, clock: SandboxClosure,
       call:async ([input],context)=>{
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const epoch=temporalInstantEpoch(context?.thisValue);
-        const duration=await readTemporalDuration(input,budget,context);
-        if (duration.years!==0 || duration.months!==0 || duration.weeks!==0 || duration.days!==0)
-          throw new RangeError("Instant arithmetic does not accept calendar units.");
-        const seconds=(BigInt(duration.hours)*60n+BigInt(duration.minutes))*60n+BigInt(duration.seconds);
-        const nanoseconds=((seconds*1000n+BigInt(duration.milliseconds))*1000n+BigInt(duration.microseconds))*1000n+BigInt(duration.nanoseconds);
-        const result=createSandboxTemporalInstant(epoch+(name==="add"?nanoseconds:-nanoseconds));
-        setSandboxPrototype(result,prototype,budget);
-        createDataCheckpoint(budget,context)(result,0,true);
-        return result;
+        const frame=context?.reflectionFrame;
+        const state=(frame?.state ?? {phase:"duration",input:{phase:"input",index:0,cursor:0,fields:Object.create(null)}}) as {
+          phase:"duration"|"install";input:TemporalDurationInputState;result?:SandboxValue;lookup?:{value?:SandboxValue;depth?:number};
+        };
+        if(frame!==undefined)frame.state=state as unknown as SandboxValue;
+        const release=retainValues(budget,()=>[input,state]);
+        try {
+          if(state.phase==="duration") {
+            const duration=await readTemporalDuration(input,budget,context,state.input);
+            if (duration.years!==0 || duration.months!==0 || duration.weeks!==0 || duration.days!==0)
+              throw new RangeError("Instant arithmetic does not accept calendar units.");
+            const seconds=(BigInt(duration.hours)*60n+BigInt(duration.minutes))*60n+BigInt(duration.seconds);
+            const nanoseconds=((seconds*1000n+BigInt(duration.milliseconds))*1000n+BigInt(duration.microseconds))*1000n+BigInt(duration.nanoseconds);
+            state.result=createSandboxTemporalInstant(epoch+(name==="add"?nanoseconds:-nanoseconds));
+            state.phase="install";
+          }
+          setSandboxPrototype(state.result as object,prototype,budget,true,state.lookup ??= {});
+          createDataCheckpoint(budget,context)(state.result!,0,true);
+          return state.result!;
+        } finally {release();}
       }});
     Object.defineProperty(prototype,name,{value:method,writable:true,configurable:true});
+    reflectionMethods.set(method,`Temporal.Instant.${name}`);
     arithmetic.push(method);
   }
   for (const name of ["fromEpochMilliseconds","fromEpochNanoseconds","from"] as const) {

@@ -36,7 +36,7 @@ export function elementPins(element: CircuitElement): readonly Point[] {
   if (element.kind === "opamp") {
     const dx = element.end[0] - element.start[0], dy = element.end[1] - element.start[1], length = Math.hypot(dx, dy);
     if (!length) throw new Error(`line ${element.line}: op-amp requires a direction`);
-    const offset = (element.flags & 1 ? -1 : 1) * (element.flags & 2 ? 8 : 16);
+    const offset = (element.flags & 1 ? -1 : 1) * (element.flags & 2 ? 8 : 16) * Math.sign(dy || dx);
     const point = (side: number): Point => [element.start[0] - dy / length * offset * side, element.start[1] + dx / length * offset * side];
     return [point(-1), point(1), element.end];
   }

@@ -141,9 +141,10 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       if (inverted) emit(`<circle cx="${f(right + 3.5)}" cy="0" r="3.5" fill="${palette.surface}" stroke="${voltageColor(measurement.voltages[count]!)}"/>`);
     } else if (element.kind === "opamp") {
       const offset = element.flags & 2 ? 8 : 16;
+      const reversed = !!(element.flags & 1) !== (Math.sign(dy || dx) < 0);
       emit(`<path d="M0 -${offset}H${f(left)}M0 ${offset}H${f(left)}M${f(left)} -${offset * 2}L${f(right)} 0L${f(left)} ${offset * 2}ZM${f(right)} 0H${f(length)}" fill="${palette.surface}"/>`);
-      emit(uprightText(left + 7, -offset, element.flags & 1 ? "+" : "−"));
-      emit(uprightText(left + 7, offset, element.flags & 1 ? "−" : "+"));
+      emit(uprightText(left + 7, -offset, reversed ? "+" : "−"));
+      emit(uprightText(left + 7, offset, reversed ? "−" : "+"));
     } else if (element.kind === "voltage" || element.kind === "current") {
       lead(); emit(`<circle cx="${f(center)}" cy="0" r="18" fill="${palette.surface}"/>`);
       if (element.kind === "current") emit(`<path d="M${f(center - 9)} 0H${f(center + 9)}l-5 -4m5 4l-5 4"/>`);

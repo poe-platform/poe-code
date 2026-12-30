@@ -1759,12 +1759,37 @@ pub fn execute_git_cli_with_input(
             let mut reset_branch = false;
             let mut orphan = false;
             let mut quiet = false;
+            let mut force = false;
             let mut args = sub_args.iter().copied();
             while let Some(arg) = args.next() {
-                if matches!(arg, "-b" | "-B" | "-c" | "-C")
-                    || (subcmd == "checkout" && arg == "--orphan")
-                {
-                    let Some(name) = args.next().filter(|name| !name.starts_with('-')) else {
+                let mut takes_branch = subcmd == "checkout" && arg == "--orphan";
+                let mut attached_name = None;
+                if arg == "--quiet" {
+                    quiet = true;
+                } else if arg == "--force" {
+                    force = true;
+                } else if arg.starts_with('-') && !arg.starts_with("--") && arg != "-" {
+                    for (index, flag) in arg.char_indices().skip(1) {
+                        match flag {
+                            'q' => quiet = true,
+                            'f' => force = true,
+                            'b' | 'B' | 'c' | 'C' => {
+                                takes_branch = true;
+                                reset_branch = matches!(flag, 'B' | 'C');
+                                attached_name = arg.get(index + 1..).filter(|name| !name.is_empty());
+                                break;
+                            }
+                            _ => {}
+                        }
+                    }
+                } else if !arg.starts_with('-') || arg == "-" {
+                    positionals.push(arg);
+                }
+                if takes_branch {
+                    let Some(name) = attached_name
+                        .or_else(|| args.next())
+                        .filter(|name| !name.starts_with('-'))
+                    else {
                         return CliResult::err(
                             129,
                             format!("error: option '{arg}' requires a branch name\n"),
@@ -1773,12 +1798,7 @@ pub fn execute_git_cli_with_input(
                     if branch_name.replace(name).is_some() {
                         return CliResult::err(129, "error: multiple branch creation options\n");
                     }
-                    reset_branch = matches!(arg, "-B" | "-C");
                     orphan = arg == "--orphan";
-                } else if matches!(arg, "-q" | "--quiet") {
-                    quiet = true;
-                } else if !arg.starts_with('-') || arg == "-" {
-                    positionals.push(arg);
                 }
             }
             let create_new = branch_name.is_some();
@@ -1826,7 +1846,6 @@ pub fn execute_git_cli_with_input(
                     };
                 }
             }
-            let force = sub_args.contains(&"-f") || sub_args.contains(&"--force");
             let Some(&raw_ref_target) = positionals.first() else {
                 return CliResult::err(128, "fatal: missing branch or commit argument\n");
             };

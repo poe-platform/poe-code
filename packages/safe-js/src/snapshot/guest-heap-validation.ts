@@ -3093,6 +3093,47 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       }
       if (["create", "errors", "step", "append", "finish"].includes(phase) && node.call !== undefined) throw new TypeError("Unexpected Error child call.");
     }
+    if (["String.repeat", "String.at", "String.charAt", "String.charCodeAt", "String.codePointAt"].includes(String(node.operation))) validateIndexedString();
+    function validateIndexedString(): void {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid indexed string frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      const phases: Record<string, string[]> = {receiver: ["value"], string: ["value"], number: ["text"], apply: ["text", "number"], result: ["text", "number", "result"]};
+      if (!Object.hasOwn(phases, phase)) throw new TypeError("Invalid indexed string phase.");
+      fields(progress, ["phase", ...phases[phase]], ["conversion"]);
+      if (progress.text !== undefined && typeof progress.text !== "string") throw new TypeError("Invalid indexed string receiver.");
+      if (phase === "string" && progress.value !== null && typeof progress.value === "object" &&
+          !["undefined", "bigint", "number"].includes(String(record(progress.value).kind)) && reference(progress.value).kind !== "symbol")
+        throw new TypeError("Invalid indexed string primitive.");
+      if (phase === "apply" || phase === "result") {
+        let number = progress.number;
+        if (number !== null && typeof number === "object") {
+          const encoded = record(number); fields(encoded, ["kind", "value"]);
+          if (encoded.kind !== "number" || !["NaN", "Infinity", "-Infinity", "-0"].includes(String(encoded.value))) throw new TypeError("Invalid string index.");
+          number = Number(encoded.value);
+        }
+        if (typeof number !== "number") throw new TypeError("Invalid string index.");
+        if (phase === "result") {
+          const method = String(node.operation).slice("String.".length) as "repeat" | "at" | "charAt" | "charCodeAt" | "codePointAt";
+          let expected: string | number | undefined;
+          try {expected = (progress.text as string)[method](number);}
+          catch {throw new TypeError("Invalid indexed string result.");}
+          const result = progress.result;
+          if (expected === undefined ? !absent(result) : Number.isNaN(expected)
+            ? result === null || typeof result !== "object" || record(result).kind !== "number" || record(result).value !== "NaN"
+            : result !== expected) throw new TypeError("Invalid indexed string result.");
+        }
+      }
+      if (progress.conversion !== undefined) {
+        if (phase !== "receiver" && phase !== "number") throw new TypeError("Unexpected indexed string conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value" ||
+            conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid indexed string conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+      }
+      if (node.call !== undefined && phase !== "receiver" && phase !== "number") throw new TypeError("Unexpected indexed string child call.");
+    }
     if (node.operation === "String.fromCharCode" || node.operation === "String.fromCodePoint") {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid string code frame.");
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase), index = integer(progress.index);

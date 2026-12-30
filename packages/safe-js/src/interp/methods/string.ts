@@ -8,7 +8,7 @@ import { Budget, isFatalSandboxError, resumableBudgetErrors } from "../budget.js
 import { invokeBuiltinClosure } from "../builtin-call.js";
 import { CompileScope } from "../regex/compile-guard.js";
 import { advanceStringIndex, normalizeLastIndex, createRegexMatchProgress, type RegexMatch, type RegexMatchProgress } from "../regex/engine.js";
-import { sandboxNumber, sandboxString } from "../string-coercion.js";
+import { objectToPrimitive, sandboxNumber, sandboxString } from "../string-coercion.js";
 import { retainValues, runResources } from "../resources.js";
 import { createIntrinsicArray, getSandboxDataProperty, getSandboxPropertyDescriptor, getSandboxPrototype, hasExplicitSandboxPrototype, hasRegexPropertyOverride, setSandboxPrototype } from "../object-model.js";
 import { readPropertyDescriptor } from "../accessors.js";
@@ -172,6 +172,8 @@ export function callStringMethod(
 ): SandboxValue | Promise<SandboxValue> {
   if (value === null || value === undefined)
     throw new TypeError(`String#${methodName} requires a non-null receiver.`);
+  if (methodName === "repeat" || methodName === "at" || methodName === "charAt" || methodName === "charCodeAt" || methodName === "codePointAt")
+    return callStringIndexed(value, methodName, args, budget, context);
   if (methodName === "replace" || methodName === "replaceAll")
     return callReplaceLikeMethod(value, methodName, args, budget, callClosure, context);
   const symbol = methodName === "match" ? Symbol.match
@@ -250,6 +252,56 @@ export function callStringMethod(
   return dispatch();
 }
 
+async function callStringIndexed(
+  receiver: SandboxValue,
+  method: "repeat" | "at" | "charAt" | "charCodeAt" | "codePointAt",
+  args: readonly SandboxValue[],
+  budget: Budget,
+  context?: SandboxCallContext
+): Promise<SandboxValue> {
+  const frame = context?.reflectionFrame?.operation === `String.${method}` ? context.reflectionFrame : undefined;
+  const state = (frame?.state ?? {phase: "receiver", value: receiver}) as {
+    phase: "receiver" | "string" | "number" | "apply" | "result";
+    value?: SandboxValue; text?: string; number?: number; result?: string | number;
+    conversion?: PrimitiveConversionState;
+  };
+  if (frame !== undefined) frame.state = state as unknown as SandboxValue;
+  const release = retainValues(budget, () => [receiver, ...args, state as unknown as SandboxValue]);
+  try {
+    if (state.phase === "receiver") {
+      if (state.value !== null && typeof state.value === "object") state.value = await objectToPrimitive(
+        state.value, budget, context, new Set(), "string", false,
+        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+      delete state.conversion;
+      state.phase = "string";
+    }
+    if (state.phase === "string") {
+      try {state.text = await sandboxString(state.value, budget, context);}
+      catch (error) {
+        if (frame?.state === state && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+        throw error;
+      }
+      delete state.value;
+      state.phase = "number";
+    }
+    if (state.phase === "number") {
+      state.number = await sandboxNumber(args[0], budget, context, false,
+        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+      delete state.conversion;
+      state.phase = "apply";
+    }
+    if (state.phase === "apply") {
+      state.result = state.text![method](state.number!);
+      state.phase = "result";
+    }
+    try {return typeof state.result === "string" ? budget.allocateString(state.result) : state.result;}
+    catch (error) {
+      if (frame?.state === state && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+      throw error;
+    }
+  } finally {release();}
+}
+
 function callStringMethodBody(
   value: string,
   methodName: StringMethodName,
@@ -287,16 +339,6 @@ function callStringMethodBody(
     if (args.slice(0, 2).every(argument => argument === null || (typeof argument !== "object" && typeof argument !== "function")))
       return budget.allocateString(value[methodName](args[0] as number, args[1] as string | undefined));
     return callStringPadding(value, methodName, args, budget, context);
-  }
-  if (methodName === "repeat" || methodName === "at" || methodName === "charAt" || methodName === "charCodeAt" || methodName === "codePointAt") {
-    const apply = (number: number) => {
-      const result = value[methodName](number);
-      return typeof result === "string" ? budget.allocateString(result) : result;
-    };
-    const number = sandboxNumber(args[0], budget, context);
-    if (typeof number === "number") return apply(number);
-    const release = retainValues(budget, () => [value, ...args]);
-    return number.then(apply).finally(release);
   }
 
   if (methodName === "isWellFormed") {

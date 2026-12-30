@@ -281,6 +281,11 @@ export const reflectionPaths = {
   "RegExp.escape": ["RegExp", "escape"],
   "RegExp.source": ["RegExp", "prototype", "source", "get"],
   "RegExp.flags": ["RegExp", "prototype", "flags", "get"],
+  "String.repeat": ["String", "prototype", "repeat"],
+  "String.at": ["String", "prototype", "at"],
+  "String.charAt": ["String", "prototype", "charAt"],
+  "String.charCodeAt": ["String", "prototype", "charCodeAt"],
+  "String.codePointAt": ["String", "prototype", "codePointAt"],
   "String.match": ["String", "prototype", "match"],
   "String.search": ["String", "prototype", "search"],
   "String.matchAll": ["String", "prototype", "matchAll"],
@@ -366,6 +371,7 @@ export const reflectionPaths = {
 export type ReflectionOperation=keyof typeof reflectionPaths | "Host.await" | "Proxy.apply" | "Proxy.construct" | "Bound.construct" | "Class.construct" | "Function.construct" | "Import" | "Promise.fulfill" | "Promise.aggregate" | "Promise.finally" | "AsyncCleanup" | "Scope.dispose" | "Class.heritage" | "Class.key" | "AsyncGenerator.resume";
 // These operations retain their own progress when a step limit interrupts native work.
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
+  "String.repeat", "String.at", "String.charAt", "String.charCodeAt", "String.codePointAt",
   "String.fromCharCode", "String.fromCodePoint",
   "String.raw",
   "Temporal.PlainTime.from", "Temporal.PlainTime.with",

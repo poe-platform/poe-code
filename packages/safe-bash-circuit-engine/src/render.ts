@@ -1,5 +1,6 @@
 import { circuitLimits, type Circuit, type CircuitLimits, type CircuitState } from "./types.js";
 import { elementPins } from "./geometry.js";
+import { scopeMeasurement } from "./scope-measurement.js";
 
 export interface CircuitRenderOptions {
   readonly theme?: "light" | "dark";
@@ -544,13 +545,93 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     minX = Math.min(minX, box.left - 16); minY = Math.min(minY, box.top - 16);
     maxX = Math.max(maxX, box.right + 16); maxY = Math.max(maxY, box.bottom + 16);
   }
-  const width = Math.max(400, maxX - minX), height = Math.max(240, maxY - minY);
-  emit(`<svg xmlns="http://www.w3.org/2000/svg" width="${f(width)}" height="${f(height + 52)}" viewBox="0 0 ${f(width)} ${f(height + 52)}" role="img" aria-label="Circuit simulation" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">`);
+  const scopes = (circuit.scopes ?? []).map((scope, index) => ({ scope, index }))
+    .filter(({ scope }) => !(scope.flags & (64 | 1024)) && !scope.plots.some(plot => plot.flags & 1));
+  const positions = [...new Set(scopes.map(({ scope }) => scope.position))].sort((a, b) => a - b);
+  const scopeColumns = Math.min(3, positions.length);
+  const width = Math.max(400, maxX - minX, scopeColumns * 296 + 16), height = Math.max(240, maxY - minY);
+  const columns = Math.max(1, Math.min(positions.length, Math.floor((width - 32) / 280)));
+  const panelWidth = (width - 32 - (columns - 1) * 16) / columns;
+  const legendColumns = Math.max(1, Math.floor((panelWidth - 32) / 150));
+  let scopeBottom = height + 52, rowTop = scopeBottom;
+  const panels = scopes.map(({ scope, index }) => {
+    const plots = scope.plots.map((plot, plotIndex) => ({ plot, plotIndex,
+      unit: scopeMeasurement(circuit.elements[plot.element]!, state.elements[plot.element]!, plot.value).unit }))
+      .filter(({ unit }) => unit === "A" ? scope.flags & 1 : unit === "V" ? scope.flags & 2 : true);
+    return { scope, index, plots, height: 202 + Math.ceil(plots.length / legendColumns) * 16 };
+  });
+  const laidOut = [];
+  for (let group = 0; group < positions.length; group++) {
+    if (group % columns === 0) rowTop = scopeBottom;
+    let top = rowTop;
+    for (const panel of panels.filter(panel => panel.scope.position === positions[group])) {
+      laidOut.push({ ...panel, x: 16 + (panelWidth + 16) * (group % columns), y: top });
+      top += panel.height + 16;
+    }
+    scopeBottom = Math.max(scopeBottom, top);
+  }
+  emit(`<svg xmlns="http://www.w3.org/2000/svg" width="${f(width)}" height="${f(scopeBottom)}" viewBox="0 0 ${f(width)} ${f(scopeBottom)}" role="img" aria-label="Circuit simulation" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">`);
   emit(`<rect width="100%" height="100%" rx="12" fill="${palette.canvas}"/><path d="M0 52H${f(width)}" stroke="${palette.border}"/>`);
   emit(`<text x="24" y="32" fill="${palette.text}" font-size="14" font-weight="600">Circuit</text><text x="${f(width - 24)}" y="32" fill="${palette.muted}" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" text-anchor="end">${escape(formatQuantity(state.time, "s"))}</text>`);
   if (!circuit.elements.length) emit(text(width / 2, 52 + height / 2, "Empty circuit", palette.muted, 14));
-  emit(`<g transform="translate(${f(-minX)} ${f(52 - minY)})" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none">`);
+  emit(`<g transform="translate(${f(-minX + (positions.length ? (width - (maxX - minX)) / 2 : 0))} ${f(52 - minY)})" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none">`);
   parts.push(body);
-  emit("</g></svg>");
+  emit("</g>");
+  for (const { scope, index, plots, x, y, height: panelHeight } of laidOut) {
+    const plotWidth = panelWidth - 32, plotHeight = 110, slots = Math.max(2, Math.floor(plotWidth));
+    const samples = (state.scopes?.[index]?.samples ?? []).slice(-slots);
+    const end = samples.at(-1)?.time ?? state.time, duration = slots * scope.speed * circuit.timeStep;
+    emit(`<g data-scope="${index}"><rect x="${f(x)}" y="${f(y)}" width="${f(panelWidth)}" height="${f(panelHeight)}" rx="8" fill="${palette.surface}" stroke="${palette.border}"/>`);
+    emit(text(x + 16, y + 22, scope.label || `${circuit.elements[scope.element]!.kind} · ${scope.element + 1}`, palette.text, 12, "start"));
+    const primary = plots[0];
+    if (primary && samples.length) {
+      const max = Math.max(...samples.map(sample => sample.maximum[primary.plotIndex]!));
+      const min = Math.min(...samples.map(sample => sample.minimum[primary.plotIndex]!));
+      if (!(scope.flags & 4)) emit(text(x + 16, y + 40, `max ${formatQuantity(max, primary.unit)}`, palette.muted, 10, "start"));
+      if (scope.flags & 16) emit(text(x + panelWidth - 16, y + 40, `min ${formatQuantity(min, primary.unit)}`, palette.muted, 10, "end"));
+    }
+    emit(`<svg x="${f(x + 16)}" y="${f(y + 50)}" width="${f(plotWidth)}" height="${plotHeight}" viewBox="0 0 ${f(plotWidth)} ${plotHeight}" overflow="hidden">`);
+    for (let tick = 0; tick <= 8; tick++) {
+      emit(`<path d="M0 ${f(tick * plotHeight / 8)}H${f(plotWidth)}M${f(tick * plotWidth / 8)} 0V${plotHeight}" stroke="${palette.border}" stroke-width=".5"/>`);
+    }
+    const ranges = plots.map(({ plot, plotIndex }) => {
+      const maximum = Math.max(0, ...samples.map(sample => Math.max(Math.abs(sample.minimum[plotIndex]!), Math.abs(sample.maximum[plotIndex]!))));
+      if (scope.flags & 0x200000 && plot.manualScale !== undefined) return plot.manualScale * 4;
+      let range = plot.scale;
+      while (range < maximum && Number.isFinite(range * 2)) range *= 2;
+      while (maximum > 0 && range / 2 >= maximum) range /= 2;
+      return range;
+    });
+    for (let trace = 0; trace < plots.length; trace++) {
+      if (scope.flags & 0x200000) continue;
+      ranges[trace] = Math.max(...ranges.filter((_, index) => plots[index]!.plot.value === plots[trace]!.plot.value));
+    }
+    const colors = [palette.accent, dark ? "#fbbf24" : "#b45309", dark ? "#c084fc" : "#9333ea", dark ? "#34d399" : "#047857", "#f472b6", "#22d3ee"];
+    for (const [trace, { plot, plotIndex, unit }] of plots.entries()) {
+      const range = ranges[trace]!, offset = scope.flags & 0x200000 ? plot.position ?? 0 : 0;
+      const py = (value: number): number => plotHeight / 2 - value / range * plotHeight / 2 - offset / 200 * plotHeight;
+      const color = plots.length === 1 && unit === "A" ? colors[1]! : colors[trace % colors.length]!;
+      if (samples.length) {
+        let path = "", envelope = "";
+        for (const [i, sample] of samples.entries()) {
+          const px = plotWidth * (1 - (end - sample.time) / duration);
+          path += `${i ? "L" : "M"}${f(px)} ${f(py(sample.values[plotIndex]!))}`;
+          envelope += `M${f(px)} ${f(py(sample.minimum[plotIndex]!))}V${f(py(sample.maximum[plotIndex]!))}`;
+        }
+        emit(`<path data-scope-trace="${plotIndex}" d="${path}${envelope}" fill="none" stroke="${color}" stroke-width="1.25"/>`);
+      }
+    }
+    emit("</svg>");
+    for (const [trace, { plot, unit }] of plots.entries()) {
+      const color = plots.length === 1 && unit === "A" ? colors[1]! : colors[trace % colors.length]!;
+      emit(text(x + 16 + trace % legendColumns * (panelWidth - 32) / legendColumns,
+        y + 178 + Math.floor(trace / legendColumns) * 16,
+        `${unit === "A" ? "I" : unit === "V" ? "V" : unit === "W" ? "P" : "R"}${plot.element + 1} · ${formatQuantity(ranges[trace]! / 4, `${unit}/div`)}`, color, 10, "start"));
+    }
+    emit(text(x + 16, y + panelHeight - 12, formatQuantity(end - duration, "s"), palette.muted, 10, "start"));
+    emit(text(x + panelWidth - 16, y + panelHeight - 12, formatQuantity(end, "s"), palette.muted, 10, "end"));
+    emit("</g>");
+  }
+  emit("</svg>");
   return parts.join("");
 }

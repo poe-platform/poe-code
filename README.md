@@ -11,7 +11,7 @@ Power your favorite coding agents (Claude Code, Codex, OpenCode, Pi, and more) w
 
 Configure an agent once and use its normal CLI or desktop app, or spawn one-off prompts through Poe. SafeJS, Safe Bash, and document/CSV processing are separate packages and are not included in Poe Code.
 
-[Falstad circuit previews](packages/safe-bash-command-falstad/README.md) render offline in browsers or run as a plugin in an installed Safe Bash shell.
+[Falstad circuit previews](packages/safe-bash-command-falstad/README.md) render schematics and saved waveforms offline in browsers or run as a plugin in an installed Safe Bash shell.
 
 ## Quickstart
 

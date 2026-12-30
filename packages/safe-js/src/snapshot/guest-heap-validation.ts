@@ -3134,6 +3134,35 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       }
       if (node.call !== undefined && phase !== "receiver" && phase !== "number") throw new TypeError("Unexpected indexed string child call.");
     }
+    if (["String.slice", "String.substring", "String.substr"].includes(String(node.operation))) validateStringRange();
+    function validateStringRange(): void {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid string range frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      const phases: Record<string, string[]> = {receiver: ["value"], string: ["value"], start: ["text"], end: ["text", "start"], apply: ["text", "start", "end"]};
+      if (!Object.hasOwn(phases, phase)) throw new TypeError("Invalid string range phase.");
+      fields(progress, ["phase", ...phases[phase]], ["conversion"]);
+      if (progress.text !== undefined && typeof progress.text !== "string") throw new TypeError("Invalid string range receiver.");
+      if (phase === "string" && progress.value !== null && typeof progress.value === "object" &&
+          !["undefined", "bigint", "number"].includes(String(record(progress.value).kind)) && reference(progress.value).kind !== "symbol")
+        throw new TypeError("Invalid string range primitive.");
+      for (const key of ["start", "end"]) if (Object.hasOwn(progress, key)) {
+        const value = progress[key];
+        if (key === "end" && absent(value)) continue;
+        if (typeof value === "number") continue;
+        const encoded = record(value); fields(encoded, ["kind", "value"]);
+        if (encoded.kind !== "number" || !["NaN", "Infinity", "-Infinity", "-0"].includes(String(encoded.value))) throw new TypeError("Invalid string range index.");
+      }
+      if (progress.conversion !== undefined) {
+        if (!["receiver", "start", "end"].includes(phase)) throw new TypeError("Unexpected string range conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value" ||
+            conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid string range conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+      }
+      if (node.call !== undefined && (phase === "string" || phase === "apply")) throw new TypeError("Unexpected string range child call.");
+    }
     if (node.operation === "String.fromCharCode" || node.operation === "String.fromCodePoint") {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid string code frame.");
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase), index = integer(progress.index);

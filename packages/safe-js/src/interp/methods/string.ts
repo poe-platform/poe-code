@@ -174,6 +174,8 @@ export function callStringMethod(
     throw new TypeError(`String#${methodName} requires a non-null receiver.`);
   if (methodName === "repeat" || methodName === "at" || methodName === "charAt" || methodName === "charCodeAt" || methodName === "codePointAt")
     return callStringIndexed(value, methodName, args, budget, context);
+  if (methodName === "slice" || methodName === "substring" || methodName === "substr")
+    return callStringRange(value, methodName, args, budget, context);
   if (methodName === "replace" || methodName === "replaceAll")
     return callReplaceLikeMethod(value, methodName, args, budget, callClosure, context);
   const symbol = methodName === "match" ? Symbol.match
@@ -320,11 +322,6 @@ function callStringMethodBody(
   }
   if (methodName === "concat" && args.some(argument => argument !== null && typeof argument === "object")) {
     return callConcat(value, args, budget, context);
-  }
-  if (methodName === "slice" || methodName === "substring" || methodName === "substr") {
-    if (args.slice(0, 2).every(argument => argument === null || (typeof argument !== "object" && typeof argument !== "function")))
-      return budget.allocateString(value[methodName](args[0] as number, args[1] as number | undefined));
-    return callStringRange(value, methodName, args, budget, context);
   }
   if (methodName === "normalize") {
     const form = args[0];

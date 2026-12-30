@@ -23,7 +23,7 @@ import { coerceThrownValue, createSubsetErrorValue, createThrowCompletion, isCap
 import { acquireSandboxIterator, closeIterator, getSandboxIterator, readIteratorResult, type IteratorAcquisition, type IteratorSnapshot, type SandboxIterator } from "./iteration.js";
 import { retainValues, runResources } from "./resources.js";
 import { captureJobAttribution, runPromiseJob, SandboxJobQueue } from "./jobs.js";
-import { observeSandboxPromise, trackSandboxPromise, unrepresentedPromiseContinuations, withFatalPromiseCleanup } from "./promise-tracker.js";
+import { assertPromiseExecutionAllowed, observeSandboxPromise, trackSandboxPromise, unrepresentedPromiseContinuations, withFatalPromiseCleanup } from "./promise-tracker.js";
 import { promiseResolvingFunctions, promiseResolverActions } from "./promise-resolvers.js";
 import { promiseContinuations, promiseReactionResults, linkPromiseAggregateProducer } from "./promise-continuations.js";
 import { promiseFinallyHandlers, type PromiseFinallyHandler, promiseCapabilityExecutors, type PromiseCapabilityExecutorState } from "./promise-continuations.js";
@@ -1329,6 +1329,14 @@ function runCapabilityReaction(
   continuation?: Extract<PromiseContinuation, {kind: "reaction"}>
 ): Promise<undefined> {
   return runPromiseJob(async () => {
+    try {assertPromiseExecutionAllowed();}
+    catch (error) {
+      if (isFatalSandboxError(error) && error.code === "budgetExceeded") {
+        SandboxJobQueue.requestFailureCheckpoint();
+        await SandboxJobQueue.checkpoint();
+      }
+      throw error;
+    }
     if (continuation !== undefined) continuation.phase = "running";
     if (isFatalSandboxError(value) || isFatalHostError(value)) {
       throw value;
@@ -1382,6 +1390,15 @@ function runCapabilityReaction(
       finally {iterator.invokeOperation = previous;}
     }
     if (continuation !== undefined) continuation.settlement = {status: completion, value: result};
+    try {assertPromiseExecutionAllowed();}
+    catch (error) {
+      if (continuation !== undefined && isFatalSandboxError(error) && error.code === "budgetExceeded") {
+        continuation.phase = "waiting";
+        SandboxJobQueue.requestFailureCheckpoint();
+        await SandboxJobQueue.checkpoint();
+      }
+      throw error;
+    }
     await invokeReactionClosure(completion === "fulfilled" ? capability.resolve : capability.reject,
       [result], undefined, context, budget, continuation);
     if (continuation !== undefined) continuation.phase = "completed";

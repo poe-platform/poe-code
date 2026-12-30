@@ -1,5 +1,5 @@
 import { validateGuestHeapSource } from "./snapshot/guest-heap-source.js";
-import { hashParsedAst, hashSource } from "./parse/hash.js";
+import { hashCompilationSource, hashParsedAst, hashSource } from "./parse/hash.js";
 import { SandboxError, type CompileOwner } from "./interp/budget.js";
 import { replaceErrorStack } from "./error/shape.js";
 import { SnapshotValidationError, validateDumpEnvelope, validateRuntimeSnapshotDescriptors } from "./snapshot/validation.js";
@@ -61,7 +61,9 @@ export function restore<TSnapshot extends SafeJSSnapshot>(
     validateSnapshotMigration(snapshot.migration, snapshot.sourceHash, owner);
 
     const includeFunctionSource = snapshot.executionSemantics !== "jobs-v6" && snapshot.executionSemantics !== "jobs-v7";
-    const currentSourceHash = snapshot.sourceType === "module" ? hashSource(options.source, owner, includeFunctionSource, "module")
+    const compiling = snapshot.sourceHash.startsWith("raw:");
+    const currentSourceHash = compiling ? hashCompilationSource(options.source, snapshot.sourceType, options.importSpecifiers)
+      : snapshot.sourceType === "module" ? hashSource(options.source, owner, includeFunctionSource, "module")
       : options.importSpecifiers === undefined
       ? hashSource(options.source, owner, includeFunctionSource)
       : hashParsedAst(parseExecutableModule(options.source, "<input>", owner, options.importSpecifiers), includeFunctionSource);
@@ -70,7 +72,7 @@ export function restore<TSnapshot extends SafeJSSnapshot>(
       throw new SnapshotMismatchError(snapshot.sourceHash, currentSourceHash);
     }
 
-    if (snapshot.heap !== undefined && typeof snapshot.heap === "object" && snapshot.heap !== null) {
+    if (!compiling && snapshot.heap !== undefined && typeof snapshot.heap === "object" && snapshot.heap !== null) {
       try { validateGuestHeapSource(snapshot.heap as Record<string, unknown>, snapshot.sourceType === "module"
         ? parseSourceModule(options.source, "<input>", owner).module
         : parseExecutableModule(options.source, "<input>", owner, options.importSpecifiers), owner); }

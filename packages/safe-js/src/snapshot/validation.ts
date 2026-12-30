@@ -1,3 +1,4 @@
+import {hashCompilationSource} from "../parse/hash.js";
 import { validateRegexPattern } from "./regex-pattern.js";
 import {isNumericTypedArray} from "../interp/typed-array.js";
 import { retainedAccessorClosures } from "../interp/accessors.js";
@@ -64,6 +65,7 @@ type ValidationState = {
   allowHostFunctionState?: boolean;
   scopeResourceNodes?: ReadonlySet<unknown>;
   compilationStates?: ReadonlySet<unknown>;
+  compilationRoot?: unknown;
 };
 
 export function validateSnapshotData(value: unknown): void {
@@ -131,7 +133,11 @@ export function validateDumpEnvelope(
   validateDumpHeap(root, state);
   if (options.source !== undefined && root.heap !== undefined) {
     try {
-      validateGuestHeapSource(root.heap as Record<string, unknown>, root.sourceType === "module"
+      if ((root.sourceHash as string).startsWith("raw:")) {
+        const execution = root.execution as {id: number};
+        const compiler = (root.heap as Record<string, {syntax: {body: string}}>)[String(execution.id)];
+        if (compiler.syntax.body !== options.source) throw new TypeError("Initial compilation source differs from the supplied source.");
+      } else validateGuestHeapSource(root.heap as Record<string, unknown>, root.sourceType === "module"
         ? parseSourceModule(options.source).module : parseExecutableModule(options.source));
     }
     catch (error) { fail("invalidValue", "$.heap", String(error)); }
@@ -257,6 +263,33 @@ function validateDumpReferences(
   allowedContinuationKind?: string
 ): void {
   if (role === "root") {
+    if (typeof value === "object" && value !== null && "sourceHash" in value &&
+        typeof value.sourceHash === "string" && value.sourceHash.startsWith("raw:")) {
+      const root = value as Record<string, unknown>;
+      const scopes = root.scopeChain as Array<{bindings: Record<string, unknown>}> | undefined;
+      const execution = root.execution ?? scopes?.[0]?.bindings.execution;
+      const reference = requireRecord(execution, "$.execution");
+      const compiler = heap[String(reference.id)] as {kind?: string; syntax?: {kind?: string; body?: string; importSpecifiers?: string[]; compactAst?: boolean; sharedPositions?: boolean}; parsing?: boolean} | undefined;
+      if (reference.kind !== "ref" || compiler?.kind !== "dynamic-compilation" || compiler.parsing !== undefined ||
+          compiler.syntax?.kind !== (root.sourceType === "module" ? "module" : "executable"))
+        fail("invalidValue", "$.execution", "expected pending initial compilation");
+      const syntax = compiler.syntax!;
+      if (typeof syntax.body !== "string" ||
+          hashCompilationSource(syntax.body, root.sourceType as "module" | undefined, syntax.importSpecifiers) !== root.sourceHash ||
+          (root.sourceType === "module" ? syntax.compactAst !== true || syntax.sharedPositions !== true || syntax.importSpecifiers !== undefined
+            : syntax.compactAst !== undefined || syntax.sharedPositions !== undefined))
+        fail("invalidValue", "$.execution", "initial compilation does not match its source and grammar");
+      const allowed = new Set(["version", "executionSemantics", "sourceHash", "sourceType", "bindings", "execution", "heap",
+        ...(scopes === undefined ? [] : ["scopeChain", "currentAstNodeId", "callStack", "pendingPromises", "moduleBindings"])]);
+      if (Object.keys(root).some(key => root[key] !== undefined && !allowed.has(key)) ||
+          Object.keys(root.bindings ?? {}).length !== 0 ||
+          scopes !== undefined && (scopes.length !== 1 || Object.keys(scopes[0].bindings).join() !== "execution" ||
+            root.currentAstNodeId !== 0 || (root.callStack as unknown[]).length !== 0 ||
+            (root.pendingPromises as unknown[]).length !== 0 || Object.keys(root.moduleBindings as object).length !== 0) ||
+          Object.values(heap).some(raw => !["dynamic-compilation", "object", "array", "map", "set"].includes(String((raw as {kind?: string}).kind))))
+        fail("invalidValue", "$", "initial compilation cannot contain execution state");
+      state.compilationRoot = execution;
+    }
     const resources = new Set<unknown>();
     for (const rawNode of Object.values(heap)) {
       const node = rawNode as Record<string, unknown>;
@@ -268,6 +301,7 @@ function validateDumpReferences(
     const compilations = new Set<unknown>();
     for (const raw of Object.values(heap)) {
       const frame = raw as Record<string, unknown>;
+      if (frame.kind === "source-module-graph") for (const progress of frame.preparing as unknown[] ?? []) compilations.add(progress);
       if (frame.kind !== "reflection-frame" || !["Function.create", "AsyncFunction.create", "GeneratorFunction.create", "AsyncGeneratorFunction.create"].includes(String(frame.operation))) continue;
       const owner = heap[String((frame.state as {id?: number})?.id)] as {entries?: unknown} | undefined;
       if (owner?.entries !== undefined) compilations.add(owner.entries);
@@ -340,8 +374,8 @@ function validateDumpReferences(
       role === "heap-node" && ((record.kind === "thenable-resolver" && key === "continuation") ||
         (record.kind === "pending-promise" && key === "thenable")),
       role === "heap-node" && ["guest-function", "guest-class", "guest-generator", "guest-array"].includes(String(record.kind)) && key === "dynamicSource",
-      role === "heap-node" && record.kind === "reflection-frame" && record.operation === "Eval.parse" && key === "state" ||
-        role === "property-map" && state.compilationStates?.has(record) && key === "compilation" ? "dynamic-compilation"
+      entry === state.compilationRoot || role === "heap-node" && record.kind === "reflection-frame" && record.operation === "Eval.parse" && key === "state" ||
+        state.compilationStates?.has(record) && key === "compilation" ? "dynamic-compilation"
         : (role === "continuation-call" || role === "expression" && (record.kind === "call" || record.kind === "tagged" || record.kind === "new")) && key === "consumer" ? "iterator-consumer"
         : (role === "continuation-call" || role === "expression" && (record.kind === "field" || record.kind === "class" || record.kind === "await" || record.kind === "yield-delegate" || record.kind === "for-of-iterator" || record.kind === "dynamic-import" || record.kind === "array-call" || record.kind === "binding" || record.kind === "identifier-assignment" || record.kind === "update" || record.kind === "call" || record.kind === "tagged" || record.kind === "new" || record.kind === "member" || record.kind === "member-assignment" || record.kind === "binary")) && key === "frame" ? "sync-frame"
         : role === "resource-state" && key === "cleanup" ? "async-cleanup"

@@ -1,4 +1,5 @@
 import {parseRegex} from "../interp/regex/parse.js";
+import {admitJson, type JsonAdmissionState} from "../interp/globals/json-admission.js";
 import {buildDynamicCompilationSyntax, parseSourceModule} from "../parse/parser.js";
 import type {DynamicCompilationInput} from "../parse/dynamic-compilation.js";
 import { validateRegexPattern } from "./regex-pattern.js";
@@ -282,13 +283,25 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       fields(input, ["kind", "body", "context"], ["compactAst"]);
       if (input.compactAst !== undefined && input.compactAst !== true) throw new TypeError("Invalid syntax storage.");
       validateGuestHeapNode({kind: "guest-script", body: input.body, context: input.context}, heap);
+    } else if (input.kind === "module" || input.kind === "executable") {
+      fields(input, ["kind", "body"], input.kind === "module" ? ["compactAst", "sharedPositions"] : ["importSpecifiers"]);
+      if (typeof input.body !== "string") throw new TypeError("Invalid compilation source.");
+      for (const key of ["compactAst", "sharedPositions"])
+        if (input[key] !== undefined && input[key] !== true) throw new TypeError("Invalid syntax storage.");
+      if (input.importSpecifiers !== undefined && !array(input.importSpecifiers).every(value => typeof value === "string"))
+        throw new TypeError("Invalid compilation import specifiers.");
     } else {
       fields(input, ["kind", "body", "parameters"]);
       if (!["normal", "async", "generator", "async-generator"].includes(String(input.kind))) throw new TypeError("Invalid compiler kind.");
       validateGuestHeapNode({kind: "guest-source", body: input.body, parameters: input.parameters, functionKind: input.kind}, heap);
     }
     const prefix = `${input.kind === "async" || input.kind === "async-generator" ? "async " : ""}function${input.kind === "generator" || input.kind === "async-generator" ? "*" : ""}`;
-    const length = (input.body as string).length + (input.kind === "eval" ? 0 : prefix.length + " anonymous(\n) {\n\n}".length + (input.parameters as string).length);
+    const length = (input.body as string).length + (["eval", "module", "executable"].includes(String(input.kind)) ? 0 : prefix.length + " anonymous(\n) {\n\n}".length + (input.parameters as string).length);
+    if (input.kind === "module" && (node.index as number) < length) {
+      if (["task", "operation", "allocation", "scan", "scratch", "guard", "parser"].some(key => node[key] !== undefined))
+        throw new TypeError("Compiler work precedes its source charge.");
+      return true;
+    }
     if (node.index !== length) throw new TypeError("Incomplete syntax source charge.");
     const syntax = buildDynamicCompilationSyntax({index: node.index as number}, input as DynamicCompilationInput);
     const taskIndex = integer(node.task ?? 0), operationIndex = integer(node.operation ?? 0);
@@ -364,7 +377,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
   };
   if (node.kind === "source-module-graph") {
-    fields(node, ["kind", "scope", "records", "requests", "imports"], ["entry", "evaluationStack", "groups", "entryGroup", "linking", "namespaces", "resolutions"]);
+    fields(node, ["kind", "scope", "records", "requests", "imports"], ["entry", "evaluationStack", "groups", "entryGroup", "loading", "preparing", "linking", "namespaces", "resolutions"]);
     reference(node.scope, ["scope-frame"]);
     const attributes = (value: unknown) => {
       const names = new Set<string>();
@@ -387,7 +400,51 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if (ids.size !== records.length || records.length > maxArrayLength ||
       records.some(entry => typeof entry.id !== "string" || entry.id.length === 0))
       throw new TypeError("Invalid module graph identities.");
-    if (node.entry !== undefined && !ids.has(node.entry)) throw new TypeError("Unknown module entry.");
+    const source = (value: unknown) => {
+      const source = record(value);
+      fields(source, ["id", "source"], ["type"]);
+      if (typeof source.id !== "string" || source.id.length === 0 || typeof source.source !== "string" ||
+          source.type !== undefined && source.type !== "json") throw new TypeError("Invalid pending module source.");
+      return source;
+    };
+    const preparing = new Set<unknown>();
+    for (const raw of array(node.preparing ?? [])) {
+      const progress = record(raw);
+      fields(progress, ["source"], ["charged", "compilation", "json"]);
+      const input = source(progress.source);
+      if (preparing.has(input.id) || ids.has(input.id) || progress.charged !== undefined && progress.charged !== true)
+        throw new TypeError("Invalid pending module identity.");
+      preparing.add(input.id);
+      if (progress.compilation !== undefined) {
+        const compiler = reference(progress.compilation, ["dynamic-compilation"]), syntax = record(compiler.syntax);
+        if (input.type !== undefined || progress.charged !== true || syntax.kind !== "module" || syntax.body !== input.source ||
+            syntax.compactAst !== true || syntax.sharedPositions !== true || compiler.parsing !== undefined)
+          throw new TypeError("Invalid pending source compilation.");
+      }
+      if (progress.json !== undefined) {
+        if (input.type !== "json" || progress.charged !== true) throw new TypeError("Unexpected JSON module admission.");
+        const json = record(progress.json);
+        fields(json, ["charged", "index", "quoted", "escaped", "frames"]);
+        const length = (input.source as string).length;
+        if (integer(json.charged) > length || integer(json.index) > length ||
+            json.index !== 0 && json.charged !== length || typeof json.quoted !== "boolean" || typeof json.escaped !== "boolean")
+          throw new TypeError("Invalid JSON module admission cursor.");
+        for (const rawFrame of array(json.frames)) {
+          const frame = record(rawFrame);
+          fields(frame, ["array", "entries", "expectingValue"]);
+          if (typeof frame.array !== "boolean" || typeof frame.expectingValue !== "boolean") throw new TypeError("Invalid JSON module admission frame.");
+          integer(frame.entries);
+        }
+        const expected: JsonAdmissionState = {charged: 0, index: 0, quoted: false, escaped: false, frames: []};
+        admitJson((input.source as string).slice(0, json.index as number), new Budget(), expected);
+        if (json.quoted !== expected.quoted || json.escaped !== expected.escaped || array(json.frames).length !== expected.frames.length ||
+            expected.frames.some((frame, index) => {
+              const saved = record(array(json.frames)[index]);
+              return saved.array !== frame.array || saved.entries !== frame.entries || saved.expectingValue !== frame.expectingValue;
+            })) throw new TypeError("JSON admission does not match its source prefix.");
+      }
+    }
+    if (node.entry !== undefined && !ids.has(node.entry) && !preparing.has(node.entry)) throw new TypeError("Unknown module entry.");
     const metadata = new Map<unknown, Pick<ReturnType<typeof parseSourceModule>, "exports" | "imports" | "moduleRequests">>();
     const syntax = (id: unknown) => {
       let parsed = metadata.get(id);
@@ -401,6 +458,53 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       }
       return parsed;
     };
+    const requestIdentity = (specifier: string, attributes: Array<[string, string]>) =>
+      JSON.stringify([specifier, [...attributes].sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)]);
+    const loads = new Set<unknown>();
+    for (const raw of array(node.loading ?? [])) {
+      const pair = array(raw), progress = record(pair[1]);
+      fields(progress, ["records", "visited", "waiting"]);
+      const visited = array(progress.visited), frames = array(progress.records).map(record);
+      if (pair.length !== 2 || !ids.has(pair[0]) || loads.has(pair[0]) || !visited.includes(pair[0]) ||
+          visited.some(id => !ids.has(id)) || new Set(visited).size !== visited.length)
+        throw new TypeError("Invalid module loading owner.");
+      loads.add(pair[0]);
+      const requests = new Map(visited.map(id => [id, [...new Set(syntax(id).moduleRequests.map(request => requestIdentity(request.specifier, request.attributes)))]]));
+      if (frames.length === 0 && array(progress.waiting).length === 0) throw new TypeError("Empty module loading continuation.");
+      const positions = new Set<unknown>();
+      for (const [position, frame] of frames.entries()) {
+        fields(frame, ["id", "index"], ["entered"]);
+        if (!visited.includes(frame.id) || positions.has(frame.id) || frame.entered !== undefined && frame.entered !== true ||
+            frame.entered !== true && frame.index !== 0) throw new TypeError("Invalid module loading cursor.");
+        if (integer(frame.index) > requests.get(frame.id)!.length || position !== 0 && frame.entered)
+          throw new TypeError("Invalid module loading position.");
+        positions.add(frame.id);
+      }
+      const edges = new Set<string>();
+      for (const rawEdge of array(progress.waiting)) {
+        const edge = record(rawEdge);
+        fields(edge, ["id", "key"]);
+        const identity = JSON.stringify([edge.id, edge.key]);
+        const index = requests.get(edge.id)?.indexOf(edge.key as string);
+        const frame = frames.find(frame => frame.id === edge.id);
+        if (!visited.includes(edge.id) || typeof edge.key !== "string" || edges.has(identity) ||
+            index === undefined || index < 0 || frame !== undefined && index >= integer(frame.index))
+          throw new TypeError("Invalid pending module edge.");
+        edges.add(identity);
+      }
+      for (const id of visited) {
+        const frame = frames.find(frame => frame.id === id), names = requests.get(id)!;
+        const completed = new Set(array(records.find(entry => entry.id === id)!.dependencies).map(raw => {
+          const request = array(raw)[0];
+          if (typeof request === "string") return requestIdentity(request, []);
+          const value = record(request);
+          return requestIdentity(value.specifier as string, value.attributes as Array<[string, string]>);
+        }));
+        for (const name of names.slice(0, frame === undefined ? names.length : integer(frame.index)))
+          if (!completed.has(name) && !edges.has(JSON.stringify([id, name])))
+            throw new TypeError("Missing issued module dependency.");
+      }
+    }
     const linkOwners = new Set<unknown>();
     for (const raw of array(node.linking ?? [])) {
       const pair = array(raw), progress = record(pair[1]);
@@ -558,14 +662,13 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         } else { fields(target, ["namespace"]); reference(target.namespace, ["module-namespace"]); }
       }
       if (entry.loaded || entry.linked) {
-        const key = (request: {specifier: string; attributes: Array<[string, string]>}) =>
-          JSON.stringify([request.specifier, [...request.attributes].sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)]);
         const available = new Set(array(entry.dependencies).map(raw => {
           const request = array(raw)[0];
-          return key(typeof request === "string" ? {specifier: request, attributes: []}
-            : request as {specifier: string; attributes: Array<[string, string]>});
+          if (typeof request === "string") return requestIdentity(request, []);
+          const value = record(request);
+          return requestIdentity(value.specifier as string, value.attributes as Array<[string, string]>);
         }));
-        if (syntax(entry.id).moduleRequests.some(request => !available.has(key(request))))
+        if (syntax(entry.id).moduleRequests.some(request => !available.has(requestIdentity(request.specifier, request.attributes))))
           throw new TypeError("Loaded module is missing a requested dependency.");
       }
       if (entry.failure !== undefined) fields(record(entry.failure), ["reason"]);
@@ -589,6 +692,11 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (target.id !== undefined) {
         fields(target, ["id"]);
         if (!ids.has(target.id)) throw new TypeError("Unknown module request.");
+      } else if (target.source !== undefined) {
+        fields(target, ["source"]);
+        // Resolution can finish before its registration job checks canonical
+        // identity. Preserve that input so registration reports any conflict.
+        source(target.source);
       } else fields(target, ["failure"]);
     }
     return true;
@@ -980,8 +1088,11 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (node.settlement !== undefined) {
         const settlement = record(node.settlement);
         fields(settlement, ["status", "value"]);
-        if (!["fulfilled", "rejected"].includes(String(settlement.status)) || node.call === undefined)
+        if (!["fulfilled", "rejected"].includes(String(settlement.status)) || node.call === undefined && node.queuedOrder === undefined)
           throw new TypeError("Invalid promise reaction settlement.");
+        // A completed handler can be queued to deliver its result without
+        // having entered the capability's resolve/reject call yet.
+        reference(node.source, ["guest-promise"]);
       }
       if (node.call !== undefined) {
         const call = record(node.call);

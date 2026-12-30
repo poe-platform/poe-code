@@ -11,10 +11,12 @@ import { createHostCallbackContext } from "#safe-js-platform";
 import { attachExecutionControl, SandboxJobQueue, type ExecutionControl } from "./interp/jobs.js";
 import { runWithExtensions, type RealmOptions } from "./realm.js";
 
-import { hashParsedAst, hashSource } from "./parse/hash.js";
+import { hashCompilationSource, hashParsedAst, hashSource } from "./parse/hash.js";
+import {dynamicCompilations, type DynamicCompilationProgress} from "./parse/dynamic-compilation.js";
 import { retainValues, runResources, withRunResources, type RunResources } from "./interp/resources.js";
 import { createReplayableRandom } from "./random.js";
 import {
+  SnapshotValidationError,
   attachErrorSpan,
   describeThrownValue,
   materializeWrappedErrorCause,
@@ -220,7 +222,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
     let rootedResolver: Awaited<ReturnType<typeof import("./modules/source-files.js").createRootedSourceResolver>> | undefined;
     let failed = true;
     try {
-      const restoredSnapshot =
+      let restoredSnapshot =
         options.snapshot === undefined
           ? undefined
           : restore(options.snapshot, { source,
@@ -243,6 +245,28 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
       if (options.sourceType === undefined && restoredSnapshot?.sourceType === undefined && options.sourceResolver !== undefined)
         throw new TypeError("Source resolution requires sourceType: 'module'.");
       const sourceType = options.sourceType ?? restoredSnapshot?.sourceType;
+      const compilingSnapshot = restoredSnapshot?.sourceHash.startsWith("raw:") ? restoredSnapshot : undefined;
+      let initialCompilation: DynamicCompilationProgress = {index: 0};
+      if (compilingSnapshot !== undefined) {
+        let restored: ReturnType<typeof restoreExecution>;
+        try {restored = restoreExecution({sourceHash: compilingSnapshot.sourceHash,
+          ...(sourceType === undefined ? {} : {sourceType}), currentAstNodeId: 0,
+          scopeChain: [{id: "root", bindings: {execution: compilingSnapshot.execution as import("./snapshot/serialize.js").SerializedSnapshotValue}}],
+          heap: compilingSnapshot.heap as SerializedSnapshot["heap"], callStack: [], pendingPromises: [], moduleBindings: {}
+        }, {source, importSpecifiers: options.importSpecifiers, budget}, operation.owner);}
+        catch (error) {
+          if (error instanceof SnapshotValidationError && error.code === "budgetExceeded" ||
+              isFatalSandboxError(error) && error.code === "budgetExceeded") {
+            completedSnapshot = compilingSnapshot as RunSnapshot;
+            dumpController.finalize(completedSnapshot);
+          }
+          throw error;
+        }
+        const execution = restored.currentScope.lookup("execution");
+        if (!execution.found || !dynamicCompilations.has(execution.value as object)) throw new TypeError("Missing initial compiler frame.");
+        initialCompilation = execution.value as unknown as DynamicCompilationProgress;
+        restoredSnapshot = undefined;
+      }
       if (sourceType === "module" && options.entryPointArgs !== undefined)
         throw new TypeError("Source modules do not support entryPointArgs.");
       const durable = restoredSnapshot?.execution !== undefined || restoredSnapshot?.moduleGraph !== undefined;
@@ -293,8 +317,20 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
           let executionSourceHash: string | undefined;
           const resumeSourceSteps = restoredSnapshot === undefined ? undefined : budget.suspendStepCounting();
           try {
-            parsedSource = sourceType === "module" ? parseSourceModule(source, filename, operation.owner, {sharedPositions: true, compactAst: true}) : undefined;
-            module = parsedSource?.module ?? parseExecutableModule(source, filename, operation.owner, options.importSpecifiers);
+            try {
+              parsedSource = sourceType === "module" ? parseSourceModule(source, filename, operation.owner, {sharedPositions: true, compactAst: true, progress: initialCompilation}) : undefined;
+              module = parsedSource?.module ?? parseExecutableModule(source, filename, operation.owner, options.importSpecifiers, initialCompilation);
+            } catch (error) {
+              if (restoredSnapshot === undefined && isFatalSandboxError(error) && error.code === "budgetExceeded" && dynamicCompilations.has(initialCompilation)) {
+                const snapshot: RunSnapshot = {version: DUMP_FORMAT_VERSION, executionSemantics,
+                  sourceHash: hashCompilationSource(source, sourceType, options.importSpecifiers),
+                  ...(sourceType === undefined ? {} : {sourceType}), bindings: {}, execution: initialCompilation};
+                inMemoryRunSnapshots.set(snapshot, source);
+                dumpController.finalize(snapshot);
+                completedSnapshot = snapshot;
+              }
+              throw error;
+            }
             promiseReplay?.validateNodes(module);
             sourceHash = parsedSource !== undefined ? hashParsedAst(parsedSource, functionSourceText) :
               findRegexLiteral(module) === undefined && options.importSpecifiers === undefined
@@ -572,7 +608,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
           };
           if (sourceType === "module") sourceGraph = new SourceModuleGraph({
             scope: callerScope, modules: moduleEnvironment!, resolver: options.sourceResolver ?? (() => undefined),
-            jobs, budget, compilation, signal: options.signal,
+            jobs, budget, compilation, signal: options.signal, serializePreparation: true,
             shouldCheckpoint: () => activeSnapshotScheduler.checkpointDue,
             onYield: onRestoredYield, onCheckpointReady: () => requestCapture?.()
           });

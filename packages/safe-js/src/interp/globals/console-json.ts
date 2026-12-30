@@ -192,23 +192,27 @@ export function copyJsonToSandbox(value: unknown, budget: Budget): SandboxValue 
   }
 
   if (Array.isArray(value)) {
-    budget.allocateArrayLength(value.length);
-    const copy = value.map((entry) => copyJsonToSandbox(entry, budget));
-    const prototype = getSandboxPrototype(copy, budget);
-    if (prototype !== null) setSandboxPrototype(copy, prototype, budget);
-    return copy;
+    const leave = budget.enterCall();
+    try {
+      budget.allocateArrayLength(value.length);
+      const copy = value.map((entry) => copyJsonToSandbox(entry, budget));
+      const prototype = getSandboxPrototype(copy, budget);
+      if (prototype !== null) setSandboxPrototype(copy, prototype, budget);
+      return copy;
+    } finally {leave();}
   }
 
   if (isPlainObject(value)) {
-    const copy = Object.create(null) as SandboxObject;
-    const prototype = getSandboxPrototype(copy, budget);
-    if (prototype !== null) setSandboxPrototype(copy, prototype, budget);
-
-    for (const [key, entry] of Object.entries(value)) {
-      defineDataProperty(copy, key, copyJsonToSandbox(entry, budget));
-    }
-
-    return copy;
+    const leave = budget.enterCall();
+    try {
+      const entries = Object.entries(value);
+      budget.allocateCollectionEntries(entries.length);
+      const copy = Object.create(null) as SandboxObject;
+      const prototype = getSandboxPrototype(copy, budget);
+      if (prototype !== null) setSandboxPrototype(copy, prototype, budget);
+      for (const [key, entry] of entries) defineDataProperty(copy, key, copyJsonToSandbox(entry, budget));
+      return copy;
+    } finally {leave();}
   }
 
   throw new TypeError("JSON.parse(text) produced an unsupported value.");

@@ -59,6 +59,12 @@ export function bindAsyncFunctionSignal(driver: AsyncFunctionDriver, signal: Abo
     const status = awaited === undefined ? undefined : promiseStates.get(awaited)?.status;
     if (!(isFatalSandboxError(reason) || isFatalHostError(reason)) && (status === "fulfilled" || status === "rejected")) return;
     if ((isFatalSandboxError(reason) || isFatalHostError(reason))) {
+      if (isFatalSandboxError(reason) && reason.code === "budgetExceeded") {
+        // Another job can exhaust the shared budget while this frame is awaiting.
+        // Save its waiting continuation before throwing the failure into cleanup.
+        SandboxJobQueue.requestFailureCheckpoint();
+        await SandboxJobQueue.checkpoint();
+      }
       release();
       driver.generation++;
       driver.phase = "running";

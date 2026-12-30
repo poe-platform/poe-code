@@ -1,21 +1,22 @@
 import type {SourceRequest} from "../parse/module-syntax.js";
-import {admitJson} from "../interp/globals/json-admission.js";
+import {admitJson, type JsonAdmissionState} from "../interp/globals/json-admission.js";
 import {copyJsonToSandbox} from "../interp/globals/console-json.js";
 import type {SourceExport, SourceImport} from "../parse/source-module.js";
 import {createSourceModule} from "../parse/dynamic-source.js";
 import {importGroupContext} from "../interp/import-group.js";
-import type { Module } from "../parse/parser.js";
+import {parseSourceModule, type Module, type DynamicCompilationProgress} from "../parse/parser.js";
 import {interpret, type InterpretOptions} from "../interp/interpreter.js";
 import {Scope} from "../interp/scope.js";
 import {createModuleNamespace, moduleNamespaceBindings, moduleNamespaceScopes} from "../interp/module-namespace.js";
 import {setSandboxPrototype} from "../interp/object-model.js";
 import type {SandboxObject, SandboxValue, SandboxPromise} from "../interp/values.js";
 import {awaitWithSignal} from "../interp/cancel.js";
-import {SandboxJobQueue} from "../interp/jobs.js";
+import {SandboxJobQueue, suspendJob} from "../interp/jobs.js";
 import {SnapshotNotReadyError} from "../snapshot/not-ready.js";
 import {invokeBuiltinClosure} from "../interp/builtin-call.js";
 import {coerceThrownValue} from "../interp/exceptions.js";
 import {pendingPromiseRejectors} from "../interp/promise.js";
+import {activePromiseTracker, assertPromiseExecutionAllowed} from "../interp/promise-tracker.js";
 import {isFatalHostError} from "../interp/host-call.js";
 import {Budget, isFatalSandboxError, SandboxError} from "../interp/budget.js";
 import {attachSourceLoader, resolveModuleNamespace, type SourceImportCapability, type ModuleEnvironment} from "./registry.js";
@@ -54,6 +55,17 @@ type RecordEntry = {
   cycleRoot?: RecordEntry;
 };
 export const sourceModuleGraphSnapshots = new WeakSet<object>();
+type LoadProgress = {
+  records: Array<{id: string; index: number; entered?: true}>;
+  visited: string[];
+  waiting: Array<{id: string; key: string}>;
+};
+type SourcePreparation<T = DynamicCompilationProgress> = {
+  source: SourceModule;
+  charged?: true;
+  compilation?: T;
+  json?: JsonAdmissionState;
+};
 type LinkProgress = {
   phase: "visit" | "instantiate" | "exports" | "imports" | "namespaces";
   pending: string[];
@@ -83,6 +95,8 @@ export type SourceModuleGraphSnapshot<T = unknown> = {
   entryGroup?: number;
   evaluationStack?: string[];
   scope: T;
+  loading?: Array<[string, LoadProgress]>;
+  preparing?: SourcePreparation<T>[];
   linking?: Array<[string, LinkProgress]>;
   resolutions?: Array<[string, ResolveProgress<T>]>;
   namespaces?: Array<[string, NamespaceProgress<T>]>;
@@ -93,7 +107,7 @@ export type SourceModuleGraphSnapshot<T = unknown> = {
     async: boolean; completed: boolean; failure?: {reason: T}; cycleRoot?: string; dfsIndex?: number;
     dependencyIndex?: number; dfsAncestor?: number; group?: number; registration?: number; loaded?: true;
   }>;
-  requests: Array<[string, {id: string} | {failure: T}]>;
+  requests: Array<[string, {id: string} | {source: SourceModule} | {failure: T}]>;
   imports: Array<{specifier: string; referrer: string; attributes?: Array<[string, string]>; group?: number; capability: {promise: T; resolve: T; reject: T}}> ;
 };
 type Binding = {record: RecordEntry; name: string} | {namespace: SandboxObject; name: string; whole?: true};
@@ -119,10 +133,14 @@ export class SourceModuleGraph {
   readonly stats = {nodeVisits:0};
   private readonly records = new Map<string, RecordEntry>();
   private readonly requests = new Map<string, Promise<RecordEntry | SandboxObject>>();
-  private readonly requestResults = new Map<string, {id: string} | {failure: unknown}>();
+  private readonly requestResults = new Map<string, {id: string} | {source: SourceModule} | {failure: unknown}>();
+  private readonly preparing = new Map<string, SourcePreparation>();
+  private readonly loading = new Map<string, LoadProgress>();
+  private readonly activeLoads = new Map<string, Promise<void>>();
   private traversing = 0;
   private linking = 0;
   private readonly activeLinks = new Map<string, Promise<void>>();
+  private readonly activeEvaluations = new Map<string, Promise<void>>();
   private readonly linkProgress = new Map<string, LinkProgress>();
   private readonly resolveProgress = new Map<string, ResolveProgress>();
   private readonly namespaceProgress = new Map<string, NamespaceProgress>();
@@ -179,6 +197,8 @@ export class SourceModuleGraph {
         roots[roots.length] = entry.capability.resolve;
         roots[roots.length] = entry.capability.reject;
       }
+      for (const progress of this.loading.values()) roots[roots.length] = progress as unknown as SandboxValue;
+      for (const progress of this.preparing.values()) roots[roots.length] = progress as unknown as SandboxValue;
       for (const progress of this.linkProgress.values()) roots[roots.length] = progress as unknown as SandboxValue;
       for (const progress of this.resolveProgress.values()) roots[roots.length] = progress as unknown as SandboxValue;
       for (const progress of this.namespaceProgress.values()) roots[roots.length] = progress as unknown as SandboxValue;
@@ -187,7 +207,7 @@ export class SourceModuleGraph {
   }
 
   snapshot(): SourceModuleGraphSnapshot {
-    if (this.linking !== 0 || this.entry !== undefined && !this.records.has(this.entry))
+    if (this.linking !== 0 || this.entry !== undefined && !this.records.has(this.entry) && !this.preparing.has(this.entry))
       throw new SnapshotNotReadyError("Cannot snapshot module preparation.");
     const groups = new Map([...this.importGroups.keys()].map((group,index) => [group,index]));
     const snapshot: SourceModuleGraphSnapshot = {
@@ -196,6 +216,9 @@ export class SourceModuleGraph {
       ...(this.entry === undefined ? {} : {entry: this.entry}),
       evaluationStack: this.evaluationStack.map(record => record.id),
       scope: this.options.scope,
+      ...(this.loading.size === 0 ? {} : {loading: [...this.loading].map(([id, progress]) => [id, structuredClone(progress)] as [string, LoadProgress])}),
+      ...(this.preparing.size === 0 ? {} : {preparing: [...this.preparing.values()].map(progress => ({...progress,
+        source: {...progress.source}, ...(progress.json === undefined ? {} : {json: structuredClone(progress.json)})}))}),
       ...(this.linkProgress.size === 0 ? {} : {linking: [...this.linkProgress].map(([id, progress]) => [id, structuredClone(progress)] as [string, LinkProgress])}),
       ...(this.resolveProgress.size === 0 ? {} : {resolutions: [...this.resolveProgress].map(([key, progress]) => [key, {
         visited: [...progress.visited], frames: progress.frames.map(frame => ({...frame,
@@ -278,6 +301,10 @@ export class SourceModuleGraph {
         record.cycleRoot = saved.cycleRoot === undefined ? undefined : required(saved.cycleRoot);
         if (saved.started && saved.dependencyIndex === undefined) record.traversal = Promise.resolve();
       }
+      for (const progress of snapshot.preparing ?? []) this.preparing.set(progress.source.id, {...progress,
+        source: {...progress.source}, compilation: progress.compilation as DynamicCompilationProgress | undefined,
+        ...(progress.json === undefined ? {} : {json: structuredClone(progress.json)})});
+      for (const [id, progress] of snapshot.loading ?? []) this.loading.set(id, structuredClone(progress));
       for (const [id, progress] of snapshot.linking ?? []) this.linkProgress.set(id, structuredClone(progress));
       for (const [key, progress] of snapshot.resolutions ?? []) this.resolveProgress.set(key, {
         visited: [...progress.visited], frames: progress.frames.map(({candidate, ...frame}) => ({...frame,
@@ -296,10 +323,12 @@ export class SourceModuleGraph {
         const requestDataSize = this.requestDataSize + key.length + 1;
         this.options.budget?.setRetainedDataUsage(this.requests, requestDataSize);
         this.requestDataSize = requestDataSize;
-        const request = "id" in result ? Promise.resolve(required(result.id)) : Promise.reject(result.failure);
-        void request.catch(() => undefined);
-        this.requests.set(key, request);
         this.requestResults.set(key, result);
+        if (!("source" in result)) {
+          const request = "id" in result ? Promise.resolve(required(result.id)) : Promise.reject(result.failure);
+          void request.catch(() => undefined);
+          this.requests.set(key, request);
+        }
       }
       for (const entry of snapshot.imports) this.importContinuations.add({...entry,
         group: entry.group === undefined ? undefined : groups[entry.group],
@@ -332,9 +361,11 @@ export class SourceModuleGraph {
             record.execution = undefined;
             settlement.resolve();
           }, reason => {
-            record.completed = true;
-            record.execution = undefined;
-            record.failure = {reason};
+            if (!(isFatalSandboxError(reason) && reason.code === "budgetExceeded") && !this.options.signal?.aborted) {
+              record.completed = true;
+              record.execution = undefined;
+              record.failure = {reason};
+            }
             settlement.reject(reason);
           });
         });
@@ -356,7 +387,10 @@ export class SourceModuleGraph {
             [coerceThrownValue(reason, this.options.budget!, [], undefined, true)], this.options.budget!, undefined, undefined));
         }
       ).catch(reason => {
-        pendingPromiseRejectors.get(capability.promise)?.(reason);
+        const tracker = activePromiseTracker.getStore();
+        if (isFatalSandboxError(reason) && reason.code === "budgetExceeded" && tracker !== undefined)
+          tracker.recordFatalRejection(reason);
+        else pendingPromiseRejectors.get(capability.promise)?.(reason);
         if (isFatalSandboxError(reason) || isFatalHostError(reason)) this.jobs.interrupt(reason);
       });
     }
@@ -374,8 +408,12 @@ export class SourceModuleGraph {
     this.lookupDataSize = 0;
     this.requestDataSize = 0;
     this.records.clear();
+    this.preparing.clear();
+    this.loading.clear();
+    this.activeLoads.clear();
     this.linkProgress.clear();
     this.activeLinks.clear();
+    this.activeEvaluations.clear();
     this.namespaceProgress.clear();
     this.resolveProgress.clear();
     this.requests.clear();
@@ -398,7 +436,11 @@ export class SourceModuleGraph {
     const group = importGroupContext.getStore();
     const pendingGroup = group === undefined ? undefined : this.importGroups.get(group);
     const continuation = capability === undefined ? undefined : {specifier, referrer, capability, group, ...(attributes.length === 0 ? {} : {attributes})};
-    if (continuation !== undefined) this.importContinuations.add(continuation);
+    if (continuation !== undefined) {
+      this.importContinuations.add(continuation);
+      const settled = () => {this.importContinuations.delete(continuation);};
+      void continuation.capability.promise.promise.then(settled, settled);
+    }
     const cancelDeadline = this.startImportDeadline();
     const pending=(async () => {
       const entry = await this.load(specifier, referrer, attributes);
@@ -418,7 +460,6 @@ export class SourceModuleGraph {
     const release = () => {
       cancelDeadline();
       this.pendingImports.delete(pending);
-      if (continuation !== undefined) this.importContinuations.delete(continuation);
       pendingGroup?.delete(pending);
     };
     void pending.then(
@@ -508,24 +549,40 @@ export class SourceModuleGraph {
         throw new TypeError(`Source identity '${source.id}' changed within the graph.`);
       if (record.registration === undefined) return record;
     } else {
-      this.options.budget?.chargeDataUsage(source.source.length + source.id.length + 1);
-      if (source.type !== undefined && source.type !== "json") throw new TypeError("Unsupported source module type.");
-      if (source.type === "json" && json === undefined) {
-        const budget = this.options.budget ?? new Budget();
-        admitJson(source.source, budget);
-        json = copyJsonToSandbox(JSON.parse(source.source), budget);
+      const progress = this.preparing.get(source.id) ?? {source: {id: source.id, source: source.source, type: source.type}};
+      if (progress.source.source !== source.source || progress.source.type !== source.type)
+        throw new TypeError(`Source identity '${source.id}' changed within the graph.`);
+      this.preparing.set(source.id, progress);
+      try {
+        if (!progress.charged) {
+          this.options.budget?.chargeDataUsage(source.source.length + source.id.length + 1);
+          progress.charged = true;
+        }
+        if (source.type !== undefined && source.type !== "json") throw new TypeError("Unsupported source module type.");
+        if (source.type === "json" && json === undefined) {
+          const budget = this.options.budget ?? new Budget();
+          admitJson(source.source, budget, progress.json ??= {charged: 0, index: 0, quoted: false, escaped: false, frames: []});
+          json = copyJsonToSandbox(JSON.parse(source.source), budget);
+        }
+        const owner = this.options.compilation?.owner ?? this.options.compileOwner;
+        const parsed = source.type === "json" ? undefined : createSourceModule(source.source, owner, source.id,
+          prepared ?? parseSourceModule(source.source, source.id, owner, {sharedPositions: true, compactAst: true, progress: progress.compilation ??= {index: 0}}));
+        const importMeta = Object.create(null) as SandboxObject;
+        setSandboxPrototype(importMeta, null);
+        record = {id: source.id, source: source.source, parsed, json,
+          explicitExports: new Map(), localImports: new Map(), starExports: [], registration: 0,
+          requests: new Map((parsed?.moduleRequests ?? []).map(request => [requestKey(request.specifier, request.attributes), request])),
+          scope: new Scope({this: undefined}, this.options.scope, importMeta, {functionBoundary: true}), dependencies: new Map()};
+        record.scope.moduleEnvironment = this.options.modules;
+        record.scope.moduleId = record.id;
+        sourceRecords.add(record);
+        this.records.set(source.id, record);
+      } catch (error) {
+        if (!(isFatalSandboxError(error) && error.code === "budgetExceeded") && !this.options.signal?.aborted)
+          this.preparing.delete(source.id);
+        throw error;
       }
-      const parsed = source.type === "json" ? undefined : createSourceModule(source.source, this.options.compilation?.owner ?? this.options.compileOwner, source.id, prepared);
-      const importMeta = Object.create(null) as SandboxObject;
-      setSandboxPrototype(importMeta, null);
-      record = {id: source.id, source: source.source, parsed, json,
-        explicitExports: new Map(), localImports: new Map(), starExports: [], registration: 0,
-        requests: new Map((parsed?.moduleRequests ?? []).map(request => [requestKey(request.specifier, request.attributes), request])),
-        scope: new Scope({this: undefined}, this.options.scope, importMeta, {functionBoundary: true}), dependencies: new Map()};
-      record.scope.moduleEnvironment = this.options.modules;
-      record.scope.moduleId = record.id;
-      sourceRecords.add(record);
-      this.records.set(source.id, record);
+      this.preparing.delete(source.id);
     }
     const exports = record.parsed?.exports ?? [{exported: "default", local: "default"}];
     const imports = record.parsed?.imports ?? [];
@@ -577,18 +634,23 @@ export class SourceModuleGraph {
     if (cached !== undefined) return cached;
     // Both successful aliases and denied requests are cached for this realm's
     // lifetime. Reserve their identities before calling the host resolver.
-    const requestDataSize = this.requestDataSize + key.length + 1;
-    this.options.budget?.setRetainedDataUsage(this.requests,requestDataSize);
-    this.requestDataSize = requestDataSize;
+    if (!this.requestResults.has(key)) {
+      const requestDataSize = this.requestDataSize + key.length + 1;
+      this.options.budget?.setRetainedDataUsage(this.requests,requestDataSize);
+      this.requestDataSize = requestDataSize;
+    }
     const request = (async () => {
       this.options.signal?.throwIfAborted();
-      const source = await awaitWithSignal(Promise.resolve(this.options.resolver(specifier, referrer, {signal:this.options.signal, attributes})),this.options.signal);
+      const saved = this.requestResults.get(key);
+      const source = saved !== undefined && "source" in saved ? saved.source
+        : await awaitWithSignal(Promise.resolve(this.options.resolver(specifier, referrer, {signal:this.options.signal, attributes})),this.options.signal);
       this.options.signal?.throwIfAborted();
       if (source === undefined) throw new TypeError(`Source resolver denied '${specifier}' from '${referrer}'.`);
       if (typeof source.id !== "string" || source.id.length === 0 || typeof source.source !== "string")
         throw new TypeError("Source resolver must supply a nonempty identity and source text.");
       if ((source.type === "json") !== (attributes.length !== 0))
         throw new TypeError("JSON modules require the type: json import attribute and a JSON source.");
+      this.requestResults.set(key, {source: {id: source.id, source: source.source, type: source.type}});
       return this.options.serializePreparation
         ? this.jobs.run(() => this.register(source)) : this.register(source);
     })().catch(reason => {
@@ -597,45 +659,75 @@ export class SourceModuleGraph {
     });
     this.requests.set(key,request);
     void request.then(record => {this.requestResults.set(key, {id: (record as RecordEntry).id});},
-      failure => {this.requestResults.set(key, {failure});});
+      failure => {
+        if (isFatalSandboxError(failure) && failure.code === "budgetExceeded" || this.options.signal?.aborted)
+          this.requests.delete(key);
+        else this.requestResults.set(key, {failure});
+      });
     return request;
   }
 
   private loadGraph(root: RecordEntry): Promise<void> {
     if (root.loaded) return Promise.resolve();
-    return new Promise((resolve, reject) => {
-      const visited = new Set<RecordEntry>();
-      let pending = 1;
-      let loading = true;
-      const fail = (reason: unknown) => {loading = false; reject(reason);};
-      const finish = () => {
-        if (--pending === 0 && loading) {
-          for (const record of visited) record.loaded = true;
-          loading = false;
-          resolve();
-        }
+    const active = this.activeLoads.get(root.id);
+    if (active !== undefined) return active;
+    const progress = this.loading.get(root.id) ?? {records: [{id: root.id, index: 0}], visited: [root.id], waiting: []};
+    this.loading.set(root.id, progress);
+    const task = new Promise<void>((resolve, reject) => {
+      let running = true;
+      const fail = (reason: unknown) => {
+        if (!running) return;
+        running = false;
+        if (!(isFatalSandboxError(reason) && reason.code === "budgetExceeded") && !this.options.signal?.aborted)
+          this.loading.delete(root.id);
+        reject(reason);
       };
-      const visit = (record: RecordEntry) => {
-        this.options.budget?.visitNode();
-        if (visited.has(record)) return;
-        visited.add(record);
-        for (const [key, {specifier: request, attributes}] of record.requests) {
-          this.options.budget?.visitNode();
-          pending++;
-          // Request every edge without waiting for its peers. Each resolution
-          // continues loading its own descendants, including across cycles.
-          void this.load(request,record.id,attributes).then(dependency => {
-            if (!loading) return;
-            try {
-              record.dependencies.set(key,dependency);
-              if (isRecord(dependency)) visit(dependency);
-              finish();
-            } catch (reason) {fail(reason);}
-          }, fail);
-        }
+      const issue = (edge: LoadProgress["waiting"][number]) => {
+        const parent = this.records.get(edge.id)!;
+        const request = parent.requests.get(edge.key)!;
+        void this.load(request.specifier, parent.id, request.attributes).then(dependency => {
+          if (!running) return;
+          parent.dependencies.set(edge.key, dependency);
+          progress.waiting.splice(progress.waiting.indexOf(edge), 1);
+          if (isRecord(dependency) && !dependency.loaded && !progress.visited.includes(dependency.id)) {
+            progress.visited.push(dependency.id);
+            progress.records.push({id: dependency.id, index: 0});
+          }
+          pump();
+        }, fail);
       };
-      try {visit(root); finish();} catch (reason) {fail(reason);}
+      const pump = () => {
+        try {
+          while (running && progress.records.length > 0) {
+            const frame = progress.records[0];
+            const record = this.records.get(frame.id)!;
+            if (!frame.entered) {this.options.budget?.visitNode(); frame.entered = true;}
+            const requests = [...record.requests.keys()];
+            while (frame.index < requests.length) {
+              this.options.budget?.visitNode();
+              const edge = {id: record.id, key: requests[frame.index++]};
+              progress.waiting.push(edge);
+              issue(edge);
+            }
+            progress.records.shift();
+          }
+          if (running && progress.waiting.length === 0) {
+            for (const id of progress.visited) this.records.get(id)!.loaded = true;
+            this.loading.delete(root.id);
+            running = false;
+            resolve();
+          }
+        } catch (reason) {fail(reason);}
+      };
+      try {
+        for (const edge of progress.waiting) issue(edge);
+        pump();
+      } catch (reason) {fail(reason);}
     });
+    this.activeLoads.set(root.id, task);
+    const release = () => {this.activeLoads.delete(root.id);};
+    void task.then(release, release);
+    return task;
   }
 
   private link(root: RecordEntry): Promise<void> {
@@ -662,7 +754,11 @@ export class SourceModuleGraph {
         if (progress.phase === "instantiate") {
           for (; progress.index < progress.records.length; progress.index++) {
             const record = this.records.get(progress.records[progress.index])!;
-            record.linked ??= this.execute(record, "link");
+            record.linked ??= this.execute(record, "link").catch(reason => {
+              if (isFatalSandboxError(reason) && reason.code === "budgetExceeded" || this.options.signal?.aborted)
+                record.linked = undefined;
+              throw reason;
+            });
             await record.linked;
           }
           progress.phase = "exports";
@@ -894,11 +990,14 @@ export class SourceModuleGraph {
     }
   }
 
-  private async evaluate(record: RecordEntry): Promise<void> {
-    await this.jobs.run(async () => {
+  private evaluate(record: RecordEntry): Promise<void> {
+    const active = this.activeEvaluations.get(record.id);
+    if (active !== undefined) return active;
+    const task = this.jobs.run(async () => {
       try {
         await this.start(record);
       } catch (reason) {
+        if (isFatalSandboxError(reason) && reason.code === "budgetExceeded" || this.options.signal?.aborted) throw reason;
         for (const pending of this.evaluationStack.splice(0)) {
           pending.onStack=false;
           pending.cycleRoot=record;
@@ -906,8 +1005,11 @@ export class SourceModuleGraph {
         }
         throw reason;
       }
-    });
-    await (record.cycleRoot ?? record).evaluation;
+    }).then(() => (record.cycleRoot ?? record).evaluation);
+    this.activeEvaluations.set(record.id, task);
+    const release = () => {this.activeEvaluations.delete(record.id);};
+    void task.then(release, release);
+    return task;
   }
 
   private start(record: RecordEntry, ancestors = new Set<RecordEntry>()): Promise<void> {
@@ -919,9 +1021,15 @@ export class SourceModuleGraph {
     record.evaluation = new Promise<void>((resolve,reject) => {fulfilled=resolve;rejected=reject;});
     void record.evaluation.catch(() => undefined);
     const complete = () => {record.completed=true;record.execution=undefined;fulfilled();};
-    const fail = (reason: unknown) => {record.completed=true;record.execution=undefined;record.failure={reason};rejected(reason);};
+    const fail = (reason: unknown) => {
+      if (!(isFatalSandboxError(reason) && reason.code === "budgetExceeded") && !this.options.signal?.aborted) {
+        record.completed=true;record.execution=undefined;record.failure={reason};
+      }
+      rejected(reason);
+    };
     const next = new Set(ancestors).add(record);
     this.traversing++;
+    let suspended = false;
     record.traversal = (async () => {
       if (record.dfsIndex === undefined) {
         record.dfsIndex=this.evaluationIndex++;
@@ -949,10 +1057,16 @@ export class SourceModuleGraph {
       if (dependencies.length > 0) {
         void Promise.all(dependencies).then(() => this.execute(record,"evaluate")).then(complete,fail);
       } else if (record.parsed?.hasTLA === true) {
-        let suspend!: () => void;
-        const prefix = new Promise<void>(resolve => {suspend=resolve;});
-        void this.execute(record,"evaluate",suspend).then(complete,fail).then(suspend);
-        await prefix;
+        let suspend!: () => void, rejectPrefix!: (reason: unknown) => void;
+        const prefix = new Promise<void>((resolve, reject) => {suspend=resolve; rejectPrefix=reject;});
+        const execution = record.execution;
+        void this.execute(record,"evaluate",suspend).then(complete, reason => {
+          fail(reason);
+          if (isFatalSandboxError(reason) && reason.code === "budgetExceeded" || this.options.signal?.aborted) rejectPrefix(reason);
+        }).then(suspend);
+        // An existing frame resumes through the job queue. Release the traversal's
+        // token while waiting for that frame to reach its first actual await.
+        await (execution === undefined ? prefix : suspendJob(prefix));
       } else {
         await this.execute(record,"evaluate");
         complete();
@@ -966,8 +1080,11 @@ export class SourceModuleGraph {
           if (member===record) break;
         }
       }
-    })().catch(error => {fail(error);throw error;}).finally(() => {
-      record.dependencyIndex=undefined;
+    })().catch(error => {
+      suspended = isFatalSandboxError(error) && error.code === "budgetExceeded" || this.options.signal?.aborted === true;
+      fail(error);throw error;
+    }).finally(() => {
+      if (!suspended) record.dependencyIndex=undefined;
       this.traversing--;
       if (this.traversing === 0) this.options.onCheckpointReady?.();
     });
@@ -975,6 +1092,7 @@ export class SourceModuleGraph {
   }
 
   private async execute(record: RecordEntry, modulePhase: "link" | "evaluate", onSuspend?: () => void): Promise<void> {
+    assertPromiseExecutionAllowed();
     if (record.parsed === undefined) {
       if (modulePhase === "link") record.scope.declare("default", "let", undefined);
       else record.scope.assign("default", record.json);

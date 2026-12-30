@@ -15,7 +15,7 @@ import { asyncFunctionResultOwners, asyncFunctionSuspensionNotifications, startA
 import { createGeneratorChannel, executionAwait, executionCheckpoint } from "./generator.js";
 import { generatorMethods } from "./generator-prototypes.js";
 import { advanceAsyncGenerator, asyncGeneratorDrivers } from "./async-generator-driver.js";
-import { observeSandboxPromise } from "./promise-tracker.js";
+import { activePromiseTracker, observeSandboxPromise } from "./promise-tracker.js";
 import { assertGuestStringCompilation } from "./string-compilation.js";
 import { promiseReplayContext } from "./promise-replay.js";
 import { createSandboxBox } from "./boxed.js";
@@ -488,7 +488,10 @@ const dispatchTable: DispatchTable = {
           value => invokeBuiltinClosure(capability.resolve,[value],context.budget,callContext,undefined),
           error => {
             if (isFatalSandboxError(error) || isFatalHostError(error)) {
-              rejectNative(error);
+              const tracker = activePromiseTracker.getStore();
+              if (isFatalSandboxError(error) && error.code === "budgetExceeded" && tracker !== undefined)
+                tracker.recordFatalRejection(error);
+              else rejectNative(error);
               return;
             }
             const value = coerceThrownValue(error,context.budget,context.callStack,node.span,true);
@@ -858,9 +861,8 @@ export async function evaluateNode(
       node.type !== "FunctionExpression" && node.type !== "ArrowFunctionExpression") context = { ...context, inferredName: undefined };
   const replayWait = promiseReplayContext.getStore()?.beforeNode(node.nodeId);
   if (replayWait !== undefined) await suspendJob(replayWait);
-  assertPromiseExecutionAllowed();
   if (context.generatorResume === undefined || context.generatorResume.completed) {
-    try { context.budget.visitNode(); }
+    try { assertPromiseExecutionAllowed(); context.budget.visitNode(); }
     catch (error) { await suspendBudgetFailure(error, node, context); }
     context.stats.nodeVisits += 1;
   }

@@ -174,7 +174,7 @@ import {
   restoreGeneratorChannel,
   type GeneratorCompletion
 } from "../interp/generator.js";
-import { hashParsedAst, hashSource } from "../parse/hash.js";
+import { hashCompilationSource, hashParsedAst, hashSource } from "../parse/hash.js";
 import { getFunctionLength } from "../parse/bindings.js";
 import {
   parseExecutableModule,
@@ -316,9 +316,11 @@ export function restore(
   const resumeStepCounting = budget.suspendStepCounting();
   try {
     validateSnapshotSourceHash(snapshot);
+    const compiling = snapshot.sourceHash.startsWith("raw:");
     let currentSourceHash: string;
     try {
-      currentSourceHash = snapshot.sourceType === "module" ? hashSource(options.source, operation.owner, true, "module")
+      currentSourceHash = compiling ? hashCompilationSource(options.source, snapshot.sourceType, options.importSpecifiers)
+        : snapshot.sourceType === "module" ? hashSource(options.source, operation.owner, true, "module")
         : options.importSpecifiers === undefined ? hashSource(options.source, operation.owner)
         : hashParsedAst(parseExecutableModule(options.source, "<input>", operation.owner, options.importSpecifiers));
     } catch (error) {
@@ -332,7 +334,8 @@ export function restore(
       throw new SnapshotMismatchError(snapshot.sourceHash, currentSourceHash);
     }
 
-    const ast = snapshot.sourceType === "module" ? parseSourceModule(options.source, "<input>", operation.owner).module
+    const ast = compiling ? parseExecutableModule("")
+      : snapshot.sourceType === "module" ? parseSourceModule(options.source, "<input>", operation.owner).module
       : parseExecutableModule(options.source, "<input>", operation.owner, options.importSpecifiers);
     const nodeById = indexAstNodes(ast);
     const dynamicSources = new Map<number, DynamicSource>();
@@ -1222,6 +1225,9 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
     graph.entry = serialized.entry;
     graph.groups = serialized.groups?.map(group => deserializeValue(group, state));
     graph.entryGroup = serialized.entryGroup;
+    graph.loading = serialized.loading;
+    graph.preparing = serialized.preparing?.map(({compilation, ...progress}) => ({...progress,
+      ...(compilation === undefined ? {} : {compilation: deserializeValue(compilation, state)})}));
     graph.linking = serialized.linking;
     graph.resolutions = serialized.resolutions?.map(([key, progress]) => [key, {...progress,
       frames: progress.frames.map(({candidate, ...frame}) => ({...frame, ...(candidate === undefined ? {} : {candidate:
@@ -1246,7 +1252,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
       capability: {promise: deserializeValue(entry.capability.promise, state), resolve: deserializeValue(entry.capability.resolve, state),
         reject: deserializeValue(entry.capability.reject, state)}}));
     graph.requests = serialized.requests.map(([key, result]) => [key,
-      "id" in result ? result : {failure: deserializeValue(result.failure, state)}]);
+      "id" in result || "source" in result ? result : {failure: deserializeValue(result.failure, state)}]);
     return graph as unknown as RuntimeSnapshotValue;
   }
   if (serialized.kind === "module-namespace") {
@@ -1500,11 +1506,13 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
     const {kind: ignoredKind, parser: savedParser, syntax, ...progress} = serialized;
     const cursor: DynamicCompilationProgress = {...progress,
       ...(syntax === undefined ? {} : {syntax: syntax.kind === "eval"
-        ? {...syntax, context: {...syntax.context, privateNames: [...syntax.context.privateNames]}} : {...syntax}}),
+        ? {...syntax, context: {...syntax.context, privateNames: [...syntax.context.privateNames]}}
+        : syntax.kind === "executable" && syntax.importSpecifiers !== undefined
+          ? {...syntax, importSpecifiers: [...syntax.importSpecifiers]} : {...syntax}}),
       ...(progress.guard === undefined ? {} : {guard: {...progress.guard}})};
     dynamicCompilations.add(cursor);
     state.heapValueById.set(id, cursor as unknown as SandboxValue);
-    if (cursor.syntax !== undefined) buildDynamicCompilationSyntax(cursor);
+    if (cursor.syntax !== undefined && (cursor.syntax.kind !== "module" || cursor.index === cursor.syntax.body.length)) buildDynamicCompilationSyntax(cursor);
     if (savedParser !== undefined) state.initializeIterators.push(() => {
       cursor.parser = deserializeValue(savedParser, state) as unknown as DynamicCompilationProgress["parser"];
     });

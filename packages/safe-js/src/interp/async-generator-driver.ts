@@ -61,6 +61,10 @@ export function bindAsyncGeneratorSignal(generator: SandboxGenerator, signal: Ab
   void interrupted.then(reason => runPromiseJob(async () => {
     if (!active || driver.phase !== "waiting" || driver.generation !== generation) return;
     if ((isFatalSandboxError(reason) || isFatalHostError(reason))) {
+      if (isFatalSandboxError(reason) && reason.code === "budgetExceeded") {
+        SandboxJobQueue.requestFailureCheckpoint();
+        await SandboxJobQueue.checkpoint();
+      }
       release();
       driver.phase = "running";
       await withFatalPromiseCleanup(async () => {

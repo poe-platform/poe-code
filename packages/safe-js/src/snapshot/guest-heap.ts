@@ -291,6 +291,9 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
         frames: progress.frames.map(({candidate, ...frame}) => ({...frame, ...(candidate === undefined ? {} : {candidate:
           "namespace" in candidate ? {...candidate, namespace: encode(candidate.namespace)} : candidate})}))
       }])}),
+      ...(graph.loading === undefined ? {} : {loading: graph.loading}),
+      ...(graph.preparing === undefined ? {} : {preparing: graph.preparing.map(({compilation, ...progress}) => ({...progress,
+        ...(compilation === undefined ? {} : {compilation: encode(compilation)})}))}),
       ...(graph.linking === undefined ? {} : {linking: graph.linking}),
       ...(graph.namespaces === undefined ? {} : {namespaces: graph.namespaces.map(([id, progress]) => [id, {...progress,
         bindings: progress.bindings.map(([name, binding]) => [name, "namespace" in binding ? {...binding, namespace: encode(binding.namespace)} : binding])
@@ -302,7 +305,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
         ...(failure === undefined ? {} : {failure: {reason: encode(failure.reason)}}),
         dependencies: dependencies.map(([request, dependency]) => [request,
           "id" in dependency ? dependency : {namespace: encode(dependency.namespace)}])})),
-      requests: graph.requests.map(([key, result]) => [key, "id" in result ? result : {failure: encode(result.failure)}]),
+      requests: graph.requests.map(([key, result]) => [key, "id" in result || "source" in result ? result : {failure: encode(result.failure)}]),
       imports: graph.imports.map(entry => ({specifier: entry.specifier, referrer: entry.referrer,
         ...(entry.attributes === undefined ? {} : {attributes: entry.attributes}),
         ...(entry.group === undefined ? {} : {group: entry.group}),
@@ -332,7 +335,9 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
     const {parser, syntax, ...cursor} = progress;
     return {kind: "dynamic-compilation", ...cursor,
       ...(syntax === undefined ? {} : {syntax: syntax.kind === "eval"
-        ? {...syntax, context: {...syntax.context, privateNames: [...syntax.context.privateNames]}} : {...syntax}}),
+        ? {...syntax, context: {...syntax.context, privateNames: [...syntax.context.privateNames]}}
+        : syntax.kind === "executable" && syntax.importSpecifiers !== undefined
+          ? {...syntax, importSpecifiers: [...syntax.importSpecifiers]} : {...syntax}}),
       ...(cursor.guard === undefined ? {} : {guard: {...cursor.guard}}),
       ...(parser === undefined ? {} : {parser: encode(parser)})};
   }

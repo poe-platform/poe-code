@@ -14,7 +14,8 @@ openscad profile.scad -o profile.svg
 - SCAD modules, functions, includes and parameters.
 - Solid and planar Boolean operations, transforms, extrusion, hulls and offsets.
 - Text and TrueType fonts, height maps, STL/OFF/OBJ and SVG/DXF imports.
-- STL, OFF, OBJ, AMF, SVG and DXF model exports, plus PNG and HTML.
+- 3MF import and export with model colors and component transforms.
+- STL, OFF, OBJ, AMF, 3MF, SVG and DXF model exports, plus PNG and HTML.
 - Multiple `-o` outputs share one model evaluation.
 - Configurable input, output, geometry, evaluation and image limits; cancellation.
 
@@ -48,11 +49,11 @@ wins when both flags are supplied. Source assignments and plugin `defines`
 override the mode default, and `-D` assignments take precedence over both. Other output formats,
 including mixed echo/model exports, retain their existing default of `false`.
 
-Solid exports (STL, OFF, OBJ, AMF, SVG and DXF) ignore `--preview` and
+Solid exports (STL, OFF, OBJ, AMF, 3MF, SVG and DXF) ignore `--preview` and
 `--render`, including when combined with echo or image output. They evaluate
 with `$preview=false` unless the source, plugin `defines`, or `-D` overrides it.
 
 This is an independent engine, with compatibility still being expanded.
-Complex-script text shaping, CFF fonts, 3MF imports and some newer
+Complex-script text shaping, CFF fonts, 3MF textures and some newer
 OpenSCAD language features are not supported yet. It does not launch a native
 OpenSCAD process or load OpenSCAD's WebAssembly runtime.

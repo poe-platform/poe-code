@@ -625,10 +625,10 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
           dumped = true;
         }
         if (args.etagSave !== undefined) {
-          const tag = header(response.headers, "etag");
+          const tag = response.status >= 200 && response.status < 400 ? header(response.headers, "etag") : undefined;
           const bytes = tag === undefined ? new Uint8Array() : new Uint8Array(encodeBytes(`${tag}\n`, "latin1"));
           if (args.etagSave === "-") await publish(bytes);
-          else await writeOutput(context, args.etagSave, toByteSource(bytes), signal);
+          else await writeOutput(context, args.etagSave, toByteSource(bytes), signal, tag === undefined ? "a" : "w");
         }
         if (args.head || args.include) included.push(block);
         if (response.status === 401 && args.authChallenge !== undefined) {

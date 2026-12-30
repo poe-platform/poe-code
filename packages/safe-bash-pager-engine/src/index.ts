@@ -401,7 +401,8 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
               const end = idx + 1 < lines ? await lineEnd(bytes, start, context.signal, checkpoint) : bytes.length;
               const line = bytes.subarray(start, end);
               start = end;
-              const isBlank = line.length === 1 && line[0] === 10;
+              const isBlank = (line.length === 1 && line[0] === 10)
+                || (line.length === 2 && line[0] === 13 && line[1] === 10);
               if (squeezeBlank && isBlank && prevBlank) continue;
               prevBlank = isBlank;
               checkpoint();
@@ -570,11 +571,11 @@ export function evalSyncLess(
     let prevBlank = false;
     for (let idx = startIdx; idx < rawLines.length; idx++) {
       const line = rawLines[idx]!;
-      const isBlank = line.length === 0;
+      const isLast = idx === rawLines.length - 1;
+      const isBlank = line.length === 0 || (line === "\r" && (!isLast || hasTrailingNewline));
       if (squeezeBlank && isBlank && prevBlank) continue;
       prevBlank = isBlank;
       const prefix = lineNumbers ? `${String(idx + 1).padStart(6, " ")}  ` : "";
-      const isLast = idx === rawLines.length - 1;
       out += prefix + line + (!isLast || hasTrailingNewline ? "\n" : "");
     }
   }

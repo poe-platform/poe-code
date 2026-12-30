@@ -82,10 +82,11 @@ export function createMvCommand(configuration: MvCommandsOptions = {}): CommandD
     for (const flag of ["f", "i", "n"]) if (flag !== overwrite) parsed.flags.delete(flag);
     if (parsed.flags.has("n")) update = "none";
     const noClobber = update === "none" || update === "none-fail";
+    const backupRequested = parsed.flags.has("backup") || parsed.flags.has("b") || parsed.flags.has("S");
     const control = value(parsed, "backup") ?? (parsed.flags.has("b") || parsed.flags.has("S") ? context.env.VERSION_CONTROL || "existing" : "none");
     const backupMode = matchBackupMode(control);
-    if (backupMode !== "none" && parsed.flags.has("n")) throw new UsageError("options --backup and --no-clobber are mutually exclusive");
-    if (backupMode !== "none" && noClobber) throw new UsageError(`options --backup and --update=${update} are mutually exclusive`);
+    if (backupRequested && parsed.flags.has("n")) throw new PublicDiagnostic("options --backup and --no-clobber are mutually exclusive");
+    if (backupRequested && noClobber) throw new PublicDiagnostic(`options --backup and --update=${update} are mutually exclusive`);
     let backupSuffix = suffixValue === undefined ? new TextEncoder().encode(normalizeBackupSuffix(context.env.SIMPLE_BACKUP_SUFFIX)) : shellValueBytes(suffixValue);
     if (!backupSuffix.length || backupSuffix.includes(47)) backupSuffix = Uint8Array.of(126);
     if ((parsed.values.get("t")?.length ?? 0) > 1) throw new PublicDiagnostic("multiple target directories specified");

@@ -47,7 +47,7 @@ test("mv backup leaves destinations intact when the source is missing", async ()
 
 test("mv rejects combining backups with no-clobber", async () => {
   const fs = await fixture({ input: "new", output: "old" });
-  assert.equal((await run("mv", ["-bn", "input", "output"], { fs })).exitCode, 2);
+  assert.equal((await run("mv", ["-bn", "input", "output"], { fs })).exitCode, 1);
   assert.equal(Buffer.from(await readFuseFile(fs, "/work/output")).toString(), "old");
 });
 

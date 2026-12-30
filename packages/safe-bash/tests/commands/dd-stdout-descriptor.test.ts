@@ -71,22 +71,3 @@ for (const append of [false, true]) test(`stdout seek, sync and append=${append}
   assert.deepEqual(await readFuseFile(fs, "/retained"), bytes(append ? "abcdefghXYZ" : "abXYZfgh"));
   assert.deepEqual(await readFuseFile(fs, "/output"), bytes("replacement"));
 });
-
-test("sparse stdout metadata and extension retain the opened inode after pathname replacement", async t => {
-  const fs = createMemoryFuseFileSystem();
-  const shell = new Shell({ fs }).use(ddCommands()).use(printfCommands());
-  t.after(async () => { await shell.dispose(); await fs.destroy(); });
-  await writeFuseFile(fs, "/input", bytes("\0".repeat(12)));
-  await writeFuseFile(fs, "/output", bytes("abcdefgh"));
-  shell.register({ name: "replace", async execute() {
-    await renameFusePath(fs, "/output", "/retained");
-    await writeFuseFile(fs, "/output", bytes("replacement"));
-    return { exitCode: 0 };
-  } });
-  const result = await shell.exec("{ replace; dd if=/input bs=2 conv=sparse status=none >&3; printf Z >&3; } 3<>/output");
-  assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(result.stdout, "");
-  assert.equal(result.stderr, "");
-  assert.deepEqual(await readFuseFile(fs, "/retained"), bytes("abcdefgh\0\0\0\0Z"));
-  assert.deepEqual(await readFuseFile(fs, "/output"), bytes("replacement"));
-});

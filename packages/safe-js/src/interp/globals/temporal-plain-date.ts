@@ -1,8 +1,8 @@
 import { formatTemporalLocale } from "./temporal-locale.js";
 import { reflectionMethods } from "../reflection-frame.js";
-import type { TemporalInputState } from "./temporal-input-state.js";
+import { readTemporalInputOption, type TemporalFieldState, type TemporalInputState } from "./temporal-input-state.js";
 import { Temporal as Backend } from "temporal-polyfill/full/implementation";
-import type { Budget } from "../budget.js";
+import { isFatalSandboxError, resumableBudgetErrors, type Budget } from "../budget.js";
 import { accessorAdapter } from "../accessors.js";
 import { createDataCheckpoint } from "../data-checkpoint.js";
 import { getFunctionRealmPrototype, registerRealmPrototype } from "../function-realm.js";
@@ -345,22 +345,33 @@ export function createTemporalPlainDateConstructor(realmBudget: Budget, duration
     const method = createSandboxClosure({ guest: true, sandbox: true, name, length: 0,
       call: async ([options], context) => {
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-        const fields = temporalPlainDateFields(context?.thisValue);
-        let current: SandboxValue;
-        const release = retainValues(budget, () => [fields, options, current]);
+        const fields = temporalPlainDateFields(context?.thisValue), frame = context?.reflectionFrame;
+        const state = (frame?.state ?? {phase: "options"}) as {
+          phase: "options" | "result"; field?: TemporalFieldState; result?: string;
+        };
+        if (frame !== undefined) frame.state = state;
+        const release = retainValues(budget, () => [fields, options, state]);
         try {
-          if (name === "toString" && options !== undefined) {
-            if (options === null || typeof options !== "object") throw new TypeError("PlainDate formatting options must be an object.");
-            current = await sandboxGetProperty(options, "calendarName", options, budget, context);
+          if (state.phase === "options") {
+            if (name === "toString" && options !== undefined && (options === null || typeof options !== "object"))
+              throw new TypeError("PlainDate formatting options must be an object.");
+            const calendarName = await readTemporalInputOption(name === "toJSON" ? undefined : options, "calendarName", budget, context,
+              state.field ??= {phase: "get", cursor: 0}) ?? "auto";
+            if (calendarName !== "auto" && calendarName !== "always" && calendarName !== "never" && calendarName !== "critical")
+              throw new RangeError("Invalid Temporal calendarName option.");
+            const value = new Backend.PlainDate(fields.isoYear, fields.isoMonth, fields.isoDay, fields.calendar);
+            state.result = value.toString({ calendarName });
+            delete state.field;
+            state.phase = "result";
           }
-          const calendarName = current === undefined ? "auto" : await sandboxString(current, budget, context);
-          if (calendarName !== "auto" && calendarName !== "always" && calendarName !== "never" && calendarName !== "critical")
-            throw new RangeError("Invalid Temporal calendarName option.");
-          const value = new Backend.PlainDate(fields.isoYear, fields.isoMonth, fields.isoDay, fields.calendar);
-          return budget.allocateString(value.toString({ calendarName }));
+          return budget.allocateString(state.result!);
+        } catch (error) {
+          if (frame?.state === state && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+          throw error;
         } finally { release(); }
       }
     });
+    reflectionMethods.set(method, `Temporal.PlainDate.${name}`);
     Object.defineProperty(prototype, name, { value: method, writable: true, configurable: true });
     methods.push(method);
   }

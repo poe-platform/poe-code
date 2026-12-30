@@ -4765,20 +4765,22 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if(node.call!==undefined && (phase==="get" ? field.property===undefined : field.conversion===undefined))throw new TypeError("Missing Temporal rounding child operation.");
       }
     }
-    if(["Temporal.Instant.toString", "Temporal.Instant.toJSON", "Temporal.PlainTime.toString", "Temporal.PlainTime.toJSON"].includes(String(node.operation)))validateTemporalFormat();
+    if(["Temporal.Instant.toString", "Temporal.Instant.toJSON", "Temporal.PlainTime.toString", "Temporal.PlainTime.toJSON", "Temporal.PlainDate.toString", "Temporal.PlainDate.toJSON"].includes(String(node.operation)))validateTemporalFormat();
     function validateTemporalFormat():void {
-      const instant=String(node.operation).startsWith("Temporal.Instant.");
+      const instant=String(node.operation).startsWith("Temporal.Instant."),date=String(node.operation).startsWith("Temporal.PlainDate.");
       if(node.phase!=="key" || !absent(node.key) || node.conversion!==undefined)throw new TypeError("Invalid Temporal format frame.");
       const resolve=(value:unknown)=>record(reference(value,["object"]).entries),progress=resolve(node.state);
-      fields(progress,["phase","index","normalized"],["field","result"]);
-      const keys=instant?["fractionalSecondDigits","roundingMode","smallestUnit","timeZone"]:["fractionalSecondDigits","roundingMode","smallestUnit"],index=integer(progress.index),phase=String(progress.phase);
-      if(!["options","format","result"].includes(phase) || index>keys.length || phase!=="options" && index!==keys.length)throw new TypeError("Invalid Temporal format position.");
-      const normalized=resolve(progress.normalized);fields(normalized,instant?["roundingMode"]:[],keys.slice(0,index));
-      if(normalized.roundingMode!==undefined && !["ceil","floor","expand","trunc","halfCeil","halfFloor","halfExpand","halfTrunc","halfEven"].includes(String(normalized.roundingMode)) ||
-        normalized.fractionalSecondDigits!==undefined && normalized.fractionalSecondDigits!=="auto" && (typeof normalized.fractionalSecondDigits!=="number" || !Number.isInteger(normalized.fractionalSecondDigits) || normalized.fractionalSecondDigits<0 || normalized.fractionalSecondDigits>9) ||
-        normalized.smallestUnit!==undefined && !(instant?["year","month","week","day","hour","minute","second","millisecond","microsecond","nanosecond","auto"]:["minute","second","millisecond","microsecond","nanosecond"]).includes(String(normalized.smallestUnit)) ||
-        normalized.timeZone!==undefined && typeof normalized.timeZone!=="string")throw new TypeError("Invalid Temporal format settings.");
-      if(instant && index<2 && normalized.roundingMode!=="trunc")throw new TypeError("Premature Temporal format rounding mode.");
+      fields(progress,date?["phase"]:["phase","index","normalized"],["field","result"]);
+      const keys=date?["calendarName"]:instant?["fractionalSecondDigits","roundingMode","smallestUnit","timeZone"]:["fractionalSecondDigits","roundingMode","smallestUnit"],phase=String(progress.phase),index=date?(phase==="options"?0:1):integer(progress.index);
+      if(!(date?["options","result"]:["options","format","result"]).includes(phase) || index>keys.length || phase!=="options" && index!==keys.length)throw new TypeError("Invalid Temporal format position.");
+      if(!date) {
+        const normalized=resolve(progress.normalized);fields(normalized,instant?["roundingMode"]:[],keys.slice(0,index));
+        if(normalized.roundingMode!==undefined && !["ceil","floor","expand","trunc","halfCeil","halfFloor","halfExpand","halfTrunc","halfEven"].includes(String(normalized.roundingMode)) ||
+          normalized.fractionalSecondDigits!==undefined && normalized.fractionalSecondDigits!=="auto" && (typeof normalized.fractionalSecondDigits!=="number" || !Number.isInteger(normalized.fractionalSecondDigits) || normalized.fractionalSecondDigits<0 || normalized.fractionalSecondDigits>9) ||
+          normalized.smallestUnit!==undefined && !(instant?["year","month","week","day","hour","minute","second","millisecond","microsecond","nanosecond","auto"]:["minute","second","millisecond","microsecond","nanosecond"]).includes(String(normalized.smallestUnit)) ||
+          normalized.timeZone!==undefined && typeof normalized.timeZone!=="string")throw new TypeError("Invalid Temporal format settings.");
+        if(instant && index<2 && normalized.roundingMode!=="trunc")throw new TypeError("Premature Temporal format rounding mode.");
+      }
       if(phase==="result" ? typeof progress.result!=="string" : progress.result!==undefined)throw new TypeError("Invalid Temporal formatted result.");
       if(phase!=="options" && (progress.field!==undefined || node.call!==undefined))throw new TypeError("Unexpected Temporal format field.");
       if(node.call!==undefined && (progress.field===undefined || String(node.operation).endsWith(".toJSON")))throw new TypeError("Missing Temporal format field.");
@@ -4863,7 +4865,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (lookup.value !== undefined) reference(lookup.value, objectKinds);
         if (lookup.depth !== undefined) integer(lookup.depth);
       }
-    } else if (String(node.operation).startsWith("Temporal.") && !String(node.operation).startsWith("Temporal.Instant.from") && node.operation!=="Temporal.Instant.until" && node.operation!=="Temporal.Instant.since" && node.operation!=="Temporal.Instant.round" && node.operation!=="Temporal.PlainTime.round" && node.operation!=="Temporal.Instant.toString" && node.operation!=="Temporal.Instant.toJSON" && node.operation!=="Temporal.PlainTime.toString" && node.operation!=="Temporal.PlainTime.toJSON" && node.operation!=="Temporal.Instant.toZonedDateTimeISO" && node.operation!=="Temporal.Instant.compare" && node.operation!=="Temporal.Instant.equals" && !dateLocale && !durationLocale && node.operation!=="Temporal.Duration.create" && node.operation!=="Temporal.PlainTime.create" && node.operation!=="Temporal.PlainDate.create" && node.operation!=="Temporal.PlainDateTime.create" && node.operation!=="Temporal.PlainYearMonth.create" && node.operation!=="Temporal.PlainMonthDay.create" && node.operation!=="Temporal.Instant.create" && node.operation!=="Temporal.ZonedDateTime.create") {
+    } else if (String(node.operation).startsWith("Temporal.") && !String(node.operation).startsWith("Temporal.Instant.from") && node.operation!=="Temporal.Instant.until" && node.operation!=="Temporal.Instant.since" && node.operation!=="Temporal.Instant.round" && node.operation!=="Temporal.PlainTime.round" && node.operation!=="Temporal.Instant.toString" && node.operation!=="Temporal.Instant.toJSON" && node.operation!=="Temporal.PlainTime.toString" && node.operation!=="Temporal.PlainTime.toJSON" && node.operation!=="Temporal.PlainDate.toString" && node.operation!=="Temporal.PlainDate.toJSON" && node.operation!=="Temporal.Instant.toZonedDateTimeISO" && node.operation!=="Temporal.Instant.compare" && node.operation!=="Temporal.Instant.equals" && !dateLocale && !durationLocale && node.operation!=="Temporal.Duration.create" && node.operation!=="Temporal.PlainTime.create" && node.operation!=="Temporal.PlainDate.create" && node.operation!=="Temporal.PlainDateTime.create" && node.operation!=="Temporal.PlainYearMonth.create" && node.operation!=="Temporal.PlainMonthDay.create" && node.operation!=="Temporal.Instant.create" && node.operation!=="Temporal.ZonedDateTime.create") {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Temporal input frame.");
       const outer = record(reference(node.state, ["object"]).entries);
       const dateComparison = node.operation === "Temporal.PlainDate.compare";

@@ -536,9 +536,9 @@ export class CircuitSimulation {
     const nonlinear = this.circuit.elements.some(e => ["diode", "led", "transistor", "mosfet", "jfet", "opamp", "comparator", "decade"].includes(e.kind));
     const hasLogic = this.circuit.elements.some(e => ["and", "nand", "or", "nor", "xor", "flip-flop", "binary-counter", "phase-comparator", "timer", "decade"].includes(e.kind));
     const junctionOnly = !hasLogic && !this.circuit.elements.some(e => e.kind === "opamp" || e.kind === "comparator");
-    // Internal series junctions already limit their own Newton steps. Applying
-    // global damping as well changes their startup when logic is present.
-    const hasJunction = this.circuit.elements.some((e, i) => ["diode", "led", "transistor"].includes(e.kind)
+    // Transistors and internal series junctions limit their own Newton steps.
+    // Global damping as well changes their startup when logic is present.
+    const hasJunction = this.circuit.elements.some((e, i) => ["diode", "led"].includes(e.kind)
       && this.junctionNodes[i] === this.nodes[i]);
     const hasFet = this.circuit.elements.some(e => e.kind === "mosfet" || e.kind === "jfet");
     let solution: Float64Array<ArrayBufferLike> = this.solution.slice(), converged = !nonlinear;
@@ -716,13 +716,19 @@ export class CircuitSimulation {
           voltages[1] = voltages[0]! - e.params[1]!;
           voltages[2] = voltages[0]! - e.params[2]!;
         }
-        // A stalled mixed circuit needs its supplies to reach their imposed
-        // values. Limit each transistor's junction stamp during recovery,
-        // instead of scaling every node by one tiny Newton damping factor.
-        if (e.kind === "transistor" && recoverBipolar) for (let pin = 1; pin < 3; pin++) {
+        // Limit each PN junction at its measured thermal slope, preserving
+        // independent supply voltages and the saved first-step bias.
+        if (e.kind === "transistor") for (let pin = 1; pin < 3; pin++) {
           const previous = bipolarVoltages[i]![pin - 1]!, proposed = e.params[0]! * (voltages[0]! - voltages[pin]!);
-          const limited = Math.min(proposed, Math.max(.5, previous + .1));
-          channelLimited ||= limited !== proposed;
+          const thermal = .025865, critical = thermal * Math.log(thermal / (Math.SQRT2 * 1e-13));
+          let limited = proposed;
+          // A stalled mixed circuit still needs bounded recovery increments.
+          if (recoverBipolar) limited = Math.min(proposed, Math.max(.5, previous + .1));
+          else if (proposed > critical && Math.abs(proposed - previous) > 2 * thermal) {
+            const ratio = 1 + (proposed - previous) / thermal;
+            limited = previous > 0 ? ratio > 0 ? previous + thermal * Math.log(ratio) : critical : thermal * Math.log(proposed / thermal);
+          }
+          junctionLimited ||= limited !== proposed;
           bipolarVoltages[i]![pin - 1] = limited;
           voltages[pin] = voltages[0]! - e.params[0]! * limited;
         }
@@ -913,13 +919,9 @@ export class CircuitSimulation {
       if (e.kind === "transistor" || e.kind === "mosfet" || e.kind === "jfet") {
         const pins = this.nodes[i]!, before = pins.map(at), after = pins.map(node => node < 0 ? 0 : next[node]!);
         if (e.kind === "transistor") {
-          // Imported junction voltages seed the first linearization. Live
-          // startup probes settle when both junction corrections are below 10 mV.
-          if (this.steps === 1 && iteration === 0) {
-            before[1] = before[0]! - e.params[1]!;
-            before[2] = before[0]! - e.params[2]!;
-          }
-          return [1, 2].every(pin => Math.abs((after[0]! - after[pin]!) - (before[0]! - before[pin]!)) < .01);
+          // Live startup probes settle when both limited junction corrections
+          // are below 10 mV.
+          return [1, 2].every(pin => Math.abs(e.params[0]! * (after[0]! - after[pin]!) - bipolarVoltages[i]![pin - 1]!) < .01);
         }
         for (let pin = 1; pin < 3; pin++) before[pin] = channelVoltages[i]![pin]!;
         const model = fieldEffect(before, e);
@@ -969,13 +971,13 @@ export class CircuitSimulation {
     for (const [i, e] of this.circuit.elements.entries()) {
       if (this.junctionNodes[i] !== this.nodes[i]) continue; // Limited in the junction stamp above.
       const pins = this.junctionNodes[i]!;
-      const count = (e.kind === "transistor" && !recoverBipolar) || (e.kind === "mosfet" && e.flags & 32) ? 3 : e.kind === "jfet" || e.kind === "diode" || e.kind === "led" ? 2 : 0;
+      const count = (e.kind === "mosfet" && e.flags & 32) ? 3 : e.kind === "jfet" || e.kind === "diode" || e.kind === "led" ? 2 : 0;
       const body = e.kind === "mosfet" ? pins.length === 4 ? 3 : e.flags & 1 ? 2 : 1 : 0;
       for (let pin = 1; pin < count; pin++) {
         if (pin === body) continue;
         const a = pins[body]!, b = pins[pin]!;
-        const polarity = e.kind === "transistor" ? e.params[0]! : (e.kind === "mosfet" || e.kind === "jfet") && e.flags & 1 ? -1 : 1;
-        const oldVoltage = polarity * (e.kind === "transistor" && this.steps === 1 && iteration === 0 ? e.params[pin]! : at(a) - at(b));
+        const polarity = (e.kind === "mosfet" || e.kind === "jfet") && e.flags & 1 ? -1 : 1;
+        const oldVoltage = polarity * (at(a) - at(b));
         const newVoltage = polarity * ((a < 0 ? 0 : next[a]!) - (b < 0 ? 0 : next[b]!));
         // Reverse-biased junctions can move freely. Bound forward excursions
         // before their exponential current overwhelms the Newton linearization.

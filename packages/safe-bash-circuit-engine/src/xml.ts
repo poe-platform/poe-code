@@ -166,7 +166,11 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): string
       params = custom ?? ["0.805904783", "5.6", "0.05173", "1.714352819e-7", "0"];
     }
     else if (name === "d") params = [get("mo", "default")];
-    else if (name === "t") params = [get("pn", "1"), get("vBC", "0"), get("vBE", "0"), get("be", "100"), get("mo", "default")];
+    else if (name === "t") {
+      // Old lowercase names were reversed. Canonical names take precedence,
+      // as confirmed by immediate exports from the live public importer.
+      params = [get("pn", "1"), get("vBC", get("vbe", "0")), get("vBE", get("vbc", "0")), get("be", "100"), get("mo", "default")];
+    }
     else if (name === "j") {
       const model = get("mo");
       params = [get("vt", "-4"), get("be", "0.00125")];

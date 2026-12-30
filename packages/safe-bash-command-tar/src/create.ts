@@ -68,8 +68,7 @@ export async function manifest(context: CommandContext, options: TarOptions, bud
     if (options.oneFileSystem && crossDevice && stat.type !== "directory") return;
     if (options.newer && stat.type !== "directory") {
       if (stat.mtimeNs === undefined || (options.newer.ctime && stat.ctimeNs === undefined)) fail("filesystem lacks timestamps for date selection");
-      const threshold = options.newer.seconds * 1e9;
-      if (Number(stat.mtimeNs) <= threshold && (!options.newer.ctime || Number(stat.ctimeNs) <= threshold)) return;
+      if (stat.mtimeNs < options.newer.timeNs && (!options.newer.ctime || stat.ctimeNs! < options.newer.timeNs)) return;
     }
     let canonical: string;
     try { canonical = stat.type === "symlink" ? path : await operation(context, () => realpathFusePath(context.fs, path, { signal: context.signal })); }

@@ -22,6 +22,34 @@ async function run(fs: FuseFileSystem, args: string[], chunkSize: number, input 
   return { ...result, stdout, stderr };
 }
 
+// Recorded with GNU tar 1.35, LC_ALL=C TZ=UTC, --format=pax and
+// --newer-mtime: one nanosecond below is omitted; equal and above are included.
+for (const [epoch, calendar, cutoff] of [
+  ["@0", "1970-01-01 00:00:00.000000000 UTC", 0n],
+  ["@-100.123456789", "1969-12-31 23:58:19.876543211 UTC", -100123456789n],
+  ["@1700000000", "2023-11-14 22:13:20.000000000 UTC", 1700000000000000000n],
+  ["@1700000000.123456789", "2023-11-14 22:13:20.123456789 UTC", 1700000000123456789n],
+] as const) for (const date of [epoch, calendar]) for (const [delta, included] of [[-1n, false], [0n, true], [1n, true]] as const) {
+  for (const chunkSize of [1, 65536]) test(`tar date selection ${date}, delta ${delta}ns, ${chunkSize}-byte chunks`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    const mtimeNs = cutoff + delta;
+    try {
+      await writeFuseFile(fs, "/data", Buffer.from(reference.payload, "base64"));
+      await setattrFusePath(fs, "/data", { mode: reference.mode, mtimeNs });
+      assert.equal((await statFusePath(fs, "/data")).mtimeNs, mtimeNs);
+      assert.deepEqual(await run(fs, ["--format=pax", "-cf", "output.tar", `--newer-mtime=${date}`, "data"], chunkSize),
+        { exitCode: 0, stdout: "", stderr: "" });
+      assert.deepEqual(await run(fs, ["-tf", "output.tar"], chunkSize),
+        { exitCode: 0, stdout: included ? "data\n" : "", stderr: "" });
+      const archive = await readFuseFile(fs, "/output.tar");
+      if (included) assert.equal(archivedTime(archive), mtimeNs);
+      else assert.ok(archive.every(byte => byte === 0), "empty archive contains only end markers and padding");
+      assert.equal((await statFusePath(fs, "/data")).mtimeNs, mtimeNs);
+      assert.deepEqual(Buffer.from(await readFuseFile(fs, "/data")), Buffer.from(reference.payload, "base64"));
+    } finally { await fs.destroy(); }
+  });
+}
+
 // Inspect serialized archive fields independently of Tar's parser.
 function archivedTime(bytes: Uint8Array): bigint {
   const archive = Buffer.from(bytes);

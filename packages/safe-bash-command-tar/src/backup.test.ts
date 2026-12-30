@@ -22,9 +22,9 @@ async function run(fs: FuseFileSystem, args: string[], limits: Partial<TarLimits
   return { ...result, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() };
 }
 
-// GNU tar 1.35: --newer-mtime includes a strictly newer file while still
+// GNU tar 1.35: --newer-mtime includes equal and newer files while still
 // traversing older directories; --keep-newer-files also keeps equal mtimes.
-test("date selection traverses old directories and excludes equal modification times", async () => {
+test("date selection traverses old directories and includes equal modification times", async () => {
   const fs = createMemoryFuseFileSystem();
   try {
     await mkdirFusePath(fs, "/tree");
@@ -34,7 +34,7 @@ test("date selection traverses old directories and excludes equal modification t
     }
     await setattrFusePath(fs, "/tree", { mtimeNs: 1n });
     assert.equal((await run(fs, ["cf", "archive", "--newer-mtime=@100", "--sort=name", "tree"])).exitCode, 0);
-    assert.equal((await run(fs, ["tf", "archive"])).stdout, "tree/\ntree/new\n");
+    assert.equal((await run(fs, ["tf", "archive"])).stdout, "tree/\ntree/equal\ntree/new\n");
     assert.equal((await run(fs, ["cf", "ordinary", "--sort=name", "tree"])).exitCode, 0);
     assert.equal((await run(fs, ["tf", "ordinary"])).stdout, "tree/\ntree/equal\ntree/new\ntree/old\n");
   } finally { await fs.destroy(); }

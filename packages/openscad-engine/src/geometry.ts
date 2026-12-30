@@ -9,7 +9,7 @@ import { surfaceMesh } from "./surface.js";
 import { booleanMesh } from "./csg.js";
 import { GeometryBudget, type GeometryOptions } from "./geometry-budget.js";
 import { sinDegrees, cosDegrees, fragments } from "./math.js";
-import { booleanRegion, transformRegion, unionRegions } from "./regions.js";
+import { booleanRegion, regionArea, transformRegion, unionRegions } from "./regions.js";
 import { linearExtrude, rotateExtrude } from "./extrude.js";
 import { convexHull } from "./hull.js";
 import { namedColors } from "./named-colors.js";
@@ -247,6 +247,19 @@ function* build(node: SceneNode, context: BuildContext, depth: number): Generato
       const faces = [];
       for (const face of child.faces) { if (budget.step()) yield; faces.push({ ...face, color: face.color ?? color }); }
       return { ...child, faces };
+    }
+    case "fill": {
+      const child = yield* combine(node.children, "union", context, depth + 1);
+      if (!child || child.dimension === 3) return child;
+      // Normalize winding after reflections, then union the outer contours.
+      // Nested islands must disappear with the hole that contained them.
+      const normalized = yield* booleanRegion("union", child, { dimension: 2, contours: [] }, budget);
+      const regions: Region[] = [];
+      for (const contour of normalized.contours) {
+        if (budget.step(contour.length)) yield;
+        if (regionArea(contour) > 0) regions.push({ ...child, contours: [contour] });
+      }
+      return yield* unionRegions(regions, budget);
     }
     case "offset": {
       const child = yield* combine(node.children, "union", context, depth + 1);

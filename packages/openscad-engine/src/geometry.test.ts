@@ -60,6 +60,22 @@ test("unions arrays of separate solids without repeatedly copying the growing me
   expectClosed(result);
 });
 
+test("fills planar holes while preserving separate and mirrored outer boundaries", async () => {
+  const source = "{difference(){square(10);translate([2,2])square(6);}translate([4,4])square(2);translate([12,0])square(2);}";
+  for (const transform of ["", "mirror([1,0,0])"]) {
+    const result = await buildGeometry((await evaluateScad("fill()" + transform + source)).scene);
+    if (result?.dimension !== 2) throw new Error("Expected a filled region");
+    // OpenSCAD 2026.11 RC1: two outer contours, area 100 + 4.
+    expect(result.contours).toHaveLength(2);
+    expect(result.contours.reduce((a, c) => a + regionArea(c), 0)).toBeCloseTo(104, 10);
+    const solid = await mesh("linear_extrude(3)fill()" + transform + source);
+    expect(meshVolume(solid)).toBeCloseTo(312, 10);
+    expectClosed(solid);
+  }
+  expect(await buildGeometry((await evaluateScad("fill();")).scene)).toBeUndefined();
+  expect(meshVolume(await mesh("fill()cube(2);"))).toBeCloseTo(8, 10);
+});
+
 test("unions arrays of separate planar regions within the same bounded work budget", async () => {
   const scene = (await evaluateScad("for(i=[0:127])translate([i*2,0])square();")).scene;
   const result = await buildGeometry(scene, { maxOperations: 100_000 });

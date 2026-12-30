@@ -90,14 +90,29 @@ it('resumes a synchronous abort inside a realm loop without truncating it',async
   }finally{await original.close();}
 });
 
-it.each(['throw new Error("failed")','globalThis.text="a".repeat(200)'])('retains a terminal realm failure: %s',async failure=>{
+it('retains a terminal realm error',async()=>{
   const original=createRealm({budget:new Budget({stringLength:100})});
   try{
-    await expect(original.evaluate(`globalThis.before=1;${failure};globalThis.after=2;`)).rejects.toBeDefined();
+    await expect(original.evaluate('globalThis.before=1;throw new Error("failed");globalThis.after=2;')).rejects.toBeDefined();
     const snapshot=JSON.parse(await dump(original,{onFailure:'checkpoint'}));expect(snapshot.execution).toBeDefined();
     const restored=createRealm({snapshot});
     try{await expect(restored.evaluate('return [before,after];')).rejects.toBeDefined();}
     finally{await restored.close();}
+  }finally{await original.close();}
+});
+
+it('resumes string admission after increasing a realm budget',async()=>{
+  const mark=vi.fn();const original=createRealm({bindings:{mark},budget:new Budget({stringLength:100})});
+  try{
+    await expect(original.evaluate('globalThis.before=1;globalThis.text="a".repeat({valueOf(){mark();return 200}});globalThis.after=2;'))
+      .rejects.toMatchObject({budget:'stringLength'});
+    const snapshot=JSON.parse(await dump(original,{onFailure:'checkpoint'}));expect(snapshot.execution).toBeDefined();
+    for(let cycle=0;cycle<2;cycle++){
+      const restored=createRealm({snapshot,bindings:{mark}});
+      try{expect(await restored.evaluate('return [before,text.length,after];')).toMatchObject({ok:true,returnValue:[1,200,2]});}
+      finally{await restored.close();}
+    }
+    expect(mark).toHaveBeenCalledOnce();
   }finally{await original.close();}
 });
 

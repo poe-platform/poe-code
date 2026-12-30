@@ -52,7 +52,7 @@ import { createCallerCommand, type CallerFrame } from "safe-bash-command-caller"
 import { createUnaliasCommand } from "safe-bash-command-unalias";
 import { expandTildes, resolveTildePrefix } from "./tilde-expansion.js";
 import { evaluatePositionalArithmetic } from "./arithmetic-parameters.js";
-import { compilePattern, compilePatternBoundaries, matchesPattern, patternText } from "./pattern.js";
+import { compilePattern, compilePatternBoundaries, hasGlobPattern, matchesPattern, patternText } from "./pattern.js";
 import { nextCodePointOffset, previousCodePointOffset, scanString, sliceScalarString, stringCheckpoint } from "./string-operations.js";
 import { selectMenu } from "./select-menu.js";
 import type { StringWork } from "./string-operations.js";
@@ -15064,7 +15064,7 @@ export class Runtime {
         const matchIndex = segment === "**" ? index + 1 : index;
         const match = segments[matchIndex];
         let matchDirectory: ((candidate: Candidate, listing: Awaited<ReturnType<typeof read>>) => Promise<void>) | undefined;
-        if (match !== undefined && match !== "." && match !== ".." && (state.extglob ? /(?:^|[^\\])(?:\\\\)*(?:[*?[]|[?*+@!]\()/u.test(match) : /(?:^|[^\\])(?:\\\\)*[*?[]/u.test(match))) {
+        if (match !== undefined && match !== "." && match !== ".." && await hasGlobPattern(match, !!state.extglob, work)) {
           const matchSegment = await patternText(match, byteLocale(state.variables), work);
           const matches = await compilePattern(matchSegment, work, !!state.nocaseglob, !!state.extglob, false, false, !byteLocale(state.variables));
           const matchesDot = !state.dotglob || state.globskipdots === false && !state.globIgnoreActive ? await compilePattern(matchSegment, work, !!state.nocaseglob, !!state.extglob, false, true, !byteLocale(state.variables)) : undefined;
@@ -15182,7 +15182,8 @@ export class Runtime {
   }
   async glob(value: string, pattern: string, state: State, directories?: GlobDirectoryCache, listing?: GlobDirectoryListing, ignore?: GlobIgnoreCache): Promise<string[]> {
     if (state.noglob) return [value];
-    if (!(state.extglob ? /(?:^|[^\\])(?:\\\\)*(?:[*?[]|[?*+@!]\()/u.test(pattern) : /(?:^|[^\\])(?:\\\\)*[*?[]/u.test(pattern))) return [value];
+    const work: StringWork = { remaining: Math.min(Number.MAX_SAFE_INTEGER, this.budget.limits.maxExpansionBytes * 4 + 1024), signal: this.signal, exhausted: (): never => this.budget.fail("maxExpansionBytes") };
+    if (!await hasGlobPattern(pattern, !!state.extglob, work)) return [value];
     if (state.globstar) {
       const work: StringWork = { remaining: Math.min(Number.MAX_SAFE_INTEGER, this.budget.limits.maxExpansionBytes * 4 + 1024), signal: this.signal, exhausted: (): never => this.budget.fail("maxExpansionBytes") };
       let start = 0;
@@ -15194,7 +15195,6 @@ export class Runtime {
         start = end + 1;
       }
     }
-    const work: StringWork = { remaining: Math.min(Number.MAX_SAFE_INTEGER, this.budget.limits.maxExpansionBytes * 4 + 1024), signal: this.signal, exhausted: (): never => this.budget.fail("maxExpansionBytes") };
     const wantDir = value.endsWith("/");
     const knownDirectories = new Set<string>();
     let candidates = [{ path: "", bytes: 0 }];
@@ -15217,7 +15217,7 @@ export class Runtime {
         continue;
       }
       knownDirectories.clear();
-      const wildcard = state.extglob ? /(?:^|[^\\])(?:\\\\)*(?:[*?[]|[?*+@!]\()/u.test(segment) : /(?:^|[^\\])(?:\\\\)*[*?[]/u.test(segment);
+      const wildcard = await hasGlobPattern(segment, !!state.extglob, work);
       const next: typeof candidates = [];
       let candidateBytes = 0;
       const addCandidate = (path: string, size: number): void => {

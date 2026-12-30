@@ -2769,6 +2769,24 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       }
       if (["create", "errors", "step", "append", "finish"].includes(phase) && node.call !== undefined) throw new TypeError("Unexpected Error child call.");
     }
+    if (node.operation === "parseInt" || node.operation === "parseFloat") {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid numeric parser frame.");
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, [], node.operation === "parseInt" ? ["text", "primitive", "conversion"] : ["primitive", "conversion"]);
+      if (progress.text !== undefined && typeof progress.text !== "string") throw new TypeError("Invalid numeric parser input.");
+      if (Object.hasOwn(progress, "primitive") && (progress.text !== undefined || progress.conversion !== undefined ||
+          progress.primitive !== null && typeof progress.primitive === "object" && !["undefined", "bigint", "number"].includes(String(record(progress.primitive).kind)) &&
+          reference(progress.primitive).kind !== "symbol")) throw new TypeError("Invalid numeric parser primitive.");
+      if (progress.conversion !== undefined) {
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value")
+          throw new TypeError("Invalid numeric parser conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+        if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid numeric parser conversion entry.");
+      }
+    }
     if (node.operation === "Error.toString") {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Error.toString frame.");
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);

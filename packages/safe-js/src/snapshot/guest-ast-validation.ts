@@ -756,7 +756,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
           : expression.phase === "await" && (expression.completion as {type: string}).type === "normal";
         const resultGetter = expression.iteration !== undefined || adaptedRead !== undefined;
         const receiver = adaptedRead?.iteration ?? (resultGetter ? expression.iteration as {id: number} : iterator.value);
-        const property = (expression.closeProperty ?? expression.readProperty ?? adaptedRead?.lookup ?? adapted?.operation?.lookup) as {id: number} | undefined;
+        const property = (expression.closeProperty ?? expression.readProperty ?? expression.property ?? adaptedRead?.lookup ?? adapted?.operation?.lookup) as {id: number} | undefined;
         const proxyRead = (expected.kind === "array-pattern" || expected.kind === "for-of" || expected.kind === "yield-delegate") && property !== undefined &&
           (invocation.property as {id?: number} | undefined)?.id === property.id &&
           (heap[String(property.id)] as {entries: {phase: string}}).entries.phase !== "accessor";

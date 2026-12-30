@@ -2557,6 +2557,7 @@ function restoreGuestGenerator(
               ...(expression.call.frame === undefined ? {} : {frame: deserializeValue(expression.call.frame, state) as SandboxValue})}}),
           iterator: mapIteratorSnapshot(expression.iterator, value => deserializeValue(value, state) as SandboxValue)}
         : expression.kind === "yield-delegate" ? { ...expression, value: deserializeValue(expression.value, state) as SandboxValue,
+          ...(expression.property === undefined ? {} : {property: deserializeValue(expression.property, state) as SandboxValue}),
           ...(expression.frame === undefined ? {} : {frame: deserializeValue(expression.frame, state) as SandboxValue, awaited: deserializeValue(expression.awaited!, state) as SandboxValue}),
           ...(expression.iteration === undefined ? {} : {iteration: deserializeValue(expression.iteration, state) as SandboxValue}),
           ...(expression.call === undefined ? {} : {call: {

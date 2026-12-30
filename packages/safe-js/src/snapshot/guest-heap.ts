@@ -860,6 +860,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
                 ...(expression.call.frame === undefined ? {} : {frame: encode(expression.call.frame)})}}),
               iterator: mapIteratorSnapshot("kind" in expression.iterator ? expression.iterator : expression.iterator.snapshot?.() ?? {kind: "unsupported"}, encode)}
             : expression.kind === "yield-delegate" ? { kind: expression.kind, async: expression.async, value: encode(expression.value), current: encode(expression.current),
+              ...(expression.property === undefined ? {} : {property: encode(expression.property)}),
               ...(expression.frame === undefined ? {} : {frame: encode(expression.frame), awaited: encode(expression.awaited)}),
               ...(expression.iteration === undefined ? {} : {iteration: encode(expression.iteration), read: expression.read, ...(expression.done === undefined ? {} : {done: expression.done})}),
               ...(expression.call === undefined ? {} : {call: {

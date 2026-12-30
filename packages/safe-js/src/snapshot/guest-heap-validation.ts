@@ -5191,8 +5191,15 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             }
           } else if (expression.kind === "yield-delegate") {
             const adapter = record(expression.iterator);
-            const operationCheckpoint = adapter.kind === "async-from-sync" && (adapter.operation !== undefined || (adapter.read !== undefined && record(adapter.read).lookup !== undefined));
-            fields(expression, ["kind", "async", "value", "current", "iterator"], ["phase", "awaitState", "completion", "call", "iteration", "read", "done", "frame", "awaited"]);
+            const operationCheckpoint = expression.property !== undefined || adapter.kind === "async-from-sync" && (adapter.operation !== undefined || (adapter.read !== undefined && record(adapter.read).lookup !== undefined));
+            fields(expression, ["kind", "async", "value", "current", "iterator"], ["phase", "awaitState", "completion", "call", "iteration", "read", "done", "frame", "awaited", "property"]);
+            if (expression.property !== undefined) {
+              const lookup = record(reference(expression.property, ["object"]).entries);
+              if (adapter.kind !== "guest" || !["await", "close", "read"].includes(String(expression.phase)) || expression.frame !== undefined || expression.awaitState !== undefined ||
+                  !["init", "accessor", "invariant"].includes(String(lookup.phase)) ||
+                  lookup.phase === "accessor" && (expression.call === undefined || record(expression.call).getter !== true))
+                throw new TypeError("Invalid delegated operation lookup.");
+            }
             if (expression.frame !== undefined) {
               if (expression.async !== true || expression.call !== undefined || !["await", "close", "return", "resume-return"].includes(String(expression.phase)) ||
                   !Object.hasOwn(expression, "awaited") || reference(expression.frame, ["reflection-frame"]).operation !== "Promise.resolve")
@@ -5201,12 +5208,12 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             if (typeof expression.async !== "boolean") throw new TypeError("Invalid delegated yield protocol.");
             if (expression.phase === "read") {
               reference(expression.iteration, objectKinds);
-              if (!["done", "value"].includes(String(expression.read)) || record(expression.call).getter !== true ||
+              if (!["done", "value"].includes(String(expression.read)) || expression.property === undefined && record(expression.call).getter !== true ||
                   (expression.read === "value" ? typeof expression.done !== "boolean" : expression.done !== undefined))
                 throw new TypeError("Invalid delegated result read.");
             } else if (expression.iteration !== undefined || expression.read !== undefined || expression.done !== undefined) throw new TypeError("Unexpected delegated result.");
             if (expression.phase !== undefined) {
-              if (!["await", "close", "return", "resume-return", "read"].includes(String(expression.phase)) || (expression.call === undefined && expression.frame === undefined && (expression.async !== true || (!operationCheckpoint && node.awaitPhase !== (expression.phase === "resume-return" ? "resume-return" : "await")))) || node.yieldNodeId !== Number(id))
+              if (!["await", "close", "return", "resume-return", "read"].includes(String(expression.phase)) || (expression.call === undefined && expression.frame === undefined && !operationCheckpoint && (expression.async !== true || node.awaitPhase !== (expression.phase === "resume-return" ? "resume-return" : "await"))) || node.yieldNodeId !== Number(id))
                 throw new TypeError("Invalid delegated iterator wait position.");
               const completion = record(expression.completion);
               fields(completion, ["type", "value"]);

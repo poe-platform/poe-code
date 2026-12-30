@@ -3821,7 +3821,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         const tag = record(reference(progress.tag, ["object"]).entries), phase = String(tag.phase);
         const index = integer(tag.index), cursor = integer(tag.cursor);
         fields(tag, ["phase", "index", "cursor"], ["tag", "options", "base", "extensions", "current", "conversion", "property", "option"]);
-        if (!["init", "string", "tag", "base-step", "base-get", "base-convert", "extension-step", "extension-get", "weekday", "weekday-string", "extension-convert"].includes(phase))
+        if (!["init", "string", "tag", "result", "base-step", "base-get", "base-convert", "extension-step", "extension-get", "weekday", "weekday-string", "extension-convert"].includes(phase))
           throw new TypeError("Invalid Locale tag phase.");
         const base = phase.startsWith("base-"), extension = phase.startsWith("extension-") || phase === "weekday" || phase === "weekday-string";
         if (base ? index >= localeBaseOptions.length : extension ? index >= localeExtensionOptions.length : index !== 0)
@@ -3830,7 +3830,10 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (tag.tag !== undefined || tag.options !== undefined) throw new TypeError("Unexpected Locale tag.");
         } else {
           if (typeof tag.tag !== "string") throw new TypeError("Invalid Locale tag.");
-          reference(tag.options, objectKinds);
+          if (phase === "result") {
+            if (tag.options !== undefined) throw new TypeError("Unexpected Locale result options.");
+            if (localeTag(createSandboxLocale(tag.tag)) !== tag.tag) throw new TypeError("Invalid canonical Locale result.");
+          } else reference(tag.options, objectKinds);
         }
         if (phase === "tag" ? cursor > String(tag.tag).length : cursor !== 0) throw new TypeError("Invalid Locale tag cursor.");
         if (base || extension) {
@@ -3876,7 +3879,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           } else if (typeof option.text !== "string" || cursor > option.text.length || option.conversion !== undefined || node.call !== undefined)
             throw new TypeError("Invalid Locale option text.");
         } else if (tag.option !== undefined) throw new TypeError("Unexpected Locale option conversion.");
-        if ((phase.endsWith("-step") || phase === "tag" || phase === "string" || phase === "weekday-string") && node.call !== undefined) throw new TypeError("Unexpected Locale child call.");
+        if ((phase.endsWith("-step") || phase === "tag" || phase === "string" || phase === "weekday-string" || phase === "result") && node.call !== undefined) throw new TypeError("Unexpected Locale child call.");
       }
     }
     if (node.operation === "Intl.DisplayNames.of") {
@@ -3992,7 +3995,16 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       } else if (progress.current !== undefined || progress.option !== undefined || phase === "step" && node.call !== undefined)
         throw new TypeError("Unexpected locale matcher state.");
     }
-    if (numericLocale || (numberConstructor || pluralConstructor) && record(reference(node.state, ["object"]).entries).phase === "options") {
+    validateNumericLocaleResult();
+    function validateNumericLocaleResult(): void {
+      if (!numericLocale) return;
+      const progress = record(reference(node.state, ["object"]).entries);
+      if (progress.phase !== "result") return;
+      fields(progress, ["phase", "index", "result"]);
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined || node.call !== undefined ||
+          progress.index !== 0 || typeof progress.result !== "string") throw new TypeError("Invalid numeric locale result.");
+    }
+    if (numericLocale && record(reference(node.state, ["object"]).entries).phase !== "result" || (numberConstructor || pluralConstructor) && record(reference(node.state, ["object"]).entries).phase === "options") {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid numeric locale frame.");
       const progress = record(reference(node.state, ["object"]).entries);
       if (numericLocale) {
@@ -4059,11 +4071,15 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (progress.locales !== undefined || node.call !== undefined) throw new TypeError("Unexpected DateTimeFormat installation state.");
         } else if (progress.result !== undefined || progress.lookup !== undefined) throw new TypeError("Unexpected DateTimeFormat result.");
       } else if (!stringCompare) {
-        fields(progress, ["phase", "time"], ["locales", "options"]);
-        if (!["step", "locales", "options"].includes(phase) ||
+        fields(progress, ["phase", "time"], ["locales", "options", "result"]);
+        if (!["step", "locales", "options", "result"].includes(phase) ||
             !(typeof progress.time === "number" && Number.isInteger(progress.time) && Math.abs(progress.time) <= 8.64e15 ||
               typeof progress.time === "object" && progress.time !== null && record(progress.time).kind === "number" && record(progress.time).value === "NaN"))
           throw new TypeError("Invalid Date locale progress.");
+        if (phase === "result" ? typeof progress.result !== "string" || progress.locales !== undefined || node.call !== undefined : progress.result !== undefined)
+          throw new TypeError("Invalid Date locale result.");
+        if (phase === "result" && typeof progress.time !== "number" && progress.result !== "Invalid Date")
+          throw new TypeError("Invalid Date locale text.");
         if (phase === "step" && (progress.locales !== undefined || node.call !== undefined)) throw new TypeError("Unexpected Date locale state.");
       }
       if (phase === "locales" || phase === "options") {

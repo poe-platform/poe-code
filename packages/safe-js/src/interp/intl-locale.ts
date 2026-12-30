@@ -158,6 +158,7 @@ export async function buildLocaleTag(input: SandboxValue, optionsInput: SandboxV
   state: LocaleTagState = {phase: "init", index: 0, cursor: 0}): Promise<string> {
   const release = retainValues(budget, () => [input, optionsInput, state]);
   try {
+    if (state.phase === "result") return budget.allocateString(state.tag!);
     if (state.phase === "init") {
       if (typeof input !== "string" && (typeof input !== "object" || input === null))
         throw new TypeError("Locale tag must be a string or object.");
@@ -280,6 +281,14 @@ export async function buildLocaleTag(input: SandboxValue, optionsInput: SandboxV
       for (const [key, value] of keywords) sequence.push(key, ...value.split("-").filter(Boolean));
       parts.splice(start === -1 ? end : start, start === -1 ? 0 : end - start, ...sequence);
     }
-    return budget.allocateString(canonicalizeLocaleTag(parts.join("-")));
+    state.tag = canonicalizeLocaleTag(parts.join("-"));
+    delete state.options; delete state.base; delete state.extensions;
+    state.index = 0;
+    state.phase = "result";
+    return budget.allocateString(state.tag);
+  } catch (error) {
+    if ((context?.reflectionFrame?.state as {tag?: LocaleTagState} | undefined)?.tag === state && state.phase === "result" &&
+        isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+    throw error;
   } finally { release(); }
 }

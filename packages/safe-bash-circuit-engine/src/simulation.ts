@@ -448,6 +448,18 @@ export class CircuitSimulation {
         if (base >= 0) solution[base] = (emitter < 0 ? 0 : solution[emitter]!) + (conducting ? 0 : e.params[0]! * .7);
       }
     }
+    // A coupled winding can drive a transistor straight into saturation.
+    // If changing only the base bias still stalls, seed both junctions there.
+    if (!hasFet && iteration === Math.floor(this.limits.maxIterations * .75)) {
+      for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "transistor") {
+        const [base = -1, collector = -1, emitter = -1] = this.nodes[i]!;
+        const reference = emitter < 0 ? 0 : solution[emitter]!;
+        if (base >= 0) solution[base] = reference + e.params[0]! * .7;
+        if (collector >= 0) solution[collector] = reference + e.params[0]! * .02;
+        bipolarVoltages[i] = this.nodes[i]!.slice(1).map(node =>
+          e.params[0]! * ((base < 0 ? 0 : solution[base]!) - (node < 0 ? 0 : solution[node]!)));
+      }
+    }
     this.work += Math.max(1, this.size ** 3) + this.circuit.elements.length * 8;
     if (this.work > this.limits.maxWork) throw new Error("circuit work limit exceeded");
     const matrix = Array.from({ length: this.size }, () => new Float64Array(this.size));

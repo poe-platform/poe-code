@@ -1,5 +1,5 @@
 import { reflectionMethods, type ReflectionOperation } from "./reflection-frame.js";
-import type { Budget } from "./budget.js";
+import { isFatalSandboxError, resumableBudgetErrors, type Budget } from "./budget.js";
 import { canonicalizeLocaleTag, isSandboxLocale, localeTag } from "./intl-locale.js";
 import { createSandboxBox } from "./boxed.js";
 import { sandboxHasProperty } from "./guest-proxy-has.js";
@@ -7,7 +7,7 @@ import { getSandboxPropertyDescriptor, setSandboxPrototype } from "./object-mode
 import { readPropertyDescriptor } from "./accessors.js";
 import { retainValues } from "./resources.js";
 import type {PropertyOperationState} from "./property-operation-state.js";
-import { sandboxNumber, sandboxString, type PrimitiveConversionState } from "./string-coercion.js";
+import { objectToPrimitive, sandboxNumber, sandboxString, type PrimitiveConversionState } from "./string-coercion.js";
 import { allocateIntrinsicData, createSandboxClosure, allocateProducedSandboxValue, type SandboxCallContext, type SandboxObject, type SandboxValue } from "./values.js";
 
 const canonicalLocales = Intl.getCanonicalLocales;
@@ -101,10 +101,27 @@ export async function canonicalizeGuestLocales(input: SandboxValue, budget: Budg
         const value = state.current;
         if (typeof value !== "string" && (typeof value !== "object" || value === null))
           return Reflect.apply(canonicalLocales, Intl, [[value]]);
-        state.tag = isSandboxLocale(value) ? localeTag(value) : await sandboxString(value, budget, context, new Set(),
-          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+        if (isSandboxLocale(value)) {
+          state.tag = localeTag(value);
+          delete state.current;
+          state.phase = "tag";
+        } else {
+          state.current = value !== null && typeof value === "object"
+            ? await objectToPrimitive(value, budget, context, new Set(), "string", false,
+              state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}) : value;
+          delete state.conversion;
+          state.phase = "tag-string";
+        }
+      }
+      if (state.phase === "tag-string") {
+        try { state.tag = sandboxString(state.current, budget, context) as string; }
+        catch (error) {
+          const owner = context?.reflectionFrame?.state as {locales?: LocaleListState} | undefined;
+          if ((context?.reflectionFrame?.state === state || owner?.locales === state) && isFatalSandboxError(error) && error.budget === "stringLength")
+            resumableBudgetErrors.add(error);
+          throw error;
+        }
         delete state.current;
-        delete state.conversion;
         state.phase = "tag";
       }
       if (state.phase === "tag") {
@@ -130,13 +147,30 @@ export async function canonicalizeGuestLocales(input: SandboxValue, budget: Budg
   } finally { release(); }
 }
 
-export type IntlOptionState = {text?: string; cursor: number; conversion?: PrimitiveConversionState};
+export type IntlOptionState = {primitive?: SandboxValue; text?: string; cursor: number; conversion?: PrimitiveConversionState};
 
 export async function convertIntlOption(value: SandboxValue, key: string, type: IntlOptionType, budget: Budget, context?: SandboxCallContext, invalid?: (text: string) => void, state: IntlOptionState = {cursor: 0}): Promise<string | boolean> {
   if (type === "boolean") return Boolean(value);
-  state.text ??= await sandboxString(value, budget, context, new Set(),
-    state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
-  delete state.conversion;
+  if (state.text === undefined) {
+    if (!Object.hasOwn(state, "primitive")) {
+      state.primitive = value !== null && typeof value === "object"
+        ? await objectToPrimitive(value, budget, context, new Set(), "string", false,
+          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}) : value;
+      delete state.conversion;
+    }
+    try { state.text = sandboxString(state.primitive, budget, context) as string; }
+    catch (error) {
+      const owner = context?.reflectionFrame?.state as {
+        option?: IntlOptionState; tag?: {option?: IntlOptionState};
+        options?: {option?: IntlOptionState; digits?: {option?: IntlOptionState}};
+      } | undefined;
+      if ((owner?.option === state || owner?.tag?.option === state || owner?.options?.option === state ||
+          owner?.options?.digits?.option === state) && isFatalSandboxError(error) && error.budget === "stringLength")
+        resumableBudgetErrors.add(error);
+      throw error;
+    }
+    delete state.primitive;
+  }
   const text = state.text;
   while (state.cursor < text.length) {budget.visitNode(); state.cursor++;}
   if (type === "unicodeType") {

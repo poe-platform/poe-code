@@ -3818,10 +3818,11 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (phase.endsWith("-convert")) {
           if (extension && localeExtensionOptions[index][2] === "boolean") throw new TypeError("Unexpected Locale boolean conversion.");
           const option = record(reference(tag.option, ["object"]).entries), cursor = integer(option.cursor);
-          fields(option, ["cursor"], ["text", "conversion"]);
+          fields(option, ["cursor"], ["text", "conversion", "primitive"]);
+          validateIntlOptionPrimitive(option);
           if (option.text === undefined) {
             if (cursor !== 0) throw new TypeError("Invalid Locale option cursor.");
-            conversion(option.conversion);
+            if (!Object.hasOwn(option, "primitive")) conversion(option.conversion);
           } else if (typeof option.text !== "string" || cursor > option.text.length || option.conversion !== undefined || node.call !== undefined)
             throw new TypeError("Invalid Locale option text.");
         } else if (tag.option !== undefined) throw new TypeError("Unexpected Locale option conversion.");
@@ -3846,6 +3847,13 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       } else if (progress.phase !== "scan" || typeof progress.text !== "string" || index > progress.text.length || node.conversion !== undefined || node.call !== undefined)
         throw new TypeError("Invalid supported values scan.");
     }
+    function validateIntlOptionPrimitive(option: Record<string, unknown>): void {
+      if (!Object.hasOwn(option, "primitive")) return;
+      const value = option.primitive;
+      if (option.text !== undefined || option.conversion !== undefined || option.cursor !== 0 || node.call !== undefined ||
+          value !== null && typeof value === "object" && !["undefined", "bigint", "number"].includes(String(record(value).kind)) && reference(value).kind !== "symbol")
+        throw new TypeError("Invalid Intl option primitive.");
+    }
     const supportedLocales = String(node.operation).startsWith("Intl.") && String(node.operation).endsWith(".supportedLocalesOf");
     const collatorConstructor = node.operation === "Intl.Collator.create";
     const displayNamesConstructor = node.operation === "Intl.DisplayNames.create";
@@ -3857,42 +3865,48 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     const intlConstructor = node.operation === "Intl.DateTimeFormat.create" || collatorConstructor || displayNamesConstructor || numberConstructor || pluralConstructor || listConstructor || relativeConstructor || segmenterConstructor;
     const dateLocale = ["Date.toLocaleString", "Date.toLocaleDateString", "Date.toLocaleTimeString"].includes(String(node.operation));
     const numericLocale = node.operation === "Number.toLocaleString" || node.operation === "BigInt.toLocaleString";
-    if (node.operation === "Intl.getCanonicalLocales" || (dateLocale || numericLocale || intlConstructor || supportedLocales) && record(reference(node.state, ["object"]).entries).phase === "locales") {
-      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Intl locales frame.");
-      const saved = record(reference(node.state, ["object"]).entries);
-      const progress = dateLocale || numericLocale || intlConstructor || supportedLocales ? record(reference(saved.locales, ["object"]).entries) : saved, phase = String(progress.phase);
-      fields(progress, ["phase", "locales", "length", "index", "cursor"], ["list", "current", "tag", "canonical", "found", "property", "conversion"]);
-      const locales = array(reference(progress.locales, ["array"]).items);
-      const length = integer(progress.length), index = integer(progress.index), cursor = integer(progress.cursor);
-      if (!["length-step", "length-get", "length-convert", "step", "has", "value-step", "value", "convert", "tag", "scan"].includes(phase) ||
-          index > length || locales.some(value => typeof value !== "string") || locales.length > index)
-        throw new TypeError("Invalid Intl locales position.");
-      reference(progress.list, objectKinds);
-      if (phase.startsWith("length-") && (length !== 0 || index !== 0 || locales.length !== 0)) throw new TypeError("Unexpected Intl locales length.");
-      if (!phase.startsWith("length-") && index >= length) throw new TypeError("Completed Intl locales frame.");
-      if (phase === "tag" ? typeof progress.tag !== "string" || cursor > progress.tag.length : progress.tag !== undefined)
-        throw new TypeError("Invalid Intl locale tag.");
-      if (phase === "scan" ? typeof progress.canonical !== "string" || typeof progress.found !== "boolean" || cursor > locales.length
-        : progress.canonical !== undefined || progress.found !== undefined) throw new TypeError("Invalid Intl locale comparison.");
-      if (phase !== "tag" && phase !== "scan" && cursor !== 0) throw new TypeError("Unexpected Intl locales cursor.");
-      if (phase !== "length-convert" && phase !== "convert" && progress.current !== undefined) throw new TypeError("Unexpected Intl locale value.");
-      if (["length-get", "has", "value"].includes(phase) && progress.property === undefined) throw new TypeError("Missing Intl locales property.");
-      if ((phase === "length-convert" || phase === "convert") && progress.conversion === undefined) throw new TypeError("Missing Intl locales conversion.");
-      if (progress.property !== undefined) {
-        if (!["length-get", "has", "value"].includes(phase)) throw new TypeError("Unexpected Intl locales property.");
-        reference(progress.property, ["object"]);
+    validateIntlLocales();
+    function validateIntlLocales(): void {
+      if (node.operation === "Intl.getCanonicalLocales" || (dateLocale || numericLocale || intlConstructor || supportedLocales) && record(reference(node.state, ["object"]).entries).phase === "locales") {
+        if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Intl locales frame.");
+        const saved = record(reference(node.state, ["object"]).entries);
+        const progress = dateLocale || numericLocale || intlConstructor || supportedLocales ? record(reference(saved.locales, ["object"]).entries) : saved, phase = String(progress.phase);
+        fields(progress, ["phase", "locales", "length", "index", "cursor"], ["list", "current", "tag", "canonical", "found", "property", "conversion"]);
+        const locales = array(reference(progress.locales, ["array"]).items);
+        const length = integer(progress.length), index = integer(progress.index), cursor = integer(progress.cursor);
+        if (!["length-step", "length-get", "length-convert", "step", "has", "value-step", "value", "convert", "tag-string", "tag", "scan"].includes(phase) ||
+            index > length || locales.some(value => typeof value !== "string") || locales.length > index)
+          throw new TypeError("Invalid Intl locales position.");
+        reference(progress.list, objectKinds);
+        if (phase.startsWith("length-") && (length !== 0 || index !== 0 || locales.length !== 0)) throw new TypeError("Unexpected Intl locales length.");
+        if (!phase.startsWith("length-") && index >= length) throw new TypeError("Completed Intl locales frame.");
+        if (phase === "tag" ? typeof progress.tag !== "string" || cursor > progress.tag.length : progress.tag !== undefined)
+          throw new TypeError("Invalid Intl locale tag.");
+        if (phase === "scan" ? typeof progress.canonical !== "string" || typeof progress.found !== "boolean" || cursor > locales.length
+          : progress.canonical !== undefined || progress.found !== undefined) throw new TypeError("Invalid Intl locale comparison.");
+        if (phase !== "tag" && phase !== "scan" && cursor !== 0) throw new TypeError("Unexpected Intl locales cursor.");
+        if (phase !== "length-convert" && phase !== "convert" && phase !== "tag-string" && progress.current !== undefined) throw new TypeError("Unexpected Intl locale value.");
+        if (phase === "tag-string" && (!Object.hasOwn(progress, "current") || progress.current !== null && typeof progress.current === "object" &&
+            !["undefined", "bigint", "number"].includes(String(record(progress.current).kind)) && reference(progress.current).kind !== "symbol"))
+          throw new TypeError("Invalid Intl locale primitive.");
+        if (["length-get", "has", "value"].includes(phase) && progress.property === undefined) throw new TypeError("Missing Intl locales property.");
+        if ((phase === "length-convert" || phase === "convert") && progress.conversion === undefined) throw new TypeError("Missing Intl locales conversion.");
+        if (progress.property !== undefined) {
+          if (!["length-get", "has", "value"].includes(phase)) throw new TypeError("Unexpected Intl locales property.");
+          reference(progress.property, ["object"]);
+        }
+        if (progress.conversion !== undefined) {
+          if (phase !== "length-convert" && phase !== "convert") throw new TypeError("Unexpected Intl locales conversion.");
+          const conversion = record(reference(progress.conversion, ["object"]).entries);
+          fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+          if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+              conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value") throw new TypeError("Invalid Intl locales conversion.");
+          if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+          if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid Intl locales conversion entry.");
+        }
+        if (!["length-get", "length-convert", "has", "value", "convert"].includes(phase) && node.call !== undefined)
+          throw new TypeError("Unexpected Intl locales child call.");
       }
-      if (progress.conversion !== undefined) {
-        if (phase !== "length-convert" && phase !== "convert") throw new TypeError("Unexpected Intl locales conversion.");
-        const conversion = record(reference(progress.conversion, ["object"]).entries);
-        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
-        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
-            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value") throw new TypeError("Invalid Intl locales conversion.");
-        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
-        if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid Intl locales conversion entry.");
-      }
-      if (!["length-get", "length-convert", "has", "value", "convert"].includes(phase) && node.call !== undefined)
-        throw new TypeError("Unexpected Intl locales child call.");
     }
     if (supportedLocales) {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid supported locales frame.");
@@ -3909,15 +3923,18 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (phase === "convert") {
         if (!Object.hasOwn(progress, "current") || absent(progress.current)) throw new TypeError("Missing locale matcher value.");
         const option = record(reference(progress.option, ["object"]).entries), cursor = integer(option.cursor);
-        fields(option, ["cursor"], ["text", "conversion"]);
+        fields(option, ["cursor"], ["text", "conversion", "primitive"]);
+        validateIntlOptionPrimitive(option);
         if (option.text === undefined) {
           if (cursor !== 0) throw new TypeError("Invalid locale matcher cursor.");
-          const conversion = record(reference(option.conversion, ["object"]).entries);
-          fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
-          if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
-              conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value") throw new TypeError("Invalid locale matcher conversion.");
-          if (conversion.property !== undefined) reference(conversion.property, ["object"]);
-          if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid locale matcher conversion entry.");
+          if (!Object.hasOwn(option, "primitive")) {
+            const conversion = record(reference(option.conversion, ["object"]).entries);
+            fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+            if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+                conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value") throw new TypeError("Invalid locale matcher conversion.");
+            if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+            if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid locale matcher conversion entry.");
+          }
         } else if (typeof option.text !== "string" || cursor > option.text.length || option.conversion !== undefined || node.call !== undefined)
           throw new TypeError("Invalid locale matcher text.");
       } else if (progress.current !== undefined || progress.option !== undefined || phase === "step" && node.call !== undefined)
@@ -3946,7 +3963,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (options.property !== undefined) reference(options.property, ["object"]);
         const optionState = (value: unknown) => {
           const saved = record(reference(value, ["object"]).entries);
-          fields(saved, ["cursor"], ["text", "conversion"]);
+          fields(saved, ["cursor"], ["text", "conversion", "primitive"]);
+          validateIntlOptionPrimitive(saved);
           const cursor = integer(saved.cursor);
           if (saved.text === undefined ? cursor !== 0 : typeof saved.text !== "string" || cursor > saved.text.length)
             throw new TypeError("Invalid numeric option cursor.");
@@ -4034,10 +4052,11 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           } else {
             if (options.conversion !== undefined) throw new TypeError("Unexpected Date locale number.");
             const option = record(reference(options.option, ["object"]).entries), cursor = integer(option.cursor);
-            fields(option, ["cursor"], ["text", "conversion"]);
+            fields(option, ["cursor"], ["text", "conversion", "primitive"]);
+            validateIntlOptionPrimitive(option);
             if (option.text === undefined) {
               if (cursor !== 0) throw new TypeError("Invalid Date locale string cursor.");
-              conversion(option.conversion);
+              if (!Object.hasOwn(option, "primitive")) conversion(option.conversion);
             } else if (typeof option.text !== "string" || cursor > option.text.length || option.conversion !== undefined || node.call !== undefined)
               throw new TypeError("Invalid Date locale string progress.");
           }

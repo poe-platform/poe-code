@@ -16,7 +16,8 @@ import { guestProxyStates } from "./interp/guest-proxy.js";
 import { prepareGuestProxyCall } from "./interp/guest-proxy-call.js";
 import { sandboxGetProperty } from "./interp/guest-proxy-get.js";
 import { invokeBuiltinClosure } from "./interp/builtin-call.js";
-import { Budget, SandboxError } from "./interp/budget.js";
+import { Budget, SandboxError, isFatalSandboxError } from "./interp/budget.js";
+import { SnapshotValidationError } from "./snapshot/validation.js";
 import { CompileScope } from "./interp/regex/compile-guard.js";
 import { createBuiltinBindings } from "./interp/globals.js";
 import { getRealmGlobalObject } from "./interp/intrinsics.js";
@@ -224,6 +225,7 @@ class RealmState {
   disposal?: Promise<void>;
   closed = false;
   initialized = false;
+  private restoringSnapshot = false;
   nestedDepth = 0;
   failure?: { reason: unknown };
 
@@ -545,7 +547,13 @@ class RealmState {
   };
 
   poison(reason: unknown): void {
-    this.captureFailureSnapshot();
+    if (this.restoringSnapshot && this.options.snapshot !== undefined &&
+        (reason instanceof SnapshotValidationError || isFatalSandboxError(reason)) && reason.code === "budgetExceeded") {
+      try {
+        this.failureSnapshot = JSON.parse(serializeSafeJSSnapshot(this.options.snapshot)) as SafeJSSnapshot;
+        this.failureSnapshotError = undefined;
+      } catch (reason) {this.failureSnapshotError = {reason};}
+    } else this.captureFailureSnapshot();
     this.failure ??= { reason };
     this.controller.abort(reason);
     if (this.active === undefined)
@@ -984,6 +992,7 @@ class RealmState {
     if (this.initialized) return;
     this.assertOpen();
     this.initialized = true;
+    this.restoringSnapshot = this.options.snapshot !== undefined;
     for (const extension of this.extensions) {
       const context: ExtensionContext = Object.freeze({
         signal: this.controller.signal,
@@ -1286,6 +1295,7 @@ class RealmState {
       void this.restoration.catch(reason => this.poison(reason));
       reconcileCompiledValues(this.budget, this.scope.retainedDataRoots(), this.compilation);
     }
+    this.restoringSnapshot = false;
   }
 
   private hasActiveCallbackWork(): boolean {

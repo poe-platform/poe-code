@@ -222,11 +222,20 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
     let rootedResolver: Awaited<ReturnType<typeof import("./modules/source-files.js").createRootedSourceResolver>> | undefined;
     let failed = true;
     try {
-      let restoredSnapshot =
+      let restoredSnapshot: SafeJSSnapshot | undefined;
+      try { restoredSnapshot =
         options.snapshot === undefined
           ? undefined
           : restore(options.snapshot, { source,
             ...(options.importSpecifiers ? { importSpecifiers: options.importSpecifiers } : {}) }, operation.owner);
+      } catch (error) {
+        if (options.snapshot !== undefined &&
+            (error instanceof SnapshotValidationError || isFatalSandboxError(error)) && error.code === "budgetExceeded") {
+          completedSnapshot = options.snapshot as RunSnapshot;
+          dumpController.finalize(completedSnapshot);
+        }
+        throw error;
+      }
       if (restoredSnapshot?.realm !== undefined)
         throw new TypeError("Use createRealm to restore a persistent realm snapshot.");
       if ((options.sourceType ?? restoredSnapshot?.sourceType) === "module") {
@@ -283,6 +292,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
         let createFailureSnapshot: (() => RunSnapshot) | undefined;
         let cancellationSnapshot: RunSnapshot | undefined;
         let cancellationSnapshotError: { reason: unknown } | undefined;
+        let restoringExecution = durable;
         let snapshotScheduler: SnapshotScheduler<RunSnapshot> | undefined;
         const captureCancellationSnapshot = () => {
           try {
@@ -665,6 +675,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
               executionScope = origin.scope;
               restoredEntryPoint = restoredSnapshot.completed === true || origin.executionRoot.entryPointArgs !== undefined;
             }
+            restoringExecution = false;
             await restored.activateAtomicWaits();
             publishCheckpoint(() => createRunSnapshot({executionSemantics, migration: restoredSnapshot.migration,
               bindings: executionScope.snapshot().bindings, execution: executionFrame,
@@ -810,7 +821,11 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
               ? surfaceThrownValue(reason, budget) : reason;
           promiseReplay?.fail(error);
           materializeWrappedErrorCause(error);
-          if (createFailureSnapshot !== undefined && snapshotScheduler !== undefined) {
+          if (restoringExecution && restoredSnapshot !== undefined &&
+              (error instanceof SnapshotValidationError || isFatalSandboxError(error)) && error.code === "budgetExceeded") {
+            completedSnapshot = restoredSnapshot as RunSnapshot;
+            dumpController.finalize(completedSnapshot);
+          } else if (createFailureSnapshot !== undefined && snapshotScheduler !== undefined) {
             try {
               if (cancellationSnapshotError !== undefined && !(cancellationSnapshotError.reason instanceof SnapshotNotReadyError))
                 throw cancellationSnapshotError.reason;

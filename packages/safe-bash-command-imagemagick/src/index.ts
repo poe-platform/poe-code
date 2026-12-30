@@ -184,7 +184,7 @@ import {
 import { readBytes, writeBytes, type ByteSink } from "safe-bash-contracts/io";
 import { createOutputOperation } from "safe-bash-contracts/output";
 import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
-import { getImageProperty, resolveMagickPageGeometry, decodeImageToStorage, transformStoredImage,type StoredRgbaImage as BaseStoredRgbaImage, UnsupportedStoredResource, decodePngToCanvas, FONT_5X7, parseColor as baseParseColor, type BlendMode, type CompositeLayer, type GravityPosition, type ImageMetadata as BaseImageMetadata, type RetainedImageMetadata, type ImageByteSource, type RgbaColor, type RgbaImage as BaseRgbaImage, applyExifOrientationSteps, compositeImageSteps, ensureAlphaImageSteps, extractChannelImageSteps, extractImageSteps, flipImageSteps, flopImageSteps, resizeImageSteps, rotateImageSteps } from "@poe-code/image-ast/portable";
+import { getImageProperty, resolveMagickPageGeometry, decodeImageToStorage, transformStoredImage,type StoredRgbaImage as BaseStoredRgbaImage, UnsupportedStoredResource, FONT_5X7, parseColor as baseParseColor, type BlendMode, type GravityPosition, type ImageMetadata as BaseImageMetadata, type RetainedImageMetadata, type ImageByteSource, type RgbaColor, type RgbaImage as BaseRgbaImage, applyExifOrientationSteps, ensureAlphaImageSteps, extractChannelImageSteps, extractImageSteps, flipImageSteps, flopImageSteps, resizeImageSteps, rotateImageSteps } from "@poe-code/image-ast/portable";
 
 import { combineMetaPixelSteps, type MetaChannels } from "./combine-meta.js";
 import { negateMetaPixelSteps } from "./negate-meta.js";
@@ -6509,70 +6509,7 @@ function* blitOverRgbaInPlaceSteps(
   left: number,
   top: number
 ): Generator<void, void, void> {
-  const ox = Math.round(left);
-  const oy = Math.round(top);
-  const x0 = Math.max(0, ox);
-  const y0 = Math.max(0, oy);
-  const x1 = Math.min(dst.width, ox + src.width);
-  const y1 = Math.min(dst.height, oy + src.height);
-  if (x1 <= x0 || y1 <= y0) return;
-  if (dst.data16 || src.data16) {
-    Object.assign(dst, yield* applyMagickCompositeLayerSteps(dst, src, "over", ox, oy));
-    return;
-  }
-  dst.evaluateSamples = undefined;
-  const dstData = dst.data;
-  const srcData = src.data;
-  let work = 0;
-  for (let y = y0; y < y1; y++) {
-    if (++work % 64 === 0) yield;
-    const sy = y - oy;
-    let dstIdx = (y * dst.width + x0) * 4;
-    let srcIdx = (sy * src.width + (x0 - ox)) * 4;
-    for (let x = x0; x < x1; x++) {
-      const sa = srcData[srcIdx + 3]!;
-      if (sa === 255) {
-        dstData[dstIdx] = srcData[srcIdx]!;
-        dstData[dstIdx + 1] = srcData[srcIdx + 1]!;
-        dstData[dstIdx + 2] = srcData[srcIdx + 2]!;
-        dstData[dstIdx + 3] = 255;
-      } else if (sa > 0) {
-        const da = dstData[dstIdx + 3]!;
-        const sAlpha = sa / 255;
-        const dAlpha = (da / 255) * (1 - sAlpha);
-        const outAlpha = sAlpha + dAlpha;
-        if (outAlpha > 0) {
-          dstData[dstIdx] = Math.round((srcData[srcIdx]! * sAlpha + dstData[dstIdx]! * dAlpha) / outAlpha);
-          dstData[dstIdx + 1] = Math.round((srcData[srcIdx + 1]! * sAlpha + dstData[dstIdx + 1]! * dAlpha) / outAlpha);
-          dstData[dstIdx + 2] = Math.round((srcData[srcIdx + 2]! * sAlpha + dstData[dstIdx + 2]! * dAlpha) / outAlpha);
-          dstData[dstIdx + 3] = Math.round(outAlpha * 255);
-        }
-      } else if (dstData[dstIdx + 3] === 0) {
-        dstData.fill(0, dstIdx, dstIdx + 3);
-      }
-      dstIdx += 4;
-      srcIdx += 4;
-    }
-  }
-}
-
-function rgbaToCompositeLayer(
-  overlay: RgbaImage,
-  left: number,
-  top: number,
-  blend: BlendMode = "over"
-): CompositeLayer {
-  return {
-    input: overlay.data,
-    raw: {
-      width: overlay.width,
-      height: overlay.height,
-      channels: 4
-    },
-    left: Math.round(left),
-    top: Math.round(top),
-    blend
-  };
+  Object.assign(dst, yield* applyMagickCompositeLayerSteps(dst, src, "over", left, top, undefined, undefined, 0, true));
 }
 
 function* createSolidRgbaImageSteps(width: number, height: number, color: RgbaColor, highDepth = false): Generator<void, RgbaImage, void> {
@@ -19431,68 +19368,15 @@ async function transformStoredMagickCoordinates(image: StoredRgbaImage, backend:
         ...(virtualCanvas ? { virtualCanvas } : {}) };
 }
 
-async function compositeStoredMagick(base: StoredRgbaImage, overlay: StoredRgbaImage, backend: CompareFileSession, signal: AbortSignal, left: number, top: number, mode: string, args?: string, generic = false, inPlace = false, montageRounding = false, tile = false, fuzz = 0, clipToOverlay = false, channels?: readonly boolean[], clamp?: string, sync?: string, mask?: StoredRgbaImage): Promise<StoredRgbaImage> {
+async function compositeStoredMagick(base: StoredRgbaImage, overlay: StoredRgbaImage, backend: CompareFileSession, signal: AbortSignal, left: number, top: number, mode: string, args?: string, inPlace = false, tile = false, fuzz = 0, clipToOverlay = false, channels?: readonly boolean[], clamp?: string, sync?: string, mask?: StoredRgbaImage): Promise<StoredRgbaImage> {
     const compositeMode = magickCompositeMode(mode);
-    if (!mask && !generic && (compositeMode.name === "dst" || compositeMode.name === "dest")) return base;
-    let hasAlpha = base.hasAlpha || (!generic && !compositeMode.preservesAlpha);
-    if (!generic && (channels || !montageRounding || base.storedData16 || overlay.storedData16 || base.storedEvaluateSamples !== undefined || overlay.storedEvaluateSamples !== undefined)) {
-        if (clamp === undefined && inPlace && clipToOverlay && !tile && !channels && compositeMode.name === "over" && base.storedHueSamples === undefined && base.space !== "b-w" && base.space !== "grey16")
-            return compositeStoredView(base, overlay, backend.storage, left, top, hasAlpha);
-        return transformStoredMagickRaster({ ...base, storedEvaluateSamples: undefined }, backend,
-            composite16PixelSteps(base, overlay, left, top, mode, args, tile, fuzz, clipToOverlay, undefined, false, channels, undefined, clamp, sync, mask), signal,
-            { ...base, hasAlpha }, mask ? [base, overlay, mask] : [base, overlay]);
-    }
-    const position = inPlace ? base.position : backend.storage.allocate(base.width * base.height * 4);
-    for (let start = 0; !inPlace && start < base.width * base.height * 4; start += 16384) {
-        await yieldTurn(signal); await backend.storage.write(position + start, await backend.storage.read(base.position + start, Math.min(16384, base.width * base.height * 4 - start)));
-    }
-    const maskDestination = !generic && ["dstin", "destin", "srcin", "in", "srcout", "out", "dstatop", "destatop"].includes(compositeMode.name);
-    const extendSource = !clipToOverlay && (maskDestination || (!generic && ["src", "source", "copy"].includes(compositeMode.name)));
-    const right = tile || extendSource ? base.width : Math.min(base.width, left + overlay.width);
-    const bottom = tile || extendSource ? base.height : Math.min(base.height, top + overlay.height);
-    for (let y = extendSource ? 0 : Math.max(0, top); y < bottom; y++) {
-        for (let x = extendSource ? 0 : Math.max(0, left); x < right;) {
-            await yieldTurn(signal);
-            const sourceX = tile ? x % overlay.width : Math.max(0, Math.min(overlay.width - 1, x - left));
-            const sourceY = tile ? y % overlay.height : Math.max(0, Math.min(overlay.height - 1, y - top));
-            const repeatEdge = extendSource && !tile && (x < left || x >= left + overlay.width);
-            const count = Math.min(4096, right - x, repeatEdge ? (x < left ? left - x : right - x) : overlay.width - sourceX), destination = (y * base.width + x) * 4;
-            const dst: RgbaImage = { ...base, width: count, height: 1, data: new Uint8Array(await backend.storage.read(position + destination, count * 4)) };
-            if (maskDestination && !tile && (x < left || x >= left + overlay.width || y < top || y >= top + overlay.height)) {
-                if (base.hasAlpha) {
-                    for (let pixel = 3; pixel < dst.data.length; pixel += 4) dst.data[pixel] = 0;
-                    await backend.storage.write(position + destination, dst.data);
-                }
-                x += count;
-                continue;
-            }
-            const sourceData = await backend.storage.read(overlay.position + (sourceY * overlay.width + sourceX) * 4, repeatEdge ? 4 : count * 4);
-            const src: RgbaImage = { ...overlay, width: count, height: 1, data: new Uint8Array(count * 4) };
-            if (repeatEdge) for (let pixel = 0; pixel < count; pixel++) src.data.set(sourceData, pixel * 4);
-            else src.data.set(sourceData);
-            let result = dst;
-            if (montageRounding) {
-                for (let pixel = 0; pixel < count * 4; pixel += 4) {
-                    const alpha = src.data[pixel + 3]!;
-                    if (alpha === 255) dst.data.set(src.data.subarray(pixel, pixel + 4), pixel);
-                    else if (alpha > 0) {
-                        const sa = alpha / 255, da = dst.data[pixel + 3]! / 255, outA = sa + da * (1 - sa);
-                        for (let channel = 0; channel < 3; channel++) dst.data[pixel + channel] = Math.round((src.data[pixel + channel]! * sa + dst.data[pixel + channel]! * da * (1 - sa)) / outA);
-                        dst.data[pixel + 3] = Math.round(outA * 255);
-                    } else if (dst.data[pixel + 3] === 0) {
-                        dst.data.fill(0, pixel, pixel + 3);
-                    }
-                }
-            }
-            else if (generic) result = await drainSteps(compositeImageSteps(dst, [rgbaToCompositeLayer(src, 0, 0, mode as MagickState["compose"])]), signal);
-            else if (mode.toLowerCase() === "over") await drainSteps(blitOverRgbaInPlaceSteps(dst, src, 0, 0), signal);
-            else result = await drainSteps(applyMagickCompositeLayerSteps(dst, src, mode, 0, 0, args, signal, fuzz, false, undefined, false, clamp, sync), signal);
-            hasAlpha ||= result.hasAlpha;
-            await backend.storage.write(position + destination, result.data);
-            x += count;
-        }
-    }
-    return { ...base, storedEvaluateSamples: undefined, position, hasAlpha, channels: hasAlpha ? base.channels : base.channels <= 2 ? 1 : 3 };
+    if (!mask && (compositeMode.name === "dst" || compositeMode.name === "dest")) return base;
+    const hasAlpha = base.hasAlpha || !compositeMode.preservesAlpha;
+    if (clamp === undefined && inPlace && clipToOverlay && !tile && !channels && compositeMode.name === "over" && base.storedHueSamples === undefined && base.space !== "b-w" && base.space !== "grey16")
+        return compositeStoredView(base, overlay, backend.storage, left, top, hasAlpha);
+    return transformStoredMagickRaster({ ...base, storedEvaluateSamples: undefined }, backend,
+        composite16PixelSteps(base, overlay, left, top, mode, args, tile, fuzz, clipToOverlay, undefined, false, channels, undefined, clamp, sync, mask), signal,
+        { ...base, hasAlpha }, mask ? [base, overlay, mask] : [base, overlay]);
 }
 
 function applyMagickStrip<T extends ImageMetadata & { [magickInput]?: MagickFormatContext }>(image: T): T {
@@ -20937,7 +20821,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                     const x = offset.x + (overlay.virtualCanvas?.x ?? 0) - (base.virtualCanvas?.x ?? 0);
                     const y = offset.y + (overlay.virtualCanvas?.y ?? 0) - (base.virtualCanvas?.y ?? 0);
                     const channels = settings.channelExplicit ? [settings.channels.r, settings.channels.g, settings.channels.b, settings.channels.a] : undefined;
-                    let result = await compositeStoredMagick(base, overlay, backend, signal, x, y, settings.composeRaw, settings.composeArgs, false, false, false, false, settings.alphaFuzz, false, channels, settings.optionProperties?.["compose:clamp"], settings.optionProperties?.["compose:sync"]);
+                    let result = await compositeStoredMagick(base, overlay, backend, signal, x, y, settings.composeRaw, settings.composeArgs, false, false, settings.alphaFuzz, false, channels, settings.optionProperties?.["compose:clamp"], settings.optionProperties?.["compose:sync"]);
                     if (separator === 1 && sourceCount > 1) {
                         const source = overlay[magickInput], destination = base[magickInput];
                         const delay = await overlay.storedDelay?.at(source?.sceneIdx ?? 0, { signal }) ?? overlay.delay?.[source?.sceneIdx ?? 0] ?? 0;
@@ -21030,7 +20914,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                     }
                     const offset = settings.composeTile ? { x: 0, y: 0 } : gravityAdjustBox(base.width, base.height, Math.round(boxWidth ?? overlay.width), Math.round(boxHeight ?? overlay.height), gx, gy, settings.gravity);
                     const channels = settings.channelExplicit ? [settings.channels.r, settings.channels.g, settings.channels.b, settings.channels.a] : undefined;
-                    result = await compositeStoredMagick(base, overlay, backend, signal, offset.x, offset.y, settings.composeRaw, settings.composeArgs, false, false, false, settings.composeTile, settings.alphaFuzz, false, channels, settings.optionProperties?.["compose:clamp"], settings.optionProperties?.["compose:sync"], !maskedCopy ? mask : undefined);
+                    result = await compositeStoredMagick(base, overlay, backend, signal, offset.x, offset.y, settings.composeRaw, settings.composeArgs, false, settings.composeTile, settings.alphaFuzz, false, channels, settings.optionProperties?.["compose:clamp"], settings.optionProperties?.["compose:sync"], !maskedCopy ? mask : undefined);
                     if (maskedCopy) {
                         result = await compositeStoredMagick(result, mask!, backend, signal, 0, 0, "CopyAlpha");
                         result = await compositeStoredMagick(base, result, backend, signal, 0, 0, "Over");
@@ -22115,7 +21999,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                     for (const [index, plan] of plans.entries()) {
                         const filtered = await morphStoredMagickImage(compose === "none" ? result : image, backend, plan, signal, channels, virtualPixel, background);
                         result = index > 0 && compose !== "none"
-                            ? await compositeStoredMagick(result, filtered, backend, signal, 0, 0, compose, undefined, false, false, false, false, 0, false, channels) : filtered;
+                            ? await compositeStoredMagick(result, filtered, backend, signal, 0, 0, compose, undefined, false, false, 0, false, channels) : filtered;
                     }
                     return result;
                 });
@@ -23139,7 +23023,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                 const composed = image.space === "cmyk"
                     ? await transformStoredMagickRaster(canvas, backend,
                         composite16PixelSteps(canvas, image, left, top, composeRaw, composeArgs, false, alphaFuzz, true, undefined, true, undefined, undefined, optionProperties?.["compose:clamp"], optionProperties?.["compose:sync"]), signal, canvas, [canvas, image])
-                    : await compositeStoredMagick(canvas, image, backend, signal, left, top, composeRaw, composeArgs, false, true, false, false, alphaFuzz, true, undefined, optionProperties?.["compose:clamp"], optionProperties?.["compose:sync"]);
+                    : await compositeStoredMagick(canvas, image, backend, signal, left, top, composeRaw, composeArgs, true, false, alphaFuzz, true, undefined, optionProperties?.["compose:clamp"], optionProperties?.["compose:sync"]);
                 return image.inactiveAlpha ? { ...composed, hasAlpha: false } : composed;
             });
         } else if (!operandsOnly && token === "-border") {
@@ -23185,7 +23069,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                     { end: 0, highDepth: true, evaluate: true, apply: prepareInactiveAlphaOutput }, signal);
                 const composed = image.space === "cmyk"
                     ? await transformStoredMagickRaster(canvas, backend, composite16PixelSteps(canvas, image, left, top, compose, composeArgs, false, fuzz, true, undefined, true, undefined, undefined, optionProperties?.["compose:clamp"], optionProperties?.["compose:sync"]), signal, canvas, [canvas, image])
-                    : await compositeStoredMagick(canvas, image, backend, signal, left, top, compose, composeArgs, false, true, false, false, fuzz, true, undefined, optionProperties?.["compose:clamp"], optionProperties?.["compose:sync"]);
+                    : await compositeStoredMagick(canvas, image, backend, signal, left, top, compose, composeArgs, true, false, fuzz, true, undefined, optionProperties?.["compose:clamp"], optionProperties?.["compose:sync"]);
                 return { ...composed,
                     ...(image.inactiveAlpha ? { hasAlpha: false, inactiveAlpha: true, alphaBlend: image.alphaBlend, alphaSeparate: image.alphaSeparate } : {}),
                     storedWriteMask, readMask, storedMetaChannels, virtualCanvas: magickBorderCanvas(image, left, top) };
@@ -23356,8 +23240,8 @@ async function writeStoredConvertOutput(stack: StoredImageStack, state: MagickSt
                 directory.push(context?.filePath ?? "");
                 const tile = await resizeStoredMagickImage(source, backend, magickResizeOptions(source, "120x120>", "lanczossharp"), signal, true);
                 const x = index % layout.columns * 128 + 4, y = Math.floor(index / layout.columns) * layout.slotHeight + 3;
-                canvas = await compositeStoredMagick(canvas, tile, backend, signal, x + Math.floor((120 - tile.width) / 2), y + Math.floor((120 - tile.height) / 2), "over", undefined, false, true, false, false, 0, true);
-                canvas = await compositeStoredMagick(canvas, caption, backend, signal, x, y + 120, "over", undefined, false, true, false, false, 0, true);
+                canvas = await compositeStoredMagick(canvas, tile, backend, signal, x + Math.floor((120 - tile.width) / 2), y + Math.floor((120 - tile.height) / 2), "over", undefined, true, false, 0, true);
+                canvas = await compositeStoredMagick(canvas, caption, backend, signal, x, y + 120, "over", undefined, true, false, 0, true);
             }
             image = { ...canvas, montage: { geometry: `128x${layout.slotHeight}+0+0`, directory } };
             const pages = new StoredImageStack(backend.storage, signal, stack);
@@ -23379,7 +23263,7 @@ async function writeStoredConvertOutput(stack: StoredImageStack, state: MagickSt
             for (const tile of layout.tiles) {
                 const frame = (await stack.get(tile.index))!;
                 const resized = await resizeStoredMagickImage(frame, backend, magickResizeOptions(frame, `${tile.width}x${tile.height}!`, state.kernel), signal, false, false, false, state.resizeFilter, undefined, true);
-                canvas = await compositeStoredMagick(canvas, resized, backend, signal, tile.x, tile.y, state.composeRaw, state.composeArgs, false, true, false, false, 0, true);
+                canvas = await compositeStoredMagick(canvas, resized, backend, signal, tile.x, tile.y, state.composeRaw, state.composeArgs, true, false, 0, true);
             }
             const pages = new StoredImageStack(backend.storage, signal, stack);
             await pages.push(canvas);
@@ -26855,6 +26739,7 @@ function* runMontageCliSteps(argv: readonly string[], files: Map<string, Uint8Ar
         if (format === "ico" && state.iconAutoResize) canvas = yield* prepareIcoPages([canvas], state.iconAutoResize, state.kernel, state.resizeFilter);
         if (format === "png") canvas = { ...canvas, backgroundColor: state.background, chromaticity: state.chromaticity ?? {} };
         if (format === "pfm" || format === "phm") canvas = yield* prepareFloatOutput(canvas, format);
+        if (isRawCoder(format)) canvas = yield* prepare16BitOutput(canvas);
         if (format === "png") canvas = yield* prepareMagickOutput({ ...canvas, bitsPerSample: state.inputDepth ?? 16 }, format, state.dither, state.diffusionAmount, pngCoder, state.inputType, state.pngColorType);
         const { data: encoded } = yield* encodeImageSteps(canvas, { ...(state.psdCompression === undefined ? {} : { psdCompression: state.psdCompression }), tgaCompression: state.tgaCompression, palette: true, outputFilename: outPath, ...(state.tiffCompression === undefined ? {} : { tiffCompression: state.tiffCompression }), inline, format, ...(format === "gif" ? { delay: canvas.delay?.[0] ?? 0 } : {}), netpbmAscii: state.netpbmAscii ?? false, rawInterlace: state.rawInterlace, ...(state.inputDepth === undefined ? {} : { tgaDepth: state.inputDepth }), netpbmDepth: state.inputDepth ?? 16, endian: state.inputEndian, tiffEndian: state.inputEndian === "msb" ? "msb" : "lsb", miffDepth: (state.inputDepth ?? 16) <= 8 ? 8 : 16, miffFloatingPoint: state.tiffFloatingPoint ?? true, pngCoder, gifVersion, tiffBig, bmpRenderingIntent: state.optionProperties?.intent, bmpFormat: bmpFormat ?? state.bmpFormat ?? "bmp4", ...(state.bmpSubtype === undefined ? {} : { bmpSubtype: state.bmpSubtype }), pngPreserveColormap: state.pngPreserveColormap, ...pngOutputBitDepth(state, analysis), ...(state.jpegRestartInterval === undefined ? {} : { jpegRestartInterval: state.jpegRestartInterval }), ...(state.jpegDctMethod === undefined ? {} : { jpegDctMethod: state.jpegDctMethod }), jpegOptimizeCoding: state.jpegOptimizeCoding ?? state.resources.jpegOptimizeCoding(canvas), ...(state.jpegArithmeticCoding === undefined ? {} : { jpegArithmeticCoding: state.jpegArithmeticCoding }), ...(state.jpegProgressive === undefined ? {} : { jpegProgressive: state.jpegProgressive }), pngInterlace: state.pngInterlace, ...(state.optionProperties?.["png:exclude-chunk"] === undefined ? {} : { pngExcludeChunks: state.optionProperties["png:exclude-chunk"].split(",") }), gifInterlace: state.gifInterlace, transparentColor: state.transparentColor, ...(state.samplingFactor === undefined ? {} : { samplingFactor: state.samplingFactor }), chromaSubsampling: state.quality < 90 ? "4:2:0" : "4:4:4", ...(state.qualityExplicit ? { webpNearLossless: state.quality } : {}), webpExact: state.webpExact ?? false, filterSharpness: state.webpFilterSharpness ?? 0, preprocessing: state.webpPreprocessing ?? 0, filterType: state.webpFilterType ?? 1, lowMemory: state.webpLowMemory ?? false, smartSubsample: state.webpSmartSubsample ?? false, alphaCompression: state.webpAlphaCompression ?? 1, partitionLimit: state.webpPartitionLimit ?? 0, filterStrength: state.webpFilterStrength ?? 60, segments: state.webpSegments ?? 4, alphaQuality: state.webpAlphaQuality ?? 100, quality: state.quality, ...(format === "webp" ? { effort: state.webpMethod ?? 4, lossless: state.webpLossless ?? state.quality >= 100 } : {}), consumeInput: true } as any);
         detachRgbaBuffer(canvas.data);
@@ -26929,12 +26814,6 @@ function* runMontageCliSteps(argv: readonly string[], files: Map<string, Uint8Ar
                 tileX += effW + padX * 2;
                 const dstX = cellX + off.left;
                 const dstY = cellY + off.top;
-                const rawTileBytes = files.get(p);
-                const directPng = !sizes[idx]?.verbose && rawTileBytes && state.composeRaw.toLowerCase() === "over" ? decodePngToCanvas(rawTileBytes, canvas, dstX + borderW, dstY + borderW) : undefined;
-                if (directPng) {
-                    if (directPng.anyTransparent) anyTransparent = true;
-                    continue;
-                }
                 let loadedList: RgbaImage[] | undefined;
                 try {
                     loadedList = (yield* parseInputOperandsSteps(p, files, { ...state, ...sizes[idx] }, stdinBytes));
@@ -27427,9 +27306,9 @@ async function runMontageFiles(argv: readonly string[], input: ConvertFileInput,
         const sources = new IntegerTable(backend.storage), images = new StoredImageStack(backend.storage, signal);
         let fast = !shadow && !transforms.some(operations => operations.length > 0) && !frame && borderW === 0 && variableCells && !labels.some(Boolean), maxThumbW = cellW ?? 0, maxThumbH = cellH ?? 0;
         const sourceAt = async (index: number): Promise<ImageByteSource | null> => {
-            const size = Number(await sources.get(BigInt(index * 5 + 1)) ?? -1n);
+            const size = Number(await sources.get(BigInt(index * 4 + 1)) ?? -1n);
             if (size < 0) return null;
-            const position = Number(await sources.get(BigInt(index * 5))!);
+            const position = Number(await sources.get(BigInt(index * 4))!);
             return { size, async read(start, length) {
                 signal.throwIfAborted();
                 if (!Number.isSafeInteger(start) || !Number.isSafeInteger(length) || start < 0 || length < 0 || length > 16384 || start + length > size) throw new RangeError("Invalid montage input range");
@@ -27444,8 +27323,8 @@ async function runMontageFiles(argv: readonly string[], input: ConvertFileInput,
             const colon = path.indexOf(":"); if (colon > 0 && isInputCoder(path.slice(0, colon))) path = path.slice(colon + 1);
             const snapshot = await snapshotInput(path);
             if (snapshot) {
-                await sources.set(BigInt(index * 5), BigInt(snapshot.position));
-                await sources.set(BigInt(index * 5 + 1), BigInt(snapshot.size));
+                await sources.set(BigInt(index * 4), BigInt(snapshot.position));
+                await sources.set(BigInt(index * 4 + 1), BigInt(snapshot.size));
             }
             if (!fast) continue;
             const source = await sourceAt(index);
@@ -27458,19 +27337,7 @@ async function runMontageFiles(argv: readonly string[], input: ConvertFileInput,
                 if (index === 0) { firstInputFormat = metadata.format.toUpperCase(); firstInputCmyk = metadata.space === "cmyk"; }
                 const width = metadata.width + borderW * 2, height = metadata.height + borderW * 2;
                 maxThumbW = Math.max(maxThumbW, width); maxThumbH = Math.max(maxThumbH, height);
-                await sources.set(BigInt(index * 5 + 2), BigInt(width)); await sources.set(BigInt(index * 5 + 3), BigInt(height));
-                let directPng = metadata.format === "png" && !metadata.isProgressive && prefix[24] === 8 && (prefix[25] === 2 || prefix[25] === 6), idat = false;
-                if (directPng) for (let offset = 8; offset + 8 <= source.size;) {
-                    await yieldTurn(signal);
-                    const header = await source.read(offset, 8), size = new DataView(header.buffer, header.byteOffset, 4).getUint32(0, false);
-                    if (offset + 8 + size > source.size) break;
-                    const name = String.fromCharCode(...header.subarray(4));
-                    if (name === "tRNS") directPng = false;
-                    if (name === "IDAT") idat = true;
-                    if (name === "IEND") break;
-                    offset += 12 + size;
-                }
-                await sources.set(BigInt(index * 5 + 4), directPng && idat ? 1n : 0n);
+                await sources.set(BigInt(index * 4 + 2), BigInt(width)); await sources.set(BigInt(index * 4 + 3), BigInt(height));
             } catch { signal.throwIfAborted(); fast = false; }
         }
         if (!fast) {
@@ -27680,7 +27547,7 @@ async function runMontageFiles(argv: readonly string[], input: ConvertFileInput,
                         if (images.length === 0 && cellH === undefined && squareCells) maxThumbH = image.width;
                         if (!frame && borderW > 0) {
                             const border = await createStoredCanvas(image.width + borderW * 2, image.height + borderW * 2, state.borderColor, backend, signal);
-                            image = await compositeStoredMagick(border, image, backend, signal, borderW, borderW, "over", undefined, false, true, true);
+                            image = await compositeStoredMagick(border, image, backend, signal, borderW, borderW, "over", undefined, true);
                         }
                         if (labels[index]) {
                             const labeled = image;
@@ -27688,8 +27555,8 @@ async function runMontageFiles(argv: readonly string[], input: ConvertFileInput,
                             const caption = await createStoredFontLabel(text, montageTextState(text, image.width, state, lineHeight), font!, false, backend, signal);
                             const height = caption.height;
                             const background = await createStoredCanvas(image.width, image.height + height, state.background, backend, signal, !!image.storedData16);
-                            image = await compositeStoredMagick(background, image, backend, signal, 0, 0, "over", undefined, false, true);
-                            image = await compositeStoredMagick(image, caption, backend, signal, 0, image.height - height, "over", undefined, false, true);
+                            image = await compositeStoredMagick(background, image, backend, signal, 0, 0, "over", undefined, true);
+                            image = await compositeStoredMagick(image, caption, backend, signal, 0, image.height - height, "over", undefined, true);
                         }
                         if (source) (image as StoredMagickImage)[magickInput] = source;
                         maxThumbW = Math.max(maxThumbW, image.width); maxThumbH = Math.max(maxThumbH, image.height);
@@ -27733,8 +27600,8 @@ async function runMontageFiles(argv: readonly string[], input: ConvertFileInput,
                 for (let index = 0; index < pageSize; index++) {
                     await yieldTurn(signal);
                     const image = fast ? undefined : (await images.get(pageStart + index))!;
-                    const width = image ? image.width : Number(await sources.get(BigInt((pageStart + index) * 5 + 2)));
-                    const height = image ? image.height : Number(await sources.get(BigInt((pageStart + index) * 5 + 3)));
+                    const width = image ? image.width : Number(await sources.get(BigInt((pageStart + index) * 4 + 2)));
+                    const height = image ? image.height : Number(await sources.get(BigInt((pageStart + index) * 4 + 3)));
                     rowWidth += width + padX * 2 + (frame ? frame.size * 2 : 0);
                     rowHeight = Math.max(rowHeight, height + padY * 2 + (frame ? frame.size * 2 : 0) + (shadow ? 4 : 0));
                     if (index % cols === cols - 1 || index === pageSize - 1) {
@@ -27762,12 +27629,12 @@ async function runMontageFiles(argv: readonly string[], input: ConvertFileInput,
                     ...(canvas.storedData16 ? { storedData16: { position: await repeat(canvas.storedData16.position, 2), length: width * height * 4 } } : {}),
                     ...(canvas.storedEvaluateSamples === undefined ? {} : { storedEvaluateSamples: await repeat(canvas.storedEvaluateSamples, 8) }) };
             }
-            if (textureImage) canvas = await compositeStoredMagick(canvas, textureImage, backend, signal, 0, 0, "over", undefined, false, true, false, true);
+            if (textureImage) canvas = await compositeStoredMagick(canvas, textureImage, backend, signal, 0, 0, "over", undefined, true, true);
             let anyTransparent = state.background.a < 255 || (borderW > 0 && state.borderColor.a < 255);
             for (let index = 0; index < pageSize; index++) {
                 await yieldTurn(signal);
                 const col = index % cols, row = Math.floor(index / cols);
-                let image: StoredRgbaImage | undefined, directPng = false;
+                let image: StoredRgbaImage | undefined;
                 if (fast) {
                     const path = paths[pageStart + index]!;
                     try { image = await parseStoredCompareInput(path, { ...state, ...sizes[pageStart + index] }, backend, signal, { source: await sourceAt(pageStart + index) }); }
@@ -27777,7 +27644,6 @@ async function runMontageFiles(argv: readonly string[], input: ConvertFileInput,
                     }
                     if (!image) return { exitCode: 1, stdout: "", stderr: analysis.warnings.replaceAll("magick: ", "montage: ") + `montage: unable to open image '${path}': No such file or directory\n` };
                     if (sizes[pageStart + index]?.verbose) inputDiagnostics += montageInputDiagnostic(image, path);
-                    directPng = await sources.get(BigInt((pageStart + index) * 5 + 4)) === 1n;
                 } else image = (await images.get(pageStart + index))!;
                 if ((output.format === "psd" || output.format === "psb") && image.space === "cmyk") image = await transformStoredMagickPixels(image, backend,
                     { end: 0, highDepth: true, evaluate: true, apply: function* (image) { return { ...yield* copyCmykChannelsToRgb(image), evaluateSamples: undefined }; } }, signal);
@@ -27805,15 +27671,15 @@ async function runMontageFiles(argv: readonly string[], input: ConvertFileInput,
                     tileX += image.width + padX * 2 + frame.size * 2;
                     image = await transformStoredMagickRaster(image, backend, magickFramePixels(image, width, height, state.borderColor, frame.outer || frame.inner ? matte : state.background, frame.width, frame.height, frame.outer, frame.inner), signal, { width, height, hasAlpha: true });
                     if (!shadow) {
-                        canvas = await compositeStoredMagick(canvas, image, backend, signal, cellX, cellY, state.composeRaw, undefined, false, true, false, false, 0, true);
+                        canvas = await compositeStoredMagick(canvas, image, backend, signal, cellX, cellY, state.composeRaw, undefined, true, false, 0, true);
                         continue;
                     }
                     let shadowImage = await transformStoredMagickRaster(image, backend, montageShadowPixels(image), signal, { width: image.width + 20, height: image.height + 20, hasAlpha: true });
-                    shadowImage = await compositeStoredMagick(shadowImage, image, backend, signal, 0, 0, "over", undefined, false, true);
-                    canvas = await compositeStoredMagick(canvas, shadowImage, backend, signal, cellX, cellY, state.composeRaw, undefined, false, true, false, false, 0, true);
+                    shadowImage = await compositeStoredMagick(shadowImage, image, backend, signal, 0, 0, "over", undefined, true);
+                    canvas = await compositeStoredMagick(canvas, shadowImage, backend, signal, cellX, cellY, state.composeRaw, undefined, true, false, 0, true);
                     continue;
                 }
-                const width = fast ? Number(await sources.get(BigInt((pageStart + index) * 5 + 2))) : image.width, height = fast ? Number(await sources.get(BigInt((pageStart + index) * 5 + 3))) : image.height;
+                const width = fast ? Number(await sources.get(BigInt((pageStart + index) * 4 + 2))) : image.width, height = fast ? Number(await sources.get(BigInt((pageStart + index) * 4 + 3))) : image.height;
                 const offset = resolveGravityOffset(variableCells ? 0 : maxThumbW - width, (variableCells ? rowHeight : maxThumbH) - height, state.gravity);
                 // Concatenate offsets bordered tiles without enlarging the canvas.
                 const x = (row === 0 ? originX : 0) + (variableCells ? tileX : col * slotW) + (concatenate ? borderW : 0) + padX + offset.left, y = originY + (variableCells ? tileY : row * slotH) + (concatenate ? borderW : 0) + padY + offset.top;
@@ -27826,17 +27692,17 @@ async function runMontageFiles(argv: readonly string[], input: ConvertFileInput,
                 }
                 if (shadow) {
                     const shadowImage = await transformStoredMagickRaster(image, backend, montageShadowPixels(image), signal, { width: image.width + 20, height: image.height + 20, hasAlpha: true });
-                    canvas = await compositeStoredMagick(canvas, shadowImage, backend, signal, x, y, "over", undefined, false, true);
+                    canvas = await compositeStoredMagick(canvas, shadowImage, backend, signal, x, y, "over", undefined, true);
                 }
-                canvas = await compositeStoredMagick(canvas, image, backend, signal, x + (fast ? borderW : 0), y + (fast ? borderW : 0), state.composeRaw, undefined, false, true, directPng && state.composeRaw.toLowerCase() === "over", false, 0, true);
+                canvas = await compositeStoredMagick(canvas, image, backend, signal, x + (fast ? borderW : 0), y + (fast ? borderW : 0), state.composeRaw, undefined, true, false, 0, true);
             }
             if (title !== undefined) {
                 const caption = await createStoredFontLabel(title, montageTextState(title, canvas.width, state, lineHeight, padY), font!, false, backend, signal);
                 const height = caption.height;
                 titleHeight = height;
                 const titled = await createStoredCanvas(canvas.width, canvas.height + height, state.background, backend, signal, highDepthBackground);
-                canvas = await compositeStoredMagick(titled, canvas, backend, signal, 0, height, "over", undefined, false, true);
-                canvas = await compositeStoredMagick(canvas, caption, backend, signal, 0, 0, "over", undefined, false, true);
+                canvas = await compositeStoredMagick(titled, canvas, backend, signal, 0, height, "over", undefined, true);
+                canvas = await compositeStoredMagick(canvas, caption, backend, signal, 0, 0, "over", undefined, true);
             }
             canvas = { ...canvas, virtualCanvas: state.page ?? { width: 0, height: 0, x: 0, y: 0 }, montage: { geometry: `${slotW}x${slotH}${originX < 0 ? "" : "+"}${originX}${originY + titleHeight < 0 ? "" : "+"}${originY + titleHeight}`, directory } };
             if (!anyTransparent) canvas = { ...canvas, hasAlpha: false, channels: 3 };
@@ -27859,6 +27725,7 @@ async function runMontageFiles(argv: readonly string[], input: ConvertFileInput,
                 }
                 continue;
             }
+            if (isRawCoder(output.format)) canvas = await prepareStored16BitOutput(canvas, backend.storage, signal);
             if (output.format === "pfm" || output.format === "phm") canvas = await prepareStoredMagickOutput(canvas, output.format, backend, signal);
             if (output.format === "psd" || output.format === "psb") {
                 if (firstInputCmyk) canvas = await transformStoredMagickPixels(canvas, backend, { end: 0, highDepth: true, evaluate: true, apply: convertCmykPixels }, signal);

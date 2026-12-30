@@ -462,7 +462,13 @@ export class CircuitSimulation {
     const count = duration === 0 ? 0 : Math.max(1, Math.ceil(duration / this.circuit.timeStep - 1e-10));
     if (count > this.limits.maxSteps - this.steps) throw new Error("circuit step limit exceeded");
     const end = this.state.time + duration;
-    for (let i = 0; i < count && this.state.time < end; i++) this.step(Math.min(this.circuit.timeStep, end - this.state.time));
+    for (let i = 0; i < count && this.state.time < end; i++) {
+      const remaining = end - this.state.time;
+      // Preserve a full timestep when only subtraction roundoff makes it short.
+      // A spurious shorter step can move a sweep reversal to the next sample.
+      const roundoff = Number.EPSILON * Math.max(Math.abs(end), this.circuit.timeStep) * 4;
+      this.step(remaining >= this.circuit.timeStep - roundoff ? this.circuit.timeStep : remaining);
+    }
     return this.snapshot();
   }
 }

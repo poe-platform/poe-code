@@ -32,3 +32,15 @@ test.each([
 test.each(["0 100 5 .1", "100 10 5 .1", "10 100 5 0", "10 100 5 -1"])("rejects invalid sweep limits: %s", fields => {
   expect(() => parseCircuit(`170 0 0 40 0 0 ${fields}`)).toThrow("sweep");
 });
+
+test("animation frame boundaries do not change a sweep's turning point through roundoff", () => {
+  const circuit = parseCircuit("$ 1 .0001 1 50 5\n170 0 0 -40 0 2 100 2000 5 .15");
+  const continuous = new CircuitSimulation(circuit), frames = new CircuitSimulation(circuit);
+  for (let frame = 0; frame < 12; frame++) {
+    let expected = continuous.snapshot();
+    for (let step = 0; step < 300; step++) expected = continuous.step();
+    const actual = frames.advance(expected.time - frames.snapshot().time);
+    expect(actual.elements[0]!.voltage).toBeCloseTo(expected.elements[0]!.voltage, 10);
+    expect(actual.time).toBeCloseTo(expected.time, 12);
+  }
+});

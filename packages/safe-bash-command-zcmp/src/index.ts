@@ -25,6 +25,13 @@ Exit status is 0 if inputs are the same, 1 if different, 2 if trouble.
     }
     const files = parsed.operands;
     if (files.length > 2) throw new UsageError(`extra operand '${files[2]}'`);
+    // Open explicit operands before suffix validation or cmp's silent handling.
+    // Leave the implicit counterpart to cmp and do not read or decode payloads.
+    for (const name of files) {
+      if (name === "-") continue;
+      const file = await openCommandFile({ ...context, descriptorCleanup: "caller" }, pathOf(context, name), { flag: "r", access: "read" });
+      await file.release();
+    }
     const labels: [string, string] = [files[0] ?? "-", files[1] ?? "-"];
     if (files.length === 1) {
       const file = files[0]!;
@@ -34,13 +41,6 @@ Exit status is 0 if inputs are the same, 1 if different, 2 if trouble.
       const args = carrier.concat(carrier.withValues([file.slice(0, -suffix.length)]));
       context = { ...context, args: args.args, argumentValues: args };
       labels[1] = file.slice(0, -suffix.length);
-    }
-    // The wrapper opens explicit operands before cmp applies its silent flag.
-    // Leave the implicit counterpart to cmp and do not read or decode payloads.
-    for (const name of files) {
-      if (name === "-") continue;
-      const file = await openCommandFile({ ...context, descriptorCleanup: "caller" }, pathOf(context, name), { flag: "r", access: "read" });
-      await file.release();
     }
     const compressed = new Set(files.filter(file => file === "-" || file.includes(".gz") || file.includes("-gz")
       || [".z", "-z", ".Z", "-Z", ".tgz", ".taz"].some(suffix => file.endsWith(suffix)))

@@ -819,6 +819,9 @@ export async function evaluateNode(
     resumedExpression.kind === "declaration" && resumedExpression.property !== undefined ||
     resumedExpression.kind === "for-of-iterator" && (resumedExpression.closeProperty !== undefined || resumedExpression.readProperty !== undefined ||
       "kind" in resumedExpression.iterator && resumedExpression.iterator.kind === "async-from-sync" && resumedExpression.iterator.read?.lookup !== undefined) ||
+    resumedExpression.kind === "yield-delegate" && "kind" in resumedExpression.iterator &&
+      resumedExpression.iterator.kind === "async-from-sync" &&
+      (resumedExpression.iterator.operation !== undefined || resumedExpression.iterator.read?.lookup !== undefined) ||
     "phase" in resumedExpression && resumedExpression.phase === "admit" ||
     resumedExpression.kind === "bigint-literal" || resumedExpression.kind === "regex-literal" || resumedExpression.kind === "class" || resumedExpression.kind === "iterator-acquire" ||
     resumedExpression.kind === "for-in" && (resumedExpression.phase === "keys" || resumedExpression.phase === "check") ||
@@ -3584,7 +3587,7 @@ async function evaluateYieldDelegate(
   const iterator = saved === undefined ? await acquireIterator(node, argument.value, context, context.asyncGenerator) : "kind" in saved.iterator
     ? await restoreSandboxIterator(saved.iterator, context.budget, createCoercionContext(context), context.signal,
         saved.phase !== "read" && saved.call !== undefined && (savedMethod === "return" || savedMethod === "throw")
-          ? {method: savedMethod, callee: saved.call.callee, getter: saved.call.getter} : undefined)
+          ? {method: savedMethod, callee: saved.call.callee, getter: saved.call.getter, delegated: true} : undefined)
     : saved.iterator;
   if (iterator === undefined) {
     throw new TypeError(`${String(argument.value)} is not a supported iterable`);
@@ -3599,8 +3602,8 @@ async function evaluateYieldDelegate(
     generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId, state]]) };
   let restoredCall = saved?.call;
   if (context.checkpointRoot !== undefined && context.generatorYield !== undefined && node.nodeId !== undefined)
-    iterator.invokeOperation = async (callee, thisValue, args, getter, proxyTarget) => {
-      const call = restoredCall === undefined ? {callee, thisValue, args: [...args], ...(getter ? {getter} : {}), ...(proxyTarget === undefined ? {} : {proxyTarget})} : {...restoredCall};
+    iterator.invokeOperation = async (callee, thisValue, args, getter, proxyTarget, property) => {
+      const call = restoredCall === undefined ? {callee, thisValue, args: [...args], ...(getter ? {getter} : {}), ...(property === undefined ? {} : {property: property as SandboxValue}), ...(proxyTarget === undefined ? {} : {proxyTarget})} : {...restoredCall};
       restoredCall = undefined;
       if (!isSandboxClosure(call.callee) || !Array.isArray(call.args)) throw new TypeError("Invalid delegated iterator call continuation.");
       state.call = call;
@@ -3611,6 +3614,18 @@ async function evaluateYieldDelegate(
       } finally {delete state.call;}
     };
   if (context.asyncGeneratorFrame !== undefined && iterator.resumeAwait !== undefined) {
+    iterator.delegated = true;
+    iterator.suspendOperation = async error => {
+      if (error !== undefined) {if (state.call === undefined) await suspendBudgetFailure(error, node, context); throw error;}
+      if (state.call === undefined && restoredCall === undefined && context.generatorResume?.checkpoint &&
+          !context.generatorResume.completed && context.generatorResume.yieldNodeId === node.nodeId && context.generatorYield !== undefined) {
+        context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
+          context.generatorExpressionStates, context.statementCompletions);
+        const completion = await context.generatorYield(undefined, node.nodeId!, executionCheckpoint);
+        context.generatorResume.completed = true;
+        if (completion.type === "throw") throw completion.value;
+      }
+    };
     iterator.prepareValue = async (value, awaitState) => {
       state.awaitState = awaitState;
       try {return await prepareIteratorValue(value, node, context, state);}
@@ -3649,7 +3664,7 @@ async function evaluateYieldDelegate(
       if (resumeOperation && saved?.phase === "read") {
         resumeOperation = false;
         result = saved.iteration as unknown as IteratorResult<SandboxValue>;
-      } else if (resumeOperation && saved?.call === undefined && !(saved?.iterator !== undefined && "kind" in saved.iterator && saved.iterator.kind === "async-from-sync" && saved.iterator.prepare !== undefined)) {
+      } else if (resumeOperation && saved?.call === undefined && !(saved?.iterator !== undefined && "kind" in saved.iterator && saved.iterator.kind === "async-from-sync" && (saved.iterator.prepare !== undefined || saved.iterator.operation !== undefined || saved.iterator.read?.lookup !== undefined))) {
         resumeOperation = false;
         if (iterator.resumeAwait === undefined || iterator.awaitValue === undefined || saved?.awaitState === undefined)
           throw new TypeError("Missing delegated iterator await continuation.");
@@ -3732,7 +3747,9 @@ async function evaluateYieldDelegate(
     delete iterator.invokeOperation;
     delete iterator.awaitValue;
     delete iterator.prepareValue;
+    delete iterator.suspendOperation;
     releaseIterator();
+    delete iterator.delegated;
   }
 }
 

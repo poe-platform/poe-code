@@ -746,7 +746,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       if (invocation === rootInvocation && (expected?.kind === "for-of" || expected?.kind === "yield-delegate" || expected?.kind === "spread" || expected?.kind === "array-pattern")) {
         let iterator = expression.iterator as {kind: string; inner?: unknown; value: {id: number}; next?: {id: number}};
         const adapted = iterator.kind === "async-from-sync" ? iterator as unknown as {
-          read?: {iteration: {id: number}; getter: {id: number}; lookup?: {id: number}}; cleanup?: {callee: {id: number}}
+          operation?: {lookup?: {id: number}}; read?: {iteration: {id: number}; getter?: {id: number}; lookup?: {id: number}}; cleanup?: {callee: {id: number}}
         } : undefined;
         const adaptedRead = adapted?.read;
         if (iterator.kind === "async-from-sync") iterator = iterator.inner as typeof iterator;
@@ -754,14 +754,14 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
           : expression.phase === "await" && (expression.completion as {type: string}).type === "normal";
         const resultGetter = expression.iteration !== undefined || adaptedRead !== undefined;
         const receiver = adaptedRead?.iteration ?? (resultGetter ? expression.iteration as {id: number} : iterator.value);
-        const property = (expression.closeProperty ?? expression.readProperty ?? adaptedRead?.lookup) as {id: number} | undefined;
-        const proxyRead = (expected.kind === "array-pattern" || expected.kind === "for-of") && property !== undefined &&
+        const property = (expression.closeProperty ?? expression.readProperty ?? adaptedRead?.lookup ?? adapted?.operation?.lookup) as {id: number} | undefined;
+        const proxyRead = (expected.kind === "array-pattern" || expected.kind === "for-of" || expected.kind === "yield-delegate") && property !== undefined &&
           (invocation.property as {id?: number} | undefined)?.id === property.id &&
           (heap[String(property.id)] as {entries: {phase: string}}).entries.phase !== "accessor";
         if ((expected.kind === "spread" ? false : expected.kind === "array-pattern" ? expression.phase !== "value" && expression.phase !== "close" : expected.kind === "for-of" ? expression.phase !== "next" && expression.phase !== "close" && expression.phase !== "read" : expression.phase !== "await" && expression.phase !== "close" && expression.phase !== "read") || iterator.kind !== "guest" ||
             (invocation.tail !== true && (invocation.proxyTarget === undefined && !proxyRead && receiver.id !== (invocation.thisValue as {id?: number})?.id ||
             (next && !resultGetter && adapted?.cleanup === undefined && iterator.next?.id !== (invocation.callee as {id: number}).id) ||
-            (adaptedRead !== undefined && adaptedRead.getter.id !== (invocation.callee as {id: number}).id) ||
+            (adaptedRead?.getter !== undefined && adaptedRead.getter.id !== (invocation.callee as {id: number}).id) ||
             (adapted?.cleanup !== undefined && adapted.cleanup.callee.id !== (invocation.callee as {id: number}).id) || evalFrame)))
           throw new TypeError("Invalid iterator operation frame owner.");
       }

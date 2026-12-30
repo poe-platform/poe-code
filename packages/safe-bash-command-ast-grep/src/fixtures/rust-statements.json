@@ -1,0 +1,277 @@
+[
+  {
+    "label": "identifier",
+    "pattern": "old;",
+    "matches": [
+      {
+        "text": "old;",
+        "range": {
+          "byteOffset": {
+            "start": 35,
+            "end": 39
+          },
+          "start": {
+            "line": 0,
+            "column": 35
+          },
+          "end": {
+            "line": 0,
+            "column": 39
+          }
+        },
+        "file": "input.rs",
+        "lines": "fn main() { let old = 1; foo(old); old; wrap(foo(old)); 1; let n = 1; true; let ok = true; }",
+        "charCount": {
+          "leading": 35,
+          "trailing": 53
+        },
+        "replacement": "changed();",
+        "replacementOffsets": {
+          "start": 35,
+          "end": 39
+        },
+        "language": "Rust"
+      }
+    ],
+    "update": {
+      "stdout": "",
+      "stderr": "Applied 1 changes\n",
+      "exitCode": 0,
+      "file": "fn main() { let old = 1; foo(old); changed(); wrap(foo(old)); 1; let n = 1; true; let ok = true; }\n"
+    }
+  },
+  {
+    "label": "call",
+    "pattern": "foo(old);",
+    "matches": [
+      {
+        "text": "foo(old);",
+        "range": {
+          "byteOffset": {
+            "start": 25,
+            "end": 34
+          },
+          "start": {
+            "line": 0,
+            "column": 25
+          },
+          "end": {
+            "line": 0,
+            "column": 34
+          }
+        },
+        "file": "input.rs",
+        "lines": "fn main() { let old = 1; foo(old); old; wrap(foo(old)); 1; let n = 1; true; let ok = true; }",
+        "charCount": {
+          "leading": 25,
+          "trailing": 58
+        },
+        "replacement": "changed();",
+        "replacementOffsets": {
+          "start": 25,
+          "end": 34
+        },
+        "language": "Rust"
+      }
+    ],
+    "update": {
+      "stdout": "",
+      "stderr": "Applied 1 changes\n",
+      "exitCode": 0,
+      "file": "fn main() { let old = 1; changed(); old; wrap(foo(old)); 1; let n = 1; true; let ok = true; }\n"
+    }
+  },
+  {
+    "label": "number",
+    "pattern": "1;",
+    "matches": [
+      {
+        "text": "1;",
+        "range": {
+          "byteOffset": {
+            "start": 56,
+            "end": 58
+          },
+          "start": {
+            "line": 0,
+            "column": 56
+          },
+          "end": {
+            "line": 0,
+            "column": 58
+          }
+        },
+        "file": "input.rs",
+        "lines": "fn main() { let old = 1; foo(old); old; wrap(foo(old)); 1; let n = 1; true; let ok = true; }",
+        "charCount": {
+          "leading": 56,
+          "trailing": 34
+        },
+        "replacement": "changed();",
+        "replacementOffsets": {
+          "start": 56,
+          "end": 58
+        },
+        "language": "Rust"
+      }
+    ],
+    "update": {
+      "stdout": "",
+      "stderr": "Applied 1 changes\n",
+      "exitCode": 0,
+      "file": "fn main() { let old = 1; foo(old); old; wrap(foo(old)); changed(); let n = 1; true; let ok = true; }\n"
+    }
+  },
+  {
+    "label": "boolean",
+    "pattern": "true;",
+    "matches": [
+      {
+        "text": "true;",
+        "range": {
+          "byteOffset": {
+            "start": 70,
+            "end": 75
+          },
+          "start": {
+            "line": 0,
+            "column": 70
+          },
+          "end": {
+            "line": 0,
+            "column": 75
+          }
+        },
+        "file": "input.rs",
+        "lines": "fn main() { let old = 1; foo(old); old; wrap(foo(old)); 1; let n = 1; true; let ok = true; }",
+        "charCount": {
+          "leading": 70,
+          "trailing": 17
+        },
+        "replacement": "changed();",
+        "replacementOffsets": {
+          "start": 70,
+          "end": 75
+        },
+        "language": "Rust"
+      }
+    ],
+    "update": {
+      "stdout": "",
+      "stderr": "Applied 1 changes\n",
+      "exitCode": 0,
+      "file": "fn main() { let old = 1; foo(old); old; wrap(foo(old)); 1; let n = 1; changed(); let ok = true; }\n"
+    }
+  },
+  {
+    "label": "selected-call",
+    "pattern": "fn probe() { foo(old); }",
+    "matches": [
+      {
+        "text": "foo(old);",
+        "range": {
+          "byteOffset": {
+            "start": 25,
+            "end": 34
+          },
+          "start": {
+            "line": 0,
+            "column": 25
+          },
+          "end": {
+            "line": 0,
+            "column": 34
+          }
+        },
+        "file": "input.rs",
+        "lines": "fn main() { let old = 1; foo(old); old; wrap(foo(old)); 1; let n = 1; true; let ok = true; }",
+        "charCount": {
+          "leading": 25,
+          "trailing": 58
+        },
+        "replacement": "changed();",
+        "replacementOffsets": {
+          "start": 25,
+          "end": 34
+        },
+        "language": "Rust"
+      }
+    ],
+    "update": {
+      "stdout": "",
+      "stderr": "Applied 1 changes\n",
+      "exitCode": 0,
+      "file": "fn main() { let old = 1; changed(); old; wrap(foo(old)); 1; let n = 1; true; let ok = true; }\n"
+    }
+  },
+  {
+    "label": "expression-call",
+    "pattern": "foo(old)",
+    "matches": [
+      {
+        "text": "foo(old)",
+        "range": {
+          "byteOffset": {
+            "start": 25,
+            "end": 33
+          },
+          "start": {
+            "line": 0,
+            "column": 25
+          },
+          "end": {
+            "line": 0,
+            "column": 33
+          }
+        },
+        "file": "input.rs",
+        "lines": "fn main() { let old = 1; foo(old); old; wrap(foo(old)); 1; let n = 1; true; let ok = true; }",
+        "charCount": {
+          "leading": 25,
+          "trailing": 59
+        },
+        "replacement": "changed();",
+        "replacementOffsets": {
+          "start": 25,
+          "end": 33
+        },
+        "language": "Rust"
+      },
+      {
+        "text": "foo(old)",
+        "range": {
+          "byteOffset": {
+            "start": 45,
+            "end": 53
+          },
+          "start": {
+            "line": 0,
+            "column": 45
+          },
+          "end": {
+            "line": 0,
+            "column": 53
+          }
+        },
+        "file": "input.rs",
+        "lines": "fn main() { let old = 1; foo(old); old; wrap(foo(old)); 1; let n = 1; true; let ok = true; }",
+        "charCount": {
+          "leading": 45,
+          "trailing": 39
+        },
+        "replacement": "changed();",
+        "replacementOffsets": {
+          "start": 45,
+          "end": 53
+        },
+        "language": "Rust"
+      }
+    ],
+    "update": {
+      "stdout": "",
+      "stderr": "Applied 2 changes\n",
+      "exitCode": 0,
+      "file": "fn main() { let old = 1; changed();; old; wrap(changed();); 1; let n = 1; true; let ok = true; }\n"
+    }
+  }
+]

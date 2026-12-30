@@ -1316,6 +1316,14 @@ const coprocesses = new WeakMap<State, Set<{
 }>>();
 const launchFailures = new WeakSet<State>();
 const launchFailureHandlers = new WeakMap<State, NonNullable<ShellInvokeOptions["onLaunchFailure"]>>();
+const launchHandlers = new WeakMap<State, NonNullable<ShellInvokeOptions["onLaunch"]>>();
+function reportLaunch(state: State): void {
+  const report = launchHandlers.get(state);
+  if (report) {
+    launchHandlers.delete(state);
+    report();
+  }
+}
 async function closeExecDescriptors(state: State): Promise<void> {
   const raw = stateMonitor(state)?.raw ?? state;
   const frame = execDescriptorFrames.get(raw);
@@ -8221,6 +8229,7 @@ export class Runtime {
         const selectedKind = state.externalInvocation ? undefined : this.firstInternalDiscovery(context.command, state, bypassFunctions);
         const body = selectedKind === "function" ? state.functions.get(context.command) : undefined;
         if (body) {
+          reportLaunch(state);
           ensureRuntimeContext();
           if (state.depth >= this.budget.limits.maxSubstitutionDepth) this.budget.fail("maxSubstitutionDepth");
           if (state.functionDepth >= this.budget.limits.maxFunctionDepth) this.budget.fail("maxFunctionDepth");
@@ -8430,6 +8439,7 @@ export class Runtime {
           } finally { frameMetadata?.release(); }
         }
         if (selectedKind === "builtin" && (forceBuiltin || !this.hasBuiltinOverride(context.command))) {
+          reportLaunch(state);
           ensureRuntimeContext();
           const extensionBuiltin = state.extensions?.builtins.get(context.command);
           const specialBuiltin = !bypassFunctions && (specialBuiltinNames.has(context.command) || !!extensionBuiltin?.special);
@@ -8562,6 +8572,7 @@ export class Runtime {
         if (!definition) {
           ensureRuntimeContext();
           if (context.command === "bash" || context.command === "sh" || context.command === "zsh" || virtualName === "bash" || virtualName === "sh" || virtualName === "zsh") {
+            reportLaunch(state);
             return { exitCode: await this.interpreter(virtualName ? this.virtualExecutionContext(context, virtualName) : context, state, io) };
           }
           if (context.command.includes("/") || !defaultPath && (state.variables.PATH === undefined && state.pathUnset)) return { exitCode: await this.scriptFile(context, state, io, context.command, context.args, true) };
@@ -8588,6 +8599,7 @@ export class Runtime {
         const workerState = workerRuntimeContexts.get(forwarded);
         if (workerState && executionContext !== forwarded) workerRuntimeContexts.set(executionContext, workerState);
         try {
+          reportLaunch(state);
           const raw = definition.execute(renamed ? this.virtualExecutionContext(executionContext, virtualName) : executionContext);
           const observed = this.observeRuntimeReturn(raw, runtimeFrame);
           return await interruptible(observed, this.signal);
@@ -9514,6 +9526,7 @@ export class Runtime {
       target = path = `${state.cwd === "/" ? "" : state.cwd}/${target.startsWith("./") ? target.slice(2) : target}`;
     }
     const scriptSource = { path, source: readSource ?? (async () => source) };
+    if (direct && (environmentInterpreter || interpreterCommand)) reportLaunch(state);
     if (direct && environmentInterpreter) return await this.envShebang(context, state, io, environmentInterpreter[1], target, args, scriptSource);
     if (direct && interpreterCommand) {
       const incoming = getCommandArguments({ args, ...(context.argumentValues ? { argumentValues: context.argumentValues } : {}) });
@@ -9532,6 +9545,7 @@ export class Runtime {
       throw new CommandLaunchFailure(target, filesystemDiagnostic(error, undefined, this.budget.onInternalError) ?? message(error, this.budget.onInternalError), errorCode(error) === "ENOENT" ? 127 : 126);
     }
     const lineIndex = new SourceLineIndex(source, this.budget.parsing);
+    if (direct) reportLaunch(state);
     child ??= await this.processState(context, state, io, target, args);
     child.callerTopLevel = true;
     child.sourceNames = [target];
@@ -9887,6 +9901,7 @@ export class Runtime {
       if (!body || env[`BASH_FUNC_${key}%%`] !== exportedFunctionText(body)) child.exportedFunctions?.delete(key);
     }
     if (options.onLaunchFailure) launchFailureHandlers.set(child, options.onLaunchFailure);
+    if (options.onLaunch) launchHandlers.set(child, options.onLaunch);
     child.externalInvocation = options.externalInvocation === true;
     child.execReplacement = child.externalInvocation && context.command === "exec";
     if (child.externalInvocation) for (const key of child.functions.keys()) if (!child.exportedFunctions?.has(key)) writableFunctions(child).delete(key);

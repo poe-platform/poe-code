@@ -21,7 +21,11 @@ for (const [command, exitCode, reason] of [
   await writeFuseFile(fs, "/unsupported", new TextEncoder().encode("#!/host/interpreter\necho must-not-run\n"), { mode: 0o755 });
   const reasons: string[] = [];
   commands.register({ name: "wrapper", async execute(context) {
-    const result = await context.invoke!(command, [], { externalInvocation: true, onLaunchFailure: reason => { reasons.push(reason); } });
+    const result = await context.invoke!(command, [], {
+      externalInvocation: true,
+      onLaunch: () => assert.fail('failed executable was launched'),
+      onLaunchFailure: reason => { reasons.push(reason); },
+    });
     assert.deepEqual(result, { exitCode, launchFailure: true });
     return result;
   } });
@@ -30,6 +34,44 @@ for (const [command, exitCode, reason] of [
   assert.equal(result.stdout, "");
   assert.equal(result.stderr, "");
   assert.deepEqual(reasons, [reason]);
+});
+
+for (const [command, args] of [
+  ['status', ['127']], ['sh', ['-c', 'exit 127']], ['/script', []], ['/env-script', []],
+] as const) test(`invoke announces ${command} before its execution`, async t => {
+  const {shell, fs, commands} = setup();
+  t.after(async () => { await shell.dispose(); await fs.destroy(); });
+  await writeFuseFile(fs, '/script', new TextEncoder().encode('exit 127\n'), {mode: 0o755});
+  await writeFuseFile(fs, '/env-script', new TextEncoder().encode('#!/usr/bin/env sh\nexit 127\n'), {mode: 0o755});
+  let launches = 0;
+  commands.register({name: 'wrapper', async execute(context) {
+    const result = await context.invoke!(command, args, {
+      externalInvocation: true,
+      onLaunch() { launches++; },
+      onLaunchFailure: () => assert.fail('running command reported a launch failure'),
+    });
+    assert.equal(launches, 1);
+    assert.deepEqual(result, {exitCode: 127});
+    return result;
+  }});
+  assert.equal((await shell.exec('wrapper')).exitCode, 127);
+});
+
+test('launch notification can release a child waiting for input', async t => {
+  const {shell, fs, commands} = setup();
+  t.after(async () => { await shell.dispose(); await fs.destroy(); });
+  commands.register({name: 'wrapper', execute(context) {
+    let launched = false;
+    return context.invoke!('pass', [], {
+      externalInvocation: true,
+      onLaunch() { launched = true; },
+      stdin: {async *[Symbol.asyncIterator]() {
+        assert.equal(launched, true);
+        yield new TextEncoder().encode('input');
+      }},
+    });
+  }});
+  assert.equal((await shell.exec('wrapper')).stdout, 'input');
 });
 
 test("launch reporting does not intercept a running script's own command failure", async t => {

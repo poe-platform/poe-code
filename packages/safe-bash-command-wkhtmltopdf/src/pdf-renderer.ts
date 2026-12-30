@@ -587,7 +587,11 @@ function* parseHtmlDocumentSteps(rawHtml: string, settings: PageSettings, signal
             const h = Number(attribute(child, "height")) * 72 / 96;
             if (w !== 0 && h !== 0) svgPrimitives.push({ kind: "rect", x: Number(attribute(child, "x")) * 72 / 96, y: Number(attribute(child, "y")) * 72 / 96, w, h });
           }
-          else if (child.tagName === "text") svgPrimitives.push({ kind: "text", x: Number(attribute(child, "x")) * 72 / 96, y: Number(attribute(child, "y")) * 72 / 96, text: nodeText(child).trim() });
+          else if (child.tagName === "text") {
+            // SVG default whitespace removes line breaks and collapses only ASCII spaces/tabs.
+            const text = nodeText(child).replace(/[\r\n]/g, "").replace(/[\t ]+/g, " ").replace(/^ | $/g, "");
+            svgPrimitives.push({ kind: "text", x: Number(attribute(child, "x")) * 72 / 96, y: Number(attribute(child, "y")) * 72 / 96, text });
+          }
           queue.push(...children(child).slice().reverse());
         }
         blocks.push({ kind: "svg", textStyle, displayWidth: Number(attribute(node, "width") || 200) * 72 / 96, displayHeight: Number(attribute(node, "height") || 100) * 72 / 96, svgPrimitives });

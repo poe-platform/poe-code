@@ -1028,6 +1028,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
             const prims = block.svgPrimitives ?? [];
             memoryBudget?.reserve(256);
             currentActions.push(function* (page, _doc, grayscale) {
+                const start = page.getContentAst().length;
                 for (const p of prims) {
                     if (p.kind === "rect") {
                         const left = Math.max(0, p.x);
@@ -1052,6 +1053,23 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                             color: block.textStyle?.color ? rgbColor(block.textStyle.color.r, block.textStyle.color.g, block.textStyle.color.b, grayscale) : rgbColor(0.1, 0.12, 0.18, grayscale),
                         });
                     }
+                }
+                const content = page.getContentAst();
+                const drawing = content.splice(start);
+                if (drawing.length > 0) {
+                    content.push({
+                        kind: "graphics-group",
+                        ops: [
+                            {
+                                kind: "path-op",
+                                segments: [{ kind: "rect", x: contentLeft, y: topBoxY - h, width: w, height: h }],
+                                clip: "W",
+                                paint: "n",
+                            },
+                            ...drawing,
+                        ],
+                    });
+                    page.setContentAst(content);
                 }
             });
             cursorY -= h + 8;

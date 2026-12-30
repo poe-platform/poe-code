@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { PdfDocument, PdfMemoryBudget } from "@poe-code/pdf-ast";
+import { PdfDocument, PdfMemoryBudget, renderDisplayListToBitmap } from "@poe-code/pdf-ast";
 import { toByteSource } from "safe-bash-contracts/io";
 import { createWkhtmltopdfCommand, runWkhtmltopdf } from "./index.js";
 
@@ -36,6 +36,60 @@ function near(actual: number, expected: number) {
 
 for (const sdk of [false, true]) {
   for (const args of [[], ["--grayscale"], ["--zoom", "1.5"]]) {
+    test(`SVG text ink stays inside its viewport through ${sdk ? "SDK" : "command"} ${args.join(" ") || "default"}`, async () => {
+      const scale = 72 / 96 * (args.includes("--zoom") ? 1.5 : 1);
+      const pageArgs = ["--page-width", "400pt", "--page-height", "400pt",
+        "--margin-top", "100pt", "--margin-bottom", "100pt", "--margin-left", "100pt", "--margin-right", "100pt", ...args];
+      let insideInk = 0;
+      // Native wkhtmltopdf 0.12.6.1 (patched Qt), MuPDF 1.23.10 at 144 dpi:
+      // default H ink counts: inside 123, crossing right/left/top/bottom
+      // 58/67/42/87; outside text and zero viewports are blank.
+      // Compare containment and partial visibility, not font raster equality.
+      for (const [name, x, y, width, height, visibility] of [
+        ["inside", 24, 24, 80, 40, "full"],
+        ["outside right", 200, 24, 80, 40, "blank"],
+        ["outside left", -80, 24, 80, 40, "blank"],
+        ["outside bottom", 24, 100, 80, 40, "blank"],
+        ["outside top", 24, -80, 80, 40, "blank"],
+        ["crossing right", 76, 24, 80, 40, "partial"],
+        ["crossing left", -4, 24, 80, 40, "partial"],
+        ["crossing top", 24, 4, 80, 40, "partial"],
+        ["crossing bottom", 24, 44, 80, 40, "partial"],
+        ["zero width", 24, 24, 0, 40, "blank"],
+        ["zero height", 24, 24, 80, 0, "blank"],
+      ] as const) {
+        const doc = await render(`<style>body { margin: 0; padding: 0; }</style><svg width="${width}" height="${height}"><text x="${x}" y="${y}">H</text></svg>`, pageArgs, sdk);
+        const bitmap = renderDisplayListToBitmap(doc.getPage(0).evaluateDisplayList(), { scale: 2 });
+        let ink = 0;
+        for (let py = 0; py < bitmap.height; py++) for (let px = 0; px < bitmap.width; px++) {
+          if (bitmap.data[(py * bitmap.width + px) * 4]! >= 200) continue;
+          ink++;
+          assert.ok(px >= 200 && px < 200 + width * scale * 2 && py >= 200 && py < 200 + height * scale * 2,
+            `${name}: ink outside viewport at ${px},${py}`);
+        }
+        if (visibility === "blank") assert.equal(ink, 0, name);
+        else {
+          assert.ok(ink > 0, `${name}: visible ink retained`);
+          if (visibility === "full") insideInk = ink;
+          else assert.ok(ink < insideInk, `${name}: only part of the glyph remains`);
+        }
+      }
+    });
+
+    test(`SVG clipping leaves neighboring document text visible through ${sdk ? "SDK" : "command"} ${args.join(" ") || "default"}`, async () => {
+      const doc = await render('<p>Before</p><svg width="80" height="40"><text x="24" y="24">H</text></svg><p>After</p>', args, sdk);
+      const display = doc.getPage(0).evaluateDisplayList();
+      assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "BeforeHAfter");
+      for (const glyph of display.glyphs.filter(glyph => glyph.unicode !== "H")) {
+        assert.equal(glyph.clipRect, undefined);
+        assert.equal(glyph.clipPaths?.length ?? 0, 0);
+      }
+      const bitmap = renderDisplayListToBitmap(display, { scale: 2 });
+      const after = display.glyphs.find(glyph => glyph.unicode === "A")!;
+      const row = Math.floor((display.height - after.baselineY) * 2);
+      assert.ok(bitmap.data.slice((row - 10) * bitmap.width * 4, row * bitmap.width * 4).some(value => value < 200));
+    });
+
     // Native wkhtmltopdf 0.12.6 (patched Qt), rasterized by Poppler at
     // 96 dpi: crossing edges retain 10x10 pixels, outside shapes are blank,
     // and the covering shape retains exactly the 80x40-pixel viewport.

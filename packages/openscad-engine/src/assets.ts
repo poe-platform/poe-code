@@ -5,6 +5,7 @@ import { isPng, readHeightImage, type HeightImage } from "./png-read.js";
 
 export interface AssetOptions {
   readFile?: (filename: string) => Promise<Uint8Array>;
+  fonts?: ReadonlyMap<string, Uint8Array>;
   libraryPaths?: readonly string[];
   maxAssetBytes?: number;
   maxAssetFiles?: number;
@@ -17,6 +18,10 @@ export async function loadAssets(scene: readonly SceneNode[], options: AssetOpti
   const maximum = options.maxAssetBytes ?? 64 * 1024 * 1024, maxFiles = options.maxAssetFiles ?? 1024;
   if (![maximum, maxFiles].every(n => Number.isSafeInteger(n) && n >= 0)) throw new RangeError("asset limits must be nonnegative safe integers");
   let total = 0;
+  for (const bytes of options.fonts?.values() ?? []) total += bytes.length;
+  const fontCount = options.fonts?.size ?? 0;
+  if (total > maximum) throw new RangeError("asset byte limit exceeded");
+  if (fontCount > maxFiles) throw new RangeError("asset file limit exceeded");
   const pending = [...scene];
   while (pending.length) {
     options.signal?.throwIfAborted();
@@ -34,7 +39,7 @@ export async function loadAssets(scene: readonly SceneNode[], options: AssetOpti
     for (const path of candidates) {
       found = cache.get(path);
       if (found) break;
-      if (cache.size >= maxFiles) throw new RangeError("asset file limit exceeded");
+      if (cache.size + fontCount >= maxFiles) throw new RangeError("asset file limit exceeded");
       try {
         const bytes = await readFileWithSignal(options.readFile, path, options.signal);
         total += bytes.length;

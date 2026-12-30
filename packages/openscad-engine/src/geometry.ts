@@ -1,6 +1,7 @@
 import { loadAssets, type AssetOptions, type GeometryAsset } from "./assets.js";
 import { importMesh } from "./import.js";
 import { textRegion } from "./text.js";
+import { TrueTypeFont } from "./truetype.js";
 import { surfaceMesh } from "./surface.js";
 import { booleanMesh } from "./csg.js";
 import { GeometryBudget, type GeometryOptions } from "./geometry-budget.js";
@@ -20,7 +21,7 @@ import type { ScadValue } from "./values.js";
 
 export type { GeometryOptions } from "./geometry-budget.js";
 export interface BuildGeometryOptions extends GeometryOptions, AssetOptions {}
-interface BuildContext { budget: GeometryBudget; assets: Map<SceneNode, GeometryAsset> }
+interface BuildContext { budget: GeometryBudget; assets: Map<SceneNode, GeometryAsset>; fonts: TrueTypeFont[] }
 export type { Geometry, Mesh, Region, Face, Vec2, Vec3, Color } from "./mesh.js";
 
 function number(value: ScadValue, fallback: number): number {
@@ -84,7 +85,7 @@ function* build(node: SceneNode, context: BuildContext, depth: number): Generato
   const p = node.parameters;
   const quality: [number, number, number] = [number(p.$fn, 0), number(p.$fa, 12), number(p.$fs, 2)];
   switch (node.operation) {
-    case "text": return yield* textRegion({ text: typeof p.text === "string" ? p.text : "", size: number(p.size, 10), spacing: number(p.spacing, 1), halign: typeof p.halign === "string" ? p.halign : "left", valign: typeof p.valign === "string" ? p.valign : "baseline", direction: typeof p.direction === "string" ? p.direction : "ltr", quality }, budget);
+    case "text": return yield* textRegion({ text: typeof p.text === "string" ? p.text : "", size: number(p.size, 10), spacing: number(p.spacing, 1), halign: typeof p.halign === "string" ? p.halign : "left", valign: typeof p.valign === "string" ? p.valign : "baseline", direction: typeof p.direction === "string" ? p.direction : "ltr", font: typeof p.font === "string" ? p.font : "Liberation Sans", quality }, context.fonts, budget);
     case "import": return yield* importMesh(context.assets.get(node)!, budget);
     case "surface": return yield* surfaceMesh(context.assets.get(node)!, p.center === true, p.invert === true, budget);
     case "square": {
@@ -245,8 +246,13 @@ function* build(node: SceneNode, context: BuildContext, depth: number): Generato
 export async function buildGeometry(scene: readonly SceneNode[], options: BuildGeometryOptions = {}): Promise<Geometry | undefined> {
   const budget = new GeometryBudget(options);
   const assets = await loadAssets(scene, options, budget);
+  const fonts: TrueTypeFont[] = [];
+  for (const bytes of options.fonts?.values() ?? []) {
+    if (budget.step(bytes.length)) await new Promise<void>(resolve => setTimeout(resolve, 0));
+    fonts.push(new TrueTypeFont(bytes));
+  }
   const execution = (function* (): Generator<void, Geometry | undefined> {
-    const result = yield* combine(scene, "union", { budget, assets }, 0);
+    const result = yield* combine(scene, "union", { budget, assets, fonts }, 0);
     return result?.dimension === 3 ? yield* conformMesh(result, budget) : result;
   })();
   try {

@@ -12,6 +12,7 @@ export interface SourceOptions extends ParseOptions {
 export interface LoadedSources {
   statements: Statement[];
   imports: Map<Statement, Statement[]>;
+  fonts: Map<string, Uint8Array>;
 }
 
 /** OpenSCAD also treats a standalone legacy Latin-1 NBSP byte as whitespace. */
@@ -29,6 +30,7 @@ export function decodeScadSource(bytes: Uint8Array): string {
 
 export async function loadSources(source: string, options: SourceOptions): Promise<LoadedSources> {
   const imports = new Map<Statement, Statement[]>();
+  const fonts = new Map<string, Uint8Array>();
   const cache = new Map<string, Statement[]>();
   const filename = options.filename ?? "<input>";
   let totalBytes = new TextEncoder().encode(source).byteLength;
@@ -51,9 +53,10 @@ export async function loadSources(source: string, options: SourceOptions): Promi
         const candidates = [...new Set([resolvePath(directory, statement.path), ...(options.libraryPaths ?? []).map(path => resolvePath(path, statement.path))])];
         let found = false;
         for (const path of candidates) {
+          if (statement.kind === "use" && fonts.has(path)) { found = true; break; }
           let document = cache.get(path);
           if (!document && options.readFile) {
-            if (cache.size >= maxFiles) throw new ScadSyntaxError("source file limit exceeded", statement.location);
+            if (cache.size + fonts.size >= maxFiles) throw new ScadSyntaxError("source file limit exceeded", statement.location);
             let bytes: Uint8Array;
             try {
               bytes = await readFileWithSignal(options.readFile, path, options.signal);
@@ -66,6 +69,9 @@ export async function loadSources(source: string, options: SourceOptions): Promi
             options.signal?.throwIfAborted();
             totalBytes += bytes.byteLength;
             if (totalBytes > maxBytes) throw new ScadSyntaxError("source byte limit exceeded", statement.location);
+            if (statement.kind === "use" && [".ttf", ".otf"].some(extension => path.toLowerCase().endsWith(extension))) {
+              fonts.set(path, bytes); found = true; break;
+            }
             document = parseScad(decodeScadSource(bytes), { ...options, filename: path });
             cache.set(path, document);
             await visit(document, [...stack, path]);
@@ -80,5 +86,5 @@ export async function loadSources(source: string, options: SourceOptions): Promi
     }
   }
   await visit(statements, [filename]);
-  return { statements, imports };
+  return { statements, imports, fonts };
 }

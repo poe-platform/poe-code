@@ -2,7 +2,7 @@ import fontData from "./default-font.json" with { type: "json" };
 import { TrueTypeFont, type FontPoint } from "./truetype.js";
 import type { GeometryBudget } from "./geometry-budget.js";
 import type { Region, Vec2 } from "./mesh.js";
-import { booleanRegion } from "./regions.js";
+import { booleanRegion, unionRegions } from "./regions.js";
 import { fragments } from "./math.js";
 
 let defaultFont: TrueTypeFont | undefined;
@@ -14,14 +14,19 @@ export interface TextParameters {
   halign: string;
   valign: string;
   direction: string;
+  font: string;
   quality: [number, number, number];
 }
 
-export function* textRegion(parameters: TextParameters, budget: GeometryBudget): Generator<void, Region> {
+export function* textRegion(parameters: TextParameters, fonts: readonly TrueTypeFont[], budget: GeometryBudget): Generator<void, Region> {
   let result: Region = { dimension: 2, contours: [] };
   if (!parameters.text || !Number.isFinite(parameters.size) || parameters.size <= 0) return result;
+  budget.allocate(parameters.text.length, 0);
   defaultFont ??= new TrueTypeFont(Uint8Array.from(atob(fontData.base64), character => character.charCodeAt(0)));
-  const font = defaultFont, scale = parameters.size;
+  const [family = "", ...attributes] = parameters.font.toLowerCase().split(":");
+  const style = attributes.find(attribute => attribute.startsWith("style="))?.slice(6) ?? "regular";
+  const matches = fonts.filter(font => font.family.toLowerCase() === family);
+  const font = matches.find(font => font.style.toLowerCase() === style) ?? matches[0] ?? defaultFont, scale = parameters.size;
   // Native outlines use a fixed normalized font size and a 1e-5 coordinate
   // grid before scaling to the requested text size. Advances use the full em.
   const outlineUnit = 1.3888 / font.unitsPerEm;
@@ -29,7 +34,8 @@ export function* textRegion(parameters: TextParameters, budget: GeometryBudget):
   const quantize = (value: number): number => Math.round(value * 100000) / 100000;
   const steps = Math.max(2, Math.ceil(fragments(parameters.size, ...parameters.quality) / 8));
   let advance = 0, previous = 0;
-  const characters = [...parameters.text];
+  const characters = [...parameters.text.normalize("NFC")];
+  const glyphs: Region[] = [];
   if (parameters.direction === "rtl") characters.reverse();
   for (const character of characters) {
     if (budget.step()) yield;
@@ -63,9 +69,10 @@ export function* textRegion(parameters: TextParameters, budget: GeometryBudget):
       if (contour.length > 1 && contour[0]![0] === contour.at(-1)![0] && contour[0]![1] === contour.at(-1)![1]) contour.pop();
       if (contour.length >= 3) contours.push(contour);
     }
-    result = yield* booleanRegion("union", result, { dimension: 2, contours }, budget);
+    glyphs.push(yield* booleanRegion("union", { dimension: 2, contours: [] }, { dimension: 2, contours }, budget, "nonzero"));
     advance += quantize(font.advance(glyph) * metricUnit) * scale * parameters.spacing; previous = glyph;
   }
+  result = yield* unionRegions(glyphs, budget);
   let minY = Infinity, maxY = -Infinity;
   for (const contour of result.contours) for (const point of contour) { minY = Math.min(minY, point[1]); maxY = Math.max(maxY, point[1]); }
   const dx = parameters.halign === "center" ? -advance / 2 : parameters.halign === "right" ? -advance : 0;

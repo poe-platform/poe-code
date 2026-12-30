@@ -11,8 +11,8 @@ const source = `
   for (x = [-10, 10]) translate([x, 0, 0]) peg();
 `;
 const statements = parseScad(source, { filename: "pegs.scad" });
-const { scene, echoes, diagnostics } = await evaluateScad(source);
-const geometry = await buildGeometry(scene);
+const { scene, fonts, echoes, diagnostics } = await evaluateScad(source);
+const geometry = await buildGeometry(scene, { fonts });
 ```
 
 - Modules, functions, variables, expressions and child geometry syntax.
@@ -64,9 +64,14 @@ region with polygon contours (`dimension: 2`). It accepts `signal`,
 two million vertices, one million faces and twenty million operations,
 including intermediate geometry. Unsupported modeling operations throw an
 explicit error. `meshBounds` and `meshVolume` inspect a generated solid.
-Text currently uses the bundled regular font for every font name; selecting
-other fonts and complex-script shaping are not supported yet. The bundled
-font is distributed under the SIL Open Font License in `OFL.txt`.
+Text selects supplied TrueType fonts by family and `:style=...`, with bundled
+Liberation Sans Regular as its fallback. `evaluateScad` returns a `fonts` map
+for font-file `use` declarations; pass it to `buildGeometry(scene, { fonts })`.
+You can also provide your own map of font filenames to bytes. Font loading
+uses the same explicit filesystem callback and source limits as libraries;
+supplied fonts also count toward geometry's asset limits. Complex-script
+shaping and CFF outlines are not supported yet. The bundled font is distributed
+under the SIL Open Font License in `OFL.txt`.
 For `import()` and `surface()`, pass `readFile` and optional `libraryPaths` to `buildGeometry`.
 Relative asset paths resolve from the SCAD file that contains the import.
 Asset loading defaults to 64 MiB total and 1,024 distinct files; configure

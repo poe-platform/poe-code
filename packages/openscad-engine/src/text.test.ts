@@ -55,3 +55,40 @@ test("rejects character maps whose declared size exceeds their font table", () =
   }
   expect(() => new TrueTypeFont(bytes)).toThrow("character map");
 });
+
+test("loads font use declarations separately from SCAD and selects supplied font metrics", async () => {
+  const bytes = Uint8Array.from(atob(fontData.base64), c => c.charCodeAt(0));
+  const view = new DataView(bytes.buffer);
+  // Make the supplied face visibly distinct by doubling its horizontal advances.
+  for (let i = 0; i < view.getUint16(4); i++) {
+    const record = 12 + i * 16;
+    if (String.fromCharCode(...bytes.subarray(record, record + 4)) !== "hmtx") continue;
+    const offset = view.getUint32(record + 8), length = view.getUint32(record + 12);
+    for (let j = 0; j < length; j += 4) view.setUint16(offset + j, view.getUint16(offset + j) * 2);
+  }
+  const paths: string[] = [];
+  const evaluated = await evaluateScad('use <fonts/custom.ttf> use <fonts/custom.ttf> text("AA",font="Liberation Sans:style=Regular");', {
+    filename: "/models/main.scad", readFile: async path => { paths.push(path); return bytes; }
+  });
+  expect(paths).toEqual(["/models/fonts/custom.ttf"]);
+  expect(evaluated.fonts.get("/models/fonts/custom.ttf")).toBe(bytes);
+  const result = await buildGeometry(evaluated.scene, { fonts: evaluated.fonts });
+  if (result?.dimension !== 2) throw new Error("Expected text");
+  const ordinary = await text('text("AA");');
+  expect(Math.max(...result.contours.flat().map(p => p[0])) - Math.max(...ordinary.contours.flat().map(p => p[0]))).toBeCloseTo(9.2638, 3);
+  await expect(buildGeometry(evaluated.scene, { fonts: evaluated.fonts, maxAssetBytes: 10 })).rejects.toThrow("asset byte limit");
+});
+
+test("unions overlapping composite glyph outlines and composes canonical accents", async () => {
+  for (const spelling of ["Å", "A\u030a"]) {
+    const result = await text(`text("${spelling}");`);
+    expect(result.contours.reduce((area, contour) => area + regionArea(contour), 0)).toBeCloseTo(32.24903489625, 3);
+  }
+});
+
+test("lays out separated glyphs without repeatedly intersecting the whole string", async () => {
+  const scene = (await evaluateScad(`text("${"M".repeat(40)}");`)).scene;
+  const result = await buildGeometry(scene, { maxOperations: 300_000 });
+  if (result?.dimension !== 2) throw new Error("Expected text");
+  expect(result.contours).toHaveLength(40);
+});

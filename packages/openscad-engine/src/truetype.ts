@@ -8,6 +8,8 @@ export class TrueTypeFont {
   private readonly tables = new Map<string, { offset: number; length: number }>();
   readonly unitsPerEm: number;
   readonly glyphCount: number;
+  readonly family: string;
+  readonly style: string;
   private readonly longLocations: boolean;
   private readonly metricsCount: number;
   private readonly cmap: number;
@@ -69,6 +71,20 @@ export class TrueTypeFont {
         previous = end;
       }
     }
+    const names = new Map<number, string>(), naming = this.tables.get("name");
+    if (naming) {
+      const base = this.table("name", 6), count = this.view.getUint16(base + 2), strings = this.view.getUint16(base + 4);
+      if (6 + count * 12 > naming.length || strings > naming.length) throw new TypeError("invalid font naming table");
+      for (let i = 0; i < count; i++) {
+        const record = base + 6 + i * 12, platform = this.view.getUint16(record), language = this.view.getUint16(record + 4), id = this.view.getUint16(record + 6);
+        const length = this.view.getUint16(record + 8), start = strings + this.view.getUint16(record + 10);
+        if (start + length > naming.length) throw new TypeError("font name exceeds table");
+        if (platform !== 0 && platform !== 3 || names.has(id) && language !== 0x409) continue;
+        names.set(id, new TextDecoder("utf-16be").decode(bytes.subarray(base + start, base + start + length)));
+      }
+    }
+    this.family = names.get(16) ?? names.get(1) ?? "";
+    this.style = names.get(17) ?? names.get(2) ?? "Regular";
   }
 
   private table(name: string, minimum: number): number {

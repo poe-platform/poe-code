@@ -166,19 +166,27 @@ export function createTemporalPlainDateTimeConstructor(realmBudget: Budget, plai
   const compare = createSandboxClosure({ guest: true, sandbox: true, name: "compare", length: 2,
     call: async ([one, two], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-      let first: TemporalPlainDateTimeFields | undefined;
-      let second: TemporalPlainDateTimeFields | undefined;
-      const release = retainValues(budget, () => [one, two, first, second]);
+      const frame = context?.reflectionFrame;
+      const state = (frame?.state ?? {phase: "first", input: {phase: "init", index: 0, cursor: 0, normalized: Object.create(null)}}) as {
+        phase: "first" | "second"; input: TemporalInputState<TemporalPlainDateTimeFields>; first?: TemporalPlainDateTimeFields;
+      };
+      if (frame !== undefined) frame.state = state as unknown as SandboxValue;
+      const release = retainValues(budget, () => [one, two, state]);
       try {
-        first = temporalPlainDateTimeFields(await readTemporalPlainDateTime(one, undefined, budget, context));
-        second = temporalPlainDateTimeFields(await readTemporalPlainDateTime(two, undefined, budget, context));
+        if (state.phase === "first") {
+          state.first = temporalPlainDateTimeFields(await readTemporalPlainDateTime(one, undefined, budget, context, undefined, state.input));
+          state.input = {phase: "init", index: 0, cursor: 0, normalized: Object.create(null)};
+          state.phase = "second";
+        }
+        const second = temporalPlainDateTimeFields(await readTemporalPlainDateTime(two, undefined, budget, context, undefined, state.input));
         for (const name of temporalPlainDateTimeNumericFields) {
-          if (first[name] !== second[name]) return first[name] < second[name] ? -1 : 1;
+          if (state.first![name] !== second[name]) return state.first![name] < second[name] ? -1 : 1;
         }
         return 0;
       } finally { release(); }
     }
   });
+  reflectionMethods.set(compare, "Temporal.PlainDateTime.compare");
   const equals = createSandboxClosure({ guest: true, sandbox: true, name: "equals", length: 1,
     call: async ([input], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
@@ -190,6 +198,7 @@ export function createTemporalPlainDateTimeConstructor(realmBudget: Budget, plai
       } finally { release(); }
     }
   });
+  reflectionMethods.set(equals, "Temporal.PlainDateTime.equals");
   Object.defineProperty(materializeFunctionProperties(constructor), "compare", { value: compare, writable: true, configurable: true });
   Object.defineProperty(prototype, "equals", { value: equals, writable: true, configurable: true });
   const toPlainTime = createSandboxClosure({ guest: true, sandbox: true, name: "toPlainTime", length: 0,

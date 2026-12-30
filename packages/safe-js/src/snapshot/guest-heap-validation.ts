@@ -4953,8 +4953,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (lookup.depth !== undefined) integer(lookup.depth);
         }
       }
+      const dateTimeComparison = node.operation === "Temporal.PlainDateTime.compare";
       const dateComparison = node.operation === "Temporal.PlainDate.compare";
-      const comparison = dateComparison || node.operation === "Temporal.PlainTime.compare";
+      const comparison = dateComparison || dateTimeComparison || node.operation === "Temporal.PlainTime.compare";
       const timeDifference = node.operation === "Temporal.PlainTime.until" || node.operation === "Temporal.PlainTime.since";
       const difference = timeDifference || node.operation === "Temporal.PlainDate.until" || node.operation === "Temporal.PlainDate.since";
       const predicate = zonedConversion || node.operation === "Temporal.PlainTime.compare" || timeDifference || node.operation === "Temporal.PlainTime.equals";
@@ -4962,9 +4963,10 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         fields(outer, ["phase", "input"], ["first"]);
         if (outer.phase === "second") {
           const first = record(reference(outer.first, ["object"]).entries);
-          if (dateComparison) {
-            fields(first, [...temporalPlainDateNumericFields, "calendar"]);
-            createSandboxTemporalPlainDate(first as TemporalPlainDateFields);
+          if (dateComparison || dateTimeComparison) {
+            fields(first, [...(dateTimeComparison ? temporalPlainDateTimeNumericFields : temporalPlainDateNumericFields), "calendar"]);
+            if (dateTimeComparison) createSandboxTemporalPlainDateTime(first as TemporalPlainDateTimeFields);
+            else createSandboxTemporalPlainDate(first as TemporalPlainDateFields);
           } else {
             fields(first, [...temporalPlainTimeFieldNames]);
             createSandboxTemporalPlainTime(first as TemporalPlainTimeFields);

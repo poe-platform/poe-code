@@ -13,11 +13,11 @@ import { isSandboxTemporalPlainDate, temporalPlainDateFields } from "../temporal
 import { isSandboxTemporalZonedDateTime, temporalZonedDateTimeFields } from "../temporal-zoned-date-time.js";
 import { readTemporalInputField, readTemporalInputOption, type TemporalInputState } from "./temporal-input-state.js";
 
-export async function readTemporalPlainDateTime(input: SandboxValue, options: SandboxValue, budget: Budget, context?: SandboxCallContext, baseFields?: TemporalPlainDateTimeFields): Promise<SandboxTemporalPlainDateTime> {
+export async function readTemporalPlainDateTime(input: SandboxValue, options: SandboxValue, budget: Budget, context?: SandboxCallContext, baseFields?: TemporalPlainDateTimeFields, progress?: TemporalInputState<TemporalPlainDateTimeFields>): Promise<SandboxTemporalPlainDateTime> {
   const frame = context?.reflectionFrame;
-  const saved = frame?.operation === "Temporal.PlainDateTime.from" || frame?.operation === "Temporal.PlainDateTime.with" ? frame : undefined;
-  const state = (saved?.state ?? {phase: "init", index: 0, cursor: 0, normalized: Object.create(null)}) as TemporalInputState<TemporalPlainDateTimeFields>;
-  if (saved !== undefined) saved.state = state as unknown as SandboxValue;
+  const saved = frame?.operation === "Temporal.PlainDateTime.from" || frame?.operation === "Temporal.PlainDateTime.with" || frame?.operation === "Temporal.PlainDateTime.equals" ? frame : undefined;
+  const state = (progress ?? saved?.state ?? {phase: "init", index: 0, cursor: 0, normalized: Object.create(null)}) as TemporalInputState<TemporalPlainDateTimeFields>;
+  if (saved !== undefined && progress === undefined) saved.state = state as unknown as SandboxValue;
   const normalized = state.normalized;
   const release = retainValues(budget, () => [input, options, state, baseFields]);
   try {

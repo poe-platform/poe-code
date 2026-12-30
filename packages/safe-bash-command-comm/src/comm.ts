@@ -194,7 +194,8 @@ export function createCommCommand(options: TableTextCommandsOptions = {}): Comma
           rows[index] = next;
         }
       }
-      for (const [index, reader] of readers.entries()) await reader.closeOperand(files[index]!);
+      await readers[0]!.closeOperand(files[0]!);
+      if (readers[1] !== readers[0]) await readers[1]!.closeOperand(files[1]!);
       if (total) await budget.output([encode(totals[0]!.toString()), delimiter, encode(totals[1]!.toString()), delimiter, encode(totals[2]!.toString()), delimiter, encode("total"), terminator]);
       await order.finish();
       return { exitCode: order.failed ? 1 : 0 };

@@ -24,6 +24,7 @@ for (const name of ["more", "less"] as const) {
         ["é", "é", false],
         ["Ω", "Ω", false],
         ["資料", "資料", false],
+        ["😀", "😀", false],
         ["heading", "heading", false],
         [String.raw`\(é\)\1`, "éé", false],
         [String.raw`é\*`, "é*", false],

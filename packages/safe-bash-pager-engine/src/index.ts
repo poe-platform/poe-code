@@ -276,7 +276,7 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
         const passThrough = !lineNumbers && !squeezeBlank && startLine === 1 && !startSearch;
         const decoder = startSearch ? searchDecoder(name === "less" ? context.env
           : { ...context.env, LESSCHARSET: "", LESSCHARDEF: "" }) : undefined;
-        if (name === "more" && startSearch && !decoder && /[\u0080-\uffff]/u.test(startSearch)) {
+        if (name === "more" && startSearch && !decoder && /\P{ASCII}/u.test(startSearch)) {
           // More receives UTF-8 argument bytes, just like its input. Preserve
           // ASCII BRE syntax while representing each byte as one character.
           let pattern = "";

@@ -195,6 +195,7 @@ export async function parseRetainedCommonMarkInlines(
       const rawEnd = extensions.raw_tex ? await scanMarkdownRawTex(i, char, context) : undefined;
       if (rawEnd !== undefined) {await append(await ast.tag("RawInline", await ast.value(["tex", await literal({start: i, end: rawEnd})]))); i = rawEnd; continue;}
       if (await char(i + 1) === "\n") {await append(await ast.tag("LineBreak")); i = await syntax.spaces(i + 2);}
+      else if (await char(i + 1) === " " && extensions.pandoc_markdown) {await append(await ast.value("\u00a0"), true); i += 2;}
       else if (asciiPunctuation(await char(i + 1)) || await char(i + 1) === " " && (extensions.superscript || extensions.subscript)) {await appendRange(i + 1, i + 2); i += 2;}
       else {await appendRange(i, i + 1); i++;} continue;
     }

@@ -413,7 +413,11 @@ export function editTiff(input: Uint8Array, assignments: readonly TagAssignment[
   resources.admit("retained", input.length * 4);
   const changes = new Map<number, Pick<TagAssignment, "value" | "numeric">>();
   const current = new Map<number, string>();
-  if (assignments.some(a => a.operation !== "set")) inspectExif(input, resources, (name, value) => { if (tiffWriteTags[name] !== undefined) current.set(tiffWriteTags[name]!, value); });
+  if (assignments.some(a => a.operation !== "set")) inspectExif(input, resources, (name, value, group) => {
+    const tag = tiffWriteTags[name];
+    // Root tags are rewritten in IFD0, so later pages must not supply their before-values.
+    if (tag !== undefined && (!Object.hasOwn(jpegReadIfd0Tags, tag) || group === "IFD0")) current.set(tag, value);
+  });
   for (const assignment of assignments) {
     resources.admit("work", assignment.name.length * 32 + assignment.value.length);
     resources.admit("retained", assignment.value.length * 8 + 256);

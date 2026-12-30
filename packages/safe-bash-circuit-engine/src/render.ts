@@ -148,9 +148,17 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       emit(`<path d="M0 -${offset}H${f(left)}M0 ${offset}H${f(left)}M${f(left)} -${offset * 2}L${f(right)} 0L${f(left)} ${offset * 2}ZM${f(right)} 0H${f(length)}" fill="${palette.surface}"/>`);
       emit(uprightText(left + 7, -offset, reversed ? "+" : "−"));
       emit(uprightText(left + 7, offset, reversed ? "−" : "+"));
-    } else if (element.kind === "voltage" || element.kind === "current") {
-      lead(); emit(`<circle cx="${f(center)}" cy="0" r="18" fill="${palette.surface}"/>`);
+    } else if (element.kind === "voltage" || element.kind === "current" || (element.kind === "rail" && element.params[0]! > 0)) {
+      const sourceCenter = element.kind === "rail" ? length : center;
+      if (element.kind === "rail") emit(`<path d="M0 0H${f(Math.max(0, length - 18))}"/>`);
+      else lead();
+      emit(`<circle cx="${f(sourceCenter)}" cy="0" r="18" fill="${palette.surface}"/>`);
       if (element.kind === "current") emit(`<path d="M${f(center - 9)} 0H${f(center + 9)}l-5 -4m5 4l-5 4"/>`);
+      else if (element.params[0]! > 0) {
+        const paths = ["", "M-12 0Q-6 -14 0 0T12 0", "M-12 7V-7H0V7H12V-7",
+          "M-12 0L-6 -7L6 7L12 0", "M-12 7L0 -7V7L12 -7", "M-12 7H-4V-7H4V7H12"];
+        emit(`<path d="${paths[element.params[0]!]!}" transform="translate(${f(sourceCenter)} 0) rotate(${f(-angle)})"/>`);
+      }
       else emit(`<path d="M${f(center - 10)} -4V4M${f(center + 10)} -4V4M${f(center + 6)} 0h8"/>`);
     } else if (element.kind === "ground") {
       emit(`<path d="M0 0H12M12 -10V10M17 -6V6M22 -2V2"/>`);
@@ -188,6 +196,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     if (element.kind === "capacitor") label = formatQuantity(element.params[0]!, "F");
     if (element.kind === "inductor") label = formatQuantity(element.params[0]!, "H");
     if (element.kind === "voltage" || element.kind === "rail" || element.kind === "probe") label = formatQuantity(element.kind === "voltage" ? -measurement.voltage : measurement.voltage, "V");
+    if ((element.kind === "voltage" || element.kind === "rail") && element.params[0]! > 0) label = formatQuantity(element.params[1]!, "Hz");
     if (element.kind === "sweep") label = `${formatQuantity(element.params[0]!, "Hz")}–${formatQuantity(element.params[1]!, "Hz")}`;
     if (element.kind === "current") label = formatQuantity(measurement.current, "A");
     if (element.kind === "diode") label = "Diode";
@@ -196,7 +205,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     if (label) {
       const vertical = Math.abs(dy) > Math.abs(dx);
       const halfWidth = Array.from(label).length * 3.5 + 3, mx = (x + ex) / 2, my = (y + ey) / 2;
-      const clearance = element.kind === "led" ? 32 : 18;
+      const clearance = element.kind === "led" || ((element.kind === "voltage" || element.kind === "rail") && element.params[0]! > 0) ? 32 : 18;
       const candidates = vertical
         ? [[mx + halfWidth + clearance, my + 4], [mx - halfWidth - clearance, my + 4]]
         : [[mx, my - (element.kind === "led" ? 38 : 24)], [mx, my + 30]];

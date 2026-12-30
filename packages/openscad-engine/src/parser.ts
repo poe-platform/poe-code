@@ -130,6 +130,8 @@ class Parser {
       }
       const modifiers: string[] = [];
       while (["!", "#", "%", "*"].some(text => this.is(text))) modifiers.push(this.take().text);
+      if (modifiers.length && (this.is("if") || this.is("{")))
+        return this.node({ kind: "call", name: "union", arguments: [], children: [this.statement()], modifiers, location });
       const name = this.identifier().text;
       const args = this.arguments();
       const children = this.accept(";") ? [] : [this.statement()];

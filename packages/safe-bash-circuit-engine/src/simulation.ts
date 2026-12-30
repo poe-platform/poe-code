@@ -135,7 +135,7 @@ export class CircuitSimulation {
       if (["text", "probe", "logic-output"].includes(e.kind) || (e.kind === "switch" && e.params[0])) continue;
       const pins = elementPins(e).map(point => root(key(point)));
       for (const pin of pins) connect(pins[0]!, pin);
-      if (["rail", "logic-input", "opamp", "inverter", "and", "nand", "or", "nor", "xor", "decade"].includes(e.kind))
+      if (["rail", "logic-input", "opamp", "inverter", "and", "nand", "or", "nor", "xor", "decade"].includes(e.kind) || (e.kind === "timer" && !(e.flags & 4)))
         connect(pins[0]!, ground);
     }
     const visited = new Set<string>();
@@ -267,11 +267,15 @@ export class CircuitSimulation {
         if (e.kind === "xor") on = inputs.filter(Boolean).length % 2 === 1;
         voltageSource(pins.at(-1)!, -1, this.sourceIndices[i]!, on ? high : 0);
       } else if (e.kind === "timer") {
-        const pins = this.nodes[i]!, [discharge, trigger, threshold, supply, ground, out, reset] = pins as [number, number, number, number, number, number, number?];
+        const pins = this.nodes[i]!, [discharge, trigger, threshold, supply, control, out] = pins as [number, number, number, number, number, number];
+        const ground = pins[7] ?? -1, reset = pins[6];
+        conductance(supply, control, 1 / 5000);
+        conductance(control, ground, 1 / 10000);
         const vcc = at(supply) - at(ground);
         if (vcc > 0) {
-          if (at(threshold) - at(ground) >= vcc * 2 / 3) digital[i] = 0;
-          if (at(trigger) - at(ground) < vcc / 3) digital[i] = 1;
+          const thresholdVoltage = at(control) - at(ground);
+          if (at(threshold) - at(ground) >= thresholdVoltage) digital[i] = 0;
+          if (at(trigger) - at(ground) < thresholdVoltage / 2) digital[i] = 1;
           if (reset !== undefined && at(reset) - at(ground) < 0.7) digital[i] = 0;
         }
         // Off-state junction leakage also permits an intentionally unused pin.
@@ -296,7 +300,7 @@ export class CircuitSimulation {
     const elements: ElementState[] = this.circuit.elements.map((e, i) => {
       const voltages = this.nodes[i]!.map(voltageAt);
       const outputDevice = ["opamp", "inverter", "and", "nand", "or", "nor", "xor"].includes(e.kind);
-      const voltage = e.kind === "timer" ? voltages[5]! - voltages[4]! : outputDevice ? voltages.at(-1)! : (voltages[0] ?? 0) - (voltages[1] ?? 0);
+      const voltage = e.kind === "timer" ? voltages[5]! - (voltages[7] ?? 0) : outputDevice ? voltages.at(-1)! : (voltages[0] ?? 0) - (voltages[1] ?? 0);
       let amperes = 0;
       if (e.kind === "resistor") amperes = voltage / e.params[0]!;
       const previous = this.state.elements[i]!, trapezoidal = !(e.flags & 2) && this.state.time > 0;
@@ -311,9 +315,14 @@ export class CircuitSimulation {
       if (outputDevice) currents[currents.length - 1] = amperes;
       else if (e.kind === "timer") {
         amperes = solution[this.sourceIndices[i]!]!;
-        currents[0] = (voltages[0]! - voltages[4]!) * (digital[i] ? 1e-12 : 0.1);
-        currents[5] = amperes; currents[digital[i] ? 3 : 4] = -amperes;
-        currents[4] = currents[4]! - currents[0]!;
+        const ground = voltages[7] ?? 0;
+        currents[0] = (voltages[0]! - ground) * (digital[i] ? 1e-12 : 0.1);
+        const upper = (voltages[3]! - voltages[4]!) / 5000;
+        const lower = (voltages[4]! - ground) / 10000;
+        currents[3] = upper - (digital[i] ? amperes : 0);
+        currents[4] = lower - upper;
+        currents[5] = amperes;
+        if (currents.length > 7) currents[7] = -lower - currents[0]! - (digital[i] ? 0 : amperes);
       } else if (e.kind === "decade") {
         for (let pin = 2; pin < currents.length; pin++) currents[pin] = solution[this.sourceIndices[i]! + pin - 2]!;
         amperes = currents.reduce((sum, value) => sum + value, 0);

@@ -75,12 +75,12 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     emit(`<g data-element="${index}" data-kind="${element.kind}" stroke="${color}"><title>${escape(`${element.kind}: ${formatQuantity(measurement.voltage, "V")}, ${formatQuantity(measurement.current, "A")}`)}</title>`);
     if (element.kind === "timer" || element.kind === "decade") {
       const spacing = element.flags & 1 ? 16 : 32, timer = element.kind === "timer";
-      const bodyX = x + spacing / 2, bodyY = y + (timer ? spacing / 2 : -spacing / 2);
+      const bodyX = x + spacing / 2, bodyY = y - spacing / 2;
       const bodyWidth = timer ? spacing * 3 : spacing * element.params[0]!;
-      const bodyHeight = timer ? spacing * 4 : spacing * 2;
+      const bodyHeight = timer ? spacing * 5 : spacing * 2;
       emit(`<rect x="${bodyX}" y="${bodyY}" width="${bodyWidth}" height="${bodyHeight}" rx="8" fill="${palette.surface}" stroke="${palette.border}"/>`);
       emit(text(bodyX + bodyWidth / 2, bodyY + bodyHeight / 2 + 4, timer ? "555" : "4017", palette.text, 16));
-      const pins = elementPins(element), names = timer ? ["DIS", "TRIG", "THR", "VCC", "GND", "OUT", "RST"] : ["CLK", "RST", ...Array.from({ length: element.params[0]! }, (_, i) => `Q${i}`)];
+      const pins = elementPins(element), names = timer ? ["DIS", "TRIG", "THR", "VCC", "CTL", "OUT", "RST", "GND"] : ["CLK", "RST", ...Array.from({ length: element.params[0]! }, (_, i) => `Q${i}`)];
       pins.forEach(([px, py], pin) => {
         const top = py < bodyY, bottom = py > bodyY + bodyHeight;
         const bx = top || bottom ? px : px < bodyX ? bodyX : bodyX + bodyWidth;

@@ -8,8 +8,9 @@ export function elementPins(element: CircuitElement): readonly Point[] {
     const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32;
     const point = (a: number, b: number): Point => [x + a * spacing, y + b * spacing];
     if (element.kind === "timer") {
-      const pins = [point(0, 1), point(0, 3), point(0, 4), point(4, 1), point(3, 5), point(4, 2)];
-      if (!(element.flags & 4)) pins.push(point(4, 3));
+      const pins = [point(0, 1), point(0, 3), point(0, 4), point(2, -1), point(2, 5), point(4, 2)];
+      if (element.flags & 6) pins.push(point(4, 1));
+      if (element.flags & 4) pins.push(point(3, 5));
       return pins;
     }
     const count = element.params[0]!;

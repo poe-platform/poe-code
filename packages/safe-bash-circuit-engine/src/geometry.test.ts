@@ -27,3 +27,9 @@ test("keeps both differential probe terminals and one output probe terminal", ()
   expect(elementPins(circuit.elements[0]!)).toEqual([[192, 208], [192, 256]]);
   expect(elementPins(circuit.elements[1]!)).toEqual([[432, 192]]);
 });
+
+test.each([[0, 6], [2, 7], [4, 8], [6, 8]])("555 flag %i exposes %i public terminals", (flags, count) => {
+  const timer = parseCircuit(`165 176 96 192 96 ${flags} 0`).elements[0]!;
+  const pins = [[176, 128], [176, 192], [176, 224], [240, 64], [240, 256], [304, 160], [304, 128], [272, 256]];
+  expect(elementPins(timer)).toEqual(pins.slice(0, count));
+});

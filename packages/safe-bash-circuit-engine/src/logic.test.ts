@@ -29,13 +29,13 @@ test.each([
 });
 
 test("555 output-feedback oscillator permits an unused discharge terminal", () => {
-  const source = "165 176 96 192 96 4 0\nR 304 128 336 128 0 0 40 5 0\nw 176 192 176 224 0\nr 176 224 304 160 0 1000\nc 176 224 176 288 0 0.000001 0\ng 176 288 176 304 0\ng 272 256 272 272 0";
+  const source = "165 176 96 192 96 4 0\nR 304 128 336 128 0 0 40 5 0\nw 176 192 176 224 0\nr 176 224 304 160 0 1000\nc 176 224 176 288 0 0.000001 0\ng 176 288 176 304 0\ng 272 256 272 272 0\nw 240 64 304 128 0";
   expect(new CircuitSimulation(parseCircuit(source)).advance(0.002).elements[0]!.voltage).toBeGreaterThanOrEqual(0);
 });
 
 test("555 astable changes state at one-third/two-thirds supply and oscillates", () => {
   // A clean-room astable using the public 165 pin coordinate format.
-  const source = "$ 1 0.00001 10 50 5\n165 176 96 192 96 6 0\nR 304 128 336 128 0 0 40 5 0\nr 304 128 112 128 0 1000\nr 112 128 112 192 0 1000\nw 112 128 176 128 0\nw 112 192 176 192 0\nw 112 192 112 224 0\nw 112 224 176 224 0\nc 112 224 112 288 0 0.000001 0\ng 112 288 112 304 0\nw 272 256 272 288 0\ng 272 288 272 304 0\nO 304 160 352 160 0";
+  const source = "$ 1 0.00001 10 50 5\n165 176 96 192 96 6 0\nR 304 128 336 128 0 0 40 5 0\nr 304 128 112 128 0 1000\nr 112 128 112 192 0 1000\nw 112 128 176 128 0\nw 112 192 176 192 0\nw 112 192 112 224 0\nw 112 224 176 224 0\nc 112 224 112 288 0 0.000001 0\ng 112 288 112 304 0\nw 272 256 272 288 0\ng 272 288 272 304 0\nO 304 160 352 160 0\nw 240 64 304 128 0";
   const sim = new CircuitSimulation(parseCircuit(source));
   const edges: number[] = []; let high = false;
   for (let i = 0; i < 1500; i++) {
@@ -62,4 +62,29 @@ test("decade counter advances one-hot on clock edges and resets", () => {
   const reset = new CircuitSimulation(parseCircuit(source.replace("0 0 false 5 0", "0 1 false 5 0"))).advance(0.02).elements[0]!.voltages.slice(2);
   expect(reset[0]).toBe(5);
   expect(reset.slice(1)).toEqual(Array(9).fill(0));
+});
+
+test("555 control pin supplies its divider voltage and changes comparator thresholds", () => {
+  const source = "165 176 96 192 96 0 0\nR 240 64 208 64 0 0 40 5 0\nR 176 192 144 192 0 0 40 1.2 0\nR 176 224 144 224 0 0 40 0 0";
+  const normal = new CircuitSimulation(parseCircuit(source)).step().elements[0]!;
+  expect(normal.voltages[4]).toBeCloseTo(10 / 3, 8);
+  expect(normal.voltage).toBe(5);
+  const controlled = new CircuitSimulation(parseCircuit(`${source}\nR 240 256 208 256 0 0 40 2 0`)).step().elements[0]!;
+  expect(controlled.voltages[4]).toBe(2);
+  expect(controlled.voltage).toBe(0);
+  expect(controlled.currents[3]).toBeCloseTo(3 / 5000, 9);
+  expect(controlled.currents[4]).toBeCloseTo(2 / 10000 - 3 / 5000, 9);
+});
+
+test.each([[2, 0], [7, 5]])("555 reset at %s V gives %s V relative to its ground pin", (reset, output) => {
+  const source = `165 176 96 192 96 6 0
+R 240 64 208 64 0 0 40 7 0
+R 272 256 272 288 0 0 40 2 0
+R 304 128 336 128 0 0 40 ${reset} 0
+R 176 192 144 192 0 0 40 3 0
+R 176 224 144 224 0 0 40 2 0`;
+  const state = new CircuitSimulation(parseCircuit(source)).step().elements[0]!;
+  expect(state.voltage).toBe(output);
+  expect(state.voltages[5]).toBe(2 + output);
+  expect(state.currents.reduce((sum, current) => sum + current, 0)).toBeCloseTo(0, 10);
 });

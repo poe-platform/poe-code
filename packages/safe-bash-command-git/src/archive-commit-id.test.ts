@@ -31,7 +31,8 @@ test('archive commit metadata survives WASM, prefixes, path selection, and tags'
             assert.equal(bytes[156], 'g'.charCodeAt(0));
             assert.equal(text(bytes.subarray(512, 564)), `52 comment=${head}\n`);
           } else {
-            assert.equal(bytes[156], '0'.charCodeAt(0));
+            assert.equal(text(bytes.subarray(0, 8)), 'release/');
+            assert.equal(bytes[156], '5'.charCodeAt(0));
           }
         } else {
           const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);

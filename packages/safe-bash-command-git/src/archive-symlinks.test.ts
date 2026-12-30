@@ -23,8 +23,14 @@ test('archive ZIP keeps committed symlink types and relative targets through WAS
     const bytes = Buffer.from(await readFuseFile(fs, '/repo/release.zip'));
     const end = bytes.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
     assert.ok(end >= 0);
-    assert.equal(bytes.readUInt16LE(end + 10), 1);
-    const directory = bytes.readUInt32LE(end + 16);
+    assert.equal(bytes.readUInt16LE(end + 10), 3);
+    let directory = bytes.readUInt32LE(end + 16);
+    for (const name of ['release/', 'release/links/']) {
+      assert.equal((bytes.readUInt32LE(directory + 38) >>> 16) & 0o170000, 0o040000);
+      const nameLength = bytes.readUInt16LE(directory + 28);
+      assert.equal(bytes.subarray(directory + 46, directory + 46 + nameLength).toString(), name);
+      directory += 46 + nameLength + bytes.readUInt16LE(directory + 30) + bytes.readUInt16LE(directory + 32);
+    }
     assert.equal(bytes.readUInt32LE(directory), 0x02014b50);
     assert.equal((bytes.readUInt32LE(directory + 38) >>> 16) & 0o170000, 0o120000);
     assert.equal(bytes.readUInt32LE(directory + 16), crc32(Buffer.from(target)));

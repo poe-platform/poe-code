@@ -57,8 +57,10 @@ test('archive ZIP keeps committed executable bits through WASM', async () => {
     const bytes = await readFuseFile(fs, '/repo/release.zip');
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     assert.equal(view.getUint32(bytes.length - 62, true), 0x06054b50);
-    assert.equal(view.getUint16(bytes.length - 52, true), 1);
-    const directory = view.getUint32(bytes.length - 46, true);
+    assert.equal(view.getUint16(bytes.length - 52, true), 2);
+    let directory = view.getUint32(bytes.length - 46, true);
+    assert.equal((view.getUint32(directory + 38, true) >>> 16) & 0o170000, 0o040000);
+    directory += 46 + view.getUint16(directory + 28, true) + view.getUint16(directory + 30, true) + view.getUint16(directory + 32, true);
     assert.equal(view.getUint32(directory, true), 0x02014b50);
     assert.equal((view.getUint32(directory + 38, true) >>> 16) & 0o111, executable);
     const nameLength = view.getUint16(directory + 28, true);

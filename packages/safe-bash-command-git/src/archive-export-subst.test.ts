@@ -16,7 +16,7 @@ function entries(bytes: Uint8Array, format: string): Map<string, Uint8Array> {
       const extraLength = view.getUint16(offset + 28, true);
       const name = text.decode(bytes.subarray(offset + 30, offset + 30 + nameLength));
       offset += 30 + nameLength + extraLength;
-      result.set(name, bytes.slice(offset, offset + size));
+      if (!name.endsWith('/')) result.set(name, bytes.slice(offset, offset + size));
       offset += size;
     }
   } else {

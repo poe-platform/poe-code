@@ -12,7 +12,7 @@ for (const scenario of [
   { name: "omitted override", initial: undefined, mutation: 8, verbose: true, maxChunkBytes: 4 },
   { name: "independent producer limit", initial: 4, mutation: 8, verbose: true, maxChunkBytes: 1 },
 ]) {
-  test(`factory retains its comparison profile after mutation to ${scenario.name}`, async t => {
+  test(`factory retains its comparison profile after mutation to ${scenario.name}`, async () => {
     const options: { comparisonBlockBytes?: number; limits: { maxChunkBytes: number } } = {
       limits: { maxChunkBytes: scenario.maxChunkBytes },
     };
@@ -24,12 +24,13 @@ for (const scenario of [
     const execute = async () => {
       const reads: number[] = [], allocations: number[] = [];
       const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-      const allocationSpy = t.mock.method(globalThis, "Uint8Array", new Proxy(Uint8Array, {
+      const OriginalUint8Array = Uint8Array;
+      globalThis.Uint8Array = new Proxy(OriginalUint8Array, {
         construct(target, args) {
           if (typeof args[0] === "number") allocations.push(args[0]);
           return Reflect.construct(target, args);
         },
-      }));
+      });
       try {
         const result = await command.execute({
           command: "cmp", args: [...(scenario.verbose ? ["-l"] : []), "left", "right"],
@@ -53,7 +54,7 @@ for (const scenario of [
           stderr: Buffer.concat(stderr).toString(), reads, allocations,
         };
       } finally {
-        allocationSpy.mock.restore();
+        globalThis.Uint8Array = OriginalUint8Array;
       }
     };
     const original = await execute();

@@ -41,6 +41,16 @@ function waveform(params: readonly number[], time: number): number {
   return offset + amplitude * value;
 }
 
+/** Legacy Falstad junctions use ideality 2 at 300 K. The saved forward
+ * voltage specifies the one-ampere point, which sets saturation current. */
+function junction(voltage: number, forward: number): { current: number; conductance: number } {
+  const thermal = 2 * 0.025865;
+  const saturation = 1 / Math.expm1(forward / thermal);
+  const exponential = Math.exp(Math.min(80, voltage / thermal));
+  return { current: saturation * (exponential - 1) + 1e-12 * voltage,
+    conductance: saturation * exponential / thermal + 1e-12 };
+}
+
 /** Recover ideal connector currents by KCL on a spanning forest. Circulating
  * current in an ideal wire loop is indeterminate; unused loop edges carry zero. */
 function connectorCurrents(circuit: Circuit, elements: ElementState[]): void {
@@ -256,11 +266,9 @@ export class CircuitSimulation {
         voltageSource(positive, negative, k, waveform(e.params, time));
       } else if (e.kind === "diode" || e.kind === "led") {
         const voltage = (a < 0 ? 0 : solution[a]!) - (b < 0 ? 0 : solution[b]!);
-        const thermal = e.params[0]! / Math.log1p(1e14);
-        const exponential = Math.exp(Math.min(40, voltage / thermal));
-        const g = 1e-14 * exponential / thermal + 1e-12;
-        conductance(a, b, g);
-        current(a, b, 1e-14 * (exponential - 1) + 1e-12 * voltage - g * voltage);
+        const model = junction(voltage, e.params[0]!);
+        conductance(a, b, model.conductance);
+        current(a, b, model.current - model.conductance * voltage);
       } else if (e.kind === "opamp") {
         const difference = (b < 0 ? 0 : solution[b]!) - (a < 0 ? 0 : solution[a]!);
         const value = e.params[2]! * difference, k = this.sourceIndices[i]!;
@@ -312,11 +320,9 @@ export class CircuitSimulation {
       if (e.kind !== "diode" && e.kind !== "led") return true;
       const [a = -1, b = -1] = this.nodes[i]!;
       const previous = at(a) - at(b), voltage = (a < 0 ? 0 : next[a]!) - (b < 0 ? 0 : next[b]!);
-      const thermal = e.params[0]! / Math.log1p(1e14);
-      const exponential = Math.exp(Math.min(40, previous / thermal));
-      const linear = 1e-14 * (exponential - 1) + 1e-12 * previous
-        + (1e-14 * exponential / thermal + 1e-12) * (voltage - previous);
-      const actual = 1e-14 * Math.expm1(Math.min(40, voltage / thermal)) + 1e-12 * voltage;
+      const model = junction(previous, e.params[0]!);
+      const linear = model.current + model.conductance * (voltage - previous);
+      const actual = junction(voltage, e.params[0]!).current;
       return Math.abs(actual - linear) <= 1e-12 + 1e-8 * Math.abs(actual);
     });
     if (!nonlinear || delta < 1e-8 || junctionsConverged) { solution = next; converged = true; break; }
@@ -338,7 +344,7 @@ export class CircuitSimulation {
       if (e.kind === "current") amperes = e.params[0]!;
       if (e.kind === "voltage" || e.kind === "rail") amperes = solution[this.sourceIndices[i]!]! * (e.kind === "voltage" ? -1 : 1);
       if (outputDevice || e.kind === "logic-input") amperes = solution[this.sourceIndices[i]!]!;
-      if (e.kind === "diode" || e.kind === "led") amperes = 1e-14 * Math.expm1(Math.min(40, voltage / (e.params[0]! / Math.log1p(1e14)))) + 1e-12 * voltage;
+      if (e.kind === "diode" || e.kind === "led") amperes = junction(voltage, e.params[0]!).current;
       if (!Number.isFinite(amperes)) throw new Error("circuit numerical overflow");
       const currents = voltages.map(() => 0);
       if (outputDevice) currents[currents.length - 1] = amperes;

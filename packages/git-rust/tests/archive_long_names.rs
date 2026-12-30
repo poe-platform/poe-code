@@ -28,7 +28,7 @@ fn entries(bytes: &[u8]) -> Vec<(String, Vec<u8>)> {
                     .unwrap()
                     .to_string(),
             );
-        } else {
+        } else if header[156] != b'g' {
             assert_eq!(header[156], b'0');
             let name = long_name.take().unwrap_or_else(|| {
                 std::str::from_utf8(&header[..100])

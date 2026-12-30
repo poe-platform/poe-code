@@ -4426,11 +4426,11 @@ pub fn execute_git_cli_with_input(
                 return CliResult::err(128, format!("fatal: Unknown archive format '{format}'\n"));
             }
             let tree_ish = arch_pos.first().copied().unwrap_or("HEAD");
-            let Ok(commit_oid) = crate::cli_history::resolve(fs, &gitdir, tree_ish) else {
+            let Ok(object_oid) = crate::cli_history::resolve(fs, &gitdir, tree_ish) else {
                 return CliResult::err(128, format!("fatal: not a valid object name: {tree_ish}\n"));
             };
             let mut tree = std::collections::BTreeMap::new();
-            if crate::commands::worktree::collect_tree_map(fs, &gitdir, &commit_oid, "", &mut tree).is_err() {
+            if crate::commands::worktree::collect_tree_map(fs, &gitdir, &object_oid, "", &mut tree).is_err() {
                 return CliResult::err(128, format!("fatal: failed to read tree for {tree_ish}\n"));
             }
             let mut files: Vec<_> = tree.keys().cloned().collect();
@@ -4462,6 +4462,15 @@ pub fn execute_git_cli_with_input(
             };
             let mut archive_bytes = Vec::new();
             let mut zip = (format == "zip").then(|| zip::ZipWriter::new(Cursor::new(Vec::new())));
+            if let Ok(commit_oid) = crate::cli_history::resolve_commit(fs, &gitdir, &object_oid) {
+                if let Some(zip) = &mut zip {
+                    zip.set_comment(commit_oid);
+                } else {
+                    // PAX includes the length of the complete record (40-byte SHA-1).
+                    let comment = format!("52 comment={commit_oid}\n");
+                    append_tar_record(&mut archive_bytes, "pax_global_header", comment.as_bytes(), b'g', 0o666, &[]);
+                }
+            }
             for (fpath, selected) in files.into_iter().zip(selected) {
                 if !selected || attributes.is_ignored(&fpath) { continue; }
                 let entry = &tree[&fpath];

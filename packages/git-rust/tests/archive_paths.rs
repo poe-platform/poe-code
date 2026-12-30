@@ -33,6 +33,9 @@ fn archive_preserves_committed_modes_and_symlinks() {
         let mut count = 0;
         for entry in archive.entries().unwrap() {
             let mut entry = entry.unwrap();
+            if entry.header().entry_type().is_pax_global_extensions() {
+                continue;
+            }
             let path = entry.path().unwrap().to_string_lossy().into_owned();
             let name = path.strip_prefix(&prefix).unwrap();
             let mut content = String::new();
@@ -110,6 +113,7 @@ fn archive_preserves_long_names_and_payloads() {
         let mut restored = archive
             .entries()
             .unwrap()
+            .filter(|entry| !entry.as_ref().unwrap().header().entry_type().is_pax_global_extensions())
             .map(|entry| {
                 let mut entry = entry.unwrap();
                 let name = entry.path().unwrap().to_string_lossy().into_owned();
@@ -169,10 +173,12 @@ fn entries(bytes: &[u8]) -> Vec<(String, Vec<u8>)> {
             8,
         )
         .unwrap();
-        entries.push((
-            name.to_string(),
-            bytes[offset + 512..offset + 512 + size].to_vec(),
-        ));
+        if header[156] != b'g' {
+            entries.push((
+                name.to_string(),
+                bytes[offset + 512..offset + 512 + size].to_vec(),
+            ));
+        }
         offset += 512 + size.div_ceil(512) * 512;
     }
     entries

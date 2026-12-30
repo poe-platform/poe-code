@@ -222,6 +222,9 @@ fn archive_preserves_committed_executable_bits() {
                     let mut archive = tar::Archive::new(bytes.as_slice());
                     for entry in archive.entries().unwrap() {
                         let mut entry = entry.unwrap();
+                        if entry.header().entry_type().is_pax_global_extensions() {
+                            continue;
+                        }
                         let mut content = Vec::new();
                         entry.read_to_end(&mut content).unwrap();
                         entries.push((

@@ -2269,7 +2269,7 @@ enum RxDialect<'a> {
     Csvgrep,
     Mdq,
     Office { vertical_space: bool },
-    Rg { flags: RxFlags, dot_nul: bool },
+    Rg { flags: RxFlags, dot_nul: bool, line_terminator: char },
     Grep { flags: RxFlags, dot_nul: bool },
     Jq(&'a str),
     Yq,
@@ -2551,6 +2551,10 @@ fn parse_rx_branches(
         _ => None,
     };
     let unicode_rg = matches!(dialect, RxDialect::Rg { .. });
+    let line_terminator = match dialect {
+        RxDialect::Rg { line_terminator, .. } => line_terminator,
+        _ => '\n',
+    };
     let grep = matches!(dialect, RxDialect::Grep { .. });
     let rg = unicode_rg || grep;
     let mut mode = match dialect {
@@ -2712,7 +2716,7 @@ fn parse_rx_branches(
             }
             '^' if (mdq || rg || jq || yq || csvgrep) && mode.multiline => {
                 idx += 1;
-                RxAtom::LineBegin('\n')
+                RxAtom::LineBegin(line_terminator)
             }
             '^' if mdq || rg || strict_ere || out.is_empty() => {
                 idx += 1;
@@ -2726,7 +2730,7 @@ fn parse_rx_branches(
                 idx += 1;
                 RxAtom::NewlineEnd {
                     multiline: mode.multiline,
-                    delimiter: '\n',
+                    delimiter: line_terminator,
                 }
             }
             '$' if matches!(chars.get(idx + 1), None | Some('|') | Some(')')) => {
@@ -6983,6 +6987,8 @@ fn cmd_rg(
             RxDialect::Rg {
                 flags,
                 dot_nul: null_data || binary == RgBinary::Text,
+                // Inline (?m) follows record framing; -U retains LF anchors.
+                line_terminator: if null_data && !multiline { '\0' } else { '\n' },
             },
         ) {
             Ok(branches) => branches,
@@ -13473,6 +13479,7 @@ mod tests {
                 RxDialect::Rg {
                     flags: Default::default(),
                     dot_nul: false,
+                    line_terminator: '\n',
                 },
             )
             .unwrap();
@@ -13501,6 +13508,7 @@ mod tests {
                 RxDialect::Rg {
                     flags: Default::default(),
                     dot_nul: false,
+                    line_terminator: '\n',
                 },
             )
             .unwrap();
@@ -13707,6 +13715,7 @@ mod tests {
                 RxDialect::Rg {
                     flags: Default::default(),
                     dot_nul: false,
+                    line_terminator: '\n',
                 },
             )
             .unwrap();
@@ -13761,6 +13770,7 @@ mod tests {
                 RxDialect::Rg {
                     flags: Default::default(),
                     dot_nul: false,
+                    line_terminator: '\n',
                 },
             )
             .unwrap();
@@ -13820,6 +13830,7 @@ mod tests {
                 RxDialect::Rg {
                     flags: Default::default(),
                     dot_nul: false,
+                    line_terminator: '\n',
                 },
             )
             .unwrap();
@@ -13875,6 +13886,7 @@ mod tests {
                 RxDialect::Rg {
                     flags: Default::default(),
                     dot_nul: false,
+                    line_terminator: '\n',
                 },
             )
             .unwrap();
@@ -13932,6 +13944,7 @@ mod tests {
                 RxDialect::Rg {
                     flags: Default::default(),
                     dot_nul: false,
+                    line_terminator: '\n',
                 },
             )
             .unwrap();

@@ -32,6 +32,7 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
   const parsed = xml ? xmlCircuitRecords(source, limits) : { records: source.split("\n").map(tokens), scopes: [] };
   const { records, scopes } = parsed;
   const legacyScopes: string[][] = [];
+  const transistorModels = new Map<string, number[]>();
   for (const [index, words] of records.entries()) {
     let type = words[0];
     // Older dumps can encode component and adjustment names as decimal character codes.
@@ -47,6 +48,18 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       if (!Number.isFinite(value)) fail(`expected finite number at field ${position + 1}`);
       return value;
     };
+    if (type === "32") {
+      const name = words[1];
+      if (!name || transistorModels.has(name)) fail("missing or duplicate transistor model name");
+      if (transistorModels.size >= limits.maxElements) fail("circuit model limit exceeded");
+      if (number(2, 0) !== 0 || words.length > 15) fail("unsupported transistor model flags or fields");
+      if ([4, 5, 7, 8].some(field => number(field, 0) !== 0)) fail("unsupported transistor model high injection or leakage");
+      const saturation = number(3, 1e-13), nf = number(10, 1), nr = number(11, 1), vaf = number(12, 0), reverseEarly = number(13, 0), reverseBeta = number(14, 1);
+      if ([saturation, nf, nr, reverseBeta, number(6, 1.5), number(9, 2)].some(value => value <= 0)
+        || vaf < 0 || reverseEarly < 0) fail("invalid transistor model parameters");
+      transistorModels.set(name!, [saturation, nf, nr, vaf, reverseEarly, reverseBeta]);
+      continue;
+    }
     if (type === "$") {
       displayFlags = number(1);
       if (!Number.isSafeInteger(displayFlags) || displayFlags < 0) fail("invalid circuit display flags");
@@ -180,7 +193,9 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       params = [number(6), number(7, 0), number(8, 0), number(9, 100)];
       if (params[0] !== 1 && params[0] !== -1) fail("transistor polarity must be 1 or -1");
       if (params[3]! <= 0) fail("transistor beta must be positive");
-      if (words[10] !== undefined && words[10] !== "default") fail(`unsupported transistor model '${words[10]}'`);
+      const name = words[10] ?? "default", model = transistorModels.get(name);
+      if (!model && name !== "default") fail(`unsupported transistor model '${name}'`);
+      if (model) params.push(...model);
     } else if (kind === "mosfet" || kind === "jfet") {
       params = [number(6, kind === "jfet" ? -4 : 1.5), number(7, kind === "jfet" ? .00125 : 0.02)];
       if (xml && words[8] !== undefined) params.push(number(8), number(9));

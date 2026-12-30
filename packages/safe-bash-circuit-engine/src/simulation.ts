@@ -87,15 +87,18 @@ function junction(voltage: number, element: CircuitElement, resistance = element
     conductance: conductance / (1 + resistance * conductance) + leakage };
 }
 
-/** Ebers–Moll transport model: default Is=100 fA, reverse beta=1, at 300 K.
+/** Ebers–Moll transport with Early effect: default Is=100 fA, reverse beta=1, at 300 K.
  * The B/C/E Jacobian and terminal currents share the same two junctions. */
-function bipolar(voltages: readonly number[], polarity: number, beta: number): { currents: number[]; conductances: number[][] } {
+function bipolar(voltages: readonly number[], params: readonly number[]): { currents: number[]; conductances: number[][] } {
+  const [polarity = 1, , , beta = 100, saturation = 1e-13, nf = 1, nr = 1, vaf = 0, reverseEarly = 0, reverseBeta = 1] = params;
   const be = polarity * (voltages[0]! - voltages[2]!), bc = polarity * (voltages[0]! - voltages[1]!);
-  const forwardExp = Math.exp(Math.min(80, be / 0.025865)), reverseExp = Math.exp(Math.min(80, bc / 0.025865));
-  const forward = 1e-13 * (forwardExp - 1) + 1e-12 * be, reverse = 1e-13 * (reverseExp - 1) + 1e-12 * bc;
-  const gf = 1e-13 * forwardExp / 0.025865 + 1e-12, gr = 1e-13 * reverseExp / 0.025865 + 1e-12;
-  const base = polarity * (forward / beta + reverse), collector = polarity * (forward - 2 * reverse);
-  const conductances = [[gf / beta + gr, -gr, -gf / beta], [gf - 2 * gr, 2 * gr, -gf]];
+  const forwardExp = Math.exp(Math.min(80, be / (0.025865 * nf))), reverseExp = Math.exp(Math.min(80, bc / (0.025865 * nr)));
+  const forward = saturation * (forwardExp - 1) + 1e-12 * be, reverse = saturation * (reverseExp - 1) + 1e-12 * bc;
+  const gf = saturation * forwardExp / (0.025865 * nf) + 1e-12, gr = saturation * reverseExp / (0.025865 * nr) + 1e-12;
+  const charge = 1 - vaf * bc - reverseEarly * be;
+  const base = polarity * (forward / beta + reverse / reverseBeta), collector = polarity * (forward * charge - (charge + 1 / reverseBeta) * reverse);
+  const cf = gf * charge - (forward - reverse) * reverseEarly, cr = -gr * (charge + 1 / reverseBeta) - (forward - reverse) * vaf;
+  const conductances = [[gf / beta + gr / reverseBeta, -gr / reverseBeta, -gf / beta], [cf + cr, -cr, -cf]];
   conductances.push(conductances[0]!.map((g, pin) => -g - conductances[1]![pin]!));
   return { currents: [base, collector, -base - collector], conductances };
 }
@@ -799,7 +802,7 @@ export class CircuitSimulation {
         // independent supply voltages and the saved first-step bias.
         if (e.kind === "transistor") for (let pin = 1; pin < 3; pin++) {
           const previous = bipolarVoltages[i]![pin - 1]!, proposed = e.params[0]! * (voltages[0]! - voltages[pin]!);
-          const thermal = .025865, critical = thermal * Math.log(thermal / (Math.SQRT2 * 1e-13));
+          const thermal = .025865, critical = thermal * Math.log(thermal / (Math.SQRT2 * (e.params[4] ?? 1e-13)));
           let limited = proposed;
           // A stalled mixed circuit still needs bounded recovery increments.
           if (recoverBipolar) limited = Math.min(proposed, Math.max(.5, previous + .1));
@@ -820,7 +823,7 @@ export class CircuitSimulation {
           voltages[pin] = previous + Math.max(-bound, Math.min(bound, voltages[pin]! - previous));
           channelVoltages[i]![pin] = voltages[pin]!;
         }
-        const model = e.kind === "transistor" ? bipolar(voltages, e.params[0]!, e.params[3]!) : fieldEffect(voltages, e);
+        const model = e.kind === "transistor" ? bipolar(voltages, e.params) : fieldEffect(voltages, e);
         for (let row = 0; row < pins.length; row++) {
           let offset = model.currents[row]!;
           for (let column = 0; column < pins.length; column++) {
@@ -1191,7 +1194,7 @@ export class CircuitSimulation {
       }
       if (!Number.isFinite(amperes)) throw new Error("circuit numerical overflow");
       const channel = (e.kind === "mosfet" || e.kind === "jfet") ? fieldEffect(voltages, e) : undefined;
-      const currents = e.kind === "transistor" ? bipolar(voltages, e.params[0]!, e.params[3]!).currents
+      const currents = e.kind === "transistor" ? bipolar(voltages, e.params).currents
         : channel ? channel.currents : voltages.map(() => 0);
       if (e.kind === "transistor") amperes = currents[1]!;
       else if (channel) amperes = channel.current;

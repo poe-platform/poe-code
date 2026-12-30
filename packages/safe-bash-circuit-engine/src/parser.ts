@@ -5,7 +5,7 @@ import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, t
 const kinds: Readonly<Record<string, ElementKind>> = {
   w: "wire", rw: "wire", g: "ground", r: "resistor", ThermistorNTC: "resistor", m: "memristor", c: "capacitor", pc: "capacitor", l: "inductor", T: "transformer", cr: "crystal", Gyrator: "gyrator",
   v: "voltage", R: "rail", A: "rail", n: "rail", "172": "rail", "170": "sweep", i: "current", s: "switch", S: "switch", O: "probe", p: "probe", "211": "audio-output", x: "text", b: "box", Line: "line", ln: "label", "207": "label",
-  "187": "spark-gap", "370": "ammeter", "200": "am-source", AM: "am-source", "201": "fm-source", FM: "fm-source", Comparator: "comparator", "182": "schmitt", "183": "schmitt", "178": "relay", "171": "transmission-line", "174": "potentiometer", "179": "current-conveyor", "159": "analog-switch", "160": "analog-switch", d: "diode", z: "diode", "162": "led", a: "opamp", f: "mosfet", j: "jfet", L: "logic-input", M: "logic-output", I: "inverter",
+  "187": "spark-gap", "370": "ammeter", "200": "am-source", AM: "am-source", "201": "fm-source", FM: "fm-source", Comparator: "comparator", "182": "schmitt", "183": "schmitt", "178": "relay", "171": "transmission-line", "174": "potentiometer", "179": "current-conveyor", "159": "analog-switch", "160": "analog-switch", d: "diode", z: "diode", "176": "diode", "162": "led", a: "opamp", f: "mosfet", j: "jfet", L: "logic-input", M: "logic-output", I: "inverter",
   "150": "and", "151": "nand", "152": "or", "153": "nor", "154": "xor", Xnor: "xnor", "155": "flip-flop", "156": "flip-flop", "158": "vco", "161": "phase-comparator", "165": "timer", "163": "decade", "164": "binary-counter", "168": "latch", "419": "decimal-display", ROM: "rom", SipoShift: "shift-register", PisoShift: "shift-register", "166": "dac", "167": "adc", "184": "multiplexer", "185": "demultiplexer", "157": "segment-display", SevenSegDecoder: "segment-decoder", t: "transistor"
 };
 
@@ -222,6 +222,10 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       // Measured BAT85 I/V: Is=207.6 nA, n=1.023 at 300 K, Rs=2.326 ohm.
       if (schottky) params.push(0, 0, 0, .026459895, 2.076e-7, 2.326);
       if (params[0]! <= 0) fail("expected positive diode forward voltage");
+      if (type === "176") {
+        params.push(number(7, 0), number(8, 4e-12));
+        if (params[2]! <= 0) fail("varactor capacitance must be positive");
+      }
       if (type === "z") {
         params.push(number(7, 5.6));
         if (params[1]! <= 0) fail("expected positive Zener breakdown voltage");

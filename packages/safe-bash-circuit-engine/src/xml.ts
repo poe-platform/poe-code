@@ -14,7 +14,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): { reco
   const records: string[][] = [["$", settings.get("f") ?? "1", settings.get("ts") ?? "0.000005"]];
   const scopes: CircuitScope[] = [];
   const aliases: Readonly<Record<string, string>> = {
-    Latch: "168", DAC: "166", ADC: "167", mux: "184", dmux: "185", ssd: "157", SparkGap: "187", Ammeter: "370", PhaseComp: "161", VCO: "158", And: "150", Nand: "151", Or: "152", Nor: "153", Xor: "154", DFlipFlop: "155", JKFlipFlop: "156", LED: "162", VarRail: "172", sw: "170", as: "159", as2: "160", pt: "174", CC2: "179", tl: "171", dd: "419", ctr: "164", aout: "211", rl: "178", Schmitt: "182", InvertingSchmitt: "183"
+    Varactor: "176", Latch: "168", DAC: "166", ADC: "167", mux: "184", dmux: "185", ssd: "157", SparkGap: "187", Ammeter: "370", PhaseComp: "161", VCO: "158", And: "150", Nand: "151", Or: "152", Nor: "153", Xor: "154", DFlipFlop: "155", JKFlipFlop: "156", LED: "162", VarRail: "172", sw: "170", as: "159", as2: "160", pt: "174", CC2: "179", tl: "171", dd: "419", ctr: "164", aout: "211", rl: "178", Schmitt: "182", InvertingSchmitt: "183"
   };
   const relayModels = new Map<string, { flags: number; params: string[] }>();
   const zenerModels = new Map<string, string[]>();
@@ -202,6 +202,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): { reco
       params = custom ?? ["0.805904783", "5.6", "0.05173", "1.714352819e-7", "0"];
     }
     else if (name === "d") params = [get("mo", "default")];
+    else if (name === "Varactor") params = [get("mo", "default"), get("ca", "0"), get("ba", "4e-12")];
     else if (name === "t") {
       // Old lowercase names were reversed. Canonical names take precedence,
       // as confirmed by immediate exports from the live public importer.

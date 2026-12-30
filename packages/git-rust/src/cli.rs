@@ -4467,7 +4467,8 @@ pub fn execute_git_cli_with_input(
                 let entry_name = format!("{prefix}{}", &fpath[directory_prefix.len()..]);
                 if let Some(zip) = &mut zip {
                     let options = zip::write::SimpleFileOptions::default()
-                        .compression_method(zip::CompressionMethod::Stored);
+                        .compression_method(zip::CompressionMethod::Stored)
+                        .unix_permissions(if entry.mode == "100755" { 0o755 } else { 0o644 });
                     if let Err(error) = zip.start_file(&entry_name, options) {
                         return CliResult::err(128, format!("fatal: {error}\n"));
                     }

@@ -133,3 +133,81 @@ fn archive_zip_supports_an_empty_commit() {
         .unwrap_or_else(|| result.stdout.into_bytes());
     assert!(zip::ZipArchive::new(Cursor::new(bytes)).unwrap().is_empty());
 }
+
+#[test]
+fn archive_preserves_committed_executable_bits() {
+    let fs = MemoryFs::new();
+    ok(&fs, &["init", "-b", "main"]);
+    // Recorded with Git 2.56.1 and Python zipfile/tarfile: both formats
+    // retain 0o111 for program (100755) and zero for document (100644).
+    let files = [
+        ("program", b"#!/bin/sh\nexit 0\n".as_slice(), 0o100755),
+        ("document", &[0, 255, 128, 10], 0o100644),
+    ];
+    for (name, bytes, mode) in files {
+        fs.write_with_mode(&format!("/repo/{name}"), bytes, mode);
+    }
+    ok(&fs, &["add", "."]);
+    ok(&fs, &["commit", "-m", "release"]);
+    let tree = ok(&fs, &["ls-tree", "HEAD"]).stdout;
+    assert!(tree.contains("100755 blob"), "{tree}");
+    assert!(tree.contains("100644 blob"), "{tree}");
+    // The archive must use the commit, even after modes and bytes are staged.
+    fs.write_with_mode("/repo/program", b"changed\n", 0o100644);
+    fs.write_with_mode("/repo/document", b"changed\n", 0o100755);
+    ok(&fs, &["add", "."]);
+
+    for format in ["zip", "tar"] {
+        for prefix in ["", "release/"] {
+            for selected in [None, Some("program"), Some("document")] {
+                let prefix_arg = format!("--prefix={prefix}");
+                let mut args = vec!["archive", "--format", format, &prefix_arg, "HEAD"];
+                args.extend(selected);
+                let result = ok(&fs, &args);
+                let bytes = result
+                    .stdout_bytes
+                    .unwrap_or_else(|| result.stdout.into_bytes());
+                args.extend(["-o", "release.archive"]);
+                ok(&fs, &args);
+                assert_eq!(fs.read("/repo/release.archive").unwrap(), bytes);
+
+                let mut entries = Vec::new();
+                if format == "zip" {
+                    let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+                    for index in 0..archive.len() {
+                        let mut entry = archive.by_index(index).unwrap();
+                        let mut content = Vec::new();
+                        entry.read_to_end(&mut content).expect("valid ZIP CRC");
+                        entries.push((
+                            entry.name().to_string(),
+                            content,
+                            entry.unix_mode().unwrap() & 0o111,
+                        ));
+                    }
+                } else {
+                    let mut archive = tar::Archive::new(bytes.as_slice());
+                    for entry in archive.entries().unwrap() {
+                        let mut entry = entry.unwrap();
+                        let mut content = Vec::new();
+                        entry.read_to_end(&mut content).unwrap();
+                        entries.push((
+                            entry.path().unwrap().to_str().unwrap().to_string(),
+                            content,
+                            entry.header().mode().unwrap() & 0o111,
+                        ));
+                    }
+                }
+                let mut expected = files
+                    .iter()
+                    .filter(|(name, _, _)| selected.is_none_or(|selected| selected == *name))
+                    .map(|(name, bytes, mode)| {
+                        (format!("{prefix}{name}"), bytes.to_vec(), mode & 0o111)
+                    })
+                    .collect::<Vec<_>>();
+                entries.sort();
+                expected.sort();
+                assert_eq!(entries, expected, "{args:?}");
+            }
+        }
+    }
+}

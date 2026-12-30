@@ -4864,7 +4864,19 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       }
     } else if (String(node.operation).startsWith("Temporal.") && !String(node.operation).startsWith("Temporal.Instant.from") && node.operation!=="Temporal.Instant.until" && node.operation!=="Temporal.Instant.since" && node.operation!=="Temporal.Instant.round" && node.operation!=="Temporal.PlainTime.round" && node.operation!=="Temporal.Instant.toString" && node.operation!=="Temporal.Instant.toJSON" && node.operation!=="Temporal.PlainTime.toString" && node.operation!=="Temporal.PlainTime.toJSON" && node.operation!=="Temporal.Instant.toZonedDateTimeISO" && node.operation!=="Temporal.Instant.compare" && node.operation!=="Temporal.Instant.equals" && !dateLocale && !durationLocale && node.operation!=="Temporal.Duration.create" && node.operation!=="Temporal.PlainTime.create" && node.operation!=="Temporal.PlainDate.create" && node.operation!=="Temporal.PlainDateTime.create" && node.operation!=="Temporal.PlainYearMonth.create" && node.operation!=="Temporal.PlainMonthDay.create" && node.operation!=="Temporal.Instant.create" && node.operation!=="Temporal.ZonedDateTime.create") {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Temporal input frame.");
-      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      const outer = record(reference(node.state, ["object"]).entries);
+      const comparison = node.operation === "Temporal.PlainTime.compare";
+      const predicate = comparison || node.operation === "Temporal.PlainTime.equals";
+      if (comparison) {
+        fields(outer, ["phase", "input"], ["first"]);
+        if (outer.phase === "second") {
+          const first = record(reference(outer.first, ["object"]).entries);
+          fields(first, [...temporalPlainTimeFieldNames]);
+          createSandboxTemporalPlainTime(first as TemporalPlainTimeFields);
+        } else if (outer.phase !== "first" || outer.first !== undefined) throw new TypeError("Invalid PlainTime comparison position.");
+      }
+      const progress = comparison ? record(reference(outer.input, ["object"]).entries) : outer, phase = String(progress.phase);
+      if (predicate && (progress.result !== undefined || progress.lookup !== undefined)) throw new TypeError("Unexpected PlainTime comparison result.");
       fields(progress, ["phase", "index", "cursor", "normalized"], ["fields", "source", "hasEra", "calendar", "field", "settings", "result", "lookup"]);
       const zoned = String(node.operation).startsWith("Temporal.ZonedDateTime.");
       const dateTime = String(node.operation).startsWith("Temporal.PlainDateTime.");
@@ -4964,9 +4976,11 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (!time && typeof slots.calendar !== "string" || Object.keys(slots).filter(key => !["calendar", "timeZone", "epochNanoseconds"].includes(key))
           .some(key => typeof slots[key] !== "number" || !Number.isInteger(slots[key])))
           throw new TypeError("Invalid Temporal input slots.");
+        if (predicate) createSandboxTemporalPlainTime(slots as TemporalPlainTimeFields);
         if (zoned && (typeof slots.timeZone !== "string" || record(slots.epochNanoseconds).kind !== "bigint")) throw new TypeError("Invalid zoned Temporal input slots.");
       }
-      if (phase === "done") {
+      if (predicate && phase === "done" && progress.fields === undefined) throw new TypeError("Missing PlainTime comparison fields.");
+      if (phase === "done" && !predicate) {
         const kind = time ? "guest-temporal-plain-time" : zoned ? "guest-temporal-zoned-date-time" : dateTime ? "guest-temporal-plain-date-time"
           : String(node.operation).startsWith("Temporal.PlainMonthDay.") ? "guest-temporal-plain-month-day"
           : String(node.operation).startsWith("Temporal.PlainYearMonth.") ? "guest-temporal-plain-year-month" : "guest-temporal-plain-date";

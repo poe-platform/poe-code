@@ -189,16 +189,24 @@ export function createTemporalPlainTimeConstructor(realmBudget: Budget, duration
   const compare = createSandboxClosure({ guest: true, sandbox: true, name: "compare", length: 2,
     call: async ([one, two], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-      let first: TemporalPlainTimeFields | undefined;
-      let second: TemporalPlainTimeFields | undefined;
-      const release = retainValues(budget, () => [one, two, first, second]);
+      const frame = context?.reflectionFrame;
+      const state = (frame?.state ?? {phase: "first", input: {phase: "init", index: 0, cursor: 0, normalized: Object.create(null)}}) as {
+        phase: "first" | "second"; input: TemporalInputState<TemporalPlainTimeFields>; first?: TemporalPlainTimeFields;
+      };
+      if (frame !== undefined) frame.state = state as unknown as SandboxValue;
+      const release = retainValues(budget, () => [one, two, state]);
       try {
-        first = await readTemporalPlainTime(one, undefined, budget, context);
-        second = await readTemporalPlainTime(two, undefined, budget, context);
-        return Backend.PlainTime.compare(first, second);
+        if (state.phase === "first") {
+          state.first = await readTemporalPlainTime(one, undefined, budget, context, undefined, state.input);
+          state.input = {phase: "init", index: 0, cursor: 0, normalized: Object.create(null)};
+          state.phase = "second";
+        }
+        const second = await readTemporalPlainTime(two, undefined, budget, context, undefined, state.input);
+        return Backend.PlainTime.compare(state.first!, second);
       } finally { release(); }
     }
   });
+  reflectionMethods.set(compare, "Temporal.PlainTime.compare");
   const equals = createSandboxClosure({ guest: true, sandbox: true, name: "equals", length: 1,
     call: async ([input], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
@@ -210,6 +218,7 @@ export function createTemporalPlainTimeConstructor(realmBudget: Budget, duration
       } finally { release(); }
     }
   });
+  reflectionMethods.set(equals, "Temporal.PlainTime.equals");
   Object.defineProperties(materializeFunctionProperties(constructor), {
     from: { value: from, writable: true, configurable: true },
     compare: { value: compare, writable: true, configurable: true }

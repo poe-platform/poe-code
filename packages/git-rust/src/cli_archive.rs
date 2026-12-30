@@ -6,7 +6,8 @@ struct ExportRule {
     pattern: glob::Pattern,
     anchored: bool,
     directory: bool,
-    ignored: bool,
+    ignored: Option<bool>,
+    substituted: Option<bool>,
 }
 
 pub(crate) struct ExportAttributes(BTreeMap<String, Vec<ExportRule>>);
@@ -33,15 +34,22 @@ impl ExportAttributes {
                 if pattern.starts_with(['#', '!']) {
                     continue;
                 }
-                let ignored = words
-                    .filter_map(|word| match word {
-                        "export-ignore" => Some(true),
-                        "-export-ignore" | "!export-ignore" => Some(false),
-                        _ if word.starts_with("export-ignore=") => Some(false),
-                        _ => None,
-                    })
-                    .next_back();
-                let Some(ignored) = ignored else { continue };
+                let mut ignored = None;
+                let mut substituted = None;
+                for word in words {
+                    match word {
+                        "export-ignore" => ignored = Some(true),
+                        "-export-ignore" | "!export-ignore" => ignored = Some(false),
+                        _ if word.starts_with("export-ignore=") => ignored = Some(false),
+                        "export-subst" => substituted = Some(true),
+                        "-export-subst" | "!export-subst" => substituted = Some(false),
+                        _ if word.starts_with("export-subst=") => substituted = Some(false),
+                        _ => {}
+                    }
+                }
+                if ignored.is_none() && substituted.is_none() {
+                    continue;
+                }
                 let directory = pattern.ends_with('/');
                 let pattern = pattern.trim_end_matches('/');
                 let anchored = pattern.contains('/');
@@ -51,6 +59,7 @@ impl ExportAttributes {
                         anchored,
                         directory,
                         ignored,
+                        substituted,
                     });
                 }
             }
@@ -64,10 +73,19 @@ impl ExportAttributes {
         std::iter::successors(Some(path), |path| {
             path.rsplit_once('/').map(|(parent, _)| parent)
         })
-        .any(|candidate| self.attribute_is_set(candidate, candidate != path))
+        .any(|candidate| self.attribute_is_set(candidate, candidate != path, |rule| rule.ignored))
     }
 
-    fn attribute_is_set(&self, path: &str, is_directory: bool) -> bool {
+    pub(crate) fn is_substituted(&self, path: &str) -> bool {
+        self.attribute_is_set(path, false, |rule| rule.substituted)
+    }
+
+    fn attribute_is_set(
+        &self,
+        path: &str,
+        is_directory: bool,
+        attribute: fn(&ExportRule) -> Option<bool>,
+    ) -> bool {
         // Check nearest attributes first; the last matching assignment wins.
         let parent = path.rsplit_once('/').map_or("", |(parent, _)| parent);
         for directory in std::iter::successors(Some(parent), |directory| {
@@ -99,11 +117,39 @@ impl ExportAttributes {
                             ..Default::default()
                         },
                     )
+                    && let Some(value) = attribute(rule)
                 {
-                    return rule.ignored;
+                    return value;
                 }
             }
         }
         false
     }
+}
+
+pub(crate) fn substitute(
+    mut bytes: &[u8],
+    oid: &str,
+    commit: &crate::models::git_commit::CommitObject,
+) -> Vec<u8> {
+    let mut out = Vec::new();
+    while let Some(start) = bytes.windows(8).position(|window| window == b"$Format:") {
+        let format = &bytes[start + 8..];
+        let Some(end) = format.iter().position(|&byte| byte == b'$') else {
+            break;
+        };
+        out.extend_from_slice(&bytes[..start]);
+        // Only the format is text; preserve arbitrary bytes in and around it.
+        for chunk in format[..end].utf8_chunks() {
+            out.extend_from_slice(
+                crate::cli::format_commit(oid, Some(commit), chunk.valid(), None)
+                    .unwrap()
+                    .as_bytes(),
+            );
+            out.extend_from_slice(chunk.invalid());
+        }
+        bytes = &format[end + 1..];
+    }
+    out.extend_from_slice(bytes);
+    out
 }

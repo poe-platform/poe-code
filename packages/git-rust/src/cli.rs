@@ -4460,6 +4460,9 @@ pub fn execute_git_cli_with_input(
                 Ok(attributes) => attributes,
                 Err(error) => return CliResult::err(128, format!("fatal: {}\n", error.message)),
             };
+            let commit = crate::cli_history::resolve_commit(fs, &gitdir, &object_oid)
+                .ok()
+                .and_then(|oid| crate::read_commit(fs, &gitdir, &oid).ok());
             let mut archive_bytes = Vec::new();
             let mut zip = (format == "zip").then(|| zip::ZipWriter::new(Cursor::new(Vec::new())));
             if let Ok(commit_oid) = crate::cli_history::resolve_commit(fs, &gitdir, &object_oid) {
@@ -4474,9 +4477,14 @@ pub fn execute_git_cli_with_input(
             for (fpath, selected) in files.into_iter().zip(selected) {
                 if !selected || attributes.is_ignored(&fpath) { continue; }
                 let entry = &tree[&fpath];
-                let Ok(blob_res) = crate::commands::plumbing::read_blob(fs, &gitdir, &entry.oid, None) else {
+                let Ok(mut blob_res) = crate::commands::plumbing::read_blob(fs, &gitdir, &entry.oid, None) else {
                     continue;
                 };
+                if entry.mode != "120000" && attributes.is_substituted(&fpath)
+                    && let Some(commit) = &commit
+                {
+                    blob_res.blob = crate::cli_archive::substitute(&blob_res.blob, &commit.oid, &commit.commit);
+                }
                 let entry_name = format!("{prefix}{}", &fpath[directory_prefix.len()..]);
                 if let Some(zip) = &mut zip {
                     let options = zip::write::SimpleFileOptions::default()

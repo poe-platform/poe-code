@@ -484,14 +484,12 @@ export class CircuitSimulation {
     if (this.steps === 1) {
       // Saved gate outputs break the symmetric, unstable solution of latches.
       // Seed their connected nodes before the first nonlinear iteration.
-      // Pure analog networks start sources at zero in the Newton guess.
+      // Source terminals start at zero, including logic inputs. Their values
+      // propagate after the first solve, just like independent voltage rails.
       for (const [i, e] of this.circuit.elements.entries()) {
         if (["and", "nand", "or", "nor", "xor"].includes(e.kind)) {
           const output = this.nodes[i]!.at(-1)!;
           if (output >= 0) solution[output] = e.params[1]!;
-        } else if (e.kind === "logic-input" && hasLogic) {
-          const output = this.nodes[i]![0]!;
-          if (output >= 0) solution[output] = e.params[2]! + e.params[0]! * (e.params[1]! - e.params[2]!) / (e.flags & 1 ? 2 : 1);
         }
       }
     }

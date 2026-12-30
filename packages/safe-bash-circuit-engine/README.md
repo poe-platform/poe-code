@@ -33,7 +33,7 @@ inductors (`l`), voltage/current sources (`v`, `R`, `i`), variable rails (`172`)
 binary/ternary inputs and outputs (`L`, `M`), inverters (`I`), AND/NAND/OR/NOR/XOR (`150`–`154`),
 555 timers (`165`), ring counters (`163`), bipolar transistors (`t`), and MOSFET channels (`f`). Header timestep and saved
 capacitor voltage/inductor current are respected, along with the saved hide-values
-setting for dense schematics. Display-only scope, slider,
+setting for dense schematics. Wires retain their requested current and voltage labels. Display-only scope, slider,
 and viewport records are ignored. Unknown components fail with their line number.
 
 XML `<cir>` documents also support these basic components, diodes, LEDs, bipolar transistors, op-amps

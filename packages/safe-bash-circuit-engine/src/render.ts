@@ -206,6 +206,10 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     }
     emit("</g>");
     let label = "";
+    if (element.kind === "wire") {
+      if (element.flags & 1) label = formatQuantity(Math.abs(measurement.current), "A");
+      if (element.flags & 2) label += `${label ? " " : ""}${formatQuantity(measurement.voltages[0]!, "V")}`;
+    }
     if (element.kind === "resistor") label = formatQuantity(element.params[0]!, "Ω");
     if (element.kind === "capacitor") label = formatQuantity(element.params[0]!, "F");
     if (element.kind === "inductor") label = formatQuantity(element.params[0]!, "H");
@@ -222,7 +226,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       if (element.flags & 1) label = measurement.voltage > threshold * 1.5 ? "2" : measurement.voltage > threshold * 0.5 ? "1" : "0";
       else label = measurement.voltage >= threshold ? (element.flags & 2 ? "1" : "H") : (element.flags & 2 ? "0" : "L");
     }
-    if ((circuit.flags ?? 1) & 16 && !["logic-input", "logic-output", "probe"].includes(element.kind)) label = "";
+    if ((circuit.flags ?? 1) & 16 && !["logic-input", "logic-output", "probe", "wire"].includes(element.kind)) label = "";
     if (label) {
       const vertical = Math.abs(dy) > Math.abs(dx);
       const halfWidth = Array.from(label).length * 3.5 + 3, mx = (x + ex) / 2, my = (y + ey) / 2;

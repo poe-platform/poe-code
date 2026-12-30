@@ -10,13 +10,18 @@ test.each([16, 32, 224])("ground preserves its %i px lead before drawing the bar
   expect(svg).toContain(`M0 0H${length}M${length} -10V10M${length + 5} -6V6M${length + 10} -2V2`);
 });
 
-test("a value clears the actual diagonal rail and ground lead", () => {
+test.each([
+  { element: 'ThermistorNTC mnt="20" mxt="30" ps=".25"', label: "23 °C" },
+  { element: "TunnelDiode", label: "Tunnel diode" },
+  { element: "Varactor", label: "4 pF Varactor" },
+  { element: "LED", label: "LED" }
+])("$element value clears the actual diagonal rail and ground lead", ({ element, label: prefix }) => {
   const circuit = parseCircuit(`<cir><R x="272 128 64 64" maxv="5"/>
-    <ThermistorNTC x="272 128 160 128" mnt="20" mxt="30" ps=".25"/>
+    <${element} x="272 128 160 128"/>
     <g x="160 128 300 300"/></cir>`);
   const root = parseXml(renderCircuit(circuit, new CircuitSimulation(circuit).snapshot()));
   const drawing = root.children.find(e => e.name === "g")!;
-  const label = drawing.children.flatMap(e => e.children).find(e => e.name === "text" && e.text.startsWith("23 °C"))!;
+  const label = drawing.children.flatMap(e => e.children).find(e => e.name === "text" && e.text.startsWith(prefix))!;
   const x = Number(label.attributes.find(a => a.name === "x")!.value);
   const y = Number(label.attributes.find(a => a.name === "y")!.value);
   const halfWidth = Array.from(label.text).length * 3.5 + 3;

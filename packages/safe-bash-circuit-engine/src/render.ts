@@ -557,7 +557,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       const sides = [...candidates];
       for (const shift of [-20, 20, -40, 40]) for (const side of sides) {
         candidates.push([side[0]!, side[1]! + shift]);
-        if (element.kind === "mosfet" || element.kind === "jfet" || element.kind === "potentiometer" || element.kind === "resistor") candidates.push([side[0]! + shift, side[1]!]);
+        if (element.kind === "mosfet" || element.kind === "jfet" || element.kind === "potentiometer" || element.kind === "resistor" || element.kind === "diode") candidates.push([side[0]! + shift, side[1]!]);
       }
       let position = candidates[0]!, best = Infinity;
       for (const candidate of candidates) {

@@ -3155,6 +3155,43 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid URI conversion entry.");
       } else if (node.call !== undefined) throw new TypeError("Unexpected URI child call.");
     }
+    if (node.operation === "String.raw") {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid String.raw frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase), index = integer(progress.index);
+      const phases: Record<string, string[]> = {
+        raw: [], length: ["raw"], "length-number": ["raw", "value"], step: ["raw", "length"],
+        element: ["raw", "length"], primitive: ["raw", "length", "value"],
+        string: ["raw", "length", "value"], append: ["raw", "length", "part"]
+      };
+      if (!Object.hasOwn(phases, phase)) throw new TypeError("Invalid String.raw phase.");
+      fields(progress, ["phase", "cooked", "index", "result", "substitution", ...phases[phase]], ["property", "conversion"]);
+      reference(progress.cooked);
+      if (progress.raw !== undefined) reference(progress.raw);
+      if (typeof progress.result !== "string" || typeof progress.substitution !== "boolean") throw new TypeError("Invalid String.raw output.");
+      if (progress.length === undefined ? index !== 0 || progress.result !== "" :
+          integer(progress.length) > Number.MAX_SAFE_INTEGER || index > Number(progress.length) ||
+          phase !== "step" && index === Number(progress.length)) throw new TypeError("Invalid String.raw position.");
+      if (progress.substitution && (!["primitive", "string", "append"].includes(phase) || index + 1 >= Number(progress.length)))
+        throw new TypeError("Invalid String.raw substitution.");
+      if (phase === "append" && typeof progress.part !== "string") throw new TypeError("Invalid String.raw part.");
+      if (phase === "string" && progress.value !== null && typeof progress.value === "object" &&
+          !["undefined", "bigint", "number"].includes(String(record(progress.value).kind)) && reference(progress.value).kind !== "symbol")
+        throw new TypeError("Invalid String.raw primitive.");
+      if (progress.property !== undefined) {
+        if (!["raw", "length", "element"].includes(phase)) throw new TypeError("Unexpected String.raw property read.");
+        reference(progress.property, ["object"]);
+      }
+      if (progress.conversion !== undefined) {
+        if (phase !== "length-number" && phase !== "primitive") throw new TypeError("Unexpected String.raw conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value" ||
+            conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid String.raw conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+      }
+      if (node.call !== undefined && ["step", "string", "append"].includes(phase)) throw new TypeError("Unexpected String.raw child call.");
+    }
     if (node.operation === "parseInt" || node.operation === "parseFloat") {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid numeric parser frame.");
       const progress = record(reference(node.state, ["object"]).entries);

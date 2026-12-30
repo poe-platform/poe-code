@@ -436,7 +436,9 @@ class Walker {
       const safe = [...uri].map(character => character.codePointAt(0)! < 32 || character.codePointAt(0)! === 127 ? encodeURIComponent(character) : character).join("");
       text = concatBytes([bytesFrom(`\x1b]8;;${safe}\x1b\\`), text, bytesFrom("\x1b]8;;\x1b\\")]);
     }
-    if (this.args.classify && (root || target || entry.target === undefined)) text = concatBytes([text, bytesFrom(root && kind === "symlink" ? "@" : indicator(kind, stat?.mode))]);
+    if (this.args.classify && !(this.args.directories && kind === "directory") && (root || target || entry.target === undefined)) {
+      text = concatBytes([text, bytesFrom(root && kind === "symlink" ? "@" : indicator(kind, stat?.mode))]);
+    }
     this.budget.outputText(text);
     return text;
   }

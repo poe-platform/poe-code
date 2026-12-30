@@ -51,6 +51,24 @@ for (const flags of [["-F"], ["-l", "-F"], ["-Q", "-F"]]) {
   }
 }
 
+// Recorded Tree 2.1.1 and 2.2.1 outputs: -d suppresses directory slashes, but not root @.
+for (const flags of [["-d", "-F"], ["-F", "-d"], ["-dF"], ["-Fd"]]) {
+  for (const display of [[], ["-Q"], ["-f"], ["-l"]]) {
+    test(`tree ${[...flags, ...display].join(" ")} suppresses directory classification slashes`, async t => {
+      const fs = createMemoryFuseFileSystem();
+      t.after(() => fs.destroy());
+      await mkdirFusePath(fs, "/d/sub", { recursive: true });
+      await symlinkFusePath(fs, "d", "/alias");
+      for (const root of ["d", "alias"]) {
+        const quote = display.includes("-Q") ? '"' : "";
+        const child = display.includes("-f") ? `${root}/sub` : "sub";
+        assert.equal(await run(fs, ["-n", "--charset=ASCII", ...flags, ...display, root]),
+          `${quote}${root}${quote}${root === "alias" ? "@" : ""}\n\`-- ${quote}${child}${quote}\n\n2 directories\n`);
+      }
+    });
+  }
+}
+
 test("directory link operands are traversed with and without -l", async () => {
   const fs = await fixture();
   try {

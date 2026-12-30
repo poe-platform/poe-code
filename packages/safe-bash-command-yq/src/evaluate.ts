@@ -978,6 +978,8 @@ export class Evaluator {
         // Values own their children; cloned aliases still refer to the live source.
         // Keep ancestry for parent/path, but detach writable source locations.
         const saved = { ...item, node: await cloneNode(item.node, yaml, this.work), copiedChildren: true as const };
+        // Reductions retain synthesized null values even in readonly collections.
+        if (expression.kind === "reduce") delete saved.missing;
         delete saved.parent;
         delete saved.slot;
         if (item.node === item.document.doc.contents) {

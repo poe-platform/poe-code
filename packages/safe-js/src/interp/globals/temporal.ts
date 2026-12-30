@@ -262,11 +262,13 @@ export function createTemporalGlobal(realmBudget: Budget, clock: SandboxClosure,
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       return formatTemporalInstant(temporalInstantEpoch(context?.thisValue),options,budget,context);
     }});
+  reflectionMethods.set(toString,"Temporal.Instant.toString");
   const toJSON=createSandboxClosure({guest:true,sandbox:true,name:"toJSON",length:0,
     call:(_args,context)=>{
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       return formatTemporalInstant(temporalInstantEpoch(context?.thisValue),undefined,budget,context);
     }});
+  reflectionMethods.set(toJSON,"Temporal.Instant.toJSON");
   const toLocaleString=createSandboxClosure({guest:true,sandbox:true,name:"toLocaleString",length:0,
     call:(args,context)=>{
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);

@@ -47,6 +47,59 @@ function* entities(source: string, budget: GeometryBudget): Generator<void, Enti
   return result;
 }
 
+/** Separate only across empty bounding-box gaps. Nested and intersecting paths
+ * stay in the same even-odd arrangement, regardless of their winding. */
+function* normalizeContours(contours: Vec2[][], budget: GeometryBudget): Generator<void, Region> {
+  const min: Vec2 = [Infinity, Infinity], max: Vec2 = [-Infinity, -Infinity];
+  const items: { contour: Vec2[]; min: Vec2; max: Vec2 }[] = [];
+  budget.allocate(contours.length * 2, 0);
+  for (const contour of contours) {
+    const low: Vec2 = [Infinity, Infinity], high: Vec2 = [-Infinity, -Infinity];
+    for (const point of contour) {
+      if (budget.step()) yield;
+      if (!point.every(Number.isFinite)) throw new TypeError("polygon points must be finite");
+      for (const axis of [0,1] as const) {
+        low[axis] = Math.min(low[axis], point[axis]); high[axis] = Math.max(high[axis], point[axis]);
+        min[axis] = Math.min(min[axis], point[axis]); max[axis] = Math.max(max[axis], point[axis]);
+      }
+    }
+    items.push({ contour, min: low, max: high });
+  }
+  // Keep paths within the original arrangement's tolerance together.
+  const epsilon = Math.max((max[0]-min[0])*1e-10, (max[1]-min[1])*1e-10,
+    ...min.map(n => Math.abs(n)*Number.EPSILON*16), ...max.map(n => Math.abs(n)*Number.EPSILON*16));
+  const pending = [items], result: Region = { dimension: 2, contours: [] };
+  while (pending.length) {
+    const group = pending.pop()!;
+    let split = false;
+    if (group.length > 1) for (const axis of [0,1] as const) {
+      if (budget.step(group.length * Math.ceil(Math.log2(group.length + 1)))) yield;
+      group.sort((a,b) => a.min[axis]-b.min[axis]);
+      let start = 0, end = -Infinity;
+      for (let i = 0; i < group.length; i++) {
+        if (budget.step()) yield;
+        const item = group[i]!;
+        if (item.min[axis] - end > epsilon && i > start) {
+          budget.allocate(i - start, 0);
+          pending.push(group.slice(start, i)); start = i; split = true;
+        }
+        end = Math.max(end, item.max[axis]);
+      }
+      if (split) {
+        budget.allocate(group.length - start, 0);
+        pending.push(group.slice(start)); break;
+      }
+    }
+    if (split) continue;
+    const normalized = yield* booleanRegion("union", { dimension: 2, contours: group.map(item => item.contour) }, { dimension: 2, contours: [] }, budget);
+    for (const contour of normalized.contours) {
+      if (budget.step()) yield;
+      result.contours.push(contour);
+    }
+  }
+  return result;
+}
+
 export function* importDxf(asset: GeometryAsset, parameters: Readonly<Record<string, ScadValue>>, budget: GeometryBudget): Generator<void, Region> {
   const origin = Array.isArray(parameters.origin) ? parameters.origin : [0,0], suppliedScale = parameters.scale ?? 1;
   if (typeof suppliedScale !== "number" || !Number.isFinite(suppliedScale) || !origin.slice(0,2).every(n => typeof n === "number" && Number.isFinite(n))) throw new TypeError("DXF origin and scale must be finite");
@@ -185,5 +238,5 @@ export function* importDxf(asset: GeometryAsset, parameters: Readonly<Record<str
     for (const contour of contours) for (const point of contour) { if (budget.step()) yield; for (const axis of [0,1] as const) { min[axis]=Math.min(min[axis],point[axis]); max[axis]=Math.max(max[axis],point[axis]); } }
     for (const contour of contours) for (const point of contour) { if (budget.step()) yield; point[0]-=(min[0]+max[0])/2; point[1]-=(min[1]+max[1])/2; }
   }
-  return yield* booleanRegion("union", { dimension: 2, contours }, { dimension: 2, contours: [] }, budget);
+  return yield* normalizeContours(contours, budget);
 }

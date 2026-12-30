@@ -49,6 +49,8 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): string
     else if (name === "i") params = [get("cu", "0.01")];
     else if (name === "s" || name === "L") {
       params = [get("p", "0"), get("mm", "false")];
+    } else if (name === "S") {
+      params = [get("p", "0"), get("mm", "false"), get("li", "0"), get("th", "2")];
     } else if (name === "I") params = [get("sl", "0.5"), get("hi", "5")];
     else if (["And", "Nand", "Or", "Nor", "Xor"].includes(name)) params = [get("in", "2"), get("o", "0"), "5"];
     else if (name === "d") params = [get("mo", "default")];

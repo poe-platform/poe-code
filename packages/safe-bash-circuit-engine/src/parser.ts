@@ -3,7 +3,7 @@ import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, t
 
 const kinds: Readonly<Record<string, ElementKind>> = {
   w: "wire", g: "ground", r: "resistor", c: "capacitor", l: "inductor",
-  v: "voltage", R: "rail", "172": "rail", "170": "sweep", i: "current", s: "switch", O: "probe", p: "probe", x: "text",
+  v: "voltage", R: "rail", "172": "rail", "170": "sweep", i: "current", s: "switch", S: "switch", O: "probe", p: "probe", x: "text",
   d: "diode", "162": "led", a: "opamp", L: "logic-input", M: "logic-output", I: "inverter",
   "150": "and", "151": "nand", "152": "or", "153": "nor", "154": "xor", "165": "timer", "163": "decade", t: "transistor"
 };
@@ -112,8 +112,11 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       params = [count, ...Array.from({ length: count }, (_, i) => number(7 + i, i === 0 ? 5 : 0))];
     } else if (kind === "current") params = [number(6, 0.01)];
     else if (kind === "switch") {
-      if (!["0", "1", "true", "false"].includes(words[6] ?? "")) fail("invalid switch position");
-      params = [words[6] === "true" || words[6] === "1" ? 1 : 0];
+      const count = type === "S" ? number(9, 2) : 1;
+      const position = words[6] === "true" ? 1 : words[6] === "false" ? 0 : number(6);
+      if (!Number.isInteger(count) || count < 1 || count > 16) fail("switch throw count must be 1..16");
+      if (!Number.isInteger(position) || position < 0 || position >= count + (type === "s" || flags & 1 ? 1 : 0)) fail("invalid switch position");
+      params = type === "S" ? [position, count] : [position];
     } else if (kind === "text") {
       params = [number(6, 16)];
       const text = words.slice(7).join(" ");

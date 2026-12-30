@@ -13,6 +13,7 @@ export function scopeMeasurement(element: CircuitElement, state: ElementState, c
   let value = (v[0] ?? 0) - (v[1] ?? 0);
   if (element.kind === "wire") value = v[0] ?? 0;
   if (element.kind === "voltage") value = -value;
+  if (element.kind === "triode") value = v[0]! - v[2]!;
   if (element.kind === "opamp" || element.kind === "comparator" || element.kind === "mosfet" || element.kind === "jfet") value = v[2]! - v[1]!;
   return { value, unit: "V" };
 }

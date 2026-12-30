@@ -152,6 +152,9 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): { reco
       params = [bits, ...Array.from({ length: count }, (_, bit) => get(`v${bit + 2}`, "0")), get("in", "false"), get("mo", "0")];
     }
     else if (name === "r") params = [get("r", "1000")];
+    else if (name === "ThermistorNTC") {
+      params = [get("r25", "10000"), get("r50", "3605"), get("mnt", "-40"), get("mxt", "150"), get("ps", ".34")]; get("st");
+    }
     else if (name === "m") params = [get("ron", "100"), get("rof", "16000"), get("do", "0"), get("to", "1e-8"), get("mo", "1e-10")];
     else if (name === "c" || name === "pc") {
       // iv is an editor reset preference; vd is the saved internal capacitor voltage.

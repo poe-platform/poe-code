@@ -502,6 +502,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       if (element.flags & 2) label += `${label ? " " : ""}${formatQuantity(measurement.voltages[0]!, "V")}`;
     }
     if (element.kind === "resistor") label = formatQuantity(element.params[0]!, "Ω");
+    if (element.type === "ThermistorNTC") label = `${element.params[1]} °C = ${label}`;
     if (element.kind === "potentiometer" && element.flags & 1)
       label = `${formatQuantity(element.params[0]! * element.params[1]!, "Ω")} / ${formatQuantity(element.params[0]! * (1 - element.params[1]!), "Ω")}`;
     if (element.kind === "capacitor") label = formatQuantity(element.params[0]!, "F");

@@ -3,7 +3,7 @@ import { xmlCircuitRecords } from "./xml.js";
 import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, type ElementKind } from "./types.js";
 
 const kinds: Readonly<Record<string, ElementKind>> = {
-  w: "wire", rw: "wire", g: "ground", r: "resistor", m: "memristor", c: "capacitor", pc: "capacitor", l: "inductor", T: "transformer", cr: "crystal", Gyrator: "gyrator",
+  w: "wire", rw: "wire", g: "ground", r: "resistor", ThermistorNTC: "resistor", m: "memristor", c: "capacitor", pc: "capacitor", l: "inductor", T: "transformer", cr: "crystal", Gyrator: "gyrator",
   v: "voltage", R: "rail", A: "rail", n: "rail", "172": "rail", "170": "sweep", i: "current", s: "switch", S: "switch", O: "probe", p: "probe", "211": "audio-output", x: "text", b: "box", Line: "line", ln: "label", "207": "label",
   "187": "spark-gap", "370": "ammeter", "200": "am-source", AM: "am-source", "201": "fm-source", FM: "fm-source", Comparator: "comparator", "182": "schmitt", "183": "schmitt", "178": "relay", "171": "transmission-line", "174": "potentiometer", "179": "current-conveyor", "159": "analog-switch", "160": "analog-switch", d: "diode", z: "diode", "162": "led", a: "opamp", f: "mosfet", j: "jfet", L: "logic-input", M: "logic-output", I: "inverter",
   "150": "and", "151": "nand", "152": "or", "153": "nor", "154": "xor", Xnor: "xnor", "155": "flip-flop", "156": "flip-flop", "158": "vco", "161": "phase-comparator", "165": "timer", "163": "decade", "164": "binary-counter", "168": "latch", "419": "decimal-display", ROM: "rom", SipoShift: "shift-register", PisoShift: "shift-register", "166": "dac", "167": "adc", "184": "multiplexer", "185": "demultiplexer", "157": "segment-display", SevenSegDecoder: "segment-decoder", t: "transistor"
@@ -149,6 +149,15 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       if (xml) position = Math.max(0, Math.min(100, position));
       params = [resistance, .005 + .99 * position / 100];
       if (!Number.isFinite(params[1])) fail("potentiometer numerical overflow");
+    } else if (type === "ThermistorNTC") {
+      const r25 = number(6), r50 = number(7), min = number(8), max = number(9);
+      const position = Math.max(0, Math.min(100, Math.trunc(number(10) * 100)));
+      const temperature = Math.round(min + (max - min) * (.005 + .99 * position / 100));
+      if (r25 <= 0 || r50 <= 0 || temperature <= -273.15) fail("invalid thermistor resistance or temperature");
+      const beta = Math.log(r25 / r50) / (1 / 298.15 - 1 / 323.15);
+      const resistance = Math.round(r25 * Math.exp(beta * (1 / (temperature + 273.15) - 1 / 298.15)));
+      if (!Number.isFinite(resistance) || resistance <= 0) fail("thermistor resistance is not representable");
+      params = [resistance, temperature];
     } else if (kind === "resistor" || kind === "capacitor" || kind === "inductor") {
       params = [number(6), number(7, 0)];
       if (params[0]! <= 0) fail(`expected positive ${kind === "resistor" ? "resistance" : kind === "capacitor" ? "capacitance" : "inductance"}`);

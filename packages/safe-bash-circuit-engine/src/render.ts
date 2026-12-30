@@ -197,6 +197,32 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       }
       emit("</g></g>"); continue;
     }
+    if (element.kind === "wattmeter") {
+      const offset = element.params[0]! * (dy ? -Math.sign(dy) : Math.sign(dx));
+      const half = Math.min(40, length / 2), left = center - half, right = center + half;
+      const point = (a: number, b: number): Point => [x + (dx * a - dy * b) / length, y + (dy * a + dx * b) / length];
+      emit(`<g transform="translate(${x} ${y}) rotate(${angle})">`);
+      const pins = elementPins(element, circuit.flags);
+      pins.forEach(([px, py], pin) => {
+        const start = pin === 1 || pin === 2;
+        // Use the rounded terminal coordinates shared with the solver.
+        const localX = ((px - x) * dx + (py - y) * dy) / length;
+        const localY = ((py - y) * dx - (px - x) * dy) / length;
+        emit(`<path d="M${f(localX)} ${f(localY)}L${f(start ? left : right)} ${f(pin < 2 ? offset : 0)}" stroke="${voltageColor(measurement.voltages[pin]!)}"/>`);
+      });
+      if (Math.abs(measurement.current) > 1e-10) {
+        const phase = ((measurement.charge * 50_000) % 1 + 1) % 1;
+        for (const start of [0, right]) emit(`<circle cx="${f(start + phase * left)}" cy="0" r="2" fill="${palette.accent}" stroke="none"/>`);
+      }
+      emit(`<rect x="${f(left)}" y="${f(Math.min(0, offset) - 16)}" width="${f(2 * half)}" height="${f(Math.abs(offset) + 32)}" rx="4" fill="${palette.surface}" stroke="${palette.border}"/>`);
+      emit("</g>");
+      for (const [a, b, label] of [[left + 8, 0, "M"], [right - 8, 0, "L"], [left + 8, offset, "C"], [right - 8, offset, "V"]] as const) {
+        const [px, py] = point(a, b); emit(text(px, py + 4, label, palette.muted, 10));
+      }
+      const [px, py] = point(center, offset / 2);
+      emit(text(px, py + 4, formatQuantity(element.params[1] ? measurement.averagePower ?? 0 : measurement.voltage * measurement.current, "W"), palette.text));
+      emit("</g>"); continue;
+    }
     if (element.kind === "gyrator") {
       const pins = elementPins(element, circuit.flags), middle = (x + ex) / 2;
       const half = Math.min(12, Math.abs(ex - x) / 4), top = Math.min(y, y + element.params[1]!), height = Math.abs(element.params[1]!);

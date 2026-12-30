@@ -104,7 +104,8 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): { reco
       params = [];
       if (name === "g") get("sy");
       if (name === "O") get("sc");
-    } else if (name === "Lamp") params = [get("te", "300"), get("np", "100"), get("nv", "120"), get("wa", ".4"), get("co", ".4")];
+    } else if (name === "WattmeterTrue") params = [get("w", "0"), get("meter", "0")];
+    else if (name === "Lamp") params = [get("te", "300"), get("np", "100"), get("nv", "120"), get("wa", ".4"), get("co", ".4")];
     else if (name === "Triode") params = [get("mu", "93"), get("kg", "680")];
     else if (name === "rw") params = [element.text.trim()];
     else if (name === "rl") {

@@ -252,6 +252,8 @@ export class CircuitSimulation {
   private readonly sweeps = new Map<number, { phase: number; frequency: number; direction: number }>();
   private relays = new Map<number, { position: number; target: number; contact: number }>();
   private varactorCurrents = new Map<number, number>();
+  private wattmeters = new Map<number, { sum: number; cycleSum: number; cycleSteps: number;
+    minimum: number; maximum: number; threshold: number; above: boolean; crossed: boolean; average?: number }>();
   private crystals = new Map<number, { parallelCurrent: number; seriesVoltage: number; seriesCurrent: number; inductorVoltage: number }>();
   private readonly transmissionLines = new Map<number, { delay: number; samples: { time: number; left: number; right: number }[]; head: number; incoming: number[] }>();
   private delaySamples = 0;
@@ -325,6 +327,10 @@ export class CircuitSimulation {
           if (e.flags & 16) connect(pins[3 * pole]!, ground);
         }
         connect(pins.at(-2)!, pins.at(-1)!);
+        continue;
+      }
+      if (e.kind === "wattmeter") {
+        connect(pins[0]!, pins[1]!); connect(pins[2]!, pins[3]!);
         continue;
       }
       if (e.kind === "transformer" || e.kind === "gyrator") {
@@ -460,6 +466,8 @@ export class CircuitSimulation {
     };
     for (const [i, e] of circuit.elements.entries()) if (e.kind === "ammeter")
       idealParents[idealRoot(this.nodes[i]![0]!)] = idealRoot(this.nodes[i]![1]!);
+    for (const [i, e] of circuit.elements.entries()) if (e.kind === "wattmeter")
+      idealParents[idealRoot(this.nodes[i]![2]!)] = idealRoot(this.nodes[i]![3]!);
     // A pure short discharges an ideal capacitor on import. Explicit series
     // resistance preserves its stored charge and permits a finite discharge.
     this.initialCapacitorVoltages = circuit.elements.map((e, i) => e.kind === "capacitor"
@@ -478,7 +486,7 @@ export class CircuitSimulation {
     this.capacitorResistance = series;
     let size = this.nodeCount;
     this.sourceIndices = circuit.elements.map(e => {
-      const count = e.kind === "shift-register" ? e.type === "PisoShift" ? 1 : e.params[0]! : e.kind === "dac" ? 1 : e.kind === "adc" ? e.params[0]! : e.kind === "multiplexer" ? 1 : e.kind === "demultiplexer" ? 2 ** e.params[0]! : e.kind === "segment-decoder" ? 7 : e.kind === "vco" ? 3 : e.kind === "flip-flop" ? 2 : (e.kind === "decade" || e.kind === "binary-counter" || e.kind === "latch") ? e.params[0]! : ["ammeter", "voltage", "rail", "sweep", "am-source", "fm-source", "opamp", "comparator", "phase-comparator", "current-conveyor", "logic-input", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind) ? 1 : 0;
+      const count = e.kind === "shift-register" ? e.type === "PisoShift" ? 1 : e.params[0]! : e.kind === "dac" ? 1 : e.kind === "adc" ? e.params[0]! : e.kind === "multiplexer" ? 1 : e.kind === "demultiplexer" ? 2 ** e.params[0]! : e.kind === "segment-decoder" ? 7 : e.kind === "vco" ? 3 : e.kind === "flip-flop" ? 2 : (e.kind === "decade" || e.kind === "binary-counter" || e.kind === "latch") ? e.params[0]! : ["ammeter", "wattmeter", "voltage", "rail", "sweep", "am-source", "fm-source", "opamp", "comparator", "phase-comparator", "current-conveyor", "logic-input", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind) ? 1 : 0;
       const offset = size; size += count; return count ? offset : -1;
     });
     this.size = size;
@@ -504,6 +512,7 @@ export class CircuitSimulation {
   }
 
   private initialState(): CircuitState {
+    this.wattmeters.clear();
     this.crystals.clear(); this.relays.clear(); this.parallelLoads.clear(); this.varactorCurrents.clear();
     for (const [i, e] of this.circuit.elements.entries()) if (e.type === "176") this.varactorCurrents.set(i, 0);
     for (const [i, e] of this.circuit.elements.entries()) if (e.type === "PisoShift")
@@ -524,9 +533,12 @@ export class CircuitSimulation {
       if (intervals < 1) throw new Error("transmission line delay must be at least one circuit time step");
       this.transmissionLines.set(i, { delay: intervals, samples: [], head: 0, incoming: [0, 0] });
     }
+    for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "wattmeter")
+      this.wattmeters.set(i, { sum: 0, cycleSum: 0, cycleSteps: 0, minimum: 0, maximum: 0, threshold: 0, above: false, crossed: false });
     for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "crystal")
       this.crystals.set(i, { parallelCurrent: 0, seriesVoltage: e.params[5]!, seriesCurrent: e.params[6]!, inductorVoltage: 0 });
     return { time: 0, elements: this.circuit.elements.map((e, i) => ({
+      ...(e.kind === "wattmeter" ? { averagePower: 0 } : {}),
       ...(e.kind === "lamp" ? { temperature: e.params[0]!, resistance: lampResistance(e.params[0]!, e.params) } : {}),
       ...(e.kind === "memristor" ? { dopedWidth: e.params[2]!,
         resistance: e.params[0]! * (e.params[2]! / e.params[3]!) + e.params[1]! * (1 - e.params[2]! / e.params[3]!) } : {}),
@@ -843,6 +855,9 @@ export class CircuitSimulation {
           ? e.params[2]! / 2 * (1 + Math.sin(2 * Math.PI * e.params[1]! * this.state.time)) * Math.sin(2 * Math.PI * e.params[0]! * this.state.time)
           : e.kind === "sweep" ? e.params[2]! * Math.sin(this.sweeps.get(i)!.phase) : this.noise.get(i) ?? waveform(e.params, this.state.time));
         if (e.kind !== "sweep") add(k, k, -(e.params[6] ?? 0));
+      } else if (e.kind === "wattmeter") {
+        conductance(a, b, 1e-8);
+        voltageSource(output, this.nodes[i]![3]!, this.sourceIndices[i]!, 0);
       } else if (e.kind === "ammeter") {
         voltageSource(a, b, this.sourceIndices[i]!, 0);
       } else if (e.kind === "diode" || e.kind === "led") {
@@ -1256,7 +1271,7 @@ export class CircuitSimulation {
     const elements: ElementState[] = this.circuit.elements.map((e, i) => {
       const voltages = this.nodes[i]!.map(voltageAt);
       const outputDevice = ["opamp", "comparator", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind);
-      const voltage = e.kind === "triode" ? voltages[0]! - voltages[2]! : e.kind === "timer" ? voltages[5]! - (voltages[7] ?? 0) : outputDevice ? voltages.at(-1)! : (voltages[0] ?? 0) - (voltages[1] ?? 0);
+      const voltage = e.kind === "wattmeter" ? voltages[1]! - voltages[0]! : e.kind === "triode" ? voltages[0]! - voltages[2]! : e.kind === "timer" ? voltages[5]! - (voltages[7] ?? 0) : outputDevice ? voltages.at(-1)! : (voltages[0] ?? 0) - (voltages[1] ?? 0);
       let amperes = 0;
       if (e.kind === "resistor") amperes = voltage / e.params[0]!;
       if (e.kind === "lamp") amperes = voltage / lamps.get(i)!.resistance;
@@ -1279,7 +1294,7 @@ export class CircuitSimulation {
         amperes = (voltage - previous.voltage + (series - (trapezoidal ? resistance : 0)) * previous.current) / (resistance + series);
       }
       if (e.kind === "inductor") amperes = previous.current + timeStep / ((trapezoidal ? 2 : 1) * e.params[0]!) * (voltage + (trapezoidal ? previous.voltage : 0));
-      if (e.kind === "ammeter") amperes = solution[this.sourceIndices[i]!]!;
+      if (e.kind === "ammeter" || e.kind === "wattmeter") amperes = solution[this.sourceIndices[i]!]!;
       if (e.kind === "current") amperes = this.initialCurrents[i]!;
       if (e.kind === "voltage" || e.kind === "rail" || e.kind === "sweep" || e.kind === "am-source" || e.kind === "fm-source") amperes = solution[this.sourceIndices[i]!]! * (e.kind === "voltage" || e.kind === "am-source" || e.kind === "fm-source" ? -1 : 1);
       if (outputDevice || e.kind === "logic-input") amperes = solution[this.sourceIndices[i]!]!;
@@ -1300,6 +1315,10 @@ export class CircuitSimulation {
       if (e.kind === "triode") amperes = -currents[2]!;
       else if (e.kind === "transistor") amperes = currents[1]!;
       else if (channel) amperes = channel.current;
+      else if (e.kind === "wattmeter") {
+        currents[0] = -voltage * 1e-8; currents[1] = voltage * 1e-8;
+        currents[2] = amperes; currents[3] = -amperes;
+      }
       else if (e.kind === "gyrator") {
         currents[0] = (voltages[1]! - voltages[3]!) / e.params[0]!;
         currents[1] = -(voltages[0]! - voltages[2]!) / e.params[0]!;
@@ -1407,7 +1426,26 @@ export class CircuitSimulation {
         currents[0] = amperes; if (currents.length > 1) currents[1] = -amperes;
       }
       if (![amperes, ...currents].every(Number.isFinite)) throw new Error("circuit numerical overflow");
+      const meter = this.wattmeters.get(i);
+      if (meter) {
+        const power = voltage * amperes;
+        meter.sum += power; meter.cycleSum += power; meter.cycleSteps++;
+        meter.minimum = Math.min(meter.minimum, power); meter.maximum = Math.max(meter.maximum, power);
+        const mean = meter.sum / this.steps;
+        // Public waveform controls identify a cumulative-mean crossing with
+        // a 5% range band, refreshed at each rising crossing. Until a complete
+        // cycle is available the display uses the cumulative mean.
+        if (power < mean - meter.threshold) meter.above = false;
+        else if (power > mean + meter.threshold && !meter.above) {
+          if (meter.crossed) meter.average = meter.cycleSum / meter.cycleSteps;
+          meter.above = true; meter.crossed = true;
+          meter.cycleSum = 0; meter.cycleSteps = 0;
+          meter.threshold = (meter.maximum - meter.minimum) * .05;
+        }
+        if (![power, meter.sum, meter.cycleSum, meter.threshold].every(Number.isFinite)) throw new Error("circuit numerical overflow");
+      }
       return { voltage, current: amperes, voltages, currents, charge: 0, ...memristors.get(i), ...lamps.get(i),
+        ...(meter ? { averagePower: meter.average ?? meter.sum / this.steps } : {}),
         ...(e.kind === "decimal-display" || e.kind === "segment-display" ? { displayValue: digital[i]! } : {}),
         ...(e.kind === "relay" ? { relayPosition: relays.get(i)!.position } : {}) };
     });

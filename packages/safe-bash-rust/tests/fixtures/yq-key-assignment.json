@@ -1,0 +1,142 @@
+[
+  {
+    "input": "a: 1\n",
+    "expression": "(... | select(is_key)) |= upcase",
+    "stdout": "{\"A\":1}\n"
+  },
+  {
+    "input": "a: 1\n",
+    "expression": "(... | select(iskey)) = \"renamed\"",
+    "stdout": "{\"renamed\":1}\n"
+  },
+  {
+    "input": "a: 1\n",
+    "expression": "(... | select(is_key and . == \"a\")) |= \"prefix_\" + .",
+    "stdout": "{\"prefix_a\":1}\n"
+  },
+  {
+    "input": "a: 1\n",
+    "expression": "[... | select(is_key) | path]",
+    "stdout": "[[\"a\"]]\n"
+  },
+  {
+    "input": "a: {b: 2}\n",
+    "expression": "(... | select(is_key)) |= upcase",
+    "stdout": "{\"A\":{\"B\":2}}\n"
+  },
+  {
+    "input": "a: {b: 2}\n",
+    "expression": "(... | select(iskey)) = \"renamed\"",
+    "stdout": "{\"renamed\":{\"renamed\":2}}\n"
+  },
+  {
+    "input": "a: {b: 2}\n",
+    "expression": "(... | select(is_key and . == \"a\")) |= \"prefix_\" + .",
+    "stdout": "{\"prefix_a\":{\"b\":2}}\n"
+  },
+  {
+    "input": "a: {b: 2}\n",
+    "expression": "[... | select(is_key) | path]",
+    "stdout": "[[\"a\"],[\"a\",\"b\"]]\n"
+  },
+  {
+    "input": "a: [{b: 2}, {c: 3}]\n",
+    "expression": "(... | select(is_key)) |= upcase",
+    "stdout": "{\"A\":[{\"B\":2},{\"C\":3}]}\n"
+  },
+  {
+    "input": "a: [{b: 2}, {c: 3}]\n",
+    "expression": "(... | select(iskey)) = \"renamed\"",
+    "stdout": "{\"renamed\":[{\"renamed\":2},{\"renamed\":3}]}\n"
+  },
+  {
+    "input": "a: [{b: 2}, {c: 3}]\n",
+    "expression": "(... | select(is_key and . == \"a\")) |= \"prefix_\" + .",
+    "stdout": "{\"prefix_a\":[{\"b\":2},{\"c\":3}]}\n"
+  },
+  {
+    "input": "a: [{b: 2}, {c: 3}]\n",
+    "expression": "[... | select(is_key) | path]",
+    "stdout": "[[\"a\"],[\"a\",0,\"b\"],[\"a\",1,\"c\"]]\n"
+  },
+  {
+    "input": "a: []\nb: {}\n",
+    "expression": "(... | select(is_key)) |= upcase",
+    "stdout": "{\"A\":[],\"B\":{}}\n"
+  },
+  {
+    "input": "a: []\nb: {}\n",
+    "expression": "(... | select(iskey)) = \"renamed\"",
+    "stdout": "{\"renamed\":[],\"renamed\":{}}\n"
+  },
+  {
+    "input": "a: []\nb: {}\n",
+    "expression": "(... | select(is_key and . == \"a\")) |= \"prefix_\" + .",
+    "stdout": "{\"prefix_a\":[],\"b\":{}}\n"
+  },
+  {
+    "input": "a: []\nb: {}\n",
+    "expression": "[... | select(is_key) | path]",
+    "stdout": "[[\"a\"],[\"b\"]]\n"
+  },
+  {
+    "input": "base: &b {leaf: one}\ncopy: *b\n",
+    "expression": "(... | select(is_key)) |= upcase",
+    "stdout": "{\"BASE\":{\"LEAF\":\"one\"},\"COPY\":{\"LEAF\":\"one\"}}\n"
+  },
+  {
+    "input": "base: &b {leaf: one}\ncopy: *b\n",
+    "expression": "(... | select(iskey)) = \"renamed\"",
+    "stdout": "{\"renamed\":{\"renamed\":\"one\"},\"renamed\":{\"renamed\":\"one\"}}\n"
+  },
+  {
+    "input": "base: &b {leaf: one}\ncopy: *b\n",
+    "expression": "(... | select(is_key and . == \"a\")) |= \"prefix_\" + .",
+    "stdout": "{\"base\":{\"leaf\":\"one\"},\"copy\":{\"leaf\":\"one\"}}\n"
+  },
+  {
+    "input": "base: &b {leaf: one}\ncopy: *b\n",
+    "expression": "[... | select(is_key) | path]",
+    "stdout": "[[\"base\"],[\"base\",\"leaf\"],[\"copy\"]]\n"
+  },
+  {
+    "input": "# heading\na: 1 # line\n",
+    "expression": "(... | select(is_key)) |= upcase",
+    "stdout": "{\"A\":1}\n"
+  },
+  {
+    "input": "# heading\na: 1 # line\n",
+    "expression": "(... | select(iskey)) = \"renamed\"",
+    "stdout": "{\"renamed\":1}\n"
+  },
+  {
+    "input": "# heading\na: 1 # line\n",
+    "expression": "(... | select(is_key and . == \"a\")) |= \"prefix_\" + .",
+    "stdout": "{\"prefix_a\":1}\n"
+  },
+  {
+    "input": "# heading\na: 1 # line\n",
+    "expression": "[... | select(is_key) | path]",
+    "stdout": "[[\"a\"]]\n"
+  },
+  {
+    "input": "a: {b: 2}\n",
+    "expression": "(... | select(is_key)) |= upcase | [... | select(is_key) | path]",
+    "stdout": "[[\"A\"],[\"A\",\"B\"]]\n"
+  },
+  {
+    "input": "a: {b: 2}\n",
+    "expression": "(.a | key) = \"renamed\"",
+    "stdout": "{\"renamed\":{\"b\":2}}\n"
+  },
+  {
+    "input": "base: &b {leaf: one}\ncopy: *b\n",
+    "expression": "(... | select(is_key)) |= upcase | [.COPY.LEAF | path]",
+    "stdout": "[[\"BASE\",\"LEAF\"]]\n"
+  },
+  {
+    "input": "a: 1\n",
+    "expression": "(... | select(is_key)) |= upcase | (.A | key) |= \"prefix_\" + .",
+    "stdout": "{\"prefix_A\":1}\n"
+  }
+]

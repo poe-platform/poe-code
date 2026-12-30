@@ -13,6 +13,7 @@ mod contains;
 mod comparison;
 mod explode;
 mod format_datetime;
+mod keys;
 mod map_values;
 mod merge;
 mod pick;
@@ -86,7 +87,8 @@ pub(super) struct Candidate {
 pub(super) struct Source {
     candidate: Candidate,
     parent: Option<(Rc<RefCell<Source>>, JVal)>,
-    children: BTreeMap<(String, Option<usize>), Weak<RefCell<Source>>>,
+    // The final flag distinguishes a mapping key from its value at the same entry.
+    children: BTreeMap<(String, Option<usize>, bool), Weak<RefCell<Source>>>,
 }
 
 impl Candidate {
@@ -140,7 +142,11 @@ impl Candidate {
             let Some((parent, key)) = parent else {
                 return aliases::refresh_sources(&node, vars);
             };
-            updated = parent.borrow().candidate.assign(&[key], &updated, false)?;
+            updated = if updated.key_node == Some(true) {
+                parent.borrow().candidate.assign_key(&key, &updated)?
+            } else {
+                parent.borrow().candidate.assign(&[key], &updated, false)?
+            };
             node = parent;
         }
     }
@@ -453,6 +459,11 @@ impl Candidate {
         clobber: bool,
         vars: &JqScope<'_>,
     ) -> Result<Self, JqFault> {
+        if self.key_node == Some(true)
+            && let Some(root) = self.source_root()
+        {
+            aliases::index_paths(&root, vars)?;
+        }
         let mut target = self.current();
         if keep_target_style
             && target.assignment_tag() != replacement.assignment_tag()
@@ -755,7 +766,7 @@ impl Candidate {
         }
         if let Some(source) = &self.source {
             let mut source_node = source.borrow_mut();
-            let identity = (key.to_owned(), entry);
+            let identity = (key.to_owned(), entry, false);
             let child = source_node.children.get(&identity).and_then(Weak::upgrade);
             selected.source = Some(child.unwrap_or_else(|| {
                 let child = Rc::new(RefCell::new(Source {
@@ -2934,7 +2945,10 @@ fn evaluate_operator(
                                 });
                         let index = JVal::Str(name.clone());
                         let values = collect(filter, group, vars, bindings)?.0;
-                        for value in values {
+                        for mut value in values {
+                            // Constructed objects (including to_entries pairs) move values
+                            // away from their source paths; aliases still target that source.
+                            aliases::retain_source(&state, &mut value);
                             let mut updated =
                                 state.assign(std::slice::from_ref(&index), &value, false)?;
                             let mut mapping_keys = state
@@ -3145,8 +3159,17 @@ fn evaluate_operator(
             let style_target = matches!(op, "=" | "=c" | "|=")
                 .then(|| jq_parser::yq_metadata_target(left, "style"))
                 .flatten();
-            let paths =
-                super::resolve_jq_lhs_paths(style_target.unwrap_or(left), &input.value, vars)?;
+            let mut targets = collect(
+                style_target.unwrap_or(left),
+                std::slice::from_ref(input),
+                vars,
+                bindings,
+            )?.0;
+            // Native update assignment visits selections in reverse: children
+            // must finish before replacing a parent detaches their source nodes.
+            if op == "|=" && style_target.is_none() {
+                targets.reverse();
+            }
             // Plain assignment evaluates its RHS before changing any target.
             let values = if matches!(op, "=" | "=c") {
                 Some(collect(right, std::slice::from_ref(input), vars, bindings)?.0)
@@ -3154,8 +3177,9 @@ fn evaluate_operator(
                 None
             };
             let mut updated = input.current();
-            for path in &paths {
-                let old = updated.property_path(path, vars)?;
+            for selected in targets {
+                let selected = selected.assignment_target(vars)?;
+                let old = selected.current();
                 let replacements = if let Some(values) = &values {
                     values.clone()
                 } else if op == "|=" {
@@ -3219,7 +3243,7 @@ fn evaluate_operator(
                             ..old.clone()
                         }
                     };
-                    let target = updated.current().property_path(path, vars)?.current();
+                    let target = selected.current();
                     let assigned = target.replace(
                         replacement,
                         matches!(op, "=" | "=c" | "|=")
@@ -4358,44 +4382,7 @@ fn evaluate_operator(
                 let Some(key) = input.path.last() else {
                     continue;
                 };
-                Candidate {
-                    source: None,
-                    value: Rc::new(
-                        input
-                            .key
-                            .as_ref()
-                            .map_or_else(|| key.clone(), |key| key.value.clone()),
-                    ),
-                    key_node: Some(input.key_parsed),
-                    style: input
-                        .key
-                        .as_ref()
-                        .and_then(|key| key.style.clone())
-                        .or_else(|| {
-                            super::yq_style::Style::new(
-                                input.key_quote.filter(|_| matches!(key, JVal::Str(_))),
-                                None,
-                                None,
-                                None,
-                                false,
-                                BTreeMap::new(),
-                                None,
-                                None,
-                                false,
-                                None,
-                                None,
-                                None,
-                                Vec::new(),
-                                None,
-                                None,
-                                false,
-                            )
-                        }),
-                    scalar_text: None,
-                    root: false,
-                    missing: false,
-                    ..input.clone()
-                }
+                input.mapping_key(key)
             };
             if emit(candidate)?.is_break() {
                 return Ok(ControlFlow::Break(()));

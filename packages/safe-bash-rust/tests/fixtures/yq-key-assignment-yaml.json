@@ -1,0 +1,52 @@
+[
+  {
+    "input": "# heading\na: 1 # line\n",
+    "expression": "(... | select(is_key)) |= upcase",
+    "stdout": "# heading\nA: 1 # line\n"
+  },
+  {
+    "input": "# heading\na: 1 # line\n",
+    "expression": "(... | select(iskey)) = \"renamed\"",
+    "stdout": "# heading\nrenamed: 1 # line\n"
+  },
+  {
+    "input": "base: &b {leaf: one}\ncopy: *b\n",
+    "expression": "(... | select(is_key)) |= upcase",
+    "stdout": "BASE: &b {LEAF: one}\nCOPY: *b\n"
+  },
+  {
+    "input": "base: &b {leaf: one}\ncopy: *b\n",
+    "expression": "(... | select(iskey)) = \"renamed\"",
+    "stdout": "renamed: &b {renamed: one}\nrenamed: *b\n"
+  },
+  {
+    "input": "\"école\": {\"élève\": 3}\n",
+    "expression": "(... | select(is_key)) |= upcase",
+    "stdout": "\"ÉCOLE\": {\"ÉLÈVE\": 3}\n"
+  },
+  {
+    "input": "\"école\": {\"élève\": 3}\n",
+    "expression": "(... | select(iskey)) = \"renamed\"",
+    "stdout": "\"renamed\": {\"renamed\": 3}\n"
+  },
+  {
+    "input": "a: []\nb: {}\n",
+    "expression": "(... | select(is_key)) |= upcase",
+    "stdout": "A: []\nB: {}\n"
+  },
+  {
+    "input": "a: []\nb: {}\n",
+    "expression": "(... | select(iskey)) = \"renamed\"",
+    "stdout": "renamed: []\nrenamed: {}\n"
+  },
+  {
+    "input": "a: 1 # first\nb: 2 # second\n",
+    "expression": "(... | select(is_key)) |= upcase",
+    "stdout": "A: 1 # first\nB: 2 # second\n"
+  },
+  {
+    "input": "a: 1 # first\nb: 2 # second\n",
+    "expression": "(... | select(iskey)) = \"renamed\"",
+    "stdout": "renamed: 1 # first\nrenamed: 2 # second\n"
+  }
+]

@@ -82,7 +82,7 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       if (!Number.isFinite(voltage)) fail("variable voltage numerical overflow");
       params = [0, 0, voltage, 0, 0, 0.5];
     } else if (kind === "voltage" || kind === "rail") {
-      params = [number(6), number(7, 40), number(8, 5), number(9, 0), !xml && flags & 2 ? Math.PI / 2 : number(10, 0), number(11, 0.5)];
+      params = [number(6, 0), number(7, 40), number(8, 5), number(9, 0), !xml && flags & 2 ? Math.PI / 2 : number(10, 0), number(11, 0.5)];
       if (!Number.isInteger(params[0]) || params[0]! < 0 || params[0]! > 5) fail("unsupported voltage waveform");
       if (params[1]! < 0 || params[5]! < 0 || params[5]! > 1) fail("invalid waveform frequency or duty cycle");
     } else if (kind === "transistor") {

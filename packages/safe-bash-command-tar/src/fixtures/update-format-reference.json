@@ -1,0 +1,1283 @@
+{
+  "reference": "GNU tar 1.35: archive data and tail at epoch in the selected format; replace both payloads, set data to sourceNs and tail to 1 second; run args. Members read with Python tarfile.",
+  "cases": [
+    {
+      "format": "ustar",
+      "archive": "H4sIAAAAAAAA/+3TsQrCQAzG8cw+RR/hO7mzs4igawf3QDu0FRQ9318cSidx8rTw/y0JJEOGfK1nty+TpE2UKcYUUpzrJKS5l0whrFNtlayAxz37zaRxuFy78f3ep/lCbZvd4XjaV61nX/36GBSXvT//Y/5r8l80/68/IP8AAAAAAAAAAAAAAAC2OE/36S/MACgAAA==",
+      "cases": [
+        {
+          "sourceNs": "-1000000000",
+          "args": [
+            "--format=ustar",
+            "-uf",
+            "input.tar",
+            "data"
+          ],
+          "result": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE data\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE tail\n"
+            }
+          ],
+          "unchanged": true
+        },
+        {
+          "sourceNs": "-1000000000",
+          "args": [
+            "--format=ustar",
+            "-uf",
+            "input.tar",
+            "data",
+            "tail"
+          ],
+          "result": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE data\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE tail\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "1000000000",
+              "mode": 416,
+              "payload": "CURRENT tail\n"
+            }
+          ],
+          "unchanged": false
+        },
+        {
+          "sourceNs": "-1000000000",
+          "args": [
+            "--format=ustar",
+            "-uf",
+            "input.tar",
+            "tail",
+            "data"
+          ],
+          "result": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE data\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE tail\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "1000000000",
+              "mode": 416,
+              "payload": "CURRENT tail\n"
+            }
+          ],
+          "unchanged": false
+        },
+        {
+          "sourceNs": "-1000000000",
+          "args": [
+            "-uf",
+            "input.tar",
+            "data"
+          ],
+          "result": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE data\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE tail\n"
+            }
+          ],
+          "unchanged": true
+        },
+        {
+          "sourceNs": "-1000000000",
+          "args": [
+            "-uf",
+            "input.tar",
+            "data",
+            "tail"
+          ],
+          "result": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE data\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE tail\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "1000000000",
+              "mode": 416,
+              "payload": "CURRENT tail\n"
+            }
+          ],
+          "unchanged": false
+        },
+        {
+          "sourceNs": "-1000000000",
+          "args": [
+            "-uf",
+            "input.tar",
+            "tail",
+            "data"
+          ],
+          "result": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE data\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE tail\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "1000000000",
+              "mode": 416,
+              "payload": "CURRENT tail\n"
+            }
+          ],
+          "unchanged": false
+        },
+        {
+          "sourceNs": "0",
+          "args": [
+            "--format=ustar",
+            "-uf",
+            "input.tar",
+            "data"
+          ],
+          "result": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE data\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE tail\n"
+            }
+          ],
+          "unchanged": true
+        },
+        {
+          "sourceNs": "0",
+          "args": [
+            "--format=ustar",
+            "-uf",
+            "input.tar",
+            "data",
+            "tail"
+          ],
+          "result": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE data\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE tail\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "1000000000",
+              "mode": 416,
+              "payload": "CURRENT tail\n"
+            }
+          ],
+          "unchanged": false
+        },
+        {
+          "sourceNs": "0",
+          "args": [
+            "--format=ustar",
+            "-uf",
+            "input.tar",
+            "tail",
+            "data"
+          ],
+          "result": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE data\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE tail\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "1000000000",
+              "mode": 416,
+              "payload": "CURRENT tail\n"
+            }
+          ],
+          "unchanged": false
+        },
+        {
+          "sourceNs": "0",
+          "args": [
+            "-uf",
+            "input.tar",
+            "data"
+          ],
+          "result": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE data\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE tail\n"
+            }
+          ],
+          "unchanged": true
+        },
+        {
+          "sourceNs": "0",
+          "args": [
+            "-uf",
+            "input.tar",
+            "data",
+            "tail"
+          ],
+          "result": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE data\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE tail\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "1000000000",
+              "mode": 416,
+              "payload": "CURRENT tail\n"
+            }
+          ],
+          "unchanged": false
+        },
+        {
+          "sourceNs": "0",
+          "args": [
+            "-uf",
+            "input.tar",
+            "tail",
+            "data"
+          ],
+          "result": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE data\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE tail\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "1000000000",
+              "mode": 416,
+              "payload": "CURRENT tail\n"
+            }
+          ],
+          "unchanged": false
+        },
+        {
+          "sourceNs": "1000000000",
+          "args": [
+            "--format=ustar",
+            "-uf",
+            "input.tar",
+            "data"
+          ],
+          "result": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE data\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE tail\n"
+            },
+            {
+              "name": "data",
+              "mtimeNs": "1000000000",
+              "mode": 416,
+              "payload": "CURRENT data\n"
+            }
+          ],
+          "unchanged": false
+        },
+        {
+          "sourceNs": "1000000000",
+          "args": [
+            "--format=ustar",
+            "-uf",
+            "input.tar",
+            "data",
+            "tail"
+          ],
+          "result": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE data\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE tail\n"
+            },
+            {
+              "name": "data",
+              "mtimeNs": "1000000000",
+              "mode": 416,
+              "payload": "CURRENT data\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "1000000000",
+              "mode": 416,
+              "payload": "CURRENT tail\n"
+            }
+          ],
+          "unchanged": false
+        },
+        {
+          "sourceNs": "1000000000",
+          "args": [
+            "--format=ustar",
+            "-uf",
+            "input.tar",
+            "tail",
+            "data"
+          ],
+          "result": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE data\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE tail\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "1000000000",
+              "mode": 416,
+              "payload": "CURRENT tail\n"
+            },
+            {
+              "name": "data",
+              "mtimeNs": "1000000000",
+              "mode": 416,
+              "payload": "CURRENT data\n"
+            }
+          ],
+          "unchanged": false
+        },
+        {
+          "sourceNs": "1000000000",
+          "args": [
+            "-uf",
+            "input.tar",
+            "data"
+          ],
+          "result": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE data\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE tail\n"
+            },
+            {
+              "name": "data",
+              "mtimeNs": "1000000000",
+              "mode": 416,
+              "payload": "CURRENT data\n"
+            }
+          ],
+          "unchanged": false
+        },
+        {
+          "sourceNs": "1000000000",
+          "args": [
+            "-uf",
+            "input.tar",
+            "data",
+            "tail"
+          ],
+          "result": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE data\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE tail\n"
+            },
+            {
+              "name": "data",
+              "mtimeNs": "1000000000",
+              "mode": 416,
+              "payload": "CURRENT data\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "1000000000",
+              "mode": 416,
+              "payload": "CURRENT tail\n"
+            }
+          ],
+          "unchanged": false
+        },
+        {
+          "sourceNs": "1000000000",
+          "args": [
+            "-uf",
+            "input.tar",
+            "tail",
+            "data"
+          ],
+          "result": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE data\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE tail\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "1000000000",
+              "mode": 416,
+              "payload": "CURRENT tail\n"
+            },
+            {
+              "name": "data",
+              "mtimeNs": "1000000000",
+              "mode": 416,
+              "payload": "CURRENT data\n"
+            }
+          ],
+          "unchanged": false
+        }
+      ]
+    },
+    {
+      "format": "v7",
+      "archive": "H4sIAAAAAAAA/+3TMQoCQQxG4dSeYo/wDyZaiwhuu4V9YBvBcu6PbLHMCWZ04X1NUqbIW7OmdSZJF5fJPUp4m7sSbZdMinPIpt53wey23J/z6zGtWfP062MwXM335x/7v9L/0P63P6B/AAAAAAAAAAAAAAAAO5wvSUgZhQAoAAA=",
+      "cases": [
+        {
+          "sourceNs": "-1000000000",
+          "args": [
+            "--format=v7",
+            "-uf",
+            "input.tar",
+            "data"
+          ],
+          "result": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE data\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE tail\n"
+            }
+          ],
+          "unchanged": true
+        },
+        {
+          "sourceNs": "-1000000000",
+          "args": [
+            "--format=v7",
+            "-uf",
+            "input.tar",
+            "data",
+            "tail"
+          ],
+          "result": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE data\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE tail\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "1000000000",
+              "mode": 416,
+              "payload": "CURRENT tail\n"
+            }
+          ],
+          "unchanged": false
+        },
+        {
+          "sourceNs": "-1000000000",
+          "args": [
+            "--format=v7",
+            "-uf",
+            "input.tar",
+            "tail",
+            "data"
+          ],
+          "result": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE data\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE tail\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "1000000000",
+              "mode": 416,
+              "payload": "CURRENT tail\n"
+            }
+          ],
+          "unchanged": false
+        },
+        {
+          "sourceNs": "-1000000000",
+          "args": [
+            "-uf",
+            "input.tar",
+            "data"
+          ],
+          "result": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE data\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE tail\n"
+            }
+          ],
+          "unchanged": true
+        },
+        {
+          "sourceNs": "-1000000000",
+          "args": [
+            "-uf",
+            "input.tar",
+            "data",
+            "tail"
+          ],
+          "result": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE data\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE tail\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "1000000000",
+              "mode": 416,
+              "payload": "CURRENT tail\n"
+            }
+          ],
+          "unchanged": false
+        },
+        {
+          "sourceNs": "-1000000000",
+          "args": [
+            "-uf",
+            "input.tar",
+            "tail",
+            "data"
+          ],
+          "result": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE data\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE tail\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "1000000000",
+              "mode": 416,
+              "payload": "CURRENT tail\n"
+            }
+          ],
+          "unchanged": false
+        },
+        {
+          "sourceNs": "0",
+          "args": [
+            "--format=v7",
+            "-uf",
+            "input.tar",
+            "data"
+          ],
+          "result": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE data\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE tail\n"
+            }
+          ],
+          "unchanged": true
+        },
+        {
+          "sourceNs": "0",
+          "args": [
+            "--format=v7",
+            "-uf",
+            "input.tar",
+            "data",
+            "tail"
+          ],
+          "result": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE data\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE tail\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "1000000000",
+              "mode": 416,
+              "payload": "CURRENT tail\n"
+            }
+          ],
+          "unchanged": false
+        },
+        {
+          "sourceNs": "0",
+          "args": [
+            "--format=v7",
+            "-uf",
+            "input.tar",
+            "tail",
+            "data"
+          ],
+          "result": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE data\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE tail\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "1000000000",
+              "mode": 416,
+              "payload": "CURRENT tail\n"
+            }
+          ],
+          "unchanged": false
+        },
+        {
+          "sourceNs": "0",
+          "args": [
+            "-uf",
+            "input.tar",
+            "data"
+          ],
+          "result": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE data\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE tail\n"
+            }
+          ],
+          "unchanged": true
+        },
+        {
+          "sourceNs": "0",
+          "args": [
+            "-uf",
+            "input.tar",
+            "data",
+            "tail"
+          ],
+          "result": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE data\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE tail\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "1000000000",
+              "mode": 416,
+              "payload": "CURRENT tail\n"
+            }
+          ],
+          "unchanged": false
+        },
+        {
+          "sourceNs": "0",
+          "args": [
+            "-uf",
+            "input.tar",
+            "tail",
+            "data"
+          ],
+          "result": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE data\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE tail\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "1000000000",
+              "mode": 416,
+              "payload": "CURRENT tail\n"
+            }
+          ],
+          "unchanged": false
+        },
+        {
+          "sourceNs": "1000000000",
+          "args": [
+            "--format=v7",
+            "-uf",
+            "input.tar",
+            "data"
+          ],
+          "result": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE data\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE tail\n"
+            },
+            {
+              "name": "data",
+              "mtimeNs": "1000000000",
+              "mode": 416,
+              "payload": "CURRENT data\n"
+            }
+          ],
+          "unchanged": false
+        },
+        {
+          "sourceNs": "1000000000",
+          "args": [
+            "--format=v7",
+            "-uf",
+            "input.tar",
+            "data",
+            "tail"
+          ],
+          "result": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE data\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE tail\n"
+            },
+            {
+              "name": "data",
+              "mtimeNs": "1000000000",
+              "mode": 416,
+              "payload": "CURRENT data\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "1000000000",
+              "mode": 416,
+              "payload": "CURRENT tail\n"
+            }
+          ],
+          "unchanged": false
+        },
+        {
+          "sourceNs": "1000000000",
+          "args": [
+            "--format=v7",
+            "-uf",
+            "input.tar",
+            "tail",
+            "data"
+          ],
+          "result": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE data\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE tail\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "1000000000",
+              "mode": 416,
+              "payload": "CURRENT tail\n"
+            },
+            {
+              "name": "data",
+              "mtimeNs": "1000000000",
+              "mode": 416,
+              "payload": "CURRENT data\n"
+            }
+          ],
+          "unchanged": false
+        },
+        {
+          "sourceNs": "1000000000",
+          "args": [
+            "-uf",
+            "input.tar",
+            "data"
+          ],
+          "result": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE data\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE tail\n"
+            },
+            {
+              "name": "data",
+              "mtimeNs": "1000000000",
+              "mode": 416,
+              "payload": "CURRENT data\n"
+            }
+          ],
+          "unchanged": false
+        },
+        {
+          "sourceNs": "1000000000",
+          "args": [
+            "-uf",
+            "input.tar",
+            "data",
+            "tail"
+          ],
+          "result": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE data\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE tail\n"
+            },
+            {
+              "name": "data",
+              "mtimeNs": "1000000000",
+              "mode": 416,
+              "payload": "CURRENT data\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "1000000000",
+              "mode": 416,
+              "payload": "CURRENT tail\n"
+            }
+          ],
+          "unchanged": false
+        },
+        {
+          "sourceNs": "1000000000",
+          "args": [
+            "-uf",
+            "input.tar",
+            "tail",
+            "data"
+          ],
+          "result": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "members": [
+            {
+              "name": "data",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE data\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "0",
+              "mode": 416,
+              "payload": "ARCHIVE tail\n"
+            },
+            {
+              "name": "tail",
+              "mtimeNs": "1000000000",
+              "mode": 416,
+              "payload": "CURRENT tail\n"
+            },
+            {
+              "name": "data",
+              "mtimeNs": "1000000000",
+              "mode": 416,
+              "payload": "CURRENT data\n"
+            }
+          ],
+          "unchanged": false
+        }
+      ]
+    }
+  ]
+}

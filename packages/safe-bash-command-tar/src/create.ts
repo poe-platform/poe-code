@@ -115,8 +115,11 @@ export async function manifest(context: CommandContext, options: TarOptions, bud
     if (options.metadata.preserveAtime && (entry.type === "0" || entry.type === "5")) {
       if (stat.atimeNs === undefined || stat.mtimeNs === undefined || !context.fs.setattr) fail("filesystem does not support preserving source access times");
     }
-    const headers = encodeEntry(entry, budget.limits, options.format);
-    archiveBytes += headers.reduce((size, header) => size + header.length, 0) + Math.ceil(entry.size / 512) * 512;
+    // Update candidates may be skipped; createArchive validates emitted headers.
+    if (options.mode !== "u") {
+      const headers = encodeEntry(entry, budget.limits, options.format);
+      archiveBytes += headers.reduce((size, header) => size + header.length, 0) + Math.ceil(entry.size / 512) * 512;
+    }
     const recursion = stat.type === "directory" && !(options.oneFileSystem && crossDevice) && (operand.recursion ?? options.recursion);
     await storage.append({ path, canonical, stat, ino: node.ino, entry, recursion, ...(sourceLink === undefined ? {} : { sourceLink }) });
     if (recursion) {

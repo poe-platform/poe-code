@@ -12,7 +12,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): string
   const settings = new Map(root.attributes.map(a => [a.name, a.value]));
   const records: string[][] = [["$", settings.get("f") ?? "1", settings.get("ts") ?? "0.000005"]];
   const aliases: Readonly<Record<string, string>> = {
-    VCO: "158", And: "150", Nand: "151", Or: "152", Nor: "153", Xor: "154", DFlipFlop: "155", JKFlipFlop: "156", LED: "162", VarRail: "172", sw: "170", as: "159", as2: "160", pt: "174", CC2: "179", tl: "171", dd: "419", ctr: "164", aout: "211", rl: "178", Schmitt: "182", InvertingSchmitt: "183"
+    PhaseComp: "161", VCO: "158", And: "150", Nand: "151", Or: "152", Nor: "153", Xor: "154", DFlipFlop: "155", JKFlipFlop: "156", LED: "162", VarRail: "172", sw: "170", as: "159", as2: "160", pt: "174", CC2: "179", tl: "171", dd: "419", ctr: "164", aout: "211", rl: "178", Schmitt: "182", InvertingSchmitt: "183"
   };
   const relayModels = new Map<string, { flags: number; params: string[] }>();
   const zenerModels = new Map<string, string[]>();
@@ -81,7 +81,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): string
     const flagValue = Number(flags);
     if (!Number.isSafeInteger(flagValue) || flagValue < 0) throw new Error(`invalid flags on <${name}>`);
     let params: string[];
-    if (["w", "g", "O", "b", "Line", "VCO"].includes(name)) {
+    if (["w", "g", "O", "b", "Line", "VCO", "PhaseComp"].includes(name)) {
       params = [];
       if (name === "g") get("sy");
       if (name === "O") get("sc");

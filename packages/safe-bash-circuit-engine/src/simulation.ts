@@ -294,7 +294,7 @@ export class CircuitSimulation {
         connect(pins[0]!, pins[2]!); connect(pins[1]!, pins[3]!);
         continue;
       }
-      if (e.kind === "comparator") {
+      if (e.kind === "comparator" || e.kind === "phase-comparator") {
         connect(pins[0]!, pins[0]!); connect(pins[1]!, pins[1]!); connect(pins[2]!, ground);
         continue;
       }
@@ -403,7 +403,7 @@ export class CircuitSimulation {
     this.capacitorResistance = series;
     let size = this.nodeCount;
     this.sourceIndices = circuit.elements.map(e => {
-      const count = e.kind === "vco" ? 3 : e.kind === "flip-flop" ? 2 : (e.kind === "decade" || e.kind === "binary-counter") ? e.params[0]! : ["voltage", "rail", "sweep", "am-source", "fm-source", "opamp", "comparator", "current-conveyor", "logic-input", "inverter", "schmitt", "and", "nand", "or", "nor", "xor"].includes(e.kind) ? 1 : 0;
+      const count = e.kind === "vco" ? 3 : e.kind === "flip-flop" ? 2 : (e.kind === "decade" || e.kind === "binary-counter") ? e.params[0]! : ["voltage", "rail", "sweep", "am-source", "fm-source", "opamp", "comparator", "phase-comparator", "current-conveyor", "logic-input", "inverter", "schmitt", "and", "nand", "or", "nor", "xor"].includes(e.kind) ? 1 : 0;
       const offset = size; size += count; return count ? offset : -1;
     });
     this.size = size;
@@ -534,7 +534,7 @@ export class CircuitSimulation {
     // linear circuit propagates one stage per step; analog devices can request
     // further solves that propagate those outputs within the same timestep.
     const nonlinear = this.circuit.elements.some(e => ["diode", "led", "transistor", "mosfet", "jfet", "opamp", "comparator", "decade"].includes(e.kind));
-    const hasLogic = this.circuit.elements.some(e => ["and", "nand", "or", "nor", "xor", "flip-flop", "binary-counter", "timer", "decade"].includes(e.kind));
+    const hasLogic = this.circuit.elements.some(e => ["and", "nand", "or", "nor", "xor", "flip-flop", "binary-counter", "phase-comparator", "timer", "decade"].includes(e.kind));
     const junctionOnly = !hasLogic && !this.circuit.elements.some(e => e.kind === "opamp" || e.kind === "comparator");
     const hasJunction = this.circuit.elements.some(e => ["diode", "led", "transistor"].includes(e.kind));
     const hasFet = this.circuit.elements.some(e => e.kind === "mosfet" || e.kind === "jfet");
@@ -740,6 +740,21 @@ export class CircuitSimulation {
           }
           current(pins[row]!, -1, offset);
         }
+      } else if (e.kind === "phase-comparator") {
+        const k = this.sourceIndices[i]!;
+        // Two rising-edge latches drive high/low until the opposite input
+        // arrives. Simultaneous set resets both, disconnecting the output.
+        // Bits 2/3 retain sampled input levels independently of the latches.
+        if (iteration === 0) {
+          const first = at(a) > 2.5, second = at(b) > 2.5;
+          let latch = digital[i]! & 3;
+          if (first && !(digital[i]! & 4)) latch |= 1;
+          if (second && !(digital[i]! & 8)) latch |= 2;
+          digital[i] = (latch === 3 ? 0 : latch) | (first ? 4 : 0) | (second ? 8 : 0);
+        }
+        const drive = digital[i]! & 3;
+        if (drive) voltageSource(output, -1, k, drive === 1 ? 5 : 0);
+        else add(k, k, 1); // No output branch; the unused source current is zero.
       } else if (e.kind === "vco") {
         const pins = this.nodes[i]!, k = this.sourceIndices[i]!;
         // The latch samples the preceding step, while the timing current
@@ -1044,6 +1059,7 @@ export class CircuitSimulation {
         currents[1] = t.mutual * v1 + t.secondary * v2 + t.source2;
         currents[2] = -currents[0]; currents[3] = -currents[1];
       }
+      else if (e.kind === "phase-comparator") currents[2] = solution[this.sourceIndices[i]!]!;
       else if (e.kind === "vco") {
         const k = this.sourceIndices[i]!;
         currents[1] = solution[k]!;

@@ -3,6 +3,18 @@ import type { AdapterContext, Document, SerializedDocument } from "./types.js";
 import {plainCharacterWidth, plainCellLeftPadding} from "./plain-table.js";
 import { PandocError } from "./errors.js";
 
+/** Pandoc's Unicode script alphabet excludes letters and existing scripts. */
+export function plainScriptText(text: string, subscript: boolean): string | undefined {
+  let output = "";
+  for (const char of text) {
+    const index = "0123456789+-=()−".indexOf(char);
+    if (index >= 0) output += (subscript ? "₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎₋" : "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾⁻")[index];
+    else if (/[\t\n\v\f\r\p{Zs}]/u.test(char)) output += char;
+    else return undefined;
+  }
+  return output;
+}
+
 export function plainListPrefix(start: number, index: number, style: string, delimiter: string): string {
   let n = start + index, numeral = String(n);
   if (style === "LowerAlpha" || style === "UpperAlpha") {
@@ -36,6 +48,13 @@ class Plain {
     this.context.report({code: "W_RAW_CONTENT", operation: this.context.operation ?? "write", format: "plain", location: path, message: "Raw source retained verbatim; its meaning is unsupported"});
     return source || " ";
   }
+  async subscriptInlines(nodes: readonly Inline[]): Promise<boolean> {
+    for (const node of nodes) {
+      await this.context.cooperate();
+      if (node.t === "Span" ? !await this.subscriptInlines(node.c[1]) : !["Str", "Space", "SoftBreak", "LineBreak"].includes(node.t)) return false;
+    }
+    return true;
+  }
   async inline(nodes: readonly Inline[], path: string): Promise<string> {
     const parts: string[] = [];
     for(const [i, node] of nodes.entries()) {
@@ -48,6 +67,16 @@ class Plain {
         case "LineBreak": parts.push("\n"); break;
         case "Strikeout": {
           if (node.c.length) parts.push(this.join(["~~", await this.inline(node.c, `${p}.c`), "~~"]));
+          break;
+        }
+        case "Subscript": case "Superscript": {
+          const text = await this.inline(node.c, `${p}.c`);
+          this.context.checkpoint(text.length + 1);
+          this.context.charge("retainedBytes", text.length * 2);
+          // Native Pandoc retries rendered content as superscript when the
+          // subscript contains other inline kinds (for example Emph or Code).
+          const script = plainScriptText(text, node.t === "Subscript" && await this.subscriptInlines(node.c));
+          parts.push(script ?? this.join([node.t === "Subscript" ? "_(" : "^(", text, ")"]));
           break;
         }
         case "Code": parts.push(node.c[1]); break;

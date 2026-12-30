@@ -1,5 +1,5 @@
 import {layoutRetainedPlainTable} from "./retained-plain-table.js";
-import {plainListPrefix} from "./plain-writer.js";
+import {plainListPrefix, plainScriptText} from "./plain-writer.js";
 import {emitRetainedOutput, reserveRetainedOutput} from "./retained-output-budgets.js";
 import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {BackedText, emptyText, type TextRange} from "./backed-text.js";
@@ -67,6 +67,42 @@ class PlainTape {
   private async tag(node: number): Promise<string> {return (await this.tree.smallText((await this.tree.property(node, "t"))!, 32))!;}
   private list(node: number, path: number, mode: string, sep = "", skip = false, byCount = false): Job {return {op: "list", node, path, mode, sep, skip, byCount};}
   private post(node: number, path: number, mode: string): Job {return {op: "post", node, path, mode};}
+  private async subscriptInlines(root: number): Promise<boolean> {
+    let parent = root, node = root + 32;
+    while (true) {
+      await this.context.cooperate();
+      if (node >= (await this.tree.describe(parent)).end) {
+        if (parent === root) return true;
+        const content = (await this.tree.describe(parent)).parent;
+        const span = await this.tree.describe((await this.tree.describe(content)).parent);
+        parent = span.parent; node = span.end;
+        continue;
+      }
+      const tag = await this.tag(node);
+      if (tag === "Span") {
+        parent = await this.at((await this.tree.property(node, "c"))!, 1); node = parent + 32;
+      } else {
+        if (!["Str", "Space", "SoftBreak", "LineBreak"].includes(tag)) return false;
+        node = (await this.tree.describe(node)).end;
+      }
+    }
+  }
+  private async script(value: TextRange, subscript: boolean, prefix: string): Promise<TextRange> {
+    if (Number.isFinite(this.context.limits.retainedBytes)) this.context.charge("retainedBytes", value.units * 2);
+    // Check the entire script before emitting Unicode: a later unsupported
+    // character makes the whole script fall back to its original text.
+    for await (const chunk of this.text.chunks(value)) if (plainScriptText(chunk, subscript) === undefined) {
+      const output = await this.text.from([prefix]);
+      await this.text.append(output, value);
+      await this.text.append(output, await this.text.from([")"]));
+      this.reserveJoin(output, 3);
+      return output;
+    }
+    const chunks = this.text.chunks(value);
+    return this.text.from((async function* () {
+      for await (const chunk of chunks) yield plainScriptText(chunk, subscript)!;
+    })());
+  }
   async render(): Promise<TextRange> {
     const blocks = (await this.tree.property(this.tree.rootPosition, "blocks"))!;
     await this.push(this.list(blocks, await this.path(0, "$.blocks"), "block", "", true));
@@ -79,6 +115,9 @@ class PlainTape {
       if (job.op === "empty") {result = emptyText(); count = 0; continue;}
       if (job.op === "scalar") {result = await this.text.from(this.tree.scalarChunks(job.node)); count = 1; continue;}
       if (job.op === "post") {
+        if (job.mode === "Subscript" || job.mode === "Superscript") {
+          result = await this.script(result, job.mode === "Subscript" && await this.subscriptInlines(job.node), job.mode === "Subscript" ? "_(" : "^(");
+        }
         if (job.mode === "wrap" && !(this.options.wrap === "none" || this.options.wrap === "preserve" || this.options.wrap === undefined && this.options.columns === undefined)) {
           if (Number.isFinite(this.context.limits.retainedBytes)) this.context.charge("retainedBytes", result.units * 4);
           if (Number.isFinite(this.context.limits.references) || Number.isFinite(this.context.limits.retainedBytes)) this.context.charge("references", result.units + 1);
@@ -215,6 +254,10 @@ class PlainTape {
         if (tag === "Strikeout") {
           if ((await this.tree.describe(content!)).children)
             await this.push({...this.post(job.node, job.path, "surround"), first: "~~", rest: "~~"});
+          await this.push({op: "inlines", node: content!, path: cp}); continue;
+        }
+        if (tag === "Subscript" || tag === "Superscript") {
+          await this.push(this.post(content!, cp, tag));
           await this.push({op: "inlines", node: content!, path: cp}); continue;
         }
         if (tag === "Quoted") {

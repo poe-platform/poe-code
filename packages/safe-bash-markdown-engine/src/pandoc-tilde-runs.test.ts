@@ -12,6 +12,31 @@ const extensions = {pandoc_markdown: true, subscript: true, strikeout: true};
 const emptySubscript: Inline = {t: "Subscript", c: []};
 const strikeout: Inline = {t: "Strikeout", c: [{t: "Str", c: "alpha"}]};
 
+// Recorded with Pandoc 3.15 -f markdown-smart (also -strikeout/-subscript) -t json.
+for (const strikeout of [false, true]) {
+  for (const subscript of [false, true]) {
+    for (const [text, expected] of [
+      ["~alpha~", [{t: "Subscript", c: [{t: "Str", c: "alpha"}]}]],
+      ["~alpha~~", [{t: "Subscript", c: [{t: "Str", c: "alpha"}]}, {t: "Str", c: "~"}]],
+      ["~alpha~~~", [{t: "Subscript", c: [{t: "Str", c: "alpha"}]}]],
+      ["~alpha~~~~", [{t: "Subscript", c: [{t: "Str", c: "alpha"}]}, {t: "Str", c: "~"}]],
+      ["~雪~~", [{t: "Subscript", c: [{t: "Str", c: "雪"}]}, {t: "Str", c: "~"}]],
+      ["Status: ~H2O~~.", [{t: "Str", c: "Status:"}, {t: "Space"}, {t: "Subscript", c: [{t: "Str", c: "H2O"}]}, {t: "Str", c: "~."}]],
+      ["**~雪~~**", [{t: "Strong", c: [{t: "Subscript", c: [{t: "Str", c: "雪"}]}, {t: "Str", c: "~"}]}]],
+    ] satisfies [string, Inline[]][]) {
+      test(`Pandoc subscript closing runs (${strikeout}, ${subscript}): ${text}`, async () => {
+        const ext = {...extensions, strikeout, subscript};
+        const document = await parseCommonMarkBlocks(text, context, "input.md", ext);
+        const paragraph = document.blocks[0];
+        assert.ok(paragraph?.kind === "paragraph");
+        const disabled: Inline[] = text.startsWith("**") ? [{t: "Strong", c: [{t: "Str", c: text.slice(2, -2)}]}]
+          : text.startsWith("Status:") ? [{t: "Str", c: "Status:"}, {t: "Space"}, {t: "Str", c: text.slice(8)}] : [{t: "Str", c: text}];
+        assert.deepEqual(await parseCommonMarkInlines(paragraph.inline, document.definitions, context, ext), subscript ? expected : disabled);
+      });
+    }
+  }
+}
+
 // Recorded with Pandoc 3.15 -f markdown-strikeout -t json.
 for (const [text, suffix] of [["~~alpha~~", ""], ["~~~~alpha~~", ""], ["~~alpha~~~", "~"]] as const) {
   test(`Pandoc empty subscripts with strikeout disabled: ${text}`, async () => {

@@ -227,6 +227,7 @@ export async function parseCommonMarkInlines(
   let tail = root;
   const spans: {node: Node; attributes: Attr; delimiter: Delimiter | null; bracket: Bracket | null}[] = [];
   let delimiter: Delimiter | null = null;
+  let subscriptOpener: Delimiter | null = null;
   let bracket: Bracket | null = null;
   let bracketCount = 0;
   let delimiterCount = 0;
@@ -248,6 +249,7 @@ export async function parseCommonMarkInlines(
     else tail = node.previous ?? root;
   };
   const removeDelimiter = (entry: Delimiter): void => {
+    if (entry === subscriptOpener) subscriptOpener = null;
     if (entry.previous) entry.previous.next = entry.next;
     if (entry.next) entry.next.previous = entry.previous;
     else delimiter = entry.previous;
@@ -450,7 +452,9 @@ export async function parseCommonMarkInlines(
     const quote = extensions.smart && (char === "'" || char === '"');
     if (quote || char === "*" || char === "_" || char === "^" && extensions.superscript || char === "~" && (extensions.strikeout || extensions.subscript)) {
       let end = i;
-      while (text[end] === char && (!quote || end === i)) { context.checkpoint(); end++; }
+      // Reserve the first tilde for the active subscript; scan the remainder separately.
+      const subscriptClose = char === "~" && subscriptOpener?.scriptEnd === i;
+      while (text[end] === char && (!(quote || subscriptClose) || end === i)) { context.checkpoint(); end++; }
       const script = end - i === 1 && (char === "^" && extensions.superscript || char === "~" && extensions.subscript);
       let scriptEnd: number | undefined;
       if (script) {
@@ -484,6 +488,8 @@ export async function parseCommonMarkInlines(
       }
       if (delimiter) delimiter.next = entry;
       delimiter = entry;
+      if (subscriptClose) subscriptOpener = null;
+      else if (pandocTildes && char === "~" && script && entry.open) subscriptOpener = entry;
       i = end;
       continue;
     }
@@ -693,6 +699,7 @@ export async function parseCommonMarkInlines(
     let fragments: string[] = [];
     let length = 0;
     const push = (value: Inline): void => {
+      if (pandocTildes && value.t === "Subscript" && !value.c.length && result.at(-1)?.t === "Subscript") return;
       context.charge("nodes", 1);
       context.charge("retainedBytes", 64);
       result.push(value);

@@ -48,7 +48,7 @@ async function clipped(document: IndexedDocument, position: number, width: numbe
         continue;
       }
       const cells = character === "\0" || character === "\u0007" || character === "\f" || character === "\v" ? 0
-        : cLocale && character >= "\u0080" ? 0 : character < "\u00a0" ? 1 : portableWidth(character.codePointAt(0)!);
+        : cLocale && character >= "\u0080" ? 0 : character < "\u00a0" || character === "\u00ad" ? 1 : portableWidth(character.codePointAt(0)!);
       // Retain the input cursor beyond the edge so backspaces can return into view.
       let next = character === "\b" ? Math.max(0, inputColumn - 1) : character === "\t" ? inputColumn + tabsize - inputColumn % tabsize : inputColumn + cells;
       inputColumn = next;

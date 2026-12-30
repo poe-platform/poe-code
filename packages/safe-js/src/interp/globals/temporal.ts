@@ -14,7 +14,7 @@ import { retainValues } from "../resources.js";
 import { objectToPrimitive, sandboxNumber, type PrimitiveConversionState } from "../string-coercion.js";
 import { createSandboxTemporalInstant, isSandboxTemporalInstant, temporalInstantEpoch } from "../temporal-instant.js";
 import { createSandboxClosure, type SandboxCallContext, type SandboxClosure, type SandboxValue } from "../values.js";
-import { budgetedBigInt, sandboxBigInt } from "./bigint.js";
+import { budgetedBigInt } from "./bigint.js";
 import { formatTemporalInstant } from "./temporal-instant-format.js";
 import { roundTemporalInstant } from "./temporal-instant-round.js";
 import { readTemporalDuration } from "./temporal-duration-input.js";
@@ -29,6 +29,11 @@ import { differenceTemporalInstant } from "./temporal-instant-difference.js";
 import { createSandboxTemporalZonedDateTime, isSandboxTemporalZonedDateTime, temporalZonedDateTimeFields } from "../temporal-zoned-date-time.js";
 import { parseTemporalTimeZoneString } from "../temporal-time-zone-string.js";
 import { createTemporalNowNamespace } from "./temporal-now.js";
+
+type InstantInputState = {
+  phase: "value" | "cost" | "done"; index: number; current?: SandboxValue; epoch?: bigint;
+  conversion?: PrimitiveConversionState;
+};
 
 export function createTemporalGlobal(realmBudget: Budget, clock: SandboxClosure, defaultTimeZone: SandboxClosure) {
   const namespace=createIntrinsicObject();
@@ -178,20 +183,36 @@ export function createTemporalGlobal(realmBudget: Budget, clock: SandboxClosure,
   const compare=createSandboxClosure({guest:true,sandbox:true,name:"compare",length:2,
     call:async ([first,second],context)=>{
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-      let firstEpoch: SandboxValue;
-      const release=retainValues(budget,()=>[first,second,firstEpoch]);
+      const frame=context?.reflectionFrame;
+      const state=(frame?.state ?? {phase:"first",input:{phase:"value",index:0}}) as {
+        phase:"first"|"second";input:InstantInputState;first?:bigint;
+      };
+      if(frame!==undefined)frame.state=state;
+      const release=retainValues(budget,()=>[first,second,state]);
       try {
-        firstEpoch=await toInstantEpoch(first,context);
-        const secondEpoch=await toInstantEpoch(second,context);
-        return firstEpoch<secondEpoch?-1:firstEpoch>secondEpoch?1:0;
+        if(state.phase==="first") {
+          state.first=await toInstantEpoch(first,context,state.input);
+          state.input={phase:"value",index:0};state.phase="second";
+        }
+        const secondEpoch=await toInstantEpoch(second,context,state.input);
+        return state.first!<secondEpoch?-1:state.first!>secondEpoch?1:0;
       } finally {release();}
     }});
+  reflectionMethods.set(compare,"Temporal.Instant.compare");
   Object.defineProperty(materializeFunctionProperties(constructor),"compare",{value:compare,writable:true,configurable:true});
   const equals=createSandboxClosure({guest:true,sandbox:true,name:"equals",length:1,
     call:async ([other],context)=>{
-      const epoch=temporalInstantEpoch(context?.thisValue);
-      return epoch===await toInstantEpoch(other,context);
+      const budget=realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
+      const epoch=temporalInstantEpoch(context?.thisValue),frame=context?.reflectionFrame;
+      const state=(frame?.state ?? {phase:"second",input:{phase:"value",index:0}}) as {
+        phase:"second";input:InstantInputState;
+      };
+      if(frame!==undefined)frame.state=state;
+      const release=retainValues(budget,()=>[other,state]);
+      try {return epoch===await toInstantEpoch(other,context,state.input);}
+      finally {release();}
     }});
+  reflectionMethods.set(equals,"Temporal.Instant.equals");
   const round=createSandboxClosure({guest:true,sandbox:true,name:"round",length:1,
     call:async ([options],context)=>{
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
@@ -286,15 +307,26 @@ export function createTemporalGlobal(realmBudget: Budget, clock: SandboxClosure,
   registerIntrinsicObject(realmBudget,namespace);
   return namespace;
 
-  async function toInstantEpoch(input: SandboxValue,context?: SandboxCallContext): Promise<bigint> {
+  async function toInstantEpoch(input: SandboxValue,context?: SandboxCallContext,progress?:InstantInputState): Promise<bigint> {
     const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-    if (isSandboxTemporalInstant(input)) return temporalInstantEpoch(input);
-    if (isSandboxTemporalZonedDateTime(input)) return temporalZonedDateTimeFields(input).epochNanoseconds;
-    const primitive=input!==null && typeof input==="object"
-      ?await objectToPrimitive(input,budget,context,new Set(),"string"):input;
-    if (typeof primitive!=="string") throw new TypeError("Instant input must be a string or Temporal value.");
-    budget.allocateString(primitive);
-    budget.visitNode(primitive.length);
-    return TemporalBackend.Instant.from(budget.allocateString(prepareTemporalString(primitive))).epochNanoseconds;
+    const state=progress ?? {phase:"value",index:0};
+    if(state.phase==="value") {
+      if(isSandboxTemporalInstant(input) || isSandboxTemporalZonedDateTime(input)) {
+        state.epoch=isSandboxTemporalInstant(input)?temporalInstantEpoch(input):temporalZonedDateTimeFields(input).epochNanoseconds;
+        state.phase="done";
+      } else {
+        state.current=input!==null && typeof input==="object"
+          ?await objectToPrimitive(input,budget,context,new Set(),"string",false,state.conversion ??= {phase:"exotic-get",index:0,hook:undefined}):input;
+        delete state.conversion;state.phase="cost";
+      }
+    }
+    if(state.phase==="cost") {
+      if(typeof state.current!=="string")throw new TypeError("Instant input must be a string or Temporal value.");
+      budget.allocateString(state.current);
+      while(state.index<state.current.length){budget.visitNode();state.index++;}
+      state.epoch=TemporalBackend.Instant.from(budget.allocateString(prepareTemporalString(state.current))).epochNanoseconds;
+      delete state.current;state.index=0;state.phase="done";
+    }
+    return state.epoch!;
   }
 }

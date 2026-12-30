@@ -6,6 +6,8 @@ import type {PrimitiveConversionState} from "./string-coercion.js";
 import type {SandboxCallContext,SandboxClosure,SandboxValue} from "./values.js";
 
 export const reflectionPaths = {
+  "Temporal.Instant.compare": ["Temporal", "Instant", "compare"],
+  "Temporal.Instant.equals": ["Temporal", "Instant", "prototype", "equals"],
   "Temporal.Instant.create": ["Temporal", "Instant"],
   "Temporal.ZonedDateTime.create": ["ZonedDateTime"],
   "Temporal.Instant.from": ["Temporal", "Instant", "from"],
@@ -458,6 +460,7 @@ export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
   "String.slice", "String.substring", "String.substr",
   "String.fromCharCode", "String.fromCodePoint",
   "String.raw",
+  "Temporal.Instant.compare", "Temporal.Instant.equals",
   "Temporal.Instant.create", "Temporal.ZonedDateTime.create",
   "Temporal.Instant.from", "Temporal.Instant.fromEpochMilliseconds", "Temporal.Instant.fromEpochNanoseconds",
   "Temporal.PlainTime.from", "Temporal.PlainTime.with",

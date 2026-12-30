@@ -106,9 +106,9 @@ export function createNlWithSettings(limits: StreamFormatLimits): CommandDefinit
             else format = text;
             break;
         }
-      });
+      }, error => { errors.push(error); });
     } finally {
-      // GNU defers style/format failures, preserving diagnostics even before a fatal option.
+      // GNU defers syntax/style/format failures, preserving diagnostics before a fatal option.
       for (const error of errors) await diagnostic(session.context, error);
     }
     if (information !== undefined) {

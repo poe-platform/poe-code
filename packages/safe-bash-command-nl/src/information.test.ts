@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
-import { createCommandArguments } from "safe-bash-contracts";
-import { createNlCommand } from "./index.js";
+import { CommandRegistry, createCommandArguments, type CommandDefinition } from "safe-bash-contracts";
+import { createNlCommand, createNlCommands, nlCommands } from "./index.js";
 
-async function run(args: string[], env: Record<string, string> = {}) {
+async function run(args: string[], env: Record<string, string> = {}, command = createNlCommand(), events: string[] = []) {
   let stdout = "", stderr = "", consumed = false;
-  const result = await createNlCommand().execute({
+  const result = await command.execute({
     command: "nl", ...createCommandArguments(args), cwd: "/", env: { LC_ALL: "C", ...env },
     fs: createMemoryFuseFileSystem(),
     stdin: { async *[Symbol.asyncIterator]() { consumed = true; yield new TextEncoder().encode("A\n"); } },
-    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); events.push("stdout"); } },
+    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); events.push("stderr"); } },
     signal: new AbortController().signal,
   });
   return { ...result, stdout, stderr, consumed };
@@ -70,7 +70,7 @@ test("nl retains all style/format diagnostics while parsing subsequent options",
     const result = await run(["-bbad", "-nbad", ...suffix], { POSIXLY_CORRECT: "" });
     assert.deepEqual(result, { exitCode: 1, stdout: "", stderr: errors, consumed: false });
   }
-  for (const fatal of ["-wbad", "--unknown", "-bp["]) {
+  for (const fatal of ["-wbad", "-bp["]) {
     const result = await run(["-bbad", "-nbad", fatal, "--help"]);
     assert.equal(result.exitCode, 1);
     assert.equal(result.stdout, "");
@@ -79,6 +79,62 @@ test("nl retains all style/format diagnostics while parsing subsequent options",
     assert.equal(result.consumed, false);
   }
 });
+
+const factories: Record<string, () => CommandDefinition | Promise<CommandDefinition>> = {
+  direct: createNlCommand,
+  family: () => createNlCommands()[0]!,
+  plugin: async () => {
+    const commands = new CommandRegistry();
+    await nlCommands().setup({ commands, use() {}, registerFileSystem() {} });
+    return commands.get("nl")!;
+  },
+};
+
+for (const [factory, create] of Object.entries(factories)) {
+  for (const syntax of ["--audit-unknown", "-Q", "--num", "--no-renumber=x", "--help=x"]) {
+    test(`nl ${factory} defers ${syntax} until after information options`, async () => {
+      const command = await create();
+      const failure = await run([syntax], {}, command);
+      assert.equal(failure.exitCode, 1);
+      assert.equal(failure.stdout, "");
+      assert.match(failure.stderr, /^nl: /);
+      assert.equal(failure.consumed, false);
+      for (const information of ["--help", "--hel", "--version", "--v"]) {
+        const expected = await run([information], {}, command);
+        const events: string[] = [];
+        assert.deepEqual(await run([syntax, information], {}, command, events), { ...expected, stderr: failure.stderr });
+        assert.equal(events[0], "stderr");
+        assert.equal(events.at(-1), "stdout");
+        assert.deepEqual(await run([information, syntax], {}, command), expected);
+      }
+      for (const [suffix, env] of [
+        [["--", "--help"], {}], [["missing", "--help"], { POSIXLY_CORRECT: "" }],
+        [["-s", "--help"], {}], [["--number-s=--help"], {}],
+      ] as [string[], Record<string, string>][]) {
+        assert.deepEqual(await run([syntax, ...suffix], env, command), failure);
+      }
+    });
+  }
+
+  test(`nl ${factory} retains mixed diagnostics and stops at fatal numeric errors`, async () => {
+    const command = await create();
+    const args = ["-bbad", "--unknown", "-QZnbad", "--help=x"];
+    const errors = "nl: invalid numbering style: 'bad'\nnl: unrecognized option '--unknown'\n"
+      + "nl: invalid option -- 'Q'\nnl: invalid option -- 'Z'\nnl: invalid line numbering format: 'bad'\n"
+      + "nl: option '--help' does not take an argument\n";
+    const help = await run(["--help"], {}, command);
+    assert.deepEqual(await run([...args, "--hel"], {}, command), { ...help, stderr: errors });
+    assert.deepEqual(await run(args, {}, command), { exitCode: 1, stdout: "", stderr: errors, consumed: false });
+    for (const fatal of ["-wbad", "-ibad", "-vbad", "-lbad", "-w", "--number-width"]) {
+      const suffix = fatal === "-w" || fatal === "--number-width" ? [fatal] : [fatal, "--help"];
+      const failure = await run(suffix, {}, command);
+      assert.deepEqual(await run([...args, ...suffix], {}, command), { ...failure, stderr: errors + failure.stderr });
+      assert.equal(failure.exitCode, 1);
+      assert.equal(failure.stdout, "");
+      assert.equal(failure.consumed, false);
+    }
+  });
+}
 
 test("nl consumes information-looking values and respects option boundaries", async () => {
   const consumed = await run(["--number-s", "--help", "-w1"]);

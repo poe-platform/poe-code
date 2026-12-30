@@ -128,6 +128,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): { reco
     else if (name === "mux" || name === "dmux") params = [get("se", "2"), get("im", "0")];
     else if (name === "ssd") { params = [get("ba", "7"), get("ex", "0"), get("di", "0")]; get("bi"); }
     else if (name === "SevenSegDecoder") params = [get("bi", "4"), get("sgt", "0")];
+    else if (name === "SipoShift" || name === "PisoShift") params = [get("bi", "8"), get("dt", "0"), name === "PisoShift" ? get("v2", "0") : "0"];
     else if (name === "Latch") {
       const bits = get("bi", "4"), count = Number(bits);
       if (!Number.isInteger(count) || count < 1 || count > 32) throw new Error("latch bit count must be 1..32");
@@ -179,7 +180,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): { reco
       // saved output initializes its complement before the first solve.
       params = [saved || "0", !saved && name === "JKFlipFlop" ? "0" : Number(saved || "0") > 2.5 ? "0" : "5"];
     }
-    else if (["And", "Nand", "Or", "Nor", "Xor"].includes(name)) params = [get("in", "2"), get("o", "0"), "5"];
+    else if (["And", "Nand", "Or", "Nor", "Xor", "Xnor"].includes(name)) params = [get("in", "2"), get("o", "0"), "5"];
     else if (name === "z") {
       const model = get("mo", "default-zener"), custom = zenerModels.get(model);
       if (!custom && model !== "default-zener") throw new Error(`unsupported Zener model '${model}'`);

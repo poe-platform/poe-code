@@ -53,6 +53,19 @@ export function elementPins(element: CircuitElement, circuitFlags = 0): readonly
     return Array.from({ length: count }, (_, bit): Point => [x + (element.flags & 1024 ? 4 * spacing : 0),
       y + (element.flags & 2048 ? bit : count - 1 - bit) * spacing]);
   }
+  if (element.kind === "shift-register") {
+    const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32, count = element.params[0]!, parallel = element.type === "PisoShift";
+    const span = count + (parallel ? 3 : 2), rotated = Boolean(element.flags & 4096);
+    const point = (column: number, row: number): Point => {
+      let a = rotated ? row + 1 : column, b = rotated ? column - 1 : row;
+      if (element.flags & 1024) a = (rotated ? 4 : span) - a;
+      if (element.flags & 2048) b = (rotated ? span - 2 : 2) - b;
+      return [x + a * spacing, y + b * spacing];
+    };
+    return parallel ? [point(0, 1), point(0, 2), point(span, 1), ...(element.flags & 2 ? [point(0, 0)] : []),
+      ...Array.from({ length: count }, (_, bit) => point(count + 1 - bit, -1))]
+      : [point(0, 1), point(0, 2), ...Array.from({ length: count }, (_, bit) => point(bit + 2, -1))];
+  }
   if (element.kind === "latch") {
     const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32, count = element.params[0]!;
     const height = count + (element.flags & 8 ? 1 : 0);
@@ -171,7 +184,7 @@ export function elementPins(element: CircuitElement, circuitFlags = 0): readonly
     return [point(0, 1), point(count, 2), ...Array.from({ length: count }, (_, i) => point(i + 1, -1)),
       ...(element.flags & 2 ? [point(2, 2)] : [])];
   }
-  if (["and", "nand", "or", "nor", "xor"].includes(element.kind)) {
+  if (["and", "nand", "or", "nor", "xor", "xnor"].includes(element.kind)) {
     const count = element.params[0]!, spacing = element.flags & 1 ? 8 : 16;
     const dx = element.end[0] - element.start[0], dy = element.end[1] - element.start[1], length = Math.hypot(dx, dy);
     if (!length) throw new Error(`line ${element.line}: logic gate requires a direction`);

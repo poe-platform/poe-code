@@ -245,17 +245,18 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       });
       emit("</g>"); continue;
     }
-    if (element.kind === "timer" || element.kind === "decade" || element.kind === "current-conveyor" || element.kind === "flip-flop" || element.kind === "binary-counter" || element.kind === "latch" || element.kind === "vco" || element.kind === "phase-comparator" || element.kind === "segment-decoder" || element.kind === "multiplexer" || element.kind === "demultiplexer" || element.kind === "adc" || element.kind === "dac" || element.kind === "rom") {
+    if (element.kind === "timer" || element.kind === "decade" || element.kind === "current-conveyor" || element.kind === "flip-flop" || element.kind === "binary-counter" || element.kind === "latch" || element.kind === "shift-register" || element.kind === "vco" || element.kind === "phase-comparator" || element.kind === "segment-decoder" || element.kind === "multiplexer" || element.kind === "demultiplexer" || element.kind === "adc" || element.kind === "dac" || element.kind === "rom") {
       const spacing = element.flags & 1 ? 16 : 32, timer = element.kind === "timer", conveyor = element.kind === "current-conveyor";
+      const shift = element.kind === "shift-register", parallel = element.type === "PisoShift", rotated = shift && Boolean(element.flags & 4096);
       const converter = element.kind === "adc" || element.kind === "dac", rom = element.kind === "rom";
       const mux = element.kind === "multiplexer", multiplexer = mux || element.kind === "demultiplexer";
       const decoder = element.kind === "segment-decoder", phase = element.kind === "phase-comparator", vco = element.kind === "vco", counter = element.kind === "binary-counter", latch = element.kind === "latch", flip = element.kind === "flip-flop", d = element.type === "155";
       const bodyX = x + spacing / 2, bodyY = y - spacing / 2;
-      const bodyWidth = converter || rom ? spacing * 2 : multiplexer ? spacing * (element.params[0]! + 1) : decoder ? spacing * 3 : phase || vco || conveyor || flip || counter || latch ? spacing * 2 : timer ? spacing * 3 : spacing * element.params[0]!;
-      const bodyHeight = latch ? spacing * (element.params[0]! + 1 + (element.flags & 8 ? 1 : 0)) : rom ? spacing * (Math.max(element.params[0]!, element.params[1]!) + 1) : converter ? spacing * Math.max(2, element.params[0]!) : multiplexer ? spacing * (2 ** element.params[0]! + 1) : decoder ? spacing * 7 : phase ? spacing * 2 : vco ? spacing * 4 : counter ? spacing * element.params[0]! : conveyor || flip ? spacing * 3 : timer ? spacing * 5 : spacing * 2;
+      const bodyWidth = shift ? spacing * (rotated ? 3 : element.params[0]! + (parallel ? 2 : 1)) : converter || rom ? spacing * 2 : multiplexer ? spacing * (element.params[0]! + 1) : decoder ? spacing * 3 : phase || vco || conveyor || flip || counter || latch ? spacing * 2 : timer ? spacing * 3 : spacing * element.params[0]!;
+      const bodyHeight = shift ? spacing * (rotated ? element.params[0]! + (parallel ? 2 : 1) : 3) : latch ? spacing * (element.params[0]! + 1 + (element.flags & 8 ? 1 : 0)) : rom ? spacing * (Math.max(element.params[0]!, element.params[1]!) + 1) : converter ? spacing * Math.max(2, element.params[0]!) : multiplexer ? spacing * (2 ** element.params[0]! + 1) : decoder ? spacing * 7 : phase ? spacing * 2 : vco ? spacing * 4 : counter ? spacing * element.params[0]! : conveyor || flip ? spacing * 3 : timer ? spacing * 5 : spacing * 2;
       emit(`<rect x="${bodyX}" y="${bodyY}" width="${bodyWidth}" height="${bodyHeight}" rx="8" fill="${palette.surface}" stroke="${palette.border}"/>`);
-      if (!rom && !converter && !multiplexer && !decoder && !phase && !vco && !conveyor && !flip && !counter && !latch) emit(text(bodyX + bodyWidth / 2, bodyY + bodyHeight / 2 + 4, timer ? "555" : "Ring", palette.text, 16));
-      const pins = elementPins(element, circuit.flags), names = latch ? [...Array.from({ length: element.params[0]! }, (_, bit) => `I${bit}`), ...Array.from({ length: element.params[0]! }, (_, bit) => `O${bit}`), element.flags & 4 ? "Ld" : "", ...(element.flags & 8 ? ["R"] : [])] : rom ? ["OE", ...Array.from({ length: element.params[0]! }, (_, pin) => `A${element.params[0]! - 1 - pin}`), ...Array.from({ length: element.params[1]! }, (_, pin) => `D${element.params[1]! - 1 - pin}`)] : converter ? [...Array.from({ length: element.params[0]! }, (_, pin) => `D${pin}`), element.kind === "adc" ? "In" : "O", "V+"] : multiplexer ? [...Array.from({ length: 2 ** element.params[0]! }, (_, pin) => `${mux ? "I" : "Q"}${pin}`), ...Array.from({ length: element.params[0]! }, (_, pin) => `S${pin}`), "Q"] : decoder ? ["a", "b", "c", "d", "e", "f", "g", "I3", "I2", "I1", "I0"] : phase ? ["I1", "I2", "O"] : vco ? ["Vi", "Vo", "C", "C", "R1", "R2"] : counter ? ["", "R", ...Array.from({ length: element.params[0]! }, (_, bit) => `Q${element.params[0]! - 1 - bit}`), ...(element.flags & 4 ? ["U/D"] : [])] : flip ? d ? ["D", "Q", "Q", "", "R", "S"] : ["J", "", "K", "Q", "Q", "R"] : conveyor ? ["X", "Y", "Z"] : timer ? ["DIS", "TRIG", "THR", "VCC", "CTL", "OUT", "RST", "GND"] : ["CLK", "RST", ...Array.from({ length: element.params[0]! }, (_, i) => `Q${i}`), ...(element.flags & 2 ? ["CE"] : [])];
+      if (!shift && !rom && !converter && !multiplexer && !decoder && !phase && !vco && !conveyor && !flip && !counter && !latch) emit(text(bodyX + bodyWidth / 2, bodyY + bodyHeight / 2 + 4, timer ? "555" : "Ring", palette.text, 16));
+      const pins = elementPins(element, circuit.flags), names = shift ? parallel ? ["LD", "", `Q${element.params[0]! - (element.flags & 2 ? 1 : 0)}`, ...(element.flags & 2 ? ["SER"] : []), ...Array.from({ length: element.params[0]! }, (_, bit) => `D${element.params[0]! - 1 - bit}`)] : ["D", "", ...Array.from({ length: element.params[0]! }, (_, bit) => `Q${bit}`)] : latch ? [...Array.from({ length: element.params[0]! }, (_, bit) => `I${bit}`), ...Array.from({ length: element.params[0]! }, (_, bit) => `O${bit}`), element.flags & 4 ? "Ld" : "", ...(element.flags & 8 ? ["R"] : [])] : rom ? ["OE", ...Array.from({ length: element.params[0]! }, (_, pin) => `A${element.params[0]! - 1 - pin}`), ...Array.from({ length: element.params[1]! }, (_, pin) => `D${element.params[1]! - 1 - pin}`)] : converter ? [...Array.from({ length: element.params[0]! }, (_, pin) => `D${pin}`), element.kind === "adc" ? "In" : "O", "V+"] : multiplexer ? [...Array.from({ length: 2 ** element.params[0]! }, (_, pin) => `${mux ? "I" : "Q"}${pin}`), ...Array.from({ length: element.params[0]! }, (_, pin) => `S${pin}`), "Q"] : decoder ? ["a", "b", "c", "d", "e", "f", "g", "I3", "I2", "I1", "I0"] : phase ? ["I1", "I2", "O"] : vco ? ["Vi", "Vo", "C", "C", "R1", "R2"] : counter ? ["", "R", ...Array.from({ length: element.params[0]! }, (_, bit) => `Q${element.params[0]! - 1 - bit}`), ...(element.flags & 4 ? ["U/D"] : [])] : flip ? d ? ["D", "Q", "Q", "", "R", "S"] : ["J", "", "K", "Q", "Q", "R"] : conveyor ? ["X", "Y", "Z"] : timer ? ["DIS", "TRIG", "THR", "VCC", "CTL", "OUT", "RST", "GND"] : ["CLK", "RST", ...Array.from({ length: element.params[0]! }, (_, i) => `Q${i}`), ...(element.flags & 2 ? ["CE"] : [])];
       pins.forEach(([px, py], pin) => {
         const top = py < bodyY, bottom = py > bodyY + bodyHeight;
         const bx = top || bottom ? px : px < bodyX ? bodyX : bodyX + bodyWidth;
@@ -263,14 +264,15 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         const active = measurement.voltages[pin]! > 2.5;
         const pinColor = conveyor || vco ? voltageColor(measurement.voltages[pin]!) : active ? palette.accent : palette.muted;
         emit(`<path d="M${px} ${py}L${bx} ${by}" stroke="${pinColor}"/>`);
-        if (latch ? pin === 2 * element.params[0]! && !(element.flags & 4) : counter ? pin === 0 : flip && pin === (d ? 3 : 1)) {
+        if (shift ? pin === 1 : latch ? pin === 2 * element.params[0]! && !(element.flags & 4) : counter ? pin === 0 : flip && pin === (d ? 3 : 1)) {
           const direction = px < bodyX ? 1 : -1;
-          emit(`<path d="M${bx} ${by - 5}l${direction * 7} 5l${-direction * 7} 5" stroke="${palette.muted}"/>`);
+          if (shift && (top || bottom)) emit(`<path d="M${bx - 5} ${by}l5 ${top ? 7 : -7}l5 ${top ? -7 : 7}" stroke="${palette.muted}"/>`);
+          else emit(`<path d="M${bx} ${by - 5}l${direction * 7} 5l${-direction * 7} 5" stroke="${palette.muted}"/>`);
           if (counter ? Boolean(element.flags & 8) : flip && !d && !(element.flags & 4)) emit(`<circle cx="${bx - direction * 3}" cy="${by}" r="3" fill="${palette.surface}" stroke="${palette.muted}"/>`);
         } else {
           const overline = rom ? pin === 0 : counter ? pin === 1 && Boolean(element.params[1]) : flip ? pin === (d ? 2 : 4) || Boolean(element.flags & 8) && pin >= (d ? 4 : 5)
-            : !latch && !converter && !multiplexer && !decoder && !phase && !vco && !timer && !conveyor && (pin === 1 || pin === element.params[0]! + 2);
-          emit(text(top || bottom ? px : bx + (px < bodyX ? 1 : -1) * (rom || converter || multiplexer || decoder || phase || vco || flip || counter || latch ? Math.min(16, spacing / 2) : 16), top ? by + 14 : bottom ? by - 6 : by + 4, names[pin]!, palette.muted, 9, "middle", overline));
+            : !shift && !latch && !converter && !multiplexer && !decoder && !phase && !vco && !timer && !conveyor && (pin === 1 || pin === element.params[0]! + 2);
+          emit(text(top || bottom ? px : bx + (px < bodyX ? 1 : -1) * (shift || rom || converter || multiplexer || decoder || phase || vco || flip || counter || latch ? Math.min(16, spacing / 2) : 16), top ? by + 14 : bottom ? by - 6 : by + 4, names[pin]!, palette.muted, 9, "middle", overline));
         }
         emit(`<circle cx="${px}" cy="${py}" r="2.5" fill="${active ? palette.accent : palette.surface}"/>`);
       });
@@ -366,9 +368,9 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         const diodeX = channel + 22;
         emit(`<path data-body-diode="true" d="M${f(channel + 13)} ${sourceY}H${f(diodeX)}V${-sourceY}H${f(channel + 13)}M${f(diodeX - 5)} ${5 * orientation}L${f(diodeX)} ${-5 * orientation}L${f(diodeX + 5)} ${5 * orientation}ZM${f(diodeX - 6)} ${-5 * orientation}H${f(diodeX + 6)}" stroke="${palette.muted}"/>`);
       }
-    } else if (["and", "nand", "or", "nor", "xor", "inverter", "schmitt"].includes(element.kind)) {
+    } else if (["and", "nand", "or", "nor", "xor", "xnor", "inverter", "schmitt"].includes(element.kind)) {
       const count = element.kind === "inverter" || element.kind === "schmitt" ? 1 : element.params[0]!, spacing = element.flags & 1 ? 8 : 16;
-      const inverted = ["nand", "nor", "inverter"].includes(element.kind) || element.type === "183", halfHeight = Math.max(20, (Math.floor(count / 2) + 0.5) * spacing);
+      const inverted = ["nand", "nor", "xnor", "inverter"].includes(element.kind) || element.type === "183", halfHeight = Math.max(20, (Math.floor(count / 2) + 0.5) * spacing);
       for (let input = 0; input < count; input++) {
         const pin = elementPins(element, circuit.flags)[input]!;
         const offset = length ? ((pin[1] - y) * dx - (pin[0] - x) * dy) / length : 0;
@@ -376,7 +378,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       }
       emit(`<rect x="${f(left)}" y="${-halfHeight}" width="${f(right - left)}" height="${halfHeight * 2}" rx="6" fill="${palette.surface}"/>`);
       if (element.kind === "schmitt") emit(`<path d="M${f(center - 8)} 6h5v-12h11M${f(center - 8)} -6h11v12h5" stroke="${palette.text}" stroke-width="1.5"/>`);
-      else emit(uprightText(center, 0, element.kind === "and" || element.kind === "nand" ? "&" : element.kind === "xor" ? "=1" : element.kind === "inverter" ? "1" : "≥1", 14));
+      else emit(uprightText(center, 0, element.kind === "and" || element.kind === "nand" ? "&" : element.kind === "xor" || element.kind === "xnor" ? "=1" : element.kind === "inverter" ? "1" : "≥1", 14));
       emit(`<path d="M${f(right + (inverted ? 7 : 0))} 0H${f(length)}" stroke="${voltageColor(measurement.voltages[count]!)}"/>`);
       if (inverted) emit(`<circle cx="${f(right + 3.5)}" cy="0" r="3.5" fill="${palette.surface}" stroke="${voltageColor(measurement.voltages[count]!)}"/>`);
     } else if (element.kind === "opamp" || element.kind === "comparator") {
@@ -459,7 +461,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         emit(uprightText(leadLength - 4, -12, "+"));
       } else emit(`<path d="M0 0H${f(length)}"/><circle cx="${f(length)}" cy="0" r="3" fill="${palette.surface}"/>`);
     }
-    if (Math.abs(measurement.current) > 1e-10 && length > 40 && !["transistor", "mosfet", "jfet", "opamp", "comparator", "inverter", "schmitt", "and", "nand", "or", "nor", "xor"].includes(element.kind)) {
+    if (Math.abs(measurement.current) > 1e-10 && length > 40 && !["transistor", "mosfet", "jfet", "opamp", "comparator", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(element.kind)) {
       const phase = ((measurement.charge * (["am-source", "fm-source"].includes(element.kind) ? -50_000 : 50_000)) % 1 + 1) % 1;
       emit(`<circle cx="${f(4 + phase * Math.max(4, left - 8))}" cy="0" r="2.5" fill="${palette.accent}" stroke="none"/>`);
     }

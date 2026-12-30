@@ -6,7 +6,7 @@ const kinds: Readonly<Record<string, ElementKind>> = {
   w: "wire", rw: "wire", g: "ground", r: "resistor", m: "memristor", c: "capacitor", pc: "capacitor", l: "inductor", T: "transformer", cr: "crystal",
   v: "voltage", R: "rail", n: "rail", "172": "rail", "170": "sweep", i: "current", s: "switch", S: "switch", O: "probe", p: "probe", "211": "audio-output", x: "text", b: "box", Line: "line", ln: "label", "207": "label",
   "187": "spark-gap", "370": "ammeter", "200": "am-source", AM: "am-source", "201": "fm-source", FM: "fm-source", Comparator: "comparator", "182": "schmitt", "183": "schmitt", "178": "relay", "171": "transmission-line", "174": "potentiometer", "179": "current-conveyor", "159": "analog-switch", "160": "analog-switch", d: "diode", z: "diode", "162": "led", a: "opamp", f: "mosfet", j: "jfet", L: "logic-input", M: "logic-output", I: "inverter",
-  "150": "and", "151": "nand", "152": "or", "153": "nor", "154": "xor", "155": "flip-flop", "156": "flip-flop", "158": "vco", "161": "phase-comparator", "165": "timer", "163": "decade", "164": "binary-counter", "168": "latch", "419": "decimal-display", ROM: "rom", "166": "dac", "167": "adc", "184": "multiplexer", "185": "demultiplexer", "157": "segment-display", SevenSegDecoder: "segment-decoder", t: "transistor"
+  "150": "and", "151": "nand", "152": "or", "153": "nor", "154": "xor", Xnor: "xnor", "155": "flip-flop", "156": "flip-flop", "158": "vco", "161": "phase-comparator", "165": "timer", "163": "decade", "164": "binary-counter", "168": "latch", "419": "decimal-display", ROM: "rom", SipoShift: "shift-register", PisoShift: "shift-register", "166": "dac", "167": "adc", "184": "multiplexer", "185": "demultiplexer", "157": "segment-display", SevenSegDecoder: "segment-decoder", t: "transistor"
 };
 
 function tokens(line: string): string[] {
@@ -256,7 +256,7 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       if (![0, 1, 2].includes(params[1]!)) fail("unsupported display mode");
       if (flags & ~3079) fail("unsupported display flags");
     }
-    else if (["and", "nand", "or", "nor", "xor"].includes(kind!)) {
+    else if (["and", "nand", "or", "nor", "xor", "xnor"].includes(kind!)) {
       params = [number(6, 2), number(7, 0), number(8, 5)];
       if (!Number.isInteger(params[0]) || params[0]! < 1 || params[0]! > 16) fail("logic gate input count must be 1..16");
       if (params[2]! <= 0) fail("gate high voltage must be positive");
@@ -264,6 +264,13 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
     else if (kind === "schmitt") {
       params = [number(6, .5), number(7, 1.66), number(8, 3.33), number(9, 5), number(10, 0)];
       if (params[0]! < 0 || params[1]! >= params[2]! || params[3]! <= params[4]!) fail("invalid Schmitt slew rate, thresholds or output rails");
+    }
+    else if (kind === "shift-register") {
+      const count = number(6, 8), word = number(7, 0);
+      if (!Number.isInteger(count) || count < 1 || count > 32) fail("shift-register bit count must be 1..32");
+      if (flags & ~(type === "PisoShift" ? 7175 : 7169)) fail("unsupported shift-register flags");
+      if (!Number.isInteger(word) || word < -2147483648 || word > 4294967295) fail("invalid shift-register saved word");
+      params = [count, ((word % 2 ** count) + 2 ** count) % 2 ** count, number(8, 0)];
     }
     else if (kind === "latch") {
       const count = number(6, 4);

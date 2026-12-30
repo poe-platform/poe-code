@@ -788,6 +788,7 @@ inspect the resulting state before repeating the action.
         let number = 0;
         let byteOffset = 0;
         let nextOffset = 0;
+        let selectedEnd = 0;
         let lastCovered = 0;
         let remainingAfter = 0;
         let pendingBytes = 0;
@@ -854,6 +855,9 @@ inspect the resulting state before repeating the action.
           return true;
         };
         try {
+          const stdinInput = name === "-" && maxCount > 0 && Number.isFinite(maxCount) && context.stdinInput?.stat?.type === "file"
+            ? context.stdinInput : undefined;
+          const initialPosition = stdinInput?.position ?? 0;
           const source = prefetched ?? (name === "-" ? input(context) : requiredFileInput(context, grepRequirements, "file", grepPath(context, name), limits.maxFileBytes ?? Infinity));
           let earlyExitZero = false;
           let binary = false;
@@ -923,6 +927,7 @@ inspect the resulting state before repeating the action.
                 continue;
               }
               count++;
+              selectedEnd = nextOffset;
               anySelected = true;
               if (isQuiet) { earlyExitZero = true; return false; }
               if (isListFiles) return false;
@@ -1005,6 +1010,7 @@ inspect the resulting state before repeating the action.
                 outBuffer ??= new Uint8Array(64 * 1024);
                 if (outUsed + lLen + 1 <= outBuffer.length) {
                   count++;
+                  selectedEnd = nextOffset;
                   anySelected = true;
                   const c = line.chunk;
                   let dst = outUsed;
@@ -1025,6 +1031,8 @@ inspect the resulting state before repeating the action.
             }
             return true;
           });
+          // Trailing context and chunk read-ahead must remain available to the next reader.
+          if (count >= maxCount) await stdinInput?.seek?.(initialPosition + selectedEnd, context.signal);
           if (earlyExitZero) return { exitCode: indexed && (!indexed.complete || failed) ? 2 : 0 };
           const finalFlush = flushOutSyncOrAsync();
           if (finalFlush) await finalFlush;

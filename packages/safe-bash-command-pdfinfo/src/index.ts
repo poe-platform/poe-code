@@ -1869,7 +1869,8 @@ function collectEmbeddedAttachments(doc: PdfDocument): DetachedEmbeddedFile[] {
             dictGet(efDict, "Unix")
         )
       : undefined;
-    if (streamNode?.kind === "stream" && !seenFilespecs.has(fsDict)) {
+    // Keyed entries retain their identity; annotation aliases still deduplicate.
+    if (streamNode?.kind === "stream" && (keyBytes !== undefined || !seenFilespecs.has(fsDict))) {
       seenFilespecs.add(fsDict);
       results.push({ name, stream: streamNode, ...(keyBytes !== undefined ? { keyBytes } : {}) });
     }

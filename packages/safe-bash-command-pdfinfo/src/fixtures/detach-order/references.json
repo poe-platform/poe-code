@@ -156,5 +156,75 @@
       "KEY-alpha\n",
       "KEY-beta\n"
     ]
+  },
+  {
+    "file": "detach-shared-filespec-flat.pdf",
+    "stdout": "3 embedded files\n1: shared.txt\n2: shared.txt\n3: last.txt\n",
+    "names": [
+      "shared.txt",
+      "shared.txt",
+      "last.txt"
+    ],
+    "payloads": [
+      "FIRST\n",
+      "FIRST\n",
+      "LAST\n"
+    ]
+  },
+  {
+    "file": "detach-shared-filespec-nested.pdf",
+    "stdout": "3 embedded files\n1: shared.txt\n2: shared.txt\n3: last.txt\n",
+    "names": [
+      "shared.txt",
+      "shared.txt",
+      "last.txt"
+    ],
+    "payloads": [
+      "FIRST\n",
+      "FIRST\n",
+      "LAST\n"
+    ]
+  },
+  {
+    "file": "detach-shared-filespec-unsorted.pdf",
+    "stdout": "3 embedded files\n1: shared.txt\n2: shared.txt\n3: last.txt\n",
+    "names": [
+      "shared.txt",
+      "shared.txt",
+      "last.txt"
+    ],
+    "payloads": [
+      "FIRST\n",
+      "FIRST\n",
+      "LAST\n"
+    ]
+  },
+  {
+    "file": "detach-shared-stream.pdf",
+    "stdout": "3 embedded files\n1: shared.txt\n2: shared.txt\n3: last.txt\n",
+    "names": [
+      "shared.txt",
+      "shared.txt",
+      "last.txt"
+    ],
+    "payloads": [
+      "FIRST\n",
+      "FIRST\n",
+      "LAST\n"
+    ]
+  },
+  {
+    "file": "detach-equal-payload.pdf",
+    "stdout": "3 embedded files\n1: shared.txt\n2: shared.txt\n3: last.txt\n",
+    "names": [
+      "shared.txt",
+      "shared.txt",
+      "last.txt"
+    ],
+    "payloads": [
+      "FIRST\n",
+      "FIRST\n",
+      "LAST\n"
+    ]
   }
 ]

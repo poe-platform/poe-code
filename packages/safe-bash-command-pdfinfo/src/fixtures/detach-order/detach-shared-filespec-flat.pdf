@@ -1,0 +1,51 @@
+%PDF-1.7
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles 4 0 R >> >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 72 72] /Resources << >> >>
+endobj
+4 0 obj
+<< /Names [(alpha) 6 0 R (beta) 6 0 R (gamma) 8 0 R] >>
+endobj
+5 0 obj
+null
+endobj
+6 0 obj
+<< /Type /Filespec /F (shared.txt) /EF << /F 7 0 R >> >>
+endobj
+7 0 obj
+<< /Type /EmbeddedFile /Length 6 >>
+stream
+FIRST
+endstream
+endobj
+8 0 obj
+<< /Type /Filespec /F (last.txt) /EF << /F 9 0 R >> >>
+endobj
+9 0 obj
+<< /Type /EmbeddedFile /Length 5 >>
+stream
+LAST
+endstream
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000009 00000 n 
+0000000092 00000 n 
+0000000149 00000 n 
+0000000235 00000 n 
+0000000306 00000 n 
+0000000326 00000 n 
+0000000398 00000 n 
+0000000472 00000 n 
+0000000542 00000 n 
+trailer
+<< /Size 10 /Root 1 0 R >>
+startxref
+615
+%%EOF

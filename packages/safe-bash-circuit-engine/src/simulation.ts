@@ -171,6 +171,7 @@ export class CircuitSimulation {
   private digital: number[];
   private clockHigh: boolean[];
   private readonly sweeps = new Map<number, { phase: number; frequency: number; direction: number }>();
+  private crystals = new Map<number, { parallelCurrent: number; seriesVoltage: number; seriesCurrent: number; inductorVoltage: number }>();
   private steps = 0;
   private work = 0;
 
@@ -262,7 +263,7 @@ export class CircuitSimulation {
     }
     const series = circuit.elements.map(e => e.kind === "capacitor" ? e.params[2] ?? 0 : 0);
     for (let i = circuit.elements.length - 1; i >= 0; i--) {
-      if (circuit.elements[i]!.kind !== "capacitor" || series[i]) continue;
+      if (!["capacitor", "crystal"].includes(circuit.elements[i]!.kind) || series[i]) continue;
       const a = idealRoot(this.nodes[i]![0]!), b = idealRoot(this.nodes[i]![1]!);
       if (a === b) series[i] = 0.1;
       else idealParents[a] = b;
@@ -286,8 +287,11 @@ export class CircuitSimulation {
   }
 
   private initialState(): CircuitState {
+    this.crystals.clear();
+    for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "crystal")
+      this.crystals.set(i, { parallelCurrent: 0, seriesVoltage: e.params[5]!, seriesCurrent: e.params[6]!, inductorVoltage: 0 });
     return { time: 0, elements: this.circuit.elements.map(e => ({
-      voltage: e.kind === "capacitor" ? e.params[1]! : 0,
+      voltage: e.kind === "capacitor" ? e.params[1]! : e.kind === "crystal" ? e.params[4]! : 0,
       current: e.kind === "inductor" ? e.params[1]! : 0,
       voltages: elementPins(e).map(() => 0), currents: elementPins(e).map(() => 0), charge: 0
     })) };
@@ -307,6 +311,21 @@ export class CircuitSimulation {
     if (!Number.isFinite(timeStep) || timeStep <= 0 || timeStep > this.circuit.timeStep)
       throw new Error("simulation time step must be positive and no larger than the circuit time step");
     if (++this.steps > this.limits.maxSteps) throw new Error("circuit step limit exceeded");
+    // A crystal is Cp in parallel with Cs, L and R in series. Its internal
+    // devices always use trapezoidal integration; outer flags control display.
+    const crystals = new Map([...this.crystals].map(([i, history]) => {
+      const e = this.circuit.elements[i]!, previous = this.state.elements[i]!;
+      const parallelResistance = timeStep / (2 * e.params[0]!), seriesResistance = timeStep / (2 * e.params[1]!);
+      const inductorResistance = 2 * e.params[2]! / timeStep;
+      const parallelConductance = 1 / (parallelResistance + this.capacitorResistance[i]!);
+      const parallelSource = -parallelConductance * (previous.voltage + (parallelResistance - this.capacitorResistance[i]!) * history.parallelCurrent);
+      // Live impulse/loaded probes expose an additional 1 Ω in the motional
+      // path, including when the serialized R is changed independently.
+      const seriesConductance = 1 / (seriesResistance + inductorResistance + e.params[3]! + 1);
+      const seriesSource = -seriesConductance * (history.seriesVoltage + (this.steps === 1 ? 0 : seriesResistance * history.seriesCurrent)
+        - inductorResistance * history.seriesCurrent - history.inductorVoltage);
+      return [i, { parallelConductance, parallelSource, seriesConductance, seriesSource, seriesResistance, inductorResistance }] as const;
+    }));
     const nonlinear = this.circuit.elements.some(e => ["diode", "led", "transistor", "mosfet", "opamp", "inverter", "and", "nand", "or", "nor", "xor", "timer", "decade"].includes(e.kind));
     const junctionOnly = !this.circuit.elements.some(e => ["opamp", "inverter", "and", "nand", "or", "nor", "xor", "timer", "decade"].includes(e.kind));
     let solution: Float64Array<ArrayBufferLike> = this.solution.slice(), converged = !nonlinear;
@@ -353,6 +372,11 @@ export class CircuitSimulation {
     for (const [i, e] of this.circuit.elements.entries()) {
       const [a = -1, b = -1, output = -1] = this.nodes[i]!, previous = this.state.elements[i]!;
       if (e.kind === "resistor") conductance(a, b, 1 / e.params[0]!);
+      else if (e.kind === "crystal") {
+        const c = crystals.get(i)!;
+        conductance(a, b, c.parallelConductance + c.seriesConductance);
+        current(a, b, c.parallelSource + c.seriesSource);
+      }
       else if (e.kind === "capacitor") {
         const trapezoidal = !(e.flags & 2), series = this.capacitorResistance[i]!;
         const resistance = timeStep / ((trapezoidal ? 2 : 1) * e.params[0]!);
@@ -495,12 +519,23 @@ export class CircuitSimulation {
     }
     if (!converged) throw new Error("circuit did not converge within the iteration limit");
     const voltageAt = (node: number): number => node < 0 ? 0 : solution[node]!;
+    const nextCrystals = new Map(this.crystals);
     const elements: ElementState[] = this.circuit.elements.map((e, i) => {
       const voltages = this.nodes[i]!.map(voltageAt);
       const outputDevice = ["opamp", "inverter", "and", "nand", "or", "nor", "xor"].includes(e.kind);
       const voltage = e.kind === "timer" ? voltages[5]! - (voltages[7] ?? 0) : outputDevice ? voltages.at(-1)! : (voltages[0] ?? 0) - (voltages[1] ?? 0);
       let amperes = 0;
       if (e.kind === "resistor") amperes = voltage / e.params[0]!;
+      if (e.kind === "crystal") {
+        const c = crystals.get(i)!, history = this.crystals.get(i)!;
+        const parallelCurrent = c.parallelConductance * voltage + c.parallelSource;
+        const seriesCurrent = c.seriesConductance * voltage + c.seriesSource;
+        const seriesVoltage = history.seriesVoltage + c.seriesResistance * (seriesCurrent + (this.steps === 1 ? 0 : history.seriesCurrent));
+        const inductorVoltage = c.inductorResistance * (seriesCurrent - history.seriesCurrent) - history.inductorVoltage;
+        if (![seriesVoltage, inductorVoltage].every(Number.isFinite)) throw new Error("circuit numerical overflow");
+        nextCrystals.set(i, { parallelCurrent, seriesCurrent, seriesVoltage, inductorVoltage });
+        amperes = parallelCurrent + seriesCurrent;
+      }
       const previous = this.state.elements[i]!, trapezoidal = !(e.flags & 2);
       if (e.kind === "capacitor") {
         if (e.type === "pc" && voltage < -e.params[3]!) throw new Error("capacitor exceeded max reverse voltage");
@@ -544,6 +579,7 @@ export class CircuitSimulation {
       if (!Number.isFinite(charge)) throw new Error("circuit numerical overflow");
       elements[i] = { ...elements[i]!, charge };
     }
+    this.crystals = nextCrystals;
     for (const [i, sweep] of this.sweeps) {
       const e = this.circuit.elements[i]!, [min, max, , duration] = e.params as readonly [number, number, number, number];
       // Integrate phase using the current frequency, then move to the next

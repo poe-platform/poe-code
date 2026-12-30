@@ -55,7 +55,10 @@ Component flag `2` selects backward Euler throughout. Capacitors support series
 resistance (`sr` in XML, flag `4` in legacy records) and retain the saved internal
 capacitor voltage. XML polarized capacitors (`<pc>`) show their positive terminal
 and stop simulation when their terminal voltage exceeds the saved reverse limit
-(`mv`, default 1 V). Ideal capacitor/voltage-source loops receive 0.1 Ω of series
+(`mv`, default 1 V). XML crystals (`<cr>`) use a parallel capacitor
+and a series RLC branch, restore their nested saved state, and show the resonance
+frequency when requested. Their internal network uses trapezoidal integration
+and the observed additional 1 Ω series loss. Ideal capacitor/voltage-source loops receive 0.1 Ω of series
 resistance, matching Falstad's automatic loop handling. Sweeps support linear or
 logarithmic frequency ramps, repeating or bidirectional, with continuous phase. Diodes
 use Shockley's equation; op-amps use finite gain and output rails.

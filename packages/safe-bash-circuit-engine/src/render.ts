@@ -113,6 +113,9 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         emit(`<path d="M${f(center + 8)} -13Q${f(center)} 0 ${f(center + 8)} 13"/>`);
         emit(uprightText(center - 14, -10, "+"));
       } else emit(`<path d="M${f(center + 4)} -13V13"/>`);
+    } else if (element.kind === "crystal") {
+      emit(`<path d="M0 0H${f(center - 12)}M${f(center - 12)} -14V14M${f(center + 12)} -14V14M${f(center + 12)} 0H${f(length)}"/>`);
+      emit(`<rect x="${f(center - 7)}" y="-16" width="14" height="32" rx="1" fill="${palette.surface}"/>`);
     } else if (element.kind === "inductor") {
       lead();
       let path = `M${f(left)} 0`;
@@ -219,6 +222,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     }
     if (element.kind === "resistor") label = formatQuantity(element.params[0]!, "Ω");
     if (element.kind === "capacitor") label = formatQuantity(element.params[0]!, "F");
+    if (element.kind === "crystal" && element.flags & 2) label = formatQuantity(1 / (2 * Math.PI * Math.sqrt(element.params[1]! * element.params[2]!)), "Hz");
     if (element.kind === "inductor") label = formatQuantity(element.params[0]!, "H");
     if (element.kind === "voltage" || element.kind === "rail" || element.kind === "probe") label = formatQuantity(element.kind === "voltage" ? -measurement.voltage : measurement.voltage, "V");
     if ((element.kind === "voltage" || element.kind === "rail") && element.params[0]! > 0) label = formatQuantity(element.params[1]!, "Hz");

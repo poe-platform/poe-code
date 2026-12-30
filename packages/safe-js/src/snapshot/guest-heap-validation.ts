@@ -4717,51 +4717,51 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         }
       } else if(progress.result!==undefined || progress.lookup!==undefined)throw new TypeError("Unexpected Instant zoned conversion result.");
     }
-    if(node.operation==="Temporal.Instant.round")validateInstantRounding();
-    function validateInstantRounding() {
-      if(node.phase!=="key" || !absent(node.key) || node.conversion!==undefined)throw new TypeError("Invalid Instant rounding frame.");
+    if(node.operation==="Temporal.Instant.round" || node.operation==="Temporal.PlainTime.round")validateTemporalRounding();
+    function validateTemporalRounding() {
+      if(node.phase!=="key" || !absent(node.key) || node.conversion!==undefined)throw new TypeError("Invalid Temporal rounding frame.");
       const progress=record(reference(node.state,["object"]).entries);
       fields(progress,["phase","index","normalized"],["field","result","lookup"]);
       const index=integer(progress.index),keys=["roundingIncrement","roundingMode","smallestUnit"];
-      if(!["options","install"].includes(String(progress.phase)) || index>keys.length)throw new TypeError("Invalid Instant rounding position.");
+      if(!["options","install"].includes(String(progress.phase)) || index>keys.length)throw new TypeError("Invalid Temporal rounding position.");
       const normalized=record(reference(progress.normalized,["object"]).entries);
-      fields(normalized,keys.slice(0,index));
-      if(index>0 && (typeof normalized.roundingIncrement!=="number" || !Number.isInteger(normalized.roundingIncrement) || normalized.roundingIncrement<1 || normalized.roundingIncrement>1000000000) ||
-        index>1 && !["ceil","floor","expand","trunc","halfCeil","halfFloor","halfExpand","halfTrunc","halfEven"].includes(String(normalized.roundingMode)) ||
-        index>2 && !["hour","minute","second","millisecond","microsecond","nanosecond"].includes(String(normalized.smallestUnit)))throw new TypeError("Invalid Instant rounding settings.");
+      fields(normalized,node.operation==="Temporal.Instant.round" ? keys.slice(0,index) : index>2 ? ["smallestUnit"] : [],keys.slice(0,index));
+      if(index>0 && normalized.roundingIncrement!==undefined && (typeof normalized.roundingIncrement!=="number" || !Number.isInteger(normalized.roundingIncrement) || normalized.roundingIncrement<1 || normalized.roundingIncrement>1000000000) ||
+        index>1 && normalized.roundingMode!==undefined && !["ceil","floor","expand","trunc","halfCeil","halfFloor","halfExpand","halfTrunc","halfEven"].includes(String(normalized.roundingMode)) ||
+        index>2 && !["hour","minute","second","millisecond","microsecond","nanosecond"].includes(String(normalized.smallestUnit)))throw new TypeError("Invalid Temporal rounding settings.");
       if(progress.phase==="install") {
-        if(index!==keys.length || progress.field!==undefined || node.call!==undefined)throw new TypeError("Incomplete Instant rounding options.");
-        reference(progress.result,["guest-temporal-instant"]);
+        if(index!==keys.length || progress.field!==undefined || node.call!==undefined)throw new TypeError("Incomplete Temporal rounding options.");
+        reference(progress.result,[node.operation==="Temporal.Instant.round" ? "guest-temporal-instant" : "guest-temporal-plain-time"]);
         if(progress.lookup!==undefined) {
           const lookup=record(reference(progress.lookup,["object"]).entries);fields(lookup,[],["value","depth"]);
           if(lookup.value!==undefined)reference(lookup.value,objectKinds);
           if(lookup.depth!==undefined)integer(lookup.depth);
         }
-      } else if(progress.result!==undefined || progress.lookup!==undefined)throw new TypeError("Unexpected Instant rounding result.");
-      if(node.call!==undefined && progress.field===undefined)throw new TypeError("Missing Instant rounding field.");
+      } else if(progress.result!==undefined || progress.lookup!==undefined)throw new TypeError("Unexpected Temporal rounding result.");
+      if(node.call!==undefined && progress.field===undefined)throw new TypeError("Missing Temporal rounding field.");
       if(progress.field!==undefined) {
-        if(progress.phase!=="options" || index>=keys.length)throw new TypeError("Unexpected Instant rounding field.");
+        if(progress.phase!=="options" || index>=keys.length)throw new TypeError("Unexpected Temporal rounding field.");
         const field=record(reference(progress.field,["object"]).entries),phase=String(field.phase);
         fields(field,["phase","cursor"],["current","property","conversion"]);
         if(!["get","convert","string","done"].includes(phase) || field.cursor!==0 || phase==="string" && index===0 ||
-          node.call!==undefined && (phase==="string" || phase==="done"))throw new TypeError("Invalid Instant rounding field phase.");
-        if(phase!=="get" && !Object.hasOwn(field,"current"))throw new TypeError("Missing Instant rounding value.");
-        if(phase==="string" && field.current!==null && typeof field.current==="object" && !["undefined","bigint","number"].includes(String(record(field.current).kind)))throw new TypeError("Invalid Instant rounding primitive.");
-        if(phase==="done" && !absent(field.current) && (index===0 ? typeof field.current!=="number" || !Number.isInteger(field.current) : typeof field.current!=="string"))throw new TypeError("Invalid completed Instant rounding value.");
+          node.call!==undefined && (phase==="string" || phase==="done"))throw new TypeError("Invalid Temporal rounding field phase.");
+        if(phase!=="get" && !Object.hasOwn(field,"current"))throw new TypeError("Missing Temporal rounding value.");
+        if(phase==="string" && field.current!==null && typeof field.current==="object" && !["undefined","bigint","number"].includes(String(record(field.current).kind)))throw new TypeError("Invalid Temporal rounding primitive.");
+        if(phase==="done" && !absent(field.current) && (index===0 ? typeof field.current!=="number" || !Number.isInteger(field.current) : typeof field.current!=="string"))throw new TypeError("Invalid completed Temporal rounding value.");
         if(field.property!==undefined) {
-          if(phase!=="get")throw new TypeError("Unexpected Instant rounding lookup.");
+          if(phase!=="get")throw new TypeError("Unexpected Temporal rounding lookup.");
           reference(field.property,["object"]);
         }
         if(field.conversion!==undefined) {
-          if(phase!=="convert")throw new TypeError("Unexpected Instant rounding conversion.");
+          if(phase!=="convert")throw new TypeError("Unexpected Temporal rounding conversion.");
           const conversion=record(reference(field.conversion,["object"]).entries);
           fields(conversion,["phase","index","hook"],["fallback","property","visited"]);
           if(!["exotic-get","exotic-call","ordinary-get","ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index)>1 ||
             conversion.fallback!==undefined && !absent(conversion.fallback) && conversion.fallback!=="string" && conversion.fallback!=="value" ||
-            conversion.visited!==undefined && conversion.visited!==true)throw new TypeError("Invalid Instant rounding conversion.");
+            conversion.visited!==undefined && conversion.visited!==true)throw new TypeError("Invalid Temporal rounding conversion.");
           if(conversion.property!==undefined)reference(conversion.property,["object"]);
         }
-        if(node.call!==undefined && (phase==="get" ? field.property===undefined : field.conversion===undefined))throw new TypeError("Missing Instant rounding child operation.");
+        if(node.call!==undefined && (phase==="get" ? field.property===undefined : field.conversion===undefined))throw new TypeError("Missing Temporal rounding child operation.");
       }
     }
     if(node.operation==="Temporal.Instant.toString" || node.operation==="Temporal.Instant.toJSON")validateInstantFormat();
@@ -4861,7 +4861,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (lookup.value !== undefined) reference(lookup.value, objectKinds);
         if (lookup.depth !== undefined) integer(lookup.depth);
       }
-    } else if (String(node.operation).startsWith("Temporal.") && !String(node.operation).startsWith("Temporal.Instant.from") && node.operation!=="Temporal.Instant.until" && node.operation!=="Temporal.Instant.since" && node.operation!=="Temporal.Instant.round" && node.operation!=="Temporal.Instant.toString" && node.operation!=="Temporal.Instant.toJSON" && node.operation!=="Temporal.Instant.toZonedDateTimeISO" && node.operation!=="Temporal.Instant.compare" && node.operation!=="Temporal.Instant.equals" && !dateLocale && !durationLocale && node.operation!=="Temporal.Duration.create" && node.operation!=="Temporal.PlainTime.create" && node.operation!=="Temporal.PlainDate.create" && node.operation!=="Temporal.PlainDateTime.create" && node.operation!=="Temporal.PlainYearMonth.create" && node.operation!=="Temporal.PlainMonthDay.create" && node.operation!=="Temporal.Instant.create" && node.operation!=="Temporal.ZonedDateTime.create") {
+    } else if (String(node.operation).startsWith("Temporal.") && !String(node.operation).startsWith("Temporal.Instant.from") && node.operation!=="Temporal.Instant.until" && node.operation!=="Temporal.Instant.since" && node.operation!=="Temporal.Instant.round" && node.operation!=="Temporal.PlainTime.round" && node.operation!=="Temporal.Instant.toString" && node.operation!=="Temporal.Instant.toJSON" && node.operation!=="Temporal.Instant.toZonedDateTimeISO" && node.operation!=="Temporal.Instant.compare" && node.operation!=="Temporal.Instant.equals" && !dateLocale && !durationLocale && node.operation!=="Temporal.Duration.create" && node.operation!=="Temporal.PlainTime.create" && node.operation!=="Temporal.PlainDate.create" && node.operation!=="Temporal.PlainDateTime.create" && node.operation!=="Temporal.PlainYearMonth.create" && node.operation!=="Temporal.PlainMonthDay.create" && node.operation!=="Temporal.Instant.create" && node.operation!=="Temporal.ZonedDateTime.create") {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Temporal input frame.");
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
       fields(progress, ["phase", "index", "cursor", "normalized"], ["fields", "source", "hasEra", "calendar", "field", "settings", "result", "lookup"]);

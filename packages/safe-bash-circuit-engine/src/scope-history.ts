@@ -9,7 +9,7 @@ export class ScopeHistory {
 
   constructor(private readonly circuit: Circuit, private readonly limit: number) {
     this.histories = (circuit.scopes ?? []).map(() => ({ completed: [], length: 0, count: 0, means: new Map(), ranges: [], error: 0 }));
-    this.workPerStep = (circuit.scopes ?? []).reduce((sum, scope) => sum + scope.plots.length * (scope.plots.some(plot => plot.flags & 1) ? 4 : 1) + (scope.flags & 64 ? 32 : 0), 0);
+    this.workPerStep = (circuit.scopes ?? []).reduce((sum, scope) => sum + scope.plots.length * (scope.plots.some(plot => plot.flags & 1) ? 4 : 1) * (scope.flags & 1024 ? 2 : 1) + (scope.flags & 64 ? 32 : 0), 0);
   }
 
   reset(): void {
@@ -47,7 +47,7 @@ export class ScopeHistory {
     });
     const added = scopes.reduce((sum, scope, index) => {
       const history = this.histories[index]!;
-      return sum + (!measured[index]!.replace && !history.pending && history.length < (scope.flags & 64 ? 16384 : 1024) ? scope.plots.length * (scope.plots.some(plot => plot.flags & 1) ? 4 : 1) : 0);
+      return sum + (!measured[index]!.replace && !history.pending && history.length < (scope.flags & 64 ? 16384 : 1024) ? scope.plots.length * (scope.plots.some(plot => plot.flags & 1) ? 4 : 1) * (scope.flags & 1024 ? 2 : 1) : 0);
     }, 0);
     if (this.samples + added > this.limit) throw new Error("circuit scope sample limit exceeded");
     this.samples += added;
@@ -58,6 +58,7 @@ export class ScopeHistory {
       const { values, ranges, error, replace } = measured[index]!;
       history.ranges = ranges;
       const aggregate = (values: readonly number[], previous?: ScopeValues): ScopeValues => Object.freeze({ values,
+        ...(scope.flags & 1024 ? { average: previous?.average ? Object.freeze(values.map((value, pin) => previous.average![pin]! + (value - previous.average![pin]!) / (history.count + 1))) : values } : {}),
         minimum: previous ? Object.freeze(values.map((value, pin) => Math.min(value, previous.minimum[pin]!))) : values,
         maximum: previous ? Object.freeze(values.map((value, pin) => Math.max(value, previous.maximum[pin]!))) : values });
       let coupled: Readonly<Record<number, ScopeValues>> | undefined;

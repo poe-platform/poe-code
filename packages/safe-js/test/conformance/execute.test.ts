@@ -89,6 +89,21 @@ it.each([
     .toMatchObject({ kind: "test", results: [{ status: "unsupported", reason }] });
 });
 
+it.each(["", "includes: [missing.js]\n"])("reports required GC before executing setup or guest code: %s", async includes => {
+  const source = `/*---\nflags: [onlyStrict]\nfeatures: [host-gc-required]\n${includes}---*/\nwhile(true){};$262.gc();`;
+  expect(await executeTest262("requires-gc.js", source, {harness, timeoutMs: 1000, budget: {maxSteps: 100}}))
+    .toMatchObject({results: [{status: "unsupported", reason: "gc"}]});
+});
+
+it.each([
+  ["let duplicate;let duplicate;", "passed"],
+  ["let first;let second;", "failed"]
+])("still evaluates parse-negative GC tests: %s", async (body, status) => {
+  const source = `/*---\nflags: [onlyStrict]\nfeatures: [host-gc-required]\nnegative: {phase: parse, type: SyntaxError}\n---*/\n${body}`;
+  expect(await executeTest262("gc-parse.js", source, {harness, timeoutMs: 1000}))
+    .toMatchObject({results: [{status}]});
+});
+
 it("recognizes an early error before evaluation and keeps its passing control", async () => {
   const negative = '/*---\nflags: [onlyStrict]\nnegative: {phase: parse, type: SyntaxError}\n---*/\nthrow 42;let duplicate;let duplicate;';
   expect(await executeTest262("early.js", negative, { harness, timeoutMs: 1000 }))

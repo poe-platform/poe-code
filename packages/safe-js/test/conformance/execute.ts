@@ -32,7 +32,8 @@ export async function executeTest262(filename: string, source: string, options: 
       continue;
     }
     const requirement = variant.harness.includes("agent.js") ? "agent"
-      : prepared.features.includes("IsHTMLDDA") ? "IsHTMLDDA" : undefined;
+      : prepared.features.includes("IsHTMLDDA") ? "IsHTMLDDA"
+      : prepared.negative?.phase !== "parse" && prepared.features.includes("host-gc-required") ? "gc" : undefined;
     if (requirement !== undefined) {
       results.push({ mode: variant.mode, status: "unsupported", reason: requirement });
       continue;

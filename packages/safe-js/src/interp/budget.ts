@@ -17,6 +17,7 @@ export type BudgetOptions = {
   maxSteps?: number;
   deadline?: number | Date;
   maxCallDepth?: number;
+  /** Maximum length at string admission; restored strings remain bounded by dataSize. */
   stringLength?: number;
   regexSourceLength?: number;
   regexCompileAllocations?: number;

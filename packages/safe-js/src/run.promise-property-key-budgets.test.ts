@@ -32,7 +32,7 @@ it.each([
 it.each([
   { promise: false, length: 128 }, { promise: false, length: 129 },
   { promise: true, length: 128 }, { promise: true, length: 129 }
-])("applies replay string limits to property keys %j", async ({ promise, length }) => {
+])("preserves admitted property keys on restore %j", async ({ promise, length }) => {
   const input = promise ? Promise.resolve(7) : {};
   Object.defineProperty(input, "x".repeat(length), { value: 1, enumerable: true });
   const source = "return 1";
@@ -41,8 +41,7 @@ it.each([
     value => value.ok ? { ok: true, value: value.returnValue } : { ok: false, error: value.error },
     error => ({ ok: false, error })
   );
-  if (length === 128) expect(result).toEqual({ ok: true, value: 1 });
-  else expect(result).toMatchObject({ ok: false, error: { code: "budgetExceeded", budget: "stringLength" } });
+  expect(result).toEqual({ ok: true, value: 1 });
 });
 
 it.each([128, 129])("checks Promise keys at the host bridge before replay preparation (length: %s)", length => {

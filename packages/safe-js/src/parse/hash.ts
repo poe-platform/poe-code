@@ -23,20 +23,21 @@ export function hashSource(
   source: string,
   owner?: CompileOwner,
   includeFunctionSource = true,
-  sourceType?: "module"
+  sourceType?: "module",
+  admittedSource = false
 ): string {
-  if (sourceType === "module") return hashParsedAst(parseSourceModule(source, "<input>", owner), includeFunctionSource);
+  if (sourceType === "module") return hashParsedAst(parseSourceModule(source, "<input>", owner, {admittedSource}), includeFunctionSource);
   try {
-    return hashParsedAst(parse(source, "<input>", owner), includeFunctionSource);
+    return hashParsedAst(parse(source, "<input>", owner, admittedSource), includeFunctionSource);
   } catch (error) {
     if (error instanceof SandboxError) throw error;
     try {
-      return hashParsedAst(parseModule(source, "<input>", owner), includeFunctionSource);
+      return hashParsedAst(parseModule(source, "<input>", owner, admittedSource), includeFunctionSource);
     } catch (error) {
       if (error instanceof SandboxError) throw error;
       // Preserve existing hashes, including the single-expression representation,
       // while admitting executable syntax such as a bare return followed by ASI.
-      return hashParsedAst(parseExecutableModule(source, "<input>", owner), includeFunctionSource);
+      return hashParsedAst(parseExecutableModule(source, "<input>", owner, undefined, undefined, admittedSource), includeFunctionSource);
     }
   }
 }

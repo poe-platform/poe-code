@@ -50,7 +50,6 @@ type ValidationLimits = {
   maxCallDepth: number;
   maxDepth: number;
   maxEntries: number;
-  maxStringLength: number;
   maxDataSize: number;
 };
 
@@ -105,12 +104,12 @@ export function validateDumpEnvelope(
   if (root.version !== 1 && root.version !== DUMP_FORMAT_VERSION) {
     fail("unsupportedVersion", "$.version", `expected ${DUMP_FORMAT_VERSION}`);
   }
-  requireNonEmptyString(root.sourceHash, "$.sourceHash", limits);
+  requireNonEmptyString(root.sourceHash, "$.sourceHash");
   if (root.sourceType !== undefined && root.sourceType !== "module") fail("invalidValue", "$.sourceType", "unknown source grammar");
   const replayError = Object.getOwnPropertyDescriptor(root, "replayError");
   if (replayError !== undefined) {
     if (!("value" in replayError)) fail("invalidType", "$.replayError", "must be a data property");
-    const reason = requireNonEmptyString(replayError.value, "$.replayError", limits);
+    const reason = requireNonEmptyString(replayError.value, "$.replayError");
     fail("invalidState", "$.replayError", `snapshot is not replayable: ${reason}`);
   }
   const semanticsDescriptor = Object.getOwnPropertyDescriptor(root, "executionSemantics");
@@ -219,7 +218,7 @@ function validateDumpHeap(root: Record<string, unknown>, state: ValidationState)
       continue;
     }
     if (entry.kind === "symbol") {
-      validateSymbolRecord(entry, path, state);
+      validateSymbolRecord(entry, path);
       continue;
     }
     fail("unknownTag", `${path}.kind`, "unknown dump heap tag");
@@ -500,7 +499,7 @@ export function validateInterpreterSnapshot(
   // collection limits below and retained data usage when restoring the graph.
   validateGenericValue(snapshot, "$", 0, dataState);
   const root = requireRecord(snapshot, "$");
-  requireNonEmptyString(root.sourceHash, "$.sourceHash", dataState.limits);
+  requireNonEmptyString(root.sourceHash, "$.sourceHash");
   if (root.sourceType !== undefined && root.sourceType !== "module") fail("invalidValue", "$.sourceType", "unknown source grammar");
   requireNodeId(root.currentAstNodeId, "$.currentAstNodeId", nodeById);
   const scopes = requireArray(root.scopeChain, "$.scopeChain", state);
@@ -579,7 +578,7 @@ export function validateInterpreterSnapshot(
         fail("invalidState", path, "rejected promise cannot contain a fulfilled value");
       }
     }
-    validatePendingHostCall(promise, path, state);
+    validatePendingHostCall(promise, path);
   });
 
   calls.forEach((value, index) => {
@@ -601,8 +600,8 @@ export function validateInterpreterSnapshot(
   });
 
   for (const [key, value] of Object.entries(moduleBindings)) {
-    requireNonEmptyString(key, `$.moduleBindings${formatKey(key)}`, limits);
-    requireNonEmptyString(value, `$.moduleBindings${formatKey(key)}`, limits);
+    requireNonEmptyString(key, `$.moduleBindings${formatKey(key)}`);
+    requireNonEmptyString(value, `$.moduleBindings${formatKey(key)}`);
   }
 
   const heapIds = new Set<number>();
@@ -631,11 +630,11 @@ export function validateInterpreterSnapshot(
     if (source.kind === "guest-source" || source.kind === "guest-script") {
       try {
         const compiled = source.kind === "guest-script"
-          ? createEvalSource(source.body as string, source.context as EvalSourceContext, owner)
-          : source.functionKind === "source-module" ? createSourceModule(source.body as string, owner)
-          : source.functionKind === "module" ? createModuleSource(source.body as string, owner)
+          ? createEvalSource(source.body as string, source.context as EvalSourceContext, owner, undefined, {admittedSource: true})
+          : source.functionKind === "source-module" ? createSourceModule(source.body as string, owner, undefined, undefined, true)
+          : source.functionKind === "module" ? createModuleSource(source.body as string, owner, true)
           : createDynamicSource(source.functionKind as Exclude<DynamicSource["kind"], "eval" | "module" | "source-module">,
-            source.parameters as string, source.body as string, owner);
+            source.parameters as string, source.body as string, owner, undefined, true);
         dynamicSources.set(Number(key), compiled.source);
       } catch (error) {
         if (!(error instanceof SyntaxError) && !(error instanceof ParseError)) throw error;
@@ -667,24 +666,21 @@ export function validateInterpreterSnapshot(
 
 function validatePendingHostCall(
   promise: Record<string, unknown>,
-  path: string,
-  state: ValidationState
+  path: string
 ): void {
   if (promise.sideEffectTag === undefined) return;
   const tag = requireRecord(promise.sideEffectTag, `${path}.sideEffectTag`);
   if (tag.kind !== "host-call-side-effect") {
     fail("unknownTag", `${path}.sideEffectTag.kind`, "unknown host-call tag");
   }
-  const callId = requireNonEmptyString(tag.callId, `${path}.sideEffectTag.callId`, state.limits);
+  const callId = requireNonEmptyString(tag.callId, `${path}.sideEffectTag.callId`);
   const moduleId = requireNonEmptyString(
     tag.moduleId,
-    `${path}.sideEffectTag.moduleId`,
-    state.limits
+    `${path}.sideEffectTag.moduleId`
   );
   const operation = requireNonEmptyString(
     tag.operation,
-    `${path}.sideEffectTag.operation`,
-    state.limits
+    `${path}.sideEffectTag.operation`
   );
   if (String(promise.id) !== callId) {
     fail("invalidState", `${path}.sideEffectTag.callId`, "must match pending promise id");
@@ -703,7 +699,7 @@ export function validateSnapshotSourceHash(
   const root = requireRecord(snapshot, "$");
   if (types.isProxy(root)) fail("invalidType", "$", "proxy objects are not snapshot data");
   snapshotDataEntries(root, "$");
-  requireNonEmptyString(root.sourceHash, "$.sourceHash", limitsFromBudget());
+  requireNonEmptyString(root.sourceHash, "$.sourceHash");
   if (root.sourceType !== undefined && root.sourceType !== "module") fail("invalidValue", "$.sourceType", "unknown source grammar");
 }
 
@@ -768,7 +764,7 @@ function validateTaggedValue(
 ): void {
   switch (record.kind) {
     case "bigint":
-      requireString(record.value, `${path}.value`, state.limits);
+      requireString(record.value, `${path}.value`);
       try { validateBigIntData(record.value); }
       catch { fail("invalidValue", `${path}.value`, "invalid BigInt value"); }
       return;
@@ -793,13 +789,13 @@ function validateTaggedValue(
       requireSafeInteger(record.id, `${path}.id`, 1);
       return;
     case "regex":
-      requireString(record.source, `${path}.source`, state.limits);
-      requireString(record.flags, `${path}.flags`, state.limits);
+      requireString(record.source, `${path}.source`);
+      requireString(record.flags, `${path}.flags`);
       requireSafeInteger(record.lastIndex, `${path}.lastIndex`, 0);
       return;
     case "regex-object":
-      requireString(record.source, `${path}.source`, state.limits);
-      requireString(record.flags, `${path}.flags`, state.limits);
+      requireString(record.source, `${path}.source`);
+      requireString(record.flags, `${path}.flags`);
       if (!Object.hasOwn(record, "lastIndex")) fail("invalidValue", `${path}.lastIndex`, "missing regex cursor");
       try { validateRegexProperties(record as RegexPropertyData<unknown>); }
       catch { fail("invalidValue", path, "invalid RegExp property data"); }
@@ -887,7 +883,7 @@ function validateHeapValue(value: unknown, path: string, state: ValidationState,
   if (!["symbol", "arguments", "array", "object", "map", "set", "float32array", "typedarray", "arraybuffer", "sharedarraybuffer", "dataview", "date", "boxed", "collection-iterator", "regexp-iterator", "regex-object"].includes(String(record.kind)))
     fail("unknownTag", `${path}.kind`, "unknown heap tag");
   validateValue(record, path, 1, state);
-  if (record.kind === "symbol") validateSymbolRecord(record, path, state);
+  if (record.kind === "symbol") validateSymbolRecord(record, path);
   if (record.kind === "arguments") validateArgumentsProperties(record, path);
   if (record.kind === "array") validateArrayHeap(record, path, state);
   if (record.kind === "object") {
@@ -962,11 +958,11 @@ function validateSymbolEntries(
   });
 }
 
-function validateSymbolRecord(record: Record<string, unknown>, path: string, state: ValidationState): void {
+function validateSymbolRecord(record: Record<string, unknown>, path: string): void {
   if (record.description !== undefined)
-    requireString(record.description, `${path}.description`, state.limits);
+    requireString(record.description, `${path}.description`);
   if (record.wellKnown !== undefined) {
-    requireString(record.wellKnown, `${path}.wellKnown`, state.limits);
+    requireString(record.wellKnown, `${path}.wellKnown`);
     if (!Object.hasOwn(wellKnownSymbols, String(record.wellKnown)))
       fail("invalidValue", `${path}.wellKnown`, "unknown well-known symbol");
     if (Object.hasOwn(record, "description"))
@@ -1158,7 +1154,6 @@ function validateGenericValue(
     }
     const { value, path, depth, key } = frame;
     if (key !== undefined) {
-      requireString(key, path, state.limits);
       state.dataSize += key.length;
     }
     validateSnapshotProxy(value, path, state.dataPropertiesOnly);
@@ -1178,7 +1173,6 @@ function validateGenericValue(
       pending.push({ exit: value });
     }
     if (typeof value === "string") {
-      requireString(value, path, state.limits);
       state.dataSize += value.length;
     } else if (Array.isArray(value)) {
       if (value.length > state.limits.maxEntries) fail("budgetExceeded", path, "array is too large", "arrayLength");
@@ -1332,7 +1326,6 @@ function limitsFromBudget(budget?: Budget): ValidationLimits {
     maxCallDepth: budget?.limits.maxCallDepth ?? Infinity,
     maxDepth: budget?.limits.maxCallDepth ?? Infinity,
     maxEntries: budget?.limits.arrayLength ?? Infinity,
-    maxStringLength: budget?.limits.stringLength ?? Infinity,
     maxDataSize: budget?.limits.dataSize ?? Infinity
   };
 }
@@ -1374,16 +1367,14 @@ function requireSafeInteger(value: unknown, path: string, minimum: number): numb
   return value;
 }
 
-function requireNonEmptyString(value: unknown, path: string, limits: ValidationLimits): string {
-  const text = requireString(value, path, limits);
+function requireNonEmptyString(value: unknown, path: string): string {
+  const text = requireString(value, path);
   if (text.length === 0) fail("invalidValue", path, "must not be empty");
   return text;
 }
 
-function requireString(value: unknown, path: string, limits: ValidationLimits): string {
+function requireString(value: unknown, path: string): string {
   if (typeof value !== "string") fail("invalidType", path, "must be a string");
-  if (value.length > limits.maxStringLength)
-    fail("budgetExceeded", path, `exceeds string limit ${limits.maxStringLength}`, "stringLength");
   return value;
 }
 

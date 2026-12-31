@@ -790,14 +790,15 @@ export function createSandboxRegex(
   flags = "",
   lastIndex: SandboxValue = 0,
   compilation?: CompileScope,
-  parseState?: RegexParseState
+  parseState?: RegexParseState,
+  admittedSource = false
 ): SandboxRegex {
   if (typeof source !== "string" || typeof flags !== "string") {
     throw new TypeError(
       "Invalid sandbox RegExp source or flags: expected own string data properties."
     );
   }
-  const pattern = parseRegex(source, flags, compilation, 7 + source.length + flags.length, parseState);
+  const pattern = parseRegex(source, flags, compilation, 7 + source.length + flags.length, parseState, admittedSource);
   return createSandboxRegexFromPattern(source, flags, pattern, lastIndex);
 }
 
@@ -805,7 +806,7 @@ export function createSandboxRegexFromPattern(
   source: string, flags: string, pattern: RegexPattern, lastIndex: SandboxValue = 0, compilation?: CompileScope
 ): SandboxRegex {
   if (compilation !== undefined) {
-    const guard = new RegexCompileGuard(compilation);
+    const guard = new RegexCompileGuard(compilation, undefined, undefined, true);
     try {
       guard.checkLength(source.length);
       guard.checkLength(flags.length, true);

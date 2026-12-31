@@ -25,11 +25,11 @@ export function validateGuestHeapSource(heap: Record<string, unknown>, ast: unkn
     if (record.kind === "guest-source" || record.kind === "guest-script") {
       try {
         const compiled = record.kind === "guest-script"
-          ? createEvalSource(record.body as string, record.context as EvalSourceContext, owner)
-          : record.functionKind === "source-module" ? createSourceModule(record.body as string, owner)
-          : record.functionKind === "module" ? createModuleSource(record.body as string, owner)
+          ? createEvalSource(record.body as string, record.context as EvalSourceContext, owner, undefined, {admittedSource: true})
+          : record.functionKind === "source-module" ? createSourceModule(record.body as string, owner, undefined, undefined, true)
+          : record.functionKind === "module" ? createModuleSource(record.body as string, owner, true)
           : createDynamicSource(record.functionKind as Exclude<DynamicSource["kind"], "eval" | "module" | "source-module">,
-            record.parameters as string, record.body as string, owner);
+            record.parameters as string, record.body as string, owner, undefined, true);
         dynamicSources.set(Number(id), compiled.source);
       } catch (error) {
         if (!(error instanceof SyntaxError) && !(error instanceof ParseError)) throw error;

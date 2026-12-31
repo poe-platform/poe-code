@@ -7,6 +7,7 @@ import { serialize } from "./serialize.js";
 import { restore } from "./restore.js";
 import { restore as restoreDump } from "../restore.js";
 import { serializeSafeJSSnapshot } from "./dump-format.js";
+import {createSandboxRegex} from "../interp/values.js";
 
 it.each([false, true])("restores numeric bindings below the source hash length (dump=%s)", publicDump => {
   const source = "return x;";
@@ -21,14 +22,26 @@ it.each([false, true])("restores numeric bindings below the source hash length (
     .toThrow("source changed since snapshot was taken");
 });
 
-it.each([1, 2])("checks actual binding strings independently of source identity (length=%s)", length => {
+it.each([1, 2])("preserves admitted binding strings under a smaller admission budget (length=%s)", length => {
   const source = "return x;";
   const snapshot = serialize({source, currentAstNodeId: 1,
     scopeChain: [{id: "module", bindings: {x: "x".repeat(length)}}],
     callStack: [], pendingPromises: [], moduleBindings: {}});
   const restoreValue = () => restore(snapshot, {source, budget: new Budget({stringLength: 1})});
-  if (length === 1) expect(restoreValue().currentScope.lookup("x").value).toBe("x");
-  else expect(restoreValue).toThrow("$.scopeChain[0].bindings.x: exceeds string limit 1");
+  expect(restoreValue().currentScope.lookup("x").value).toBe("x".repeat(length));
+});
+
+it.each([false, true])("preserves admitted RegExp source under a smaller admission budget (legacy=%s)", legacy => {
+  const source = "return regex;", pattern = "x".repeat(129);
+  const snapshot = serialize({source, currentAstNodeId: 1,
+    scopeChain: [{id: "module", bindings: {regex: createSandboxRegex(pattern)}}],
+    callStack: [], pendingPromises: [], moduleBindings: {}});
+  if (legacy) {
+    for (const node of Object.values(snapshot.heap ?? {}))
+      if (node.kind === "regex-object") delete (node as {pattern?: unknown}).pattern;
+  }
+  const restored = restore(snapshot, {source, budget: new Budget({stringLength: 128})});
+  expect(restored.currentScope.lookup("regex").value).toMatchObject({source: pattern});
 });
 
 it("accepts more than 100000 call frames without a call-depth budget and enforces explicit budgets", () => {
@@ -67,7 +80,7 @@ it("retains JavaScript array-length validity with an unlimited allocation budget
   expect(() => validateGuestHeapNode(node(100), {}, 50)).toThrow("allocation limit");
 });
 
-it("accepts large snapshot strings and aggregate data by default, with explicit caps still enforced", () => {
+it("restores admitted strings while enforcing aggregate data and array limits", () => {
   const source = parseModule("return 1");
   const node = source.body[0]!;
   if (node.nodeId === undefined) throw new Error("Missing parsed node identity");
@@ -79,7 +92,7 @@ it("accepts large snapshot strings and aggregate data by default, with explicit 
     callStack: [], pendingPromises: [], moduleBindings: {}
   };
   expect(() => validateInterpreterSnapshot(snapshot, ast, new Budget())).not.toThrow();
-  expect(() => validateInterpreterSnapshot(snapshot, ast, new Budget({ stringLength: 1_000_000 }))).toThrow("string");
+  expect(() => validateInterpreterSnapshot(snapshot, ast, new Budget({ stringLength: 1_000_000 }))).not.toThrow();
   expect(() => validateInterpreterSnapshot(snapshot, ast, new Budget({ dataSize: 16_000_000 }))).toThrow("data limit");
   expect(() => validateInterpreterSnapshot(snapshot, ast, new Budget({ arrayLength: 16 }))).toThrow("array is too large");
 });

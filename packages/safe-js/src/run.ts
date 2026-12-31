@@ -374,11 +374,15 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
           let module: Module;
           let sourceHash: string;
           let executionSourceHash: string | undefined;
+          const admittedSource = (restoredSnapshot !== undefined && !restoredSnapshot.sourceHash.startsWith("raw:")) || inputSnapshot !== undefined;
           const resumeSourceSteps = restoredSnapshot === undefined && inputSnapshot === undefined ? undefined : budget.suspendStepCounting();
           try {
             try {
-              parsedSource = sourceType === "module" ? parseSourceModule(source, filename, operation.owner, {sharedPositions: true, compactAst: true, progress: initialCompilation}) : undefined;
-              module = parsedSource?.module ?? parseExecutableModule(source, filename, operation.owner, options.importSpecifiers, initialCompilation);
+              parsedSource = sourceType === "module" ? parseSourceModule(source, filename, operation.owner, {
+                sharedPositions: true, compactAst: true, progress: initialCompilation,
+                admittedSource
+              }) : undefined;
+              module = parsedSource?.module ?? parseExecutableModule(source, filename, operation.owner, options.importSpecifiers, initialCompilation, admittedSource);
             } catch (error) {
               if (restoredSnapshot === undefined && isFatalSandboxError(error) && error.code === "budgetExceeded" && dynamicCompilations.has(initialCompilation)) {
                 const snapshot: RunSnapshot = {version: DUMP_FORMAT_VERSION, executionSemantics,
@@ -393,10 +397,10 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
             promiseReplay?.validateNodes(module);
             sourceHash = parsedSource !== undefined ? hashParsedAst(parsedSource, functionSourceText) :
               findRegexLiteral(module) === undefined && options.importSpecifiers === undefined
-                ? hashSource(source, operation.owner, functionSourceText)
+                ? hashSource(source, operation.owner, functionSourceText, undefined, admittedSource)
                 : hashParsedAst(module, functionSourceText);
             if (durable) executionSourceHash = sourceType === "module" ? sourceHash : options.importSpecifiers === undefined
-              ? hashSource(source, operation.owner) : hashParsedAst(module);
+              ? hashSource(source, operation.owner, true, undefined, admittedSource) : hashParsedAst(module);
           } finally {resumeSourceSteps?.();}
           const createHostCalls = () => inputHostCalls ?? new HostCallJournal(
             sourceHash,

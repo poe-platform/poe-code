@@ -651,8 +651,8 @@ const TOP_LEVEL_STATEMENT_KEYWORDS = new Set([
   "while"
 ]);
 
-export function parse(source: string, filename = "<input>", owner?: CompileOwner): ParseResult {
-  const compilation = new CompileScope(owner);
+export function parse(source: string, filename = "<input>", owner?: CompileOwner, admittedSource = false): ParseResult {
+  const compilation = new CompileScope(owner, undefined, undefined, admittedSource);
   try {
     const result = assignIds(
       new Parser(
@@ -683,8 +683,8 @@ export function parse(source: string, filename = "<input>", owner?: CompileOwner
   }
 }
 
-export function parseModule(source: string, filename = "<input>", owner?: CompileOwner): Module {
-  const compilation = new CompileScope(owner);
+export function parseModule(source: string, filename = "<input>", owner?: CompileOwner, admittedSource = false): Module {
+  const compilation = new CompileScope(owner, undefined, undefined, admittedSource);
   try {
     const result = assignIds(
       new Parser(
@@ -712,7 +712,7 @@ export function parseSourceModule(
   source: string,
   filename = "<input>",
   owner?: CompileOwner,
-  options: { sharedPositions?: boolean; compactAst?: boolean; progress?: DynamicCompilationProgress } = {}
+  options: { sharedPositions?: boolean; compactAst?: boolean; progress?: DynamicCompilationProgress; admittedSource?: boolean } = {}
 ): ParsedSourceModule {
   const progress = options.progress ?? {index: 0};
   dynamicCompilations.add(progress);
@@ -726,12 +726,12 @@ export function parseSourceModule(
       ...(options.compactAst ? {compactAst: true} : {}),
       ...(options.sharedPositions ? {sharedPositions: true} : {})};
     const limit = owner?.budget.limits.stringLength;
-    if (limit !== undefined && source.length > limit)
+    if (!options.admittedSource && limit !== undefined && source.length > limit)
       throw new SandboxError({budget: "stringLength", current: source.length, limit});
     if (owner !== undefined) for (; progress.index < source.length; progress.index++) owner.budget.visitNode();
     progress.index = source.length;
     const syntax = compilationSyntax.get(progress) ?? buildDynamicCompilationSyntax(progress);
-    finishDynamicCompilation(progress, syntax, owner);
+    finishDynamicCompilation(progress, syntax, owner, options.admittedSource);
     return syntax.result as ParsedSourceModule;
   } catch (error) {
     if (error instanceof SandboxError) throw error;
@@ -745,7 +745,8 @@ export function parseExecutableModule(
   filename = "<input>",
   owner?: CompileOwner,
   importSpecifiers?: readonly string[],
-  progress: DynamicCompilationProgress = {index: source.length}
+  progress: DynamicCompilationProgress = {index: source.length},
+  admittedSource = false
 ): Module {
   try {
     const saved = progress.syntax;
@@ -759,7 +760,7 @@ export function parseExecutableModule(
       kind: "executable", body: source,
       ...(importSpecifiers === undefined ? {} : {importSpecifiers: [...importSpecifiers]})
     });
-    finishDynamicCompilation(progress, syntax, owner);
+    finishDynamicCompilation(progress, syntax, owner, admittedSource);
     return syntax.result as Module;
   } catch (error) {
     if (error instanceof DisallowedSyntaxError || error instanceof SandboxError) throw error;
@@ -783,11 +784,11 @@ export function parseEvalScript(
   context: EvalParseContext = {},
   owner?: CompileOwner,
   filename = "<eval>",
-  options: {compactAst?: boolean; progress?: DynamicCompilationProgress} = {}
+  options: {compactAst?: boolean; progress?: DynamicCompilationProgress; admittedSource?: boolean} = {}
 ): {node: Module; strict: boolean} {
   try {
     const limit = owner?.budget.limits.stringLength;
-    if (limit !== undefined && source.length > limit)
+    if (!options.admittedSource && limit !== undefined && source.length > limit)
       throw new SandboxError({budget: "stringLength", current: source.length, limit});
     if (owner !== undefined) for (let index = options.progress?.index ?? 0; index < source.length; index++) {
       owner.budget.visitNode();
@@ -811,7 +812,7 @@ export function parseEvalScript(
     const syntax = compilationSyntax.get(progress) ?? buildDynamicCompilationSyntax(progress, {
       kind: "eval", body: source, context: evalContext, ...(options.compactAst ? {compactAst: true} : {})
     });
-    finishDynamicCompilation(progress, syntax, owner);
+    finishDynamicCompilation(progress, syntax, owner, options.admittedSource);
     return syntax.result as {node: Module; strict: boolean};
   } catch (error) {
     if (error instanceof SandboxError) throw error;
@@ -828,13 +829,14 @@ export function parseDynamicFunction(
   parameters: string,
   body: string,
   owner?: CompileOwner,
-  progress?: DynamicCompilationProgress
+  progress?: DynamicCompilationProgress,
+  admittedSource = false
 ): FunctionExpression {
   const prefix = `${kind === "async" || kind === "async-generator" ? "async " : ""}function${kind === "generator" || kind === "async-generator" ? "*" : ""}`;
   try {
     const length = prefix.length + " anonymous(\n) {\n\n}".length + parameters.length + body.length;
     const limit = owner?.budget.limits.stringLength;
-    if (limit !== undefined && length > limit)
+    if (!admittedSource && limit !== undefined && length > limit)
       throw new SandboxError({budget: "stringLength", current: length, limit});
     if (owner !== undefined) for (let index = progress?.index ?? 0; index < length; index++) {
       owner.budget.visitNode();
@@ -843,7 +845,7 @@ export function parseDynamicFunction(
     const state = progress ?? {index: length};
     dynamicCompilations.add(state);
     const syntax = compilationSyntax.get(state) ?? buildDynamicCompilationSyntax(state, {kind, parameters, body});
-    finishDynamicCompilation(state, syntax, owner);
+    finishDynamicCompilation(state, syntax, owner, admittedSource);
     return syntax.result as FunctionExpression;
   } catch (error) {
     if (error instanceof SandboxError) throw error;
@@ -4427,7 +4429,7 @@ function createStringLiteral(token: Token): StringLiteral {
 }
 
 function createRegexLiteral(token: Token, parent?: CompileScope): RegexLiteral {
-  const compilation = new CompileScope(parent?.owner);
+  const compilation = new CompileScope(parent?.owner, parent);
   const pending = parent?.pendingCompilation;
   const recording = pending === undefined ? undefined : {
     operations: [], literal: {raw: token.value, line: token.start.line, column: token.start.column}

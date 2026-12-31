@@ -326,9 +326,9 @@ export function restore(
     let currentSourceHash: string;
     try {
       currentSourceHash = compiling ? hashCompilationSource(options.source, snapshot.sourceType, options.importSpecifiers)
-        : snapshot.sourceType === "module" ? hashSource(options.source, operation.owner, true, "module")
-        : options.importSpecifiers === undefined ? hashSource(options.source, operation.owner)
-        : hashParsedAst(parseExecutableModule(options.source, "<input>", operation.owner, options.importSpecifiers));
+        : snapshot.sourceType === "module" ? hashSource(options.source, operation.owner, true, "module", true)
+        : options.importSpecifiers === undefined ? hashSource(options.source, operation.owner, true, undefined, true)
+        : hashParsedAst(parseExecutableModule(options.source, "<input>", operation.owner, options.importSpecifiers, undefined, true));
     } catch (error) {
       if (error instanceof SandboxError) throw error;
       throw new Error(
@@ -341,8 +341,8 @@ export function restore(
     }
 
     const ast = compiling ? parseExecutableModule("")
-      : snapshot.sourceType === "module" ? parseSourceModule(options.source, "<input>", operation.owner).module
-      : parseExecutableModule(options.source, "<input>", operation.owner, options.importSpecifiers);
+      : snapshot.sourceType === "module" ? parseSourceModule(options.source, "<input>", operation.owner, {admittedSource: true}).module
+      : parseExecutableModule(options.source, "<input>", operation.owner, options.importSpecifiers, undefined, true);
     const nodeById = indexAstNodes(ast);
     const dynamicSources = new Map<number, DynamicSource>();
     validateInterpreterSnapshot(snapshot, nodeById, budget, dynamicSources, operation.owner);
@@ -1014,7 +1014,7 @@ function deserializeValue(
   }
 
   if (isSerializedRegexValue(value)) {
-    return createSandboxRegex(value.source, value.flags, value.lastIndex, state.compilation);
+    return createSandboxRegex(value.source, value.flags, value.lastIndex, state.compilation, undefined, true);
   }
 
   const object = Object.create(null) as Record<string, RuntimeSnapshotValue>;
@@ -1347,7 +1347,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
     return value;
   }
   if (serialized.kind === "regex-object") {
-    const value = serialized.pattern === undefined ? createSandboxRegex(serialized.source, serialized.flags, 0, state.compilation)
+    const value = serialized.pattern === undefined ? createSandboxRegex(serialized.source, serialized.flags, 0, state.compilation, undefined, true)
       : createSandboxRegexFromPattern(serialized.source, serialized.flags, deserializeValue(serialized.pattern, state) as unknown as import("../interp/regex/parse.js").RegexPattern, 0, state.compilation);
     state.heapValueById.set(id, value);
     value.lastIndex = deserializeValue(serialized.lastIndex, state) as SandboxValue;
@@ -2054,7 +2054,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
         else reject(outcome);
       });
     } else if (serialized.kind === "guest-regex") {
-      value = serialized.pattern === undefined ? createSandboxRegex(serialized.source, serialized.flags, 0, state.compilation)
+      value = serialized.pattern === undefined ? createSandboxRegex(serialized.source, serialized.flags, 0, state.compilation, undefined, true)
       : createSandboxRegexFromPattern(serialized.source, serialized.flags, deserializeValue(serialized.pattern, state) as unknown as import("../interp/regex/parse.js").RegexPattern, 0, state.compilation);
     } else if (serialized.kind === "guest-boxed") {
       value = createSandboxBox(deserializeValue(serialized.value, state));

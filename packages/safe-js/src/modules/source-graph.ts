@@ -270,7 +270,7 @@ export class SourceModuleGraph {
       for (const group of groups) this.importGroups.set(group, new Set());
       this.entryGroup = snapshot.entryGroup === undefined ? undefined : groups[snapshot.entryGroup];
       for (const saved of snapshot.records) {
-        const record = this.register({id: saved.id, source: saved.source, type: saved.type}, undefined, saved.json as SandboxValue, saved.registration);
+        const record = this.register({id: saved.id, source: saved.source, type: saved.type}, undefined, saved.json as SandboxValue, saved.registration, true);
         record.scope = saved.scope as Scope;
         record.loaded = saved.loaded ?? (saved.linked ? true : undefined);
         record.namespace = saved.namespace as SandboxObject | undefined;
@@ -545,7 +545,7 @@ export class SourceModuleGraph {
     return this.namespace(entry);
   }
 
-  register(source: SourceModule, prepared?: import("../parse/source-module.js").ParsedSourceModule, json?: SandboxValue, registrationEnd?: number): RecordEntry {
+  register(source: SourceModule, prepared?: import("../parse/source-module.js").ParsedSourceModule, json?: SandboxValue, registrationEnd?: number, admittedSource = false): RecordEntry {
     this.options.assertActive?.();
     this.options.signal?.throwIfAborted();
     let record = this.records.get(source.id);
@@ -564,7 +564,7 @@ export class SourceModuleGraph {
           progress.charged = true;
         }
         if (source.type !== undefined && source.type !== "json" && source.type !== "text") throw new TypeError("Unsupported source module type.");
-        if (source.type === "text") this.options.budget?.allocateString(source.source);
+        if (source.type === "text" && !admittedSource) this.options.budget?.allocateString(source.source);
         if (source.type === "json" && json === undefined) {
           const budget = this.options.budget ?? new Budget();
           admitJson(source.source, budget, progress.json ??= {charged: 0, index: 0, quoted: false, escaped: false, frames: []});
@@ -572,7 +572,8 @@ export class SourceModuleGraph {
         }
         const owner = this.options.compilation?.owner ?? this.options.compileOwner;
         const parsed = source.type !== undefined ? undefined : createSourceModule(source.source, owner, source.id,
-          prepared ?? parseSourceModule(source.source, source.id, owner, {sharedPositions: true, compactAst: true, progress: progress.compilation ??= {index: 0}}));
+          prepared ?? parseSourceModule(source.source, source.id, owner, {sharedPositions: true, compactAst: true,
+            progress: progress.compilation ??= {index: 0}, admittedSource}));
         const importMeta = Object.create(null) as SandboxObject;
         setSandboxPrototype(importMeta, null);
         record = {id: source.id, source: source.source, type: source.type, parsed, json,

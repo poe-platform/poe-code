@@ -36,7 +36,8 @@ export class CompileScope {
   constructor(
     readonly owner?: CompileOwner,
     readonly parent?: CompileScope,
-    readonly pendingCompilation?: CompilationTask[]
+    readonly pendingCompilation?: CompilationTask[],
+    readonly admittedSource: boolean = parent?.admittedSource ?? false
   ) {}
 
   forward(tickets: Iterable<CompileTicket>, parent: CompileScope): void {
@@ -63,7 +64,8 @@ export class RegexCompileGuard {
   private readonly ticket?: CompileTicket;
   private retained = false;
 
-  constructor(private readonly scope?: CompileScope, private readonly progress?: RegexCompileProgress, private readonly recording?: CompilationTask) {
+  constructor(private readonly scope?: CompileScope, private readonly progress?: RegexCompileProgress, private readonly recording?: CompilationTask,
+    private readonly admittedSource = scope?.admittedSource ?? false) {
     this.allocations = progress?.allocations ?? 0;
     this.depth = progress?.depth ?? 0;
     if (recording === undefined && scope?.owner !== undefined) {
@@ -77,7 +79,7 @@ export class RegexCompileGuard {
     if (this.recording !== undefined) { this.recording.operations.push({kind: flags ? "flags" : "length", units: length}); return; }
     const hard = flags ? REGEX_COMPILE_LIMITS.flagsLength
       : this.scope?.owner?.budget.limits.regexSourceLength ?? REGEX_COMPILE_LIMITS.sourceLength;
-    const limit = Math.min(hard, this.scope?.owner?.budget.limits.stringLength ?? hard);
+    const limit = this.admittedSource ? hard : Math.min(hard, this.scope?.owner?.budget.limits.stringLength ?? hard);
     if (length > limit) throw new SandboxError({ budget: "stringLength", current: length, limit });
   }
 

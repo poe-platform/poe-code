@@ -6,12 +6,12 @@ import { parseExecutableModule, parseSourceModule, parseDynamicFunction, parseEv
 import { dynamicNodeSources, dynamicSourceRecords, type DynamicSource } from "./function-source.js";
 export type { DynamicSource, EvalSourceContext } from "./function-source.js";
 
-export function createModuleSource(body: string, owner?: CompileOwner) {
+export function createModuleSource(body: string, owner?: CompileOwner, admittedSource = false) {
   const limit = owner?.budget.limits.stringLength;
-  if (limit !== undefined && body.length > limit)
+  if (!admittedSource && limit !== undefined && body.length > limit)
     throw new SandboxError({ budget: "stringLength", current: body.length, limit });
   if (owner !== undefined) for (let index = 0; index < body.length; index++) owner.budget.visitNode();
-  const node = parseExecutableModule(body, "<snapshot module>", owner);
+  const node = parseExecutableModule(body, "<snapshot module>", owner, undefined, undefined, admittedSource);
   return {node, source: registerModuleSource(node, body)};
 }
 
@@ -23,7 +23,8 @@ export function registerModuleSource(node: Module, body: string): DynamicSource 
 }
 
 export function createSourceModule(body: string, owner?: CompileOwner, filename = "<snapshot source module>",
-  parsed = parseSourceModule(body, filename, owner, {sharedPositions: true, compactAst: true})) {
+  parsed?: ReturnType<typeof parseSourceModule>, admittedSource = false) {
+  parsed ??= parseSourceModule(body, filename, owner, {sharedPositions: true, compactAst: true, admittedSource});
   const source: DynamicSource = {kind: "source-module", parameters: "", body, nodes: new Map()};
   const nodes = compactDynamicNodes(parsed.module, source);
   if (nodes !== undefined) {
@@ -34,8 +35,8 @@ export function createSourceModule(body: string, owner?: CompileOwner, filename 
   return {...parsed, node, source};
 }
 
-export function createDynamicSource(kind: DynamicFunctionKind, parameters: string, body: string, owner?: CompileOwner, progress?: DynamicCompilationProgress) {
-  const node = parseDynamicFunction(kind, parameters, body, owner, progress);
+export function createDynamicSource(kind: DynamicFunctionKind, parameters: string, body: string, owner?: CompileOwner, progress?: DynamicCompilationProgress, admittedSource = false) {
+  const node = parseDynamicFunction(kind, parameters, body, owner, progress, admittedSource);
   const source: DynamicSource = {kind, parameters, body, nodes: new Map()};
   registerDynamicSource(node, source);
   return {node, source};
@@ -43,7 +44,7 @@ export function createDynamicSource(kind: DynamicFunctionKind, parameters: strin
 
 export function createEvalSource(body: string,
   context: Omit<EvalParseContext, "privateNames"> & {privateNames?: Iterable<string>}, owner?: CompileOwner, filename?: string,
-  options: {compactAst?: boolean; progress?: DynamicCompilationProgress} = {}) {
+  options: {compactAst?: boolean; progress?: DynamicCompilationProgress; admittedSource?: boolean} = {}) {
   const evalContext = {
     strict: context.strict === true, newTarget: context.newTarget === true,
     superProperty: context.superProperty === true, superCall: context.superCall === true,

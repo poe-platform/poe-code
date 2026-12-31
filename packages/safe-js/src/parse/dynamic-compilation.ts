@@ -32,7 +32,7 @@ export const compilationSyntax = new WeakMap<DynamicCompilationProgress, Dynamic
 
 // Syntax is built once after its source charge. RegExp grammar work uses the
 // same saved parser frames as RegExp(), before any compiled code is published.
-export function finishDynamicCompilation(progress: DynamicCompilationProgress, syntax: DynamicCompilationSyntax, owner?: CompileOwner): void {
+export function finishDynamicCompilation(progress: DynamicCompilationProgress, syntax: DynamicCompilationSyntax, owner?: CompileOwner, admittedSource = false): void {
   const scratch = syntax.tasks.some(task => task.scratch) ? owner?.budget.createCompileTicket(owner) : undefined;
   try {
     if (scratch !== undefined) owner!.budget.resizeCompileTicket(scratch, progress.scratch ?? 0);
@@ -42,7 +42,7 @@ export function finishDynamicCompilation(progress: DynamicCompilationProgress, s
         if (task.nesting.depth >= (owner?.budget.limits.maxCallDepth ?? Infinity)) throw new Error(task.nesting.message);
         continue;
       }
-      const scope = new CompileScope(owner);
+      const scope = new CompileScope(owner, undefined, undefined, admittedSource);
       const state = progress.guard ??= {allocations: 0, depth: 0, work: 0};
       const guard = new RegexCompileGuard(scope, state);
       try {

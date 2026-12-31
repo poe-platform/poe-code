@@ -159,7 +159,6 @@ describe("global declaration history snapshot metadata", () => {
   });
 
   it.each([
-    { limits: { stringLength: 3 }, message: "stringLength" },
     { limits: { arrayLength: 1 }, message: "arrayLength" },
     { limits: { dataSize: 8 }, message: "dataSize" },
     { limits: { maxSteps: 4 }, message: "steps" }
@@ -174,6 +173,15 @@ describe("global declaration history snapshot metadata", () => {
         new Budget(limits)
       )
     ).toThrow(message);
+  });
+
+  it("hydrates legacy declaration metadata without new string admission", () => {
+    const { frames } = fixture(["remembered", "another"]);
+    const budget = new Budget({stringLength: 3});
+    const scopes = allocateGuestScopes(frames, budget);
+    expect(() => hydrateGuestScopes(frames, scopes,
+      value => ((value as {kind: string}).kind === "undefined" ? undefined : {}), budget)).not.toThrow();
+    expect(() => scopes.get(2)!.validateScriptDeclarations(new Set(["remembered"]), new Set(), new Set())).not.toThrow();
   });
 
   it.each([{ names: ["same", "same"] }, { names: [""] }, { names: [1] }])(

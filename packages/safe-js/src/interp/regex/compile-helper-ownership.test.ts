@@ -9,7 +9,6 @@ import { HostCallJournal } from "../host-call.js";
 import { createConsoleJsonGlobals } from "../globals/console-json.js";
 import { restore as restoreInterpreterSnapshot } from "../../snapshot/restore.js";
 import { serialize } from "../../snapshot/serialize.js";
-import { SnapshotValidationError } from "../../snapshot/validation.js";
 import { createSandboxRegex, isSandboxClosure, reconcileCompiledValues } from "../values.js";
 import { CompileScope } from "./compile-guard.js";
 
@@ -67,7 +66,7 @@ describe("compile ownership drafts", () => {
     expect(restoredBudget.stepsUsed).toBe(0);
   });
 
-  it("rejects retained regex source at the caller string limit before reconstruction", () => {
+  it("preserves admitted regex source while enforcing its separate source budget", () => {
     const source = "await task()";
     const pattern = "x".repeat(129);
     const statement = parseModule(source).body[0];
@@ -79,21 +78,20 @@ describe("compile ownership drafts", () => {
       pendingPromises: [],
       moduleBindings: {}
     });
-    const budget = new Budget({ stringLength: 128 });
+    const budget = new Budget({ regexSourceLength: 128 });
     let failure: unknown;
     try {
       restoreInterpreterSnapshot(snapshot, { source, budget });
     } catch (error) {
       failure = error;
     }
-    expect(failure).toBeInstanceOf(SnapshotValidationError);
+    expect(failure).toBeInstanceOf(SandboxError);
     expect(failure).toMatchObject({
       code: "budgetExceeded",
-      path: expect.stringContaining(".source"),
-      message: expect.stringContaining("exceeds string limit 128")
+      budget: "stringLength", current: 129, limit: 128
     });
     expect(budget.currentDataSize).toBe(0);
-    const restored = restoreInterpreterSnapshot(snapshot, { source });
+    const restored = restoreInterpreterSnapshot(snapshot, { source, budget: new Budget({stringLength: 128}) });
     expect(restored.currentScope.lookup("regex")).toMatchObject({
       found: true,
       value: { source: pattern }

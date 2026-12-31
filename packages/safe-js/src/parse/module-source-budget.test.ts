@@ -6,10 +6,9 @@ import { dump } from "../dump.js";
 import { restore as restoreRunSnapshot } from "../restore.js";
 import { serialize, type RuntimeSnapshotValue } from "../snapshot/serialize.js";
 import { restore } from "../snapshot/restore.js";
-import { SnapshotValidationError } from "../snapshot/validation.js";
 
 it.each(["run", "interpreter"].flatMap(kind => ["steps", "stringLength"].map(limit => ({ kind, limit }))))(
-  "applies $limit accounting while restoring stored module source through $kind", async ({ kind, limit }) => {
+  "preserves admitted module source and suspends $limit charges while restoring through $kind", async ({ kind, limit }) => {
     const source = "return 0";
     const value = await run("return Function('return 3')");
     if (!value.ok) throw new Error(value.error.message);
@@ -39,17 +38,7 @@ it.each(["run", "interpreter"].flatMap(kind => ["steps", "stringLength"].map(lim
       expect(budget!.stepsUsed).toBe(1001);
       return;
     }
-    let failure: unknown;
-    try { invoke(); } catch (error) { failure = error; }
-    if (kind === "interpreter" && limit === "stringLength") {
-      expect(failure).toBeInstanceOf(SnapshotValidationError);
-      expect(failure).toMatchObject({ code: "budgetExceeded", budget: "stringLength", path: `$.heap["${id}"].body`,
-        message: expect.stringContaining("exceeds string limit 100") });
-    } else {
-      expect(failure).toBeInstanceOf(SandboxError);
-      expect(failure).toMatchObject({ code: "budgetExceeded", budget: limit,
-        limit: 100 });
-    }
+    expect(() => invoke()).not.toThrow();
     expect(() => invoke(4096)).not.toThrow();
   }
 );

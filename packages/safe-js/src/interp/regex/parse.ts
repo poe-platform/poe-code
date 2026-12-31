@@ -109,11 +109,12 @@ export function parseRegex(
   flags = "",
   compilation?: CompileScope,
   valueUnits = 0,
-  state?: RegexParseState
+  state?: RegexParseState,
+  admittedSource = compilation?.admittedSource ?? false
 ): RegexPattern {
   const resumable = state !== undefined;
   state ??= createRegexParseState();
-  const guard = new RegexCompileGuard(compilation, state.progress);
+  const guard = new RegexCompileGuard(compilation, state.progress, undefined, admittedSource);
   try {
     guard.checkLength(source.length);
     guard.checkLength(flags.length, true);

@@ -68,14 +68,12 @@ export function hydrateGuestScopes(
       budget.visitNode(frame.globalVarNames.length);
       if (frame.globalVarNames.length > 0) budget.chargeDataUsage(1 + frame.globalVarNames.length);
       for (const name of frame.globalVarNames) {
-        budget.allocateString(name);
         budget.visitNode(name.length);
         budget.chargeDataUsage(name.length);
       }
     }
     const resourceState = frame.resourceState === undefined ? undefined : decode(frame.resourceState);
     if (frame.moduleId !== undefined) {
-      budget.allocateString(frame.moduleId);
       budget.visitNode(frame.moduleId.length);
       budget.chargeDataUsage(frame.moduleId.length);
     }

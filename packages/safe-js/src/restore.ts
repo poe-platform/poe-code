@@ -63,10 +63,10 @@ export function restore<TSnapshot extends SafeJSSnapshot>(
     const includeFunctionSource = snapshot.executionSemantics !== "jobs-v6" && snapshot.executionSemantics !== "jobs-v7";
     const compiling = snapshot.sourceHash.startsWith("raw:");
     const currentSourceHash = compiling ? hashCompilationSource(options.source, snapshot.sourceType, options.importSpecifiers)
-      : snapshot.sourceType === "module" ? hashSource(options.source, owner, includeFunctionSource, "module")
+      : snapshot.sourceType === "module" ? hashSource(options.source, owner, includeFunctionSource, "module", true)
       : options.importSpecifiers === undefined
-      ? hashSource(options.source, owner, includeFunctionSource)
-      : hashParsedAst(parseExecutableModule(options.source, "<input>", owner, options.importSpecifiers), includeFunctionSource);
+      ? hashSource(options.source, owner, includeFunctionSource, undefined, true)
+      : hashParsedAst(parseExecutableModule(options.source, "<input>", owner, options.importSpecifiers, undefined, true), includeFunctionSource);
 
     if (snapshot.sourceHash !== currentSourceHash) {
       throw new SnapshotMismatchError(snapshot.sourceHash, currentSourceHash);
@@ -74,8 +74,8 @@ export function restore<TSnapshot extends SafeJSSnapshot>(
 
     if (!compiling && snapshot.heap !== undefined && typeof snapshot.heap === "object" && snapshot.heap !== null) {
       try { validateGuestHeapSource(snapshot.heap as Record<string, unknown>, snapshot.sourceType === "module"
-        ? parseSourceModule(options.source, "<input>", owner).module
-        : parseExecutableModule(options.source, "<input>", owner, options.importSpecifiers), owner); }
+        ? parseSourceModule(options.source, "<input>", owner, {admittedSource: true}).module
+        : parseExecutableModule(options.source, "<input>", owner, options.importSpecifiers, undefined, true), owner); }
       catch (error) {
         if (error instanceof SnapshotValidationError || error instanceof SandboxError) throw error;
         throw new SnapshotValidationError("invalidValue", "$.heap", String(error));

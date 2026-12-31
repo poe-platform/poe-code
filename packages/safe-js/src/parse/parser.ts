@@ -1825,8 +1825,9 @@ class Parser {
       if (this.parenthesizedNodes.has(node as Expression)) throw invalidAssignmentTargetError(node.span.start);
       if (node.type === "Identifier") {
         this.assertUnrestrictedTarget(node);
-      } else if (node.type === "ArrayPattern") pending.push(...node.elements);
-      else if (node.type === "ObjectPattern") {
+      } else if (node.type === "ArrayPattern") {
+        for (const element of node.elements) pending.push(element);
+      } else if (node.type === "ObjectPattern") {
         for (const property of node.properties) {
           if (property.type === "RestElement") {
             if (property.argument.type !== "Identifier") throw invalidAssignmentTargetError(property.span.start);

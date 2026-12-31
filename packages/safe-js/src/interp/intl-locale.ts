@@ -79,6 +79,7 @@ export function localeMember(value: unknown, name: string): SandboxValue {
   }
   const descriptor = nativeDescriptors[name] ?? nativeDescriptors[name.slice(3, 4).toLowerCase() + name.slice(4)];
   const result = Reflect.apply(descriptor.get ?? descriptor.value, native, []);
+  if (name === "getCalendars") return (result as string[]).filter(calendar => calendar !== "islamic" && calendar !== "islamic-rgsa");
   if (name === "maximize" || name === "minimize")
     return (result as Intl.Locale).baseName + tag.slice(native.baseName.length);
   if (name === "getWeekInfo") {
@@ -119,6 +120,20 @@ function unicodeKeywords(tag: string): { parts: string[]; start: number; end: nu
     }
   }
   return { parts, start, end, attributes, keywords };
+}
+
+// DateTimeFormat ignores unavailable calendars during locale negotiation.
+// Intl.Locale itself still preserves explicitly supplied calendar keywords.
+export function dateTimeFormatLocales(locales: string | string[]): string[] {
+  return (typeof locales === "string" ? [locales] : locales).map(tag => {
+    const {parts, start, end, attributes, keywords} = unicodeKeywords(tag.toLowerCase());
+    if (keywords.get("ca") !== "islamic" && keywords.get("ca") !== "islamic-rgsa") return tag;
+    keywords.delete("ca");
+    return [...parts.slice(0, start),
+      ...(attributes.length || keywords.size ? ["u", ...attributes,
+        ...[...keywords].flatMap(([key, value]) => value === "" ? [key] : [key, value])] : []),
+      ...parts.slice(end)].join("-");
+  });
 }
 
 // UTS 35 Processing LocaleIds applies aliases per key. Some ICU versions

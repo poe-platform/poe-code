@@ -43,7 +43,9 @@ export function createIntlGlobal(budget: Budget, now: ReturnType<typeof createSa
           state.phase = "scan";
         }
         while (state.index < state.text!.length) {executionBudget.visitNode(); state.index++;}
-        const values = supportedValuesOf(state.text as Parameters<typeof supportedValuesOf>[0]);
+        let values = supportedValuesOf(state.text as Parameters<typeof supportedValuesOf>[0]);
+        // ECMA-402's calendar table excludes these older ICU calendar types.
+        if (state.text === "calendar") values = values.filter(value => value !== "islamic" && value !== "islamic-rgsa");
         if (state.text === "currency") values.push(...currencies);
         if (state.text === "unit") values.push("microsecond", "nanosecond");
         if (state.text === "timeZone") {

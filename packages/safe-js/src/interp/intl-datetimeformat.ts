@@ -9,6 +9,7 @@ import { isSandboxTemporalPlainYearMonth, temporalPlainYearMonthFields } from ".
 import { isSandboxTemporalZonedDateTime } from "./temporal-zoned-date-time.js";
 
 import { recoverMissingIsoMonth } from "./intl-iso-month.js";
+import {dateTimeFormatLocales} from "./intl-locale.js";
 
 const NativeDateTimeFormat = Intl.DateTimeFormat;
 const resolvedOptions = NativeDateTimeFormat.prototype.resolvedOptions;
@@ -26,7 +27,8 @@ export function createSandboxDateTimeFormat(locales: string | string[], options:
   // Resolved hour12 is derived from hourCycle. Reapplying it as a caller option
   // overrides the saved cycle with the locale's default h12/h23 alternative.
   if (restoring) delete input.hour12;
-  const native = new NativeDateTimeFormat(locales, input);
+  else if (typeof input.calendar === "string" && ["islamic", "islamic-rgsa"].includes(input.calendar.toLowerCase())) delete input.calendar;
+  const native = new NativeDateTimeFormat(restoring ? locales : dateTimeFormatLocales(locales), input);
   const value = Object.create(null) as SandboxObject;
   // Older ICU formatters replace named aliases with primary identifiers.
   // Resolve casing with the same IANA identifier rules as Temporal instead.

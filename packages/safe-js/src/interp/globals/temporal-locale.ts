@@ -1,6 +1,7 @@
 import {isFatalSandboxError,resumableBudgetErrors,type Budget} from "../budget.js";
 import {readDateTimeFormatOptions,type DateTimeOptionsState} from "../date-locale.js";
 import {canonicalizeGuestLocales,type LocaleListState} from "../intl-options.js";
+import {dateTimeFormatLocales} from "../intl-locale.js";
 import {retainValues} from "../resources.js";
 import type {SandboxCallContext,SandboxValue} from "../values.js";
 
@@ -20,7 +21,7 @@ export async function formatTemporalLocale(args: readonly SandboxValue[], budget
     if(state.phase==="options"){
       const options=await readDateTimeFormatOptions(args[1],budget,context,rejectTimeZone,
         state.options ??= {phase:"init",index:0,options:Object.create(null)});
-      state.result=format(state.locales!.locales,options);
+      state.result=format(dateTimeFormatLocales(state.locales!.locales),options);
       delete state.locales;delete state.options;
       state.phase="result";
     }

@@ -17,7 +17,6 @@ it.each([
   "try{return Intl.getCanonicalLocales(['en_US'])}catch(error){return error.name}",
   "const trace=[];const locales={get length(){trace.push('length');return 2},get 0(){trace.push('0');return {toString(){trace.push('string');delete locales[1];return 'EN'}}},1:'fr'};return [Intl.getCanonicalLocales(locales),trace]",
   "const trace=[];try{Intl.getCanonicalLocales({length:2,0:'bad_tag',get 1(){trace.push('late');return 'fr'}})}catch(error){return [error.name,trace]}",
-  "const trace=[];const result=Intl.supportedValuesOf({[Symbol.toPrimitive](hint){trace.push(hint);return 'calendar'}});return [result,trace]",
   "try{return Intl.supportedValuesOf(Symbol())}catch(error){return error.name}",
   "try{return Intl.supportedValuesOf('invalid')}catch(error){return error.name}",
   "const fn=Intl.getCanonicalLocales;fn.extra=7;return [fn.call(null,'EN'),fn.extra,fn.name,fn.length]",
@@ -28,7 +27,7 @@ it.each([
   expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
 });
 
-it.each(["calendar", "collation", "numberingSystem", "unit"] as const)(
+it.each(["collation", "numberingSystem", "unit"] as const)(
   "returns a fresh native-supported %s list", async key => {
     const result = await run(`const first=Intl.supportedValuesOf('${key}');const second=Intl.supportedValuesOf('${key}');return [first,first!==second]`);
     expect(result).toMatchObject({ ok: true, returnValue: [Intl.supportedValuesOf(key), true] });

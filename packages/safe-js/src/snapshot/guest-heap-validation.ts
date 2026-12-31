@@ -1459,7 +1459,12 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         : key === "fractionalSecondDigits" ? typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > 3
         : typeof value !== "string"))
         throw new TypeError("Invalid requested DateTimeFormat option type.");
-      const actual = dateTimeFormatState(createSandboxDateTimeFormat(options.locale, { timeZone: options.timeZone, ...requested } as DateTimeFormatOptions));
+      const requestedOptions = { timeZone: options.timeZone, ...requested } as DateTimeFormatOptions;
+      // Already-created formatters keep their saved calendar when loading an older checkpoint.
+      const legacy = options.calendar === "islamic" || options.calendar === "islamic-rgsa"
+        ? new Intl.DateTimeFormat(options.locale, requestedOptions as Intl.DateTimeFormatOptions) : undefined;
+      const actual = legacy === undefined ? dateTimeFormatState(createSandboxDateTimeFormat(options.locale, requestedOptions))
+        : {native: legacy, options: {...legacy.resolvedOptions()} as DateTimeFormatOptions};
       // Older snapshots stored ICU's primary zone while retaining the requested alias.
       if (Object.keys(options).length !== Object.keys(actual.options).length || Object.keys(actual.options).some(key =>
         options[key] !== actual.options[key] && !(key === "timeZone" && options[key] === actual.native.resolvedOptions().timeZone)))

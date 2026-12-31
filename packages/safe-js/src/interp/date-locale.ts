@@ -1,4 +1,5 @@
 import { rejectNonIanaTimeZone } from "./time-zone-identifier.js";
+import {dateTimeFormatLocales} from "./intl-locale.js";
 import type {PropertyOperationState} from "./property-operation-state.js";
 import { isFatalSandboxError, resumableBudgetErrors, type Budget } from "./budget.js";
 import { canonicalizeIntlOffsetZone } from "./intl-offset-zone.js";
@@ -89,6 +90,8 @@ export async function readDateTimeFormatOptions(
       state.index++;
       state.phase = "step";
     }
+    if (typeof state.options.calendar === "string" && ["islamic", "islamic-rgsa"].includes(state.options.calendar.toLowerCase()))
+      delete state.options.calendar;
     return state.options;
   } finally { release(); }
 }
@@ -130,7 +133,7 @@ export async function formatDateLocale(
           if (clock) for (const key of ["hour", "minute", "second"]) options[key] = "numeric";
         }
       }
-      const formatter = new NativeDateTimeFormat(locales, options as Intl.DateTimeFormatOptions);
+      const formatter = new NativeDateTimeFormat(dateTimeFormatLocales(locales), options as Intl.DateTimeFormatOptions);
       state.result = formatter.format(state.time);
       delete state.locales; delete state.options;
       state.phase = "result";

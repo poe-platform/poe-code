@@ -7,6 +7,9 @@ import { joinArabic } from "./text-joining.js";
 import { normalizeText } from "./text-normalization.js";
 
 const bundledFonts = new Map<(typeof fontData)[number], OpenTypeFont>();
+const fontAliases: Readonly<Record<string, string>> = {
+  arial: "liberation sans", "times new roman": "liberation serif", "courier new": "liberation mono"
+};
 const markCharacter = /^\p{Mark}$/u;
 const graphemes = new Intl.Segmenter("und", { granularity: "grapheme" });
 
@@ -28,7 +31,11 @@ export function selectTextFont(name: string, fonts: readonly OpenTypeFont[]): Op
   const matches = fonts.filter(font => font.family.toLowerCase() === family);
   const supplied = matches.find(font => font.style.toLowerCase() === style) ?? matches[0];
   if (supplied) return supplied;
-  const bundled = fontData.filter(font => font.family.toLowerCase() === family);
+  const substitute = fontAliases[family] ?? family;
+  const substitutes = fonts.filter(font => font.family.toLowerCase() === substitute);
+  const replacement = substitutes.find(font => font.style.toLowerCase() === style) ?? substitutes[0];
+  if (replacement) return replacement;
+  const bundled = fontData.filter(font => font.family.toLowerCase() === substitute);
   const selected = bundled.find(font => font.style.toLowerCase() === style) ?? bundled[0] ?? fontData[0]!;
   let font = bundledFonts.get(selected);
   if (!font) {

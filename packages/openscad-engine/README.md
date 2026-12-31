@@ -88,7 +88,9 @@ versions no longer evaluate. Partial transform vectors and matrices use the
 native defaults for omitted or nonnumeric entries.
 Text selects supplied TrueType, CFF 1 or CFF2 OpenType fonts by family and `:style=...`,
 then the bundled Liberation families and styles. Liberation Sans Regular is the
-fallback for unavailable families. `evaluateScad` returns a `fonts` map
+fallback for unavailable families. Arial, Times New Roman and Courier New use
+the corresponding Liberation Sans, Serif and Mono faces when the requested
+family is unavailable, preserving the style. `evaluateScad` returns a `fonts` map
 for font-file `use` declarations; pass it to `buildGeometry(scene, { fonts })`.
 You can also provide your own map of font filenames to bytes. Font loading
 uses the same explicit filesystem callback and source limits as libraries;

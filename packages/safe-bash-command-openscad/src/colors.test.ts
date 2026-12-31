@@ -14,7 +14,7 @@ async function run(args: string[], options: OpenScadCommandsOptions = {}, source
 }
 function model(html: Uint8Array) {
   const text = new TextDecoder().decode(html), marker = '<script id="model" type="application/json">', start = text.indexOf(marker) + marker.length;
-  return JSON.parse(text.slice(start, text.indexOf("</script>", start))) as { background: number[]; backgroundBottom: number[]; vertices: string[] };
+  return JSON.parse(text.slice(start, text.indexOf("</script>", start))) as { background: number[]; backgroundBottom: number[]; vertices: string[]; lineVertices: number };
 }
 async function colors(data: ReturnType<typeof model>) {
   const chunks = data.vertices.map(chunk => Uint8Array.from(atob(chunk), c => c.charCodeAt(0)));
@@ -39,7 +39,7 @@ test.each(fixtures.cases)("matches recorded native $name planar colors in PNG an
   const data = model(await readFuseFile(result.fs, "/model.html"));
   expect(data.background).toEqual(fixture.top.map(n => n / 255));
   expect(data.backgroundBottom).toEqual(fixture.bottom.map(n => n / 255));
-  expect((await colors(data)).every(color => color.every((n, i) => Math.abs(n * 255 - fixture.face[i]!) < 0.0001))).toBe(true);
+  expect((await colors(data)).slice(0, -data.lineVertices || undefined).every(color => color.every((n, i) => Math.abs(n * 255 - fixture.face[i]!) < 0.0001))).toBe(true);
 });
 
 test("SDK palettes and CLI overrides apply to solid preview and rendered colors", async () => {
@@ -99,4 +99,24 @@ test("default planar PNG uses the recorded native preview shading", async () => 
   expect(result.exitCode, result.stderr).toBe(0);
   const raw = await pngPixels(await readFuseFile(result.fs, "/model.png"));
   expect([...raw.slice(40 * 321 + 1 + 40 * 4, 40 * 321 + 5 + 40 * 4)]).toEqual([194,167,34,255]);
+});
+
+
+test.each(fixtures.cases)("renders recorded native $name outer and hole contours", async fixture => {
+  const result = await run(["-o","model.png","-o","model.html","--render","--imgsize=40,40","--camera=0,0,0,0,0,0,20","--projection=o"],
+    {colorScheme:fixture.name}, "difference(){square(6,center=true);square(2,center=true);}");
+  expect(result.exitCode,result.stderr).toBe(0);
+  const raw = await pngPixels(await readFuseFile(result.fs,"/model.png"));
+  for (const x of [4,14,24,34]) expect([...raw.slice(20*161+1+x*4,20*161+5+x*4)]).toEqual(fixture.contour);
+  const data = model(await readFuseFile(result.fs,"/model.html"));
+  expect(data.lineVertices).toBe(16);
+  expect((await colors(data)).slice(-16).every(color=>color.every((n,i)=>Math.abs(n*255-fixture.contour[i]!)<0.0001))).toBe(true);
+});
+
+test("does not draw rendered contours in default or explicit preview output", async () => {
+  for (const flags of [[],["--preview"],["--render","--preview"]]) {
+    const result = await run(["-o","model.html",...flags]);
+    expect(result.exitCode,result.stderr).toBe(0);
+    expect(model(await readFuseFile(result.fs,"/model.html")).lineVertices ?? 0).toBe(0);
+  }
 });

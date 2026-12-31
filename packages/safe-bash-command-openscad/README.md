@@ -44,6 +44,9 @@ model colors are retained. Solid lighting follows the camera with two opposing l
 OpenSCAD. Native preview highlights and planar outline overlays are not included. Geometry
 exports retain their model colors. Omitting a scheme selects Cornfield for both PNG and HTML.
 
+`--render` draws planar outer boundaries and holes using the selected color
+scheme in both PNG and HTML. Preview images retain their shaded faces.
+
 The HTML viewer includes its model and works offline in a browser with WebGL.
 Drag to orbit, scroll to zoom, reset the view or save a PNG image.
 PNG and HTML share `--camera` and `--projection`; the SDK's `camera` also accepts

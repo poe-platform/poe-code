@@ -1,4 +1,4 @@
-import {createUnclippedDateTimeFormat, outsideDateRange} from "../datetimeformat-unclipped.js";
+import {createCalendarDateTimeFormat, needsCalendarEraFormat, outsideDateRange} from "../datetimeformat-calendar.js";
 import { formatTemporalLocale } from "./temporal-locale.js";
 import { reflectionMethods } from "../reflection-frame.js";
 import type { TemporalInputState } from "./temporal-input-state.js";
@@ -336,7 +336,7 @@ export function createTemporalPlainDateTimeConstructor(realmBudget: Budget, plai
           delete options.timeZone;
           const value = new Backend.PlainDateTime(fields.isoYear, fields.isoMonth, fields.isoDay,
             fields.hour, fields.minute, fields.second, fields.millisecond, fields.microsecond, fields.nanosecond, fields.calendar);
-          return (outsideDateRange(fields) ? createUnclippedDateTimeFormat(locales,options).format(value) : value.toLocaleString(locales, options as Intl.DateTimeFormatOptions));
+          return ((outsideDateRange(fields) || needsCalendarEraFormat(new Intl.DateTimeFormat(locales,options as Intl.DateTimeFormatOptions).resolvedOptions().calendar,fields)) ? createCalendarDateTimeFormat(locales,options).format(value) : value.toLocaleString(locales, options as Intl.DateTimeFormatOptions));
         });
       } finally { release(); }
     }

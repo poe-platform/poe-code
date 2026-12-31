@@ -1,5 +1,6 @@
 import { rejectNonIanaTimeZone } from "./time-zone-identifier.js";
 import {dateTimeFormatLocales} from "./intl-locale.js";
+import {createCalendarDateTimeFormat,needsCalendarEraFormatAtTime} from "./datetimeformat-calendar.js";
 import type {PropertyOperationState} from "./property-operation-state.js";
 import { isFatalSandboxError, resumableBudgetErrors, type Budget } from "./budget.js";
 import { canonicalizeIntlOffsetZone } from "./intl-offset-zone.js";
@@ -134,7 +135,8 @@ export async function formatDateLocale(
         }
       }
       const formatter = new NativeDateTimeFormat(dateTimeFormatLocales(locales), options as Intl.DateTimeFormatOptions);
-      state.result = formatter.format(state.time);
+      state.result = needsCalendarEraFormatAtTime({...formatter.resolvedOptions()},state.time)
+        ? createCalendarDateTimeFormat(locales,options).format(state.time) : formatter.format(state.time);
       delete state.locales; delete state.options;
       state.phase = "result";
     }

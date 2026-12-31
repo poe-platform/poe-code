@@ -15,6 +15,30 @@ test("uses a supplied title and preserves customizer values without losing annot
   });
 });
 
+// Recorded OpenSCAD 2026.11-RC1: [10] exposes min: 0 but accepts negative presets.
+test.each([
+  { declared: 2, saved: -3, upperOnly: -3.0, bounded: 0.0 },
+  { declared: 2, saved: 0, upperOnly: 0.0, bounded: 0.0 },
+  { declared: 2, saved: 4, upperOnly: 4.0, bounded: 4.0 },
+  { declared: 2, saved: 20, upperOnly: 10.0, bounded: 10.0 },
+  { declared: [2,3], saved: [-3,-2], upperOnly: [-3.0,-2.0], bounded: [0.0,0.0] },
+  { declared: [2,3], saved: [0,1], upperOnly: [0.0,1.0], bounded: [0.0,1.0] },
+  { declared: [2,3], saved: [4,5], upperOnly: [4.0,5.0], bounded: [4.0,5.0] },
+  { declared: [2,3], saved: [20,21], upperOnly: [10.0,10.0], bounded: [10.0,10.0] },
+  { declared: [2,3,4,5], saved: [-3,-2,-1,0], upperOnly: [-3.0,-2.0,-1.0,0.0], bounded: [0.0,0.0,0.0,0.0] },
+  { declared: [2,3,4,5], saved: [0,1,2,3], upperOnly: [0.0,1.0,2.0,3.0], bounded: [0.0,1.0,2.0,3.0] },
+  { declared: [2,3,4,5], saved: [4,5,6,7], upperOnly: [4.0,5.0,6.0,7.0], bounded: [4.0,5.0,6.0,7.0] },
+  { declared: [2,3,4,5], saved: [20,21,22,23], upperOnly: [10.0,10.0,10.0,10.0], bounded: [10.0,10.0,10.0,10.0] }
+])("preserves native saved bounds: $declared -> $saved", async ({ declared, saved, upperOnly, bounded }) => {
+  for (const [annotation, expected] of [["[10]", upperOnly], ["[0:10]", bounded]] as const) {
+    expect(await extractParameters(`size=${JSON.stringify(declared)}; // ${annotation}\necho(size);\n`, {
+      filename: "main.scad", values: { size: saved }
+    })).toEqual({ title: "main", parameters: [
+      { name: "size", group: "Parameters", type: "number", initial: expected, min: 0, max: 10, step: 1 }
+    ] });
+  }
+});
+
 test("reports adjusted bounds through source-located diagnostics", async () => {
   const diagnostics: { message: string; location: { file: string; line: number } }[] = [];
   await extractParameters('a=-2; // [0:10]\n', { filename: "parameters.scad", onDiagnostic: diagnostic => diagnostics.push(diagnostic) });

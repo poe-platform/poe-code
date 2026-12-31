@@ -152,11 +152,13 @@ export async function extractParameters(source: string, options: ParameterOption
       if (!parameter.options.some(option => option.value === initial)) parameter.options.unshift({ value: initial, name: String(initial) });
     } else if (typeof initial === "number") parameter.step = numeric(comment ?? "") ?? 1;
     const saved = options.values?.[name];
+    // An upper-only annotation exposes min: 0 as metadata, not a preset lower bound.
+    const minimum = bounds?.length === 1 ? -Infinity : parameter.min ?? -Infinity;
     if (parameter.options) {
       if (parameter.options.some(option => option.value === saved)) parameter.initial = saved as number | string;
-    } else if (typeof initial === "number" && typeof saved === "number" && Number.isFinite(saved)) parameter.initial = Math.max(parameter.min ?? -Infinity, Math.min(parameter.max ?? Infinity, saved));
+    } else if (typeof initial === "number" && typeof saved === "number" && Number.isFinite(saved)) parameter.initial = Math.max(minimum, Math.min(parameter.max ?? Infinity, saved));
     else if (typeof initial === "string" && typeof saved === "string" || typeof initial === "boolean" && typeof saved === "boolean") parameter.initial = saved;
-    else if (Array.isArray(initial) && Array.isArray(saved) && saved.length === initial.length && saved.every((n): n is number => typeof n === "number" && Number.isFinite(n))) parameter.initial = saved.map(n => Math.max(parameter.min ?? -Infinity, Math.min(parameter.max ?? Infinity, n)));
+    else if (Array.isArray(initial) && Array.isArray(saved) && saved.length === initial.length && saved.every((n): n is number => typeof n === "number" && Number.isFinite(n))) parameter.initial = saved.map(n => Math.max(minimum, Math.min(parameter.max ?? Infinity, n)));
     parameters.push(parameter);
   }
   const filename = options.filename?.replaceAll("\\", "/").split("/").at(-1), dot = filename?.lastIndexOf(".") ?? -1;

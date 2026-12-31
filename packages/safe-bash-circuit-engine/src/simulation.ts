@@ -1371,12 +1371,12 @@ export class CircuitSimulation {
       } else if (e.kind === "multiplexer" || e.kind === "demultiplexer") {
         const pins = this.nodes[i]!, count = 2 ** e.params[0]!, mux = e.kind === "multiplexer";
         const bus = mux && e.params[1] === 2, lanes = bus ? e.params[2]! : 1;
-        // Bus channels sample once per interval, even when analog loads iterate.
-        const high = (pin: number): boolean => pins[pin]! >= 0 && (bus ? this.solution : sampled)[pins[pin]!]! > 2.5;
+        // Digital channels sample once per interval, even when analog loads iterate.
+        const high = (pin: number): boolean => pins[pin]! >= 0 && this.solution[pins[pin]!]! > 2.5;
         const selected = pins.slice(count * lanes, -lanes).reduce((value, _, bit) => value + (high(count * lanes + bit) ? 2 ** bit : 0), 0);
         for (let pin = 0; pin < (mux ? lanes : count); pin++) {
           const input = high(mux ? selected * lanes + pin : pins.length - 1);
-          const on = this.steps === 1 && (bus || iteration === 0) ? false : mux || pin === selected ? input : Boolean(e.flags & 16);
+          const on = this.steps === 1 ? false : mux || pin === selected ? input : Boolean(e.flags & 16);
           voltageSource(pins[mux ? pins.length - lanes + pin : pin]!, -1, this.sourceIndices[i]! + pin, on ? 5 : 0);
         }
       } else if (e.kind === "adder") {
@@ -1398,8 +1398,8 @@ export class CircuitSimulation {
           this.steps === 1 ? e.params[pin + 2]! : pin === selected ? 5 : 0);
       } else if (e.kind === "segment-decoder") {
         const pins = this.nodes[i]!;
-        const value = pins.slice(7).reduce((value, node) => 2 * value + (node >= 0 && sampled[node]! > 2.5 ? 1 : 0), 0);
-        const mask = this.steps === 1 && iteration === 0 ? 0
+        const value = pins.slice(7).reduce((value, node) => 2 * value + (node >= 0 && this.solution[node]! > 2.5 ? 1 : 0), 0);
+        const mask = this.steps === 1 ? 0
           : [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f, 0x77, 0x7c, 0x39, 0x5e, 0x79, 0x71][value]!;
         for (let pin = 0; pin < 7; pin++) voltageSource(pins[pin]!, -1, this.sourceIndices[i]! + pin, mask & (1 << pin) ? 5 : 0);
       } else if (e.kind === "decimal-display" || e.kind === "segment-display") {

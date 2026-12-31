@@ -12,6 +12,8 @@ export class TrueTypeFont {
   readonly style: string;
   private readonly longLocations: boolean;
   private readonly metricsCount: number;
+  private readonly verticalMetricsCount: number;
+  private readonly verticalAdvance: number;
   private readonly cmap: number;
   private readonly cmapFormat: number;
   private readonly cmapEnd: number;
@@ -35,6 +37,15 @@ export class TrueTypeFont {
     this.glyphCount = this.view.getUint16(this.table("maxp", 6) + 4);
     if (!this.metricsCount || this.metricsCount > this.glyphCount) throw new TypeError("invalid font metric count");
     this.table("hmtx", this.metricsCount * 4 + (this.glyphCount - this.metricsCount) * 2); this.table("loca", (this.glyphCount + 1) * (this.longLocations ? 4 : 2)); this.table("glyf", 0);
+    this.verticalMetricsCount = this.tables.has("vhea") ? this.view.getUint16(this.table("vhea", 36) + 34) : 0;
+    if (this.tables.has("vhea")) {
+      if (!this.verticalMetricsCount || this.verticalMetricsCount > this.glyphCount) throw new TypeError("invalid vertical font metric count");
+      this.table("vmtx", this.verticalMetricsCount * 4 + (this.glyphCount - this.verticalMetricsCount) * 2);
+    }
+    const os2 = this.tables.get("OS/2");
+    this.verticalAdvance = os2 && os2.length >= 72
+      ? this.view.getInt16(os2.offset + 68) - this.view.getInt16(os2.offset + 70)
+      : this.view.getInt16(hhea + 4) - this.view.getInt16(hhea + 6);
     const cmap = this.table("cmap", 4), maps = this.view.getUint16(cmap + 2);
     if (4 + maps * 8 > this.tables.get("cmap")!.length) throw new TypeError("truncated cmap directory");
     let selected = 0, format = 0, priority = -1;
@@ -123,6 +134,19 @@ export class TrueTypeFont {
     return this.view.getUint16(this.table("hmtx", 4) + Math.min(glyph, this.metricsCount - 1) * 4);
   }
 
+  verticalMetrics(glyph: number): { advance: number; originY: number; minX: number; maxX: number } {
+    const data = this.glyphData(glyph);
+    const minX = data?.getInt16(2) ?? 0, minY = data?.getInt16(4) ?? 0;
+    const maxX = data?.getInt16(6) ?? 0, maxY = data?.getInt16(8) ?? 0;
+    if (this.verticalMetricsCount && glyph < this.glyphCount) {
+      const base = this.table("vmtx", 0), count = this.verticalMetricsCount;
+      const advance = this.view.getUint16(base + Math.min(glyph, count - 1) * 4);
+      const bearing = this.view.getInt16(base + (glyph < count ? glyph * 4 + 2 : count * 4 + (glyph - count) * 2));
+      return { advance, originY: maxY + bearing, minX, maxX };
+    }
+    return { advance: this.verticalAdvance, originY: maxY + Math.trunc((this.verticalAdvance - (maxY - minY)) / 2), minX, maxX };
+  }
+
   kerning(left: number, right: number): number {
     const table = this.tables.get("kern");
     if (!table || table.length < 4 || this.view.getUint16(table.offset) !== 0) return 0;
@@ -146,15 +170,20 @@ export class TrueTypeFont {
     return result;
   }
 
-  *outline(glyph: number, budget: GeometryBudget, depth = 0): Generator<void, FontPoint[][]> {
-    if (depth > 32) throw new RangeError("composite font glyph depth limit exceeded");
-    if (glyph >= this.glyphCount) return [];
+  private glyphData(glyph: number): DataView | undefined {
+    if (glyph >= this.glyphCount) return undefined;
     const v = this.view, locations = this.table("loca", 0), glyf = this.table("glyf", 0);
     const location = (index: number): number => this.longLocations ? v.getUint32(locations + index * 4) : v.getUint16(locations + index * 2) * 2;
     const start = location(glyph), end = location(glyph + 1);
-    if (start === end) return [];
+    if (start === end) return undefined;
     if (end < start || end > this.tables.get("glyf")!.length || end - start < 10) throw new TypeError("invalid glyph location");
-    const view = new DataView(this.bytes.buffer, this.bytes.byteOffset + glyf + start, end - start);
+    return new DataView(this.bytes.buffer, this.bytes.byteOffset + glyf + start, end - start);
+  }
+
+  *outline(glyph: number, budget: GeometryBudget, depth = 0): Generator<void, FontPoint[][]> {
+    if (depth > 32) throw new RangeError("composite font glyph depth limit exceeded");
+    const view = this.glyphData(glyph);
+    if (!view) return [];
     const count = view.getInt16(0), contours: FontPoint[][] = [];
     let cursor = 10;
     if (count >= 0) {

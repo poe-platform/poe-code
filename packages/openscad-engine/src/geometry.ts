@@ -143,7 +143,7 @@ function* build(node: SceneNode, context: BuildContext, depth: number): Generato
   const p = node.parameters;
   const quality: [number, number, number] = [number(p.$fn, 0), number(p.$fa, 12), number(p.$fs, 2)];
   switch (node.operation) {
-    case "text": return yield* textRegion({ text: typeof p.text === "string" ? p.text : "", size: number(p.size, 10), spacing: number(p.spacing, 1), halign: typeof p.halign === "string" ? p.halign : "left", valign: typeof p.valign === "string" ? p.valign : "baseline", direction: typeof p.direction === "string" ? p.direction : "ltr", font: typeof p.font === "string" ? p.font : "Liberation Sans", quality }, context.fonts, budget);
+    case "text": return yield* textRegion({ text: typeof p.text === "string" ? p.text : "", size: number(p.size, 10), spacing: number(p.spacing, 1), halign: typeof p.halign === "string" ? p.halign : "", valign: typeof p.valign === "string" ? p.valign : "baseline", direction: typeof p.direction === "string" ? p.direction : "ltr", font: typeof p.font === "string" ? p.font : "Liberation Sans", quality }, context.fonts, budget);
     case "import": {
       const asset = context.assets.get(node)!;
       if (asset.filename.toLowerCase().endsWith(".3mf")) return yield* import3mf(asset, budget);

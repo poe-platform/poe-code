@@ -29,6 +29,24 @@ test("centers text horizontally and aligns its cap bounds vertically", async()=>
   expect(Math.max(...ys)+Math.min(...ys)).toBeCloseTo(0,8);
 });
 
+test.each([
+  ['"AB",direction="ttb"', [-4.6048, -24.3259, 4.6042, -1.7367]],
+  ['"AB",direction="btt"', [-4.6048, -24.3259, 4.6042, -1.7367]],
+  ['"Ag",direction="ttb"', [-4.6048, -24.7191, 4.6042, -1.7367]],
+  ['"Ag",direction="btt"', [-4.6048, -24.3259, 4.6042, -1.3501]],
+  ['"AB",direction="ttb",halign="left"', [0.0015, -24.3259, 9.2105, -1.7367]],
+  ['"AB",direction="ttb",halign="right"', [-9.2145, -24.3259, -0.0055, -1.7367]],
+  ['"AB",direction="ttb",valign="center"', [-4.6048, -11.2915, 4.6042, 11.2977]],
+  ['"AB",direction="ttb",valign="bottom"', [-4.6048, 1.7429, 4.6042, 24.3321]],
+  ['"AB",direction="ttb",valign="top"', [-4.6048, -24.3259, 4.6042, -1.7367]],
+  ['"AB",direction="ttb",spacing=2', [-4.6048, -37.3603, 4.6042, -1.7367]],
+] as const)("matches recorded vertical text bounds for %s", async (parameters, expected) => {
+  const result = await text(`text(${parameters},size=10,font="Liberation Sans");`);
+  const xs = result.contours.flat().map(p => p[0]), ys = result.contours.flat().map(p => p[1]);
+  const actual = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  actual.forEach((value, index) => expect(value).toBeCloseTo(expected[index]!, 3));
+});
+
 test("bounds text geometry and preserves empty strings", async()=>{
   expect((await text('text("");')).contours).toEqual([]);
   const scene=(await evaluateScad('text("MMMMMMMM");')).scene;
@@ -91,4 +109,46 @@ test("lays out separated glyphs without repeatedly intersecting the whole string
   const result = await buildGeometry(scene, { maxOperations: 300_000 });
   if (result?.dimension !== 2) throw new Error("Expected text");
   expect(result.contours).toHaveLength(40);
+});
+
+function withFontTables(extra: Record<string, Uint8Array>): Uint8Array {
+  const original = Uint8Array.from(atob(fontData.base64), c => c.charCodeAt(0)), originalView = new DataView(original.buffer);
+  const tables = new Map<string, Uint8Array>();
+  for (let i = 0; i < originalView.getUint16(4); i++) {
+    const record = 12 + i * 16, name = String.fromCharCode(...original.subarray(record, record + 4));
+    const offset = originalView.getUint32(record + 8), length = originalView.getUint32(record + 12);
+    tables.set(name, original.slice(offset, offset + length));
+  }
+  for (const [name, data] of Object.entries(extra)) tables.set(name, data);
+  let offset = 12 + tables.size * 16;
+  const bytes = new Uint8Array(offset + [...tables.values()].reduce((total, data) => total + Math.ceil(data.length / 4) * 4, 0));
+  const view = new DataView(bytes.buffer);
+  view.setUint32(0, 0x10000); view.setUint16(4, tables.size);
+  let record = 12;
+  for (const [name, data] of tables) {
+    bytes.set(new TextEncoder().encode(name), record);
+    view.setUint32(record + 8, offset); view.setUint32(record + 12, data.length);
+    bytes.set(data, offset); offset += Math.ceil(data.length / 4) * 4; record += 16;
+  }
+  return bytes;
+}
+
+test("reads vertical advances and top bearings including shared trailing advances", () => {
+  const ordinary = new TrueTypeFont(Uint8Array.from(atob(fontData.base64), c => c.charCodeAt(0)));
+  const vhea = new Uint8Array(36), vmtx = new Uint8Array(4 + (ordinary.glyphCount - 1) * 2);
+  new DataView(vhea.buffer).setUint16(34, 1);
+  const metrics = new DataView(vmtx.buffer);
+  metrics.setUint16(0, 3000); metrics.setInt16(2, 200);
+  for (let glyph = 1; glyph < ordinary.glyphCount; glyph++) metrics.setInt16(4 + (glyph - 1) * 2, 200);
+  const font = new TrueTypeFont(withFontTables({ vhea, vmtx }));
+  expect(font.verticalMetrics(font.glyphId(65))).toEqual({ advance: 3000, originY: 1609, minX: 4, maxX: 1362 });
+  expect(font.verticalMetrics(font.glyphId(103))).toEqual({ advance: 3000, originY: 1299, minX: 86, maxX: 1007 });
+  expect(() => new TrueTypeFont(withFontTables({ vhea, vmtx: vmtx.subarray(0, 4) }))).toThrow("vmtx");
+  new DataView(vhea.buffer).setUint16(34, ordinary.glyphCount + 1);
+  expect(() => new TrueTypeFont(withFontTables({ vhea, vmtx }))).toThrow("vertical font metric count");
+});
+
+test("falls back to horizontal font ascent and descent without typographic metrics", () => {
+  const font = new TrueTypeFont(withFontTables({ "OS/2": new Uint8Array(0) }));
+  expect(font.verticalMetrics(font.glyphId(65))).toEqual({ advance: 2288, originY: 1848, minX: 4, maxX: 1362 });
 });

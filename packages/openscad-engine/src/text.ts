@@ -33,14 +33,18 @@ export function* textRegion(parameters: TextParameters, fonts: readonly TrueType
   const metricUnit = 100 / 72 / font.unitsPerEm;
   const quantize = (value: number): number => Math.round(value * 100000) / 100000;
   const steps = Math.max(2, Math.ceil(fragments(parameters.size, ...parameters.quality) / 8));
-  let advance = 0, previous = 0;
+  let advance = 0, previous = 0, minX = Infinity, maxX = -Infinity;
+  const vertical = parameters.direction === "ttb" || parameters.direction === "btt";
   const characters = [...parameters.text.normalize("NFC")];
   const glyphs: Region[] = [];
-  if (parameters.direction === "rtl") characters.reverse();
+  if (parameters.direction === "rtl" || parameters.direction === "btt") characters.reverse();
   for (const character of characters) {
     if (budget.step()) yield;
     const glyph = font.glyphId(character.codePointAt(0)!);
-    advance += quantize(font.kerning(previous, glyph) * metricUnit) * scale;
+    if (!vertical) advance += quantize(font.kerning(previous, glyph) * metricUnit) * scale;
+    const metrics = vertical ? font.verticalMetrics(glyph) : undefined;
+    const offsetX = vertical ? -quantize(font.advance(glyph) * metricUnit / 2) * scale : advance;
+    const offsetY = metrics ? -advance - quantize(metrics.originY * metricUnit) * scale : 0;
     const contours: Vec2[][] = [];
     for (const points of yield* font.outline(glyph, budget)) {
       if (!points.length) continue;
@@ -50,7 +54,7 @@ export function* textRegion(parameters: TextParameters, fonts: readonly TrueType
       const start = first.on ? first : last.on ? last : midpoint(first, last);
       let current = start, index = first.on ? 1 : 0;
       const contour: Vec2[] = [];
-      const append = (x: number, y: number): void => { budget.allocate(1, 0); contour.push([advance + x * scale, y * scale]); };
+      const append = (x: number, y: number): void => { budget.allocate(1, 0); contour.push([offsetX + x * scale, offsetY + y * scale]); };
       append(start.x, start.y);
       while (index < points.length + (first.on ? 1 : 0)) {
         if (budget.step()) yield;
@@ -70,13 +74,23 @@ export function* textRegion(parameters: TextParameters, fonts: readonly TrueType
       if (contour.length >= 3) contours.push(contour);
     }
     glyphs.push(yield* booleanRegion("union", { dimension: 2, contours: [] }, { dimension: 2, contours }, budget, "nonzero"));
-    advance += quantize(font.advance(glyph) * metricUnit) * scale * parameters.spacing; previous = glyph;
+    if (metrics && contours.length) {
+      // Native layout aligns the outward-rounded glyph metric box, which is
+      // coarser than the outline coordinates used for the actual geometry.
+      minX = Math.min(minX, offsetX + Math.floor(metrics.minX * outlineUnit / 0.00064) * 0.00064 * scale);
+      maxX = Math.max(maxX, offsetX + Math.ceil(metrics.maxX * outlineUnit / 0.00064) * 0.00064 * scale);
+    }
+    advance += quantize((metrics?.advance ?? font.advance(glyph)) * metricUnit) * scale * parameters.spacing; previous = glyph;
   }
   result = yield* unionRegions(glyphs, budget);
   let minY = Infinity, maxY = -Infinity;
   for (const contour of result.contours) for (const point of contour) { minY = Math.min(minY, point[1]); maxY = Math.max(maxY, point[1]); }
-  const dx = parameters.halign === "center" ? -advance / 2 : parameters.halign === "right" ? -advance : 0;
-  const dy = parameters.valign === "center" ? -(minY + maxY) / 2 : parameters.valign === "top" ? -maxY : parameters.valign === "bottom" ? -minY : 0;
+  const dx = vertical
+    ? parameters.halign === "left" ? -minX : parameters.halign === "right" ? -maxX : 0
+    : parameters.halign === "center" ? -advance / 2 : parameters.halign === "right" ? -advance : 0;
+  const dy = vertical
+    ? parameters.valign === "center" ? advance / 2 : parameters.valign === "bottom" ? advance : 0
+    : parameters.valign === "center" ? -(minY + maxY) / 2 : parameters.valign === "top" ? -maxY : parameters.valign === "bottom" ? -minY : 0;
   for (const contour of result.contours) for (const point of contour) { if (budget.step()) yield; point[0] += dx; point[1] += dy; }
   return result;
 }

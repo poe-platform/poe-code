@@ -21,10 +21,13 @@ import { cube, cylinder, sphere } from "./primitives.js";
 import { meshBounds, normalize, transformMesh, type Color, type Geometry, type Matrix, type Mesh, type Region, type Vec2, type Vec3 } from "./mesh.js";
 import type { SceneNode } from "./scene.js";
 import type { ScadValue } from "./values.js";
+import type { Diagnostic } from "./ast.js";
 
 export type { GeometryOptions } from "./geometry-budget.js";
-export interface BuildGeometryOptions extends GeometryOptions, AssetOptions {}
-interface BuildContext { budget: GeometryBudget; assets: Map<SceneNode, GeometryAsset>; fonts: TrueTypeFont[] }
+export interface BuildGeometryOptions extends GeometryOptions, AssetOptions {
+  onDiagnostic?: (diagnostic: Diagnostic) => void;
+}
+interface BuildContext { budget: GeometryBudget; assets: Map<SceneNode, GeometryAsset>; fonts: TrueTypeFont[]; onDiagnostic: BuildGeometryOptions["onDiagnostic"] }
 export type { Geometry, Mesh, Region, Face, Vec2, Vec3, Color } from "./mesh.js";
 
 function number(value: ScadValue, fallback: number): number {
@@ -170,7 +173,10 @@ function* build(node: SceneNode, context: BuildContext, depth: number): Generato
       return { dimension: 2, contours: [contour] };
     }
     case "polygon": {
-      if (!Array.isArray(p.points)) throw new TypeError("polygon requires a points vector");
+      if (!Array.isArray(p.points)) {
+        context.onDiagnostic?.({ severity: "warning", message: "Unable to convert polygon points to a vector of coordinates", location: node.location });
+        return { dimension: 2, contours: [] };
+      }
       const points: Vec2[] = [];
       budget.allocate(p.points.length, 0);
       for (const point of p.points) {
@@ -337,7 +343,7 @@ export async function buildGeometry(scene: readonly SceneNode[], options: BuildG
     fonts.push(new TrueTypeFont(bytes));
   }
   const execution = (function* (): Generator<void, Geometry | undefined> {
-    const result = yield* combine(scene, "union", { budget, assets, fonts }, 0);
+    const result = yield* combine(scene, "union", { budget, assets, fonts, onDiagnostic: options.onDiagnostic }, 0);
     return result?.dimension === 3 ? yield* conformMesh(result, budget) : result;
   })();
   try {

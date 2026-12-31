@@ -136,7 +136,15 @@ export async function canonicalizeGuestLocales(input: SandboxValue, budget: Budg
         budget.visitNode();
         if (state.locales[state.cursor++] === state.canonical) state.found = true;
       }
-      if (!state.found) state.locales.push(budget.allocateString(state.canonical!));
+      if (!state.found) {
+        try {state.locales.push(budget.allocateString(state.canonical!));}
+        catch (error) {
+          const owner = context?.reflectionFrame?.state as {locales?: LocaleListState} | undefined;
+          if ((context?.reflectionFrame?.state === state || owner?.locales === state) && isFatalSandboxError(error) && error.budget === "stringLength")
+            resumableBudgetErrors.add(error);
+          throw error;
+        }
+      }
       delete state.canonical;
       delete state.found;
       state.cursor = 0;

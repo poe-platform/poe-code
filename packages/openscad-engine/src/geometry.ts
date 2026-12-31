@@ -144,7 +144,11 @@ function* build(node: SceneNode, context: BuildContext, depth: number): Generato
   if (depth > 512) throw new RangeError("geometry depth limit exceeded");
   if (node.modifiers.includes("%") || node.modifiers.includes("*")) return undefined;
   const p = node.parameters;
-  const quality: [number, number, number] = [number(p.$fn, 0), number(p.$fa, 12), number(p.$fs, 2)];
+  const quality: [number, number, number] = [0, 12, 2];
+  for (const [index, name] of ["$fn", "$fa", "$fs"].entries()) {
+    if (!Object.hasOwn(p, name)) continue;
+    const value = p[name]; quality[index] = typeof value === "number" ? value : 0;
+  }
   switch (node.operation) {
     case "text": return yield* textRegion({ text: typeof p.text === "string" ? p.text : "", size: number(p.size, 10), spacing: number(p.spacing, 1), halign: typeof p.halign === "string" ? p.halign : "", valign: typeof p.valign === "string" ? p.valign : "baseline", direction: typeof p.direction === "string" ? p.direction : "ltr", font: typeof p.font === "string" ? p.font : "Liberation Sans", quality }, context.fonts, budget);
     case "import": {

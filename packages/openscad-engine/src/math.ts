@@ -32,6 +32,12 @@ export function inverseDegrees(radians: number): number {
 
 export function fragments(radius: number, fn = 0, fa = 12, fs = 2): number {
   if (!Number.isFinite(radius) || radius < 1e-6) return 0;
+  if (Number.isNaN(fn) || fn === Infinity) return 3;
   if (fn > 0) return Math.max(3, Math.floor(fn));
-  return Math.ceil(Math.max(5, Math.min(360 / Math.max(0.01, fa), radius * 2 * Math.PI / Math.max(0.01, fs))));
+  const angular = 360 / Math.max(0.01, fa), linear = radius * 2 * Math.PI / Math.max(0.01, fs);
+  // Native min/max retain their first operand when the comparison is NaN.
+  // An invalid angle therefore produces no contour; an invalid segment size
+  // leaves the angle limit in control.
+  const count = Math.ceil(Math.max(5, linear < angular ? linear : angular));
+  return Number.isFinite(count) ? count : 0;
 }

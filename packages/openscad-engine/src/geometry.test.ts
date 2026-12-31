@@ -34,6 +34,29 @@ test("warns about missing polygon points and preserves the surrounding model", a
   await expect(buildGeometry(evaluated.scene, { onDiagnostic: () => { throw reason; } })).rejects.toBe(reason);
 });
 
+test.each([
+  ["$fa=0/0", 1], ["$fs=0/0", 13.4747015641], ["$fn=0/0", 6.1961523294],
+  ["$fa=1/0", 10.5105653673], ["$fs=1/0", 10.5105653673], ["$fn=1/0", 6.1961523294],
+  ['$fa="bad"', 11.9456406366], ['$fs="bad"', 13.4747015641], ["$fn=-1/0", 11.9456406366]
+] as const)("matches non-finite fragment controls for %s", async (setting, volume) => {
+  const result = await mesh(`linear_extrude(1){circle(r=2,${setting});translate([4,0])square(1);}`);
+  expect(meshVolume(result)).toBeCloseTo(volume, 4);
+  expectClosed(result);
+});
+
+test.each(['"bad"', "true", "undef"])("uses zero for nonnumeric angle controls: %s", async value => {
+  const result = await mesh(`linear_extrude(1){circle(r=100,$fa=${value});translate([210,0])square(1);}`);
+  expect(meshVolume(result)).toBeCloseTo(31414.84346583164, 3);
+});
+
+test("does not let invalid fragment counts disable resource limits", async () => {
+  const scene = (await evaluateScad("linear_extrude(1){let($fa=0/0)circle(1);square(1);}")).scene;
+  await expect(buildGeometry(scene, { maxVertices: 1 })).rejects.toThrow("vertex limit");
+  expect(() => new GeometryBudget({}).allocate(NaN, 0)).toThrow("vertex limit");
+  expect(() => new GeometryBudget({}).allocate(0, NaN)).toThrow("face limit");
+  expect(() => new GeometryBudget({}).step(NaN)).toThrow("operation limit");
+});
+
 test("preserves implicit unions at module and control-flow boundaries", async () => {
   const pair = "{cube(2);translate([3,0,0])cube(2);}";
   for (const child of ["pair();", "for(x=[0,3])translate([x,0,0])cube(2);", "if(true)" + pair,

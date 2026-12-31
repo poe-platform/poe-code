@@ -28,14 +28,14 @@ export class GeometryBudget {
 
   allocate(vertices: number, faces: number): void {
     this.vertices += vertices; this.faces += faces;
-    if (this.vertices > this.maxVertices) throw new RangeError("geometry vertex limit exceeded");
-    if (this.faces > this.maxFaces) throw new RangeError("geometry face limit exceeded");
+    if (!(this.vertices <= this.maxVertices)) throw new RangeError("geometry vertex limit exceeded");
+    if (!(this.faces <= this.maxFaces)) throw new RangeError("geometry face limit exceeded");
   }
 
   step(cost = 1): boolean {
     this.options.signal?.throwIfAborted();
     this.operations += cost;
-    if (this.operations > this.maxOperations) throw new RangeError("geometry operation limit exceeded");
+    if (!(this.operations <= this.maxOperations)) throw new RangeError("geometry operation limit exceeded");
     if (this.operations < this.nextYield) return false;
     this.nextYield = this.operations + 4096;
     return true;

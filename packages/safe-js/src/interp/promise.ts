@@ -972,6 +972,8 @@ async function settleIterable(
         }
       } catch (error) {
         if (isFatalSandboxError(error) || isFatalHostError(error)) {
+          if (frame !== undefined && isFatalSandboxError(error) && error.budget === "arrayLength" && progress.phase === "entry")
+            resumableBudgetErrors.add(error);
           const checkpoint = frame !== undefined && isFatalSandboxError(error) &&
             (error.budget === "steps" || resumableBudgetErrors.has(error));
           if (!checkpoint && ["entry", "resolve-entry", "then", "invoke"].includes(progress.phase)) await closeIterator(iterator!, true);

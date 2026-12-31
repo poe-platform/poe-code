@@ -171,6 +171,19 @@ export function elementPins(element: CircuitElement, circuitFlags = 0): readonly
       ...Array.from({ length: count }, (_, bit) => point(3, bus ? 0 : count - 1 - bit)), point(0, bus ? 1 : count),
       ...(element.flags & 8 ? [point(0, bus ? 2 : count + 1)] : [])];
   }
+  if (element.kind === "loadable-counter") {
+    const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32, count = element.params[0]!;
+    const bus = element.params[2] === 2, height = bus ? 3 : count + 2, rotated = Boolean(element.flags & 4096);
+    const point = (column: number, row: number): Point => {
+      let a = rotated ? row + 1 : column, b = rotated ? column - 1 : row;
+      if (element.flags & 1024) a = (rotated ? height + 2 : 3) - a;
+      if (element.flags & 2048) b = (rotated ? 1 : height) - b;
+      return [x + a * spacing, y + b * spacing];
+    };
+    return [...Array.from({ length: count }, (_, bit) => point(3, bus ? 1 : bit + 1)),
+      ...Array.from({ length: count }, (_, bit) => point(0, bus ? 1 : bit + 1)),
+      point(0, 0), point(0, height - 1), point(0, height), point(3, 0), point(3, height - 1), point(3, height)];
+  }
   if (element.kind === "binary-counter") {
     const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32, count = element.params[0]!;
     const bus = element.params[count + 3] === 2, height = bus ? 3 : count, rotated = Boolean(element.flags & 4096);

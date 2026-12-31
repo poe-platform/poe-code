@@ -5136,7 +5136,7 @@
     "safe-bash-command-rgrep": "npm:@poe-platform/safe-bash-command-rgrep@0.0.33",
     "safe-bash-command-ast-grep": "npm:@poe-platform/safe-bash-command-ast-grep@0.0.75",
     "@poe-code/ts-ast": "npm:@poe-platform/ts-ast@0.0.53",
-    "safe-bash-command-sort": "npm:@poe-platform/safe-bash-command-sort@0.0.67",
+    "safe-bash-command-sort": "npm:@poe-platform/safe-bash-command-sort@0.0.68",
     "safe-bash-command-tesseract": "npm:@poe-platform/safe-bash-command-tesseract@0.0.58",
     "safe-bash-command-ocrmypdf": "npm:@poe-platform/safe-bash-command-ocrmypdf@0.0.52",
     "safe-bash-command-trash": "npm:@poe-platform/safe-bash-command-trash@0.0.56",

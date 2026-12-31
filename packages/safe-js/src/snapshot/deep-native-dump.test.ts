@@ -5,13 +5,19 @@ import {restore} from "./restore.js";
 import {serialize} from "./serialize.js";
 import {createSandboxDate} from "../interp/date.js";
 import {createSandboxBox} from "../interp/boxed.js";
+import {getSandboxPrototype, setSandboxPrototype} from "../interp/object-model.js";
 
-it.each(["array", "object", "buffer", "typed", "date", "boxed"])("round-trips deep native %s heap nodes with aliases and cycles", kind => {
+it.each(["array", "object", "buffer", "typed", "date", "boxed", "prototype"])("round-trips deep native %s heap nodes with aliases and cycles", kind => {
   const leaf: {root?: unknown} = {};
   let value: unknown = leaf;
   for (let depth = 0; depth < 4_096; depth++) {
     if (kind === "array") value = [value];
     else if (kind === "object") value = {next: value};
+    else if (kind === "prototype") {
+      const next = {};
+      setSandboxPrototype(next, value as object);
+      value = next;
+    }
     else if (kind === "date" || kind === "boxed") {
       const next = kind === "date" ? createSandboxDate(17) : createSandboxBox("x");
       Object.defineProperty(next, "next", {value});
@@ -39,6 +45,7 @@ it.each(["array", "object", "buffer", "typed", "date", "boxed"])("round-trips de
   let current: unknown = root;
   for (let depth = 0; depth < 4_096; depth++) {
     current = kind === "array" ? (current as unknown[])[0]
+      : kind === "prototype" ? getSandboxPrototype(current as object)
       : kind === "object" || kind === "date" || kind === "boxed" ? (current as {next: unknown}).next
       : ((current as DataView).buffer as ArrayBuffer & {next: unknown}).next;
   }

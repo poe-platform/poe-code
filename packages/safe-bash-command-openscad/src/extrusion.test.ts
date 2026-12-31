@@ -13,8 +13,12 @@ async function run(args: string[], source = "cube([2,3,4]);", options: OpenScadC
   return { ...result, fs, stdout: new Uint8Array(stdout.flatMap(x => [...x])), stderr: new TextDecoder().decode(new Uint8Array(stderr.flatMap(x => [...x]))) };
 }
 
-test("exports anisotropically refined extrusion profiles", async () => {
-  const source = "linear_extrude(height=7,twist=90,slices=4,scale=[0.5,1.5])polygon([[0,0],[4,1],[2,3]]);";
+test.each([
+  { twist: ",twist=90", volume: 31.0320116184 },
+  { twist: "", volume: 31.3055535139 },
+  { twist: ",twist=0", volume: 31.3055535139 }
+])("exports anisotropically refined extrusion profiles with $twist", async ({ twist, volume }) => {
+  const source = `linear_extrude(height=7${twist},slices=4,scale=[0.5,1.5])polygon([[0,0],[4,1],[2,3]]);`;
   const result = await run(["model.scad", "-o", "out.off", "--quiet"], source);
   expect(result.exitCode).toBe(0);
   expect(result.stdout).toEqual(new Uint8Array());
@@ -23,9 +27,9 @@ test("exports anisotropically refined extrusion profiles", async () => {
     readFile: filename => readFuseFile(result.fs, filename)
   });
   if (imported?.dimension !== 3) throw new Error("Expected an exported solid");
-  // OpenSCAD 2026.11-RC1: [4,2,2] subdivisions of the original triangle.
+  // OpenSCAD 2026.11-RC1: [4,2,2] subdivisions with twist, [3,2,3] without.
   expect(imported.vertices.filter(p => p[2] === 3.5)).toHaveLength(8);
-  expect(meshVolume(imported)).toBeCloseTo(31.0320116184, 4);
+  expect(meshVolume(imported)).toBeCloseTo(volume, 4);
   expect(new TextDecoder().decode(await readFuseFile(result.fs, "/model.scad"))).toBe(source);
 });
 
@@ -47,3 +51,4 @@ test("exports the six-point extrusion profile for a fractional angular cap", asy
   expect(meshVolume(imported)).toBeCloseTo(44.7292343874, 4);
   expect(new TextDecoder().decode(await readFuseFile(result.fs, "/model.scad"))).toBe(source);
 });
+

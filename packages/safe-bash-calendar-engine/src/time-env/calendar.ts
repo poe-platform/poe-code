@@ -164,21 +164,18 @@ export class TimeZone {
     } else if (this.daylight) {
       offset = this.daylight.standardOffset;
       zone = this.label;
-      let latest = -Infinity;
       const year = utcFields(milliseconds).year;
-      // Adjacent years cover southern seasons and transition times outside their nominal day.
+      // Adjacent daylight intervals may touch or overlap. An end transition
+      // must not cancel another year's active interval.
       for (const transitionYear of [year - 1, year, year + 1]) {
         const start = transitionMilliseconds(this.daylight.start, transitionYear, this.daylight.standardOffset);
-        const end = transitionMilliseconds(this.daylight.end, transitionYear, this.daylight.offset);
-        if (start <= milliseconds && start > latest) {
-          latest = start;
+        let end = transitionMilliseconds(this.daylight.end, transitionYear, this.daylight.offset);
+        // Southern seasons finish in the year after they start.
+        if (end <= start) end = transitionMilliseconds(this.daylight.end, transitionYear + 1, this.daylight.offset);
+        if (start <= milliseconds && milliseconds < end) {
           offset = this.daylight.offset;
           zone = this.daylight.label;
-        }
-        if (end <= milliseconds && end > latest) {
-          latest = end;
-          offset = this.daylight.standardOffset;
-          zone = this.label;
+          break;
         }
       }
       fields = utcFields(milliseconds + offset * 1000);

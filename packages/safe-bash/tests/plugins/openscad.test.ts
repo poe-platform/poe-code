@@ -7,6 +7,19 @@ import { agentCommands } from "../../src/plugins/index.js";
 import * as core from "../../src/core.js";
 import { evaluateScad } from "openscad-engine";
 
+test("OpenSCAD forwards PDF settings through the lazy plugin", async context => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/profile.scad", new TextEncoder().encode("square([40,30]);"));
+  const shell = new Shell({ fs });
+  context.after(() => shell.dispose());
+  shell.use(core.openScadCommands({ pdf: { paperSize: "letter", showScale: false } }));
+  const result = await shell.exec("openscad /profile.scad --export-format=pdf -o -");
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.ok(result.stdout.startsWith("%PDF-1.4\n"));
+  assert.ok(result.stdout.includes("/MediaBox [0 0 612 792]"));
+  assert.ok(!result.stdout.includes("Scale is to calibrate"));
+});
+
 test("OpenSCAD lazy plugin retains library asset paths in CSG exports", async context => {
   const fs = createMemoryFuseFileSystem(), shell = new Shell({ fs });
   context.after(() => shell.dispose());

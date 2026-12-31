@@ -9,6 +9,17 @@ export function* linearExtrude(region: Region, height: number, direction: Vec3, 
   const result: Mesh = { dimension: 3, vertices: [], faces: [] };
   if (![height, twist, ...scale, ...direction].every(Number.isFinite) || height <= 0 || direction[2] <= 0 || scale.some(n => n < 0)) return result;
   region = yield* booleanRegion("union", region, { dimension: 2, contours: [] }, budget);
+  // A straight, uniformly tapered convex profile is a convex solid. The
+  // normalized single contour is simple and has material on its left.
+  if (twist === 0 && scale[0] === scale[1] && region.contours.length === 1) {
+    const contour = region.contours[0]!;
+    result.convex = true;
+    for (let i = 0; i < contour.length; i++) {
+      if (budget.step()) yield;
+      const a = contour[i]!, b = contour[(i + 1) % contour.length]!, c = contour[(i + 2) % contour.length]!;
+      if ((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]) < 0) { result.convex = false; break; }
+    }
+  }
   if (slices === undefined || !Number.isFinite(slices)) {
     let radius = 0;
     for (const contour of region.contours) for (const point of contour) { if (budget.step()) yield; radius = Math.max(radius, Math.hypot(...point)); }

@@ -1,7 +1,7 @@
 import {isFatalSandboxError, resumableBudgetErrors, type Budget} from "../budget.js";
 import {reflectionMethods} from "../reflection-frame.js";
-import { sandboxString } from "../string-coercion.js";
-import { createSandboxClosure, createSandboxMap } from "../values.js";
+import { objectToPrimitive } from "../string-coercion.js";
+import { createSandboxClosure, createSandboxMap, type SandboxCallContext, type SandboxValue } from "../values.js";
 import { wellKnownSymbols } from "../symbols.js";
 import { primitiveReceiver } from "../boxed.js";
 import { createIntrinsicObject, installBoxedPrototype, materializeFunctionProperties } from "../object-model.js";
@@ -80,10 +80,11 @@ export function createSymbolGlobal(realmBudget: Budget) {
     call: async ([description], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       return Symbol(
-        description === undefined ? undefined : await sandboxString(description, budget, context)
+        description === undefined ? undefined : await symbolText(description, budget, context)
       );
     }
   });
+  reflectionMethods.set(constructor, "Symbol.create");
   const properties = materializeFunctionProperties(constructor);
   Object.defineProperty(properties, "prototype", { value: prototype, writable: false });
   const methods = {
@@ -94,7 +95,7 @@ export function createSymbolGlobal(realmBudget: Budget) {
       retainedValues: () => [registry],
       call: async ([key], context) => {
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-        const text = await sandboxString(key, budget, context);
+        const text = await symbolText(key, budget, context);
         let value = entries.get(text);
         if (value === undefined) {
           value = Symbol(text);
@@ -115,6 +116,7 @@ export function createSymbolGlobal(realmBudget: Budget) {
       }
     })
   };
+  reflectionMethods.set(methods.for, "Symbol.for");
   for (const [name, method] of Object.entries(methods)) {
     symbolRegistryOrigins.set(method, registry);
     Object.defineProperty(properties, name, { value: method, writable: true, configurable: true });
@@ -130,4 +132,24 @@ export function createSymbolGlobal(realmBudget: Budget) {
   });
   installBoxedPrototype(realmBudget, prototype, constructor, "symbol");
   return constructor;
+}
+
+async function symbolText(value: SandboxValue, budget: Budget, context?: SandboxCallContext): Promise<string> {
+  const frame = context?.reflectionFrame;
+  const progress = (frame?.state ?? {}) as {text?: string};
+  if (frame !== undefined) frame.state = progress;
+  if (progress.text === undefined) {
+    const primitive = value !== null && typeof value === "object"
+      ? await objectToPrimitive(value, budget, context, new Set(), "string", false,
+        frame === undefined ? undefined : frame.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}) : value;
+    if (typeof primitive === "symbol") throw new TypeError("Cannot convert a Symbol value to a string");
+    if (typeof primitive === "function") throw new TypeError("Expected a sandbox value.");
+    progress.text = String(primitive);
+    if (frame !== undefined) delete frame.conversion;
+  }
+  try {return budget.allocateString(progress.text);}
+  catch (error) {
+    if (frame !== undefined && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+    throw error;
+  }
 }

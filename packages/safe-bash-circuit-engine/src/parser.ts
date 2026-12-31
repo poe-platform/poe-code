@@ -241,11 +241,10 @@ function parseRecords(parsed: XmlCircuitRecords, limits: CircuitLimits, xml: boo
       if (flags & ~3) fail("unsupported tapped transformer flags");
     } else if (kind === "transformer") {
       params = [number(6, 4), number(7, 1), number(8, 0), number(9, 0), number(10, .999),
-        xml ? number(12, coordinates[3]! - coordinates[1]! || 32) : coordinates[3]! - coordinates[1]! || 32];
+        xml ? number(12, coordinates[3]! - coordinates[1]! || 32) : coordinates[3]! - coordinates[1]! || 32, number(11, 0)];
       if (params[0]! <= 0) fail("transformer inductance must be positive");
       if (params[1]! <= 0) fail("transformer ratio must be positive");
       if (params[4]! < 0 || params[4]! >= 1) fail("transformer coupling must be between zero and one, excluding one");
-      if (number(11, 0) !== 0) fail("unsupported transformer saturation");
       if (!params[5]) fail("transformer winding span must be nonzero");
       if (flags & ~7) fail("unsupported transformer flags");
     } else if (kind === "phase-comparator") {

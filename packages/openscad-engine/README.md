@@ -104,12 +104,14 @@ kerning supports single adjustments, explicit pairs, class pairs, contextual
 and chained contextual lookups, extensions and GDEF mark filtering; placement
 and advance adjustments are shared with `textmetrics()`. The bundled fonts are distributed
 under the SIL Open Font License in `OFL.txt`.
-For `import()` and `surface()`, pass `readFile` and optional `libraryPaths` to `buildGeometry`.
+For `import()` and `surface()`, pass `readFile` to `buildGeometry`.
 3MF import supports core meshes and components with uniform face colors;
 textures, external model parts and per-vertex color gradients are not supported.
 Like OpenSCAD, it preserves numeric coordinates even when the package specifies
 a different unit. Decompressed package parts count toward the asset-byte limit.
-Relative asset paths resolve from the SCAD file that contains the import.
+Relative asset paths resolve from the SCAD file that contains the import or
+surface call. Library search paths apply to `include` and `use` declarations;
+they do not redirect missing geometry assets.
 Missing imports and height maps contribute empty geometry and a source-located
 diagnostic; throw from `onDiagnostic` to reject models with missing assets.
 Asset loading defaults to 64 MiB total and 1,024 distinct files; configure

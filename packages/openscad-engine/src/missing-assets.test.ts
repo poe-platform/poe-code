@@ -7,15 +7,16 @@ const missing = Object.assign(new Error("missing asset"), { code: "ENOENT" });
 test.each(['import("missing.stl");', 'surface("missing.dat");'])("recovers a missing asset in %s", async source => {
   const diagnostics: Diagnostic[] = [], paths: string[] = [];
   const scene = (await evaluateScad(source + "cube(2);", { filename: "/models/main.scad" })).scene;
-  const geometry = await buildGeometry(scene, {
+  const options = {
     libraryPaths: ["/assets"],
-    readFile: async path => { paths.push(path); throw missing; },
-    onDiagnostic: diagnostic => diagnostics.push(diagnostic)
-  });
+    readFile: async (path: string) => { paths.push(path); throw missing; },
+    onDiagnostic: (diagnostic: Diagnostic) => diagnostics.push(diagnostic)
+  };
+  const geometry = await buildGeometry(scene, options);
   if (geometry?.dimension !== 3) throw new Error("Expected the remaining cube");
   expect(meshVolume(geometry)).toBeCloseTo(8, 10);
   const filename = source.includes("surface") ? "missing.dat" : "missing.stl";
-  expect(paths).toEqual([`/models/${filename}`, `/assets/${filename}`]);
+  expect(paths).toEqual([`/models/${filename}`]);
   expect(diagnostics).toEqual([{ severity: "warning", message: expect.stringContaining(filename), location: expect.objectContaining({ file: "/models/main.scad", line: 1 }) }]);
   const reason = new Error("stop on missing asset");
   await expect(buildGeometry(scene, { readFile: async () => { throw missing; }, onDiagnostic: () => { throw reason; } })).rejects.toBe(reason);

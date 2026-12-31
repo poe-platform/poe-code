@@ -9,7 +9,6 @@ import { formatValue } from "./values.js";
 export interface AssetOptions {
   readFile?: (filename: string) => Promise<Uint8Array>;
   fonts?: ReadonlyMap<string, Uint8Array>;
-  libraryPaths?: readonly string[];
   maxAssetBytes?: number;
   maxAssetFiles?: number;
   signal?: AbortSignal;
@@ -44,25 +43,22 @@ export async function loadAssets(scene: readonly SceneNode[], options: AssetOpti
       continue;
     }
     if (!options.readFile) throw new TypeError(`${node.operation} requires an explicit readFile callback`);
-    const candidates = [...new Set([resolvePath(directory, filename), ...(options.libraryPaths ?? []).map(path => resolvePath(path, filename))])];
-    let found: GeometryAsset | undefined;
-    for (const path of candidates) {
-      found = cache.get(path);
-      if (found) break;
+    const path = resolvePath(directory, filename);
+    let found = cache.get(path);
+    if (!found) {
       if (cache.size + fontCount >= maxFiles) throw new RangeError("asset file limit exceeded");
       try {
         const bytes = await readFileWithSignal(options.readFile, path, options.signal);
         total += bytes.length;
         if (total > maximum) throw new RangeError("asset byte limit exceeded");
-        found = { filename: path, bytes }; cache.set(path, found); break;
+        found = { filename: path, bytes }; cache.set(path, found);
       } catch (error) {
         options.signal?.throwIfAborted();
-        if (error && typeof error === "object" && "code" in error && error.code === "ENOENT") continue;
-        throw error;
+        if (!error || typeof error !== "object" || !("code" in error) || error.code !== "ENOENT") throw error;
       }
     }
     if (!found) {
-      const path = candidates[0]!, extension = filename.toLowerCase();
+      const extension = filename.toLowerCase();
       const surface = node.operation === "surface";
       const message = surface ? `The file '${path}' couldn't be opened.`
         : extension.endsWith(".dxf") ? `Can't open DXF file '${path}'.`

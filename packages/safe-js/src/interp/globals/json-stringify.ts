@@ -78,8 +78,12 @@ export async function stringifyJson(
           else {delete state.value; state.index++; state.phase = "list-next";}
           break;
         }
-        case "list-convert": {
-          const key = await string(state.value);
+        case "list-convert":
+          state.value = await string(state.value);
+          state.phase = "list-add";
+          break;
+        case "list-add": {
+          const key = state.value as string;
           if (!state.seen!.values.has(key)) {
             budget.allocateArrayLength(state.propertyList!.length + 1);
             budget.setRetainedDataUsage(allocation, state.propertySize + key.length + 2);
@@ -228,8 +232,9 @@ export async function stringifyJson(
       }
     }
   } catch (error) {
-    if (context?.reflectionFrame !== undefined && isFatalSandboxError(error) && error.budget === "stringLength" &&
-        (state.phase === "finish" || state.quote !== undefined)) resumableBudgetErrors.add(error);
+    if (context?.reflectionFrame !== undefined && isFatalSandboxError(error) &&
+        (error.budget === "stringLength" && (state.phase === "finish" || state.quote !== undefined) ||
+         state.phase === "list-add" && (error.budget === "arrayLength" || error.budget === "dataSize"))) resumableBudgetErrors.add(error);
     throw error;
   } finally {budget.setRetainedDataUsage(allocation, 0); release();}
 

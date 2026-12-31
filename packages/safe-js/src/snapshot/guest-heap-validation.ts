@@ -5718,8 +5718,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       fields(progress, ["phase", "index", "gap", "propertySize", "walkers"], ["propertyList", "seen", "length", "value", "result", "conversion", "property", "quote"]);
       const index = integer(progress.index);
       integer(progress.propertySize);
-      if (!["init", "list-length", "list-number", "list-next", "list-get", "list-convert", "indent", "walk", "finish"].includes(phase) ||
+      if (!["init", "list-length", "list-number", "list-next", "list-get", "list-convert", "list-add", "indent", "walk", "finish"].includes(phase) ||
           typeof progress.gap !== "string" || progress.gap.length > 10) throw new TypeError("Invalid JSON stringify setup.");
+      if (phase === "list-add" && typeof progress.value !== "string") throw new TypeError("Invalid converted JSON property name.");
       if (progress.length !== undefined && index > integer(progress.length)) throw new TypeError("Invalid JSON replacer cursor.");
       if (progress.propertyList !== undefined) {
         const keys = array(reference(progress.propertyList, ["array"]).items);

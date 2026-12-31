@@ -5,7 +5,7 @@ import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, t
 
 const kinds: Readonly<Record<string, ElementKind>> = {
   "212": "controlled-voltage", "213": "controlled-current", cv: "controlled-voltage", ci: "controlled-current",
-  cc: "subcircuit", ins: "instruction-display", FullAdder: "adder", HalfAdder: "adder", bli: "bus-input", bs: "bus-splitter", dcmp: "digital-comparator",
+  SeqGen: "sequence-generator", cc: "subcircuit", ins: "instruction-display", FullAdder: "adder", HalfAdder: "adder", bli: "bus-input", bs: "bus-splitter", dcmp: "digital-comparator",
   "206": "triac", "203": "diac", "177": "scr", "173": "triode", "169": "tapped-transformer",
   Fuse: "fuse", "181": "lamp", WattmeterTrue: "wattmeter",
   w: "wire", rw: "wire", g: "ground", r: "resistor", ThermistorNTC: "resistor", m: "memristor", c: "capacitor", pc: "capacitor", l: "inductor", T: "transformer", cr: "crystal", Gyrator: "gyrator",
@@ -400,6 +400,18 @@ function parseRecords(parsed: XmlCircuitRecords, limits: CircuitLimits, xml: boo
     else if (kind === "schmitt") {
       params = [number(6, .5), number(7, 1.66), number(8, 3.33), number(9, 5), number(10, 0)];
       if (params[0]! < 0 || params[1]! >= params[2]! || params[3]! <= params[4]!) fail("invalid Schmitt slew rate, thresholds or output rails");
+    }
+    else if (kind === "sequence-generator") {
+      if (!xml) fail("sequence generator requires XML format");
+      const count = number(6, 8), high = number(8, 5), data = tokens(words[7] ?? "0");
+      if (!Number.isSafeInteger(count) || count < 1) fail("invalid sequence generator bit count");
+      if (count > limits.maxDelaySamples) fail("sequence generator stored-sample limit exceeded");
+      if (flags & ~7175) fail("unsupported sequence generator flags");
+      if (high <= 0) fail("sequence generator high voltage must be positive");
+      if (data.length !== Math.ceil(count / 32)) fail("invalid sequence generator data word count");
+      const pattern = data.map(value => Number(value));
+      if (pattern.some(value => !Number.isInteger(value) || value < -2147483648 || value > 4294967295)) fail("invalid sequence generator data word");
+      params = [count, high, ...pattern];
     }
     else if (kind === "shift-register") {
       const count = number(6, 8), word = number(7, 0);

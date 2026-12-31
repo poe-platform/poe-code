@@ -3,14 +3,13 @@ import {reflectionMethods, reflectionPaths, type ReflectionOperation} from "../r
 import {createNativeStringFrame, nativeStringMethods} from "../native-string-frame.js";
 import { assertSandboxDataDepth } from "../../graph-depth.js";
 import { getGeneratorProperties } from "../generator-properties.js";
-import { guestProxyStates } from "../guest-proxy.js";
+import { guestProxyStates, requireActiveGuestProxy } from "../guest-proxy.js";
 import { sandboxGetOwnPropertyDescriptor } from "../guest-proxy-descriptor.js";
 import { sandboxGetPrototypeOf, sandboxSetPrototypeOf } from "../guest-proxy-prototype.js";
-import { sandboxIsArray } from "../guest-proxy-array.js";
 import { sandboxGetProperty } from "../guest-proxy-get.js";
 import { accessorAdapter, accessorClosure, readPropertyDescriptor } from "../accessors.js";
 import { isSandboxArguments } from "../arguments.js";
-import type { Budget } from "../budget.js";
+import {isFatalSandboxError, resumableBudgetErrors, type Budget} from "../budget.js";
 import { isSandboxDate } from "../date.js";
 import { boxedValue, createSandboxBox, isSandboxBox } from "../boxed.js";
 import { isSandboxErrorConstructorInstance } from "../exceptions.js";
@@ -131,25 +130,51 @@ export function createObjectGlobal(methods: SandboxObject, realmBudget: Budget):
       call: (_args, context) => {
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const state = context?.nativeStringFrame ?? createNativeStringFrame("object-to-string", context?.thisValue);
+        const admit = () => {
+          try {return budget.allocateString(state.text);}
+          catch (error) {
+            if (context?.nativeStringFrame === state && isFatalSandboxError(error) && error.budget === "stringLength")
+              resumableBudgetErrors.add(error);
+            throw error;
+          }
+        };
+        const finish = (tag: SandboxValue) => {
+          state.text = `[object ${typeof tag === "string" ? tag : state.text}]`;
+          delete state.property;
+          state.phase = "finish";
+          return admit();
+        };
+        if (state.phase === "finish") return admit();
         if (state.phase === "init") {
           const receiver = state.receiver;
-          if (receiver === undefined || receiver === null) return budget.allocateString(`[object ${typeTag(receiver)}]`);
+          if (receiver === undefined || receiver === null) return finish(typeTag(receiver));
           state.receiver = construct([receiver], context);
-          const object = state.receiver;
-          if (typeof object === "object" && object !== null && guestProxyStates.has(object)) {
-            state.text = sandboxIsArray(object, budget) ? "Array" : isSandboxClosure(object) ? "Function" : "Object";
-          } else {
-            let proxyBoundary: object | undefined;
-            const descriptor = isGuestHostObject(object) ? undefined : getSandboxPropertyDescriptor(
-              object, Symbol.toStringTag, budget, proxy => {proxyBoundary = proxy;});
-            state.text = typeTag(object, descriptor !== undefined || hasExplicitSandboxPrototype(object as object));
-            if (descriptor === undefined && proxyBoundary === undefined) return budget.allocateString(`[object ${state.text}]`);
+          state.phase = guestProxyStates.has(state.receiver as object) ? "array" : "probe";
+          if (state.phase === "array") state.value = state.receiver;
+        }
+        if (state.phase === "array") {
+          while (typeof state.value === "object" && state.value !== null && guestProxyStates.has(state.value)) {
+            budget.visitNode();
+            state.value = requireActiveGuestProxy(state.value).target;
           }
+          state.text = Array.isArray(state.value) ? "Array" : isSandboxClosure(state.receiver) ? "Function" : "Object";
+          state.value = undefined;
           state.phase = "tag";
         }
-        const finish = (tag: SandboxValue) => budget.allocateString(`[object ${typeof tag === "string" ? tag : state.text}]`);
-        const tag = context?.getProperty !== undefined ? context.getProperty(state.receiver, Symbol.toStringTag)
-          : sandboxGetProperty(state.receiver, Symbol.toStringTag, state.receiver, budget, context);
+        if (state.phase === "probe") {
+          const object = state.receiver;
+          let proxyBoundary: object | undefined;
+          const descriptor = isGuestHostObject(object) ? undefined : getSandboxPropertyDescriptor(
+            object, Symbol.toStringTag, budget, proxy => {proxyBoundary = proxy;}, undefined,
+            (state.property ??= {}) as {value?: SandboxValue; depth?: number});
+          delete state.property;
+          state.text = typeTag(object, descriptor !== undefined || hasExplicitSandboxPrototype(object as object));
+          if (descriptor === undefined && proxyBoundary === undefined) return finish(undefined);
+          state.phase = "tag";
+        }
+        const property = (state.property ??= {phase: "init"}) as PropertyOperationState;
+        const tag = context?.getProperty !== undefined ? context.getProperty(state.receiver, Symbol.toStringTag, context.sourceReference, property)
+          : sandboxGetProperty(state.receiver, Symbol.toStringTag, state.receiver, budget, context, undefined, property);
         return tag instanceof Promise ? tag.then(finish) : finish(tag);
       }
     }),

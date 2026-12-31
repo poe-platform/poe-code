@@ -6528,7 +6528,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
   } else if (node.kind === "native-string-frame") {
     fields(node, ["kind", "method", "phase", "receiver", "value", "text", "separator", "index", "length"], ["call", "conversion", "property"]);
     const phases: Record<string, string[]> = {
-      "object-to-string": ["tag"], "array-to-string": ["method", "invoke"],
+      "object-to-string": ["array", "probe", "tag", "finish"], "array-to-string": ["method", "invoke"],
       "array-join": ["length", "length-number", "separator", "separator-admit", "step", "read", "value", "value-admit", "append"],
       "date-to-primitive": ["conversion"], "regexp-flags": ["flags"], "regexp-to-string": ["source", "source-string", "source-admit", "flags", "flags-string", "flags-admit", "finish"]
     };
@@ -6539,7 +6539,17 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       throw new TypeError("Invalid saved Array join text.");
     if (node.method === "regexp-to-string" && (node.phase === "source-admit" || node.phase === "flags-admit") && typeof node.value !== "string")
       throw new TypeError("Invalid saved RegExp text.");
-    reference(node.receiver, objectKinds);
+    if (!(node.method === "object-to-string" && node.phase === "finish" && (node.receiver === null || absent(node.receiver))))
+      reference(node.receiver, objectKinds);
+    if (node.method === "object-to-string") {
+      if (node.phase === "array") reference(node.value, ["guest-proxy"]);
+      if (node.phase === "probe") {
+        const lookup = record(reference(node.property, ["object"]).entries);
+        fields(lookup, ["value", "depth"]);
+        reference(lookup.value, objectKinds); integer(lookup.depth);
+      }
+      if (node.phase !== "tag" && node.call !== undefined) throw new TypeError("Unexpected object string conversion call.");
+    }
     if (node.conversion !== undefined) {
       const conversion = record(node.conversion);
       fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
@@ -6551,11 +6561,12 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     if (node.property !== undefined) {
       if (!(node.method === "array-join" && ["length", "read"].includes(String(node.phase))) &&
-          !(node.method === "regexp-to-string" && ["source", "flags"].includes(String(node.phase))))
+          !(node.method === "regexp-to-string" && ["source", "flags"].includes(String(node.phase))) &&
+          !(node.method === "object-to-string" && ["probe", "tag"].includes(String(node.phase))))
         throw new TypeError("Invalid native conversion property lookup.");
       reference(node.property, ["object", "guest-object"]);
     }
-    if (node.call !== undefined || node.method !== "array-join" && node.method !== "date-to-primitive" && node.method !== "regexp-to-string") {
+    if (node.call !== undefined || node.method !== "array-join" && node.method !== "date-to-primitive" && node.method !== "regexp-to-string" && node.method !== "object-to-string") {
     const call = record(node.call);
     fields(call, ["callee", "thisValue", "args"], ["enter", "frame", "consumer", "sourceReference", "tail", "getter", "property", "proxyTarget"]);
     if (call.enter !== undefined) validateCallEntry(call);

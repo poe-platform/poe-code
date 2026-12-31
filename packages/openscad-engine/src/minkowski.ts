@@ -33,6 +33,9 @@ export function* minkowski(left: Geometry, right: Geometry, budget: GeometryBudg
     return result;
   }
   if (left.dimension === 3 && right.dimension === 3) {
+    // OpenSCAD skips empty solids, but empty 2D regions still erase the sum.
+    if (!left.faces.length) return right;
+    if (!right.faces.length) return left;
     const a = yield* convexCells(left, budget), b = yield* convexCells(right, budget);
     let result: Mesh = { dimension: 3, vertices: [], faces: [] };
     for (const first of a) for (const second of b) {

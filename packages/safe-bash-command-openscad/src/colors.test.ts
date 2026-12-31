@@ -62,3 +62,16 @@ for (const name of ["missing", "metallic", "__proto__", "constructor"]) test(`re
   expect(result.exitCode).toBe(1); expect(result.stderr).toContain("unknown color scheme");
   expect(() => createOpenScadCommand({ colorScheme: name })).toThrow("unknown color scheme");
 });
+
+test.each(fixtures.cases)("uses the $name subtraction material in the offline viewer", async fixture => {
+  const result = await run(["-o", "model.html", "--colorscheme=" + fixture.name], {}, 'difference(){cube(10,center=true);cylinder(h=12,r=3,center=true,$fn=16);}');
+  expect(result.exitCode, result.stderr).toBe(0);
+  const expected = fixture.cut.map(n => Math.fround(n / 255));
+  expect(await colors(model(await readFuseFile(result.fs, "/model.html")))).toContainEqual(expected);
+});
+
+test("preview cut colors differ from rendered colors when selected by the palette", async () => {
+  const result = await run(["-o", "model.html", "--preview"], { colorScheme: "Tomorrow" }, 'difference(){cube(10,center=true);cylinder(h=12,r=3,center=true,$fn=16);}');
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(await colors(model(await readFuseFile(result.fs, "/model.html")))).toContainEqual([245,135,31,255].map(n => Math.fround(n / 255)));
+});

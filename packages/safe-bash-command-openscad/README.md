@@ -39,9 +39,9 @@ colors. Available names are Cornfield, Metallic, Sunset, Starnight, BeforeDawn,
 Nature, Daylight Gem, Nocturnal Gem, DeepOcean, Solarized, Tomorrow, Tomorrow
 Night, ClearSky, Nord Dark, Nord Light and Monotone. Quote names containing
 spaces. CLI selection overrides the SDK. ClearSky includes its vertical sky
-gradient. Presets select separate preview, solid and planar colors; explicit
-model colors are retained. Lighting uses the independent renderer; native subtraction highlights,
-preview highlights and planar outline overlays are not included. Geometry
+gradient. Presets select separate preview, solid, planar and subtraction-surface colors; explicit
+model colors are retained. Lighting uses the independent renderer; native preview highlights and planar
+outline overlays are not included. Geometry
 exports retain their model colors. Omitting a scheme keeps the default viewer
 colors.
 

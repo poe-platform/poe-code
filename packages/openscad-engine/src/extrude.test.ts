@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { evaluateScad } from "./evaluate.js";
 import { buildGeometry, type Mesh } from "./geometry.js";
-import { cross, dot, subtract, meshVolume } from "./mesh.js";
+import { cross, dot, subtract, meshVolume, type Vec2 } from "./mesh.js";
 import native from "./extrude.native.json" with { type: "json" };
 
 async function mesh(source: string): Promise<Mesh> {
@@ -56,6 +56,47 @@ test.each([0.5, 1, 1.5])("preserves uniform scaling %s", async scale => {
   const coarse = await mesh(`linear_extrude(8,twist=90,slices=4,scale=${scale},segments=0)square([4,1]);`);
   expect(coarse.vertices.filter(p => p[2] === 4)).toHaveLength(4);
   expect(meshVolume(coarse)).toBeGreaterThan(0);
+});
+
+test.each([
+  { options: "", counts: [3, 2, 3] },
+  { options: ",twist=0", counts: [3, 2, 3] },
+  { options: ",$fs=0.5", counts: [9, 7, 10] },
+  { options: ",$fs=10", counts: [1, 1, 1] },
+  { options: ",segments=0", counts: [1, 1, 1] },
+  { options: ",segments=0,$fn=12", counts: [1, 1, 1] },
+  { options: ",$fn=8,$fs=10", counts: [3, 2, 3] },
+  { options: ",$fa=90,$fs=0.5", counts: [1, 1, 2] }
+])("refines untwisted unequal scaling with $options", async ({ options, counts }) => {
+  const profile: Vec2[] = [[0, 0], [4, 1], [2, 3]];
+  const result = await mesh(`linear_extrude(7,slices=4,scale=[0.5,1.5]${options})polygon(${JSON.stringify(profile)});`);
+  const ring = result.vertices.filter(p => p[2] === 3.5).map(([x, y]) => [x / 0.75, y / 1.25]);
+  expect(ring).toHaveLength(counts.reduce((a, b) => a + b, 0));
+  for (const [i, count] of counts.entries()) {
+    const a = profile[i]!, b = profile[(i + 1) % profile.length]!;
+    for (let j = 0; j < count; j++) expect(ring).toContainEqual([
+      expect.closeTo(a[0] + (b[0] - a[0]) * j / count, 9),
+      expect.closeTo(a[1] + (b[1] - a[1]) * j / count, 9)
+    ]);
+  }
+});
+
+test.each([0.5, 1, 1.5])("preserves untwisted uniform scaling %s", async scale => {
+  const source = `linear_extrude(7,slices=4,scale=${scale})polygon([[0,0],[4,1],[2,3]]);`;
+  const result = await mesh(source);
+  expect(result.vertices.filter(p => p[2] === 3.5)).toHaveLength(3);
+  expect(meshVolume(result)).toBeCloseTo(5 * 7 * (1 + scale + scale * scale) / 3, 9);
+  expect(await mesh(source.replace("slices=4", "slices=4,segments=0"))).toEqual(result);
+});
+
+test("refines untwisted outer and hole contours independently", async () => {
+  const result = await mesh("linear_extrude(7,slices=4,scale=[0.5,1.5])difference(){square(10);translate([2,2])polygon([[0,0],[4,1],[2,3]]);}");
+  const ring = result.vertices.filter(p => p[2] === 3.5).map(([x, y]) => [x / 0.75, y / 1.25]);
+  const hole = ring.filter(([x, y]) => x! > 0 && x! < 10 && y! > 0 && y! < 10);
+  expect(ring).toHaveLength(26 + 8);
+  expect(hole).toHaveLength(8);
+  for (const [x, y] of [[0, 0], [4 / 3, 1 / 3], [8 / 3, 2 / 3], [4, 1], [3, 2], [2, 3], [4 / 3, 2], [2 / 3, 1]])
+    expect(hole).toContainEqual([expect.closeTo(x! + 2, 9), expect.closeTo(y! + 2, 9)]);
 });
 
 test("bounds the work spent scanning transformed slices", async () => {

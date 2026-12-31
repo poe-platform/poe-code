@@ -597,7 +597,7 @@ export class CircuitSimulation {
     this.amplifierNodes = circuit.elements.map((e, i) => e.kind === "comparator"
       ? [this.nodes[i]![1]!, this.nodes[i]![0]!, nodeCount++] : e.kind === "norton"
         ? [this.nodes[i]![1]!, -1, this.nodes[i]![2]!] : this.nodes[i]!);
-    this.junctionNodes = circuit.elements.map((e, i) => (e.type === "d" || e.kind === "led") && (e.params[6] ?? 0) > 0
+    this.junctionNodes = circuit.elements.map((e, i) => (e.type === "d" || e.type === "z" || e.kind === "led") && (e.params[6] ?? 0) > 0
       ? [nodeCount++, this.nodes[i]![1]!] : this.nodes[i]!);
     this.diacNodes = circuit.elements.map(e => e.kind === "diac" ? [nodeCount++, nodeCount++] : []);
     this.thyristorNodes = circuit.elements.map(e => e.kind === "scr" || e.kind === "triac" ? nodeCount++ : -1);
@@ -973,7 +973,7 @@ export class CircuitSimulation {
     const junctionOnly = !hasLogic && !this.solverCircuit.elements.some(e => e.kind === "opamp" || e.kind === "comparator" || e.kind === "norton");
     // Transistors and internal series junctions limit their own Newton steps.
     // Global damping as well changes their startup when logic is present.
-    const hasJunction = this.solverCircuit.elements.some((e, i) => ["diode", "led"].includes(e.kind)
+    const hasJunction = this.solverCircuit.elements.some((e, i) => ["diode", "led"].includes(e.kind) && e.type !== "z"
       && this.junctionNodes[i] === this.nodes[i]);
     const hasFet = this.solverCircuit.elements.some(e => e.kind === "mosfet" || e.kind === "jfet");
     const hasBipolar = this.solverCircuit.elements.some(e => e.kind === "transistor");
@@ -1290,12 +1290,18 @@ export class CircuitSimulation {
           if (limited !== voltage) junctionLimited = true;
           voltage = limited; diodeVoltages[i] = voltage;
         }
-        else if (e.type !== "z") {
+        else {
           // Standard PN-junction limiting bounds an exponential Newton jump.
           // Keep the resistor and junction as separate branches: collapsing
           // their DC curve changes the sampled transient linearization.
-          const thermal = e.params[4] ?? 2 * .025865;
-          const saturation = e.params[5] ?? 1 / Math.expm1(e.params[0]! / thermal), previous = diodeVoltages[i]!;
+          const reverse = e.type === "z" && voltage < 0;
+          const thermal = reverse ? .025865 : e.params[4] ?? 2 * .025865;
+          const saturation = e.params[5] ?? 1 / Math.expm1(e.params[0]! / (e.params[4] ?? 2 * .025865));
+          // Express breakdown as a reversed PN junction with the same
+          // saturation current. Public startup probes identify its 300 K slope.
+          const offset = reverse ? e.params[1]! + thermal * Math.log(saturation / (.005 - saturation)) : 0;
+          const previous = reverse ? -diodeVoltages[i]! - offset : diodeVoltages[i]!;
+          if (reverse) voltage = -voltage - offset;
           const critical = thermal * Math.log(thermal / (Math.SQRT2 * saturation));
           if (voltage > critical && Math.abs(voltage - previous) > 2 * thermal) {
             junctionLimited = true;
@@ -1303,12 +1309,13 @@ export class CircuitSimulation {
             voltage = previous > 0 ? ratio > 0 ? previous + thermal * Math.log(ratio) : critical
               : thermal * Math.log(voltage / thermal);
           }
+          if (reverse) voltage = -voltage - offset;
           diodeVoltages[i] = voltage;
         }
         const model = junction(voltage, e, series ? 0 : e.params[6] ?? 0);
         // Measured transient probes identify this tangent regularization;
         // it does not add leakage to the physical junction current.
-        if (e.type !== "z" && e.type !== "175") model.conductance += .01 * (e.params[5] ?? 1 / Math.expm1(e.params[0]! / (2 * .025865)));
+        if (e.type !== "175") model.conductance += .01 * (e.params[5] ?? 1 / Math.expm1(e.params[0]! / (2 * .025865)));
         conductance(a, b, model.conductance);
         current(a, b, model.current - model.conductance * voltage);
       } else if (e.kind === "transistor" || e.kind === "mosfet" || e.kind === "jfet" || e.kind === "triode") {
@@ -1809,16 +1816,8 @@ export class CircuitSimulation {
         return displayJunctions[i]!.every(([pin, common], bit) => Math.abs((pin < 0 ? 0 : next[pin]!) - (common < 0 ? 0 : next[common]!) - displayVoltages[i]![bit]!) < .01);
       }
       if (e.kind !== "diode" && e.kind !== "led") return true;
-      if (e.type !== "z") {
-        const [a = -1, b = -1] = this.junctionNodes[i]!;
-        return Math.abs((a < 0 ? 0 : next[a]!) - (b < 0 ? 0 : next[b]!) - diodeVoltages[i]!) < .01;
-      }
-      const [a = -1, b = -1] = this.nodes[i]!;
-      const previous = at(a) - at(b), voltage = (a < 0 ? 0 : next[a]!) - (b < 0 ? 0 : next[b]!);
-      const model = junction(previous, e);
-      const linear = model.current + model.conductance * (voltage - previous);
-      const actual = junction(voltage, e).current;
-      return Math.abs(actual - linear) <= 1e-12 + 1e-8 * Math.abs(actual);
+      const [a = -1, b = -1] = this.junctionNodes[i]!;
+      return Math.abs((a < 0 ? 0 : next[a]!) - (b < 0 ? 0 : next[b]!) - diodeVoltages[i]!) < .01;
     });
     // SRAM captures writes from the solved terminals, including analog substeps.
     for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "sram") {
@@ -1866,7 +1865,7 @@ export class CircuitSimulation {
       // The optocoupler input limits its own junction. Damping the isolated
       // receiver as well changes its measured startup. Keep the shared bound
       // for coupled transistor/diode branches, including transformer startup.
-      if (e.type === "175" || e.type === "Optocoupler" || this.junctionNodes[i] !== this.nodes[i] || !hasBipolar && (e.type === "d" || e.kind === "led")) continue;
+      if (e.type === "175" || e.type === "z" || e.type === "Optocoupler" || this.junctionNodes[i] !== this.nodes[i] || !hasBipolar && (e.type === "d" || e.kind === "led")) continue;
       const pins = this.junctionNodes[i]!;
       const count = (e.kind === "mosfet" && e.flags & 32) ? 3 : e.kind === "jfet" || e.kind === "diode" || e.kind === "led" ? 2 : 0;
       const body = e.kind === "mosfet" ? pins.length === 4 ? 3 : e.flags & 1 ? 2 : 1 : 0;
@@ -1880,10 +1879,6 @@ export class CircuitSimulation {
         // before their exponential current overwhelms the Newton linearization.
         const ceiling = Math.max(0.5, oldVoltage + 0.1);
         if (newVoltage > ceiling) damping = Math.min(damping, (ceiling - oldVoltage) / (newVoltage - oldVoltage));
-        if (e.type === "z") {
-          const floor = Math.min(-e.params[1]!, oldVoltage - .1);
-          if (newVoltage < floor) damping = Math.min(damping, (floor - oldVoltage) / (newVoltage - oldVoltage));
-        }
       }
     }
     for (let i = 0; i < next.length; i++) solution[i] = solution[i]! + damping * (next[i]! - solution[i]!);

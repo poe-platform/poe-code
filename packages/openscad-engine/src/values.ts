@@ -128,10 +128,15 @@ export function binary(operator: string, a: ScadValue, b: ScadValue, allocate: (
   return undefined;
 }
 
+function quoteString(value: string): string {
+  return '"' + value.replaceAll("\\", "\\\\").replaceAll('"', '\\"')
+    .replaceAll("\n", "\\n").replaceAll("\r", "\\r").replaceAll("\t", "\\t") + '"';
+}
+
 export function formatValue(value: ScadValue, quoteStrings = true, consume?: (text: string) => void): string {
   const parts: string[] = [];
   function emit(text: string): void { consume?.(text); parts.push(text); }
-  function visit(value: ScadValue, quote = true): void {
+  function visit(value: ScadValue, quote = true, escaped = false): void {
     if (value === undefined) { emit("undef"); return; }
     if (typeof value === "boolean") { emit(String(value)); return; }
     if (typeof value === "number") {
@@ -140,7 +145,7 @@ export function formatValue(value: ScadValue, quoteStrings = true, consume?: (te
       else emit(String(Number(value.toPrecision(6))));
       return;
     }
-    if (typeof value === "string") { emit(quote ? JSON.stringify(value) : value); return; }
+    if (typeof value === "string") { emit(quote ? escaped ? quoteString(value) : `"${value}"` : value); return; }
     if (Array.isArray(value)) {
       emit("[");
       for (let i = 0; i < value.length; i++) { if (i) emit(", "); visit(value[i]); }
@@ -157,7 +162,7 @@ export function formatValue(value: ScadValue, quoteStrings = true, consume?: (te
         const plain = [...name].every((character, i) => character >= "a" && character <= "z"
           || character >= "A" && character <= "Z" || character === "_"
           || (i === 0 ? character === "$" : character >= "0" && character <= "9"));
-        emit((plain ? name : JSON.stringify(name)) + " : "); visit(item);
+        emit((plain ? name : quoteString(name)) + " : "); visit(item, true, true);
       }
       emit(index ? " }" : "}"); return;
     }
@@ -171,7 +176,7 @@ export function formatValue(value: ScadValue, quoteStrings = true, consume?: (te
 
 export function formatExpression(expression: Expression): string {
   switch (expression.kind) {
-    case "literal": return formatValue(expression.value);
+    case "literal": return typeof expression.value === "string" ? quoteString(expression.value) : formatValue(expression.value);
     case "identifier": return expression.name;
     case "vector": return "[" + expression.elements.map(formatExpression).join(", ") + "]";
     case "range": return "[" + formatExpression(expression.start) + " : " + (expression.step ? formatExpression(expression.step) + " : " : "") + formatExpression(expression.end) + "]";

@@ -1,0 +1,85 @@
+{
+  "reference": "OpenSCAD 2026.11-RC1",
+  "cases": [
+    {
+      "name": "plain",
+      "source": "echo(\"a\\\"b\\nc\\t\\\\\");",
+      "output": "ECHO: \"a\"b\nc\t\\\"\n"
+    },
+    {
+      "name": "nested",
+      "source": "echo([\"a\\\"b\\nc\\t\\\\\"]);",
+      "output": "ECHO: [\"a\"b\nc\t\\\"]\n"
+    },
+    {
+      "name": "str",
+      "source": "s=str([\"a\\\"b\\nc\\t\\\\\"]);echo([for(i=[0:len(s)-1])ord(s[i])]);",
+      "output": "ECHO: [91, 34, 97, 34, 98, 10, 99, 9, 92, 34, 93]\n"
+    },
+    {
+      "name": "function",
+      "source": "echo(function() \"a\\\"b\\nc\\t\\\\\");",
+      "output": "ECHO: function() \"a\\\"b\\nc\\t\\\\\"\n"
+    },
+    {
+      "name": "object",
+      "source": "echo(object([[\"a\\\"\\n\", \"b\\\"\\t\"]]));",
+      "output": "ECHO: { \"a\\\"\\n\" : \"b\\\"\\t\" }\n"
+    },
+    {
+      "name": "astral",
+      "source": "echo(\"😀é\");",
+      "output": "ECHO: \"😀é\"\n"
+    },
+    {
+      "name": "object-array",
+      "source": "echo(object(k=[\"a\\\"\\n\"]));",
+      "output": "ECHO: { k : [\"a\"\n\"] }\n"
+    },
+    {
+      "name": "array-object",
+      "source": "echo([object(k=\"a\\\"\\n\")]);",
+      "output": "ECHO: [{ k : \"a\\\"\\n\" }]\n"
+    },
+    {
+      "name": "function-default",
+      "source": "echo(function(a=\"a\\\"\\n\") [a,\"b\\n\"]);",
+      "output": "ECHO: function(a = \"a\\\"\\n\") [a, \"b\\n\"]\n"
+    },
+    {
+      "name": "str-object",
+      "source": "s=str(object(k=\"a\\\"\\n\"));echo([for(i=[0:len(s)-1])ord(s[i])]);",
+      "output": "ECHO: [123, 32, 107, 32, 58, 32, 34, 97, 92, 34, 92, 110, 34, 32, 125]\n"
+    },
+    {
+      "name": "named-echo",
+      "source": "echo(label=\"a\\\"\\n\");",
+      "output": "ECHO: label = \"a\"\n\"\n"
+    },
+    {
+      "name": "nested-array",
+      "source": "echo([[\"a\\n\"], \"b\\t\"]);",
+      "output": "ECHO: [[\"a\n\"], \"b\t\"]\n"
+    },
+    {
+      "name": "controls",
+      "source": "echo(chr([1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31]));",
+      "output": "ECHO: \"\u0001\u0002\u0003\u0004\u0005\u0006\u0007\b\t\n\u000b\f\r\u000e\u000f\u0010\u0011\u0012\u0013\u0014\u0015\u0016\u0017\u0018\u0019\u001a\u001b\u001c\u001d\u001e\u001f\"\n"
+    },
+    {
+      "name": "object-controls",
+      "source": "echo(object(k=chr([1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31])));",
+      "output": "ECHO: { k : \"\u0001\u0002\u0003\u0004\u0005\u0006\u0007\b\\t\\n\u000b\f\\r\u000e\u000f\u0010\u0011\u0012\u0013\u0014\u0015\u0016\u0017\u0018\u0019\u001a\u001b\u001c\u001d\u001e\u001f\" }\n"
+    },
+    {
+      "name": "function-controls",
+      "source": "echo(function() \"\\u0001\\u0008\\u000c\\u000b\\n\\r\\t\");",
+      "output": "ECHO: function() \"\u0001\b\f\u000b\\n\\r\\t\"\n"
+    },
+    {
+      "name": "object-key-controls",
+      "source": "echo(object([[chr([1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31]), 1]]));",
+      "output": "ECHO: { \"\u0001\u0002\u0003\u0004\u0005\u0006\u0007\b\\t\\n\u000b\f\\r\u000e\u000f\u0010\u0011\u0012\u0013\u0014\u0015\u0016\u0017\u0018\u0019\u001a\u001b\u001c\u001d\u001e\u001f\" : 1 }\n"
+    }
+  ]
+}

@@ -144,6 +144,28 @@ function validateDurationSettings(settings: Record<string, unknown>, resolve: (v
     }
 }
 
+function validateRelativeTimeMethod(node: Record<string, unknown>, reference: (value: unknown, kinds?: string[]) => Record<string, unknown>): void {
+  if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid relative time frame.");
+  const progress = record(reference(node.state, ["object"]).entries), index = integer(progress.index);
+  fields(progress, ["phase", "index"], ["value", "unit", "result"]);
+  if (!["number", "unit", "admit", "format"].includes(String(progress.phase))) throw new TypeError("Invalid relative time phase.");
+  if (progress.phase === "number") {
+    if (progress.value !== undefined) throw new TypeError("Unexpected relative time value.");
+  } else if (typeof progress.value !== "number" && (progress.value === null || typeof progress.value !== "object" || record(progress.value).kind !== "number"))
+    throw new TypeError("Invalid relative time value.");
+  if (progress.phase === "admit" || progress.phase === "format") {
+    if (typeof progress.unit !== "string" || (progress.phase === "admit" ? index !== 0 : index > progress.unit.length) || node.conversion !== undefined || node.call !== undefined)
+      throw new TypeError("Invalid relative time scan.");
+  } else if (progress.unit !== undefined || index !== 0 || node.conversion === undefined)
+    throw new TypeError("Invalid relative time conversion.");
+  if (progress.result !== undefined) {
+    if (progress.phase !== "format" || index !== (progress.unit as string).length)
+      throw new TypeError("Invalid relative time output position.");
+    if (node.operation === "Intl.RelativeTimeFormat.formatToParts") reference(progress.result, ["array", "guest-array"]);
+    else if (typeof progress.result !== "string") throw new TypeError("Invalid relative time output.");
+  }
+}
+
 export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown>, maxArrayLength = Infinity): boolean {
   if (record(raw).kind === "builtin-source") {
     const source = record(raw);
@@ -3863,21 +3885,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (progress.phase !== "input" && (index > length || node.conversion !== undefined || node.call !== undefined))
         throw new TypeError("Invalid Segmenter work position.");
     }
-    if (node.operation === "Intl.RelativeTimeFormat.format" || node.operation === "Intl.RelativeTimeFormat.formatToParts") {
-      if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid relative time frame.");
-      const progress = record(reference(node.state, ["object"]).entries), index = integer(progress.index);
-      fields(progress, ["phase", "index"], ["value", "unit"]);
-      if (!["number", "unit", "admit", "format"].includes(String(progress.phase))) throw new TypeError("Invalid relative time phase.");
-      if (progress.phase === "number") {
-        if (progress.value !== undefined) throw new TypeError("Unexpected relative time value.");
-      } else if (typeof progress.value !== "number" && (progress.value === null || typeof progress.value !== "object" || record(progress.value).kind !== "number"))
-        throw new TypeError("Invalid relative time value.");
-      if (progress.phase === "admit" || progress.phase === "format") {
-        if (typeof progress.unit !== "string" || (progress.phase === "admit" ? index !== 0 : index > progress.unit.length) || node.conversion !== undefined || node.call !== undefined)
-          throw new TypeError("Invalid relative time scan.");
-      } else if (progress.unit !== undefined || index !== 0 || node.conversion === undefined)
-        throw new TypeError("Invalid relative time conversion.");
-    }
+    if (node.operation === "Intl.RelativeTimeFormat.format" || node.operation === "Intl.RelativeTimeFormat.formatToParts")
+      validateRelativeTimeMethod(node, reference);
     if (node.operation === "Intl.Collator.compare") {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid Collator comparison frame.");
       const progress = record(reference(node.state, ["object"]).entries), index = integer(progress.index), cursor = integer(progress.cursor);

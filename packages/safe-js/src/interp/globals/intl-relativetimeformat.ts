@@ -91,6 +91,7 @@ export function createRelativeTimeFormatConstructor(realmBudget: Budget): Sandbo
         const frame = context?.reflectionFrame;
         const state = (frame?.state ?? {phase: "number", index: 0}) as {
           phase: "number" | "unit" | "admit" | "format"; index: number; value?: number; unit?: string;
+          result?: ReturnType<typeof formatRelativeTime>;
         };
         if (frame !== undefined) frame.state = state;
         const release = retainValues(budget, () => [receiver, input, unit, state]);
@@ -120,7 +121,12 @@ export function createRelativeTimeFormatConstructor(realmBudget: Budget): Sandbo
             state.phase = "format";
           }
           while (state.index < state.unit!.length) {budget.visitNode(); state.index++;}
-          return allocateIntrinsicData(formatRelativeTime(receiver, state.value!, state.unit!, method === "formatToParts"), budget);
+          state.result ??= formatRelativeTime(receiver, state.value!, state.unit!, method === "formatToParts");
+          try {return allocateIntrinsicData(state.result, budget);}
+          catch (error) {
+            if (frame !== undefined && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+            throw error;
+          }
         } finally { release(); }
       }
     });

@@ -563,6 +563,10 @@ export class CircuitSimulation {
     this.work += element.label.length * Math.max(1, this.size);
     if (this.work > this.limits.maxWork) throw new Error("circuit work limit exceeded");
     const inputs = new Map<string, number>();
+    for (let pin = 0; pin < element.params[0]!; pin++) {
+      const node = this.nodes[index]![pin]!;
+      inputs.set(String.fromCharCode(97 + pin), node < 0 ? 0 : solution[node]!);
+    }
     const result = evaluateExpression(element.expression!, (name, reference) => {
       if (reference === undefined) {
         if (name === "t") return { value: this.state.time, gradient: new Map() };
@@ -1525,8 +1529,8 @@ export class CircuitSimulation {
       if (e.expression === undefined) return true;
       const before = this.expressionValue(i, solution, timeStep), after = this.expressionValue(i, next, timeStep);
       const linear = before.value + [...before.gradient].reduce((sum, [node, g]) => sum + g * (next[node]! - solution[node]!), 0);
-      return Math.abs(after.value - linear) < 1e-10 || this.steps > 1 && [...before.inputs].every(([name, value]) =>
-        Math.abs(after.inputs.get(name)! - value) < .001);
+      return [...before.inputs].every(([name, value]) => Math.abs(after.inputs.get(name)! - value) <= .001)
+        && (Math.abs(after.value - linear) < 1e-10 || this.steps > 1);
     });
     if (controlledConverged && (!nonlinear || (!channelLimited && !opampTransition && ((!junctionLimited && delta < 1e-8) || devicesConverged)))) { solution = next; converged = true; break; }
     // Gates sample the last solved terminals, before numerical damping changes

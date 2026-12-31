@@ -68,9 +68,9 @@ export function createLocaleConstructor(realmBudget: Budget): SandboxClosure {
             return allocateProducedSandboxValue(state.result, budget);
           } finally { release(); }
         }
-        if (name.startsWith("get")) {
+        if (name !== "numeric") {
           const frame = context?.reflectionFrame;
-          const state = (frame?.state ?? {result: localeMember(receiver, name)}) as {result: SandboxValue};
+          const state = (frame?.state ?? {result: name === "toString" ? localeTag(receiver) : localeMember(receiver, name)}) as {result: SandboxValue};
           if (frame !== undefined) frame.state = state;
           const release = retainValues(budget, () => [state]);
           try { return allocateIntrinsicData(state.result, budget); }
@@ -81,10 +81,10 @@ export function createLocaleConstructor(realmBudget: Budget): SandboxClosure {
           }
           finally { release(); }
         }
-        return allocateIntrinsicData(name === "toString" ? localeTag(receiver) : localeMember(receiver, name), budget);
+        return allocateIntrinsicData(localeMember(receiver, name), budget);
       }
     });
-    if (!getter && name !== "toString") reflectionMethods.set(closure, `Intl.Locale.${name}` as ReflectionOperation);
+    if (name !== "numeric") reflectionMethods.set(closure, `Intl.Locale.${name}` as ReflectionOperation);
     Object.defineProperty(prototype, name, getter
       ? { get: accessorAdapter(closure, "get"), configurable: true }
       : { value: closure, writable: true, configurable: true });

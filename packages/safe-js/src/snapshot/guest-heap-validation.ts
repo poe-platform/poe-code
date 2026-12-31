@@ -3965,12 +3965,21 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       reference(progress.result, ["object", "guest-object"]);
     }
     if (["Intl.Locale.getCalendars", "Intl.Locale.getCollations", "Intl.Locale.getHourCycles", "Intl.Locale.getNumberingSystems",
-      "Intl.Locale.getTimeZones", "Intl.Locale.getTextInfo", "Intl.Locale.getWeekInfo"].includes(String(node.operation))) validateLocaleQuery();
+      "Intl.Locale.getTimeZones", "Intl.Locale.getTextInfo", "Intl.Locale.getWeekInfo",
+      "Intl.Locale.toString", "Intl.Locale.baseName", "Intl.Locale.language", "Intl.Locale.script",
+      "Intl.Locale.region", "Intl.Locale.variants", "Intl.Locale.calendar", "Intl.Locale.collation",
+      "Intl.Locale.firstDayOfWeek", "Intl.Locale.hourCycle", "Intl.Locale.caseFirst", "Intl.Locale.numberingSystem"].includes(String(node.operation))) validateLocaleQuery();
     function validateLocaleQuery(): void {
       if (node.phase !== "key" || !absent(node.key) || node.call !== undefined || node.conversion !== undefined)
         throw new TypeError("Invalid Locale query frame.");
       const progress = record(reference(node.state, ["object"]).entries);
       fields(progress, ["result"]);
+      if (!String(node.operation).startsWith("Intl.Locale.get")) {
+        const required = ["Intl.Locale.toString", "Intl.Locale.baseName", "Intl.Locale.language"].includes(String(node.operation));
+        if (typeof progress.result !== "string" && (required || !absent(progress.result)))
+          throw new TypeError("Invalid Locale string output.");
+        return;
+      }
       if (node.operation === "Intl.Locale.getTimeZones" && absent(progress.result)) return;
       reference(progress.result, node.operation === "Intl.Locale.getWeekInfo" || node.operation === "Intl.Locale.getTextInfo"
         ? ["object", "guest-object"] : ["array", "guest-array"]);

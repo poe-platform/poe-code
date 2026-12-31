@@ -35,6 +35,38 @@ test("warns about missing polygon points and preserves the surrounding model", a
 });
 
 test.each([
+  ["", 1, 1],
+  ["points=[[0,0,0],[2,0,0],[0,2,0],[0,0,3]]", 1, 1],
+  ["points=[false,[2,0,0],[0,2,0],[0,0,3]],faces=[[0,1,2],[0,3,1],[1,3,2],[2,3,0]]", 3, 1],
+  ["points=[[0,0],[2,0],[0,2],[0,0,3]],faces=[[0,1,2],[0,3,1],[1,3,2],[2,3,0]]", 3, 0],
+  ["points=[[0,0,0],[2,0,0],[0,2,0],[0,0,3]],faces=[[0,1,2,4],[0,3,1],[1,3,2],[2,3,0]]", 3, 1],
+  ["points=[[0,0,0],[2,0,0],[0,2,0],[0,0,3]],faces=[[0,1.2,2.8],[0,3,1],[1,3,2],[2,3,0]]", 3, 0],
+  ["points=[[0,0,0],[2,0,0],[0,2,0],[0,0,3]],faces=[true,[0,1,2],[0,3,1],[1,3,2],[2,3,0]]", 3, 1],
+  ["points=[[0,0,0],[2,0,0],[0,2,0],[0,0,3]],faces=true", 1, 1]
+] as const)("recovers polyhedron parameters using native defaults: %s", async (parameters, volume, warnings) => {
+  const diagnostics: Diagnostic[] = [];
+  const scene = (await evaluateScad(`polyhedron(${parameters});translate([4,0,0])cube(1);`, { filename: "/solid.scad" })).scene;
+  const result = await buildGeometry(scene, { onDiagnostic: diagnostic => diagnostics.push(diagnostic) });
+  if (result?.dimension !== 3) throw new Error("Expected a solid");
+  expect(meshVolume(result)).toBeCloseTo(volume, 6);
+  expectClosed(result);
+  expect(diagnostics).toHaveLength(warnings);
+  for (const diagnostic of diagnostics) expect(diagnostic).toMatchObject({ severity: "warning", location: { file: "/solid.scad", line: 1 } });
+});
+
+test("bounds malformed polyhedron faces and preserves diagnostic cancellation", async () => {
+  const scene = (await evaluateScad("polyhedron([[0,0,0],[2,0,0],[0,2,0]],faces=[true,[0,1,2,99]]);")).scene;
+  const reason = new Error("stop on invalid face");
+  await expect(buildGeometry(scene, { onDiagnostic: () => { throw reason; } })).rejects.toBe(reason);
+  await expect(buildGeometry(scene, { maxVertices: 4 })).rejects.toThrow("vertex limit");
+  const diagnostics: Diagnostic[] = [];
+  await buildGeometry(scene, { onDiagnostic: diagnostic => diagnostics.push(diagnostic) });
+  expect(diagnostics[1]?.message).toContain("faces[1][3]");
+  const empty = (await evaluateScad("intersection(){polyhedron();cube(3);}")).scene;
+  expect(await buildGeometry(empty)).toEqual({ dimension: 3, vertices: [], faces: [] });
+});
+
+test.each([
   ["[[0,1,2,3,4]]", 5, 1], ["[[4,0,1,2,3]]", 5, 1],
   ["[[0,1,-1,2,3]]", 5, 1], ["[[0,1.1,2.9,3]]", 5, 0],
   ["[[0,-0.5,1,2,3]]", 5, 0], ['[[1,2,"bad",3]]', 3, 1],

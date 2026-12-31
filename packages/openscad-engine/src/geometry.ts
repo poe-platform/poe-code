@@ -245,18 +245,46 @@ function* build(node: SceneNode, context: BuildContext, depth: number): Generato
     }
     case "polyhedron": {
       const mesh: Mesh = { dimension: 3, vertices: [], faces: [] };
-      if (!Array.isArray(p.points)) throw new TypeError("polyhedron requires points");
+      if (!Array.isArray(p.points)) {
+        context.onDiagnostic?.({ severity: "warning", message: "Unable to convert polyhedron points to a vector of coordinates", location: node.location });
+        return mesh;
+      }
       budget.allocate(p.points.length, 0);
-      for (const point of p.points) {
+      for (const [index, point] of p.points.entries()) {
         if (budget.step()) yield;
-        if (!Array.isArray(point) || point.length !== 3 || !point.every(n => typeof n === "number" && Number.isFinite(n))) throw new TypeError("polyhedron points require three finite coordinates");
-        mesh.vertices.push(point as Vec3);
+        if (!Array.isArray(point) || (point.length !== 2 && point.length !== 3) || !point.every(n => typeof n === "number" && Number.isFinite(n))) {
+          context.onDiagnostic?.({ severity: "warning", message: `Unable to convert points[${index}] = ${formatValue(point)} to a vec3 of numbers`, location: node.location });
+          mesh.vertices.push([0, 0, 0]);
+        } else mesh.vertices.push([point[0] as number, point[1] as number, (point[2] as number | undefined) ?? 0]);
       }
       const faces = p.faces ?? p.triangles;
-      if (!Array.isArray(faces)) throw new TypeError("polyhedron requires faces");
-      for (const face of faces) {
-        if (!Array.isArray(face) || !face.every(i => typeof i === "number" && Number.isInteger(i) && i >= 0 && i < mesh.vertices.length)) throw new TypeError("invalid polyhedron face index");
-        const triangles = yield* triangulateFace(mesh, { vertices: [...face as number[]].reverse() }, budget);
+      if (!Array.isArray(faces)) {
+        context.onDiagnostic?.({ severity: "warning", message: "Unable to convert polyhedron faces to a vector of vector of point indices", location: node.location });
+        return { dimension: 3, vertices: [], faces: [] };
+      }
+      for (const [faceIndex, face] of faces.entries()) {
+        if (budget.step()) yield;
+        if (!Array.isArray(face)) {
+          context.onDiagnostic?.({ severity: "warning", message: `Unable to convert faces[${faceIndex}] = ${formatValue(face)} to a vector of numbers`, location: node.location });
+          continue;
+        }
+        budget.allocate(face.length, 0);
+        const vertices: number[] = [];
+        for (const [entry, value] of face.entries()) {
+          if (budget.step()) yield;
+          if (typeof value !== "number") {
+            context.onDiagnostic?.({ severity: "warning", message: `Unable to convert faces[${faceIndex}][${entry}] = ${formatValue(value)} to a number`, location: node.location });
+            continue;
+          }
+          const index = Math.trunc(value);
+          if (!mesh.vertices[index]) {
+            context.onDiagnostic?.({ severity: "warning", message: `Point index ${index} is out of bounds (from faces[${faceIndex}][${entry}])`, location: node.location });
+            continue;
+          }
+          vertices.push(index);
+        }
+        if (vertices.length < 3) continue;
+        const triangles = yield* triangulateFace(mesh, { vertices: vertices.reverse() }, budget);
         for (const triangle of triangles) mesh.faces.push(triangle);
       }
       return yield* weldMesh(mesh, budget);

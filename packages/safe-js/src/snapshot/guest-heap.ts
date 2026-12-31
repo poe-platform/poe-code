@@ -999,6 +999,9 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
               ...(expression.conversion === undefined ? {} : {conversion: {...expression.conversion, hook: encode(expression.conversion.hook), property: expression.conversion.property === undefined ? undefined : encode(expression.conversion.property)}}),
               ...(expression.call === undefined ? {} : {call: mapSavedCall(expression.call, encode)})}
             : expression.kind === "object" ? { kind: "object", value: encode(expression.value), index: expression.index,
+              ...(expression.phase === undefined ? {} : {phase: expression.phase}),
+              ...(expression.conversion === undefined ? {} : {conversion: {...expression.conversion, hook: encode(expression.conversion.hook), property: expression.conversion.property === undefined ? undefined : encode(expression.conversion.property)}}),
+              ...(expression.call === undefined ? {} : {call: mapSavedCall(expression.call, encode)}),
               ...(expression.lookup === undefined ? {} : {lookup: {
                 ...(expression.lookup.depth === undefined ? {} : {depth: expression.lookup.depth}),
                 ...(Object.hasOwn(expression.lookup, "value") ? {value: encode(expression.lookup.value)} : {})}}),

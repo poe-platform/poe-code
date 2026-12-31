@@ -130,7 +130,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     | { kind: "object-pattern"; index: number; key: boolean; conversion?: boolean; privateName?: string; superReceiver?: boolean }
     | { kind: "member-assignment"; conversion?: true; superReceiver: boolean; key: boolean; privateName?: string }
     | { kind: "array" | "call" | "new" | "template" | "tagged"; index: number; phase?: "admit"; conversion?: true; member?: boolean; superCall?: boolean; directEval?: boolean }
-    | { kind: "object"; index: number; key: boolean; accessor?: number; prototype?: number };
+    | { kind: "object"; index: number; key: boolean; phase?: "key-convert" | "key-admit"; conversion?: true; accessor?: number; prototype?: number };
   let yieldExpressions: ReadonlyMap<number, ExpressionPosition> | undefined;
   const pending: Array<{ value: unknown; varDeclarator?: boolean; objectSpread?: boolean; deleteMember?: boolean; writeMember?: boolean; blocks: ReadonlySet<number>; finalizers: ReadonlySet<number>; expressions: ReadonlyMap<number, ExpressionPosition> }> = [
     { value: parameters?.initialize && field?.type === "PropertyDefinition" ? field : record.executionRoot ? functionNode : parameters === undefined ? functionNode.body : (functionNode.params as unknown[])[parameters.index], blocks: new Set(), finalizers: new Set(), expressions: new Map() }
@@ -266,6 +266,17 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
               Array.isArray(current) || current.kind !== "undefined" || Object.keys(current).length !== 1))
             throw new TypeError("Invalid saved array elision.");
           yieldExpressions = new Map([...frame.expressions, [node.nodeId as number, {kind: "array", index: saved.index, phase: "admit"}]]);
+        }
+      }
+      if (node.type === "ObjectExpression") {
+        const progress = (record.expressionStates as Record<string, {index: number; phase?: string}>)[String(node.nodeId)];
+        if (progress?.phase !== undefined) {
+          const properties = node.properties as Array<Record<string, unknown>>;
+          if (!["key-convert", "key-admit"].includes(progress.phase) || !Number.isInteger(progress.index) ||
+              progress.index < 0 || progress.index >= properties.length || properties[progress.index].type !== "Property" ||
+              properties[progress.index].computed !== true) throw new TypeError("Invalid object key conversion position.");
+          yieldExpressions = new Map([...frame.expressions, [node.nodeId as number,
+            {kind: "object", index: progress.index, key: true, phase: progress.phase as "key-convert" | "key-admit", conversion: true}]]);
         }
       }
       if (node.type === "RestElement" && frame.objectSpread) yieldExpressions = new Map([...frame.expressions, [node.nodeId as number, {kind: "object-rest"}]]);
@@ -603,7 +614,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     if (expression.kind === "declaration" && expression.phase !== undefined &&
         (expected?.kind !== "declaration" || expected.disposal === undefined || expected.disposal === "sync" && expression.phase !== "sync"))
       throw new TypeError("Invalid resource acquisition source position.");
-    const rootInvocation = (expression.kind === "for-in" || expression.kind === "declaration" || expression.kind === "update" && expression.frame === undefined || expression.kind === "unary" || expression.kind === "template" || ["binary", "identifier-assignment", "member-assignment"].includes(String(expression.kind)) && expression.phase !== undefined || expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" && expression.frame === undefined || expression.kind === "yield-delegate" && expression.frame === undefined || expression.kind === "spread" || expression.kind === "object-spread" || expression.kind === "object-rest" || expression.kind === "array-pattern" || expression.kind === "object-pattern") ? expression.call as Record<string, unknown> | undefined : expression;
+    const rootInvocation = (expression.kind === "for-in" || expression.kind === "declaration" || expression.kind === "update" && expression.frame === undefined || expression.kind === "unary" || expression.kind === "template" || ["binary", "identifier-assignment", "member-assignment"].includes(String(expression.kind)) && expression.phase !== undefined || expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" && expression.frame === undefined || expression.kind === "yield-delegate" && expression.frame === undefined || expression.kind === "spread" || expression.kind === "object-spread" || expression.kind === "object-rest" || expression.kind === "array-pattern" || expression.kind === "object-pattern" || expression.kind === "object") ? expression.call as Record<string, unknown> | undefined : expression;
     const invocations = rootInvocation === undefined ? [] : [rootInvocation];
     const consumers = new Set<number>();
     for (const invocation of invocations) {
@@ -817,7 +828,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
             (adapted?.cleanup !== undefined && adapted.cleanup.callee.id !== (invocation.callee as {id: number}).id) || evalFrame)))
           throw new TypeError("Invalid iterator operation frame owner.");
       }
-      if (callee === undefined || Number(id) !== record.yieldNodeId || (expected?.kind !== "field" && expected?.kind !== "class" && expected?.kind !== "declaration" && expected?.kind !== "await" && expected?.kind !== "dynamic-import" && expected?.kind !== "binding" && expected?.kind !== "update" && expected?.kind !== "unary" && expected?.kind !== "template" && expected?.kind !== "identifier-assignment" && expected?.kind !== "member-assignment" && expected?.kind !== "binary" && expected?.kind !== "member" && expected?.kind !== "call" && expected?.kind !== "tagged" && expected?.kind !== "new" && expected?.kind !== "for-in" && expected?.kind !== "for-of" && expected?.kind !== "yield-delegate" && expected?.kind !== "spread" && expected?.kind !== "object-spread" && expected?.kind !== "object-rest" && expected?.kind !== "array-pattern" && expected?.kind !== "object-pattern" && expected?.kind !== "iterator-acquire") ||
+      if (callee === undefined || Number(id) !== record.yieldNodeId || (expected?.kind !== "field" && expected?.kind !== "class" && expected?.kind !== "declaration" && expected?.kind !== "await" && expected?.kind !== "dynamic-import" && expected?.kind !== "binding" && expected?.kind !== "update" && expected?.kind !== "unary" && expected?.kind !== "template" && expected?.kind !== "identifier-assignment" && expected?.kind !== "member-assignment" && expected?.kind !== "binary" && expected?.kind !== "member" && expected?.kind !== "call" && expected?.kind !== "tagged" && expected?.kind !== "new" && expected?.kind !== "for-in" && expected?.kind !== "for-of" && expected?.kind !== "yield-delegate" && expected?.kind !== "spread" && expected?.kind !== "object-spread" && expected?.kind !== "object-rest" && expected?.kind !== "array-pattern" && expected?.kind !== "object-pattern" && expected?.kind !== "object" && expected?.kind !== "iterator-acquire") ||
           (record.joinedAwait === undefined && record.syncFrame === undefined && record.checkpoint !== true && (record.executionRoot as {checkpoint?: true} | undefined)?.checkpoint !== true) ||
           (generatorFrame ? callee.kind !== "intrinsic" || !["next", "return", "throw"].some(method => callee.id === JSON.stringify([child.async ? "%AsyncGeneratorPrototype%" : "%GeneratorPrototype%", method])) ||
             (invocation.tail !== true && !("conversion" in expected && expected.conversion === true) && !(expected.kind === "binary" && expected.operation === "instanceof") && expected.kind !== "class" && expected.kind !== "declaration" && expected.kind !== "await" && expected.kind !== "dynamic-import" && expected.kind !== "binding" && !(expected.kind === "identifier-assignment" && expected.operation === "Reflect.set") && expected.kind !== "call" && !(expected.kind === "new" && invocation !== rootInvocation) && expected.kind !== "tagged" && expected.kind !== "for-in" && expected.kind !== "for-of" && expected.kind !== "yield-delegate" && expected.kind !== "spread" && expected.kind !== "object-spread" && expected.kind !== "object-rest" && expected.kind !== "array-pattern" && expected.kind !== "object-pattern" && expected.kind !== "iterator-acquire") || (invocation.thisValue as {id?: number})?.id !== (invocation.frame as {id: number}).id :
@@ -842,7 +853,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       (expected?.kind === "for-of" && (expression.kind === "for-of-iterator" || (!expected.async && expression.kind === "for-of-array"))) ||
       (expected?.kind === "call" && expected.member === true && expression.kind === "array-call");
     if (expected === undefined || !compatibleKind ||
-        ((expected.kind === "array" || expected.kind === "call" || expected.kind === "new" || expected.kind === "tagged") && expression.phase !== expected.phase) ||
+        ((expected.kind === "array" || expected.kind === "call" || expected.kind === "new" || expected.kind === "tagged" || expected.kind === "object") && expression.phase !== expected.phase) ||
         (expected.kind === "bigint-literal" && (expression.index as number) >= expected.length) ||
         (expected.kind === "await" && expected.phase !== (expression.phase ?? "await")) ||
         (expected.kind === "update" && (expected.member !== (expression.referenceKind === "member") ||

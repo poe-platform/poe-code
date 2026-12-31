@@ -559,7 +559,7 @@ export function restore(
           }
           if (!isSandboxGenerator(value)) continue;
           for (const expression of getGeneratorOrigin(value)?.expressionStates?.values() ?? []) {
-            const frame = (expression.kind === "declaration" || expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" || expression.kind === "yield-delegate" || expression.kind === "spread" || expression.kind === "object-spread" || expression.kind === "object-rest" || expression.kind === "object-pattern") ? expression.call?.frame : "frame" in expression ? expression.frame : undefined;
+            const frame = (expression.kind === "declaration" || expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" || expression.kind === "yield-delegate" || expression.kind === "spread" || expression.kind === "object-spread" || expression.kind === "object-rest" || expression.kind === "object-pattern" || expression.kind === "object") ? expression.call?.frame : "frame" in expression ? expression.frame : undefined;
             if (frame !== null && typeof frame === "object") callerFrames.add(frame);
           }
         }
@@ -2787,6 +2787,9 @@ function restoreGuestGenerator(
               ...(expression.conversion === undefined ? {} : {conversion: {...expression.conversion, hook: deserializeValue(expression.conversion.hook, state) as SandboxValue, property: expression.conversion.property === undefined ? undefined : deserializeValue(expression.conversion.property, state) as SandboxValue}}),
               ...(expression.call === undefined ? {} : {call: mapSavedCall(expression.call, (value, field) => restoreContinuationValue(value, state, field))})}
         : expression.kind === "object" ? { kind: "object", value: deserializeValue(expression.value, state) as SandboxValue, index: expression.index,
+          ...(expression.phase === undefined ? {} : {phase: expression.phase}),
+          ...(expression.conversion === undefined ? {} : {conversion: {...expression.conversion, hook: deserializeValue(expression.conversion.hook, state) as SandboxValue, property: expression.conversion.property === undefined ? undefined : deserializeValue(expression.conversion.property, state) as SandboxValue}}),
+          ...(expression.call === undefined ? {} : {call: mapSavedCall(expression.call, value => deserializeValue(value, state) as SandboxValue)}),
           ...(expression.lookup === undefined ? {} : {lookup: {
             ...(expression.lookup.depth === undefined ? {} : {depth: expression.lookup.depth}),
             ...(Object.hasOwn(expression.lookup, "value") ? {value: deserializeValue(expression.lookup.value!, state) as SandboxValue} : {})}}),

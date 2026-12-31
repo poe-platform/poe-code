@@ -824,7 +824,7 @@ export async function evaluateNode(
     "enter" in resumedExpression && resumedExpression.enter === true ||
     "conversion" in resumedExpression && resumedExpression.conversion !== undefined ||
     "phase" in resumedExpression && resumedExpression.phase === "compute" ||
-    resumedExpression.kind === "template" && resumedExpression.phase !== undefined ||
+    (resumedExpression.kind === "template" || resumedExpression.kind === "object") && resumedExpression.phase !== undefined ||
     resumedExpression.kind === "declaration" && resumedExpression.property !== undefined ||
     resumedExpression.kind === "for-of-iterator" && (resumedExpression.closeProperty !== undefined || resumedExpression.readProperty !== undefined ||
       "kind" in resumedExpression.iterator && resumedExpression.iterator.kind === "async-from-sync" && resumedExpression.iterator.read?.lookup !== undefined) ||
@@ -1153,20 +1153,16 @@ async function evaluateObjectExpression(
     const prototype = getSandboxPrototype(object, context.budget);
     if (prototype !== null) setSandboxPrototype(object, prototype, context.budget);
   }
-  const state: { kind: "object"; value: SandboxObject; index: number; key?: PropertyKey; current?: SandboxValue; lookup?: {value?: SandboxValue; depth?: number} } = {
-    kind: "object", value: object, index: restored?.kind === "object" ? restored.index : 0
-  };
-  if (restored?.kind === "object" && Object.hasOwn(restored, "key")) {
-    if (typeof restored.key !== "string" && typeof restored.key !== "number" && typeof restored.key !== "symbol")
-      throw new TypeError("Invalid object expression key.");
-    state.key = restored.key;
-  }
-  if (restored?.kind === "object" && Object.hasOwn(restored, "current")) state.current = restored.current;
-  if (restored?.kind === "object" && restored.lookup !== undefined) state.lookup = {...restored.lookup};
+  const state: Extract<GeneratorExpressionState, {kind: "object"}> = {...restored,
+    kind: "object", value: object, index: restored?.index ?? 0,
+    ...(restored?.lookup === undefined ? {} : {lookup: {...restored.lookup}})};
+  if (state.phase === undefined && Object.hasOwn(state, "key") &&
+      typeof state.key !== "string" && typeof state.key !== "number" && typeof state.key !== "symbol")
+    throw new TypeError("Invalid object expression key.");
   if (context.generatorYield !== undefined && node.nodeId !== undefined) context = {
     ...context, generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId, state]])
   };
-  const release = retainValues(context.budget, () => [object, state.current, state.lookup?.value]);
+  const release = retainValues(context.budget, () => [object, state.key, state.conversion?.hook, state.conversion?.property, state.current, state.lookup?.value]);
   try {
     const startIndex = state.index;
     for (let index = startIndex; index < node.properties.length; index++) {
@@ -1184,21 +1180,50 @@ async function evaluateObjectExpression(
         continue;
       }
 
-      const key = Object.hasOwn(state, "key") ? { ok: true as const, value: state.key! }
-        : await evaluateObjectPropertyKey(property, context);
-      if (!key.ok) {
-        return key.result;
+      if (!Object.hasOwn(state, "key")) {
+        if (property.computed) {
+          const key = await evaluateNode(property.key, context);
+          if (key.kind !== "normal") return key;
+          state.key = key.value;
+          state.phase = "key-convert";
+        } else state.key = getStaticPropertyName(property.key);
       }
-      state.key = key.value;
+      if (state.phase !== undefined) {
+        const callContext = {...createCoercionContext(context),
+          ...(context.checkpointRoot === undefined ? {} : createNativeCallContext(node, state, context, context.callStack))};
+        try {
+          if (state.call === undefined && context.generatorResume?.checkpoint && !context.generatorResume.completed &&
+              context.generatorResume.yieldNodeId === node.nodeId && context.generatorYield !== undefined) {
+            context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
+              context.generatorExpressionStates, context.statementCompletions);
+            const completion = await context.generatorYield(undefined, node.nodeId, executionCheckpoint);
+            context.generatorResume.completed = true;
+            if (completion.type === "throw") throw completion.value;
+          }
+          if (state.phase === "key-convert" && state.key !== null && typeof state.key === "object") {
+            state.key = await objectToPrimitive(state.key, context.budget, callContext, new Set(), "string", false,
+              state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+            delete state.conversion;
+            state.phase = "key-admit";
+          }
+          state.key = state.phase === "key-admit" && typeof state.key !== "symbol"
+            ? await sandboxString(state.key, context.budget, callContext) : await toPropertyKey(state.key, context.budget, callContext);
+          delete state.phase;
+        } catch (error) {
+          if (state.conversion === undefined && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+          await suspendBudgetFailure(error, node, context);throw error;
+        }
+      }
+      const key = state.key as PropertyKey;
 
-      const releaseKey = retainValues(context.budget, () => [key.value]);
+      const releaseKey = retainValues(context.budget, () => [key]);
       let value: EvaluationResult;
       try {
         value = Object.hasOwn(state, "current") ? {kind: "normal", hasValue: true, value: state.current}
           : await evaluateNode(property.value, {
           ...context,
-          inferredName: isObjectPrototypeSetterProperty(property, key.value)
-            ? undefined : propertyFunctionName(key.value),
+          inferredName: isObjectPrototypeSetterProperty(property, key)
+            ? undefined : propertyFunctionName(key),
           ...(property.value.type === "FunctionExpression" && property.value.method === true
             ? { functionEnvironment: { homeObject: object } }
             : {})
@@ -1210,7 +1235,7 @@ async function evaluateObjectExpression(
         return value;
       }
 
-      const prototypeSetter = isObjectPrototypeSetterProperty(property, key.value);
+      const prototypeSetter = isObjectPrototypeSetterProperty(property, key);
       if (property.kind !== undefined || prototypeSetter && (value.value === null || typeof value.value === "object")) {
         state.current = value.value;
         try {
@@ -1225,9 +1250,9 @@ async function evaluateObjectExpression(
           if (property.kind !== undefined) {
             if (!isSandboxClosure(value.value)) throw new TypeError("An accessor must be callable.");
             Object.defineProperty(materializeFunctionProperties(value.value), "name", {
-              value: `${property.kind} ${propertyFunctionName(key.value)}`
+              value: `${property.kind} ${propertyFunctionName(key)}`
             });
-            await defineDataProperty(object, key.value, {
+            await defineDataProperty(object, key, {
               [property.kind]: accessorAdapter(value.value, property.kind),
               configurable: true,
               enumerable: true
@@ -1240,7 +1265,7 @@ async function evaluateObjectExpression(
       }
       if (prototypeSetter) continue;
 
-      defineSandboxProperty(object, key.value, value.value);
+      defineSandboxProperty(object, key, value.value);
     }
 
     return {
@@ -4773,38 +4798,6 @@ async function evaluateMemberAccess(
   } finally {
     release();
   }
-}
-
-async function evaluateMemberProperty(
-  node: MemberExpression["property"],
-  context: EvaluationContext
-): Promise<HelperResult<PropertyKey>> {
-  const property = await evaluateNode(node, context);
-  if (property.kind !== "normal") {
-    return {
-      ok: false,
-      result: property
-    };
-  }
-
-  return {
-    ok: true,
-    value: await toPropertyKey(property.value, context.budget, createCoercionContext(context))
-  };
-}
-
-async function evaluateObjectPropertyKey(
-  node: Property,
-  context: EvaluationContext
-): Promise<HelperResult<PropertyKey>> {
-  if (!node.computed) {
-    return {
-      ok: true,
-      value: getStaticPropertyName(node.key)
-    };
-  }
-
-  return evaluateMemberProperty(node.key, context);
 }
 
 function getStaticPropertyName(node: MemberExpression["property"]): string | number {

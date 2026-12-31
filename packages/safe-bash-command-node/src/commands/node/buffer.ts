@@ -109,10 +109,10 @@ class Buffer extends Uint8Array {
     return this;
   }
   copy(target, targetStart = 0, sourceStart = 0, sourceEnd = this.length) {
-    if (!(target instanceof Uint8Array)) throw new TypeError("Buffer.copy target must be a byte array");
+    if (!(target instanceof Uint8Array)) throw Object.assign(new TypeError("Buffer.copy target must be a byte array"), { code: "ERR_INVALID_ARG_TYPE" });
     const index = value => { const number = +value; return Number.isFinite(number) ? Math.floor(number) : 0; };
     targetStart = index(targetStart); sourceStart = index(sourceStart); sourceEnd = index(sourceEnd);
-    if (targetStart < 0 || sourceStart < 0 || sourceStart > this.length || sourceEnd < 0) throw new RangeError("Invalid Buffer copy range");
+    if (targetStart < 0 || sourceStart < 0 || sourceStart > this.length || sourceEnd < 0) throw Object.assign(new RangeError("Invalid Buffer copy range"), { code: "ERR_OUT_OF_RANGE" });
     const count = Math.max(0, Math.min(sourceEnd, this.length) - sourceStart);
     const length = Math.min(count, Math.max(0, target.length - targetStart));
     if (length > 0) target.set(super.subarray(sourceStart, sourceStart + length), targetStart);

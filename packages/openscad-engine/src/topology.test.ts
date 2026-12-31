@@ -98,6 +98,10 @@ const cases: { vertices: Mesh["vertices"] }[] = [{ vertices: [[18.75, -22.5, -10
     [9.275325411712549,2.226808614908002,5]
   ] }];
 
+// Reduced shared-boundary faces from the downloaded model render failures.
+cases.push({ vertices: [[0,-14.984818039515794,22.389678202159136],[0,-15.002739547353697,22.407599709997037],[0,-15.0214003884803,22.407599709997037],[0,-15.005887450304582,22.400000000000002],[0,-14.99464726949124,22.39449349223841],[0,-14.994609926697839,22.394475198192687],[0,-14.988926348180252,22.391690841807282]] });
+cases.push({ vertices: [[-2.02499999961828,3.5074028853269756,11],[-4.525001526969106,3.507402885326976,11],[-7.024998473030894,3.5074028853269765,11],[-7.799999999999999,2.1650608646730243,11],[-9.049998473030893,-1.7763568394002505e-15,11],[-7.799999999999999,-2.1650608646730243,11],[-7.024998473030893,-3.507402885326976,11],[-6.07500000038172,-3.507402885326976,11],[-4.049999999999999,8.881784197001252e-16,11],[-4.049997709546343,3.967182105490963e-06,11],[-2.8000015269691048,2.1650608646730243,11]] });
+
 test.each(cases)("triangulates faces with nearly collinear shared boundary points", ({ vertices }) => {
   const mesh: Mesh = { dimension: 3, faces: [], vertices };
   const face = { vertices: mesh.vertices.map((_,i) => i) };
@@ -111,4 +115,23 @@ test.each(cases)("triangulates faces with nearly collinear shared boundary point
     edges.set(key,(edges.get(key)??0)+(a<b?1:-1));
   }
   expect([...edges.values()].every(count => count === 0)).toBe(true);
+});
+
+test("rejects a self-intersecting face instead of fanning across its boundary", () => {
+  const mesh: Mesh = { dimension: 3, vertices: [[0,0,0],[3,0,0],[3,3,0],[0,3,0],[1,1,0],[2,1,0]], faces: [] };
+  expect(() => {
+    for (const step of triangulateFace(mesh, { vertices: [0,1,3,5,4,2] }, new GeometryBudget({}))) void step;
+  }).toThrow("self-intersecting");
+});
+
+test("triangulates long collinear tails without repeatedly checking proven convexity", () => {
+  const mesh: Mesh = { dimension: 3, vertices: [[0,0,0],[1,0,0],[0,1,0]], faces: [] };
+  for (let i = 1; i < 250; i++) mesh.vertices.push([0, 1 - i / 250, 0]);
+  const execution = triangulateFace(mesh, { vertices: mesh.vertices.map((_, i) => i) }, new GeometryBudget({ maxOperations: 70_000 }));
+  for (;;) {
+    const result = execution.next();
+    if (!result.done) continue;
+    expect(result.value).toHaveLength(mesh.vertices.length - 2);
+    break;
+  }
 });

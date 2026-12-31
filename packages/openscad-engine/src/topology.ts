@@ -121,6 +121,18 @@ export function* triangulateFace(mesh: Mesh, face: Face, budget: GeometryBudget)
       budget.allocate(0, 1); result.push({ ...face, vertices: [a, b, c] }); remaining.splice(i, 1); removed = true; break;
     }
     if (!removed) {
+      // Earlier ears may leave a convex, nearly collinear tail even when
+      // the original face was concave. Test the remaining boundary before
+      // treating the lack of a positive-area ear as an invalid polygon.
+      if (!convex) {
+        convex = true;
+        for (let i = 0; i < remaining.length && convex; i++) {
+          for (const point of remaining) {
+            if (budget.step()) yield;
+            if (turn(remaining[i]!, remaining[(i + 1) % remaining.length]!, point) < 0) { convex = false; break; }
+          }
+        }
+      }
       if (!convex) throw new TypeError("Polyhedron face is self-intersecting or degenerate");
       // The remaining convex boundary can be collinear within mesh precision.
       // Keep its directed edges even when a triangle has negligible area.

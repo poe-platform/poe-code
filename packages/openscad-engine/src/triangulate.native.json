@@ -1,0 +1,13 @@
+{
+  "reference": "OpenSCAD 2026.11-RC1, recorded 2026-12-31; closed OFF mesh volume and bounds",
+  "cases": [
+    {"name":"horizontal-8","count":8,"source":"for(i=[0:7])translate([3*i,0])square([1,1]);","volume":8,"bounds":[[0,0,0],[22,1,1]]},
+    {"name":"horizontal-32","count":32,"source":"for(i=[0:31])translate([3*i,0])square([1,1]);","volume":32,"bounds":[[0,0,0],[94,1,1]]},
+    {"name":"horizontal-128","count":128,"source":"for(i=[0:127])translate([3*i,0])square([1,1]);","volume":128,"bounds":[[0,0,0],[382,1,1]]},
+    {"name":"horizontal-512","count":512,"source":"for(i=[0:511])translate([3*i,0])square([1,1]);","volume":512,"bounds":[[0,0,0],[1534,1,1]]},
+    {"name":"vertical-8","count":8,"source":"for(i=[0:7])translate([0,3*i])square([1,1]);","volume":8,"bounds":[[0,0,0],[1,22,1]]},
+    {"name":"vertical-32","count":32,"source":"for(i=[0:31])translate([0,3*i])square([1,1]);","volume":32,"bounds":[[0,0,0],[1,94,1]]},
+    {"name":"vertical-128","count":128,"source":"for(i=[0:127])translate([0,3*i])square([1,1]);","volume":128,"bounds":[[0,0,0],[1,382,1]]},
+    {"name":"vertical-512","count":512,"source":"for(i=[0:511])translate([0,3*i])square([1,1]);","volume":512,"bounds":[[0,0,0],[1,1534,1]]}
+  ]
+}

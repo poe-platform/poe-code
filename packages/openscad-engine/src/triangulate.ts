@@ -28,9 +28,13 @@ export function* triangulateRegion(region: Region, budget: GeometryBudget): Gene
   }
   // Levels closer than the vertex weld tolerance must share a slab boundary;
   // otherwise their collapsed triangles can overwrite real perimeter edges.
-  for (const edge of edges) {
-    edge.a = [edge.a[0], ys[levelIndex.get(edge.a[1])!]!];
-    edge.b = [edge.b[0], ys[levelIndex.get(edge.b[1])!]!];
+  const starts: number[][] = ys.map(() => []);
+  for (let i = 0; i < edges.length; i++) {
+    if (budget.step()) yield;
+    const edge = edges[i]!, a = levelIndex.get(edge.a[1])!, b = levelIndex.get(edge.b[1])!;
+    edge.a = [edge.a[0], ys[a]!];
+    edge.b = [edge.b[0], ys[b]!];
+    if (a !== b) starts[Math.min(a, b)]!.push(i);
   }
   const levels = ys.map(() => new Set<number>()), slabs: Slab[] = [];
   for (const contour of region.contours) for (const [x, y] of contour) levels[levelIndex.get(y)!]!.add(x);
@@ -39,16 +43,25 @@ export function* triangulateRegion(region: Region, budget: GeometryBudget): Gene
     if (y === edge.b[1]) return edge.b[0];
     return edge.a[0] + (y - edge.a[1]) * (edge.b[0] - edge.a[0]) / (edge.b[1] - edge.a[1]);
   };
+  const crossing = new Set<number>();
   for (let i = 0; i + 1 < ys.length; i++) {
-    const y = (ys[i]! + ys[i + 1]!) / 2, active: Edge[] = [];
-    for (const edge of edges) {
+    for (const index of starts[i]!) {
       if (budget.step()) yield;
-      if ((edge.a[1] > y) !== (edge.b[1] > y)) active.push(edge);
+      crossing.add(index);
     }
-    active.sort((a, b) => xAt(a, y) - xAt(b, y));
+    const y = (ys[i]! + ys[i + 1]!) / 2, active: number[] = [];
+    // Each edge enters once and is discarded at its first noncrossing slab.
+    // Edges above this slab have not entered the sweep yet.
+    for (const index of crossing) {
+      if (budget.step()) yield;
+      const edge = edges[index]!;
+      if ((edge.a[1] > y) !== (edge.b[1] > y)) active.push(index);
+      else crossing.delete(index);
+    }
+    active.sort((a, b) => xAt(edges[a]!, y) - xAt(edges[b]!, y) || a - b);
     if (active.length % 2) throw new Error("Polygon has an unpaired boundary");
     for (let j = 0; j < active.length; j += 2) {
-      const a = active[j]!, b = active[j + 1]!;
+      const a = edges[active[j]!]!, b = edges[active[j + 1]!]!;
       const bottom: [number, number] = [xAt(a, ys[i]!), xAt(b, ys[i]!)];
       const top: [number, number] = [xAt(a, ys[i + 1]!), xAt(b, ys[i + 1]!)];
       if (bottom[1] - bottom[0] <= epsilon && top[1] - top[0] <= epsilon) continue;

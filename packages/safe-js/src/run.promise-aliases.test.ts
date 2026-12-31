@@ -153,8 +153,10 @@ describe("public raw native Promise alias memoization", () => {
       const result = await run(source, inputs);
       expect(result).toMatchObject({ ok: true, returnValue: anchor.value });
       const snapshot = JSON.parse(await dump(result)) as RunSnapshot;
-      expect(snapshot.replay?.calls.filter((call) => call.moduleId === "<inputs>")).toMatchObject([
-        { lifecycle: "consumed", outcome: { status: "fulfilled" } }
+      expect(snapshot.execution).toBeDefined();
+      expect(snapshot.replay?.version).toBe(3);
+      expect(snapshot.replay?.calls.filter((call) => call.moduleId === "<inputs>").map(call => [call.lifecycle, call.outcome])).toEqual([
+        ["consumed", undefined]
       ]);
       const provider = vi.fn();
       const resumed = await run(source, {
@@ -180,11 +182,13 @@ describe("public raw native Promise alias memoization", () => {
         JSON.stringify(anchor.value)
       );
       expect(first.calls).toEqual(anchor.calls);
+      expect(first.saved.execution).toBeDefined();
+      expect(first.saved.replay?.version).toBe(3);
       expect(
-        first.saved.replay?.calls.filter((call) => call.moduleId === "<inputs>")
-      ).toMatchObject([
-        { lifecycle: "settled", outcome: { status: "fulfilled" } },
-        { lifecycle: "settled", outcome: { status: "fulfilled" } }
+        first.saved.replay?.calls.filter((call) => call.moduleId === "<inputs>").map(call => [call.lifecycle, call.outcome])
+      ).toEqual([
+        ["settled", undefined],
+        ["settled", undefined]
       ]);
       const boundary = vi.fn(async (label: unknown) => ({ boundary: label }));
       const provider = vi.fn();

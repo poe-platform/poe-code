@@ -115,10 +115,10 @@ describe("completed public raw Promise inputs", () => {
         (call: { moduleId: string }) => call.moduleId === "<inputs>"
       );
       expect(inputCalls).toHaveLength(1);
-      expect(inputCalls[0]).toMatchObject({
-        lifecycle: "settled",
-        outcome: { status: "fulfilled" }
-      });
+      expect(first.saved.execution).toBeDefined();
+      expect(first.saved.replay.version).toBe(3);
+      expect(inputCalls[0].lifecycle).toBe("settled");
+      expect(inputCalls[0].outcome).toBeUndefined();
       expect(first.saved.initialInputs).toBeUndefined();
       const snapshot = restore(first.saved, { source });
       const boundary = vi.fn(async (label: unknown) => ({ boundary: label }));

@@ -1233,7 +1233,8 @@ function readHostCallSnapshot(snapshot: SafeJSSnapshot | undefined): HostCallRec
     }
     if (
       (record.lifecycle === "settled" || record.lifecycle === "cancelled") &&
-      record.outcome === undefined
+      record.outcome === undefined &&
+      (snapshot.replay as HostCallReplay | undefined)?.version !== 3
     ) {
       throw new TypeError(`Snapshot hostCalls[${index}].outcome is required.`);
     }

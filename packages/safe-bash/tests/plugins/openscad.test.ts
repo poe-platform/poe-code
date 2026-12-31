@@ -5,7 +5,23 @@ import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/shell.js";
 import { agentCommands } from "../../src/plugins/index.js";
 import * as core from "../../src/core.js";
-import { evaluateScad } from "openscad-engine";
+import { buildGeometry, evaluateScad, meshVolume } from "openscad-engine";
+
+test("OpenSCAD imports AMF assets through the lazy plugin filesystem", async context => {
+  const fs = createMemoryFuseFileSystem(), shell = new Shell({ fs });
+  context.after(() => shell.dispose());
+  shell.use(core.openScadCommands());
+  await writeFuseFile(fs, "/cube.scad", new TextEncoder().encode("cube([2,3,4]);"));
+  await writeFuseFile(fs, "/import.scad", new TextEncoder().encode('import("cube.amf");'));
+  const exported = await shell.exec("openscad /cube.scad -o /cube.amf");
+  assert.equal(exported.exitCode, 0, exported.stderr);
+  const imported = await shell.exec("openscad /import.scad -o /model.off");
+  assert.equal(imported.exitCode, 0, imported.stderr);
+  const model = await buildGeometry((await evaluateScad('import("/model.off");')).scene, { readFile: path => readFuseFile(fs, path) });
+  assert.equal(model?.dimension, 3);
+  if (model?.dimension !== 3) throw new Error("Expected AMF solid");
+  assert.equal(meshVolume(model), 24);
+});
 
 test("OpenSCAD retains the SDK camera in an offline viewer through the lazy plugin", async context => {
   const fs = createMemoryFuseFileSystem(), shell = new Shell({ fs });

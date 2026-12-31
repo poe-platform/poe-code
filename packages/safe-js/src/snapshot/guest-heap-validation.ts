@@ -7201,7 +7201,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         } else if (expression.kind === "pattern-source") {
           fields(expression, ["kind", "value"]);
         } else if (expression.kind === "object-pattern") {
-          fields(expression, ["kind", "phase", "index", "excludedKeys", "key", "current"], ["referenceObject", "referenceKey", "privateName", "referenceScope", "referenceUnresolvable", "superReceiver"]);
+          fields(expression, ["kind", "phase", "index", "excludedKeys", "key", "current"], ["referenceObject", "referenceKey", "privateName", "referenceScope", "referenceUnresolvable", "superReceiver", "property", "call"]);
           if (expression.privateName !== undefined && (typeof expression.privateName !== "string" || !Object.hasOwn(expression, "referenceObject"))) throw new TypeError("Invalid private pattern reference.");
           integer(expression.index);
           if (!["key", "reference", "value", "binding"].includes(String(expression.phase)) ||
@@ -7209,6 +7209,25 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           for (const key of array(expression.excludedKeys)) if (typeof key !== "string") reference(key, ["symbol"]);
           if (!absent(expression.key) && typeof expression.key !== "string") reference(expression.key, ["symbol"]);
           if (Object.hasOwn(expression, "referenceObject") && expression.phase !== "binding" && expression.phase !== "value") throw new TypeError("Invalid prepared object pattern reference.");
+          if (expression.property !== undefined) {
+            if (expression.phase !== "value" || node.yieldNodeId !== Number(id)) throw new TypeError("Invalid object pattern read state.");
+            reference(expression.property, ["object"]);
+          }
+          if (expression.call !== undefined) {
+            if (expression.phase !== "value" || expression.property === undefined) throw new TypeError("Invalid object pattern call position.");
+            const call = record(expression.call);
+            fields(call, ["callee", "thisValue", "args"], ["enter", "frame", "consumer", "sourceReference", "tail", "getter", "property", "proxyTarget"]);
+            if (call.enter !== undefined) validateCallEntry(call);
+            sourceReference(call.sourceReference);
+            callable(call.callee); reference(call.args, ["array"]);
+            if (call.enter !== true && (call.frame === undefined) === (call.consumer === undefined)) throw new TypeError("Invalid object pattern call frame.");
+            if (call.frame !== undefined) reference(call.frame, ["guest-generator", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"]);
+            if (call.consumer !== undefined) reference(call.consumer, ["iterator-consumer"]);
+            for (const flag of ["tail", "getter"]) if (call[flag] !== undefined && call[flag] !== true) throw new TypeError("Invalid object pattern call flag.");
+            if (call.property !== undefined) reference(call.property, ["object"]);
+            if (call.proxyTarget !== undefined) reference(call.proxyTarget, objectKinds);
+          } else if (expression.property !== undefined && node.syncFrame === undefined && node.checkpoint !== true && record(node.executionRoot ?? {}).checkpoint !== true)
+            throw new TypeError("Missing object pattern checkpoint.");
         } else if (expression.kind === "iterator-acquire") {
           fields(expression, ["kind", "value", "async", "factory"], ["call", "fromSync", "phase", "iteratorObject", "lookup", "property"]);
           if (expression.property !== undefined) {
@@ -8074,7 +8093,7 @@ export function validateGuestHeapGraphs(
     }
     if (node.syncFrame !== undefined || (node.checkpoint === true && node.asyncFunction !== true && node.async !== true)) synchronousFrames.add(id);
     for (const expression of Object.values((node.expressionStates ?? {}) as Record<string, Record<string, unknown>>)) {
-      const frame = (expression.kind === "for-in" || expression.kind === "declaration" || expression.kind === "update" && expression.frame === undefined || expression.kind === "unary" || expression.kind === "template" || ["binary", "identifier-assignment", "member-assignment"].includes(String(expression.kind)) && expression.phase !== undefined || expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" && expression.frame === undefined || expression.kind === "yield-delegate" && expression.frame === undefined || expression.kind === "spread" || expression.kind === "object-spread" || expression.kind === "object-rest" || expression.kind === "array-pattern") ? ((expression.call as {frame?: unknown; consumer?: unknown} | undefined)?.frame ?? (expression.call as {consumer?: unknown} | undefined)?.consumer) : expression.frame ?? expression.consumer;
+      const frame = (expression.kind === "for-in" || expression.kind === "declaration" || expression.kind === "update" && expression.frame === undefined || expression.kind === "unary" || expression.kind === "template" || ["binary", "identifier-assignment", "member-assignment"].includes(String(expression.kind)) && expression.phase !== undefined || expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" && expression.frame === undefined || expression.kind === "yield-delegate" && expression.frame === undefined || expression.kind === "spread" || expression.kind === "object-spread" || expression.kind === "object-rest" || expression.kind === "array-pattern" || expression.kind === "object-pattern") ? ((expression.call as {frame?: unknown; consumer?: unknown} | undefined)?.frame ?? (expression.call as {consumer?: unknown} | undefined)?.consumer) : expression.frame ?? expression.consumer;
       if (frame === undefined) continue;
       const child = String(record(frame).id);
       if (callParents.has(child)) throw new TypeError("Shared synchronous call frame.");

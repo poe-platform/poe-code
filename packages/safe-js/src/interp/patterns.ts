@@ -46,6 +46,7 @@ export type PatternContext = {
   unresolvableAssignmentTarget?: SandboxObject;
   restoredPatternState?(id: number): GeneratorExpressionState | undefined;
   withPatternState?(id: number, state: GeneratorExpressionState): PatternContext;
+  readProperty?(node: ObjectPattern, state: Extract<GeneratorExpressionState, {kind: "object-pattern"}>, value: SandboxValue, key: PropertyKey): Promise<SandboxValue>;
   copyRest?(node: RestElement, value: Exclude<SandboxValue, null | undefined>, excludedKeys: ReadonlySet<PropertyKey>): Promise<SandboxObject>;
   acquireIterator?(node: ArrayPattern, value: SandboxValue): Promise<import("./iteration.js").SandboxIterator | undefined>;
   closeIterator?(node: ArrayPattern, state: Extract<GeneratorExpressionState, {kind: "array-pattern"}>, iterator: import("./iteration.js").SandboxIterator, preserveThrow: boolean): Promise<void>;
@@ -364,7 +365,7 @@ async function bindObjectPattern(
   const excludedKeyValues = [...excludedKeys] as SandboxValue[];
   let state: Extract<GeneratorExpressionState, { kind: "object-pattern" }> | undefined;
   const release = context.budget === undefined ? () => undefined : retainValues(context.budget,
-    () => [value, state?.current, state?.key, state?.referenceObject, state?.referenceKey, state?.superReceiver, ...(state?.excludedKeys ?? []), ...(state?.referenceScope?.retainedDataRoots() ?? [])]);
+    () => [value, state?.property, state?.current, state?.key, state?.referenceObject, state?.referenceKey, state?.superReceiver, ...(state?.excludedKeys ?? []), ...(state?.referenceScope?.retainedDataRoots() ?? [])]);
   try {
     for (let index = saved?.index ?? 0; index < pattern.properties.length; index++) {
       const property = pattern.properties[index];
@@ -398,7 +399,7 @@ async function bindObjectPattern(
             }
             return {value: property.type === "RestElement"
               ? await (propertyContext.copyRest?.(property, value, excludedKeys) ?? copyObjectRestValue(value, excludedKeys, propertyContext))
-              : await propertyContext.getProperty(value, currentState.key as PropertyKey)};
+              : await (propertyContext.readProperty?.(pattern, currentState, value, currentState.key as PropertyKey) ?? propertyContext.getProperty(value, currentState.key as PropertyKey))};
           },
           target, scope, propertyContext,
           current => {

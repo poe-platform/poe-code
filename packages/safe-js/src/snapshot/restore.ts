@@ -559,7 +559,7 @@ export function restore(
           }
           if (!isSandboxGenerator(value)) continue;
           for (const expression of getGeneratorOrigin(value)?.expressionStates?.values() ?? []) {
-            const frame = (expression.kind === "declaration" || expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" || expression.kind === "yield-delegate" || expression.kind === "spread" || expression.kind === "object-spread" || expression.kind === "object-rest") ? expression.call?.frame : "frame" in expression ? expression.frame : undefined;
+            const frame = (expression.kind === "declaration" || expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" || expression.kind === "yield-delegate" || expression.kind === "spread" || expression.kind === "object-spread" || expression.kind === "object-rest" || expression.kind === "object-pattern") ? expression.call?.frame : "frame" in expression ? expression.frame : undefined;
             if (frame !== null && typeof frame === "object") callerFrames.add(frame);
           }
         }
@@ -2712,6 +2712,8 @@ function restoreGuestGenerator(
           iterator: mapIteratorSnapshot(expression.iterator, value => deserializeValue(value, state) as SandboxValue) }
         : expression.kind === "pattern-source" ? { kind: "pattern-source", value: deserializeValue(expression.value, state) as SandboxValue }
         : expression.kind === "object-pattern" ? { kind: "object-pattern", phase: expression.phase, index: expression.index,
+          ...(expression.property === undefined ? {} : {property: deserializeValue(expression.property, state) as SandboxValue}),
+          ...(expression.call === undefined ? {} : {call: mapSavedCall(expression.call, value => deserializeValue(value, state) as SandboxValue)}),
           ...(expression.referenceScope === undefined ? {} : {referenceScope: state.guestScopes.get((expression.referenceScope as SerializedReferenceValue).id)!}),
           ...(expression.referenceUnresolvable === undefined ? {} : {referenceUnresolvable: true as const}),
           ...(Object.hasOwn(expression, "superReceiver") ? {superReceiver: deserializeValue(expression.superReceiver!, state) as SandboxValue} : {}),

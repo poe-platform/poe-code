@@ -332,19 +332,17 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
     else if (kind === "rom" || kind === "sram") {
       params = [number(6, 4), number(7, 4)];
       if (params.some(bits => !Number.isInteger(bits) || bits < 1 || bits > 32)) fail(`${type} bit counts must be 1..32`);
-      if (flags & ~(kind === "sram" ? 7177 : 3073)) fail(`unsupported ${type} flags`);
-      if (kind === "sram") {
-        params.push(number(9, 0));
-        if (![0, 2].includes(params[2]!)) fail("unsupported SRAM bus mode");
-      }
-      const memory = new Map<number, number>(), maximumAddress = kind === "sram" ? 0x7fffffff : 0xffffffff;
+      params.push(number(9, 0));
+      if (![0, 2].includes(params[2]!)) fail(`unsupported ${type} bus mode`);
+      if (flags & ~(kind === "sram" ? 7177 : params[2] === 2 ? 7173 : 3077)) fail(`unsupported ${type} flags`);
+      const memory = new Map<number, number>(), maximumAddress = 0x7fffffff, hex = kind === "rom" && Boolean(flags & 4);
       for (const line of (words[8] ?? "").split("\n")) {
         const colon = line.indexOf(":");
         if (colon < 0) continue;
-        let address = Number(line.slice(0, colon).trim());
-        if (!line.slice(0, colon).trim() || !Number.isInteger(address) || address < (kind === "sram" ? -0x80000000 : 0) || address > maximumAddress) fail(`invalid ${type} address`);
+        let address = Number((hex ? "0x" : "") + line.slice(0, colon).trim());
+        if (!line.slice(0, colon).trim() || !Number.isInteger(address) || address < -0x80000000 || address > maximumAddress) fail(`invalid ${type} address`);
         for (const word of tokens(line.slice(colon + 1))) {
-          const value = Number(word);
+          const value = Number((hex ? "0x" : "") + word);
           if (!Number.isInteger(value) || value < -0x80000000 || value > 0xffffffff || address > maximumAddress) fail(`invalid ${type} word or address`);
           memory.set(address++, value >>> 0);
         }

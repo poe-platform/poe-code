@@ -77,6 +77,6 @@ test.each(['ab="0"', 'db="33"', 'f="16"', 'em="2"'])("invalid ROM attributes fai
   expect(() => parseCircuit(`<cir><ROM x="160 128 240 128" ${attributes}/></cir>`)).toThrow('ROM');
 });
 
-test.each(['0: NaN', '-1: 0', '0: 4294967296', '4294967296: 1'])("invalid ROM memory fails: %s", memory => {
+test.each(['0: NaN', '-2147483649: 0', '0: 4294967296', '4294967296: 1'])("invalid ROM memory fails: %s", memory => {
   expect(() => parseCircuit(`<cir><ROM x="160 128 240 128">${memory}</ROM></cir>`)).toThrow('ROM');
 });

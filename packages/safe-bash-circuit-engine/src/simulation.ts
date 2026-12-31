@@ -307,9 +307,9 @@ export class CircuitSimulation {
         const net = root(key(pins[pin]!)); widths.set(net, Math.max(widths.get(net) ?? 1, lanes));
       }
     }
-    for (const e of circuit.elements) if (e.kind === "sram" && e.params[2] === 2) {
-      const pins = elementPins(e, circuit.flags), address = e.params[0]!, data = e.params[1]!;
-      for (const [pin, width] of [[2, address], [2 + address, data], ...(e.flags & 8 ? [[2 + address + data, data]] : [])]) {
+    for (const e of circuit.elements) if ((e.kind === "rom" || e.kind === "sram") && e.params[2] === 2) {
+      const pins = elementPins(e, circuit.flags), address = e.params[0]!, data = e.params[1]!, controls = e.kind === "sram" ? 2 : 1;
+      for (const [pin, width] of [[controls, address], [controls + address, data], ...(e.flags & 8 ? [[controls + address + data, data]] : [])]) {
         const net = root(key(pins[pin!]!)); widths.set(net, Math.max(widths.get(net) ?? 1, width!));
       }
     }
@@ -323,9 +323,9 @@ export class CircuitSimulation {
         return pins.map((point, pin) => laneKey(point, pin < 3 * e.params[0]! ? pin % e.params[0]! : 0));
       if (e.kind === "loadable-counter" && e.params[2] === 2)
         return pins.map((point, pin) => laneKey(point, pin < 2 * e.params[0]! ? e.params[0]! - 1 - pin % e.params[0]! : 0));
-      if (e.kind === "sram" && e.params[2] === 2) {
-        const address = e.params[0]!, data = e.params[1]!;
-        return pins.map((point, pin) => laneKey(point, pin < 2 ? 0 : pin < 2 + address ? address + 1 - pin : data - 1 - (pin - 2 - address) % data));
+      if ((e.kind === "rom" || e.kind === "sram") && e.params[2] === 2) {
+        const address = e.params[0]!, data = e.params[1]!, controls = e.kind === "sram" ? 2 : 1;
+        return pins.map((point, pin) => laneKey(point, pin < controls ? 0 : pin < controls + address ? address + controls - 1 - pin : data - 1 - (pin - controls - address) % data));
       }
       if (e.kind === "multiplexer" && e.params[1] === 2) {
         const lanes = e.params[2]!, inputs = (2 ** e.params[0]!) * lanes;
@@ -605,7 +605,7 @@ export class CircuitSimulation {
       : e.kind === "binary-counter" || e.kind === "loadable-counter" ? e.params.slice(3, 3 + e.params[0]!).reduce((value, v) => 2 * value + (v > 2.5 ? 1 : 0), 0) : 0);
     for (const [i, e] of circuit.elements.entries()) if (e.kind === "rom" || e.kind === "sram") {
       const words = new Map<number, number>();
-      for (let p = e.kind === "sram" ? 3 : 2; p < e.params.length; p += 2) words.set(e.params[p]!, e.params[p + 1]!);
+      for (let p = 3; p < e.params.length; p += 2) words.set(e.params[p]!, e.params[p + 1]!);
       this.memoryWords.set(i, words);
     }
     this.digital = [...this.initialDigital];
@@ -1384,7 +1384,7 @@ export class CircuitSimulation {
       } else if (e.kind === "rom") {
         const pins = this.nodes[i]!, addressBits = e.params[0]!, dataBits = e.params[1]!;
         const sample = (pin: number): number => this.steps === 1 && iteration === 0 || pins[pin]! < 0 ? 0 : sampled[pins[pin]!]!;
-        const address = pins.slice(1, addressBits + 1).reduce((value, _, bit) => 2 * value + (sample(bit + 1) > 2.5 ? 1 : 0), 0);
+        const address = pins.slice(1, addressBits + 1).reduce((value, _, bit) => 2 * value + (sample(bit + 1) > 2.5 ? 1 : 0), 0) | 0;
         const enabled = sample(0) < 2.5, value = this.memoryWords.get(i)!.get(address) ?? 0;
         digital[i] = enabled ? value : -1;
         for (let bit = 0; bit < dataBits; bit++) {

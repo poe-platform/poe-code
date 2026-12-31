@@ -162,7 +162,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): { reco
     else if (name === "ROM" || name === "SRAM") {
       const empty = get("em", "0");
       if (!["0", "1"].includes(empty)) throw new Error(`invalid ${name} empty-memory flag`);
-      get("bi"); params = [get("ab", "4"), get("db", "4"), element.text, ...(name === "SRAM" ? [get("bo", "0")] : [])];
+      get("bi"); params = [get("ab", "4"), get("db", "4"), element.text, get("bo", "0")];
     }
     else if (name === "ADC" || name === "DAC") params = [get("bi", "4")];
     else if (name === "mux" || name === "dmux") params = [get("se", "2"), get("im", "0"), get("dw", "4"), get("bo", "0")];

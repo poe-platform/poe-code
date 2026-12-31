@@ -266,8 +266,9 @@ function* build(node: SceneNode, context: BuildContext, depth: number): Generato
       const child = yield* combine(node.children, "union", context, depth + 1, 2);
       if (child?.dimension !== 2) return undefined;
       const vector: Vec3 = Array.isArray(p.v) && p.v.length === 3 ? transformVector(p.v, [0, 0, 1], 1) : [0, 0, 1];
-      const height = typeof p.height === "number" && Number.isFinite(p.height) ? p.height
-        : p.height === undefined && p.v !== undefined ? Math.hypot(...vector) : 100;
+      const suppliedHeight = p.height ?? p.h;
+      const height = typeof suppliedHeight === "number" && Number.isFinite(suppliedHeight) ? suppliedHeight
+        : suppliedHeight === undefined && p.v !== undefined ? Math.hypot(...vector) : 100;
       const twist = typeof p.twist === "number" && Number.isFinite(p.twist) ? p.twist : 0;
       const scale: Vec2 = typeof p.scale === "number" && Number.isFinite(p.scale) ? [p.scale, p.scale]
         : Array.isArray(p.scale) && p.scale.length === 2 && p.scale.every(n => typeof n === "number" && Number.isFinite(n)) ? p.scale as Vec2 : [1, 1];

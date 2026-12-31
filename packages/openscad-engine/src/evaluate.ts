@@ -237,6 +237,7 @@ class Evaluator {
     let position = 0;
     const positional = receiver ? parameters.filter(parameter => parameter.name !== "this") : parameters;
     for (const argument of values) {
+      while (position < positional.length && supplied.has(positional[position]!.name)) position++;
       const name = argument.name ?? positional[position++]?.name;
       if (name === undefined) { this.warn("Too many positional arguments"); continue; }
       if (supplied.has(name)) this.warn(`argument "${name}" supplied more than once`);
@@ -577,6 +578,7 @@ class Evaluator {
     const args = yield* this.arguments(statement.arguments, scope);
     const parameters: Record<string, ScadValue> = Object.create(null); let position = 0;
     for (const argument of args) {
+      while (position < names.length && Object.hasOwn(parameters, names[position]!)) position++;
       const name = argument.name ?? names[position++];
       if (name === undefined || !name.startsWith("$") && !names.includes(name)) { this.warn(`Unexpected argument to ${statement.name}`); continue; }
       parameters[name] = argument.value;

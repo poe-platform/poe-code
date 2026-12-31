@@ -1,0 +1,686 @@
+[
+  {
+    "source": "linear_extrude(height=5,20,$fn=8) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2,
+        3,
+        5
+      ]
+    },
+    "volume": 30
+  },
+  {
+    "source": "linear_extrude(20,height=5,$fn=8) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2,
+        3,
+        5
+      ]
+    },
+    "volume": 30
+  },
+  {
+    "source": "linear_extrude(height=5,height=20,$fn=8) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2,
+        3,
+        20
+      ]
+    },
+    "volume": 120
+  },
+  {
+    "source": "linear_extrude(5,true,$fn=8) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2,
+        3,
+        5
+      ]
+    },
+    "volume": 30
+  },
+  {
+    "source": "linear_extrude(5,false,20,90,4,2,$fn=8) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        -2.7902588844299316,
+        0
+      ],
+      "max": [
+        44.08795166015625,
+        59.853843688964844,
+        5
+      ]
+    },
+    "volume": 4209.328347132989
+  },
+  {
+    "source": "linear_extrude(5,center=true,false,$fn=8) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        -2.5
+      ],
+      "max": [
+        2,
+        3,
+        2.5
+      ]
+    },
+    "volume": 30
+  },
+  {
+    "source": "linear_extrude(height=undef,20,$fn=8) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2,
+        3,
+        1
+      ]
+    },
+    "volume": 6
+  },
+  {
+    "source": "linear_extrude(height=0,20,$fn=8) square([2,3]);",
+    "empty": true
+  },
+  {
+    "source": "linear_extrude(height=5,20,30,$fn=8) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        60,
+        90,
+        5
+      ]
+    },
+    "volume": 9310
+  },
+  {
+    "source": "linear_extrude(height=5,20,30,40,$fn=8) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        60,
+        90,
+        5
+      ]
+    },
+    "volume": 9310
+  },
+  {
+    "source": "linear_extrude(height=5,twist=30,20,$fn=8) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        -1,
+        0
+      ],
+      "max": [
+        3.232050895690918,
+        3,
+        5
+      ]
+    },
+    "volume": 31.368587396641235
+  },
+  {
+    "source": "linear_extrude(5,twist=30,20,40,60,$fn=8) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        -40,
+        0
+      ],
+      "max": [
+        129.2820281982422,
+        103.92304992675781,
+        5
+      ]
+    },
+    "volume": 16356.410416359959
+  },
+  {
+    "source": "linear_extrude(5,center=true,convexity=10,twist=90,slices=4,scale=2,$fn=8) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        -4,
+        -2.5
+      ],
+      "max": [
+        6.189759731292725,
+        3.464548349380493,
+        2.5
+      ]
+    },
+    "volume": 71.55829684338164
+  },
+  {
+    "source": "linear_extrude(5,2,3,4,5,6,7,8,$fn=8) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        -0.5229344367980957,
+        0
+      ],
+      "max": [
+        6.761569976806641,
+        8.965752601623535,
+        5
+      ]
+    },
+    "volume": 129.99546095177192
+  },
+  {
+    "source": "rotate_extrude(90,$fn=8) translate([2,0]) square([1,2]);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        3,
+        3,
+        2
+      ]
+    },
+    "volume": 7.071067333221435
+  },
+  {
+    "source": "rotate_extrude(angle=90,180,$fn=8) translate([2,0]) square([1,2]);",
+    "bounds": {
+      "min": [
+        -3,
+        -3,
+        0
+      ],
+      "max": [
+        0,
+        0,
+        2
+      ]
+    },
+    "volume": 7.071067333221435
+  },
+  {
+    "source": "rotate_extrude(180,angle=90,$fn=8) translate([2,0]) square([1,2]);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        3,
+        3,
+        2
+      ]
+    },
+    "volume": 7.071067333221435
+  },
+  {
+    "source": "rotate_extrude(90,10,$fn=8) translate([2,0]) square([1,2]);",
+    "bounds": {
+      "min": [
+        -0.5209445357322693,
+        0.3472963571548462,
+        0
+      ],
+      "max": [
+        2.954423189163208,
+        2.954423189163208,
+        2
+      ]
+    },
+    "volume": 7.071067575028067
+  },
+  {
+    "source": "rotate_extrude(90,10,45,$fn=8) translate([2,0]) square([1,2]);",
+    "bounds": {
+      "min": [
+        -0.5209445357322693,
+        0.3472963571548462,
+        0
+      ],
+      "max": [
+        2.954423189163208,
+        2.954423189163208,
+        2
+      ]
+    },
+    "volume": 7.071067575028067
+  },
+  {
+    "source": "rotate_extrude(angle=90,180,270,$fn=8) translate([2,0]) square([1,2]);",
+    "bounds": {
+      "min": [
+        -3,
+        -3,
+        0
+      ],
+      "max": [
+        0,
+        0,
+        2
+      ]
+    },
+    "volume": 7.071067333221435
+  },
+  {
+    "source": "rotate_extrude(convexity=10,90,$fn=8) translate([2,0]) square([1,2]);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        3,
+        3,
+        2
+      ]
+    },
+    "volume": 7.071067333221435
+  },
+  {
+    "source": "rotate_extrude(start=30,90,$fn=8) translate([2,0]) square([1,2]);",
+    "bounds": {
+      "min": [
+        -1.5,
+        1,
+        0
+      ],
+      "max": [
+        2.598076105117798,
+        2.897777557373047,
+        2
+      ]
+    },
+    "volume": 7.071067890854664
+  },
+  {
+    "source": "rotate_extrude(angle=undef,90,$fn=8) translate([2,0]) square([1,2]);",
+    "bounds": {
+      "min": [
+        -3,
+        -3,
+        0
+      ],
+      "max": [
+        3,
+        3,
+        2
+      ]
+    },
+    "volume": 28.28426933288575
+  },
+  {
+    "source": "linear_extrude(2) text(\"A\",size=8,20);",
+    "bounds": {
+      "min": [
+        0.021679997444152832,
+        0,
+        0
+      ],
+      "max": [
+        7.388879776000977,
+        7.6438398361206055,
+        2
+      ]
+    },
+    "volume": 35.23267094739856
+  },
+  {
+    "source": "linear_extrude(2) text(text=\"A\",\"B\",size=8);",
+    "bounds": {
+      "min": [
+        0.021679997444152832,
+        0,
+        0
+      ],
+      "max": [
+        7.388879776000977,
+        7.6438398361206055,
+        2
+      ]
+    },
+    "volume": 35.23267094739856
+  },
+  {
+    "source": "linear_extrude(2) text(\"A\",size=8,size=12);",
+    "bounds": {
+      "min": [
+        0.032520003616809845,
+        0,
+        0
+      ],
+      "max": [
+        11.083319664001465,
+        11.465760231018066,
+        2
+      ]
+    },
+    "volume": 79.27352173462126
+  },
+  {
+    "source": "linear_extrude(2) text(\"A\",8,\"Liberation Sans\");",
+    "bounds": {
+      "min": [
+        0.021679997444152832,
+        0,
+        0
+      ],
+      "max": [
+        7.388879776000977,
+        7.6438398361206055,
+        2
+      ]
+    },
+    "volume": 35.23267094739856
+  },
+  {
+    "source": "linear_extrude(2) text(text=\"A\",size=8,20);",
+    "bounds": {
+      "min": [
+        0.021679997444152832,
+        0,
+        0
+      ],
+      "max": [
+        7.388879776000977,
+        7.6438398361206055,
+        2
+      ]
+    },
+    "volume": 35.23267094739856
+  },
+  {
+    "source": "linear_extrude(2) text(\"A\",size=8,font=\"Liberation Sans\",\"center\");",
+    "bounds": {
+      "min": [
+        0.021679997444152832,
+        0,
+        0
+      ],
+      "max": [
+        7.388879776000977,
+        7.6438398361206055,
+        2
+      ]
+    },
+    "volume": 35.23267094739856
+  },
+  {
+    "source": "cube(size=5,20);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        5,
+        5,
+        5
+      ]
+    },
+    "volume": 124.99999999999999
+  },
+  {
+    "source": "cube(20,size=5);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        5,
+        5,
+        5
+      ]
+    },
+    "volume": 124.99999999999999
+  },
+  {
+    "source": "cube(size=5,size=20);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        20,
+        20,
+        20
+      ]
+    },
+    "volume": 7999.999999999999
+  },
+  {
+    "source": "linear_extrude(v=[0,0,5]) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2,
+        3,
+        5
+      ]
+    },
+    "volume": 30
+  },
+  {
+    "source": "linear_extrude(height=undef,v=[0,0,5]) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2,
+        3,
+        5
+      ]
+    },
+    "volume": 30
+  },
+  {
+    "source": "linear_extrude(v=[3,0,4]) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        5,
+        3,
+        4
+      ]
+    },
+    "volume": 24
+  },
+  {
+    "source": "linear_extrude(v=20) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2,
+        3,
+        1
+      ]
+    },
+    "volume": 6
+  },
+  {
+    "source": "linear_extrude(v=undef) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2,
+        3,
+        100
+      ]
+    },
+    "volume": 600
+  },
+  {
+    "source": "linear_extrude(height=\"x\",v=[0,0,5]) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2,
+        3,
+        100
+      ]
+    },
+    "volume": 600
+  },
+  {
+    "source": "linear_extrude(height=0/0,v=[0,0,5]) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2,
+        3,
+        100
+      ]
+    },
+    "volume": 600
+  },
+  {
+    "source": "linear_extrude(height=5,v=[3,0,4]) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        5,
+        3,
+        4
+      ]
+    },
+    "volume": 24
+  },
+  {
+    "source": "linear_extrude(v=[0,0,0]) square([2,3]);",
+    "empty": true
+  },
+  {
+    "source": "linear_extrude(v=[0,0,-5]) square([2,3]);",
+    "empty": true
+  },
+  {
+    "source": "linear_extrude(2) text(\"A\",8,\"Liberation Sans\",2);",
+    "bounds": {
+      "min": [
+        0.021679997444152832,
+        0,
+        0
+      ],
+      "max": [
+        7.388879776000977,
+        7.6438398361206055,
+        2
+      ]
+    },
+    "volume": 35.23267094739856
+  },
+  {
+    "source": "linear_extrude(2) text(\"A\",8,\"Liberation Sans\",1,\"rtl\");",
+    "bounds": {
+      "min": [
+        0.021679997444152832,
+        0,
+        0
+      ],
+      "max": [
+        7.388879776000977,
+        7.6438398361206055,
+        2
+      ]
+    },
+    "volume": 35.23267094739856
+  },
+  {
+    "source": "linear_extrude(2) text(\"A\",8,\"Liberation Sans\",1,\"ltr\",\"en\",\"latin\",\"center\",\"center\");",
+    "bounds": {
+      "min": [
+        0.021679997444152832,
+        -3.82207989692688,
+        0
+      ],
+      "max": [
+        7.388879776000977,
+        3.8217599391937256,
+        2
+      ]
+    },
+    "volume": 35.23267177324475
+  }
+]

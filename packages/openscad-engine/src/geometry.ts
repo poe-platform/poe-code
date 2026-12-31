@@ -265,13 +265,15 @@ function* build(node: SceneNode, context: BuildContext, depth: number): Generato
     case "linear_extrude": {
       const child = yield* combine(node.children, "union", context, depth + 1, 2);
       if (child?.dimension !== 2) return undefined;
-      const height = typeof p.height === "number" && Number.isFinite(p.height) ? p.height : 100;
+      const vector: Vec3 = Array.isArray(p.v) && p.v.length === 3 ? transformVector(p.v, [0, 0, 1], 1) : [0, 0, 1];
+      const height = typeof p.height === "number" && Number.isFinite(p.height) ? p.height
+        : p.height === undefined && p.v !== undefined ? Math.hypot(...vector) : 100;
       const twist = typeof p.twist === "number" && Number.isFinite(p.twist) ? p.twist : 0;
       const scale: Vec2 = typeof p.scale === "number" && Number.isFinite(p.scale) ? [p.scale, p.scale]
         : Array.isArray(p.scale) && p.scale.length === 2 && p.scale.every(n => typeof n === "number" && Number.isFinite(n)) ? p.scale as Vec2 : [1, 1];
       const slices = typeof p.slices === "number" && Number.isFinite(p.slices) ? Math.max(1, p.slices) : undefined;
       const segments = typeof p.segments === "number" && Number.isFinite(p.segments) ? Math.max(0, p.segments) : undefined;
-      const direction = normalize(Array.isArray(p.v) && p.v.length === 3 ? transformVector(p.v, [0, 0, 1], 1) : [0, 0, 1]);
+      const direction = normalize(vector);
       return yield* linearExtrude(child, height, direction, p.center === true, twist, slices, scale, segments, quality, budget);
     }
     case "rotate_extrude": {

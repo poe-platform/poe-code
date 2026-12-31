@@ -1,4 +1,4 @@
-import type { Budget } from "../budget.js";
+import {isFatalSandboxError, resumableBudgetErrors, type Budget} from "../budget.js";
 import type {PropertyOperationState} from "../property-operation-state.js";
 import {reflectionMethods, reflectionPaths, type ReflectionOperation} from "../reflection-frame.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
@@ -116,10 +116,19 @@ export function createPrimitiveConstructor(
         length: 0,
         call: (_args, context) => {
           const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-          return budget.allocateString(String(primitiveReceiver(context?.thisValue, kind)));
+          const frame = kind === "boolean" ? context?.reflectionFrame : undefined;
+          const saved = frame?.state as {text: string} | undefined;
+          const text = saved?.text ?? String(primitiveReceiver(context?.thisValue, kind));
+          if (frame !== undefined) frame.state ??= {text};
+          try {return budget.allocateString(text);}
+          catch (error) {
+            if (frame !== undefined && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+            throw error;
+          }
         }
       })
     );
+    if (kind === "boolean") reflectionMethods.set(methods.get("toString") as SandboxClosure, "Boolean.toString");
     if (kind === "string") {
       for (const name of stringMethodNames) methods.set(name, getStringMember("", name, realmBudget));
       methods.set("trimLeft", methods.get("trimStart")!);

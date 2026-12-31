@@ -6358,6 +6358,14 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             : typeof progress.value !== (node.operation === "String.create" ? "string" : "boolean"))))
         throw new TypeError("Invalid primitive constructor value.");
     }
+    validateBooleanFormatting();
+    function validateBooleanFormatting(): void {
+      if (node.operation !== "Boolean.toString") return;
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, ["text"]);
+      if (node.phase !== "key" || !absent(node.key) || node.call !== undefined || node.conversion !== undefined ||
+          (progress.text !== "true" && progress.text !== "false")) throw new TypeError("Invalid Boolean formatting output.");
+    }
     if (node.operation === "Object.assign") {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid object assignment continuation.");
       const progress = record(reference(node.state, ["object"]).entries);

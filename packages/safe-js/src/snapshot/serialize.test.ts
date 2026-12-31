@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { createGeneratorChannel } from "../interp/generator.js";
 import { createSandboxArguments, createSandboxGenerator } from "../interp/values.js";
 import { hashSource } from "../parse/hash.js";
-import { serialize, UnsnapshotableValueError } from "./serialize.js";
+import { serialize, UnsnapshotableValueError, type RuntimeSnapshotValue } from "./serialize.js";
+import {restore} from "./restore.js";
 import { serializeSafeJSSnapshot } from "./dump-format.js";
 import { validateDumpEnvelope } from "./validation.js";
 
@@ -37,6 +38,21 @@ function withObjectPrototypeProperties<T>(
 }
 
 describe("serialize", () => {
+  it.each(["array", "object"])("round-trips a 4096-level %s graph without native recursion", kind => {
+    const leaf: {root?: RuntimeSnapshotValue} = {};
+    let value: RuntimeSnapshotValue = leaf;
+    for (let depth = 0; depth < 4096; depth++) value = kind === "array" ? [value] : {next: value};
+    leaf.root = value;
+    const source = "return 0";
+    const snapshot = serialize({source, currentAstNodeId: 1,
+      scopeChain: [{id: "module", bindings: {value}}],
+      callStack: [], pendingPromises: [], moduleBindings: {}});
+    const root = restore(JSON.parse(JSON.stringify(snapshot)), {source}).currentScope.lookup("value").value;
+    let current: unknown = root;
+    for (let depth = 0; depth < 4096; depth++) current = kind === "array" ? (current as unknown[])[0] : (current as {next: unknown}).next;
+    expect((current as typeof leaf).root).toBe(root);
+  });
+
   it("preserves arguments metadata in public dump files", () => {
     const args = createSandboxArguments([5, 6]);
     Object.freeze(args);

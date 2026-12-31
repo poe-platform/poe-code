@@ -255,6 +255,7 @@ type SerializationState = {
   weakTargets: Map<object, object | symbol>;
   finalizationTargets: Map<object, Array<{target?:object | symbol;token?:object | symbol}>>;
   serializedHeapIds: Set<number>;
+  pendingHeap: Array<{value: object; path: string; id: number}>;
 };
 
 export class UnsnapshotableValueError extends Error {
@@ -290,7 +291,8 @@ export function serialize(input: SerializeInput): SerializedSnapshot {
     ancestors: new WeakMap(),
     heap: Object.create(null) as Record<string, SerializedHeapValue>,
     ...indexHeapContainers(input),
-    serializedHeapIds: new Set()
+    serializedHeapIds: new Set(),
+    pendingHeap: []
   };
 
   const snapshot: SerializedSnapshot = {
@@ -306,6 +308,19 @@ export function serialize(input: SerializeInput): SerializedSnapshot {
     ),
     moduleBindings: { ...input.moduleBindings }
   };
+
+  while (state.pendingHeap.length > 0) {
+    const {value, path, id} = state.pendingHeap.pop()!;
+    if (!state.guestValues.has(value)) {
+      captureNativeHeapNode(value as Parameters<typeof serializeHeapReference>[0], path, state, id);
+      continue;
+    }
+    const node = captureGuestHeapNode(value, entry => serializeValue(entry as RuntimeSnapshotValue, `${path}.<guest>`, state), state.weakEntries.get(value), state.weakTargets.get(value), state.finalizationTargets.get(value));
+    if (node === undefined) throw new TypeError(`Missing guest heap state at ${path}.`);
+    captureGuestModuleSource(node, value, state.source, state.heapIds, state.moduleSources, state.heap);
+    captureGuestHeapRealm(node, value, state.intrinsicRealms);
+    state.heap[String(id)] = node;
+  }
 
   if (Object.keys(state.heap).length === 0) {
     return snapshot;
@@ -379,11 +394,7 @@ function serializeValue(
     const id = state.heapIds.get(value)!;
     if (!state.serializedHeapIds.has(id)) {
       state.serializedHeapIds.add(id);
-      const node = captureGuestHeapNode(value, entry => serializeValue(entry as RuntimeSnapshotValue, `${path}.<guest>`, state), state.weakEntries.get(value), state.weakTargets.get(value), state.finalizationTargets.get(value));
-      if (node === undefined) throw new TypeError(`Missing guest heap state at ${path}.`);
-      captureGuestModuleSource(node, value, state.source, state.heapIds, state.moduleSources, state.heap);
-      captureGuestHeapRealm(node, value, state.intrinsicRealms);
-      state.heap[String(id)] = node;
+      state.pendingHeap.push({value, path, id});
     }
     return { kind: "ref", id };
   }
@@ -544,105 +555,109 @@ function serializeHeapReference(
 
   if (!state.serializedHeapIds.has(id)) {
     state.serializedHeapIds.add(id);
+    state.pendingHeap.push({value, path, id});
+  }
+  return {kind: "ref", id};
+}
 
-    if (isSandboxRegex(value)) {
-      state.heap[String(id)] = { kind: "regex-object", source: value.source, flags: value.flags,
-        pattern: serializeValue(getSandboxRegexPattern(value) as unknown as RuntimeSnapshotValue, `${path}.<pattern>`, state),
-        lastIndex: serializeValue(value.lastIndex as RuntimeSnapshotValue, `${path}.lastIndex`, state),
-        ...serializeRegexProperties(value, entry => serializeValue(entry as RuntimeSnapshotValue, `${path}.<regex-property>`, state)) };
-    } else if (isSandboxRegExpIterator(value)) {
-      const snapshot = regexpIteratorState(value);
-      const entries: Record<string, SerializedSnapshotValue> = Object.create(null);
-      state.heap[String(id)] = {
-        kind: "regexp-iterator", matcher: serializeValue(snapshot.matcher as RuntimeSnapshotValue, `${path}.<matcher>`, state),
-        ...(snapshot.global === undefined ? {} : { global: snapshot.global, unicode: snapshot.unicode }),
-        input: serializeValue(snapshot.input, `${path}.<input>`, state), exhausted: snapshot.exhausted, entries,
-        symbolEntries: serializeSymbolProperties(value, entry => serializeValue(entry as RuntimeSnapshotValue, `${path}.[symbol]`, state))
-      };
-      for (const [key, entry] of Object.entries(value)) entries[key] = serializeValue(entry as RuntimeSnapshotValue, `${path}.${key}`, state);
-    } else if (isSandboxCollectionIterator(value)) {
-      const snapshot = snapshotCollectionIterator(value);
-      const entries: Record<string, SerializedSnapshotValue> = Object.create(null);
-      state.heap[String(id)] = {
-        kind: "collection-iterator", collectionKind: snapshot.collectionKind, method: snapshot.method,
-        collection: serializeValue(snapshot.collection, `${path}.<collection>`, state),
-        index: snapshot.index, exhausted: snapshot.exhausted, entries
-      };
-      for (const [key, entry] of Object.entries(value)) entries[key] = serializeValue(entry as RuntimeSnapshotValue, `${path}.${key}`, state);
-    } else if (isSandboxBox(value)) {
-      state.heap[String(id)] = encodeBoxedData(value, (entry, key) => serializeValue(entry as RuntimeSnapshotValue, `${path}.${key}`, state));
-    } else if (isSandboxDate(value)) {
-      state.heap[String(id)] = serializeDate(value, entry => serializeValue(entry as RuntimeSnapshotValue, `${path}.<date-property>`, state));
-    } else if (isSandboxDataView(value)) {
-      state.heap[String(id)] = { ...encodeDataViewLayout(value),
-        buffer: serializeHeapReference(dataViewBuffer(value), `${path}.buffer`, state)!,
-        state: captureDataViewState(value, entry => serializeValue(entry as RuntimeSnapshotValue, `${path}.<view>`, state)) };
-    } else if (isSandboxSharedArrayBuffer(value)) {
-      state.sharedBlocks??=new WeakMap();
-      state.heap[String(id)]={...encodeSharedArrayBufferStorage(value,id,state.sharedBlocks,id=>({kind:"ref" as const,id})),
-        state:captureArrayBufferState(value,entry=>serializeValue(entry as RuntimeSnapshotValue,`${path}.<buffer>`,state))};
-    } else if (isSandboxArrayBuffer(value)) {
-      state.heap[String(id)] = { ...encodeArrayBufferStorage(value, id, state.float32Buffers, id => ({ kind: "ref" as const, id })),
-        state: captureArrayBufferState(value, entry => serializeValue(entry as RuntimeSnapshotValue, `${path}.<buffer>`, state)) };
-    } else if (isNumericTypedArray(value)) {
-      const storage = typedArrayStorage(value);
-      state.heap[String(id)] = { ...encodeTypedArrayLayout(value),
-        buffer: serializeHeapReference(storage.buffer, `${path}.buffer`, state)!, entries: {},
-        state: captureTypedArrayState(value, entry => serializeValue(entry as RuntimeSnapshotValue, `${path}.<typed-array>`, state)) };
-    } else if (isSandboxArguments(value)) {
-      state.heap[String(id)] = serializeArguments(value, (entry, key) =>
-        serializeValue(entry as RuntimeSnapshotValue, `${path}.${key}`, state)
-      );
-    } else if (isSandboxMap(value)) {
-      state.heap[String(id)] = {
-        kind: "map",
-        ...serializeCollectionProperties(value, entry => serializeValue(entry as RuntimeSnapshotValue, `${path}.<property>`, state)),
-        entries: [...value.entries].map(([key, entry], index) => [
-          serializeValue(key as RuntimeSnapshotValue, `${path}.entries[${index}][0]`, state),
-          serializeValue(entry as RuntimeSnapshotValue, `${path}.entries[${index}][1]`, state)
-        ])
-      };
-    } else if (isSandboxSet(value)) {
-      state.heap[String(id)] = {
-        kind: "set",
-        ...serializeCollectionProperties(value, entry => serializeValue(entry as RuntimeSnapshotValue, `${path}.<property>`, state)),
-        values: [...value.values].map((entry, index) =>
-          serializeValue(entry as RuntimeSnapshotValue, `${path}.values[${index}]`, state)
-        )
-      };
-    } else if (Array.isArray(value)) {
-      const array = serializeArray(value, (entry, key) =>
-        serializeValue(entry as RuntimeSnapshotValue, `${path}[${key}]`, state)
-      );
-      state.heap[String(id)] = array;
-      const symbols = serializeSymbolProperties(value, entry => serializeValue(entry as RuntimeSnapshotValue, `${path}.[symbol]`, state));
-      if (symbols.length > 0) array.symbolEntries = symbols;
-    } else {
-      const entries = Object.create(null) as Record<string, SerializedSnapshotValue>;
-      const errorType = sandboxErrorTypes.get(value);
-      const serializedObject: Extract<SerializedHeapValue, { kind: "object" }> = {
-        kind: "object",
-        ...(Object.getPrototypeOf(value) === Object.prototype ? { nullPrototype: false as const } : {}),
-        ...(hasNullObjectPrototype(value) ? { sandboxNullPrototype: true as const } : {}),
-        entries,
-        ...(errorType === undefined ? {} : { errorType })
-      };
-      state.heap[String(id)] = serializedObject;
+function captureNativeHeapNode(
+  value: Parameters<typeof serializeHeapReference>[0],
+  path: string,
+  state: SerializationState,
+  id: number
+): void {
+  if (isSandboxRegex(value)) {
+    state.heap[String(id)] = { kind: "regex-object", source: value.source, flags: value.flags,
+      pattern: serializeValue(getSandboxRegexPattern(value) as unknown as RuntimeSnapshotValue, `${path}.<pattern>`, state),
+      lastIndex: serializeValue(value.lastIndex as RuntimeSnapshotValue, `${path}.lastIndex`, state),
+      ...serializeRegexProperties(value, entry => serializeValue(entry as RuntimeSnapshotValue, `${path}.<regex-property>`, state)) };
+  } else if (isSandboxRegExpIterator(value)) {
+    const snapshot = regexpIteratorState(value);
+    const entries: Record<string, SerializedSnapshotValue> = Object.create(null);
+    state.heap[String(id)] = {
+      kind: "regexp-iterator", matcher: serializeValue(snapshot.matcher as RuntimeSnapshotValue, `${path}.<matcher>`, state),
+      ...(snapshot.global === undefined ? {} : { global: snapshot.global, unicode: snapshot.unicode }),
+      input: serializeValue(snapshot.input, `${path}.<input>`, state), exhausted: snapshot.exhausted, entries,
+      symbolEntries: serializeSymbolProperties(value, entry => serializeValue(entry as RuntimeSnapshotValue, `${path}.[symbol]`, state))
+    };
+    for (const [key, entry] of Object.entries(value)) entries[key] = serializeValue(entry as RuntimeSnapshotValue, `${path}.${key}`, state);
+  } else if (isSandboxCollectionIterator(value)) {
+    const snapshot = snapshotCollectionIterator(value);
+    const entries: Record<string, SerializedSnapshotValue> = Object.create(null);
+    state.heap[String(id)] = {
+      kind: "collection-iterator", collectionKind: snapshot.collectionKind, method: snapshot.method,
+      collection: serializeValue(snapshot.collection, `${path}.<collection>`, state),
+      index: snapshot.index, exhausted: snapshot.exhausted, entries
+    };
+    for (const [key, entry] of Object.entries(value)) entries[key] = serializeValue(entry as RuntimeSnapshotValue, `${path}.${key}`, state);
+  } else if (isSandboxBox(value)) {
+    state.heap[String(id)] = encodeBoxedData(value, (entry, key) => serializeValue(entry as RuntimeSnapshotValue, `${path}.${key}`, state));
+  } else if (isSandboxDate(value)) {
+    state.heap[String(id)] = serializeDate(value, entry => serializeValue(entry as RuntimeSnapshotValue, `${path}.<date-property>`, state));
+  } else if (isSandboxDataView(value)) {
+    state.heap[String(id)] = { ...encodeDataViewLayout(value),
+      buffer: serializeHeapReference(dataViewBuffer(value), `${path}.buffer`, state)!,
+      state: captureDataViewState(value, entry => serializeValue(entry as RuntimeSnapshotValue, `${path}.<view>`, state)) };
+  } else if (isSandboxSharedArrayBuffer(value)) {
+    state.sharedBlocks??=new WeakMap();
+    state.heap[String(id)]={...encodeSharedArrayBufferStorage(value,id,state.sharedBlocks,id=>({kind:"ref" as const,id})),
+      state:captureArrayBufferState(value,entry=>serializeValue(entry as RuntimeSnapshotValue,`${path}.<buffer>`,state))};
+  } else if (isSandboxArrayBuffer(value)) {
+    state.heap[String(id)] = { ...encodeArrayBufferStorage(value, id, state.float32Buffers, id => ({ kind: "ref" as const, id })),
+      state: captureArrayBufferState(value, entry => serializeValue(entry as RuntimeSnapshotValue, `${path}.<buffer>`, state)) };
+  } else if (isNumericTypedArray(value)) {
+    const storage = typedArrayStorage(value);
+    state.heap[String(id)] = { ...encodeTypedArrayLayout(value),
+      buffer: serializeHeapReference(storage.buffer, `${path}.buffer`, state)!, entries: {},
+      state: captureTypedArrayState(value, entry => serializeValue(entry as RuntimeSnapshotValue, `${path}.<typed-array>`, state)) };
+  } else if (isSandboxArguments(value)) {
+    state.heap[String(id)] = serializeArguments(value, (entry, key) =>
+      serializeValue(entry as RuntimeSnapshotValue, `${path}.${key}`, state)
+    );
+  } else if (isSandboxMap(value)) {
+    state.heap[String(id)] = {
+      kind: "map",
+      ...serializeCollectionProperties(value, entry => serializeValue(entry as RuntimeSnapshotValue, `${path}.<property>`, state)),
+      entries: [...value.entries].map(([key, entry], index) => [
+        serializeValue(key as RuntimeSnapshotValue, `${path}.entries[${index}][0]`, state),
+        serializeValue(entry as RuntimeSnapshotValue, `${path}.entries[${index}][1]`, state)
+      ])
+    };
+  } else if (isSandboxSet(value)) {
+    state.heap[String(id)] = {
+      kind: "set",
+      ...serializeCollectionProperties(value, entry => serializeValue(entry as RuntimeSnapshotValue, `${path}.<property>`, state)),
+      values: [...value.values].map((entry, index) =>
+        serializeValue(entry as RuntimeSnapshotValue, `${path}.values[${index}]`, state)
+      )
+    };
+  } else if (Array.isArray(value)) {
+    const array = serializeArray(value, (entry, key) =>
+      serializeValue(entry as RuntimeSnapshotValue, `${path}[${key}]`, state)
+    );
+    state.heap[String(id)] = array;
+    const symbols = serializeSymbolProperties(value, entry => serializeValue(entry as RuntimeSnapshotValue, `${path}.[symbol]`, state));
+    if (symbols.length > 0) array.symbolEntries = symbols;
+  } else {
+    const entries = Object.create(null) as Record<string, SerializedSnapshotValue>;
+    const errorType = sandboxErrorTypes.get(value);
+    const serializedObject: Extract<SerializedHeapValue, { kind: "object" }> = {
+      kind: "object",
+      ...(Object.getPrototypeOf(value) === Object.prototype ? { nullPrototype: false as const } : {}),
+      ...(hasNullObjectPrototype(value) ? { sandboxNullPrototype: true as const } : {}),
+      entries,
+      ...(errorType === undefined ? {} : { errorType })
+    };
+    state.heap[String(id)] = serializedObject;
 
-      for (const [key, entry] of Object.entries(value)) {
-        entries[key] = serializeValue(entry, `${path}.${key}`, state);
-      }
-      const symbolKeys = ownSerializableSymbolKeys(value);
-      if (symbolKeys.length > 0) {
-        serializedObject.symbolEntries = serializeSymbolProperties(value, entry => serializeValue(entry as RuntimeSnapshotValue, `${path}.[symbol]`, state));
-      }
+    for (const [key, entry] of Object.entries(value)) {
+      entries[key] = serializeValue(entry, `${path}.${key}`, state);
+    }
+    const symbolKeys = ownSerializableSymbolKeys(value);
+    if (symbolKeys.length > 0) {
+      serializedObject.symbolEntries = serializeSymbolProperties(value, entry => serializeValue(entry as RuntimeSnapshotValue, `${path}.[symbol]`, state));
     }
   }
-
-  return {
-    kind: "ref",
-    id
-  };
 }
 
 function isRuntimeClosureValue(value: unknown): value is RuntimeClosureValue {
@@ -781,113 +796,127 @@ function collectContainerStats(
   reached?: (value: WeakCollectionKey, depth: number) => void,
   forceHeap = false
 ): void {
-  if (typeof value === "symbol") {
-    reached?.(value, depth);
-    return;
-  }
-  if (
-    value === null ||
-    typeof value !== "object" ||
-    isRuntimeClosureValue(value) ||
-    isRuntimePromiseValue(value) ||
-    (isSandboxGenerator(value) && getGeneratorOrigin(value) === undefined)
-  ) {
-    return;
-  }
-
-  assertSnapshotDataDepth(depth, "<snapshot-heap>");
-  let stat = stats.get(value);
-  if (stat === undefined) {
-    stat = {
-      count: 0,
-      cyclic: false,
-      expanded: false
-    };
-    stats.set(value, stat);
-    reached?.(value, depth);
-  }
-
-  stat.count += 1;
-  if (!stat.forceHeap && forceHeap) {
-    stat.forceHeap = true;
-    stat.expanded = false;
-  }
-
-  if (ancestors.has(value)) {
-    stat.cyclic = true;
-    return;
-  }
-
-  if (stat.expanded) {
-    return;
-  }
-
-  stat.expanded = true;
-  ancestors.add(value);
-
-  const guestEntries: unknown[] = [];
-  if (isSandboxDataView(value)) guestEntries.push(dataViewBuffer(value));
-  if (isNumericTypedArray(value)) guestEntries.push(typedArrayStorage(value).buffer);
-  const guest = isSandboxDataView(value)
-    ? { kind: "dataview", state: captureDataViewState(value, entry => { guestEntries.push(entry); return null; }) }
-    : isNumericTypedArray(value)
-    ? { kind: "float32array", state: captureTypedArrayState(value, entry => { guestEntries.push(entry); return null; }) }
-    : isSandboxArrayBuffer(value) || isSandboxSharedArrayBuffer(value)
-    ? { kind: "arraybuffer", state: captureArrayBufferState(value, entry => { guestEntries.push(entry); return null; }) }
-    : captureGuestHeapNode(value, entry => { guestEntries.push(entry); return null; });
-  if (guest !== undefined) {
-    if (!isNumericTypedArray(value) && !isSandboxArrayBuffer(value) && !isSandboxSharedArrayBuffer(value) && !isSandboxDataView(value)) guestValues.add(value);
-    for (const entry of guestEntries) {
-      collectContainerStats(entry, stats, ancestors, guestValues, depth + 1, reached, true);
+  const pending: Array<{value: unknown; depth: number; forceHeap?: boolean; exiting?: boolean; symbols?: boolean}> = [{value, depth, forceHeap}];
+  while (pending.length > 0) {
+    const frame = pending.pop()!;
+    const {value, depth} = frame;
+    if (frame.exiting) {
+      ancestors.delete(value as object);
+      if (stats.get(value as object)?.expanded === false) pending.push({value, depth});
+      continue;
     }
-    ancestors.delete(value);
-    return;
-  }
+    if (frame.symbols) {
+      for (const key of ownSerializableSymbolKeys(value as object).reverse()) {
+        const descriptor = Object.getOwnPropertyDescriptor(value, key)!;
+        if ("value" in descriptor)
+          pending.push({value: descriptor.value, depth: depth + 1, forceHeap: stats.get(value as object)?.forceHeap});
+        pending.push({value: key, depth: depth + 1});
+      }
+      continue;
+    }
+    if (typeof value === "symbol") {
+      reached?.(value, depth);
+      continue;
+    }
+    if (
+      value === null ||
+      typeof value !== "object" ||
+      isRuntimeClosureValue(value) ||
+      isRuntimePromiseValue(value) ||
+      (isSandboxGenerator(value) && getGeneratorOrigin(value) === undefined)
+    ) {
+      continue;
+    }
 
-  if (!Array.isArray(value) && !isPlainObject(value) && !isSandboxDate(value) &&
-      !isNumericTypedArray(value) && !isSandboxMap(value) && !isSandboxCollectionIterator(value) &&
-      !isSandboxRegExpIterator(value) && !isSandboxSet(value)) {
-    ancestors.delete(value);
-    return;
-  }
+    assertSnapshotDataDepth(depth, "<snapshot-heap>");
+    let stat = stats.get(value);
+    if (stat === undefined) {
+      stat = {
+        count: 0,
+        cyclic: false,
+        expanded: false
+      };
+      stats.set(value, stat);
+      reached?.(value, depth);
+    }
 
-  const entries = isSandboxRegex(value)
-    ? [getSandboxRegexPattern(value), ...Reflect.ownKeys(getRegexProperties(value)).flatMap(key => {
-      const descriptor = Object.getOwnPropertyDescriptor(getRegexProperties(value), key)!;
-      return "value" in descriptor ? [descriptor.value] : [];
-    })]
-    : isSandboxDate(value)
-    ? dateDataProperties(value).flatMap(([key, descriptor]) => typeof key === "string" ? [descriptor.value] : [])
-    : isSandboxBox(value)
-    ? boxedDataProperties(value).map(([, descriptor]) => descriptor.value)
-    : isSandboxRegExpIterator(value)
-    ? [regexpIteratorState(value).matcher, regexpIteratorState(value).input, ...Object.values(value)]
-    : isSandboxCollectionIterator(value)
-    ? [collectionIteratorState(value).collection, ...Object.values(value)]
-    : isSandboxArguments(value)
-    ? Object.values(Object.getOwnPropertyDescriptors(value)).flatMap((descriptor) =>
-        "value" in descriptor ? [descriptor.value] : []
-      )
-    : isSandboxMap(value)
-      ? [...value.entries].flatMap(([key, entry]) => [key, entry])
-      : isSandboxSet(value)
-        ? [...value.values]
-        : Object.values(value);
-  if (isSandboxMap(value) || isSandboxSet(value)) {
-    serializeCollectionProperties(value, entry => {
-      entries.push(entry);
-      return null;
-    });
-  }
-  for (const entry of entries) {
-    collectContainerStats(entry, stats, ancestors, guestValues, depth + 1, reached, stat.forceHeap);
-  }
-  for (const key of ownSerializableSymbolKeys(value)) {
-    collectContainerStats(key, stats, ancestors, guestValues, depth + 1, reached);
-    const descriptor = Object.getOwnPropertyDescriptor(value, key)!;
-    if ("value" in descriptor)
-      collectContainerStats(descriptor.value, stats, ancestors, guestValues, depth + 1, reached, stat.forceHeap);
-  }
+    stat.count += 1;
+    if (!stat.forceHeap && frame.forceHeap) {
+      stat.forceHeap = true;
+      stat.expanded = false;
+    }
 
-  ancestors.delete(value);
+    if (ancestors.has(value)) {
+      stat.cyclic = true;
+      continue;
+    }
+
+    if (stat.expanded) {
+      continue;
+    }
+
+    stat.expanded = true;
+    ancestors.add(value);
+    pending.push({value, depth, exiting: true});
+
+    const guestEntries: unknown[] = [];
+    if (isSandboxDataView(value)) guestEntries.push(dataViewBuffer(value));
+    if (isNumericTypedArray(value)) guestEntries.push(typedArrayStorage(value).buffer);
+    const guest = isSandboxDataView(value)
+      ? { kind: "dataview", state: captureDataViewState(value, entry => { guestEntries.push(entry); return null; }) }
+      : isNumericTypedArray(value)
+      ? { kind: "float32array", state: captureTypedArrayState(value, entry => { guestEntries.push(entry); return null; }) }
+      : isSandboxArrayBuffer(value) || isSandboxSharedArrayBuffer(value)
+      ? { kind: "arraybuffer", state: captureArrayBufferState(value, entry => { guestEntries.push(entry); return null; }) }
+      : captureGuestHeapNode(value, entry => { guestEntries.push(entry); return null; });
+    if (guest !== undefined) {
+      if (!isNumericTypedArray(value) && !isSandboxArrayBuffer(value) && !isSandboxSharedArrayBuffer(value) && !isSandboxDataView(value)) guestValues.add(value);
+      for (let index = guestEntries.length - 1; index >= 0; index--) {
+        pending.push({value: guestEntries[index], depth: depth + 1, forceHeap: true});
+      }
+      continue;
+    }
+
+    if (!Array.isArray(value) && !isPlainObject(value) && !isSandboxDate(value) &&
+        !isNumericTypedArray(value) && !isSandboxMap(value) && !isSandboxCollectionIterator(value) &&
+        !isSandboxRegExpIterator(value) && !isSandboxSet(value)) {
+      continue;
+    }
+
+    const entries = isSandboxRegex(value)
+      ? [getSandboxRegexPattern(value), ...Reflect.ownKeys(getRegexProperties(value)).flatMap(key => {
+        const descriptor = Object.getOwnPropertyDescriptor(getRegexProperties(value), key)!;
+        return "value" in descriptor ? [descriptor.value] : [];
+      })]
+      : isSandboxDate(value)
+      ? dateDataProperties(value).flatMap(([key, descriptor]) => typeof key === "string" ? [descriptor.value] : [])
+      : isSandboxBox(value)
+      ? boxedDataProperties(value).map(([, descriptor]) => descriptor.value)
+      : isSandboxRegExpIterator(value)
+      ? [regexpIteratorState(value).matcher, regexpIteratorState(value).input, ...Object.values(value)]
+      : isSandboxCollectionIterator(value)
+      ? [collectionIteratorState(value).collection, ...Object.values(value)]
+      : isSandboxArguments(value)
+      ? Object.values(Object.getOwnPropertyDescriptors(value)).flatMap((descriptor) =>
+          "value" in descriptor ? [descriptor.value] : []
+        )
+      : isSandboxMap(value)
+        ? [...value.entries].flatMap(([key, entry]) => [key, entry])
+        : isSandboxSet(value)
+          ? [...value.values]
+          : Object.values(value);
+    // Nested arrays need references too: inline array chains would still
+    // recurse in both encoding and the checkpoint's JSON representation.
+    if (Array.isArray(value) && entries.some(Array.isArray)) stat.forceHeap = true;
+    if (isSandboxMap(value) || isSandboxSet(value)) {
+      serializeCollectionProperties(value, entry => {
+        entries.push(entry);
+        return null;
+      });
+    }
+    pending.push({value, depth, symbols: true});
+    for (let index = entries.length - 1; index >= 0; index--) {
+      pending.push({value: entries[index], depth: depth + 1, forceHeap: stat.forceHeap});
+    }
+  }
 }

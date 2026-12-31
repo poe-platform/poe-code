@@ -21,9 +21,11 @@ it.each(["map-value", "map-key", "set-value", "map-property", "set-property", "m
     leaf.root = value;
     const source = "return 0";
     const empty = serialize({source, currentAstNodeId: 1, scopeChain: [], callStack: [], pendingPromises: [], moduleBindings: {}});
-    for (let cycle = 0; cycle < 2; cycle++) {
-      const dumped = restoreDump(JSON.parse(serializeSafeJSSnapshot({sourceHash: empty.sourceHash, bindings: {value, alias: value}})), {source});
-      const snapshot = {...empty, heap: dumped.heap, scopeChain: [{id: "module", bindings: dumped.bindings}]};
+    for (const format of ["dump", "snapshot"]) {
+      const dumped = format === "dump" ? restoreDump(JSON.parse(serializeSafeJSSnapshot({sourceHash: empty.sourceHash, bindings: {value, alias: value}})), {source}) : undefined;
+      const snapshot = dumped === undefined
+        ? serialize({source, currentAstNodeId: 1, scopeChain: [{id: "module", bindings: {value, alias: value}}], callStack: [], pendingPromises: [], moduleBindings: {}})
+        : {...empty, heap: dumped.heap, scopeChain: [{id: "module", bindings: dumped.bindings}]};
       const scope = restore(JSON.parse(JSON.stringify(snapshot)), {source}).currentScope;
       value = scope.lookup("value").value;
       expect(scope.lookup("alias").value).toBe(value);

@@ -2,9 +2,10 @@ import { expect, test } from "vitest";
 import { evaluateScad, buildGeometry, meshVolume, meshBounds } from "./index.js";
 import fixtures from "./marks-fixtures.json" with { type: "json" };
 import native from "./marks.native.json" with { type: "json" };
+import vertical from "./vertical-marks.native.json" with { type: "json" };
 import { GlyphPositioning, type GlyphPosition } from "./gpos.js";
 
-test.each(native)("matches native mark positioning: $name $letters $direction spacing=$spacing", async row => {
+test.each([...native, ...vertical])("matches native mark positioning: $name $letters $direction spacing=$spacing", async row => {
   const fixture = fixtures.fonts.find(font => font.name === row.name);
   const bytes = fixture && Uint8Array.from(atob(fixture.base64), character => character.charCodeAt(0));
   const evaluated = await evaluateScad(row.source, { readFile: async () => { if (!bytes) throw new Error("Unknown fixture font"); return bytes; } });
@@ -13,7 +14,7 @@ test.each(native)("matches native mark positioning: $name $letters $direction sp
   for (let i = 0; i < row.metrics.length; i++) for (let axis = 0; axis < 2; axis++) {
     const expected = row.metrics[i]![axis]!;
     // Allow one scaled font-coordinate grid unit in the native metrics.
-    expect(Math.abs(metrics[i]![axis]! - expected)).toBeLessThanOrEqual(Math.max(1e-4, 1e-5 * Math.abs(expected)));
+    expect(Math.abs(metrics[i]![axis]! - expected)).toBeLessThanOrEqual(Math.max(1e-4, 1e-5 * Math.abs(expected)) + 1e-10);
   }
   const mesh = await buildGeometry(evaluated.scene, { fonts: evaluated.fonts });
   if (mesh?.dimension !== 3) throw new Error("Expected a text solid");

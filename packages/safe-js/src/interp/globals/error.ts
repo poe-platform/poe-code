@@ -1,4 +1,4 @@
-import type { Budget } from "../budget.js";
+import {isFatalSandboxError, resumableBudgetErrors, type Budget} from "../budget.js";
 import { types } from "#safe-js-platform";
 import { sandboxErrorTypes } from "../../error/shape.js";
 import { errorPrototypes } from "../error-prototypes.js";
@@ -6,7 +6,7 @@ import { createIntrinsicObject, getSandboxPropertyDescriptor, getSandboxPrototyp
 import { getFunctionRealmPrototype } from "../function-realm.js";
 import { sandboxHasProperty } from "../guest-proxy-has.js";
 import { registerBuiltinIdentities } from "../intrinsics.js";
-import { sandboxString, type PrimitiveConversionState } from "../string-coercion.js";
+import { objectToPrimitive, sandboxString, type PrimitiveConversionState } from "../string-coercion.js";
 import { reflectionMethods } from "../reflection-frame.js";
 import type { PropertyOperationState } from "../property-operation-state.js";
 import { retainValues } from "../resources.js";
@@ -108,29 +108,58 @@ export function createErrorPrototypes(realmBudget: Budget, constructors: ErrorGl
         if (receiver === null || typeof receiver !== "object") throw new TypeError("Error.prototype.toString requires an object.");
         const frame = context?.reflectionFrame?.operation === "Error.toString" ? context.reflectionFrame : undefined;
         const progress = (frame?.state ?? {phase: "name"}) as {
-          phase: "name" | "name-string" | "message" | "message-string";
+          phase: "name" | "name-string" | "name-admit" | "message" | "message-string" | "message-admit" | "finish";
           value?: SandboxValue; name?: string; property?: PropertyOperationState; conversion?: PrimitiveConversionState;
         };
         if (frame !== undefined) frame.state = progress as unknown as SandboxValue;
         const release = retainValues(budget, () => [receiver, progress as unknown as SandboxValue]);
         try {
-          if (progress.phase === "name") {
-            progress.value = await readErrorProperty(receiver, "name", budget, context, progress.property ??= {phase: "init"});
-            delete progress.property; progress.phase = "name-string";
+          for (;;) {
+            switch (progress.phase) {
+              case "name": case "message": {
+                const key = progress.phase;
+                progress.value = await readErrorProperty(receiver, key, budget, context, progress.property ??= {phase: "init"});
+                delete progress.property;
+                progress.phase = key === "name" ? "name-string" : "message-string";
+                break;
+              }
+              case "name-string": case "message-string": {
+                if (progress.phase === "name-string" && progress.value === undefined) {
+                  progress.name = "Error";
+                  delete progress.value;
+                  progress.phase = "message";
+                  break;
+                }
+                const value = progress.value;
+                const primitive = value !== null && typeof value === "object"
+                  ? await objectToPrimitive(value, budget, context, new Set(), "string", false,
+                    progress.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}) : value;
+                if (typeof primitive === "symbol") throw new TypeError("Cannot convert a Symbol value to a string");
+                if (typeof primitive === "function") throw new TypeError("Expected a sandbox value.");
+                progress.value = value === undefined ? "" : String(primitive);
+                delete progress.conversion;
+                progress.phase = progress.phase === "name-string" ? "name-admit" : "message-admit";
+                break;
+              }
+              case "name-admit":
+                progress.name = budget.allocateString(progress.value as string);
+                delete progress.value;
+                progress.phase = "message";
+                break;
+              case "message-admit": {
+                const message = budget.allocateString(progress.value as string), name = progress.name!;
+                progress.value = name === "" ? message : message === "" ? name : `${name}: ${message}`;
+                delete progress.name;
+                progress.phase = "finish";
+                break;
+              }
+              case "finish": return budget.allocateString(progress.value as string);
+            }
           }
-          if (progress.phase === "name-string") {
-            progress.name = progress.value === undefined ? "Error" : await sandboxString(progress.value, budget, context, undefined,
-              progress.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
-            delete progress.value; delete progress.conversion; progress.phase = "message";
-          }
-          if (progress.phase === "message") {
-            progress.value = await readErrorProperty(receiver, "message", budget, context, progress.property ??= {phase: "init"});
-            delete progress.property; progress.phase = "message-string";
-          }
-          const message = progress.value === undefined ? "" : await sandboxString(progress.value, budget, context, undefined,
-            progress.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
-          const name = progress.name!;
-          return budget.allocateString(name === "" ? message : message === "" ? name : `${name}: ${message}`);
+        } catch (error) {
+          if (frame !== undefined && isFatalSandboxError(error) && error.budget === "stringLength" &&
+              ["name-admit", "message-admit", "finish"].includes(progress.phase)) resumableBudgetErrors.add(error);
+          throw error;
         } finally { release(); }
       }
     })

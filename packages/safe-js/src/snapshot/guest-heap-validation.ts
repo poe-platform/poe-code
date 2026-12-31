@@ -3666,10 +3666,13 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if (node.operation === "Error.toString") {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Error.toString frame.");
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
-      const phases: Record<string, string[]> = {name: [], "name-string": ["value"], message: ["name"], "message-string": ["name", "value"]};
+      const phases: Record<string, string[]> = {name: [], "name-string": ["value"], "name-admit": ["value"],
+        message: ["name"], "message-string": ["name", "value"], "message-admit": ["name", "value"], finish: ["value"]};
       if (!Object.hasOwn(phases, phase)) throw new TypeError("Invalid Error.toString phase.");
       fields(progress, ["phase", ...phases[phase]], ["property", "conversion"]);
       if (progress.name !== undefined && typeof progress.name !== "string") throw new TypeError("Invalid saved Error name.");
+      if (["name-admit", "message-admit", "finish"].includes(phase) && typeof progress.value !== "string")
+        throw new TypeError("Invalid saved Error text.");
       if (progress.property !== undefined) {
         if (phase !== "name" && phase !== "message") throw new TypeError("Unexpected Error.toString property read.");
         reference(progress.property, ["object"]);

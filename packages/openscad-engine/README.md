@@ -94,9 +94,10 @@ supplied fonts also count toward geometry's asset limits. OpenType glyph
 substitution supports single, multiple, alternate and
 ligature lookups, contextual and chained contextual rules, reverse chaining,
 extension tables and GDEF mark filtering, shared with `textmetrics()`.
-Horizontal text supports mark-to-base, mark-to-ligature and mark-to-mark
+Text supports mark-to-base, mark-to-ligature and mark-to-mark
 anchors, including accents on individual ligature components and stacked marks.
 Right-to-left text keeps combining marks with their base when reversing clusters.
+Vertical text applies mark anchors using its vertical glyph origins and advances.
 The `script` and `language` parameters select font layout tables in both metrics
 and geometry. When `script` is omitted, the first character with a Unicode script
 determines the selection; language subtags fall back to their base language.

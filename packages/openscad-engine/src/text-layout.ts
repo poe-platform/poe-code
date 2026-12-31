@@ -60,7 +60,8 @@ export function* layoutText(parameters: TextParameters, font: OpenTypeFont, step
     characters.length = 0;
     for (let i = clusters.length - 1; i >= 0; i--) for (const character of clusters[i]!) { if (step()) yield; characters.push(character); }
   }
-  const outlineUnit = font.outlineUnit, metricUnit = 100 / 72 / font.unitsPerEm;
+  // The shaping scale rounds 100/72 to its integer grid before glyph scaling.
+  const outlineUnit = font.outlineUnit, metricUnit = 1.38889 / font.unitsPerEm;
   const metric = (value: number): number => Math.round(value * metricUnit * 100000) / 100000;
   allocate(characters.length * 5);
   const positioned: GlyphPosition[] = [];
@@ -70,15 +71,15 @@ export function* layoutText(parameters: TextParameters, font: OpenTypeFont, step
     positioned.push({ id, x: 0, y: 0, advanceX: 0, advanceY: 0 });
   }
   yield* font.position(positioned, step, allocate, vertical, script, language);
-  let advance = 0, advanceY = 0, minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  let advance = 0, crossAdvance = 0, minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   let ascent = -Infinity, descent = Infinity;
   for (const placement of positioned) {
     if (step()) yield;
     const id = placement.id;
     const bounds = yield* font.bounds(id, step, allocate);
     const verticalMetrics = vertical ? font.verticalMetrics(id, bounds) : undefined;
-    const x = verticalMetrics ? -metric(verticalMetrics.originX) : advance + metric(placement.x);
-    const y = verticalMetrics ? -advance - metric(verticalMetrics.originY) : advanceY + metric(placement.y);
+    const x = (verticalMetrics ? crossAdvance - metric(verticalMetrics.originX) : advance) + metric(placement.x);
+    const y = (verticalMetrics ? -advance - metric(verticalMetrics.originY) : crossAdvance) + metric(placement.y);
     result.glyphs.push({ id, x, y });
     if (bounds) {
       const [left, bottom, right, top] = bounds.map((value, i) => (i < 2 ? Math.floor : Math.ceil)(value * outlineUnit / 0.00064) * 0.00064) as [number, number, number, number];
@@ -86,10 +87,10 @@ export function* layoutText(parameters: TextParameters, font: OpenTypeFont, step
       maxX = Math.max(maxX, x + right); maxY = Math.max(maxY, y + top);
       ascent = Math.max(ascent, top); descent = Math.min(descent, bottom);
     }
-    advance += (verticalMetrics ? placement.mark ? 0 : metric(verticalMetrics.advance) : metric(font.advance(id)) + metric(placement.advanceX)) * parameters.spacing;
-    advanceY += metric(placement.advanceY) * parameters.spacing;
+    advance += (verticalMetrics ? (placement.mark ? 0 : metric(verticalMetrics.advance)) - metric(placement.advanceY) : metric(font.advance(id)) + metric(placement.advanceX)) * parameters.spacing;
+    crossAdvance += metric(verticalMetrics ? placement.advanceX : placement.advanceY) * parameters.spacing;
   }
-  result.advance = vertical ? [0, -advance * scale] : [advance * scale, advanceY * scale];
+  result.advance = vertical ? [crossAdvance * scale, -advance * scale] : [advance * scale, crossAdvance * scale];
   const visible = minX !== Infinity;
   if (!visible) return result;
   const dx = vertical

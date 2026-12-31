@@ -65,17 +65,66 @@ export function* unionRegions(regions: Region[], budget: GeometryBudget): Genera
  * Output paths have material on the left. Fonts use nonzero winding; SCAD
  * polygons use even-odd filling, independent of the input path orientations. */
 export function* booleanRegion(operation: "union" | "difference" | "intersection", left: Region, right: Region, budget: GeometryBudget, fillRule: "evenodd" | "nonzero" = "evenodd"): Generator<void, Region> {
-  const segments: Segment[] = [];
+  const items: { contour: Vec2[]; side: number; index: number; min: Vec2; max: Vec2 }[] = [];
   const min: Vec2 = [Infinity, Infinity], max: Vec2 = [-Infinity, -Infinity];
+  for (const [side, region] of [left, right].entries()) for (const contour of region.contours) {
+    if (budget.step()) yield;
+    if (!contour.length) continue;
+    budget.allocate(2, 0);
+    const low: Vec2 = [Infinity, Infinity], high: Vec2 = [-Infinity, -Infinity];
+    for (const point of contour) {
+      if (budget.step()) yield;
+      if (!point.every(Number.isFinite)) throw new TypeError("polygon points must be finite");
+      for (const axis of [0, 1] as const) {
+        low[axis] = Math.min(low[axis], point[axis]); high[axis] = Math.max(high[axis], point[axis]);
+        min[axis] = Math.min(min[axis], point[axis]); max[axis] = Math.max(max[axis], point[axis]);
+      }
+    }
+    items.push({ contour, side, index: items.length, min: low, max: high });
+  }
+  if (!items.length) return { dimension: 2, contours: [] };
+  const epsilon = Math.max((max[0] - min[0]) * 1e-10, (max[1] - min[1]) * 1e-10, ...min.map(n => Math.abs(n) * Number.EPSILON * 16), ...max.map(n => Math.abs(n) * Number.EPSILON * 16));
+  // A gap on either axis makes contours independent. Keep touching bounds and
+  // nested paths together, including holes and nonzero-winding font outlines.
+  // All groups retain the original tolerance and vertex-grid origin.
+  let groups = [items];
+  for (const axis of [0, 1] as const) {
+    const next: typeof groups = [];
+    for (const group of groups) {
+      if (budget.step(group.length * Math.ceil(Math.log2(group.length + 1)))) yield;
+      group.sort((a, b) => a.min[axis] - b.min[axis]);
+      let end = -Infinity, part: typeof items = [];
+      for (const item of group) {
+        if (budget.step()) yield;
+        if (item.min[axis] - end > epsilon && part.length) { next.push(part); part = []; }
+        part.push(item); end = Math.max(end, item.max[axis]);
+      }
+      next.push(part);
+    }
+    groups = next;
+  }
+  const contours: Vec2[][] = [];
+  for (const group of groups) {
+    if (budget.step(group.length * Math.ceil(Math.log2(group.length + 1)))) yield;
+    group.sort((a, b) => a.index - b.index);
+    const a: Region = { dimension: 2, contours: [] }, b: Region = { dimension: 2, contours: [] };
+    for (const item of group) {
+      if (budget.step()) yield;
+      (item.side === 0 ? a : b).contours.push(item.contour);
+    }
+    const result = yield* arrangeRegion(operation, a, b, budget, fillRule, min, epsilon);
+    for (const contour of result.contours) { if (budget.step()) yield; contours.push(contour); }
+  }
+  return { dimension: 2, contours, ...(left.color ? { color: left.color } : {}) };
+}
+
+function* arrangeRegion(operation: "union" | "difference" | "intersection", left: Region, right: Region, budget: GeometryBudget, fillRule: "evenodd" | "nonzero", min: Vec2, epsilon: number): Generator<void, Region> {
+  const segments: Segment[] = [];
   for (const region of [left, right]) for (const contour of region.contours) for (let i = 0; i < contour.length; i++) {
     if (budget.step()) yield;
     const a = contour[i]!, b = contour[(i + 1) % contour.length]!;
-    if (!a.every(Number.isFinite)) throw new TypeError("polygon points must be finite");
-    for (const axis of [0, 1] as const) { min[axis] = Math.min(min[axis], a[axis]); max[axis] = Math.max(max[axis], a[axis]); }
     if (a[0] !== b[0] || a[1] !== b[1]) { budget.allocate(2, 0); segments.push({ a, b, cuts: [0, 1] }); }
   }
-  if (!segments.length) return { dimension: 2, contours: [] };
-  const epsilon = Math.max((max[0] - min[0]) * 1e-10, (max[1] - min[1]) * 1e-10, ...min.map(n => Math.abs(n) * Number.EPSILON * 16), ...max.map(n => Math.abs(n) * Number.EPSILON * 16));
   const addCut = (segment: Segment, t: number): void => {
     const distance = epsilon / Math.hypot(segment.b[0] - segment.a[0], segment.b[1] - segment.a[1]);
     if (t > distance && t < 1 - distance) { budget.allocate(1, 0); segment.cuts.push(t); }

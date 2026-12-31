@@ -1,6 +1,6 @@
 import { fork, type ChildProcess } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import type { BudgetOptions } from "../../src/interp/budget.js";
+import type { BudgetOptions } from "../../dist/interp/budget.js";
 import type { executeTest262 } from "./execute.js";
 import type { Test262Variant } from "./metadata.js";
 import { isTest262ExecutionResult } from "./execution-result.js";

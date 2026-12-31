@@ -1,6 +1,6 @@
 import { Test262Agents } from "./agents.js";
-import type {SourceResolver} from "../../src/modules/source-graph.js";
-import type { BudgetOptions } from "../../src/interp/budget.js";
+import type {SourceResolver} from "../../dist/modules/source-graph.js";
+import type { BudgetOptions } from "../../dist/interp/budget.js";
 import { prepareTest262, type Test262Variant } from "./metadata.js";
 import { createTest262Realm } from "./realm.js";
 import { classifyScriptOutcome, type Test262Result } from "./result.js";

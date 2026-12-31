@@ -14,13 +14,14 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): { reco
   const records: string[][] = [["$", settings.get("f") ?? "1", settings.get("ts") ?? "0.000005"]];
   const scopes: CircuitScope[] = [];
   const aliases: Readonly<Record<string, string>> = {
-    Triac: "206", Diac: "203", SCR: "177", Triode: "173", tt: "169",
+    Scope: "403", Triac: "206", Diac: "203", SCR: "177", Triode: "173", tt: "169",
     Lamp: "181",
     TunnelDiode: "175", Varactor: "176", Latch: "168", DAC: "166", ADC: "167", mux: "184", dmux: "185", ssd: "157", SparkGap: "187", Ammeter: "370", PhaseComp: "161", VCO: "158", And: "150", Nand: "151", Or: "152", Nor: "153", Xor: "154", DFlipFlop: "155", JKFlipFlop: "156", LED: "162", VarRail: "172", sw: "170", as: "159", as2: "160", pt: "174", CC2: "179", tl: "171", dd: "419", ctr: "164", aout: "211", rl: "178", Schmitt: "182", InvertingSchmitt: "183"
   };
   const relayModels = new Map<string, { flags: number; params: string[] }>();
   const zenerModels = new Map<string, string[]>();
   const mosModels = new Map<string, { flags: number; params: string[] }>();
+  let elementCount = 0;
   for (const element of root.children) {
     const name = element.name;
     if (name === "tm") {
@@ -89,7 +90,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): { reco
     }
     if (name === "adj") continue;
     if (records.length > limits.maxElements) throw new Error("circuit element limit exceeded");
-    if ((element.children.length && name !== "cr" && name !== "Comparator" && name !== "nor") || (element.text.trim() && name !== "rw" && name !== "ROM")) throw new Error(`unsupported nested content in <${name}>`);
+    if ((element.children.length && name !== "cr" && name !== "Comparator" && name !== "nor" && name !== "Scope") || (element.text.trim() && name !== "rw" && name !== "ROM")) throw new Error(`unsupported nested content in <${name}>`);
     const attributes = new Map(element.attributes.map(a => [a.name, a.value]));
     const get = (key: string, fallback = ""): string => {
       const value = attributes.get(key); attributes.delete(key); return value ?? fallback;
@@ -104,6 +105,11 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): { reco
       params = [];
       if (name === "g") get("sy");
       if (name === "O") get("sc");
+    } else if (name === "Scope") {
+      if (element.children.length !== 1 || element.children[0]!.name !== "o") throw new Error("invalid embedded scope content");
+      if (scopes.length >= limits.maxElements) throw new Error("circuit scope limit exceeded");
+      scopes.push(readXmlScope(element.children[0]!, elementCount));
+      params = [];
     } else if (name === "dcmp") {
       const bits = get("bi", "4");
       params = [bits, get("bo", "0"), ...Array.from({ length: 3 }, (_, pin) => get(`v${2 * Number(bits) + pin}`, "0"))];
@@ -267,6 +273,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): { reco
     if (attributes.size) throw new Error(`unsupported attribute '${attributes.keys().next().value}' on <${name}>`);
     records.push([Object.hasOwn(aliases, name) ? aliases[name]! : name, ...coordinates,
       name === "LED" ? String(flagValue + (flagValue & 2 ? 0 : 2)) : flags, ...params]);
+    elementCount++;
   }
   return { records, scopes };
 }

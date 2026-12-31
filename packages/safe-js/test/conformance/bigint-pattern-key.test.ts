@@ -1,9 +1,9 @@
 import { expect, it } from "vitest";
 import { createTest262Realm } from "./realm.js";
-import { run } from "../../src/run.js";
-import { dump } from "../../src/dump.js";
-import { restore } from "../../src/restore.js";
-import { lint } from "../../src/lint/index.js";
+import { run } from "../../dist/run.js";
+import { dump } from "../../dist/dump.js";
+import { restore } from "../../dist/restore.js";
+import { lint } from "../../dist/lint/index.js";
 
 // LiteralPropertyName : NumericLiteral uses ToString(NumericValue).
 it.each([

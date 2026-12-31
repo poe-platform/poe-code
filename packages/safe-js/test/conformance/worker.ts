@@ -1,6 +1,6 @@
-import {createRootedSourceResolver} from "../../src/modules/source-files.js";
+import {createRootedSourceResolver} from "../../dist/modules/source-files.js";
 import { pathToFileURL } from "node:url";
-import type { BudgetOptions } from "../../src/interp/budget.js";
+import type { BudgetOptions } from "../../dist/interp/budget.js";
 import { executeTest262 } from "./execute.js";
 import type { Test262Variant } from "./metadata.js";
 

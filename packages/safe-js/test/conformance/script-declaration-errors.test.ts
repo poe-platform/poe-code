@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
 import { createTest262Realm } from "./realm.js";
 import { classifyScriptOutcome } from "./result.js";
-import { getSandboxDataProperty } from "../../src/interp/object-model.js";
-import { isSandboxClosure, type SandboxValue } from "../../src/interp/values.js";
+import { getSandboxDataProperty } from "../../dist/interp/object-model.js";
+import { isSandboxClosure, type SandboxValue } from "../../dist/interp/values.js";
 
 it.each(["let undefined;", "const NaN=0;", "class Infinity {}", '"use strict";let undefined;'])("creates a guest SyntaxError for restricted global declaration %s", async source => {
   const realm=createTest262Realm();

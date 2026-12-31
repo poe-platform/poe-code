@@ -168,10 +168,8 @@ export function* linearExtrude(region: Region, height: number, direction: Vec3, 
 
 export function* rotateExtrude(region: Region, angle: number, start: number, segments: number, budget: GeometryBudget): Generator<void, Mesh> {
   const result: Mesh = { dimension: 3, vertices: [], faces: [] };
-  if (!Number.isFinite(angle) || !Number.isFinite(start) || angle === 0) return result;
   angle = Math.max(-360, Math.min(360, angle));
   const cap = yield* triangulateRegion(region, budget), boundary = yield* boundaryEdges(cap, budget);
-  if (cap.vertices.some(p => p[0] < 0) && cap.vertices.some(p => p[0] > 0)) throw new TypeError("rotate_extrude profile crosses the rotation axis");
   const negative = cap.vertices.some(p => p[0] < 0);
   const count = cap.vertices.length, closed = Math.abs(angle) === 360, rings = closed ? segments : segments + 1;
   budget.allocate(count * rings, boundary.length * segments + (closed ? 0 : cap.faces.length * 2));

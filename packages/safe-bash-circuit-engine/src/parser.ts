@@ -8,7 +8,7 @@ const kinds: Readonly<Record<string, ElementKind>> = {
   Fuse: "fuse", "181": "lamp", WattmeterTrue: "wattmeter",
   w: "wire", rw: "wire", g: "ground", r: "resistor", ThermistorNTC: "resistor", m: "memristor", c: "capacitor", pc: "capacitor", l: "inductor", T: "transformer", cr: "crystal", Gyrator: "gyrator",
   v: "voltage", R: "rail", A: "rail", n: "rail", "172": "rail", "170": "sweep", i: "current", s: "switch", S: "switch", O: "probe", p: "probe", "211": "audio-output", x: "text", b: "box", Line: "line", ln: "label", "207": "label",
-  "187": "spark-gap", "370": "ammeter", "200": "am-source", AM: "am-source", "201": "fm-source", FM: "fm-source", Comparator: "comparator", nor: "norton", "182": "schmitt", "183": "schmitt", "178": "relay", "171": "transmission-line", "174": "potentiometer", "179": "current-conveyor", "159": "analog-switch", "160": "analog-switch", d: "diode", z: "diode", "176": "diode", "175": "diode", "162": "led", a: "opamp", f: "mosfet", j: "jfet", L: "logic-input", M: "logic-output", I: "inverter",
+  "187": "spark-gap", "370": "ammeter", "200": "am-source", AM: "am-source", "201": "fm-source", FM: "fm-source", "403": "scope", Comparator: "comparator", nor: "norton", "182": "schmitt", "183": "schmitt", "178": "relay", "171": "transmission-line", "174": "potentiometer", "179": "current-conveyor", "159": "analog-switch", "160": "analog-switch", d: "diode", z: "diode", "176": "diode", "175": "diode", "162": "led", a: "opamp", f: "mosfet", j: "jfet", L: "logic-input", M: "logic-output", I: "inverter",
   "150": "and", "151": "nand", "152": "or", "153": "nor", "154": "xor", Xnor: "xnor", "155": "flip-flop", "156": "flip-flop", "158": "vco", "161": "phase-comparator", "165": "timer", "163": "decade", "164": "binary-counter", "168": "latch", "419": "decimal-display", ROM: "rom", SipoShift: "shift-register", PisoShift: "shift-register", "166": "dac", "167": "adc", "184": "multiplexer", "185": "demultiplexer", "157": "segment-display", SevenSegDecoder: "segment-decoder", t: "transistor"
 };
 
@@ -34,7 +34,7 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
   let hasHeader = xml;
   const parsed = xml ? xmlCircuitRecords(source, limits) : { records: source.split("\n").map(tokens), scopes: [] };
   const { records, scopes } = parsed;
-  const legacyScopes: string[][] = [];
+  const legacyScopes: { words: string[]; embeddedElement?: number }[] = [];
   const transistorModels = new Map<string, number[]>();
   for (const [index, words] of records.entries()) {
     let type = words[0];
@@ -73,7 +73,7 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
     }
     if (type === "o") {
       if (legacyScopes.length >= limits.maxElements) fail("circuit scope limit exceeded");
-      legacyScopes.push(words); continue;
+      legacyScopes.push({ words }); continue;
     }
     // Sliders and viewport metadata carry no circuit branches.
     if (["h", "&", "%", "?", "B"].includes(type)) continue;
@@ -86,7 +86,14 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
     const flags = number(5);
     if (!Number.isSafeInteger(flags) || flags < 0) fail("invalid flags");
     let params: number[] = [], label = "";
-    if (kind === "digital-comparator") {
+    if (kind === "scope") {
+      if (flags !== 0) fail("unsupported embedded scope flags");
+      if (!xml) {
+        if (!words[6] || words.length !== 7) fail("invalid embedded scope record");
+        if (legacyScopes.length >= limits.maxElements) fail("circuit scope limit exceeded");
+        legacyScopes.push({ words: ["o", ...words[6]!.split("_")], embeddedElement: elements.length });
+      }
+    } else if (kind === "digital-comparator") {
       params = [number(6, 4), number(7, 0), number(8, 0), number(9, 0), number(10, 0)];
       if (!Number.isInteger(params[0]) || params[0]! < 1 || params[0]! > 32) fail("digital comparator bit count must be 1..32");
       if (![0, 2].includes(params[1]!) || flags & ~7169) fail("unsupported digital comparator layout");
@@ -430,7 +437,7 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
   }
   if (!elements.length && !hasHeader) throw new Error("circuit contains no elements");
   const elementTypes = elements.map(e => e.type);
-  scopes.push(...legacyScopes.map((words, i) => readLegacyScope(words, i, elementTypes, displayFlags)));
+  scopes.push(...legacyScopes.map(({ words, embeddedElement }, i) => readLegacyScope(words, i, elementTypes, displayFlags, embeddedElement)));
   for (const scope of scopes) if (scope.element >= elements.length || scope.plots.some(p => p.element >= elements.length))
     throw new Error("scope references an unavailable circuit element");
   return Object.freeze({ elements: Object.freeze(elements), timeStep, flags: displayFlags,

@@ -2,6 +2,9 @@ import { parseXml, type XmlElement } from "@poe-code/xml-ast";
 import { readXmlScope } from "./scopes.js";
 import type { CircuitLimits, CircuitScope, SubcircuitPort } from "./types.js";
 
+// Charge-voltage curves exposed by the public battery editor.
+const batteryCurves = ["0=0.8\n10=0.95\n20=1.05\n40=1.18\n60=1.28\n80=1.38\n90=1.43\n100=1.55", "0=3.00\n5=3.30\n10=3.45\n20=3.55\n30=3.62\n40=3.68\n50=3.73\n60=3.79\n70=3.87\n80=3.97\n90=4.08\n95=4.15\n100=4.20", "0=1.00\n10=1.15\n20=1.20\n50=1.25\n80=1.30\n90=1.33\n100=1.40", "0=1.00\n10=1.15\n20=1.20\n50=1.22\n80=1.25\n90=1.28\n100=1.35", "0=1.75\n10=1.90\n20=1.95\n50=2.05\n80=2.10\n90=2.12\n100=2.15"];
+
 export interface XmlCircuitRecords {
   records: string[][];
   scopes: CircuitScope[];
@@ -123,7 +126,7 @@ function readRecords(root: XmlElement, limits: CircuitLimits, models: Map<string
     }
     if (name === "adj") continue;
     if (++budget.count > limits.maxElements || records.length > limits.maxElements) throw new Error("circuit element limit exceeded");
-    if ((element.children.length && name !== "cr" && name !== "Comparator" && name !== "nor" && name !== "Scope" && name !== "cc" && name !== "Optocoupler") || (element.text.trim() && name !== "rw" && name !== "ROM" && name !== "SRAM" && name !== "ins")) throw new Error(`unsupported nested content in <${name}>`);
+    if ((element.children.length && name !== "cr" && name !== "Comparator" && name !== "nor" && name !== "Scope" && name !== "cc" && name !== "Optocoupler") || (element.text.trim() && name !== "rw" && name !== "ROM" && name !== "SRAM" && name !== "ins" && name !== "Battery")) throw new Error(`unsupported nested content in <${name}>`);
     const attributes = new Map(element.attributes.map(a => [a.name, a.value]));
     const get = (key: string, fallback = ""): string => {
       const value = attributes.get(key); attributes.delete(key); return value ?? fallback;
@@ -136,7 +139,7 @@ function readRecords(root: XmlElement, limits: CircuitLimits, models: Map<string
     }
     const coordinates = get("x").trim().split(" ").filter(Boolean);
     if (coordinates.length !== 4) throw new Error(`invalid coordinates on <${name}>`);
-    let flags = get("f", name === "Ammeter" ? "3" : name === "Triode" || name === "Triac" ? "2" : name === "SCR" ? "3" : "0");
+    let flags = get("f", name === "Ammeter" || name === "Battery" ? "3" : name === "Triode" || name === "Triac" ? "2" : name === "SCR" ? "3" : "0");
     const flagValue = Number(flags);
     if (!Number.isSafeInteger(flagValue) || flagValue < 0) throw new Error(`invalid flags on <${name}>`);
     let params: string[];
@@ -212,6 +215,18 @@ function readRecords(root: XmlElement, limits: CircuitLimits, models: Map<string
     else if (name === "Triac") params = [get("ti", ".01"), get("hi", ".0082"), get("cr", "100"), get("st", "false")];
     else if (name === "Diac") params = [get("ron", "500"), get("roff", "100000000"), get("bd", "30"), get("hc", ".01")];
     else if (name === "Fuse") params = [get("re", ".0613"), get("i2", "6.73"), get("he", "0"), get("bl", "false")];
+    else if (name === "Battery") {
+      const chemistry = Number(get("bt", "1")), initial = get("isoc", "1");
+      if (!Number.isInteger(chemistry) || chemistry < -1 || chemistry >= batteryCurves.length) throw new Error("unsupported battery chemistry");
+      if (chemistry !== -1 && element.text.trim()) throw new Error("unexpected built-in battery curve");
+      const curve = chemistry === -1 ? element.text.trim() : batteryCurves[chemistry]!;
+      const points = curve.split("\n").filter(line => line.trim()).flatMap(line => {
+        const pair = line.trim().split("=");
+        if (pair.length !== 2 || pair.some(value => !value.trim() || !Number.isFinite(Number(value)))) throw new Error("invalid battery voltage table");
+        return [String(Number(pair[0]) / 100), pair[1]!.trim()];
+      });
+      params = [get("r0", ".01"), get("r1", ".02"), get("c1", "2000"), get("cap", "2"), initial, get("soc", initial), String(chemistry), ...points];
+    }
     else if (name === "Lamp") params = [get("te", "300"), get("np", "100"), get("nv", "120"), get("wa", ".4"), get("co", ".4")];
     else if (name === "SCR") {
       params = ["0", "0", get("tr", ".01"), get("ho", ".0082"), get("gr", "50")];

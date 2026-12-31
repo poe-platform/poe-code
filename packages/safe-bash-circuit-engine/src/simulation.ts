@@ -1,3 +1,4 @@
+import { batteryVoltage } from "./battery.js";
 import { evaluateExpression, type ExpressionValue } from "./expression.js";
 import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, type CircuitState, type ElementState, type Point } from "./types.js";
 import { ScopeHistory } from "./scope-history.js";
@@ -247,6 +248,7 @@ export class CircuitSimulation {
   private readonly antennaPhases = new Map<number, number>();
   private readonly sweeps = new Map<number, { phase: number; frequency: number; direction: number }>();
   private relays = new Map<number, { position: number; target: number; contact: number }>();
+  private batteries = new Map<number, { voltage: number; current: number }>();
   private varactorCurrents = new Map<number, number>();
   private wattmeters = new Map<number, { sum: number; cycleSum: number; cycleSteps: number;
     minimum: number; maximum: number; threshold: number; above: boolean; crossed: boolean; average?: number }>();
@@ -639,7 +641,7 @@ export class CircuitSimulation {
     this.capacitorResistance = series;
     let size = this.nodeCount;
     this.sourceIndices = circuit.elements.map(e => {
-      const count = e.kind === "custom-logic" ? e.customLogic!.triState ? 0 : e.customLogic!.outputs.length : e.kind === "loadable-counter" ? e.params[0]! + 1 : e.kind === "adder" ? e.params[0]! + 1 : e.kind === "digital-comparator" ? 3 : e.kind === "bus-input" ? e.params[0]! : e.kind === "shift-register" ? e.type === "PisoShift" ? 1 : e.params[0]! : e.kind === "dac" ? 1 : e.kind === "adc" ? e.params[0]! : e.kind === "multiplexer" ? e.params[1] === 2 ? e.params[2]! : 1 : e.kind === "demultiplexer" ? 2 ** e.params[0]! : e.kind === "segment-decoder" ? 7 : e.kind === "vco" ? 3 : e.kind === "flip-flop" ? 2 : (e.kind === "decade" || e.kind === "binary-counter" || e.kind === "latch") ? e.params[0]! : ["sequence-generator", "controlled-voltage", "photocurrent", "ammeter", "wattmeter", "voltage", "rail", "sweep", "am-source", "fm-source", "opamp", "comparator", "norton", "phase-comparator", "current-conveyor", "logic-input", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind) ? 1 : 0;
+      const count = e.kind === "custom-logic" ? e.customLogic!.triState ? 0 : e.customLogic!.outputs.length : e.kind === "loadable-counter" ? e.params[0]! + 1 : e.kind === "adder" ? e.params[0]! + 1 : e.kind === "digital-comparator" ? 3 : e.kind === "bus-input" ? e.params[0]! : e.kind === "shift-register" ? e.type === "PisoShift" ? 1 : e.params[0]! : e.kind === "dac" ? 1 : e.kind === "adc" ? e.params[0]! : e.kind === "multiplexer" ? e.params[1] === 2 ? e.params[2]! : 1 : e.kind === "demultiplexer" ? 2 ** e.params[0]! : e.kind === "segment-decoder" ? 7 : e.kind === "vco" ? 3 : e.kind === "flip-flop" ? 2 : (e.kind === "decade" || e.kind === "binary-counter" || e.kind === "latch") ? e.params[0]! : ["battery", "sequence-generator", "controlled-voltage", "photocurrent", "ammeter", "wattmeter", "voltage", "rail", "sweep", "am-source", "fm-source", "opamp", "comparator", "norton", "phase-comparator", "current-conveyor", "logic-input", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind) ? 1 : 0;
       const offset = size; size += count; return count ? offset : -1;
     });
     for (const [i, e] of circuit.elements.entries()) if (!internalNodes.has(e) && e.label && ["label", "probe", "ammeter"].includes(e.kind)) {
@@ -736,6 +738,9 @@ export class CircuitSimulation {
   }
 
   private initialState(): CircuitState {
+    this.batteries.clear();
+    for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "battery")
+      this.batteries.set(i, { voltage: 0, current: 0 });
     this.gateDelays.clear();
     this.expressionOutputs.clear();
     this.scrResistances.clear();
@@ -770,6 +775,7 @@ export class CircuitSimulation {
       ...(e.kind === "led-matrix" ? { ledBrightness: this.state?.elements[i]?.ledBrightness ?? Array(e.params[0]! * e.params[1]!).fill(0) } : {}),
       ...(e.kind === "wattmeter" ? { averagePower: 0 } : {}),
       ...(e.kind === "lamp" ? { temperature: e.params[0]!, resistance: lampResistance(e.params[0]!, e.params) } : {}),
+      ...(e.kind === "battery" ? { stateOfCharge: Math.min(1, e.params[this.resetBias ? 4 : 5]!) } : {}),
       ...(e.kind === "memristor" ? { dopedWidth: e.params[2]!,
         resistance: e.params[0]! * (e.params[2]! / e.params[3]!) + e.params[1]! * (1 - e.params[2]! / e.params[3]!) } : {}),
       voltage: e.type === "176" ? e.params[1]! : e.kind === "capacitor" ? this.initialCapacitorVoltages[i]! : e.kind === "crystal" ? e.params[4]! : 0,
@@ -997,6 +1003,14 @@ export class CircuitSimulation {
     let sampled = solution;
     const opampInputs = this.amplifierNodes.map(([minus = -1, plus = -1]) =>
       (plus < 0 ? 0 : solution[plus]!) - (minus < 0 ? 0 : solution[minus]!));
+    const batteries = new Map<number, { resistance: number; capacitorResistance: number; history: number; voltage: number }>();
+    for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "battery") {
+      this.work += e.params.length * 4;
+      const previous = this.batteries.get(i)!, capacitorResistance = timeStep / (2 * e.params[2]!);
+      const resistance = e.params[1]! * capacitorResistance / (e.params[1]! + capacitorResistance);
+      batteries.set(i, { resistance, capacitorResistance, history: resistance * (previous.voltage / capacitorResistance + previous.current),
+        voltage: batteryVoltage(this.state.elements[i]!.stateOfCharge!, e.params) });
+    }
     const opampLinear: boolean[] = [];
     const opampReversed = new Set<number>();
     const digital = [...this.digital];
@@ -1118,7 +1132,11 @@ export class CircuitSimulation {
     let channelLimited = false, opampTransition = false, junctionLimited = false;
     for (const [i, e] of this.solverCircuit.elements.entries()) {
       const [a = -1, b = -1, output = -1] = this.nodes[i]!, previous = this.state.elements[i]!;
-      if (e.expression !== undefined || e.kind === "photocurrent") {
+      if (e.kind === "battery") {
+        const battery = batteries.get(i)!, k = this.sourceIndices[i]!;
+        voltageSource(a, b, k, battery.history - battery.voltage);
+        add(k, k, -e.params[0]! - battery.resistance);
+      } else if (e.expression !== undefined || e.kind === "photocurrent") {
         const count = e.params[0]!, pins = this.nodes[i]!;
         const positive = count ? pins[count]! : b, negative = count ? pins[count + 1]! : a;
         const value = this.expressionValue(i, solution, timeStep);
@@ -1929,6 +1947,7 @@ export class CircuitSimulation {
     const voltageAt = (node: number): number => node < 0 ? 0 : solution[node]!;
     const nextVaractorCurrents = new Map<number, number>();
     const nextCrystals = new Map(this.crystals);
+    const nextBatteries = new Map(this.batteries);
     const elements: ElementState[] = this.solverCircuit.elements.map((e, i) => {
       const voltages = this.nodes[i]!.map(voltageAt);
       let ledBrightness: number[] | undefined;
@@ -1962,7 +1981,16 @@ export class CircuitSimulation {
         const inductance = e.params[0]! / (e.params[3]! > 0 ? 1 + (previous.current / e.params[3]!) ** 2 : 1);
         amperes = previous.current + timeStep / ((trapezoidal ? 2 : 1) * inductance) * (voltage + (trapezoidal ? previous.voltage : 0));
       }
-      if (e.kind === "ammeter" || e.kind === "wattmeter") amperes = solution[this.sourceIndices[i]!]!;
+      if (e.kind === "battery" || e.kind === "ammeter" || e.kind === "wattmeter") amperes = solution[this.sourceIndices[i]!]!;
+      let stateOfCharge: number | undefined;
+      if (e.kind === "battery") {
+        const battery = batteries.get(i)!, history = this.batteries.get(i)!;
+        const voltage = battery.history + battery.resistance * amperes;
+        const current = (voltage - history.voltage) / battery.capacitorResistance - history.current;
+        stateOfCharge = Math.min(1, previous.stateOfCharge! - amperes * timeStep / (3600 * e.params[3]!));
+        if (![voltage, current, stateOfCharge].every(Number.isFinite)) throw new Error("circuit numerical overflow");
+        nextBatteries.set(i, { voltage, current });
+      }
       if (e.kind === "current") amperes = this.initialCurrents[i]!;
       if (e.kind === "voltage" || e.kind === "rail" || e.kind === "sweep" || e.kind === "am-source" || e.kind === "fm-source") amperes = solution[this.sourceIndices[i]!]! * (e.kind === "voltage" || e.kind === "am-source" || e.kind === "fm-source" ? -1 : 1);
       if (outputDevice || e.kind === "logic-input") amperes = solution[this.sourceIndices[i]!]!;
@@ -2189,6 +2217,7 @@ export class CircuitSimulation {
         if (![power, meter.sum, meter.cycleSum, meter.threshold].every(Number.isFinite)) throw new Error("circuit numerical overflow");
       }
       return { voltage, current: amperes, voltages, currents, charge: 0, ...memristors.get(i), ...lamps.get(i), ...fuses.get(i),
+        ...(stateOfCharge === undefined ? {} : { stateOfCharge }),
         ...(meter ? { averagePower: meter.average ?? meter.sum / this.steps } : {}),
         ...(e.kind === "decimal-display" || e.kind === "segment-display" ? { displayValue: digital[i]! } : {}),
         ...(ledBrightness ? { ledBrightness } : {}),
@@ -2206,7 +2235,7 @@ export class CircuitSimulation {
         elements[i] = { ...elements[i]!, secondaryCharge };
       }
     }
-    this.crystals = nextCrystals; this.varactorCurrents = nextVaractorCurrents; this.relays = relays;
+    this.crystals = nextCrystals; this.varactorCurrents = nextVaractorCurrents; this.relays = relays; this.batteries = nextBatteries;
     for (const [i, line] of this.transmissionLines) {
       const voltages = elements[i]!.voltages;
       const left = 2 * (voltages[2]! - voltages[0]!) - line.incoming[0]!;

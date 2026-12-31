@@ -7,7 +7,7 @@ const kinds: Readonly<Record<string, ElementKind>> = {
   "212": "controlled-voltage", "213": "controlled-current", cv: "controlled-voltage", ci: "controlled-current",
   "405": "led-matrix", LEDArray: "led-matrix", "208": "custom-logic", cl: "custom-logic", SeqGen: "sequence-generator", Optocoupler: "subcircuit", cc: "subcircuit", ins: "instruction-display", FullAdder: "adder", HalfAdder: "adder", bli: "bus-input", bs: "bus-splitter", dcmp: "digital-comparator",
   "206": "triac", "203": "diac", "177": "scr", "173": "triode", "169": "tapped-transformer",
-  Fuse: "fuse", "181": "lamp", WattmeterTrue: "wattmeter",
+  Battery: "battery", Fuse: "fuse", "181": "lamp", WattmeterTrue: "wattmeter",
   w: "wire", rw: "wire", g: "ground", r: "resistor", ThermistorNTC: "resistor", m: "memristor", c: "capacitor", pc: "capacitor", l: "inductor", T: "transformer", cr: "crystal", Gyrator: "gyrator",
   v: "voltage", R: "rail", A: "rail", n: "rail", "172": "rail", "170": "sweep", i: "current", s: "switch", S: "switch", O: "probe", p: "probe", "211": "audio-output", x: "text", b: "box", Line: "line", "423": "line", ln: "label", "207": "label",
   "187": "spark-gap", "370": "ammeter", "200": "am-source", AM: "am-source", "201": "fm-source", FM: "fm-source", "403": "scope", Comparator: "comparator", nor: "norton", "182": "schmitt", "183": "schmitt", "178": "relay", "171": "transmission-line", "174": "potentiometer", "179": "current-conveyor", "159": "analog-switch", "160": "analog-switch", d: "diode", z: "diode", "176": "diode", "175": "diode", "162": "led", a: "opamp", f: "mosfet", j: "jfet", L: "logic-input", M: "logic-output", I: "inverter",
@@ -350,6 +350,13 @@ function parseRecords(parsed: XmlCircuitRecords, limits: CircuitLimits, xml: boo
       if (xml && words[10] !== undefined) params.push(number(10), number(11), number(12));
       if (xml && words[13] !== undefined) params.push(number(13), number(14));
       if (params[1]! <= 0) fail("FET beta must be positive");
+    } else if (kind === "battery") {
+      if (!xml) fail("Battery requires XML parameters and a charge-voltage curve");
+      params = words.slice(6).map((_, index) => number(index + 6));
+      if (params.length < 11 || params.length % 2 !== 1 || params[0]! < 0 || params.slice(1, 4).some(value => value <= 0)) fail("invalid battery parameters");
+      if (params[7] !== 0 || params.at(-2) !== 1) fail("battery curve must span 0 to 100 percent");
+      for (let index = 9; index < params.length; index += 2)
+        if (params[index]! <= params[index - 2]!) fail("battery charge points must increase");
     } else if (kind === "fuse") {
       params = [number(6, .0613), number(7, 6.73), number(8, 0), words[9] === "true" ? 1 : 0];
       if (params[0]! <= 0 || params[1]! < 0 || words[9] !== undefined && !["true", "false"].includes(words[9])) fail("invalid fuse parameters");

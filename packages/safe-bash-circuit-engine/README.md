@@ -51,6 +51,8 @@ unsupported; unknown components or electrical attributes produce errors.
 DTD declarations are rejected and XML parsing is bounded by resource limits.
 Controlled voltage/current sources (`212`/`213`, XML `<VCVS>`/`<VCCS>`, `<cv>`/`<ci>`) support bounded arithmetic expressions, `abs`, `sin`, `cos`, `step`, `clamp`, and `pwl`. Chip inputs use `a`, `b`, and subsequent letters; named voltage probes and ammeters use `v(name)`/`i(name)`, with `dvdt(name)`/`didt(name)` for derivatives. `t`, `timestep`, and `lastoutput` support ramps and discrete integration. Expressions never execute JavaScript. Unknown names and unsupported syntax produce errors.
 
+XML batteries preserve their chemistry or custom charge-voltage curve, series resistance, RC polarization, capacity and saved charge. Reset restores the configured initial charge and clears polarization. Charge is capped at 100%; depleted cells extend the measured voltage curve below zero charge. Voltage and charge labels follow the saved display flags.
+
 XML voltage sources and rails support internal series resistance (`ir`), including voltage drop under load and finite current between parallel supplies. Their labels retain the specified voltage.
 Noise sources start at zero, then hold one uniform sample per timestep between bias minus amplitude and bias plus amplitude. Reset reproduces the local noise sequence.
 Variable rails retain the saved slider setting at its original resolution;

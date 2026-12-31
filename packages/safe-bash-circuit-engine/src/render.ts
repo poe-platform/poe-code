@@ -1,3 +1,4 @@
+import { batteryVoltage } from "./battery.js";
 import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, type CircuitState, type Point } from "./types.js";
 import { instructionText } from "./instruction-display.js";
 import { elementPins } from "./geometry.js";
@@ -554,6 +555,10 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         emit(`<path d="M${f(right)} 0H${f(length)}" stroke="${voltageColor(measurement.voltages[1]!)}"/>`);
         emit(`<path d="M${f(cx)} ${f(cy)}V${f(cy / 2)}H${f(tip)}V${6 * side}m-4 ${6 * side}l4 ${-6 * side}l4 ${6 * side}" stroke="${voltageColor(measurement.voltages[2]!)}"/>`);
       }
+    } else if (element.kind === "battery") {
+      currentLead = Math.max(0, center - 4);
+      emit(`<path d="M0 0H${f(center - 4)}M${f(center - 4)} -10V10"/>`);
+      emit(`<path d="M${f(center + 4)} -16V16M${f(center + 4)} 0H${f(length)}" stroke="${voltageColor(measurement.voltages[1]!)}"/>`);
     } else if (element.kind === "fuse") {
       emit(`<path d="M0 0H${f(center - 8)}"/><path d="M${f(center + 8)} 0H${f(length)}" stroke="${voltageColor(measurement.voltages[1]!)}"/>`);
       if (!measurement.fuseBlown) {
@@ -826,6 +831,10 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     if (element.kind === "potentiometer" && element.flags & 1)
       label = `${formatQuantity(element.params[0]! * element.params[1]!, "Ω")} / ${formatQuantity(element.params[0]! * (1 - element.params[1]!), "Ω")}`;
     if (element.kind === "capacitor") label = formatQuantity(element.params[0]!, "F");
+    if (element.kind === "battery") {
+      if (element.flags & 1) label = formatQuantity(batteryVoltage(measurement.stateOfCharge!, element.params), "V");
+      if (element.flags & 2) label += `${label ? " " : ""}${Math.round(100 * measurement.stateOfCharge!)}%`;
+    }
     if (element.kind === "crystal" && element.flags & 2) label = formatQuantity(1 / (2 * Math.PI * Math.sqrt(element.params[1]! * element.params[2]!)), "Hz");
     if (element.kind === "inductor") label = formatQuantity(element.params[0]!, "H");
     if (element.kind === "memristor") label = formatQuantity(measurement.resistance

@@ -1,4 +1,4 @@
-import type { Budget } from "./budget.js";
+import {isFatalSandboxError, resumableBudgetErrors, type Budget} from "./budget.js";
 import { ownSandboxSymbolKeys, type SandboxCallContext, type SandboxValue } from "./values.js";
 import { guestProxyStates, withGuestProxyTrap } from "./guest-proxy.js";
 import { sandboxIsExtensible } from "./guest-proxy-extensibility.js";
@@ -37,10 +37,15 @@ export function sandboxOwnKeys(
           }};
         const number = await sandboxNumber(progress.result, budget, coercion, false, progress.conversion ??= {phase:"exotic-get",index:0,hook:undefined});
         progress.length = Number.isNaN(number) || number <= 0 ? 0 : Math.min(Math.trunc(number), Number.MAX_SAFE_INTEGER);
-        delete progress.conversion; budget.allocateArrayLength(progress.length); progress.phase="entries";
+        delete progress.conversion; progress.phase="entries";
       }
       // The trap's result remains reachable while its array-like entries are read.
       if (progress.phase === "entries") {
+        try { budget.allocateArrayLength(progress.length!); }
+        catch (error) {
+          if (isFatalSandboxError(error) && error.budget === "arrayLength") resumableBudgetErrors.add(error);
+          throw error;
+        }
         for (let index=progress.keys!.length; index<progress.length!; index++) {
           if (progress.child === undefined) budget.visitNode();
           const key=await context!.getProperty!(progress.fields!,String(index),context!.sourceReference,progress.child ??= {phase:"init"});

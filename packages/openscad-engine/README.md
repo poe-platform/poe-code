@@ -100,6 +100,8 @@ textures, external model parts and per-vertex color gradients are not supported.
 Like OpenSCAD, it preserves numeric coordinates even when the package specifies
 a different unit. Decompressed package parts count toward the asset-byte limit.
 Relative asset paths resolve from the SCAD file that contains the import.
+Missing imports and height maps contribute empty geometry and a source-located
+diagnostic; throw from `onDiagnostic` to reject models with missing assets.
 Asset loading defaults to 64 MiB total and 1,024 distinct files; configure
 `maxAssetBytes` and `maxAssetFiles` to lower these limits. Repeated imports share
 the loaded bytes. Cancellation also interrupts pending asset reads.

@@ -163,12 +163,19 @@ function* build(node: SceneNode, context: BuildContext, depth: number): Generato
   switch (node.operation) {
     case "text": return yield* textRegion({ text: typeof p.text === "string" ? p.text : "", size: number(p.size, 10), spacing: number(p.spacing, 1), halign: typeof p.halign === "string" ? p.halign : "", valign: typeof p.valign === "string" ? p.valign : "baseline", direction: typeof p.direction === "string" ? p.direction : "ltr", font: typeof p.font === "string" ? p.font : "Liberation Sans", quality }, context.fonts, budget);
     case "import": {
-      const asset = context.assets.get(node)!;
+      const asset = context.assets.get(node);
+      if (!asset) {
+        const filename = (p.file as string).toLowerCase();
+        return filename.endsWith(".svg") || filename.endsWith(".dxf") ? { dimension: 2, contours: [] } : { dimension: 3, vertices: [], faces: [] };
+      }
       if (asset.filename.toLowerCase().endsWith(".3mf")) return yield* import3mf(asset, budget);
       if (asset.filename.toLowerCase().endsWith(".dxf")) return yield* importDxf(asset, p, budget);
       return asset.filename.toLowerCase().endsWith(".svg") ? yield* importSvg(asset, p, budget) : yield* importMesh(asset, budget);
     }
-    case "surface": return yield* surfaceMesh(context.assets.get(node)!, p.center === true, p.invert === true, budget);
+    case "surface": {
+      const asset = context.assets.get(node);
+      return asset ? yield* surfaceMesh(asset, p.center === true, p.invert === true, budget) : { dimension: 3, vertices: [], faces: [] };
+    }
     case "square": {
       const [x, y] = vector(p.size, [1, 1, 0], true);
       if (![x, y].every(n => Number.isFinite(n) && n > 0)) return { dimension: 2, contours: [] };
@@ -410,7 +417,7 @@ export async function buildGeometry(scene: readonly SceneNode[], options: BuildG
     if (node.modifiers.includes("!")) { scene = [node]; break; }
     for (let i = node.children.length - 1; i >= 0; i--) pending.push(node.children[i]!);
   }
-  const assets = await loadAssets(scene, options, budget);
+  const assets = await loadAssets(scene, options, budget, options.onDiagnostic);
   const fonts: OpenTypeFont[] = [];
   for (const bytes of options.fonts?.values() ?? []) {
     if (budget.step(bytes.length)) await new Promise<void>(resolve => setTimeout(resolve, 0));

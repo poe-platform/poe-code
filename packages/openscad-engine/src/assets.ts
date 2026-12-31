@@ -3,6 +3,7 @@ import type { SceneNode } from "./scene.js";
 import type { GeometryBudget } from "./geometry-budget.js";
 import { isPng, readHeightImage, type HeightImage } from "./png-read.js";
 import { readZip } from "./zip.js";
+import type { Diagnostic } from "./ast.js";
 
 export interface AssetOptions {
   readFile?: (filename: string) => Promise<Uint8Array>;
@@ -14,7 +15,7 @@ export interface AssetOptions {
 }
 export interface GeometryAsset { filename: string; bytes: Uint8Array; image?: HeightImage; archive?: Map<string, Uint8Array> }
 
-export async function loadAssets(scene: readonly SceneNode[], options: AssetOptions, budget: GeometryBudget): Promise<Map<SceneNode, GeometryAsset>> {
+export async function loadAssets(scene: readonly SceneNode[], options: AssetOptions, budget: GeometryBudget, onDiagnostic?: (diagnostic: Diagnostic) => void): Promise<Map<SceneNode, GeometryAsset>> {
   const assets = new Map<SceneNode, GeometryAsset>(), cache = new Map<string, GeometryAsset>();
   const maximum = options.maxAssetBytes ?? 64 * 1024 * 1024, maxFiles = options.maxAssetFiles ?? 1024;
   if (![maximum, maxFiles].every(n => Number.isSafeInteger(n) && n >= 0)) throw new RangeError("asset limits must be nonnegative safe integers");
@@ -52,7 +53,16 @@ export async function loadAssets(scene: readonly SceneNode[], options: AssetOpti
         throw error;
       }
     }
-    if (!found) throw new Error(`Cannot open geometry asset '${filename}'`);
+    if (!found) {
+      const path = candidates[0]!, extension = filename.toLowerCase();
+      const surface = node.operation === "surface";
+      const message = surface ? `The file '${path}' couldn't be opened.`
+        : extension.endsWith(".dxf") ? `Can't open DXF file '${path}'.`
+        : extension.endsWith(".svg") ? `Can't open file '${path}'`
+        : `Can't open import file '${path}'`;
+      onDiagnostic?.({ severity: !surface && extension.endsWith(".svg") ? "error" : "warning", message, location: node.location });
+      continue;
+    }
     if (node.operation === "import" && !found.archive && found.filename.toLowerCase().endsWith(".3mf")) {
       found.archive = await readZip(found.bytes, maximum - total, budget);
       for (const bytes of found.archive.values()) total += bytes.length;

@@ -28,7 +28,6 @@ import {
   materializeFunctionProperties,
   setSandboxPrototype
 } from "../object-model.js";
-import { toPropertyKey } from "../property-key.js";
 import {
   createSandboxClosure,
   isSandboxClosure,
@@ -249,29 +248,45 @@ export function createObjectGlobal(methods: SandboxObject, realmBudget: Budget):
       guest: true, sandbox: true, name, length: define ? 2 : 1,
       call: async ([key, accessor], context) => {
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-        const target = construct([requireReceiver(context?.thisValue)], context);
-        let current: SandboxValue = target;
-        const release = retainValues(budget, () => [target, key, accessor, current]);
+        const frame = context?.reflectionFrame;
+        let state = frame?.state as {phase: string; target: SandboxValue; current: SandboxValue; depth: number; property?: PropertyOperationState} | undefined;
+        if (state === undefined) {
+          const target = construct([requireReceiver(context?.thisValue)], context);
+          state = {phase: "key", target, current: target, depth: 0};
+          if (frame !== undefined) frame.state = state;
+        }
+        const release = retainValues(budget, () => [state as SandboxValue, key, accessor]);
         try {
           if (define && !isSandboxClosure(accessor)) throw new TypeError("Accessor must be callable.");
-          const property = await toPropertyKey(key, budget, context);
+          const property = await reflectionKey(key, budget, context);
+          if (state.phase === "key") state.phase = define ? "define" : "step";
           if (define) {
-            await defineDataProperty(target, property, {
+            await defineDataProperty(state.target, property, {
               [kind]: accessorAdapter(accessor as SandboxClosure, kind),
               enumerable: true,
               configurable: true
-            }, budget, context);
+            }, budget, context, true, state.property ??= {phase: "init"});
             return undefined;
           }
-          let depth = 0;
-          while (current !== null) {
-            budget.visitNode();
-            assertSandboxDataDepth(depth++);
-            const own = sandboxGetOwnPropertyDescriptor(current, property, budget, context);
-            const descriptor = own instanceof Promise ? await own : own;
-            if (descriptor !== undefined) return accessorClosure(descriptor[kind], budget);
-            const next = sandboxGetPrototypeOf(current, budget, context);
-            current = next instanceof Promise ? await next : next;
+          while (state.current !== null) {
+            if (state.phase === "step") {
+              budget.visitNode();
+              assertSandboxDataDepth(state.depth++);
+              state.phase = "descriptor";
+            }
+            if (state.phase === "descriptor") {
+              const own = sandboxGetOwnPropertyDescriptor(state.current, property, budget, context, state.property ??= {phase: "init"});
+              const descriptor = own instanceof Promise ? await own : own;
+              if (descriptor !== undefined) return accessorClosure(descriptor[kind], budget);
+              delete state.property;
+              state.phase = "prototype";
+            }
+            if (state.phase === "prototype") {
+              const next = sandboxGetPrototypeOf(state.current, budget, context, state.property ??= {phase: "init"});
+              state.current = next instanceof Promise ? await next : next;
+              delete state.property;
+              state.phase = "step";
+            }
           }
           return undefined;
         } finally { release(); }

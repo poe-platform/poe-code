@@ -2241,7 +2241,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     else if (node.returnValue !== undefined) throw new TypeError("Unexpected native return value.");
     if((!Object.hasOwn(reflectionPaths,String(node.operation)) && node.operation !== "Proxy.apply" && node.operation !== "Proxy.construct" && node.operation !== "Bound.construct" && node.operation !== "Class.construct" && node.operation !== "Function.construct" && node.operation !== "Promise.fulfill" && node.operation !== "Promise.aggregate" && node.operation !== "Promise.finally" && node.operation !== "Import" && node.operation !== "AsyncCleanup" && node.operation !== "AsyncGenerator.resume" && node.operation !== "Scope.dispose" && node.operation !== "Class.heritage" && node.operation !== "Class.key" && node.operation !== "Host.await" && node.operation !== "Host.output") || !["key","key-admit","read"].includes(String(node.phase)))throw new TypeError("Invalid reflection frame.");
     if (node.phase === "key-admit" && !["Reflect.get", "Reflect.has", "Reflect.set", "Reflect.deleteProperty", "Reflect.defineProperty",
-        "Reflect.getOwnPropertyDescriptor", "Object.hasOwn", "Object.hasOwnProperty", "Object.propertyIsEnumerable", "Object.getOwnPropertyDescriptor", "Object.defineProperty"].includes(String(node.operation)))
+        "Reflect.getOwnPropertyDescriptor", "Object.hasOwn", "Object.hasOwnProperty", "Object.propertyIsEnumerable", "Object.getOwnPropertyDescriptor", "Object.defineProperty",
+        "Object.__defineGetter__", "Object.__defineSetter__", "Object.__lookupGetter__", "Object.__lookupSetter__"].includes(String(node.operation)))
       throw new TypeError("Invalid property key admission operation.");
     reference(node.property,["object","guest-object"]);
     if(!absent(node.state))reference(node.state, node.operation === "Host.output" ? ["host-input"] : node.operation === "Host.await" ? ["pending-promise", "guest-promise"] : node.operation === "Eval.parse" ? ["object", "dynamic-compilation"] : node.operation === "Class.key" ? objectKinds : String(node.operation).startsWith("AsyncGenerator.") ? ["async-generator-driver"] : node.operation === "AsyncCleanup" || node.operation === "AsyncDisposableStack.disposeAsync" || node.operation === "Scope.dispose" ? ["async-cleanup"] : ["object","guest-object"]);
@@ -4826,6 +4827,25 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           : record(time).kind !== "number" || record(time).value !== "NaN") throw new TypeError("Invalid Date setter original time.");
       }
     }
+    validateLegacyAccessor();
+    function validateLegacyAccessor(): void {
+      if (!["Object.__defineGetter__", "Object.__defineSetter__", "Object.__lookupGetter__", "Object.__lookupSetter__"].includes(String(node.operation))) return;
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, ["phase", "target", "current", "depth"], ["property"]);
+      const target = reference(progress.target, objectKinds);
+      reference(progress.current, objectKinds);
+      integer(progress.depth);
+      const define = node.operation === "Object.__defineGetter__" || node.operation === "Object.__defineSetter__";
+      if (!(define ? ["key", "define"] : ["key", "step", "descriptor", "prototype"]).includes(String(progress.phase)) ||
+          (progress.phase === "key") !== (node.phase !== "read")) throw new TypeError("Invalid legacy accessor phase.");
+      if ((define || progress.phase === "key") && (reference(progress.current) !== target || progress.depth !== 0))
+        throw new TypeError("Invalid legacy accessor receiver.");
+      if (node.phase === "read" && typeof node.key !== "string") reference(node.key, ["symbol"]);
+      if (progress.property !== undefined) {
+        if (progress.phase === "key" || progress.phase === "step") throw new TypeError("Unexpected legacy accessor property operation.");
+        reference(progress.property, ["object"]);
+      }
+    }
     if (node.operation === "Object.toLocaleString") {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid object locale frame.");
       const progress = record(reference(node.state, ["object"]).entries);
@@ -6679,9 +6699,13 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (!absent(node.state) || node.phase === "key" && !absent(node.key)) throw new TypeError("Invalid promise catch lookup continuation.");
       if (node.phase === "read") callable(node.key);
     } else if (node.phase === "key-admit") {
-      if (node.conversion !== undefined || node.call !== undefined || !absent(node.state)) throw new TypeError("Invalid property key admission progress.");
+      if (node.conversion !== undefined || node.call !== undefined || !absent(node.state) &&
+          !["Object.__defineGetter__", "Object.__defineSetter__", "Object.__lookupGetter__", "Object.__lookupSetter__"].includes(String(node.operation)))
+        throw new TypeError("Invalid property key admission progress.");
       if (node.key !== null && typeof node.key === "object" && !absent(node.key) && !["number", "bigint"].includes(String(record(node.key).kind)))
         reference(node.key, ["symbol"]);
+    } else if (node.call === undefined && ["Object.__defineGetter__", "Object.__defineSetter__", "Object.__lookupGetter__", "Object.__lookupSetter__"].includes(String(node.operation))) {
+      if (node.phase === "key" && (node.conversion === undefined || !absent(node.key))) throw new TypeError("Invalid legacy accessor key conversion.");
     } else if (node.call === undefined && (node.operation === "Reflect.defineProperty" || node.operation === "Object.defineProperty") && absent(node.state)) {
       if (node.phase !== "key" || !absent(node.key) || node.operation === "Object.defineProperty" && node.conversion === undefined)
         throw new TypeError("Invalid field definition continuation.");

@@ -512,7 +512,7 @@ function callConcat(
 }
 
 type StringReplacementState = {
-  phase: "init" | "match" | "flags" | "flags-string" | "hook" | "hook-call" | "value" | "search" | "replacement" | "replace" | "callback" | "result";
+  phase: "init" | "match" | "flags" | "flags-string" | "flags-admit" | "hook" | "hook-call" | "value" | "value-admit" | "search" | "search-admit" | "replacement" | "replacement-admit" | "replace" | "callback" | "result" | "result-admit" | "append" | "output-admit" | "finish";
   property: PropertyOperationState; conversion?: PrimitiveConversionState;
   field?: SandboxValue; hook?: SandboxValue; value?: string; search?: string | SandboxRegex;
   replacement?: string | SandboxClosure; useRegex?: boolean;
@@ -564,8 +564,13 @@ function callReplaceLikeMethod(
     ? context.getProperty(search, key, context.sourceReference, state.property)
     : key === "flags" && isSandboxRegex(search) && getSandboxPropertyDescriptor(search, key, budget) === undefined
       ? getRegexMember(search, key, budget, context) : getSandboxDataProperty(search, key, budget);
-  const string = (input: SandboxValue) => sandboxString(input, budget, context, undefined,
-    state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+  const string = async (input: SandboxValue) => {
+    const primitive = input !== null && typeof input === "object"
+      ? await objectToPrimitive(input, budget, context, new Set(), "string", false,
+        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}) : input;
+    if (typeof primitive === "symbol") throw new TypeError("Cannot convert a Symbol value to a string");
+    return String(primitive);
+  };
   const release = retainValues(budget, () => [value, search, replacement, state as unknown as SandboxValue]);
   try {
     if (state.phase === "init") {
@@ -582,7 +587,10 @@ function callReplaceLikeMethod(
       state.field = await read("flags"); state.property = {phase: "init"}; state.phase = "flags-string";
     }
     if (state.phase === "flags-string") {
-      const flags = await string(state.field);
+      state.field = await string(state.field); delete state.conversion; state.phase = "flags-admit";
+    }
+    if (state.phase === "flags-admit") {
+      const flags = budget.allocateString(state.field as string);
       if (!flags.includes("g")) throw new TypeError("String#replaceAll requires a global regex.");
       delete state.field; delete state.conversion; state.phase = "hook";
     }
@@ -602,16 +610,19 @@ function callReplaceLikeMethod(
       return await invokeBuiltinClosure(state.hook as SandboxClosure, [value, replacement], budget, context, search);
     }
     if (state.phase === "value") {
-      state.value = await string(value); delete state.conversion; state.phase = "search";
+      state.value = await string(value); delete state.conversion; state.phase = "value-admit";
     }
+    if (state.phase === "value-admit") {budget.allocateString(state.value!); state.phase = "search";}
     if (state.phase === "search") {
       state.search = state.useRegex ? search as SandboxRegex : await string(search);
-      delete state.conversion; state.phase = "replacement";
+      delete state.conversion; state.phase = state.useRegex ? "replacement" : "search-admit";
     }
+    if (state.phase === "search-admit") {budget.allocateString(state.search as string); state.phase = "replacement";}
     if (state.phase === "replacement") {
       state.replacement = isSandboxClosure(replacement) ? replacement : await string(replacement);
-      delete state.conversion; state.phase = "replace";
+      delete state.conversion; state.phase = typeof state.replacement === "string" ? "replacement-admit" : "replace";
     }
+    if (state.phase === "replacement-admit") {budget.allocateString(state.replacement as string); state.phase = "replace";}
     if (isSandboxRegex(state.search)) {
       release();
       return await regexReplace(state.value!, state.search, state.replacement!, budget, callClosure, context,
@@ -626,14 +637,25 @@ function callReplaceLikeMethod(
       if (state.phase === "callback") {
         state.field = await callClosure(state.replacement!, [state.search!, state.offset!, state.value!]); state.phase = "result";
       }
-      const text = await string(state.field);
-      state.output = budget.allocateString(state.output! + state.value!.slice(state.copiedThrough, state.offset) + text);
+      if (state.phase === "result") {
+        state.field = await string(state.field); delete state.conversion; state.phase = "result-admit";
+      }
+      if (state.phase === "result-admit") {budget.allocateString(state.field as string); state.phase = "append";}
+      if (state.phase === "append") {
+        state.output += state.value!.slice(state.copiedThrough, state.offset) + (state.field as string); state.phase = "output-admit";
+      }
+      budget.allocateString(state.output!);
       state.copiedThrough = state.offset! + state.search!.length;
       const next = state.offset! + Math.max(1, state.search!.length);
       state.offset = methodName === "replace" || next > state.value!.length ? -1 : state.value!.indexOf(state.search!, next);
       delete state.field; delete state.conversion; state.phase = "callback";
     }
-    return budget.allocateString(state.output! + state.value!.slice(state.copiedThrough));
+    if (state.phase !== "finish") {state.output += state.value!.slice(state.copiedThrough); state.phase = "finish";}
+    return budget.allocateString(state.output!);
+  } catch (error) {
+    if (["flags-admit", "value-admit", "search-admit", "replacement-admit", "result-admit", "output-admit", "finish"].includes(state.phase) &&
+      isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+    throw error;
   } finally { release(); }
   })();
 }

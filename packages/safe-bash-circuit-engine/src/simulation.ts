@@ -1014,8 +1014,8 @@ export class CircuitSimulation {
     const gateDelays = new Map(this.gateDelays);
     const time = this.state.time + timeStep;
     const channelVoltages = this.solverCircuit.elements.map((e, i) => (e.kind === "mosfet" || e.kind === "jfet")
-      ? this.nodes[i]!.map((node, pin) => this.steps === 1 && e.kind === "mosfet" && !(e.flags & 32)
-        ? e.params[4 + pin] ?? 0 : node < 0 ? 0 : this.solution[node]!) : []);
+      ? this.nodes[i]!.map((node, pin) => this.steps === 1 && e.kind === "mosfet"
+        ? this.resetBias && e.flags & 32 ? 0 : e.params[4 + pin] ?? 0 : node < 0 ? 0 : this.solution[node]!) : []);
     const bipolarVoltages = this.solverCircuit.elements.map((e, i) => e.kind === "transistor"
       ? [1, 2].map(pin => e.params[0]! * (this.steps === 1 ? this.resetBias && e.type === "Optocoupler" ? 0 : e.params[pin]!
         : (this.solution[this.nodes[i]![0]!] ?? 0) - (this.solution[this.nodes[i]![pin]!] ?? 0))) : []);
@@ -1038,6 +1038,12 @@ export class CircuitSimulation {
     const nortonVoltages = this.nodes.map(([a = -1, b = -1]) => [
       a < 0 ? 0 : solution[a]!, b < 0 ? 0 : solution[b]!, b < 0 ? 0 : -solution[b]!
     ]);
+    const bodyVoltages = this.solverCircuit.elements.map((e, i) => {
+      if (e.kind !== "mosfet" || !(e.flags & 32)) return [];
+      const pins = this.nodes[i]!, body = pins.length === 4 ? 3 : e.flags & 1 ? 2 : 1;
+      const at = (pin: number): number => pins[pin]! < 0 ? 0 : solution[pins[pin]!]!;
+      return [1, 2].map(pin => (e.flags & 1 ? -1 : 1) * (at(body) - at(pin)));
+    });
     const diodeVoltages = this.junctionNodes.map(([a = -1, b = -1]) =>
       (a < 0 ? 0 : solution[a]!) - (b < 0 ? 0 : solution[b]!));
     const displayJunctions = this.solverCircuit.elements.map((e, i) => {
@@ -1322,8 +1328,8 @@ export class CircuitSimulation {
         const pins = this.nodes[i]!, voltages = pins.map(at);
         // Imported channel bias belongs to the device, not the connected gate.
         // Seeding the shared node would change neighboring logic's first sample.
-        if (e.kind === "mosfet" && !(e.flags & 32) && this.steps === 1 && iteration === 0)
-          for (let pin = 0; pin < 3; pin++) voltages[pin] = e.params[4 + pin] ?? 0;
+        if (e.kind === "mosfet" && this.steps === 1 && iteration === 0)
+          for (let pin = 0; pin < 3; pin++) voltages[pin] = this.resetBias && e.flags & 32 ? 0 : e.params[4 + pin] ?? 0;
         if (e.kind === "transistor" && this.steps === 1 && iteration === 0) {
           voltages[1] = voltages[0]! - (this.resetBias && e.type === "Optocoupler" ? 0 : e.params[1]!);
           voltages[2] = voltages[0]! - (this.resetBias && e.type === "Optocoupler" ? 0 : e.params[2]!);
@@ -1363,7 +1369,30 @@ export class CircuitSimulation {
           voltages[0] = 0;
           for (let pin = 1; pin < 3; pin++) voltages[pin] = -e.params[0]! * bipolarVoltages[i]![pin - 1]!;
         }
-        const model = e.kind === "triode" ? triode(voltages, e.params) : e.kind === "transistor" ? bipolar(voltages, e.params) : fieldEffect(voltages, e);
+        const model = e.kind === "triode" ? triode(voltages, e.params) : e.kind === "transistor" ? bipolar(voltages, e.params)
+          : fieldEffect(voltages, e.kind === "mosfet" && e.flags & 32 ? { ...e, flags: e.flags & ~32 } : e);
+        // Body junctions sample the solved terminals independently of the
+        // channel's limited source/drain bias, including on import and Reset.
+        if (e.kind === "mosfet" && e.flags & 32) {
+          const body = pins.length === 4 ? 3 : e.flags & 1 ? 2 : 1, polarity = e.flags & 1 ? -1 : 1;
+          const thermal = 2 * .025865, saturation = 1 / Math.expm1(.805904783 / thermal);
+          const critical = thermal * Math.log(thermal / (Math.SQRT2 * saturation));
+          for (const pin of [1, 2]) {
+            if (pin === body) continue;
+            const a = pins[body]!, b = pins[pin]!, previous = bodyVoltages[i]![pin - 1]!;
+            let voltage = polarity * (at(a) - at(b));
+            if (voltage > critical && Math.abs(voltage - previous) > 2 * thermal) {
+              junctionLimited = true;
+              const ratio = 1 + (voltage - previous) / thermal;
+              voltage = previous > 0 ? ratio > 0 ? previous + thermal * Math.log(ratio) : critical : thermal * Math.log(voltage / thermal);
+            }
+            bodyVoltages[i]![pin - 1] = voltage;
+            const exponential = Math.exp(Math.min(80, voltage / thermal));
+            const g = saturation * exponential / thermal + .01 * saturation;
+            conductance(a, b, g);
+            current(a, b, polarity * (saturation * (exponential - 1) - g * voltage));
+          }
+        }
         for (let row = 0; row < pins.length; row++) {
           let offset = model.currents[row]!;
           for (let column = 0; column < pins.length; column++) {
@@ -1786,8 +1815,13 @@ export class CircuitSimulation {
         }
         // An off channel can have zero current residual while its terminals
         // still move. Live boundary probes require corrections below 10 mV.
-        if (e.kind === "mosfet" && !(e.flags & 32))
-          return after.slice(0, 3).every((value, pin) => Math.abs(value - channelVoltages[i]![pin]!) < .01);
+        if (e.kind === "mosfet") {
+          // Public boundary controls tighten high-beta channels at beta > 1.
+          const tolerance = e.params[1]! > 1 ? .0001 : .01;
+          const body = pins.length === 4 ? 3 : e.flags & 1 ? 2 : 1, polarity = e.flags & 1 ? -1 : 1;
+          return after.slice(0, 3).every((value, pin) => Math.abs(value - channelVoltages[i]![pin]!) < tolerance)
+            && (!(e.flags & 32) || [1, 2].every(pin => pin === body || Math.abs(polarity * (after[body]! - after[pin]!) - bodyVoltages[i]![pin - 1]!) < .01));
+        }
         for (let pin = 1; pin < 3; pin++) before[pin] = channelVoltages[i]![pin]!;
         const model = fieldEffect(before, e);
         const actual = fieldEffect(after, e);
@@ -1865,14 +1899,12 @@ export class CircuitSimulation {
       // The optocoupler input limits its own junction. Damping the isolated
       // receiver as well changes its measured startup. Keep the shared bound
       // for coupled transistor/diode branches, including transformer startup.
-      if (e.type === "175" || e.type === "z" || e.type === "Optocoupler" || this.junctionNodes[i] !== this.nodes[i] || !hasBipolar && (e.type === "d" || e.kind === "led")) continue;
+      if (e.kind === "mosfet" || e.type === "175" || e.type === "z" || e.type === "Optocoupler" || this.junctionNodes[i] !== this.nodes[i] || !hasBipolar && (e.type === "d" || e.kind === "led")) continue;
       const pins = this.junctionNodes[i]!;
-      const count = (e.kind === "mosfet" && e.flags & 32) ? 3 : e.kind === "jfet" || e.kind === "diode" || e.kind === "led" ? 2 : 0;
-      const body = e.kind === "mosfet" ? pins.length === 4 ? 3 : e.flags & 1 ? 2 : 1 : 0;
+      const count = e.kind === "jfet" || e.kind === "diode" || e.kind === "led" ? 2 : 0;
       for (let pin = 1; pin < count; pin++) {
-        if (pin === body) continue;
-        const a = pins[body]!, b = pins[pin]!;
-        const polarity = (e.kind === "mosfet" || e.kind === "jfet") && e.flags & 1 ? -1 : 1;
+        const a = pins[0]!, b = pins[pin]!;
+        const polarity = e.kind === "jfet" && e.flags & 1 ? -1 : 1;
         const oldVoltage = polarity * (at(a) - at(b));
         const newVoltage = polarity * ((a < 0 ? 0 : next[a]!) - (b < 0 ? 0 : next[b]!));
         // Reverse-biased junctions can move freely. Bound forward excursions

@@ -349,7 +349,7 @@ function readRecords(root: XmlElement, limits: CircuitLimits, models: Map<string
         params = custom?.params ?? ["1.5", "0.02"];
       }
       const saved = [get("vG", "0"), get("vS", "0"), get("vD", "0")];
-      if (!(Number(flags) & 32) && (saved.some(value => Number(value) !== 0) || params.length > 7))
+      if (saved.some(value => Number(value) !== 0) || params.length > 7)
         params = [params[0]!, params[1]!, params[2] ?? "1", params[3] ?? "0", ...saved, ...params.slice(7)];
     }
     else if (name === "LED") {

@@ -4,7 +4,7 @@ import { cube } from "./primitives.js";
 import { repairWinding } from "./topology.js";
 
 interface Plane { normal: Vec3; distance: number }
-interface Polygon { points: Vec3[]; plane: Plane; color?: Color }
+interface Polygon { points: Vec3[]; plane: Plane; color?: Color; cut?: boolean }
 interface PlaneGroup { center: Vec3; radius: number; distance: number; planes?: Plane[]; children?: [PlaneGroup, PlaneGroup] }
 interface BspNode { plane?: Plane; polygons: Polygon[]; front?: BspNode; back?: BspNode; bounds?: { min: Vec3; max: Vec3 }; inverted?: boolean; convex?: { origin: Vec3; group: PlaneGroup }; classifier?: Classifier }
 type Classifier = { tree: BspNode } | { operation: "union" | "difference" | "intersection"; left: Classifier; right: Classifier; bounds?: { min: Vec3; max: Vec3 } };
@@ -377,7 +377,7 @@ function* polygons(mesh: Mesh, budget: GeometryBudget): Generator<void, Polygon[
     if (budget.step(face.vertices.length)) yield;
     const points = face.vertices.map(index => mesh.vertices[index]!);
     const plane = polygonPlane(points);
-    if (plane) result.push({ points, plane, ...(face.color ? { color: face.color } : {}) });
+    if (plane) result.push({ points, plane, ...(face.color ? { color: face.color } : {}), ...(face.cut ? { cut: true } : {}) });
   }
   return result;
 }
@@ -618,7 +618,13 @@ export function* booleanMesh(operation: "union" | "difference" | "intersection",
       if (indices.at(-1) !== index) indices.push(index);
     }
     if (indices[0] === indices.at(-1)) indices.pop();
-    if (indices.length >= 3) { budget.allocate(0, 1); result.faces.push({ vertices: indices, ...(polygon.color ? { color: polygon.color } : {}) }); }
+    if (indices.length >= 3) {
+      budget.allocate(0, 1);
+      // Keep cut provenance separate from explicit color so an enclosing color()
+      // can still override the exporter's default cut-surface material.
+      result.faces.push({ vertices: indices, ...(polygon.color ? { color: polygon.color } : {}),
+        ...(polygon.cut || operation === "difference" && tree === b ? { cut: true } : {}) });
+    }
   }
   if (!result.convex) {
     classifier.bounds = meshBounds(result);

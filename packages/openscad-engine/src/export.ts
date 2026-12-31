@@ -96,8 +96,8 @@ function* encode(geometry: Geometry, options: ExportOptions, budget: GeometryBud
       for (const face of mesh.faces) {
         if (budget.step()) yield;
         write(`${face.vertices.join(",")},-1\n`);
-        const color = face.color ? face.color.slice(0, 3).join(" ") : "0.976471 0.843137 0.172549";
-        colored ||= face.color !== undefined;
+        const color = face.color ? face.color.slice(0, 3).join(" ") : face.cut ? "0.615686 0.796078 0.317647" : "0.976471 0.843137 0.172549";
+        colored ||= face.color !== undefined || face.cut === true;
         if (!colors.has(color)) colors.set(color, colors.size);
       }
       write("]\n");
@@ -107,7 +107,7 @@ function* encode(geometry: Geometry, options: ExportOptions, budget: GeometryBud
         write("] }\ncolorIndex [\n");
         for (const face of mesh.faces) {
           if (budget.step()) yield;
-          const color = face.color ? face.color.slice(0, 3).join(" ") : "0.976471 0.843137 0.172549";
+          const color = face.color ? face.color.slice(0, 3).join(" ") : face.cut ? "0.615686 0.796078 0.317647" : "0.976471 0.843137 0.172549";
           write(`${colors.get(color)}\n`);
         }
         write("]\n");

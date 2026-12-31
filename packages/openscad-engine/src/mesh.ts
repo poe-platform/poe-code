@@ -3,7 +3,7 @@ import type { GeometryBudget } from "./geometry-budget.js";
 export type Vec3 = [number, number, number];
 export type Vec2 = [number, number];
 export type Color = [number, number, number, number];
-export interface Face { vertices: number[]; color?: Color }
+export interface Face { vertices: number[]; color?: Color; cut?: boolean }
 export interface Mesh { dimension: 3; vertices: Vec3[]; faces: Face[]; convex?: boolean }
 export interface Region { dimension: 2; contours: Vec2[][]; color?: Color }
 export type Geometry = Mesh | Region;

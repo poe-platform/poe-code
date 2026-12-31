@@ -289,9 +289,13 @@ const deepEqual = (left, right, strict, seen = new Map()) => {
       }
     } else if (ArrayBuffer.isView(left) || left instanceof ArrayBuffer) {
       if (left.byteLength !== right.byteLength) return false;
-      const a = new Uint8Array(left.buffer || left,left.byteOffset || 0,left.byteLength);
-      const b = new Uint8Array(right.buffer || right,right.byteOffset || 0,right.byteLength);
-      if (!a.every((value,index)=>value === b[index])) return false;
+      if (!strict && (left instanceof Float32Array || left instanceof Float64Array)) {
+        for (let index = 0; index < left.length; index++) if (left[index] !== right[index]) return false;
+      } else {
+        const a = new Uint8Array(left.buffer || left,left.byteOffset || 0,left.byteLength);
+        const b = new Uint8Array(right.buffer || right,right.byteOffset || 0,right.byteLength);
+        if (!a.every((value,index)=>value === b[index])) return false;
+      }
     } else if (left instanceof Error) {
       if (left.name !== right.name || left.message !== right.message || !deepEqual(left.cause,right.cause,strict,seen)) return false;
     } else if (left instanceof WeakMap || left instanceof WeakSet || left instanceof Promise) return false;

@@ -1,0 +1,133 @@
+{
+  "recordedWith": [
+    "OpenSCAD 2021.01",
+    "OpenSCAD 2026.11-RC1"
+  ],
+  "cases": [
+    {
+      "name": "direct",
+      "source": "echo(\"BEFORE\");echo(missing());echo(\"AFTER\");cube(1);",
+      "records": [
+        "ECHO: \"BEFORE\"",
+        "Ignoring unknown function 'missing'",
+        "ECHO: undef",
+        "ECHO: \"AFTER\""
+      ]
+    },
+    {
+      "name": "direct defined",
+      "source": "function missing(x=2)=x+1;echo(\"BEFORE\");echo(missing());echo(\"AFTER\");cube(1);",
+      "records": [
+        "ECHO: \"BEFORE\"",
+        "ECHO: 3",
+        "ECHO: \"AFTER\""
+      ]
+    },
+    {
+      "name": "list",
+      "source": "echo(\"BEFORE\");echo([missing(7)]);echo(\"AFTER\");cube(1);",
+      "records": [
+        "ECHO: \"BEFORE\"",
+        "Ignoring unknown function 'missing'",
+        "ECHO: [undef]",
+        "ECHO: \"AFTER\""
+      ]
+    },
+    {
+      "name": "list defined",
+      "source": "function missing(x=2)=x+1;echo(\"BEFORE\");echo([missing(7)]);echo(\"AFTER\");cube(1);",
+      "records": [
+        "ECHO: \"BEFORE\"",
+        "ECHO: [8]",
+        "ECHO: \"AFTER\""
+      ]
+    },
+    {
+      "name": "module",
+      "source": "echo(\"BEFORE\");module wrap(){echo(missing(x=2));}wrap();echo(\"AFTER\");cube(1);",
+      "records": [
+        "ECHO: \"BEFORE\"",
+        "Ignoring unknown function 'missing'",
+        "ECHO: undef",
+        "ECHO: \"AFTER\""
+      ]
+    },
+    {
+      "name": "module defined",
+      "source": "function missing(x=2)=x+1;echo(\"BEFORE\");module wrap(){echo(missing(x=2));}wrap();echo(\"AFTER\");cube(1);",
+      "records": [
+        "ECHO: \"BEFORE\"",
+        "ECHO: 3",
+        "ECHO: \"AFTER\""
+      ]
+    },
+    {
+      "name": "function",
+      "source": "echo(\"BEFORE\");function wrap(x)=missing(x);echo(wrap(2));echo(\"AFTER\");cube(1);",
+      "records": [
+        "ECHO: \"BEFORE\"",
+        "Ignoring unknown function 'missing'",
+        "ECHO: undef",
+        "ECHO: \"AFTER\""
+      ]
+    },
+    {
+      "name": "function defined",
+      "source": "function missing(x=2)=x+1;echo(\"BEFORE\");function wrap(x)=missing(x);echo(wrap(2));echo(\"AFTER\");cube(1);",
+      "records": [
+        "ECHO: \"BEFORE\"",
+        "ECHO: 3",
+        "ECHO: \"AFTER\""
+      ]
+    },
+    {
+      "name": "let",
+      "source": "echo(\"BEFORE\");echo(let(v=2)missing(v));echo(\"AFTER\");cube(1);",
+      "records": [
+        "ECHO: \"BEFORE\"",
+        "Ignoring unknown function 'missing'",
+        "ECHO: undef",
+        "ECHO: \"AFTER\""
+      ]
+    },
+    {
+      "name": "let defined",
+      "source": "function missing(x=2)=x+1;echo(\"BEFORE\");echo(let(v=2)missing(v));echo(\"AFTER\");cube(1);",
+      "records": [
+        "ECHO: \"BEFORE\"",
+        "ECHO: 3",
+        "ECHO: \"AFTER\""
+      ]
+    },
+    {
+      "name": "comprehension",
+      "source": "echo(\"BEFORE\");echo([for(i=[1:2])missing(i)]);echo(\"AFTER\");cube(1);",
+      "records": [
+        "ECHO: \"BEFORE\"",
+        "Ignoring unknown function 'missing'",
+        "Ignoring unknown function 'missing'",
+        "ECHO: [undef, undef]",
+        "ECHO: \"AFTER\""
+      ]
+    },
+    {
+      "name": "comprehension defined",
+      "source": "function missing(x=2)=x+1;echo(\"BEFORE\");echo([for(i=[1:2])missing(i)]);echo(\"AFTER\");cube(1);",
+      "records": [
+        "ECHO: \"BEFORE\"",
+        "ECHO: [2, 3]",
+        "ECHO: \"AFTER\""
+      ]
+    },
+    {
+      "name": "variable",
+      "source": "echo(\"BEFORE\");echo(missing);echo(\"AFTER\");cube(1);",
+      "records": [
+        "ECHO: \"BEFORE\"",
+        "Ignoring unknown variable \"missing\"",
+        "ECHO: undef",
+        "ECHO: \"AFTER\""
+      ]
+    }
+  ]
+}

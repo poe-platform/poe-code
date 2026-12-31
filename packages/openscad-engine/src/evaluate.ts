@@ -273,7 +273,7 @@ class Evaluator {
         } else if (body.kind === "invoke") {
           const target = yield* this.callable(body.callee, scope);
           if (!target || typeof target !== "object" || Array.isArray(target) || target.kind !== "function")
-            return yield* this.call(target, body.arguments, scope, body.location);
+            return yield* this.call(target, body.arguments, scope, body.callee);
           // Retain the effective special variables, not every discarded tail frame.
           const dynamic = newScope();
           for (let current: Scope | undefined = scope; current; current = current.dynamic)
@@ -308,11 +308,13 @@ class Evaluator {
         if (value && typeof value === "object" && !Array.isArray(value) && (value.kind === "function" || value.kind === "builtin")) return value;
       }
       if (Object.hasOwn(this.builtins, expression.name)) return { kind: "builtin", name: expression.name };
+      return undefined;
     }
     return yield* this.expression(expression, scope);
   }
 
-  private *call(fn: ScadValue, arguments_: readonly Argument[], scope: Scope, location: SourceLocation): Generator<void, ScadValue> {
+  private *call(fn: ScadValue, arguments_: readonly Argument[], scope: Scope, callee: Expression): Generator<void, ScadValue> {
+    const location = callee.location;
     if (fn && typeof fn === "object" && !Array.isArray(fn)) {
       if (fn.kind === "function") return yield* this.invoke(fn, arguments_, scope);
       if (fn.kind === "builtin") {
@@ -338,7 +340,7 @@ class Evaluator {
         return result && typeof result === "object" && "next" in result ? yield* result : result;
       }
     }
-    this.warn("Ignoring unknown function", location); return undefined;
+    this.warn(callee.kind === "identifier" ? `Ignoring unknown function '${callee.name}'` : "Ignoring unknown function", location); return undefined;
   }
 
   private echo(args: readonly { name?: string; value: ScadValue }[], location: SourceLocation): void {
@@ -482,7 +484,7 @@ class Evaluator {
           return expression.body ? yield* this.expression(expression.body, scope) : undefined;
         }
         case "invoke": {
-          return yield* this.call(yield* this.callable(expression.callee, scope), expression.arguments, scope, expression.location);
+          return yield* this.call(yield* this.callable(expression.callee, scope), expression.arguments, scope, expression.callee);
         }
         case "for": case "forC": case "if": case "each": return yield* this.comprehension(expression, scope);
       }

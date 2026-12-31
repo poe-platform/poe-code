@@ -90,8 +90,8 @@ You can also provide your own map of font filenames to bytes. Font loading
 uses the same explicit filesystem callback and source limits as libraries;
 supplied fonts also count toward geometry's asset limits. Common Latin and
 default-script glyph substitution supports single, multiple, alternate and
-ligature lookups, extension tables and GDEF mark filtering, shared with
-`textmetrics()`. Context-dependent substitutions, complex-script
+ligature lookups, reverse chaining, extension tables and GDEF mark filtering, shared with
+`textmetrics()`. Forward contextual substitutions, complex-script
 shaping, CFF2 variable outlines and legacy CFF composite
 endchar outlines are not supported yet. Latin and default-script OpenType
 kerning supports explicit pairs, class pairs, extension lookups and GDEF mark

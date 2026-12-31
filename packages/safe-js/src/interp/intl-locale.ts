@@ -1,5 +1,6 @@
 import {localeScriptDirections} from "./intl-script-directions.js";
 import {base,hourCycles} from "../intl-data/dist/datetimeformat.js";
+import {localeNumberingSystems} from "../intl-data/dist/numberformat.js";
 import { isFatalSandboxError, resumableBudgetErrors, type Budget } from "./budget.js";
 import { convertIntlOption, intlOptionsObject, readIntlProperty, type IntlOptionType, type IntlOptionState } from "./intl-options.js";
 import { retainValues } from "./resources.js";
@@ -10,6 +11,7 @@ import type { SandboxCallContext, SandboxObject, SandboxValue } from "./values.j
 const NativeLocale = Intl.Locale;
 const NativeDateTimeFormat = Intl.DateTimeFormat;
 const nativeCanonicalLocales = Intl.getCanonicalLocales;
+const supportedNumberingSystems = new Set(Intl.supportedValuesOf("numberingSystem"));
 const nativeDescriptors = Object.getOwnPropertyDescriptors(NativeLocale.prototype);
 const locales = new WeakMap<object, {native: Intl.Locale; tag: string}>();
 const localeKeys: Readonly<Record<string, string>> = {
@@ -56,6 +58,13 @@ export function localeMember(value: unknown, name: string): SandboxValue {
     if (keyword !== undefined) return [keyword];
   }
   let native = locales.get(value as object)!.native;
+  if (name === "getNumberingSystems") {
+    let selected = native.baseName;
+    while (!Object.hasOwn(localeNumberingSystems, selected) && selected.includes("-"))
+      selected = selected.slice(0, selected.lastIndexOf("-"));
+    return Object.hasOwn(localeNumberingSystems, selected)
+      ? localeNumberingSystems[selected].filter(system => supportedNumberingSystems.has(system)) : ["latn"];
+  }
   if ((name === "getCalendars" || name === "getHourCycles" || name === "getWeekInfo") && native.region === undefined) {
     const region = subdivisionRegion(keywords.get("sd"));
     if (region !== undefined) native = new NativeLocale(tag, {region});

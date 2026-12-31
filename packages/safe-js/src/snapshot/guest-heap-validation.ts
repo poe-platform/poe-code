@@ -3856,17 +3856,23 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         throw new TypeError("Unexpected DataView access value.");
       if (phase !== "bigint" && node.conversion === undefined) throw new TypeError("Missing DataView access conversion.");
     }
-    if (["Intl.Segmenter.segment", "Segments.containing", "Segments.iterator", "SegmentIterator.next"].includes(String(node.operation))) {
+    if (["Intl.Segmenter.segment", "Segments.containing", "Segments.iterator", "SegmentIterator.next"].includes(String(node.operation))) validateSegmenterMethod();
+    function validateSegmenterMethod(): void {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid Segmenter method frame.");
       const progress = record(reference(node.state, ["object"]).entries), index = integer(progress.index);
       const segment = node.operation === "Intl.Segmenter.segment", containing = node.operation === "Segments.containing";
-      fields(progress, ["index", ...(segment || containing ? ["phase"] : []), ...(segment ? [] : ["source"])], segment ? ["text"] : containing ? ["offset"] : []);
+      fields(progress, ["index", ...(segment || containing ? ["phase"] : []), ...(segment ? [] : ["source"])],
+        segment ? ["text"] : containing ? ["offset", "result"] : node.operation === "SegmentIterator.next" ? ["result"] : []);
       let length = 0;
       if (!segment) {
         const source = reference(progress.source, ["guest-segments"]);
         if ((source.index !== undefined) !== (node.operation === "SegmentIterator.next") || typeof source.input !== "string")
           throw new TypeError("Invalid Segmenter method receiver.");
         length = source.input.length + (node.operation === "Segments.iterator" ? 0 : 1);
+      }
+      if (Object.hasOwn(progress, "result")) {
+        if (index !== length || containing && progress.phase !== "cost") throw new TypeError("Invalid completed segment position.");
+        if (!containing || !absent(progress.result)) reference(progress.result, ["object", "guest-object"]);
       }
       if (segment || containing) {
         if (progress.phase !== "input" && progress.phase !== "cost" && !(segment && progress.phase === "admit"))

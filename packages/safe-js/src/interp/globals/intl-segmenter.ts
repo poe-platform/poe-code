@@ -130,7 +130,7 @@ export function createSegmenterConstructor(realmBudget: Budget): SandboxClosure 
       segmentState(receiver, false);
       const frame = context?.reflectionFrame;
       const progress = (frame?.state ?? {phase: "input", index: 0, source: receiver}) as {
-        phase: "input" | "cost"; index: number; source: SandboxValue; offset?: number;
+        phase: "input" | "cost"; index: number; source: SandboxValue; offset?: number; result?: SandboxValue;
       };
       if (frame !== undefined) frame.state = progress;
       const release = retainValues(budget, () => [receiver, input, progress]);
@@ -142,7 +142,13 @@ export function createSegmenterConstructor(realmBudget: Budget): SandboxClosure 
           progress.offset = Number.isNaN(number) ? 0 : Math.trunc(number);
           progress.phase = "cost";
         }
-        return allocateIntrinsicData(containingSegment(receiver, progress.offset!, false, budget, progress), budget);
+        if (!Object.hasOwn(progress, "result"))
+          progress.result = containingSegment(receiver, progress.offset!, false, budget, progress);
+        return allocateIntrinsicData(progress.result, budget);
+      } catch (error) {
+        if (frame !== undefined && Object.hasOwn(progress, "result") && isFatalSandboxError(error) && error.budget === "stringLength")
+          resumableBudgetErrors.add(error);
+        throw error;
       } finally { release(); }
     }
   });
@@ -170,10 +176,20 @@ export function createSegmenterConstructor(realmBudget: Budget): SandboxClosure 
       const receiver = context?.thisValue;
       const state = segmentState(receiver, true);
       const frame = context?.reflectionFrame;
-      const progress = (frame?.state ?? {index: 0, source: receiver}) as {index: number; source: SandboxValue};
+      const progress = (frame?.state ?? {index: 0, source: receiver}) as {index: number; source: SandboxValue; result?: SandboxValue};
       if (frame !== undefined) frame.state = progress;
-      const value = containingSegment(receiver, state.index!, true, budget, progress);
-      return allocateIntrinsicData({ value, done: value === undefined }, budget);
+      const release = retainValues(budget, () => [progress]);
+      try {
+        if (!Object.hasOwn(progress, "result")) {
+          const value = containingSegment(receiver, state.index!, true, budget, progress);
+          progress.result = {value, done: value === undefined};
+        }
+        return allocateIntrinsicData(progress.result, budget);
+      } catch (error) {
+        if (frame !== undefined && Object.hasOwn(progress, "result") && isFatalSandboxError(error) && error.budget === "stringLength")
+          resumableBudgetErrors.add(error);
+        throw error;
+      } finally { release(); }
     }
   });
   reflectionMethods.set(containing, "Segments.containing");

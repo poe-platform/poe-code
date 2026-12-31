@@ -404,6 +404,10 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       if (!Number.isInteger(count) || count < 1 || count > 16) fail("switch throw count must be 1..16");
       if (!Number.isInteger(position) || position < 0 || position >= count + (type === "s" || flags & 1 ? 1 : 0)) fail("invalid switch position");
       params = type === "S" ? [position, count] : [position];
+    } else if (type === "p" && xml) {
+      params = [number(6, 0)];
+      if (params[0]! < 0) fail("probe resistance must be nonnegative");
+      label = words[7] ?? "";
     } else if (kind === "audio-output") {
       params = [number(6, 1), number(7, 8000), number(8, 1)];
       if (params[0]! <= 0 || !Number.isInteger(params[1]) || params[1]! <= 0

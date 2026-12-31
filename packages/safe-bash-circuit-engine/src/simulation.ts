@@ -323,7 +323,8 @@ export class CircuitSimulation {
         connect(root(key(e.start)), ground);
         continue;
       }
-      if (["text", "box", "line", "probe", "audio-output", "logic-output"].includes(e.kind)) continue;
+      if (["text", "box", "line", "audio-output", "logic-output"].includes(e.kind)
+        || e.kind === "probe" && !(e.params[0]! > 0)) continue;
       const pins = this.terminalKeys[i]!.map(root);
       if (e.kind === "bus-input") { pins.forEach(pin => connect(pin, ground)); continue; }
       if (e.kind === "wire" || e.kind === "label" || e.kind === "bus-splitter") { pins.forEach(pin => connect(pin, pin)); continue; }
@@ -889,7 +890,7 @@ export class CircuitSimulation {
     for (const [i, e] of this.circuit.elements.entries()) {
       const [a = -1, b = -1, output = -1] = this.nodes[i]!, previous = this.state.elements[i]!;
       if (e.kind === "logic-output" && e.flags & 4) conductance(a, -1, 1e-6);
-      else if (e.kind === "resistor") conductance(a, b, 1 / e.params[0]!);
+      else if (e.kind === "resistor" || e.kind === "probe" && e.params[0]! > 0) conductance(a, b, 1 / e.params[0]!);
       else if (e.kind === "fuse") conductance(a, b, 1 / fuses.get(i)!.resistance);
       else if (e.kind === "lamp") conductance(a, b, 1 / lamps.get(i)!.resistance);
       else if (e.kind === "spark-gap") conductance(a, b, 1 / e.params[digital[i] ? 0 : 1]!);
@@ -1522,7 +1523,7 @@ export class CircuitSimulation {
       const outputDevice = ["opamp", "comparator", "norton", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind);
       const voltage = e.kind === "bus-input" || e.kind === "label" ? voltages[0]! : e.kind === "bus-splitter" ? 0 : e.kind === "wire" ? voltages[0]! - voltages[voltages.length / 2]! : e.kind === "wattmeter" ? voltages[1]! - voltages[0]! : e.kind === "triode" ? voltages[0]! - voltages[2]! : e.kind === "timer" ? voltages[5]! - (voltages[7] ?? 0) : outputDevice ? voltages.at(-1)! : (voltages[0] ?? 0) - (voltages[1] ?? 0);
       let amperes = 0;
-      if (e.kind === "resistor") amperes = voltage / e.params[0]!;
+      if (e.kind === "resistor" || e.kind === "probe" && e.params[0]! > 0) amperes = voltage / e.params[0]!;
       if (e.kind === "fuse") amperes = voltage / fuses.get(i)!.resistance;
       if (e.kind === "lamp") amperes = voltage / lamps.get(i)!.resistance;
       if (e.kind === "diac") amperes = ((voltageAt(this.diacNodes[i]![0]!) - voltages[1]!)

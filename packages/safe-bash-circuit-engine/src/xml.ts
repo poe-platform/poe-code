@@ -265,10 +265,8 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): { reco
     } else if (name === "x") params = [get("si", "16"), get("te")];
     else if (name === "ln") params = [get("te")];
     else if (name === "p") {
-      params = []; get("sc");
-      if (Number(get("re", "0")) !== 0) throw new Error("unsupported probe resistance 're'");
+      params = [get("re", "0"), get("lb")]; get("sc");
       if (Number(get("me", "0")) !== 0) throw new Error("unsupported probe measurement 'me'");
-      get("lb");
     } else throw new Error(`unsupported XML element <${name}>`);
     if (attributes.size) throw new Error(`unsupported attribute '${attributes.keys().next().value}' on <${name}>`);
     records.push([Object.hasOwn(aliases, name) ? aliases[name]! : name, ...coordinates,

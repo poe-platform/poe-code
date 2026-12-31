@@ -390,6 +390,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     const uprightText = (px: number, py: number, value: string, size = 12): string =>
       `<g transform="rotate(${f(-angle)} ${f(px)} ${f(py)})">${text(px, py + size / 3, value, palette.text, size)}</g>`;
     const left = Math.max(0, center - 18), right = Math.min(length, center + 18);
+    let currentLead = left;
     const lead = (): void => emit(`<path d="M0 0H${f(left)}M${f(right)} 0H${f(length)}"/>`);
     if (element.kind === "wire" || element.kind === "label" || element.kind === "bus-input") emit(`<path d="M0 0H${f(length)}"${busWidth > 1 ? ` stroke-width="4" data-bus-width="${busWidth}"` : ""}/>`);
     else if (element.kind === "resistor" || element.kind === "potentiometer") {
@@ -644,6 +645,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       if (element.type === "p") {
         const meter = !!(element.flags & 2);
         const leadLength = element.flags & 3 ? Math.max(0, center - (meter ? 14 : 8)) : Math.min(16, length / 4);
+        currentLead = leadLength;
         emit(`<path d="M0 0H${f(leadLength)}"/><path d="M${f(length - leadLength)} 0H${f(length)}" stroke="${voltageColor(measurement.voltages[1]!)}"/>`);
         if (meter) {
           emit(`<circle cx="${f(center)}" cy="0" r="14" fill="${palette.surface}" stroke="${palette.muted}"/>`);
@@ -654,7 +656,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     }
     if (busWidth === 1 && element.kind !== "bus-input" && Math.abs(measurement.current) > 1e-10 && !measurement.fuseBlown && length > 40 && !["transistor", "mosfet", "jfet", "triode", "scr", "triac", "opamp", "comparator", "norton", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(element.kind)) {
       const phase = ((measurement.charge * (["am-source", "fm-source"].includes(element.kind) ? -50_000 : 50_000)) % 1 + 1) % 1;
-      emit(`<circle cx="${f(4 + phase * Math.max(4, left - 8))}" cy="0" r="2.5" fill="${palette.accent}" stroke="none"/>`);
+      emit(`<circle cx="${f(4 + phase * Math.max(4, currentLead - 8))}" cy="0" r="2.5" fill="${palette.accent}" stroke="none"/>`);
     }
     emit("</g>");
     if (element.kind === "label") emit(text(ex + Math.sign(dx) * 8, ey + (dx ? 4 : dy > 0 ? 18 : -8), element.label.startsWith("/") ? element.label.slice(1) : element.label, palette.text, 12, dx > 0 ? "start" : dx < 0 ? "end" : "middle", element.label.startsWith("/")));
@@ -676,7 +678,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       ?? element.params[0]! * (element.params[2]! / element.params[3]!) + element.params[1]! * (1 - element.params[2]! / element.params[3]!), "Ω");
     if (element.kind === "voltage" || element.kind === "rail") label = formatQuantity(element.params[6]
       ? element.params[2]! + element.params[3]! : element.kind === "voltage" ? -measurement.voltage : measurement.voltage, "V");
-    if (element.kind === "probe") label = element.flags & 1 ? formatQuantity(measurement.voltage, "V") : element.type === "O" ? "out" : "";
+    if (element.kind === "probe") label = [element.label, element.flags & 1 ? formatQuantity(measurement.voltage, "V") : element.type === "O" ? "out" : ""].filter(Boolean).join(" ");
     if ((element.kind === "voltage" || element.kind === "rail") && element.params[0]! > 0) label = element.params[0] === 6 ? "Noise" : formatQuantity(element.params[1]!, "Hz");
     if (element.type === "A") label = "Ant";
     if (element.kind === "am-source" || element.kind === "fm-source") label = formatQuantity(element.params[0]!, "Hz");

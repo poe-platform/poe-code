@@ -223,7 +223,8 @@ export class CircuitSimulation {
   private readonly nodeCount: number;
   private readonly weakGroundNodes: readonly number[];
   private readonly capacitorResistance: readonly number[];
-  private readonly initialCurrents: readonly number[];
+  private initialCurrents: readonly number[];
+  private readonly resetCurrents: readonly number[];
   private readonly size: number;
   private state: CircuitState;
   private readonly scopeHistory: ScopeHistory;
@@ -536,7 +537,7 @@ export class CircuitSimulation {
     }
     const initialCurrents = circuit.elements.map(e => e.kind === "current" ? e.params[0]! : e.kind === "inductor" ? e.params[1]! : 0);
     for (const [index, e] of circuit.elements.entries()) {
-      if (!initialCurrents[index]) continue;
+      if (!initialCurrents[index] && !(e.kind === "inductor" && e.params[2])) continue;
       const start = root(this.terminalKeys[index]![0]!), end = root(this.terminalKeys[index]![1]!);
       const visited = new Set([start]), pending = [start];
       for (let at = 0; at < pending.length && !visited.has(end); at++) {
@@ -546,12 +547,13 @@ export class CircuitSimulation {
           visited.add(neighbor); pending.push(neighbor);
         }
       }
-      // Live analysis disables open sources and clears unconnected inductor
+      // Live analysis disables open sources and resets unconnected inductor
       // histories in file order. A source also rejects a path through a winding
-      // whose saved current has not yet been cleared (measured 0.1 nA tolerance).
-      if (!visited.has(end)) initialCurrents[index] = 0;
+      // whose current exceeds the measured 0.1 nA tolerance.
+      if (!visited.has(end)) initialCurrents[index] = e.kind === "inductor" ? e.params[2]! : 0;
     }
     this.initialCurrents = initialCurrents;
+    this.resetCurrents = initialCurrents.map((current, i) => circuit.elements[i]!.kind === "inductor" ? circuit.elements[i]!.params[2]! : current);
     const visited = new Set<string>();
     // With no explicit ground or rail, only the first voltage source supplies
     // the fallback reference. Additional floating islands use file node order.
@@ -750,6 +752,7 @@ export class CircuitSimulation {
   }
 
   reset(): void {
+    this.initialCurrents = this.resetCurrents;
     this.state = this.initialState(); this.solution.fill(0); this.steps = 0; this.work = 0;
     for (const state of this.customLogic.values()) {
       state.ready = true; state.previous.fill(false); state.outputs.fill(false); state.disabled.fill(false);
@@ -1122,7 +1125,9 @@ export class CircuitSimulation {
         conductance(a, b, g); current(a, b, -g * (internal + (trapezoidal ? resistance * previous.current : 0)));
       } else if (e.kind === "inductor") {
         const trapezoidal = !(e.flags & 2);
-        const g = timeStep / ((trapezoidal ? 2 : 1) * e.params[0]!);
+        // Saturation uses the previous completed current, fixed during Newton iterations.
+        const inductance = e.params[0]! / (e.params[3]! > 0 ? 1 + (previous.current / e.params[3]!) ** 2 : 1);
+        const g = timeStep / ((trapezoidal ? 2 : 1) * inductance);
         conductance(a, b, g); current(a, b, previous.current + (trapezoidal ? g * previous.voltage : 0));
       } else if (e.kind === "transmission-line") {
         const line = this.transmissionLines.get(i)!, pins = this.nodes[i]!;
@@ -1868,7 +1873,10 @@ export class CircuitSimulation {
         const series = this.capacitorResistance[i]!, resistance = timeStep / ((trapezoidal ? 2 : 1) * e.params[0]!);
         amperes = (voltage - previous.voltage + (series - (trapezoidal ? resistance : 0)) * previous.current) / (resistance + series);
       }
-      if (e.kind === "inductor") amperes = previous.current + timeStep / ((trapezoidal ? 2 : 1) * e.params[0]!) * (voltage + (trapezoidal ? previous.voltage : 0));
+      if (e.kind === "inductor") {
+        const inductance = e.params[0]! / (e.params[3]! > 0 ? 1 + (previous.current / e.params[3]!) ** 2 : 1);
+        amperes = previous.current + timeStep / ((trapezoidal ? 2 : 1) * inductance) * (voltage + (trapezoidal ? previous.voltage : 0));
+      }
       if (e.kind === "ammeter" || e.kind === "wattmeter") amperes = solution[this.sourceIndices[i]!]!;
       if (e.kind === "current") amperes = this.initialCurrents[i]!;
       if (e.kind === "voltage" || e.kind === "rail" || e.kind === "sweep" || e.kind === "am-source" || e.kind === "fm-source") amperes = solution[this.sourceIndices[i]!]! * (e.kind === "voltage" || e.kind === "am-source" || e.kind === "fm-source" ? -1 : 1);

@@ -276,6 +276,7 @@ function parseRecords(parsed: XmlCircuitRecords, limits: CircuitLimits, xml: boo
       params = [number(6), number(7, 0)];
       if (params[0]! <= 0) fail(`expected positive ${kind === "resistor" ? "resistance" : kind === "capacitor" ? "capacitance" : "inductance"}`);
       if (kind === "resistor") params.pop();
+      if (kind === "inductor") params.push(number(8, 0), number(9, 0));
       if (kind === "capacitor") {
         const series = xml || flags & 4 ? number(9, 0) : 0;
         if (series < 0) fail("capacitor series resistance must be nonnegative");

@@ -31,6 +31,7 @@ for (const NativeError of [Error, TypeError, RangeError, SyntaxError, ReferenceE
     apply(target, receiver, args) { return ownStack(Reflect.apply(target, receiver, args)); },
     construct(target, args, newTarget) { return ownStack(Reflect.construct(target, args, newTarget)); },
   });
+  if (NativeError.name !== 'Error') Object.setPrototypeOf(NodeError, Error);
   Object.defineProperty(NativeError.prototype, 'constructor', { value: NodeError, writable: true, configurable: true });
   globalThis[NativeError.name] = NodeError;
 }

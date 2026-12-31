@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 // Native Node 22/24 keep overwritten stacks hidden, but deletion followed by
 // assignment creates an ordinary enumerable property. Stack text is engine-specific.
 for (const Type of [Error, TypeError, RangeError, SyntaxError, ReferenceError, URIError, EvalError, AggregateError]) {
+  assert.equal(Object.getPrototypeOf(Type), Type === Error ? Function.prototype : Error);
   for (const withCause of [false, true]) {
     for (const mode of ['replace', 'assign', 'initial', 'read', 'delete-replace', 'define', 'enumerable']) {
       const cause = { source: true }, inner = new Error('inner');

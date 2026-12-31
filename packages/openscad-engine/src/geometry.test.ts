@@ -307,6 +307,11 @@ test("normalizes reversed closed polyhedra when building solid Boolean operands"
     const sum = await mesh(`minkowski(){${solid}cube();}`);
     expect(meshVolume(sum)).toBeCloseTo(43 / 3, 9);
     expectClosed(sum);
+    for (const operands of [`translate([5,0,0])cube(2);${solid}`, `${solid}translate([5,0,0])cube(2);`]) {
+      const separate = await mesh(`union(){${operands}}`);
+      expect(meshVolume(separate)).toBeCloseTo(8 + 4 / 3, 9);
+      expectClosed(separate);
+    }
   }
 });
 

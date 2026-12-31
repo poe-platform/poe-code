@@ -194,26 +194,37 @@ function invert(tree: BspNode): void {
   }
 }
 
-function* polygons(mesh: Mesh, budget: GeometryBudget): Generator<void, Polygon[]> {
-  const result: Polygon[] = [];
+function* orientSolid(mesh: Mesh, budget: GeometryBudget): Generator<void, Mesh> {
+  // Only primitives and constructed hulls carry this proven orientation.
+  if (mesh.convex) return mesh;
   const origin = mesh.vertices[0];
   let volume = 0;
+  for (const face of mesh.faces) {
+    if (budget.step(face.vertices.length)) yield;
+    if (origin && face.vertices.length >= 3) {
+      const first = subtract(mesh.vertices[face.vertices[0]!]!, origin);
+      for (let i = 1; i + 1 < face.vertices.length; i++) volume += dot(first, cross(subtract(mesh.vertices[face.vertices[i]!]!, origin), subtract(mesh.vertices[face.vertices[i + 1]!]!, origin)));
+    }
+  }
+  // Raw polyhedra retain their supplied winding. Solid operations interpret
+  // a globally reversed closed boundary as the same bounded volume.
+  if (volume >= 0) return mesh;
+  const result: Mesh = { ...mesh, faces: [] };
+  budget.allocate(0, mesh.faces.length);
+  for (const face of mesh.faces) {
+    if (budget.step(face.vertices.length)) yield;
+    result.faces.push({ ...face, vertices: [...face.vertices].reverse() });
+  }
+  return result;
+}
+
+function* polygons(mesh: Mesh, budget: GeometryBudget): Generator<void, Polygon[]> {
+  const result: Polygon[] = [];
   for (const face of mesh.faces) {
     if (budget.step(face.vertices.length)) yield;
     const points = face.vertices.map(index => mesh.vertices[index]!);
     const plane = polygonPlane(points);
     if (plane) result.push({ points, plane, ...(face.color ? { color: face.color } : {}) });
-    if (origin && points.length >= 3) {
-      const first = subtract(points[0]!, origin);
-      for (let i = 1; i + 1 < points.length; i++) volume += dot(first, cross(subtract(points[i]!, origin), subtract(points[i + 1]!, origin)));
-    }
-  }
-  // Raw polyhedra retain their supplied winding. Solid operations interpret
-  // a globally reversed closed boundary as the same bounded volume.
-  if (volume < 0) for (const polygon of result) {
-    if (budget.step(polygon.points.length)) yield;
-    polygon.points.reverse();
-    polygon.plane = { normal: [-polygon.plane.normal[0], -polygon.plane.normal[1], -polygon.plane.normal[2]], distance: -polygon.plane.distance };
   }
   return result;
 }
@@ -236,6 +247,7 @@ function* meshTree(mesh: Mesh, epsilon: number, budget: GeometryBudget): Generat
 export function* booleanMesh(operation: "union" | "difference" | "intersection", left: Mesh, right: Mesh, budget: GeometryBudget): Generator<void, Mesh> {
   if (!left.faces.length) return operation === "union" ? right : left;
   if (!right.faces.length) return operation === "intersection" ? right : left;
+  left = yield* orientSolid(left, budget); right = yield* orientSolid(right, budget);
   const aBounds = meshBounds(left), bBounds = meshBounds(right);
   const min: Vec3 = [0, 0, 0], max: Vec3 = [0, 0, 0];
   let disjoint = false;
@@ -292,6 +304,7 @@ export function* booleanMesh(operation: "union" | "difference" | "intersection",
 export function* convexCells(mesh: Mesh, budget: GeometryBudget): Generator<void, Vec3[][]> {
   if (!mesh.faces.length) return [];
   if (mesh.convex) return [mesh.vertices];
+  mesh = yield* orientSolid(mesh, budget);
   const bounds = meshBounds(mesh), span = subtract(bounds.max, bounds.min);
   const epsilon = Math.max(...span.map(n => n * 1e-9), ...bounds.min.map(n => Math.abs(n) * Number.EPSILON * 16), ...bounds.max.map(n => Math.abs(n) * Number.EPSILON * 16));
   const boundary = yield* polygons(mesh, budget);

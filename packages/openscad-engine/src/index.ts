@@ -10,3 +10,4 @@ export { renderImage, type RenderOptions, type RenderedImage, type Camera } from
 export { encodePng } from "./png.js";
 export { exportGeometry, type ExportOptions } from "./export.js";
 export { exportHtml, type HtmlOptions } from "./html.js";
+export { exportCsg, type CsgOptions } from "./scene-export.js";

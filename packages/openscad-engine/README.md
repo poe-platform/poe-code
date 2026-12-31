@@ -44,6 +44,7 @@ const geometry = await buildGeometry(scene, { fonts });
 - PNG images with model colors, depth testing and configurable cameras.
 - STL, OFF, OBJ, AMF, 3MF, SVG and DXF export, plus an interactive single-file HTML
   viewer with orbit, zoom, projection controls and image download.
+- Evaluated CSG source export without building meshes or opening geometry assets.
 
 `parseScad` returns `Statement[]` and preserves include/use declarations for the
 caller. It does not open files, evaluate expressions or create geometry.
@@ -161,6 +162,13 @@ diagnostic; throw from `onDiagnostic` to reject models with missing assets.
 Asset loading defaults to 64 MiB total and 1,024 distinct files; configure
 `maxAssetBytes` and `maxAssetFiles` to lower these limits. Repeated imports share
 the loaded bytes. Cancellation also interrupts pending asset reads.
+
+`exportCsg(scene)` returns SCAD-compatible CSG source with evaluated parameters,
+transforms, Boolean operations and display modifiers. It retains numeric precision
+and escapes strings for source syntax. Asset filenames and font names remain
+references; keep the corresponding files and fonts available when opening the
+result. Function-valued geometry parameters cannot be serialized. Use
+`maxOutputBytes`, `maxOperations` and `signal` to bound or cancel the export.
 
 Render or share the same geometry without installing a native renderer:
 

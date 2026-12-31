@@ -213,3 +213,31 @@ test("preserves cancellation reasons and exposes the standard command plugin con
   openScadCommands().setup({commands:{register(command: {name:string}){registered.push(command.name);}}} as never);
   expect(registered).toEqual(["openscad"]);
 });
+
+
+test("uses module special variables for forwarded child geometry", async () => {
+  const result = await run(["model.scad", "-o", "out.off", "--hardwarnings"], `
+    $size=1;
+    module wrap(){ $size=3; children(); }
+    module forward(){ wrap()children(); }
+    forward()cube($size);
+  `);
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(result.stderr).toBe("");
+  expect(offBounds(new TextDecoder().decode(await readFuseFile(result.fs, "/out.off")))).toEqual([[0,3],[0,3],[0,3]]);
+});
+
+test("exports a cross section whose endpoints straddle a spatial cell", async () => {
+  const result = await run(["model.scad", "-o", "out.off", "--hardwarnings"], `
+    linear_extrude(1)projection(cut=true)translate([0,0,-0.984375])hull(){
+      translate([-60,-25,0])cube([120,25,0.0001]);
+      translate([-60,-0.01,1])cube([120,0.01,0.0001]);
+    }
+  `);
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(result.stderr).toBe("");
+  const bounds = offBounds(new TextDecoder().decode(await readFuseFile(result.fs, "/out.off")));
+  expect(bounds[0]).toEqual([-60,60]);
+  expect(bounds[1]![0]).toBeCloseTo(-0.40296775, 8);
+  expect(bounds[2]).toEqual([0,1]);
+});

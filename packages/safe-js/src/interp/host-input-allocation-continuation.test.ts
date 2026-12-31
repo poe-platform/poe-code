@@ -74,3 +74,9 @@ it("retains a Set insertion when its final allocation charge fails", () => {
   });
   expect(deepCopyFromSandbox(copied.input)).toEqual(new Set([1, 2]));
 });
+
+it("accounts for native Symbol identities retained by an unfinished input copy",()=>{
+  const progress: HostInputProgress={index:0,copied:{},frames:[],copies:[]};
+  hostInputStates.set(progress,{seen:new Map(),symbols:new Set([Symbol("x".repeat(1024))])});
+  expect(measureSandboxData([progress])).toBeGreaterThanOrEqual(1024);
+});

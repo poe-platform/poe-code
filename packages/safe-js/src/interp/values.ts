@@ -1416,6 +1416,7 @@ function initializeDataMeasurement(
           visit(input.copied, depth + 1);
           visit(input.previous, depth + 1);
           for (const guest of hostInput.seen.values()) visit(guest, depth + 1);
+          for (const symbol of hostInput.symbols ?? []) visit(symbol, depth + 1);
           for (const [, guest] of input.copies) visit(guest, depth + 1);
           for (const frame of input.frames) {
             visit(frame.copy, depth + 1);

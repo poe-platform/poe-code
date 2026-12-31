@@ -87,10 +87,10 @@ it.each(["array", "object"])("retains symbols and cycles in a partial %s input",
   Object.assign(input, {self: input, [key]: 7, large: "x".repeat(256)});
   const source = "return [input.self === input, input[Object.getOwnPropertySymbols(input)[0]], input.large.length]";
   const first = run(source, {bindings: {input: input as never},
-    hostInputIdentity: {id: () => "input", resolve: () => input}, budget: new Budget({stringLength: 128})});
+    hostInputIdentity: {id: value => value === input ? "input" : "key", resolve: id => id === "input" ? input : key}, budget: new Budget({stringLength: 128})});
   await expect(first).rejects.toMatchObject({budget: "stringLength"});
   const snapshot = JSON.parse(await dump(first, {onFailure: "checkpoint"}));
-  expect(await run(source, {snapshot, hostInputIdentity: {id: () => "input", resolve: () => input}}))
+  expect(await run(source, {snapshot, hostInputIdentity: {id: value => value === input ? "input" : "key", resolve: id => id === "input" ? input : key}}))
     .toMatchObject({ok: true, returnValue: [true, 7, 256]});
 });
 

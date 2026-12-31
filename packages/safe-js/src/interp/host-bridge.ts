@@ -239,6 +239,7 @@ export function wrapCallerInjectedBindings(
   try {
     if (progress !== undefined) reconnectHostInput(progress, identity);
     if (progress?.section === "entry") options.budget.allocateArrayLength(progress.entry!.length);
+    if (progress !== undefined) allocation.inputSymbols = hostInputStates.get(progress)!.symbols ??= new Set();
     const state: HostCopyState = { seen: progress === undefined ? new WeakMap<object, SandboxValue>() : hostInputStates.get(progress)!.seen, allocation, progress };
     if (state.seen instanceof Map) for (const [native, copied] of state.seen) {
       if (isSandboxArrayBuffer(native) && isSandboxArrayBuffer(copied))
@@ -1447,6 +1448,7 @@ class HostCopyAllocation {
   readonly borrowed = new Set<unknown>();
   readonly pendingBorrowed: unknown[] = [];
   readonly symbols = new Set<symbol>();
+  inputSymbols?: Set<symbol>;
   readonly measuredTickets = new Set<CompileTicket>();
   measurement: ReturnType<typeof createSandboxDataMeasurement> | undefined;
   measured = 0;
@@ -1471,6 +1473,7 @@ class HostCopyAllocation {
   }
 
   stageSymbol(value: symbol): void {
+    this.inputSymbols?.add(value);
     this.symbols.add(value);
     this.provisional = true;
     this.measured = this.measurement!.add(value);
@@ -2003,10 +2006,12 @@ function* copyHostValueBody(
   const date = progress?.kind === "date" ? progress.copy as Date : copyNativeDate(value);
   if (date !== undefined) {
     const existing = state.seen.get(value as object);
-    if (existing !== undefined) return existing;
+    if (existing !== undefined && progress?.copy === undefined) return existing;
     if (progress !== undefined) {progress.kind = "date"; progress.copy = date;}
-    state.allocation!.stage(9);
-    state.seen.set(value as object, date);
+    if (existing === undefined) {
+      state.allocation!.stage(9);
+      state.seen.set(value as object, date);
+    }
     if (options.dataOnly) {
       const properties = progress?.properties ?? dateDataProperties(value as Date).map(([key, descriptor]) => ({...descriptor, key, enumerable: descriptor.enumerable === true}));
       if (progress !== undefined) progress.properties = properties;

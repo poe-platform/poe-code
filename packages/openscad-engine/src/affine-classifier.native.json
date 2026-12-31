@@ -1,0 +1,257 @@
+[
+  {
+    "operation": "difference translate([20,3,-5])",
+    "source": "$fn=48;difference(){translate([20,3,-5])difference(){sphere(10);sphere(8);}translate([20,3,-5])translate([0,0,-12])cube([12,12,24]);}",
+    "volume": 1522.185828668874,
+    "bounds": {
+      "min": [
+        10.0214,
+        -6.97859,
+        -14.9786
+      ],
+      "max": [
+        29.9786,
+        12.9786,
+        4.97859
+      ]
+    }
+  },
+  {
+    "operation": "intersection translate([20,3,-5])",
+    "source": "$fn=48;intersection(){translate([20,3,-5])difference(){sphere(10);sphere(8);}translate([20,3,-5])translate([0,0,-12])cube([12,12,24]);}",
+    "volume": 507.3950565978192,
+    "bounds": {
+      "min": [
+        20,
+        3,
+        -14.9786
+      ],
+      "max": [
+        29.9786,
+        12.9786,
+        4.97859
+      ]
+    }
+  },
+  {
+    "operation": "union translate([20,3,-5])",
+    "source": "$fn=48;union(){translate([20,3,-5])difference(){sphere(10);sphere(8);}translate([20,3,-5])translate([0,0,-12])cube([12,12,24]);}",
+    "volume": 4978.185828668872,
+    "bounds": {
+      "min": [
+        10.0214,
+        -6.97859,
+        -17
+      ],
+      "max": [
+        32,
+        15,
+        7
+      ]
+    }
+  },
+  {
+    "operation": "difference scale([-2,3,.5])",
+    "source": "$fn=48;difference(){scale([-2,3,.5])difference(){sphere(10);sphere(8);}scale([-2,3,.5])translate([0,0,-12])cube([12,12,24]);}",
+    "volume": 4566.561092200888,
+    "bounds": {
+      "min": [
+        -19.9572,
+        -29.9358,
+        -4.98929
+      ],
+      "max": [
+        19.9572,
+        29.9358,
+        4.98929
+      ]
+    }
+  },
+  {
+    "operation": "intersection scale([-2,3,.5])",
+    "source": "$fn=48;intersection(){scale([-2,3,.5])difference(){sphere(10);sphere(8);}scale([-2,3,.5])translate([0,0,-12])cube([12,12,24]);}",
+    "volume": 1522.1870352843612,
+    "bounds": {
+      "min": [
+        -19.9572,
+        0,
+        -4.98929
+      ],
+      "max": [
+        0,
+        29.9358,
+        4.98929
+      ]
+    }
+  },
+  {
+    "operation": "union scale([-2,3,.5])",
+    "source": "$fn=48;union(){scale([-2,3,.5])difference(){sphere(10);sphere(8);}scale([-2,3,.5])translate([0,0,-12])cube([12,12,24]);}",
+    "volume": 14934.561092200956,
+    "bounds": {
+      "min": [
+        -24,
+        -29.9358,
+        -6
+      ],
+      "max": [
+        19.9572,
+        36,
+        6
+      ]
+    }
+  },
+  {
+    "operation": "difference rotate([30,20,40])",
+    "source": "$fn=48;difference(){rotate([30,20,40])difference(){sphere(10);sphere(8);}rotate([30,20,40])translate([0,0,-12])cube([12,12,24]);}",
+    "volume": 1522.1870373867362,
+    "bounds": {
+      "min": [
+        -9.99924,
+        -9.99961,
+        -9.99414
+      ],
+      "max": [
+        9.99924,
+        7.96058,
+        9.99414
+      ]
+    }
+  },
+  {
+    "operation": "intersection rotate([30,20,40])",
+    "source": "$fn=48;intersection(){rotate([30,20,40])difference(){sphere(10);sphere(8);}rotate([30,20,40])translate([0,0,-12])cube([12,12,24]);}",
+    "volume": 507.39568167365735,
+    "bounds": {
+      "min": [
+        -6.92893,
+        -1.92217,
+        -8.81145
+      ],
+      "max": [
+        9.03147,
+        9.99961,
+        9.37681
+      ]
+    }
+  },
+  {
+    "operation": "union rotate([30,20,40])",
+    "source": "$fn=48;union(){rotate([30,20,40])difference(){sphere(10);sphere(8);}rotate([30,20,40])translate([0,0,-12])cube([12,12,24]);}",
+    "volume": 4978.193778397363,
+    "bounds": {
+      "min": [
+        -11.6876,
+        -9.99961,
+        -13.8698
+      ],
+      "max": [
+        15.2177,
+        18.8399,
+        15.4037
+      ]
+    }
+  },
+  {
+    "operation": "difference multmatrix([[1,.4,.2,5],[.2,2,.1,-3],[0,.3,-1,2],[0,0,0,1]])",
+    "source": "$fn=48;difference(){multmatrix([[1,.4,.2,5],[.2,2,.1,-3],[0,.3,-1,2],[0,0,0,1]])difference(){sphere(10);sphere(8);}multmatrix([[1,.4,.2,5],[.2,2,.1,-3],[0,.3,-1,2],[0,0,0,1]])translate([0,0,-12])cube([12,12,24]);}",
+    "volume": 2949.9991046597265,
+    "bounds": {
+      "min": [
+        -5.95278,
+        -23.1123,
+        -8.43362
+      ],
+      "max": [
+        15.198,
+        17.0226,
+        12.4336
+      ]
+    }
+  },
+  {
+    "operation": "intersection multmatrix([[1,.4,.2,5],[.2,2,.1,-3],[0,.3,-1,2],[0,0,0,1]])",
+    "source": "$fn=48;intersection(){multmatrix([[1,.4,.2,5],[.2,2,.1,-3],[0,.3,-1,2],[0,0,0,1]])difference(){sphere(10);sphere(8);}multmatrix([[1,.4,.2,5],[.2,2,.1,-3],[0,.3,-1,2],[0,0,0,1]])translate([0,0,-12])cube([12,12,24]);}",
+    "volume": 983.3334250974015,
+    "bounds": {
+      "min": [
+        3.00428,
+        -3.99786,
+        -7.97859
+      ],
+      "max": [
+        15.9528,
+        17.1123,
+        12.4336
+      ]
+    }
+  },
+  {
+    "operation": "union multmatrix([[1,.4,.2,5],[.2,2,.1,-3],[0,.3,-1,2],[0,0,0,1]])",
+    "source": "$fn=48;union(){multmatrix([[1,.4,.2,5],[.2,2,.1,-3],[0,.3,-1,2],[0,0,0,1]])difference(){sphere(10);sphere(8);}multmatrix([[1,.4,.2,5],[.2,2,.1,-3],[0,.3,-1,2],[0,0,0,1]])translate([0,0,-12])cube([12,12,24]);}",
+    "volume": 9647.727131630632,
+    "bounds": {
+      "min": [
+        -5.95278,
+        -23.1123,
+        -10
+      ],
+      "max": [
+        24.2,
+        24.6,
+        17.6
+      ]
+    }
+  },
+  {
+    "operation": "difference rotated separated cavities",
+    "source": "$fn=32;difference(){rotate([0,0,30])union(){difference(){sphere(10);sphere(8);}translate([30,0,0])difference(){sphere(10);sphere(8);}}rotate([0,0,30])translate([-10,-12,0])cube([50,24,12]);}",
+    "volume": 2011.5300374171009,
+    "bounds": {
+      "min": [
+        -9.93054,
+        -9.93054,
+        -9.95185
+      ],
+      "max": [
+        35.9113,
+        24.9305,
+        0
+      ]
+    }
+  },
+  {
+    "operation": "union of translated clipped cavities",
+    "source": "$fn=24;for(x=[0:19])translate([2*x,0,0])intersection(){difference(){sphere(10);sphere(8);}translate([7,-2,-2])cube([4,4,4]);}",
+    "volume": 637.3747884795637,
+    "bounds": {
+      "min": [
+        7.40835,
+        -2,
+        -2
+      ],
+      "max": [
+        47.9144,
+        2,
+        2
+      ]
+    }
+  },
+  {
+    "operation": "transform separated concave revolutions",
+    "source": "$fn=128;rotate([20,30,40]){rotate_extrude()polygon([[5,0],[6,0],[6,10],[5,10]]);translate([40,0,0])rotate_extrude()polygon([[5,0],[6,0],[6,10],[5,10]]);}",
+    "volume": 690.8722246145144,
+    "bounds": {
+      "min": [
+        -4.88783,
+        -5.99519,
+        -23.4868
+      ],
+      "max": [
+        37.2221,
+        28.6621,
+        11.6248
+      ]
+    }
+  }
+]

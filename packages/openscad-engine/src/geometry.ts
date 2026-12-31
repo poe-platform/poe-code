@@ -6,7 +6,7 @@ import { import3mf } from "./3mf.js";
 import { textRegion } from "./text.js";
 import { OpenTypeFont } from "./opentype.js";
 import { surfaceMesh } from "./surface.js";
-import { booleanMesh } from "./csg.js";
+import { booleanMesh, transformSolid } from "./csg.js";
 import { GeometryBudget, type GeometryOptions } from "./geometry-budget.js";
 import { sinDegrees, cosDegrees, fragments } from "./math.js";
 import { booleanRegion, regionArea, transformRegion, unionRegions } from "./regions.js";
@@ -18,7 +18,7 @@ import { projectMesh } from "./projection.js";
 import { minkowski } from "./minkowski.js";
 import { conformMesh, triangulateFace, weldMesh } from "./topology.js";
 import { cube, cylinder, sphere } from "./primitives.js";
-import { meshBounds, normalize, transformMesh, type Color, type Geometry, type Matrix, type Mesh, type Region, type Vec2, type Vec3 } from "./mesh.js";
+import { meshBounds, normalize, type Color, type Geometry, type Matrix, type Mesh, type Region, type Vec2, type Vec3 } from "./mesh.js";
 import type { SceneNode } from "./scene.js";
 import { formatValue, type ScadValue } from "./values.js";
 import type { Diagnostic } from "./ast.js";
@@ -411,7 +411,7 @@ function* build(node: SceneNode, context: BuildContext, depth: number): Generato
       const first = size.findIndex(n => n > 0); if (first >= 0) automatic = factors[first]!;
       for (const axis of [0, 1, 2] as const) if (size[axis] === 0 && (p.auto === true || Array.isArray(p.auto) && p.auto[axis] === true)) factors[axis] = automatic;
       const transform: Matrix = [[factors[0], 0, 0], [0, factors[1], 0], [0, 0, factors[2]], [0, 0, 0]];
-      return child.dimension === 2 ? yield* transformRegion(child, transform, budget) : yield* transformMesh(child, transform, budget);
+      return child.dimension === 2 ? yield* transformRegion(child, transform, budget) : yield* transformSolid(child, transform, budget);
     }
     case "cube": {
       const size: Vec3 = [1, 1, 1];
@@ -450,7 +450,7 @@ function* build(node: SceneNode, context: BuildContext, depth: number): Generato
         context.onDiagnostic?.({ severity: "warning", message: "Transformation matrix contains Not-a-Number and/or Infinity - removing object.", location: node.location });
         return undefined;
       }
-      return child.dimension === 2 ? yield* transformRegion(child, transform, budget) : yield* transformMesh(child, transform, budget);
+      return child.dimension === 2 ? yield* transformRegion(child, transform, budget) : yield* transformSolid(child, transform, budget);
     }
     default: throw new Error(`Geometry operation '${node.operation}' is not implemented`);
   }

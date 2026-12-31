@@ -1,4 +1,4 @@
-import type {Budget} from "../budget.js";
+import {isFatalSandboxError, resumableBudgetErrors, type Budget} from "../budget.js";
 import {getSandboxPrototype, setSandboxPrototype} from "../object-model.js";
 import {defineDataProperty, objectProperties} from "./object-array.js";
 import {guestProxyStates} from "../guest-proxy.js";
@@ -197,11 +197,14 @@ export async function parseJson(
                 await defineDataProperty(frame.value, key, {value: state.result, configurable: true, enumerable: true, writable: true}, budget, bridge, false, state.property ??= {phase: "init"});
               } else Reflect.defineProperty(objectProperties(frame.value, true), key, {value: state.result, configurable: true, enumerable: true, writable: true});
               delete state.property; delete state.result;
+              frame.phase = "check";
+              break;
+            }
+            case "check":
               context?.reconcileData?.(frame.value);
               frame.index++;
               frame.phase = "children";
               break;
-            }
             case "call":
               // The guest callback takes over this traversal frame's depth.
               leaves.pop()!();
@@ -221,6 +224,11 @@ export async function parseJson(
         default: throw new TypeError("Invalid JSON parse phase.");
       }
     }
+  } catch (error) {
+    if (context?.reflectionFrame !== undefined && isFatalSandboxError(error) &&
+        (state.phase === "admit" && (error.budget === "dataSize" || error.budget === "arrayLength" || error.budget === "callDepth") ||
+         state.phase === "revive" && state.walkers.at(-1)?.phase === "check" && error.budget === "dataSize")) resumableBudgetErrors.add(error);
+    throw error;
   } finally {
     for (const leave of leaves) leave();
     release();

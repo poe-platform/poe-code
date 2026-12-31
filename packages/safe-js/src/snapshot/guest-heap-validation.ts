@@ -5835,8 +5835,10 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       for (let index = 0; index < walkers.length; index++) {
         const walker = record(reference(walkers[index], ["object"]).entries), walkerPhase = String(walker.phase);
         fields(walker, ["phase", "holder", "key", "index"], ["record", "value", "context", "keys", "enumerable"]);
-        if (!["start", "get", "classify", "length", "length-number", "keys", "descriptors", "children", "define", "call", "invoke"].includes(walkerPhase) ||
+        if (!["start", "get", "classify", "length", "length-number", "keys", "descriptors", "children", "define", "check", "call", "invoke"].includes(walkerPhase) ||
             index < walkers.length - 1 && walkerPhase !== "define" || typeof walker.key !== "string") throw new TypeError("Invalid JSON reviver phase.");
+        if (walkerPhase === "check" && (Object.hasOwn(progress, "result") || progress.property !== undefined || node.call !== undefined))
+          throw new TypeError("Unexpected pending JSON reviver property change.");
         reference(walker.holder, objectKinds);
         const cursor = integer(walker.index);
         if (walkerPhase === "start") {
@@ -5846,13 +5848,13 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (walker.record !== undefined && !absent(walker.record)) records.push(walker.record);
         if (walker.keys !== undefined) {
           const keys = array(reference(walker.keys, ["array"]).items);
-          if (cursor > keys.length || !["descriptors", "children", "define", "call", "invoke"].includes(walkerPhase)) throw new TypeError("Invalid JSON reviver keys.");
+          if (cursor > keys.length || !["descriptors", "children", "define", "check", "call", "invoke"].includes(walkerPhase)) throw new TypeError("Invalid JSON reviver keys.");
           for (const key of keys) if (typeof key !== "string") {
             if (walkerPhase !== "descriptors") throw new TypeError("Invalid JSON reviver property key.");
             reference(key, ["symbol"]);
           }
-          if (walkerPhase === "define" && cursor === keys.length) throw new TypeError("Missing JSON reviver child key.");
-        } else if (cursor !== 0 || ["descriptors", "children", "define"].includes(walkerPhase)) throw new TypeError("Missing JSON reviver keys.");
+          if ((walkerPhase === "define" || walkerPhase === "check") && cursor === keys.length) throw new TypeError("Missing JSON reviver child key.");
+        } else if (cursor !== 0 || ["descriptors", "children", "define", "check"].includes(walkerPhase)) throw new TypeError("Missing JSON reviver keys.");
         if (walkerPhase === "descriptors") {
           if (array(reference(walker.enumerable, ["array"]).items).some(key => typeof key !== "string")) throw new TypeError("Invalid JSON enumerable keys.");
         } else if (walker.enumerable !== undefined) throw new TypeError("Unexpected JSON enumerable keys.");

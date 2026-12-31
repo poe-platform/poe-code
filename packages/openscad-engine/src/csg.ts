@@ -356,7 +356,9 @@ export function* booleanMesh(operation: "union" | "difference" | "intersection",
     separatedUnions.set(result, { plane: { normal, distance }, clearance: Math.min(distance - lower.max[separatingAxis], upper.min[separatingAxis] - distance), front: leftFirst ? right : left, back: leftFirst ? left : right });
     return result;
   }
-  const scale = Math.max(...subtract(max, min));
+  // An oversized cutter must not erase the smaller operand's features. Use
+  // the smaller solid's extent, retaining the coordinate precision floor.
+  const scale = Math.min(Math.max(...subtract(aBounds.max, aBounds.min)), Math.max(...subtract(bBounds.max, bBounds.min)));
   const epsilon = Math.max(scale * 1e-9, ...min.map(value => Math.abs(value) * Number.EPSILON * 16), ...max.map(value => Math.abs(value) * Number.EPSILON * 16));
   const a = yield* meshTree(left, epsilon, budget), b = yield* meshTree(right, epsilon, budget);
   // Clipping changes stored boundary faces, but retains the classification

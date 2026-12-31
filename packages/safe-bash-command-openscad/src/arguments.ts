@@ -40,7 +40,7 @@ export const help = `Usage: openscad [options] input.scad
   --projection o|p         Orthographic or perspective view (default p)
   --viewall                Fit the model while retaining camera direction
   --autocenter             Center the model when fitting the camera
-  --colorscheme NAME       PNG/HTML palette, e.g. Cornfield, Metallic, ClearSky
+  --colorscheme NAME       PNG/HTML palette (default Cornfield), e.g. Metallic
   --title TEXT             Model or HTML title
   -d FILE                  Write Makefile dependencies
   --render --preview       Set $preview to false or true

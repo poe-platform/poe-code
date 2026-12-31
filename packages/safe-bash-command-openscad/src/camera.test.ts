@@ -1,12 +1,13 @@
 import { expect, test } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, readFuseFile, writeFuseFile, toByteSource } from "safe-bash-contracts";
-import { buildGeometry, evaluateScad, renderImage, encodePng, type Camera } from "openscad-engine";
+import { buildGeometry, evaluateScad, renderImage, encodePng, type Camera, type RenderOptions } from "openscad-engine";
 import { createOpenScadCommand, type OpenScadCommandsOptions } from "./index.js";
 
 import { imageCamera } from "./camera.js";
 import { parseArguments } from "./arguments.js";
 
+const nativeColors: Pick<RenderOptions, "color" | "background"> = { color: [249/255,215/255,44/255,1], background: [1,1,229/255,1] };
 const source = "cube([2,4,6]);";
 async function run(args: string[], options: OpenScadCommandsOptions = {}, model = source) {
   const fs = createMemoryFuseFileSystem(), stderr: Uint8Array[] = [];
@@ -23,7 +24,7 @@ test("uses the SDK camera for both PNG and offline HTML", async () => {
   expect(result.exitCode, result.stderr).toBe(0);
   const geometry = await buildGeometry((await evaluateScad(source)).scene);
   if (!geometry) throw new Error("Expected geometry");
-  expect(await readFuseFile(result.fs, "/model.png")).toEqual(encodePng(await renderImage(geometry, { width: 48, height: 32, camera })));
+  expect(await readFuseFile(result.fs, "/model.png")).toEqual(encodePng(await renderImage(geometry, { width: 48, height: 32, camera, ...nativeColors })));
   const html = new TextDecoder().decode(await readFuseFile(result.fs, "/model.html")), marker = '<script id="model" type="application/json">', start = html.indexOf(marker) + marker.length;
   const data = JSON.parse(html.slice(start, html.indexOf("</script>", start)));
   expect(data.view).toMatchObject({ target: [0,0,0], up: [1,0,0], distance: 10, height: 12, fieldOfView: 60, perspective: true });
@@ -65,7 +66,7 @@ test("SDK fitting and centering share the PNG, HTML and POV camera", async () =>
   const fitted: Camera = { ...camera, target: [1,2,3], eye: [1,2,3 + distance], height: distance * 2 * Math.tan(Math.PI / 6) };
   const geometry = await buildGeometry((await evaluateScad(source)).scene);
   if (!geometry) throw new Error("Expected model");
-  expect(await readFuseFile(result.fs, "/model.png")).toEqual(encodePng(await renderImage(geometry, { width: 32, height: 24, camera: fitted })));
+  expect(await readFuseFile(result.fs, "/model.png")).toEqual(encodePng(await renderImage(geometry, { width: 32, height: 24, camera: fitted, ...nativeColors })));
   const html = new TextDecoder().decode(await readFuseFile(result.fs, "/model.html")), marker = '<script id="model" type="application/json">', start = html.indexOf(marker) + marker.length;
   const data = JSON.parse(html.slice(start, html.indexOf("</script>", start)));
   expect(data.view.target).toEqual([0,0,0]);

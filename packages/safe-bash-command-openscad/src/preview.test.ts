@@ -87,10 +87,26 @@ test("preserves echo preview mode alongside STL exports", async () => {
   expect(new TextDecoder().decode(await readFuseFile(result.fs, "/out.echo"))).toBe("ECHO: true\n");
 });
 
-// These preserve existing geometry/image defaults, without claiming native parity.
-test.each(["stl", "png", "html", "svg"])("preserves the existing %s default", async format => {
+// PNG defaults recorded from native 2026.11-RC1; HTML uses the same image mode.
+test.each(["stl", "png", "html", "svg"])("uses the %s evaluation default", async format => {
   const result = await run(["model.scad", "-o", `out.${format}`, "--imgsize=8,8"], `echo($preview); ${format === "svg" ? "square();" : "cube();"}`);
   expect(result.exitCode, result.stderr).toBe(0);
-  expect(result.stderr).toBe("ECHO: false\n");
+  expect(result.stderr).toBe(format === "png" || format === "html" ? "ECHO: true\n" : "ECHO: false\n");
 });
 
+
+for (const format of ["png", "html"]) test.each([
+  { flags: [], options: {}, expected: true },
+  { flags: ["--render"], options: {}, expected: false },
+  { flags: ["--preview"], options: {}, expected: true },
+  { flags: [], options: { preview: false }, expected: false },
+  { flags: ["--preview"], options: { preview: false }, expected: true },
+  { flags: ["--render"], options: { preview: true }, expected: false }
+])(`uses CLI and SDK preview selection for ${format}: $flags $options`, async ({ flags, options, expected }) => {
+  const result = await run(["model.scad", "-o", "out." + format, "--imgsize=16,16", ...flags], "echo($preview);cube();", options);
+  expect(result.exitCode, result.stderr).toBe(0); expect(result.stderr).toBe(`ECHO: ${expected}\n`);
+});
+
+test("rejects invalid SDK preview values", () => {
+  expect(() => createOpenScadCommand({ preview: "true" as unknown as boolean })).toThrow("preview must be a boolean");
+});

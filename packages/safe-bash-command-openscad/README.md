@@ -40,10 +40,9 @@ Nature, Daylight Gem, Nocturnal Gem, DeepOcean, Solarized, Tomorrow, Tomorrow
 Night, ClearSky, Nord Dark, Nord Light and Monotone. Quote names containing
 spaces. CLI selection overrides the SDK. ClearSky includes its vertical sky
 gradient. Presets select separate preview, solid, planar and subtraction-surface colors; explicit
-model colors are retained. Lighting uses the independent renderer; native preview highlights and planar
-outline overlays are not included. Geometry
-exports retain their model colors. Omitting a scheme keeps the default viewer
-colors.
+model colors are retained. Solid lighting follows the camera with two opposing lights, matching native
+OpenSCAD. Native preview highlights and planar outline overlays are not included. Geometry
+exports retain their model colors. Omitting a scheme selects Cornfield for both PNG and HTML.
 
 The HTML viewer includes its model and works offline in a browser with WebGL.
 Drag to orbit, scroll to zoom, reset the view or save a PNG image.
@@ -107,9 +106,10 @@ and a fitted camera, requiring no external include files. PNG, HTML and POV-Ray
 share `--camera`, `--projection` and the SDK's `camera` option. An explicit CLI
 camera replaces the SDK camera; a CLI projection alone retains its pose.
 
-Echo, CSG and parameter exports (`-o out.echo`, `-o out.csg`, `-o out.param`) default `$preview`
-to `true`. `--render` selects `false`, and `--preview` selects `true`; preview
-wins when both flags are supplied. Source assignments and plugin `defines`
+PNG, HTML, echo, CSG and parameter exports default `$preview` to `true`. `--render` selects `false`, and `--preview` selects `true`; preview
+wins when both flags are supplied. The SDK exposes `preview`; CLI flags
+override it. Planar previews use shaded faces, while rendered planar images
+use unshaded colors. Source assignments and plugin `defines`
 override the mode default, and `-D` assignments take precedence over both.
 When echo and solid outputs are combined, each keeps its own evaluation mode.
 For example, `echo($preview); cube($preview ? 2 : 3);` exported to both `.echo`

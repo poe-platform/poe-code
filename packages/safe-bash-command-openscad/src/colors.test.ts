@@ -22,12 +22,16 @@ async function colors(data: ReturnType<typeof model>) {
   return Array.from({ length: bytes.byteLength / 40 }, (_, i) => [24,28,32,36].map(offset => view.getFloat32(i * 40 + offset, true)));
 }
 
-test.each(fixtures.cases)("matches recorded native $name planar colors in PNG and HTML", async fixture => {
-  const result = await run(["-o", "model.png", "-o", "model.html", "--colorscheme=" + fixture.name, "--imgsize=80,80", "--camera=5,5,0,0,0,0,80", "--projection=o"]);
-  expect(result.exitCode, result.stderr).toBe(0);
-  const png = await readFuseFile(result.fs, "/model.png"), view = new DataView(png.buffer, png.byteOffset, png.byteLength), chunks: Uint8Array<ArrayBuffer>[] = [];
+async function pngPixels(png: Uint8Array) {
+  const view = new DataView(png.buffer, png.byteOffset, png.byteLength), chunks: Uint8Array<ArrayBuffer>[] = [];
   for (let offset = 8; offset < png.length;) { const size = view.getUint32(offset); if (new TextDecoder().decode(png.subarray(offset + 4, offset + 8)) === "IDAT") chunks.push(png.slice(offset + 8, offset + 8 + size)); offset += size + 12; }
-  const raw = new Uint8Array(await new Response(new Blob(chunks).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
+  return new Uint8Array(await new Response(new Blob(chunks).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
+}
+
+test.each(fixtures.cases)("matches recorded native $name planar colors in PNG and HTML", async fixture => {
+  const result = await run(["-o", "model.png", "-o", "model.html", "--colorscheme=" + fixture.name, "--render", "--imgsize=80,80", "--camera=5,5,0,0,0,0,80", "--projection=o"]);
+  expect(result.exitCode, result.stderr).toBe(0);
+  const raw = await pngPixels(await readFuseFile(result.fs, "/model.png"));
   for (const [x,y,expected] of [[0,0,fixture.top], [0,79,fixture.bottom], [40,40,fixture.face]] as const) {
     const pixel = [...raw.subarray(y * 321 + 1 + x * 4, y * 321 + 5 + x * 4)];
     for (let i = 0; i < 4; i++) expect(Math.abs(pixel[i]! - expected[i]!)).toBeLessThanOrEqual(1);
@@ -40,7 +44,7 @@ test.each(fixtures.cases)("matches recorded native $name planar colors in PNG an
 
 test("SDK palettes and CLI overrides apply to solid preview and rendered colors", async () => {
   for (const preview of [false, true]) {
-    const result = await run(["-o", "model.html", ...(preview ? ["--preview", "--colorscheme=Tomorrow"] : [])], { colorScheme: "Tomorrow Night" }, "cube();");
+    const result = await run(["-o", "model.html", ...(preview ? ["--preview", "--colorscheme=Tomorrow"] : ["--render"])], { colorScheme: "Tomorrow Night" }, "cube();");
     expect(result.exitCode, result.stderr).toBe(0);
     const data = model(await readFuseFile(result.fs, "/model.html"));
     expect(data.background).toEqual((preview ? [248,248,248,255] : [29,31,33,255]).map(n => n / 255));
@@ -64,7 +68,7 @@ for (const name of ["missing", "metallic", "__proto__", "constructor"]) test(`re
 });
 
 test.each(fixtures.cases)("uses the $name subtraction material in the offline viewer", async fixture => {
-  const result = await run(["-o", "model.html", "--colorscheme=" + fixture.name], {}, 'difference(){cube(10,center=true);cylinder(h=12,r=3,center=true,$fn=16);}');
+  const result = await run(["-o", "model.html", "--colorscheme=" + fixture.name, "--render"], {}, 'difference(){cube(10,center=true);cylinder(h=12,r=3,center=true,$fn=16);}');
   expect(result.exitCode, result.stderr).toBe(0);
   const expected = fixture.cut.map(n => Math.fround(n / 255));
   expect(await colors(model(await readFuseFile(result.fs, "/model.html")))).toContainEqual(expected);
@@ -81,4 +85,18 @@ test("Cornfield and Monotone use the same uncolored solid material, as in native
   const monotone = await run(["-o", "model.html", "--colorscheme=Monotone"], {}, "cube();");
   expect(cornfield.exitCode).toBe(0); expect(monotone.exitCode).toBe(0);
   expect(await colors(model(await readFuseFile(cornfield.fs, "/model.html")))).toEqual(await colors(model(await readFuseFile(monotone.fs, "/model.html"))));
+});
+
+for (const source of ["square(10);", "cube(10);"]) test(`uses native Cornfield colors by default for ${source}`, async () => {
+  const args = ["-o", "model.png", "-o", "model.html", "--imgsize=40,40"];
+  const implicit = await run(args, {}, source), explicit = await run([...args, "--colorscheme=Cornfield"], {}, source);
+  expect(implicit.exitCode, implicit.stderr).toBe(0); expect(explicit.exitCode, explicit.stderr).toBe(0);
+  for (const ext of ["png", "html"]) expect(await readFuseFile(implicit.fs, "/model." + ext)).toEqual(await readFuseFile(explicit.fs, "/model." + ext));
+});
+
+test("default planar PNG uses the recorded native preview shading", async () => {
+  const result = await run(["-o", "model.png", "--imgsize=80,80", "--camera=5,5,0,0,0,0,80", "--projection=o"]);
+  expect(result.exitCode, result.stderr).toBe(0);
+  const raw = await pngPixels(await readFuseFile(result.fs, "/model.png"));
+  expect([...raw.slice(40 * 321 + 1 + 40 * 4, 40 * 321 + 5 + 40 * 4)]).toEqual([194,167,34,255]);
 });

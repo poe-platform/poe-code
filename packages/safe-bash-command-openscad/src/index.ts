@@ -40,6 +40,7 @@ export interface OpenScadCommandsOptions {
   readonly svg?: SvgOptions;
   readonly camera?: Camera;
   readonly colorScheme?: string;
+  readonly preview?: boolean;
   readonly viewAll?: boolean;
   readonly autoCenter?: boolean;
   readonly animationFrames?: number;
@@ -47,6 +48,7 @@ export interface OpenScadCommandsOptions {
 
 export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): CommandDefinition {
   imageColors(options.colorScheme, 3, false);
+  if (options.preview !== undefined && typeof options.preview !== "boolean") throw new TypeError("preview must be a boolean");
   if (options.animationFrames !== undefined && (!Number.isSafeInteger(options.animationFrames) || options.animationFrames < 0)) throw new RangeError("animationFrames must be a nonnegative safe integer");
   const limits: OpenScadLimits = {
     maxInputBytes: 16 * 1024 * 1024, maxOutputBytes: 128 * 1024 * 1024,
@@ -107,7 +109,7 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
               filename = filename.slice(0, extension) + String(frame).padStart(5, "0") + filename.slice(extension);
             }
             return { ...output, filename, preview: ["echo", "csg", "param", "png", "html"].includes(output.format)
-              ? args.preview ?? (output.format === "echo" || output.format === "csg" || output.format === "param") : false };
+              ? args.preview ?? options.preview ?? true : false };
           });
           const modes = new Map<boolean, { geometry: Geometry | undefined; echoes: string; csg: string; parameters: string }>();
           let ast = "";
@@ -257,8 +259,8 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
               if (output.format === "echo") bytes = new TextEncoder().encode(echoes);
               else if (output.format === "param") bytes = new TextEncoder().encode(parameters);
               else if (output.format === "csg") bytes = new TextEncoder().encode(csg);
-              else if (output.format === "png") bytes = encodePng(await renderImage(geometry!, { ...controls, width: args.width, height: args.height, ...imageColors(args.colorScheme ?? options.colorScheme, geometry!.dimension, output.preview), ...(camera ? { camera } : {}) }), controls.maxOutputBytes);
-              else if (output.format === "html") bytes = new TextEncoder().encode(await exportHtml(geometry!, { ...controls, ...imageColors(args.colorScheme ?? options.colorScheme, geometry!.dimension, output.preview), ...(camera ? { camera } : {}), ...(args.title !== undefined ? { title: args.title } : {}) }));
+              else if (output.format === "png") bytes = encodePng(await renderImage(geometry!, { ...controls, lighting: output.preview || geometry!.dimension === 3, width: args.width, height: args.height, ...imageColors(args.colorScheme ?? options.colorScheme, geometry!.dimension, output.preview), ...(camera ? { camera } : {}) }), controls.maxOutputBytes);
+              else if (output.format === "html") bytes = new TextEncoder().encode(await exportHtml(geometry!, { ...controls, lighting: output.preview || geometry!.dimension === 3, ...imageColors(args.colorScheme ?? options.colorScheme, geometry!.dimension, output.preview), ...(camera ? { camera } : {}), ...(args.title !== undefined ? { title: args.title } : {}) }));
               else bytes = await exportGeometry(geometry!, { ...controls, format: output.format, ...(camera ? { camera } : {}), ...(args.title !== undefined ? { title: args.title } : {}), pdf: {
                 filename: args.input === "-" ? "stdin.scad" : args.input.split("/").at(-1)!, ...options.pdf,
                 ...(args.title !== undefined ? { title: args.title } : {}), ...args.pdf

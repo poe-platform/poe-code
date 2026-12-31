@@ -21,7 +21,7 @@ const schemes: Record<string, { background: string; preview: string; solid: stri
 };
 
 export function imageColors(name: string | undefined, dimension: 2 | 3, preview: boolean): { background?: Color; backgroundBottom?: Color; color?: Color; cutColor?: Color } {
-  if (name === undefined) return {};
+  name ??= "Cornfield";
   if (!Object.hasOwn(schemes, name)) throw new Error(`unknown color scheme '${name}'; available: ${Object.keys(schemes).join(", ")}`);
   const scheme = schemes[name]!;
   const rgba = (hex: string): Color => [parseInt(hex.slice(0, 2), 16) / 255, parseInt(hex.slice(2, 4), 16) / 255, parseInt(hex.slice(4, 6), 16) / 255, 1];

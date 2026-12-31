@@ -201,7 +201,9 @@ export async function parseJson(
               break;
             }
             case "check":
+              budget.checkDeadline();
               context?.reconcileData?.(frame.value);
+              budget.checkDeadline();
               frame.index++;
               frame.phase = "children";
               break;
@@ -220,14 +222,17 @@ export async function parseJson(
           }
           break;
         }
-        case "finish": return allocateProducedSandboxValue(state.result, budget);
+        case "finish":
+          budget.checkDeadline();
+          return allocateProducedSandboxValue(state.result, budget);
         default: throw new TypeError("Invalid JSON parse phase.");
       }
     }
   } catch (error) {
     if (context?.reflectionFrame !== undefined && isFatalSandboxError(error) &&
         (state.phase === "admit" && (error.budget === "dataSize" || error.budget === "arrayLength" || error.budget === "callDepth") ||
-         state.phase === "revive" && state.walkers.at(-1)?.phase === "check" && error.budget === "dataSize")) resumableBudgetErrors.add(error);
+         state.phase === "revive" && state.walkers.at(-1)?.phase === "check" && (error.budget === "dataSize" || error.budget === "deadline") ||
+         state.phase === "finish" && error.budget === "deadline")) resumableBudgetErrors.add(error);
     throw error;
   } finally {
     for (const leave of leaves) leave();

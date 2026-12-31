@@ -609,7 +609,7 @@ export class Budget {
     };
   }
 
-  private checkDeadline(): void {
+  checkDeadline(): void {
     const pending = this.accounting.earliestPendingDeadline;
     const deadline = this.accounting.deadline === undefined ? pending?.deadline
       : Math.min(this.accounting.deadline, pending?.deadline ?? Infinity);

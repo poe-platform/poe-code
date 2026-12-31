@@ -1,12 +1,12 @@
 import {isFatalSandboxError, resumableBudgetErrors, type Budget} from "../budget.js";
 import { types } from "#safe-js-platform";
-import { sandboxErrorTypes } from "../../error/shape.js";
+import { formatErrorStack, sandboxErrorTypes } from "../../error/shape.js";
 import { errorPrototypes } from "../error-prototypes.js";
 import { createIntrinsicObject, getSandboxPropertyDescriptor, getSandboxPrototype, materializeFunctionProperties, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype, storePrototype } from "../object-model.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
 import { sandboxHasProperty } from "../guest-proxy-has.js";
 import { registerBuiltinIdentities } from "../intrinsics.js";
-import { objectToPrimitive, sandboxString, type PrimitiveConversionState } from "../string-coercion.js";
+import { objectToPrimitive, type PrimitiveConversionState } from "../string-coercion.js";
 import { reflectionMethods } from "../reflection-frame.js";
 import type { PropertyOperationState } from "../property-operation-state.js";
 import { retainValues } from "../resources.js";
@@ -192,8 +192,8 @@ async function createNativeError(name: ErrorName, args: readonly SandboxValue[],
   const newTarget = context?.newTarget ?? constructor;
   const frame = context?.reflectionFrame?.operation === `${name}.create` ? context.reflectionFrame : undefined;
   const progress = (frame?.state ?? {phase: "prototype"}) as {
-    phase: "prototype" | "message" | "create" | "cause-has" | "cause" | "errors" | "acquire" | "step" | "next" | "done" | "value" | "append" | "finish";
-    prototype?: SandboxValue; text?: string; error?: SandboxObject; errors?: SandboxValue[];
+    phase: "prototype" | "message" | "message-admit" | "create" | "cause-has" | "cause" | "errors" | "acquire" | "step" | "next" | "done" | "value" | "append" | "finish";
+    prototype?: SandboxValue; text?: string; stack?: string; error?: SandboxObject; errors?: SandboxValue[];
     acquisition?: IteratorAcquisition; iterator?: IteratorSnapshot; result?: SandboxValue; value?: SandboxValue;
     property?: PropertyOperationState; conversion?: PrimitiveConversionState;
   };
@@ -212,15 +212,25 @@ async function createNativeError(name: ErrorName, args: readonly SandboxValue[],
         delete progress.property; progress.phase = "message";
         break;
       }
-      case "message":
-        progress.text = message === undefined ? undefined : await sandboxString(message, budget, context, undefined,
-          progress.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
-        delete progress.conversion; progress.phase = "create";
+      case "message": {
+        const primitive = message !== null && typeof message === "object"
+          ? await objectToPrimitive(message, budget, context, new Set(), "string", false,
+            progress.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}) : message;
+        if (typeof primitive === "symbol") throw new TypeError("Cannot convert a Symbol value to a string");
+        if (typeof primitive === "function") throw new TypeError("Expected a sandbox value.");
+        progress.text = message === undefined ? undefined : String(primitive);
+        delete progress.conversion; progress.phase = "message-admit";
+        break;
+      }
+      case "message-admit":
+        if (progress.text !== undefined) budget.allocateString(progress.text);
+        progress.phase = "create";
         break;
       case "create":
-        progress.error = createSubsetErrorValue(name, progress.text, context?.stack ?? [], budget);
+        progress.stack ??= formatErrorStack(name, progress.text ?? "", [...(context?.stack ?? [])].reverse());
+        progress.error = createSubsetErrorValue(name, progress.text, context?.stack ?? [], budget, {stack: progress.stack});
         storePrototype(progress.error, progress.prototype as object | null);
-        delete progress.text; delete progress.prototype; progress.phase = "cause-has";
+        delete progress.text; delete progress.stack; delete progress.prototype; progress.phase = "cause-has";
         break;
       case "cause-has": {
         const hasCause = options !== null && typeof options === "object" &&
@@ -280,6 +290,10 @@ async function createNativeError(name: ErrorName, args: readonly SandboxValue[],
         });
         return progress.error!;
     }
+  } catch (error) {
+    if (frame !== undefined && isFatalSandboxError(error) && error.budget === "stringLength" &&
+        (progress.phase === "message-admit" || progress.phase === "create")) resumableBudgetErrors.add(error);
+    throw error;
   } finally { release(); }
 }
 

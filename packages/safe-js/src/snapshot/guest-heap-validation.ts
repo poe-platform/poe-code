@@ -3172,7 +3172,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Error construction frame.");
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
       const phases: Record<string, string[]> = {
-        prototype: [], message: ["prototype"], create: ["prototype", "text"],
+        prototype: [], message: ["prototype"], "message-admit": ["prototype", "text"], create: ["prototype", "text"],
         "cause-has": ["error"], cause: ["error"], errors: ["error"],
         acquire: ["error", "errors", "acquisition"], step: ["error", "errors", "iterator"], next: ["error", "errors", "iterator"],
         done: ["error", "errors", "iterator", "result"], value: ["error", "errors", "iterator", "result"],
@@ -3180,9 +3180,10 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       };
       if (!Object.hasOwn(phases, phase) || node.operation !== "AggregateError.create" && ["acquire", "step", "next", "done", "value", "append"].includes(phase))
         throw new TypeError("Invalid Error construction phase.");
-      fields(progress, ["phase", ...phases[phase]], ["property", "conversion"]);
+      fields(progress, ["phase", ...phases[phase]], ["property", "conversion", ...(phase === "create" ? ["stack"] : [])]);
       if (progress.prototype !== undefined) reference(progress.prototype, objectKinds);
       if (progress.text !== undefined && !absent(progress.text) && typeof progress.text !== "string") throw new TypeError("Invalid Error message.");
+      if (progress.stack !== undefined && typeof progress.stack !== "string") throw new TypeError("Invalid Error stack.");
       if (progress.error !== undefined && reference(progress.error, ["guest-object"]).errorType !== String(node.operation).slice(0, -7))
         throw new TypeError("Invalid constructed Error brand.");
       if (progress.errors !== undefined) reference(progress.errors, ["array", "guest-array"]);

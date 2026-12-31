@@ -47,6 +47,10 @@ exports retain their model colors. Omitting a scheme selects Cornfield for both 
 
 `--render` draws planar outer boundaries and holes using the selected color
 scheme in both PNG and HTML. Preview images retain their shaded faces.
+Use `--view=edges`, or the SDK's `edges: true`, to show visible mesh edges.
+Preview mode shows facet boundaries; `--render` also shows the independent
+engine's triangulation, which can differ from native OpenSCAD's triangle layout.
+`--view=` disables an SDK edge setting. These settings apply to PNG and HTML.
 
 The HTML viewer includes its model and works offline in a browser with WebGL.
 Drag to orbit, scroll to zoom, reset the view or save a PNG image.

@@ -2,7 +2,7 @@ import {Temporal} from "../intl-data/dist/temporal-engine.js";
 import {DateTimeFormat} from "../intl-data/dist/datetimeformat-engine.js";
 import {base, calendars} from "../intl-data/dist/datetimeformat.js";
 import type {DateTimeFormatOptions} from "./intl-datetimeformat.js";
-import {dateTimeFormatLocales} from "./intl-locale.js";
+import {prepareDateTimeFormat,dateTimeFormatDataLocale} from "./intl-locale.js";
 
 const NativeDateTimeFormat=Intl.DateTimeFormat;
 const loadedCalendars=new Set<string>();
@@ -19,16 +19,11 @@ export function outsideDateRange(fields: {isoYear:number;isoMonth:number;isoDay:
 export function createCalendarDateTimeFormat(locales:string|string[],options:DateTimeFormatOptions): InstanceType<typeof DateTimeFormat> {
   options={...options};
   if(typeof options.calendar==="string" && ["islamic","islamic-rgsa"].includes(options.calendar.toLowerCase()))delete options.calendar;
-  locales=dateTimeFormatLocales(locales,options);
+  locales=prepareDateTimeFormat(locales,options);
   const resolved=new NativeDateTimeFormat(locales,options as Intl.DateTimeFormatOptions).resolvedOptions();
   const locale=new Intl.Locale(resolved.locale);
-  let selected=locale.baseName;
-  if(!Object.hasOwn(base,selected)) {
-    selected=locale.minimize().baseName;
-    if(!Object.hasOwn(base,selected))selected=locale.maximize().baseName;
-  }
-  while(!Object.hasOwn(base,selected) && selected.includes("-"))selected=selected.slice(0,selected.lastIndexOf("-"));
-  if(!Object.hasOwn(base,selected))throw new RangeError(`Missing DateTimeFormat locale data for ${resolved.locale}.`);
+  const selected=dateTimeFormatDataLocale(locale);
+  if(selected===undefined)throw new RangeError(`Missing DateTimeFormat locale data for ${resolved.locale}.`);
   const calendar=calendars[resolved.calendar];
   if(calendar!==undefined && !loadedCalendars.has(`${resolved.calendar}:${selected}`)) {
     if(!Object.hasOwn(DateTimeFormat.calendarData,resolved.calendar))DateTimeFormat.__addCalendarData(calendar.engine);

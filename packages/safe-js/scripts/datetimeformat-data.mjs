@@ -145,9 +145,14 @@ async function generate() {
   }
   const names=(await readdir(resolve(engineDirectory,"locale-data"))).filter(name=>name.endsWith(".js")).sort();
   if(!names.length)throw new TypeError("Missing DateTimeFormat locale data.");
+  const hourCycles={};
   function* values() {
     for(const name of names) {
       const base=extractDateTimeFormatData(readFileSync(resolve(engineDirectory,"locale-data",name),"utf8"),name);
+      const {hourCycle12,hourCycle24}=base.data;
+      if(!["h11","h12"].includes(hourCycle12) || !["h23","h24"].includes(hourCycle24))
+        throw new TypeError(`Missing hour-cycle data for ${base.locale}.`);
+      hourCycles[base.locale]={hourCycle12,hourCycle24};
       yield [base.locale,base];
       for(const [calendar,directory] of directories) {
         const value=extractDateTimeFormatData(readFileSync(resolve(directory,"locale-data",name),"utf8"),name);
@@ -161,6 +166,7 @@ async function generate() {
   console.log(JSON.stringify({dateTimeFormatLocales:names.length,calendars:calendars.length,sourceBytes:Buffer.byteLength(source)}));
   await writeFile(resolve(output,"datetimeformat.js"),imports.join("\n")+`
 export const base=Object.fromEntries(Object.entries(localeData).filter(([key])=>!key.includes("/")));
+export const hourCycles=${JSON.stringify(hourCycles)};
 const tables={${tables.join(",")}};
 export const calendars=Object.fromEntries(Object.entries({${entries.join(",")}}).map(([calendar,engine])=>[
   calendar,{engine,table:tables[calendar],locales:Object.fromEntries(Object.keys(base).map(locale=>[locale,localeData[calendar+"/"+locale]]))}
@@ -168,6 +174,7 @@ export const calendars=Object.fromEntries(Object.entries({${entries.join(",")}})
 `);
   await writeFile(resolve(output,"datetimeformat.d.ts"),`import {DateTimeFormat} from "./datetimeformat-engine.js";
 export declare const base: Readonly<Record<string,()=>Parameters<typeof DateTimeFormat.__addLocaleData>[0]>>;
+export declare const hourCycles: Readonly<Record<string,{hourCycle12:"h11"|"h12";hourCycle24:"h23"|"h24"}>>;
 export declare const calendars: Readonly<Record<string,{
   engine:Parameters<typeof DateTimeFormat.__addCalendarData>[0];
   table?:{firstYear:number;endDay:number;checkpoints:readonly number[];dictionary:readonly number[];years:string};

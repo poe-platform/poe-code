@@ -9,7 +9,7 @@ import { isSandboxTemporalPlainYearMonth, temporalPlainYearMonthFields } from ".
 import { isSandboxTemporalZonedDateTime } from "./temporal-zoned-date-time.js";
 
 import { recoverMissingIsoMonth } from "./intl-iso-month.js";
-import {dateTimeFormatLocales} from "./intl-locale.js";
+import {prepareDateTimeFormat} from "./intl-locale.js";
 import {createCalendarDateTimeFormat, needsCalendarFormat, needsCalendarFormatAtTime, outsideDateRange} from "./datetimeformat-calendar.js";
 
 const NativeDateTimeFormat = Intl.DateTimeFormat;
@@ -29,7 +29,7 @@ export function createSandboxDateTimeFormat(locales: string | string[], options:
   // overrides the saved cycle with the locale's default h12/h23 alternative.
   if (restoring) delete input.hour12;
   else if (typeof input.calendar === "string" && ["islamic", "islamic-rgsa"].includes(input.calendar.toLowerCase())) delete input.calendar;
-  const native = new NativeDateTimeFormat(restoring ? locales : dateTimeFormatLocales(locales, input), input);
+  const native = new NativeDateTimeFormat(restoring ? locales : prepareDateTimeFormat(locales, input), input);
   const value = Object.create(null) as SandboxObject;
   // Older ICU formatters replace named aliases with primary identifiers.
   // Resolve casing with the same IANA identifier rules as Temporal instead.
@@ -68,6 +68,11 @@ export function formatDateTimeValue(receiver: unknown, method: "format" | keyof 
     if (values.some(value => !matches(value)))
       throw new TypeError("DateTimeFormat ranges require matching Temporal types.");
     const options: DateTimeFormatOptions = { ...(state.requestedOptions ?? state.options), timeZone: state.options.timeZone };
+    if (state.options.hourCycle !== undefined) {
+      delete options.hour12;
+      options.hourCycle = state.options.hourCycle;
+    }
+    const locales = prepareDateTimeFormat(state.options.locale as string, options);
     if (plain) {
       const hasTime = ["dayPeriod", "hour", "minute", "second", "fractionalSecondDigits"].some(key => options[key] !== undefined);
       const hasDate = ["weekday", "year", "month", "day"].some(key => options[key] !== undefined);
@@ -103,8 +108,8 @@ export function formatDateTimeValue(receiver: unknown, method: "format" | keyof 
       calendarFormat ||= needsCalendarFormatAtTime(state.options, instant.epochMilliseconds);
       return instant;
     });
-    const formatter = calendarFormat ? createCalendarDateTimeFormat(state.options.locale as string, options)
-      : new BackendIntl.DateTimeFormat(state.options.locale as string, options as Intl.DateTimeFormatOptions);
+    const formatter = calendarFormat ? createCalendarDateTimeFormat(locales, options)
+      : new BackendIntl.DateTimeFormat(locales, options as Intl.DateTimeFormatOptions);
     const result = Reflect.apply(formatter[method], formatter, converted);
     if (calendarFormat) return result;
     return recoverMissingIsoMonth(result, state.options.locale as string,

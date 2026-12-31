@@ -1,4 +1,5 @@
 import {localeScriptDirections} from "./intl-script-directions.js";
+import {base,hourCycles} from "../intl-data/dist/datetimeformat.js";
 import { isFatalSandboxError, resumableBudgetErrors, type Budget } from "./budget.js";
 import { convertIntlOption, intlOptionsObject, readIntlProperty, type IntlOptionType, type IntlOptionState } from "./intl-options.js";
 import { retainValues } from "./resources.js";
@@ -7,6 +8,7 @@ import { objectToPrimitive, sandboxString, type PrimitiveConversionState } from 
 import type { SandboxCallContext, SandboxObject, SandboxValue } from "./values.js";
 
 const NativeLocale = Intl.Locale;
+const NativeDateTimeFormat = Intl.DateTimeFormat;
 const nativeCanonicalLocales = Intl.getCanonicalLocales;
 const nativeDescriptors = Object.getOwnPropertyDescriptors(NativeLocale.prototype);
 const locales = new WeakMap<object, {native: Intl.Locale; tag: string}>();
@@ -124,8 +126,8 @@ function unicodeKeywords(tag: string): { parts: string[]; start: number; end: nu
 
 // DateTimeFormat ignores unavailable calendars and overridden hour-cycle keywords.
 // Intl.Locale itself still preserves explicitly supplied calendar keywords.
-export function dateTimeFormatLocales(locales: string | string[], options: Record<string, unknown>): string[] {
-  return (typeof locales === "string" ? [locales] : locales).map(tag => {
+export function prepareDateTimeFormat(locales: string | string[], options: Record<string, unknown>): string[] {
+  const prepared = (typeof locales === "string" ? [locales] : locales).map(tag => {
     const {parts, start, end, attributes, keywords} = unicodeKeywords(tag.toLowerCase());
     let changed = false;
     if (keywords.get("ca") === "islamic" || keywords.get("ca") === "islamic-rgsa") changed = keywords.delete("ca");
@@ -137,6 +139,27 @@ export function dateTimeFormatLocales(locales: string | string[], options: Recor
         ...[...keywords].flatMap(([key, value]) => value === "" ? [key] : [key, value])] : []),
       ...parts.slice(end)].join("-");
   });
+  if (typeof options.hour12 === "boolean") {
+    const resolved = new NativeDateTimeFormat(prepared,
+      {localeMatcher: options.localeMatcher} as Intl.DateTimeFormatOptions).resolvedOptions();
+    const selected = dateTimeFormatDataLocale(new NativeLocale(resolved.locale));
+    if (selected !== undefined) {
+      const data = hourCycles[selected]!;
+      options.hourCycle = options.hour12 ? data.hourCycle12 : data.hourCycle24;
+      delete options.hour12;
+    }
+  }
+  return prepared;
+}
+
+export function dateTimeFormatDataLocale(locale: Intl.Locale): string | undefined {
+  let selected = locale.baseName;
+  if (!Object.hasOwn(base, selected)) {
+    selected = locale.minimize().baseName;
+    if (!Object.hasOwn(base, selected)) selected = locale.maximize().baseName;
+  }
+  while (!Object.hasOwn(base, selected) && selected.includes("-")) selected = selected.slice(0, selected.lastIndexOf("-"));
+  return Object.hasOwn(base, selected) ? selected : undefined;
 }
 
 // UTS 35 Processing LocaleIds applies aliases per key. Some ICU versions

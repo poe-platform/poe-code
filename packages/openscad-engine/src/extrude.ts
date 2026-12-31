@@ -44,7 +44,7 @@ export function* linearExtrude(region: Region, height: number, direction: Vec3, 
     }
     const subdivisions = lengths.map(length => automatic ? Math.max(1, Math.ceil(length / Math.max(0.01, quality[2]))) : 1);
     let total = subdivisions.reduce((sum, count) => sum + count, 0);
-    const refine = !automatic || total > Math.max(contour.length, Math.floor(target));
+    const refine = !automatic || total >= Math.max(contour.length, Math.floor(target));
     if (refine) { subdivisions.fill(1); total = contour.length; }
     budget.allocate(Math.max(contour.length, Math.ceil(target)), 0);
     while (refine && total < Math.floor(target)) {

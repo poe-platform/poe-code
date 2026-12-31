@@ -1,0 +1,211 @@
+[
+  {
+    "operation": "union",
+    "offset": 0,
+    "source": "$fn=64;union(){sphere(5);translate([0,0,0])sphere(4);}",
+    "volume": 521.500101695153,
+    "bounds": {
+      "min": [
+        -4.99398,
+        -4.99398,
+        -4.99398
+      ],
+      "max": [
+        4.99398,
+        4.99398,
+        4.99398
+      ]
+    },
+    "mode": "nested"
+  },
+  {
+    "operation": "union",
+    "offset": 0.5,
+    "source": "$fn=64;union(){sphere(5);translate([0.5,0,0])sphere(4);}",
+    "volume": 521.500101695153,
+    "bounds": {
+      "min": [
+        -4.99398,
+        -4.99398,
+        -4.99398
+      ],
+      "max": [
+        4.99398,
+        4.99398,
+        4.99398
+      ]
+    },
+    "mode": "nested"
+  },
+  {
+    "operation": "difference",
+    "offset": 0,
+    "source": "$fn=64;difference(){sphere(5);translate([0,0,0])sphere(4);}",
+    "volume": 254.49207908494483,
+    "bounds": {
+      "min": [
+        -4.99398,
+        -4.99398,
+        -4.99398
+      ],
+      "max": [
+        4.99398,
+        4.99398,
+        4.99398
+      ]
+    },
+    "mode": "nested"
+  },
+  {
+    "operation": "difference",
+    "offset": 0.5,
+    "source": "$fn=64;difference(){sphere(5);translate([0.5,0,0])sphere(4);}",
+    "volume": 254.4920773056446,
+    "bounds": {
+      "min": [
+        -4.99398,
+        -4.99398,
+        -4.99398
+      ],
+      "max": [
+        4.99398,
+        4.99398,
+        4.99398
+      ]
+    },
+    "mode": "nested"
+  },
+  {
+    "operation": "intersection",
+    "offset": 0,
+    "source": "$fn=64;intersection(){sphere(5);translate([0,0,0])sphere(4);}",
+    "volume": 267.0080226102104,
+    "bounds": {
+      "min": [
+        -3.99518,
+        -3.99518,
+        -3.99518
+      ],
+      "max": [
+        3.99518,
+        3.99518,
+        3.99518
+      ]
+    },
+    "mode": "nested"
+  },
+  {
+    "operation": "intersection",
+    "offset": 0.5,
+    "source": "$fn=64;intersection(){sphere(5);translate([0.5,0,0])sphere(4);}",
+    "volume": 267.00802438951143,
+    "bounds": {
+      "min": [
+        -3.49518,
+        -3.99518,
+        -3.99518
+      ],
+      "max": [
+        4.49518,
+        3.99518,
+        3.99518
+      ]
+    },
+    "mode": "nested"
+  },
+  {
+    "operation": "union",
+    "mode": "overlap",
+    "offset": 3,
+    "source": "$fn=24;union(){sphere(5);translate([3,0,0])sphere(4);}",
+    "volume": 587.8862673577111,
+    "bounds": {
+      "min": [
+        -4.95722,
+        -4.95722,
+        -4.95722
+      ],
+      "max": [
+        6.96578,
+        4.95722,
+        4.95722
+      ]
+    }
+  },
+  {
+    "operation": "union",
+    "mode": "coincident",
+    "offset": 0,
+    "source": "$fn=24;union(){sphere(5);translate([0,0,0])sphere(5);}",
+    "volume": 508.8382240166283,
+    "bounds": {
+      "min": [
+        -4.95722,
+        -4.95722,
+        -4.95722
+      ],
+      "max": [
+        4.95722,
+        4.95722,
+        4.95722
+      ]
+    }
+  },
+  {
+    "operation": "difference",
+    "mode": "overlap",
+    "offset": 3,
+    "source": "$fn=24;difference(){sphere(5);translate([3,0,0])sphere(4);}",
+    "volume": 327.3611902990166,
+    "bounds": {
+      "min": [
+        -4.95722,
+        -4.95722,
+        -4.95722
+      ],
+      "max": [
+        3.04479,
+        4.95722,
+        4.95722
+      ]
+    }
+  },
+  {
+    "operation": "intersection",
+    "mode": "overlap",
+    "offset": 3,
+    "source": "$fn=24;intersection(){sphere(5);translate([3,0,0])sphere(4);}",
+    "volume": 181.47699058454077,
+    "bounds": {
+      "min": [
+        -0.965779,
+        -3.95512,
+        -3.96578
+      ],
+      "max": [
+        4.95722,
+        3.95512,
+        3.96578
+      ]
+    }
+  },
+  {
+    "operation": "intersection",
+    "mode": "coincident",
+    "offset": 0,
+    "source": "$fn=24;intersection(){sphere(5);translate([0,0,0])sphere(5);}",
+    "volume": 508.8382240166283,
+    "bounds": {
+      "min": [
+        -4.95722,
+        -4.95722,
+        -4.95722
+      ],
+      "max": [
+        4.95722,
+        4.95722,
+        4.95722
+      ]
+    }
+  }
+]

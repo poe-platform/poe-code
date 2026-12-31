@@ -6266,8 +6266,10 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     if (["Number.toString", "Number.toFixed", "Number.toExponential", "Number.toPrecision"].includes(String(node.operation))) {
       const progress = record(reference(node.state, ["object"]).entries);
-      fields(progress, ["phase"]);
-      if (progress.phase !== "argument" || node.phase !== "key" || !absent(node.key) || node.conversion === undefined)
+      fields(progress, ["phase"], ["result"]);
+      if (!["argument", "finish"].includes(String(progress.phase)) || node.phase !== "key" || !absent(node.key) ||
+          (progress.phase === "argument" ? node.conversion === undefined || progress.result !== undefined
+            : node.conversion !== undefined || node.call !== undefined || typeof progress.result !== "string"))
         throw new TypeError("Invalid Number formatting conversion.");
     }
     if (node.operation === "BigInt.toString") {

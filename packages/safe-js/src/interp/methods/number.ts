@@ -1,5 +1,5 @@
-import { Budget } from "../budget.js";
-import { reflectionMethods } from "../reflection-frame.js";
+import { Budget, isFatalSandboxError, resumableBudgetErrors } from "../budget.js";
+import { reflectionMethods, type ReflectionFrame } from "../reflection-frame.js";
 import { sandboxNumber } from "../string-coercion.js";
 import { isSandboxBox, boxedValue } from "../boxed.js";
 import { createSandboxClosure, type SandboxCallContext, type SandboxValue } from "../values.js";
@@ -53,11 +53,14 @@ export function callNumberMethod(
 
   if (methodName === "toLocaleString") return formatNumberLocale(value, args, budget, context);
 
+  const frame = context?.reflectionFrame;
+  if ((frame?.state as {phase?: string} | undefined)?.phase === "finish")
+    return formatNumber(value, methodName, undefined, budget, frame);
   const argument = args[0];
   if (argument !== null && typeof argument === "object") {
     return formatObjectArgument(value, methodName, argument, budget, context);
   }
-  return formatNumber(value, methodName, argument === undefined ? undefined : +(argument as number), budget);
+  return formatNumber(value, methodName, argument === undefined ? undefined : +(argument as number), budget, frame);
 }
 
 async function formatObjectArgument(
@@ -75,22 +78,29 @@ async function formatObjectArgument(
     const number = await sandboxNumber(argument, budget, context, false,
       frame === undefined ? undefined : frame.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
     if (frame !== undefined) delete frame.conversion;
-    return formatNumber(value, methodName, number, budget);
+    return formatNumber(value, methodName, number, budget, frame);
   } finally {
     budget.setRetainedValues(retainedArgument, undefined);
   }
 }
 
-function formatNumber(value: number, methodName: Exclude<NumberMethodName, "toLocaleString">, argument: number | undefined, budget: Budget): string {
-  let result: string;
-  try {
-    result = value[methodName](argument);
-  } catch (error) {
-    if (!(error instanceof RangeError)) throw error;
-    const detail = methodName === "toString" ? "radix must be between 2 and 36."
-      : methodName === "toPrecision" ? "precision must be between 1 and 100."
-      : "digits must be between 0 and 100.";
-    throw new RangeError(`Number#${methodName} ${detail}`);
+function formatNumber(value: number, methodName: Exclude<NumberMethodName, "toLocaleString">, argument: number | undefined, budget: Budget, frame?: ReflectionFrame): string {
+  let result = (frame?.state as {result?: string} | undefined)?.result;
+  if (result === undefined) {
+    try {
+      result = value[methodName](argument);
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+      const detail = methodName === "toString" ? "radix must be between 2 and 36."
+        : methodName === "toPrecision" ? "precision must be between 1 and 100."
+        : "digits must be between 0 and 100.";
+      throw new RangeError(`Number#${methodName} ${detail}`);
+    }
   }
-  return budget.allocateString(result);
+  if (frame !== undefined) frame.state = {phase: "finish", result};
+  try { return budget.allocateString(result); }
+  catch (error) {
+    if (frame !== undefined && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+    throw error;
+  }
 }

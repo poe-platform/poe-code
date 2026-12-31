@@ -229,6 +229,7 @@ export class CircuitSimulation {
   private readonly initialDigital: readonly number[];
   private digital: number[];
   private clockHigh: boolean[];
+  private customLogic = new Map<number, { ready: boolean; previous: boolean[]; outputs: boolean[]; disabled: boolean[] }>();
   private parallelLoads = new Map<number, { high: boolean; output: number }>();
   private gateDelays = new Map<number, { target: number; deadline: number; output: number }>();
   private noiseRandom = 0x6d2b79f5;
@@ -488,6 +489,10 @@ export class CircuitSimulation {
         pins.forEach((pin, index) => connect(pin, index === pins.length - 1 ? ground : pin));
         continue;
       }
+      if (e.kind === "custom-logic") {
+        pins.forEach((pin, index) => connect(pin, index >= e.customLogic!.inputs.length ? ground : pin));
+        continue;
+      }
       if (e.kind === "sequence-generator") {
         pins.forEach((pin, index) => connect(pin, index === 1 ? ground : pin));
         continue;
@@ -616,7 +621,7 @@ export class CircuitSimulation {
     this.capacitorResistance = series;
     let size = this.nodeCount;
     this.sourceIndices = circuit.elements.map(e => {
-      const count = e.kind === "loadable-counter" ? e.params[0]! + 1 : e.kind === "adder" ? e.params[0]! + 1 : e.kind === "digital-comparator" ? 3 : e.kind === "bus-input" ? e.params[0]! : e.kind === "shift-register" ? e.type === "PisoShift" ? 1 : e.params[0]! : e.kind === "dac" ? 1 : e.kind === "adc" ? e.params[0]! : e.kind === "multiplexer" ? e.params[1] === 2 ? e.params[2]! : 1 : e.kind === "demultiplexer" ? 2 ** e.params[0]! : e.kind === "segment-decoder" ? 7 : e.kind === "vco" ? 3 : e.kind === "flip-flop" ? 2 : (e.kind === "decade" || e.kind === "binary-counter" || e.kind === "latch") ? e.params[0]! : ["sequence-generator", "controlled-voltage", "ammeter", "wattmeter", "voltage", "rail", "sweep", "am-source", "fm-source", "opamp", "comparator", "norton", "phase-comparator", "current-conveyor", "logic-input", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind) ? 1 : 0;
+      const count = e.kind === "custom-logic" ? e.customLogic!.triState ? 0 : e.customLogic!.outputs.length : e.kind === "loadable-counter" ? e.params[0]! + 1 : e.kind === "adder" ? e.params[0]! + 1 : e.kind === "digital-comparator" ? 3 : e.kind === "bus-input" ? e.params[0]! : e.kind === "shift-register" ? e.type === "PisoShift" ? 1 : e.params[0]! : e.kind === "dac" ? 1 : e.kind === "adc" ? e.params[0]! : e.kind === "multiplexer" ? e.params[1] === 2 ? e.params[2]! : 1 : e.kind === "demultiplexer" ? 2 ** e.params[0]! : e.kind === "segment-decoder" ? 7 : e.kind === "vco" ? 3 : e.kind === "flip-flop" ? 2 : (e.kind === "decade" || e.kind === "binary-counter" || e.kind === "latch") ? e.params[0]! : ["sequence-generator", "controlled-voltage", "ammeter", "wattmeter", "voltage", "rail", "sweep", "am-source", "fm-source", "opamp", "comparator", "norton", "phase-comparator", "current-conveyor", "logic-input", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind) ? 1 : 0;
       const offset = size; size += count; return count ? offset : -1;
     });
     for (const [i, e] of circuit.elements.entries()) if (!internalNodes.has(e) && e.label && ["label", "probe", "ammeter"].includes(e.kind)) {
@@ -639,6 +644,11 @@ export class CircuitSimulation {
       for (let p = 3; p < e.params.length; p += 2) words.set(e.params[p]!, e.params[p + 1]!);
       this.memoryWords.set(i, words);
     }
+    for (const [i, e] of circuit.elements.entries()) if (e.customLogic) this.customLogic.set(i, {
+      // Import emits saved bits first; Reset evaluates cleared pins immediately.
+      ready: false, previous: Array(e.customLogic.inputs.length + e.customLogic.outputs.length).fill(false),
+      outputs: e.params.slice(1).map(v => v > 2.5), disabled: e.customLogic.outputs.map(() => false)
+    });
     this.digital = [...this.initialDigital];
     // A high clock on load is an initial level, not a rising edge.
     this.clockHigh = circuit.elements.map(() => true);
@@ -737,6 +747,9 @@ export class CircuitSimulation {
 
   reset(): void {
     this.state = this.initialState(); this.solution.fill(0); this.steps = 0; this.work = 0;
+    for (const state of this.customLogic.values()) {
+      state.ready = true; state.previous.fill(false); state.outputs.fill(false); state.disabled.fill(false);
+    }
     this.scopeHistory.reset();
     this.digital = [...this.initialDigital]; this.clockHigh.fill(true);
     for (const [i, sweep] of this.sweeps) { sweep.phase = 0; sweep.frequency = this.solverCircuit.elements[i]!.params[0]!; sweep.direction = 1; }
@@ -942,6 +955,7 @@ export class CircuitSimulation {
       if (Math.abs(previous.currents[2]!) > e.params[0]!) digital[i] = 1;
     }
     const clockHigh = [...this.clockHigh];
+    const customLogic = new Map([...this.customLogic].map(([i, state]) => [i, { ...state, previous: [...state.previous], outputs: [...state.outputs], disabled: [...state.disabled] }]));
     const parallelLoads = new Map(this.parallelLoads);
     const gateDelays = new Map(this.gateDelays);
     const time = this.state.time + timeStep;
@@ -1489,6 +1503,38 @@ export class CircuitSimulation {
       } else if (e.kind === "decimal-display" || e.kind === "segment-display") {
         digital[i] = e.kind === "segment-display" && this.steps === 1 && iteration === 0 ? 0
           : this.nodes[i]!.reduce((value, node, bit) => value + (node >= 0 && sampled[node]! > 2.5 ? 2 ** bit : 0), 0);
+      } else if (e.kind === "custom-logic") {
+        const model = e.customLogic!, state = customLogic.get(i)!, pins = this.nodes[i]!, inputs = model.inputs.length;
+        if (iteration === 0) {
+          const values = [...pins.slice(0, inputs).map(pin => pin >= 0 && sampled[pin]! > 2.5), ...state.outputs];
+          if (state.ready) for (const [pattern, output] of model.rules) {
+            this.work += pattern.length + output.length;
+            if (this.work > this.limits.maxWork) throw new Error("circuit work limit exceeded");
+            const letters = new Map<string, boolean>();
+            const matches = [...pattern].every((symbol, pin) => {
+              const value = values[pin]!;
+              if (symbol === "?") return true;
+              if (symbol === "0" || symbol === "1") return value === (symbol === "1");
+              if (symbol === "+") return value && !state.previous[pin];
+              if (symbol === "-") return !value && state.previous[pin]!;
+              if (letters.has(symbol)) return value === letters.get(symbol);
+              letters.set(symbol, value); return true;
+            });
+            if (!matches) continue;
+            // A disconnected output retains its bit and weak source voltage.
+            state.disabled = [...output].map(symbol => symbol === "_");
+            state.outputs = [...output].map((symbol, pin) => symbol === "_" ? state.outputs[pin]! : symbol === "1" || symbol !== "0" && letters.get(symbol)!);
+            break;
+          }
+          state.ready = true; state.previous = [...values.slice(0, inputs), ...state.outputs];
+        }
+        for (let output = 0; output < model.outputs.length; output++) {
+          const pin = pins[inputs + output]!, value = state.outputs[output] ? e.params[0]! : 0;
+          if (model.triState) {
+            const g = state.disabled[output] ? 1e-8 : 1000;
+            conductance(pin, -1, g); current(pin, -1, -g * value);
+          } else voltageSource(pin, -1, this.sourceIndices[i]! + output, value);
+        }
       } else if (e.kind === "sequence-generator") {
         const pins = this.nodes[i]!, count = e.params[0]!;
         if (iteration === 0) {
@@ -1969,6 +2015,13 @@ export class CircuitSimulation {
         for (let pin = 0; pin < 3; pin++) currents[2 * e.params[0]! + pin] = solution[this.sourceIndices[i]! + pin]!;
       } else if (e.kind === "segment-decoder") {
         for (let pin = 0; pin < 7; pin++) currents[pin] = solution[this.sourceIndices[i]! + pin]!;
+      } else if (e.kind === "custom-logic") {
+        const model = e.customLogic!, state = customLogic.get(i)!;
+        for (let output = 0; output < model.outputs.length; output++) {
+          const pin = model.inputs.length + output;
+          currents[pin] = model.triState ? (voltages[pin]! - (state.outputs[output] ? e.params[0]! : 0)) * (state.disabled[output] ? 1e-8 : 1000)
+            : solution[this.sourceIndices[i]! + output]!;
+        }
       } else if (e.kind === "sequence-generator") {
         currents[1] = solution[this.sourceIndices[i]!]!;
       } else if (e.kind === "shift-register") {
@@ -2081,6 +2134,7 @@ export class CircuitSimulation {
     this.digital = digital;
     this.gateDelays = gateDelays;
     this.parallelLoads = parallelLoads;
+    this.customLogic = customLogic;
     if (this.steps === 1) for (const [i, previous] of parallelLoads)
       parallelLoads.set(i, { ...previous, high: voltageAt(this.nodes[i]![0]!) > 2.5 });
     this.clockHigh = this.nodes.map((pins, i) => {

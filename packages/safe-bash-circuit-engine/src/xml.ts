@@ -45,6 +45,13 @@ function readRecords(root: XmlElement, limits: CircuitLimits, models: Map<string
   for (const element of root.children) {
     const name = element.name;
     if (name === "ccm") continue;
+    if (name === "clm") {
+      const fields = new Map(element.attributes.map(a => [a.name, a.value]));
+      if (element.namespace || element.children.length || [...fields.keys()].some(k => !["nm", "f", "in", "o", "if"].includes(k)))
+        throw new Error("unsupported custom logic model content");
+      records.push(["!", fields.get("nm") ?? "", fields.get("f") ?? "0", fields.get("in") ?? "", fields.get("o") ?? "", fields.get("if") ?? "", element.text]);
+      continue;
+    }
     if (name === "tm") {
       if (element.namespace || element.children.length || element.text.trim()) throw new Error("unsupported transistor model content");
       const model = new Map(element.attributes.map(a => [a.name, a.value]));
@@ -128,7 +135,8 @@ function readRecords(root: XmlElement, limits: CircuitLimits, models: Map<string
     const flagValue = Number(flags);
     if (!Number.isSafeInteger(flagValue) || flagValue < 0) throw new Error(`invalid flags on <${name}>`);
     let params: string[];
-    if (name === "cc") {
+    if (name === "cl") params = [get("mo"), get("hv", "5")];
+    else if (name === "cc") {
       const modelName = get("mo"), model = models.get(modelName);
       if (!model) throw new Error(`unknown subcircuit model '${modelName}'`);
       if (stack.includes(modelName) || stack.length >= 16) throw new Error("recursive subcircuit model");

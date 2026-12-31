@@ -187,6 +187,16 @@ export function elementPins(element: CircuitElement, circuitFlags = 0): readonly
       ...Array.from({ length: count }, (_, bit) => point(3, bus ? 0 : count - 1 - bit)), point(0, bus ? 1 : count),
       ...(element.flags & 8 ? [point(0, bus ? 2 : count + 1)] : [])];
   }
+  if (element.kind === "custom-logic") {
+    const model = element.customLogic!, [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32;
+    const rows = Math.max(model.inputs.length, model.outputs.length), rotated = Boolean(element.flags & 4096);
+    return [...model.inputs.map((_, row) => [0, row]), ...model.outputs.map((_, row) => [3, row])].map(([column, row]): Point => {
+      let a = rotated ? row! + 1 : column!, b = rotated ? column! - 1 : row!;
+      if (element.flags & 1024) a = (rotated ? rows + 1 : 3) - a;
+      if (element.flags & 2048) b = (rotated ? 1 : rows - 1) - b;
+      return [x + a * spacing, y + b * spacing];
+    });
+  }
   if (element.kind === "sequence-generator") {
     const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32;
     return [[0, 0], [3, 1]].map(([column, row]): Point => {

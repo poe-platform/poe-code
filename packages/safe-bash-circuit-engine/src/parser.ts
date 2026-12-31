@@ -5,7 +5,7 @@ import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, t
 
 const kinds: Readonly<Record<string, ElementKind>> = {
   "212": "controlled-voltage", "213": "controlled-current", cv: "controlled-voltage", ci: "controlled-current",
-  SeqGen: "sequence-generator", cc: "subcircuit", ins: "instruction-display", FullAdder: "adder", HalfAdder: "adder", bli: "bus-input", bs: "bus-splitter", dcmp: "digital-comparator",
+  "208": "custom-logic", cl: "custom-logic", SeqGen: "sequence-generator", cc: "subcircuit", ins: "instruction-display", FullAdder: "adder", HalfAdder: "adder", bli: "bus-input", bs: "bus-splitter", dcmp: "digital-comparator",
   "206": "triac", "203": "diac", "177": "scr", "173": "triode", "169": "tapped-transformer",
   Fuse: "fuse", "181": "lamp", WattmeterTrue: "wattmeter",
   w: "wire", rw: "wire", g: "ground", r: "resistor", ThermistorNTC: "resistor", m: "memristor", c: "capacitor", pc: "capacitor", l: "inductor", T: "transformer", cr: "crystal", Gyrator: "gyrator",
@@ -40,6 +40,7 @@ function parseRecords(parsed: XmlCircuitRecords, limits: CircuitLimits, xml: boo
   const { records, scopes } = parsed;
   const legacyScopes: { words: string[]; embeddedElement?: number }[] = [];
   const transistorModels = new Map<string, number[]>();
+  const logicModels = new Map<string, NonNullable<CircuitElement["customLogic"]>>();
   for (const [index, words] of records.entries()) {
     let type = words[0];
     // Older dumps can encode component and adjustment names as decimal character codes.
@@ -55,6 +56,47 @@ function parseRecords(parsed: XmlCircuitRecords, limits: CircuitLimits, xml: boo
       if (!Number.isFinite(value)) fail(`expected finite number at field ${position + 1}`);
       return value;
     };
+    if (type === "!") {
+      const decode = (value: string): string => {
+        if (xml) return value;
+        let result = "";
+        for (let i = 0; i < value.length; i++) {
+          if (value[i] !== "\\" || i + 1 === value.length) result += value[i];
+          else {
+            const c = value[++i]!;
+            result += c === "s" ? " " : c === "n" ? "\n" : c === "r" ? "\r" : c === "p" ? "+" : c === "q" ? "=" : c;
+          }
+        }
+        return result;
+      };
+      const name = decode(words[1] ?? ""), inputs = decode(words[3] ?? "").split(","), outputs = decode(words[4] ?? "").split(",");
+      if (!name || logicModels.has(name)) fail("missing or duplicate custom logic model name");
+      if (logicModels.size >= limits.maxElements) fail("circuit model limit exceeded");
+      if (number(2, 0) !== 0 || words.length !== 7) fail("unsupported custom logic model flags or fields");
+      if (inputs.length + outputs.length > limits.maxNodes) fail("custom logic pin limit exceeded");
+      if ([...inputs, ...outputs].some(label => !label || label.length > 64)) fail("invalid custom logic pin label");
+      for (const character of [...inputs, ...outputs].join("")) {
+        const code = character.codePointAt(0)!;
+        if ((code < 32 && ![9, 10, 13].includes(code)) || (code >= 0xd800 && code <= 0xdfff) || code === 0xfffe || code === 0xffff)
+          fail("custom logic label contains a character invalid in XML");
+      }
+      const definition = decode(words[6]!);
+      if (definition.length > limits.maxDelaySamples) fail("custom logic rule limit exceeded");
+      const rules: (readonly [string, string])[] = [];
+      for (const line of definition.split("\n")) {
+        const rule = [...line].filter(c => c.trim()).join("");
+        if (!rule) continue;
+        const [pattern, output, extra] = rule.split("=");
+        if (!pattern || output === undefined || extra !== undefined || pattern.length < inputs.length
+          || pattern.length > inputs.length + outputs.length || output.length !== outputs.length) fail("invalid custom logic rule width");
+        const letters = new Set([...pattern!].filter(c => c >= "A" && c <= "Z" || c >= "a" && c <= "z"));
+        if ([...pattern!].some(c => !"01?+-".includes(c) && !letters.has(c))
+          || [...output!].some(c => !"01_".includes(c) && !letters.has(c))) fail("invalid custom logic rule symbol");
+        rules.push(Object.freeze([pattern!, output!]));
+      }
+      logicModels.set(name, Object.freeze({ inputs: Object.freeze(inputs), outputs: Object.freeze(outputs), rules: Object.freeze(rules), triState: rules.some(([, output]) => output.includes("_")) }));
+      continue;
+    }
     if (type === "32") {
       const name = words[1];
       if (!name || transistorModels.has(name)) fail("missing or duplicate transistor model name");
@@ -92,7 +134,18 @@ function parseRecords(parsed: XmlCircuitRecords, limits: CircuitLimits, xml: boo
     let params: number[] = [], label = "";
     let expression: CircuitExpression | undefined;
     const custom = parsed.subcircuits.get(elements.length);
-    if (kind === "subcircuit") {
+    let customLogic: CircuitElement["customLogic"];
+    if (kind === "custom-logic") {
+      label = words[6] ?? "";
+      customLogic = logicModels.get(label);
+      if (!customLogic) fail(`unknown custom logic model '${label}'`);
+      if (flags & ~7171) fail("unsupported custom logic flags");
+      const high = xml ? number(7, 5) : 5;
+      if (high <= 0) fail("custom logic high voltage must be positive");
+      const count = customLogic!.outputs.length;
+      if (!xml && words.length !== 7 + count) fail("invalid custom logic saved output count");
+      params = [high, ...Array.from({ length: count }, (_, pin) => xml ? 0 : number(7 + pin))];
+    } else if (kind === "subcircuit") {
       if (!custom) fail("subcircuit requires an XML model");
       if (flags & ~7171) fail("unsupported subcircuit flags");
       label = words[6]!;
@@ -506,6 +559,7 @@ function parseRecords(parsed: XmlCircuitRecords, limits: CircuitLimits, xml: boo
     elements.push(Object.freeze({ kind: kind!, type, start: [coordinates[0]!, coordinates[1]!] as const,
       end: [coordinates[2]!, coordinates[3]!] as const, flags, params: Object.freeze(params),
       ...(expression === undefined ? {} : { expression }),
+      ...(customLogic === undefined ? {} : { customLogic }),
       ...(parsed.nodes.has(elements.length) ? { localNodes: Object.freeze(parsed.nodes.get(elements.length)!) } : {}),
       ...(custom ? { subcircuit: Object.freeze({ width: custom.width, height: custom.height, ports: Object.freeze(custom.ports), circuit: parseRecords(custom.content, limits, true) }) } : {}),
       ...(maxBrightnessCurrent === undefined ? {} : { maxBrightnessCurrent }), label, line: index + 1 }));

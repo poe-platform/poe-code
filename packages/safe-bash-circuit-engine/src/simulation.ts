@@ -2054,9 +2054,9 @@ export class CircuitSimulation {
         // by at most 0.1 V. A linear segment leaving the rails still requires
         // another solve, even with a tiny differential-input correction.
         const sampledInput = (plus < 0 ? 0 : sampled[plus]!) - (minus < 0 ? 0 : sampled[minus]!);
-        // Norton clamp probes retain a linear output up to 0.1 V past a rail
-        // for one interval, then stamp the saturated segment on the next.
-        const railTolerance = e.kind === "norton" ? .1 : 0;
+        // Loaded amplifier controls retain a linear output up to 0.1 V past
+        // either rail for one interval, then stamp the saturated segment.
+        const railTolerance = .1;
         return Math.abs(afterInput - sampledInput) <= .1
           && (!opampLinear[i] || (after >= e.params[1]! - railTolerance && after <= e.params[0]! + railTolerance));
       }

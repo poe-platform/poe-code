@@ -279,7 +279,6 @@ export function* conformMesh(mesh: Mesh, budget: GeometryBudget): Generator<void
     mesh = yield* weldMesh(mesh, budget);
   }
   const bounds = meshBounds(mesh);
-  const epsilon = Math.max(...subtract(bounds.max, bounds.min).map(n => n * 2e-9), ...bounds.min.map(n => Math.abs(n) * Number.EPSILON * 32), ...bounds.max.map(n => Math.abs(n) * Number.EPSILON * 32));
   budget.allocate(mesh.vertices.length, 0);
   const indices = mesh.vertices.map((_, i) => i);
   interface PointGroup { min: Vec3; max: Vec3; first: number; last: number; children?: [PointGroup, PointGroup] }
@@ -315,6 +314,10 @@ export function* conformMesh(mesh: Mesh, budget: GeometryBudget): Generator<void
       let inserted = replacements.get(id);
       if (!inserted) {
         const start = mesh.vertices[a]!, end = mesh.vertices[b]!, direction = subtract(end, start), length2 = dot(direction, direction);
+        // Use welding precision at the edge's own scale. A mesh-wide radius
+        // can span a real gap between separate solids in a large assembly.
+        const tolerance = Math.max(Math.sqrt(length2) * 1e-12,
+          ...start.map(n => Math.abs(n) * Number.EPSILON * 32), ...end.map(n => Math.abs(n) * Number.EPSILON * 32));
         const splits: { index: number; t: number }[] = [];
         const candidates = [root];
         while (candidates.length) {
@@ -324,7 +327,7 @@ export function* conformMesh(mesh: Mesh, budget: GeometryBudget): Generator<void
           // intersected by that segment after expanding the box by tolerance.
           let enter = 0, leave = 1;
           for (const axis of [0, 1, 2] as const) {
-            const min = group.min[axis] - epsilon, max = group.max[axis] + epsilon;
+            const min = group.min[axis] - tolerance, max = group.max[axis] + tolerance;
             if (direction[axis] === 0) { if (start[axis] < min || start[axis] > max) { leave = -1; break; } }
             else {
               const first = (min - start[axis]) / direction[axis], last = (max - start[axis]) / direction[axis];
@@ -340,7 +343,7 @@ export function* conformMesh(mesh: Mesh, budget: GeometryBudget): Generator<void
             const relative = subtract(point, start), t = dot(relative, direction) / length2;
             if (t <= 0 || t >= 1) continue;
             const distance = Math.hypot(relative[0] - t * direction[0], relative[1] - t * direction[1], relative[2] - t * direction[2]);
-            if (distance <= epsilon) splits.push({ index, t });
+            if (distance <= tolerance) splits.push({ index, t });
           }
         }
         splits.sort((a, b) => a.t - b.t); inserted = splits.map(split => split.index);

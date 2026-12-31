@@ -203,7 +203,27 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       ["next", "close", "read"].includes((record.expressionStates as Record<string, {phase:string}> | undefined)?.[String(node.nodeId)]?.phase ?? "");
     const delegateBoundary = representedAsync && node.type === "YieldExpression" && node.delegate === true &&
       ["await", "close", "return"].includes((record.expressionStates as Record<string, {phase:string}> | undefined)?.[String(node.nodeId)]?.phase ?? "");
-    if ((checkpoint ? checkpointBoundary || fieldBoundary || classBoundary || awaitBoundary || importBoundary || callBoundary || memberBoundary || binaryBoundary || conversionBoundary || templateBoundary || assignmentBoundary || updateBoundary || bindingBoundary || identifierWriteBoundary || enumerationBoundary || iteratorCall :
+    if (record.completedNode !== undefined && node.nodeId === record.yieldNodeId) {
+      const completed = record.completedNode as {reference?: {name: string}; result: {nodeId?: number; tailCall?: {nodeId?: number}}};
+      if (completed.reference !== undefined && (node.type !== "Identifier" || node.name !== completed.reference.name))
+        throw new TypeError("Invalid completed binding source.");
+      const identities = new Map<number, Record<string, unknown>>();
+      const children: unknown[] = [node];
+      while (children.length > 0) {
+        const child = children.pop();
+        if (child === null || typeof child !== "object") continue;
+        const entry = child as Record<string, unknown>;
+        if (typeof entry.nodeId === "number") identities.set(entry.nodeId, entry);
+        if (["ArrowFunctionExpression", "FunctionExpression", "FunctionDeclaration", "ClassExpression", "ClassDeclaration"].includes(String(entry.type))) continue;
+        children.push(...Object.values(entry));
+      }
+      if (completed.result.nodeId !== undefined && !["BreakStatement", "ContinueStatement"].includes(String(identities.get(completed.result.nodeId)?.type)) ||
+          completed.result.tailCall?.nodeId !== undefined && !["CallExpression", "TaggedTemplateExpression"].includes(String(identities.get(completed.result.tailCall.nodeId)?.type)))
+        throw new TypeError("Invalid completed result source.");
+      yieldBlocks = frame.blocks;
+      yieldFinalizers = frame.finalizers;
+      yieldExpressions = frame.expressions;
+    } else if ((checkpoint ? checkpointBoundary || fieldBoundary || classBoundary || awaitBoundary || importBoundary || callBoundary || memberBoundary || binaryBoundary || conversionBoundary || templateBoundary || assignmentBoundary || updateBoundary || bindingBoundary || identifierWriteBoundary || enumerationBoundary || iteratorCall :
         node.type === "YieldExpression" || (representedAsync && node.type === "AwaitExpression") ||
         (record.awaitPhase === "return" && node.type === "ReturnStatement") || resourceBoundary || iteratorBoundary || checkpointBoundary || fieldBoundary || classBoundary || importBoundary || callBoundary || memberBoundary || binaryBoundary || conversionBoundary || templateBoundary || assignmentBoundary || updateBoundary || bindingBoundary || identifierWriteBoundary || enumerationBoundary || iteratorCall) && node.nodeId === record.yieldNodeId) {
       if (record.awaitPhase !== undefined) {

@@ -1964,6 +1964,19 @@ function initializeDataMeasurement(
             if (value.state === "suspended") {
               for (const completion of origin.finallyCompletions?.values() ?? []) visit(completion.value, depth + 1);
               for (const completion of origin.statementCompletions?.values() ?? []) visit(completion.value, depth + 1);
+              if (origin.completedNode !== undefined) {
+                const {result, reference} = origin.completedNode;
+                visit(result.value, depth + 1);
+                visit(result.tailCall?.callee, depth + 1);
+                visit(result.tailCall?.thisValue, depth + 1);
+                visit(result.tailCall?.args, depth + 1);
+                visit(result.tailCall?.constructThis, depth + 1);
+                visit(result.tailCall?.construction, depth + 1);
+                visit(result.tailCall?.sourceReference, depth + 1);
+                if (reference?.kind === "object") visit(reference.object, depth + 1);
+                const scope = reference?.kind === "binding" ? reference.scope : reference?.kind === "object" ? reference.globalEnvironment : undefined;
+                for (const root of scope?.retainedDataRoots() ?? []) visit(root, depth + 1);
+              }
               visit(origin.joinedAwait, depth + 1);
               for (const expression of origin.expressionStates?.values() ?? []) {
                 if (expression.kind === "iterator-acquire" || expression.kind === "object") visit(expression.lookup?.value, depth + 1);

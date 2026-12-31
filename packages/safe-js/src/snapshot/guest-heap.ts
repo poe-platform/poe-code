@@ -86,6 +86,11 @@ import type { GeneratorExpressionState } from "../interp/generator-expression-st
 import { mapIteratorSnapshot, type IteratorSnapshot } from "../interp/iteration.js";
 
 export type GeneratorFinallyCompletion<T> = Omit<CompletionResult, "value" | "node" | "stackFrames" | "tailCall"> & { value: T; nodeId?: number; stackFrames?: string[] };
+export type CompletedNode<T> = {
+  result: GeneratorFinallyCompletion<T> & {tailCall?: {callee: T; thisValue: T; args: T[]; nodeId?: number; sourceReference?: T; constructThis?: T; construction?: T}};
+  reference?: {kind: "unresolvable"; name: string} | {kind: "binding"; name: string; scope: T} |
+    {kind: "object"; name: string; object: T; withEnvironment: boolean; globalEnvironment?: T};
+};
 
 export type AsyncResourceData<T> = {method: T; receiver: T; args: T[]; syncFallback: boolean; synchronous?: boolean};
 
@@ -205,6 +210,7 @@ export type GuestHeapNode<T> =
       awaitPhase?: "await" | "yield" | "return" | "resume-return";
       async: boolean; scope: T; closureScope: T; suspendedScope?: T; yieldNodeId?: number;
       blockScopes?: Record<string, T>;
+      completedNode?: CompletedNode<T>;
       statementCompletions?: Record<string, import("../interp/statement-completion.js").StatementCompletionState<T>>;
       finallyCompletions?: Record<string, GeneratorFinallyCompletion<T>>;
       expressionStates?: Record<string, GeneratorExpressionState<T, T, IteratorSnapshot<T>>>;
@@ -818,6 +824,23 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
       ...(value.state !== "suspended" || origin.suspendedScope === undefined ? {} : { suspendedScope: encode(origin.suspendedScope) }),
       ...(value.state !== "suspended" || origin.blockScopes === undefined ? {} : {
         blockScopes: Object.fromEntries([...origin.blockScopes].map(([id, scope]) => [String(id), encode(scope)]))
+      }),
+      ...(value.state !== "suspended" || origin.completedNode === undefined ? {} : {
+        completedNode: (() => {
+          const {node, value, tailCall, stackFrames, ...metadata} = origin.completedNode.result;
+          const ref = origin.completedNode.reference;
+          return {result: {...metadata, value: encode(value), ...(node === undefined ? {} : {nodeId: node.nodeId}),
+            ...(stackFrames === undefined ? {} : {stackFrames: [...stackFrames]}),
+            ...(tailCall === undefined ? {} : {tailCall: {
+              callee: encode(tailCall.callee), thisValue: encode(tailCall.thisValue), args: tailCall.args.map(encode),
+              ...(tailCall.node === undefined ? {} : {nodeId: tailCall.node.nodeId}),
+              ...(tailCall.sourceReference === undefined ? {} : {sourceReference: encode(tailCall.sourceReference)}),
+              ...(tailCall.constructThis === undefined ? {} : {constructThis: encode(tailCall.constructThis)}),
+              ...(tailCall.construction === undefined ? {} : {construction: encode(tailCall.construction)})
+            }})}, ...(ref === undefined ? {} : {reference: ref.kind === "binding" ? {...ref, scope: encode(ref.scope)}
+              : ref.kind === "object" ? {kind: ref.kind, name: ref.name, withEnvironment: ref.withEnvironment, object: encode(ref.object),
+                ...(ref.globalEnvironment === undefined ? {} : {globalEnvironment: encode(ref.globalEnvironment)})} : ref})};
+        })()
       }),
       ...(value.state !== "suspended" || origin.statementCompletions === undefined ? {} : {
         statementCompletions: Object.fromEntries([...origin.statementCompletions].map(([id, completion]) =>

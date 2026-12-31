@@ -32,6 +32,7 @@ export type GeneratorOrigin = Omit<ClosureOrigin, "node"> & {
   blockScopes?: ReadonlyMap<number, Scope>;
   statementCompletions?: AsyncEvaluationContext["statementCompletions"];
   finallyCompletions?: AsyncEvaluationContext["finallyCompletions"];
+  completedNode?: AsyncEvaluationContext["restoredCompletedNode"];
   expressionStates?: AsyncEvaluationContext["generatorExpressionStates"];
   returnResolution?: {value: SandboxValue; lookup?: {value?: SandboxValue; depth?: number}} | {resolve: SandboxClosure; frame: import("./reflection-frame.js").ReflectionFrame};
 };

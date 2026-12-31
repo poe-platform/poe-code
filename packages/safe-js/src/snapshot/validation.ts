@@ -256,7 +256,7 @@ function validateDumpReferences(
   state: ValidationState,
   heapIds: Set<number>,
   heap: Record<string, unknown>,
-  role: "module-records" | "module-record" | "root" | "heap" | "heap-node" | "scope-chain" | "scope" | "scope-map" | "scope-cells" | "scope-cell" | "namespace-bindings" | "import-target" | "expressions" | "expression" | "continuation-call" | "function-environment" | "instance-fields" | "resource-state" | "property-map" | "data" = "data",
+  role: "completed-node" | "completed-result" | "completed-reference" | "module-records" | "module-record" | "root" | "heap" | "heap-node" | "scope-chain" | "scope" | "scope-map" | "scope-cells" | "scope-cell" | "namespace-bindings" | "import-target" | "expressions" | "expression" | "continuation-call" | "function-environment" | "instance-fields" | "resource-state" | "property-map" | "data" = "data",
   allowScopeReference = false,
   allowConstructionReference = false,
   allowThenableReference = false,
@@ -349,6 +349,10 @@ function validateDumpReferences(
       : role === "heap-node" && (record.kind === "guest-function" || record.kind === "guest-generator") && key === "environment" ? "function-environment"
       : role === "heap-node" && record.kind === "guest-generator" && key === "blockScopes" ? "scope-map"
       : role === "heap-node" && record.kind === "guest-generator" && key === "expressionStates" ? "expressions"
+      : role === "heap-node" && record.kind === "guest-generator" && key === "completedNode" ? "completed-node"
+      : role === "completed-node" && key === "reference" ? "completed-reference"
+      : role === "completed-node" && key === "result" ? "completed-result"
+      : role === "completed-result" && key === "tailCall" ? "continuation-call"
       : role === "heap-node" && record.kind === "guest-generator" && key === "returnResolution" ? "continuation-call"
       : role === "heap-node" && record.kind === "source-module-graph" && key === "records" ? "module-records"
       : role === "heap-node" && record.kind === "scope-frame" && key === "cells" ? "scope-cells"
@@ -358,7 +362,7 @@ function validateDumpReferences(
       : role === "heap-node" && ["promise-reaction", "thenable-state", "iterator-consumer", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"].includes(String(record.kind)) && key === "call" ? "continuation-call"
       : role === "heap-node" && record.kind === "construction-environment" && key === "fields" ? "instance-fields"
       : role === "expressions" ? "expression" : "data";
-    const scopeField = (role === "instance-fields" && key === "scope") || (role === "root" && key === "rootScope") || (role === "module-record" && key === "scope") || (role === "import-target" && key === "scope") || role === "scope-map" || (role === "expression" && (
+    const scopeField = (role === "completed-reference" && ["scope", "globalEnvironment"].includes(key)) || (role === "instance-fields" && key === "scope") || (role === "root" && key === "rootScope") || (role === "module-record" && key === "scope") || (role === "import-target" && key === "scope") || role === "scope-map" || (role === "expression" && (
       (["binding", "update", "identifier-assignment", "array-pattern", "object-pattern"].includes(String(record.kind)) && key === "referenceScope") ||
       (record.kind === "binding" && ["scope", "globalEnvironment"].includes(key)) || (record.kind === "class" && ["initializerScope", "privateScope"].includes(key)) ||
       (record.kind === "for" && ["loopScope", "activeScope"].includes(key)) || (["class", "switch", "for-in", "for-of-array", "for-of-iterator"].includes(String(record.kind)) && key === "scope")

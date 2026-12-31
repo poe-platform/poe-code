@@ -1783,6 +1783,11 @@ export const cTransliterations: Readonly<Partial<Record<number, string>>> = Obje
   917631: "",
 });
 
+// Locale substitutions for characters without an ASCII NFD decomposition.
+export const localeTransliterations: Readonly<Partial<Record<number, string>>> = Object.freeze({
+  163: "GBP", 305: "i", 321: "L", 322: "l",
+});
+
 // glibc de_DE LC_CTYPE overrides: German umlauts and Danish ringed letters.
 export const germanTransliterations: Readonly<Partial<Record<number, string>>> = Object.freeze({
   196: "AE", 214: "OE", 220: "UE", 228: "ae", 246: "oe", 252: "ue",

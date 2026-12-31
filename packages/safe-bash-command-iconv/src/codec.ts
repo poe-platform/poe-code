@@ -2,7 +2,7 @@ import { reverseTable } from "./reverse-tables.js";
 import type { Reader } from "./reader.js";
 import { Lifecycle } from "./lifecycle.js";
 import type { Encoding, Parsed } from "./options.js";
-import { cTransliterations, germanTransliterations } from "./transliterations.js";
+import { cTransliterations, germanTransliterations, localeTransliterations } from "./transliterations.js";
 import { windows1252, latin2, latin9, jis0208, jis0212 } from "./encoding-tables.js";
 import * as extended from "./extended-tables.js";
 import { multibyteTables, decodeMultibyte, encodeGb18030, type MultibyteEncoding } from "./multibyte.js";
@@ -270,14 +270,18 @@ export async function convert(reader: Reader, options: Parsed, state: Conversion
             let replacement = Object.hasOwn(cTransliterations, decoded.value) ? cTransliterations[decoded.value]! : "?";
             if (options.transliterate !== "C") {
               // Locale transliteration is independent of the input/output codeset.
-              let base = "";
-              for (const character of String.fromCodePoint(decoded.value).normalize("NFD")) {
-                const value = character.codePointAt(0)!;
-                if (value >= 0x300 && value <= 0x36f) continue;
-                if (value >= 128) { base = "?"; break; }
-                base += character;
+              if (Object.hasOwn(localeTransliterations, decoded.value)) {
+                replacement = localeTransliterations[decoded.value]!;
+              } else {
+                let base = "";
+                for (const character of String.fromCodePoint(decoded.value).normalize("NFD")) {
+                  const value = character.codePointAt(0)!;
+                  if (value >= 0x300 && value <= 0x36f) continue;
+                  if (value >= 128) { base = "?"; break; }
+                  base += character;
+                }
+                if (base !== "?") replacement = base;
               }
-              if (base !== "?") replacement = base;
             }
             if (options.transliterate === "de" && Object.hasOwn(germanTransliterations, decoded.value)) {
               replacement = germanTransliterations[decoded.value]!;

@@ -62,11 +62,13 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         [e.start[0] + spacing / 2 + width, e.start[1] - spacing / 2 + height] as const];
     }
     if (e.kind === "label" || e.kind === "audio-output" || e.kind === "bus-input") {
-      const bus = e.kind === "bus-input";
+      const bus = e.kind === "bus-input", named = e.kind === "label";
       const label = bus ? String(e.params[1]) : e.kind === "label" ? e.label : e.params[2] === 1 ? "Audio Out" : `Audio ${e.params[2]}`;
       const dx = e.end[0] - e.start[0], dy = e.end[1] - e.start[1], width = Array.from(label.startsWith("/") ? label.slice(1) : label).length * 7.8;
-      const x = e.end[0] + Math.sign(dx) * (bus ? 10 : 8), y = e.end[1] + (dx ? 4 : dy > 0 ? 18 : -8);
-      labelBoxes.push({ left: x - (dx < 0 ? width : dx ? 0 : width / 2), right: x + (dx > 0 ? width : dx ? 0 : width / 2), top: y - 12, bottom: y + 3 });
+      const x = e.end[0] + (named ? 0 : Math.sign(dx) * (bus ? 10 : 8));
+      const y = e.end[1] + (named ? 4 - (dx ? 0 : Math.sign(dy) * 5) : dx ? 4 : dy > 0 ? 18 : -8);
+      labelBoxes.push({ left: x - (named ? width / 2 : dx < 0 ? width : dx ? 0 : width / 2),
+        right: x + (named ? width / 2 : dx > 0 ? width : dx ? 0 : width / 2), top: y - 12, bottom: y + 3 });
     }
     if (e.kind !== "text") return [e.start, e.end, ...elementPins(e, circuit.flags)];
     const lines = e.label.split("\n"), font = Math.min(24, Math.max(10, e.params[0]!));
@@ -415,7 +417,13 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     const left = Math.max(0, center - 18), right = Math.min(length, center + 18);
     let currentLead = left;
     const lead = (): void => emit(`<path d="M0 0H${f(left)}M${f(right)} 0H${f(length)}"/>`);
-    if (element.kind === "wire" || element.kind === "label" || element.kind === "bus-input") emit(`<path d="M0 0H${f(length)}"${busWidth > 1 ? ` stroke-width="4" data-bus-width="${busWidth}"` : ""}/>`);
+    if (element.kind === "wire" || element.kind === "label" || element.kind === "bus-input") {
+      if (element.kind === "label") {
+        const label = element.label.startsWith("/") ? element.label.slice(1) : element.label;
+        currentLead = Math.max(0, length - (Math.abs(dx) * (Array.from(label).length * 3.9 + 4) + Math.abs(dy) * 17) / (length || 1));
+      }
+      emit(`<path d="M0 0H${f(element.kind === "label" ? currentLead : length)}"${busWidth > 1 ? ` stroke-width="4" data-bus-width="${busWidth}"` : ""}/>`);
+    }
     else if (element.expression !== undefined) {
       emit(`<path d="M0 0H${f(left)}"/><path d="M${f(right)} 0H${f(length)}" stroke="${voltageColor(measurement.voltages[1]!)}"/>`);
       emit(`<path data-controlled-symbol="${element.kind}" d="M${f(left)} 0L${f(center)} -18L${f(right)} 0L${f(center)} 18Z" fill="${palette.surface}"/>`);
@@ -683,12 +691,12 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         emit(uprightText(leadLength - 4, -12, "+"));
       } else emit(`<path d="M0 0H${f(length)}"/><circle cx="${f(length)}" cy="0" r="3" fill="${palette.surface}"/>`);
     }
-    if (busWidth === 1 && element.kind !== "bus-input" && Math.abs(measurement.current) > 1e-10 && !measurement.fuseBlown && length > 40 && !["transistor", "mosfet", "jfet", "triode", "scr", "triac", "opamp", "comparator", "norton", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(element.kind)) {
+    if (busWidth === 1 && element.kind !== "bus-input" && (element.kind !== "label" || currentLead > 8) && Math.abs(measurement.current) > 1e-10 && !measurement.fuseBlown && length > 40 && !["transistor", "mosfet", "jfet", "triode", "scr", "triac", "opamp", "comparator", "norton", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(element.kind)) {
       const phase = ((measurement.charge * (["am-source", "fm-source"].includes(element.kind) ? -50_000 : 50_000)) % 1 + 1) % 1;
       emit(`<circle cx="${f(4 + phase * Math.max(4, currentLead - 8))}" cy="0" r="2.5" fill="${palette.accent}" stroke="none"/>`);
     }
     emit("</g>");
-    if (element.kind === "label") emit(text(ex + Math.sign(dx) * 8, ey + (dx ? 4 : dy > 0 ? 18 : -8), element.label.startsWith("/") ? element.label.slice(1) : element.label, palette.text, 12, dx > 0 ? "start" : dx < 0 ? "end" : "middle", element.label.startsWith("/")));
+    if (element.kind === "label") emit(text(ex, ey + 4 - (dx ? 0 : Math.sign(dy) * 5), element.label.startsWith("/") ? element.label.slice(1) : element.label, palette.text, 12, "middle", element.label.startsWith("/")));
     if (element.kind === "bus-input") emit(text(ex + Math.sign(dx) * 10, ey + (dx ? 4 : dy > 0 ? 18 : -8), String(element.params[1]), palette.text, 12, dx > 0 ? "start" : dx < 0 ? "end" : "middle"));
     if (element.kind === "audio-output") emit(text(ex + Math.sign(dx) * 8, ey + (dx ? 4 : dy > 0 ? 18 : -8), element.params[2] === 1 ? "Audio Out" : `Audio ${element.params[2]}`, palette.text, 12, dx > 0 ? "start" : dx < 0 ? "end" : "middle"));
     let label = "";

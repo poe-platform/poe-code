@@ -43,6 +43,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       const pins = elementPins(e, circuit.flags), dx = e.end[0] - e.start[0], dy = e.end[1] - e.start[1], length = Math.hypot(dx, dy) || 1;
       return [...pins, ...pins.slice(1).map(([x, y]): Point => [x + dx / length * (e.flags & 2 ? 24 : 0), y + dy / length * (e.flags & 2 ? 24 : 0)])];
     }
+    if (e.type === "dar" && e.kind === "subcircuit") return elementPins(e, circuit.flags);
     if (e.kind === "subcircuit") {
       const spacing = e.type !== "Optocoupler" && e.flags & 2 ? 16 : 32, rotated = e.type !== "Optocoupler" && Boolean(e.flags & 4096), model = e.subcircuit!;
       const left = e.start[0] + spacing / 2, top = e.start[1] - spacing / 2;
@@ -142,10 +143,28 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       const key = point.join(","), previous = connections.get(key);
       connections.set(key, { x: point[0], y: point[1], count: (previous?.count ?? 0) + 1 });
     }
-    const name = element.type === "IGBT" ? "IGBT" : element.type === "Optocoupler" ? "optocoupler" : element.kind === "transistor" ? element.params[0] === 1 ? "NPN" : "PNP"
+    const name = element.type === "dar" ? `${element.params[0] === 1 ? "NPN" : "PNP"} Darlington` : element.type === "IGBT" ? "IGBT" : element.type === "Optocoupler" ? "optocoupler" : element.kind === "transistor" ? element.params[0] === 1 ? "NPN" : "PNP"
       : element.kind === "mosfet" ? element.flags & 1 ? "P-MOSFET" : "N-MOSFET"
         : element.kind === "jfet" ? element.flags & 1 ? "P-JFET" : "N-JFET" : element.kind === "norton" ? "Norton" : element.kind;
     emit(`<g data-element="${index}" data-kind="${element.kind}" stroke="${color}"><title>${escape(`${name}: ${formatQuantity(measurement.voltage, "V")}, ${formatQuantity(measurement.current, "A")}`)}</title>`);
+    if (element.type === "dar") {
+      const base = Math.max(0, length - 14), polarity = element.params[0]!, side = polarity * Math.sign(dy || dx);
+      const collectorColor = voltageColor(measurement.voltages[1]!), emitterColor = voltageColor(measurement.voltages[2]!);
+      emit(`<g transform="translate(${f(x)} ${f(y)}) rotate(${f(angle)})">`);
+      emit(`<path d="M0 0H${f(base)}M${f(base)} -16V16" stroke="${voltageColor(measurement.voltages[0]!)}"/>`);
+      emit(`<path d="M${f(base)} 0L${f(length)} ${-12 * side}V${-16 * side}L${f(base)} ${-4 * side}" stroke="${collectorColor}"/>`);
+      emit(`<path d="M${f(base)} ${8 * side}L${f(length)} ${16 * side}" stroke="${emitterColor}"/>`);
+      const ux = 14 / Math.hypot(14, 8), uy = 8 * side / Math.hypot(14, 8);
+      const ax = base + (polarity === 1 ? 10 : 4), ay = (8 + (ax - base) * 8 / 14) * side, bx = ax - polarity * ux * 8, by = ay - polarity * uy * 8;
+      emit(`<path d="M${f(ax)} ${f(ay)}L${f(bx - uy * 3)} ${f(by + ux * 3)}L${f(bx + uy * 3)} ${f(by - ux * 3)}Z" fill="${emitterColor}" stroke="${emitterColor}"/>`);
+      if (Math.abs(measurement.currents[1]!) > 1e-10) {
+        const phase = ((measurement.charge * 50_000) % 1 + 1) % 1;
+        emit(`<circle cx="${f(length - 14 * phase)}" cy="${f((-16 + 12 * phase) * side)}" r="2" fill="${palette.accent}" stroke="none"/>`);
+      }
+      emit("</g>");
+      elementPins(element, circuit.flags).forEach(([px, py], pin) => emit(`<circle cx="${f(px)}" cy="${f(py)}" r="2.5" fill="${voltageColor(measurement.voltages[pin]!)}" stroke="none"/>`));
+      emit("</g>"); continue;
+    }
     if (element.type === "IGBT") {
       const gate = Math.max(0, length - 22), channel = Math.max(0, length - 14), side = (element.flags & 4 ? -1 : 1) * Math.sign(dy || dx);
       emit(`<g transform="translate(${f(x)} ${f(y)}) rotate(${f(angle)})">`);

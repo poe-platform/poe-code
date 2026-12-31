@@ -126,7 +126,7 @@ function readRecords(root: XmlElement, limits: CircuitLimits, models: Map<string
     }
     if (name === "adj") continue;
     if (++budget.count > limits.maxElements || records.length > limits.maxElements) throw new Error("circuit element limit exceeded");
-    if ((element.children.length && name !== "cr" && name !== "Comparator" && name !== "nor" && name !== "Scope" && name !== "cc" && name !== "Optocoupler" && name !== "IGBT") || (element.text.trim() && name !== "rw" && name !== "ROM" && name !== "SRAM" && name !== "ins" && name !== "Battery")) throw new Error(`unsupported nested content in <${name}>`);
+    if ((element.children.length && name !== "cr" && name !== "Comparator" && name !== "nor" && name !== "Scope" && name !== "cc" && name !== "Optocoupler" && name !== "IGBT" && name !== "dar") || (element.text.trim() && name !== "rw" && name !== "ROM" && name !== "SRAM" && name !== "ins" && name !== "Battery")) throw new Error(`unsupported nested content in <${name}>`);
     const attributes = new Map(element.attributes.map(a => [a.name, a.value]));
     const get = (key: string, fallback = ""): string => {
       const value = attributes.get(key); attributes.delete(key); return value ?? fallback;
@@ -139,11 +139,23 @@ function readRecords(root: XmlElement, limits: CircuitLimits, models: Map<string
     }
     const coordinates = get("x").trim().split(" ").filter(Boolean);
     if (coordinates.length !== 4) throw new Error(`invalid coordinates on <${name}>`);
-    let flags = get("f", name === "IGBT" ? "1" : name === "RelayContact" ? "4" : name === "Ammeter" || name === "Battery" ? "3" : name === "Triode" || name === "Triac" ? "2" : name === "SCR" ? "3" : "0");
+    let flags = get("f", name === "IGBT" || name === "dar" ? "1" : name === "RelayContact" ? "4" : name === "Ammeter" || name === "Battery" ? "3" : name === "Triode" || name === "Triac" ? "2" : name === "SCR" ? "3" : "0");
     const flagValue = Number(flags);
     if (!Number.isSafeInteger(flagValue) || flagValue < 0) throw new Error(`invalid flags on <${name}>`);
     let params: string[];
-    if (name === "IGBT") {
+    if (name === "dar") {
+      budget.count += 2;
+      if (budget.count > limits.maxElements) throw new Error("circuit element limit exceeded");
+      const saved = new Map<number, Map<string, string>>();
+      for (const child of element.children) {
+        const fields = new Map(child.attributes.map(a => [a.name, a.value])), index = Number(fields.get("ix"));
+        if (child.name !== "t" || child.namespace || child.children.length || child.text.trim() || ![0, 1].includes(index)
+          || !fields.has("ix") || saved.has(index) || [...fields.keys()].some(key => !["ix", "vBC", "vBE", "be"].includes(key)))
+          throw new Error("invalid Darlington saved state");
+        saved.set(index, fields);
+      }
+      params = [get("pnp", "1"), ...[0, 1].flatMap(index => [saved.get(index)?.get("vBC") ?? "0", saved.get(index)?.get("vBE") ?? "0", saved.get(index)?.get("be") ?? "100"])];
+    } else if (name === "IGBT") {
       budget.count += flagValue & 2 ? 3 : 2;
       if (budget.count > limits.maxElements) throw new Error("circuit element limit exceeded");
       const saved = new Map<string, string>(), seen = new Set<string>();

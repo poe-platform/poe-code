@@ -85,3 +85,42 @@ test("reports source and customizer warnings once and honors hardwarnings", asyn
   expect(strict.exitCode).toBe(1);
   expect(strict.stderr).toContain("adjusting maximum value");
 });
+
+// Recorded OpenSCAD 2026.11-RC1 values; reference tools are not needed at test time.
+for (const sdk of [false, true]) test.each([
+  { declared: 2, saved: -3, upperOnly: -3.0, bounded: 0.0 },
+  { declared: 2, saved: 0, upperOnly: 0.0, bounded: 0.0 },
+  { declared: 2, saved: 4, upperOnly: 4.0, bounded: 4.0 },
+  { declared: 2, saved: 20, upperOnly: 10.0, bounded: 10.0 },
+  { declared: [2,3], saved: [-3,-2], upperOnly: [-3.0,-2.0], bounded: [0.0,0.0] },
+  { declared: [2,3], saved: [0,1], upperOnly: [0.0,1.0], bounded: [0.0,1.0] },
+  { declared: [2,3], saved: [4,5], upperOnly: [4.0,5.0], bounded: [4.0,5.0] },
+  { declared: [2,3], saved: [20,21], upperOnly: [10.0,10.0], bounded: [10.0,10.0] },
+  { declared: [2,3,4,5], saved: [-3,-2,-1,0], upperOnly: [-3.0,-2.0,-1.0,0.0], bounded: [0.0,0.0,0.0,0.0] },
+  { declared: [2,3,4,5], saved: [0,1,2,3], upperOnly: [0.0,1.0,2.0,3.0], bounded: [0.0,1.0,2.0,3.0] },
+  { declared: [2,3,4,5], saved: [4,5,6,7], upperOnly: [4.0,5.0,6.0,7.0], bounded: [4.0,5.0,6.0,7.0] },
+  { declared: [2,3,4,5], saved: [20,21,22,23], upperOnly: [10.0,10.0,10.0,10.0], bounded: [10.0,10.0,10.0,10.0] }
+])(`exports native preset bounds with SDK=${sdk}: $declared -> $saved`, async ({ declared, saved, upperOnly, bounded }) => {
+  for (const [annotation, expected] of [["[10]", upperOnly], ["[0:10]", bounded]] as const) {
+    const fs = createMemoryFuseFileSystem(), errors: Uint8Array[] = [];
+    const source = `size=${JSON.stringify(declared)}; // ${annotation}\necho(size);\n`;
+    const presets = JSON.stringify({ parameterSets: { Saved: { size: JSON.stringify(saved) } } });
+    try {
+      await writeFuseFile(fs, "/main.scad", new TextEncoder().encode(source));
+      await writeFuseFile(fs, "/presets.json", new TextEncoder().encode(presets));
+      const result = await createOpenScadCommand(sdk ? { parameterFile: "presets.json", parameterSet: "Saved" } : {}).execute({
+        command: "openscad", args: createCommandArguments(["main.scad", "-o", "out.param", ...(sdk ? [] : ["-p", "presets.json", "-P", "Saved"])]).args,
+        fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: toByteSource(""),
+        stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(bytes.slice()); } }
+      });
+      const stderr = errors.map(bytes => new TextDecoder().decode(bytes)).join("");
+      expect(result.exitCode, stderr).toBe(0);
+      expect(stderr).toBe(`ECHO: ${Array.isArray(expected) ? `[${expected.join(", ")}]` : expected}\n`);
+      expect(JSON.parse(new TextDecoder().decode(await readFuseFile(fs, "/out.param")))).toEqual({ title: "main", parameters: [
+        { name: "size", group: "Parameters", type: "number", initial: expected, min: 0, max: 10, step: 1 }
+      ] });
+      expect(new TextDecoder().decode(await readFuseFile(fs, "/main.scad"))).toBe(source);
+      expect(new TextDecoder().decode(await readFuseFile(fs, "/presets.json"))).toBe(presets);
+    } finally { await fs.destroy(); }
+  }
+});

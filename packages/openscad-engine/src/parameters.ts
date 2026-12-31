@@ -159,6 +159,12 @@ export async function extractParameters(source: string, options: ParameterOption
     } else if (typeof initial === "number" && typeof saved === "number" && Number.isFinite(saved)) parameter.initial = Math.max(minimum, Math.min(parameter.max ?? Infinity, saved));
     else if (typeof initial === "string" && typeof saved === "string" || typeof initial === "boolean" && typeof saved === "boolean") parameter.initial = saved;
     else if (Array.isArray(initial) && Array.isArray(saved) && saved.length === initial.length && saved.every((n): n is number => typeof n === "number" && Number.isFinite(n))) parameter.initial = saved.map(n => Math.max(minimum, Math.min(parameter.max ?? Infinity, n)));
+    if (bounds && bounds.length > 1 && parameter.min !== undefined && parameter.max !== undefined) {
+      // Accept presets against the original adjusted bounds, then export bounds for the accepted value.
+      const current = Array.isArray(parameter.initial) ? parameter.initial : [parameter.initial as number];
+      parameter.min = Math.min(bounds[0]!, ...current);
+      parameter.max = Math.max(bounds.at(-1)!, ...current);
+    }
     parameters.push(parameter);
   }
   const filename = options.filename?.replaceAll("\\", "/").split("/").at(-1), dot = filename?.lastIndexOf(".") ?? -1;

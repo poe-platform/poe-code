@@ -17,7 +17,7 @@ import {
   storePrototype
 } from "../object-model.js";
 import { assertSandboxDataDepth } from "../../graph-depth.js";
-import { Budget } from "../budget.js";
+import { Budget, isFatalSandboxError, resumableBudgetErrors } from "../budget.js";
 import { functionString } from "../function-string.js";
 import { retainValues, runResources } from "../resources.js";
 import { createBoundFunction } from "../bound-function.js";
@@ -106,8 +106,15 @@ export function callFunctionMethod(
     throw new TypeError(`Function#${methodName} requires a callable receiver.`);
   }
   if (methodName === "toString") {
-    const text = functionString(target);
-    return options.budget?.allocateString(text) ?? text;
+    const frame = context?.reflectionFrame;
+    const saved = frame?.state as {text: string} | undefined;
+    const text = saved?.text ?? functionString(target);
+    if (frame !== undefined) frame.state ??= {text};
+    try {return options.budget?.allocateString(text) ?? text;}
+    catch (error) {
+      if (frame !== undefined && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+      throw error;
+    }
   }
   const thisValue = args[0];
 

@@ -98,16 +98,21 @@ function readRecords(root: XmlElement, limits: CircuitLimits, models: Map<string
       const name = model.get("nm");
       if (!name || mosModels.has(name)) throw new Error("missing or duplicate MOSFET model name");
       for (const key of model.keys()) {
-        if (!["nm", "f", "vt", "be", "sb", "dsy", "bd", "bt", "sbd"].includes(key)) throw new Error(`unsupported MOSFET model attribute '${key}'`);
+        if (!["nm", "f", "vt", "be", "cgs", "cgd", "sb", "dsy", "bd", "bt", "sbd"].includes(key)) throw new Error(`unsupported MOSFET model attribute '${key}'`);
         if (["sb", "dsy", "bd", "bt", "sbd"].includes(key) && !["0", "1"].includes(model.get(key)!)) throw new Error(`invalid MOSFET model '${key}'`);
       }
       if (Number(model.get("f") ?? 0) !== 0) throw new Error("unsupported MOSFET model flags");
       const threshold = model.get("vt") ?? "1.5", beta = model.get("be") ?? "0.02";
       if (!Number.isFinite(Number(threshold)) || !Number.isFinite(Number(beta)) || Number(beta) <= 0) throw new Error("invalid MOSFET model channel parameters");
       const bulk = model.get("sb") !== "0", diode = bulk && model.get("bd") !== "0";
+      const capacitances = [model.get("cgs") ?? "0", model.get("cgd") ?? "0"];
+      if (capacitances.some(c => !Number.isFinite(Number(c)) || Number(c) < 0)) throw new Error("invalid MOSFET gate capacitance");
+      const capacitive = capacitances.some(c => Number(c) > 0);
+      if (capacitive && diode) throw new Error("unsupported MOSFET capacitance with body diodes");
       mosModels.set(name, {
         flags: (!bulk && model.get("dsy") === "1" ? 4 : 0) | (diode ? 32 : 0) | (diode && model.get("bt") === "1" ? 64 : 0),
-        params: [threshold, beta, model.get("sb") ?? "1", diode ? model.get("sbd") ?? "0" : "0"]
+        params: [threshold, beta, model.get("sb") ?? "1", diode ? model.get("sbd") ?? "0" : "0",
+          ...(capacitive ? ["0", "0", "0", ...capacitances] : [])]
       });
       continue;
     }
@@ -332,8 +337,8 @@ function readRecords(root: XmlElement, limits: CircuitLimits, models: Map<string
         params = custom?.params ?? ["1.5", "0.02"];
       }
       const saved = [get("vG", "0"), get("vS", "0"), get("vD", "0")];
-      if (!(Number(flags) & 32) && saved.some(value => Number(value) !== 0))
-        params = [params[0]!, params[1]!, params[2] ?? "1", params[3] ?? "0", ...saved];
+      if (!(Number(flags) & 32) && (saved.some(value => Number(value) !== 0) || params.length > 7))
+        params = [params[0]!, params[1]!, params[2] ?? "1", params[3] ?? "0", ...saved, ...params.slice(7)];
     }
     else if (name === "LED") {
       params = [get("mo", "default-led"), get("cr", "1"), get("cg", "0"), get("cb", "0"), get("mbc", ".01")];

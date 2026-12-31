@@ -121,7 +121,9 @@ function fieldEffect(voltages: readonly number[], element: CircuitElement): { cu
     gm = beta * vds; gd = beta * (overdrive - vds);
   } else {
     current = beta / 2 * overdrive ** 2 + gd * (vds - overdrive);
-    gm = beta * overdrive - gd;
+    // Public loaded-capacitance traces retain the channel transconductance
+    // independently of the small drain-conductance regularization.
+    gm = beta * overdrive;
   }
   const currents = voltages.map(() => 0), conductances = voltages.map(() => voltages.map(() => 0));
   currents[drain] = polarity * current; currents[source] = -polarity * current;
@@ -1305,6 +1307,13 @@ export class CircuitSimulation {
           }
           current(pins[row]!, -1, offset);
         }
+        if (e.kind === "mosfet") for (let pin = 1; pin < 3; pin++) {
+          // Measured gate capacitances use backward Euler and start uncharged,
+          // independently of the imported channel's saved Newton bias.
+          const g = (e.params[pin + 6] ?? 0) / timeStep, previous = this.state.elements[i]!.voltages;
+          conductance(pins[0]!, pins[pin]!, g);
+          current(pins[0]!, pins[pin]!, -g * (previous[0]! - previous[pin]!));
+        }
       } else if (e.kind === "phase-comparator") {
         const k = this.sourceIndices[i]!;
         // Two rising-edge latches drive high/low until the opposite input
@@ -1880,7 +1889,14 @@ export class CircuitSimulation {
         : channel ? channel.currents : voltages.map(() => 0);
       if (e.kind === "triode") amperes = -currents[2]!;
       else if (e.kind === "transistor") amperes = currents[1]!;
-      else if (channel) amperes = channel.current;
+      else if (channel) {
+        amperes = channel.current;
+        if (e.kind === "mosfet") for (let pin = 1; pin < 3; pin++) {
+          const previous = this.state.elements[i]!.voltages;
+          const current = (e.params[pin + 6] ?? 0) / timeStep * (voltages[0]! - voltages[pin]! - previous[0]! + previous[pin]!);
+          currents[0] = currents[0]! + current; currents[pin] = currents[pin]! - current;
+        }
+      }
       else if (e.kind === "triac") {
         amperes = (voltageAt(this.thyristorNodes[i]!) - voltages[1]!) / (digital[i] ? .01 : 1e6);
         const gate = (voltages[2]! - voltages[1]!) / e.params[2]!;

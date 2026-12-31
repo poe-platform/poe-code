@@ -61,6 +61,8 @@ export interface CircuitScope {
 export interface Circuit {
   readonly elements: readonly CircuitElement[];
   readonly timeStep: number;
+  /** Smallest permitted adaptive timestep; circuit flag 64 enables retries. */
+  readonly minimumTimeStep?: number;
   readonly flags?: number;
   readonly scopes?: readonly CircuitScope[];
 }

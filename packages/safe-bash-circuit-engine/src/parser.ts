@@ -36,7 +36,7 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
 
 function parseRecords(parsed: XmlCircuitRecords, limits: CircuitLimits, xml: boolean): Circuit {
   const elements: CircuitElement[] = [];
-  let timeStep = 5e-6, displayFlags = 1, hasHeader = xml, internalElements = 0;
+  let timeStep = 5e-6, minimumTimeStep = 5e-11, displayFlags = 1, hasHeader = xml, internalElements = 0;
   const { records, scopes } = parsed;
   const legacyScopes: { words: string[]; embeddedElement?: number }[] = [];
   const transistorModels = new Map<string, number[]>();
@@ -114,6 +114,8 @@ function parseRecords(parsed: XmlCircuitRecords, limits: CircuitLimits, xml: boo
       if (!Number.isSafeInteger(displayFlags) || displayFlags < 0) fail("invalid circuit display flags");
       timeStep = number(2);
       if (timeStep <= 0 || timeStep > 1) fail("time step must be between 0 and 1 second");
+      minimumTimeStep = number(7, 5e-11);
+      if (minimumTimeStep <= 0 || minimumTimeStep > 1) fail("minimum time step must be between 0 and 1 second");
       hasHeader = true;
       continue;
     }
@@ -677,5 +679,6 @@ function parseRecords(parsed: XmlCircuitRecords, limits: CircuitLimits, xml: boo
   for (const scope of scopes) if (scope.element >= elements.length || scope.plots.some(p => p.element >= elements.length))
     throw new Error("scope references an unavailable circuit element");
   return Object.freeze({ elements: Object.freeze(elements), timeStep, flags: displayFlags,
+    ...(displayFlags & 64 ? { minimumTimeStep } : {}),
     ...(scopes.length ? { scopes: Object.freeze(scopes) } : {}) });
 }

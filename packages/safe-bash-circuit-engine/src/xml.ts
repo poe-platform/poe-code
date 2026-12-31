@@ -33,7 +33,7 @@ function readRecords(root: XmlElement, limits: CircuitLimits, models: Map<string
   const nodes = new Map<number, number[]>();
   const subcircuits: XmlCircuitRecords["subcircuits"] = new Map();
   const settings = new Map(root.attributes.map(a => [a.name, a.value]));
-  const records: string[][] = [["$", settings.get("f") ?? "1", settings.get("ts") ?? "0.000005"]];
+  const records: string[][] = [["$", settings.get("f") ?? "1", settings.get("ts") ?? "0.000005", "0", "50", "5", "50", settings.get("mts") ?? "5e-11"]];
   const scopes: CircuitScope[] = [];
   const aliases: Readonly<Record<string, string>> = {
     VCVS: "212", VCCS: "213", OTA: "402",

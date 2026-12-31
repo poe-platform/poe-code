@@ -215,7 +215,7 @@ export class CircuitSimulation {
   readonly limits: CircuitLimits;
   private readonly expressionReferences = new Map<string, number>();
   private readonly expressionOutputs = new Map<number, number>();
-  private readonly expressionGuesses = new Map<number, readonly number[]>();
+  private expressionGuesses = new Map<number, readonly number[]>();
   private readonly nodes: readonly (readonly number[])[];
   private readonly terminalKeys: readonly (readonly string[])[];
   private readonly connectorEdges: readonly ConnectorEdge[];
@@ -244,7 +244,7 @@ export class CircuitSimulation {
   private gateDelays = new Map<number, { target: number; deadline: number; output: number }>();
   private noiseRandom = 0x6d2b79f5;
   private readonly noise = new Map<number, number>();
-  private readonly memoryWords = new Map<number, Map<number, number>>();
+  private memoryWords = new Map<number, Map<number, number>>();
   private readonly fmPhases = new Map<number, { cycles: number; time: number }>();
   private readonly antennaPhases = new Map<number, number>();
   private readonly sweeps = new Map<number, { phase: number; frequency: number; direction: number }>();
@@ -258,15 +258,18 @@ export class CircuitSimulation {
   private wattmeters = new Map<number, { sum: number; cycleSum: number; cycleSteps: number;
     minimum: number; maximum: number; threshold: number; above: boolean; crossed: boolean; average?: number }>();
   private crystals = new Map<number, { parallelCurrent: number; seriesVoltage: number; seriesCurrent: number; inductorVoltage: number }>();
-  private readonly transmissionLines = new Map<number, { delay: number; samples: { time: number; left: number; right: number }[]; head: number; incoming: number[] }>();
+  private transmissionLines = new Map<number, { delay: number; samples: { time: number; left: number; right: number }[]; head: number; incoming: number[] }>();
   private delaySamples = 0;
   private transmissionTime = 0;
   private steps = 0;
+  private adaptiveTimeStep: number;
+  private quickSteps = 0;
   private resetBias = false;
   private work = 0;
 
   constructor(circuit: Circuit, options: Partial<CircuitLimits> = {}) {
     this.circuit = circuit;
+    this.adaptiveTimeStep = circuit.timeStep;
     this.limits = circuitLimits(options);
     const elements = [...circuit.elements];
     const internalNodes = new Map<CircuitElement, string[]>();
@@ -859,6 +862,7 @@ export class CircuitSimulation {
     for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "photocurrent")
       solution[this.sourceIndices[i]!] = this.solution[this.sourceIndices[i]!]!;
     this.state = this.initialState(); this.solution = solution; this.steps = 0; this.work = 0;
+    this.adaptiveTimeStep = this.circuit.timeStep; this.quickSteps = 0;
     for (const state of this.customLogic.values()) {
       state.ready = true; state.previous.fill(false); state.outputs.fill(false); state.disabled.fill(false);
     }
@@ -916,6 +920,61 @@ export class CircuitSimulation {
   private integrate(timeStep: number): void {
     if (!Number.isFinite(timeStep) || timeStep <= 0 || timeStep > this.solverCircuit.timeStep)
       throw new Error("simulation time step must be positive and no larger than the circuit time step");
+    if (!((this.circuit.flags ?? 0) & 64)) {
+      if (!this.attempt(timeStep, this.limits.maxIterations)) throw new Error("circuit did not converge within the iteration limit");
+      return;
+    }
+    const completed = this.state, minimum = this.circuit.minimumTimeStep ?? 5e-11;
+    timeStep = Math.min(timeStep, this.adaptiveTimeStep);
+    const requestedStep = timeStep;
+    for (;;) {
+      // Only these histories mutate before Newton convergence. Electrical,
+      // mechanical and scope state is committed after a successful solve.
+      const previous = { expressionGuesses: new Map(this.expressionGuesses), tailCharges: new Map(this.tailCharges),
+        memoryWords: new Map([...this.memoryWords].map(([i, words]) => [i, new Map(words)])),
+        transmissionLines: new Map([...this.transmissionLines].map(([i, line]) => [i, { ...line }])),
+        delaySamples: this.delaySamples, steps: this.steps };
+      this.work += this.expressionGuesses.size + this.tailCharges.size + this.transmissionLines.size
+        + [...this.memoryWords.values()].reduce((sum, words) => sum + words.size, 0);
+      const retry = timeStep / 2 >= minimum;
+      let iterations: number;
+      try {
+        iterations = this.attempt(timeStep, Math.min(this.limits.maxIterations, retry ? 99 : this.limits.maxIterations));
+      } catch (error) {
+        Object.assign(this, previous); this.state = completed;
+        throw error;
+      }
+      if (iterations) {
+        this.quickSteps = iterations < 3 ? this.quickSteps + 1 : 0;
+        this.adaptiveTimeStep = timeStep === requestedStep ? Math.max(timeStep, this.adaptiveTimeStep) : timeStep;
+        if (this.quickSteps >= 3) {
+          this.adaptiveTimeStep = Math.min(this.circuit.timeStep, this.adaptiveTimeStep * 2);
+          this.quickSteps = 0;
+        }
+        return;
+      }
+      Object.assign(this, previous); this.quickSteps = 0;
+      if (!retry) {
+        this.state = completed;
+        throw new Error("circuit did not converge within the iteration limit");
+      }
+      // Failed attempts leave trapezoidal capacitor history in the measured
+      // retry state. Inductor history advances from the retained voltage;
+      // backward-Euler capacitors retain their completed voltage.
+      this.state = { ...this.state, elements: this.state.elements.map((state, i) => {
+        const element = this.solverCircuit.elements[i]!;
+        if (element.kind === "inductor")
+          return { ...state, current: state.current + timeStep * state.voltage / element.params[0]! };
+        if (element.kind !== "capacitor" || element.flags & 2) return state;
+        const series = this.capacitorResistance[i]!, voltage = state.voltage - series * state.current;
+        const current = this.steps ? -state.current : -2 * element.params[0]! / timeStep * voltage - state.current;
+        return { ...state, current, voltage: voltage + series * current };
+      }) };
+      timeStep /= 2;
+    }
+  }
+
+  private attempt(timeStep: number, maxIterations: number): number {
     if (++this.steps > this.limits.maxSteps) throw new Error("circuit step limit exceeded");
     // Each port launches V + Z*I; the opposite port receives that wave after
     // the imported delay, rounded down to whole circuit intervals. Timestamps
@@ -1086,7 +1145,7 @@ export class CircuitSimulation {
       && this.junctionNodes[i] === this.nodes[i]);
     const hasFet = this.solverCircuit.elements.some(e => e.kind === "mosfet" || e.kind === "jfet");
     const hasBipolar = this.solverCircuit.elements.some(e => e.kind === "transistor");
-    let solution: Float64Array<ArrayBufferLike> = this.solution.slice(), converged = !nonlinear;
+    let solution: Float64Array<ArrayBufferLike> = this.solution.slice(), converged = !nonlinear, iterations = 1;
     if (this.steps === 1) {
       // Saved gate outputs break the symmetric, unstable solution of latches.
       // Seed their connected nodes before the first nonlinear iteration.
@@ -1176,7 +1235,7 @@ export class CircuitSimulation {
       motorTrials.set(i, { current: previous.current, angularVelocity: previous.angularVelocity! });
     }
     // Preserve early recovery when the configured budget allows more Newton steps.
-    for (let iteration = 0; iteration < (nonlinear ? this.limits.maxIterations : 1); iteration++) {
+    for (let iteration = 0; iteration < (nonlinear ? maxIterations : 1); iteration++) {
     // A tunnel junction loses its operating point at either hysteresis knee.
     // Newton can cycle there indefinitely. Try the farther conducting branch
     // within the existing budget, then solve the unchanged circuit equations.
@@ -2054,7 +2113,7 @@ export class CircuitSimulation {
         && (Math.abs(after.value - linear) < 1e-10 || this.steps > 1);
     });
     if (controlledConverged && (!nonlinear || (!channelLimited && !opampTransition && ((!junctionLimited && delta < 1e-8) || devicesConverged)))) {
-      solution = next; converged = true;
+      solution = next; converged = true; iterations = iteration + 1;
       for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "controlled-current" && e.params[0])
         this.expressionGuesses.set(i, this.nodes[i]!.slice(0, e.params[0]).map(node => node < 0 ? 0 : next[node]!));
       break;
@@ -2109,7 +2168,7 @@ export class CircuitSimulation {
       if (output >= 0) solution[output] = next[output]!;
     }
     }
-    if (!converged) throw new Error("circuit did not converge within the iteration limit");
+    if (!converged) return 0;
     const voltageAt = (node: number): number => node < 0 ? 0 : solution[node]!;
     const nextTailCharges = new Map<number, { charge: number; current: number }>();
     const nextVaractorCurrents = new Map<number, number>();
@@ -2520,6 +2579,7 @@ export class CircuitSimulation {
     });
     this.scopeHistory.record({ time, elements }, this.state.time);
     this.state = { time, elements };
+    return iterations;
   }
 
   advance(duration: number): CircuitState {
@@ -2527,11 +2587,12 @@ export class CircuitSimulation {
     const count = duration === 0 ? 0 : Math.max(1, Math.ceil(duration / this.solverCircuit.timeStep - 1e-10));
     if (count > this.limits.maxSteps - this.steps) throw new Error("circuit step limit exceeded");
     const end = this.state.time + duration;
-    for (let i = 0; i < count && this.state.time < end; i++) {
+    for (let i = 0; this.state.time < end && (((this.circuit.flags ?? 0) & 64) || i < count); i++) {
       const remaining = end - this.state.time;
       // Preserve a full timestep when only subtraction roundoff makes it short.
       // A spurious shorter step can move a sweep reversal to the next sample.
       const roundoff = Number.EPSILON * Math.max(Math.abs(end), this.solverCircuit.timeStep) * 4;
+      if (i > 0 && remaining <= roundoff) break;
       this.integrate(remaining >= this.solverCircuit.timeStep - roundoff ? this.solverCircuit.timeStep : remaining);
     }
     return this.snapshot();

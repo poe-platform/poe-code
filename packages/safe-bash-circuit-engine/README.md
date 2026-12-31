@@ -21,7 +21,7 @@ const svg = renderCircuit(circuit, state, { theme: "dark" });
 
 | API | Result |
 | --- | --- |
-| `parseCircuit(text, limits?)` | Circuit geometry, component parameters, initial conditions, timestep and saved scope definitions |
+| `parseCircuit(text, limits?)` | Circuit geometry, component parameters, initial conditions, maximum/minimum timesteps and saved scope definitions |
 | `new CircuitSimulation(circuit, limits?)` | Independent electrical simulation |
 | `step(timeStep?)` / `advance(seconds)` | A snapshot with time, terminal voltages/currents, branch voltage/current, integrated charge and bounded scope history |
 | `snapshot()` / `reset()` | Read a copy of state or restore initial conditions |
@@ -32,6 +32,11 @@ integration history and restores the configured reset voltage (`iv` in XML,
 the token after saved voltage in legacy text), defaulting to 0.001 V when omitted.
 Ideal capacitors across a pure short remain discharged after import and reset;
 explicit series resistance preserves the corresponding stored voltage.
+
+Circuits with adaptive timestep flag `64` retry difficult steps at smaller intervals,
+respecting the imported minimum (`mts` in XML), then recover the original timestep
+as the circuit settles. Failed attempts consume the work budget. Replay remains
+deterministic: browser redraw timing does not change the electrical timestep.
 
 Supported records: wires (`w`), 1–32 bit bus inputs (XML `<bli>`) and bidirectional splitters (XML `<bs>`), including grouped outputs, compact taps, rotated/mirrored terminals, named bus connections and independent analog lane voltages, grounds (`g`), resistors (`r`), thermistors (XML `<ThermistorNTC>` with the saved temperature and two-point resistance curve), memristors (`m`), spark gaps (`187`, XML `<SparkGap>`), DIACs (`203`, XML `<Diac>`) with bidirectional breakdown and holding-current latching, fuses (XML `<Fuse>`) with saved I²t heat, cooling and permanent trips, capacitors (`c`),
 linear and saturating inductors (`l`, XML `<l isat="…">`) with saved and reset currents, linear and saturating transformers (`T`) and center-tapped transformers (`169`, XML `<tt>`), transmission lines (`171`, XML `<tl>`), three-terminal potentiometers (`174`), current conveyors (`179`, XML `<CC2>`), gyrators (XML `<Gyrator>`), voltage/current sources (`v`, `R`, `i`), amplified antenna sources (`A`) with three AM stations and an FM signal, white-noise sources (`n`, voltage waveform `6`), AM/FM sources (`200`/`201`, XML `<AM>`/`<FM>`), variable rails (`172`), frequency sweeps (`170`, XML `<sw>`), switches (`s`, `S`), analog switches (`159`, `160`, XML `<as>`, `<as2>`), probes
@@ -179,7 +184,7 @@ uses one terminal as its voltage reference. Conflicting ideal sources, unresolve
 overflow, convergence failure and exceeded resource limits produce errors.
 
 Default bounds are 1 MiB input, 1,024 elements, 256 nodes, a 384-row matrix,
-200,000 steps, 1,000 nonlinear iterations per step, 500 million estimated work
+200,000 steps, 1,000 nonlinear iterations per attempt, 500 million estimated work
 units, and 16 MiB SVG output. Step/work budgets apply to a simulation lifetime;
 `reset()` restores them. Rendering and solving do not mutate the source circuit.
 This private workspace is also available through the Falstad command's SDK.

@@ -485,14 +485,17 @@ function floating(value: number, size: number, negative: boolean): string {
     if (Object.is(size === 4 ? Math.fround(parsed) : parsed, value)) break;
     precision++;
   }
-  const rounded = Number(value.toPrecision(precision));
-  const exponent = rounded === 0 ? 0 : Math.floor(Math.log10(Math.abs(rounded)));
+  // Keep the selected precision: a shortest conversion can change GNU %g's digits.
+  const [mantissa, power] = value.toExponential(precision - 1).split("e");
+  const exponent = Number(power);
+  let text = exponent < -4 || exponent >= precision
+    ? mantissa!
+    : value.toFixed(Math.max(0, precision - exponent - 1));
+  if (text.includes(".")) text = text.replace(/\.?0+$/, "");
   if (exponent < -4 || exponent >= precision) {
-    const [mantissa, power] = rounded.toExponential().split("e");
-    const numericPower = Number(power);
-    return `${mantissa}e${numericPower < 0 ? "-" : "+"}${String(Math.abs(numericPower)).padStart(2, "0")}`;
+    return `${text}e${exponent < 0 ? "-" : "+"}${String(Math.abs(exponent)).padStart(2, "0")}`;
   }
-  return String(rounded);
+  return text;
 }
 
 const OD_ESCAPES: Record<number, string> = { 0: "\\0", 7: "\\a", 8: "\\b", 9: "\\t", 10: "\\n", 11: "\\v", 12: "\\f", 13: "\\r" };

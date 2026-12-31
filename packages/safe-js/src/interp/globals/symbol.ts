@@ -1,4 +1,5 @@
-import type { Budget } from "../budget.js";
+import {isFatalSandboxError, resumableBudgetErrors, type Budget} from "../budget.js";
+import {reflectionMethods} from "../reflection-frame.js";
 import { sandboxString } from "../string-coercion.js";
 import { createSandboxClosure, createSandboxMap } from "../values.js";
 import { wellKnownSymbols } from "../symbols.js";
@@ -27,7 +28,15 @@ export function createSymbolGlobal(realmBudget: Budget) {
         length: 0,
         call: (_args, context) => {
           const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-          return budget.allocateString(String(primitiveReceiver(context?.thisValue, "symbol")));
+          const frame = context?.reflectionFrame;
+          const saved = frame?.state as {text: string} | undefined;
+          const text = saved?.text ?? String(primitiveReceiver(context?.thisValue, "symbol"));
+          if (frame !== undefined) frame.state ??= {text};
+          try {return budget.allocateString(text);}
+          catch (error) {
+            if (frame !== undefined && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+            throw error;
+          }
         }
       }),
       writable: true,
@@ -50,6 +59,7 @@ export function createSymbolGlobal(realmBudget: Budget) {
       configurable: true
     }
   });
+  reflectionMethods.set(Object.getOwnPropertyDescriptor(prototype, "toString")!.value, "Symbol.toString");
   Object.defineProperty(prototype, Symbol.toPrimitive, {
     value: createSandboxClosure({
       sandbox: true,

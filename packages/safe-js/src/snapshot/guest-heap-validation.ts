@@ -6371,6 +6371,15 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (node.phase !== "key" || !absent(node.key) || node.call !== undefined || node.conversion !== undefined ||
           typeof progress.text !== "string") throw new TypeError("Invalid Date formatting output.");
     }
+    validateSymbolFormatting();
+    function validateSymbolFormatting(): void {
+      if (node.operation !== "Symbol.toString") return;
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, ["text"]);
+      if (node.phase !== "key" || !absent(node.key) || node.call !== undefined || node.conversion !== undefined ||
+          typeof progress.text !== "string" || !progress.text.startsWith("Symbol(") || !progress.text.endsWith(")"))
+        throw new TypeError("Invalid Symbol formatting output.");
+    }
     validateBooleanFormatting();
     function validateBooleanFormatting(): void {
       if (node.operation !== "Boolean.toString") return;

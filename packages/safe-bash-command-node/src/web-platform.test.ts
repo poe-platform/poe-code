@@ -133,6 +133,65 @@ test('AbortController dispatches once, retains its reason, and rejects aborted w
   `), 'abort true\ntrue\ntrue\n');
 });
 
+test('onabort assignment and replacement retain their initial listener position', async () => {
+  // Recorded Node/Bun ordering; clearing and reassigning differs between hosts.
+  const expected = ['PABC', 'APBC', 'ABPC', 'ABCP'];
+  for (const replace of [false, true]) {
+    assert.deepEqual(JSON.parse(await evaluate(`
+      const orders = [];
+      for (let position = 0; position <= 3; position++) {
+        const controller = new AbortController(), signal = controller.signal, order = [];
+        const property = () => order.push('P');
+        for (let index = 0; index <= 3; index++) {
+          if (index === position) signal.onabort = ${replace} ? () => order.push('old') : property;
+          if (index < 3) signal.addEventListener('abort', () => order.push('ABC'[index]));
+        }
+        if (${replace}) signal.onabort = property;
+        controller.abort();
+        orders.push(order.join(''));
+      }
+      console.log(JSON.stringify(orders));
+    `)), expected);
+  }
+});
+
+test('ordered onabort dispatch preserves receivers, reasons, removals, and idempotence', async () => {
+  assert.equal(await evaluate(`
+    const assert = require('node:assert/strict');
+    for (const reason of [new Error('stop'), { stop: true }, null, 'stop']) {
+      const controller = new AbortController(), signal = controller.signal, order = [];
+      const removed = () => order.push('removed');
+      function property(event) {
+        assert.equal(this, signal);
+        assert.equal(event.target, signal);
+        assert.equal(event.type, 'abort');
+        assert.equal(signal.aborted, true);
+        assert.equal(signal.reason, reason);
+        assert.throws(() => signal.throwIfAborted(), error => error === reason);
+        order.push('P');
+        signal.removeEventListener('abort', removed);
+        controller.abort('recursive');
+      }
+      signal.addEventListener('abort', () => {
+        order.push('A');
+        signal.onabort = property;
+      }, { once: true });
+      signal.onabort = () => order.push('old');
+      signal.addEventListener('abort', removed, { once: true });
+      const object = { handleEvent(event) { assert.equal(this, object); order.push('B'); } };
+      signal.addEventListener('abort', object);
+      signal.addEventListener('abort', object);
+      signal.addEventListener('abort', property, { once: true });
+      controller.abort(reason);
+      assert.deepEqual(order, ['A', 'P', 'B', 'P']);
+      controller.abort('later');
+      assert.equal(signal.reason, reason);
+      assert.equal(signal.onabort, property);
+      console.log(order.join(''));
+    }
+  `), 'APBP\n'.repeat(4));
+});
+
 test('Blob byte streams finish BYOB reads, including an empty body', async () => {
   assert.equal(await evaluate(`
     (async () => {

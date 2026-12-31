@@ -47,13 +47,20 @@ bufferModule.Blob = Blob;
 const abortToken = {};
 const abortStates = new WeakMap();
 globalThis.AbortSignal = class AbortSignal {
+  #onabort = null;
+  #onabortListener = event => this.#onabort?.call(this, event);
   constructor(token) {
     if (token !== abortToken) throw new TypeError('Illegal constructor');
     abortStates.set(this, { aborted: false, reason: undefined, listeners: new Map() });
-    this.onabort = null;
   }
   get aborted() { return abortStates.get(this).aborted; }
   get reason() { return abortStates.get(this).reason; }
+  get onabort() { return this.#onabort; }
+  set onabort(listener) {
+    this.#onabort = typeof listener === 'function' ? listener : null;
+    if (this.#onabort) this.addEventListener('abort', this.#onabortListener);
+    else this.removeEventListener('abort', this.#onabortListener);
+  }
   throwIfAborted() { if (this.aborted) throw this.reason; }
   addEventListener(type, listener, options = {}) {
     if (type !== 'abort' || listener == null || options?.signal?.aborted) return;
@@ -76,7 +83,6 @@ globalThis.AbortController = class AbortController {
       if (options.once) state.listeners.delete(listener);
       runCallback(() => typeof listener === 'function' ? listener.call(this.#signal, event) : listener.handleEvent(event), []);
     }
-    if (typeof this.#signal.onabort === 'function') runCallback(() => this.#signal.onabort(event), []);
   }
 };
 `;

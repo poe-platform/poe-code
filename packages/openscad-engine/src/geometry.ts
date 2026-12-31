@@ -358,7 +358,7 @@ function* build(node: SceneNode, context: BuildContext, depth: number, hullInput
         // Hulls consume the referenced points, even when the face itself
         // cannot be triangulated. Other operations still validate its surface.
         if (hullInput) { budget.allocate(0, 1); mesh.faces.push({ vertices }); continue; }
-        const triangles = yield* triangulateFace(mesh, { vertices: vertices.reverse() }, budget);
+        const triangles = yield* triangulateFace(mesh, { vertices: [vertices[0]!, ...vertices.slice(1).reverse()] }, budget);
         for (const triangle of triangles) mesh.faces.push(triangle);
       }
       if (hullInput) {

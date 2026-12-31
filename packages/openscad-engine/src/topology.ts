@@ -161,7 +161,41 @@ export function* triangulateFace(mesh: Mesh, face: Face, budget: GeometryBudget)
   }
   normal = normalize(normal);
   if (dot(normal, normal) === 0) return [];
-  const drop = Math.abs(normal[0]) >= Math.abs(normal[1]) && Math.abs(normal[0]) >= Math.abs(normal[2]) ? 0 : Math.abs(normal[1]) >= Math.abs(normal[2]) ? 1 : 2;
+  let projectionNormal = normal, warpedQuad = false;
+  if (face.vertices.length === 4) {
+    const vertices = face.vertices.map(index => mesh.vertices[index]!);
+    const span = Math.max(...vertices.map(point => Math.hypot(...subtract(point, origin))));
+    warpedQuad = vertices.some(point => Math.abs(dot(normal, subtract(point, origin))) > span * 1e-12);
+    if (warpedQuad) {
+      // A warped boundary has no single plane. Project along the strongest
+      // triangle through its widest coordinate span, keeping its input order
+      // when extrema tie. This avoids cancelling opposite local normals.
+      const low = [vertices[0]!, vertices[0]!, vertices[0]!], high = [...low];
+      for (const point of vertices) for (const axis of [0, 1, 2] as const) {
+        if (budget.step()) yield;
+        if (point[axis] < low[axis]![axis]) low[axis] = point;
+        if (point[axis] > high[axis]![axis]) high[axis] = point;
+      }
+      let axis = 0;
+      for (const candidate of [1, 2]) if (high[candidate]![candidate]! - low[candidate]![candidate]! > high[axis]![axis]! - low[axis]![axis]!) axis = candidate;
+      const baseline = subtract(high[axis]!, low[axis]!);
+      let largest = 0;
+      for (const point of vertices) {
+        if (budget.step()) yield;
+        const candidate = cross(baseline, subtract(point, low[axis]!)), size = Math.hypot(...candidate);
+        if (size > largest) { largest = size; projectionNormal = normalize(candidate); }
+      }
+      const axisOfProjection = projectionNormal.map(Math.abs).indexOf(Math.max(...projectionNormal.map(Math.abs)));
+      // A locally strong triangle can fold the other corners over one
+      // another in projection. Keep the area-normal projection in that case.
+      for (let i = 0; i < 4; i++) {
+        if (budget.step()) yield;
+        const turn = cross(subtract(vertices[(i + 1) % 4]!, vertices[i]!), subtract(vertices[(i + 2) % 4]!, vertices[i]!));
+        if (turn[axisOfProjection]! * normal[axisOfProjection]! < 0) { projectionNormal = normal; break; }
+      }
+    }
+  }
+  const drop = Math.abs(projectionNormal[0]) >= Math.abs(projectionNormal[1]) && Math.abs(projectionNormal[0]) >= Math.abs(projectionNormal[2]) ? 0 : Math.abs(projectionNormal[1]) >= Math.abs(projectionNormal[2]) ? 1 : 2;
   const axes = drop === 0 ? [1, 2] : drop === 1 ? [2, 0] : [0, 1];
   const points = new Map<number, Vec2>();
   const minimum: Vec2 = [Infinity,Infinity], maximum: Vec2 = [-Infinity,-Infinity];
@@ -206,6 +240,32 @@ export function* triangulateFace(mesh: Mesh, face: Face, budget: GeometryBudget)
   }
   if (convex) {
     if (Math.abs(rotation - 2 * Math.PI) > 1e-7) throw new TypeError("Polyhedron face is self-intersecting or degenerate");
+    if (warpedQuad) {
+      const [a, b, c, d] = face.vertices as [number, number, number, number];
+      const origin = points.get(d)!;
+      const [p, q, r] = [a, b, c].map(index => {
+        const point = points.get(index)!;
+        return [point[0] - origin[0], point[1] - origin[1]] as Vec2;
+      }) as [Vec2, Vec2, Vec2];
+      const first = (p[0] ** 2 + p[1] ** 2) * (q[0] * r[1] - q[1] * r[0]);
+      const second = (q[0] ** 2 + q[1] ** 2) * (p[0] * r[1] - p[1] * r[0]);
+      const third = (r[0] ** 2 + r[1] ** 2) * (p[0] * q[1] - p[1] * q[0]);
+      // The incircle test chooses a Delaunay diagonal in the projected face.
+      // A fan anchored to the first vertex changes a warped solid's volume
+      // when the same boundary is supplied with a different starting vertex.
+      const determinant = sign * (first - second + third);
+      const error = Number.EPSILON * 32 * (Math.abs(first) + Math.abs(second) + Math.abs(third));
+      const compare = (a: number, b: number): number => {
+        const p = points.get(a)!, q = points.get(b)!;
+        return p[0] - q[0] || p[1] - q[1];
+      };
+      const alternate = determinant > error || Math.abs(determinant) <= error
+        && compare(compare(a, c) < 0 ? a : c, compare(b, d) < 0 ? b : d) < 0;
+      budget.allocate(0, 2);
+      return alternate
+        ? [{ ...face, vertices: [a, b, d] }, { ...face, vertices: [b, c, d] }]
+        : [{ ...face, vertices: [a, b, c] }, { ...face, vertices: [a, c, d] }];
+    }
     const result: Face[] = [];
     for (let i = 1; i + 1 < face.vertices.length; i++) {
       if (budget.step()) yield;

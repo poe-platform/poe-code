@@ -45,7 +45,7 @@ type RegexCompileState = {
 };
 
 type RegexMatchAllState = {
-  phase: "input" | "input-admit" | "constructor" | "species" | "flags" | "flags-string" | "construct" | "cursor" | "cursor-number" | "set" | "iterator";
+  phase: "input" | "input-admit" | "constructor" | "species" | "flags" | "flags-string" | "flags-admit" | "construct" | "cursor" | "cursor-number" | "set" | "iterator";
   property: PropertyOperationState; conversion?: PrimitiveConversionState;
   string?: string; species?: SandboxValue; field?: SandboxValue; flags?: string; matcher?: SandboxValue; cursor?: number;
 };
@@ -299,8 +299,6 @@ export function createRegexGlobals(options: { budget: Budget; compileOwner?: Com
             : descriptor === undefined ? undefined : readPropertyDescriptor(descriptor, value, context));
           state.property = {phase: "init"}; return result;
         };
-        const string = (value: SandboxValue) => sandboxString(value, budget, context, undefined,
-          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
         try {
           if (state.phase === "input") {
             const input = args[0];
@@ -328,7 +326,15 @@ export function createRegexGlobals(options: { budget: Budget; compileOwner?: Com
           }
           if (state.phase === "flags") {state.field = await read(target, "flags"); state.phase = "flags-string";}
           if (state.phase === "flags-string") {
-            state.flags = await string(state.field); delete state.field; delete state.conversion; state.phase = "construct";
+            const value = state.field;
+            const primitive = value !== null && typeof value === "object"
+              ? await objectToPrimitive(value, budget, context, new Set(), "string", false,
+                state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}) : value;
+            if (typeof primitive === "symbol") throw new TypeError("Cannot convert a Symbol value to a string");
+            state.flags = String(primitive); delete state.field; delete state.conversion; state.phase = "flags-admit";
+          }
+          if (state.phase === "flags-admit") {
+            budget.allocateString(state.flags!); state.phase = "construct";
           }
           if (state.phase === "construct") {
             state.matcher = await invokeBuiltinClosure(state.species as SandboxClosure, [target, state.flags], budget, context, undefined, true);
@@ -347,7 +353,7 @@ export function createRegexGlobals(options: { budget: Budget; compileOwner?: Com
           return restoreSandboxRegExpIterator({matcher: state.matcher, input: state.string!, exhausted: false,
             global: state.flags!.includes("g"), unicode: state.flags!.includes("u") || state.flags!.includes("v")}, undefined, budget, state.property.lookup ??= {});
         } catch (error) {
-          if (frame !== undefined && state.phase === "input-admit" && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+          if (frame !== undefined && (state.phase === "input-admit" || state.phase === "flags-admit") && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
           throw error;
         } finally { release(); }
       } }),

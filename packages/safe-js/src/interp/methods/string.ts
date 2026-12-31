@@ -737,7 +737,7 @@ function readReplacementProperty(target: SandboxValue, key: string, budget: Budg
 }
 
 type RegexReplacementState = {
-  phase: "input" | "input-admit" | "replacement" | "dispatch" | "fast" | "flags" | "flags-string" | "reset" | "exec" | "empty" | "empty-string" | "lastIndex" | "lastIndex-number" | "advance" | "count" | "count-number" | "match" | "match-string" | "position" | "position-number" | "captures" | "capture-string" | "groups" | "replace" | "callback" | "result" | "append";
+  phase: "input" | "input-admit" | "replacement" | "dispatch" | "fast" | "flags" | "flags-string" | "flags-admit" | "reset" | "exec" | "empty" | "empty-string" | "lastIndex" | "lastIndex-number" | "advance" | "count" | "count-number" | "match" | "match-string" | "position" | "position-number" | "captures" | "capture-string" | "groups" | "replace" | "callback" | "result" | "append";
   property: PropertyOperationState; conversion?: PrimitiveConversionState; exec?: RegexExecState;
   value?: string; replacement?: string | SandboxClosure; fast?: FastRegexReplacementState;
   global?: boolean; unicode?: boolean; matches: SandboxValue[]; current?: SandboxValue; field?: SandboxValue;
@@ -795,7 +795,15 @@ export async function regexReplace(
     }
     if (state.phase === "flags") {state.field = await read(regex, "flags"); state.phase = "flags-string";}
     if (state.phase === "flags-string") {
-      const flags = await string(state.field); state.global = flags.includes("g"); state.unicode = flags.includes("u") || flags.includes("v");
+      const value = state.field;
+      const primitive = value !== null && typeof value === "object"
+        ? await objectToPrimitive(value, budget, context, new Set(), "string", false,
+          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}) : value;
+      if (typeof primitive === "symbol") throw new TypeError("Cannot convert a Symbol value to a string");
+      state.field = String(primitive); delete state.conversion; state.phase = "flags-admit";
+    }
+    if (state.phase === "flags-admit") {
+      const flags = budget.allocateString(state.field as string); state.global = flags.includes("g"); state.unicode = flags.includes("u") || flags.includes("v");
       delete state.field; delete state.conversion; state.phase = "reset";
     }
     if (state.phase === "reset") {
@@ -880,7 +888,7 @@ export async function regexReplace(
     }
     return budget.allocateString(state.output + value.slice(state.copiedThrough));
   } catch (error) {
-    if (state.phase === "input-admit" && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+    if ((state.phase === "input-admit" || state.phase === "flags-admit") && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
     throw error;
   } finally { release(); }
 }
@@ -1147,7 +1155,7 @@ async function callStringPattern(
 }
 
 type RegexMatchState = {
-  phase: "input" | "input-admit" | "dispatch" | "fast" | "global" | "flags" | "flags-string" | "reset" | "exec" | "match" | "match-string" | "cursor" | "cursor-number" | "advance";
+  phase: "input" | "input-admit" | "dispatch" | "fast" | "global" | "flags" | "flags-string" | "flags-admit" | "reset" | "exec" | "match" | "match-string" | "cursor" | "cursor-number" | "advance";
   property: PropertyOperationState; conversion?: PrimitiveConversionState; exec?: RegexExecState;
   value?: string; global?: boolean; unicode?: boolean; matches: SandboxValue[];
   result?: SandboxValue; field?: SandboxValue; position?: number; collection?: RegexCollectionState; fast?: NonNullable<RegexExecState["builtin"]>;
@@ -1205,7 +1213,15 @@ export async function regexMatch(
     }
     if (state.phase === "flags") {state.field = await read(regex, "flags"); state.phase = "flags-string";}
     if (state.phase === "flags-string") {
-      const flags = await string(state.field);
+      const value = state.field;
+      const primitive = value !== null && typeof value === "object"
+        ? await objectToPrimitive(value, budget, context, new Set(), "string", false,
+          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}) : value;
+      if (typeof primitive === "symbol") throw new TypeError("Cannot convert a Symbol value to a string");
+      state.field = String(primitive); delete state.conversion; state.phase = "flags-admit";
+    }
+    if (state.phase === "flags-admit") {
+      const flags = budget.allocateString(state.field as string);
       state.global = flags.includes("g"); state.unicode = flags.includes("u") || flags.includes("v");
       delete state.field; delete state.conversion; state.phase = "reset";
     }
@@ -1241,7 +1257,7 @@ export async function regexMatch(
       }
     }
   } catch (error) {
-    if (state.phase === "input-admit" && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+    if ((state.phase === "input-admit" || state.phase === "flags-admit") && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
     throw error;
   } finally { release(); }
 }

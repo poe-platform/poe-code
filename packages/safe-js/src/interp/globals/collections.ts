@@ -1,4 +1,4 @@
-import { isFatalSandboxError, type Budget } from "../budget.js";
+import { isFatalSandboxError, resumableBudgetErrors, type Budget } from "../budget.js";
 import {isFatalHostError} from "../host-call.js";
 import { createDataCheckpoint } from "../data-checkpoint.js";
 import { createCapturedException, createThrowCompletion, isCapturedException } from "../exceptions.js";
@@ -100,7 +100,7 @@ export function populateCollection(source: SandboxValue, name: "Map" | "Set" | "
   const map = name === "Map" || name === "WeakMap";
   const frame = context?.reflectionFrame?.operation === `${name}.create` ? context.reflectionFrame : undefined;
   const progress = (frame?.state ?? {phase: "prototype", collection: weak ? createWeakCollection(map ? "map" : "set") : map ? createSandboxMap([]) : createSandboxSet([])}) as {
-    phase: "prototype" | "install" | "adder" | "acquire" | "next" | "done" | "value" | "charge" | "key" | "entry-value" | "append" | "check" | "finish" | "close-method" | "close" | "throw";
+    phase: "prototype" | "install" | "adder" | "acquire" | "acquired" | "next" | "done" | "value" | "charge" | "key" | "entry-value" | "append" | "check" | "finish" | "close-method" | "close" | "throw";
     collection: SandboxMap | SandboxSet | SandboxObject; prototype?: SandboxValue; adder?: SandboxClosure;
     acquisition?: IteratorAcquisition; iterator?: IteratorSnapshot; result?: SandboxValue;
     entry?: SandboxValue; key?: SandboxValue; value?: SandboxValue; growth?: number;
@@ -121,7 +121,11 @@ export function populateCollection(source: SandboxValue, name: "Map" | "Set" | "
   };
   const fail = (error: unknown): SandboxValue | Promise<SandboxValue> => {
     if (isCapturedException(error) && (isFatalSandboxError(error.reason) || isFatalHostError(error.reason))) error = error.reason;
-    if (progress.phase === "throw" || frame !== undefined && isFatalSandboxError(error) && error.budget === "steps") throw error;
+    if (frame !== undefined && isFatalSandboxError(error) &&
+        (error.budget === "dataSize" && ["acquired", "check", "finish"].includes(progress.phase) ||
+         error.budget === "arrayLength" && progress.phase === "append" && progress.adder === undefined)) resumableBudgetErrors.add(error);
+    if (progress.phase === "throw" || frame !== undefined && isFatalSandboxError(error) &&
+        (error.budget === "steps" || resumableBudgetErrors.has(error))) throw error;
     if (progress.phase === "close-method" || progress.phase === "close") {
       if (isFatalSandboxError(error) || isFatalHostError(error)) throw error;
       progress.phase = "throw";
@@ -176,10 +180,13 @@ export function populateCollection(source: SandboxValue, name: "Map" | "Set" | "
               if (value === undefined) throw new TypeError(`${name} constructor requires an iterable.`);
               iterator = value;
               progress.iterator = iterator!.snapshot?.() ?? {kind: "unsupported"};
-              delete progress.acquisition; progress.phase = "next";
-              checkData(collection, 0, true);
+              delete progress.acquisition; progress.phase = "acquired";
             };
             break;
+          case "acquired":
+            checkData(collection, 0, true);
+            progress.phase = "next";
+            continue;
           case "next":
             pending = iterator!.next();
             accept = value => {
@@ -194,7 +201,10 @@ export function populateCollection(source: SandboxValue, name: "Map" | "Set" | "
               ? (progress.result as unknown as IteratorResult<SandboxValue>)[property]
               : iterator!.readResultProperty(progress.result as unknown as IteratorResult<SandboxValue>, property).then(result => result.value);
             accept = value => {
-              if (property === "done") progress.phase = value ? "finish" : "value";
+              if (property === "done") {
+                progress.phase = value ? "finish" : "value";
+                if (value) delete progress.result;
+              }
               else {progress.entry = value; delete progress.result; progress.phase = "charge";}
             };
             break;
@@ -218,14 +228,14 @@ export function populateCollection(source: SandboxValue, name: "Map" | "Set" | "
             } else if (name === "Map") {
               const map = collection as SandboxMap;
               const added = map.entries.has(progress.key) ? 0 : 1;
-              progress.growth = added + (budget.limits.dataSize === undefined ? 0 : measureSandboxData([progress.key, progress.value]));
               budget.allocateCollectionEntries(map.entries.size + added);
+              progress.growth = added + (budget.limits.dataSize === undefined ? 0 : measureSandboxData([progress.key, progress.value]));
               map.entries.set(progress.key, progress.value);
             } else {
               const set = collection as SandboxSet;
               const added = set.values.has(progress.entry) ? 0 : 1;
-              progress.growth = added + (budget.limits.dataSize === undefined ? 0 : measureSandboxData([progress.entry]));
               budget.allocateCollectionEntries(set.values.size + added);
+              progress.growth = added + (budget.limits.dataSize === undefined ? 0 : measureSandboxData([progress.entry]));
               set.values.add(progress.entry);
             }
             accept = () => {delete progress.entry; delete progress.key; delete progress.value; progress.phase = "check";};

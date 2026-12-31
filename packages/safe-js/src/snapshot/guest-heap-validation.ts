@@ -3691,16 +3691,18 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       const collection = reference(progress.collection, [weak ? "guest-weakcollection" : map ? "map" : "set"]);
       if (weak && collection.collectionKind !== (map ? "map" : "set")) throw new TypeError("Invalid weak collection construction kind.");
       const phases: Record<string, string[]> = {
-        prototype: [], install: ["prototype"], adder: [], acquire: ["acquisition"], next: ["iterator"], charge: ["iterator", "entry"],
+        prototype: [], install: ["prototype"], adder: [], acquire: ["acquisition"], acquired: ["iterator"], next: ["iterator"], charge: ["iterator", "entry"],
         done: ["iterator", "result"], value: ["iterator", "result"], key: ["iterator", "entry"],
         "entry-value": ["iterator", "entry", "key"], append: ["iterator", "entry", ...(map ? ["key", "value"] : [])],
-        "close-method": ["iterator", "failure"], close: ["iterator", "failure", "closeMethod"]
+        check: ["iterator"], finish: [], "close-method": ["iterator", "failure"], close: ["iterator", "failure", "closeMethod"]
       };
       const phase = String(progress.phase);
       if (!Object.hasOwn(phases, phase) || !map && (phase === "key" || phase === "entry-value"))
         throw new TypeError("Invalid collection construction phase.");
-      fields(progress, ["phase", "collection", ...phases[phase]], phase === "prototype" || phase === "adder" ? [] : ["adder"]);
-      if (weak && !["prototype", "install", "adder"].includes(phase) && progress.adder === undefined)
+      fields(progress, ["phase", "collection", ...phases[phase]], phase === "prototype" || phase === "adder" ? [] :
+        ["adder", ...(phase === "check" ? ["growth"] : []), ...(phase === "finish" ? ["iterator"] : [])]);
+      if (progress.growth !== undefined) integer(progress.growth);
+      if (weak && !["prototype", "install", "adder"].includes(phase) && (phase !== "finish" || progress.iterator !== undefined) && progress.adder === undefined)
         throw new TypeError("Missing weak collection construction adder.");
       if (progress.adder !== undefined) callable(progress.adder);
       if (progress.closeMethod !== undefined) callable(progress.closeMethod);
@@ -3733,7 +3735,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         } else throw new TypeError("Invalid collection iterator snapshot.");
       }
       const child = node.call === undefined ? undefined : record(node.call);
-      if (child !== undefined && (child.construct !== undefined || phase !== "acquire" &&
+      if (child !== undefined && (["acquired", "check", "finish"].includes(phase) || child.construct !== undefined || phase !== "acquire" &&
           (child.getter === true) !== ["prototype", "adder", "done", "value", "key", "entry-value", "close-method"].includes(phase)))
         throw new TypeError("Invalid collection constructor child call.");
       if (child !== undefined && child.tail !== true && (phase === "append" || phase === "close")) {

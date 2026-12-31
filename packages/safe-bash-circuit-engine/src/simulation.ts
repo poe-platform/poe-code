@@ -287,13 +287,17 @@ export class CircuitSimulation {
         const net = root(key(pins[pin]!)); widths.set(net, Math.max(widths.get(net) ?? 1, e.params[0]!));
       }
     }
+    for (const e of circuit.elements) if (e.kind === "binary-counter" && e.params[e.params[0]! + 3] === 2) {
+      const net = root(key(elementPins(e, circuit.flags)[2]!));
+      widths.set(net, Math.max(widths.get(net) ?? 1, e.params[0]!));
+    }
     const laneKey = (point: Point, bit: number): string => key(point) + (bit ? `:bit${bit}` : "");
     this.terminalKeys = circuit.elements.map(e => {
       const pins = elementPins(e, circuit.flags), width = widths.get(root(key(e.start))) ?? 1;
       if (e.kind === "wire") return [e.start, e.end].flatMap(point => Array.from({ length: width }, (_, bit) => laneKey(point, bit)));
       if (e.kind === "label") return Array.from({ length: width }, (_, bit) => laneKey(e.start, bit));
       if (e.kind === "switch" && pins.some(point => (widths.get(root(key(point))) ?? 1) > 1)) throw new Error("unsupported bus switch");
-      return pins.map((point, pin) => laneKey(point, e.kind === "digital-comparator" && e.params[1] === 2 && pin < 2 * e.params[0]! ? pin % e.params[0]! : e.kind === "bus-input" ? pin
+      return pins.map((point, pin) => laneKey(point, e.kind === "binary-counter" && e.params[e.params[0]! + 3] === 2 && pin >= 2 && pin < e.params[0]! + 2 ? e.params[0]! + 1 - pin : e.kind === "digital-comparator" && e.params[1] === 2 && pin < 2 * e.params[0]! ? pin % e.params[0]! : e.kind === "bus-input" ? pin
         : e.kind === "bus-splitter" ? pin < pins.length / 2 ? pin : (pin - pins.length / 2) % e.params[1]! : 0));
     });
     const connectorEdges: ConnectorEdge[] = [];
@@ -551,7 +555,7 @@ export class CircuitSimulation {
       : e.kind === "schmitt" ? 1 : e.kind === "decade" ? Math.max(0, e.params.slice(1).findIndex(v => v > 2.5))
       : e.kind === "shift-register" ? e.params[1]!
       : e.kind === "latch" ? e.params.slice(1).reduce((word, v, bit) => word + (v > 2.5 ? 2 ** bit : 0), 0)
-      : e.kind === "binary-counter" ? e.params.slice(3).reduce((value, v) => 2 * value + (v > 2.5 ? 1 : 0), 0) : 0);
+      : e.kind === "binary-counter" ? e.params.slice(3, 3 + e.params[0]!).reduce((value, v) => 2 * value + (v > 2.5 ? 1 : 0), 0) : 0);
     for (const [i, e] of circuit.elements.entries()) if (e.kind === "rom") {
       const words = new Map<number, number>();
       for (let p = 2; p < e.params.length; p += 2) words.set(e.params[p]!, e.params[p + 1]!);
@@ -1810,7 +1814,7 @@ export class CircuitSimulation {
         for (let bit = 0; bit < e.params[0]!; bit++) currents[e.params[0]! + bit] = solution[this.sourceIndices[i]! + bit]!;
       } else if (e.kind === "decade" || e.kind === "binary-counter") {
         for (let pin = 2; pin < e.params[0]! + 2; pin++) currents[pin] = solution[this.sourceIndices[i]! + pin - 2]!;
-        amperes = currents.reduce((sum, value) => sum + value, 0);
+        amperes = e.kind === "binary-counter" && e.params[e.params[0]! + 3] === 2 ? 0 : currents.reduce((sum, value) => sum + value, 0);
       } else if (e.kind === "am-source" || e.kind === "fm-source") currents[0] = -amperes;
       else if (currents.length) {
         currents[0] = amperes; if (currents.length > 1) currents[1] = -amperes;

@@ -397,8 +397,11 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       if (!["true", "false"].includes(inverted)) fail("invalid counter reset polarity");
       const modulus = number(8 + count, 0);
       if (!Number.isInteger(modulus) || modulus < 0 || modulus > 2 ** count) fail("invalid counter modulus");
-      if (flags & ~3087) fail("unsupported counter flags");
+      const bus = xml ? number(9 + count, 0) : 0;
+      if (![0, 2].includes(bus)) fail("unsupported counter bus mode");
+      if (flags & ~(bus === 2 ? 7183 : 3087)) fail("unsupported counter flags");
       params = [count, inverted === "true" ? 1 : 0, modulus, ...Array.from({ length: count }, (_, bit) => number(7 + bit, 0))];
+      if (bus) params.push(bus);
     }
     else if (kind === "flip-flop") {
       const saved = number(6, 0);

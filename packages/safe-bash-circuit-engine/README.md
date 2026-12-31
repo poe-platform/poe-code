@@ -96,6 +96,7 @@ T flip-flops toggle on rising clocks when T is high, preserve saved outputs, and
 Full and half adders support loaded sum/carry outputs and mirrored, rotated, or small symbols. Full adders accept 1–32-bit inputs.
 XML logic gates support propagation delay (`pd`, in seconds); pulses shorter than the delay are suppressed.
 Serial/parallel shift registers support 1–32 bits, saved words and output state, loaded outputs, small symbols, mirrors and rotation. Serial-in registers shift on rising clocks. Parallel-in registers support edge-triggered load, serial input, and active-low parallel load on a rising clock. Independent load and clock edges in the same interval load first, then shift.
+XML counters support bundled bus outputs (`bo="2"`), including mirrored, small, and rotated symbols.
 Data latches support 1–32 bits, rising-edge or transparent-high loading, active-high reset, saved outputs, and mirrored/small symbols. Reset takes priority over load.
 Their inputs are sampled once per timestep, preserving feedback pulse timing
 when analog devices need additional solver iterations.

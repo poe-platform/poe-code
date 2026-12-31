@@ -139,10 +139,15 @@ export function elementPins(element: CircuitElement, circuitFlags = 0): readonly
   }
   if (element.kind === "binary-counter") {
     const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32, count = element.params[0]!;
-    const point = (column: number, row: number): Point => [x + (element.flags & 1024 ? 3 - column : column) * spacing,
-      y + (element.flags & 2048 ? count - 1 - row : row) * spacing];
-    return [point(0, 0), point(0, count - 1), ...Array.from({ length: count }, (_, bit) => point(3, bit)),
-      ...(element.flags & 4 ? [point(0, count - 2)] : [])];
+    const bus = element.params[count + 3] === 2, height = bus ? 3 : count, rotated = Boolean(element.flags & 4096);
+    const point = (column: number, row: number): Point => {
+      let a = rotated ? row + 1 : column, b = rotated ? column - 1 : row;
+      if (element.flags & 1024) a = (rotated ? height + 1 : 3) - a;
+      if (element.flags & 2048) b = (rotated ? 1 : height - 1) - b;
+      return [x + a * spacing, y + b * spacing];
+    };
+    return [point(0, 0), point(0, height - 1), ...Array.from({ length: count }, (_, bit) => point(3, bus ? 0 : bit)),
+      ...(element.flags & 4 ? [point(0, height - 2)] : [])];
   }
   if (element.kind === "flip-flop") {
     const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32;

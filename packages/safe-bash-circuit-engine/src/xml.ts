@@ -177,7 +177,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): { reco
     else if (name === "ctr") {
       const bits = get("bi", "4"), count = Number(bits);
       if (!Number.isInteger(count) || count < 1 || count > 32) throw new Error("counter bit count must be 1..32");
-      params = [bits, ...Array.from({ length: count }, (_, bit) => get(`v${bit + 2}`, "0")), get("in", "false"), get("mo", "0")];
+      params = [bits, ...Array.from({ length: count }, (_, bit) => get(`v${bit + 2}`, "0")), get("in", "false"), get("mo", "0"), get("bo", "0")];
     }
     else if (name === "r") params = [get("r", "1000")];
     else if (name === "ThermistorNTC") {

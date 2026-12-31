@@ -375,6 +375,15 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         emit(`<path d="M${f(right)} 0H${f(length)}" stroke="${voltageColor(measurement.voltages[1]!)}"/>`);
         emit(`<path d="M${f(cx)} ${f(cy)}V${f(cy / 2)}H${f(tip)}V${6 * side}m-4 ${6 * side}l4 ${-6 * side}l4 ${6 * side}" stroke="${voltageColor(measurement.voltages[2]!)}"/>`);
       }
+    } else if (element.kind === "fuse") {
+      emit(`<path d="M0 0H${f(center - 8)}"/><path d="M${f(center + 8)} 0H${f(length)}" stroke="${voltageColor(measurement.voltages[1]!)}"/>`);
+      if (!measurement.fuseBlown) {
+        const heat = element.params[1] ? Math.min(3, 3 * (measurement.fuseHeat ?? 0) / element.params[1]!) : (measurement.fuseHeat ?? 0) > 0 ? 3 : 0;
+        const stroke = heat >= 1 ? `rgb(255,${Math.floor(Math.min(1, heat - 1) * 255)},${Math.floor(Math.max(0, heat - 2) * 255)})` : color;
+        const path = `M${f(center - 8)} 0Q${f(center - 4)} 12 ${f(center)} 0T${f(center + 8)} 0`;
+        if (!dark && heat >= 1) emit(`<path data-fuse-contrast="true" d="${path}" stroke="${palette.muted}" stroke-width="3.5"/>`);
+        emit(`<path data-fuse-link="true" d="${path}" stroke="${stroke}"/>`);
+      }
     } else if (element.kind === "scr") {
       const gate = elementPins(element, circuit.flags)[2]!;
       const gx = length ? ((gate[0] - x) * dx + (gate[1] - y) * dy) / length : 0;
@@ -582,7 +591,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         emit(uprightText(leadLength - 4, -12, "+"));
       } else emit(`<path d="M0 0H${f(length)}"/><circle cx="${f(length)}" cy="0" r="3" fill="${palette.surface}"/>`);
     }
-    if (Math.abs(measurement.current) > 1e-10 && length > 40 && !["transistor", "mosfet", "jfet", "triode", "scr", "opamp", "comparator", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(element.kind)) {
+    if (Math.abs(measurement.current) > 1e-10 && !measurement.fuseBlown && length > 40 && !["transistor", "mosfet", "jfet", "triode", "scr", "opamp", "comparator", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(element.kind)) {
       const phase = ((measurement.charge * (["am-source", "fm-source"].includes(element.kind) ? -50_000 : 50_000)) % 1 + 1) % 1;
       emit(`<circle cx="${f(4 + phase * Math.max(4, left - 8))}" cy="0" r="2.5" fill="${palette.accent}" stroke="none"/>`);
     }

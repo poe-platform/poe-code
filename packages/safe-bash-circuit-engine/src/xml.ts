@@ -105,6 +105,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): { reco
       if (name === "g") get("sy");
       if (name === "O") get("sc");
     } else if (name === "WattmeterTrue") params = [get("w", "0"), get("meter", "0")];
+    else if (name === "Fuse") params = [get("re", ".0613"), get("i2", "6.73"), get("he", "0"), get("bl", "false")];
     else if (name === "Lamp") params = [get("te", "300"), get("np", "100"), get("nv", "120"), get("wa", ".4"), get("co", ".4")];
     else if (name === "SCR") {
       params = ["0", "0", get("tr", ".01"), get("ho", ".0082"), get("gr", "50")];

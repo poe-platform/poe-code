@@ -554,6 +554,7 @@ export class CircuitSimulation {
       ...(e.kind === "memristor" ? { dopedWidth: e.params[2]!,
         resistance: e.params[0]! * (e.params[2]! / e.params[3]!) + e.params[1]! * (1 - e.params[2]! / e.params[3]!) } : {}),
       voltage: e.type === "176" ? e.params[1]! : e.kind === "capacitor" ? this.initialCapacitorVoltages[i]! : e.kind === "crystal" ? e.params[4]! : 0,
+      ...(e.kind === "fuse" ? { fuseHeat: e.params[2]!, fuseBlown: Boolean(e.params[3]) } : {}),
       ...(e.kind === "relay" ? { relayPosition: this.relays.get(i)!.position } : {}),
       current: e.kind === "relay" ? e.params[2]! : e.kind === "inductor" ? this.initialCurrents[i]! : 0,
       voltages: elementPins(e, this.circuit.flags).map(() => 0),
@@ -606,6 +607,14 @@ export class CircuitSimulation {
     }
     if (this.delaySamples + this.transmissionLines.size > this.limits.maxDelaySamples)
       throw new Error("circuit delay history limit exceeded");
+    const fuses = new Map(this.circuit.elements.flatMap((e, i) => {
+      if (e.kind !== "fuse") return [];
+      const previous = this.state.elements[i]!;
+      const fuseHeat = Math.max(0, previous.fuseHeat! + timeStep * (previous.current ** 2 - e.params[1]! / 3));
+      if (!Number.isFinite(fuseHeat)) throw new Error("fuse heat numerical overflow");
+      const fuseBlown = previous.fuseBlown! || fuseHeat > e.params[1]!;
+      return [[i, { fuseHeat, fuseBlown, resistance: fuseBlown ? 1e9 : e.params[0]! }] as const];
+    }));
     const lamps = new Map(this.circuit.elements.flatMap((e, i) => {
       if (e.kind !== "lamp") return [];
       const previous = this.state.elements[i]!, resistance = lampResistance(previous.temperature!, e.params);
@@ -810,6 +819,7 @@ export class CircuitSimulation {
       const [a = -1, b = -1, output = -1] = this.nodes[i]!, previous = this.state.elements[i]!;
       if (e.kind === "logic-output" && e.flags & 4) conductance(a, -1, 1e-6);
       else if (e.kind === "resistor") conductance(a, b, 1 / e.params[0]!);
+      else if (e.kind === "fuse") conductance(a, b, 1 / fuses.get(i)!.resistance);
       else if (e.kind === "lamp") conductance(a, b, 1 / lamps.get(i)!.resistance);
       else if (e.kind === "spark-gap") conductance(a, b, 1 / e.params[digital[i] ? 0 : 1]!);
       else if (e.kind === "memristor") conductance(a, b, 1 / memristors.get(i)!.resistance);
@@ -1342,6 +1352,7 @@ export class CircuitSimulation {
       const voltage = e.kind === "wattmeter" ? voltages[1]! - voltages[0]! : e.kind === "triode" ? voltages[0]! - voltages[2]! : e.kind === "timer" ? voltages[5]! - (voltages[7] ?? 0) : outputDevice ? voltages.at(-1)! : (voltages[0] ?? 0) - (voltages[1] ?? 0);
       let amperes = 0;
       if (e.kind === "resistor") amperes = voltage / e.params[0]!;
+      if (e.kind === "fuse") amperes = voltage / fuses.get(i)!.resistance;
       if (e.kind === "lamp") amperes = voltage / lamps.get(i)!.resistance;
       if (e.kind === "spark-gap") amperes = voltage / e.params[digital[i] ? 0 : 1]!;
       if (e.kind === "memristor") amperes = voltage / memristors.get(i)!.resistance;
@@ -1525,7 +1536,7 @@ export class CircuitSimulation {
         }
         if (![power, meter.sum, meter.cycleSum, meter.threshold].every(Number.isFinite)) throw new Error("circuit numerical overflow");
       }
-      return { voltage, current: amperes, voltages, currents, charge: 0, ...memristors.get(i), ...lamps.get(i),
+      return { voltage, current: amperes, voltages, currents, charge: 0, ...memristors.get(i), ...lamps.get(i), ...fuses.get(i),
         ...(meter ? { averagePower: meter.average ?? meter.sum / this.steps } : {}),
         ...(e.kind === "decimal-display" || e.kind === "segment-display" ? { displayValue: digital[i]! } : {}),
         ...(e.kind === "relay" ? { relayPosition: relays.get(i)!.position } : {}) };

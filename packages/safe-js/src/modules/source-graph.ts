@@ -21,13 +21,14 @@ import {isFatalHostError} from "../interp/host-call.js";
 import {Budget, isFatalSandboxError, SandboxError} from "../interp/budget.js";
 import {attachSourceLoader, resolveModuleNamespace, type SourceImportCapability, type ModuleEnvironment} from "./registry.js";
 
-export type SourceModule = {id: string; source: string; type?: "json"};
+export type SourceModule = {id: string; source: string; type?: "json" | "text"};
 export type SourceResolver = (specifier: string, referrer: string, context: {signal?: AbortSignal; attributes?: ReadonlyArray<readonly [string, string]>}) =>
   SourceModule | undefined | Promise<SourceModule | undefined>;
 
 type RecordEntry = {
   id: string;
   source: string;
+  type?: SourceModule["type"];
   parsed?: ReturnType<typeof createSourceModule>;
   json?: SandboxValue;
   requests: Map<string, SourceRequest>;
@@ -101,7 +102,7 @@ export type SourceModuleGraphSnapshot<T = unknown> = {
   resolutions?: Array<[string, ResolveProgress<T>]>;
   namespaces?: Array<[string, NamespaceProgress<T>]>;
   records: Array<{
-    id: string; source: string; scope: T; namespace?: T; type?: "json"; json?: T;
+    id: string; source: string; scope: T; namespace?: T; type?: SourceModule["type"]; json?: T;
     dependencies: Array<[string | SourceRequest, {id: string} | {namespace: T}]>;
     execution?: T; waitingOn: string[]; started: boolean; linked: boolean;
     async: boolean; completed: boolean; failure?: {reason: T}; cycleRoot?: string; dfsIndex?: number;
@@ -232,7 +233,8 @@ export class SourceModuleGraph {
         id: record.id, source: record.source, scope: record.scope,
         ...(record.registration === undefined ? {} : {registration: record.registration}),
         ...(record.loaded ? {loaded: true as const} : {}),
-        ...(record.parsed === undefined ? {type: "json" as const, json: record.json} : {}),
+        ...(record.type === undefined ? {} : {type: record.type}),
+        ...(record.type === "json" ? {json: record.json} : {}),
         ...(record.group === undefined || !groups.has(record.group) ? {} : {group: groups.get(record.group)}),
         ...(record.namespace === undefined ? {} : {namespace: record.namespace}),
         dependencies: [...record.dependencies].map(([key, dependency]) => {
@@ -545,7 +547,7 @@ export class SourceModuleGraph {
     this.options.signal?.throwIfAborted();
     let record = this.records.get(source.id);
     if (record !== undefined) {
-      if (record.source !== source.source || (record.parsed === undefined) !== (source.type === "json"))
+      if (record.source !== source.source || record.type !== source.type)
         throw new TypeError(`Source identity '${source.id}' changed within the graph.`);
       if (record.registration === undefined) return record;
     } else {
@@ -558,18 +560,19 @@ export class SourceModuleGraph {
           this.options.budget?.chargeDataUsage(source.source.length + source.id.length + 1);
           progress.charged = true;
         }
-        if (source.type !== undefined && source.type !== "json") throw new TypeError("Unsupported source module type.");
+        if (source.type !== undefined && source.type !== "json" && source.type !== "text") throw new TypeError("Unsupported source module type.");
+        if (source.type === "text") this.options.budget?.allocateString(source.source);
         if (source.type === "json" && json === undefined) {
           const budget = this.options.budget ?? new Budget();
           admitJson(source.source, budget, progress.json ??= {charged: 0, index: 0, quoted: false, escaped: false, frames: []});
           json = copyJsonToSandbox(JSON.parse(source.source), budget);
         }
         const owner = this.options.compilation?.owner ?? this.options.compileOwner;
-        const parsed = source.type === "json" ? undefined : createSourceModule(source.source, owner, source.id,
+        const parsed = source.type !== undefined ? undefined : createSourceModule(source.source, owner, source.id,
           prepared ?? parseSourceModule(source.source, source.id, owner, {sharedPositions: true, compactAst: true, progress: progress.compilation ??= {index: 0}}));
         const importMeta = Object.create(null) as SandboxObject;
         setSandboxPrototype(importMeta, null);
-        record = {id: source.id, source: source.source, parsed, json,
+        record = {id: source.id, source: source.source, type: source.type, parsed, json,
           explicitExports: new Map(), localImports: new Map(), starExports: [], registration: 0,
           requests: new Map((parsed?.moduleRequests ?? []).map(request => [requestKey(request.specifier, request.attributes), request])),
           scope: new Scope({this: undefined}, this.options.scope, importMeta, {functionBoundary: true}), dependencies: new Map()};
@@ -623,7 +626,7 @@ export class SourceModuleGraph {
   private load(specifier: string, referrer: string, attributes: Array<[string, string]> = []): Promise<RecordEntry | SandboxObject> {
     for (const [key, value] of attributes) {
       if (key !== "type") return Promise.reject(new SyntaxError(`Unsupported import attribute '${key}'.`));
-      if (value !== "json") return Promise.reject(new TypeError(`Unsupported module type '${value}'.`));
+      if (value !== "json" && value !== "text") return Promise.reject(new TypeError(`Unsupported module type '${value}'.`));
     }
     if (this.options.modules.available.includes(specifier)) {
       if (attributes.length !== 0) return Promise.reject(new TypeError("Registered modules do not support import attributes."));
@@ -648,8 +651,8 @@ export class SourceModuleGraph {
       if (source === undefined) throw new TypeError(`Source resolver denied '${specifier}' from '${referrer}'.`);
       if (typeof source.id !== "string" || source.id.length === 0 || typeof source.source !== "string")
         throw new TypeError("Source resolver must supply a nonempty identity and source text.");
-      if ((source.type === "json") !== (attributes.length !== 0))
-        throw new TypeError("JSON modules require the type: json import attribute and a JSON source.");
+      if (source.type !== attributes.find(([key]) => key === "type")?.[1])
+        throw new TypeError("Module source type must match its type import attribute.");
       this.requestResults.set(key, {source: {id: source.id, source: source.source, type: source.type}});
       return this.options.serializePreparation
         ? this.jobs.run(() => this.register(source)) : this.register(source);
@@ -1095,7 +1098,7 @@ export class SourceModuleGraph {
     assertPromiseExecutionAllowed();
     if (record.parsed === undefined) {
       if (modulePhase === "link") record.scope.declare("default", "let", undefined);
-      else record.scope.assign("default", record.json);
+      else record.scope.assign("default", record.type === "text" ? record.source : record.json);
       return;
     }
     const result = await interpret(record.parsed.node,

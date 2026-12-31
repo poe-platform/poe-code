@@ -55,6 +55,17 @@ it("canonicalizes aliases and denies escaping host symlinks", async () => {
   expect(await resolver("./escape.js", entry(), {})).toBeUndefined();
 });
 
+it("loads text with a distinct canonical identity and preserves decoded contents", async () => {
+  const source="\uFEFFexport default 'literal';\n\0";
+  await writeFuseFile(core,path.join(grant,"dep.js"),new TextEncoder().encode(source));
+  await symlinkFusePath(core,"dep.js",path.join(grant,"alias.js"));
+  resolver=await createRootedSourceResolver(grant);
+  const text=await resolver("./dep.js",entry(),{attributes:[["type","text"]]});
+  expect(text).toMatchObject({source,type:"text"});
+  expect(text?.id).not.toBe((await resolver("./dep.js",entry(),{}))?.id);
+  expect(await resolver("./alias.js",entry(),{attributes:[["type","text"]]})).toEqual(text);
+});
+
 it("does not search extensions, package files, or directory indexes", async () => {
   await mkdirFusePath(core, path.join(grant, "pkg"));
   await writeFuseFile(core, path.join(grant, "pkg/index.js"), new TextEncoder().encode("export default 2"));

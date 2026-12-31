@@ -544,7 +544,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       const source = record(value);
       fields(source, ["id", "source"], ["type"]);
       if (typeof source.id !== "string" || source.id.length === 0 || typeof source.source !== "string" ||
-          source.type !== undefined && source.type !== "json") throw new TypeError("Invalid pending module source.");
+          source.type !== undefined && source.type !== "json" && source.type !== "text") throw new TypeError("Invalid pending module source.");
       return source;
     };
     const preparing = new Set<unknown>();
@@ -592,7 +592,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         const entry = records.find(entry => entry.id === id);
         if (entry === undefined || typeof entry.source !== "string" || entry.registration !== undefined)
           throw new TypeError("Module preparation requires completed registration.");
-        parsed = entry.type === "json" ? {exports: [{exported: "default", local: "default"}], imports: [], moduleRequests: []}
+        parsed = entry.type === "json" || entry.type === "text" ? {exports: [{exported: "default", local: "default"}], imports: [], moduleRequests: []}
           : parseSourceModule(entry.source);
         metadata.set(id, parsed);
       }
@@ -762,8 +762,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             array(entry.dependencies).length !== 0 || array(entry.waitingOn).length !== 0)
           throw new TypeError("Incomplete module registration has execution state.");
       }
-      if (entry.type !== undefined && entry.type !== "json" || (entry.type === "json") !== (entry.json !== undefined))
-        throw new TypeError("Invalid JSON module record.");
+      if (entry.type !== undefined && entry.type !== "json" && entry.type !== "text" || (entry.type === "json") !== (entry.json !== undefined))
+        throw new TypeError("Invalid typed module record.");
       if (entry.group !== undefined && integer(entry.group) >= groups) throw new TypeError("Invalid module evaluation group.");
       if (typeof entry.source !== "string" || ["started", "linked", "async", "completed"].some(key => typeof entry[key] !== "boolean") ||
         entry.cycleRoot !== undefined && !ids.has(entry.cycleRoot)) throw new TypeError("Invalid module graph record.");

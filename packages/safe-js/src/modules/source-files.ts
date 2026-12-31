@@ -48,7 +48,7 @@ async function createSourceResolver(root: string, adapter?: FuseFileSystem, sign
     const relative = path.relative(directory,filename);
     return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
   };
-  const resolveSource: SourceResolver = async (specifier,referrer,{signal}) => {
+  const resolveSource: SourceResolver = async (specifier,referrer,{signal,attributes}) => {
     signal?.throwIfAborted();
     if ((!specifier.startsWith("./") && !specifier.startsWith("../")) || !path.isAbsolute(referrer)) return undefined;
     const relative = path.relative(granted,referrer);
@@ -62,7 +62,9 @@ async function createSourceResolver(root: string, adapter?: FuseFileSystem, sign
     const candidate = parent ? `${parent}/${specifier}` : specifier;
     if (!contains(path.resolve(directory, candidate))) return undefined;
     try {
-      return await readFuseSource(fuse, grant.ino, directory, candidate, signal);
+      const source = await readFuseSource(fuse, grant.ino, directory, candidate, signal);
+      return source !== undefined && attributes?.some(([key, value]) => key === "type" && value === "text")
+        ? {...source, id: JSON.stringify([source.id, "text"]), type: "text"} : source;
     } catch (error) {
       signal?.throwIfAborted();
       if (error !== null && typeof error === "object" && "code" in error &&

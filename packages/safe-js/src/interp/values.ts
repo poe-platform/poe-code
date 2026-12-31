@@ -1120,6 +1120,13 @@ interface CaptureBuffer {
   values: SandboxValue[];
   length: number;
 }
+interface ObjectDataContinuation {
+  value: object;
+  arrayLength: number | undefined;
+  arrayData: ReturnType<typeof trackedArrayElementData>;
+  arrayDescriptors: Array<readonly [string, PropertyDescriptor]> | undefined;
+  arrayElements: CaptureBuffer | undefined;
+}
 interface DataContinuation {
   values: readonly unknown[] | undefined;
   index: number;
@@ -1129,6 +1136,7 @@ interface DataContinuation {
   host: SandboxObject | undefined;
   closure: SandboxClosure | undefined;
   collection: Generator<unknown, void> | undefined;
+  object: ObjectDataContinuation | undefined;
 }
 const nativeDataArrayAppend = Function.prototype.call.bind(Array.prototype.push);
 const nativeDataArraySetPrototype = Object.setPrototypeOf;
@@ -1265,11 +1273,11 @@ function initializeDataMeasurement(
   // the segment above their entry count; completed frames release guest roots.
   let pending: DataContinuation[] | undefined;
   let pendingCount = 0;
-  const appendContinuation = (values: readonly unknown[] | undefined, depth: number, capture?: CaptureBuffer, proxy?: { handler: SandboxValue }, host?: SandboxObject, closure?: SandboxClosure, collection?: Generator<unknown, void>): void => {
+  const appendContinuation = (values: readonly unknown[] | undefined, depth: number, capture?: CaptureBuffer, proxy?: { handler: SandboxValue }, host?: SandboxObject, closure?: SandboxClosure, collection?: Generator<unknown, void>, object?: ObjectDataContinuation): void => {
     const frames = pending ??= nativeDataArraySetPrototype([], null) as DataContinuation[];
     let frame = frames[pendingCount];
     if (frame === undefined) {
-      frame = { values, index: 1, depth, capture, proxy, host, closure, collection };
+      frame = { values, index: 1, depth, capture, proxy, host, closure, collection, object };
       nativeDataArrayAppend(frames, frame);
     } else {
       frame.values = values;
@@ -1280,6 +1288,7 @@ function initializeDataMeasurement(
       frame.host = host;
       frame.closure = closure;
       frame.collection = collection;
+      frame.object = object;
     }
     pendingCount++;
   };
@@ -1562,130 +1571,396 @@ function initializeDataMeasurement(
   const visit = (value: unknown, depth = 0): void => {
     // Keep ordered record/array descendants off the native call stack.
     const floor = pendingCount;
+    let resumed: ObjectDataContinuation | undefined;
     walk: while (true) {
       entry: {
-        if (typeof value === "bigint") {
-          usage += value.toString(16).length;
-          break entry;
-        }
-        if (typeof value === "symbol") {
-          if (!seenSymbols.has(value)) {
-            seenSymbols.add(value);
-            usage += 1 + (value.description?.length ?? 0);
-            onSymbolMeasured?.(value);
-            const unlocked = waiting?.get(value);
-            if (unlocked !== undefined) {
-              ready ??= [];
-              for (const contribution of unlocked) ready.push(contribution);
-              waiting!.delete(value);
+        let arrayLength: number | undefined;
+        let arrayData: ReturnType<typeof trackedArrayElementData>;
+        let arrayDescriptors: Array<readonly [string, PropertyDescriptor]> | undefined;
+        let arrayElements: CaptureBuffer | undefined;
+        prepare: {
+          if (resumed !== undefined) {
+            ({value, arrayLength, arrayData, arrayDescriptors, arrayElements} = resumed);
+            resumed = undefined;
+            break prepare;
+          }
+          if (typeof value === "bigint") {
+            usage += value.toString(16).length;
+            break entry;
+          }
+          if (typeof value === "symbol") {
+            if (!seenSymbols.has(value)) {
+              seenSymbols.add(value);
+              usage += 1 + (value.description?.length ?? 0);
+              onSymbolMeasured?.(value);
+              const unlocked = waiting?.get(value);
+              if (unlocked !== undefined) {
+                ready ??= [];
+                for (const contribution of unlocked) ready.push(contribution);
+                waiting!.delete(value);
+              }
             }
+            break entry;
           }
-          break entry;
-        }
-        if (typeof value === "string") {
-          usage += value.length;
-          break entry;
-        }
-        if (typeof value !== "object" || value === null) break entry;
-        if (seen.has(value) || options.excludedValues?.has(value)) break entry;
-        const hostInput = hostInputStates.get(value);
-        if (hostInput !== undefined) {
-          markSeen(value);
-          const input = value as HostInputProgress;
-          visit(input.copied, depth + 1);
-          visit(input.previous, depth + 1);
-          for (const guest of hostInput.seen.values()) visit(guest, depth + 1);
-          for (const symbol of hostInput.symbols ?? []) visit(symbol, depth + 1);
-          for (const [, guest] of input.copies) visit(guest, depth + 1);
-          for (const frame of input.frames) {
-            visit(frame.copy, depth + 1);
-            visit(frame.scalar, depth + 1);
-            visit(frame.result, depth + 1);
-            visit(frame.regex, depth + 1);
-            visit(frame.keys, depth + 1);
-            for (const property of frame.properties ?? []) visit(property.key, depth + 1);
+          if (typeof value === "string") {
+            usage += value.length;
+            break entry;
           }
-          break entry;
-        }
-        const intrinsicRoot = intrinsicDataRoots.get(value);
-        if (intrinsicRoot !== undefined) {
-          markSeen(value);
-          if (seen.has(intrinsicRoot.target)) break entry;
-          projectedPrimitives.push({ ...intrinsicRoot, depth });
-          // Traverse references now, so another projection can expose an owner
-          // before its otherwise duplicated primitive property data is charged.
-          for (const item of intrinsicRoot.values)
-            if ((typeof item === "object" && item !== null) || typeof item === "symbol") visit(item, depth);
-          break entry;
-        }
-        const bindingRoot = readScopeAccountingRoot(value);
-        if (bindingRoot !== undefined) {
-          markSeen(value);
-          if (bindingRoot.arguments !== undefined) {
-            const state = bindingRoot.arguments;
-            const current = state.read();
-            if (current !== undefined) { value = current; continue walk; }
-            assertSandboxDataDepth(depth);
-            const snapshot = state.capture()!;
-            const includeIterator = !internalSymbols.has(snapshot.iterator);
-            const includeBrand = !internalSymbols.has(sandboxArgumentsBrand);
-            const units = snapshot.units + (includeIterator ? 1 : 0) + (includeBrand ? 1 : 0);
-            usage += units;
-            pendingArguments ??= nativeDataArraySetPrototype([], null);
-            nativeDataArrayAppend(pendingArguments, { state, units, depth });
-            if (includeIterator) {
-              visit(snapshot.iterator, depth + 1);
-              visit(snapshot.iteratorValue, depth + 1);
+          if (typeof value !== "object" || value === null) break entry;
+          if (seen.has(value) || options.excludedValues?.has(value)) break entry;
+          const hostInput = hostInputStates.get(value);
+          if (hostInput !== undefined) {
+            markSeen(value);
+            const input = value as HostInputProgress;
+            visit(input.copied, depth + 1);
+            visit(input.previous, depth + 1);
+            for (const guest of hostInput.seen.values()) visit(guest, depth + 1);
+            for (const symbol of hostInput.symbols ?? []) visit(symbol, depth + 1);
+            for (const [, guest] of input.copies) visit(guest, depth + 1);
+            for (const frame of input.frames) {
+              visit(frame.copy, depth + 1);
+              visit(frame.scalar, depth + 1);
+              visit(frame.result, depth + 1);
+              visit(frame.regex, depth + 1);
+              visit(frame.keys, depth + 1);
+              for (const property of frame.properties ?? []) visit(property.key, depth + 1);
             }
-            if (includeBrand) visit(sandboxArgumentsBrand, depth + 1);
-            const references = snapshot.references;
-            if (references.length === 0) break entry;
-            if (references.length > 1) appendContinuation(references, depth + 1);
-            value = references[0];
-            depth++;
-            continue walk;
+            break entry;
           }
-          if (bindingRoot.deferred !== undefined) {
-            const deferred = bindingRoot.deferred;
-            // An owned pending function uses its root as the charge identity.
-            // This first root visit already marked it; charge before following
-            // a materialized carrier, whose alias must not charge it again.
-            const rootOwnsCharge = deferred.chargeIdentity === value;
-            if (rootOwnsCharge) usage++;
-            const current = deferred.read();
-            if (current !== undefined) {
-              value = current;
+          const intrinsicRoot = intrinsicDataRoots.get(value);
+          if (intrinsicRoot !== undefined) {
+            markSeen(value);
+            if (seen.has(intrinsicRoot.target)) break entry;
+            projectedPrimitives.push({ ...intrinsicRoot, depth });
+            // Traverse references now, so another projection can expose an owner
+            // before its otherwise duplicated primitive property data is charged.
+            for (const item of intrinsicRoot.values)
+              if ((typeof item === "object" && item !== null) || typeof item === "symbol") visit(item, depth);
+            break entry;
+          }
+          const bindingRoot = readScopeAccountingRoot(value);
+          if (bindingRoot !== undefined) {
+            markSeen(value);
+            if (bindingRoot.arguments !== undefined) {
+              const state = bindingRoot.arguments;
+              const current = state.read();
+              if (current !== undefined) { value = current; continue walk; }
+              assertSandboxDataDepth(depth);
+              const snapshot = state.capture()!;
+              const includeIterator = !internalSymbols.has(snapshot.iterator);
+              const includeBrand = !internalSymbols.has(sandboxArgumentsBrand);
+              const units = snapshot.units + (includeIterator ? 1 : 0) + (includeBrand ? 1 : 0);
+              usage += units;
+              pendingArguments ??= nativeDataArraySetPrototype([], null);
+              nativeDataArrayAppend(pendingArguments, { state, units, depth });
+              if (includeIterator) {
+                visit(snapshot.iterator, depth + 1);
+                visit(snapshot.iteratorValue, depth + 1);
+              }
+              if (includeBrand) visit(sandboxArgumentsBrand, depth + 1);
+              const references = snapshot.references;
+              if (references.length === 0) break entry;
+              if (references.length > 1) appendContinuation(references, depth + 1);
+              value = references[0];
+              depth++;
               continue walk;
             }
-            assertSandboxDataDepth(depth);
-            if (!rootOwnsCharge && !seen.has(deferred.chargeIdentity)) {
-              markSeen(deferred.chargeIdentity);
-              usage++;
+            if (bindingRoot.deferred !== undefined) {
+              const deferred = bindingRoot.deferred;
+              // An owned pending function uses its root as the charge identity.
+              // This first root visit already marked it; charge before following
+              // a materialized carrier, whose alias must not charge it again.
+              const rootOwnsCharge = deferred.chargeIdentity === value;
+              if (rootOwnsCharge) usage++;
+              const current = deferred.read();
+              if (current !== undefined) {
+                value = current;
+                continue walk;
+              }
+              assertSandboxDataDepth(depth);
+              if (!rootOwnsCharge && !seen.has(deferred.chargeIdentity)) {
+                markSeen(deferred.chargeIdentity);
+                usage++;
+              }
+              // Private parallel vectors retain each original depth without
+              // allocating a wrapper for every pending function on every walk.
+              if (pendingFunctions === undefined) {
+                pendingFunctions = nativeDataArraySetPrototype([], null);
+                pendingFunctionDepths = nativeDataArraySetPrototype([], null);
+              }
+              const pendingIndex = pendingFunctions!.length;
+              pendingFunctions![pendingIndex] = deferred;
+              pendingFunctionDepths![pendingIndex] = depth;
+              if (options.ignoreClosures || options.ignoreClosureCaptures) break entry;
+              let roots: CaptureBuffer | undefined;
+              try {
+                deferred.collect(collector.append);
+                roots = captures;
+              } finally {
+                if (roots === undefined && captures !== undefined) releaseCaptures(captures);
+                captures = undefined;
+              }
+              // An earlier native scope provider can force this binding. Measure
+              // the new carrier, including construction-hook state, immediately.
+              const materialized = deferred.read();
+              if (materialized !== undefined) {
+                visit(materialized, depth);
+              }
+              if (roots !== undefined && roots.length > 0) {
+                value = roots.values[0];
+                if (roots.length > 1) appendContinuation(roots.values, depth + 1, roots);
+                else releaseCaptures(roots);
+                depth++;
+                continue walk;
+              }
+              break entry;
             }
-            // Private parallel vectors retain each original depth without
-            // allocating a wrapper for every pending function on every walk.
-            if (pendingFunctions === undefined) {
-              pendingFunctions = nativeDataArraySetPrototype([], null);
-              pendingFunctionDepths = nativeDataArraySetPrototype([], null);
+            if (bindingRoot.properties !== undefined) {
+              const state = bindingRoot.properties;
+              const current = state.read();
+              // Preserve the existence check and fresh second table observation.
+              if (current !== undefined) { value = state.read(); continue walk; }
+              assertSandboxDataDepth(depth);
+              const units = state.units;
+              usage += units;
+              pendingArguments ??= nativeDataArraySetPrototype([], null);
+              nativeDataArrayAppend(pendingArguments, { state, units, depth });
+              break entry;
             }
-            const pendingIndex = pendingFunctions!.length;
-            pendingFunctions![pendingIndex] = deferred;
-            pendingFunctionDepths![pendingIndex] = depth;
-            if (options.ignoreClosures || options.ignoreClosureCaptures) break entry;
-            let roots: CaptureBuffer | undefined;
-            try {
-              deferred.collect(collector.append);
-              roots = captures;
-            } finally {
-              if (roots === undefined && captures !== undefined) releaseCaptures(captures);
-              captures = undefined;
+            if (bindingRoot.values === undefined) value = bindingRoot.value;
+            else {
+              const references = bindingRoot.values;
+              if (references.length === 0) break entry;
+              if (references.length > 1)
+                appendContinuation(references, depth);
+              value = references[0];
             }
-            // An earlier native scope provider can force this binding. Measure
-            // the new carrier, including construction-hook state, immediately.
-            const materialized = deferred.read();
-            if (materialized !== undefined) {
-              visit(materialized, depth);
+            // Accounting projections add neither object units nor graph depth.
+            continue walk;
+          }
+          const closureData = readFrozenClosureData(value);
+          assertSandboxDataDepth(depth);
+          markSeen(value);
+
+          const unlocked = waiting?.get(value);
+          if (unlocked !== undefined) {
+            ready ??= [];
+            for (const contribution of unlocked) ready.push(contribution);
+            waiting!.delete(value);
+          }
+
+          const chargeIdentity = closureData?.chargeIdentity;
+          if (chargeIdentity === undefined) usage++;
+          else if (!seen.has(chargeIdentity)) {
+            markSeen(chargeIdentity);
+            usage++;
+          }
+          const moduleRoots = moduleNamespaceRetainedValues.get(value);
+          if (moduleRoots !== undefined) {
+            for (const key of Reflect.ownKeys(value)) { usage += 1; visit(key,depth + 1); }
+            for (const root of moduleRoots()) visit(root,depth + 1);
+            break entry;
+          }
+          const proxyState = guestProxyStates.get(value);
+          const finalization = finalizationRegistryStates.get(value);
+          if (finalization !== undefined) {
+            visit(finalization.callback,depth + 1);
+            usage += finalization.state.cells.size * 3;
+            for (const cell of finalization.state.cells) visit(cell.heldValue,depth + 1);
+          }
+          if (proxyState !== undefined) {
+            if (proxyState.target !== null) {
+              value = proxyState.target;
+              // Target callbacks can revoke the Proxy or replace its handler.
+              // Delay both handler reads until the entire target has been visited.
+              appendContinuation(undefined, depth + 1, undefined, proxyState);
+              depth++;
+              continue walk;
             }
+            if (proxyState.handler !== null) {
+              value = proxyState.handler;
+              depth++;
+              continue walk;
+            }
+            break entry;
+          }
+          if (dynamicSourceRecords.has(value)) {
+            if (builtinSourceNames.has(value)) break entry;
+            const source = value as DynamicSource;
+            usage += source.body.length + source.nodes.size + (source.kind === "eval"
+              ? 6 + source.context.privateNames.reduce((total, name) => total + name.length + 1, 0)
+              : source.parameters.length);
+            break entry;
+          }
+          const dynamicSource = dynamicValueSources.get(value);
+          if (dynamicSource !== undefined) visit(dynamicSource, depth + 1);
+          const weakState = weakCollectionStates.get(value);
+          if (weakState !== undefined) {
+            for (const reference of weakState.references) {
+              const key = reference.deref();
+              if (key === undefined) {
+                weakState.references.delete(reference);
+                continue;
+              }
+              const entry = weakState.entries.get(key);
+              if (entry === undefined) continue;
+              const contribution = { value: weakState.kind === "map" ? entry.value : undefined, depth: depth + 1 };
+              if (typeof key === "symbol" ? seenSymbols.has(key) || Object.values(wellKnownSymbols).includes(key) : seen.has(key)) (ready ??= []).push(contribution);
+              else {
+                waiting ??= new Map();
+                const pending = waiting.get(key);
+                if (pending === undefined) waiting.set(key, [contribution]);
+                else pending.push(contribution);
+              }
+            }
+          }
+          // Factory-created frozen closures cannot be arrays or host-object carriers.
+          // Their closure branch never consumes stack snapshots; registered weak,
+          // source, proxy and private roots are still reconciled normally.
+          const knownClosure = closureData?.closure === true;
+          const disposableState = knownClosure ? undefined : disposableStackStates.get(value);
+          const disposableResources = disposableState === undefined ? undefined : [
+            ...(disposableState.activeFrame === undefined ? [] : [[disposableState.activeFrame as unknown as SandboxValue]]),
+            ...disposableState.resources.map(resource => [resource.method, resource.receiver, ...resource.args])];
+          const asyncDisposableResources = !knownClosure
+            ? asyncDisposableStackStates.get(value)?.resources.map(resource =>
+                [resource.method, resource.receiver, ...resource.args])
+            : undefined;
+          arrayLength = !knownClosure && Array.isArray(value) ? value.length : undefined;
+          const managedArray = arrayLength !== undefined && hasManagedDescriptors(value);
+          arrayData = arrayLength !== undefined && !managedArray ? trackedArrayElementData(value) : undefined;
+          if (arrayLength !== undefined && arrayData === undefined) {
+            if (managedArray) arrayDescriptors = nativeDataArraySetPrototype([], null);
+            const trackedDescriptors = trackedPropertyDataDescriptors(value);
+            if (trackedDescriptors !== undefined) {
+              for (let index = 0; index < trackedDescriptors.length; index++) {
+                const entry = trackedDescriptors[index]!;
+                const key = entry[0], descriptor = entry[1];
+                if (key === "length") {
+                  if (!managedArray) break;
+                  continue;
+                }
+                if (arrayDescriptors !== undefined) nativeDataArrayAppend(arrayDescriptors, [key, descriptor]);
+                else if ("value" in descriptor && typeof descriptor.value !== "number") arrayElements = appendCapture(arrayElements, descriptor.value);
+              }
+            } else if (!managedArray && nodeTypes.isProxy(value)) {
+              // ownKeys traps can omit indices that descriptor lookup still exposes.
+              for (let index = 0; index < arrayLength; index += 1) {
+                const descriptor = Object.getOwnPropertyDescriptor(value, index);
+                if (descriptor !== undefined && "value" in descriptor) arrayElements = appendCapture(arrayElements, descriptor.value);
+              }
+            } else {
+              let keys = managedArray ? Object.getOwnPropertyNames(value) : Object.keys(value);
+              // Native index keys are unique and ascending. An index equal to
+              // length - 1 at that ordinal proves every index is enumerable and own.
+              const denseIndices = !managedArray &&
+                (arrayLength === 0 || keys[arrayLength - 1] === String(arrayLength - 1));
+              if (!managedArray && !denseIndices) keys = Object.getOwnPropertyNames(value);
+              const keyCount = denseIndices ? arrayLength : keys.length;
+              for (let index = 0; index < keyCount; index += 1) {
+                const key = keys[index]!;
+                // Native array indices precede length, its first non-index own key.
+                // Proxy arrays use index lookup above; managed arrays retain all keys.
+                if (key === "length") {
+                  if (!managedArray) break;
+                  continue;
+                }
+                const descriptor = Object.getOwnPropertyDescriptor(value, key);
+                if (descriptor !== undefined) {
+                  if (arrayDescriptors !== undefined) nativeDataArrayAppend(arrayDescriptors, [key, descriptor]);
+                  else if ("value" in descriptor && typeof descriptor.value !== "number") arrayElements = appendCapture(arrayElements, descriptor.value);
+                }
+              }
+            }
+          }
+          const privateSlots = privateElements.get(value);
+          if (privateSlots !== undefined) {
+            for (const [name, element] of privateSlots) {
+              visit(name, depth + 1);
+              if (element.kind === "accessor") {
+                visit(element.get, depth + 1);
+                visit(element.set, depth + 1);
+              } else visit(element.value, depth + 1);
+            }
+          }
+          if (knownClosure || !isGuestHostObject(value)) {
+            const ownedSymbols: readonly symbol[] | undefined =
+              closureData?.symbols ?? trackedPropertySymbols(value) ?? readSealedValueSymbols(value);
+            let firstSymbol: symbol | undefined;
+            let firstDescriptor: PropertyDescriptor | undefined;
+            let descriptors: RetainedSymbolSnapshot | undefined;
+            // Capture before visiting: retained callbacks can mutate later properties.
+            // The common single-symbol case needs no snapshot vector. Keep its
+            // descriptor in this visit's locals, including across recursive walks.
+            if (ownedSymbols !== undefined) {
+              for (let index = 0; index < ownedSymbols.length; index++) {
+                const key = ownedSymbols[index]!;
+                if (internalSymbols.has(key)) continue;
+                const descriptor = Object.getOwnPropertyDescriptor(value, key);
+                if (descriptor === undefined) continue;
+                if (firstDescriptor === undefined) {
+                  firstSymbol = key;
+                  firstDescriptor = descriptor;
+                } else {
+                  descriptors ??= nativeDataArraySetPrototype([], null);
+                  nativeDataArrayAppend(descriptors, key, descriptor);
+                }
+              }
+            } else {
+              const symbols = isNumericTypedArray(value)
+                ? typedArraySymbolKeys(value)
+                : Object.getOwnPropertySymbols(value);
+              for (const key of symbols) {
+                if (internalSymbols.has(key)) continue;
+                const descriptor = Object.getOwnPropertyDescriptor(value, key);
+                if (descriptor === undefined) continue;
+                if (firstDescriptor === undefined) {
+                  firstSymbol = key;
+                  firstDescriptor = descriptor;
+                } else {
+                  descriptors ??= nativeDataArraySetPrototype([], null);
+                  nativeDataArrayAppend(descriptors, key, descriptor);
+                }
+              }
+            }
+            if (firstDescriptor !== undefined) {
+              usage += 1;
+              visit(firstSymbol, depth + 1);
+              if ("value" in firstDescriptor) visit(firstDescriptor.value, depth + 1);
+              else for (const closure of retainedAccessorClosures(firstDescriptor)) visit(closure, depth + 1);
+            }
+            if (descriptors !== undefined)
+              for (let index = 0; index < descriptors.length; index += 2) {
+                const key = descriptors[index] as symbol;
+                const descriptor = descriptors[index + 1] as PropertyDescriptor;
+                usage += 1;
+                visit(key, depth + 1);
+                if ("value" in descriptor) visit(descriptor.value, depth + 1);
+                else for (const closure of retainedAccessorClosures(descriptor)) visit(closure, depth + 1);
+              }
+          }
+          if (knownClosure || isSandboxClosure(value)) {
+            const closure = value as SandboxClosure;
+            const prototype = getSandboxPrototype(closure);
+            if (prototype !== null) visit(prototype, depth + 1);
+            if (options.ignoreClosures) break entry;
+            if (readClosureProperties(closure, closureData) !== undefined) {
+              if (isIntrinsicFunction(closure)) {
+                for (const [key, descriptor] of intrinsicFunctionDataDescriptors(readClosureProperties(closure, closureData)!)) {
+                  usage += key.length + 1;
+                  if ("value" in descriptor) visit(descriptor.value, depth + 1);
+                  else for (const closure of retainedAccessorClosures(descriptor)) visit(closure, depth + 1);
+                }
+              } else if (depth < MAX_RECURSIVE_PROPERTY_DEPTH) {
+                visit(readClosureProperties(closure, closureData), depth + 1);
+              } else {
+                appendContinuation(undefined, depth, undefined, undefined, undefined, closure);
+                value = readClosureProperties(closure, closureData);
+                depth++;
+                continue walk;
+              }
+            }
+            const roots = collectClosureCaptures(closure, depth);
             if (roots !== undefined && roots.length > 0) {
               value = roots.values[0];
               if (roots.length > 1) appendContinuation(roots.values, depth + 1, roots);
@@ -1695,333 +1970,89 @@ function initializeDataMeasurement(
             }
             break entry;
           }
-          if (bindingRoot.properties !== undefined) {
-            const state = bindingRoot.properties;
-            const current = state.read();
-            // Preserve the existence check and fresh second table observation.
-            if (current !== undefined) { value = state.read(); continue walk; }
-            assertSandboxDataDepth(depth);
-            const units = state.units;
-            usage += units;
-            pendingArguments ??= nativeDataArraySetPrototype([], null);
-            nativeDataArrayAppend(pendingArguments, { state, units, depth });
+          if (isSandboxBox(value)) {
+            appendContinuation(undefined, depth + 1, undefined, undefined, undefined, undefined, boxedReferences(value));
             break entry;
           }
-          if (bindingRoot.values === undefined) value = bindingRoot.value;
-          else {
-            const references = bindingRoot.values;
-            if (references.length === 0) break entry;
-            if (references.length > 1)
-              appendContinuation(references, depth);
-            value = references[0];
+          const wrapperState = iteratorWrapperStates.get(value);
+          if (disposableResources !== undefined) {
+            usage += disposableResources.length;
+            for (const resource of disposableResources) for (const retained of resource) visit(retained, depth + 1);
           }
-          // Accounting projections add neither object units nor graph depth.
-          continue walk;
-        }
-        const closureData = readFrozenClosureData(value);
-        assertSandboxDataDepth(depth);
-        markSeen(value);
-
-        const unlocked = waiting?.get(value);
-        if (unlocked !== undefined) {
-          ready ??= [];
-          for (const contribution of unlocked) ready.push(contribution);
-          waiting!.delete(value);
-        }
-
-        const chargeIdentity = closureData?.chargeIdentity;
-        if (chargeIdentity === undefined) usage++;
-        else if (!seen.has(chargeIdentity)) {
-          markSeen(chargeIdentity);
-          usage++;
-        }
-        const moduleRoots = moduleNamespaceRetainedValues.get(value);
-        if (moduleRoots !== undefined) {
-          for (const key of Reflect.ownKeys(value)) { usage += 1; visit(key,depth + 1); }
-          for (const root of moduleRoots()) visit(root,depth + 1);
-          break entry;
-        }
-        const proxyState = guestProxyStates.get(value);
-        const finalization = finalizationRegistryStates.get(value);
-        if (finalization !== undefined) {
-          visit(finalization.callback,depth + 1);
-          usage += finalization.state.cells.size * 3;
-          for (const cell of finalization.state.cells) visit(cell.heldValue,depth + 1);
-        }
-        if (proxyState !== undefined) {
-          if (proxyState.target !== null) {
-            value = proxyState.target;
-            // Target callbacks can revoke the Proxy or replace its handler.
-            // Delay both handler reads until the entire target has been visited.
-            appendContinuation(undefined, depth + 1, undefined, proxyState);
-            depth++;
-            continue walk;
+          if (asyncDisposableResources !== undefined) {
+            usage += asyncDisposableResources.length;
+            for (const resource of asyncDisposableResources) for (const retained of resource) visit(retained, depth + 1);
           }
-          if (proxyState.handler !== null) {
-            value = proxyState.handler;
-            depth++;
-            continue walk;
+          if (wrapperState !== undefined) {
+            visit(wrapperState.iterator, depth + 1);
+            visit(wrapperState.next, depth + 1);
           }
-          break entry;
-        }
-        if (dynamicSourceRecords.has(value)) {
-          if (builtinSourceNames.has(value)) break entry;
-          const source = value as DynamicSource;
-          usage += source.body.length + source.nodes.size + (source.kind === "eval"
-            ? 6 + source.context.privateNames.reduce((total, name) => total + name.length + 1, 0)
-            : source.parameters.length);
-          break entry;
-        }
-        const dynamicSource = dynamicValueSources.get(value);
-        if (dynamicSource !== undefined) visit(dynamicSource, depth + 1);
-        const weakState = weakCollectionStates.get(value);
-        if (weakState !== undefined) {
-          for (const reference of weakState.references) {
-            const key = reference.deref();
-            if (key === undefined) {
-              weakState.references.delete(reference);
-              continue;
-            }
-            const entry = weakState.entries.get(key);
-            if (entry === undefined) continue;
-            const contribution = { value: weakState.kind === "map" ? entry.value : undefined, depth: depth + 1 };
-            if (typeof key === "symbol" ? seenSymbols.has(key) || Object.values(wellKnownSymbols).includes(key) : seen.has(key)) (ready ??= []).push(contribution);
-            else {
-              waiting ??= new Map();
-              const pending = waiting.get(key);
-              if (pending === undefined) waiting.set(key, [contribution]);
-              else pending.push(contribution);
-            }
-          }
-        }
-        // Factory-created frozen closures cannot be arrays or host-object carriers.
-        // Their closure branch never consumes stack snapshots; registered weak,
-        // source, proxy and private roots are still reconciled normally.
-        const knownClosure = closureData?.closure === true;
-        const disposableState = knownClosure ? undefined : disposableStackStates.get(value);
-        const disposableResources = disposableState === undefined ? undefined : [
-          ...(disposableState.activeFrame === undefined ? [] : [[disposableState.activeFrame as unknown as SandboxValue]]),
-          ...disposableState.resources.map(resource => [resource.method, resource.receiver, ...resource.args])];
-        const asyncDisposableResources = !knownClosure
-          ? asyncDisposableStackStates.get(value)?.resources.map(resource =>
-              [resource.method, resource.receiver, ...resource.args])
-          : undefined;
-        const arrayLength = !knownClosure && Array.isArray(value) ? value.length : undefined;
-        const managedArray = arrayLength !== undefined && hasManagedDescriptors(value);
-        let arrayDescriptors: Array<readonly [string, PropertyDescriptor]> | undefined;
-        let arrayElements: CaptureBuffer | undefined;
-        const arrayData = arrayLength !== undefined && !managedArray ? trackedArrayElementData(value) : undefined;
-        if (arrayLength !== undefined && arrayData === undefined) {
-          if (managedArray) arrayDescriptors = nativeDataArraySetPrototype([], null);
-          const trackedDescriptors = trackedPropertyDataDescriptors(value);
-          if (trackedDescriptors !== undefined) {
-            for (let index = 0; index < trackedDescriptors.length; index++) {
-              const entry = trackedDescriptors[index]!;
-              const key = entry[0], descriptor = entry[1];
-              if (key === "length") {
-                if (!managedArray) break;
-                continue;
+          const helperState = iteratorHelperStates.get(value);
+          if (helperState !== undefined) {
+            visit(helperState.creator,depth+1);
+            if(helperState.batch!==undefined){visit(helperState.batch.buffer,depth+1);visit(helperState.batch.creator,depth+1);}
+            if (helperState.joint !== undefined) {
+              for (const record of helperState.joint.cursors) {
+                usage += 1;
+                if (record !== null) {
+                  visit(record.iterator, depth + 1);
+                  visit(record.next, depth + 1);
+                }
               }
-              if (arrayDescriptors !== undefined) nativeDataArrayAppend(arrayDescriptors, [key, descriptor]);
-              else if ("value" in descriptor && typeof descriptor.value !== "number") arrayElements = appendCapture(arrayElements, descriptor.value);
+              visit(helperState.joint.padding, depth + 1);
+              visit(helperState.joint.arrayPrototype, depth + 1);
+              if (helperState.joint.keys !== undefined) visit(helperState.joint.keys, depth + 1);
             }
-          } else if (!managedArray && nodeTypes.isProxy(value)) {
-            // ownKeys traps can omit indices that descriptor lookup still exposes.
-            for (let index = 0; index < arrayLength; index += 1) {
-              const descriptor = Object.getOwnPropertyDescriptor(value, index);
-              if (descriptor !== undefined && "value" in descriptor) arrayElements = appendCapture(arrayElements, descriptor.value);
-            }
-          } else {
-            let keys = managedArray ? Object.getOwnPropertyNames(value) : Object.keys(value);
-            // Native index keys are unique and ascending. An index equal to
-            // length - 1 at that ordinal proves every index is enumerable and own.
-            const denseIndices = !managedArray &&
-              (arrayLength === 0 || keys[arrayLength - 1] === String(arrayLength - 1));
-            if (!managedArray && !denseIndices) keys = Object.getOwnPropertyNames(value);
-            const keyCount = denseIndices ? arrayLength : keys.length;
-            for (let index = 0; index < keyCount; index += 1) {
-              const key = keys[index]!;
-              // Native array indices precede length, its first non-index own key.
-              // Proxy arrays use index lookup above; managed arrays retain all keys.
-              if (key === "length") {
-                if (!managedArray) break;
-                continue;
-              }
-              const descriptor = Object.getOwnPropertyDescriptor(value, key);
-              if (descriptor !== undefined) {
-                if (arrayDescriptors !== undefined) nativeDataArrayAppend(arrayDescriptors, [key, descriptor]);
-                else if ("value" in descriptor && typeof descriptor.value !== "number") arrayElements = appendCapture(arrayElements, descriptor.value);
-              }
-            }
-          }
-        }
-        const privateSlots = privateElements.get(value);
-        if (privateSlots !== undefined) {
-          for (const [name, element] of privateSlots) {
-            visit(name, depth + 1);
-            if (element.kind === "accessor") {
-              visit(element.get, depth + 1);
-              visit(element.set, depth + 1);
-            } else visit(element.value, depth + 1);
-          }
-        }
-        if (knownClosure || !isGuestHostObject(value)) {
-          const ownedSymbols: readonly symbol[] | undefined =
-            closureData?.symbols ?? trackedPropertySymbols(value) ?? readSealedValueSymbols(value);
-          let firstSymbol: symbol | undefined;
-          let firstDescriptor: PropertyDescriptor | undefined;
-          let descriptors: RetainedSymbolSnapshot | undefined;
-          // Capture before visiting: retained callbacks can mutate later properties.
-          // The common single-symbol case needs no snapshot vector. Keep its
-          // descriptor in this visit's locals, including across recursive walks.
-          if (ownedSymbols !== undefined) {
-            for (let index = 0; index < ownedSymbols.length; index++) {
-              const key = ownedSymbols[index]!;
-              if (internalSymbols.has(key)) continue;
-              const descriptor = Object.getOwnPropertyDescriptor(value, key);
-              if (descriptor === undefined) continue;
-              if (firstDescriptor === undefined) {
-                firstSymbol = key;
-                firstDescriptor = descriptor;
-              } else {
-                descriptors ??= nativeDataArraySetPrototype([], null);
-                nativeDataArrayAppend(descriptors, key, descriptor);
-              }
-            }
-          } else {
-            const symbols = isNumericTypedArray(value)
-              ? typedArraySymbolKeys(value)
-              : Object.getOwnPropertySymbols(value);
-            for (const key of symbols) {
-              if (internalSymbols.has(key)) continue;
-              const descriptor = Object.getOwnPropertyDescriptor(value, key);
-              if (descriptor === undefined) continue;
-              if (firstDescriptor === undefined) {
-                firstSymbol = key;
-                firstDescriptor = descriptor;
-              } else {
-                descriptors ??= nativeDataArraySetPrototype([], null);
-                nativeDataArrayAppend(descriptors, key, descriptor);
-              }
-            }
-          }
-          if (firstDescriptor !== undefined) {
-            usage += 1;
-            visit(firstSymbol, depth + 1);
-            if ("value" in firstDescriptor) visit(firstDescriptor.value, depth + 1);
-            else for (const closure of retainedAccessorClosures(firstDescriptor)) visit(closure, depth + 1);
-          }
-          if (descriptors !== undefined)
-            for (let index = 0; index < descriptors.length; index += 2) {
-              const key = descriptors[index] as symbol;
-              const descriptor = descriptors[index + 1] as PropertyDescriptor;
+            for (const input of helperState.iterables ?? []) {
               usage += 1;
-              visit(key, depth + 1);
-              if ("value" in descriptor) visit(descriptor.value, depth + 1);
-              else for (const closure of retainedAccessorClosures(descriptor)) visit(closure, depth + 1);
+              visit(input.iterable, depth + 1);
+              visit(input.open, depth + 1);
             }
-        }
-        if (knownClosure || isSandboxClosure(value)) {
-          const closure = value as SandboxClosure;
-          const prototype = getSandboxPrototype(closure);
-          if (prototype !== null) visit(prototype, depth + 1);
-          if (options.ignoreClosures) break entry;
-          if (readClosureProperties(closure, closureData) !== undefined) {
-            if (isIntrinsicFunction(closure)) {
-              for (const [key, descriptor] of intrinsicFunctionDataDescriptors(readClosureProperties(closure, closureData)!)) {
-                usage += key.length + 1;
-                if ("value" in descriptor) visit(descriptor.value, depth + 1);
-                else for (const closure of retainedAccessorClosures(descriptor)) visit(closure, depth + 1);
-              }
-            } else if (depth < MAX_RECURSIVE_PROPERTY_DEPTH) {
-              visit(readClosureProperties(closure, closureData), depth + 1);
-            } else {
-              appendContinuation(undefined, depth, undefined, undefined, undefined, closure);
-              value = readClosureProperties(closure, closureData);
-              depth++;
-              continue walk;
-            }
-          }
-          const roots = collectClosureCaptures(closure, depth);
-          if (roots !== undefined && roots.length > 0) {
-            value = roots.values[0];
-            if (roots.length > 1) appendContinuation(roots.values, depth + 1, roots);
-            else releaseCaptures(roots);
-            depth++;
-            continue walk;
-          }
-          break entry;
-        }
-        if (isSandboxBox(value)) {
-          appendContinuation(undefined, depth + 1, undefined, undefined, undefined, undefined, boxedReferences(value));
-          break entry;
-        }
-        const wrapperState = iteratorWrapperStates.get(value);
-        if (disposableResources !== undefined) {
-          usage += disposableResources.length;
-          for (const resource of disposableResources) for (const retained of resource) visit(retained, depth + 1);
-        }
-        if (asyncDisposableResources !== undefined) {
-          usage += asyncDisposableResources.length;
-          for (const resource of asyncDisposableResources) for (const retained of resource) visit(retained, depth + 1);
-        }
-        if (wrapperState !== undefined) {
-          visit(wrapperState.iterator, depth + 1);
-          visit(wrapperState.next, depth + 1);
-        }
-        const helperState = iteratorHelperStates.get(value);
-        if (helperState !== undefined) {
-          visit(helperState.creator,depth+1);
-          if(helperState.batch!==undefined){visit(helperState.batch.buffer,depth+1);visit(helperState.batch.creator,depth+1);}
-          if (helperState.joint !== undefined) {
-            for (const record of helperState.joint.cursors) {
-              usage += 1;
-              if (record !== null) {
+            for (const record of [helperState.outer, helperState.inner]) {
+              if (record !== undefined) {
                 visit(record.iterator, depth + 1);
                 visit(record.next, depth + 1);
               }
             }
-            visit(helperState.joint.padding, depth + 1);
-            visit(helperState.joint.arrayPrototype, depth + 1);
-            if (helperState.joint.keys !== undefined) visit(helperState.joint.keys, depth + 1);
+            visit(helperState.callback, depth + 1);
           }
-          for (const input of helperState.iterables ?? []) {
-            usage += 1;
-            visit(input.iterable, depth + 1);
-            visit(input.open, depth + 1);
+          if (isSandboxDate(value)) usage += 8;
+          visitTemporalIntl(value, depth);
+          if (isGuestHostObject(value)) {
+            usage += measureHostObjectData(value);
+            const root = hostObjectGuestRoot(value);
+            if (root !== undefined) {
+              // Read the link after every expando descendant: a collector can
+              // install, replace or clear it, including when initially absent.
+              if (!options.ignoreHostObjectPrototypes)
+                appendContinuation(undefined, depth + 1, undefined, undefined, value);
+              value = root;
+              depth++;
+              continue walk;
+            }
+            const prototype = options.ignoreHostObjectPrototypes ? undefined : hostObjectPrototypeRoot(value);
+            if (prototype !== undefined) {
+              value = prototype;
+              depth++;
+              continue walk;
+            }
+            break entry;
           }
-          for (const record of [helperState.outer, helperState.inner]) {
-            if (record !== undefined) {
-              visit(record.iterator, depth + 1);
-              visit(record.next, depth + 1);
+          const prototype = getSandboxPrototype(value);
+          if (prototype !== null) {
+            if (depth < MAX_RECURSIVE_PROPERTY_DEPTH) visit(prototype, depth + 1);
+            else {
+              // Arrays keep their early element snapshot; ordinary properties
+              // are captured only after all prototype descendants are visited.
+              appendContinuation(undefined, depth, undefined, undefined, undefined, undefined, undefined,
+                {value, arrayLength, arrayData, arrayDescriptors, arrayElements});
+              value = prototype;
+              depth++;
+              continue walk;
             }
           }
-          visit(helperState.callback, depth + 1);
         }
-        if (isSandboxDate(value)) usage += 8;
-        visitTemporalIntl(value, depth);
-        if (isGuestHostObject(value)) {
-          usage += measureHostObjectData(value);
-          const root = hostObjectGuestRoot(value);
-          if (root !== undefined) {
-            // Read the link after every expando descendant: a collector can
-            // install, replace or clear it, including when initially absent.
-            if (!options.ignoreHostObjectPrototypes)
-              appendContinuation(undefined, depth + 1, undefined, undefined, value);
-            value = root;
-            depth++;
-            continue walk;
-          }
-          const prototype = options.ignoreHostObjectPrototypes ? undefined : hostObjectPrototypeRoot(value);
-          if (prototype !== undefined) {
-            value = prototype;
-            depth++;
-            continue walk;
-          }
-          break entry;
-        }
-        const prototype = getSandboxPrototype(value);
-        if (prototype !== null) visit(prototype, depth + 1);
+        if (typeof value !== "object" || value === null) break entry;
         if (isSandboxArrayBuffer(value)) {
           usage += arrayBufferLength(value);
         }
@@ -2408,6 +2439,13 @@ function initializeDataMeasurement(
       while (pendingCount > floor) {
         const frame = pending![pendingCount - 1]!;
         const references = frame.values;
+        if (frame.object !== undefined) {
+          resumed = frame.object;
+          frame.object = undefined;
+          depth = frame.depth;
+          pendingCount--;
+          continue walk;
+        }
         if (frame.collection !== undefined) {
           const item: IteratorResult<unknown> = nextDataCollection(frame.collection);
           if (!item.done) {
@@ -2559,6 +2597,7 @@ function initializeDataMeasurement(
       frame.proxy = undefined;
       frame.host = undefined;
       frame.closure = undefined;
+      frame.object = undefined;
       if (frame.collection !== undefined) {
         try { closeDataCollection(frame.collection); }
         catch { /* Iterator cleanup must preserve the original measurement failure. */ }

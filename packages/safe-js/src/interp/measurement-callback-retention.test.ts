@@ -4,10 +4,11 @@ import { registerIndexedClosureCaptures } from "./indexed-closure-captures.js";
 import { intrinsicDataRoots } from "./intrinsic-data-roots.js";
 import { DeferredFunction } from "./deferred-function.js";
 import { scopeDataRoots } from "./scope-data-roots.js";
+import { setSandboxPrototype } from "./object-model.js";
 import { createSandboxBox } from "./boxed.js";
 import { createSandboxClosure, createSandboxMap, createSandboxSet, measureSandboxData, type SandboxValue } from "./values.js";
 
-function fixture(kind: "arguments" | "intrinsic" | "options" | "captures" | "map" | "set" | "typed" | "boxed", fails: boolean) {
+function fixture(kind: "arguments" | "intrinsic" | "options" | "captures" | "map" | "set" | "typed" | "boxed" | "prototype", fails: boolean) {
   const payload = { text: "payload" };
   const root = {};
   let append!: (value: SandboxValue) => void;
@@ -35,6 +36,15 @@ function fixture(kind: "arguments" | "intrinsic" | "options" | "captures" | "map
     : kind === "set" ? [createSandboxSet([payload, observer])]
     : kind === "typed" ? [Object.assign(new Uint8Array(), {payload, observer})]
     : kind === "boxed" ? [Object.assign(createSandboxBox(1), {payload, observer})] : [...(captured ?? [root]), observer];
+  if (kind === "prototype") {
+    let prototype: object = {observer};
+    for (let index = 0; index < 64; index++) {
+      const owner = [payload];
+      setSandboxPrototype(owner, prototype);
+      prototype = owner;
+    }
+    roots.splice(0, roots.length, prototype);
+  }
   if (fails) expect(() => measureSandboxData(roots, options)).toThrow(failure);
   else measureSandboxData(roots, options);
   return { append, reference };
@@ -65,7 +75,9 @@ it.skipIf(typeof global.gc !== "function").each([
   { kind: "typed" as const, fails: false },
   { kind: "typed" as const, fails: true },
   { kind: "boxed" as const, fails: false },
-  { kind: "boxed" as const, fails: true }
+  { kind: "boxed" as const, fails: true },
+  { kind: "prototype" as const, fails: false },
+  { kind: "prototype" as const, fails: true }
 ])("releases $kind after measurement (fails=$fails)", async ({ kind, fails }) => {
   const { append, reference } = fixture(kind, fails);
   const control = {};

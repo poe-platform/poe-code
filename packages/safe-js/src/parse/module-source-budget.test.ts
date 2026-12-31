@@ -21,8 +21,8 @@ it.each(["run", "interpreter"].flatMap(kind => ["steps", "stringLength"].map(lim
     saved.heap[id] = { kind: "guest-source", functionKind: "module", parameters: "",
       body: "return 3" };
     let budget: Budget;
-    const invoke = () => {
-      budget = new Budget(limit === "steps" ? { maxSteps: 1000 } : { stringLength: 100 });
+    const invoke = (stringLength = 100) => {
+      budget = new Budget(limit === "steps" ? { maxSteps: 1000 } : { stringLength });
       const operation = budget.acquireCompileOwner();
       try {
         return kind === "run" ? restoreRunSnapshot(saved, { source }, operation.owner)
@@ -43,13 +43,14 @@ it.each(["run", "interpreter"].flatMap(kind => ["steps", "stringLength"].map(lim
     try { invoke(); } catch (error) { failure = error; }
     if (kind === "interpreter" && limit === "stringLength") {
       expect(failure).toBeInstanceOf(SnapshotValidationError);
-      expect(failure).toMatchObject({ code: "invalidValue", path: `$.heap["${id}"]`,
+      expect(failure).toMatchObject({ code: "budgetExceeded", budget: "stringLength", path: `$.heap["${id}"].body`,
         message: expect.stringContaining("exceeds string limit 100") });
     } else {
       expect(failure).toBeInstanceOf(SandboxError);
       expect(failure).toMatchObject({ code: "budgetExceeded", budget: limit,
         limit: 100 });
     }
+    expect(() => invoke(4096)).not.toThrow();
   }
 );
 

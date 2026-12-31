@@ -173,16 +173,32 @@ export class GlyphSubstitution extends OpenTypeLayout {
       const last = yield* this.match(node, 1, components - 1, ligature + 4, 1, offset, 0, flags, filter, step);
       if (!last) continue;
       // Remove only matched components; ignored marks keep their relative order.
-      let cursor = node.next;
-      while (cursor && cursor !== last.next && last !== node) {
+      let cursor = node.next, owner = current, component = 0, total = current.ligatureComponents ?? 1;
+      const end = last.next;
+      while (cursor && cursor !== end && last !== node) {
         if (step()) yield;
-        if (!this.ignored(cursor.glyph!.id, flags, filter)) {
+        if (this.ignored(cursor.glyph!.id, flags, filter)) {
+          const association = cursor.glyph!.markLigature;
+          if (this.isMark(cursor.glyph!.id)) {
+            allocate(2);
+            cursor.glyph!.markLigature = { glyph: current, component: association?.glyph === owner ? component + association.component : total - 1 };
+          }
+        } else {
+          owner = cursor.glyph!; component = total; total += owner.ligatureComponents ?? 1;
           cursor.previous!.next = cursor.next;
           if (cursor.next) cursor.next.previous = cursor.previous;
           cursor.removed = true;
         }
         cursor = cursor.next;
       }
+      // Marks already attached to a consumed ligature retain their component.
+      for (let trailing = end; trailing?.glyph && this.isMark(trailing.glyph.id); trailing = trailing.next) {
+        if (step()) yield;
+        const association = trailing.glyph.markLigature;
+        allocate(2);
+        trailing.glyph.markLigature = { glyph: current, component: association?.glyph === owner ? component + association.component : total - 1 };
+      }
+      current.ligatureComponents = total;
       current.id = v.getUint16(ligature);
       return node.next;
     }

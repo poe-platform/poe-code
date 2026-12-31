@@ -5,6 +5,7 @@ import type { GlyphPosition } from "./gpos.js";
 import { textLanguage } from "./font-language.js";
 
 const bundledFonts = new Map<(typeof fontData)[number], OpenTypeFont>();
+const graphemes = new Intl.Segmenter("und", { granularity: "grapheme" });
 
 export interface TextParameters {
   text: string;
@@ -50,10 +51,15 @@ export function* layoutText(parameters: TextParameters, font: OpenTypeFont, step
   const scale = parameters.size;
   if (!parameters.text || !Number.isFinite(scale) || scale === 0) return result;
   allocate(parameters.text.length);
-  const characters = [...parameters.text.normalize("NFC")];
+  const normalized = parameters.text.normalize("NFC"), characters = [...normalized];
   const [script, language] = yield* textLanguage(characters, parameters.script, parameters.language, step);
   const vertical = parameters.direction === "ttb" || parameters.direction === "btt";
-  if (parameters.direction === "rtl" || parameters.direction === "btt") characters.reverse();
+  if (parameters.direction === "rtl" || parameters.direction === "btt") {
+    const clusters: string[] = [];
+    for (const { segment } of graphemes.segment(normalized)) { if (step()) yield; allocate(1); clusters.push(segment); }
+    characters.length = 0;
+    for (let i = clusters.length - 1; i >= 0; i--) for (const character of clusters[i]!) { if (step()) yield; characters.push(character); }
+  }
   const outlineUnit = font.outlineUnit, metricUnit = 100 / 72 / font.unitsPerEm;
   const metric = (value: number): number => Math.round(value * metricUnit * 100000) / 100000;
   allocate(characters.length * 5);

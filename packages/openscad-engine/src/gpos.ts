@@ -1,9 +1,56 @@
 import { OpenTypeLayout } from "./opentype-layout.js";
 
-export interface GlyphPosition { id: number; x: number; y: number; advanceX: number; advanceY: number; mark?: boolean }
+export interface GlyphPosition {
+  id: number; x: number; y: number; advanceX: number; advanceY: number;
+  mark?: boolean;
+  ligatureComponents?: number;
+  markLigature?: { glyph: GlyphPosition; component: number };
+  attachment?: { parent: number; x: number; y: number };
+}
 
 /** Design-unit kerning and contextual positioning; device hints do not affect outlines. */
 export class GlyphPositioning extends OpenTypeLayout {
+  private anchor(offset: number): [number, number] {
+    const format = this.view.getUint16(offset);
+    if (format < 1 || format > 3) throw new TypeError("unsupported GPOS anchor format");
+    if (offset + 4 + format * 2 > this.view.byteLength) throw new TypeError("truncated GPOS anchor");
+    return [this.view.getInt16(offset + 2), this.view.getInt16(offset + 4)];
+  }
+
+  private *attach(type: number, offset: number, glyphs: GlyphPosition[], current: number, flags: number, filter: number, step: () => boolean): Generator<void, boolean> {
+    const v = this.view;
+    if (v.getUint16(offset) !== 1) throw new TypeError("unsupported GPOS mark format");
+    const mark = this.coverage(v, offset + v.getUint16(offset + 2), glyphs[current]!.id);
+    if (mark < 0) return false;
+    let parent = current - 1;
+    while (parent >= 0 && (type === 6 ? this.ignored(glyphs[parent]!.id, flags, filter) : this.isMark(glyphs[parent]!.id))) { if (step()) yield; parent--; }
+    if (parent < 0) return false;
+    if (type === 6) {
+      const first = glyphs[parent]!.markLigature, second = glyphs[current]!.markLigature;
+      if (first?.glyph !== second?.glyph || first?.component !== second?.component) return false;
+    }
+    const base = this.coverage(v, offset + v.getUint16(offset + 4), glyphs[parent]!.id);
+    if (base < 0) return false;
+    const classes = v.getUint16(offset + 6), marks = offset + v.getUint16(offset + 8), bases = offset + v.getUint16(offset + 10);
+    const markCount = v.getUint16(marks), baseCount = v.getUint16(bases);
+    if (mark >= markCount || base >= baseCount || marks + 2 + markCount * 4 > v.byteLength || bases + 2 + baseCount * (type === 5 ? 1 : classes) * 2 > v.byteLength) throw new TypeError("truncated GPOS mark arrays");
+    const record = marks + 2 + mark * 4, kind = v.getUint16(record);
+    if (kind >= classes) throw new TypeError("invalid GPOS mark class");
+    let anchorBase = bases, anchorRecord = bases + 2 + (base * classes + kind) * 2;
+    if (type === 5) {
+      anchorBase += v.getUint16(bases + 2 + base * 2);
+      const components = v.getUint16(anchorBase), association = glyphs[current]!.markLigature;
+      if (!components || anchorBase + 2 + components * classes * 2 > v.byteLength) throw new TypeError("invalid GPOS ligature components");
+      const component = association && association.glyph === glyphs[parent] ? Math.min(association.component, components - 1) : components - 1;
+      anchorRecord = anchorBase + 2 + (component * classes + kind) * 2;
+    }
+    const markAnchor = v.getUint16(record + 2), baseAnchor = v.getUint16(anchorRecord);
+    if (!markAnchor || !baseAnchor) return false;
+    const a = this.anchor(marks + markAnchor), b = this.anchor(anchorBase + baseAnchor);
+    glyphs[current]!.attachment = { parent, x: b[0] - a[0], y: b[1] - a[1] };
+    return true;
+  }
+
   private valueSize(format: number): number {
     if (format > 255) throw new TypeError("invalid GPOS value format");
     let size = 0;
@@ -167,6 +214,8 @@ export class GlyphPositioning extends OpenTypeLayout {
         if (right === glyphs.length) return null;
         const consumed = this.pair(offset, glyphs[current]!, glyphs[right]!);
         if (consumed) return consumed === 2 ? right + 1 : current + 1;
+      } else if (type === 4 || type === 5 || type === 6) {
+        if (yield* this.attach(type, offset, glyphs, current, flags, filter, step)) return current + 1;
       } else if (type === 7 || type === 8) {
         const next = yield* this.context(type, offset, glyphs, current, flags, filter, depth, step, allocate);
         if (next !== null) return next;
@@ -176,12 +225,14 @@ export class GlyphPositioning extends OpenTypeLayout {
   }
 
   *apply(glyphs: GlyphPosition[], step: () => boolean, allocate: (count: number) => void, script = 0x6c61746e, language = 0): Generator<void, boolean> {
-    const selected = yield* this.lookups([0x6b65726e], step, allocate, script, language); // kern
-    if (!selected) return false;
+    const kerning = yield* this.lookups([0x6b65726e], step, allocate, script, language); // kern
+    const marks = yield* this.lookups([0x6d61726b, 0x6d6b6d6b], step, allocate, script, language); // mark, mkmk
+    if (!kerning && !marks) return false;
+    const selected = new Set([...kerning ?? [], ...marks ?? []]);
     for (const index of [...selected].sort((a, b) => a - b)) {
       if (step()) yield;
       for (let i = 0; i < glyphs.length;) i = (yield* this.lookup(index, glyphs, i, 0, step, allocate)) ?? i + 1;
     }
-    return true;
+    return !!kerning;
   }
 }

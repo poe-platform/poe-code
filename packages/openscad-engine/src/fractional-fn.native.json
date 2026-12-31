@@ -1,0 +1,362 @@
+[
+  {
+    "fn": 0.1,
+    "shape": "cylinder(r=10,h=5);",
+    "source": "$fn=0.1;cylinder(r=10,h=5);",
+    "volume": 649.51875,
+    "bounds": {
+      "min": [
+        -5,
+        -8.66025,
+        0
+      ],
+      "max": [
+        10,
+        8.66025,
+        5
+      ]
+    }
+  },
+  {
+    "fn": 0.1,
+    "shape": "sphere(10);",
+    "source": "$fn=0.1;sphere(10);",
+    "volume": 918.5581354811812,
+    "bounds": {
+      "min": [
+        -3.53553,
+        -6.12372,
+        -7.07107
+      ],
+      "max": [
+        7.07107,
+        6.12372,
+        7.07107
+      ]
+    }
+  },
+  {
+    "fn": 0.1,
+    "shape": "linear_extrude(5)circle(10);",
+    "source": "$fn=0.1;linear_extrude(5)circle(10);",
+    "volume": 649.51875,
+    "bounds": {
+      "min": [
+        -5,
+        -8.66025,
+        0
+      ],
+      "max": [
+        10,
+        8.66025,
+        5
+      ]
+    }
+  },
+  {
+    "fn": 0.1,
+    "shape": "rotate_extrude()translate([10,0])square([2,3]);",
+    "source": "$fn=0.1;rotate_extrude()translate([10,0])square([2,3]);",
+    "volume": 171.47295000000008,
+    "bounds": {
+      "min": [
+        -12,
+        -10.3923,
+        0
+      ],
+      "max": [
+        6,
+        10.3923,
+        3
+      ]
+    }
+  },
+  {
+    "fn": 3.1,
+    "shape": "cylinder(r=10,h=5);",
+    "source": "$fn=3.1;cylinder(r=10,h=5);",
+    "volume": 999.9999999999999,
+    "bounds": {
+      "min": [
+        -10,
+        -10,
+        0
+      ],
+      "max": [
+        10,
+        10,
+        5
+      ]
+    }
+  },
+  {
+    "fn": 3.1,
+    "shape": "sphere(10);",
+    "source": "$fn=3.1;sphere(10);",
+    "volume": 1414.214875254216,
+    "bounds": {
+      "min": [
+        -7.07107,
+        -7.07107,
+        -7.07107
+      ],
+      "max": [
+        7.07107,
+        7.07107,
+        7.07107
+      ]
+    }
+  },
+  {
+    "fn": 3.1,
+    "shape": "linear_extrude(5)circle(10);",
+    "source": "$fn=3.1;linear_extrude(5)circle(10);",
+    "volume": 999.9999999999999,
+    "bounds": {
+      "min": [
+        -10,
+        -10,
+        0
+      ],
+      "max": [
+        10,
+        10,
+        5
+      ]
+    }
+  },
+  {
+    "fn": 3.1,
+    "shape": "rotate_extrude()translate([10,0])square([2,3]);",
+    "source": "$fn=3.1;rotate_extrude()translate([10,0])square([2,3]);",
+    "volume": 264,
+    "bounds": {
+      "min": [
+        -12,
+        -12,
+        0
+      ],
+      "max": [
+        12,
+        12,
+        3
+      ]
+    }
+  },
+  {
+    "fn": 5.9,
+    "shape": "cylinder(r=10,h=5);",
+    "source": "$fn=5.9;cylinder(r=10,h=5);",
+    "volume": 1299.0375000000001,
+    "bounds": {
+      "min": [
+        -10,
+        -8.66025,
+        0
+      ],
+      "max": [
+        10,
+        8.66025,
+        5
+      ]
+    }
+  },
+  {
+    "fn": 5.9,
+    "shape": "sphere(10);",
+    "source": "$fn=5.9;sphere(10);",
+    "volume": 2624.9985625500003,
+    "bounds": {
+      "min": [
+        -10,
+        -8.66025,
+        -8.66025
+      ],
+      "max": [
+        10,
+        8.66025,
+        8.66025
+      ]
+    }
+  },
+  {
+    "fn": 5.9,
+    "shape": "linear_extrude(5)circle(10);",
+    "source": "$fn=5.9;linear_extrude(5)circle(10);",
+    "volume": 1299.0375000000001,
+    "bounds": {
+      "min": [
+        -10,
+        -8.66025,
+        0
+      ],
+      "max": [
+        10,
+        8.66025,
+        5
+      ]
+    }
+  },
+  {
+    "fn": 5.9,
+    "shape": "rotate_extrude()translate([10,0])square([2,3]);",
+    "source": "$fn=5.9;rotate_extrude()translate([10,0])square([2,3]);",
+    "volume": 342.94590000000005,
+    "bounds": {
+      "min": [
+        -12,
+        -10.3923,
+        0
+      ],
+      "max": [
+        12,
+        10.3923,
+        3
+      ]
+    }
+  },
+  {
+    "fn": 7.01,
+    "shape": "cylinder(r=10,h=5);",
+    "source": "$fn=7.01;cylinder(r=10,h=5);",
+    "volume": 1414.2139999999993,
+    "bounds": {
+      "min": [
+        -10,
+        -10,
+        0
+      ],
+      "max": [
+        10,
+        10,
+        5
+      ]
+    }
+  },
+  {
+    "fn": 7.01,
+    "shape": "sphere(10);",
+    "source": "$fn=7.01;sphere(10);",
+    "volume": 3229.044818161825,
+    "bounds": {
+      "min": [
+        -9.2388,
+        -9.2388,
+        -9.2388
+      ],
+      "max": [
+        9.2388,
+        9.2388,
+        9.2388
+      ]
+    }
+  },
+  {
+    "fn": 7.01,
+    "shape": "linear_extrude(5)circle(10);",
+    "source": "$fn=7.01;linear_extrude(5)circle(10);",
+    "volume": 1414.2139999999993,
+    "bounds": {
+      "min": [
+        -10,
+        -10,
+        0
+      ],
+      "max": [
+        10,
+        10,
+        5
+      ]
+    }
+  },
+  {
+    "fn": 7.01,
+    "shape": "rotate_extrude()translate([10,0])square([2,3]);",
+    "source": "$fn=7.01;rotate_extrude()translate([10,0])square([2,3]);",
+    "volume": 373.35192,
+    "bounds": {
+      "min": [
+        -12,
+        -12,
+        0
+      ],
+      "max": [
+        12,
+        12,
+        3
+      ]
+    }
+  },
+  {
+    "fn": 12.5,
+    "shape": "cylinder(r=10,h=5);",
+    "source": "$fn=12.5;cylinder(r=10,h=5);",
+    "volume": 1510.3506813730003,
+    "bounds": {
+      "min": [
+        -9.70942,
+        -9.92709,
+        0
+      ],
+      "max": [
+        10,
+        9.92709,
+        5
+      ]
+    }
+  },
+  {
+    "fn": 12.5,
+    "shape": "sphere(10);",
+    "source": "$fn=12.5;sphere(10);",
+    "volume": 3829.406433646732,
+    "bounds": {
+      "min": [
+        -9.70942,
+        -9.92709,
+        -9.74928
+      ],
+      "max": [
+        10,
+        9.92709,
+        9.74928
+      ]
+    }
+  },
+  {
+    "fn": 12.5,
+    "shape": "linear_extrude(5)circle(10);",
+    "source": "$fn=12.5;linear_extrude(5)circle(10);",
+    "volume": 1510.3506813730003,
+    "bounds": {
+      "min": [
+        -9.70942,
+        -9.92709,
+        0
+      ],
+      "max": [
+        10,
+        9.92709,
+        5
+      ]
+    }
+  },
+  {
+    "fn": 12.5,
+    "shape": "rotate_extrude()translate([10,0])square([2,3]);",
+    "source": "$fn=12.5;rotate_extrude()translate([10,0])square([2,3]);",
+    "volume": 398.7331659620998,
+    "bounds": {
+      "min": [
+        -12,
+        -11.9125,
+        0
+      ],
+      "max": [
+        11.6513,
+        11.9125,
+        3
+      ]
+    }
+  }
+]

@@ -627,8 +627,9 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
               const ref = value as {kind?: string; id?: number};
               const node = ref.kind === "ref" ? heap[String(ref.id)] : undefined;
               if (node?.kind === "module-function") resolveModuleFunction(moduleEnvironment, {module: node.module, path: node.path});
-              else if (node === undefined) pending.push(...Object.values(value));
-              else if (node.kind !== "scope-frame" && node.kind !== "module-namespace" && node.kind !== "intrinsic") pending.push(node);
+              else if (node === undefined) {
+                for (const child of Object.values(value)) pending.push(child);
+              } else if (node.kind !== "scope-frame" && node.kind !== "module-namespace" && node.kind !== "intrinsic") pending.push(node);
             }
           }
           hostCalls.validateHostCapabilities();

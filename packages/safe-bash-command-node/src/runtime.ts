@@ -83,8 +83,9 @@ const call = (op, ...args) => {
     const bytes = new bufferBytes(args.shift());
     binary = bufferStorage(bytes);
     length = bufferLength(bytes);
-  }
+  } else if (op === 'dateTimeFormat') binary = args.shift();
   const response = bridge(op, JSON.stringify(args), binary, length);
+  if (op === 'dateTimeFormatCreate' && typeof response !== 'string') return response;
   // Copy external bridge storage into guest-owned memory so retained reads count
   // against the QuickJS heap limit. Typed-array construction avoids numeric JSON.
   if (typeof response !== 'string') return new Buffer(new bufferBytes(response));

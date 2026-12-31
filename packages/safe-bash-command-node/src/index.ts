@@ -87,9 +87,6 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
     let wakeChildren: (() => void) | undefined;
     const nextTicks: QuickJSHandle[] = [];
     const textDecoders = new Map<number, TextDecoder>();
-    // Retain only the last formatter: repeated record grouping is cheap, while
-    // guest construction and limit renewal cannot accumulate native ICU objects.
-    let dateTimeFormat: { key: string; formatter: Intl.DateTimeFormat } | undefined;
     const hashes = new Map<number, RustHash>();
     const codecs = new Map<number, { codec: Awaited<ReturnType<typeof createNodeCodec>>; iterator?: Generator<Uint8Array> | AsyncGenerator<Uint8Array>; input: number; output: number }>();
     let codecId = 0;
@@ -187,7 +184,6 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
         for (const callback of nextTicks) callback.dispose();
         nextTicks.length = 0;
         textDecoders.clear();
-        dateTimeFormat = undefined;
         for (const hash of hashes.values()) hash.destroy();
         hashes.clear();
         for (const entry of codecs.values()) { try { await entry.iterator?.return(undefined); } finally { entry.codec.close(); } }
@@ -465,11 +461,15 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
           let value: unknown = null;
           switch (op) {
             case 'performanceNow': value = performance.now() - timeOrigin; break;
+            case 'dateTimeFormatCreate': {
+              const [locales, options] = values as [string[], Intl.DateTimeFormatOptions];
+              // The private guest reference owns the native formatter, including
+              // collection before invocation disposal. No host cache retains it.
+              return contextVm.newHostRef(new Intl.DateTimeFormat(locales, options)).handle;
+            }
             case 'dateTimeFormat': {
-              const [locales, options, method, time] = values as [string[], Intl.DateTimeFormatOptions, string, number];
-              const key = JSON.stringify([locales, options]);
-              if (dateTimeFormat?.key !== key) dateTimeFormat = { key, formatter: new Intl.DateTimeFormat(locales, options) };
-              const formatter = dateTimeFormat.formatter;
+              const formatter = contextVm.unwrapHostRef<Intl.DateTimeFormat>(binary);
+              const [method, time] = values as [string, number];
               if (method === 'resolvedOptions') value = formatter.resolvedOptions();
               else if (method === 'format') value = formatter.format(time);
               else if (method === 'formatToParts') value = formatter.formatToParts(time);

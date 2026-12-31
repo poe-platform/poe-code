@@ -229,6 +229,7 @@ function readRecords(root: XmlElement, limits: CircuitLimits, models: Map<string
     else if (name === "mux" || name === "dmux") params = [get("se", "2"), get("im", "0"), get("dw", "4"), get("bo", "0")];
     else if (name === "ssd") { params = [get("ba", "7"), get("ex", "0"), get("di", "0")]; get("bi"); }
     else if (name === "SevenSegDecoder") params = [get("bi", "4"), get("sgt", "0")];
+    else if (name === "SeqGen") params = [get("bc", "8"), get("dt", "0"), get("hv", "5")];
     else if (name === "SipoShift" || name === "PisoShift") params = [get("bi", "8"), get("dt", "0"), name === "PisoShift" ? get("v2", "0") : "0"];
     else if (name === "Latch") {
       const bits = get("bi", "4"), count = Number(bits);

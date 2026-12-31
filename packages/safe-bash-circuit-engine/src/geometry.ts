@@ -187,6 +187,15 @@ export function elementPins(element: CircuitElement, circuitFlags = 0): readonly
       ...Array.from({ length: count }, (_, bit) => point(3, bus ? 0 : count - 1 - bit)), point(0, bus ? 1 : count),
       ...(element.flags & 8 ? [point(0, bus ? 2 : count + 1)] : [])];
   }
+  if (element.kind === "sequence-generator") {
+    const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32;
+    return [[0, 0], [3, 1]].map(([column, row]): Point => {
+      let a = element.flags & 4096 ? row! + 1 : column!, b = element.flags & 4096 ? column! - 1 : row!;
+      if (element.flags & 1024) a = 3 - a;
+      if (element.flags & 2048) b = 1 - b;
+      return [x + a * spacing, y + b * spacing];
+    });
+  }
   if (element.kind === "loadable-counter") {
     const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32, count = element.params[0]!;
     const bus = element.params[2] === 2, height = bus ? 3 : count + 2, rotated = Boolean(element.flags & 4096);

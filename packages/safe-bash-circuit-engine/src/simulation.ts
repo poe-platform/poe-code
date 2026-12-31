@@ -488,6 +488,10 @@ export class CircuitSimulation {
         pins.forEach((pin, index) => connect(pin, index === pins.length - 1 ? ground : pin));
         continue;
       }
+      if (e.kind === "sequence-generator") {
+        pins.forEach((pin, index) => connect(pin, index === 1 ? ground : pin));
+        continue;
+      }
       if (e.kind === "shift-register") {
         pins.forEach((pin, index) => connect(pin, (e.type === "PisoShift" ? index === 2 : index >= 2) ? ground : pin));
         continue;
@@ -612,7 +616,7 @@ export class CircuitSimulation {
     this.capacitorResistance = series;
     let size = this.nodeCount;
     this.sourceIndices = circuit.elements.map(e => {
-      const count = e.kind === "loadable-counter" ? e.params[0]! + 1 : e.kind === "adder" ? e.params[0]! + 1 : e.kind === "digital-comparator" ? 3 : e.kind === "bus-input" ? e.params[0]! : e.kind === "shift-register" ? e.type === "PisoShift" ? 1 : e.params[0]! : e.kind === "dac" ? 1 : e.kind === "adc" ? e.params[0]! : e.kind === "multiplexer" ? e.params[1] === 2 ? e.params[2]! : 1 : e.kind === "demultiplexer" ? 2 ** e.params[0]! : e.kind === "segment-decoder" ? 7 : e.kind === "vco" ? 3 : e.kind === "flip-flop" ? 2 : (e.kind === "decade" || e.kind === "binary-counter" || e.kind === "latch") ? e.params[0]! : ["controlled-voltage", "ammeter", "wattmeter", "voltage", "rail", "sweep", "am-source", "fm-source", "opamp", "comparator", "norton", "phase-comparator", "current-conveyor", "logic-input", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind) ? 1 : 0;
+      const count = e.kind === "loadable-counter" ? e.params[0]! + 1 : e.kind === "adder" ? e.params[0]! + 1 : e.kind === "digital-comparator" ? 3 : e.kind === "bus-input" ? e.params[0]! : e.kind === "shift-register" ? e.type === "PisoShift" ? 1 : e.params[0]! : e.kind === "dac" ? 1 : e.kind === "adc" ? e.params[0]! : e.kind === "multiplexer" ? e.params[1] === 2 ? e.params[2]! : 1 : e.kind === "demultiplexer" ? 2 ** e.params[0]! : e.kind === "segment-decoder" ? 7 : e.kind === "vco" ? 3 : e.kind === "flip-flop" ? 2 : (e.kind === "decade" || e.kind === "binary-counter" || e.kind === "latch") ? e.params[0]! : ["sequence-generator", "controlled-voltage", "ammeter", "wattmeter", "voltage", "rail", "sweep", "am-source", "fm-source", "opamp", "comparator", "norton", "phase-comparator", "current-conveyor", "logic-input", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind) ? 1 : 0;
       const offset = size; size += count; return count ? offset : -1;
     });
     for (const [i, e] of circuit.elements.entries()) if (!internalNodes.has(e) && e.label && ["label", "probe", "ammeter"].includes(e.kind)) {
@@ -898,7 +902,7 @@ export class CircuitSimulation {
     // linear circuit propagates one stage per step; analog devices can request
     // further solves that propagate those outputs within the same timestep.
     const nonlinear = this.solverCircuit.elements.some(e => ["controlled-voltage", "controlled-current", "diode", "led", "transistor", "mosfet", "jfet", "triode", "scr", "triac", "diac", "opamp", "comparator", "norton", "decade"].includes(e.kind) || e.kind === "segment-display" && e.params[2] === 1);
-    const hasLogic = this.solverCircuit.elements.some(e => ["and", "nand", "or", "nor", "xor", "xnor", "flip-flop", "loadable-counter", "binary-counter", "latch", "shift-register", "phase-comparator", "segment-decoder", "rom", "sram", "adc", "dac", "multiplexer", "demultiplexer", "timer", "decade"].includes(e.kind));
+    const hasLogic = this.solverCircuit.elements.some(e => ["sequence-generator", "and", "nand", "or", "nor", "xor", "xnor", "flip-flop", "loadable-counter", "binary-counter", "latch", "shift-register", "phase-comparator", "segment-decoder", "rom", "sram", "adc", "dac", "multiplexer", "demultiplexer", "timer", "decade"].includes(e.kind));
     const junctionOnly = !hasLogic && !this.solverCircuit.elements.some(e => e.kind === "opamp" || e.kind === "comparator" || e.kind === "norton");
     // Transistors and internal series junctions limit their own Newton steps.
     // Global damping as well changes their startup when logic is present.
@@ -1485,6 +1489,19 @@ export class CircuitSimulation {
       } else if (e.kind === "decimal-display" || e.kind === "segment-display") {
         digital[i] = e.kind === "segment-display" && this.steps === 1 && iteration === 0 ? 0
           : this.nodes[i]!.reduce((value, node, bit) => value + (node >= 0 && sampled[node]! > 2.5 ? 2 ** bit : 0), 0);
+      } else if (e.kind === "sequence-generator") {
+        const pins = this.nodes[i]!, count = e.params[0]!;
+        if (iteration === 0) {
+          const high = pins[0]! >= 0 && sampled[pins[0]!]! > 2.5;
+          // Position zero is the unclocked/reset state. Sample the previous
+          // completed interval, including the first rising clock after load.
+          if (high && !clockHigh[i]) digital[i] = digital[i]! < count + 1 ? digital[i]! + 1 : count + 1;
+          if (!(e.flags & 4) && digital[i]! > count) digital[i] = 1;
+          clockHigh[i] = high;
+        }
+        const bit = digital[i]! - 1;
+        const high = bit >= 0 && bit < count && ((e.params[2 + Math.floor(bit / 32)]! >>> (bit % 32)) & 1);
+        voltageSource(pins[1]!, -1, this.sourceIndices[i]!, high ? e.params[1]! : 0);
       } else if (e.kind === "shift-register") {
         const pins = this.nodes[i]!, count = e.params[0]!, parallel = e.type === "PisoShift";
         if (this.steps > 1 && iteration === 0) {
@@ -1952,6 +1969,8 @@ export class CircuitSimulation {
         for (let pin = 0; pin < 3; pin++) currents[2 * e.params[0]! + pin] = solution[this.sourceIndices[i]! + pin]!;
       } else if (e.kind === "segment-decoder") {
         for (let pin = 0; pin < 7; pin++) currents[pin] = solution[this.sourceIndices[i]! + pin]!;
+      } else if (e.kind === "sequence-generator") {
+        currents[1] = solution[this.sourceIndices[i]!]!;
       } else if (e.kind === "shift-register") {
         if (e.type === "PisoShift") currents[2] = solution[this.sourceIndices[i]!]!;
         else for (let bit = 0; bit < e.params[0]!; bit++) currents[bit + 2] = solution[this.sourceIndices[i]! + bit]!;
@@ -2066,6 +2085,7 @@ export class CircuitSimulation {
       parallelLoads.set(i, { ...previous, high: voltageAt(this.nodes[i]![0]!) > 2.5 });
     this.clockHigh = this.nodes.map((pins, i) => {
       const e = this.solverCircuit.elements[i]!;
+      if (e.kind === "sequence-generator") return clockHigh[i]!;
       if (e.kind !== "flip-flop" && e.kind !== "loadable-counter" && e.kind !== "binary-counter" && e.kind !== "latch" && e.kind !== "shift-register") return voltageAt(pins[0] ?? -1) > 2.5;
       const clock = e.kind === "loadable-counter" ? 2 * e.params[0]! : e.kind === "shift-register" ? 1 : e.kind === "latch" ? 2 * e.params[0]! : e.kind === "binary-counter" ? 0 : e.type !== "156" ? 3 : 1;
       return this.steps === 1 ? voltageAt(pins[clock]!) > 2.5 : clockHigh[i]!;

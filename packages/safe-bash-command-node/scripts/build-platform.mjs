@@ -51,8 +51,17 @@ const result = await build({
         const reset = source.replace(methods, method => method
           .replace(/return r \+ ([^;]+);/g, 'r += $1;')
           .replace('  return r;', '  this.lastNeed = this.lastTotal = 0;\n  return r;'));
+        // Decode the selected raw bytes, not typed-array numeric elements.
+        const writes = /(?:StringDecoder\.prototype\.write = function |function simpleWrite)\(buf\) \{/g;
+        assert.equal([...reset.matchAll(writes)].length, 2);
+        const views = reset.replace(writes, method => method + `
+  if (!Buffer.isBuffer(buf) && ArrayBuffer.isView(buf)) {
+    buf = Buffer.from(buf.buffer, buf.byteOffset, buf.byteLength);
+  }`)
+          // DataView has no length; let write() handle empty and nonempty views.
+          .replaceAll('buf && buf.length ? this.write(buf)', 'buf ? this.write(buf)');
         // Share the existing three-byte buffering and use the guest Buffer codec.
-        return { contents: reset
+        return { contents: views
           .replaceAll("case 'base64':", "case 'base64url': case 'base64':")
           .replaceAll(".toString('base64',", '.toString(this.encoding,'),
           loader: 'js',

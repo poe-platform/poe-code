@@ -40,6 +40,32 @@ const result = await build({
   bundle: true, write: false, format: 'cjs', platform: 'browser', target: 'es2022',
   external: ['buffer', 'util'],
   plugins: [{
+    name: 'lazy-url-query',
+    setup(build) {
+      build.onLoad({ filter: /\/core-js\/modules\/web\.url\.constructor\.js$/ }, async ({ path }) => {
+        const source = await readFile(path, 'utf8');
+        const update = 'this.query = this.searchParams.serialize() || null;';
+        const prototype = 'URLState.prototype = {';
+        assert.equal(source.split(update).length, 2);
+        assert.equal(source.split(prototype).length, 2);
+        // Keep core-js parsing and live parameter entries. Only materialize the
+        // query on a read; parser assignments replace any pending parameter edit.
+        return { contents: source.replace(update, 'this.queryDirty = true;')
+          .replace(prototype, prototype + `
+  get query() {
+    if (this.queryDirty) {
+      this.queryValue = this.searchParams.serialize() || null;
+      this.queryDirty = false;
+    }
+    return this.queryValue;
+  },
+  set query(value) {
+    this.queryValue = value;
+    this.queryDirty = false;
+  },`), loader: 'js' };
+      });
+    },
+  }, {
     name: 'util-format-buffer-compatibility',
     setup(build) {
       build.onLoad({ filter: /\/node-inspect-extracted\/dist\/inspect\.js$/ }, async ({ path }) => {

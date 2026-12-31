@@ -925,12 +925,12 @@ export class CircuitSimulation {
     return this.snapshot();
   }
 
-  private integrate(timeStep: number): void {
+  private integrate(timeStep: number): number {
     if (!Number.isFinite(timeStep) || timeStep <= 0 || timeStep > this.solverCircuit.timeStep)
       throw new Error("simulation time step must be positive and no larger than the circuit time step");
     if (!((this.circuit.flags ?? 0) & 64)) {
       if (!this.attempt(timeStep, this.limits.maxIterations)) throw new Error("circuit did not converge within the iteration limit");
-      return;
+      return timeStep;
     }
     const completed = this.state, minimum = this.circuit.minimumTimeStep ?? 5e-11;
     timeStep = Math.min(timeStep, this.adaptiveTimeStep);
@@ -960,7 +960,7 @@ export class CircuitSimulation {
           this.adaptiveTimeStep = Math.min(this.circuit.timeStep, this.adaptiveTimeStep * 2);
           this.quickSteps = 0;
         }
-        return;
+        return timeStep;
       }
       Object.assign(this, previous); this.quickSteps = 0;
       if (!retry) {
@@ -2597,16 +2597,21 @@ export class CircuitSimulation {
 
   advance(duration: number): CircuitState {
     if (!Number.isFinite(duration) || duration < 0) throw new Error("invalid simulation duration");
-    const count = duration === 0 ? 0 : Math.max(1, Math.ceil(duration / this.solverCircuit.timeStep - 1e-10));
+    const timeStep = this.solverCircuit.timeStep, intervals = duration / timeStep;
+    const roundoff = Number.EPSILON * Math.max(intervals, 1) * 4;
+    const count = duration === 0 ? 0 : Math.max(1, Math.ceil(intervals - 1e-10));
     if (count > this.limits.maxSteps - this.steps) throw new Error("circuit step limit exceeded");
     const end = this.state.time + duration;
-    for (let i = 0; this.state.time < end && (((this.circuit.flags ?? 0) & 64) || i < count); i++) {
-      const remaining = end - this.state.time;
-      // Preserve a full timestep when only subtraction roundoff makes it short.
-      // A spurious shorter step can move a sweep reversal to the next sample.
-      const roundoff = Number.EPSILON * Math.max(Math.abs(end), this.solverCircuit.timeStep) * 4;
-      if (i > 0 && remaining <= roundoff) break;
-      this.integrate(remaining >= this.solverCircuit.timeStep - roundoff ? this.solverCircuit.timeStep : remaining);
+    const clockRoundoff = Number.EPSILON * Math.max(Math.abs(end), timeStep) * 4;
+    // Full steps and adaptive halvings are exact in interval units. Accumulating
+    // the public clock in seconds can otherwise invent an extra final solve.
+    for (let elapsed = 0; elapsed < intervals;) {
+      const remaining = intervals - elapsed;
+      if (elapsed > 0 && (remaining <= roundoff || this.state.time === end)) break;
+      // Also accept endpoints obtained by subtracting public snapshot clocks.
+      // Their accumulated rounding must not shorten the last full step.
+      const fullStep = remaining >= 1 - roundoff || end - this.state.time >= timeStep - clockRoundoff;
+      elapsed += this.integrate(fullStep ? timeStep : remaining * timeStep) / timeStep;
     }
     return this.snapshot();
   }

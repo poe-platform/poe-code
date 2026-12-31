@@ -2,7 +2,7 @@ import {reflectionMethods, type ReflectionOperation} from "../reflection-frame.j
 import {retainValues} from "../resources.js";
 import {createNativeStringFrame, nativeStringMethods} from "../native-string-frame.js";
 import type { HostCallJournal } from "../host-call.js";
-import type { Budget } from "../budget.js";
+import {isFatalSandboxError, resumableBudgetErrors, type Budget} from "../budget.js";
 import type {PropertyOperationState} from "../property-operation-state.js";
 import { createDataCheckpoint } from "../data-checkpoint.js";
 import { createSandboxTemporalInstant } from "../temporal-instant.js";
@@ -185,16 +185,21 @@ export function createDateGlobal(
         // Bounded native reads are already charged at their call site.
         if (name.startsWith("toLocale")) return formatDateLocale(name, dateTime(receiver), args, budget, context);
         if (name.startsWith("set")) return coerceDateSetter(name, receiver, args, budget, context);
-        const value = method.invoke(receiver, args);
-        return typeof value === "string"
-          ? budget.allocateString(value)
-          : (value as SandboxValue);
+        const frame = context?.reflectionFrame;
+        const saved = frame?.state as {text: string} | undefined;
+        const value = saved?.text ?? method.invoke(receiver, args);
+        if (typeof value !== "string") return value as SandboxValue;
+        if (frame !== undefined) frame.state ??= {text: value};
+        try {return budget.allocateString(value);}
+        catch (error) {
+          if (frame !== undefined && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+          throw error;
+        }
       }
     });
     methods.set(name, closure);
-    if (name.startsWith("set") || name.startsWith("toLocale")) reflectionMethods.set(closure, `Date.${name}` as ReflectionOperation);
+    if (name.startsWith("set") || name.startsWith("to")) reflectionMethods.set(closure, `Date.${name}` as ReflectionOperation);
   }
-  reflectionMethods.set(methods.get("toJSON")!, "Date.toJSON");
   methods.set("toGMTString", methods.get("toUTCString")!);
   const toTemporalInstant = createSandboxClosure({
     guest: true, sandbox: true, name: "toTemporalInstant", length: 0,

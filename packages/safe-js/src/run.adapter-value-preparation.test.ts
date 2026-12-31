@@ -1,5 +1,5 @@
 import {expect,it} from "vitest";
-import {declareHostOperation,dump,run} from "./index.js";
+import {declareHostOperation,dump,restore,run,SnapshotValidationError} from "./index.js";
 
 it.each([
   {name:"then getter", setup:"const value={get then(){n++;mark();return resolve=>resolve(7);}};"},
@@ -24,13 +24,11 @@ it("rejects adapter preparation in delegated missing-throw cleanup",async()=>{
   let snapshot;
   try{await execution.pause();snapshot=JSON.parse(await dump(execution));}
   finally{execution.resume();expect(await execution).toMatchObject({ok:true,returnValue:7});}
+  expect(()=>restore(snapshot,{source})).not.toThrow();
   const generator=Object.values(snapshot.heap).find((v:any)=>v.kind==="guest-generator"&&Object.values(v.expressionStates??{}).some((s:any)=>s.iterator?.prepare!==undefined)) as any;
   const state=Object.values(generator.expressionStates).find((s:any)=>s.iterator?.prepare!==undefined) as any;
   state.phase="close";state.completion.type="throw";state.awaitState.closeOnReject=false;
-  const {restore}=await import("./restore.js");
-  const {restoreDump}=await import("./snapshot/dump-format.js");
-  expect(()=>restore(snapshot,{source})).toThrow();
-  expect(()=>restoreDump(JSON.stringify(snapshot),{source})).toThrow();
+  expect(()=>restore(snapshot,{source})).toThrow(SnapshotValidationError);
 });
 
 it.each(["done mismatch","operand mismatch","missing frame","conflicting cleanup","missing operand"])("rejects inconsistent adapter preparation: %s",async change=>{
@@ -41,6 +39,7 @@ it.each(["done mismatch","operand mismatch","missing frame","conflicting cleanup
   let snapshot;
   try{await execution.pause();snapshot=JSON.parse(await dump(execution));}
   finally{execution.resume();expect(await execution).toMatchObject({ok:true,returnValue:7});}
+  expect(()=>restore(snapshot,{source})).not.toThrow();
   const generator=Object.values(snapshot.heap).find((v:any)=>v.kind==="guest-generator"&&Object.values(v.expressionStates??{}).some((s:any)=>s.iterator?.prepare!==undefined)) as any;
   const state=Object.values(generator.expressionStates).find((s:any)=>s.iterator?.prepare!==undefined) as any;
   if(change==="done mismatch")state.iterator.prepare.done=true;
@@ -48,10 +47,7 @@ it.each(["done mismatch","operand mismatch","missing frame","conflicting cleanup
   else if(change==="missing frame")delete state.frame;
   else if(change==="conflicting cleanup")state.iterator.cleanup={reason:7};
   else delete state.iterator.prepare.value;
-  const {restore}=await import("./restore.js");
-  const {restoreDump}=await import("./snapshot/dump-format.js");
-  expect(()=>restore(snapshot,{source})).toThrow();
-  expect(()=>restoreDump(JSON.stringify(snapshot),{source})).toThrow();
+  expect(()=>restore(snapshot,{source})).toThrow(SnapshotValidationError);
 });
 
 it.each(["pending", "cleanup", "next value"])("continues adapter preparation into %s across successive checkpoints",async target=>{

@@ -1,5 +1,5 @@
 import {expect,it} from "vitest";
-import {declareHostOperation,dump,run} from "./index.js";
+import {declareHostOperation,dump,restore,run,SnapshotValidationError} from "./index.js";
 
 it.each([
   {name:"next then getter",next:"return {get then(){n++;mark();return r=>r({done:true,value:7});}};",close:"return {done:true,value:8};",operation:"next",expected:7},
@@ -60,6 +60,7 @@ it.each(["missing operand","missing frame","wrong operation","sync delegation","
   let snapshot;
   try{await execution.pause();snapshot=JSON.parse(await dump(execution));}
   finally{execution.resume();expect(await execution).toMatchObject({ok:true,returnValue:7});}
+  expect(()=>restore(snapshot,{source})).not.toThrow();
   const generator=Object.values(snapshot.heap).find((v:any)=>v.kind==="guest-generator"&&Object.values(v.expressionStates??{}).some((s:any)=>s.kind==="yield-delegate"&&s.frame!==undefined)) as any;
   const state=Object.values(generator.expressionStates).find((s:any)=>s.kind==="yield-delegate"&&s.frame!==undefined) as any;
   if(change==="missing operand")delete state.awaited;
@@ -67,8 +68,5 @@ it.each(["missing operand","missing frame","wrong operation","sync delegation","
   else if(change==="wrong operation")snapshot.heap[state.frame.id].operation="Reflect.get";
   else if(change==="sync delegation")state.async=false;
   else delete state.phase;
-  const {restore}=await import("./restore.js");
-  const {restoreDump}=await import("./snapshot/dump-format.js");
-  expect(()=>restore(snapshot,{source})).toThrow();
-  expect(()=>restoreDump(JSON.stringify(snapshot),{source})).toThrow();
+  expect(()=>restore(snapshot,{source})).toThrow(SnapshotValidationError);
 });

@@ -29,7 +29,7 @@ export function createSandboxDateTimeFormat(locales: string | string[], options:
   // overrides the saved cycle with the locale's default h12/h23 alternative.
   if (restoring) delete input.hour12;
   else if (typeof input.calendar === "string" && ["islamic", "islamic-rgsa"].includes(input.calendar.toLowerCase())) delete input.calendar;
-  const native = new NativeDateTimeFormat(restoring ? locales : dateTimeFormatLocales(locales), input);
+  const native = new NativeDateTimeFormat(restoring ? locales : dateTimeFormatLocales(locales, input), input);
   const value = Object.create(null) as SandboxObject;
   // Older ICU formatters replace named aliases with primary identifiers.
   // Resolve casing with the same IANA identifier rules as Temporal instead.

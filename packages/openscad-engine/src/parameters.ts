@@ -143,7 +143,7 @@ export async function extractParameters(source: string, options: ParameterOption
     if (parameter.type === "number" && bounds && bounds.length <= 3 && bounds.every((n): n is number => n !== undefined)) {
       let minimum = bounds.length === 1 ? 0 : bounds[0]!, maximum = bounds.at(-1)!;
       for (const n of Array.isArray(initial) ? initial : [initial as number]) {
-        if (n < minimum) { options.onDiagnostic?.({ severity: "warning", message: `Parameter "${name}": value ${n} is below the declared minimum ${minimum}, adjusting minimum value`, location }); minimum = n; }
+        if (bounds.length > 1 && n < minimum) { options.onDiagnostic?.({ severity: "warning", message: `Parameter "${name}": value ${n} is below the declared minimum ${minimum}, adjusting minimum value`, location }); minimum = n; }
         if (n > maximum) { options.onDiagnostic?.({ severity: "warning", message: `Parameter "${name}": value ${n} is above the declared maximum ${maximum}, adjusting maximum value`, location }); maximum = n; }
       }
       parameter.min = minimum; parameter.max = maximum; parameter.step = bounds.length === 3 ? bounds[1]! : 1;

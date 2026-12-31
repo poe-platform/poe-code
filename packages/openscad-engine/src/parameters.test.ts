@@ -39,6 +39,37 @@ test.each([
   }
 });
 
+// Recorded OpenSCAD 2026.11-RC1: the metadata zero in [10] is not a declared minimum.
+test.each([
+  { declared: -2, saved: 4 },
+  { declared: [-2, 3], saved: [4, 5] }
+])("accepts negative upper-only defaults without diagnostics: $declared", async ({ declared, saved }) => {
+  for (const values of [undefined, {}, { size: saved }]) {
+    const diagnostics: unknown[] = [];
+    expect(await extractParameters(`size=${JSON.stringify(declared)}; // [10]\necho(size);\n`, {
+      filename: "main.scad", ...(values ? { values } : {}), onDiagnostic: diagnostic => diagnostics.push(diagnostic)
+    })).toEqual({ title: "main", parameters: [
+      { name: "size", group: "Parameters", type: "number", initial: values?.size ?? declared, min: 0, max: 10, step: 1 }
+    ] });
+    expect(diagnostics).toEqual([]);
+  }
+});
+
+test.each([
+  { declared: -2, range: "[0:10]", min: -2, max: 10, warning: "below the declared minimum 0" },
+  { declared: [-2, 3], range: "[0:10]", min: -2, max: 10, warning: "below the declared minimum 0" },
+  { declared: 12, range: "[10]", min: 0, max: 12, warning: "above the declared maximum 10" },
+  { declared: [2, 12], range: "[10]", min: 0, max: 12, warning: "above the declared maximum 10" }
+])("retains declared bound warnings: $declared $range", async ({ declared, range, min, max, warning }) => {
+  const diagnostics: { message: string }[] = [];
+  const schema = await extractParameters(`size=${JSON.stringify(declared)}; // ${range}\n`, {
+    onDiagnostic: diagnostic => diagnostics.push(diagnostic)
+  });
+  expect(schema.parameters?.[0]).toMatchObject({ initial: declared, min, max });
+  expect(diagnostics).toHaveLength(1);
+  expect(diagnostics[0]?.message).toContain(warning);
+});
+
 test("reports adjusted bounds through source-located diagnostics", async () => {
   const diagnostics: { message: string; location: { file: string; line: number } }[] = [];
   await extractParameters('a=-2; // [0:10]\n', { filename: "parameters.scad", onDiagnostic: diagnostic => diagnostics.push(diagnostic) });

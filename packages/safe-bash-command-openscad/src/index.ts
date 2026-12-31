@@ -127,7 +127,10 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
               if (echoes && !args.outputs.some(output => output.format === "echo")) await diagnostics(echoes);
               for (const diagnostic of evaluation.diagnostics) await diagnostics(`${diagnostic.severity.toUpperCase()}: ${diagnostic.message} in file ${diagnostic.location.file}, line ${diagnostic.location.line}\n`);
             }
-            if (args.hardwarnings && evaluation.diagnostics.length) throw new Error("stopped because --hardwarnings is enabled");
+            if (args.hardwarnings && evaluation.diagnostics.length) {
+              if (!args.quiet) await diagnostics("openscad: stopped because --hardwarnings is enabled\n");
+              return { exitCode: 1 };
+            }
             if (outputs.some(output => output.preview === preview && output.format !== "echo")) {
               const pendingDiagnostics: Uint8Array[] = [];
               let diagnosticBytes = 0;

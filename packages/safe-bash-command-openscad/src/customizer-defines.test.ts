@@ -62,7 +62,8 @@ test.each([false, true])("retains genuine source overwrite warnings with SDK pre
   try {
     expect(result.exitCode).toBe(1);
     expect(result.stderr.includes('"a" was assigned')).toBe(!quiet);
-    expect(result.stderr).toContain("stopped because --hardwarnings is enabled");
+    if (quiet) expect(result.stderr).toBe("");
+    else expect(result.stderr).toContain("stopped because --hardwarnings is enabled");
     await expect(readFuseFile(result.fs, "/out.echo")).rejects.toMatchObject({ code: "ENOENT" });
   } finally { await result.fs.destroy(); }
 });

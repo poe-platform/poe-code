@@ -5834,8 +5834,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             throw new TypeError("Invalid raw JSON conversion.");
           if (conversion.property !== undefined) reference(conversion.property, ["object"]);
         }
-      } else if (progress.phase === "scan") {
-        if (typeof progress.text !== "string" || index > progress.text.length || progress.conversion !== undefined || node.call !== undefined)
+      } else if (progress.phase === "admit" || progress.phase === "scan") {
+        if (typeof progress.text !== "string" || (progress.phase === "admit" ? index !== 0 : index > progress.text.length) || progress.conversion !== undefined || node.call !== undefined)
           throw new TypeError("Invalid raw JSON admission.");
       } else throw new TypeError("Invalid raw JSON phase.");
     }

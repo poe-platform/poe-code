@@ -1,5 +1,5 @@
 import {retainValues} from "../resources.js";
-import type { Budget, CompileOwner } from "../budget.js";
+import {isFatalSandboxError, resumableBudgetErrors, type Budget, type CompileOwner} from "../budget.js";
 import {stringifyJson} from "./json-stringify.js";
 import { parseJson } from "./json-parse.js";
 import {reflectionMethods} from "../reflection-frame.js";
@@ -7,7 +7,7 @@ import { createRawJson, isRawJson } from "../raw-json.js";
 import { createIntrinsicObject, getSandboxPrototype, materializeFunctionProperties, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype } from "../object-model.js";
 import { hostFunctionMetadata } from "../host-function-metadata.js";
 import { registerBuiltinIdentities } from "../intrinsics.js";
-import { sandboxString, type PrimitiveConversionState } from "../string-coercion.js";
+import { objectToPrimitive, type PrimitiveConversionState } from "../string-coercion.js";
 import { CompileScope } from "../regex/compile-guard.js";
 import type { HostCallJournal } from "../host-call.js";
 import { wrapCallerInjectedBindings } from "../host-bridge.js";
@@ -71,18 +71,32 @@ export function createConsoleJsonGlobals(
         call: async ([value], context) => {
           const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
           const initial = {phase: "text", index: 0};
-          const state = (context?.reflectionFrame === undefined ? initial : context.reflectionFrame.state ??= initial) as {
+          const frame = context?.reflectionFrame;
+          const state = (frame === undefined ? initial : frame.state ??= initial) as {
             phase: string; index: number; text?: string; conversion?: PrimitiveConversionState;
           };
           const release = retainValues(budget, () => [value, state as unknown as SandboxValue]);
           try {
             if (state.phase === "text") {
-              state.text = await sandboxString(value, budget, context, new Set(), state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+              const primitive = value !== null && typeof value === "object"
+                ? await objectToPrimitive(value, budget, context, new Set(), "string", false,
+                  state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}) : value;
+              if (typeof primitive === "symbol") throw new TypeError("Cannot convert a Symbol value to a string");
+              if (typeof primitive === "function") throw new TypeError("Expected a sandbox value.");
+              state.text = String(primitive);
               delete state.conversion;
+              state.phase = "admit";
+            }
+            if (state.phase === "admit") {
+              budget.allocateString(state.text!);
               state.phase = "scan";
             }
             while (state.index < state.text!.length) {budget.visitNode(); state.index++;}
             return createRawJson(budget.allocateString(state.text!));
+          } catch (error) {
+            if (frame !== undefined && state.phase !== "text" && isFatalSandboxError(error) && error.budget === "stringLength")
+              resumableBudgetErrors.add(error);
+            throw error;
           } finally {release();}
         }
       }),

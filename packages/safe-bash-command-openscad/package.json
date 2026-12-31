@@ -27,7 +27,7 @@
   },
   "dependencies": {
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.80",
-    "openscad-engine": "npm:@poe-platform/openscad-engine@0.0.127"
+    "openscad-engine": "npm:@poe-platform/openscad-engine@0.0.132"
   },
   "devDependencies": {
     "typescript": "https://registry.npmjs.org/@typescript/typescript6/-/typescript6-6.0.2.tgz",

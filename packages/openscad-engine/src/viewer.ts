@@ -2,7 +2,10 @@
 export async function mountViewer(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>("canvas")!;
   const status = document.querySelector<HTMLElement>("#status")!;
-  const data = JSON.parse(document.querySelector("#model")!.textContent!) as { vertices: string[]; radius: number; flat: boolean };
+  const data = JSON.parse(document.querySelector("#model")!.textContent!) as {
+    vertices: string[]; radius: number; flat: boolean;
+    view: { target: number[]; right: number[]; up: number[]; eye: number[]; distance: number; height?: number; fieldOfView: number; perspective: boolean; custom: boolean };
+  };
   const gl = canvas.getContext("webgl", { antialias: true, alpha: false, preserveDrawingBuffer: true });
   if (!gl) { status.textContent = "This browser could not start the 3D viewer. Enable WebGL and reopen this file."; return; }
   const shader = (type: number, source: string): WebGLShader => {
@@ -13,13 +16,14 @@ export async function mountViewer(): Promise<void> {
   const program = gl.createProgram()!;
   gl.attachShader(program, shader(gl.VERTEX_SHADER, `
     attribute vec3 position; attribute vec3 normal; attribute vec4 color;
-    uniform vec3 right; uniform vec3 up; uniform vec3 eye;
+    uniform vec3 right; uniform vec3 up; uniform vec3 eye; uniform vec3 target;
     uniform float distance; uniform float span; uniform float aspect; uniform float perspective; uniform float isFlat;
+    uniform float near; uniform float far; uniform float focal;
     varying vec4 tint;
     void main(){
-      float x=dot(position,right), y=dot(position,up), z=distance-dot(position,eye);
-      float near=distance*0.001, far=distance+span*20.0;
-      if(perspective>0.5) gl_Position=vec4(x*2.41421356/aspect,y*2.41421356,((far+near)*z-2.0*far*near)/(far-near),z);
+      vec3 relative=position-target;
+      float x=dot(relative,right), y=dot(relative,up), z=distance-dot(relative,eye);
+      if(perspective>0.5) gl_Position=vec4(x*focal/aspect,y*focal,((far+near)*z-2.0*far*near)/(far-near),z);
       else gl_Position=vec4(x/(span*aspect),y/span,(2.0*z-far-near)/(far-near),1.0);
       float shade=isFlat>0.5?1.0:0.3+0.7*max(0.0,dot(normal,normalize(vec3(-0.4,-0.6,1.0))));
       tint=vec4(color.rgb*shade,color.a);
@@ -39,9 +43,13 @@ export async function mountViewer(): Promise<void> {
   }
   const uniform = (name: string): WebGLUniformLocation | null => gl.getUniformLocation(program, name);
   gl.uniform1f(uniform("isFlat"), data.flat ? 1 : 0);
+  gl.uniform3fv(uniform("target"), data.view.target);
+  gl.uniform1f(uniform("focal"), 1 / Math.tan(data.view.fieldOfView * Math.PI / 360));
   gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
   gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-  let azimuth = -0.98, elevation = 0.51, zoom = 1, perspective = false, frame = 0;
+  const projection = document.querySelector<HTMLButtonElement>("#projection")!;
+  const rotatable = !data.flat || data.view.custom;
+  let azimuth = 0, elevation = 0, zoom = 1, perspective = data.view.perspective, frame = 0;
   const draw = (): void => {
     frame = 0;
     const ratio = Math.min(window.devicePixelRatio || 1, 2), bounds = canvas.getBoundingClientRect();
@@ -49,20 +57,26 @@ export async function mountViewer(): Promise<void> {
     if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
     gl.viewport(0, 0, width, height); gl.clearColor(0.956, 0.964, 0.977, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const ca = Math.cos(azimuth), sa = Math.sin(azimuth), ce = Math.cos(elevation), se = Math.sin(elevation);
-    gl.uniform3fv(uniform("right"), data.flat ? [1, 0, 0] : [-sa, ca, 0]);
-    gl.uniform3fv(uniform("up"), data.flat ? [0, 1, 0] : [-se * ca, -se * sa, ce]);
-    gl.uniform3fv(uniform("eye"), data.flat ? [0, 0, 1] : [ce * ca, ce * sa, se]);
+    const { right, up, eye } = data.view;
+    gl.uniform3fv(uniform("right"), right.map((value, i) => value * ca - eye[i]! * sa));
+    gl.uniform3fv(uniform("up"), up.map((value, i) => value * ce - (eye[i]! * ca + right[i]! * sa) * se));
+    gl.uniform3fv(uniform("eye"), eye.map((value, i) => (value * ca + right[i]! * sa) * ce + up[i]! * se));
     const fit = Math.max(1, height / width);
-    gl.uniform1f(uniform("distance"), data.radius * 4 * zoom * fit);
-    gl.uniform1f(uniform("span"), data.radius * 1.125 * zoom * fit);
+    const distance = data.view.distance * zoom * (data.view.custom ? 1 : fit);
+    gl.uniform1f(uniform("distance"), distance);
+    gl.uniform1f(uniform("near"), Math.max(distance * 0.001, data.radius * 1e-6));
+    gl.uniform1f(uniform("far"), distance + data.radius * 2 + Math.hypot(...data.view.target));
+    gl.uniform1f(uniform("span"), (data.view.height === undefined ? data.radius * 1.125 * fit : data.view.height / 2) * zoom);
     gl.uniform1f(uniform("aspect"), width / height); gl.uniform1f(uniform("perspective"), perspective ? 1 : 0);
+    projection.textContent = perspective ? "Perspective" : "Orthographic";
+    projection.setAttribute("aria-pressed", String(perspective));
     gl.drawArrays(gl.TRIANGLES, 0, vertices.length / 10);
     canvas.dataset.rendered = "true";
   };
   const schedule = (): void => { if (!frame) frame = requestAnimationFrame(draw); };
-  const reset = (): void => { azimuth = -0.98; elevation = 0.51; zoom = 1; schedule(); };
+  const reset = (): void => { azimuth = 0; elevation = 0; zoom = 1; perspective = data.view.perspective; schedule(); };
   const changeZoom = (factor: number): void => { zoom = Math.max(0.05, Math.min(20, zoom * factor)); schedule(); };
-  const orbit = (x: number, y: number): void => { azimuth += x; elevation = Math.max(-1.55, Math.min(1.55, elevation + y)); schedule(); };
+  const orbit = (x: number, y: number): void => { if (!rotatable) return; azimuth += x; elevation = Math.max(-1.55, Math.min(1.55, elevation + y)); schedule(); };
   const pointers = new Map<number, { x: number; y: number }>();
   canvas.addEventListener("pointerdown", event => { canvas.setPointerCapture(event.pointerId); pointers.set(event.pointerId, { x: event.clientX, y: event.clientY }); });
   canvas.addEventListener("pointermove", event => {
@@ -90,15 +104,12 @@ export async function mountViewer(): Promise<void> {
   document.querySelector("#reset")!.addEventListener("click", reset);
   document.querySelector("#zoom-in")!.addEventListener("click", () => changeZoom(0.8));
   document.querySelector("#zoom-out")!.addEventListener("click", () => changeZoom(1.25));
-  document.querySelector("#projection")!.addEventListener("click", event => {
-    perspective = !perspective; const button = event.currentTarget as HTMLButtonElement;
-    button.textContent = perspective ? "Perspective" : "Orthographic"; button.setAttribute("aria-pressed", String(perspective)); schedule();
-  });
+  projection.addEventListener("click", () => { perspective = !perspective; schedule(); });
   document.querySelector("#save-image")!.addEventListener("click", () => {
     draw(); const link = document.createElement("a"); link.download = "model.png"; link.href = canvas.toDataURL("image/png"); link.click();
   });
   canvas.addEventListener("webglcontextlost", event => { event.preventDefault(); status.textContent = "Graphics context lost. Reopen the file to restore the view."; });
   new ResizeObserver(schedule).observe(canvas);
-  status.textContent = data.flat ? "Scroll to zoom · R to reset" : "Drag to orbit · Scroll to zoom · Arrow keys to rotate";
+  status.textContent = rotatable ? "Drag to orbit · Scroll to zoom · Arrow keys to rotate" : "Scroll to zoom · R to reset";
   draw();
 }

@@ -213,6 +213,8 @@ The HTML file contains compressed model data, styles and viewer code. Open it of
 browser with WebGL; no server or external assets are needed. Image rendering
 uses a software renderer and works without a browser. `camera` accepts `eye`,
 `target`, optional `up`, `projection`, `fieldOfView`, and orthographic `height`.
+Pass the same `camera` to `exportHtml` to retain the image's viewpoint in the
+offline viewer. Reset view restores that camera, including its projection.
 RGBA `background` can be transparent. `maxPixels` defaults to 16,777,216;
 model and HTML exports accept `maxOutputBytes` (128 MiB by default), as does
 the second argument to `encodePng`. All asynchronous operations accept `signal`.

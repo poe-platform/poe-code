@@ -2,16 +2,9 @@ import { GeometryBudget, type GeometryOptions } from "./geometry-budget.js";
 import { cross, dot, meshBounds, normalize, subtract, type Color, type Geometry, type Mesh, type Vec3 } from "./mesh.js";
 import { triangulateRegion } from "./triangulate.js";
 import { triangulateFace } from "./topology.js";
+import { cameraFrame, type Camera } from "./camera.js";
+export type { Camera } from "./camera.js";
 
-export interface Camera {
-  eye: Vec3;
-  target: Vec3;
-  up?: Vec3;
-  projection?: "orthographic" | "perspective";
-  fieldOfView?: number;
-  /** Visible height in model units for an orthographic camera. */
-  height?: number;
-}
 export interface RenderOptions extends GeometryOptions {
   width?: number;
   height?: number;
@@ -45,11 +38,9 @@ function* rasterize(geometry: Geometry, options: RenderOptions, budget: Geometry
   const radius = Math.hypot(...subtract(bounds.max, bounds.min)) / 2 || 1;
   const direction: Vec3 = geometry.dimension === 2 ? [0, 0, 1] : normalize([4, -6, 4]);
   const camera = options.camera ?? { eye: center.map((n, i) => n + direction[i]! * radius * 4) as Vec3, target: center, up: geometry.dimension === 2 ? [0, 1, 0] as Vec3 : [0, 0, 1] as Vec3 };
-  if (![...camera.eye, ...camera.target, ...(camera.up ?? [0, 0, 1])].every(Number.isFinite)) throw new TypeError("camera coordinates must be finite");
-  const forward = normalize(subtract(camera.target, camera.eye)), right = normalize(cross(forward, camera.up ?? [0, 0, 1])), up = cross(right, forward);
-  if (dot(right, right) === 0 || dot(forward, forward) === 0) throw new TypeError("camera direction and up vector must be distinct and nonzero");
-  const viewHeight = camera.height ?? radius * 2.25 * Math.max(1, height / width), fieldOfView = camera.fieldOfView ?? 45;
-  if (!Number.isFinite(viewHeight) || viewHeight <= 0 || !Number.isFinite(fieldOfView) || fieldOfView <= 0 || fieldOfView >= 180) throw new RangeError("invalid camera height or field of view");
+  const { forward, right, up, fieldOfView } = cameraFrame(camera);
+  const viewHeight = camera.height ?? radius * 2.25 * Math.max(1, height / width);
+  if (!Number.isFinite(viewHeight) || viewHeight <= 0) throw new RangeError("invalid camera height or field of view");
   const perspective = camera.projection === "perspective", focal = height / (2 * Math.tan(fieldOfView * Math.PI / 360));
   const near = Math.max(radius * 1e-6, Number.MIN_VALUE), light = normalize([-0.4, -0.6, 1]);
   const view: Vec3[] = [];

@@ -231,8 +231,25 @@ function* polygons(mesh: Mesh, budget: GeometryBudget): Generator<void, Polygon[
 
 function* meshTree(mesh: Mesh, epsilon: number, budget: GeometryBudget): Generator<void, BspNode> {
   const root: BspNode = { polygons: [] };
-  const faces = yield* polygons(mesh, budget);
+  let faces = yield* polygons(mesh, budget);
   if (!mesh.convex) { yield* build(root, faces, epsilon, budget); return root; }
+  if (faces.length > 32) {
+    // Test well-separated supporting planes first. Ordered latitude rings
+    // otherwise make an outside face visit most of a curved solid's planes.
+    // Convex half-spaces commute, so this only changes rejection work.
+    const leading = new Set<Polygon>();
+    for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) {
+      if (x === 0 && y === 0 && z === 0) continue;
+      let best = -Infinity, selected = faces[0]!;
+      for (const face of faces) {
+        if (budget.step()) yield;
+        const score = face.plane.normal[0] * x + face.plane.normal[1] * y + face.plane.normal[2] * z;
+        if (score > best) { best = score; selected = face; }
+      }
+      leading.add(selected);
+    }
+    faces = [...leading, ...faces.filter(face => !leading.has(face))];
+  }
   // A convex solid is the intersection of the back half-spaces of its faces.
   // Its BSP has no front branches, so no polygon partitioning is necessary.
   let node = root;

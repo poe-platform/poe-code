@@ -1,8 +1,15 @@
 import type { CircuitExpression } from "./expression.js";
 export type Point = readonly [number, number];
-export type ElementKind = "controlled-voltage" | "controlled-current" | "wire" | "ground" | "resistor" | "lamp" | "fuse" | "memristor" | "potentiometer" | "current-conveyor" | "gyrator" | "relay" | "capacitor" | "inductor" | "transformer" | "tapped-transformer" | "transmission-line" | "crystal" |
+export type ElementKind = "subcircuit" | "controlled-voltage" | "controlled-current" | "wire" | "ground" | "resistor" | "lamp" | "fuse" | "memristor" | "potentiometer" | "current-conveyor" | "gyrator" | "relay" | "capacitor" | "inductor" | "transformer" | "tapped-transformer" | "transmission-line" | "crystal" |
   "voltage" | "rail" | "sweep" | "am-source" | "fm-source" | "current" | "ammeter" | "wattmeter" | "spark-gap" | "diac" | "analog-switch" | "switch" | "probe" | "audio-output" | "text" | "box" | "line" | "scope" | "label" | "diode" | "led" | "opamp" | "comparator" | "norton" |
   "instruction-display" | "adder" | "bus-input" | "bus-splitter" | "digital-comparator" | "logic-input" | "logic-output" | "decimal-display" | "segment-display" | "segment-decoder" | "rom" | "sram" | "adc" | "dac" | "multiplexer" | "demultiplexer" | "loadable-counter" | "binary-counter" | "latch" | "shift-register" | "vco" | "phase-comparator" | "inverter" | "schmitt" | "and" | "nand" | "or" | "nor" | "xor" | "xnor" | "flip-flop" | "timer" | "decade" | "transistor" | "mosfet" | "jfet" | "triode" | "scr" | "triac";
+
+export interface SubcircuitPort {
+  readonly label: string;
+  readonly node: number;
+  readonly side: number;
+  readonly position: number;
+}
 
 export interface CircuitElement {
   readonly kind: ElementKind;
@@ -16,6 +23,14 @@ export interface CircuitElement {
   readonly label: string;
   readonly line: number;
   readonly expression?: CircuitExpression;
+  /** Explicit local electrical nodes inside a subcircuit model. */
+  readonly localNodes?: readonly number[];
+  readonly subcircuit?: {
+    readonly width: number;
+    readonly height: number;
+    readonly ports: readonly SubcircuitPort[];
+    readonly circuit: Circuit;
+  };
 }
 export interface ScopePlot {
   readonly element: number;

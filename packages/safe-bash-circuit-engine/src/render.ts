@@ -38,6 +38,13 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
   // Fixed source annotations reserve their space before automatic values are placed.
   const labelBoxes: { left: number; top: number; right: number; bottom: number }[] = [];
   const points = circuit.elements.flatMap((e, index) => {
+    if (e.kind === "subcircuit") {
+      const spacing = e.flags & 2 ? 16 : 32, rotated = Boolean(e.flags & 4096), model = e.subcircuit!;
+      const left = e.start[0] + spacing / 2, top = e.start[1] - spacing / 2;
+      const right = left + spacing * (rotated ? model.height : model.width), bottom = top + spacing * (rotated ? model.width : model.height);
+      labelBoxes.push({ left, top, right, bottom });
+      return [...elementPins(e, circuit.flags), [left, top] as const, [right, bottom] as const];
+    }
     if (e.kind === "gyrator") return elementPins(e, circuit.flags);
     if (e.kind === "ground") return groundPoints(e);
     if (e.type === "rw") {
@@ -134,6 +141,23 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       : element.kind === "mosfet" ? element.flags & 1 ? "P-MOSFET" : "N-MOSFET"
         : element.kind === "jfet" ? element.flags & 1 ? "P-JFET" : "N-JFET" : element.kind === "norton" ? "Norton" : element.kind;
     emit(`<g data-element="${index}" data-kind="${element.kind}" stroke="${color}"><title>${escape(`${name}: ${formatQuantity(measurement.voltage, "V")}, ${formatQuantity(measurement.current, "A")}`)}</title>`);
+    if (element.kind === "subcircuit") {
+      const model = element.subcircuit!, spacing = element.flags & 2 ? 16 : 32, rotated = Boolean(element.flags & 4096);
+      const left = x + spacing / 2, top = y - spacing / 2;
+      const width = spacing * (rotated ? model.height : model.width), height = spacing * (rotated ? model.width : model.height);
+      emit(`<rect x="${f(left)}" y="${f(top)}" width="${f(width)}" height="${f(height)}" rx="6" fill="${palette.surface}" stroke="${palette.border}"/>`);
+      elementPins(element, circuit.flags).forEach(([px, py], pin) => {
+        const bx = Math.max(left, Math.min(left + width, px)), by = Math.max(top, Math.min(top + height, py));
+        const vertical = py < top || py > top + height, overline = model.ports[pin]!.label.startsWith("/");
+        const name = overline ? model.ports[pin]!.label.slice(1) : model.ports[pin]!.label;
+        const size = Math.min(spacing === 16 ? 7 : 9, (vertical ? spacing - 2 : width / 2 - 8) / Math.max(1, name.length * .65));
+        emit(`<path d="M${f(px)} ${f(py)}L${f(bx)} ${f(by)}" stroke="${voltageColor(measurement.voltages[pin]!)}"/>`);
+        emit(text(vertical ? px : bx + (px < left ? 5 : -5), vertical ? by + (py < top ? size + 3 : spacing === 16 ? -size - 8 : -4) : by + size / 3,
+          name, palette.muted, size, vertical ? "middle" : px < left ? "start" : "end", overline));
+        emit(`<circle cx="${f(px)}" cy="${f(py)}" r="2.5" fill="${voltageColor(measurement.voltages[pin]!)}" stroke="none"/>`);
+      });
+      emit("</g>"); continue;
+    }
     if (element.kind === "bus-splitter") {
       const spacing = element.flags & 1 ? 16 : 32, rotated = Boolean(element.flags & 4096);
       const bodyX = x + spacing / 2, bodyY = y - spacing / 2;

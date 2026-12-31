@@ -3,6 +3,18 @@ import type { CircuitElement, Point } from "./types.js";
 /** Terminal locations in the source coordinate system, shared by solver and drawing. */
 export function elementPins(element: CircuitElement, circuitFlags = 0): readonly Point[] {
   if (["text", "box", "line", "scope"].includes(element.kind)) return [];
+  if (element.kind === "subcircuit") {
+    const { width, height, ports } = element.subcircuit!;
+    const [x, y] = element.start, spacing = element.flags & 2 ? 16 : 32, rotated = Boolean(element.flags & 4096);
+    return ports.map(({ side, position }): Point => {
+      const column = side < 2 ? position + 1 : side === 2 ? 0 : width + 1;
+      const row = side < 2 ? side === 0 ? -1 : height : position;
+      let a = rotated ? row + 1 : column, b = rotated ? column - 1 : row;
+      if (element.flags & 1024) a = (rotated ? height + 1 : width + 1) - a;
+      if (element.flags & 2048) b = (rotated ? width - 1 : height - 1) - b;
+      return [x + spacing * a, y + spacing * b];
+    });
+  }
   if (element.kind === "adder") {
     const [x, y] = element.start, bits = element.params[0]!, half = element.type === "HalfAdder";
     const spacing = element.flags & 1 ? 16 : 32, bus = element.params[1] === 2, height = half ? 2 : bus ? 3 : 2 * bits + 1, rotated = Boolean(element.flags & 4096);

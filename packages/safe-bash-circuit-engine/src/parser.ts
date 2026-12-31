@@ -1,11 +1,11 @@
 import { parseExpression, type CircuitExpression } from "./expression.js";
 import { readLegacyScope } from "./scopes.js";
-import { xmlCircuitRecords } from "./xml.js";
+import { xmlCircuitRecords, type XmlCircuitRecords } from "./xml.js";
 import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, type ElementKind } from "./types.js";
 
 const kinds: Readonly<Record<string, ElementKind>> = {
   "212": "controlled-voltage", "213": "controlled-current", cv: "controlled-voltage", ci: "controlled-current",
-  ins: "instruction-display", FullAdder: "adder", HalfAdder: "adder", bli: "bus-input", bs: "bus-splitter", dcmp: "digital-comparator",
+  cc: "subcircuit", ins: "instruction-display", FullAdder: "adder", HalfAdder: "adder", bli: "bus-input", bs: "bus-splitter", dcmp: "digital-comparator",
   "206": "triac", "203": "diac", "177": "scr", "173": "triode", "169": "tapped-transformer",
   Fuse: "fuse", "181": "lamp", WattmeterTrue: "wattmeter",
   w: "wire", rw: "wire", g: "ground", r: "resistor", ThermistorNTC: "resistor", m: "memristor", c: "capacitor", pc: "capacitor", l: "inductor", T: "transformer", cr: "crystal", Gyrator: "gyrator",
@@ -30,11 +30,13 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
   const limits = circuitLimits(options);
   if (source.length > limits.maxInputBytes || new TextEncoder().encode(source).length > limits.maxInputBytes)
     throw new Error("circuit input byte limit exceeded");
-  const elements: CircuitElement[] = [];
-  let timeStep = 5e-6, displayFlags = 1;
   const xml = source.trimStart().startsWith("<");
-  let hasHeader = xml;
-  const parsed = xml ? xmlCircuitRecords(source, limits) : { records: source.split("\n").map(tokens), scopes: [] };
+  return parseRecords(xml ? xmlCircuitRecords(source, limits) : { records: source.split("\n").map(tokens), scopes: [], nodes: new Map(), subcircuits: new Map() }, limits, xml);
+}
+
+function parseRecords(parsed: XmlCircuitRecords, limits: CircuitLimits, xml: boolean): Circuit {
+  const elements: CircuitElement[] = [];
+  let timeStep = 5e-6, displayFlags = 1, hasHeader = xml;
   const { records, scopes } = parsed;
   const legacyScopes: { words: string[]; embeddedElement?: number }[] = [];
   const transistorModels = new Map<string, number[]>();
@@ -89,7 +91,12 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
     if (!Number.isSafeInteger(flags) || flags < 0) fail("invalid flags");
     let params: number[] = [], label = "";
     let expression: CircuitExpression | undefined;
-    if (kind === "controlled-voltage" || kind === "controlled-current") {
+    const custom = parsed.subcircuits.get(elements.length);
+    if (kind === "subcircuit") {
+      if (!custom) fail("subcircuit requires an XML model");
+      if (flags & ~7171) fail("unsupported subcircuit flags");
+      label = words[6]!;
+    } else if (kind === "controlled-voltage" || kind === "controlled-current") {
       const chip = type === "212" || type === "213";
       params = [chip ? number(6, 2) : 0];
       if (chip && (!Number.isInteger(params[0]) || params[0]! < 1 || params[0]! > 26)) fail("controlled source input count must be 1..26");
@@ -487,6 +494,8 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
     elements.push(Object.freeze({ kind: kind!, type, start: [coordinates[0]!, coordinates[1]!] as const,
       end: [coordinates[2]!, coordinates[3]!] as const, flags, params: Object.freeze(params),
       ...(expression === undefined ? {} : { expression }),
+      ...(parsed.nodes.has(elements.length) ? { localNodes: Object.freeze(parsed.nodes.get(elements.length)!) } : {}),
+      ...(custom ? { subcircuit: Object.freeze({ width: custom.width, height: custom.height, ports: Object.freeze(custom.ports), circuit: parseRecords(custom.content, limits, true) }) } : {}),
       ...(maxBrightnessCurrent === undefined ? {} : { maxBrightnessCurrent }), label, line: index + 1 }));
   }
   if (!elements.length && !hasHeader) throw new Error("circuit contains no elements");

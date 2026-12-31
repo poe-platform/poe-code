@@ -195,7 +195,7 @@ function connectorCurrents(circuit: Circuit, elements: ElementState[], terminals
       if (edge.b >= 0) currents[edge.b] = currents[edge.b]! - amperes;
       const kind = circuit.elements[edge.index]!.kind;
       const bus = kind === "bus-splitter" || kind === "wire" && currents.length > 2 || kind === "label" && currents.length > 1;
-      elements[edge.index] = { ...state, currents, current: kind === "bus-splitter" ? 0
+      elements[edge.index] = { ...state, currents, current: kind === "bus-splitter" || kind === "subcircuit" ? 0
         : bus ? currents.slice(0, kind === "wire" ? currents.length / 2 : currents.length).reduce((sum, value) => sum + value, 0) : currents[0]! };
       charge(entry.parent!, value);
     }
@@ -204,6 +204,7 @@ function connectorCurrents(circuit: Circuit, elements: ElementState[], terminals
 
 export class CircuitSimulation {
   readonly circuit: Circuit;
+  private readonly solverCircuit: Circuit;
   readonly limits: CircuitLimits;
   private readonly expressionReferences = new Map<string, number>();
   private readonly expressionOutputs = new Map<number, number>();
@@ -250,6 +251,26 @@ export class CircuitSimulation {
   constructor(circuit: Circuit, options: Partial<CircuitLimits> = {}) {
     this.circuit = circuit;
     this.limits = circuitLimits(options);
+    const elements = [...circuit.elements];
+    const internalNodes = new Map<CircuitElement, string[]>();
+    const ports = new Map<number, string[]>();
+    for (let index = 0; index < elements.length; index++) {
+      const model = elements[index]!.subcircuit;
+      if (!model) continue;
+      const nodeKey = (node: number): string => node === 0 ? "ground" : `subcircuit:${index}:${node}`;
+      ports.set(index, model.ports.map(port => nodeKey(port.node)));
+      for (const element of model.circuit.elements) {
+        if (elements.length >= this.limits.maxElements) throw new Error("circuit element limit exceeded");
+        const pins = elementPins(element, circuit.flags);
+        if (!element.localNodes || element.localNodes.length !== pins.length) throw new Error("subcircuit terminal/node count mismatch");
+        if (element.expression) throw new Error("unsupported subcircuit controlled expression");
+        const instance = { ...element };
+        internalNodes.set(instance, element.localNodes.map(nodeKey));
+        elements.push(instance);
+      }
+    }
+    circuit = { ...circuit, elements };
+    this.solverCircuit = circuit;
     if (circuit.elements.length > this.limits.maxElements) throw new Error("circuit element limit exceeded");
     const parent = new Map<string, string>();
     const key = (point: Point): string => point.join(",");
@@ -264,6 +285,7 @@ export class CircuitSimulation {
     const union = (a: string, b: string): void => { parent.set(root(a), root(b)); };
     root("ground");
     for (const element of circuit.elements) {
+      if (internalNodes.has(element)) continue;
       const selected = closedSwitchPin(element);
       if (element.kind === "wire") union(key(element.start), key(element.end));
       if (selected >= 0) union(key(element.start), key(elementPins(element, circuit.flags)[selected]!));
@@ -272,7 +294,7 @@ export class CircuitSimulation {
     // Bus width follows ideal wires and named nets, while each bit retains a
     // separate electrical node. Ordinary components connect to bit zero.
     const widths = new Map<string, number>();
-    for (const e of circuit.elements) if (e.kind === "bus-input" || e.kind === "instruction-display" || e.kind === "bus-splitter") {
+    for (const e of circuit.elements.filter(e => !internalNodes.has(e))) if (e.kind === "bus-input" || e.kind === "instruction-display" || e.kind === "bus-splitter") {
       const pins = elementPins(e, circuit.flags), total = e.params[0]! * (e.kind === "bus-splitter" ? e.params[1]! : 1);
       const net = root(key(pins[0]!));
       widths.set(net, Math.max(widths.get(net) ?? 1, total));
@@ -281,33 +303,33 @@ export class CircuitSimulation {
         widths.set(output, Math.max(widths.get(output) ?? 1, e.params[1]!));
       }
     }
-    for (const e of circuit.elements) if ((e.kind === "digital-comparator" || e.kind === "adder") && e.params[1] === 2) {
+    for (const e of circuit.elements.filter(e => !internalNodes.has(e))) if ((e.kind === "digital-comparator" || e.kind === "adder") && e.params[1] === 2) {
       const pins = elementPins(e, circuit.flags);
       for (const pin of [0, e.params[0]!, ...(e.kind === "adder" ? [2 * e.params[0]!] : [])]) {
         const net = root(key(pins[pin]!)); widths.set(net, Math.max(widths.get(net) ?? 1, e.params[0]!));
       }
     }
-    for (const e of circuit.elements) if (e.kind === "binary-counter" && e.params[e.params[0]! + 3] === 2) {
+    for (const e of circuit.elements.filter(e => !internalNodes.has(e))) if (e.kind === "binary-counter" && e.params[e.params[0]! + 3] === 2) {
       const net = root(key(elementPins(e, circuit.flags)[2]!));
       widths.set(net, Math.max(widths.get(net) ?? 1, e.params[0]!));
     }
-    for (const e of circuit.elements) if (e.kind === "decimal-display" && e.params[2] === 2) {
+    for (const e of circuit.elements.filter(e => !internalNodes.has(e))) if (e.kind === "decimal-display" && e.params[2] === 2) {
       const net = root(key(elementPins(e, circuit.flags)[0]!));
       widths.set(net, Math.max(widths.get(net) ?? 1, e.params[0]!));
     }
-    for (const e of circuit.elements) if (e.kind === "latch" && e.params[e.params[0]! + 1] === 2 || e.kind === "loadable-counter" && e.params[2] === 2) {
+    for (const e of circuit.elements.filter(e => !internalNodes.has(e))) if (e.kind === "latch" && e.params[e.params[0]! + 1] === 2 || e.kind === "loadable-counter" && e.params[2] === 2) {
       const pins = elementPins(e, circuit.flags);
       for (const pin of [0, e.params[0]!]) {
         const net = root(key(pins[pin]!)); widths.set(net, Math.max(widths.get(net) ?? 1, e.params[0]!));
       }
     }
-    for (const e of circuit.elements) if (e.kind === "multiplexer" && e.params[1] === 2) {
+    for (const e of circuit.elements.filter(e => !internalNodes.has(e))) if (e.kind === "multiplexer" && e.params[1] === 2) {
       const pins = elementPins(e, circuit.flags), lanes = e.params[2]!, count = 2 ** e.params[0]!;
       for (const pin of [...Array.from({ length: count }, (_, channel) => channel * lanes), pins.length - lanes]) {
         const net = root(key(pins[pin]!)); widths.set(net, Math.max(widths.get(net) ?? 1, lanes));
       }
     }
-    for (const e of circuit.elements) if ((e.kind === "rom" || e.kind === "sram") && e.params[2] === 2) {
+    for (const e of circuit.elements.filter(e => !internalNodes.has(e))) if ((e.kind === "rom" || e.kind === "sram") && e.params[2] === 2) {
       const pins = elementPins(e, circuit.flags), address = e.params[0]!, data = e.params[1]!, controls = e.kind === "sram" ? 2 : 1;
       for (const [pin, width] of [[controls, address], [controls + address, data], ...(e.flags & 8 ? [[controls + address + data, data]] : [])]) {
         const net = root(key(pins[pin!]!)); widths.set(net, Math.max(widths.get(net) ?? 1, width!));
@@ -315,7 +337,10 @@ export class CircuitSimulation {
     }
     const laneKey = (point: Point, bit: number): string => key(point) + (bit ? `:bit${bit}` : "");
     this.terminalKeys = circuit.elements.map(e => {
+      const explicit = internalNodes.get(e);
+      if (explicit) return explicit;
       const pins = elementPins(e, circuit.flags), width = widths.get(root(key(e.start))) ?? 1;
+      if (e.kind === "subcircuit" && pins.some(point => (widths.get(root(key(point))) ?? 1) > 1)) throw new Error("unsupported subcircuit bus port");
       if (e.kind === "wire") return [e.start, e.end].flatMap(point => Array.from({ length: width }, (_, bit) => laneKey(point, bit)));
       if (e.kind === "label") return Array.from({ length: width }, (_, bit) => laneKey(e.start, bit));
       if (e.kind === "switch" && pins.some(point => (widths.get(root(key(point))) ?? 1) > 1)) throw new Error("unsupported bus switch");
@@ -337,11 +362,13 @@ export class CircuitSimulation {
     const connectorEdges: ConnectorEdge[] = [];
     for (const [index, e] of circuit.elements.entries()) {
       const pins = this.terminalKeys[index]!, selected = closedSwitchPin(e);
-      if (e.kind === "wire" || e.kind === "bus-splitter") {
+      if (e.kind === "subcircuit") {
+        pins.forEach((from, pin) => connectorEdges.push({ index, from, to: ports.get(index)![pin]!, a: pin, b: -1 }));
+      } else if (e.kind === "wire" || e.kind === "bus-splitter") {
         const width = pins.length / 2;
         for (let bit = 0; bit < width; bit++) connectorEdges.push({ index, from: pins[bit]!, to: pins[bit + width]!, a: bit, b: bit + width });
       } else if (e.kind === "ground") connectorEdges.push({ index, from: pins[0]!, to: "ground", a: 0, b: -1 });
-      else if (e.kind === "label") pins.forEach((from, bit) => connectorEdges.push({ index, from, to: `label:${e.label}` + (bit ? `:bit${bit}` : ""), a: bit, b: -1 }));
+      else if (e.kind === "label" && !internalNodes.has(e)) pins.forEach((from, bit) => connectorEdges.push({ index, from, to: `label:${e.label}` + (bit ? `:bit${bit}` : ""), a: bit, b: -1 }));
       else if (selected >= 0) connectorEdges.push({ index, from: pins[0]!, to: pins[selected]!, a: 0, b: selected });
     }
     this.connectorEdges = connectorEdges;
@@ -362,14 +389,14 @@ export class CircuitSimulation {
     for (const [i, e] of circuit.elements.entries()) {
       connectingElement = i;
       if (e.kind === "logic-output" && e.flags & 4) {
-        connect(root(key(e.start)), ground);
+        connect(root(this.terminalKeys[i]![0]!), ground);
         continue;
       }
       if (["text", "box", "line", "audio-output", "logic-output"].includes(e.kind)
         || e.kind === "probe" && !(e.params[0]! > 0)) continue;
       const pins = this.terminalKeys[i]!.map(root);
       if (e.kind === "bus-input") { pins.forEach(pin => connect(pin, ground)); continue; }
-      if (e.kind === "wire" || e.kind === "label" || e.kind === "bus-splitter") { pins.forEach(pin => connect(pin, pin)); continue; }
+      if (e.kind === "subcircuit" || e.kind === "wire" || e.kind === "label" || e.kind === "bus-splitter") { pins.forEach(pin => connect(pin, pin)); continue; }
       if (e.kind === "switch" || e.kind === "current") {
         for (const pin of pins) connect(pin, pin);
         continue; // Current sources supply no return path; closed switches are unioned above.
@@ -499,7 +526,7 @@ export class CircuitSimulation {
     const initialCurrents = circuit.elements.map(e => e.kind === "current" ? e.params[0]! : e.kind === "inductor" ? e.params[1]! : 0);
     for (const [index, e] of circuit.elements.entries()) {
       if (!initialCurrents[index]) continue;
-      const start = root(key(e.start)), end = root(key(e.end));
+      const start = root(this.terminalKeys[index]![0]!), end = root(this.terminalKeys[index]![1]!);
       const visited = new Set([start]), pending = [start];
       for (let at = 0; at < pending.length && !visited.has(end); at++) {
         for (const [neighbor, owners] of adjacency.get(pending[at]!) ?? []) {
@@ -531,7 +558,7 @@ export class CircuitSimulation {
         }
       }
       if (!island.includes(ground)) {
-        if (firstSource && candidate === root(key(firstSource.start))) union(candidate, ground);
+        if (firstSource && candidate === root(this.terminalKeys[circuit.elements.indexOf(firstSource)]![0]!)) union(candidate, ground);
         else weakGrounds.push(candidate);
       }
     }
@@ -588,7 +615,7 @@ export class CircuitSimulation {
       const count = e.kind === "loadable-counter" ? e.params[0]! + 1 : e.kind === "adder" ? e.params[0]! + 1 : e.kind === "digital-comparator" ? 3 : e.kind === "bus-input" ? e.params[0]! : e.kind === "shift-register" ? e.type === "PisoShift" ? 1 : e.params[0]! : e.kind === "dac" ? 1 : e.kind === "adc" ? e.params[0]! : e.kind === "multiplexer" ? e.params[1] === 2 ? e.params[2]! : 1 : e.kind === "demultiplexer" ? 2 ** e.params[0]! : e.kind === "segment-decoder" ? 7 : e.kind === "vco" ? 3 : e.kind === "flip-flop" ? 2 : (e.kind === "decade" || e.kind === "binary-counter" || e.kind === "latch") ? e.params[0]! : ["controlled-voltage", "ammeter", "wattmeter", "voltage", "rail", "sweep", "am-source", "fm-source", "opamp", "comparator", "norton", "phase-comparator", "current-conveyor", "logic-input", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind) ? 1 : 0;
       const offset = size; size += count; return count ? offset : -1;
     });
-    for (const [i, e] of circuit.elements.entries()) if (e.label && ["label", "probe", "ammeter"].includes(e.kind)) {
+    for (const [i, e] of circuit.elements.entries()) if (!internalNodes.has(e) && e.label && ["label", "probe", "ammeter"].includes(e.kind)) {
       const key = `${e.kind === "ammeter" ? "i" : "v"}:${e.label}`;
       if (this.expressionReferences.has(key) && e.kind !== "label") throw new Error(`ambiguous controlled reference '${e.label}'`);
       this.expressionReferences.set(key, i);
@@ -616,7 +643,7 @@ export class CircuitSimulation {
   }
 
   private expressionValue(index: number, solution: Float64Array, timeStep: number): ExpressionValue & { inputs: ReadonlyMap<string, number> } {
-    const element = this.circuit.elements[index]!;
+    const element = this.solverCircuit.elements[index]!;
     this.work += element.label.length * Math.max(1, this.size);
     if (this.work > this.limits.maxWork) throw new Error("circuit work limit exceeded");
     const inputs = new Map<string, number>();
@@ -659,33 +686,33 @@ export class CircuitSimulation {
     this.gateDelays.clear();
     this.expressionOutputs.clear();
     this.scrResistances.clear();
-    for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "scr") this.scrResistances.set(i, 1e6);
+    for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "scr") this.scrResistances.set(i, 1e6);
     this.wattmeters.clear();
     this.crystals.clear(); this.relays.clear(); this.parallelLoads.clear(); this.varactorCurrents.clear();
-    for (const [i, e] of this.circuit.elements.entries()) if (e.type === "176") this.varactorCurrents.set(i, 0);
-    for (const [i, e] of this.circuit.elements.entries()) if (e.type === "PisoShift")
+    for (const [i, e] of this.solverCircuit.elements.entries()) if (e.type === "176") this.varactorCurrents.set(i, 0);
+    for (const [i, e] of this.solverCircuit.elements.entries()) if (e.type === "PisoShift")
       this.parallelLoads.set(i, { high: true, output: e.params[2]! > 2.5 ? 5 : 0 });
     this.fmPhases.clear();
-    for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "fm-source")
+    for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "fm-source")
       this.fmPhases.set(i, { cycles: 0, time: 0 });
     this.antennaPhases.clear();
-    for (const [i, e] of this.circuit.elements.entries()) if (e.type === "A" && e.params[0]) this.antennaPhases.set(i, 0);
+    for (const [i, e] of this.solverCircuit.elements.entries()) if (e.type === "A" && e.params[0]) this.antennaPhases.set(i, 0);
     this.noise.clear(); this.noiseRandom = 0x6d2b79f5;
-    for (const [i, e] of this.circuit.elements.entries()) if ((e.kind === "rail" || e.kind === "voltage") && e.type !== "A" && e.params[0] === 6)
+    for (const [i, e] of this.solverCircuit.elements.entries()) if ((e.kind === "rail" || e.kind === "voltage") && e.type !== "A" && e.params[0] === 6)
       this.noise.set(i, 0);
-    for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "relay")
+    for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "relay")
       this.relays.set(i, { position: e.params[9] === 2 ? .5 : e.params[9]!, target: e.params[9] === 1 ? 1 : 0, contact: e.params[9]! });
     this.transmissionLines.clear(); this.delaySamples = 0; this.transmissionTime = 0;
-    for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "transmission-line") {
-      const intervals = Math.floor(e.params[0]! / this.circuit.timeStep);
+    for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "transmission-line") {
+      const intervals = Math.floor(e.params[0]! / this.solverCircuit.timeStep);
       if (intervals < 1) throw new Error("transmission line delay must be at least one circuit time step");
       this.transmissionLines.set(i, { delay: intervals, samples: [], head: 0, incoming: [0, 0] });
     }
-    for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "wattmeter")
+    for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "wattmeter")
       this.wattmeters.set(i, { sum: 0, cycleSum: 0, cycleSteps: 0, minimum: 0, maximum: 0, threshold: 0, above: false, crossed: false });
-    for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "crystal")
+    for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "crystal")
       this.crystals.set(i, { parallelCurrent: 0, seriesVoltage: e.params[5]!, seriesCurrent: e.params[6]!, inductorVoltage: 0 });
-    return { time: 0, elements: this.circuit.elements.map((e, i) => ({
+    return { time: 0, elements: this.solverCircuit.elements.map((e, i) => ({
       ...(e.kind === "wattmeter" ? { averagePower: 0 } : {}),
       ...(e.kind === "lamp" ? { temperature: e.params[0]!, resistance: lampResistance(e.params[0]!, e.params) } : {}),
       ...(e.kind === "memristor" ? { dopedWidth: e.params[2]!,
@@ -708,7 +735,7 @@ export class CircuitSimulation {
     this.state = this.initialState(); this.solution.fill(0); this.steps = 0; this.work = 0;
     this.scopeHistory.reset();
     this.digital = [...this.initialDigital]; this.clockHigh.fill(true);
-    for (const [i, sweep] of this.sweeps) { sweep.phase = 0; sweep.frequency = this.circuit.elements[i]!.params[0]!; sweep.direction = 1; }
+    for (const [i, sweep] of this.sweeps) { sweep.phase = 0; sweep.frequency = this.solverCircuit.elements[i]!.params[0]!; sweep.direction = 1; }
   }
 
   /** Partial-pivot Gaussian elimination for the modified nodal equations. */
@@ -745,18 +772,18 @@ export class CircuitSimulation {
   }
 
   snapshot(): CircuitState {
-    return { time: this.state.time, elements: this.state.elements.map(e => ({ ...e, voltages: [...e.voltages], currents: [...e.currents],
+    return { time: this.state.time, elements: this.state.elements.slice(0, this.circuit.elements.length).map(e => ({ ...e, voltages: [...e.voltages], currents: [...e.currents],
       ...(e.voltageProfile ? { voltageProfile: [...e.voltageProfile] } : {}) })),
-      ...(this.circuit.scopes?.length ? { scopes: this.scopeHistory.snapshot() } : {}) };
+      ...(this.solverCircuit.scopes?.length ? { scopes: this.scopeHistory.snapshot() } : {}) };
   }
 
-  step(timeStep = this.circuit.timeStep): CircuitState {
+  step(timeStep = this.solverCircuit.timeStep): CircuitState {
     this.integrate(timeStep);
     return this.snapshot();
   }
 
   private integrate(timeStep: number): void {
-    if (!Number.isFinite(timeStep) || timeStep <= 0 || timeStep > this.circuit.timeStep)
+    if (!Number.isFinite(timeStep) || timeStep <= 0 || timeStep > this.solverCircuit.timeStep)
       throw new Error("simulation time step must be positive and no larger than the circuit time step");
     if (++this.steps > this.limits.maxSteps) throw new Error("circuit step limit exceeded");
     // Each port launches V + Z*I; the opposite port receives that wave after
@@ -777,7 +804,7 @@ export class CircuitSimulation {
     }
     if (this.delaySamples + this.transmissionLines.size > this.limits.maxDelaySamples)
       throw new Error("circuit delay history limit exceeded");
-    const fuses = new Map(this.circuit.elements.flatMap((e, i) => {
+    const fuses = new Map(this.solverCircuit.elements.flatMap((e, i) => {
       if (e.kind !== "fuse") return [];
       const previous = this.state.elements[i]!;
       const fuseHeat = Math.max(0, previous.fuseHeat! + timeStep * (previous.current ** 2 - e.params[1]! / 3));
@@ -785,7 +812,7 @@ export class CircuitSimulation {
       const fuseBlown = previous.fuseBlown! || fuseHeat > e.params[1]!;
       return [[i, { fuseHeat, fuseBlown, resistance: fuseBlown ? 1e9 : e.params[0]! }] as const];
     }));
-    const lamps = new Map(this.circuit.elements.flatMap((e, i) => {
+    const lamps = new Map(this.solverCircuit.elements.flatMap((e, i) => {
       if (e.kind !== "lamp") return [];
       const previous = this.state.elements[i]!, resistance = lampResistance(previous.temperature!, e.params);
       const capacity = .000157 * e.params[1]!;
@@ -800,7 +827,7 @@ export class CircuitSimulation {
     // Junction capacitance uses the previous completed voltage and retains
     // its own trapezoidal current, independently of the parallel diode.
     const varactors = new Map([...this.varactorCurrents].map(([i, current]) => {
-      const e = this.circuit.elements[i]!, voltage = this.state.elements[i]!.voltage;
+      const e = this.solverCircuit.elements[i]!, voltage = this.state.elements[i]!.voltage;
       const capacitance = e.params[2]! / Math.sqrt(1 - Math.min(voltage, 0) / e.params[0]!);
       const conductance = 2 * capacitance / timeStep;
       return [i, { conductance, source: -voltage * conductance - current }];
@@ -808,7 +835,7 @@ export class CircuitSimulation {
     // A crystal is Cp in parallel with Cs, L and R in series. Its internal
     // devices always use trapezoidal integration; outer flags control display.
     const crystals = new Map([...this.crystals].map(([i, history]) => {
-      const e = this.circuit.elements[i]!, previous = this.state.elements[i]!;
+      const e = this.solverCircuit.elements[i]!, previous = this.state.elements[i]!;
       const parallelResistance = timeStep / (2 * e.params[0]!), seriesResistance = timeStep / (2 * e.params[1]!);
       const inductorResistance = 2 * e.params[2]! / timeStep;
       const parallelConductance = 1 / (parallelResistance + this.capacitorResistance[i]!);
@@ -820,7 +847,7 @@ export class CircuitSimulation {
         - inductorResistance * history.seriesCurrent - history.inductorVoltage);
       return [i, { parallelConductance, parallelSource, seriesConductance, seriesSource, seriesResistance, inductorResistance }] as const;
     }));
-    const memristors = new Map(this.circuit.elements.flatMap((e, i) => {
+    const memristors = new Map(this.solverCircuit.elements.flatMap((e, i) => {
       if (e.kind !== "memristor") return [];
       const previous = this.state.elements[i]!, fraction = previous.dopedWidth! / e.params[3]!;
       // The measured model samples resistance before advancing the doped
@@ -832,7 +859,7 @@ export class CircuitSimulation {
       return [[i, { resistance, dopedWidth }] as const];
     }));
     const relays = new Map([...this.relays].map(([i, previous]) => {
-      const e = this.circuit.elements[i]!, coil = Math.abs(this.state.elements[i]!.current);
+      const e = this.solverCircuit.elements[i]!, coil = Math.abs(this.state.elements[i]!.current);
       const target = coil > e.params[5]! ? 1 : coil < e.params[7]! ? 0 : previous.target;
       // The threshold step releases the old contact; arm travel starts on the
       // following interval. An imported open contact starts halfway across.
@@ -842,7 +869,7 @@ export class CircuitSimulation {
       const inductive = e.params[1]! / timeStep, conductance = 1 / (inductive + e.params[6]!);
       return [i, { position, target, contact, conductance, source: this.state.elements[i]!.current * inductive * conductance }] as const;
     }));
-    const tappedTransformers = new Map(this.circuit.elements.flatMap((e, i) => {
+    const tappedTransformers = new Map(this.solverCircuit.elements.flatMap((e, i) => {
       if (e.kind !== "tapped-transformer") return [];
       const coupling = e.params[5]!, previous = this.state.elements[i]!, trapezoidal = !(e.flags & 2);
       const turns = [1, e.params[1]! / 2, e.params[1]! / 2];
@@ -855,7 +882,7 @@ export class CircuitSimulation {
         ? row.reduce((sum, g, port) => sum + g * (previous.voltages[tappedWindings[port]![0]]! - previous.voltages[tappedWindings[port]![1]]!), 0) : 0));
       return [[i, { conductances, sources }] as const];
     }));
-    const transformers = new Map(this.circuit.elements.flatMap((e, i) => {
+    const transformers = new Map(this.solverCircuit.elements.flatMap((e, i) => {
       if (e.kind !== "transformer") return [];
       const ratio = e.params[1]!, coupling = e.params[4]!, previous = this.state.elements[i]!, trapezoidal = !(e.flags & 2);
       // Invert the two-winding inductance matrix. Mutual inductance is k*sqrt(L1*L2).
@@ -870,22 +897,22 @@ export class CircuitSimulation {
     // Gates and sampled switches do not request nonlinear iterations. A purely
     // linear circuit propagates one stage per step; analog devices can request
     // further solves that propagate those outputs within the same timestep.
-    const nonlinear = this.circuit.elements.some(e => ["controlled-voltage", "controlled-current", "diode", "led", "transistor", "mosfet", "jfet", "triode", "scr", "triac", "diac", "opamp", "comparator", "norton", "decade"].includes(e.kind) || e.kind === "segment-display" && e.params[2] === 1);
-    const hasLogic = this.circuit.elements.some(e => ["and", "nand", "or", "nor", "xor", "xnor", "flip-flop", "loadable-counter", "binary-counter", "latch", "shift-register", "phase-comparator", "segment-decoder", "rom", "sram", "adc", "dac", "multiplexer", "demultiplexer", "timer", "decade"].includes(e.kind));
-    const junctionOnly = !hasLogic && !this.circuit.elements.some(e => e.kind === "opamp" || e.kind === "comparator" || e.kind === "norton");
+    const nonlinear = this.solverCircuit.elements.some(e => ["controlled-voltage", "controlled-current", "diode", "led", "transistor", "mosfet", "jfet", "triode", "scr", "triac", "diac", "opamp", "comparator", "norton", "decade"].includes(e.kind) || e.kind === "segment-display" && e.params[2] === 1);
+    const hasLogic = this.solverCircuit.elements.some(e => ["and", "nand", "or", "nor", "xor", "xnor", "flip-flop", "loadable-counter", "binary-counter", "latch", "shift-register", "phase-comparator", "segment-decoder", "rom", "sram", "adc", "dac", "multiplexer", "demultiplexer", "timer", "decade"].includes(e.kind));
+    const junctionOnly = !hasLogic && !this.solverCircuit.elements.some(e => e.kind === "opamp" || e.kind === "comparator" || e.kind === "norton");
     // Transistors and internal series junctions limit their own Newton steps.
     // Global damping as well changes their startup when logic is present.
-    const hasJunction = this.circuit.elements.some((e, i) => ["diode", "led"].includes(e.kind)
+    const hasJunction = this.solverCircuit.elements.some((e, i) => ["diode", "led"].includes(e.kind)
       && this.junctionNodes[i] === this.nodes[i]);
-    const hasFet = this.circuit.elements.some(e => e.kind === "mosfet" || e.kind === "jfet");
-    const hasBipolar = this.circuit.elements.some(e => e.kind === "transistor");
+    const hasFet = this.solverCircuit.elements.some(e => e.kind === "mosfet" || e.kind === "jfet");
+    const hasBipolar = this.solverCircuit.elements.some(e => e.kind === "transistor");
     let solution: Float64Array<ArrayBufferLike> = this.solution.slice(), converged = !nonlinear;
     if (this.steps === 1) {
       // Saved gate outputs break the symmetric, unstable solution of latches.
       // Seed their connected nodes before the first nonlinear iteration.
       // Source terminals start at zero, including logic inputs. Their values
       // propagate after the first solve, just like independent voltage rails.
-      for (const [i, e] of this.circuit.elements.entries()) {
+      for (const [i, e] of this.solverCircuit.elements.entries()) {
         if (["and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind)) {
           const output = this.nodes[i]!.at(-1)!;
           if (output >= 0) solution[output] = e.params[1]!;
@@ -900,12 +927,12 @@ export class CircuitSimulation {
     const digital = [...this.digital];
     // Breakdown and extinction sample the completed interval once. A spark
     // cannot ignite early merely because another device needs Newton solves.
-    for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "spark-gap" || e.kind === "diac") {
+    for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "spark-gap" || e.kind === "diac") {
       const previous = this.state.elements[i]!;
       if (Math.abs(previous.current) < e.params[3]!) digital[i] = 0;
       if (Math.abs(previous.voltage) > e.params[2]!) digital[i] = 1;
     }
-    for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "triac") {
+    for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "triac") {
       const previous = this.state.elements[i]!;
       if (Math.abs(previous.current) < e.params[1]!) digital[i] = 0;
       if (Math.abs(previous.currents[2]!) > e.params[0]!) digital[i] = 1;
@@ -914,15 +941,15 @@ export class CircuitSimulation {
     const parallelLoads = new Map(this.parallelLoads);
     const gateDelays = new Map(this.gateDelays);
     const time = this.state.time + timeStep;
-    const channelVoltages = this.circuit.elements.map((e, i) => (e.kind === "mosfet" || e.kind === "jfet")
+    const channelVoltages = this.solverCircuit.elements.map((e, i) => (e.kind === "mosfet" || e.kind === "jfet")
       ? this.nodes[i]!.map((node, pin) => this.steps === 1 && e.kind === "mosfet" && !(e.flags & 32)
         ? e.params[4 + pin] ?? 0 : node < 0 ? 0 : this.solution[node]!) : []);
-    const bipolarVoltages = this.circuit.elements.map((e, i) => e.kind === "transistor"
+    const bipolarVoltages = this.solverCircuit.elements.map((e, i) => e.kind === "transistor"
       ? [1, 2].map(pin => e.params[0]! * (this.steps === 1 ? e.params[pin]!
         : (this.solution[this.nodes[i]![0]!] ?? 0) - (this.solution[this.nodes[i]![pin]!] ?? 0))) : []);
     const fmCycles = new Map<number, number>();
     for (const [i, previous] of this.fmPhases) {
-      const e = this.circuit.elements[i]!;
+      const e = this.solverCircuit.elements[i]!;
       fmCycles.set(i, previous.cycles + (this.state.time - previous.time)
         * (e.params[0]! + e.params[3]! * Math.sin(2 * Math.PI * e.params[1]! * this.state.time)));
     }
@@ -941,14 +968,14 @@ export class CircuitSimulation {
     ]);
     const diodeVoltages = this.junctionNodes.map(([a = -1, b = -1]) =>
       (a < 0 ? 0 : solution[a]!) - (b < 0 ? 0 : solution[b]!));
-    const segmentVoltages = this.circuit.elements.map((e, i) => e.kind === "segment-display" && e.params[2] === 1
+    const segmentVoltages = this.solverCircuit.elements.map((e, i) => e.kind === "segment-display" && e.params[2] === 1
       ? this.nodes[i]!.slice(0, -1).map(pin => (pin < 0 ? 0 : solution[pin]!) - (this.nodes[i]!.at(-1)! < 0 ? 0 : solution[this.nodes[i]!.at(-1)!]!)) : []);
     for (let iteration = 0; iteration < (nonlinear ? this.limits.maxIterations : 1); iteration++) {
     // A tunnel junction loses its operating point at either hysteresis knee.
     // Newton can cycle there indefinitely. Try the farther conducting branch
     // within the existing budget, then solve the unchanged circuit equations.
     if (iteration > 0 && iteration === Math.floor(this.limits.maxIterations / 2)) {
-      for (const [i, e] of this.circuit.elements.entries()) if (e.type === "175") {
+      for (const [i, e] of this.solverCircuit.elements.entries()) if (e.type === "175") {
         const [a = -1, b = -1] = this.junctionNodes[i]!;
         const target = this.state.elements[i]!.voltage < .525 / 2 ? .525 : 0;
         if (b >= 0) solution[b] = (a < 0 ? 0 : solution[a]!) - target;
@@ -962,7 +989,7 @@ export class CircuitSimulation {
     // method. Try the opposite transistor bias within the remaining budget;
     // the guess must still solve the original circuit equations.
     if (!hasFet && iteration > 0 && iteration === Math.floor(this.limits.maxIterations / 2)) {
-      for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "transistor") {
+      for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "transistor") {
         const [base = -1, , emitter = -1] = this.nodes[i]!, previous = this.state.elements[i]!.voltages;
         const conducting = e.params[0]! * (previous[0]! - previous[2]!) > .6;
         if (base >= 0) solution[base] = (emitter < 0 ? 0 : solution[emitter]!) + (conducting ? 0 : e.params[0]! * .7);
@@ -971,7 +998,7 @@ export class CircuitSimulation {
     // A coupled winding can drive a transistor straight into saturation.
     // If changing only the base bias still stalls, seed both junctions there.
     if (!hasFet && iteration === Math.floor(this.limits.maxIterations * .75)) {
-      for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "transistor") {
+      for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "transistor") {
         const [base = -1, collector = -1, emitter = -1] = this.nodes[i]!;
         const reference = emitter < 0 ? 0 : solution[emitter]!;
         if (base >= 0) solution[base] = reference + e.params[0]! * .7;
@@ -980,7 +1007,7 @@ export class CircuitSimulation {
           e.params[0]! * ((base < 0 ? 0 : solution[base]!) - (node < 0 ? 0 : solution[node]!)));
       }
     }
-    this.work += Math.max(1, this.size ** 2) + this.circuit.elements.length * 8 + this.scopeHistory.workPerStep;
+    this.work += Math.max(1, this.size ** 2) + this.solverCircuit.elements.length * 8 + this.scopeHistory.workPerStep;
     if (this.work > this.limits.maxWork) throw new Error("circuit work limit exceeded");
     const matrix = Array.from({ length: this.size }, () => new Float64Array(this.size));
     const rhs = new Float64Array(this.size);
@@ -1002,7 +1029,7 @@ export class CircuitSimulation {
     const at = (node: number): number => node < 0 ? 0 : solution[node]!;
     for (const node of this.weakGroundNodes) conductance(node, -1, 1e-8);
     let channelLimited = false, opampTransition = false, junctionLimited = false;
-    for (const [i, e] of this.circuit.elements.entries()) {
+    for (const [i, e] of this.solverCircuit.elements.entries()) {
       const [a = -1, b = -1, output = -1] = this.nodes[i]!, previous = this.state.elements[i]!;
       if (e.expression !== undefined) {
         const count = e.params[0]!, pins = this.nodes[i]!;
@@ -1581,7 +1608,7 @@ export class CircuitSimulation {
     // constrained by leakage. Matrix roundoff can move that potential while
     // all branch equations are already satisfied. Check junction KCL residuals
     // instead of requiring an arbitrary common-mode voltage to stop moving.
-    const devicesConverged = this.circuit.elements.every((e, i) => {
+    const devicesConverged = this.solverCircuit.elements.every((e, i) => {
       if (e.kind === "decade") return false;
       if (e.kind === "opamp" || e.kind === "comparator" || e.kind === "norton") {
         if (e.kind === "norton") {
@@ -1655,7 +1682,7 @@ export class CircuitSimulation {
       return Math.abs(actual - linear) <= 1e-12 + 1e-8 * Math.abs(actual);
     });
     // SRAM captures writes from the solved terminals, including analog substeps.
-    for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "sram") {
+    for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "sram") {
       const pins = this.nodes[i]!, at = (pin: number): number => pins[pin]! < 0 ? 0 : next[pins[pin]!]!;
       if (at(0) >= 2.5) continue;
       const addressBits = e.params[0]!, dataBits = e.params[1]!, start = addressBits + 2 + (e.flags & 8 ? dataBits : 0);
@@ -1663,7 +1690,7 @@ export class CircuitSimulation {
       const value = pins.slice(start, start + dataBits).reduce((value, _, bit) => 2 * value + (at(start + bit) > 2.5 ? 1 : 0), 0);
       this.memoryWords.get(i)!.set(address, value);
     }
-    const controlledConverged = this.circuit.elements.every((e, i) => {
+    const controlledConverged = this.solverCircuit.elements.every((e, i) => {
       if (e.expression === undefined) return true;
       const before = this.expressionValue(i, solution, timeStep), after = this.expressionValue(i, next, timeStep);
       const linear = before.value + [...before.gradient].reduce((sum, [node, g]) => sum + g * (next[node]! - solution[node]!), 0);
@@ -1680,11 +1707,11 @@ export class CircuitSimulation {
     // it stalls, use the remaining iteration budget to damp all FET terminals
     // together: floating gate guesses can otherwise jump between remote bias
     // points despite the source/drain stamp limits.
-    if (hasFet && iteration >= Math.floor(this.limits.maxIterations / 2)) for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "mosfet" || e.kind === "jfet") {
+    if (hasFet && iteration >= Math.floor(this.limits.maxIterations / 2)) for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "mosfet" || e.kind === "jfet") {
       for (const node of this.nodes[i]!) if (node >= 0 && next[node] !== solution[node])
         damping = Math.min(damping, (0.5 + 0.1 * Math.abs(solution[node]!)) / Math.abs(next[node]! - solution[node]!));
     }
-    for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "opamp" || e.kind === "comparator") {
+    for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "opamp" || e.kind === "comparator") {
       const [minus = -1, plus = -1, output = -1] = this.amplifierNodes[i]!;
       const before = at(plus) - at(minus), after = (plus < 0 ? 0 : next[plus]!) - (minus < 0 ? 0 : next[minus]!);
       const midpoint = e.params[0]! / 2 + e.params[1]! / 2;
@@ -1695,7 +1722,7 @@ export class CircuitSimulation {
       if ((after - before) * outputChange < 0 && ((before < low && after > middle) || (before > high && after < middle)))
         damping = Math.min(damping, (middle - before) / (after - before));
     }
-    for (const [i, e] of this.circuit.elements.entries()) {
+    for (const [i, e] of this.solverCircuit.elements.entries()) {
       // Standalone PN junctions limit their own stamp. With coupled transistor
       // branches retain the shared forward bound so the other node guesses
       // approach saturation together (including transformer-driven startup).
@@ -1722,7 +1749,7 @@ export class CircuitSimulation {
     for (let i = 0; i < next.length; i++) solution[i] = solution[i]! + damping * (next[i]! - solution[i]!);
     // A sampled digital branch fixes its output for this solve. Analog damping
     // must not move that output through a comparator's linear region.
-    for (const [i, e] of this.circuit.elements.entries()) if (["schmitt", "inverter", "and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind)) {
+    for (const [i, e] of this.solverCircuit.elements.entries()) if (["schmitt", "inverter", "and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind)) {
       const output = this.nodes[i]!.at(-1)!;
       if (output >= 0) solution[output] = next[output]!;
     }
@@ -1731,7 +1758,7 @@ export class CircuitSimulation {
     const voltageAt = (node: number): number => node < 0 ? 0 : solution[node]!;
     const nextVaractorCurrents = new Map<number, number>();
     const nextCrystals = new Map(this.crystals);
-    const elements: ElementState[] = this.circuit.elements.map((e, i) => {
+    const elements: ElementState[] = this.solverCircuit.elements.map((e, i) => {
       const voltages = this.nodes[i]!.map(voltageAt);
       const outputDevice = ["opamp", "comparator", "norton", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind);
       const voltage = e.kind === "bus-input" || e.kind === "label" ? voltages[0]! : e.kind === "bus-splitter" ? 0 : e.kind === "wire" ? voltages[0]! - voltages[voltages.length / 2]! : e.kind === "wattmeter" ? voltages[1]! - voltages[0]! : e.kind === "triode" ? voltages[0]! - voltages[2]! : e.kind === "timer" ? voltages[5]! - (voltages[7] ?? 0) : outputDevice ? voltages.at(-1)! : (voltages[0] ?? 0) - (voltages[1] ?? 0);
@@ -1964,13 +1991,13 @@ export class CircuitSimulation {
         ...(e.kind === "decimal-display" || e.kind === "segment-display" ? { displayValue: digital[i]! } : {}),
         ...(e.kind === "relay" ? { relayPosition: relays.get(i)!.position } : {}) };
     });
-    connectorCurrents(this.circuit, elements, this.terminalKeys, this.connectorEdges);
+    connectorCurrents(this.solverCircuit, elements, this.terminalKeys, this.connectorEdges);
     for (let i = 0; i < elements.length; i++) {
       const charge = this.state.elements[i]!.charge + elements[i]!.current * timeStep;
       if (!Number.isFinite(charge)) throw new Error("circuit numerical overflow");
       elements[i] = { ...elements[i]!, charge };
-      if (["gyrator", "scr", "triac"].includes(this.circuit.elements[i]!.kind) || this.circuit.elements[i]!.expression !== undefined && this.circuit.elements[i]!.params[0]) {
-        const pin = this.circuit.elements[i]!.expression !== undefined ? this.circuit.elements[i]!.params[0]! : this.circuit.elements[i]!.kind === "gyrator" ? 1 : 2;
+      if (["gyrator", "scr", "triac"].includes(this.solverCircuit.elements[i]!.kind) || this.solverCircuit.elements[i]!.expression !== undefined && this.solverCircuit.elements[i]!.params[0]) {
+        const pin = this.solverCircuit.elements[i]!.expression !== undefined ? this.solverCircuit.elements[i]!.params[0]! : this.solverCircuit.elements[i]!.kind === "gyrator" ? 1 : 2;
         const secondaryCharge = (this.state.elements[i]!.secondaryCharge ?? 0) + elements[i]!.currents[pin]! * timeStep;
         if (!Number.isFinite(secondaryCharge)) throw new Error("circuit numerical overflow");
         elements[i] = { ...elements[i]!, secondaryCharge };
@@ -1999,11 +2026,11 @@ export class CircuitSimulation {
         (wave(this.transmissionTime - line.delay * position / 32, true)
           + wave(this.transmissionTime - line.delay * (1 - position / 32), false)) / 2) };
     }
-    for (const [i, e] of this.circuit.elements.entries()) if (e.expression !== undefined)
+    for (const [i, e] of this.solverCircuit.elements.entries()) if (e.expression !== undefined)
       this.expressionOutputs.set(i, this.expressionValue(i, solution, timeStep).value);
-    this.transmissionTime += timeStep / this.circuit.timeStep;
+    this.transmissionTime += timeStep / this.solverCircuit.timeStep;
     for (const [i, sweep] of this.sweeps) {
-      const e = this.circuit.elements[i]!, [min, max, , duration] = e.params as readonly [number, number, number, number];
+      const e = this.solverCircuit.elements[i]!, [min, max, , duration] = e.params as readonly [number, number, number, number];
       // Integrate phase using the current frequency, then move to the next
       // sweep sample. Reversals retain their endpoint sample and phase.
       sweep.phase += 2 * Math.PI * sweep.frequency * timeStep;
@@ -2023,7 +2050,7 @@ export class CircuitSimulation {
       let random = this.noiseRandom;
       random ^= random << 13; random ^= random >>> 17; random ^= random << 5;
       this.noiseRandom = random;
-      const e = this.circuit.elements[i]!;
+      const e = this.solverCircuit.elements[i]!;
       this.noise.set(i, e.params[3]! + e.params[2]! * ((random >>> 0) / 0x80000000 - 1));
     }
     for (const [i, cycles] of fmCycles) this.fmPhases.set(i, { cycles, time: this.state.time });
@@ -2038,7 +2065,7 @@ export class CircuitSimulation {
     if (this.steps === 1) for (const [i, previous] of parallelLoads)
       parallelLoads.set(i, { ...previous, high: voltageAt(this.nodes[i]![0]!) > 2.5 });
     this.clockHigh = this.nodes.map((pins, i) => {
-      const e = this.circuit.elements[i]!;
+      const e = this.solverCircuit.elements[i]!;
       if (e.kind !== "flip-flop" && e.kind !== "loadable-counter" && e.kind !== "binary-counter" && e.kind !== "latch" && e.kind !== "shift-register") return voltageAt(pins[0] ?? -1) > 2.5;
       const clock = e.kind === "loadable-counter" ? 2 * e.params[0]! : e.kind === "shift-register" ? 1 : e.kind === "latch" ? 2 * e.params[0]! : e.kind === "binary-counter" ? 0 : e.type !== "156" ? 3 : 1;
       return this.steps === 1 ? voltageAt(pins[clock]!) > 2.5 : clockHigh[i]!;
@@ -2049,15 +2076,15 @@ export class CircuitSimulation {
 
   advance(duration: number): CircuitState {
     if (!Number.isFinite(duration) || duration < 0) throw new Error("invalid simulation duration");
-    const count = duration === 0 ? 0 : Math.max(1, Math.ceil(duration / this.circuit.timeStep - 1e-10));
+    const count = duration === 0 ? 0 : Math.max(1, Math.ceil(duration / this.solverCircuit.timeStep - 1e-10));
     if (count > this.limits.maxSteps - this.steps) throw new Error("circuit step limit exceeded");
     const end = this.state.time + duration;
     for (let i = 0; i < count && this.state.time < end; i++) {
       const remaining = end - this.state.time;
       // Preserve a full timestep when only subtraction roundoff makes it short.
       // A spurious shorter step can move a sweep reversal to the next sample.
-      const roundoff = Number.EPSILON * Math.max(Math.abs(end), this.circuit.timeStep) * 4;
-      this.integrate(remaining >= this.circuit.timeStep - roundoff ? this.circuit.timeStep : remaining);
+      const roundoff = Number.EPSILON * Math.max(Math.abs(end), this.solverCircuit.timeStep) * 4;
+      this.integrate(remaining >= this.solverCircuit.timeStep - roundoff ? this.solverCircuit.timeStep : remaining);
     }
     return this.snapshot();
   }

@@ -1,15 +1,34 @@
-import { parseXml } from "@poe-code/xml-ast";
+import { parseXml, type XmlElement } from "@poe-code/xml-ast";
 import { readXmlScope } from "./scopes.js";
-import type { CircuitLimits, CircuitScope } from "./types.js";
+import type { CircuitLimits, CircuitScope, SubcircuitPort } from "./types.js";
+
+export interface XmlCircuitRecords {
+  records: string[][];
+  scopes: CircuitScope[];
+  nodes: Map<number, number[]>;
+  subcircuits: Map<number, { width: number; height: number; ports: SubcircuitPort[]; content: XmlCircuitRecords }>;
+}
 
 /** XML and legacy dumps share component validation after reading their fields. */
-export function xmlCircuitRecords(source: string, limits: CircuitLimits): { records: string[][]; scopes: CircuitScope[] } {
+export function xmlCircuitRecords(source: string, limits: CircuitLimits): XmlCircuitRecords {
   const root = parseXml(source, {
     maxDepth: 16, maxNodes: Math.min(65536, limits.maxElements * 16 + 128),
     maxAttributesPerElement: 64, maxAttributes: 131072, maxTextLength: limits.maxInputBytes,
     retainContent: true
   });
   if (root.name !== "cir" || root.namespace || root.text.trim()) throw new Error("expected a Falstad <cir> document");
+  const models = new Map<string, XmlElement>();
+  for (const model of root.children.filter(e => e.name === "ccm")) {
+    const name = model.attributes.find(a => a.name === "nm")?.value;
+    if (!name || models.has(name)) throw new Error("missing or duplicate subcircuit model name");
+    models.set(name, model);
+  }
+  return readRecords(root, limits, models, [], { count: 0 });
+}
+
+function readRecords(root: XmlElement, limits: CircuitLimits, models: Map<string, XmlElement>, stack: string[], budget: { count: number }): XmlCircuitRecords {
+  const nodes = new Map<number, number[]>();
+  const subcircuits: XmlCircuitRecords["subcircuits"] = new Map();
   const settings = new Map(root.attributes.map(a => [a.name, a.value]));
   const records: string[][] = [["$", settings.get("f") ?? "1", settings.get("ts") ?? "0.000005"]];
   const scopes: CircuitScope[] = [];
@@ -25,6 +44,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): { reco
   let elementCount = 0;
   for (const element of root.children) {
     const name = element.name;
+    if (name === "ccm") continue;
     if (name === "tm") {
       if (element.namespace || element.children.length || element.text.trim()) throw new Error("unsupported transistor model content");
       const model = new Map(element.attributes.map(a => [a.name, a.value]));
@@ -90,19 +110,59 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): { reco
       scopes.push(readXmlScope(element)); continue;
     }
     if (name === "adj") continue;
-    if (records.length > limits.maxElements) throw new Error("circuit element limit exceeded");
-    if ((element.children.length && name !== "cr" && name !== "Comparator" && name !== "nor" && name !== "Scope") || (element.text.trim() && name !== "rw" && name !== "ROM" && name !== "SRAM" && name !== "ins")) throw new Error(`unsupported nested content in <${name}>`);
+    if (++budget.count > limits.maxElements || records.length > limits.maxElements) throw new Error("circuit element limit exceeded");
+    if ((element.children.length && name !== "cr" && name !== "Comparator" && name !== "nor" && name !== "Scope" && name !== "cc") || (element.text.trim() && name !== "rw" && name !== "ROM" && name !== "SRAM" && name !== "ins")) throw new Error(`unsupported nested content in <${name}>`);
     const attributes = new Map(element.attributes.map(a => [a.name, a.value]));
     const get = (key: string, fallback = ""): string => {
       const value = attributes.get(key); attributes.delete(key); return value ?? fallback;
     };
+    if (stack.length) {
+      const local = get("nn").trim().split(" ").filter(Boolean).map(Number);
+      if (!local.length && !["x", "b", "Line"].includes(name) || local.some(n => !Number.isSafeInteger(n) || n < 0))
+        throw new Error("invalid subcircuit node list");
+      nodes.set(elementCount, local);
+    }
     const coordinates = get("x").trim().split(" ").filter(Boolean);
     if (coordinates.length !== 4) throw new Error(`invalid coordinates on <${name}>`);
     let flags = get("f", name === "Ammeter" ? "3" : name === "Triode" || name === "Triac" ? "2" : name === "SCR" ? "3" : "0");
     const flagValue = Number(flags);
     if (!Number.isSafeInteger(flagValue) || flagValue < 0) throw new Error(`invalid flags on <${name}>`);
     let params: string[];
-    if (name === "VCVS" || name === "VCCS") params = [get("ic", "2"), get("ex", ".1*(a-b)")];
+    if (name === "cc") {
+      const modelName = get("mo"), model = models.get(modelName);
+      if (!model) throw new Error(`unknown subcircuit model '${modelName}'`);
+      if (stack.includes(modelName) || stack.length >= 16) throw new Error("recursive subcircuit model");
+      const fields = new Map(model.attributes.map(a => [a.name, a.value]));
+      if (model.namespace || model.text.trim() || [...fields.keys()].some(k => !["nm", "f", "sx", "sy", "bcs"].includes(k))
+        || Number(fields.get("f") ?? 0) !== 0 || !["0", "1"].includes(fields.get("bcs") ?? "0")) throw new Error("unsupported subcircuit model content");
+      const width = Number(fields.get("sx")), height = Number(fields.get("sy"));
+      if (![width, height].every(n => Number.isInteger(n) && n > 0 && n <= 1024)) throw new Error("invalid subcircuit dimensions");
+      const ports: SubcircuitPort[] = model.children.filter(e => e.name === "ext").map(port => {
+        const fields = new Map(port.attributes.map(a => [a.name, a.value]));
+        const node = Number(fields.get("nd")), side = Number(fields.get("sd")), position = Number(fields.get("ps"));
+        if (port.namespace || port.children.length || port.text.trim() || [...fields.keys()].some(k => !["nm", "nd", "sd", "ps"].includes(k))
+          || !Number.isSafeInteger(node) || node < 0 || !Number.isInteger(side) || side < 0 || side > 3
+          || !Number.isInteger(position) || position < 0 || position >= (side < 2 ? width : height)) throw new Error("invalid subcircuit port");
+        return { label: fields.get("nm") ?? "", node, side, position };
+      });
+      if (!ports.length || ports.length > limits.maxNodes) throw new Error("subcircuit port limit exceeded");
+      const children = model.children.filter(e => e.name !== "ext");
+      const seen = new Set<number>();
+      for (const saved of element.children) {
+        const index = Number(saved.attributes.find(a => a.name === "ix")?.value), original = children[index];
+        if (!Number.isInteger(index) || !original || saved.name !== original.name || saved.namespace || seen.has(index)) throw new Error("invalid subcircuit saved state");
+        seen.add(index);
+        const attributes = new Map(original.attributes.map(a => [a.name, a]));
+        for (const attribute of saved.attributes) if (attribute.name !== "ix") {
+          if (["x", "nn", "mo"].includes(attribute.name)) throw new Error("subcircuit saved state changes topology");
+          attributes.set(attribute.name, attribute);
+        }
+        children[index] = { ...original, attributes: [...attributes.values()], children: saved.children.length ? saved.children : original.children,
+          text: saved.text.trim() ? saved.text : original.text };
+      }
+      subcircuits.set(elementCount, { width, height, ports, content: readRecords({ ...root, attributes: root.attributes.filter(a => ["ts", "f"].includes(a.name)), children }, limits, models, [...stack, modelName], budget) });
+      params = [modelName];
+    } else if (name === "VCVS" || name === "VCCS") params = [get("ic", "2"), get("ex", ".1*(a-b)")];
     else if (name === "cv" || name === "ci") params = [get("ex", name === "cv" ? "v(in)" : ".001*v(in)")];
     else if (["w", "g", "O", "b", "Line", "VCO", "PhaseComp", "TunnelDiode"].includes(name)) {
       params = [];
@@ -284,5 +344,5 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): { reco
       name === "LED" ? String(flagValue + (flagValue & 2 ? 0 : 2)) : flags, ...params]);
     elementCount++;
   }
-  return { records, scopes };
+  return { records, scopes, nodes, subcircuits };
 }

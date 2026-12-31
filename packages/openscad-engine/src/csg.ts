@@ -580,8 +580,10 @@ export function* booleanMesh(operation: "union" | "difference" | "intersection",
   }
   // An oversized cutter must not erase the smaller operand's features. Use
   // the smaller solid's extent, retaining the coordinate precision floor.
+  // Classification must stay within boundary welding precision: treating a
+  // farther point as coplanar can leave neighboring clipped faces unjoined.
   const scale = Math.min(Math.max(...subtract(aBounds.max, aBounds.min)), Math.max(...subtract(bBounds.max, bBounds.min)));
-  const epsilon = Math.max(scale * 1e-9, ...min.map(value => Math.abs(value) * Number.EPSILON * 16), ...max.map(value => Math.abs(value) * Number.EPSILON * 16));
+  const epsilon = Math.max(scale * 1e-12, ...min.map(value => Math.abs(value) * Number.EPSILON * 16), ...max.map(value => Math.abs(value) * Number.EPSILON * 16));
   const a = yield* meshTree(left, epsilon, budget), b = yield* meshTree(right, epsilon, budget);
   // Clipping changes stored boundary faces, but retains the classification
   // planes. These original bounds remain valid through clipping and inversion.

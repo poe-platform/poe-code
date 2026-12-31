@@ -17,7 +17,7 @@ import { invokeBuiltinClosure } from "../builtin-call.js";
 import { getSandboxPropertyDescriptor, getSandboxPrototype, hasExplicitSandboxPrototype, setSandboxPrototype } from "../object-model.js";
 import { readPropertyDescriptor } from "../accessors.js";
 import { retainValues } from "../resources.js";
-import { sandboxNumber, sandboxString } from "../string-coercion.js";
+import { objectToPrimitive, sandboxNumber, sandboxString } from "../string-coercion.js";
 import { setSandboxProperty } from "../interpreter.js";
 
 type RegexSearchState = {
@@ -279,27 +279,46 @@ export async function regexToString(
   const release = retainValues(budget, () => [target, state as unknown as SandboxValue]);
   try {
     if (state.phase === "init") state.phase = "source";
-    if (state.phase === "source") {
-      state.value = await read("source");
-      delete state.property;
-      state.phase = "source-string";
+    for (;;) {
+      switch (state.phase) {
+        case "source": case "flags": {
+          const key: "source" | "flags" = state.phase;
+          state.value = await read(key);
+          delete state.property;
+          state.phase = key === "source" ? "source-string" : "flags-string";
+          break;
+        }
+        case "source-string": case "flags-string": {
+          const value = state.value;
+          const primitive = value !== null && typeof value === "object"
+            ? await objectToPrimitive(value, budget, context, new Set(), "string", false,
+              state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}) : value;
+          if (typeof primitive === "symbol") throw new TypeError("Cannot convert a Symbol value to a string");
+          state.value = String(primitive);
+          delete state.conversion;
+          state.phase = state.phase === "source-string" ? "source-admit" : "flags-admit";
+          break;
+        }
+        case "source-admit":
+          state.text = budget.allocateString(state.value as string);
+          state.value = undefined;
+          state.phase = "flags";
+          break;
+        case "flags-admit": {
+          const flags = budget.allocateString(state.value as string);
+          state.text = `/${state.text}/${flags}`;
+          state.value = undefined;
+          state.phase = "finish";
+          break;
+        }
+        case "finish": return budget.allocateString(state.text);
+        default: throw new TypeError("Invalid RegExp string conversion phase.");
+      }
     }
-    if (state.phase === "source-string") {
-      state.text = await sandboxString(state.value, budget, context, new Set(),
-        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
-      delete state.conversion;
-      state.value = undefined;
-      state.phase = "flags";
-    }
-    if (state.phase === "flags") {
-      state.value = await read("flags");
-      delete state.property;
-      state.phase = "flags-string";
-    }
-    const flags = await sandboxString(state.value, budget, context, new Set(),
-      state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
-    delete state.conversion;
-    return budget.allocateString(`/${state.text}/${flags}`);
+  } catch (error) {
+    if (context?.nativeStringFrame === state && isFatalSandboxError(error) && error.budget === "stringLength" &&
+        ["source-admit", "flags-admit", "finish"].includes(state.phase)) resumableBudgetErrors.add(error);
+    throw error;
   } finally {release();}
 }
 

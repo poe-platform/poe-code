@@ -6530,13 +6530,15 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     const phases: Record<string, string[]> = {
       "object-to-string": ["tag"], "array-to-string": ["method", "invoke"],
       "array-join": ["length", "length-number", "separator", "separator-admit", "step", "read", "value", "value-admit", "append"],
-      "date-to-primitive": ["conversion"], "regexp-flags": ["flags"], "regexp-to-string": ["source", "source-string", "flags", "flags-string"]
+      "date-to-primitive": ["conversion"], "regexp-flags": ["flags"], "regexp-to-string": ["source", "source-string", "source-admit", "flags", "flags-string", "flags-admit", "finish"]
     };
     if (!Object.hasOwn(nativeStringPaths, String(node.method)) || !phases[String(node.method)]?.includes(String(node.phase)) ||
         typeof node.text !== "string" || typeof node.separator !== "string") throw new TypeError("Invalid native conversion frame.");
     integer(node.index); integer(node.length);
     if (node.method === "array-join" && node.phase === "value-admit" && typeof node.value !== "string")
       throw new TypeError("Invalid saved Array join text.");
+    if (node.method === "regexp-to-string" && (node.phase === "source-admit" || node.phase === "flags-admit") && typeof node.value !== "string")
+      throw new TypeError("Invalid saved RegExp text.");
     reference(node.receiver, objectKinds);
     if (node.conversion !== undefined) {
       const conversion = record(node.conversion);

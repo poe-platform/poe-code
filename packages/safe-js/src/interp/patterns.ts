@@ -46,6 +46,7 @@ export type PatternContext = {
   unresolvableAssignmentTarget?: SandboxObject;
   restoredPatternState?(id: number): GeneratorExpressionState | undefined;
   withPatternState?(id: number, state: GeneratorExpressionState): PatternContext;
+  copyRest?(node: RestElement, value: Exclude<SandboxValue, null | undefined>, excludedKeys: ReadonlySet<PropertyKey>): Promise<SandboxObject>;
   acquireIterator?(node: ArrayPattern, value: SandboxValue): Promise<import("./iteration.js").SandboxIterator | undefined>;
   closeIterator?(node: ArrayPattern, state: Extract<GeneratorExpressionState, {kind: "array-pattern"}>, iterator: import("./iteration.js").SandboxIterator, preserveThrow: boolean): Promise<void>;
   readIteratorResult?(node: ArrayPattern, state: Extract<GeneratorExpressionState, {kind: "array-pattern"}>, iterator: import("./iteration.js").SandboxIterator, result: IteratorResult<SandboxValue>, property: "done" | "value"): Promise<{value: SandboxValue}>;
@@ -186,20 +187,20 @@ async function bindPatternValue(
   target: PatternTarget,
   scope: Scope,
   context: PatternContext,
-  onRead?: (value: SandboxValue, reference?: AssignmentReference) => void
+  onRead?: (value: SandboxValue, reference?: AssignmentReference) => void,
+  reference?: AssignmentReference
 ): Promise<BindPatternResult> {
   let member = pattern;
   while (member.type === "AssignmentPattern" || member.type === "RestElement")
     member = member.type === "AssignmentPattern" ? member.left : member.argument;
-  let reference: AssignmentReference | undefined;
-  if (("assign" in target || (target.kind === "var" && target.initialize !== true)) &&
+  if (reference === undefined && ("assign" in target || (target.kind === "var" && target.initialize !== true)) &&
       member.type === "Identifier" && context.bindingOperations !== undefined) {
     const binding = await scope.resolveBinding(member.name, context.bindingOperations);
     reference = {object: binding.kind === "object" ? binding.object : undefined, key: member.name,
       ...(binding.kind === "binding" ? {scope: binding.scope} : {}),
       ...(binding.kind === "unresolvable" ? {unresolvable: true as const} : {})};
   }
-  if ("assign" in target && member.type === "MemberExpression") {
+  if (reference === undefined && "assign" in target && member.type === "MemberExpression") {
     const prepared = await prepareMemberReference(member, context);
     if (!prepared.ok) return prepared;
     reference = prepared.reference;
@@ -386,13 +387,8 @@ async function bindObjectPattern(
         ? await bindPattern(element, state.current, target, scope, propertyContext,
           Object.hasOwn(state, "referenceObject") ? { object: state.referenceObject, key: state.referenceKey, ...(Object.hasOwn(state, "superReceiver") ? {superReceiver: state.superReceiver} : {}), privateName: state.privateName, scope: state.referenceScope, unresolvable: state.referenceUnresolvable } : undefined)
         : await bindPatternValue(element,
-          async () => ({ value: property.type === "RestElement"
-            ? await copyObjectRestValue(value, excludedKeys, propertyContext)
-            : await propertyContext.getProperty(value, currentState.key as PropertyKey) }),
-          target, scope, propertyContext,
-          (current, reference) => {
-            currentState.current = current;
-            currentState.phase = "binding";
+          async reference => {
+            currentState.phase = "value";
             if (reference !== undefined) {
               currentState.referenceObject = reference.object;
               currentState.referenceKey = reference.key;
@@ -400,7 +396,17 @@ async function bindObjectPattern(
               currentState.referenceScope = reference.scope; currentState.referenceUnresolvable = reference.unresolvable;
               if (reference.privateName !== undefined) currentState.privateName = reference.privateName;
             }
-          });
+            return {value: property.type === "RestElement"
+              ? await (propertyContext.copyRest?.(property, value, excludedKeys) ?? copyObjectRestValue(value, excludedKeys, propertyContext))
+              : await propertyContext.getProperty(value, currentState.key as PropertyKey)};
+          },
+          target, scope, propertyContext,
+          current => {
+            currentState.current = current;
+            currentState.phase = "binding";
+          }, Object.hasOwn(state, "referenceObject") ? {object: state.referenceObject, key: state.referenceKey,
+            ...(Object.hasOwn(state, "superReceiver") ? {superReceiver: state.superReceiver} : {}),
+            privateName: state.privateName, scope: state.referenceScope, unresolvable: state.referenceUnresolvable} : undefined);
       if (!binding.ok) return binding;
     }
     return { ok: true };

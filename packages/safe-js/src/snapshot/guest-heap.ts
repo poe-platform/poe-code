@@ -896,8 +896,9 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
                 ...(expression.call.tail ? {tail: true as const} : {}),
                 ...(expression.call.consumer === undefined ? {} : {consumer: encode(expression.call.consumer)}),
                 ...(expression.call.frame === undefined ? {} : {frame: encode(expression.call.frame)})}})}
-            : expression.kind === "object-spread" ? {kind: expression.kind, phase: expression.phase, index: expression.index,
-              value: encode(expression.value), keys: expression.keys.map(key => encode(key)),
+            : expression.kind === "object-spread" || expression.kind === "object-rest" ? {
+              ...(expression.kind === "object-rest" ? {kind: expression.kind, target: encode(expression.target)} : {kind: expression.kind}),
+              phase: expression.phase, index: expression.index, value: encode(expression.value), keys: expression.keys.map(key => encode(key)),
               ...(expression.property === undefined ? {} : {property: encode(expression.property)}),
               ...(expression.call === undefined ? {} : {call: mapSavedCall(expression.call, encode)})}
             : expression.kind === "spread" ? {kind: expression.kind, value: encode(expression.value), values: encode(expression.values),

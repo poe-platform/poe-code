@@ -1174,8 +1174,13 @@ async function evaluateObjectExpression(
       if (index !== startIndex) { delete state.key; delete state.current; delete state.lookup; }
       const property = node.properties[index];
       if (property.type === "SpreadElement") {
-        const spread = await evaluateObjectSpread(property, object, context);
-        if (!spread.ok) return spread.result;
+        const saved = context.generatorResume === undefined || property.nodeId === undefined ? undefined
+          : context.restoredGeneratorExpressionStates?.get(property.nodeId);
+        if (saved !== undefined && saved.kind !== "object-spread") throw new TypeError("Invalid object spread continuation.");
+        const source = saved === undefined ? await evaluateNode(property.argument, context)
+          : {kind: "normal" as const, value: saved.value};
+        if (source.kind !== "normal") return source;
+        await copyObjectProperties(property, source.value, object, undefined, context);
         continue;
       }
 
@@ -4271,6 +4276,18 @@ export function createPatternContext(
     restoredPatternState: id => context.generatorResume === undefined ? undefined : context.restoredGeneratorExpressionStates?.get(id),
     withPatternState: (id, state) => context.generatorYield === undefined ? createPatternContext(context, scope, evaluate)
       : createPatternContext({ ...context, generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [id, state]]) }, scope, evaluate),
+    copyRest: async (node, value, excludedKeys) => {
+      const saved = context.generatorResume === undefined || node.nodeId === undefined ? undefined
+        : context.restoredGeneratorExpressionStates?.get(node.nodeId);
+      if (saved !== undefined && saved.kind !== "object-rest") throw new TypeError("Invalid object rest continuation.");
+      const target = saved === undefined ? Object.create(null) as SandboxObject : saved.target as SandboxObject;
+      if (saved === undefined) {
+        const prototype = getSandboxPrototype(target, context.budget);
+        if (prototype !== null) setSandboxPrototype(target, prototype, context.budget);
+      }
+      await copyObjectProperties(node, value, target, excludedKeys, evaluationContext);
+      return target;
+    },
     acquireIterator: (node, value) => acquireIterator(node, value, evaluationContext),
     closeIterator: context.checkpointRoot === undefined || context.generatorYield === undefined ? undefined
       : async (node, state, iterator, preserveThrow) => {
@@ -5939,7 +5956,7 @@ async function invokeSandboxClosure(
   directEval = false,
   executeSyncFrame?: SandboxCallContext["executeSyncFrame"],
   frame?: SandboxValue,
-  callNode?: ParseResult | VariableDeclarator | ArrayPattern | SpreadElement | Extract<ClassElement, {type: "PropertyDefinition"}>,
+  callNode?: ParseResult | VariableDeclarator | ArrayPattern | SpreadElement | RestElement | Extract<ClassElement, {type: "PropertyDefinition"}>,
   callState?: {index?: number; callee: SandboxValue; thisValue: SandboxValue; args: SandboxValue; enter?: true; sourceReference?: SandboxValue; frame?: SandboxValue; consumer?: SandboxValue; tail?: true; constructThis?: SandboxValue; construction?: SandboxValue}
 ): Promise<SandboxValue> {
   if (callState?.index !== undefined && callNode !== undefined &&
@@ -6127,7 +6144,7 @@ async function invokeSandboxClosure(
 
 
 export function createNativeCallContext(
-  node: ParseResult | VariableDeclarator | ArrayPattern | SpreadElement | Extract<ClassElement, {type: "PropertyDefinition"}>,
+  node: ParseResult | VariableDeclarator | ArrayPattern | SpreadElement | RestElement | Extract<ClassElement, {type: "PropertyDefinition"}>,
   state: Pick<IteratorConsumerState, "call">, context: EvaluationContext, stack: readonly string[], property?: PropertyOperationState
 ): Pick<SandboxCallContext, "getProperty" | "invokeClosure"> {
   const invoke = async (callee: SandboxClosure, args: readonly SandboxValue[], receiver: SandboxValue, getter?: true, proxyTarget?: SandboxValue, construct?: boolean, newTarget?: SandboxClosure) => {
@@ -6190,7 +6207,7 @@ function createCallContinuation(
 }
 
 function createCallFrameExecutor(
-  node: ParseResult | VariableDeclarator | ArrayPattern | SpreadElement | Extract<ClassElement, {type: "PropertyDefinition"}>,
+  node: ParseResult | VariableDeclarator | ArrayPattern | SpreadElement | RestElement | Extract<ClassElement, {type: "PropertyDefinition"}>,
   callee: SandboxValue,
   context: EvaluationContext,
   state: {frame?: SandboxValue; index?: number; tail?: true},
@@ -6520,25 +6537,25 @@ async function evaluateSpreadElement(
   }
 }
 
-async function evaluateObjectSpread(
-  node: SpreadElement,
+async function copyObjectProperties(
+  node: SpreadElement | RestElement,
+  source: SandboxValue,
   target: SandboxObject,
+  excludedKeys: ReadonlySet<PropertyKey> | undefined,
   context: EvaluationContext
-): Promise<HelperResult<void>> {
+): Promise<void> {
   const restored = context.generatorResume === undefined || node.nodeId === undefined
     ? undefined : context.restoredGeneratorExpressionStates?.get(node.nodeId);
-  if (restored !== undefined && restored.kind !== "object-spread") throw new TypeError("Invalid object spread continuation.");
-  const value = restored === undefined ? await evaluateNode(node.argument, context)
-    : {kind: "normal" as const, value: restored.value};
-  if (value.kind !== "normal") return {ok: false, result: value};
-  if (value.value === null || value.value === undefined) return {ok: true, value: undefined};
-  const state: Extract<GeneratorExpressionState, {kind: "object-spread"}> = restored === undefined
-    ? {kind: "object-spread", value: value.value, keys: [], index: 0, phase: "keys"} : {...restored};
+  if (restored !== undefined && restored.kind !== "object-spread" && restored.kind !== "object-rest")
+    throw new TypeError("Invalid object copy continuation.");
+  if (source === null || source === undefined) return;
+  const state: Extract<GeneratorExpressionState, {kind: "object-spread" | "object-rest"}> = restored === undefined
+    ? {...(node.type === "RestElement" ? {kind: "object-rest", target} as const : {kind: "object-spread"} as const),
+      value: source, keys: [], index: 0, phase: "keys"} : {...restored};
   if (context.generatorYield !== undefined && node.nodeId !== undefined) context = {...context,
     generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId, state]])};
   const callContext = {...createCoercionContext(context),
     ...(context.checkpointRoot === undefined ? {} : createNativeCallContext(node, state, context, context.callStack))};
-  const source = value.value;
   const host = isGuestHostObject(source);
   const proxy = typeof source === "object" && guestProxyStates.has(source);
   const release = retainValues(context.budget, () => [target, state.value, state.keys, state.property]);
@@ -6574,6 +6591,7 @@ async function evaluateObjectSpread(
         context.budget.visitNode();
         state.phase = "descriptor";
       }
+      if (excludedKeys?.has(key)) {state.phase = "step"; continue;}
       if (state.phase === "descriptor") {
         const enumerable = host ? hasHostObjectMember(source, key, true) : proxy
           ? (await sandboxGetOwnPropertyDescriptor(source, key, context.budget, callContext,
@@ -6590,7 +6608,7 @@ async function evaluateObjectSpread(
       defineSandboxProperty(target, key, entry);
       state.phase = "step";
     }
-    return {ok: true, value: undefined};
+    return;
   } catch (error) {
     await suspendBudgetFailure(error, node, context);
     throw error;

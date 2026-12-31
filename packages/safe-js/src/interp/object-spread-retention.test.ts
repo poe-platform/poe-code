@@ -5,14 +5,14 @@ import {getGeneratorOrigin} from "./closure-origin.js";
 import {interpret} from "./interpreter.js";
 import {createSandboxClosure, isSandboxGenerator, measureSandboxData, reconcileCompiledValues} from "./values.js";
 
-it("accounts for values retained only by a suspended spread call", async () => {
+it.each(["object-spread", "object-rest"] as const)("accounts for values retained only by a suspended %s call", async kind => {
   const source = "{const iterator=(function*(){yield 1;})();iterator.next();return iterator;}";
   const result = await interpret(parseModule(source).body[0]);
   if (!result.ok || !isSandboxGenerator(result.returnValue)) throw new Error("Missing suspended generator");
   const generator = result.returnValue;
   const payload = {text: "small"};
   getGeneratorOrigin(generator)!.expressionStates = new Map([[1, {
-    kind: "object-spread", value: {}, keys: ["a"], index: 0, phase: "get", property: {},
+    ...(kind === "object-rest" ? {kind, target: {}} : {kind}), value: {}, keys: ["a"], index: 0, phase: "get", property: {},
     call: {callee: createSandboxClosure({call: () => undefined, retainedValues: () => [payload]}), thisValue: undefined, args: []}
   }]]);
   const before = measureSandboxData([generator]);

@@ -74,6 +74,8 @@ current with the saved signed gain.
 
 Separate labeled relay coils and contacts (`425`/`426`, XML `<RelayCoil>`/`<RelayContact>`) support normal, on-delay, off-delay and latching operation, filtered pickup/dropout thresholds, saved states and linked normally closed contacts. Reset clears coil current while retaining the mechanical state and pending timer. Separate set/reset coils are not yet supported.
 
+Three-phase induction motors (`427`, XML `<ThreePhaseMotor>`) couple three stator windings to rotor currents and mechanical inertia/friction. All six terminals remain electrically distinct; their U/V/W labels and current dots follow the winding connections. Shaft rotation uses the solved speed; Reset clears winding histories while retaining the displayed angle.
+
 DC motors (XML `<DCMotor>`) simulate armature resistance and inductance, torque, back EMF, inertia and friction. The rotor animates with shaft speed and the display gear ratio; reversed drive reverses rotation. Snapshots expose `angularVelocity` in radians per second and `rotorAngle` in radians. Reset stops the motor while preserving its displayed angle.
 
 Relays preserve coil inductance/resistance, saved current and contact position,

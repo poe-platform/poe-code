@@ -373,6 +373,33 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       }
       emit("</g></g>"); continue;
     }
+    if (element.kind === "three-phase-motor") {
+      const radius = Math.min(36, length / 3), cx = (x + ex) / 2, cy = (y + ey) / 2;
+      const point = (along: number, across: number): Point => [x + (dx * along - dy * across) / length, y + (dy * along + dx * across) / length];
+      elementPins(element, circuit.flags).forEach(([px, py], pin) => {
+        const end = pin % 2 === 1, across = ((py - y) * dx - (px - x) * dy) / length;
+        const [tx, ty] = point(center, across);
+        emit(`<path d="M${f(px)} ${f(py)}L${f(tx)} ${f(ty)}" stroke="${voltageColor(measurement.voltages[pin]!)}"/>`);
+        const winding = Math.floor(pin / 2), current = measurement.currents[pin]!;
+        const lead = Math.max(0, center - radius - 8);
+        if (Math.abs(current) > 1e-10 && lead > 8) {
+          const charge = (measurement.windingCharges?.[winding] ?? 0) * (end ? -1 : 1);
+          const phase = ((charge * 50_000) % 1 + 1) % 1, distance = 4 + phase * (lead - 4);
+          const [dotX, dotY] = point(end ? length - distance : distance, across);
+          emit(`<circle data-winding-current="${winding}" cx="${f(dotX)}" cy="${f(dotY)}" r="2.5" fill="${palette.accent}" stroke="none"/>`);
+        }
+        const [lx, ly] = point(center + (end ? 1 : -1) * (radius + 16), across - 12 * (Math.sign(dx) || -Math.sign(dy)));
+        emit(text(lx, ly + 3, `${["U", "V", "W"][winding]}${end ? 2 : 1}`, palette.muted, 10));
+      });
+      emit(`<circle data-motor-body="true" cx="${f(cx)}" cy="${f(cy)}" r="${f(radius)}" fill="${palette.surface}" stroke="${palette.muted}"/>`);
+      emit(`<g data-motor-rotor="true" transform="rotate(${f((measurement.rotorAngle ?? 0) * 180 / Math.PI)} ${f(cx)} ${f(cy)})" stroke="${palette.text}" stroke-width="4">`);
+      for (let spoke = 0; spoke < 6; spoke++) {
+        const angle = spoke * Math.PI / 3;
+        emit(`<path d="M${f(cx + radius * .3 * Math.cos(angle))} ${f(cy + radius * .3 * Math.sin(angle))}L${f(cx + radius * .6 * Math.cos(angle))} ${f(cy + radius * .6 * Math.sin(angle))}"/>`);
+      }
+      emit(`<circle cx="${f(cx)}" cy="${f(cy)}" r="${f(radius * .3)}" fill="${palette.text}"/></g></g>`);
+      continue;
+    }
     if (element.kind === "wattmeter") {
       const offset = element.params[0]! * (dy ? -Math.sign(dy) : Math.sign(dx));
       const half = Math.min(40, length / 2), left = center - half, right = center + half;

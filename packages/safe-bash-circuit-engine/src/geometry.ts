@@ -288,6 +288,15 @@ export function elementPins(element: CircuitElement, circuitFlags = 0): readonly
     return x === ex ? [[x + width, y], [ex + width, ey], element.start, element.end]
       : [[x, y + width], [ex, ey + width], element.start, element.end];
   }
+  if (element.kind === "three-phase-motor") {
+    const [x, y] = element.start, dx = element.end[0] - x, dy = element.end[1] - y, length = Math.hypot(dx, dy);
+    if (!length) throw new Error(`line ${element.line}: three-phase motor requires a direction`);
+    const side = Math.abs(dy) > Math.abs(dx) ? 1 : -1;
+    const point = (end: boolean, offset: number): Point => [Math.round((end ? element.end[0] : x) - dy / length * offset),
+      Math.round((end ? element.end[1] : y) + dx / length * offset)];
+    return [point(false, side * 32), point(true, -side * 32), element.start, element.end,
+      point(false, -side * 32), point(true, side * 32)];
+  }
   if (element.kind === "tapped-transformer") {
     const [x, y] = element.start, dx = element.end[0] - x, dy = element.end[1] - y, length = Math.hypot(dx, dy);
     if (!length) throw new Error(`line ${element.line}: tapped transformer requires a direction`);

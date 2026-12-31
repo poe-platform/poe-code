@@ -253,8 +253,12 @@ const deepEqual = (left, right, strict, seen = new Map()) => {
   if (Array.isArray(left) || Array.isArray(right)) {
     if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false;
   }
-  if (left instanceof Date || right instanceof Date) return left instanceof Date && right instanceof Date && Object.is(+left,+right);
-  if (left instanceof RegExp || right instanceof RegExp) return left instanceof RegExp && right instanceof RegExp && String(left) === String(right) && left.lastIndex === right.lastIndex;
+  if (left instanceof Date || right instanceof Date) {
+    if (!(left instanceof Date && right instanceof Date && Object.is(+left,+right))) return false;
+  }
+  if (left instanceof RegExp || right instanceof RegExp) {
+    if (!(left instanceof RegExp && right instanceof RegExp && String(left) === String(right) && left.lastIndex === right.lastIndex)) return false;
+  }
   const tag = Object.prototype.toString.call(left);
   if (tag !== Object.prototype.toString.call(right)) return false;
   let valueOf;

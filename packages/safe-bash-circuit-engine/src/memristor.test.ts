@@ -27,10 +27,96 @@ test.each([
     expect(state.elements[0]!.currents[1]).toBeCloseTo(-current, 12);
     expect(renderCircuit(circuit, state)).toContain('data-kind="memristor"');
   }
-  const before = simulation.snapshot();
-  simulation.reset(); currents.forEach(() => simulation.step());
-  expect(simulation.snapshot()).toEqual(before);
 });
+
+test("Reset clears imported doping even with zero mobility", () => {
+  const circuit = parseCircuit(`<cir ts="1e-6">
+    <m x="128 80 224 80" f="0" ron="100" rof="16000" do="5e-9" to="1e-8" mo="0"/>
+    <R x="128 80 80 80" maxv="5"/>
+    <r x="224 80 224 112" r="100"/>
+    <g x="224 112 224 128"/>
+  </cir>`);
+  const simulation = new CircuitSimulation(circuit);
+  const imported = simulation.step();
+  expect(imported.elements[0]!.dopedWidth).toBe(5e-9);
+  expect(imported.elements[0]!.resistance).toBe(8050);
+  expect(imported.elements[2]!.voltage).toBeCloseTo(0.06134969325153374, 12);
+
+  simulation.reset();
+  expect(simulation.snapshot().elements[0]!.dopedWidth).toBe(0);
+  const reset = simulation.step();
+  expect(reset.elements[0]!.resistance).toBe(16000);
+  expect(reset.elements[0]!.current).toBeCloseTo(5 / 16100, 12);
+  expect(reset.elements[2]!.voltage).toBeCloseTo(0.031055900621118012, 12);
+  expect(circuit.elements[0]!.params[2]).toBe(5e-9);
+});
+
+test("Reset retains current for the first boundary update before the resistance changes", () => {
+  const simulation = new CircuitSimulation(parseCircuit(`<cir ts="1e-6">
+    <m x="128 80 224 80" ron="100" rof="16000" do="0" to="1e-8" mo="1e-10"/>
+    <R x="128 80 80 80" maxv="5"/>
+    <r x="224 80 224 112" r="100"/>
+    <g x="224 112 224 128"/>
+  </cir>`));
+  for (let i = 0; i < 32; i++) simulation.step();
+  expect(simulation.snapshot().elements[0]!.current).toBeCloseTo(0.025, 12);
+
+  // Native MemristorElm.reset changes only the doped width. Repeated Reset
+  // must preserve the last current too, until another step computes it.
+  for (let i = 0; i < 2; i++) {
+    simulation.reset();
+    expect(simulation.snapshot().elements[0]).toMatchObject({ dopedWidth: 0, resistance: 100 });
+    expect(simulation.snapshot().elements[0]!.current).toBeCloseTo(0.025, 12);
+  }
+  const first = simulation.step().elements[0]!;
+  expect(first.dopedWidth).toBe(1e-8);
+  expect(first.resistance).toBe(16000);
+  expect(first.current).toBeCloseTo(5 / 16100, 12);
+  const second = simulation.step().elements[0]!;
+  expect(second.resistance).toBe(100);
+  expect(second.current).toBeCloseTo(0.025, 12);
+});
+
+// CircuitJS 118 measurements qualify this recurrence across 72 circuits,
+// with 32 import frames and 32 Reset frames each. Resistance is sampled
+// before the doped boundary advances using the preceding current.
+test.each([-5, 0, 5].flatMap(drive =>
+  [0, 5e-9, 1e-8].flatMap(importedWidth =>
+    [0, 1e-10].flatMap(mobility =>
+      [100, 10000].flatMap(load =>
+        [1e-6, 1e-5].map(timeStep => ({ drive, importedWidth, mobility, load, timeStep })))))))
+("memristor import and Reset: $drive V, width $importedWidth, mobility $mobility, load $load, dt $timeStep",
+  ({ drive, importedWidth, mobility, load, timeStep }) => {
+    const simulation = new CircuitSimulation(parseCircuit(`<cir ts="${timeStep}">
+      <m x="128 80 224 80" ron="100" rof="16000" do="${importedWidth}" to="1e-8" mo="${mobility}"/>
+      <R x="128 80 80 80" maxv="${drive}"/>
+      <r x="224 80 224 112" r="${load}"/>
+      <g x="224 112 224 128"/>
+    </cir>`));
+    let width = importedWidth, current = 0;
+    for (const phase of ["import", "reset"]) {
+      if (phase === "reset") {
+        simulation.reset();
+        width = 0;
+      }
+      expect(simulation.snapshot().elements[0]!.dopedWidth).toBe(width);
+      expect(simulation.snapshot().elements[0]!.current).toBeCloseTo(current, 12);
+      for (let i = 0; i < 32; i++) {
+        const resistance = 100 * (width / 1e-8) + 16000 * (1 - width / 1e-8);
+        width = Math.max(0, Math.min(1e-8, width + timeStep * mobility * 100 * current / 1e-8));
+        current = drive / (resistance + load);
+        const state = simulation.step();
+        const memristor = state.elements[0]!, resistor = state.elements[2]!;
+        expect(Math.abs(memristor.dopedWidth! - width)).toBeLessThanOrEqual(1e-18);
+        expect(memristor.resistance).toBeCloseTo(resistance, 7);
+        expect(memristor.current).toBeCloseTo(current, 12);
+        expect(memristor.voltages[0]).toBeCloseTo(drive, 10);
+        expect(memristor.voltages[1]).toBeCloseTo(current * load, 10);
+        expect(resistor.current).toBeCloseTo(current, 12);
+        expect(resistor.voltage).toBeCloseTo(current * load, 10);
+      }
+    }
+  });
 
 test("memristor rejects invalid physical parameters", () => {
   expect(() => parseCircuit("m 0 0 64 0 0 0 16000 0 1e-8 1e-10")).toThrow("resistance");

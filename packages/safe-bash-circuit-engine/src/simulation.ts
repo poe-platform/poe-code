@@ -788,14 +788,20 @@ export class CircuitSimulation {
       ...(e.kind === "wattmeter" ? { averagePower: 0 } : {}),
       ...(e.kind === "lamp" ? { temperature: e.params[0]!, resistance: lampResistance(e.params[0]!, e.params) } : {}),
       ...(e.kind === "battery" ? { stateOfCharge: Math.min(1, e.params[this.resetBias ? 4 : 5]!) } : {}),
-      ...(e.kind === "memristor" ? { dopedWidth: e.params[2]!,
-        resistance: e.params[0]! * (e.params[2]! / e.params[3]!) + e.params[1]! * (1 - e.params[2]! / e.params[3]!) } : {}),
       voltage: e.type === "176" ? e.params[1]! : e.kind === "capacitor" ? this.initialCapacitorVoltages[i]! : e.kind === "crystal" ? e.params[4]! : 0,
       ...(e.kind === "relay" ? { relayPosition: this.relays.get(i)!.position } : {}),
       ...(e.kind === "relay-coil" ? { relayPosition: this.relayCoils.get(i)!.position } : {}),
       // Unlinked contacts import their saved position; Reset closes them.
       ...(e.kind === "relay-contact" && !this.relayLinks.has(i) ? { relayPosition: this.resetBias || e.params[2] === 0 ? 1 : 0 } : {}),
       current: e.kind === "relay-coil" ? this.resetBias ? 0 : e.params[1]! : e.kind === "relay" ? e.params[2]! : e.kind === "inductor" ? this.initialCurrents[i]! : 0,
+      // MemristorElm.reset clears only the doped width, retaining current for
+      // the next boundary update and cached resistance until the next step.
+      ...(e.kind === "memristor" ? {
+        dopedWidth: this.resetBias ? 0 : e.params[2]!,
+        resistance: this.resetBias ? this.state.elements[i]!.resistance!
+          : e.params[0]! * (e.params[2]! / e.params[3]!) + e.params[1]! * (1 - e.params[2]! / e.params[3]!),
+        current: this.resetBias ? this.state.elements[i]!.current : 0
+      } : {}),
       // FuseElm.reset clears heat/trip state but retains current for the next thermal update.
       ...(e.kind === "fuse" ? {
         fuseHeat: this.resetBias ? 0 : e.params[2]!,

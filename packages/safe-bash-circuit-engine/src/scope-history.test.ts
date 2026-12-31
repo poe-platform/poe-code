@@ -74,7 +74,7 @@ test("AC coupling removes the initial DC level and follows the measured startup 
   const measured = new Map([[200, 2.5], [500, 1], [1000, .5], [1500, .323], [2000, .211], [3000, .090], [5000, .01651], [8000, .001291]]);
   for (let step = 1; step <= 8000; step++) {
     const voltage = step <= 100 ? 5 : 0;
-    history.record({ time: step * circuit.timeStep, elements: [{ ...initial.elements[0]!, voltages: [voltage], voltage }] }, (step - 1) * circuit.timeStep);
+    history.record({ time: step * circuit.timeStep, elements: [{ ...initial.elements[0]!, voltages: [voltage], voltage }] }, (step - 1) * circuit.timeStep, circuit.timeStep);
     if (step === 1) expect(history.snapshot()[0]!.samples[0]!.coupled![1024]!.values[0]).toBe(0);
     if (measured.has(step)) {
       const sample = history.snapshot()[0]!.samples.at(-1)!;
@@ -83,7 +83,7 @@ test("AC coupling removes the initial DC level and follows the measured startup 
     }
   }
   history.reset();
-  history.record({ ...initial, time: circuit.timeStep }, 0);
+  history.record({ ...initial, time: circuit.timeStep }, 0, circuit.timeStep);
   expect(history.snapshot()[0]!.samples[0]!.coupled![1024]!.values).toEqual([0]);
 });
 
@@ -92,7 +92,7 @@ test.each([1, 2, 8])("AC coupling keeps separate display windows and the saved s
   const history = new ScopeHistory(circuit, 10000), initial = new CircuitSimulation(circuit).snapshot();
   for (let step = 1; step <= 8000; step++) {
     const voltage = step <= 100 ? 5 : 0;
-    history.record({ time: step * circuit.timeStep, elements: [{ ...initial.elements[0]!, voltages: [voltage], voltage }] }, (step - 1) * circuit.timeStep);
+    history.record({ time: step * circuit.timeStep, elements: [{ ...initial.elements[0]!, voltages: [voltage], voltage }] }, (step - 1) * circuit.timeStep, circuit.timeStep);
   }
   const sample = history.snapshot()[0]!.samples.at(-1)!;
   expect(Math.abs(sample.coupled![256]!.values[0]!)).toBeLessThan(Math.abs(sample.coupled![512]!.values[0]!));

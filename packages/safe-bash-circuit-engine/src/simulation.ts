@@ -2583,7 +2583,7 @@ export class CircuitSimulation {
       const clock = e.kind === "loadable-counter" ? 2 * e.params[0]! : e.kind === "shift-register" ? 1 : e.kind === "latch" ? 2 * e.params[0]! : e.kind === "binary-counter" ? 0 : e.type !== "156" ? 3 : 1;
       return this.steps === 1 ? voltageAt(pins[clock]!) > 2.5 : clockHigh[i]!;
     });
-    this.scopeHistory.record({ time, elements }, this.state.time);
+    this.scopeHistory.record({ time, elements }, this.state.time, timeStep);
     this.state = { time, elements };
     return iterations;
   }

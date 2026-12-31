@@ -3,7 +3,7 @@ export async function mountViewer(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>("canvas")!;
   const status = document.querySelector<HTMLElement>("#status")!;
   const data = JSON.parse(document.querySelector("#model")!.textContent!) as {
-    vertices: string[]; lineVertices: number; radius: number; flat: boolean; lighting: boolean; background: [number, number, number, number]; backgroundBottom: [number, number, number, number];
+    vertices: string[]; lineVertices: number; ranges: { start: number; count: number; kind: string }[]; radius: number; flat: boolean; lighting: boolean; background: [number, number, number, number]; backgroundBottom: [number, number, number, number];
     view: { target: number[]; right: number[]; up: number[]; eye: number[]; distance: number; height?: number; fieldOfView: number; perspective: boolean; custom: boolean };
   };
   const gl = canvas.getContext("webgl", { antialias: true, alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
@@ -116,7 +116,13 @@ export async function mountViewer(): Promise<void> {
     projection.textContent = perspective ? "Perspective" : "Orthographic";
     projection.setAttribute("aria-pressed", String(perspective));
     gl.uniform1f(uniform("lighting"), data.lighting ? 1 : 0); gl.uniform1f(uniform("contours"), 0);
-    gl.drawArrays(gl.TRIANGLES, 0, vertices.length / 10 - data.lineVertices);
+    for (const range of data.ranges) {
+      if (range.kind === "main") gl.drawArrays(gl.TRIANGLES, range.start, range.count);
+      else {
+        gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT); gl.drawArrays(gl.TRIANGLES, range.start, range.count);
+        gl.cullFace(gl.BACK); gl.drawArrays(gl.TRIANGLES, range.start, range.count); gl.disable(gl.CULL_FACE);
+      }
+    }
     if (data.lineVertices) {
       gl.disable(gl.DEPTH_TEST); gl.uniform1f(uniform("contours"), 1); gl.uniform2f(uniform("viewport"), width, height);
       gl.bindBuffer(gl.ARRAY_BUFFER, lineBuffer);

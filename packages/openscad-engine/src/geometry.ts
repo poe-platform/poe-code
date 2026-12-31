@@ -1,3 +1,4 @@
+import { previewScenes, previewKind, type PreviewScene } from "./preview.js";
 import { loadAssets, type AssetOptions, type GeometryAsset } from "./assets.js";
 import { importMesh } from "./import.js";
 import { importSvg } from "./svg.js";
@@ -26,10 +27,11 @@ import type { Diagnostic } from "./ast.js";
 
 export type { GeometryOptions } from "./geometry-budget.js";
 export interface BuildGeometryOptions extends GeometryOptions, AssetOptions {
+  preview?: boolean;
   onDiagnostic?: (diagnostic: Diagnostic) => void;
 }
-interface BuildContext { budget: GeometryBudget; assets: Map<SceneNode, GeometryAsset>; fonts: OpenTypeFont[]; onDiagnostic: BuildGeometryOptions["onDiagnostic"] }
-export type { Geometry, Mesh, Region, Face, Vec2, Vec3, Color } from "./mesh.js";
+interface BuildContext { display?: boolean; budget: GeometryBudget; assets: Map<SceneNode, GeometryAsset>; fonts: OpenTypeFont[]; onDiagnostic: BuildGeometryOptions["onDiagnostic"] }
+export type { Geometry, Mesh, Region, Face, Vec2, Vec3, Color, PreviewLayers } from "./mesh.js";
 
 function number(value: ScadValue, fallback: number): number {
   return value === undefined ? fallback : typeof value === "number" ? value : NaN;
@@ -191,6 +193,10 @@ function* build(node: SceneNode, context: BuildContext, depth: number, hullInput
   if (budget.step()) yield;
   if (depth > 512) throw new RangeError("geometry depth limit exceeded");
   if (node.modifiers.includes("%") || node.modifiers.includes("*")) return undefined;
+  if (context.display && previewKind(node.operation) === "geometry") {
+    const geometry = yield* build(node, { ...context, display: false }, depth, hullInput);
+    return geometry?.dimension === 2 ? yield* linearExtrude(geometry, 1, [0,0,1], true, 0, 1, [1,1], 0, [0,12,2], budget) : geometry;
+  }
   const p = node.parameters;
   const quality: [number, number, number] = [0, 12, 2];
   for (const [index, name] of ["$fn", "$fa", "$fs"].entries()) {
@@ -497,6 +503,7 @@ function* build(node: SceneNode, context: BuildContext, depth: number, hullInput
 
 export async function buildGeometry(scene: readonly SceneNode[], options: BuildGeometryOptions = {}): Promise<Geometry | undefined> {
   const budget = new GeometryBudget(options);
+  if (options.preview !== undefined && typeof options.preview !== "boolean") throw new TypeError("preview must be a boolean");
   const pending = [...scene].reverse();
   while (pending.length) {
     if (budget.step()) await new Promise<void>(resolve => setTimeout(resolve, 0));
@@ -505,15 +512,41 @@ export async function buildGeometry(scene: readonly SceneNode[], options: BuildG
     if (node.modifiers.includes("!")) { scene = [node]; break; }
     for (let i = node.children.length - 1; i >= 0; i--) pending.push(node.children[i]!);
   }
-  const assets = await loadAssets(scene, options, budget, options.onDiagnostic);
+  const preview: PreviewScene[] = [];
+  if (options.preview) for (const selected of previewScenes(scene, budget)) {
+    if (selected) preview.push(selected);
+    else await new Promise<void>(resolve => setTimeout(resolve, 0));
+  }
+  const assets = await loadAssets([...scene, ...preview.map(layer => layer.node)], options, budget, options.onDiagnostic);
   const fonts: OpenTypeFont[] = [];
   for (const bytes of options.fonts?.values() ?? []) {
     if (budget.step(bytes.length)) await new Promise<void>(resolve => setTimeout(resolve, 0));
     fonts.push(new OpenTypeFont(bytes));
   }
   const execution = (function* (): Generator<void, Geometry | undefined> {
-    const result = yield* combine(scene, "union", { budget, assets, fonts, onDiagnostic: options.onDiagnostic }, 0);
-    return result?.dimension === 3 ? yield* conformMesh(result, budget) : result;
+    const context = { budget, assets, fonts, onDiagnostic: options.onDiagnostic };
+    let result = yield* combine(scene, "union", context, 0);
+    if (result?.dimension === 3) result = yield* conformMesh(result, budget);
+    const backgrounds: Geometry[] = [], highlights: Geometry[] = [];
+    const displayContext = { ...context, display: true, onDiagnostic: undefined };
+    let dimension = result?.dimension;
+    let display: Geometry | undefined;
+    if (options.preview && result?.dimension === 2) display = yield* combine(scene, "union", displayContext, 0);
+    for (const layer of preview) {
+      let geometry = yield* build(layer.node, layer.background ? context : { ...context, onDiagnostic: undefined }, 0);
+      if (!geometry) continue;
+      dimension ??= geometry.dimension;
+      if (geometry.dimension === 2) geometry = yield* build(layer.node, displayContext, 0);
+      if (!geometry) continue;
+      if (geometry.dimension === 3) geometry = yield* conformMesh(geometry, budget);
+      if (layer.background) backgrounds.push(geometry);
+      if (layer.highlight) highlights.push(geometry);
+    }
+    if (options.preview && (result || backgrounds.length || highlights.length)) {
+      result ??= dimension === 3 ? { dimension: 3, vertices: [], faces: [] } : { dimension: 2, contours: [] };
+      result = { ...result, preview: { backgrounds, highlights, ...(display?.dimension === 3 ? { mesh: display } : {}) } };
+    }
+    return result;
   })();
   try {
     for (;;) {

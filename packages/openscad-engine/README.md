@@ -83,6 +83,16 @@ and cancellation preserves the supplied signal's reason, including during file
 loading. Unknown functions and modules produce diagnostics; this is not yet a
 claim of complete OpenSCAD compatibility.
 
+Pass `preview: true` to `buildGeometry` to retain `#` highlights and `%`
+background objects for PNG and HTML. The returned `preview` layers preserve
+transforms and colors while keeping background objects out of Boolean operands.
+Both renderers draw 2D previews as a centered one-unit-thick slab, matching
+OpenSCAD's preview display. Modifiers inside extrusion, hull and `render()`
+operations are evaluated before the outer preview is drawn. Geometry exports,
+volume and bounds inspection continue to use the underlying model.
+`highlightColor` and `backgroundObjectColor` customize the preview materials in
+PNG and HTML; explicit object colors override the background material.
+
 `buildGeometry(scene)` returns an indexed polygon mesh (`dimension: 3`) or a
 region with polygon contours (`dimension: 2`). It accepts `signal`,
 `maxVertices`, `maxFaces` and `maxOperations`; the default cumulative limits are

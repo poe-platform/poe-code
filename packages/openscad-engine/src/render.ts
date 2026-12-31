@@ -1,6 +1,6 @@
 import { GeometryBudget, type GeometryOptions } from "./geometry-budget.js";
-import { cross, dot, meshBounds, normalize, subtract, type Color, type Geometry, type Mesh, type Vec3 } from "./mesh.js";
-import { triangulateRegion } from "./triangulate.js";
+import { cross, dot, normalize, subtract, type Color, type Geometry, type Mesh, type Vec3 } from "./mesh.js";
+import { displayMeshes, displayBounds } from "./display.js";
 import { triangulateFace } from "./topology.js";
 import { cameraFrame, type Camera } from "./camera.js";
 export type { Camera } from "./camera.js";
@@ -16,6 +16,8 @@ export interface RenderOptions extends GeometryOptions {
   color?: Color;
   cutColor?: Color;
   contourColor?: Color;
+  highlightColor?: Color;
+  backgroundObjectColor?: Color;
 }
 export interface RenderedImage { width: number; height: number; pixels: Uint8Array }
 
@@ -33,7 +35,7 @@ function* rasterize(geometry: Geometry, options: RenderOptions, budget: Geometry
   depth.fill(Infinity);
   const background = options.background ?? [0.97, 0.975, 0.985, 1];
   const bottom = options.backgroundBottom ?? background;
-  for (const [key, value] of Object.entries({ background, backgroundBottom: bottom, color: options.color, cutColor: options.cutColor, contourColor: options.contourColor }))
+  for (const [key, value] of Object.entries({ background, backgroundBottom: bottom, color: options.color, cutColor: options.cutColor, contourColor: options.contourColor, highlightColor: options.highlightColor, backgroundObjectColor: options.backgroundObjectColor }))
     if (value && (value.length !== 4 || !value.every(Number.isFinite))) throw new TypeError(`${key} must be finite RGBA`);
   for (let i = 0; i < width * height; i++) {
     if (budget.step()) yield;
@@ -43,9 +45,15 @@ function* rasterize(geometry: Geometry, options: RenderOptions, budget: Geometry
       pixels[i * 4 + component] = Math.round((a * (1 - t) + b * t) * 255);
     }
   }
-  const mesh: Mesh = geometry.dimension === 2 ? yield* triangulateRegion(geometry, budget) : geometry;
-  if (!mesh.faces.length) return { width, height, pixels };
-  const bounds = meshBounds(mesh), center: Vec3 = [(bounds.min[0] + bounds.max[0]) / 2, (bounds.min[1] + bounds.max[1]) / 2, (bounds.min[2] + bounds.max[2]) / 2];
+  const display = yield* displayMeshes(geometry, budget), bounds = displayBounds(display);
+  const models: { mesh: Mesh; pass: "main" | "background-back" | "background-front" | "highlight-back" | "highlight-front" }[] = [];
+  for (const { mesh, kind } of display) {
+    if (kind === "main") models.push({ mesh, pass: "main" });
+    else if (kind === "background") models.push({ mesh, pass: "background-back" }, { mesh, pass: "background-front" });
+    else models.push({ mesh, pass: "highlight-back" }, { mesh, pass: "highlight-front" });
+  }
+  if (models.every(model => !model.mesh.faces.length)) return { width, height, pixels };
+  const center: Vec3 = [(bounds.min[0] + bounds.max[0]) / 2, (bounds.min[1] + bounds.max[1]) / 2, (bounds.min[2] + bounds.max[2]) / 2];
   const radius = Math.hypot(...subtract(bounds.max, bounds.min)) / 2 || 1;
   const direction: Vec3 = geometry.dimension === 2 ? [0, 0, 1] : normalize([4, -6, 4]);
   const camera = options.camera ?? { eye: center.map((n, i) => n + direction[i]! * radius * 4) as Vec3, target: center, up: geometry.dimension === 2 ? [0, 1, 0] as Vec3 : [0, 0, 1] as Vec3 };
@@ -54,51 +62,59 @@ function* rasterize(geometry: Geometry, options: RenderOptions, budget: Geometry
   if (!Number.isFinite(viewHeight) || viewHeight <= 0) throw new RangeError("invalid camera height or field of view");
   const perspective = camera.projection === "perspective", focal = height / (2 * Math.tan(fieldOfView * Math.PI / 360));
   const near = Math.max(radius * 1e-6, Number.MIN_VALUE), light = normalize(right.map((n, i) => -n + up[i]! - forward[i]!) as Vec3);
-  const view: Vec3[] = [];
-  for (const point of mesh.vertices) {
-    if (budget.step()) yield;
-    const relative = subtract(point, camera.eye);
-    view.push([dot(relative, right), dot(relative, up), dot(relative, forward)]);
-  }
   const screen = (p: Vec3): Vec3 => {
     const scale = perspective ? focal / p[2] : height / viewHeight;
     return [width / 2 + p[0] * scale, height / 2 - p[1] * scale, perspective ? 1 / p[2] : p[2]];
   };
   const edge = (a: Vec3, b: Vec3, x: number, y: number): number => (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]);
-  for (const face of mesh.faces) {
-    const triangles = yield* triangulateFace(mesh, face, budget);
-    for (const triangle of triangles) {
+  for (const { mesh, pass } of models) {
+    if (pass !== "main" && budget.step(width * height)) yield;
+    const base = pass === "main" ? pixels : pixels.slice();
+    const view: Vec3[] = [];
+    for (const point of mesh.vertices) {
       if (budget.step()) yield;
-      const indices = triangle.vertices, normal = normalize(cross(subtract(mesh.vertices[indices[1]!]!, mesh.vertices[indices[0]!]!), subtract(mesh.vertices[indices[2]!]!, mesh.vertices[indices[0]!]!)));
-      const shade = (options.lighting ?? geometry.dimension === 3) ? 0.2 + Math.abs(dot(normal, light)) : 1;
-      const color = face.color ?? (face.cut ? options.cutColor : undefined) ?? options.color ?? [1, 0.67, 0.17, 1];
-      if (color.length !== 4 || !color.every(Number.isFinite)) throw new TypeError("color must be finite RGBA");
-      const clipped: Vec3[] = [];
-      for (let i = 0; i < 3; i++) {
-        const a = view[indices[i]!]!, b = view[indices[(i + 1) % 3]!]!;
-        if (a[2] >= near) clipped.push(a);
-        if ((a[2] >= near) !== (b[2] >= near)) {
-          const t = (near - a[2]) / (b[2] - a[2]);
-          clipped.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, near]);
+      const relative = subtract(point, camera.eye);
+      view.push([dot(relative, right), dot(relative, up), dot(relative, forward)]);
+    }
+    for (const face of mesh.faces) {
+      const triangles = yield* triangulateFace(mesh, face, budget);
+      for (const triangle of triangles) {
+        if (budget.step()) yield;
+        const indices = triangle.vertices, normal = normalize(cross(subtract(mesh.vertices[indices[1]!]!, mesh.vertices[indices[0]!]!), subtract(mesh.vertices[indices[2]!]!, mesh.vertices[indices[0]!]!)));
+        const facing = dot(normal, perspective ? subtract(camera.eye, mesh.vertices[indices[0]!]!) : forward.map(n => -n) as Vec3);
+        if (pass.endsWith("-back") && facing >= 0 || pass.endsWith("-front") && facing <= 0) continue;
+        const shade = (options.lighting ?? (geometry.preview !== undefined || geometry.dimension === 3)) ? 0.2 + Math.abs(dot(normal, light)) : 1;
+        const color = pass.startsWith("highlight") ? options.highlightColor ?? [1, 0.32, 0.32, 0.5]
+          : face.color ?? (pass.startsWith("background") ? options.backgroundObjectColor ?? [180/255, 180/255, 180/255, 0.5]
+            : (face.cut ? options.cutColor : undefined) ?? options.color ?? [1, 0.67, 0.17, 1]);
+        if (color.length !== 4 || !color.every(Number.isFinite)) throw new TypeError("color must be finite RGBA");
+        const clipped: Vec3[] = [];
+        for (let i = 0; i < 3; i++) {
+          const a = view[indices[i]!]!, b = view[indices[(i + 1) % 3]!]!;
+          if (a[2] >= near) clipped.push(a);
+          if ((a[2] >= near) !== (b[2] >= near)) {
+            const t = (near - a[2]) / (b[2] - a[2]);
+            clipped.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, near]);
+          }
         }
-      }
-      for (let index = 1; index + 1 < clipped.length; index++) {
-        const a = screen(clipped[0]!), b = screen(clipped[index]!), c = screen(clipped[index + 1]!);
-        const area = edge(a, b, c[0], c[1]);
-        if (!Number.isFinite(area) || area === 0) continue;
-        const x0 = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0]))), x1 = Math.min(width - 1, Math.ceil(Math.max(a[0], b[0], c[0])));
-        const y0 = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1]))), y1 = Math.min(height - 1, Math.ceil(Math.max(a[1], b[1], c[1])));
-        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-          if (budget.step()) yield;
-          const u = edge(b, c, x + 0.5, y + 0.5) / area, v = edge(c, a, x + 0.5, y + 0.5) / area, w = 1 - u - v;
-          if (u < 0 || v < 0 || w < 0) continue;
-          const z = u * a[2] + v * b[2] + w * c[2], distance = perspective ? 1 / z : z;
-          const pixel = y * width + x;
-          if (distance >= depth[pixel]!) continue;
-          depth[pixel] = distance;
-          const alpha = Math.max(0, Math.min(1, color[3])), oldAlpha = pixels[pixel * 4 + 3]! / 255, outAlpha = alpha + oldAlpha * (1 - alpha);
-          for (let component = 0; component < 3; component++) pixels[pixel * 4 + component] = outAlpha === 0 ? 0 : Math.round((Math.max(0, Math.min(1, color[component]! * shade)) * 255 * alpha + pixels[pixel * 4 + component]! * oldAlpha * (1 - alpha)) / outAlpha);
-          pixels[pixel * 4 + 3] = Math.round(outAlpha * 255);
+        for (let index = 1; index + 1 < clipped.length; index++) {
+          const a = screen(clipped[0]!), b = screen(clipped[index]!), c = screen(clipped[index + 1]!);
+          const area = edge(a, b, c[0], c[1]);
+          if (!Number.isFinite(area) || area === 0) continue;
+          const x0 = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0]))), x1 = Math.min(width - 1, Math.ceil(Math.max(a[0], b[0], c[0])));
+          const y0 = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1]))), y1 = Math.min(height - 1, Math.ceil(Math.max(a[1], b[1], c[1])));
+          for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+            if (budget.step()) yield;
+            const u = edge(b, c, x + 0.5, y + 0.5) / area, v = edge(c, a, x + 0.5, y + 0.5) / area, w = 1 - u - v;
+            if (u < 0 || v < 0 || w < 0) continue;
+            const z = u * a[2] + v * b[2] + w * c[2], distance = perspective ? 1 / z : z;
+            const pixel = y * width + x;
+            if (pass.startsWith("highlight") ? distance > depth[pixel]! + radius * 1e-9 : distance >= depth[pixel]!) continue;
+            depth[pixel] = distance;
+            const alpha = Math.max(0, Math.min(1, color[3])), oldAlpha = base[pixel * 4 + 3]! / 255, outAlpha = alpha + oldAlpha * (1 - alpha);
+            for (let component = 0; component < 3; component++) pixels[pixel * 4 + component] = outAlpha === 0 ? 0 : Math.round((Math.max(0, Math.min(1, color[component]! * shade)) * 255 * alpha + base[pixel * 4 + component]! * oldAlpha * (1 - alpha)) / outAlpha);
+            pixels[pixel * 4 + 3] = Math.round(outAlpha * 255);
+          }
         }
       }
     }

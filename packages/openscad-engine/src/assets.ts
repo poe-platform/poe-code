@@ -24,11 +24,13 @@ export async function loadAssets(scene: readonly SceneNode[], options: AssetOpti
   const fontCount = options.fonts?.size ?? 0;
   if (total > maximum) throw new RangeError("asset byte limit exceeded");
   if (fontCount > maxFiles) throw new RangeError("asset file limit exceeded");
-  const pending = [...scene];
+  const pending = [...scene], seen = new Set<SceneNode>();
   while (pending.length) {
     options.signal?.throwIfAborted();
     if (budget.step()) await new Promise<void>(resolve => setTimeout(resolve, 0));
     const node = pending.pop()!;
+    if (seen.has(node)) continue;
+    seen.add(node);
     if (node.modifiers.includes("*") || node.modifiers.includes("%")) continue;
     for (const child of node.children) pending.push(child);
     if (node.operation !== "import" && node.operation !== "surface") continue;

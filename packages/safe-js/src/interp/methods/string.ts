@@ -737,7 +737,7 @@ function readReplacementProperty(target: SandboxValue, key: string, budget: Budg
 }
 
 type RegexReplacementState = {
-  phase: "input" | "replacement" | "dispatch" | "fast" | "flags" | "flags-string" | "reset" | "exec" | "empty" | "empty-string" | "lastIndex" | "lastIndex-number" | "advance" | "count" | "count-number" | "match" | "match-string" | "position" | "position-number" | "captures" | "capture-string" | "groups" | "replace" | "callback" | "result" | "append";
+  phase: "input" | "input-admit" | "replacement" | "dispatch" | "fast" | "flags" | "flags-string" | "reset" | "exec" | "empty" | "empty-string" | "lastIndex" | "lastIndex-number" | "advance" | "count" | "count-number" | "match" | "match-string" | "position" | "position-number" | "captures" | "capture-string" | "groups" | "replace" | "callback" | "result" | "append";
   property: PropertyOperationState; conversion?: PrimitiveConversionState; exec?: RegexExecState;
   value?: string; replacement?: string | SandboxClosure; fast?: FastRegexReplacementState;
   global?: boolean; unicode?: boolean; matches: SandboxValue[]; current?: SandboxValue; field?: SandboxValue;
@@ -760,7 +760,7 @@ export async function regexReplace(
     ?? {phase: "input", property: {phase: "init"}, matches: [], captures: [], index: 0, copiedThrough: 0, output: ""};
   if (frame !== undefined && progress === undefined) frame.state = state as unknown as SandboxValue;
   const release = retainValues(budget, () => [state.phase === "input" ? input : undefined, state.value, regex,
-    state.phase === "input" || state.phase === "replacement" ? replacementInput : undefined, state.replacement,
+    state.phase === "input" || state.phase === "input-admit" || state.phase === "replacement" ? replacementInput : undefined, state.replacement,
     state.matches, state.current, state.field, state.groups, state.matched, state.captures, state.output, state.conversion?.hook]);
   const read = async (target: SandboxValue, key: string) => {
     const value = await readReplacementProperty(target, key, budget, context, state.property);
@@ -771,7 +771,14 @@ export async function regexReplace(
   const number = (value: SandboxValue) => sandboxNumber(value, budget, context, false,
     state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
   try {
-    if (state.phase === "input") {state.value = await string(input); delete state.conversion; state.phase = "replacement";}
+    if (state.phase === "input") {
+      const primitive = input !== null && typeof input === "object"
+        ? await objectToPrimitive(input, budget, context, new Set(), "string", false,
+          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}) : input;
+      if (typeof primitive === "symbol") throw new TypeError("Cannot convert a Symbol value to a string");
+      state.value = String(primitive); delete state.conversion; state.phase = "input-admit";
+    }
+    if (state.phase === "input-admit") {budget.allocateString(state.value!); state.phase = "replacement";}
     if (state.phase === "replacement") {
       state.replacement = isSandboxClosure(replacementInput) ? replacementInput : await string(replacementInput);
       delete state.conversion; state.phase = "dispatch";
@@ -872,6 +879,9 @@ export async function regexReplace(
       delete state.matched; state.captures = []; delete state.groups; delete state.text; delete state.substitution; state.phase = "count";
     }
     return budget.allocateString(state.output + value.slice(state.copiedThrough));
+  } catch (error) {
+    if (state.phase === "input-admit" && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+    throw error;
   } finally { release(); }
 }
 
@@ -1137,7 +1147,7 @@ async function callStringPattern(
 }
 
 type RegexMatchState = {
-  phase: "input" | "dispatch" | "fast" | "global" | "flags" | "flags-string" | "reset" | "exec" | "match" | "match-string" | "cursor" | "cursor-number" | "advance";
+  phase: "input" | "input-admit" | "dispatch" | "fast" | "global" | "flags" | "flags-string" | "reset" | "exec" | "match" | "match-string" | "cursor" | "cursor-number" | "advance";
   property: PropertyOperationState; conversion?: PrimitiveConversionState; exec?: RegexExecState;
   value?: string; global?: boolean; unicode?: boolean; matches: SandboxValue[];
   result?: SandboxValue; field?: SandboxValue; position?: number; collection?: RegexCollectionState; fast?: NonNullable<RegexExecState["builtin"]>;
@@ -1168,8 +1178,13 @@ export async function regexMatch(
     state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
   try {
     if (state.phase === "input") {
-      state.value = await string(input); delete state.conversion; state.phase = "dispatch";
+      const primitive = input !== null && typeof input === "object"
+        ? await objectToPrimitive(input, budget, context, new Set(), "string", false,
+          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}) : input;
+      if (typeof primitive === "symbol") throw new TypeError("Cannot convert a Symbol value to a string");
+      state.value = String(primitive); delete state.conversion; state.phase = "input-admit";
     }
+    if (state.phase === "input-admit") {budget.allocateString(state.value!); state.phase = "dispatch";}
     const value = state.value!;
     if (state.phase === "dispatch") {
       if (isSandboxRegex(regex) && !hasRegexPropertyOverride(regex, ["exec", "flags", ...Object.keys(regexFlagProperties)], budget)) {
@@ -1225,6 +1240,9 @@ export async function regexMatch(
         state.property = {phase: "init"}; state.phase = "exec";
       }
     }
+  } catch (error) {
+    if (state.phase === "input-admit" && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+    throw error;
   } finally { release(); }
 }
 

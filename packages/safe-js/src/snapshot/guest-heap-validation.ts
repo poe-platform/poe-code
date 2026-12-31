@@ -2366,7 +2366,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (executionStates.has(progress)) throw new TypeError("Cyclic RegExp execution progress.");
         executionStates.add(progress);
         fields(progress, ["phase"], ["input", "cursor", "conversion", "exec", "lastIndex", "matcher"]);
-        if (!["input", "exec", "cursor", "match", "result"].includes(String(progress.phase)) || progress.input !== undefined && typeof progress.input !== "string")
+        if (!["input", "input-admit", "exec", "cursor", "match", "result"].includes(String(progress.phase)) || progress.input !== undefined && typeof progress.input !== "string")
           throw new TypeError("Invalid RegExp execution phase.");
         if (progress.conversion !== undefined) {
           if (progress.phase !== "input" && progress.phase !== "cursor") throw new TypeError("Unexpected RegExp execution conversion.");

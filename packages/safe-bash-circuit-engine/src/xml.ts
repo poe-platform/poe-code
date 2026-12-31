@@ -172,7 +172,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): { reco
     else if (name === "Latch") {
       const bits = get("bi", "4"), count = Number(bits);
       if (!Number.isInteger(count) || count < 1 || count > 32) throw new Error("latch bit count must be 1..32");
-      params = [bits, ...Array.from({ length: count }, (_, bit) => get(`v${count + bit}`, "0"))];
+      params = [bits, ...Array.from({ length: count }, (_, bit) => get(`v${count + bit}`, "0")), get("bo", "0")];
     }
     else if (name === "ctr") {
       const bits = get("bi", "4"), count = Number(bits);

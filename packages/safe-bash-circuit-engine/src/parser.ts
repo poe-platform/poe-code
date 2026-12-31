@@ -391,8 +391,11 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
     else if (kind === "latch") {
       const count = number(6, 4);
       if (!Number.isInteger(count) || count < 1 || count > 32) fail("latch bit count must be 1..32");
-      if (flags & ~3087) fail("unsupported latch flags");
+      const bus = xml ? number(7 + count, 0) : 0;
+      if (![0, 2].includes(bus)) fail("unsupported latch bus mode");
+      if (flags & ~(bus === 2 ? 7183 : 3087)) fail("unsupported latch flags");
       params = [count, ...Array.from({ length: count }, (_, bit) => xml || flags & 2 ? number(7 + bit, 0) : 0)];
+      if (bus) params.push(bus);
     }
     else if (kind === "binary-counter") {
       const count = number(6, 4), inverted = words[7 + count] ?? "true";

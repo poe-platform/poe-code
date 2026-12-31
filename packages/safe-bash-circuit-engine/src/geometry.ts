@@ -133,12 +133,17 @@ export function elementPins(element: CircuitElement, circuitFlags = 0): readonly
   }
   if (element.kind === "latch") {
     const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32, count = element.params[0]!;
-    const height = count + (element.flags & 8 ? 1 : 0);
-    const point = (column: number, row: number): Point => [x + (element.flags & 1024 ? 3 - column : column) * spacing,
-      y + (element.flags & 2048 ? height - row : row) * spacing];
-    return [...Array.from({ length: count }, (_, bit) => point(0, count - 1 - bit)),
-      ...Array.from({ length: count }, (_, bit) => point(3, count - 1 - bit)), point(0, count),
-      ...(element.flags & 8 ? [point(0, count + 1)] : [])];
+    const bus = element.params[count + 1] === 2, rows = (bus ? 2 : count + 1) + (element.flags & 8 ? 1 : 0);
+    const rotated = bus && Boolean(element.flags & 4096);
+    const point = (column: number, row: number): Point => {
+      let a = rotated ? row + 1 : column, b = rotated ? column - 1 : row;
+      if (element.flags & 1024) a = (rotated ? rows + 1 : 3) - a;
+      if (element.flags & 2048) b = (rotated ? 1 : rows - 1) - b;
+      return [x + a * spacing, y + b * spacing];
+    };
+    return [...Array.from({ length: count }, (_, bit) => point(0, bus ? 0 : count - 1 - bit)),
+      ...Array.from({ length: count }, (_, bit) => point(3, bus ? 0 : count - 1 - bit)), point(0, bus ? 1 : count),
+      ...(element.flags & 8 ? [point(0, bus ? 2 : count + 1)] : [])];
   }
   if (element.kind === "binary-counter") {
     const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32, count = element.params[0]!;

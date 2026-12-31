@@ -3,7 +3,7 @@ import type { Arguments } from "./arguments.js";
 
 export function imageCamera(geometry: Geometry, args: Arguments, initial?: Camera): Camera {
   const automatic = !args.camera && !initial;
-  const values = args.camera ?? (automatic ? [0, 0, 0, geometry.dimension === 2 ? 0 : 55, 0, geometry.dimension === 2 ? 0 : 25, 140] : undefined);
+  const values = args.camera ?? (automatic ? [0, 0, 0, 55, 0, 25, 140] : undefined);
   let camera: Camera;
   if (values?.length === 6) {
     const eye = values.slice(0, 3) as Vec3, target = values.slice(3) as Vec3;

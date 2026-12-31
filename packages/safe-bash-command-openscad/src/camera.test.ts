@@ -8,9 +8,9 @@ import { imageCamera } from "./camera.js";
 import { parseArguments } from "./arguments.js";
 
 const source = "cube([2,4,6]);";
-async function run(args: string[], options: OpenScadCommandsOptions = {}) {
+async function run(args: string[], options: OpenScadCommandsOptions = {}, model = source) {
   const fs = createMemoryFuseFileSystem(), stderr: Uint8Array[] = [];
-  await writeFuseFile(fs, "/model.scad", new TextEncoder().encode(source));
+  await writeFuseFile(fs, "/model.scad", new TextEncoder().encode(model));
   const result = await createOpenScadCommand(options).execute({ command: "openscad", args: createCommandArguments(args).args,
     cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
@@ -94,6 +94,42 @@ test("the automatic HTML viewer retains responsive fitting", async () => {
   expect(result.exitCode, result.stderr).toBe(0);
   const html = new TextDecoder().decode(await readFuseFile(result.fs, "/model.html")), marker = '<script id="model" type="application/json">', start = html.indexOf(marker) + marker.length;
   expect(JSON.parse(html.slice(start, html.indexOf("</script>", start))).view.custom).toBe(false);
+});
+
+// OpenSCAD 2021.01 and 2026.11-RC1 use rotation [55,0,25], distance
+// 11.461706323468636 and FOV 22.5 for this square, including automatic fitting.
+test.each([undefined, "o", "p"])("keeps the native tilted 2D camera for projection=%s", async projection => {
+  const distance = 11.461706323468636, x = 55 * Math.PI / 180, z = 25 * Math.PI / 180;
+  const direction = [Math.sin(x) * Math.sin(z), -Math.sin(x) * Math.cos(z), Math.cos(x)];
+  const up = [-Math.cos(x) * Math.sin(z), Math.cos(x) * Math.cos(z), Math.sin(x)];
+  const args = ["model.scad", "-o", "model.png", "--imgsize=120,90", ...(projection ? [`--projection=${projection}`] : [])];
+  for (const target of [[0,0,0], [7,-3,0]]) {
+    const model = `translate([${target}])square([4,2],center=true);`;
+    const geometry = (await buildGeometry((await evaluateScad(model)).scene))!;
+    const control = await run([...args, `--camera=${target},55,0,25,${distance}`], {}, model);
+    try {
+      expect(control.exitCode, control.stderr).toBe(0);
+      const png = await readFuseFile(control.fs, "/model.png");
+      for (const flags of [[], ["--viewall"], ["--autocenter"], ["--viewall", "--autocenter"]]) {
+        const camera = imageCamera(geometry, parseArguments([...args, ...flags]));
+        expect(camera.target).toEqual(target);
+        expect(camera.projection).toBe(projection === "o" ? "orthographic" : "perspective");
+        expect(camera.fieldOfView).toBe(22.5);
+        expect(camera.height).toBeCloseTo(distance * 2 * Math.tan(Math.PI / 16), 9);
+        for (let axis = 0; axis < 3; axis++) {
+          expect(camera.eye[axis]! - target[axis]!).toBeCloseTo(direction[axis]! * distance, 9);
+          expect(camera.up![axis]).toBeCloseTo(up[axis]!, 9);
+        }
+        const options = { viewAll: flags.includes("--viewall"), autoCenter: flags.includes("--autocenter") };
+        for (const result of [await run([...args, ...flags], {}, model), await run(args, options, model)]) {
+          try {
+            expect(result.exitCode, result.stderr).toBe(0);
+            expect(await readFuseFile(result.fs, "/model.png")).toEqual(png);
+          } finally { await result.fs.destroy(); }
+        }
+      }
+    } finally { await control.fs.destroy(); }
+  }
 });
 
 // Pixel bounds recorded from OpenSCAD 2026.11-RC1, 400x300, cube(10,center=true).

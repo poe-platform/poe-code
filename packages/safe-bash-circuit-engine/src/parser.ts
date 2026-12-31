@@ -64,7 +64,7 @@ function parseRecords(parsed: XmlCircuitRecords, limits: CircuitLimits, xml: boo
           if (value[i] !== "\\" || i + 1 === value.length) result += value[i];
           else {
             const c = value[++i]!;
-            result += c === "s" ? " " : c === "n" ? "\n" : c === "r" ? "\r" : c === "p" ? "+" : c === "q" ? "=" : c;
+            result += c === "s" ? " " : c === "n" ? "\n" : c === "r" ? "\r" : c === "p" ? "+" : c === "q" ? "=" : c === "h" ? "#" : c === "a" ? "&" : c;
           }
         }
         return result;

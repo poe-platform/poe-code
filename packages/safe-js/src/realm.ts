@@ -1275,7 +1275,6 @@ class RealmState {
       if (!Array.isArray(names) || names.some(name => typeof name !== "string"))
         throw new TypeError("Saved realm input binding names must be strings.");
       const inputNames = new Set<string>(names);
-      for (const name of inputNames) this.budget.allocateString(name);
       // Supplied objects register capabilities; the saved scope owns their guest state.
       for (const [name, value] of Object.entries(bindings)) {
         const saved = this.scope.lookup(name);

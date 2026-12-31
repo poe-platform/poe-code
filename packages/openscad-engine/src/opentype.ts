@@ -1,5 +1,6 @@
 import type { GeometryBudget } from "./geometry-budget.js";
 import { CffFont } from "./cff.js";
+import { PairPositioning, type GlyphPosition } from "./gpos.js";
 
 export interface FontPoint { x: number; y: number; on: boolean; cubic?: boolean }
 
@@ -19,6 +20,7 @@ export class OpenTypeFont {
   private readonly cmapFormat: number;
   private readonly cmapEnd: number;
   private readonly cff?: CffFont;
+  private readonly positioning?: PairPositioning;
   readonly outlineUnit: number;
 
   constructor(readonly bytes: Uint8Array) {
@@ -44,6 +46,8 @@ export class OpenTypeFont {
     if (cff) this.cff = new CffFont(bytes.subarray(cff.offset, cff.offset + cff.length), this.glyphCount, this.unitsPerEm);
     else { this.table("loca", (this.glyphCount + 1) * (this.longLocations ? 4 : 2)); this.table("glyf", 0); }
     this.outlineUnit = (cff ? 100 / 72 : 1.3888) / this.unitsPerEm;
+    const gpos = this.tables.get("GPOS"), gdef = this.tables.get("GDEF");
+    if (gpos) this.positioning = new PairPositioning(bytes.subarray(gpos.offset, gpos.offset + gpos.length), gdef && bytes.subarray(gdef.offset, gdef.offset + gdef.length));
     this.verticalMetricsCount = this.tables.has("vhea") ? this.view.getUint16(this.table("vhea", 36) + 34) : 0;
     if (this.tables.has("vhea")) {
       if (!this.verticalMetricsCount || this.verticalMetricsCount > this.glyphCount) throw new TypeError("invalid vertical font metric count");
@@ -193,6 +197,14 @@ export class OpenTypeFont {
       offset += length;
     }
     return result;
+  }
+
+  *position(glyphs: GlyphPosition[], step: () => boolean, allocate: (count: number) => void): Generator<void> {
+    if (this.positioning && (yield* this.positioning.apply(glyphs, step, allocate))) return;
+    for (let i = 0; i + 1 < glyphs.length; i++) {
+      if (step()) yield;
+      glyphs[i]!.advanceX += this.kerning(glyphs[i]!.id, glyphs[i + 1]!.id);
+    }
   }
 
   private glyphData(glyph: number): DataView | undefined {

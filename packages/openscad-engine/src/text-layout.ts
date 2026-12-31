@@ -1,6 +1,7 @@
 import fontData from "./default-font.json" with { type: "json" };
 import { OpenTypeFont } from "./opentype.js";
 import type { Vec2 } from "./mesh.js";
+import type { GlyphPosition } from "./gpos.js";
 
 let defaultFont: OpenTypeFont | undefined;
 
@@ -43,16 +44,23 @@ export function* layoutText(parameters: TextParameters, font: OpenTypeFont, step
   if (parameters.direction === "rtl" || parameters.direction === "btt") characters.reverse();
   const outlineUnit = font.outlineUnit, metricUnit = 100 / 72 / font.unitsPerEm;
   const metric = (value: number): number => Math.round(value * metricUnit * 100000) / 100000;
-  let advance = 0, previous = 0, minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-  let ascent = -Infinity, descent = Infinity;
+  allocate(characters.length * 5);
+  const positioned: GlyphPosition[] = [];
   for (const character of characters) {
     if (step()) yield;
     const id = font.glyphId(character.codePointAt(0)!);
-    if (!vertical) advance += metric(font.kerning(previous, id)) * parameters.spacing;
+    positioned.push({ id, x: 0, y: 0, advanceX: 0, advanceY: 0 });
+  }
+  if (!vertical) yield* font.position(positioned, step, allocate);
+  let advance = 0, advanceY = 0, minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  let ascent = -Infinity, descent = Infinity;
+  for (const placement of positioned) {
+    if (step()) yield;
+    const id = placement.id;
     const bounds = yield* font.bounds(id, step, allocate);
     const verticalMetrics = vertical ? font.verticalMetrics(id, bounds) : undefined;
-    const x = vertical ? -metric(font.advance(id) / 2) : advance;
-    const y = verticalMetrics ? -advance - metric(verticalMetrics.originY) : 0;
+    const x = vertical ? -metric(font.advance(id) / 2) : advance + metric(placement.x);
+    const y = verticalMetrics ? -advance - metric(verticalMetrics.originY) : advanceY + metric(placement.y);
     result.glyphs.push({ id, x, y });
     if (bounds) {
       const [left, bottom, right, top] = bounds.map((value, i) => (i < 2 ? Math.floor : Math.ceil)(value * outlineUnit / 0.00064) * 0.00064) as [number, number, number, number];
@@ -60,10 +68,10 @@ export function* layoutText(parameters: TextParameters, font: OpenTypeFont, step
       maxX = Math.max(maxX, x + right); maxY = Math.max(maxY, y + top);
       ascent = Math.max(ascent, top); descent = Math.min(descent, bottom);
     }
-    advance += metric(verticalMetrics?.advance ?? font.advance(id)) * parameters.spacing;
-    previous = id;
+    advance += (verticalMetrics ? metric(verticalMetrics.advance) : metric(font.advance(id)) + metric(placement.advanceX)) * parameters.spacing;
+    advanceY += metric(placement.advanceY) * parameters.spacing;
   }
-  result.advance = vertical ? [0, -advance * scale] : [advance * scale, 0];
+  result.advance = vertical ? [0, -advance * scale] : [advance * scale, advanceY * scale];
   const visible = minX !== Infinity;
   if (!visible) return result;
   const dx = vertical

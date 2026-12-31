@@ -86,8 +86,10 @@ for font-file `use` declarations; pass it to `buildGeometry(scene, { fonts })`.
 You can also provide your own map of font filenames to bytes. Font loading
 uses the same explicit filesystem callback and source limits as libraries;
 supplied fonts also count toward geometry's asset limits. Complex-script
-shaping, GPOS positioning, CFF2 variable outlines and legacy CFF composite
-endchar outlines are not supported yet. The bundled font is distributed
+shaping, CFF2 variable outlines and legacy CFF composite
+endchar outlines are not supported yet. Latin and default-script OpenType
+kerning supports explicit pairs, class pairs, extension lookups and GDEF mark
+filtering; placement and advance adjustments are shared with `textmetrics()`. The bundled font is distributed
 under the SIL Open Font License in `OFL.txt`.
 For `import()` and `surface()`, pass `readFile` and optional `libraryPaths` to `buildGeometry`.
 3MF import supports core meshes and components with uniform face colors;

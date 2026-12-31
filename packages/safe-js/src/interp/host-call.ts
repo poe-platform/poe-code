@@ -86,6 +86,7 @@ export type HostCallResumeProof = {
 };
 
 export type HostCallResumeContext = {
+  arguments: readonly unknown[];
   callbacks: ReadonlyMap<number, (...args: readonly unknown[]) => Promise<unknown>>;
   replayed: ReadonlyArray<{ callbackId: number; result: Promise<unknown> }>;
   waitForCallbacks: () => Promise<void>;

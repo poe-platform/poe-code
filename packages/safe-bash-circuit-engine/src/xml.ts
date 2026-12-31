@@ -135,7 +135,8 @@ function readRecords(root: XmlElement, limits: CircuitLimits, models: Map<string
     const flagValue = Number(flags);
     if (!Number.isSafeInteger(flagValue) || flagValue < 0) throw new Error(`invalid flags on <${name}>`);
     let params: string[];
-    if (name === "cl") params = [get("mo"), get("hv", "5")];
+    if (name === "LEDArray") params = [get("sx", "8"), get("sy", "8")];
+    else if (name === "cl") params = [get("mo"), get("hv", "5")];
     else if (name === "cc") {
       const modelName = get("mo"), model = models.get(modelName);
       if (!model) throw new Error(`unknown subcircuit model '${modelName}'`);

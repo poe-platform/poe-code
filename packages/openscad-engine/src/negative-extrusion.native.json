@@ -1,0 +1,3882 @@
+[
+  {
+    "scale": "-1",
+    "twist": 0,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=-1,twist=0,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 58.27275819757182,
+    "volume": 20,
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        4,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "-1",
+    "twist": 0,
+    "center": true,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=-1,twist=0,slices=4,segments=12,center=true,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 58.27275819757182,
+    "volume": 20,
+    "bounds": {
+      "min": [
+        0,
+        0,
+        -5
+      ],
+      "max": [
+        4,
+        4,
+        5
+      ]
+    }
+  },
+  {
+    "scale": "-1",
+    "twist": 30,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=-1,twist=30,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 58.256957010289625,
+    "volume": 19.94653033504497,
+    "bounds": {
+      "min": [
+        0,
+        -0.1517135500907898,
+        0
+      ],
+      "max": [
+        4,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "-1",
+    "twist": 30,
+    "center": true,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=-1,twist=30,slices=4,segments=12,center=true,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 58.256957010289625,
+    "volume": 19.94653033504497,
+    "bounds": {
+      "min": [
+        0,
+        -0.1517135500907898,
+        -5
+      ],
+      "max": [
+        4,
+        4,
+        5
+      ]
+    }
+  },
+  {
+    "scale": "-1",
+    "twist": -90,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=-1,twist=-90,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 60.7927717711893,
+    "volume": 19.770898805213932,
+    "bounds": {
+      "min": [
+        -0.7325378060340881,
+        0,
+        0
+      ],
+      "max": [
+        4,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "-1",
+    "twist": -90,
+    "center": true,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=-1,twist=-90,slices=4,segments=12,center=true,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 60.7927717711893,
+    "volume": 19.770898805213932,
+    "bounds": {
+      "min": [
+        -0.7325378060340881,
+        0,
+        -5
+      ],
+      "max": [
+        4,
+        4,
+        5
+      ]
+    }
+  },
+  {
+    "scale": "[-1,2]",
+    "twist": 0,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[-1,2],twist=0,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 121.17786412193558,
+    "volume": 40,
+    "bounds": {
+      "min": [
+        0,
+        1,
+        0
+      ],
+      "max": [
+        4,
+        8,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[-1,2]",
+    "twist": 0,
+    "center": true,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[-1,2],twist=0,slices=4,segments=12,center=true,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 121.17786412193558,
+    "volume": 40,
+    "bounds": {
+      "min": [
+        0,
+        1,
+        -5
+      ],
+      "max": [
+        4,
+        8,
+        5
+      ]
+    }
+  },
+  {
+    "scale": "[-1,2]",
+    "twist": 30,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[-1,2],twist=30,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 127.82211723571776,
+    "volume": 39.71919359436397,
+    "bounds": {
+      "min": [
+        0,
+        -2.267949104309082,
+        0
+      ],
+      "max": [
+        4,
+        5.127764701843262,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[-1,2]",
+    "twist": 30,
+    "center": true,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[-1,2],twist=30,slices=4,segments=12,center=true,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 127.82211723571776,
+    "volume": 39.71919359436397,
+    "bounds": {
+      "min": [
+        0,
+        -2.267949104309082,
+        -5
+      ],
+      "max": [
+        4,
+        5.127764701843262,
+        5
+      ]
+    }
+  },
+  {
+    "scale": "[-1,2]",
+    "twist": -90,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[-1,2],twist=-90,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 118.64254913452137,
+    "volume": 38.937526137332405,
+    "bounds": {
+      "min": [
+        -0.7325378060340881,
+        1,
+        0
+      ],
+      "max": [
+        4,
+        9.145940780639648,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[-1,2]",
+    "twist": -90,
+    "center": true,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[-1,2],twist=-90,slices=4,segments=12,center=true,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 118.64254913452137,
+    "volume": 38.937526137332405,
+    "bounds": {
+      "min": [
+        -0.7325378060340881,
+        1,
+        -5
+      ],
+      "max": [
+        4,
+        9.145940780639648,
+        5
+      ]
+    }
+  },
+  {
+    "scale": "[2,-1]",
+    "twist": 0,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[2,-1],twist=0,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 99.91316866835164,
+    "volume": 40.00000000000001,
+    "bounds": {
+      "min": [
+        2,
+        0,
+        0
+      ],
+      "max": [
+        8,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,-1]",
+    "twist": 0,
+    "center": true,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[2,-1],twist=0,slices=4,segments=12,center=true,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 99.91316866835164,
+    "volume": 40.00000000000001,
+    "bounds": {
+      "min": [
+        2,
+        0,
+        -5
+      ],
+      "max": [
+        8,
+        4,
+        5
+      ]
+    }
+  },
+  {
+    "scale": "[2,-1]",
+    "twist": 30,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[2,-1],twist=30,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 115.42714369721246,
+    "volume": 39.794916772944006,
+    "bounds": {
+      "min": [
+        2,
+        -0.1517135500907898,
+        0
+      ],
+      "max": [
+        10.928203582763672,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,-1]",
+    "twist": 30,
+    "center": true,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[2,-1],twist=30,slices=4,segments=12,center=true,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 115.42714369721246,
+    "volume": 39.794916772944006,
+    "bounds": {
+      "min": [
+        2,
+        -0.1517135500907898,
+        -5
+      ],
+      "max": [
+        10.928203582763672,
+        4,
+        5
+      ]
+    }
+  },
+  {
+    "scale": "[2,-1]",
+    "twist": -90,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[2,-1],twist=-90,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 126.25514486165909,
+    "volume": 39.29716160164372,
+    "bounds": {
+      "min": [
+        -8,
+        0,
+        0
+      ],
+      "max": [
+        4.141043186187744,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,-1]",
+    "twist": -90,
+    "center": true,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[2,-1],twist=-90,slices=4,segments=12,center=true,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 126.25514486165909,
+    "volume": 39.29716160164372,
+    "bounds": {
+      "min": [
+        -8,
+        0,
+        -5
+      ],
+      "max": [
+        4.141043186187744,
+        4,
+        5
+      ]
+    }
+  },
+  {
+    "scale": "[-2,-3]",
+    "twist": 0,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[-2,-3],twist=0,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 58.27275819757182,
+    "volume": 20,
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        4,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[-2,-3]",
+    "twist": 0,
+    "center": true,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[-2,-3],twist=0,slices=4,segments=12,center=true,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 58.27275819757182,
+    "volume": 20,
+    "bounds": {
+      "min": [
+        0,
+        0,
+        -5
+      ],
+      "max": [
+        4,
+        4,
+        5
+      ]
+    }
+  },
+  {
+    "scale": "[-2,-3]",
+    "twist": 30,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[-2,-3],twist=30,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 58.256957010289625,
+    "volume": 19.94653033504497,
+    "bounds": {
+      "min": [
+        0,
+        -0.1517135500907898,
+        0
+      ],
+      "max": [
+        4,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[-2,-3]",
+    "twist": 30,
+    "center": true,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[-2,-3],twist=30,slices=4,segments=12,center=true,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 58.256957010289625,
+    "volume": 19.94653033504497,
+    "bounds": {
+      "min": [
+        0,
+        -0.1517135500907898,
+        -5
+      ],
+      "max": [
+        4,
+        4,
+        5
+      ]
+    }
+  },
+  {
+    "scale": "[-2,-3]",
+    "twist": -90,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[-2,-3],twist=-90,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 60.7927717711893,
+    "volume": 19.770898805213932,
+    "bounds": {
+      "min": [
+        -0.7325378060340881,
+        0,
+        0
+      ],
+      "max": [
+        4,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[-2,-3]",
+    "twist": -90,
+    "center": true,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[-2,-3],twist=-90,slices=4,segments=12,center=true,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 60.7927717711893,
+    "volume": 19.770898805213932,
+    "bounds": {
+      "min": [
+        -0.7325378060340881,
+        0,
+        -5
+      ],
+      "max": [
+        4,
+        4,
+        5
+      ]
+    }
+  },
+  {
+    "scale": "[-1,2]",
+    "twist": -135,
+    "center": false,
+    "slices": 1,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[-1,2],twist=-135,slices=1,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 134.51382556904144,
+    "volume": 5.857864618301392,
+    "bounds": {
+      "min": [
+        0,
+        -2.8284270763397217,
+        0
+      ],
+      "max": [
+        4,
+        4.242640495300293,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[-1,2]",
+    "twist": -135,
+    "center": false,
+    "slices": 4,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[-1,2],twist=-135,slices=4,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 126.02592773478953,
+    "volume": 40.680800609441945,
+    "bounds": {
+      "min": [
+        -1.4650756120681763,
+        -2.8284270763397217,
+        0
+      ],
+      "max": [
+        4,
+        7.8393778800964355,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[-1,2]",
+    "twist": -135,
+    "center": false,
+    "slices": 1,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[-1,2],twist=-135,slices=1,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 133.69707127004494,
+    "volume": 3.5008422533671038,
+    "bounds": {
+      "min": [
+        0,
+        -2.8284270763397217,
+        0
+      ],
+      "max": [
+        4,
+        4.242640495300293,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[-1,2]",
+    "twist": -135,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[-1,2],twist=-135,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 125.4605397532055,
+    "volume": 38.48438027912141,
+    "bounds": {
+      "min": [
+        -1.4650756120681763,
+        -2.8284270763397217,
+        0
+      ],
+      "max": [
+        4,
+        7.8393778800964355,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[-1,2]",
+    "twist": -90,
+    "center": false,
+    "slices": 1,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[-1,2],twist=-90,slices=1,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 101.22159430092688,
+    "volume": 20,
+    "bounds": {
+      "min": [
+        0,
+        1,
+        0
+      ],
+      "max": [
+        4,
+        8,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[-1,2]",
+    "twist": -90,
+    "center": false,
+    "slices": 4,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[-1,2],twist=-90,slices=4,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 118.69543272765469,
+    "volume": 38.634440138677476,
+    "bounds": {
+      "min": [
+        -0.7325378060340881,
+        1,
+        0
+      ],
+      "max": [
+        4,
+        9.145940780639648,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[-1,2]",
+    "twist": -90,
+    "center": false,
+    "slices": 1,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[-1,2],twist=-90,slices=1,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 100.91098483850237,
+    "volume": 18.51851816530579,
+    "bounds": {
+      "min": [
+        0,
+        1,
+        0
+      ],
+      "max": [
+        4,
+        8,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[-1,2]",
+    "twist": -90,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[-1,2],twist=-90,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 118.64254913452137,
+    "volume": 38.937526137332405,
+    "bounds": {
+      "min": [
+        -0.7325378060340881,
+        1,
+        0
+      ],
+      "max": [
+        4,
+        9.145940780639648,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[-1,2]",
+    "twist": -30,
+    "center": false,
+    "slices": 1,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[-1,2],twist=-30,slices=1,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 135.55468441515413,
+    "volume": 37.32050895690918,
+    "bounds": {
+      "min": [
+        0,
+        1,
+        0
+      ],
+      "max": [
+        4,
+        10.928203582763672,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[-1,2]",
+    "twist": -30,
+    "center": false,
+    "slices": 4,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[-1,2],twist=-30,slices=4,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 128.85629594457032,
+    "volume": 39.88236689267511,
+    "bounds": {
+      "min": [
+        0,
+        1,
+        0
+      ],
+      "max": [
+        4,
+        10.928203582763672,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[-1,2]",
+    "twist": -30,
+    "center": false,
+    "slices": 1,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[-1,2],twist=-30,slices=1,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 135.3320581723729,
+    "volume": 37.32050895690918,
+    "bounds": {
+      "min": [
+        0,
+        1,
+        0
+      ],
+      "max": [
+        4,
+        10.928203582763672,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[-1,2]",
+    "twist": -30,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[-1,2],twist=-30,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 128.74390418823583,
+    "volume": 39.88236819516974,
+    "bounds": {
+      "min": [
+        0,
+        1,
+        0
+      ],
+      "max": [
+        4,
+        10.928203582763672,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[-1,2]",
+    "twist": 30,
+    "center": false,
+    "slices": 1,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[-1,2],twist=30,slices=1,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 133.59367960147296,
+    "volume": 37.320507665475205,
+    "bounds": {
+      "min": [
+        0,
+        -2.267949104309082,
+        0
+      ],
+      "max": [
+        4,
+        4.928203105926514,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[-1,2]",
+    "twist": 30,
+    "center": false,
+    "slices": 4,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[-1,2],twist=30,slices=4,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 127.92715962396437,
+    "volume": 39.92938079887884,
+    "bounds": {
+      "min": [
+        0,
+        -2.267949104309082,
+        0
+      ],
+      "max": [
+        4,
+        5.127764701843262,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[-1,2]",
+    "twist": 30,
+    "center": false,
+    "slices": 1,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[-1,2],twist=30,slices=1,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 133.32923795816345,
+    "volume": 37.32050811251004,
+    "bounds": {
+      "min": [
+        0,
+        -2.267949104309082,
+        0
+      ],
+      "max": [
+        4,
+        4.928203105926514,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[-1,2]",
+    "twist": 30,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[-1,2],twist=30,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 127.82211723571776,
+    "volume": 39.71919359436397,
+    "bounds": {
+      "min": [
+        0,
+        -2.267949104309082,
+        0
+      ],
+      "max": [
+        4,
+        5.127764701843262,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[-1,2]",
+    "twist": 90,
+    "center": false,
+    "slices": 1,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[-1,2],twist=90,slices=1,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 107.31883246981117,
+    "volume": 20,
+    "bounds": {
+      "min": [
+        0,
+        -8,
+        0
+      ],
+      "max": [
+        4,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[-1,2]",
+    "twist": 90,
+    "center": false,
+    "slices": 4,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[-1,2],twist=90,slices=4,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 116.68222355651513,
+    "volume": 39.75060136435306,
+    "bounds": {
+      "min": [
+        0,
+        -8,
+        0
+      ],
+      "max": [
+        4,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[-1,2]",
+    "twist": 90,
+    "center": false,
+    "slices": 1,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[-1,2],twist=90,slices=1,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 106.17433230709436,
+    "volume": 20,
+    "bounds": {
+      "min": [
+        0,
+        -8,
+        0
+      ],
+      "max": [
+        4,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[-1,2]",
+    "twist": 90,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[-1,2],twist=90,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 116.6546684122833,
+    "volume": 39.2190960327202,
+    "bounds": {
+      "min": [
+        0,
+        -8,
+        0
+      ],
+      "max": [
+        4,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[-1,2]",
+    "twist": 135,
+    "center": false,
+    "slices": 1,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[-1,2],twist=135,slices=1,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 141.91795937202934,
+    "volume": 5.8578650156656895,
+    "bounds": {
+      "min": [
+        0,
+        -11.313708305358887,
+        0
+      ],
+      "max": [
+        4,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[-1,2]",
+    "twist": 135,
+    "center": false,
+    "slices": 4,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[-1,2],twist=135,slices=4,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 123.60705968255259,
+    "volume": 37.6827073730283,
+    "bounds": {
+      "min": [
+        0,
+        -11.313708305358887,
+        0
+      ],
+      "max": [
+        4.16111946105957,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[-1,2]",
+    "twist": 135,
+    "center": false,
+    "slices": 1,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[-1,2],twist=135,slices=1,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 141.25840765368338,
+    "volume": 5.857864220937094,
+    "bounds": {
+      "min": [
+        0,
+        -11.313708305358887,
+        0
+      ],
+      "max": [
+        4,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[-1,2]",
+    "twist": 135,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[-1,2],twist=135,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 123.74439079838876,
+    "volume": 37.69547995134567,
+    "bounds": {
+      "min": [
+        0,
+        -11.313708305358887,
+        0
+      ],
+      "max": [
+        4.16111946105957,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,-1]",
+    "twist": -135,
+    "center": false,
+    "slices": 1,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[2,-1],twist=-135,slices=1,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 148.07085850716217,
+    "volume": 5.857863426208496,
+    "bounds": {
+      "min": [
+        -11.313708305358887,
+        0,
+        0
+      ],
+      "max": [
+        4,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,-1]",
+    "twist": -135,
+    "center": false,
+    "slices": 4,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[2,-1],twist=-135,slices=4,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 134.29866511821126,
+    "volume": 37.682708229879744,
+    "bounds": {
+      "min": [
+        -11.313708305358887,
+        0,
+        0
+      ],
+      "max": [
+        4,
+        4.16111946105957,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,-1]",
+    "twist": -135,
+    "center": false,
+    "slices": 1,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[2,-1],twist=-135,slices=1,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 145.38764739942744,
+    "volume": 5.857864022254944,
+    "bounds": {
+      "min": [
+        -11.313708305358887,
+        0,
+        0
+      ],
+      "max": [
+        4,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,-1]",
+    "twist": -135,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[2,-1],twist=-135,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 134.56033919330443,
+    "volume": 37.682707026009,
+    "bounds": {
+      "min": [
+        -11.313708305358887,
+        0,
+        0
+      ],
+      "max": [
+        4,
+        4.16111946105957,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,-1]",
+    "twist": -90,
+    "center": false,
+    "slices": 1,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[2,-1],twist=-90,slices=1,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 131.76341142543163,
+    "volume": 20,
+    "bounds": {
+      "min": [
+        -8,
+        0,
+        0
+      ],
+      "max": [
+        4,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,-1]",
+    "twist": -90,
+    "center": false,
+    "slices": 4,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[2,-1],twist=-90,slices=4,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 126.58432415694568,
+    "volume": 39.4316986786811,
+    "bounds": {
+      "min": [
+        -8,
+        0,
+        0
+      ],
+      "max": [
+        4.141043186187744,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,-1]",
+    "twist": -90,
+    "center": false,
+    "slices": 1,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[2,-1],twist=-90,slices=1,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 128.46690012390934,
+    "volume": 20,
+    "bounds": {
+      "min": [
+        -8,
+        0,
+        0
+      ],
+      "max": [
+        4,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,-1]",
+    "twist": -90,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[2,-1],twist=-90,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 126.25514486165909,
+    "volume": 39.29716160164372,
+    "bounds": {
+      "min": [
+        -8,
+        0,
+        0
+      ],
+      "max": [
+        4.141043186187744,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,-1]",
+    "twist": -30,
+    "center": false,
+    "slices": 1,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[2,-1],twist=-30,slices=1,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 125.48529442758726,
+    "volume": 37.320507764816284,
+    "bounds": {
+      "min": [
+        -0.5358983874320984,
+        0,
+        0
+      ],
+      "max": [
+        5.928203105926514,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,-1]",
+    "twist": -30,
+    "center": false,
+    "slices": 4,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[2,-1],twist=-30,slices=4,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 113.59111196386,
+    "volume": 40.071758450656596,
+    "bounds": {
+      "min": [
+        -0.5358983874320984,
+        0,
+        0
+      ],
+      "max": [
+        5.928203105926514,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,-1]",
+    "twist": -30,
+    "center": false,
+    "slices": 1,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[2,-1],twist=-30,slices=1,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 124.47544229941724,
+    "volume": 37.320507864157356,
+    "bounds": {
+      "min": [
+        -0.5358983874320984,
+        0,
+        0
+      ],
+      "max": [
+        5.928203105926514,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,-1]",
+    "twist": -30,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[2,-1],twist=-30,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 113.31832201606501,
+    "volume": 39.93177347110115,
+    "bounds": {
+      "min": [
+        -0.5358983874320984,
+        0,
+        0
+      ],
+      "max": [
+        5.928203105926514,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,-1]",
+    "twist": 30,
+    "center": false,
+    "slices": 1,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[2,-1],twist=30,slices=1,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 128.37295852080388,
+    "volume": 37.32050895690918,
+    "bounds": {
+      "min": [
+        2,
+        0,
+        0
+      ],
+      "max": [
+        10.928203582763672,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,-1]",
+    "twist": 30,
+    "center": false,
+    "slices": 4,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[2,-1],twist=30,slices=4,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 115.72142746227314,
+    "volume": 39.88236673147846,
+    "bounds": {
+      "min": [
+        2,
+        -0.1517135500907898,
+        0
+      ],
+      "max": [
+        10.928203582763672,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,-1]",
+    "twist": 30,
+    "center": false,
+    "slices": 1,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[2,-1],twist=30,slices=1,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 127.5044336193275,
+    "volume": 37.32050895690919,
+    "bounds": {
+      "min": [
+        2,
+        0,
+        0
+      ],
+      "max": [
+        10.928203582763672,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,-1]",
+    "twist": 30,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[2,-1],twist=30,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 115.42714369721246,
+    "volume": 39.794916772944006,
+    "bounds": {
+      "min": [
+        2,
+        -0.1517135500907898,
+        0
+      ],
+      "max": [
+        10.928203582763672,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,-1]",
+    "twist": 90,
+    "center": false,
+    "slices": 1,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[2,-1],twist=90,slices=1,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 122.07073516687385,
+    "volume": -10,
+    "bounds": {
+      "min": [
+        2,
+        0,
+        0
+      ],
+      "max": [
+        8,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,-1]",
+    "twist": 90,
+    "center": false,
+    "slices": 4,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[2,-1],twist=90,slices=4,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 127.41661868091303,
+    "volume": 40.7300736839915,
+    "bounds": {
+      "min": [
+        2,
+        -1.0606601238250732,
+        0
+      ],
+      "max": [
+        9.145940780639648,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,-1]",
+    "twist": 90,
+    "center": false,
+    "slices": 1,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[2,-1],twist=90,slices=1,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 120.22605417305968,
+    "volume": 16.25,
+    "bounds": {
+      "min": [
+        2,
+        0,
+        0
+      ],
+      "max": [
+        8,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,-1]",
+    "twist": 90,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[2,-1],twist=90,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 126.86074612673336,
+    "volume": 39.26833215752081,
+    "bounds": {
+      "min": [
+        2,
+        -1.0606601238250732,
+        0
+      ],
+      "max": [
+        9.145940780639648,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,-1]",
+    "twist": 135,
+    "center": false,
+    "slices": 1,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[2,-1],twist=135,slices=1,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 137.24804390302347,
+    "volume": 5.857865214347839,
+    "bounds": {
+      "min": [
+        -4.242640495300293,
+        0,
+        0
+      ],
+      "max": [
+        4,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,-1]",
+    "twist": 135,
+    "center": false,
+    "slices": 4,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[2,-1],twist=135,slices=4,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 135.14398361370237,
+    "volume": 40.82670397847575,
+    "bounds": {
+      "min": [
+        -4.242640495300293,
+        -1.6564173698425293,
+        0
+      ],
+      "max": [
+        7.8393778800964355,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,-1]",
+    "twist": 135,
+    "center": false,
+    "slices": 1,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[2,-1],twist=135,slices=1,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 133.96511403847396,
+    "volume": 5.857864655554295,
+    "bounds": {
+      "min": [
+        -4.242640495300293,
+        0,
+        0
+      ],
+      "max": [
+        4,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,-1]",
+    "twist": 135,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[2,-1],twist=135,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 134.50668164598264,
+    "volume": 38.522047462468,
+    "bounds": {
+      "min": [
+        -4.242640495300293,
+        -1.6564173698425293,
+        0
+      ],
+      "max": [
+        7.8393778800964355,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0,2]",
+    "twist": -135,
+    "center": false,
+    "slices": 1,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[0,2],twist=-135,slices=1,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 134.51382556904144,
+    "volume": 5.857864618301392,
+    "bounds": {
+      "min": [
+        0,
+        -2.8284270763397217,
+        0
+      ],
+      "max": [
+        4,
+        4.242640495300293,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0,2]",
+    "twist": -135,
+    "center": false,
+    "slices": 4,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[0,2],twist=-135,slices=4,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 126.02592773478953,
+    "volume": 40.680800609441945,
+    "bounds": {
+      "min": [
+        -1.4650756120681763,
+        -2.8284270763397217,
+        0
+      ],
+      "max": [
+        4,
+        7.8393778800964355,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0,2]",
+    "twist": -135,
+    "center": false,
+    "slices": 1,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[0,2],twist=-135,slices=1,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 133.69707127004494,
+    "volume": 3.5008422533671038,
+    "bounds": {
+      "min": [
+        0,
+        -2.8284270763397217,
+        0
+      ],
+      "max": [
+        4,
+        4.242640495300293,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0,2]",
+    "twist": -135,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[0,2],twist=-135,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 125.4605397532055,
+    "volume": 38.48438027912141,
+    "bounds": {
+      "min": [
+        -1.4650756120681763,
+        -2.8284270763397217,
+        0
+      ],
+      "max": [
+        4,
+        7.8393778800964355,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0,2]",
+    "twist": -90,
+    "center": false,
+    "slices": 1,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[0,2],twist=-90,slices=1,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 101.22159430092688,
+    "volume": 20,
+    "bounds": {
+      "min": [
+        0,
+        1,
+        0
+      ],
+      "max": [
+        4,
+        8,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0,2]",
+    "twist": -90,
+    "center": false,
+    "slices": 4,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[0,2],twist=-90,slices=4,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 118.69543272765469,
+    "volume": 38.634440138677476,
+    "bounds": {
+      "min": [
+        -0.7325378060340881,
+        1,
+        0
+      ],
+      "max": [
+        4,
+        9.145940780639648,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0,2]",
+    "twist": -90,
+    "center": false,
+    "slices": 1,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[0,2],twist=-90,slices=1,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 100.91098483850237,
+    "volume": 18.51851816530579,
+    "bounds": {
+      "min": [
+        0,
+        1,
+        0
+      ],
+      "max": [
+        4,
+        8,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0,2]",
+    "twist": -90,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[0,2],twist=-90,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 118.64254913452137,
+    "volume": 38.937526137332405,
+    "bounds": {
+      "min": [
+        -0.7325378060340881,
+        1,
+        0
+      ],
+      "max": [
+        4,
+        9.145940780639648,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0,2]",
+    "twist": -30,
+    "center": false,
+    "slices": 1,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[0,2],twist=-30,slices=1,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 135.55468441515413,
+    "volume": 37.32050895690918,
+    "bounds": {
+      "min": [
+        0,
+        1,
+        0
+      ],
+      "max": [
+        4,
+        10.928203582763672,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0,2]",
+    "twist": -30,
+    "center": false,
+    "slices": 4,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[0,2],twist=-30,slices=4,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 128.85629594457032,
+    "volume": 39.88236689267511,
+    "bounds": {
+      "min": [
+        0,
+        1,
+        0
+      ],
+      "max": [
+        4,
+        10.928203582763672,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0,2]",
+    "twist": -30,
+    "center": false,
+    "slices": 1,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[0,2],twist=-30,slices=1,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 135.3320581723729,
+    "volume": 37.32050895690918,
+    "bounds": {
+      "min": [
+        0,
+        1,
+        0
+      ],
+      "max": [
+        4,
+        10.928203582763672,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0,2]",
+    "twist": -30,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[0,2],twist=-30,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 128.74390418823583,
+    "volume": 39.88236819516974,
+    "bounds": {
+      "min": [
+        0,
+        1,
+        0
+      ],
+      "max": [
+        4,
+        10.928203582763672,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0,2]",
+    "twist": 30,
+    "center": false,
+    "slices": 1,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[0,2],twist=30,slices=1,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 133.59367960147296,
+    "volume": 37.320507665475205,
+    "bounds": {
+      "min": [
+        0,
+        -2.267949104309082,
+        0
+      ],
+      "max": [
+        4,
+        4.928203105926514,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0,2]",
+    "twist": 30,
+    "center": false,
+    "slices": 4,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[0,2],twist=30,slices=4,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 127.92715962396437,
+    "volume": 39.92938079887884,
+    "bounds": {
+      "min": [
+        0,
+        -2.267949104309082,
+        0
+      ],
+      "max": [
+        4,
+        5.127764701843262,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0,2]",
+    "twist": 30,
+    "center": false,
+    "slices": 1,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[0,2],twist=30,slices=1,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 133.32923795816345,
+    "volume": 37.32050811251004,
+    "bounds": {
+      "min": [
+        0,
+        -2.267949104309082,
+        0
+      ],
+      "max": [
+        4,
+        4.928203105926514,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0,2]",
+    "twist": 30,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[0,2],twist=30,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 127.82211723571776,
+    "volume": 39.71919359436397,
+    "bounds": {
+      "min": [
+        0,
+        -2.267949104309082,
+        0
+      ],
+      "max": [
+        4,
+        5.127764701843262,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0,2]",
+    "twist": 90,
+    "center": false,
+    "slices": 1,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[0,2],twist=90,slices=1,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 107.31883246981117,
+    "volume": 20,
+    "bounds": {
+      "min": [
+        0,
+        -8,
+        0
+      ],
+      "max": [
+        4,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0,2]",
+    "twist": 90,
+    "center": false,
+    "slices": 4,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[0,2],twist=90,slices=4,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 116.68222355651513,
+    "volume": 39.75060136435306,
+    "bounds": {
+      "min": [
+        0,
+        -8,
+        0
+      ],
+      "max": [
+        4,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0,2]",
+    "twist": 90,
+    "center": false,
+    "slices": 1,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[0,2],twist=90,slices=1,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 106.17433230709436,
+    "volume": 20,
+    "bounds": {
+      "min": [
+        0,
+        -8,
+        0
+      ],
+      "max": [
+        4,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0,2]",
+    "twist": 90,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[0,2],twist=90,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 116.6546684122833,
+    "volume": 39.2190960327202,
+    "bounds": {
+      "min": [
+        0,
+        -8,
+        0
+      ],
+      "max": [
+        4,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0,2]",
+    "twist": 135,
+    "center": false,
+    "slices": 1,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[0,2],twist=135,slices=1,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 141.91795937202934,
+    "volume": 5.8578650156656895,
+    "bounds": {
+      "min": [
+        0,
+        -11.313708305358887,
+        0
+      ],
+      "max": [
+        4,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0,2]",
+    "twist": 135,
+    "center": false,
+    "slices": 4,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[0,2],twist=135,slices=4,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 123.60705968255259,
+    "volume": 37.6827073730283,
+    "bounds": {
+      "min": [
+        0,
+        -11.313708305358887,
+        0
+      ],
+      "max": [
+        4.16111946105957,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0,2]",
+    "twist": 135,
+    "center": false,
+    "slices": 1,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[0,2],twist=135,slices=1,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 141.25840765368338,
+    "volume": 5.857864220937094,
+    "bounds": {
+      "min": [
+        0,
+        -11.313708305358887,
+        0
+      ],
+      "max": [
+        4,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0,2]",
+    "twist": 135,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[0,2],twist=135,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 123.74439079838876,
+    "volume": 37.69547995134567,
+    "bounds": {
+      "min": [
+        0,
+        -11.313708305358887,
+        0
+      ],
+      "max": [
+        4.16111946105957,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0]",
+    "twist": -135,
+    "center": false,
+    "slices": 1,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[2,0],twist=-135,slices=1,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 148.07085850716217,
+    "volume": 5.857863426208496,
+    "bounds": {
+      "min": [
+        -11.313708305358887,
+        0,
+        0
+      ],
+      "max": [
+        4,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0]",
+    "twist": -135,
+    "center": false,
+    "slices": 4,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[2,0],twist=-135,slices=4,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 134.29866511821126,
+    "volume": 37.682708229879744,
+    "bounds": {
+      "min": [
+        -11.313708305358887,
+        0,
+        0
+      ],
+      "max": [
+        4,
+        4.16111946105957,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0]",
+    "twist": -135,
+    "center": false,
+    "slices": 1,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[2,0],twist=-135,slices=1,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 145.38764739942744,
+    "volume": 5.857864022254944,
+    "bounds": {
+      "min": [
+        -11.313708305358887,
+        0,
+        0
+      ],
+      "max": [
+        4,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0]",
+    "twist": -135,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[2,0],twist=-135,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 134.56033919330443,
+    "volume": 37.682707026009,
+    "bounds": {
+      "min": [
+        -11.313708305358887,
+        0,
+        0
+      ],
+      "max": [
+        4,
+        4.16111946105957,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0]",
+    "twist": -90,
+    "center": false,
+    "slices": 1,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[2,0],twist=-90,slices=1,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 131.76341142543163,
+    "volume": 20,
+    "bounds": {
+      "min": [
+        -8,
+        0,
+        0
+      ],
+      "max": [
+        4,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0]",
+    "twist": -90,
+    "center": false,
+    "slices": 4,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[2,0],twist=-90,slices=4,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 126.58432415694568,
+    "volume": 39.4316986786811,
+    "bounds": {
+      "min": [
+        -8,
+        0,
+        0
+      ],
+      "max": [
+        4.141043186187744,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0]",
+    "twist": -90,
+    "center": false,
+    "slices": 1,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[2,0],twist=-90,slices=1,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 128.46690012390934,
+    "volume": 20,
+    "bounds": {
+      "min": [
+        -8,
+        0,
+        0
+      ],
+      "max": [
+        4,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0]",
+    "twist": -90,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[2,0],twist=-90,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 126.25514486165909,
+    "volume": 39.29716160164372,
+    "bounds": {
+      "min": [
+        -8,
+        0,
+        0
+      ],
+      "max": [
+        4.141043186187744,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0]",
+    "twist": -30,
+    "center": false,
+    "slices": 1,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[2,0],twist=-30,slices=1,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 125.48529442758726,
+    "volume": 37.320507764816284,
+    "bounds": {
+      "min": [
+        -0.5358983874320984,
+        0,
+        0
+      ],
+      "max": [
+        5.928203105926514,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0]",
+    "twist": -30,
+    "center": false,
+    "slices": 4,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[2,0],twist=-30,slices=4,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 113.59111196386,
+    "volume": 40.071758450656596,
+    "bounds": {
+      "min": [
+        -0.5358983874320984,
+        0,
+        0
+      ],
+      "max": [
+        5.928203105926514,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0]",
+    "twist": -30,
+    "center": false,
+    "slices": 1,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[2,0],twist=-30,slices=1,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 124.47544229941724,
+    "volume": 37.320507864157356,
+    "bounds": {
+      "min": [
+        -0.5358983874320984,
+        0,
+        0
+      ],
+      "max": [
+        5.928203105926514,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0]",
+    "twist": -30,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[2,0],twist=-30,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 113.31832201606501,
+    "volume": 39.93177347110115,
+    "bounds": {
+      "min": [
+        -0.5358983874320984,
+        0,
+        0
+      ],
+      "max": [
+        5.928203105926514,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0]",
+    "twist": 30,
+    "center": false,
+    "slices": 1,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[2,0],twist=30,slices=1,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 128.37295852080388,
+    "volume": 37.32050895690918,
+    "bounds": {
+      "min": [
+        2,
+        0,
+        0
+      ],
+      "max": [
+        10.928203582763672,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0]",
+    "twist": 30,
+    "center": false,
+    "slices": 4,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[2,0],twist=30,slices=4,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 115.72142746227314,
+    "volume": 39.88236673147846,
+    "bounds": {
+      "min": [
+        2,
+        -0.1517135500907898,
+        0
+      ],
+      "max": [
+        10.928203582763672,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0]",
+    "twist": 30,
+    "center": false,
+    "slices": 1,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[2,0],twist=30,slices=1,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 127.5044336193275,
+    "volume": 37.32050895690919,
+    "bounds": {
+      "min": [
+        2,
+        0,
+        0
+      ],
+      "max": [
+        10.928203582763672,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0]",
+    "twist": 30,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[2,0],twist=30,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 115.42714369721246,
+    "volume": 39.794916772944006,
+    "bounds": {
+      "min": [
+        2,
+        -0.1517135500907898,
+        0
+      ],
+      "max": [
+        10.928203582763672,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0]",
+    "twist": 90,
+    "center": false,
+    "slices": 1,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[2,0],twist=90,slices=1,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 122.07073516687385,
+    "volume": -10,
+    "bounds": {
+      "min": [
+        2,
+        0,
+        0
+      ],
+      "max": [
+        8,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0]",
+    "twist": 90,
+    "center": false,
+    "slices": 4,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[2,0],twist=90,slices=4,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 127.41661868091303,
+    "volume": 40.7300736839915,
+    "bounds": {
+      "min": [
+        2,
+        -1.0606601238250732,
+        0
+      ],
+      "max": [
+        9.145940780639648,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0]",
+    "twist": 90,
+    "center": false,
+    "slices": 1,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[2,0],twist=90,slices=1,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 120.22605417305968,
+    "volume": 16.25,
+    "bounds": {
+      "min": [
+        2,
+        0,
+        0
+      ],
+      "max": [
+        8,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0]",
+    "twist": 90,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[2,0],twist=90,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 126.86074612673336,
+    "volume": 39.26833215752081,
+    "bounds": {
+      "min": [
+        2,
+        -1.0606601238250732,
+        0
+      ],
+      "max": [
+        9.145940780639648,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0]",
+    "twist": 135,
+    "center": false,
+    "slices": 1,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[2,0],twist=135,slices=1,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 137.24804390302347,
+    "volume": 5.857865214347839,
+    "bounds": {
+      "min": [
+        -4.242640495300293,
+        0,
+        0
+      ],
+      "max": [
+        4,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0]",
+    "twist": 135,
+    "center": false,
+    "slices": 4,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[2,0],twist=135,slices=4,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 135.14398361370237,
+    "volume": 40.82670397847575,
+    "bounds": {
+      "min": [
+        -4.242640495300293,
+        -1.6564173698425293,
+        0
+      ],
+      "max": [
+        7.8393778800964355,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0]",
+    "twist": 135,
+    "center": false,
+    "slices": 1,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[2,0],twist=135,slices=1,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 133.96511403847396,
+    "volume": 5.857864655554295,
+    "bounds": {
+      "min": [
+        -4.242640495300293,
+        0,
+        0
+      ],
+      "max": [
+        4,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0]",
+    "twist": 135,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[2,0],twist=135,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 134.50668164598264,
+    "volume": 38.522047462468,
+    "bounds": {
+      "min": [
+        -4.242640495300293,
+        -1.6564173698425293,
+        0
+      ],
+      "max": [
+        7.8393778800964355,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0.000001,2]",
+    "twist": -135,
+    "center": false,
+    "slices": 1,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[0.000001,2],twist=-135,slices=1,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 132.06053575163293,
+    "volume": 5.857897944594756,
+    "bounds": {
+      "min": [
+        -0.000005656854227709118,
+        -2.8284270763397217,
+        0
+      ],
+      "max": [
+        4,
+        4.242640495300293,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0.000001,2]",
+    "twist": -135,
+    "center": false,
+    "slices": 4,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[0.000001,2],twist=-135,slices=4,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 124.68736424388479,
+    "volume": 40.680851835210056,
+    "bounds": {
+      "min": [
+        -1.4650770425796509,
+        -2.8284270763397217,
+        0
+      ],
+      "max": [
+        4,
+        7.8393778800964355,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0.000001,2]",
+    "twist": -135,
+    "center": false,
+    "slices": 1,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[0.000001,2],twist=-135,slices=1,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 132.59034713129205,
+    "volume": 8.214918785023968,
+    "bounds": {
+      "min": [
+        -0.000005656854227709118,
+        -2.8284270763397217,
+        0
+      ],
+      "max": [
+        4,
+        4.242640495300293,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0.000001,2]",
+    "twist": -135,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[0.000001,2],twist=-135,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 125.0143714314591,
+    "volume": 38.48442805030822,
+    "bounds": {
+      "min": [
+        -1.4650770425796509,
+        -2.8284270763397217,
+        0
+      ],
+      "max": [
+        4,
+        7.8393778800964355,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0.000001,2]",
+    "twist": -90,
+    "center": false,
+    "slices": 1,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[0.000001,2],twist=-90,slices=1,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 100.97422564883122,
+    "volume": 20.0000399999999,
+    "bounds": {
+      "min": [
+        -0.000003999999989900971,
+        1,
+        0
+      ],
+      "max": [
+        4,
+        8,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0.000001,2]",
+    "twist": -90,
+    "center": false,
+    "slices": 4,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[0.000001,2],twist=-90,slices=4,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 118.6789253733231,
+    "volume": 39.27229488819529,
+    "bounds": {
+      "min": [
+        -0.7325400114059448,
+        1,
+        0
+      ],
+      "max": [
+        4,
+        9.145940780639648,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0.000001,2]",
+    "twist": -90,
+    "center": false,
+    "slices": 1,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[0.000001,2],twist=-90,slices=1,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 100.68567847754561,
+    "volume": 21.48152183469411,
+    "bounds": {
+      "min": [
+        -0.000003999999989900971,
+        1,
+        0
+      ],
+      "max": [
+        4,
+        8,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0.000001,2]",
+    "twist": -90,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[0.000001,2],twist=-90,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 118.63706455667958,
+    "volume": 39.150177516723105,
+    "bounds": {
+      "min": [
+        -0.7325400114059448,
+        1,
+        0
+      ],
+      "max": [
+        4,
+        9.145940780639648,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0.000001,2]",
+    "twist": -30,
+    "center": false,
+    "slices": 1,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[0.000001,2],twist=-30,slices=1,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 134.98554876760824,
+    "volume": 37.32055761716504,
+    "bounds": {
+      "min": [
+        -2.6794918994710315e-7,
+        1,
+        0
+      ],
+      "max": [
+        4,
+        10.928203582763672,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0.000001,2]",
+    "twist": -30,
+    "center": false,
+    "slices": 4,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[0.000001,2],twist=-30,slices=4,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 128.6833188675277,
+    "volume": 39.88241686867034,
+    "bounds": {
+      "min": [
+        -2.6794918994710315e-7,
+        1,
+        0
+      ],
+      "max": [
+        4,
+        10.928203582763672,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0.000001,2]",
+    "twist": -30,
+    "center": false,
+    "slices": 1,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[0.000001,2],twist=-30,slices=1,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 135.04749419093858,
+    "volume": 37.32055761716393,
+    "bounds": {
+      "min": [
+        -2.6794918994710315e-7,
+        1,
+        0
+      ],
+      "max": [
+        4,
+        10.928203582763672,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0.000001,2]",
+    "twist": -30,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[0.000001,2],twist=-30,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 128.6681243689048,
+    "volume": 39.88241771853908,
+    "bounds": {
+      "min": [
+        -2.6794918994710315e-7,
+        1,
+        0
+      ],
+      "max": [
+        4,
+        10.928203582763672,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0.000001,2]",
+    "twist": 30,
+    "center": false,
+    "slices": 1,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[0.000001,2],twist=30,slices=1,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 132.90375478355818,
+    "volume": 37.32055682243889,
+    "bounds": {
+      "min": [
+        0.0000022320507468975848,
+        -2.267949104309082,
+        0
+      ],
+      "max": [
+        4,
+        4.928203105926514,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0.000001,2]",
+    "twist": 30,
+    "center": false,
+    "slices": 4,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[0.000001,2],twist=30,slices=4,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 127.85475288112296,
+    "volume": 39.92943094586735,
+    "bounds": {
+      "min": [
+        0.0000022320507468975848,
+        -2.267949104309082,
+        0
+      ],
+      "max": [
+        4,
+        5.127764701843262,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0.000001,2]",
+    "twist": 30,
+    "center": false,
+    "slices": 1,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[0.000001,2],twist=30,slices=1,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 132.98427563220847,
+    "volume": 37.32055795861797,
+    "bounds": {
+      "min": [
+        0.0000022320507468975848,
+        -2.267949104309082,
+        0
+      ],
+      "max": [
+        4,
+        4.928203105926514,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0.000001,2]",
+    "twist": 30,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[0.000001,2],twist=30,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 127.79104509367389,
+    "volume": 39.71924449760831,
+    "bounds": {
+      "min": [
+        0.0000022320507468975848,
+        -2.267949104309082,
+        0
+      ],
+      "max": [
+        4,
+        5.127764701843262,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0.000001,2]",
+    "twist": 90,
+    "center": false,
+    "slices": 1,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[0.000001,2],twist=90,slices=1,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 104.52050161362415,
+    "volume": 20.0000399999999,
+    "bounds": {
+      "min": [
+        9.999999974752427e-7,
+        -8,
+        0
+      ],
+      "max": [
+        4,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0.000001,2]",
+    "twist": 90,
+    "center": false,
+    "slices": 4,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[0.000001,2],twist=90,slices=4,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 116.64353708212121,
+    "volume": 39.75064824791655,
+    "bounds": {
+      "min": [
+        9.999999974752427e-7,
+        -8,
+        0
+      ],
+      "max": [
+        4,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0.000001,2]",
+    "twist": 90,
+    "center": false,
+    "slices": 1,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[0.000001,2],twist=90,slices=1,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 105.24158646251747,
+    "volume": 20.0000399999999,
+    "bounds": {
+      "min": [
+        9.999999974752427e-7,
+        -8,
+        0
+      ],
+      "max": [
+        4,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0.000001,2]",
+    "twist": 90,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[0.000001,2],twist=90,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 116.64179186364682,
+    "volume": 39.219144032463205,
+    "bounds": {
+      "min": [
+        9.999999974752427e-7,
+        -8,
+        0
+      ],
+      "max": [
+        4,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0.000001,2]",
+    "twist": 135,
+    "center": false,
+    "slices": 1,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[0.000001,2],twist=135,slices=1,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 139.68354634733691,
+    "volume": 5.85789794459896,
+    "bounds": {
+      "min": [
+        -0.000002121320449077757,
+        -11.313708305358887,
+        0
+      ],
+      "max": [
+        4,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0.000001,2]",
+    "twist": 135,
+    "center": false,
+    "slices": 4,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[0.000001,2],twist=135,slices=4,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 122.7411146553746,
+    "volume": 37.682753855145364,
+    "bounds": {
+      "min": [
+        -0.000002121320449077757,
+        -11.313708305358887,
+        0
+      ],
+      "max": [
+        4.161120891571045,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0.000001,2]",
+    "twist": 135,
+    "center": false,
+    "slices": 1,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[0.000001,2],twist=135,slices=1,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 140.14120853681462,
+    "volume": 5.8578971498703964,
+    "bounds": {
+      "min": [
+        -0.000002121320449077757,
+        -11.313708305358887,
+        0
+      ],
+      "max": [
+        4,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[0.000001,2]",
+    "twist": 135,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[0.000001,2],twist=135,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 123.45575661119521,
+    "volume": 37.6699818515255,
+    "bounds": {
+      "min": [
+        -0.000002121320449077757,
+        -11.313708305358887,
+        0
+      ],
+      "max": [
+        4.161120891571045,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0.000001]",
+    "twist": -135,
+    "center": false,
+    "slices": 1,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[2,0.000001],twist=-135,slices=1,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 142.02003150464878,
+    "volume": 5.857896355142337,
+    "bounds": {
+      "min": [
+        -11.313708305358887,
+        -0.0000014142135569272796,
+        0
+      ],
+      "max": [
+        4,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0.000001]",
+    "twist": -135,
+    "center": false,
+    "slices": 4,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[2,0.000001],twist=-135,slices=4,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 133.7890440611956,
+    "volume": 37.68275452774185,
+    "bounds": {
+      "min": [
+        -11.313708305358887,
+        -0.0000014142135569272796,
+        0
+      ],
+      "max": [
+        4,
+        4.161120891571045,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0.000001]",
+    "twist": -135,
+    "center": false,
+    "slices": 1,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[2,0.000001],twist=-135,slices=1,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 143.87494858634832,
+    "volume": 5.857896951188495,
+    "bounds": {
+      "min": [
+        -11.313708305358887,
+        -0.0000014142135569272796,
+        0
+      ],
+      "max": [
+        4,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0.000001]",
+    "twist": -135,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[2,0.000001],twist=-135,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 134.30942950830402,
+    "volume": 37.68275416486712,
+    "bounds": {
+      "min": [
+        -11.313708305358887,
+        -0.0000014142135569272796,
+        0
+      ],
+      "max": [
+        4,
+        4.161120891571045,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0.000001]",
+    "twist": -90,
+    "center": false,
+    "slices": 1,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[2,0.000001],twist=-90,slices=1,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 125.09056137080262,
+    "volume": 20.0000399999999,
+    "bounds": {
+      "min": [
+        -8,
+        0.0000019999999949504854,
+        0
+      ],
+      "max": [
+        4,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0.000001]",
+    "twist": -90,
+    "center": false,
+    "slices": 4,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[2,0.000001],twist=-90,slices=4,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 126.49238286050588,
+    "volume": 39.431745923970674,
+    "bounds": {
+      "min": [
+        -8,
+        0.0000019999999949504854,
+        0
+      ],
+      "max": [
+        4.141043186187744,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0.000001]",
+    "twist": -90,
+    "center": false,
+    "slices": 1,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[2,0.000001],twist=-90,slices=1,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 126.79871062391177,
+    "volume": 20.0000399999999,
+    "bounds": {
+      "min": [
+        -8,
+        0.0000019999999949504854,
+        0
+      ],
+      "max": [
+        4,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0.000001]",
+    "twist": -90,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[2,0.000001],twist=-90,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 126.23217782961198,
+    "volume": 39.29720870147624,
+    "bounds": {
+      "min": [
+        -8,
+        0.0000019999999949504854,
+        0
+      ],
+      "max": [
+        4.141043186187744,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0.000001]",
+    "twist": -30,
+    "center": false,
+    "slices": 1,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[2,0.000001],twist=-30,slices=1,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 123.59219355352097,
+    "volume": 37.32056065247608,
+    "bounds": {
+      "min": [
+        -0.5358983874320984,
+        0.0000018660253999769338,
+        0
+      ],
+      "max": [
+        5.928203105926514,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0.000001]",
+    "twist": -30,
+    "center": false,
+    "slices": 4,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[2,0.000001],twist=-30,slices=4,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 113.51491544050128,
+    "volume": 39.51945296663759,
+    "bounds": {
+      "min": [
+        -0.5358983874320984,
+        0.0000018660253999769338,
+        0
+      ],
+      "max": [
+        5.928203105926514,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0.000001]",
+    "twist": -30,
+    "center": false,
+    "slices": 1,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[2,0.000001],twist=-30,slices=1,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 123.84441105438934,
+    "volume": 37.320557933546475,
+    "bounds": {
+      "min": [
+        -0.5358983874320984,
+        0.0000018660253999769338,
+        0
+      ],
+      "max": [
+        5.928203105926514,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0.000001]",
+    "twist": -30,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[2,0.000001],twist=-30,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 113.29040445085532,
+    "volume": 39.61660275815971,
+    "bounds": {
+      "min": [
+        -0.5358983874320984,
+        0.0000018660253999769338,
+        0
+      ],
+      "max": [
+        5.928203105926514,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0.000001]",
+    "twist": 30,
+    "center": false,
+    "slices": 1,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[2,0.000001],twist=30,slices=1,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 126.75734415240494,
+    "volume": 37.3205552329792,
+    "bounds": {
+      "min": [
+        2,
+        -0.0000011339745924487943,
+        0
+      ],
+      "max": [
+        10.928203582763672,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0.000001]",
+    "twist": 30,
+    "center": false,
+    "slices": 4,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[2,0.000001],twist=30,slices=4,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 115.42211287251966,
+    "volume": 39.88241608002879,
+    "bounds": {
+      "min": [
+        2,
+        -0.1517139971256256,
+        0
+      ],
+      "max": [
+        10.928203582763672,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0.000001]",
+    "twist": 30,
+    "center": false,
+    "slices": 1,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[2,0.000001],twist=30,slices=1,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 126.96590303254278,
+    "volume": 37.320556822435655,
+    "bounds": {
+      "min": [
+        2,
+        -0.0000011339745924487943,
+        0
+      ],
+      "max": [
+        10.928203582763672,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0.000001]",
+    "twist": 30,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[2,0.000001],twist=30,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 115.3273886121216,
+    "volume": 39.79496660111808,
+    "bounds": {
+      "min": [
+        2,
+        -0.1517139971256256,
+        0
+      ],
+      "max": [
+        10.928203582763672,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0.000001]",
+    "twist": 90,
+    "center": false,
+    "slices": 1,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[2,0.000001],twist=90,slices=1,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 120.43635269648134,
+    "volume": 50.00004666666655,
+    "bounds": {
+      "min": [
+        2,
+        -0.000003999999989900971,
+        0
+      ],
+      "max": [
+        8,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0.000001]",
+    "twist": 90,
+    "center": false,
+    "slices": 4,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[2,0.000001],twist=90,slices=4,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 127.37886418721497,
+    "volume": 40.73012439719721,
+    "bounds": {
+      "min": [
+        2,
+        -1.0606611967086792,
+        0
+      ],
+      "max": [
+        9.145940780639648,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0.000001]",
+    "twist": 90,
+    "center": false,
+    "slices": 1,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[2,0.000001],twist=90,slices=1,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 119.97099546385901,
+    "volume": 23.75004666666655,
+    "bounds": {
+      "min": [
+        2,
+        -0.000003999999989900971,
+        0
+      ],
+      "max": [
+        8,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0.000001]",
+    "twist": 90,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[2,0.000001],twist=90,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 126.85119091585521,
+    "volume": 39.35807282495784,
+    "bounds": {
+      "min": [
+        2,
+        -1.0606611967086792,
+        0
+      ],
+      "max": [
+        9.145940780639648,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0.000001]",
+    "twist": 135,
+    "center": false,
+    "slices": 1,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[2,0.000001],twist=135,slices=1,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 130.10932694694765,
+    "volume": 5.857897547230093,
+    "bounds": {
+      "min": [
+        -4.242640495300293,
+        -0.000005656854227709118,
+        0
+      ],
+      "max": [
+        4,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0.000001]",
+    "twist": 135,
+    "center": false,
+    "slices": 4,
+    "segments": 4,
+    "source": "linear_extrude(height=10,scale=[2,0.000001],twist=135,slices=4,segments=4,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 134.51502668541195,
+    "volume": 40.826752523003485,
+    "bounds": {
+      "min": [
+        -4.242640495300293,
+        -1.656419038772583,
+        0
+      ],
+      "max": [
+        7.8393778800964355,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0.000001]",
+    "twist": 135,
+    "center": false,
+    "slices": 1,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[2,0.000001],twist=135,slices=1,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 132.18045125539842,
+    "volume": 5.857897435473739,
+    "bounds": {
+      "min": [
+        -4.242640495300293,
+        -0.000005656854227709118,
+        0
+      ],
+      "max": [
+        4,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[2,0.000001]",
+    "twist": 135,
+    "center": false,
+    "slices": 4,
+    "segments": 12,
+    "source": "linear_extrude(height=10,scale=[2,0.000001],twist=135,slices=4,segments=12,center=false,$fn=12) translate([2,1]) square([2,3]);",
+    "area": 134.19811163722295,
+    "volume": 38.52209561530496,
+    "bounds": {
+      "min": [
+        -4.242640495300293,
+        -1.656419038772583,
+        0
+      ],
+      "max": [
+        7.8393778800964355,
+        4,
+        10
+      ]
+    }
+  },
+  {
+    "scale": "[-1,2]",
+    "twist": -90,
+    "center": true,
+    "slices": 5,
+    "segments": 12,
+    "hole": true,
+    "source": "linear_extrude(height=10,scale=[-1,2],twist=-90,slices=5,segments=12,center=true,$fn=12) translate([2,1]) difference(){square([2,3]);translate([.5,.5])square([1,2]);}",
+    "area": 182.824881851212,
+    "volume": 26.362084248229817,
+    "bounds": {
+      "min": [
+        -0.8241989612579346,
+        1,
+        -5
+      ],
+      "max": [
+        4,
+        9.072528839111328,
+        5
+      ]
+    }
+  },
+  {
+    "scale": "[-1,2]",
+    "twist": -30,
+    "center": true,
+    "slices": 5,
+    "segments": 12,
+    "hole": true,
+    "source": "linear_extrude(height=10,scale=[-1,2],twist=-30,slices=5,segments=12,center=true,$fn=12) translate([2,1]) difference(){square([2,3]);translate([.5,.5])square([1,2]);}",
+    "area": 202.4674288931179,
+    "volume": 26.55718502600072,
+    "bounds": {
+      "min": [
+        0,
+        1,
+        -5
+      ],
+      "max": [
+        4,
+        10.928203582763672,
+        5
+      ]
+    }
+  },
+  {
+    "scale": "[-1,2]",
+    "twist": 30,
+    "center": true,
+    "slices": 5,
+    "segments": 12,
+    "hole": true,
+    "source": "linear_extrude(height=10,scale=[-1,2],twist=30,slices=5,segments=12,center=true,$fn=12) translate([2,1]) difference(){square([2,3]);translate([.5,.5])square([1,2]);}",
+    "area": 201.28585272506118,
+    "volume": 26.588518825201415,
+    "bounds": {
+      "min": [
+        0,
+        -2.267949104309082,
+        -5
+      ],
+      "max": [
+        4,
+        5.113275527954102,
+        5
+      ]
+    }
+  },
+  {
+    "scale": "[-1,2]",
+    "twist": 90,
+    "center": true,
+    "slices": 5,
+    "segments": 12,
+    "hole": true,
+    "source": "linear_extrude(height=10,scale=[-1,2],twist=90,slices=5,segments=12,center=true,$fn=12) translate([2,1]) difference(){square([2,3]);translate([.5,.5])square([1,2]);}",
+    "area": 179.2088817501133,
+    "volume": 26.346519060199775,
+    "bounds": {
+      "min": [
+        0,
+        -8,
+        -5
+      ],
+      "max": [
+        4.032235145568848,
+        4,
+        5
+      ]
+    }
+  },
+  {
+    "scale": "[2,-1]",
+    "twist": -90,
+    "center": true,
+    "slices": 5,
+    "segments": 12,
+    "hole": true,
+    "source": "linear_extrude(height=10,scale=[2,-1],twist=-90,slices=5,segments=12,center=true,$fn=12) translate([2,1]) difference(){square([2,3]);translate([.5,.5])square([1,2]);}",
+    "area": 198.28814960034651,
+    "volume": 26.526778397583254,
+    "bounds": {
+      "min": [
+        -8,
+        0,
+        -5
+      ],
+      "max": [
+        4.19425106048584,
+        4.032235145568848,
+        5
+      ]
+    }
+  },
+  {
+    "scale": "[2,-1]",
+    "twist": -30,
+    "center": true,
+    "slices": 5,
+    "segments": 12,
+    "hole": true,
+    "source": "linear_extrude(height=10,scale=[2,-1],twist=-30,slices=5,segments=12,center=true,$fn=12) translate([2,1]) difference(){square([2,3]);translate([.5,.5])square([1,2]);}",
+    "area": 172.34628629515637,
+    "volume": 26.613692360912363,
+    "bounds": {
+      "min": [
+        -0.5358983874320984,
+        0,
+        -5
+      ],
+      "max": [
+        5.928203105926514,
+        4,
+        5
+      ]
+    }
+  },
+  {
+    "scale": "[2,-1]",
+    "twist": 30,
+    "center": true,
+    "slices": 5,
+    "segments": 12,
+    "hole": true,
+    "source": "linear_extrude(height=10,scale=[2,-1],twist=30,slices=5,segments=12,center=true,$fn=12) translate([2,1]) difference(){square([2,3]);translate([.5,.5])square([1,2]);}",
+    "area": 175.88416704133775,
+    "volume": 26.616998236796327,
+    "bounds": {
+      "min": [
+        2,
+        -0.14268022775650024,
+        -5
+      ],
+      "max": [
+        10.928203582763672,
+        4,
+        5
+      ]
+    }
+  },
+  {
+    "scale": "[2,-1]",
+    "twist": 90,
+    "center": true,
+    "slices": 5,
+    "segments": 12,
+    "hole": true,
+    "source": "linear_extrude(height=10,scale=[2,-1],twist=90,slices=5,segments=12,center=true,$fn=12) translate([2,1]) difference(){square([2,3]);translate([.5,.5])square([1,2]);}",
+    "area": 199.19614140194872,
+    "volume": 26.582399194573235,
+    "bounds": {
+      "min": [
+        2,
+        -1.0593130588531494,
+        -5
+      ],
+      "max": [
+        9.072528839111328,
+        4,
+        5
+      ]
+    }
+  }
+]

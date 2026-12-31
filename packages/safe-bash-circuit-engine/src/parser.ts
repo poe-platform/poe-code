@@ -5,7 +5,7 @@ import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, t
 
 const kinds: Readonly<Record<string, ElementKind>> = {
   "212": "controlled-voltage", "213": "controlled-current", cv: "controlled-voltage", ci: "controlled-current",
-  "208": "custom-logic", cl: "custom-logic", SeqGen: "sequence-generator", cc: "subcircuit", ins: "instruction-display", FullAdder: "adder", HalfAdder: "adder", bli: "bus-input", bs: "bus-splitter", dcmp: "digital-comparator",
+  "405": "led-matrix", LEDArray: "led-matrix", "208": "custom-logic", cl: "custom-logic", SeqGen: "sequence-generator", cc: "subcircuit", ins: "instruction-display", FullAdder: "adder", HalfAdder: "adder", bli: "bus-input", bs: "bus-splitter", dcmp: "digital-comparator",
   "206": "triac", "203": "diac", "177": "scr", "173": "triode", "169": "tapped-transformer",
   Fuse: "fuse", "181": "lamp", WattmeterTrue: "wattmeter",
   w: "wire", rw: "wire", g: "ground", r: "resistor", ThermistorNTC: "resistor", m: "memristor", c: "capacitor", pc: "capacitor", l: "inductor", T: "transformer", cr: "crystal", Gyrator: "gyrator",
@@ -420,6 +420,13 @@ function parseRecords(parsed: XmlCircuitRecords, limits: CircuitLimits, xml: boo
       if (!Number.isInteger(params[2]) || params[2]! < 1 || params[2]! > 32) fail("multiplexer data width must be 1..32");
       if ((!bus && (params[1] !== 0 || params[2] !== 4 || params[3] !== 0)) || ![0, 2].includes(params[3]!)
         || flags & ~(bus ? 7169 : kind === "demultiplexer" ? 3089 : 3073)) fail("unsupported multiplexer mode");
+    } else if (kind === "led-matrix") {
+      const columns = number(6, 8), rows = number(7, 8);
+      if (![columns, rows].every(n => Number.isSafeInteger(n) && n >= 1)) fail("invalid LED matrix dimensions");
+      if (columns + rows > limits.maxNodes) fail("LED matrix pin limit exceeded");
+      if (columns * rows > limits.maxDelaySamples) fail("LED matrix junction limit exceeded");
+      if (flags & ~7171 || words.length > 8) fail("unsupported LED matrix flags or fields");
+      params = [columns, rows];
     } else if (kind === "segment-display") {
       params = [number(6, 7), number(7, 0), number(8, 0)];
       if (params[0] !== 7 || ![0, 1].includes(params[1]!) || ![0, 1].includes(params[2]!)) fail("unsupported segment display mode");

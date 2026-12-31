@@ -1,7 +1,8 @@
 import type { GeometryBudget } from "./geometry-budget.js";
 import { meshBounds, subtract, type Mesh, type Region, type Vec2 } from "./mesh.js";
-import { unionRegions, regionArea } from "./regions.js";
+import { booleanRegion, unionRegions, regionArea } from "./regions.js";
 import { convexHull } from "./hull.js";
+import { triangulateFace } from "./topology.js";
 
 export function* projectMesh(mesh: Mesh, cut: boolean, budget: GeometryBudget): Generator<void, Region> {
   const regions: Region[] = [];
@@ -25,21 +26,34 @@ export function* projectMesh(mesh: Mesh, cut: boolean, budget: GeometryBudget): 
     const points = face.vertices.map(i => mesh.vertices[i]!);
     if (!cut || points.every(p => Math.abs(p[2]) <= epsilon)) {
       const contour: Vec2[] = points.map(p => [p[0], p[1]]);
-      if (regionArea(contour) > epsilon * epsilon || cut && Math.abs(regionArea(contour)) > epsilon * epsilon)
+      const area = regionArea(contour);
+      if (cut && area < 0) contour.reverse();
+      if (area > epsilon * epsilon || cut && Math.abs(area) > epsilon * epsilon)
         regions.push({ dimension: 2, contours: [contour] });
       continue;
     }
-    const intersections: number[] = [];
-    for (let i = 0; i < points.length; i++) {
-      const a = points[i]!, b = points[(i + 1) % points.length]!;
-      if (Math.abs(a[2]) <= epsilon) intersections.push(vertex([a[0], a[1]]));
-      if (a[2] < -epsilon && b[2] > epsilon || a[2] > epsilon && b[2] < -epsilon) {
-        const t = -a[2] / (b[2] - a[2]);
-        intersections.push(vertex([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]));
+    if (points.every(p => p[2] > epsilon) || !points.some(p => p[2] > epsilon)) continue;
+    // A polygon can meet the cutting plane at several collinear boundary
+    // vertices, or in separate spans. Triangles give unambiguous segments
+    // without dropping subdivided edges or bridging a concave face's gaps.
+    for (const triangle of yield* triangulateFace(mesh, face, budget)) {
+      const points = triangle.vertices.map(i => mesh.vertices[i]!);
+      // Trace the section from above. Negative-side end faces are already
+      // represented by the coplanar regions; their side edges would add
+      // internal branches where solids meet on the cutting plane.
+      if (!points.some(p => p[2] > epsilon)) continue;
+      const intersections: number[] = [];
+      for (let i = 0; i < points.length; i++) {
+        const a = points[i]!, b = points[(i + 1) % points.length]!;
+        if (Math.abs(a[2]) <= epsilon) intersections.push(vertex([a[0], a[1]]));
+        if (a[2] < -epsilon && b[2] > epsilon || a[2] > epsilon && b[2] < -epsilon) {
+          const t = -a[2] / (b[2] - a[2]);
+          intersections.push(vertex([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]));
+        }
       }
+      const unique = [...new Set(intersections)];
+      if (unique.length === 2) { const a = Math.min(unique[0]!, unique[1]!), b = Math.max(unique[0]!, unique[1]!); segments.set(`${a},${b}`, [a, b]); }
     }
-    const unique = [...new Set(intersections)];
-    if (unique.length === 2) { const a = Math.min(unique[0]!, unique[1]!), b = Math.max(unique[0]!, unique[1]!); segments.set(`${a},${b}`, [a, b]); }
   }
   const adjacent = new Map<number, number[]>();
   for (const [a, b] of segments.values()) for (const [start, end] of [[a, b], [b, a]]) { const list = adjacent.get(start!) ?? []; list.push(end!); adjacent.set(start!, list); }
@@ -59,6 +73,6 @@ export function* projectMesh(mesh: Mesh, cut: boolean, budget: GeometryBudget): 
     }
     if (contour.length >= 3) contours.push(contour);
   }
-  if (contours.length) regions.push({ dimension: 2, contours });
+  if (contours.length) regions.push(yield* booleanRegion("union", { dimension: 2, contours }, { dimension: 2, contours: [] }, budget));
   return yield* unionRegions(regions, budget);
 }

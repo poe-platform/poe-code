@@ -11,6 +11,7 @@ const fontAliases: Readonly<Record<string, string>> = {
   arial: "liberation sans", "times new roman": "liberation serif", "courier new": "liberation mono",
   "sans-serif": "liberation sans", sans: "liberation sans", serif: "liberation serif", monospace: "liberation mono"
 };
+const spacingMarkCharacter = /^\p{Spacing_Mark}$/u;
 const markCharacter = /^\p{Mark}$/u;
 const graphemes = new Intl.Segmenter("und", { granularity: "grapheme" });
 
@@ -87,7 +88,7 @@ export function* layoutText(parameters: TextParameters, font: OpenTypeFont, step
   const rightToLeft = !vertical && script === 0x61726162;
   if ((parameters.direction === "rtl") !== rightToLeft || parameters.direction === "btt") {
     const clusters: string[] = [];
-    if (rightToLeft) for (const character of characters) {
+    if (rightToLeft || script === 0x64657661) for (const character of characters) {
       if (step()) yield; allocate(1);
       if ((markCharacter.test(character) || character === "\u200d") && clusters.length) clusters[clusters.length - 1] += character;
       else clusters.push(character);
@@ -106,6 +107,7 @@ export function* layoutText(parameters: TextParameters, font: OpenTypeFont, step
     if (step()) yield;
     const code = character.codePointAt(0)!, id = font.glyphId(code);
     const glyph: GlyphPosition = { id, x: 0, y: 0, advanceX: 0, advanceY: 0 };
+    if (script === 0x64657661) { allocate(3); glyph.indic = { code, spacing: spacingMarkCharacter.test(character) }; }
     // Missing glyphs have no font mark class; retain the character's semantics.
     if (!id && markCharacter.test(character)) glyph.mark = true;
     if (code === 0x200c || code === 0x200d) glyph.joinControl = code;
@@ -130,7 +132,7 @@ export function* layoutText(parameters: TextParameters, font: OpenTypeFont, step
       maxX = Math.max(maxX, x + right); maxY = Math.max(maxY, y + top);
       ascent = Math.max(ascent, top); descent = Math.min(descent, bottom);
     }
-    advance += (verticalMetrics ? (placement.mark ? 0 : verticalMetrics.advance / 100000) - metric(placement.advanceY) : metric(placement.advance!) + metric(placement.advanceX)) * parameters.spacing;
+    advance += (verticalMetrics ? (placement.mark && script !== 0x64657661 ? 0 : verticalMetrics.advance / 100000) - metric(placement.advanceY) : metric(placement.advance!) + metric(placement.advanceX)) * parameters.spacing;
     crossAdvance += metric(verticalMetrics ? placement.advanceX : placement.advanceY) * parameters.spacing;
   }
   result.advance = vertical ? [crossAdvance * scale, -advance * scale] : [advance * scale, crossAdvance * scale];

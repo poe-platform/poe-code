@@ -117,11 +117,15 @@ Vertical text applies mark anchors using its vertical glyph origins and advances
 Arabic text selects joining forms, required ligatures and contextual substitutions,
 respects join controls, and places vowel marks after shadda. Cursive anchors
 connect adjacent letters, including chained baselines and interleaved marks.
+Devanagari text reorders vowel signs and reph, selects conjuncts and half forms
+from the supplied font, respects join controls, and positions Vedic marks.
+Metrics and outlines share these rules in horizontal and vertical text.
 Canonical normalization uses the selected font’s available glyphs, retaining
 separate letters and accents when a precomposed glyph is unavailable.
 The `script` and `language` parameters select font layout tables in both metrics
-and geometry. When `script` is omitted, the first character with a Unicode script
-determines the selection; language subtags fall back to their base language.
+and geometry. When `script` is omitted, a single script shared by the text
+determines the selection; mixed scripts use the font’s default layout tables.
+Language subtags fall back to their base language.
 Legacy CFF composite outlines and CFF2 default-instance outlines are supported,
 including variation blends at the default axis coordinates. Selecting variable
 font axes and other complex-script shaping are not

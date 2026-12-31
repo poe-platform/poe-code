@@ -947,7 +947,8 @@ export class CircuitSimulation {
       const retry = timeStep / 2 >= minimum;
       let iterations: number;
       try {
-        iterations = this.attempt(timeStep, Math.min(this.limits.maxIterations, retry ? 99 : this.limits.maxIterations));
+        // At equality CircuitJS gives the larger step the full iteration allowance.
+        iterations = this.attempt(timeStep, Math.min(this.limits.maxIterations, timeStep / 2 > minimum ? 99 : this.limits.maxIterations));
       } catch (error) {
         Object.assign(this, previous); this.state = completed;
         throw error;

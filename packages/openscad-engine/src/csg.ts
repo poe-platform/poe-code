@@ -392,6 +392,16 @@ function* meshTree(mesh: Mesh, epsilon: number, budget: GeometryBudget): Generat
       front: yield* meshTree(separated.front, epsilon, budget),
       back: yield* meshTree(separated.back, epsilon, budget) };
   }
+  if (separated) {
+    // A later operation can have a tolerance larger than the original gap.
+    // Retain both solid membership rules instead of rebuilding a boundary BSP
+    // that would treat the nearly coincident faces as one partition.
+    const front = yield* meshTree(separated.front, epsilon, budget);
+    const back = yield* meshTree(separated.back, epsilon, budget);
+    return { polygons: yield* polygons(mesh, budget), classifier: {
+      operation: "union", left: yield* retainClassifier(front, budget), right: yield* retainClassifier(back, budget)
+    } };
+  }
   const root: BspNode = { polygons: [] };
   const faces = yield* polygons(mesh, budget);
   if (!mesh.convex) { yield* build(root, faces, epsilon, budget); return root; }

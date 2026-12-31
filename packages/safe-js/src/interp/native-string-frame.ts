@@ -13,7 +13,7 @@ export const nativeStringPaths = {
 export type NativeStringMethod = keyof typeof nativeStringPaths;
 export type NativeStringFrame<T = SandboxValue> = {
   method: NativeStringMethod;
-  phase: "init" | "tag" | "method" | "invoke" | "length" | "length-number" | "separator" | "step" | "read" | "value" | "source" | "source-string" | "flags" | "flags-string" | "conversion";
+  phase: "init" | "tag" | "method" | "invoke" | "length" | "length-number" | "separator" | "separator-admit" | "value-admit" | "append" | "step" | "read" | "value" | "source" | "source-string" | "flags" | "flags-string" | "conversion";
   receiver: T; value: T; text: string; separator: string; index: number; length: number;
   property?: T;
   conversion?: PrimitiveConversionState<T>;

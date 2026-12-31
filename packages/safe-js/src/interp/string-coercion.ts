@@ -6,7 +6,7 @@ import { readPropertyDescriptor } from "./accessors.js";
 import { guestProxyStates } from "./guest-proxy.js";
 import { sandboxGetProperty } from "./guest-proxy-get.js";
 import { dateString, dateTime, isSandboxDate } from "./date.js";
-import type { Budget } from "./budget.js";
+import {isFatalSandboxError, resumableBudgetErrors, type Budget} from "./budget.js";
 import { invokeBuiltinClosure } from "./builtin-call.js";
 import { typedArrayStorage, isNumericTypedArray } from "./typed-array.js";
 import { assertSandboxDataDepth } from "../graph-depth.js";
@@ -110,12 +110,23 @@ export async function arrayJoin(receiver: SandboxValue, separator: SandboxValue,
       state.phase = "separator";
     }
     if (state.phase === "separator") {
-      state.separator = separator === undefined ? "," : await sandboxString(separator, budget, context, new Set(),
-        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+      const primitive = separator !== null && typeof separator === "object"
+        ? await objectToPrimitive(separator, budget, context, new Set(), "string", false,
+          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}) : separator;
+      if (typeof primitive === "symbol") throw new TypeError("Cannot convert a Symbol value to a string");
+      state.separator = separator === undefined ? "," : String(primitive);
       delete state.conversion;
+      state.phase = separator === undefined ? "step" : "separator-admit";
+    }
+    if (state.phase === "separator-admit") {
+      budget.allocateString(state.separator);
       state.phase = "step";
     }
     return await joinSandboxArray(state.receiver as SandboxValue & object, state.length, state.separator, budget, context, new Set(), state);
+  } catch (error) {
+    if (context?.nativeStringFrame === state && state.phase === "separator-admit" &&
+        isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+    throw error;
   } finally {release();}
 }
 
@@ -141,16 +152,32 @@ export async function joinSandboxArray(
         delete state.property;
         state.phase = "value";
       }
-      const part = state.value === null || state.value === undefined ? ""
-        : await sandboxString(state.value, budget, context, joining,
-          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
-      delete state.conversion;
-      state.text = budget.allocateString(state.text + (state.index === 0 ? "" : separator) + part);
-      state.value = undefined;
+      if (state.phase === "value") {
+        const item = state.value;
+        const primitive = item !== null && typeof item === "object"
+          ? await objectToPrimitive(item, budget, context, joining, "string", false,
+            state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}) : item;
+        if (typeof primitive === "symbol") throw new TypeError("Cannot convert a Symbol value to a string");
+        state.value = item === null || item === undefined ? "" : String(primitive);
+        delete state.conversion;
+        state.phase = "value-admit";
+      }
+      if (state.phase === "value-admit") {
+        const part = budget.allocateString(state.value as string);
+        state.text += (state.index === 0 ? "" : separator) + part;
+        state.value = undefined;
+        state.phase = "append";
+      }
+      budget.allocateString(state.text);
       state.index++;
       state.phase = "step";
     }
     return state.text;
+  } catch (error) {
+    if (progress !== undefined && context?.nativeStringFrame === progress &&
+        (state.phase === "value-admit" || state.phase === "append") &&
+        isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+    throw error;
   } finally {
     release();
     joiningArrays.delete(value);

@@ -16,7 +16,7 @@ import {reflectionMethods} from "../reflection-frame.js";
 import { canonicalizeGuestLocales, type LocaleListState } from "../intl-options.js";
 import { registerBuiltinIdentities } from "../intrinsics.js";
 import { createIntrinsicObject, registerIntrinsicFunction, registerIntrinsicObject } from "../object-model.js";
-import { sandboxString } from "../string-coercion.js";
+import { objectToPrimitive } from "../string-coercion.js";
 import { allocateIntrinsicData, createSandboxClosure, isSandboxClosure, type SandboxCallContext, type SandboxObject, type SandboxValue } from "../values.js";
 
 const supportedValuesOf = Intl.supportedValuesOf;
@@ -37,9 +37,21 @@ export function createIntlGlobal(budget: Budget, now: ReturnType<typeof createSa
       const release = retainValues(executionBudget, () => [state]);
       try {
         if (state.phase === "convert") {
-          state.text = await sandboxString(key, executionBudget, context, new Set(),
-            frame === undefined ? undefined : frame.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+          const primitive = key !== null && typeof key === "object"
+            ? await objectToPrimitive(key, executionBudget, context, new Set(), "string", false,
+              frame === undefined ? undefined : frame.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}) : key;
+          if (typeof primitive === "symbol") throw new TypeError("Cannot convert a Symbol value to a string");
+          if (typeof primitive === "function") throw new TypeError("Expected a sandbox value.");
+          state.text = String(primitive);
           if (frame !== undefined) delete frame.conversion;
+          state.phase = "admit";
+        }
+        if (state.phase === "admit") {
+          try {executionBudget.allocateString(state.text!);}
+          catch (error) {
+            if (frame !== undefined && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+            throw error;
+          }
           state.phase = "scan";
         }
         while (state.index < state.text!.length) {executionBudget.visitNode(); state.index++;}

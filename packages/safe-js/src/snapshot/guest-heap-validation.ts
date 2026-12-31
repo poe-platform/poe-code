@@ -4093,6 +4093,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       fields(progress, ["phase", "index"], ["text", "result"]);
       if (progress.phase === "convert") {
         if (index !== 0 || progress.text !== undefined || node.conversion === undefined) throw new TypeError("Invalid supported values conversion.");
+      } else if (progress.phase === "admit") {
+        if (index !== 0 || typeof progress.text !== "string" || node.conversion !== undefined || node.call !== undefined)
+          throw new TypeError("Invalid supported values admission.");
       } else if (progress.phase !== "scan" || typeof progress.text !== "string" || index > progress.text.length || node.conversion !== undefined || node.call !== undefined)
         throw new TypeError("Invalid supported values scan.");
       if (progress.result !== undefined) {

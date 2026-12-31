@@ -14,7 +14,8 @@ openscad profile.scad -o profile.svg
 - SCAD modules, functions, includes and parameters.
 - Solid and planar Boolean operations, transforms, extrusion, hulls and offsets.
 - Text with TrueType and CFF OpenType fonts, kerning and Latin ligatures;
-  height maps, STL/OFF/OBJ and SVG/DXF imports.
+  bundled Liberation Sans, Serif and Mono in regular, bold, italic and bold italic styles.
+- Height maps, STL/OFF/OBJ and SVG/DXF imports.
 - 3MF import and export with model colors and component transforms.
 - STL, OFF, OBJ, AMF, 3MF, SVG and DXF model exports, plus PNG and HTML.
 - Multiple `-o` outputs share one model evaluation per preview/render mode.

@@ -1,6 +1,6 @@
 import {reflectionMethods} from "../reflection-frame.js";
 import type {PropertyOperationState} from "../property-operation-state.js";
-import type { Budget } from "../budget.js";
+import {isFatalSandboxError, resumableBudgetErrors, type Budget} from "../budget.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
 import { accessorAdapter, readPropertyDescriptor } from "../accessors.js";
 import { createBoundFunction } from "../bound-function.js";
@@ -10,7 +10,7 @@ import { createIntlSupportedLocalesOf, canonicalizeGuestLocales, type LocaleList
 import { registerBuiltinIdentities } from "../intrinsics.js";
 import { createIntrinsicObject, getSandboxPropertyDescriptor, materializeFunctionProperties, registerIntrinsicFunction, setSandboxPrototype } from "../object-model.js";
 import { retainValues } from "../resources.js";
-import { sandboxString } from "../string-coercion.js";
+import { objectToPrimitive } from "../string-coercion.js";
 import { allocateIntrinsicData, allocateProducedSandboxValue, createSandboxClosure, type SandboxCallContext, type SandboxClosure, type SandboxValue } from "../values.js";
 
 const supportedLocalesOf = Intl.Collator.supportedLocalesOf;
@@ -27,9 +27,21 @@ export function createCollatorConstructor(realmBudget: Budget): SandboxClosure {
       const release = retainValues(budget, () => [context?.thisValue, state]);
       try {
         while (state.index < 2) {
-          state.values.push(await sandboxString(args[state.index], budget, context, new Set(),
-            frame === undefined ? undefined : frame.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}));
-          if (frame !== undefined) delete frame.conversion;
+          if (state.values.length === state.index) {
+            const value = args[state.index];
+            const primitive = value !== null && typeof value === "object"
+              ? await objectToPrimitive(value, budget, context, new Set(), "string", false,
+                frame === undefined ? undefined : frame.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}) : value;
+            if (typeof primitive === "symbol") throw new TypeError("Cannot convert a Symbol value to a string");
+            if (typeof primitive === "function") throw new TypeError("Expected a sandbox value.");
+            state.values.push(String(primitive));
+            if (frame !== undefined) delete frame.conversion;
+          }
+          try {budget.allocateString(state.values[state.index]);}
+          catch (error) {
+            if (frame !== undefined && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+            throw error;
+          }
           state.index++;
         }
         while (state.cursor < state.values[0].length + state.values[1].length) {budget.visitNode(); state.cursor++;}

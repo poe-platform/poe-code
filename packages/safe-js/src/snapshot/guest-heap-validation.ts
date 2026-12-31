@@ -3881,9 +3881,11 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       const progress = record(reference(node.state, ["object"]).entries), index = integer(progress.index), cursor = integer(progress.cursor);
       fields(progress, ["index", "cursor", "values"]);
       const values = array(reference(progress.values, ["array"]).items);
-      if (index !== values.length || index > 2 || values.some(value => typeof value !== "string")) throw new TypeError("Invalid Collator comparison inputs.");
+      if (index > values.length || values.length > index + 1 || values.length > 2 || values.some(value => typeof value !== "string"))
+        throw new TypeError("Invalid Collator comparison inputs.");
       if (index < 2) {
-        if (cursor !== 0 || node.conversion === undefined) throw new TypeError("Invalid Collator comparison conversion.");
+        if (cursor !== 0 || (index === values.length ? node.conversion === undefined : node.conversion !== undefined || node.call !== undefined))
+          throw new TypeError("Invalid Collator comparison conversion.");
       } else if (cursor > (values[0] as string).length + (values[1] as string).length || node.call !== undefined || node.conversion !== undefined)
         throw new TypeError("Invalid Collator comparison cursor.");
     }

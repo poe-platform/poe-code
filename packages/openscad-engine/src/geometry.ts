@@ -265,15 +265,21 @@ function* build(node: SceneNode, context: BuildContext, depth: number): Generato
     case "linear_extrude": {
       const child = yield* combine(node.children, "union", context, depth + 1, 2);
       if (child?.dimension !== 2) return undefined;
-      const scale = vector(p.scale, [1, 1, 1], true), twist = number(p.twist, 0);
+      const height = typeof p.height === "number" && Number.isFinite(p.height) ? p.height : 100;
+      const twist = typeof p.twist === "number" && Number.isFinite(p.twist) ? p.twist : 0;
+      const scale: Vec2 = typeof p.scale === "number" && Number.isFinite(p.scale) ? [p.scale, p.scale]
+        : Array.isArray(p.scale) && p.scale.length === 2 && p.scale.every(n => typeof n === "number" && Number.isFinite(n)) ? p.scale as Vec2 : [1, 1];
+      const slices = typeof p.slices === "number" && Number.isFinite(p.slices) ? Math.max(1, p.slices) : undefined;
+      const segments = typeof p.segments === "number" && Number.isFinite(p.segments) ? Math.max(0, p.segments) : undefined;
       const direction = normalize(Array.isArray(p.v) && p.v.length === 3 ? transformVector(p.v, [0, 0, 1], 1) : [0, 0, 1]);
-      return yield* linearExtrude(child, number(p.height, 100), direction, p.center === true, twist, p.slices === undefined ? undefined : number(p.slices, 1), [scale[0], scale[1]], p.segments === undefined ? undefined : number(p.segments, 0), quality, budget);
+      return yield* linearExtrude(child, height, direction, p.center === true, twist, slices, scale, segments, quality, budget);
     }
     case "rotate_extrude": {
       const child = yield* combine(node.children, "union", context, depth + 1, 2);
       if (child?.dimension !== 2) return undefined;
-      const angle = number(p.angle, 360), start = number(p.start, p.angle === undefined ? 180 : 0);
-      if (!Number.isFinite(angle) || !Number.isFinite(start) || angle === 0) return { dimension: 3, vertices: [], faces: [] };
+      const angle = typeof p.angle === "number" && Number.isFinite(p.angle) ? p.angle : 360;
+      const start = typeof p.start === "number" && Number.isFinite(p.start) ? p.start : typeof p.angle === "number" && Number.isFinite(p.angle) ? 0 : 180;
+      if (angle === 0) return { dimension: 3, vertices: [], faces: [] };
       let min = 0, max = 0;
       for (const contour of child.contours) for (const point of contour) {
         if (budget.step()) yield;

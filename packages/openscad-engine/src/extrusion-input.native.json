@@ -1,0 +1,716 @@
+[
+  {
+    "source": "linear_extrude(height=[0,0,70]) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2,
+        3,
+        100
+      ]
+    },
+    "volume": 600
+  },
+  {
+    "source": "linear_extrude(height=\"x\") square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2,
+        3,
+        100
+      ]
+    },
+    "volume": 600
+  },
+  {
+    "source": "linear_extrude(height=true) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2,
+        3,
+        100
+      ]
+    },
+    "volume": 600
+  },
+  {
+    "source": "linear_extrude(height=undef) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2,
+        3,
+        100
+      ]
+    },
+    "volume": 600
+  },
+  {
+    "source": "linear_extrude(height=0/0) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2,
+        3,
+        100
+      ]
+    },
+    "volume": 600
+  },
+  {
+    "source": "linear_extrude(height=1/0) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2,
+        3,
+        100
+      ]
+    },
+    "volume": 600
+  },
+  {
+    "source": "linear_extrude(height=-1) square([2,3]);",
+    "empty": true,
+    "diagnostics": "Current top level object is empty."
+  },
+  {
+    "source": "linear_extrude(height=0) square([2,3]);",
+    "empty": true,
+    "diagnostics": "Current top level object is empty."
+  },
+  {
+    "source": "linear_extrude(height=2) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2,
+        3,
+        2
+      ]
+    },
+    "volume": 12
+  },
+  {
+    "source": "linear_extrude(height=5,twist=\"x\") square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2,
+        3,
+        5
+      ]
+    },
+    "volume": 30
+  },
+  {
+    "source": "linear_extrude(height=5,twist=0/0) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2,
+        3,
+        5
+      ]
+    },
+    "volume": 30
+  },
+  {
+    "source": "linear_extrude(height=5,twist=1/0) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2,
+        3,
+        5
+      ]
+    },
+    "volume": 30
+  },
+  {
+    "source": "linear_extrude(height=5,scale=\"x\") square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2,
+        3,
+        5
+      ]
+    },
+    "volume": 30
+  },
+  {
+    "source": "linear_extrude(height=5,scale=0/0) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2,
+        3,
+        5
+      ]
+    },
+    "volume": 30
+  },
+  {
+    "source": "linear_extrude(height=5,scale=1/0) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2,
+        3,
+        5
+      ]
+    },
+    "volume": 30
+  },
+  {
+    "source": "linear_extrude(height=5,scale=[2,\"x\"]) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2,
+        3,
+        5
+      ]
+    },
+    "volume": 30
+  },
+  {
+    "source": "linear_extrude(height=5,scale=[2]) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2,
+        3,
+        5
+      ]
+    },
+    "volume": 30
+  },
+  {
+    "source": "linear_extrude(height=5,scale=[2,3,4]) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2,
+        3,
+        5
+      ]
+    },
+    "volume": 30
+  },
+  {
+    "source": "linear_extrude(height=5,scale=[2,3,4,5]) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2,
+        3,
+        5
+      ]
+    },
+    "volume": 30
+  },
+  {
+    "source": "linear_extrude(height=5,scale=[2,1/0]) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2,
+        3,
+        5
+      ]
+    },
+    "volume": 30
+  },
+  {
+    "source": "linear_extrude(height=5,slices=\"x\") square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2,
+        3,
+        5
+      ]
+    },
+    "volume": 30
+  },
+  {
+    "source": "linear_extrude(height=5,slices=0) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2,
+        3,
+        5
+      ]
+    },
+    "volume": 30
+  },
+  {
+    "source": "linear_extrude(height=5,slices=-1) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2,
+        3,
+        5
+      ]
+    },
+    "volume": 30
+  },
+  {
+    "source": "linear_extrude(height=5,slices=0/0) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2,
+        3,
+        5
+      ]
+    },
+    "volume": 30
+  },
+  {
+    "source": "linear_extrude(height=5,segments=\"x\") square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2,
+        3,
+        5
+      ]
+    },
+    "volume": 30
+  },
+  {
+    "source": "linear_extrude(height=5,segments=-1) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2,
+        3,
+        5
+      ]
+    },
+    "volume": 30
+  },
+  {
+    "source": "linear_extrude(height=5,segments=0/0) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2,
+        3,
+        5
+      ]
+    },
+    "volume": 30
+  },
+  {
+    "source": "rotate_extrude(angle=\"x\",$fn=8) translate([2,0]) square([1,2]);",
+    "bounds": {
+      "min": [
+        -3,
+        -3,
+        0
+      ],
+      "max": [
+        3,
+        3,
+        2
+      ]
+    },
+    "volume": 28.28426933288575
+  },
+  {
+    "source": "rotate_extrude(start=\"x\",$fn=8) translate([2,0]) square([1,2]);",
+    "bounds": {
+      "min": [
+        -3,
+        -3,
+        0
+      ],
+      "max": [
+        3,
+        3,
+        2
+      ]
+    },
+    "volume": 28.28426933288575
+  },
+  {
+    "source": "rotate_extrude(angle=true,$fn=8) translate([2,0]) square([1,2]);",
+    "bounds": {
+      "min": [
+        -3,
+        -3,
+        0
+      ],
+      "max": [
+        3,
+        3,
+        2
+      ]
+    },
+    "volume": 28.28426933288575
+  },
+  {
+    "source": "rotate_extrude(angle=undef,$fn=8) translate([2,0]) square([1,2]);",
+    "bounds": {
+      "min": [
+        -3,
+        -3,
+        0
+      ],
+      "max": [
+        3,
+        3,
+        2
+      ]
+    },
+    "volume": 28.28426933288575
+  },
+  {
+    "source": "rotate_extrude(angle=0/0,$fn=8) translate([2,0]) square([1,2]);",
+    "bounds": {
+      "min": [
+        -3,
+        -3,
+        0
+      ],
+      "max": [
+        3,
+        3,
+        2
+      ]
+    },
+    "volume": 28.28426933288575
+  },
+  {
+    "source": "rotate_extrude(angle=1/0,$fn=8) translate([2,0]) square([1,2]);",
+    "bounds": {
+      "min": [
+        -3,
+        -3,
+        0
+      ],
+      "max": [
+        3,
+        3,
+        2
+      ]
+    },
+    "volume": 28.28426933288575
+  },
+  {
+    "source": "rotate_extrude(start=0/0,$fn=8) translate([2,0]) square([1,2]);",
+    "bounds": {
+      "min": [
+        -3,
+        -3,
+        0
+      ],
+      "max": [
+        3,
+        3,
+        2
+      ]
+    },
+    "volume": 28.28426933288575
+  },
+  {
+    "source": "rotate_extrude(start=1/0,$fn=8) translate([2,0]) square([1,2]);",
+    "bounds": {
+      "min": [
+        -3,
+        -3,
+        0
+      ],
+      "max": [
+        3,
+        3,
+        2
+      ]
+    },
+    "volume": 28.28426933288575
+  },
+  {
+    "source": "linear_extrude(height=5,twist=90,slices=\"x\",$fn=8) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        -2,
+        0
+      ],
+      "max": [
+        3.535533905029297,
+        3,
+        5
+      ]
+    },
+    "volume": 30.901229245931813
+  },
+  {
+    "source": "linear_extrude(height=5,twist=90,slices=0,$fn=8) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        -2,
+        0
+      ],
+      "max": [
+        3,
+        3,
+        5
+      ]
+    },
+    "volume": 25.416666666666664
+  },
+  {
+    "source": "linear_extrude(height=5,twist=90,slices=-1,$fn=8) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        -2,
+        0
+      ],
+      "max": [
+        3,
+        3,
+        5
+      ]
+    },
+    "volume": 25.416666666666664
+  },
+  {
+    "source": "linear_extrude(height=5,twist=90,slices=0/0,$fn=8) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        -2,
+        0
+      ],
+      "max": [
+        3.535533905029297,
+        3,
+        5
+      ]
+    },
+    "volume": 30.901229245931813
+  },
+  {
+    "source": "linear_extrude(height=5,twist=90,segments=\"x\",$fn=8) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        -2,
+        0
+      ],
+      "max": [
+        3.535533905029297,
+        3,
+        5
+      ]
+    },
+    "volume": 30.901229245931813
+  },
+  {
+    "source": "linear_extrude(height=5,twist=90,segments=-1,$fn=8) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        -2,
+        0
+      ],
+      "max": [
+        3.535533905029297,
+        3,
+        5
+      ]
+    },
+    "volume": 34.73139071543967
+  },
+  {
+    "source": "linear_extrude(height=5,twist=90,segments=0/0,$fn=8) square([2,3]);",
+    "bounds": {
+      "min": [
+        0,
+        -2,
+        0
+      ],
+      "max": [
+        3.535533905029297,
+        3,
+        5
+      ]
+    },
+    "volume": 30.901229245931813
+  },
+  {
+    "source": "rotate_extrude(angle=\"x\",$fn=5) translate([2,0]) square([1,2]);",
+    "bounds": {
+      "min": [
+        -3,
+        -2.8531694412231445,
+        0
+      ],
+      "max": [
+        2.427051067352295,
+        2.8531694412231445,
+        2
+      ]
+    },
+    "volume": 23.776412027593814
+  },
+  {
+    "source": "rotate_extrude(angle=undef,$fn=5) translate([2,0]) square([1,2]);",
+    "bounds": {
+      "min": [
+        -3,
+        -2.8531694412231445,
+        0
+      ],
+      "max": [
+        2.427051067352295,
+        2.8531694412231445,
+        2
+      ]
+    },
+    "volume": 23.776412027593814
+  },
+  {
+    "source": "rotate_extrude(start=\"x\",$fn=5) translate([2,0]) square([1,2]);",
+    "bounds": {
+      "min": [
+        -3,
+        -2.8531694412231445,
+        0
+      ],
+      "max": [
+        2.427051067352295,
+        2.8531694412231445,
+        2
+      ]
+    },
+    "volume": 23.776412027593814
+  },
+  {
+    "source": "rotate_extrude(start=0/0,$fn=5) translate([2,0]) square([1,2]);",
+    "bounds": {
+      "min": [
+        -3,
+        -2.8531694412231445,
+        0
+      ],
+      "max": [
+        2.427051067352295,
+        2.8531694412231445,
+        2
+      ]
+    },
+    "volume": 23.776412027593814
+  }
+]

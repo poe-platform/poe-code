@@ -135,7 +135,8 @@ diodes. XML `default`, `default-body`, `default-nodiode` and `default-digital`
 models are supported. Older XML MOSFETs retain numeric `vt` and `be`; an explicit
 named model takes precedence over those values and legacy model flags. XML `<mm>`
 declarations support custom threshold/beta, bulk and body-diode settings, and
-analog/digital symbols. MOS capacitances and custom bipolar transistor models
+analog/digital symbols. Diode-free MOSFETs restore saved gate/source/drain bias
+and preserve mixed analog/digital startup timing. MOS capacitances and custom bipolar transistor models
 remain unsupported. Logic gates
 and ICs use behavioral models; inverters honor the saved slew rate in V/ns and
 propagate one stage per timestep in linear circuits. They participate in analog

@@ -794,7 +794,8 @@ export class CircuitSimulation {
     const parallelLoads = new Map(this.parallelLoads);
     const time = this.state.time + timeStep;
     const channelVoltages = this.circuit.elements.map((e, i) => (e.kind === "mosfet" || e.kind === "jfet")
-      ? this.nodes[i]!.map(node => node < 0 ? 0 : this.solution[node]!) : []);
+      ? this.nodes[i]!.map((node, pin) => this.steps === 1 && e.kind === "mosfet" && !(e.flags & 32)
+        ? e.params[4 + pin] ?? 0 : node < 0 ? 0 : this.solution[node]!) : []);
     const bipolarVoltages = this.circuit.elements.map((e, i) => e.kind === "transistor"
       ? [1, 2].map(pin => e.params[0]! * (this.steps === 1 ? e.params[pin]!
         : (this.solution[this.nodes[i]![0]!] ?? 0) - (this.solution[this.nodes[i]![pin]!] ?? 0))) : []);
@@ -1065,6 +1066,10 @@ export class CircuitSimulation {
         current(a, b, model.current - model.conductance * voltage);
       } else if (e.kind === "transistor" || e.kind === "mosfet" || e.kind === "jfet" || e.kind === "triode") {
         const pins = this.nodes[i]!, voltages = pins.map(at);
+        // Imported channel bias belongs to the device, not the connected gate.
+        // Seeding the shared node would change neighboring logic's first sample.
+        if (e.kind === "mosfet" && !(e.flags & 32) && this.steps === 1 && iteration === 0)
+          for (let pin = 0; pin < 3; pin++) voltages[pin] = e.params[4 + pin] ?? 0;
         if (e.kind === "transistor" && this.steps === 1 && iteration === 0) {
           voltages[1] = voltages[0]! - e.params[1]!;
           voltages[2] = voltages[0]! - e.params[2]!;
@@ -1087,6 +1092,7 @@ export class CircuitSimulation {
         }
         // Approach source/drain bias gradually while the gate follows its
         // driving signal. This avoids jumping onto an unstable latch solution.
+        if (e.kind === "mosfet") channelVoltages[i]![0] = voltages[0]!;
         if (e.kind === "mosfet" || e.kind === "jfet") for (let pin = 1; pin < 3; pin++) {
           const previous = channelVoltages[i]![pin]!;
           const bound = Math.max(0.5, 0.1 * Math.abs(previous));
@@ -1366,6 +1372,10 @@ export class CircuitSimulation {
           // are below 10 mV.
           return [1, 2].every(pin => Math.abs(e.params[0]! * (after[0]! - after[pin]!) - bipolarVoltages[i]![pin - 1]!) < .01);
         }
+        // An off channel can have zero current residual while its terminals
+        // still move. Live boundary probes require corrections below 10 mV.
+        if (e.kind === "mosfet" && !(e.flags & 32))
+          return after.slice(0, 3).every((value, pin) => Math.abs(value - channelVoltages[i]![pin]!) < .01);
         for (let pin = 1; pin < 3; pin++) before[pin] = channelVoltages[i]![pin]!;
         const model = fieldEffect(before, e);
         const actual = fieldEffect(after, e);

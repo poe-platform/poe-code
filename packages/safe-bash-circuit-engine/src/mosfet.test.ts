@@ -42,7 +42,7 @@ test.each([
 
 test("XML MOSFETs preserve the default analog/digital symbols and reject unimplemented models", () => {
   const circuit = parseCircuit('<cir><f x="0 0 80 0" f="1" mo="default-nodiode" vG="4" vS="1" vD="3"/><f x="0 80 80 80" mo="default-digital"/></cir>');
-  expect(circuit.elements[0]!.params).toEqual([1.5, .02]);
+  expect(circuit.elements[0]!.params.slice(0, 2)).toEqual([1.5, .02]);
   expect(circuit.elements[1]!.flags & 4).toBe(4);
   expect(() => parseCircuit('<cir><f x="0 0 80 0" mo="custom"/></cir>')).toThrow("model");
   expect(() => parseCircuit('f 0 0 80 0 0 1.5 0')).toThrow("beta");

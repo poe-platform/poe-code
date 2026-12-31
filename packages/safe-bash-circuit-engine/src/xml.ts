@@ -244,7 +244,9 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): { reco
         flags = String((flagValue & ~100) | (custom?.flags ?? (model === "default-digital" ? 4 : model === "default-body" ? 96 : model === "default" ? 32 : 0)));
         params = custom?.params ?? ["1.5", "0.02"];
       }
-      get("vG"); get("vS"); get("vD");
+      const saved = [get("vG", "0"), get("vS", "0"), get("vD", "0")];
+      if (!(Number(flags) & 32) && saved.some(value => Number(value) !== 0))
+        params = [params[0]!, params[1]!, params[2] ?? "1", params[3] ?? "0", ...saved];
     }
     else if (name === "LED") {
       params = [get("mo", "default-led"), get("cr", "1"), get("cg", "0"), get("cb", "0"), get("mbc", ".01")];

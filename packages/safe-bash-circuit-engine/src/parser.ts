@@ -246,6 +246,7 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
     } else if (kind === "mosfet" || kind === "jfet") {
       params = [number(6, kind === "jfet" ? -4 : 1.5), number(7, kind === "jfet" ? .00125 : 0.02)];
       if (xml && words[8] !== undefined) params.push(number(8), number(9));
+      if (xml && words[10] !== undefined) params.push(number(10), number(11), number(12));
       if (params[1]! <= 0) fail("FET beta must be positive");
     } else if (kind === "fuse") {
       params = [number(6, .0613), number(7, 6.73), number(8, 0), words[9] === "true" ? 1 : 0];

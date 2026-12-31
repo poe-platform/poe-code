@@ -95,9 +95,13 @@ function triode(voltages: readonly number[], params: readonly number[]): { curre
 function bipolar(voltages: readonly number[], params: readonly number[]): { currents: number[]; conductances: number[][] } {
   const [polarity = 1, , , beta = 100, saturation = 1e-13, nf = 1, nr = 1, vaf = 0, reverseEarly = 0, reverseBeta = 1] = params;
   const be = polarity * (voltages[0]! - voltages[2]!), bc = polarity * (voltages[0]! - voltages[1]!);
-  const forwardExp = Math.exp(Math.min(80, be / (0.025865 * nf))), reverseExp = Math.exp(Math.min(80, bc / (0.025865 * nr)));
+  // Public bias controls switch to reverse saturation at -5 thermal volts.
+  // That branch uses a secant tangent, rather than the exponential derivative.
+  const beReverse = be <= -5 * .025865 * nf, bcReverse = bc <= -5 * .025865 * nr;
+  const forwardExp = beReverse ? 0 : Math.exp(Math.min(80, be / (0.025865 * nf))), reverseExp = bcReverse ? 0 : Math.exp(Math.min(80, bc / (0.025865 * nr)));
   const forward = saturation * (forwardExp - 1) + 1e-12 * be, reverse = saturation * (reverseExp - 1) + 1e-12 * bc;
-  const gf = saturation * forwardExp / (0.025865 * nf) + 1e-12, gr = saturation * reverseExp / (0.025865 * nr) + 1e-12;
+  const gf = (beReverse ? -saturation / be : saturation * forwardExp / (0.025865 * nf)) + 1e-12;
+  const gr = (bcReverse ? -saturation / bc : saturation * reverseExp / (0.025865 * nr)) + 1e-12;
   const charge = 1 - vaf * bc - reverseEarly * be;
   const base = polarity * (forward / beta + reverse / reverseBeta), collector = polarity * (forward * charge - (charge + 1 / reverseBeta) * reverse);
   const cf = gf * charge - (forward - reverse) * reverseEarly, cr = -gr * (charge + 1 / reverseBeta) - (forward - reverse) * vaf;

@@ -11,7 +11,7 @@ const kinds: Readonly<Record<string, ElementKind>> = {
   w: "wire", rw: "wire", g: "ground", r: "resistor", ThermistorNTC: "resistor", m: "memristor", c: "capacitor", pc: "capacitor", l: "inductor", T: "transformer", cr: "crystal", Gyrator: "gyrator",
   v: "voltage", R: "rail", A: "rail", n: "rail", "172": "rail", "170": "sweep", i: "current", s: "switch", S: "switch", O: "probe", p: "probe", "211": "audio-output", x: "text", b: "box", Line: "line", ln: "label", "207": "label",
   "187": "spark-gap", "370": "ammeter", "200": "am-source", AM: "am-source", "201": "fm-source", FM: "fm-source", "403": "scope", Comparator: "comparator", nor: "norton", "182": "schmitt", "183": "schmitt", "178": "relay", "171": "transmission-line", "174": "potentiometer", "179": "current-conveyor", "159": "analog-switch", "160": "analog-switch", d: "diode", z: "diode", "176": "diode", "175": "diode", "162": "led", a: "opamp", f: "mosfet", j: "jfet", L: "logic-input", M: "logic-output", I: "inverter",
-  "150": "and", "151": "nand", "152": "or", "153": "nor", "154": "xor", Xnor: "xnor", "155": "flip-flop", "193": "flip-flop", "156": "flip-flop", "158": "vco", "161": "phase-comparator", "165": "timer", "163": "decade", "164": "binary-counter", "168": "latch", "419": "decimal-display", ROM: "rom", SRAM: "sram", SipoShift: "shift-register", PisoShift: "shift-register", "166": "dac", "167": "adc", "184": "multiplexer", "185": "demultiplexer", "157": "segment-display", SevenSegDecoder: "segment-decoder", t: "transistor"
+  "150": "and", "151": "nand", "152": "or", "153": "nor", "154": "xor", Xnor: "xnor", "155": "flip-flop", "193": "flip-flop", "156": "flip-flop", "158": "vco", "161": "phase-comparator", "165": "timer", "163": "decade", ctr2: "loadable-counter", "164": "binary-counter", "168": "latch", "419": "decimal-display", ROM: "rom", SRAM: "sram", SipoShift: "shift-register", PisoShift: "shift-register", "166": "dac", "167": "adc", "184": "multiplexer", "185": "demultiplexer", "157": "segment-display", SevenSegDecoder: "segment-decoder", t: "transistor"
 };
 
 function tokens(line: string): string[] {
@@ -403,6 +403,15 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       if (flags & ~(bus === 2 ? 7183 : 3087)) fail("unsupported latch flags");
       params = [count, ...Array.from({ length: count }, (_, bit) => xml || flags & 2 ? number(7 + bit, 0) : 0)];
       if (bus) params.push(bus);
+    }
+    else if (kind === "loadable-counter") {
+      const count = number(6, 4), modulus = number(7, 0), bus = number(8, 0);
+      if (!xml) fail("loadable counter requires XML format");
+      if (!Number.isInteger(count) || count < 1 || count > 32) fail("loadable counter bit count must be 1..32");
+      if (!Number.isInteger(modulus) || modulus < 0 || modulus > 2 ** count) fail("invalid loadable counter modulus");
+      if (![0, 2].includes(bus)) fail("unsupported loadable counter bus mode");
+      if (flags & ~7169) fail("unsupported loadable counter flags");
+      params = [count, modulus, bus, ...Array.from({ length: count }, (_, bit) => number(9 + bit, 0))];
     }
     else if (kind === "binary-counter") {
       const count = number(6, 4), inverted = words[7 + count] ?? "true";

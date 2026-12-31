@@ -174,6 +174,11 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): { reco
       if (!Number.isInteger(count) || count < 1 || count > 32) throw new Error("latch bit count must be 1..32");
       params = [bits, ...Array.from({ length: count }, (_, bit) => get(`v${count + bit}`, "0")), get("bo", "0")];
     }
+    else if (name === "ctr2") {
+      const bits = get("bi", "4"), count = Number(bits);
+      if (!Number.isInteger(count) || count < 1 || count > 32) throw new Error("loadable counter bit count must be 1..32");
+      params = [bits, get("mo", "0"), get("bo", "0"), ...Array.from({ length: count }, (_, bit) => get(`v${bit}`, "0"))];
+    }
     else if (name === "ctr") {
       const bits = get("bi", "4"), count = Number(bits);
       if (!Number.isInteger(count) || count < 1 || count > 32) throw new Error("counter bit count must be 1..32");

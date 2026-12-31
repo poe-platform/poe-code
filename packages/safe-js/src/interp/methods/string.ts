@@ -753,7 +753,7 @@ function readReplacementProperty(target: SandboxValue, key: string, budget: Budg
 }
 
 type RegexReplacementState = {
-  phase: "input" | "input-admit" | "replacement" | "replacement-admit" | "dispatch" | "fast" | "flags" | "flags-string" | "flags-admit" | "reset" | "exec" | "collect" | "empty" | "empty-string" | "empty-admit" | "lastIndex" | "lastIndex-number" | "advance" | "count" | "count-number" | "match" | "match-string" | "match-admit" | "position" | "position-number" | "captures-admit" | "captures" | "capture-string" | "capture-admit" | "groups" | "replace" | "callback" | "result" | "result-admit" | "append" | "output-admit" | "finish";
+  phase: "input" | "input-admit" | "replacement" | "replacement-admit" | "dispatch" | "fast" | "flags" | "flags-string" | "flags-admit" | "reset" | "exec" | "collect" | "empty" | "empty-string" | "empty-admit" | "lastIndex" | "lastIndex-number" | "advance" | "count" | "count-number" | "match" | "match-string" | "match-admit" | "position" | "position-number" | "captures-admit" | "captures" | "capture-string" | "capture-admit" | "groups" | "replace" | "callback-admit" | "callback" | "result" | "result-admit" | "append" | "output-admit" | "finish";
   property: PropertyOperationState; conversion?: PrimitiveConversionState; exec?: RegexExecState;
   value?: string; replacement?: string | SandboxClosure; fast?: FastRegexReplacementState;
   global?: boolean; unicode?: boolean; matches: SandboxValue[]; current?: SandboxValue; field?: SandboxValue;
@@ -909,12 +909,16 @@ export async function regexReplace(
             state.groups = createSandboxBox(state.groups); budget.chargeDataUsage(measureSandboxData([state.groups]));
           }
           state.phase = "append";
-        } else state.phase = "callback";
+        } else state.phase = "callback-admit";
+      }
+      if (state.phase === "callback-admit") {
+        budget.allocateArrayLength(state.captures.length + 3 + (state.groups === undefined ? 0 : 1));
+        state.phase = "callback";
       }
       if (state.phase === "callback") {
         const args: SandboxValue[] = [state.matched!, ...state.captures, state.position!, value];
         if (state.groups !== undefined) args.push(state.groups);
-        budget.allocateArrayLength(args.length); state.field = await callClosure(replacement as SandboxClosure, args); state.phase = "result";
+        state.field = await callClosure(replacement as SandboxClosure, args); state.phase = "result";
       }
       if (state.phase === "result") {
         const field = state.field;
@@ -942,7 +946,7 @@ export async function regexReplace(
   } catch (error) {
     if (isFatalSandboxError(error) && (
       ["input-admit", "flags-admit", "replacement-admit", "empty-admit", "match-admit", "capture-admit", "result-admit", "output-admit", "finish"].includes(state.phase) && error.budget === "stringLength" ||
-      ["collect", "captures-admit"].includes(state.phase) && error.budget === "arrayLength"
+      ["collect", "captures-admit", "callback-admit"].includes(state.phase) && error.budget === "arrayLength"
     )) resumableBudgetErrors.add(error);
     throw error;
   } finally { release(); }

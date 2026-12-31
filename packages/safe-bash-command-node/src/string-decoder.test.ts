@@ -4,6 +4,21 @@ import { test } from 'node:test';
 import { createMemoryFuseFileSystem, toByteSource } from '@poe-code/safe-fs/core';
 import { createNodeCommand } from './index.js';
 
+test('StringDecoder preserves UTF-8 replacements and exact output timing for invalid prefixes', async () => {
+  const source = await readFile(new URL('./fixtures/string-decoder-invalid-utf8.cjs', import.meta.url), 'utf8');
+  const fs = createMemoryFuseFileSystem();
+  let stdout = '', stderr = '';
+  try {
+    const result = await createNodeCommand().execute({
+      command: 'node', args: ['-e', source], fs, cwd: '/', env: {},
+      signal: new AbortController().signal, stdin: toByteSource(''),
+      stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+      stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+    });
+    assert.deepEqual([result.exitCode, stdout, stderr], [0, '1512 cases passed\n', '']);
+  } finally { await fs.destroy(); }
+});
+
 test('StringDecoder decodes the raw byte range of every TypedArray and DataView', async () => {
   const source = await readFile(new URL('./fixtures/string-decoder-views.cjs', import.meta.url), 'utf8');
   const fs = createMemoryFuseFileSystem();

@@ -44,11 +44,22 @@ const result = await build({
     setup(build) {
       build.onLoad({ filter: /\/string_decoder\/lib\/string_decoder\.js$/ }, async ({ path }) => {
         const source = await readFile(path, 'utf8');
+        // Flush the actual pending UTF-8 bytes: invalid scalar prefixes can
+        // require several replacements. Keep the existing buffering timing.
+        const extraBytes = /function utf8CheckExtraBytes\(self, buf, p\) \{[\s\S]*?\n\}/;
+        assert.match(source, extraBytes);
+        const utf8 = source.replace(extraBytes, method => method.replaceAll(
+          "return '\\ufffd';",
+          "buf.copy(self.lastChar, p, 0, self.lastNeed);\n    return self.lastChar.toString('utf8', 0, p + self.lastNeed);",
+        )).replace(
+          "if (this.lastNeed) return r + '\\ufffd';",
+          "if (this.lastNeed) return r + this.lastChar.toString('utf8', 0, this.lastTotal - this.lastNeed);",
+        );
         // string_decoder 1.3.0 flushes pending bytes without consuming them.
         // Preserve its decoding paths, then reset each stateful end() method.
         const methods = /function (?:utf8|utf16|base64)End\(buf\) \{[\s\S]*?\n\}/g;
         assert.equal([...source.matchAll(methods)].length, 3);
-        const reset = source.replace(methods, method => method
+        const reset = utf8.replace(methods, method => method
           .replace(/return r \+ ([^;]+);/g, 'r += $1;')
           .replace('  return r;', '  this.lastNeed = this.lastTotal = 0;\n  return r;'));
         // Decode the selected raw bytes, not typed-array numeric elements.

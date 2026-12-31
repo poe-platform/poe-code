@@ -3,6 +3,13 @@ import type { CircuitElement, Point } from "./types.js";
 /** Terminal locations in the source coordinate system, shared by solver and drawing. */
 export function elementPins(element: CircuitElement, circuitFlags = 0): readonly Point[] {
   if (["text", "box", "line", "scope"].includes(element.kind)) return [];
+  if (element.type === "IGBT" && element.kind === "subcircuit") {
+    const dx = element.end[0] - element.start[0], dy = element.end[1] - element.start[1], length = Math.hypot(dx, dy);
+    if (!length) throw new Error(`line ${element.line}: IGBT requires a direction`);
+    const offset = (element.flags & 4 ? -16 : 16) * Math.sign(dy || dx), x = -dy / length * offset, y = dx / length * offset;
+    return [element.start, [Math.round(element.end[0] - x), Math.round(element.end[1] - y)],
+      [Math.round(element.end[0] + x), Math.round(element.end[1] + y)]];
+  }
   if (element.kind === "subcircuit") {
     const { width, height, ports } = element.subcircuit!;
     const [x, y] = element.start, spacing = element.type !== "Optocoupler" && element.flags & 2 ? 16 : 32, rotated = element.type !== "Optocoupler" && Boolean(element.flags & 4096);

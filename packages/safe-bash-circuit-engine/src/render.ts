@@ -39,6 +39,10 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
   // Fixed source annotations reserve their space before automatic values are placed.
   const labelBoxes: { left: number; top: number; right: number; bottom: number }[] = [];
   const points = circuit.elements.flatMap((e, index) => {
+    if (e.type === "IGBT" && e.kind === "subcircuit") {
+      const pins = elementPins(e, circuit.flags), dx = e.end[0] - e.start[0], dy = e.end[1] - e.start[1], length = Math.hypot(dx, dy) || 1;
+      return [...pins, ...pins.slice(1).map(([x, y]): Point => [x + dx / length * (e.flags & 2 ? 24 : 0), y + dy / length * (e.flags & 2 ? 24 : 0)])];
+    }
     if (e.kind === "subcircuit") {
       const spacing = e.type !== "Optocoupler" && e.flags & 2 ? 16 : 32, rotated = e.type !== "Optocoupler" && Boolean(e.flags & 4096), model = e.subcircuit!;
       const left = e.start[0] + spacing / 2, top = e.start[1] - spacing / 2;
@@ -138,10 +142,32 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       const key = point.join(","), previous = connections.get(key);
       connections.set(key, { x: point[0], y: point[1], count: (previous?.count ?? 0) + 1 });
     }
-    const name = element.type === "Optocoupler" ? "optocoupler" : element.kind === "transistor" ? element.params[0] === 1 ? "NPN" : "PNP"
+    const name = element.type === "IGBT" ? "IGBT" : element.type === "Optocoupler" ? "optocoupler" : element.kind === "transistor" ? element.params[0] === 1 ? "NPN" : "PNP"
       : element.kind === "mosfet" ? element.flags & 1 ? "P-MOSFET" : "N-MOSFET"
         : element.kind === "jfet" ? element.flags & 1 ? "P-JFET" : "N-JFET" : element.kind === "norton" ? "Norton" : element.kind;
     emit(`<g data-element="${index}" data-kind="${element.kind}" stroke="${color}"><title>${escape(`${name}: ${formatQuantity(measurement.voltage, "V")}, ${formatQuantity(measurement.current, "A")}`)}</title>`);
+    if (element.type === "IGBT") {
+      const gate = Math.max(0, length - 22), channel = Math.max(0, length - 14), side = (element.flags & 4 ? -1 : 1) * Math.sign(dy || dx);
+      emit(`<g transform="translate(${f(x)} ${f(y)}) rotate(${f(angle)})">`);
+      emit(`<path d="M0 0H${f(gate)}M${f(gate)} -12V12" stroke="${voltageColor(measurement.voltages[0]!)}"/>`);
+      emit(`<path d="M${f(channel)} -16V16" stroke="${palette.muted}"/>`);
+      for (const [pin, sign] of [[1, -side], [2, side]] as const)
+        emit(`<path d="M${f(channel)} ${8 * sign}L${f(length)} ${16 * sign}" stroke="${voltageColor(measurement.voltages[pin]!)}"/>`);
+      emit(`<polygon points="${f(length - 2)},${15 * side} ${f(length - 9)},${14 * side} ${f(length - 5)},${8 * side}" fill="${voltageColor(measurement.voltages[2]!)}" stroke="none"/>`);
+      if (element.flags & 2) {
+        const diode = length + 16;
+        emit(`<path d="M${f(length)} -16H${f(diode)}V-4M${f(diode)} 4V16H${f(length)}" stroke="${palette.muted}"/>`);
+        emit(`<path d="M${f(diode - 6)} ${-4 * side}H${f(diode + 6)}" stroke="${palette.muted}"/>`);
+        emit(`<polygon points="${f(diode - 6)},${4 * side} ${f(diode + 6)},${4 * side} ${f(diode)},${-4 * side}" fill="${palette.surface}" stroke="${palette.muted}"/>`);
+      }
+      if (Math.abs(measurement.current) > 1e-10) {
+        const phase = ((measurement.charge * 50_000) % 1 + 1) % 1;
+        emit(`<circle cx="${f(channel)}" cy="${f((phase * 2 - 1) * 12 * side)}" r="2" fill="${palette.accent}" stroke="none"/>`);
+      }
+      emit("</g>");
+      elementPins(element, circuit.flags).forEach(([px, py], pin) => emit(`<circle cx="${f(px)}" cy="${f(py)}" r="2.5" fill="${voltageColor(measurement.voltages[pin]!)}" stroke="none"/>`));
+      emit("</g>"); continue;
+    }
     if (element.type === "Optocoupler") {
       const point = (px: number, py: number): string => `${f(x + (element.flags & 1024 ? 96 - px : px))} ${f(y + (element.flags & 2048 ? 32 - py : py))}`;
       emit(`<rect x="${f(x + 16)}" y="${f(y - 16)}" width="64" height="64" rx="6" fill="${palette.surface}" stroke="${palette.border}"/>`);

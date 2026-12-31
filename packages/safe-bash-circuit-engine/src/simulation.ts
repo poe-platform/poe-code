@@ -202,7 +202,7 @@ function connectorCurrents(circuit: Circuit, elements: ElementState[], terminals
       if (edge.b >= 0) currents[edge.b] = currents[edge.b]! - amperes;
       const kind = circuit.elements[edge.index]!.kind;
       const bus = kind === "bus-splitter" || kind === "wire" && currents.length > 2 || kind === "label" && currents.length > 1;
-      elements[edge.index] = { ...state, currents, current: kind === "bus-splitter" || kind === "subcircuit" ? 0
+      elements[edge.index] = { ...state, currents, current: circuit.elements[edge.index]!.type === "IGBT" ? currents[1]! : kind === "bus-splitter" || kind === "subcircuit" ? 0
         : bus ? currents.slice(0, kind === "wire" ? currents.length / 2 : currents.length).reduce((sum, value) => sum + value, 0) : currents[0]! };
       charge(entry.parent!, value);
     }
@@ -251,6 +251,7 @@ export class CircuitSimulation {
   private readonly relayLinks = new Map<number, number>();
   private relayCoils = new Map<number, { stage: number; position: number; filtered: number; changed: number }>();
   private batteries = new Map<number, { voltage: number; current: number }>();
+  private tailCharges = new Map<number, { charge: number; current: number }>();
   private varactorCurrents = new Map<number, number>();
   private wattmeters = new Map<number, { sum: number; cycleSum: number; cycleSteps: number;
     minimum: number; maximum: number; threshold: number; above: boolean; crossed: boolean; average?: number }>();
@@ -750,6 +751,7 @@ export class CircuitSimulation {
       const previous = this.relayCoils.get(i);
       this.relayCoils.set(i, { stage: previous?.stage ?? e.params[7]!, position: previous?.position ?? e.params[8]!, filtered: 0, changed: previous?.changed ?? 0 });
     }
+    this.tailCharges.clear();
     this.batteries.clear();
     for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "battery")
       this.batteries.set(i, { voltage: 0, current: 0 });
@@ -1086,9 +1088,9 @@ export class CircuitSimulation {
     const time = this.state.time + timeStep;
     const channelVoltages = this.solverCircuit.elements.map((e, i) => (e.kind === "mosfet" || e.kind === "jfet")
       ? this.nodes[i]!.map((node, pin) => this.steps === 1 && e.kind === "mosfet"
-        ? this.resetBias && e.flags & 32 ? 0 : e.params[4 + pin] ?? 0 : node < 0 ? 0 : this.solution[node]!) : []);
+        ? this.resetBias && (e.flags & 32 || e.type === "IGBT") ? 0 : e.params[4 + pin] ?? 0 : node < 0 ? 0 : this.solution[node]!) : []);
     const bipolarVoltages = this.solverCircuit.elements.map((e, i) => e.kind === "transistor"
-      ? [1, 2].map(pin => e.params[0]! * (this.steps === 1 ? this.resetBias && e.type === "Optocoupler" ? 0 : e.params[pin]!
+      ? [1, 2].map(pin => e.params[0]! * (this.steps === 1 ? e.type === "IGBT" ? 0 : this.resetBias && (e.type === "Optocoupler" || e.type === "IGBT") ? 0 : e.params[pin]!
         : (this.solution[this.nodes[i]![0]!] ?? 0) - (this.solution[this.nodes[i]![pin]!] ?? 0))) : []);
     const fmCycles = new Map<number, number>();
     for (const [i, previous] of this.fmPhases) {
@@ -1409,10 +1411,10 @@ export class CircuitSimulation {
         // Imported channel bias belongs to the device, not the connected gate.
         // Seeding the shared node would change neighboring logic's first sample.
         if (e.kind === "mosfet" && this.steps === 1 && iteration === 0)
-          for (let pin = 0; pin < 3; pin++) voltages[pin] = this.resetBias && e.flags & 32 ? 0 : e.params[4 + pin] ?? 0;
+          for (let pin = 0; pin < 3; pin++) voltages[pin] = this.resetBias && (e.flags & 32 || e.type === "IGBT") ? 0 : e.params[4 + pin] ?? 0;
         if (e.kind === "transistor" && this.steps === 1 && iteration === 0) {
-          voltages[1] = voltages[0]! - (this.resetBias && e.type === "Optocoupler" ? 0 : e.params[1]!);
-          voltages[2] = voltages[0]! - (this.resetBias && e.type === "Optocoupler" ? 0 : e.params[2]!);
+          voltages[1] = voltages[0]! - (this.resetBias && (e.type === "Optocoupler" || e.type === "IGBT") ? 0 : e.params[1]!);
+          voltages[2] = voltages[0]! - (this.resetBias && (e.type === "Optocoupler" || e.type === "IGBT") ? 0 : e.params[2]!);
         }
         // Limit each PN junction at its measured thermal slope, preserving
         // independent supply voltages and the saved first-step bias.
@@ -1451,6 +1453,22 @@ export class CircuitSimulation {
         }
         const model = e.kind === "triode" ? triode(voltages, e.params) : e.kind === "transistor" ? bipolar(voltages, e.params)
           : fieldEffect(voltages, e.kind === "mosfet" && e.flags & 32 ? { ...e, flags: e.flags & ~32 } : e);
+        if (e.kind === "transistor" && e.type === "IGBT" && e.params[10]) {
+          const polarity = e.params[0]!, be = polarity * (voltages[0]! - voltages[2]!);
+          const scale = e.params[10]! * e.params[4]! / e.params[3]!, exponential = Math.exp(Math.min(80, be / .025865));
+          const charge = scale * Math.max(0, exponential - 1);
+          // Imported tail charge uses the first limited junction bias. Reset
+          // starts that junction at zero, independently of saved channel bias.
+          if (this.steps === 1 && iteration === 0) this.tailCharges.set(i, { charge, current: 0 });
+          const previous = this.tailCharges.get(i)!;
+          // Small bias perturbations measure the exponential derivative only
+          // in forward bias; the zero/reverse-bias tangent is zero.
+          const g = be > 0 ? 2 / timeStep * scale * exponential / .025865 : 0;
+          const amperes = 2 / timeStep * (charge - previous.charge) - previous.current;
+          conductance(pins[0]!, pins[2]!, g);
+          current(pins[0]!, pins[2]!, polarity * (amperes - g * be));
+          this.work += 16;
+        }
         // Body junctions sample the solved terminals independently of the
         // channel's limited source/drain bias, including on import and Reset.
         if (e.kind === "mosfet" && e.flags & 32) {
@@ -1891,7 +1909,7 @@ export class CircuitSimulation {
         if (e.kind === "transistor") {
           // Live startup probes settle when both limited junction corrections
           // are below 10 mV.
-          return [1, 2].every(pin => Math.abs(e.params[0]! * (after[0]! - after[pin]!) - bipolarVoltages[i]![pin - 1]!) < .01);
+          return [1, 2].every(pin => Math.abs(e.params[0]! * (after[0]! - after[pin]!) - bipolarVoltages[i]![pin - 1]!) < (e.type === "IGBT" && e.params[10] ? .001 : .01));
         }
         // An off channel can have zero current residual while its terminals
         // still move. Live boundary probes require corrections below 10 mV.
@@ -1979,7 +1997,7 @@ export class CircuitSimulation {
       // The optocoupler input limits its own junction. Damping the isolated
       // receiver as well changes its measured startup. Keep the shared bound
       // for coupled transistor/diode branches, including transformer startup.
-      if (e.kind === "mosfet" || e.type === "175" || e.type === "z" || e.type === "Optocoupler" || this.junctionNodes[i] !== this.nodes[i] || !hasBipolar && (e.type === "d" || e.kind === "led")) continue;
+      if (e.kind === "mosfet" || e.type === "175" || e.type === "z" || e.type === "Optocoupler" || e.type === "IGBT" || this.junctionNodes[i] !== this.nodes[i] || !hasBipolar && (e.type === "d" || e.kind === "led")) continue;
       const pins = this.junctionNodes[i]!;
       const count = e.kind === "jfet" || e.kind === "diode" || e.kind === "led" ? 2 : 0;
       for (let pin = 1; pin < count; pin++) {
@@ -2003,6 +2021,7 @@ export class CircuitSimulation {
     }
     if (!converged) throw new Error("circuit did not converge within the iteration limit");
     const voltageAt = (node: number): number => node < 0 ? 0 : solution[node]!;
+    const nextTailCharges = new Map<number, { charge: number; current: number }>();
     const nextVaractorCurrents = new Map<number, number>();
     const nextCrystals = new Map(this.crystals);
     const nextBatteries = new Map(this.batteries);
@@ -2010,7 +2029,7 @@ export class CircuitSimulation {
       const voltages = this.nodes[i]!.map(voltageAt);
       let ledBrightness: number[] | undefined;
       const outputDevice = ["opamp", "comparator", "norton", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind);
-      const voltage = e.kind === "bus-input" || e.kind === "label" ? voltages[0]! : e.kind === "bus-splitter" ? 0 : e.kind === "wire" ? voltages[0]! - voltages[voltages.length / 2]! : e.kind === "wattmeter" ? voltages[1]! - voltages[0]! : e.kind === "triode" ? voltages[0]! - voltages[2]! : e.kind === "timer" ? voltages[5]! - (voltages[7] ?? 0) : outputDevice ? voltages.at(-1)! : (voltages[0] ?? 0) - (voltages[1] ?? 0);
+      const voltage = e.type === "IGBT" && e.kind === "subcircuit" ? voltages[1]! - voltages[2]! : e.kind === "bus-input" || e.kind === "label" ? voltages[0]! : e.kind === "bus-splitter" ? 0 : e.kind === "wire" ? voltages[0]! - voltages[voltages.length / 2]! : e.kind === "wattmeter" ? voltages[1]! - voltages[0]! : e.kind === "triode" ? voltages[0]! - voltages[2]! : e.kind === "timer" ? voltages[5]! - (voltages[7] ?? 0) : outputDevice ? voltages.at(-1)! : (voltages[0] ?? 0) - (voltages[1] ?? 0);
       let amperes = 0;
       if (e.kind === "resistor" || e.kind === "probe" && e.params[0]! > 0) amperes = voltage / e.params[0]!;
       if (e.kind === "relay-coil") amperes = (voltage + this.state.elements[i]!.current * e.params[0]! / timeStep) / (e.params[3]! + e.params[0]! / timeStep);
@@ -2069,7 +2088,17 @@ export class CircuitSimulation {
       const currents = e.kind === "triode" ? triode(voltages, e.params).currents : e.kind === "transistor" ? bipolar(voltages, e.params).currents
         : channel ? channel.currents : voltages.map(() => 0);
       if (e.kind === "triode") amperes = -currents[2]!;
-      else if (e.kind === "transistor") amperes = currents[1]!;
+      else if (e.kind === "transistor") {
+        amperes = currents[1]!;
+        if (e.type === "IGBT" && e.params[10]) {
+          const previous = this.tailCharges.get(i)!, polarity = e.params[0]!;
+          const charge = e.params[10]! * e.params[4]! / e.params[3]!
+            * Math.max(0, Math.expm1(Math.min(80, polarity * (voltages[0]! - voltages[2]!) / .025865)));
+          const current = 2 / timeStep * (charge - previous.charge) - previous.current;
+          currents[0]! += polarity * current; currents[2]! -= polarity * current;
+          nextTailCharges.set(i, { charge, current });
+        }
+      }
       else if (channel) {
         amperes = channel.current;
         if (e.kind === "mosfet") for (let pin = 1; pin < 3; pin++) {
@@ -2298,6 +2327,7 @@ export class CircuitSimulation {
         elements[i] = { ...elements[i]!, secondaryCharge };
       }
     }
+    this.tailCharges = nextTailCharges;
     this.crystals = nextCrystals; this.varactorCurrents = nextVaractorCurrents; this.relays = relays; this.batteries = nextBatteries; this.relayCoils = relayCoils;
     for (const [i, line] of this.transmissionLines) {
       const voltages = elements[i]!.voltages;

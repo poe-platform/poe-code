@@ -126,7 +126,7 @@ function readRecords(root: XmlElement, limits: CircuitLimits, models: Map<string
     }
     if (name === "adj") continue;
     if (++budget.count > limits.maxElements || records.length > limits.maxElements) throw new Error("circuit element limit exceeded");
-    if ((element.children.length && name !== "cr" && name !== "Comparator" && name !== "nor" && name !== "Scope" && name !== "cc" && name !== "Optocoupler") || (element.text.trim() && name !== "rw" && name !== "ROM" && name !== "SRAM" && name !== "ins" && name !== "Battery")) throw new Error(`unsupported nested content in <${name}>`);
+    if ((element.children.length && name !== "cr" && name !== "Comparator" && name !== "nor" && name !== "Scope" && name !== "cc" && name !== "Optocoupler" && name !== "IGBT") || (element.text.trim() && name !== "rw" && name !== "ROM" && name !== "SRAM" && name !== "ins" && name !== "Battery")) throw new Error(`unsupported nested content in <${name}>`);
     const attributes = new Map(element.attributes.map(a => [a.name, a.value]));
     const get = (key: string, fallback = ""): string => {
       const value = attributes.get(key); attributes.delete(key); return value ?? fallback;
@@ -139,11 +139,26 @@ function readRecords(root: XmlElement, limits: CircuitLimits, models: Map<string
     }
     const coordinates = get("x").trim().split(" ").filter(Boolean);
     if (coordinates.length !== 4) throw new Error(`invalid coordinates on <${name}>`);
-    let flags = get("f", name === "RelayContact" ? "4" : name === "Ammeter" || name === "Battery" ? "3" : name === "Triode" || name === "Triac" ? "2" : name === "SCR" ? "3" : "0");
+    let flags = get("f", name === "IGBT" ? "1" : name === "RelayContact" ? "4" : name === "Ammeter" || name === "Battery" ? "3" : name === "Triode" || name === "Triac" ? "2" : name === "SCR" ? "3" : "0");
     const flagValue = Number(flags);
     if (!Number.isSafeInteger(flagValue) || flagValue < 0) throw new Error(`invalid flags on <${name}>`);
     let params: string[];
-    if (name === "Optocoupler") {
+    if (name === "IGBT") {
+      budget.count += flagValue & 2 ? 3 : 2;
+      if (budget.count > limits.maxElements) throw new Error("circuit element limit exceeded");
+      const saved = new Map<string, string>(), seen = new Set<string>();
+      for (const child of element.children) {
+        const fields = new Map(child.attributes.map(a => [a.name, a.value]));
+        const keys = child.name === "f" ? ["vG", "vS", "vD"] : child.name === "t" ? ["vBC", "vBE"] : [];
+        if (!keys.length || child.namespace || child.children.length || child.text.trim() || seen.has(child.name)
+          || fields.get("ix") !== (child.name === "f" ? "0" : "1") || [...fields.keys()].some(key => key !== "ix" && !keys.includes(key)))
+          throw new Error("invalid IGBT saved state");
+        seen.add(child.name);
+        for (const key of keys) saved.set(key, fields.get(key) ?? "0");
+      }
+      params = [get("vt", "5"), get("be", "5"), get("pb", ".5"), get("tt", "0"), get("cge", "0"), get("cgc", "0"),
+        ...["vG", "vS", "vD", "vBC", "vBE"].map(key => saved.get(key) ?? "0")];
+    } else if (name === "Optocoupler") {
       budget.count += 3;
       if (budget.count > limits.maxElements) throw new Error("circuit element limit exceeded");
       if (get("dmo", "default") !== "default") throw new Error("unsupported optocoupler diode model");

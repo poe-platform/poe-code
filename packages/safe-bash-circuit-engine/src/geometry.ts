@@ -92,11 +92,17 @@ export function elementPins(element: CircuitElement, circuitFlags = 0): readonly
   }
   if (element.kind === "multiplexer" || element.kind === "demultiplexer") {
     const bits = element.params[0]!, count = 2 ** bits, width = bits + 2, mux = element.kind === "multiplexer";
+    const lanes = mux && element.params[1] === 2 ? element.params[2]! : 1, rotated = Boolean(element.flags & 4096);
     const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32;
-    const point = (column: number, row: number): Point => [x + (element.flags & 1024 ? width - column : column) * spacing,
-      y + (element.flags & 2048 ? count - row : row) * spacing];
-    return [...Array.from({ length: count }, (_, pin) => point(mux ? 0 : width, pin)),
-      ...Array.from({ length: bits }, (_, pin) => point(pin + (mux ? 2 : 1), count + 1)), point(mux ? width : 0, 0)];
+    const point = (column: number, row: number): Point => {
+      let a = rotated ? row + 1 : column, b = rotated ? column - 1 : row;
+      if (element.flags & 1024) a = (rotated ? count + 2 : width) - a;
+      if (element.flags & 2048) b = (rotated ? bits : count) - b;
+      return [x + a * spacing, y + b * spacing];
+    };
+    return [...Array.from({ length: count * lanes }, (_, pin) => point(mux ? 0 : width, Math.floor(pin / lanes))),
+      ...Array.from({ length: bits }, (_, pin) => point(pin + (mux ? 2 : 1), count + 1)),
+      ...Array.from({ length: lanes }, () => point(mux ? width : 0, 0))];
   }
   if (element.kind === "segment-display" || element.kind === "segment-decoder") {
     const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32;

@@ -70,6 +70,6 @@ test("multiplexer rendering labels terminals without inline styles and respects 
   expect(() => new CircuitSimulation(parseCircuit('<cir><dmux x="0 0 80 0" se="3"/></cir>'), { maxMatrixSize: 16 })).toThrow('matrix size');
 });
 
-test.each(['<mux x="0 0 80 0" se="0"/>', '<mux x="0 0 80 0" se="9"/>', '<mux x="0 0 80 0" im="2"/>', '<dmux x="0 0 80 0" f="32"/>'])("unsupported multiplexer modes fail explicitly: %s", element => {
+test.each(['<mux x="0 0 80 0" se="0"/>', '<mux x="0 0 80 0" se="9"/>', '<mux x="0 0 80 0" im="1"/>', '<dmux x="0 0 80 0" f="32"/>'])("unsupported multiplexer modes fail explicitly: %s", element => {
   expect(() => parseCircuit(`<cir>${element}</cir>`)).toThrow('multiplexer');
 });

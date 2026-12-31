@@ -165,7 +165,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): { reco
       get("bi"); params = [get("ab", "4"), get("db", "4"), element.text];
     }
     else if (name === "ADC" || name === "DAC") params = [get("bi", "4")];
-    else if (name === "mux" || name === "dmux") params = [get("se", "2"), get("im", "0")];
+    else if (name === "mux" || name === "dmux") params = [get("se", "2"), get("im", "0"), get("dw", "4"), get("bo", "0")];
     else if (name === "ssd") { params = [get("ba", "7"), get("ex", "0"), get("di", "0")]; get("bi"); }
     else if (name === "SevenSegDecoder") params = [get("bi", "4"), get("sgt", "0")];
     else if (name === "SipoShift" || name === "PisoShift") params = [get("bi", "8"), get("dt", "0"), name === "PisoShift" ? get("v2", "0") : "0"];

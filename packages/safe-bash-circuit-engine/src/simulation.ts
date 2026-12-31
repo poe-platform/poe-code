@@ -301,12 +301,22 @@ export class CircuitSimulation {
         const net = root(key(pins[pin]!)); widths.set(net, Math.max(widths.get(net) ?? 1, e.params[0]!));
       }
     }
+    for (const e of circuit.elements) if (e.kind === "multiplexer" && e.params[1] === 2) {
+      const pins = elementPins(e, circuit.flags), lanes = e.params[2]!, count = 2 ** e.params[0]!;
+      for (const pin of [...Array.from({ length: count }, (_, channel) => channel * lanes), pins.length - lanes]) {
+        const net = root(key(pins[pin]!)); widths.set(net, Math.max(widths.get(net) ?? 1, lanes));
+      }
+    }
     const laneKey = (point: Point, bit: number): string => key(point) + (bit ? `:bit${bit}` : "");
     this.terminalKeys = circuit.elements.map(e => {
       const pins = elementPins(e, circuit.flags), width = widths.get(root(key(e.start))) ?? 1;
       if (e.kind === "wire") return [e.start, e.end].flatMap(point => Array.from({ length: width }, (_, bit) => laneKey(point, bit)));
       if (e.kind === "label") return Array.from({ length: width }, (_, bit) => laneKey(e.start, bit));
       if (e.kind === "switch" && pins.some(point => (widths.get(root(key(point))) ?? 1) > 1)) throw new Error("unsupported bus switch");
+      if (e.kind === "multiplexer" && e.params[1] === 2) {
+        const lanes = e.params[2]!, inputs = (2 ** e.params[0]!) * lanes;
+        return pins.map((point, pin) => laneKey(point, pin < inputs ? pin % lanes : pin < inputs + e.params[0]! ? 0 : pin - inputs - e.params[0]!));
+      }
       return pins.map((point, pin) => laneKey(point, e.kind === "binary-counter" && e.params[e.params[0]! + 3] === 2 && pin >= 2 && pin < e.params[0]! + 2 ? e.params[0]! + 1 - pin : ((e.kind === "digital-comparator" && e.params[1] === 2) || (e.kind === "latch" && e.params[e.params[0]! + 1] === 2)) && pin < 2 * e.params[0]! ? pin % e.params[0]! : e.kind === "bus-input" || (e.kind === "decimal-display" && e.params[2] === 2) ? pin
         : e.kind === "bus-splitter" ? pin < pins.length / 2 ? pin : (pin - pins.length / 2) % e.params[1]! : 0));
     });
@@ -412,7 +422,8 @@ export class CircuitSimulation {
         continue;
       }
       if (e.kind === "multiplexer" || e.kind === "demultiplexer") {
-        pins.forEach((pin, index) => connect(pin, (e.kind === "multiplexer" ? index === pins.length - 1 : index < 2 ** e.params[0]!) ? ground : pin));
+        const outputs = e.kind === "multiplexer" && e.params[1] === 2 ? e.params[2]! : 1;
+        pins.forEach((pin, index) => connect(pin, (e.kind === "multiplexer" ? index >= pins.length - outputs : index < 2 ** e.params[0]!) ? ground : pin));
         continue;
       }
       if (e.kind === "adder") {
@@ -548,7 +559,7 @@ export class CircuitSimulation {
     this.capacitorResistance = series;
     let size = this.nodeCount;
     this.sourceIndices = circuit.elements.map(e => {
-      const count = e.kind === "adder" ? e.params[0]! + 1 : e.kind === "digital-comparator" ? 3 : e.kind === "bus-input" ? e.params[0]! : e.kind === "shift-register" ? e.type === "PisoShift" ? 1 : e.params[0]! : e.kind === "dac" ? 1 : e.kind === "adc" ? e.params[0]! : e.kind === "multiplexer" ? 1 : e.kind === "demultiplexer" ? 2 ** e.params[0]! : e.kind === "segment-decoder" ? 7 : e.kind === "vco" ? 3 : e.kind === "flip-flop" ? 2 : (e.kind === "decade" || e.kind === "binary-counter" || e.kind === "latch") ? e.params[0]! : ["controlled-voltage", "ammeter", "wattmeter", "voltage", "rail", "sweep", "am-source", "fm-source", "opamp", "comparator", "norton", "phase-comparator", "current-conveyor", "logic-input", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind) ? 1 : 0;
+      const count = e.kind === "adder" ? e.params[0]! + 1 : e.kind === "digital-comparator" ? 3 : e.kind === "bus-input" ? e.params[0]! : e.kind === "shift-register" ? e.type === "PisoShift" ? 1 : e.params[0]! : e.kind === "dac" ? 1 : e.kind === "adc" ? e.params[0]! : e.kind === "multiplexer" ? e.params[1] === 2 ? e.params[2]! : 1 : e.kind === "demultiplexer" ? 2 ** e.params[0]! : e.kind === "segment-decoder" ? 7 : e.kind === "vco" ? 3 : e.kind === "flip-flop" ? 2 : (e.kind === "decade" || e.kind === "binary-counter" || e.kind === "latch") ? e.params[0]! : ["controlled-voltage", "ammeter", "wattmeter", "voltage", "rail", "sweep", "am-source", "fm-source", "opamp", "comparator", "norton", "phase-comparator", "current-conveyor", "logic-input", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind) ? 1 : 0;
       const offset = size; size += count; return count ? offset : -1;
     });
     for (const [i, e] of circuit.elements.entries()) if (e.label && ["label", "probe", "ammeter"].includes(e.kind)) {
@@ -1359,12 +1370,14 @@ export class CircuitSimulation {
         }
       } else if (e.kind === "multiplexer" || e.kind === "demultiplexer") {
         const pins = this.nodes[i]!, count = 2 ** e.params[0]!, mux = e.kind === "multiplexer";
-        const high = (pin: number): boolean => pins[pin]! >= 0 && sampled[pins[pin]!]! > 2.5;
-        const selected = pins.slice(count, -1).reduce((value, _, bit) => value + (high(count + bit) ? 2 ** bit : 0), 0);
-        const input = high(mux ? selected : pins.length - 1);
-        for (let pin = 0; pin < (mux ? 1 : count); pin++) {
-          const on = this.steps === 1 && iteration === 0 ? false : mux || pin === selected ? input : Boolean(e.flags & 16);
-          voltageSource(pins[mux ? pins.length - 1 : pin]!, -1, this.sourceIndices[i]! + pin, on ? 5 : 0);
+        const bus = mux && e.params[1] === 2, lanes = bus ? e.params[2]! : 1;
+        // Bus channels sample once per interval, even when analog loads iterate.
+        const high = (pin: number): boolean => pins[pin]! >= 0 && (bus ? this.solution : sampled)[pins[pin]!]! > 2.5;
+        const selected = pins.slice(count * lanes, -lanes).reduce((value, _, bit) => value + (high(count * lanes + bit) ? 2 ** bit : 0), 0);
+        for (let pin = 0; pin < (mux ? lanes : count); pin++) {
+          const input = high(mux ? selected * lanes + pin : pins.length - 1);
+          const on = this.steps === 1 && (bus || iteration === 0) ? false : mux || pin === selected ? input : Boolean(e.flags & 16);
+          voltageSource(pins[mux ? pins.length - lanes + pin : pin]!, -1, this.sourceIndices[i]! + pin, on ? 5 : 0);
         }
       } else if (e.kind === "adder") {
         const pins = this.nodes[i]!, bits = e.params[0]!, half = e.type === "HalfAdder";
@@ -1807,7 +1820,8 @@ export class CircuitSimulation {
       } else if (e.kind === "adc") {
         for (let pin = 0; pin < e.params[0]!; pin++) currents[pin] = solution[this.sourceIndices[i]! + pin]!;
       } else if (e.kind === "multiplexer") {
-        currents[currents.length - 1] = solution[this.sourceIndices[i]!]!;
+        const lanes = e.params[1] === 2 ? e.params[2]! : 1;
+        for (let bit = 0; bit < lanes; bit++) currents[currents.length - lanes + bit] = solution[this.sourceIndices[i]! + bit]!;
       } else if (e.kind === "demultiplexer") {
         for (let pin = 0; pin < 2 ** e.params[0]!; pin++) currents[pin] = solution[this.sourceIndices[i]! + pin]!;
       } else if (e.kind === "adder") {

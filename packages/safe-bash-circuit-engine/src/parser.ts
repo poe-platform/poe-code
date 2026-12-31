@@ -349,9 +349,12 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       if (!Number.isInteger(params[0]) || params[0]! < 1 || params[0]! > 31) fail("converter bit count must be 1..31");
       if (flags & ~3073) fail("unsupported converter flags");
     } else if (kind === "multiplexer" || kind === "demultiplexer") {
-      params = [number(6, 2), number(7, 0)];
+      params = [number(6, 2), number(7, 0), number(8, 4), number(9, 0)];
       if (!Number.isInteger(params[0]) || params[0]! < 1 || params[0]! > 8) fail("multiplexer select bit count must be 1..8");
-      if (params[1] !== 0 || flags & ~(kind === "demultiplexer" ? 3089 : 3073)) fail("unsupported multiplexer mode");
+      const bus = kind === "multiplexer" && params[1] === 2;
+      if (!Number.isInteger(params[2]) || params[2]! < 1 || params[2]! > 32) fail("multiplexer data width must be 1..32");
+      if ((!bus && (params[1] !== 0 || params[2] !== 4 || params[3] !== 0)) || ![0, 2].includes(params[3]!)
+        || flags & ~(bus ? 7169 : kind === "demultiplexer" ? 3089 : 3073)) fail("unsupported multiplexer mode");
     } else if (kind === "segment-display") {
       params = [number(6, 7), number(7, 0), number(8, 0)];
       if (params[0] !== 7 || ![0, 1].includes(params[1]!) || params[2] !== 0) fail("unsupported segment display mode");

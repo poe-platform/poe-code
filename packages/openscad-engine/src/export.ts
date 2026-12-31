@@ -1,5 +1,6 @@
 import { GeometryBudget, type GeometryOptions } from "./geometry-budget.js";
-import { cross, normalize, subtract, type Geometry, type Mesh } from "./mesh.js";
+import { cross, normalize, subtract, type Geometry, type Mesh, type Vec3 } from "./mesh.js";
+import { cameraFrame, type Camera } from "./camera.js";
 import { triangulateFace } from "./topology.js";
 import { export3mf } from "./3mf.js";
 import { exportPdf, type PdfOptions } from "./pdf.js";
@@ -14,10 +15,11 @@ export interface SvgOptions {
 }
 
 export interface ExportOptions extends GeometryOptions {
-  format: "stl" | "asciistl" | "off" | "obj" | "svg" | "dxf" | "amf" | "3mf" | "wrl" | "pdf";
+  format: "stl" | "asciistl" | "off" | "obj" | "svg" | "dxf" | "amf" | "3mf" | "wrl" | "pdf" | "pov";
   title?: string;
   pdf?: PdfOptions;
   svg?: SvgOptions;
+  camera?: Camera;
   maxOutputBytes?: number;
 }
 
@@ -111,6 +113,41 @@ function* encode(geometry: Geometry, options: ExportOptions, budget: GeometryBud
         write("  endloop\n endfacet\n");
       }
       write("endsolid OpenSCAD_Model\n");
+    } else if (options.format === "pov") {
+      const vector = (values: readonly number[]): string => {
+        if (!values.every(Number.isFinite)) throw new RangeError("non-finite POV coordinate or color");
+        return `<${values.join(",")}>`;
+      };
+      const min: Vec3 = [Infinity, Infinity, Infinity], max: Vec3 = [-Infinity, -Infinity, -Infinity];
+      for (const point of mesh.vertices) {
+        if (budget.step()) yield;
+        for (const axis of [0, 1, 2] as const) {
+          if (!Number.isFinite(point[axis])) throw new RangeError("non-finite POV coordinate");
+          min[axis] = Math.min(min[axis], point[axis]); max[axis] = Math.max(max[axis], point[axis]);
+        }
+      }
+      const center: Vec3 = mesh.vertices.length ? min.map((value, axis) => value / 2 + max[axis]! / 2) as Vec3 : [0, 0, 0];
+      const radius = mesh.vertices.length ? Math.hypot(...subtract(max, min)) / 2 || 1 : 1;
+      const direction = normalize([4, -6, 4]);
+      const camera = options.camera ?? { eye: center.map((value, axis) => value + direction[axis]! * radius * 4) as Vec3, target: center };
+      const frame = cameraFrame(camera), height = camera.height ?? radius * 2.25;
+      if (!Number.isFinite(height) || !Number.isFinite(radius)) throw new RangeError("non-finite POV camera extent");
+      write("#version 3.7;\nglobal_settings { assumed_gamma 1.0 }\nbackground { color rgb <1,1,1> }\ncamera {\n");
+      write(` ${camera.projection === "perspective" ? "perspective" : "orthographic"}\n location ${vector(camera.eye)}\n`);
+      if (camera.projection === "perspective") {
+        const focal = 0.5 / Math.tan(frame.fieldOfView * Math.PI / 360);
+        write(` direction ${vector(frame.forward.map(value => value * focal))}\n up ${vector(frame.up)}\n right ${vector(frame.right)} * image_width/image_height\n`);
+      } else {
+        const extent = camera.height === undefined ? `${height} * max(1,image_height/image_width)` : String(height);
+        write(` direction ${vector(frame.forward)}\n up ${vector(frame.up)} * (${extent})\n right ${vector(frame.right)} * (${extent}) * image_width/image_height\n`);
+      }
+      write(`}\nlight_source { ${vector(camera.eye)} color rgb <0.8,0.8,0.8> }\n`);
+      write(`light_source { ${vector(center.map((value, axis) => value + (frame.up[axis]! - frame.right[axis]!) * radius * 4))} color rgb <0.4,0.4,0.4> }\n`);
+      for (const face of mesh.faces) {
+        if (budget.step()) yield;
+        const color = face.color ? [...face.color.slice(0, 3), 1 - face.color[3]] : face.cut ? [0.615686, 0.796078, 0.317647, 0] : [0.976471, 0.843137, 0.172549, 0];
+        write(`polygon { 4, ${[...face.vertices, face.vertices[0]!].map(index => vector(mesh.vertices[index]!)).join(", ")}\n texture { pigment { color rgbf ${vector(color)} } finish { ambient 0.2 diffuse 0.7 } }\n}\n`);
+      }
     } else if (options.format === "wrl") {
       write("#VRML V2.0 utf8\n\nShape {\nappearance Appearance { material Material {\nambientIntensity 0.3\ndiffuseColor 0.97647 0.843137 0.172549\nspecularColor 0.2 0.2 0.2\nshininess 0.3\n} }\ngeometry IndexedFaceSet {\ncreaseAngle 0.5\ncoord Coordinate { point [\n");
       for (const point of mesh.vertices) { if (budget.step()) yield; write(`${point.join(" ")},\n`); }

@@ -42,7 +42,7 @@ const geometry = await buildGeometry(scene, { fonts });
 - Height-map surfaces from numeric grids and PNG images, including inversion,
   grayscale, palettes, 16-bit samples and interlaced images.
 - PNG images with model colors, depth testing and configurable cameras.
-- STL, OFF, OBJ, AMF, 3MF, VRML, PDF, SVG and DXF export, plus an interactive single-file HTML
+- STL, OFF, OBJ, AMF, 3MF, VRML, POV-Ray, PDF, SVG and DXF export, plus an interactive single-file HTML
   viewer with orbit, zoom, projection controls and image download.
 - Evaluated CSG source export without building meshes or opening geometry assets.
 
@@ -178,6 +178,12 @@ Function-valued geometry parameters cannot be serialized. Use
 VRML (`format: "wrl"`) exports triangulated solids with face colors. Like native
 OpenSCAD, it omits transparency and uses the Cornfield default material for
 uncolored faces. Planar models require SVG or DXF instead.
+
+POV-Ray (`format: "pov"`) creates a standalone POV-Ray 3.7 scene with polygon
+geometry, face colors, transparency, lights and a fitted camera. It needs no
+external include files. Pass `camera` to preserve a view shared with PNG or HTML,
+including perspective, field of view and camera roll. The scene uses independent
+lighting; its shading differs from native OpenSCAD's POV-Ray export.
 
 PDF (`format: "pdf"`) prints planar geometry at true millimeter scale on A4
 paper. Oversized drawings are clipped by the page, preserving printed dimensions.

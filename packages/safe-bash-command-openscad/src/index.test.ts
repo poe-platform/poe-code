@@ -100,6 +100,12 @@ const echoCases = [
   { name: "no echo", source: "cube(1);", output: "" }
 ];
 
+test("exports native character ranges and value display through the command", async () => {
+  const result = await run(["model.scad", "-o", "out.echo"], String.raw`echo(chr([65:67]), "a\n\"", str(1e6));`);
+  expect(result.exitCode).toBe(0);
+  expect(new TextDecoder().decode(await readFuseFile(result.fs, "/out.echo"))).toBe('ECHO: "ABC", "a\n"", "1e+6"\n');
+});
+
 for (const input of ["model.scad", "-"]) for (const quiet of [false, true]) {
   const flags = quiet ? ["--quiet"] : [];
   test.each(echoCases)(`matches native .echo output for $name (input=${input}, quiet=${quiet})`, async ({ source, output }) => {

@@ -8,6 +8,7 @@ an independent modeling engine and your shell's virtual filesystem.
 openscad mount.scad -D 'diameter=24' -o mount.stl
 openscad mount.scad -p sizes.json -P Large -o large.stl
 openscad mount.scad -o mount.png --imgsize=1200,900
+openscad mount.scad -o mount.html --colorscheme=ClearSky
 openscad mount.scad -o mount.html --title 'Mounting bracket'
 openscad mount.scad -o mount.csg
 openscad mount.scad -o mount.wrl
@@ -32,6 +33,17 @@ openscad profile.scad -o profile.pdf -O export-pdf/paper-size=letter
 - Multiple `-o` outputs share one model evaluation per preview/render mode.
 - Evaluated CSG source export without tessellating the model or opening its geometry assets.
 - Configurable input, output, geometry, evaluation and image limits; cancellation.
+
+Use `--colorscheme NAME`, or the SDK's `colorScheme`, to select PNG and HTML
+colors. Available names are Cornfield, Metallic, Sunset, Starnight, BeforeDawn,
+Nature, Daylight Gem, Nocturnal Gem, DeepOcean, Solarized, Tomorrow, Tomorrow
+Night, ClearSky, Nord Dark, Nord Light and Monotone. Quote names containing
+spaces. CLI selection overrides the SDK. ClearSky includes its vertical sky
+gradient. Presets select separate preview, solid and planar colors; explicit
+model colors are retained. Lighting uses the independent renderer; native subtraction highlights,
+preview highlights and planar outline overlays are not included. Geometry
+exports retain their model colors. Omitting a scheme keeps the default viewer
+colors.
 
 The HTML viewer includes its model and works offline in a browser with WebGL.
 Drag to orbit, scroll to zoom, reset the view or save a PNG image.

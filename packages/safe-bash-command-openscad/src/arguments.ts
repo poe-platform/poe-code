@@ -12,6 +12,7 @@ export interface Arguments {
   autoCenter?: boolean;
   projection?: "orthographic" | "perspective";
   title?: string;
+  colorScheme?: string;
   dependencies?: string;
   parameterFile?: string;
   parameterSet?: string;
@@ -39,6 +40,7 @@ export const help = `Usage: openscad [options] input.scad
   --projection o|p         Orthographic or perspective view (default p)
   --viewall                Fit the model while retaining camera direction
   --autocenter             Center the model when fitting the camera
+  --colorscheme NAME       PNG/HTML palette, e.g. Cornfield, Metallic, ClearSky
   --title TEXT             Model or HTML title
   -d FILE                  Write Makefile dependencies
   --render --preview       Set $preview to false or true
@@ -165,7 +167,8 @@ export function parseArguments(args: readonly string[]): Arguments {
       const projection = value();
       if (!["o", "p", "orthographic", "perspective"].includes(projection)) throw new Error("--projection must be o or p");
       result.projection = projection === "o" || projection === "orthographic" ? "orthographic" : "perspective";
-    } else if (!end && name === "--title") result.title = value();
+    } else if (!end && name === "--colorscheme") result.colorScheme = value();
+    else if (!end && name === "--title") result.title = value();
     else if (!end && name === "-d") result.dependencies = value();
     else if (!end && (arg === "--quiet" || arg === "-q")) result.quiet = true;
     else if (!end && arg === "--hardwarnings") result.hardwarnings = true;

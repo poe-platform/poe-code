@@ -8,6 +8,7 @@ import {
   type CommandDefinition, type VirtualShellPlugin
 } from "safe-bash-contracts";
 import { help, exportHelp, parseArguments, type Arguments } from "./arguments.js";
+import { imageColors } from "./colors.js";
 import { imageCamera } from "./camera.js";
 import { customizerDefinitions } from "./customizer.js";
 import { exportSyntax } from "./ast.js";
@@ -38,12 +39,14 @@ export interface OpenScadCommandsOptions {
   readonly pdf?: PdfOptions;
   readonly svg?: SvgOptions;
   readonly camera?: Camera;
+  readonly colorScheme?: string;
   readonly viewAll?: boolean;
   readonly autoCenter?: boolean;
   readonly animationFrames?: number;
 }
 
 export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): CommandDefinition {
+  imageColors(options.colorScheme, 3, false);
   if (options.animationFrames !== undefined && (!Number.isSafeInteger(options.animationFrames) || options.animationFrames < 0)) throw new RangeError("animationFrames must be a nonnegative safe integer");
   const limits: OpenScadLimits = {
     maxInputBytes: 16 * 1024 * 1024, maxOutputBytes: 128 * 1024 * 1024,
@@ -60,7 +63,7 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
         context.signal.throwIfAborted(); context.checkBudget?.();
         const values = getCommandArguments(context).args;
         let args: Arguments;
-        try { args = parseArguments(values); }
+        try { args = parseArguments(values); imageColors(args.colorScheme, 3, false); }
         catch (error) { await writeBytes(context.stderr, new TextEncoder().encode(`openscad: ${error instanceof Error ? error.message : String(error)}\n`), context.signal); return { exitCode: 1 }; }
         if (args.help || args.version || args.helpExport) {
           await writeBytes(context.stdout, new TextEncoder().encode(args.help ? help : args.helpExport ? exportHelp : "openscad (independent Safe Bash engine)\n"), context.signal);
@@ -254,8 +257,8 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
               if (output.format === "echo") bytes = new TextEncoder().encode(echoes);
               else if (output.format === "param") bytes = new TextEncoder().encode(parameters);
               else if (output.format === "csg") bytes = new TextEncoder().encode(csg);
-              else if (output.format === "png") bytes = encodePng(await renderImage(geometry!, { ...controls, width: args.width, height: args.height, ...(camera ? { camera } : {}) }), controls.maxOutputBytes);
-              else if (output.format === "html") bytes = new TextEncoder().encode(await exportHtml(geometry!, { ...controls, ...(camera ? { camera } : {}), ...(args.title !== undefined ? { title: args.title } : {}) }));
+              else if (output.format === "png") bytes = encodePng(await renderImage(geometry!, { ...controls, width: args.width, height: args.height, ...imageColors(args.colorScheme ?? options.colorScheme, geometry!.dimension, output.preview), ...(camera ? { camera } : {}) }), controls.maxOutputBytes);
+              else if (output.format === "html") bytes = new TextEncoder().encode(await exportHtml(geometry!, { ...controls, ...imageColors(args.colorScheme ?? options.colorScheme, geometry!.dimension, output.preview), ...(camera ? { camera } : {}), ...(args.title !== undefined ? { title: args.title } : {}) }));
               else bytes = await exportGeometry(geometry!, { ...controls, format: output.format, ...(camera ? { camera } : {}), ...(args.title !== undefined ? { title: args.title } : {}), pdf: {
                 filename: args.input === "-" ? "stdin.scad" : args.input.split("/").at(-1)!, ...options.pdf,
                 ...(args.title !== undefined ? { title: args.title } : {}), ...args.pdf

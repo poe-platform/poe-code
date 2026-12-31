@@ -1,0 +1,64 @@
+import { expect, test } from "vitest";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { createCommandArguments, readFuseFile, writeFuseFile, toByteSource } from "safe-bash-contracts";
+import { createOpenScadCommand, type OpenScadCommandsOptions } from "./index.js";
+import fixtures from "./colors.native.json" with { type: "json" };
+
+async function run(args: string[], options: OpenScadCommandsOptions = {}, source = "square(10);") {
+  const fs = createMemoryFuseFileSystem(), stderr: Uint8Array[] = [];
+  await writeFuseFile(fs, "/model.scad", new TextEncoder().encode(source));
+  const result = await createOpenScadCommand(options).execute({ command: "openscad", args: createCommandArguments(["model.scad", ...args]).args,
+    cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: toByteSource(""),
+    stdout: { async write() {} }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
+  return { ...result, fs, stderr: new TextDecoder().decode(new Uint8Array(stderr.flatMap(x => [...x]))) };
+}
+function model(html: Uint8Array) {
+  const text = new TextDecoder().decode(html), marker = '<script id="model" type="application/json">', start = text.indexOf(marker) + marker.length;
+  return JSON.parse(text.slice(start, text.indexOf("</script>", start))) as { background: number[]; backgroundBottom: number[]; vertices: string[] };
+}
+async function colors(data: ReturnType<typeof model>) {
+  const chunks = data.vertices.map(chunk => Uint8Array.from(atob(chunk), c => c.charCodeAt(0)));
+  const bytes = await new Response(new Blob(chunks).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer(), view = new DataView(bytes);
+  return Array.from({ length: bytes.byteLength / 40 }, (_, i) => [24,28,32,36].map(offset => view.getFloat32(i * 40 + offset, true)));
+}
+
+test.each(fixtures.cases)("matches recorded native $name planar colors in PNG and HTML", async fixture => {
+  const result = await run(["-o", "model.png", "-o", "model.html", "--colorscheme=" + fixture.name, "--imgsize=80,80", "--camera=5,5,0,0,0,0,80", "--projection=o"]);
+  expect(result.exitCode, result.stderr).toBe(0);
+  const png = await readFuseFile(result.fs, "/model.png"), view = new DataView(png.buffer, png.byteOffset, png.byteLength), chunks: Uint8Array<ArrayBuffer>[] = [];
+  for (let offset = 8; offset < png.length;) { const size = view.getUint32(offset); if (new TextDecoder().decode(png.subarray(offset + 4, offset + 8)) === "IDAT") chunks.push(png.slice(offset + 8, offset + 8 + size)); offset += size + 12; }
+  const raw = new Uint8Array(await new Response(new Blob(chunks).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
+  for (const [x,y,expected] of [[0,0,fixture.top], [0,79,fixture.bottom], [40,40,fixture.face]] as const) {
+    const pixel = [...raw.subarray(y * 321 + 1 + x * 4, y * 321 + 5 + x * 4)];
+    for (let i = 0; i < 4; i++) expect(Math.abs(pixel[i]! - expected[i]!)).toBeLessThanOrEqual(1);
+  }
+  const data = model(await readFuseFile(result.fs, "/model.html"));
+  expect(data.background).toEqual(fixture.top.map(n => n / 255));
+  expect(data.backgroundBottom).toEqual(fixture.bottom.map(n => n / 255));
+  expect((await colors(data)).every(color => color.every((n, i) => Math.abs(n * 255 - fixture.face[i]!) < 0.0001))).toBe(true);
+});
+
+test("SDK palettes and CLI overrides apply to solid preview and rendered colors", async () => {
+  for (const preview of [false, true]) {
+    const result = await run(["-o", "model.html", ...(preview ? ["--preview", "--colorscheme=Tomorrow"] : [])], { colorScheme: "Tomorrow Night" }, "cube();");
+    expect(result.exitCode, result.stderr).toBe(0);
+    const data = model(await readFuseFile(result.fs, "/model.html"));
+    expect(data.background).toEqual((preview ? [248,248,248,255] : [29,31,33,255]).map(n => n / 255));
+    const expected = (preview ? [66,113,174,255] : [138,190,183,255]).map(n => Math.fround(n / 255));
+    expect((await colors(data)).every(color => JSON.stringify(color) === JSON.stringify(expected))).toBe(true);
+  }
+});
+
+test("preserves explicit model colors and does not recolor geometry exports", async () => {
+  const result = await run(["-o", "model.html", "-o", "model.off", "--colorscheme=Metallic"], {}, 'color("red")cube();');
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect((await colors(model(await readFuseFile(result.fs, "/model.html")))).every(color => JSON.stringify(color) === "[1,0,0,1]")).toBe(true);
+  const plain = await run(["-o", "model.off"], {}, 'color("red")cube();');
+  expect(await readFuseFile(result.fs, "/model.off")).toEqual(await readFuseFile(plain.fs, "/model.off"));
+});
+
+for (const name of ["missing", "metallic", "__proto__", "constructor"]) test(`rejects invalid palette ${name} in CLI and SDK`, async () => {
+  const result = await run(["-o", "model.png", "--colorscheme=" + name]);
+  expect(result.exitCode).toBe(1); expect(result.stderr).toContain("unknown color scheme");
+  expect(() => createOpenScadCommand({ colorScheme: name })).toThrow("unknown color scheme");
+});

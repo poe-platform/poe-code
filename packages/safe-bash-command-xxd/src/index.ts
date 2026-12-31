@@ -465,7 +465,7 @@ async function padToAddress(context: CommandContext, start: number, address: num
 }
 
 async function reversePlain(context: CommandContext, files: readonly string[], maxInputBytes: number, seek: number, seekOutput?: (address: number) => void): Promise<void> {
-  await padToAddress(context, 0, seek, seekOutput);
+  let positioned = false;
   let high = -1;
   let previous = 0;
   let ignoreGarbage = true;
@@ -483,6 +483,11 @@ async function reversePlain(context: CommandContext, files: readonly string[], m
       const digit = hexDigit(byte);
       high = digit;
       if (digit < 0 && ignoreGarbage) continue;
+      if (!positioned) {
+        // Apply the offset on the first hex digit, even without a complete byte.
+        await padToAddress(context, 0, seek, seekOutput);
+        positioned = true;
+      }
       ignoreGarbage = false;
       if (previous >= 0 && digit >= 0) {
         pending.push((previous << 4) | digit);

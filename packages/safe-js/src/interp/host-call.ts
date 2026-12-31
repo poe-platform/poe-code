@@ -389,6 +389,10 @@ export class HostCallJournal {
         throw new HostCallResumabilityError(record ?? {id: callId, lifecycle: "created"}, "reset",
           "Restored host invocation does not match its journal record; reset is required.");
       }
+      if ((record.lifecycle === "settled" || record.lifecycle === "consumed") && record.outcome === undefined) {
+        throw new HostCallResumabilityError(record, "reset",
+          "Restored host invocation has no recorded outcome; reset is required.");
+      }
       return {record, restored: true};
     }
     const restored = this.restored[0];

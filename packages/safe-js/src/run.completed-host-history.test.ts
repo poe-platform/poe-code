@@ -59,11 +59,13 @@ it("still requires recovery for a host function retained by guest code",async()=
   finally {gate.resolve();execution.resume();expect(await execution).toMatchObject({ok:true,returnValue:7});}
 });
 
-it.each(["missing-frame", "missing-settled-outcome"])("rejects incomplete continuation history: %s", async mutation => {
+it.each((["re-issue", "read-side-effect"] as const).flatMap(policy =>
+  ["missing-frame", "settled", "consumed"].map(mutation => ({policy, mutation}))))(
+  "rejects incomplete continuation history: $policy $mutation", async ({policy, mutation}) => {
   const ready = Promise.withResolvers<void>();
   const gate = Promise.withResolvers<number>();
   const source = "try{return await wait()}catch{return 'caught'}";
-  const execution = run(source, {bindings:{wait:declareHostOperation(() => {ready.resolve();return gate.promise;},"re-issue")}});
+  const execution = run(source, {bindings:{wait:declareHostOperation(() => {ready.resolve();return gate.promise;},policy)}});
   let snapshot;
   try {await ready.promise;await execution.pause();snapshot=JSON.parse(await dump(execution));}
   finally {gate.resolve(7);execution.resume();await execution;}
@@ -71,16 +73,39 @@ it.each(["missing-frame", "missing-settled-outcome"])("rejects incomplete contin
   if (mutation === "missing-frame") delete snapshot.execution;
   else {
     const record = snapshot.replay.calls.find((call: {operation:string}) => call.operation === "wait");
-    record.lifecycle = "settled";
+    record.lifecycle = mutation;
     delete record.outcome;
     const raw = snapshot.hostCalls.find((call: {id:string}) => call.id === record.id);
-    raw.lifecycle = "settled";
+    raw.lifecycle = mutation;
     delete raw.outcome;
   }
   const wait=vi.fn(async()=>11);
-  await expect(run(source,{snapshot,bindings:{wait:declareHostOperation(wait,"re-issue")}})).rejects.toThrow(/continuation|outcome/i);
+  await expect(run(source,{snapshot,bindings:{wait:declareHostOperation(wait,policy)}})).rejects.toThrow(/continuation|outcome/i);
   expect(wait).not.toHaveBeenCalled();
 });
+
+it.each((["re-issue", "read-side-effect"] as const).flatMap(policy =>
+  ["settled", "consumed"].flatMap(lifecycle =>
+    ["fulfilled", "rejected", "undefined"].map(outcome => ({policy, lifecycle, outcome})))))(
+  "uses the recorded continuation outcome without reissuing: $policy $lifecycle $outcome", async ({policy, lifecycle, outcome}) => {
+    const ready = Promise.withResolvers<void>(), gate = Promise.withResolvers<number>();
+    const source = "try{return await wait()}catch(e){return ['caught',e]}";
+    const execution = run(source, {bindings: {wait: declareHostOperation(() => {ready.resolve();return gate.promise;}, policy)}});
+    let snapshot;
+    try {await ready.promise;await execution.pause();snapshot = JSON.parse(await dump(execution));}
+    finally {gate.resolve(7);execution.resume();await execution;}
+    const record = snapshot.replay.calls.find((call: {operation: string}) => call.operation === "wait");
+    record.lifecycle = lifecycle;
+    record.outcome = {status: outcome === "rejected" ? "rejected" : "fulfilled",
+      data: {root: outcome === "undefined" ? {tag: "undefined"} : outcome === "rejected" ? "saved" : 11, nodes: []}};
+    snapshot.hostCalls.find((call: {id: string}) => call.id === record.id).lifecycle = lifecycle;
+    const wait = vi.fn(async () => 99);
+    for (let cycle = 0; cycle < 2; cycle++)
+      expect(await run(source, {snapshot: JSON.parse(JSON.stringify(snapshot)), bindings: {wait: declareHostOperation(wait, policy)}}))
+        .toMatchObject({ok: true, returnValue: outcome === "undefined" ? undefined : outcome === "rejected" ? ["caught", "saved"] : 11});
+    expect(wait).not.toHaveBeenCalled();
+  }
+);
 
 it.each([false,true].flatMap(extension=>[false,true].map(asynchronous=>({extension,asynchronous}))))(
   "releases discarded host outcomes during uninterrupted execution (extension=$extension, async=$asynchronous)",async({extension,asynchronous})=>{

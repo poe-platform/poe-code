@@ -181,7 +181,8 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     const callBoundary = ["CallExpression", "NewExpression", "TaggedTemplateExpression"].includes(String(node.type)) &&
       ((record.expressionStates as Record<string, {frame?: unknown; consumer?: unknown}> | undefined)?.[String(node.nodeId)]?.frame !== undefined ||
        (record.expressionStates as Record<string, {consumer?: unknown}> | undefined)?.[String(node.nodeId)]?.consumer !== undefined ||
-       (record.expressionStates as Record<string, {phase?: string}> | undefined)?.[String(node.nodeId)]?.phase === "admit");
+       (record.expressionStates as Record<string, {phase?: string}> | undefined)?.[String(node.nodeId)]?.phase === "admit" ||
+       (checkpoint || record.syncFrame !== undefined) && (record.expressionStates as Record<string, {enter?: true}> | undefined)?.[String(node.nodeId)]?.enter === true);
     const fieldBoundary = node.type === "PropertyDefinition" && (record.expressionStates as Record<string, {kind?: string}> | undefined)?.[String(node.nodeId)]?.kind === "field";
     const classBoundary = (node.type === "ClassDeclaration" || node.type === "ClassExpression") &&
       (record.expressionStates as Record<string, {kind?: string}> | undefined)?.[String(node.nodeId)]?.kind === "class";

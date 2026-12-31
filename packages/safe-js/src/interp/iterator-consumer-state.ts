@@ -1,9 +1,10 @@
 import type {PrimitiveConversionState} from "./string-coercion.js";
 import type {SandboxClosure, SandboxValue} from "./values.js";
 
-export type SavedCall<T = SandboxValue> = {callee: T; thisValue: T; args: T; sourceReference?: T; frame?: T; consumer?: T; tail?: true; getter?: true; property?: T; proxyTarget?: T; construct?: true; newTarget?: T; constructThis?: T; construction?: T};
+export type SavedCall<T = SandboxValue> = {callee: T; thisValue: T; args: T; enter?: true; sourceReference?: T; frame?: T; consumer?: T; tail?: true; getter?: true; property?: T; proxyTarget?: T; construct?: true; newTarget?: T; constructThis?: T; construction?: T};
 export function mapSavedCall<T,U>(call: SavedCall<T>, map:(value:T, field?: "construction")=>U):SavedCall<U> {
   return {callee:map(call.callee),thisValue:map(call.thisValue),args:map(call.args),
+    ...(call.enter ? {enter:true as const}:{}),
     ...(call.tail ? {tail:true as const}:{}),...(call.getter ? {getter:true as const}:{}),...(call.construct ? {construct:true as const}:{}),
     ...(call.sourceReference === undefined ? {} : {sourceReference: map(call.sourceReference)}),
     ...(call.frame === undefined ? {}:{frame:map(call.frame)}),

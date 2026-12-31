@@ -1,0 +1,150 @@
+[
+  {
+    "source": "module f(){echo(x);}f(x=3,x=4);",
+    "echoes": [
+      "ECHO: 4"
+    ],
+    "warnings": [
+      "variable \"x\" not specified as parameter",
+      "argument \"x\" supplied more than once"
+    ]
+  },
+  {
+    "source": "function f()=x;echo(f(x=3,x=4));",
+    "echoes": [
+      "ECHO: 4"
+    ],
+    "warnings": [
+      "variable \"x\" not specified as parameter",
+      "argument \"x\" supplied more than once"
+    ]
+  },
+  {
+    "source": "function f()=it<5?f(it=it+1):it;echo(f(it=1));",
+    "echoes": [
+      "ECHO: 5"
+    ],
+    "warnings": [
+      "variable \"it\" not specified as parameter",
+      "variable \"it\" not specified as parameter",
+      "variable \"it\" not specified as parameter",
+      "variable \"it\" not specified as parameter",
+      "variable \"it\" not specified as parameter"
+    ]
+  },
+  {
+    "source": "x=7;function f(y=x)=y+x;echo(f(x=3));",
+    "echoes": [
+      "ECHO: 10"
+    ],
+    "warnings": [
+      "variable \"x\" not specified as parameter"
+    ]
+  },
+  {
+    "source": "x=7;module f(y=x){echo(y,x);}f(x=3);",
+    "echoes": [
+      "ECHO: 7, 3"
+    ],
+    "warnings": [
+      "variable \"x\" not specified as parameter"
+    ]
+  },
+  {
+    "source": "module f(){function g()=x;echo(g());}f(x=3);",
+    "echoes": [
+      "ECHO: 3"
+    ],
+    "warnings": [
+      "variable \"x\" not specified as parameter"
+    ]
+  },
+  {
+    "source": "module f(){echo(x);children();}f(x=3)echo(x);",
+    "echoes": [
+      "ECHO: 3",
+      "ECHO: undef"
+    ],
+    "warnings": [
+      "variable \"x\" not specified as parameter",
+      "Ignoring unknown variable \"x\""
+    ]
+  },
+  {
+    "source": "module f(){echo(x);}f(x=3);",
+    "echoes": [
+      "ECHO: 3"
+    ],
+    "warnings": [
+      "variable \"x\" not specified as parameter"
+    ]
+  },
+  {
+    "source": "function f()=x;echo(f(x=3));",
+    "echoes": [
+      "ECHO: 3"
+    ],
+    "warnings": [
+      "variable \"x\" not specified as parameter"
+    ]
+  },
+  {
+    "source": "x=7;module f(){echo(x);}f(x=3);echo(x);",
+    "echoes": [
+      "ECHO: 3",
+      "ECHO: 7"
+    ],
+    "warnings": [
+      "variable \"x\" not specified as parameter"
+    ]
+  },
+  {
+    "source": "x=7;function f()=x;echo(f(x=3),x);",
+    "echoes": [
+      "ECHO: 3, 7"
+    ],
+    "warnings": [
+      "variable \"x\" not specified as parameter"
+    ]
+  },
+  {
+    "source": "module f(){echo(it);if(it<3)f(it=it+1);}f(it=1);",
+    "echoes": [
+      "ECHO: 1",
+      "ECHO: 2",
+      "ECHO: 3"
+    ],
+    "warnings": [
+      "variable \"it\" not specified as parameter",
+      "variable \"it\" not specified as parameter",
+      "variable \"it\" not specified as parameter"
+    ]
+  },
+  {
+    "source": "x=7;module f(){echo(x);}f(x=undef);",
+    "echoes": [
+      "ECHO: undef"
+    ],
+    "warnings": [
+      "variable \"x\" not specified as parameter"
+    ]
+  },
+  {
+    "source": "module f(x=2){echo(x,y);}f(y=4);",
+    "echoes": [
+      "ECHO: 2, 4"
+    ],
+    "warnings": [
+      "variable \"y\" not specified as parameter"
+    ]
+  },
+  {
+    "source": "function f(x=2)=x+y;echo(f(y=4));",
+    "echoes": [
+      "ECHO: 6"
+    ],
+    "warnings": [
+      "variable \"y\" not specified as parameter"
+    ]
+  }
+]

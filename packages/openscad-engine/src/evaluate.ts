@@ -217,13 +217,14 @@ class Evaluator {
     const scope = newScope(definition, caller);
     const values = yield* this.arguments(args, caller);
     const supplied = new Map<string, ScadValue>();
+    const declared = new Set(parameters.map(parameter => parameter.name));
     let position = 0;
     const positional = receiver ? parameters.filter(parameter => parameter.name !== "this") : parameters;
     for (const argument of values) {
       const name = argument.name ?? positional[position++]?.name;
       if (name === undefined) { this.warn("Too many positional arguments"); continue; }
-      if (!name.startsWith("$") && !parameters.some(parameter => parameter.name === name)) { this.warn(`variable "${name}" not specified as parameter`); continue; }
-      if (supplied.has(name)) this.warn(`variable "${name}" specified more than once`);
+      if (supplied.has(name)) this.warn(`argument "${name}" supplied more than once`);
+      else if (!name.startsWith("$") && !declared.has(name)) this.warn(`variable "${name}" not specified as parameter`);
       supplied.set(name, argument.value);
     }
     for (const parameter of parameters) {
@@ -231,7 +232,7 @@ class Evaluator {
       scope.values.set(parameter.name, supplied.has(parameter.name) ? supplied.get(parameter.name)
         : parameter.value ? yield* this.expression(parameter.value, newScope(definition, caller)) : undefined);
     }
-    for (const [name, value] of supplied) if (name.startsWith("$")) scope.values.set(name, value);
+    for (const [name, value] of supplied) if (name.startsWith("$") || !declared.has(name)) scope.values.set(name, value);
     return scope;
   }
 

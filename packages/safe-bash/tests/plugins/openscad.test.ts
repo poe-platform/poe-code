@@ -1,11 +1,25 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/shell.js";
 import { agentCommands } from "../../src/plugins/index.js";
 import * as core from "../../src/core.js";
 import { evaluateScad } from "openscad-engine";
+
+test("OpenSCAD lazy plugin retains library asset paths in CSG exports", async context => {
+  const fs = createMemoryFuseFileSystem(), shell = new Shell({ fs });
+  context.after(() => shell.dispose());
+  shell.use(core.openScadCommands());
+  await mkdirFusePath(fs, "/models/lib", { recursive: true });
+  for (const [path, source] of [
+    ["/models/main.scad", "use <lib/part.scad> part();"],
+    ["/models/lib/part.scad", 'module part(){surface("heights.dat");}']
+  ] as const) await writeFuseFile(fs, path, new TextEncoder().encode(source));
+  const result = await shell.exec("openscad /models/main.scad -o /models/model.csg");
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.match(new TextDecoder().decode(await readFuseFile(fs, "/models/model.csg")), /file = "lib\/heights.dat"/);
+});
 
 test("OpenSCAD exports evaluated CSG through the lazy plugin without a mesh budget", async context => {
   const fs = createMemoryFuseFileSystem();

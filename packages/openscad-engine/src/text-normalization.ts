@@ -1,0 +1,61 @@
+import classes from "./combining-classes.json" with { type: "json" };
+import type { OpenTypeFont } from "./opentype.js";
+
+// Canonical combining classes from Unicode 17 UnicodeData.txt.
+function combiningClass(character: string): number {
+  const code = character.codePointAt(0)!;
+  let lower = 0, upper = classes.length;
+  while (lower < upper) {
+    const mid = (lower + upper) >>> 1, range = classes[mid]!;
+    if (code < range[0]!) upper = mid;
+    else if (code > range[1]!) lower = mid + 1;
+    else return range[2]!;
+  }
+  return 0;
+}
+
+/** Canonical composition must retain glyphs the selected font can draw. */
+export function* normalizeText(text: string, font: OpenTypeFont, step: () => boolean, allocate: (count: number) => void): Generator<void, string[]> {
+  const decomposed: { character: string; order: number }[] = [];
+  allocate(text.length);
+  const characters = [...text];
+  for (let i = 0; i < characters.length; i++) {
+    const character = characters[i]!;
+    if (step()) yield;
+    let parts = [...character.normalize("NFD")];
+    allocate(parts.length);
+    // A lone supported character keeps its original glyph. With following
+    // marks, decompose it only when the font supplies all component glyphs.
+    const followedByMark = i + 1 < characters.length && combiningClass(characters[i + 1]!) !== 0;
+    if (font.glyphId(character.codePointAt(0)!) && (!followedByMark || parts.some(part => !font.glyphId(part.codePointAt(0)!)))) parts = [character];
+    for (const part of parts) {
+      if (step()) yield;
+      const order = combiningClass(part);
+      let index = decomposed.length;
+      decomposed.push({ character: part, order });
+      while (order && index && decomposed[index - 1]!.order > order) {
+        if (step()) yield;
+        decomposed[index] = decomposed[index - 1]!;
+        index--;
+      }
+      decomposed[index] = { character: part, order };
+    }
+  }
+  const result: string[] = [];
+  allocate(decomposed.length);
+  let starter = -1, previousOrder = 0;
+  for (const { character, order } of decomposed) {
+    if (step()) yield;
+    if (starter >= 0 && (previousOrder === 0 || previousOrder < order)) {
+      const composed = (result[starter]! + character).normalize("NFC");
+      if ([...composed].length === 1 && font.glyphId(composed.codePointAt(0)!)) {
+        result[starter] = composed;
+        continue;
+      }
+    }
+    if (order === 0) starter = result.length;
+    result.push(character);
+    previousOrder = order;
+  }
+  return result;
+}

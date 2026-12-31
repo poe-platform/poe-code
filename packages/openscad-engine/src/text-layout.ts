@@ -3,6 +3,7 @@ import { OpenTypeFont } from "./opentype.js";
 import type { Vec2 } from "./mesh.js";
 import type { GlyphPosition } from "./gpos.js";
 import { textLanguage } from "./font-language.js";
+import { normalizeText } from "./text-normalization.js";
 
 const bundledFonts = new Map<(typeof fontData)[number], OpenTypeFont>();
 const graphemes = new Intl.Segmenter("und", { granularity: "grapheme" });
@@ -51,15 +52,16 @@ export function* layoutText(parameters: TextParameters, font: OpenTypeFont, step
   const scale = parameters.size;
   if (!parameters.text || !Number.isFinite(scale) || scale === 0) return result;
   allocate(parameters.text.length);
-  const normalized = parameters.text.normalize("NFC"), characters = [...normalized];
+  let characters = [...parameters.text];
   const [script, language] = yield* textLanguage(characters, parameters.script, parameters.language, step);
   const vertical = parameters.direction === "ttb" || parameters.direction === "btt";
   if (parameters.direction === "rtl" || parameters.direction === "btt") {
     const clusters: string[] = [];
-    for (const { segment } of graphemes.segment(normalized)) { if (step()) yield; allocate(1); clusters.push(segment); }
+    for (const { segment } of graphemes.segment(characters.join(""))) { if (step()) yield; allocate(1); clusters.push(segment); }
     characters.length = 0;
     for (let i = clusters.length - 1; i >= 0; i--) for (const character of clusters[i]!) { if (step()) yield; characters.push(character); }
   }
+  characters = yield* normalizeText(characters.join(""), font, step, allocate);
   // The shaping scale rounds 100/72 to its integer grid before glyph scaling.
   const metricUnit = 1.38889 / font.unitsPerEm;
   const metric = (value: number): number => Math.round(value * metricUnit * 100000) / 100000;

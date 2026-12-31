@@ -187,7 +187,7 @@ export function formatExpression(expression: Expression): string {
         + (expression.kind === "prefix" && expression.body ? " " + formatExpression(expression.body) : "");
     }
     case "let": case "for": case "forC": {
-      const binding = (value: { name: string; value: Expression }) => value.name + " = " + formatExpression(value.value);
+      const binding = (value: { name?: string; value: Expression }) => (value.name === undefined ? "" : value.name + " = ") + formatExpression(value.value);
       return (expression.kind === "let" ? "let" : "for") + "(" + expression.bindings.map(binding).join(", ")
         + (expression.kind === "forC" ? "; " + formatExpression(expression.condition) + "; " + expression.updates.map(binding).join(", ") : "") + ") " + formatExpression(expression.body);
     }

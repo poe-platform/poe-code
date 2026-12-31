@@ -250,11 +250,15 @@ class Evaluator {
     } finally { this.callDepth--; }
   }
 
-  private *bindings(bindings: readonly { name: string; value: Expression }[], scope: Scope): Generator<void, Scope> {
+  private *bindings(bindings: readonly Argument[], scope: Scope, previous?: Scope): Generator<void, Scope> {
     const local = newScope(scope);
+    if (previous) local.values = new Map(previous.values);
+    const assigned = new Set<string>();
     for (const binding of bindings) {
-      if (local.values.has(binding.name)) { this.warn(`Duplicate binding '${binding.name}' ignored`, binding.value.location); continue; }
-      local.values.set(binding.name, yield* this.expression(binding.value, local));
+      const value = yield* this.expression(binding.value, local);
+      if (binding.name === undefined) this.warn(`Assignment without variable name ${formatValue(value)}`, binding.value.location);
+      else if (assigned.has(binding.name)) this.warn(`Ignoring duplicate variable assignment "${binding.name}" = ${formatValue(value)}`, binding.value.location);
+      else { assigned.add(binding.name); local.values.set(binding.name, value); }
     }
     return local;
   }
@@ -344,15 +348,11 @@ class Evaluator {
       return result;
     }
     if (expression.kind === "forC") {
-      let iteration = newScope(scope);
-      for (const binding of expression.bindings) iteration.values.set(binding.name, yield* this.expression(binding.value, iteration));
+      let iteration = yield* this.bindings(expression.bindings, scope);
       const result: ScadValue[] = [];
       while (truth(yield* this.expression(expression.condition, iteration))) {
         for (const item of yield* this.comprehension(expression.body, iteration)) result.push(item);
-        const next = newScope(scope);
-        next.values = new Map(iteration.values);
-        for (const binding of expression.updates) next.values.set(binding.name, yield* this.expression(binding.value, next));
-        iteration = next;
+        iteration = yield* this.bindings(expression.updates, scope, iteration);
       }
       return result;
     }
@@ -376,12 +376,13 @@ class Evaluator {
     return [yield* this.expression(expression, scope)];
   }
 
-  private *iterations(bindings: readonly { name: string; value: Expression }[], scope: Scope, index = 0): Generator<void | Scope> {
+  private *iterations(bindings: readonly Argument[], scope: Scope, index = 0): Generator<void | Scope> {
     const binding = bindings[index];
     if (!binding) { yield scope; return; }
     for (const value of this.iterable(yield* this.expression(binding.value, scope))) {
       if (this.tick(binding.value.location)) yield;
-      const iteration = newScope(scope); iteration.values.set(binding.name, value);
+      const iteration = newScope(scope);
+      if (binding.name !== undefined) iteration.values.set(binding.name, value);
       this.allocate(1);
       yield* this.iterations(bindings, iteration, index + 1);
     }
@@ -477,23 +478,19 @@ class Evaluator {
 
   private *moduleCall(statement: Extract<Statement, { kind: "call" }>, scope: Scope): Generator<void, SceneNode[]> {
     if (statement.name === "for" || statement.name === "intersection_for") {
-      const bindings = statement.arguments.map(argument => {
-        if (argument.name === undefined) throw new ScadEvaluationError("Loop binding requires a name", statement.location);
-        return { name: argument.name, value: argument.value };
-      });
       const children: SceneNode[] = [];
-      for (const iteration of this.iterations(bindings, scope)) {
+      for (const iteration of this.iterations(statement.arguments, scope)) {
         if (iteration === undefined) { yield; continue; }
         for (const child of yield* this.scope(statement.children, iteration, iteration)) children.push(child);
       }
       return statement.name === "for" && children.length ? children : [this.scene(statement.name === "for" ? "union" : "intersection", {}, children, statement)];
     }
     if (statement.name === "let" || statement.name === "assign") {
-      const local = newScope(scope);
-      for (const argument of statement.arguments) {
+      const local = statement.name === "let" ? yield* this.bindings(statement.arguments, scope) : newScope(scope);
+      if (statement.name === "assign") for (const argument of statement.arguments) {
         if (argument.name === undefined) { this.warn("Binding requires a name"); continue; }
         if (local.values.has(argument.name)) { this.warn(`Duplicate binding '${argument.name}' ignored`); continue; }
-        local.values.set(argument.name, yield* this.expression(argument.value, statement.name === "assign" ? scope : local));
+        local.values.set(argument.name, yield* this.expression(argument.value, scope));
       }
       const children = yield* this.scope(statement.children, local, local);
       return children.length ? children : [this.scene("union", {}, [], statement)];

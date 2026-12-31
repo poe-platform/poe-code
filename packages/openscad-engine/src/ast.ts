@@ -14,7 +14,7 @@ export interface Diagnostic {
 interface Node { location: SourceLocation }
 export interface Argument { name?: string; value: Expression }
 export interface Parameter { name: string; value?: Expression }
-export interface Binding { name: string; value: Expression }
+export type Binding = Argument;
 
 export type Expression = Node & (
   | { kind: "literal"; value: number | string | boolean | undefined }

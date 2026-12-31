@@ -153,14 +153,7 @@ class Parser {
 
   private arguments(): Argument[] {
     this.expect("(");
-    const result: Argument[] = [];
-    if (this.accept(")")) return result;
-    do {
-      if (this.is(")")) break;
-      let name: string | undefined;
-      if (this.peek().kind === "identifier" && this.peek(1).text === "=") { name = this.take().text; this.take(); }
-      result.push({ ...(name === undefined ? {} : { name }), value: this.expression() });
-    } while (this.accept(","));
+    const result = this.bindings();
     this.expect(")");
     return result;
   }
@@ -170,8 +163,9 @@ class Parser {
     if (this.is(")") || this.is(";")) return result;
     do {
       if (this.is(")") || this.is(";")) break;
-      const name = this.identifier().text; this.expect("=");
-      result.push({ name, value: this.expression() });
+      let name: string | undefined;
+      if (this.peek().kind === "identifier" && this.peek(1).text === "=") { name = this.take().text; this.take(); }
+      result.push({ ...(name === undefined ? {} : { name }), value: this.expression() });
     } while (this.accept(","));
     return result;
   }

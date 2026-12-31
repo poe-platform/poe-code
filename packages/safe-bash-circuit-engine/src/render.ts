@@ -629,6 +629,16 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         emit(`<path d="M${f(right)} 0H${f(length)}" stroke="${voltageColor(measurement.voltages[1]!)}"/>`);
         emit(`<path d="M${f(cx)} ${f(cy)}V${f(cy / 2)}H${f(tip)}V${6 * side}m-4 ${6 * side}l4 ${-6 * side}l4 ${6 * side}" stroke="${voltageColor(measurement.voltages[2]!)}"/>`);
       }
+    } else if (element.kind === "dc-motor") {
+      currentLead = Math.max(0, center - 16);
+      emit(`<path d="M0 0H${f(center - 16)}"/><path d="M${f(center + 16)} 0H${f(length)}" stroke="${voltageColor(measurement.voltages[1]!)}"/>`);
+      emit(`<circle data-motor-body="true" cx="${f(center)}" cy="0" r="16" fill="${palette.surface}" stroke="${palette.muted}"/>`);
+      emit(`<g data-motor-rotor="true" transform="rotate(${f((measurement.rotorAngle ?? element.params[7]!) * 180 / Math.PI)} ${f(center)} 0)" stroke="${palette.text}" stroke-width="4">`);
+      for (let spoke = 0; spoke < 6; spoke++) {
+        const angle = spoke * Math.PI / 3;
+        emit(`<path d="M${f(center + 4 * Math.cos(angle))} ${f(4 * Math.sin(angle))}L${f(center + 10 * Math.cos(angle))} ${f(10 * Math.sin(angle))}"/>`);
+      }
+      emit(`<circle cx="${f(center)}" cy="0" r="4" fill="${palette.text}"/></g>`);
     } else if (element.kind === "relay-coil") {
       currentLead = Math.max(0, center - 12);
       emit(`<path d="M0 0H${f(center - 12)}"/><path d="M${f(center + 12)} 0H${f(length)}" stroke="${voltageColor(measurement.voltages[1]!)}"/>`);

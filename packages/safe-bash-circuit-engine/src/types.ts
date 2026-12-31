@@ -1,6 +1,6 @@
 import type { CircuitExpression } from "./expression.js";
 export type Point = readonly [number, number];
-export type ElementKind = "relay-coil" | "relay-contact" | "battery" | "photocurrent" | "subcircuit" | "controlled-voltage" | "controlled-current" | "wire" | "ground" | "resistor" | "lamp" | "fuse" | "memristor" | "potentiometer" | "current-conveyor" | "gyrator" | "relay" | "capacitor" | "inductor" | "transformer" | "tapped-transformer" | "transmission-line" | "crystal" |
+export type ElementKind = "dc-motor" | "relay-coil" | "relay-contact" | "battery" | "photocurrent" | "subcircuit" | "controlled-voltage" | "controlled-current" | "wire" | "ground" | "resistor" | "lamp" | "fuse" | "memristor" | "potentiometer" | "current-conveyor" | "gyrator" | "relay" | "capacitor" | "inductor" | "transformer" | "tapped-transformer" | "transmission-line" | "crystal" |
   "voltage" | "rail" | "sweep" | "am-source" | "fm-source" | "current" | "ammeter" | "wattmeter" | "spark-gap" | "diac" | "analog-switch" | "switch" | "probe" | "audio-output" | "text" | "box" | "line" | "scope" | "label" | "diode" | "led" | "opamp" | "comparator" | "norton" |
   "custom-logic" | "sequence-generator" | "instruction-display" | "adder" | "bus-input" | "bus-splitter" | "digital-comparator" | "logic-input" | "logic-output" | "decimal-display" | "led-matrix" | "segment-display" | "segment-decoder" | "rom" | "sram" | "adc" | "dac" | "multiplexer" | "demultiplexer" | "loadable-counter" | "binary-counter" | "latch" | "shift-register" | "vco" | "phase-comparator" | "inverter" | "schmitt" | "and" | "nand" | "or" | "nor" | "xor" | "xnor" | "flip-flop" | "timer" | "decade" | "transistor" | "mosfet" | "jfet" | "triode" | "scr" | "triac";
 
@@ -112,6 +112,9 @@ export interface ElementState {
   readonly averagePower?: number;
   /** Lamp filament temperature in kelvin after the thermal update. */
   readonly temperature?: number;
+  /** DC motor shaft speed in radians per second and displayed rotor angle. */
+  readonly angularVelocity?: number;
+  readonly rotorAngle?: number;
   /** Battery charge fraction after the completed interval; depletion may be negative. */
   readonly stateOfCharge?: number;
   /** Row-major LED matrix intensity, including simulated 30 ms persistence. */

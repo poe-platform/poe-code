@@ -273,6 +273,7 @@ function readRecords(root: XmlElement, limits: CircuitLimits, models: Map<string
     }
     else if (name === "Triode") params = [get("mu", "93"), get("kg", "680")];
     else if (name === "rw") params = [element.text.trim()];
+    else if (name === "DCMotor") params = [get("in", ".5"), get("rs", "1"), get("k", ".15"), get("kb", ".15"), get("j", ".02"), get("b", ".05"), get("gr", "1"), get("ta", "0")];
     else if (name === "RelayCoil") params = [get("lb", "label"), get("in", ".2"), get("ci", "0"), get("oc", ".02"), get("cr", "20"), get("ofc", ".015"), get("swt", ".005"), get("tp", "0"), get("st", "0"), get("sp", "0")];
     else if (name === "RelayContact") params = [get("lb", "label"), get("ron", ".05"), get("roff", "1000000"), get("ip", "0")];
     else if (name === "rl") {

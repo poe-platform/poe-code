@@ -794,6 +794,7 @@ export class CircuitSimulation {
         temperature: this.resetBias ? 300 : e.params[0]!,
         resistance: lampResistance(this.resetBias ? 300 : e.params[0]!, e.params)
       } : {}),
+      ...(e.kind === "dc-motor" ? { angularVelocity: 0, rotorAngle: this.state?.elements[i]?.rotorAngle ?? e.params[7]! } : {}),
       ...(e.kind === "battery" ? { stateOfCharge: Math.min(1, e.params[this.resetBias ? 4 : 5]!) } : {}),
       voltage: e.type === "176" ? e.params[1]! : e.kind === "capacitor" ? this.initialCapacitorVoltages[i]! : e.kind === "crystal" ? this.resetBias ? .001 : e.params[4]! : 0,
       ...(e.kind === "relay" ? { relayPosition: this.relays.get(i)!.position } : {}),
@@ -1126,6 +1127,11 @@ export class CircuitSimulation {
         : e.kind === "segment-display" && e.params[2] === 1 ? pins.slice(0, -1).map(pin => [pin, pins.at(-1)!] as const) : [];
     });
     const displayVoltages = displayJunctions.map(pairs => pairs.map(([a, b]) => (a < 0 ? 0 : solution[a]!) - (b < 0 ? 0 : solution[b]!)));
+    const motorTrials = new Map<number, { current: number; angularVelocity: number }>();
+    for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "dc-motor") {
+      const previous = this.state.elements[i]!;
+      motorTrials.set(i, { current: previous.current, angularVelocity: previous.angularVelocity! });
+    }
     // Preserve early recovery when the configured budget allows more Newton steps.
     for (let iteration = 0; iteration < (nonlinear ? this.limits.maxIterations : 1); iteration++) {
     // A tunnel junction loses its operating point at either hysteresis knee.
@@ -1188,7 +1194,11 @@ export class CircuitSimulation {
     let channelLimited = false, opampTransition = false, junctionLimited = false;
     for (const [i, e] of this.solverCircuit.elements.entries()) {
       const [a = -1, b = -1, output = -1] = this.nodes[i]!, previous = this.state.elements[i]!;
-      if (e.kind === "relay-coil") {
+      if (e.kind === "dc-motor") {
+        const inductive = e.params[0]! / timeStep, g = 1 / (inductive + e.params[1]!);
+        conductance(a, b, g);
+        current(a, b, (previous.current * inductive - e.params[3]! * motorTrials.get(i)!.angularVelocity) * g);
+      } else if (e.kind === "relay-coil") {
         const inductive = e.params[0]! / timeStep, g = 1 / (inductive + e.params[3]!);
         conductance(a, b, g); current(a, b, previous.current * inductive * g);
       } else if (e.kind === "relay-contact") conductance(a, b, 1 / e.params[relayContacts.get(i) ? 0 : 1]!);
@@ -1878,6 +1888,19 @@ export class CircuitSimulation {
     const next = this.solve(matrix, rhs);
     let delta = 0;
     for (let i = 0; i < this.nodeCount; i++) delta = Math.max(delta, Math.abs(next[i]! - solution[i]!));
+    // Motor source terms follow the last solved electrical and mechanical state.
+    // Backward-Euler history remains fixed throughout this integration interval.
+    for (const [i, trial] of motorTrials) {
+      const e = this.solverCircuit.elements[i]!, previous = this.state.elements[i]!;
+      const [a = -1, b = -1] = this.nodes[i]!;
+      const voltage = (a < 0 ? 0 : next[a]!) - (b < 0 ? 0 : next[b]!);
+      const inductive = e.params[0]! / timeStep, inertia = e.params[4]! / timeStep;
+      // The public zero-friction mechanical branch leaves the shaft stopped.
+      const angularVelocity = e.params[5] === 0 ? 0
+        : (inertia * previous.angularVelocity! + e.params[2]! * trial.current) / (inertia + e.params[5]!);
+      trial.current = (voltage - e.params[3]! * trial.angularVelocity + inductive * previous.current) / (e.params[1]! + inductive);
+      trial.angularVelocity = angularVelocity;
+    }
     // An off diode bridge leaves the capacitor's common-mode voltage weakly
     // constrained by leakage. Matrix roundoff can move that potential while
     // all branch equations are already satisfied. Check junction KCL residuals
@@ -2032,6 +2055,15 @@ export class CircuitSimulation {
       const voltage = e.type === "IGBT" && e.kind === "subcircuit" ? voltages[1]! - voltages[2]! : e.kind === "bus-input" || e.kind === "label" ? voltages[0]! : e.kind === "bus-splitter" ? 0 : e.kind === "wire" ? voltages[0]! - voltages[voltages.length / 2]! : e.kind === "wattmeter" ? voltages[1]! - voltages[0]! : e.kind === "triode" ? voltages[0]! - voltages[2]! : e.kind === "timer" ? voltages[5]! - (voltages[7] ?? 0) : outputDevice ? voltages.at(-1)! : (voltages[0] ?? 0) - (voltages[1] ?? 0);
       let amperes = 0;
       if (e.kind === "resistor" || e.kind === "probe" && e.params[0]! > 0) amperes = voltage / e.params[0]!;
+      let motor: { angularVelocity: number; rotorAngle: number } | undefined;
+      if (e.kind === "dc-motor") {
+        const previous = this.state.elements[i]!, trial = motorTrials.get(i)!;
+        amperes = trial.current;
+        const angularVelocity = trial.angularVelocity;
+        const rotorAngle = (previous.rotorAngle! + previous.angularVelocity! * timeStep / e.params[6]!) % (2 * Math.PI);
+        if (![angularVelocity, rotorAngle].every(Number.isFinite)) throw new Error("circuit numerical overflow");
+        motor = { angularVelocity, rotorAngle };
+      }
       if (e.kind === "relay-coil") amperes = (voltage + this.state.elements[i]!.current * e.params[0]! / timeStep) / (e.params[3]! + e.params[0]! / timeStep);
       if (e.kind === "relay-contact") amperes = voltage / e.params[relayContacts.get(i) ? 0 : 1]!;
       if (e.kind === "fuse") amperes = voltage / fuses.get(i)!.resistance;
@@ -2306,7 +2338,7 @@ export class CircuitSimulation {
         }
         if (![power, meter.sum, meter.cycleSum, meter.threshold].every(Number.isFinite)) throw new Error("circuit numerical overflow");
       }
-      return { voltage, current: amperes, voltages, currents, charge: 0, ...memristors.get(i), ...lamps.get(i), ...fuses.get(i),
+      return { voltage, current: amperes, voltages, currents, charge: 0, ...motor, ...memristors.get(i), ...lamps.get(i), ...fuses.get(i),
         ...(e.kind === "relay-coil" ? { relayPosition: relayCoils.get(i)!.position } : {}),
         ...(e.kind === "relay-contact" ? { relayPosition: relayContacts.get(i) ? 1 : 0 } : {}),
         ...(stateOfCharge === undefined ? {} : { stateOfCharge }),

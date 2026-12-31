@@ -23,10 +23,20 @@ export function* offsetRegion(region: Region, distance: number, round: boolean, 
     const normal: Vec2 = [next[1] * radius, -next[0] * radius];
     yield* append([[a[0] + normal[0], a[1] + normal[1]], [b[0] + normal[0], b[1] + normal[1]], [b[0] - normal[0], b[1] - normal[1]], [a[0] - normal[0], a[1] - normal[1]]]);
     if (round) {
-      budget.allocate(count, 0);
-      const circle: Vec2[] = [];
-      for (let j = 0; j < count; j++) { if (budget.step()) yield; circle.push([a[0] + radius * cosDegrees(j * 360 / count), a[1] + radius * sinDegrees(j * 360 / count)]); }
-      yield* append(circle);
+      const angle = Math.atan2(prior[0] * next[1] - prior[1] * next[0], prior[0] * next[0] + prior[1] * next[1]) * 180 / Math.PI;
+      const first: Vec2 = [prior[1] * distance, -prior[0] * distance];
+      budget.allocate(Math.ceil(Math.abs(angle) * count / 360) + 2, 0);
+      const arc: Vec2[] = [a];
+      // Start at the incoming edge's normal, advance by the fragment angle,
+      // then end exactly at the outgoing normal. A fixed-phase circle leaves
+      // small notches between its inscribed chords and the swept edge bands.
+      for (let j = 0; j * 360 / count < Math.abs(angle); j++) {
+        if (budget.step()) yield;
+        const c = cosDegrees(Math.sign(angle) * j * 360 / count), s = sinDegrees(Math.sign(angle) * j * 360 / count);
+        arc.push([a[0] + first[0] * c - first[1] * s, a[1] + first[0] * s + first[1] * c]);
+      }
+      arc.push([a[0] + next[1] * distance, a[1] - next[0] * distance]);
+      if (arc.length >= 3) yield* append(arc);
     } else {
       const denominator = prior[0] * next[1] - prior[1] * next[0];
       if (Math.abs(denominator) < 1e-12) continue;

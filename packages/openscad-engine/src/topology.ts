@@ -4,6 +4,22 @@ import type { GeometryBudget } from "./geometry-budget.js";
 /** Repair inconsistent winding only when every edge bounds two faces. Raw
  * polyhedra keep their supplied winding until used as solid operands. */
 export function* repairWinding(mesh: Mesh, budget: GeometryBudget): Generator<void, Mesh> {
+  // Repeated faces do not add material to a solid. Remove them before
+  // checking edge incidence, regardless of cyclic start or winding.
+  const unique = new Map<string, Face>();
+  for (const face of mesh.faces) {
+    if (budget.step(face.vertices.length)) yield;
+    const vertices = face.vertices;
+    let start = 0;
+    for (let i = 1; i < vertices.length; i++) if (vertices[i]! < vertices[start]!) start = i;
+    const direction = vertices[(start + 1) % vertices.length]! < vertices[(start + vertices.length - 1) % vertices.length]! ? 1 : -1;
+    const key = vertices.map((_, i) => vertices[(start + direction * i + vertices.length) % vertices.length]).join(",");
+    if (!unique.has(key)) unique.set(key, face);
+  }
+  if (unique.size !== mesh.faces.length) {
+    budget.allocate(0, unique.size);
+    mesh = { ...mesh, faces: [...unique.values()] };
+  }
   const edges = new Map<string, { face: number; forward: boolean }[]>();
   for (const [face, polygon] of mesh.faces.entries()) for (let i = 0; i < polygon.vertices.length; i++) {
     if (budget.step()) yield;

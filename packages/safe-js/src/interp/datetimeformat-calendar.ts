@@ -19,7 +19,7 @@ export function outsideDateRange(fields: {isoYear:number;isoMonth:number;isoDay:
 export function createCalendarDateTimeFormat(locales:string|string[],options:DateTimeFormatOptions): InstanceType<typeof DateTimeFormat> {
   options={...options};
   if(typeof options.calendar==="string" && ["islamic","islamic-rgsa"].includes(options.calendar.toLowerCase()))delete options.calendar;
-  locales=dateTimeFormatLocales(locales);
+  locales=dateTimeFormatLocales(locales,options);
   const resolved=new NativeDateTimeFormat(locales,options as Intl.DateTimeFormatOptions).resolvedOptions();
   const locale=new Intl.Locale(resolved.locale);
   let selected=locale.baseName;

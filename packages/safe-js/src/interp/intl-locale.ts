@@ -122,13 +122,16 @@ function unicodeKeywords(tag: string): { parts: string[]; start: number; end: nu
   return { parts, start, end, attributes, keywords };
 }
 
-// DateTimeFormat ignores unavailable calendars during locale negotiation.
+// DateTimeFormat ignores unavailable calendars and overridden hour-cycle keywords.
 // Intl.Locale itself still preserves explicitly supplied calendar keywords.
-export function dateTimeFormatLocales(locales: string | string[]): string[] {
+export function dateTimeFormatLocales(locales: string | string[], options: Record<string, unknown>): string[] {
   return (typeof locales === "string" ? [locales] : locales).map(tag => {
     const {parts, start, end, attributes, keywords} = unicodeKeywords(tag.toLowerCase());
-    if (keywords.get("ca") !== "islamic" && keywords.get("ca") !== "islamic-rgsa") return tag;
-    keywords.delete("ca");
+    let changed = false;
+    if (keywords.get("ca") === "islamic" || keywords.get("ca") === "islamic-rgsa") changed = keywords.delete("ca");
+    if (options.hour12 !== undefined || options.hourCycle !== undefined && options.hourCycle !== keywords.get("hc"))
+      changed = keywords.delete("hc") || changed;
+    if (!changed) return tag;
     return [...parts.slice(0, start),
       ...(attributes.length || keywords.size ? ["u", ...attributes,
         ...[...keywords].flatMap(([key, value]) => value === "" ? [key] : [key, value])] : []),

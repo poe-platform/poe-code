@@ -23,6 +23,8 @@
   };
   globalThis.__host = (op, payload, binary, length) => {
     const args = JSON.parse(payload);
+    if (op === "dateTimeFormatCreate") return args;
+    if (op === "dateTimeFormat") return host(op, [...binary, ...args]);
     if (op === "cryptoSource") return JSON.stringify({ value: cryptoSource });
     if (op === "source") {
       if (globalThis.__modules.format(args[0]) === "module")

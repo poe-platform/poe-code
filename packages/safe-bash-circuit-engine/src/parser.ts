@@ -3,7 +3,7 @@ import { xmlCircuitRecords } from "./xml.js";
 import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, type ElementKind } from "./types.js";
 
 const kinds: Readonly<Record<string, ElementKind>> = {
-  bli: "bus-input", bs: "bus-splitter",
+  bli: "bus-input", bs: "bus-splitter", dcmp: "digital-comparator",
   "206": "triac", "203": "diac", "177": "scr", "173": "triode", "169": "tapped-transformer",
   Fuse: "fuse", "181": "lamp", WattmeterTrue: "wattmeter",
   w: "wire", rw: "wire", g: "ground", r: "resistor", ThermistorNTC: "resistor", m: "memristor", c: "capacitor", pc: "capacitor", l: "inductor", T: "transformer", cr: "crystal", Gyrator: "gyrator",
@@ -86,7 +86,12 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
     const flags = number(5);
     if (!Number.isSafeInteger(flags) || flags < 0) fail("invalid flags");
     let params: number[] = [], label = "";
-    if (kind === "bus-input" || kind === "bus-splitter") {
+    if (kind === "digital-comparator") {
+      params = [number(6, 4), number(7, 0), number(8, 0), number(9, 0), number(10, 0)];
+      if (!Number.isInteger(params[0]) || params[0]! < 1 || params[0]! > 32) fail("digital comparator bit count must be 1..32");
+      if (![0, 2].includes(params[1]!) || flags & ~7169) fail("unsupported digital comparator layout");
+      if (params.slice(2).some(v => v !== 0 && v !== 5)) fail("unsupported saved digital comparator output");
+    } else if (kind === "bus-input" || kind === "bus-splitter") {
       params = [number(6, 4)];
       if (!Number.isInteger(params[0]) || params[0]! < 1 || params[0]! > 32) fail("bus width must be 1..32");
       if (kind === "bus-input") {

@@ -63,7 +63,13 @@ it.each([false, true])("reissues a shared-memory call from its saved state (lega
     await ready;
     await new Promise<void>(resolve=>setImmediate(resolve));
     const snapshot=JSON.parse(await dump(pending,{mode:"replay"}));
-    if (legacyReplay) delete snapshot.execution;
+    if (legacyReplay) {
+      // This one pending call has no completed payloads, so it also forms a complete v2 journal.
+      expect(snapshot.replay.calls).toHaveLength(1);
+      expect(snapshot.replay.calls[0].lifecycle).toBe("running");
+      snapshot.replay.version = 2;
+      delete snapshot.execution;
+    }
     release();
     expect(await outcome).toMatchObject({ok:true,returnValue:[1,1]});
     expect(await run(source,{snapshot,bindings:{mutate:declareHostOperation(async(buffer:SharedArrayBuffer)=>{

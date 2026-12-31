@@ -677,6 +677,7 @@ export function createSandboxPromise(
     hostCallInvocations.delete(sandboxPromise);
     if (metadata.hostCall !== undefined && metadata.hostCallJournal?.pendingPromises.get(metadata.hostCall.id) === sandboxPromise)
       metadata.hostCallJournal.pendingPromises.delete(metadata.hostCall.id);
+    if (metadata.hostCall !== undefined) metadata.hostCallJournal?.releaseCompletedOutcome(metadata.hostCall);
     // Importers brand the wrapper synchronously, before this reaction runs.
     // Preserve the original data, not the mutable object exposed to the guest.
     if (importedPromises.has(sandboxPromise) && !importedPromiseSnapshots.has(sandboxPromise)) {
@@ -1099,7 +1100,8 @@ export function measureSandboxData(
   // Check copied input roots before requesting the next value. The caller
   // commits the final charge only after the entire admission succeeds.
   onRootMeasured?: (usage: number) => void,
-  onSymbolMeasured?: (symbol: symbol) => void
+  onSymbolMeasured?: (symbol: symbol) => void,
+  onPromiseMeasured?: (promise: SandboxPromise) => void
 ): number {
   // Keep one inert instance of the visitor alive so GC does not discard its
   // optimized code between walks. Touch only an undefined leaf to keep its code
@@ -1107,7 +1109,7 @@ export function measureSandboxData(
   if (retainedMeasurementCode === undefined)
     withMeasurementSeen(seen => measureSandboxDataWithSeen([], defaultDataMeasurementOptions, seen, true));
   retainedMeasurementCode!(undefined);
-  return withMeasurementSeen(seen => measureSandboxDataWithSeen(values, options, seen, false, onRootMeasured, onSymbolMeasured));
+  return withMeasurementSeen(seen => measureSandboxDataWithSeen(values, options, seen, false, onRootMeasured, onSymbolMeasured, onPromiseMeasured));
 }
 
 interface DataMeasurement {
@@ -1135,9 +1137,10 @@ function measureSandboxDataWithSeen(
   seen: MeasurementSeen,
   retainCode = false,
   onRootMeasured?: (usage: number) => void,
-  onSymbolMeasured?: (symbol: symbol) => void
+  onSymbolMeasured?: (symbol: symbol) => void,
+  onPromiseMeasured?: (promise: SandboxPromise) => void
 ): number {
-  const measurement = initializeDataMeasurement(options, seen, retainCode, onSymbolMeasured);
+  const measurement = initializeDataMeasurement(options, seen, retainCode, onSymbolMeasured, onPromiseMeasured);
   try {
     if (retainCode) return 0;
     for (const value of values) {
@@ -1158,7 +1161,8 @@ function initializeDataMeasurement(
   },
   seen: MeasurementSeen,
   retainCode: boolean,
-  onSymbolMeasured?: (symbol: symbol) => void
+  onSymbolMeasured?: (symbol: symbol) => void,
+  onPromiseMeasured?: (promise: SandboxPromise) => void
 ): DataMeasurement {
   const seenSymbols = retainCode ? new NativeMeasurementSet<symbol>() : new Set<symbol>();
   let usage = 0;
@@ -2088,6 +2092,7 @@ function initializeDataMeasurement(
           break entry;
         }
         if (isSandboxPromise(value)) {
+          onPromiseMeasured?.(value);
           visit(asyncFunctionResultOwners.get(value), depth + 1);
           visit(promiseImportGroups.get(value), depth + 1);
           const atomicWait = atomicWaitStates.get(value);

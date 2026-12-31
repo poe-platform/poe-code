@@ -62,7 +62,7 @@ describe("completed snapshot replay", () => {
     const waiting = Promise.withResolvers<void>();
     const clock = vi.spyOn(Date, "now").mockReturnValue(0);
     const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const body = 'await load(); await tick(); throw new Error("guest failure");';
+    const body = 'const retained = await load(); await tick(); throw new Error("guest failure");';
     try {
       const execution = run(entryPoint ? `export default async function () { ${body} }` : body, {
         ...(entryPoint ? { entryPointArgs: [] } : {}),
@@ -78,12 +78,25 @@ describe("completed snapshot replay", () => {
       });
       const captured = dump(execution);
       await waiting.promise;
-      await expect(captured).rejects.toThrow(/not replayable/);
+      await expect(captured).rejects.toThrow(/durable capability or promise continuation/);
       tick.resolve();
       await expect(execution).rejects.toThrow("guest failure");
       expect(snapshots).toHaveLength(1);
-      expect(snapshots[0]?.replayError).toMatch(/resume capability/);
-      expect(() => serializeSafeJSSnapshot(snapshots[0]!)).toThrow(/not replayable/);
+      expect(snapshots[0]?.replayError).toBeUndefined();
+      if (entryPoint) {
+        // The finished entry point no longer retains its local native function.
+        const saved = restore(JSON.parse(serializeSafeJSSnapshot(snapshots[0]!)), {
+          source: `export default async function () { ${body} }`
+        });
+        const repeated = vi.fn(() => { throw new Error("Repeated completed host call"); });
+        const tickAgain = vi.fn(() => { throw new Error("Repeated completed wait"); });
+        await expect(run(`export default async function () { ${body} }`, {
+          snapshot: saved, entryPointArgs: [], bindings: {load: repeated, tick: tickAgain}
+        }))
+          .rejects.toThrow("guest failure");
+        expect(repeated).not.toHaveBeenCalled();
+        expect(tickAgain).not.toHaveBeenCalled();
+      } else expect(() => serializeSafeJSSnapshot(snapshots[0]!)).toThrow(/durable capability or promise continuation/);
       expect(warning).not.toHaveBeenCalled();
     } finally { tick.resolve(); clock.mockRestore(); warning.mockRestore(); }
   });
@@ -96,13 +109,13 @@ describe("completed snapshot replay", () => {
       const execution = run(source, { bindings: { load } });
       const original = await execution;
       expect(original).toMatchObject({ ok: true, returnValue: 1 });
-      expect(original.snapshot.replayError).toMatch(/resume capability/);
-      expect(() => serializeSafeJSSnapshot(original.snapshot)).toThrow(/not replayable/);
-      await expect(dump(original)).rejects.toThrow(/not replayable/);
-      await expect(dump(execution)).rejects.toThrow(/not replayable/);
-      expect(() => restore(original.snapshot, { source })).toThrow(/not replayable/);
+      expect(original.snapshot.replayError).toBeUndefined();
+      expect(() => serializeSafeJSSnapshot(original.snapshot)).toThrow(/durable capability or promise continuation/);
+      await expect(dump(original)).rejects.toThrow(/durable capability or promise continuation/);
+      await expect(dump(execution)).rejects.toThrow(/durable capability or promise continuation/);
+      expect(() => restore(original.snapshot, { source })).toThrow(/durable capability or promise continuation/);
       expect(() => restore(JSON.parse(JSON.stringify(original.snapshot)), { source })).toThrow(
-        /not replayable/
+        /saved execution frame/
       );
       expect(load).toHaveBeenCalledOnce();
     }

@@ -106,7 +106,7 @@ import { textEncoderInstances } from "../interp/globals/text-encoder.js";
 import { asyncDisposableStackStates, asyncCleanupStates, createAsyncCleanupHandler, type AsyncCleanupState, type AsyncDisposableResource } from "../interp/async-disposable-stack.js";
 import { iteratorHelperStates } from "../interp/iterator-helper.js";
 import { privateElements, type PrivateName, type PrivateElement } from "../interp/private-state.js";
-import { promiseStates } from "../interp/promise-state.js";
+import { importedPromiseOrigins, promiseStates } from "../interp/promise-state.js";
 import { promiseResolvingFunctions } from "../interp/promise-resolvers.js";
 import { createPendingPromiseCapability, pendingPromiseRejectors, attachPendingPromiseReaction, createPromiseAdoptionBridge, createPromiseAggregateHandler, createPromiseFinallyHandler } from "../interp/promise.js";
 import { promiseAggregateStates, promiseAggregateEntries, linkPromiseAggregateProducer, type PromiseAggregateState } from "../interp/promise-continuations.js";
@@ -267,7 +267,7 @@ type RestoreState = {
   onAwaitReady?: () => void;
   executionRoots: AsyncFunctionDriver[];
   hostCalls?: HostCallJournal;
-  resumeHostCalls: Array<() => void>;
+  resumeHostCalls: Array<{resume: () => void; imported?: {call: number; node: number}}>;
   finalizationActivation: FinalizationActivation;
   atomicWaits: Array<{order: number; activate: () => Promise<() => void>}>;
   moduleFunctions: ModuleEnvironment;
@@ -620,7 +620,12 @@ export function restore(
         const result = invocation.capability.call(invocation.args, {stack: [], thisValue: undefined, restoredHostCall: invocation});
         if (isSandboxPromise(result)) observeSandboxPromise(result, true);
       }
-      for (const resume of state.resumeHostCalls) resume();
+      // Imported inputs follow their declaration order even when heap traversal changes.
+      const imported = state.resumeHostCalls.filter(entry => entry.imported !== undefined)
+        .sort((left, right) => left.imported!.call - right.imported!.call || left.imported!.node - right.imported!.node);
+      let nextImported = 0;
+      for (const entry of state.resumeHostCalls)
+        (entry.imported === undefined ? entry : imported[nextImported++]).resume();
     };
     if (state.atomicWaits.length === 0) resumeExecution();
     let activation: Promise<void> | undefined;
@@ -1890,15 +1895,20 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
           const journal = state.hostCalls;
           if (journal === undefined) throw new TypeError("Imported Promise restoration requires a host journal.");
           const {callId, node} = serialized.imported;
-          state.resumeHostCalls.push(() => {
-            void journal.reconcileImportedPromise(callId, node, capability.promise).then(
+          let entries = journal.importedPromiseMemo.get(callId);
+          if (entries === undefined) journal.importedPromiseMemo.set(callId, entries = new Map());
+          if (entries.has(node)) throw new TypeError("Duplicate imported Promise identity.");
+          entries.set(node, capability.promise);
+          importedPromiseOrigins.set(capability.promise, {callId, node});
+          state.resumeHostCalls.push({imported: {call: journal.records.findIndex(record => record.id === callId), node}, resume: () => {
+            void journal.reconcileImportedPromise(callId, node).then(
               value => capability.resolve.call([value]),
               error => {
                 if (isFatalHostError(error)) throw error;
                 return capability.reject.call([error]);
               }
             ).catch(capability.rejectNative);
-          });
+          }});
         }
         if (serialized.kind === "pending-promise" && serialized.hostCall !== undefined) {
           const journal = state.hostCalls;
@@ -1930,7 +1940,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
           journal.pendingPromises.set(saved.id, capability.promise);
           void capability.promise.promise.then(
             () => journal.pendingPromises.delete(saved.id), () => journal.pendingPromises.delete(saved.id));
-          state.resumeHostCalls.push(() => {
+          state.resumeHostCalls.push({resume: () => {
             void invokeBuiltinClosure(target, args, state.budget,
               {stack: [], thisValue: undefined, restoredHostCall: invocation}, undefined).then(async result => {
                 if (isSandboxPromise(result)) observeSandboxPromise(result, true);
@@ -1942,7 +1952,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
                 if (isFatalHostError(error)) throw error;
                 return capability.reject.call([error]);
               }).catch(capability.rejectNative);
-          });
+          }});
         }
         if (serialized.kind === "pending-promise" && serialized.atomicWait !== undefined) {
           const saved = {...serialized.atomicWait};

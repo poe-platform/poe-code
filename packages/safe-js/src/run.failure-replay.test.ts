@@ -303,7 +303,7 @@ describe("failed run recovery checkpoints", () => {
       const early = dump(execution);
       await expect(execution).rejects.toThrow("failed");
       await early;
-      await expect(dump(execution, { onFailure: "checkpoint" })).rejects.toThrow(/not replayable/);
+      await expect(dump(execution, { onFailure: "checkpoint" })).rejects.toThrow(/durable capability or promise continuation/);
     } finally {
       warning.mockRestore();
     }

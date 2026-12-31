@@ -326,6 +326,8 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
       if (sourceType === "module" && options.entryPointArgs !== undefined)
         throw new TypeError("Source modules do not support entryPointArgs.");
       const durable = restoredSnapshot?.execution !== undefined || restoredSnapshot?.moduleGraph !== undefined;
+      if (!durable && (restoredSnapshot?.replay as HostCallReplay | undefined)?.version === 3)
+        throw new TypeError("A continuation journal requires a saved execution frame or module graph.");
       const promiseReplay = durable || restoredSnapshot === undefined
         ? undefined : new PromiseReplay(restoredSnapshot.promiseReplay);
       const executionResult = await promiseReplayContext.run(promiseReplay, async () => {
@@ -405,6 +407,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
             operation.owner
           );
           const hostCalls = !durable ? createHostCalls() : promiseReplayContext.exit(createHostCalls);
+          if (restoredSnapshot === undefined) hostCalls.resumeExecution();
           leaveHostReplay = hostCalls.dispose.bind(hostCalls);
           promiseReplay?.validateCallbacks(hostCalls.callbackPositions());
           const interpreterSnapshot =

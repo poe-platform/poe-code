@@ -693,6 +693,7 @@ function wrapCallerInjectedFunction(
           if (callbacks.sourceFunctions.size > 0 || hostOperationReplayHandlers.has(value))
             hostCalls.reconnectableCalls.set(issued.record.id, invocation);
         }
+        hostCalls.releaseCompletedOutcome(issued.record);
         if (waiting !== undefined && isSandboxPromise(result)) {
           waiting.state = result; return result;
         }
@@ -885,6 +886,7 @@ function executeHostCall(
 
     const reason = createHostErrorValue(error, stackFrames, options, span);
     hostCalls.settle(record, { status: "rejected", reason });
+    hostCalls.releaseCompletedOutcome(record);
     throw error;
   }
 

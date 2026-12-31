@@ -130,6 +130,10 @@ export function validateDumpEnvelope(
   }
   validateGenericValue(root, "$", 0, state);
   validateRunSnapshotState(root, state);
+  if (!trusted && root.execution !== undefined) {
+    const execution = requireRecord(root.execution, "$.execution");
+    if (execution.kind !== "ref") fail("invalidValue", "$.execution", "expected a saved execution frame reference");
+  }
   validateDumpHeap(root, state);
   if (options.source !== undefined && root.heap !== undefined) {
     try {
@@ -1233,7 +1237,7 @@ function validateGenericValue(
       fail("invalidType", path, "contains an unsupported value");
     }
     if (state.dataSize > state.limits.maxDataSize)
-      fail("budgetExceeded", path, `exceeds aggregate data limit ${state.limits.maxDataSize}`);
+      fail("budgetExceeded", path, `exceeds aggregate data limit ${state.limits.maxDataSize}`, "dataSize");
   }
 }
 

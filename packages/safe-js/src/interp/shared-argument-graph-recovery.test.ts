@@ -154,7 +154,13 @@ it.each(shapes.flatMap(([name, expression, extract]) => [false, true].map(legacy
     await Promise.race([ready, pending.then(() => { throw new Error("Host operation did not suspend"); })]);
     snapshot = JSON.parse(await dump(pending, { mode: "replay" }));
   } finally { release(); }
-  if (legacyReplay) delete snapshot.execution;
+  if (legacyReplay) {
+    // This one pending call has no completed payloads, so it also forms a complete v2 journal.
+    expect(snapshot.replay.calls).toHaveLength(1);
+    expect(snapshot.replay.calls[0].lifecycle).toBe("running");
+    snapshot.replay.version = 2;
+    delete snapshot.execution;
+  }
   const original = await pending;
   expect(original).toMatchObject({ ok: true, returnValue: 7 });
   let resumed = 0;

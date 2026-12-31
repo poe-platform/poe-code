@@ -5337,9 +5337,14 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if (node.operation === "Intl.ListFormat.format" || node.operation === "Intl.ListFormat.formatToParts") {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid ListFormat frame.");
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase), index = integer(progress.index);
-      fields(progress, ["phase", "strings", "index"], ["current", "iterator", "acquisition", "property", "closeMethod"]);
-      if (!["acquire", "step", "next", "done", "value", "cost", "close-method", "close"].includes(phase))
+      fields(progress, ["phase", "strings", "index"], ["current", "iterator", "acquisition", "property", "closeMethod", "result"]);
+      if (!["acquire", "step", "next", "done", "value", "cost", "close-method", "close", "finish"].includes(phase))
         throw new TypeError("Invalid ListFormat iteration phase.");
+      if (phase === "finish") {
+        if (progress.property !== undefined) throw new TypeError("Unexpected ListFormat output property read.");
+        if (node.operation === "Intl.ListFormat.formatToParts") reference(progress.result, ["array", "guest-array"]);
+        else if (typeof progress.result !== "string") throw new TypeError("Invalid ListFormat output.");
+      } else if (progress.result !== undefined) throw new TypeError("Unexpected ListFormat output.");
       if (array(reference(progress.strings, ["array"]).items).some(value => typeof value !== "string"))
         throw new TypeError("Invalid ListFormat strings.");
       if (["done", "value", "cost"].includes(phase) !== Object.hasOwn(progress, "current"))
@@ -5350,7 +5355,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (phase === "done" || phase === "value") reference(progress.current, objectKinds);
       if (phase === "close") callable(progress.closeMethod);
       else if (progress.closeMethod !== undefined) throw new TypeError("Unexpected ListFormat close method.");
-      if (["step", "cost"].includes(phase) && node.call !== undefined || node.conversion !== undefined)
+      if (["step", "cost", "finish"].includes(phase) && node.call !== undefined || node.conversion !== undefined)
         throw new TypeError("Unexpected ListFormat child call.");
       if (progress.property !== undefined) reference(progress.property, ["object"]);
       if (progress.acquisition !== undefined) {
@@ -5363,7 +5368,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (acquisition.lookup !== undefined) reference(acquisition.lookup, ["object"]);
       }
       if (progress.iterator !== undefined) {
-        if (phase === "acquire") throw new TypeError("Unexpected ListFormat iterator.");
+        if (phase === "acquire" || phase === "finish") throw new TypeError("Unexpected ListFormat iterator.");
         const iterator = record(reference(progress.iterator, ["object"]).entries);
         if (iterator.kind === "guest") {
           fields(iterator, ["kind", "value", "next", "async"]);
@@ -5375,7 +5380,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           integer(iterator.index);
           if (typeof iterator.value !== "string") reference(iterator.value, ["array", "guest-array", "arguments", "guest-arguments", "mapped-arguments", "map", "set", "float32array", "typedarray", "guest-generator", "collection-iterator", "regexp-iterator"]);
         } else throw new TypeError("Invalid ListFormat iterator snapshot.");
-      } else if (phase !== "acquire") throw new TypeError("Missing ListFormat iterator.");
+      } else if (phase !== "acquire" && phase !== "finish") throw new TypeError("Missing ListFormat iterator.");
     }
     if (["Set.union", "Set.intersection", "Set.difference", "Set.symmetricDifference", "Set.isSubsetOf", "Set.isSupersetOf", "Set.isDisjointFrom"].includes(String(node.operation))) {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Set operation frame.");

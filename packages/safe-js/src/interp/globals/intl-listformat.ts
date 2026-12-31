@@ -1,4 +1,4 @@
-import { isFatalSandboxError, type Budget } from "../budget.js";
+import { isFatalSandboxError, resumableBudgetErrors, type Budget } from "../budget.js";
 import { isFatalHostError } from "../host-call.js";
 import { isCapturedException } from "../exceptions.js";
 import { invokeBuiltinClosure } from "../builtin-call.js";
@@ -100,7 +100,7 @@ export function createListFormatConstructor(realmBudget: Budget): SandboxClosure
         const state = (frame === undefined ? initial : frame.state ??= initial) as {
           phase: string; strings: string[]; index: number; current?: SandboxValue;
           iterator?: IteratorSnapshot; acquisition?: IteratorAcquisition; property?: PropertyOperationState;
-          closeMethod?: SandboxClosure;
+          closeMethod?: SandboxClosure; result?: ReturnType<typeof formatList>;
         };
         const caller: SandboxCallContext = {...context, stack: context?.stack ?? [], thisValue: receiver,
           getProperty: context?.getProperty ?? ((value, key, _source, progress) => sandboxGetProperty(value, key, value, budget, bridge, undefined, progress))};
@@ -181,7 +181,13 @@ export function createListFormatConstructor(realmBudget: Budget): SandboxClosure
                 delete state.closeMethod; delete state.property; state.phase = "throw";
                 break;
               case "throw": throw new TypeError("ListFormat requires string elements.");
-              case "finish": return allocateIntrinsicData(formatList(receiver, state.strings, method === "formatToParts"), budget);
+              case "finish":
+                state.result ??= formatList(receiver, state.strings, method === "formatToParts");
+                try {return allocateIntrinsicData(state.result, budget);}
+                catch (error) {
+                  if (frame !== undefined && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+                  throw error;
+                }
               default: throw new TypeError("Invalid ListFormat iteration phase.");
             }
           }

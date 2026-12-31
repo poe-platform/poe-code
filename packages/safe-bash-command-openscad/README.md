@@ -66,8 +66,8 @@ with `$preview=false` unless the source, plugin `defines`, or `-D` overrides it.
 
 This is an independent engine, with compatibility still being expanded.
 Text supports CFF2 default instances, contextual glyph substitution and
-contextual kerning. Horizontal text supports stacked accents and marks on
-individual ligature components. Complex-script shaping, selecting variable font axes,
+contextual kerning. Horizontal and vertical text support combining-mark anchors; horizontal
+ligatures retain accents on their individual components. Complex-script shaping, selecting variable font axes,
 3MF textures and some newer
 OpenSCAD language features are not supported yet. It does not launch a native
 OpenSCAD process or load OpenSCAD's WebAssembly runtime.

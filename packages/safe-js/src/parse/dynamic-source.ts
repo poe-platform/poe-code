@@ -78,7 +78,11 @@ function registerDynamicSource(node: unknown, source: DynamicSource): void {
       source.nodes.set(value.nodeId, value as ParseResult);
       dynamicNodeSources.set(value, source);
     }
-    pending.push(...Object.values(value));
+    if (Array.isArray(value)) {
+      for (const child of value) pending.push(child);
+    } else {
+      for (const [key, child] of Object.entries(value)) if (key !== "span") pending.push(child);
+    }
   }
   dynamicSourceRecords.add(source);
 }

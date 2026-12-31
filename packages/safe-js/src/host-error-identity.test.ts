@@ -243,6 +243,9 @@ it.each<Style>(["sync", "async"])(
     });
     expect(snapshot.replay.calls[0]).not.toHaveProperty("outcome");
     expect(snapshot.hostCalls[0]).not.toHaveProperty("outcome");
+    expect(snapshot.replay.version).toBe(3);
+    expect(snapshot.execution).toBeUndefined();
+    expect(snapshot.moduleGraph).toBeUndefined();
     for (let iteration = 0; iteration < 2; iteration++) {
       const replay = run(source, {
         snapshot: restore(snapshot, { source }),
@@ -252,11 +255,8 @@ it.each<Style>(["sync", "async"])(
           }, "read-side-effect")
         }
       });
-      await expect(replay).rejects.toBeInstanceOf(HostCallResumabilityError);
-      await expect(replay).rejects.toMatchObject({
-        action: "external-reconciliation",
-        callId: snapshot.replay.calls[0].id
-      });
+      await expect(replay).rejects.toBeInstanceOf(TypeError);
+      await expect(replay).rejects.toThrow("A continuation journal requires a saved execution frame or module graph.");
       expect(JSON.stringify(snapshot)).toBe(unchanged);
     }
     expect(events).toEqual(["host:throw"]);

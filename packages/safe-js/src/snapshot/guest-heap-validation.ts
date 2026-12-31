@@ -6606,8 +6606,43 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       reference(node.joinedAwait, ["pending-promise", "guest-promise"]);
       if (node.state !== "suspended" || node.checkpoint === true) throw new TypeError("Invalid joined host suspension.");
     }
-    fields(node, ["kind", "state", "astNodeId", "async", "scope", "closureScope", "sent"], ["suspendedScope", "yieldNodeId", "environment", "blockScopes", "finallyCompletions", "statementCompletions", "expressionStates", "objectState", "asyncFunction", "syncFrame", "executionRoot", "checkpoint", "joinedAwait", "driver", "awaitPhase", "dynamicSource", "resultPrototype", "realm", "sourceReference", "returnResolution"]);
+    fields(node, ["kind", "state", "astNodeId", "async", "scope", "closureScope", "sent"], ["suspendedScope", "yieldNodeId", "environment", "blockScopes", "finallyCompletions", "statementCompletions", "expressionStates", "objectState", "asyncFunction", "syncFrame", "executionRoot", "checkpoint", "joinedAwait", "driver", "awaitPhase", "dynamicSource", "resultPrototype", "realm", "sourceReference", "returnResolution", "completedNode"]);
     sourceReference(node.sourceReference);
+    if (node.completedNode !== undefined) {
+      if (node.state !== "suspended" || node.syncFrame === undefined && node.checkpoint !== true && record(node.executionRoot ?? {}).checkpoint !== true ||
+          node.returnResolution !== undefined || node.joinedAwait !== undefined)
+        throw new TypeError("Invalid completed node owner.");
+      const completed = record(node.completedNode);
+      fields(completed, ["result"], ["reference"]);
+      const result = record(completed.result);
+      fields(result, ["kind", "hasValue", "value"], ["nodeId", "label", "span", "stackFrames", "optionalChainShortCircuited", "tailCall"]);
+      if (!["normal", "return", "throw", "break", "continue"].includes(String(result.kind)) || typeof result.hasValue !== "boolean" ||
+          result.optionalChainShortCircuited !== undefined && (result.optionalChainShortCircuited !== true || result.kind !== "normal") ||
+          result.label !== undefined && typeof result.label !== "string" ||
+          result.nodeId !== undefined && (!Number.isSafeInteger(result.nodeId) || (result.nodeId as number) < 1 || !["break", "continue"].includes(String(result.kind))) ||
+          result.stackFrames !== undefined && array(result.stackFrames).some(value => typeof value !== "string"))
+        throw new TypeError("Invalid completed node result.");
+      if (result.tailCall !== undefined) {
+        if (result.kind !== "normal" && result.kind !== "return") throw new TypeError("Invalid completed tail call.");
+        const call = record(result.tailCall);
+        fields(call, ["callee", "thisValue", "args"], ["nodeId", "sourceReference", "constructThis", "construction"]);
+        callable(call.callee); array(call.args); sourceReference(call.sourceReference);
+        if (call.nodeId !== undefined && integer(call.nodeId) < 1) throw new TypeError("Invalid completed tail call identity.");
+        if (call.construction !== undefined) reference(call.construction, ["construction-environment"]);
+      }
+      if (completed.reference !== undefined) {
+        const ref = record(completed.reference);
+        if (ref.kind === "binding") {fields(ref, ["kind", "name", "scope"]); reference(ref.scope, ["scope-frame"]);}
+        else if (ref.kind === "object") {
+          fields(ref, ["kind", "name", "object", "withEnvironment"], ["globalEnvironment"]);
+          reference(ref.object, objectKinds);
+          if (typeof ref.withEnvironment !== "boolean") throw new TypeError("Invalid completed binding receiver.");
+          if (ref.globalEnvironment !== undefined) reference(ref.globalEnvironment, ["scope-frame"]);
+        } else if (ref.kind === "unresolvable") fields(ref, ["kind", "name"]);
+        else throw new TypeError("Invalid completed binding reference.");
+        if (typeof ref.name !== "string") throw new TypeError("Invalid completed binding name.");
+      }
+    }
     if (node.returnResolution !== undefined) {
       const resolution = record(node.returnResolution);
       if (Object.hasOwn(resolution, "value")) {

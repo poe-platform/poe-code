@@ -669,7 +669,8 @@ export async function interpret(
       execution ??= startAsyncFunction(async () => {
         const channel = createGeneratorChannel(generatorYield => evaluate({...context,
           checkpointRoot: node, asyncFunction: true, onSuspend: undefined, generatorYield, generatorBlockScopes: new Map(), generatorExpressionStates: new Map(),
-          captureGeneratorScope: (current, blocks, completions, expressions, statements) => {
+          captureGeneratorScope: (current, blocks, completions, expressions, statements, completed) => {
+            origin.completedNode = completed;
             origin.suspendedScope = current; origin.blockScopes = blocks;
             origin.finallyCompletions = completions; origin.expressionStates = expressions; origin.statementCompletions = statements;
           }
@@ -791,14 +792,14 @@ export { Scope } from "./scope.js";
 // A failed child call cannot be resumed by repeating its enclosing native operation.
 const failedNativeCalls = new WeakSet<SandboxError>();
 
-export async function suspendBudgetFailure(error: unknown, node: Pick<ParseResult, "nodeId" | "span">, context: EvaluationContext): Promise<void> {
+export async function suspendBudgetFailure(error: unknown, node: Pick<ParseResult, "nodeId" | "span">, context: EvaluationContext, completed?: AsyncEvaluationContext["restoredCompletedNode"]): Promise<void> {
   if (isFatalSandboxError(error) && failedNativeCalls.has(error)) throw error;
   if (context.checkpointRoot !== undefined && context.generatorYield !== undefined && node.nodeId !== undefined &&
       (context.generatorResume === undefined || context.generatorResume.completed) &&
       isFatalSandboxError(error) && (error.budget === "steps" || resumableBudgetErrors.has(error))) {
     resumableBudgetErrors.delete(error);
     context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
-      context.generatorExpressionStates, context.statementCompletions);
+      context.generatorExpressionStates, context.statementCompletions, completed);
     SandboxJobQueue.requestFailureCheckpoint();
     emitResumeBreakpoint(context, {kind: "checkpoint", nodeId: node.nodeId, span: node.span});
     await context.generatorYield(undefined, node.nodeId, executionCheckpoint);
@@ -844,12 +845,15 @@ export async function evaluateNode(
       return createThrowCompletion(error, context.budget, context.callStack, node.span);
     }
   }
-  const resumingCheckpoint = !resumingCall && context.generatorResume?.checkpoint === true && !context.generatorResume.completed &&
+  // Accounting can stop after evaluation has already performed observable work.
+  const completed = context.generatorResume !== undefined && !context.generatorResume.completed && context.generatorResume.yieldNodeId === node.nodeId
+    ? context.restoredCompletedNode : undefined;
+  const resumingCheckpoint = (completed !== undefined || !resumingCall) && context.generatorResume?.checkpoint === true && !context.generatorResume.completed &&
     context.generatorResume.yieldNodeId === node.nodeId;
   if (canCheckpoint && context.generatorYield !== undefined && node.nodeId !== undefined &&
       (resumingCheckpoint || ((context.generatorResume === undefined || context.generatorResume.completed === true) && (context.shouldCheckpoint?.() || SandboxJobQueue.pauseRequested)))) {
     context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
-      context.generatorExpressionStates, context.statementCompletions);
+      context.generatorExpressionStates, context.statementCompletions, completed);
     if (!resumingCheckpoint) emitResumeBreakpoint(context, {kind: "checkpoint", nodeId: node.nodeId, span: node.span});
     const completion = await context.generatorYield(undefined, node.nodeId, executionCheckpoint);
     if (context.generatorResume !== undefined) context.generatorResume.completed = true;
@@ -865,7 +869,7 @@ export async function evaluateNode(
       node.type !== "FunctionExpression" && node.type !== "ArrowFunctionExpression") context = { ...context, inferredName: undefined };
   const replayWait = promiseReplayContext.getStore()?.beforeNode(node.nodeId);
   if (replayWait !== undefined) await suspendJob(replayWait);
-  if (context.generatorResume === undefined || context.generatorResume.completed) {
+  if (completed === undefined && (context.generatorResume === undefined || context.generatorResume.completed)) {
     try { assertPromiseExecutionAllowed(); context.budget.visitNode(); }
     catch (error) {
       if (isFatalSandboxError(error) && error.budget === "deadline") resumableBudgetErrors.add(error);
@@ -902,25 +906,29 @@ export async function evaluateNode(
       context.generatorResume = value;
     }
   };
-  try {
-    const result = node.type === "Identifier" && onReference !== undefined
-      ? await evaluateIdentifier(node, evaluationContext, onReference)
-      : await handler(node as never, evaluationContext);
+  let reference = completed?.reference;
+  const reconcile = (result: EvaluationResult): void | Promise<void> => {
     const tail = result.kind === "error" ? undefined : result.tailCall;
     const transient = tail === undefined ? ("hasValue" in result && result.hasValue ? result.value : undefined)
       : [tail.callee, tail.thisValue, ...tail.args];
-    reconcileDataBudget(
-      context.budget,
-      context.stats,
-      context.scope,
-      transient,
-      compilation,
-      context.compilation,
-      true,
-      handler === evaluatePrimitiveLiteral
-        ? typeof transient === "string" ? transient.length : 8
-        : undefined
-    );
+    try {
+      reconcileDataBudget(context.budget, context.stats, context.scope, transient, compilation, context.compilation, true,
+        handler === evaluatePrimitiveLiteral ? typeof transient === "string" ? transient.length : 8 : undefined);
+    } catch (error) {
+      if (result.kind !== "error" && isFatalSandboxError(error) && error.budget === "dataSize") {
+        resumableBudgetErrors.add(error);
+        return suspendBudgetFailure(error, node, context, {result, ...(reference === undefined ? {} : {reference})});
+      }
+      throw error;
+    }
+  };
+  try {
+    if (completed?.reference !== undefined) onReference?.(completed.reference);
+    const result = completed?.result ?? (node.type === "Identifier" && onReference !== undefined
+      ? await evaluateIdentifier(node, evaluationContext, value => {reference = value; onReference(value);})
+      : await handler(node as never, evaluationContext));
+    const reconciliation = reconcile(result);
+    if (reconciliation !== undefined) await reconciliation;
     if (result.kind === "break" && result.label !== undefined && "labels" in node && node.labels?.includes(result.label))
       return { kind: "normal", hasValue: context.evalCompletion === true && result.hasValue, value: context.evalCompletion ? result.value : undefined };
     return result;
@@ -943,15 +951,8 @@ export async function evaluateNode(
 
     const completion = createThrowCompletion(error, context.budget, context.callStack, node.span);
 
-    reconcileDataBudget(
-      context.budget,
-      context.stats,
-      context.scope,
-      completion.value,
-      compilation,
-      context.compilation,
-      true
-    );
+    const reconciliation = reconcile(completion);
+    if (reconciliation !== undefined) await reconciliation;
 
     return completion;
   } finally {
@@ -4541,10 +4542,11 @@ async function evaluateGuestEval(source: string, context: EvaluationContext, dir
     const channel = createGeneratorChannel(generatorYield => execute({
       ...evaluationContext, checkpointRoot: root,
       generatorResume: undefined, restoredGeneratorBlockScopes: undefined, restoredGeneratorExpressionStates: undefined,
-      restoredFinallyCompletions: undefined, restoredStatementCompletions: undefined,
+      restoredFinallyCompletions: undefined, restoredStatementCompletions: undefined, restoredCompletedNode: undefined,
       generatorBlockScopes: new Map(), generatorExpressionStates: new Map(),
       finallyCompletions: undefined, statementCompletions: undefined,
-      captureGeneratorScope: (current, blocks, completions, expressions, statements) => {
+      captureGeneratorScope: (current, blocks, completions, expressions, statements, completed) => {
+        origin.completedNode = completed;
         origin.suspendedScope = current; origin.blockScopes = blocks;
         origin.finallyCompletions = completions; origin.expressionStates = expressions; origin.statementCompletions = statements;
       },

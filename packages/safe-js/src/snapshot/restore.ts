@@ -11,7 +11,7 @@ import {mapSavedCall} from "../interp/iterator-consumer-state.js";
 import {nativeStringFrames, mapNativeStringFrame, type NativeStringFrame} from "../interp/native-string-frame.js";
 import {iteratorConsumerStates, mapIteratorConsumerState, type IteratorConsumerState} from "../interp/iterator-consumer-state.js";
 import {classConstructorNode} from "../parse/class-constructor.js";
-import {tailCallPositions} from "../interp/tail-call.js";
+import {TailCallHandoff, tailCallPositions} from "../interp/tail-call.js";
 import {importGroupContext, promiseImportGroups} from "../interp/import-group.js";
 import {sourceModuleGraphSnapshots, type SourceModuleGraphSnapshot} from "../modules/source-graph.js";
 import {enqueueThenableInvocation} from "../interp/promise.js";
@@ -2490,7 +2490,8 @@ function restoreGuestGenerator(
         restoredGeneratorBlockScopes: blockScopes, generatorBlockScopes: new Map(),
         generatorExpressionStates: new Map(),
         ...(serialized.state === "suspended" ? { generatorResume: { sent, yieldNodeId: serialized.yieldNodeId!, checkpoint: serialized.syncFrame !== undefined || serialized.checkpoint || serialized.executionRoot?.checkpoint } } : {}),
-        captureGeneratorScope: (current, blocks, completions, expressions, statements) => {
+        captureGeneratorScope: (current, blocks, completions, expressions, statements, completed) => {
+          origin.completedNode = completed;
           origin.suspendedScope = current; origin.blockScopes = blocks; origin.finallyCompletions = completions;
           origin.expressionStates = expressions; origin.statementCompletions = statements;
         },
@@ -2574,6 +2575,30 @@ function restoreGuestGenerator(
         throw new TypeError("Invalid completion node identity.");
       completions.set(Number(id), { ...metadata, value: deserializeValue(value, state) as SandboxValue,
         ...(node?.type === "BreakStatement" || node?.type === "ContinueStatement" ? { node } : {}) });
+    }
+    if (serialized.completedNode !== undefined) {
+      const {nodeId, value, tailCall, ...metadata} = serialized.completedNode.result;
+      const completionNode = nodeId === undefined ? undefined : nodes.get(nodeId);
+      if (nodeId !== undefined && completionNode?.type !== "BreakStatement" && completionNode?.type !== "ContinueStatement")
+        throw new TypeError("Invalid completed node identity.");
+      const result: CompletionResult = {...metadata, value: deserializeValue(value, state) as SandboxValue,
+        ...(completionNode?.type === "BreakStatement" || completionNode?.type === "ContinueStatement" ? {node: completionNode} : {})};
+      if (tailCall !== undefined) {
+        const callNode = tailCall.nodeId === undefined ? undefined : nodes.get(tailCall.nodeId);
+        if (callNode !== undefined && callNode.type !== "CallExpression" && callNode.type !== "TaggedTemplateExpression")
+          throw new TypeError("Invalid completed tail call identity.");
+        result.tailCall = new TailCallHandoff(deserializeValue(tailCall.callee, state) as SandboxClosure,
+          deserializeValue(tailCall.thisValue, state) as SandboxValue, tailCall.args.map(arg => deserializeValue(arg, state) as SandboxValue),
+          callNode, restoreSourceReference(tailCall.sourceReference, state));
+        if (tailCall.constructThis !== undefined) result.tailCall.constructThis = deserializeValue(tailCall.constructThis, state) as SandboxValue;
+        if (tailCall.construction !== undefined) result.tailCall.construction = deserializeValue(tailCall.construction, state) as SandboxValue;
+      }
+      const ref = serialized.completedNode.reference;
+      const reference: import("../interp/scope.js").BindingReference | undefined = ref === undefined ? undefined
+        : ref.kind === "binding" ? {...ref, scope: state.guestScopes.get((ref.scope as SerializedReferenceValue).id)!}
+        : ref.kind === "object" ? {kind: ref.kind, name: ref.name, withEnvironment: ref.withEnvironment, object: deserializeValue(ref.object, state) as SandboxObject,
+          ...(ref.globalEnvironment === undefined ? {} : {globalEnvironment: state.guestScopes.get((ref.globalEnvironment as SerializedReferenceValue).id)!})} : ref;
+      origin.completedNode = context.restoredCompletedNode = {result, ...(reference === undefined ? {} : {reference})};
     }
     const statements = new Map<number, import("../interp/statement-completion.js").StatementCompletionState>();
     for (const [id, completion] of Object.entries(serialized.statementCompletions ?? {}))

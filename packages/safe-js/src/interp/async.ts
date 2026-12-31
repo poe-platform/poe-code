@@ -135,7 +135,8 @@ export type AsyncEvaluationContext = {
   asyncGenerator?: boolean;
   asyncGeneratorFrame?: SandboxGenerator;
   asyncFunction?: boolean;
-  captureGeneratorScope?: (scope: Scope, blocks?: ReadonlyMap<number, Scope>, completions?: ReadonlyMap<number, import("./exceptions.js").CompletionResult>, expressions?: ReadonlyMap<number, import("./generator-expression-state.js").GeneratorExpressionState>, statements?: ReadonlyMap<number, import("./statement-completion.js").StatementCompletionState>) => void;
+  captureGeneratorScope?: (scope: Scope, blocks?: ReadonlyMap<number, Scope>, completions?: ReadonlyMap<number, import("./exceptions.js").CompletionResult>, expressions?: ReadonlyMap<number, import("./generator-expression-state.js").GeneratorExpressionState>, statements?: ReadonlyMap<number, import("./statement-completion.js").StatementCompletionState>, completed?: {result: import("./exceptions.js").CompletionResult; reference?: import("./scope.js").BindingReference}) => void;
+  restoredCompletedNode?: {result: import("./exceptions.js").CompletionResult; reference?: import("./scope.js").BindingReference};
   statementCompletions?: ReadonlyMap<number, import("./statement-completion.js").StatementCompletionState>;
   restoredStatementCompletions?: ReadonlyMap<number, import("./statement-completion.js").StatementCompletionState>;
   generatorExpressionStates?: ReadonlyMap<number, import("./generator-expression-state.js").GeneratorExpressionState>;
@@ -355,10 +356,11 @@ export function createInterpretedClosure(
             }),
             functionBody: node.body.type === "BlockStatement" ? node.body : undefined,
             generatorResume: undefined, restoredGeneratorBlockScopes: undefined, restoredGeneratorExpressionStates: undefined,
-            restoredFinallyCompletions: undefined, restoredStatementCompletions: undefined,
+            restoredFinallyCompletions: undefined, restoredStatementCompletions: undefined, restoredCompletedNode: undefined,
             finallyCompletions: undefined, statementCompletions: undefined,
             generatorBlockScopes: new Map(), generatorExpressionStates: new Map(),
-            captureGeneratorScope: (current, blocks, completions, expressions, statements) => {
+            captureGeneratorScope: (current, blocks, completions, expressions, statements, completed) => {
+              origin.completedNode = completed;
               origin.suspendedScope = current; origin.blockScopes = blocks;
               origin.finallyCompletions = completions; origin.expressionStates = expressions; origin.statementCompletions = statements;
             },
@@ -548,7 +550,7 @@ export function createGeneratorInstance(
   const prototype = typeof candidate === "object" && candidate !== null ? candidate : prototypes?.instancePrototype;
   context = {...context, checkpointRoot: undefined, generatorResume: undefined,
     restoredGeneratorBlockScopes: undefined, restoredGeneratorExpressionStates: undefined,
-    restoredFinallyCompletions: undefined, restoredStatementCompletions: undefined,
+    restoredFinallyCompletions: undefined, restoredStatementCompletions: undefined, restoredCompletedNode: undefined,
     finallyCompletions: undefined, statementCompletions: undefined};
   const channel = createGeneratorChannel(async generatorYield => {
     const result = await evaluateNode(node.body, {
@@ -556,7 +558,8 @@ export function createGeneratorInstance(
       rootNode: node.body, checkpointRoot: node.body,
       asyncGenerator: node.async, asyncGeneratorFrame: node.async ? generator : undefined,
       onSuspend: undefined, generatorBlockScopes: new Map(), generatorExpressionStates: new Map(),
-      captureGeneratorScope: (current, blocks, completions, expressions, statements) => {
+      captureGeneratorScope: (current, blocks, completions, expressions, statements, completed) => {
+        origin.completedNode = completed;
         origin.suspendedScope = current; origin.blockScopes = blocks;
         origin.finallyCompletions = completions; origin.expressionStates = expressions; origin.statementCompletions = statements;
       },
@@ -822,10 +825,11 @@ export async function executeClosure(
     const channel = createGeneratorChannel(generatorYield => execute({
       ...context, rootNode: node.body, checkpointRoot: node.body, shouldCheckpoint: callContext.shouldCheckpoint,
       generatorResume: undefined, restoredGeneratorBlockScopes: undefined, restoredGeneratorExpressionStates: undefined,
-      restoredFinallyCompletions: undefined, restoredStatementCompletions: undefined,
+      restoredFinallyCompletions: undefined, restoredStatementCompletions: undefined, restoredCompletedNode: undefined,
       generatorBlockScopes: new Map(), generatorExpressionStates: new Map(),
       finallyCompletions: undefined, statementCompletions: undefined,
-      captureGeneratorScope: (current, blocks, completions, expressions, statements) => {
+      captureGeneratorScope: (current, blocks, completions, expressions, statements, completed) => {
+        origin.completedNode = completed;
         origin.suspendedScope = current; origin.blockScopes = blocks;
         origin.finallyCompletions = completions; origin.expressionStates = expressions; origin.statementCompletions = statements;
       },

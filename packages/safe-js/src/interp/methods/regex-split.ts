@@ -1,22 +1,22 @@
 import type {PropertyOperationState} from "../property-operation-state.js";
 import type {PrimitiveConversionState} from "../string-coercion.js";
-import { type Budget } from "../budget.js";
+import { isFatalSandboxError, resumableBudgetErrors, type Budget } from "../budget.js";
 import { type SandboxCallContext, type SandboxClosure, type SandboxValue, isSandboxClosure } from "../values.js";
 import { getSandboxPropertyDescriptor, getSandboxPrototype, setSandboxPrototype } from "../object-model.js";
 import { readPropertyDescriptor } from "../accessors.js";
 import { invokeBuiltinClosure } from "../builtin-call.js";
 import { setSandboxProperty } from "../interpreter.js";
-import { sandboxNumber, sandboxString } from "../string-coercion.js";
+import { objectToPrimitive, sandboxNumber } from "../string-coercion.js";
 import { advanceStringIndex, normalizeLastIndex } from "../regex/engine.js";
 import { retainValues } from "../resources.js";
 import { regexExec, type RegexExecState } from "./regex.js";
 
 type RegexSplitState = {
-  phase: "input" | "constructor" | "species" | "flags" | "flags-string" | "construct" | "limit" | "empty" | "loop" | "set" | "exec" | "cursor" | "cursor-number" | "length" | "length-number" | "capture" | "capture-read" | "advance";
+  phase: "input" | "input-admit" | "constructor" | "species" | "flags" | "flags-string" | "flags-admit" | "construct" | "limit" | "empty" | "loop" | "set" | "exec" | "cursor" | "cursor-number" | "segment" | "length" | "length-number" | "capture" | "capture-read" | "capture-admit" | "advance";
   property: PropertyOperationState; conversion?: PrimitiveConversionState; exec?: RegexExecState;
   string?: string; species?: SandboxValue; field?: SandboxValue; flags?: string; matcher?: SandboxValue;
   match?: SandboxValue; result: SandboxValue[]; unicode?: boolean; maximum?: number;
-  index: number; end: number; capture: number; length?: number;
+  index: number; end: number; capture: number; length?: number; next?: number;
 };
 
 export async function regexSplit(target: SandboxValue, input: SandboxValue, limit: SandboxValue,
@@ -41,8 +41,13 @@ export async function regexSplit(target: SandboxValue, input: SandboxValue, limi
       : descriptor === undefined ? undefined : readPropertyDescriptor(descriptor, value, context));
     state.property = {phase: "init"}; return result;
   };
-  const string = (value: SandboxValue) => sandboxString(value, budget, context, undefined,
-    state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+  const string = async (value: SandboxValue) => {
+    const primitive = value !== null && typeof value === "object"
+      ? await objectToPrimitive(value, budget, context, new Set(), "string", false,
+        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}) : value;
+    if (typeof primitive === "symbol") throw new TypeError("Cannot convert a Symbol value to a string");
+    return String(primitive);
+  };
   const number = (value: SandboxValue) => sandboxNumber(value, budget, context, false,
     state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
   const append = (value: SandboxValue) => {
@@ -50,7 +55,10 @@ export async function regexSplit(target: SandboxValue, input: SandboxValue, limi
   };
   try {
     if (state.phase === "input") {
-      state.string = await string(input); delete state.conversion; state.phase = "constructor";
+      state.string = await string(input); delete state.conversion; state.phase = "input-admit";
+    }
+    if (state.phase === "input-admit") {
+      budget.allocateString(state.string!); state.phase = "constructor";
     }
     if (state.phase === "constructor") {
       state.field = await read(target, "constructor"); state.species = constructor; state.phase = "species";
@@ -68,8 +76,12 @@ export async function regexSplit(target: SandboxValue, input: SandboxValue, limi
     if (state.phase === "flags") {state.field = await read(target, "flags"); state.phase = "flags-string";}
     if (state.phase === "flags-string") {
       state.flags = await string(state.field); delete state.field; delete state.conversion;
-      state.unicode = state.flags.includes("u") || state.flags.includes("v");
-      if (!state.flags.includes("y")) state.flags = budget.allocateString(state.flags + "y");
+      state.phase = "flags-admit";
+    }
+    if (state.phase === "flags-admit") {
+      budget.allocateString(state.flags!);
+      state.unicode = state.flags!.includes("u") || state.flags!.includes("v");
+      if (!state.flags!.includes("y")) state.flags = budget.allocateString(state.flags + "y");
       state.phase = "construct";
     }
     if (state.phase === "construct") {
@@ -103,32 +115,36 @@ export async function regexSplit(target: SandboxValue, input: SandboxValue, limi
       }
       if (state.phase === "cursor") {state.field = await read(state.matcher, "lastIndex"); state.phase = "cursor-number";}
       if (state.phase === "cursor-number") {
-        const next = Math.min(normalizeLastIndex(await number(state.field)), value.length);
+        state.next = Math.min(normalizeLastIndex(await number(state.field)), value.length);
         delete state.field; delete state.conversion;
-        if (next === state.end) state.phase = "advance";
-        else {
-          append(budget.allocateString(value.slice(state.end, state.index)));
-          if (state.result.length === state.maximum) return state.result;
-          state.end = next; state.phase = "length";
-        }
+        state.phase = state.next === state.end ? "advance" : "segment";
+      }
+      if (state.phase === "segment") {
+        append(budget.allocateString(value.slice(state.end, state.index)));
+        if (state.result.length === state.maximum) return state.result;
+        state.end = state.next!; delete state.next; state.phase = "length";
       }
       if (state.phase === "length") {state.field = await read(state.match, "length"); state.phase = "length-number";}
       if (state.phase === "length-number") {
         state.length = normalizeLastIndex(await number(state.field)); delete state.field; delete state.conversion;
         state.capture = 1; state.phase = "capture";
       }
-      if (state.phase === "capture" || state.phase === "capture-read") {
+      if (state.phase === "capture" || state.phase === "capture-read" || state.phase === "capture-admit") {
         for (; state.capture < state.length!; state.capture++) {
           if (state.phase === "capture") {budget.visitNode(); state.phase = "capture-read";}
-          state.field = await read(state.match, String(state.capture));
+          if (state.phase === "capture-read") {state.field = await read(state.match, String(state.capture)); state.phase = "capture-admit";}
           append(state.field); delete state.field; state.phase = "capture";
           if (state.result.length === state.maximum) return state.result;
         }
         state.index = state.end; state.phase = "loop";
       }
       if (state.phase === "advance") {
-        state.index = advanceStringIndex(value, state.index, state.unicode!); state.phase = "loop";
+        delete state.next; state.index = advanceStringIndex(value, state.index, state.unicode!); state.phase = "loop";
       }
     }
+  } catch (error) {
+    if (frame !== undefined && isFatalSandboxError(error) && (error.budget === "stringLength" || error.budget === "arrayLength") &&
+        ["input-admit", "flags-admit", "loop", "segment", "capture-admit"].includes(state.phase)) resumableBudgetErrors.add(error);
+    throw error;
   } finally { release(); }
 }

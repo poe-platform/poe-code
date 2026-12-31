@@ -44,15 +44,86 @@ test.each([
   {"source": "<cir ts=\"0.001\"><R x=\"160 80 112 80\" maxv=\"120\"/><Lamp x=\"160 80 160 192\" te=\"293\" np=\"100\" nv=\"120\" wa=\"0.4\" co=\"0.4\"/><g x=\"160 192 160 224\"/></cir>", "samples": [[26.867571474711415, 293.0171484566389], [26.826165493091253, 497.8884091583571], [2.268826126038092, 701.9420769043767], [1.5729418229116623, 718.2562711477578], [1.5441454718233123, 729.2246683331227], [1.5258879006340396, 739.9466350601774], [1.5088285332211295, 750.5031288805129], [1.4927426951314902, 760.9036909760096], [1.4775394124535153, 771.1561261046904], [1.4631404206002114, 781.2675262660771], [1.4494769161092396, 791.2443693506508], [1.4364881146084376, 801.0925927814588], [1.4241200817254902, 810.8176559803962], [1.4123247667698007, 820.4245937676278], [1.4010591986196483, 829.9180622624158], [1.3902848124811986, 839.3023785404721]]}
 ])("lamp heating and cooling preserve every sampled interval: $source", ({ source, samples }) => {
   const sim = new CircuitSimulation(parseCircuit(source));
-  for (let reset = 0; reset < 2; reset++) {
-    for (const [current, temperature] of samples) {
-      const state = sim.step().elements[1]!;
-      expect(state.current).toBeCloseTo(current!, 10);
-      expect(state.temperature).toBeCloseTo(temperature!, 9);
-    }
-    sim.reset();
+  for (const [current, temperature] of samples) {
+    const state = sim.step().elements[1]!;
+    expect(state.current).toBeCloseTo(current!, 10);
+    expect(state.temperature).toBeCloseTo(temperature!, 9);
   }
 });
+
+test("reset cools a saved hot lamp before the first electrical interval", () => {
+  const circuit = parseCircuit(`<cir ts="1e-5">
+    <Lamp x="128 80 224 80" te="1200" np="0.5" nv="6" wa="0.04" co="0.04"/>
+    <R x="128 80 80 80" maxv="6"/>
+    <r x="224 80 224 112" r="7.2"/>
+    <g x="224 112 224 128"/>
+  </cir>`);
+  const sim = new CircuitSimulation(circuit);
+  expect(sim.snapshot().elements[0]!.temperature).toBe(1200);
+  expect(sim.step().elements[0]!.current).toBeCloseTo(0.09972980264449019, 12);
+  sim.reset();
+  const reset = sim.snapshot();
+  expect(reset.elements[0]).toMatchObject({ temperature: 300, voltage: 0, current: 0, voltages: [0, 0] });
+  expect(reset.elements[0]!.resistance).toBeCloseTo(3.6000135, 6);
+  expect(renderCircuit(circuit, reset)).not.toContain('fill="rgb(');
+  // Native LampElm.reset() measurements for this circuit.
+  const state = sim.step();
+  expect(state.elements[0]!.temperature).toBe(300);
+  expect(state.elements[0]!.current).toBeCloseTo(0.5555548604536579, 12);
+  expect(state.elements[2]!.voltage).toBeCloseTo(3.999994995266335, 12);
+});
+
+for (const savedTemperature of [293, 300, 1200, 2600])
+for (const [nominalVoltage, nominalPower] of [[6, .5], [120, 100]] as const)
+for (const supplyScale of [0, 1, -1])
+for (const loadScale of [.1, 1])
+for (const [warmTime, coolTime] of [[.04, .04], [.8, .4]] as const)
+for (const dt of [1e-5, 1e-4]) {
+  test(`lamp import and ambient reset: ${savedTemperature} K, ${nominalVoltage} V/${nominalPower} W, supply ${supplyScale}, load ${loadScale}, thermal ${warmTime}/${coolTime}, dt ${dt}`, () => {
+    const nominalResistance = nominalVoltage ** 2 / nominalPower;
+    const load = nominalResistance * loadScale, supply = nominalVoltage * supplyScale;
+    const circuit = parseCircuit(`<cir ts="${dt}">
+      <Lamp x="128 80 224 80" te="${savedTemperature}" np="${nominalPower}" nv="${nominalVoltage}" wa="${warmTime}" co="${coolTime}"/>
+      <R x="128 80 80 80" maxv="${supply}"/>
+      <r x="224 80 224 112" r="${load}"/>
+      <g x="224 112 224 128"/>
+    </cir>`);
+    const sim = new CircuitSimulation(circuit);
+    // Independent series-circuit replay using the native filament curve,
+    // previous-interval Joule heating, then cooling toward 300 K.
+    const resistanceAt = (temperature: number) => nominalResistance * (1.26104
+      - 4.90662 * Math.sqrt(17.1839 / temperature - .00318794) - 7.8569 / (temperature - 187.56));
+    const heatCapacity = .000157 * nominalPower * warmTime / .4;
+    const coolingTime = .000157 * coolTime / .4 * 2600;
+    for (const initialTemperature of [savedTemperature, 300, 300]) {
+      const initial = sim.snapshot();
+      expect(initial.time).toBe(0);
+      expect(initial.elements[0]!.temperature).toBe(initialTemperature);
+      expect(initial.elements[0]!.resistance).toBeCloseTo(resistanceAt(initialTemperature), 10);
+      expect(initial.elements[0]!.voltage).toBe(0);
+      expect(initial.elements[0]!.current).toBe(0);
+      let temperature = initialTemperature, previousPower = 0;
+      for (let step = 0; step < 32; step++) {
+        const resistance = resistanceAt(temperature);
+        temperature += previousPower * dt / heatCapacity;
+        temperature -= (temperature - 300) * dt / coolingTime;
+        const current = supply / (resistance + load);
+        const state = sim.step(), lamp = state.elements[0]!, resistor = state.elements[2]!;
+        expect(lamp.resistance).toBeCloseTo(resistance, 9);
+        expect(lamp.temperature).toBeCloseTo(temperature, 9);
+        expect(lamp.current).toBeCloseTo(current, 10);
+        expect(lamp.voltage).toBeCloseTo(current * resistance, 10);
+        expect(lamp.voltages[0]).toBeCloseTo(supply, 10);
+        expect(lamp.voltages[1]).toBeCloseTo(current * load, 10);
+        expect(resistor.current).toBeCloseTo(current, 10);
+        expect(resistor.voltage).toBeCloseTo(current * load, 10);
+        previousPower = current ** 2 * resistance;
+      }
+      sim.reset();
+    }
+    expect(circuit.elements[0]!.params[0]).toBe(savedTemperature);
+  });
+}
 
 test("legacy lamp preserves thermal parameters and offset filament", () => {
   const circuit = parseCircuit("181 0 0 112 0 0 293 100 120 .4 .4");

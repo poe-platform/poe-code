@@ -786,7 +786,11 @@ export class CircuitSimulation {
       // Reset clears the electrical solution while the display keeps its afterglow.
       ...(e.kind === "led-matrix" ? { ledBrightness: this.state?.elements[i]?.ledBrightness ?? Array(e.params[0]! * e.params[1]!).fill(0) } : {}),
       ...(e.kind === "wattmeter" ? { averagePower: 0 } : {}),
-      ...(e.kind === "lamp" ? { temperature: e.params[0]!, resistance: lampResistance(e.params[0]!, e.params) } : {}),
+      // Import preserves saved heat; LampElm.reset restores ambient temperature and resistance.
+      ...(e.kind === "lamp" ? {
+        temperature: this.resetBias ? 300 : e.params[0]!,
+        resistance: lampResistance(this.resetBias ? 300 : e.params[0]!, e.params)
+      } : {}),
       ...(e.kind === "battery" ? { stateOfCharge: Math.min(1, e.params[this.resetBias ? 4 : 5]!) } : {}),
       voltage: e.type === "176" ? e.params[1]! : e.kind === "capacitor" ? this.initialCapacitorVoltages[i]! : e.kind === "crystal" ? e.params[4]! : 0,
       ...(e.kind === "relay" ? { relayPosition: this.relays.get(i)!.position } : {}),

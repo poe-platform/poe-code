@@ -663,7 +663,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       }
     } else if (["and", "nand", "or", "nor", "xor", "xnor", "inverter", "schmitt"].includes(element.kind)) {
       const count = element.kind === "inverter" || element.kind === "schmitt" ? 1 : element.params[0]!, spacing = element.flags & 1 ? 8 : 16;
-      const inverted = ["nand", "nor", "xnor", "inverter"].includes(element.kind) || element.type === "183", halfHeight = Math.max(20, (Math.floor(count / 2) + 0.5) * spacing);
+      const inverted = ["nand", "nor", "xnor", "inverter"].includes(element.kind) || element.type === "183", halfHeight = Math.max(10, (Math.floor(count / 2) + 0.5) * spacing);
       for (let input = 0; input < count; input++) {
         const pin = elementPins(element, circuit.flags)[input]!;
         const offset = length ? ((pin[1] - y) * dx - (pin[0] - x) * dy) / length : 0;

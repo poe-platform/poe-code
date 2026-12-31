@@ -425,7 +425,7 @@ export class CircuitSimulation {
         continue;
       }
       if (e.kind === "flip-flop") {
-        const output = e.type === "155" ? 1 : 3;
+        const output = e.type !== "156" ? 1 : 3;
         pins.forEach((pin, i) => connect(pin, i === output || i === output + 1 ? ground : pin));
         continue;
       }
@@ -1403,23 +1403,23 @@ export class CircuitSimulation {
         for (let bit = 0; bit < count; bit++) voltageSource(pins[bit + 2]!, -1, this.sourceIndices[i]! + bit,
           Math.floor(digital[i]! / 2 ** (count - 1 - bit)) % 2 ? 5 : 0);
       } else if (e.kind === "flip-flop") {
-        const pins = this.nodes[i]!, d = e.type === "155", clock = d ? 3 : 1, output = d ? 1 : 3;
+        const pins = this.nodes[i]!, d = e.type !== "156", clock = d ? 3 : 1, output = d ? 1 : 3;
         // Saved outputs and the initial clock level survive the first step.
         // Like the timer latch, flip-flops sample once per timestep, even when
         // analog devices require more solves and propagate feedback reset.
         if (this.steps > 1 && iteration === 0) {
           const high = at(pins[clock]!) > 2.5, rising = d || Boolean(e.flags & 4);
           if (high !== clockHigh[i] && high === rising) {
-            const q = d ? at(pins[0]!) > 2.5
+            const q = e.type === "193" ? Boolean(digital[i]! & 1) !== (at(pins[0]!) > 2.5) : d ? at(pins[0]!) > 2.5
               : digital[i]! & 1 ? at(pins[2]!) <= 2.5 : at(pins[0]!) > 2.5;
             digital[i] = q ? 1 : 2;
           }
           digital[i] = digital[i]! & 1 ? 1 : 2;
-          const inverted = Boolean(e.flags & 8);
+          const inverted = e.type !== "193" && Boolean(e.flags & 8);
           const reset = pins[d ? 4 : 5], set = d ? pins[5] : undefined;
           const resetting = reset !== undefined && (at(reset) > 2.5) !== inverted;
           const setting = set !== undefined && (at(set) > 2.5) !== inverted;
-          if (resetting || setting) digital[i] = (setting ? 1 : 0) | (resetting ? 2 : 0);
+          if (resetting || setting) digital[i] = e.type === "193" ? resetting ? 2 : 1 : (setting ? 1 : 0) | (resetting ? 2 : 0);
           clockHigh[i] = high;
         }
         voltageSource(pins[output]!, -1, this.sourceIndices[i]!, digital[i]! & 1 ? 5 : 0);
@@ -1751,10 +1751,10 @@ export class CircuitSimulation {
         currents[5] = outputCurrent;
         if (currents.length > 7) currents[7] = -lower - currents[0]! - (digital[i] ? 0 : outputCurrent);
       } else if (e.kind === "flip-flop") {
-        const output = e.type === "155" ? 1 : 3;
+        const output = e.type !== "156" ? 1 : 3;
         currents[output] = solution[this.sourceIndices[i]!]!;
         currents[output + 1] = solution[this.sourceIndices[i]! + 1]!;
-        amperes = currents[output]! + currents[output + 1]!;
+        amperes = e.type === "193" ? 0 : currents[output]! + currents[output + 1]!;
       } else if (e.kind === "rom") {
         const value = digital[i]!, enabled = value >= 0, addressBits = e.params[0]!, dataBits = e.params[1]!;
         for (let bit = 0; bit < dataBits; bit++) {
@@ -1888,7 +1888,7 @@ export class CircuitSimulation {
     this.clockHigh = this.nodes.map((pins, i) => {
       const e = this.circuit.elements[i]!;
       if (e.kind !== "flip-flop" && e.kind !== "binary-counter" && e.kind !== "latch" && e.kind !== "shift-register") return voltageAt(pins[0] ?? -1) > 2.5;
-      const clock = e.kind === "shift-register" ? 1 : e.kind === "latch" ? 2 * e.params[0]! : e.kind === "binary-counter" ? 0 : e.type === "155" ? 3 : 1;
+      const clock = e.kind === "shift-register" ? 1 : e.kind === "latch" ? 2 * e.params[0]! : e.kind === "binary-counter" ? 0 : e.type !== "156" ? 3 : 1;
       return this.steps === 1 ? voltageAt(pins[clock]!) > 2.5 : clockHigh[i]!;
     });
     this.scopeHistory.record({ time, elements }, this.state.time);

@@ -17,7 +17,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): { reco
     VCVS: "212", VCCS: "213",
     Scope: "403", Triac: "206", Diac: "203", SCR: "177", Triode: "173", tt: "169",
     Lamp: "181",
-    TunnelDiode: "175", Varactor: "176", Latch: "168", DAC: "166", ADC: "167", mux: "184", dmux: "185", ssd: "157", SparkGap: "187", Ammeter: "370", PhaseComp: "161", VCO: "158", And: "150", Nand: "151", Or: "152", Nor: "153", Xor: "154", DFlipFlop: "155", JKFlipFlop: "156", LED: "162", VarRail: "172", sw: "170", as: "159", as2: "160", pt: "174", CC2: "179", tl: "171", dd: "419", ctr: "164", aout: "211", rl: "178", Schmitt: "182", InvertingSchmitt: "183"
+    TunnelDiode: "175", Varactor: "176", Latch: "168", DAC: "166", ADC: "167", mux: "184", dmux: "185", ssd: "157", SparkGap: "187", Ammeter: "370", PhaseComp: "161", VCO: "158", And: "150", Nand: "151", Or: "152", Nor: "153", Xor: "154", DFlipFlop: "155", TFlipFlop: "193", JKFlipFlop: "156", LED: "162", VarRail: "172", sw: "170", as: "159", as2: "160", pt: "174", CC2: "179", tl: "171", dd: "419", ctr: "164", aout: "211", rl: "178", Schmitt: "182", InvertingSchmitt: "183"
   };
   const relayModels = new Map<string, { flags: number; params: string[] }>();
   const zenerModels = new Map<string, string[]>();
@@ -215,8 +215,8 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): { reco
     else if (name === "Schmitt" || name === "InvertingSchmitt")
       params = [get("slr", ".5"), get("lt", "1.66"), get("ut", "3.33"), get("lon", "5"), get("loff", "0")];
     else if (name === "I") params = [get("sl", "0.5"), get("hi", "5")];
-    else if (name === "DFlipFlop" || name === "JKFlipFlop") {
-      const saved = get(name === "DFlipFlop" ? "v1" : "v3");
+    else if (name === "DFlipFlop" || name === "TFlipFlop" || name === "JKFlipFlop") {
+      const saved = get(name === "JKFlipFlop" ? "v3" : "v1");
       // A new XML JK device initially leaves both outputs low; an explicitly
       // saved output initializes its complement before the first solve.
       params = [saved || "0", !saved && name === "JKFlipFlop" ? "0" : Number(saved || "0") > 2.5 ? "0" : "5"];

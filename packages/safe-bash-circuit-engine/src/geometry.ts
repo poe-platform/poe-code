@@ -135,7 +135,7 @@ export function elementPins(element: CircuitElement, circuitFlags = 0): readonly
     const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32;
     const point = (a: number, b: number): Point => [x + (element.flags & 1024 ? 3 - a : a) * spacing,
       y + (element.flags & 2048 ? 2 - b : b) * spacing];
-    return element.type === "155"
+    return element.type !== "156"
       ? [point(0, 0), point(3, 0), point(3, element.flags & 4 ? 1 : 2), point(0, 1),
         ...(element.flags & 6 ? [point(element.flags & 4 ? 3 : 0, 2)] : []), ...(element.flags & 4 ? [point(0, 2)] : [])]
       : [point(0, 0), point(0, 1), point(0, 2), point(3, 0), point(3, 2), ...(element.flags & 2 ? [point(3, 1)] : [])];

@@ -450,7 +450,8 @@ function hexDigit(byte: number): number {
 
 async function padToAddress(context: CommandContext, start: number, address: number, seekOutput?: (address: number) => void): Promise<void> {
   if (seekOutput) {
-    if (!Number.isSafeInteger(address) || address < 0) throw new SeekError("Sorry, cannot seek.");
+    if (address < 0) throw new BackwardsSeekError("Sorry, cannot seek backwards.");
+    if (!Number.isSafeInteger(address)) throw new SeekError("Sorry, cannot seek.");
     seekOutput(address);
     return;
   }

@@ -100,9 +100,8 @@ class Parser {
         }
         return this.node({ kind: "block", statements, location });
       }
-      if (this.is("include") || this.is("use")) {
+      if ((this.is("include") || this.is("use")) && this.peek(1).kind === "path") {
         const kind = this.take().text as "include" | "use";
-        if (this.peek().kind !== "path") this.fail("expected library path");
         return this.node({ kind, path: this.take().text, location });
       }
       if (this.accept("module")) {

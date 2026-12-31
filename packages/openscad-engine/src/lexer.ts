@@ -66,9 +66,9 @@ export class Lexer {
     const location = this.location();
     if (this.offset === this.source.length) return { kind: "eof", text: "", location };
     const character = this.advance();
-    if (this.pathExpected) {
-      this.pathExpected = false;
-      if (character !== "<") throw new ScadSyntaxError("expected '<' before library path", location);
+    const pathExpected = this.pathExpected;
+    this.pathExpected = false;
+    if (pathExpected && character === "<") {
       const start = this.offset;
       while (this.offset < this.source.length && this.source[this.offset] !== ">") this.advance();
       if (this.offset === this.source.length) throw new ScadSyntaxError("unterminated library path", location);

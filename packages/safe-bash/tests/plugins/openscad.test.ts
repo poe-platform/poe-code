@@ -40,9 +40,10 @@ test("default agent renders a virtual SCAD model to mesh, PNG and offline HTML",
   const shell = new Shell({ fs });
   context.after(() => shell.dispose());
   shell.use(agentCommands());
-  const result = await shell.exec("openscad /model.scad -o /model.stl -o /model.png -o /model.html --imgsize=64,48");
+  const result = await shell.exec("openscad /model.scad -o /model.stl -o /model.wrl -o /model.png -o /model.html --imgsize=64,48");
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal((await readFuseFile(fs, "/model.stl")).length, 84 + 12 * 50);
+  assert.ok(new TextDecoder().decode(await readFuseFile(fs, "/model.wrl")).startsWith("#VRML V2.0 utf8\n"));
   const png = await readFuseFile(fs, "/model.png");
   assert.deepEqual([...png.subarray(0, 8)], [137,80,78,71,13,10,26,10]);
   assert.equal(new DataView(png.buffer, png.byteOffset).getUint32(16), 64);

@@ -6,7 +6,11 @@ export function functionString(value: SandboxClosure): string {
   const source = value.sourceRange;
   if (source !== undefined) return source.text.slice(source.start, source.end);
   let name = value.boundTarget === undefined ? (value.name?.split("#").at(-1) ?? "") : "";
-  for (let index = 0; index < name.length; index++) {
+  let start = name.startsWith("get ") || name.startsWith("set ") ? 4 : 0;
+  let end = name.length;
+  if (name.startsWith("[Symbol.", start) && name.endsWith("]")) {start += 8; end--;}
+  if (start >= end) name = "";
+  for (let index = start; index < end; index++) {
     const code = name.charCodeAt(index);
     if (
       !(
@@ -14,7 +18,7 @@ export function functionString(value: SandboxClosure): string {
         (code >= 97 && code <= 122) ||
         code === 36 ||
         code === 95 ||
-        (index > 0 && code >= 48 && code <= 57)
+        (index > start && code >= 48 && code <= 57)
       )
     ) {
       name = "";

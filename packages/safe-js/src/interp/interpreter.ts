@@ -820,6 +820,7 @@ export async function evaluateNode(
   const resumingCleanup = context.generatorResume?.yieldNodeId === node.nodeId &&
     (resourceScope.resourceState?.cleanup?.frame?.operation === "Scope.dispose" || resourceScope.resourceState?.awaitFrame !== undefined);
   const resumingCall = resumingCleanup || resumedExpression !== undefined && (
+    "enter" in resumedExpression && resumedExpression.enter === true ||
     "conversion" in resumedExpression && resumedExpression.conversion !== undefined ||
     "phase" in resumedExpression && resumedExpression.phase === "compute" ||
     resumedExpression.kind === "template" && resumedExpression.phase !== undefined ||
@@ -5940,9 +5941,31 @@ async function invokeSandboxClosure(
   executeSyncFrame?: SandboxCallContext["executeSyncFrame"],
   frame?: SandboxValue,
   callNode?: ParseResult | VariableDeclarator | ArrayPattern | SpreadElement | Extract<ClassElement, {type: "PropertyDefinition"}>,
-  callState?: {index?: number; callee: SandboxValue; thisValue: SandboxValue; args: SandboxValue; sourceReference?: SandboxValue; frame?: SandboxValue; consumer?: SandboxValue; tail?: true; constructThis?: SandboxValue; construction?: SandboxValue}
+  callState?: {index?: number; callee: SandboxValue; thisValue: SandboxValue; args: SandboxValue; enter?: true; sourceReference?: SandboxValue; frame?: SandboxValue; consumer?: SandboxValue; tail?: true; constructThis?: SandboxValue; construction?: SandboxValue}
 ): Promise<SandboxValue> {
-  const leaveCall = context.budget.enterCall();
+  if (callState?.index !== undefined && callNode !== undefined &&
+      (callNode.type === "CallExpression" || callNode.type === "NewExpression" || callNode.type === "TaggedTemplateExpression"))
+    callState.index = callNode.type === "TaggedTemplateExpression" ? callNode.quasi.expressions.length : callNode.arguments.length;
+  if (callState?.enter === true &&
+      context.generatorResume?.checkpoint && !context.generatorResume.completed &&
+      context.generatorResume.yieldNodeId === callNode?.nodeId && context.generatorYield !== undefined) {
+    context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
+      context.generatorExpressionStates, context.statementCompletions);
+    const completion = await context.generatorYield(undefined, callNode.nodeId!, executionCheckpoint);
+    context.generatorResume.completed = true;
+    if (completion.type === "throw") throw completion.value;
+    delete callState.enter;
+  }
+  let leaveCall: () => void;
+  try {leaveCall = context.budget.enterCall();}
+  catch (error) {
+    if (callNode !== undefined && callState !== undefined && isFatalSandboxError(error) && error.budget === "callDepth") {
+      callState.enter = true;
+      resumableBudgetErrors.add(error);
+      await suspendBudgetFailure(error, callNode, context);
+    }
+    throw error;
+  }
   let releaseScope: (() => void) | undefined;
   if (callState?.sourceReference !== undefined)
     context = {...context, sourceReference: callState.sourceReference as AsyncEvaluationContext["sourceReference"]};

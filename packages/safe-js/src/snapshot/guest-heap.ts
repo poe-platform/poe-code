@@ -547,7 +547,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
     if (unrepresentedPromiseContinuations.has(value))
       throw new TypeError("Cannot serialize host reference: unrepresented promise continuation.");
     if (continuation?.kind === "reaction" && (continuation.phase === "running" ||
-        continuation.phase === "checkpoint" && continuation.call?.frame === undefined && continuation.call?.consumer === undefined && continuation.iterator?.lookup === undefined))
+        continuation.phase === "checkpoint" && continuation.call?.enter !== true && continuation.call?.frame === undefined && continuation.call?.consumer === undefined && continuation.iterator?.lookup === undefined))
       throw new SnapshotNotReadyError("Cannot snapshot an active promise reaction.");
     const imported = importedPromiseOrigins.get(value);
     if (imported !== undefined)
@@ -675,7 +675,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
     const activeFrame=iteratorHelperExecutions.get(value);
     const active=activeFrame?.call;
     if ((helper.status === "executing" || helper.status === "done" && (helper.batch !== undefined || helper.creator !== undefined)) &&
-        (active?.frame === undefined && active?.consumer === undefined && activeFrame?.checkpoint !== true)) throw new TypeError("Cannot snapshot an executing iterator helper.");
+        (active?.enter !== true && active?.frame === undefined && active?.consumer === undefined && activeFrame?.checkpoint !== true)) throw new TypeError("Cannot snapshot an executing iterator helper.");
     return { kind: "iterator-helper", method: helper.method, status: helper.status,
       ...(helper.creator===undefined?{}:{creator:encode(helper.creator)}),
       ...(helper.batch===undefined?{}:{batch:{...helper.batch,buffer:helper.batch.buffer.map(encode),creator:encode(helper.batch.creator)}}),
@@ -869,6 +869,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
                 callee: encode(expression.call.callee), thisValue: encode(expression.call.thisValue), args: encode(expression.call.args),
                 ...(expression.call.property === undefined ? {} : {property: encode(expression.call.property)}),
                 ...(expression.call.sourceReference === undefined ? {} : {sourceReference: encode(expression.call.sourceReference)}),
+                ...(expression.call.enter ? {enter: true as const} : {}),
                 ...(expression.call.tail ? {tail: true as const} : {}),
                 ...(expression.call.consumer === undefined ? {} : {consumer: encode(expression.call.consumer)}),
                 ...(expression.call.frame === undefined ? {} : {frame: encode(expression.call.frame)})}})}
@@ -878,6 +879,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
               ...(expression.call === undefined ? {} : {call: {
                 callee: encode(expression.call.callee), thisValue: encode(expression.call.thisValue), args: encode(expression.call.args),
                 ...(expression.call.sourceReference === undefined ? {} : {sourceReference: encode(expression.call.sourceReference)}),
+                ...(expression.call.enter ? {enter: true as const} : {}),
                 ...(expression.call.tail ? {tail: true as const} : {}), ...(expression.call.getter ? {getter: true as const} : {}),
                 ...(expression.call.proxyTarget === undefined ? {} : {proxyTarget: encode(expression.call.proxyTarget)}),
                 ...(expression.call.consumer === undefined ? {} : {consumer: encode(expression.call.consumer)}),
@@ -890,6 +892,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
               ...(expression.call === undefined ? {} : {call: {
                 callee: encode(expression.call.callee), thisValue: encode(expression.call.thisValue), args: encode(expression.call.args),
                 ...(expression.call.sourceReference === undefined ? {} : {sourceReference: encode(expression.call.sourceReference)}),
+                ...(expression.call.enter ? {enter: true as const} : {}),
                 ...(expression.call.tail ? {tail: true as const} : {}), ...(expression.call.getter ? {getter: true as const} : {}),
                 ...(expression.call.property === undefined ? {} : {property: encode(expression.call.property)}),
                 ...(expression.call.proxyTarget === undefined ? {} : {proxyTarget: encode(expression.call.proxyTarget)}),
@@ -929,6 +932,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
               ...(expression.call === undefined ? {} : {call: {
                 callee: encode(expression.call.callee), thisValue: encode(expression.call.thisValue), args: encode(expression.call.args),
                 ...(expression.call.sourceReference === undefined ? {} : {sourceReference: encode(expression.call.sourceReference)}),
+                ...(expression.call.enter ? {enter: true as const} : {}),
                 ...(expression.call.tail ? {tail: true as const} : {}), ...(expression.call.getter ? {getter: true as const} : {}),
                 ...(expression.call.property === undefined ? {} : {property: encode(expression.call.property)}),
                 ...(expression.call.proxyTarget === undefined ? {} : {proxyTarget: encode(expression.call.proxyTarget)}),
@@ -972,6 +976,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
             : expression.kind === "array-call" ? { ...(expression.phase === undefined ? {} : {phase: expression.phase, current: encode(expression.current)}), ...(expression.frame === undefined ? {} : {frame: encode(expression.frame)}), kind: "array-call", target: encode(expression.target), method: expression.method, args: encode(expression.args), index: expression.index }
             : { ...(expression.phase === undefined ? {} : {phase: expression.phase, current: encode(expression.current)}),
                 ...(expression.fieldYield === undefined ? {} : {fieldYield: expression.fieldYield}), ...(expression.sourceReference === undefined ? {} : {sourceReference: encode(expression.sourceReference)}),
+                ...(expression.enter ? {enter: true as const} : {}),
                 ...(expression.tail ? {tail: true as const} : {}),
                 ...(expression.constructThis === undefined ? {} : {constructThis: encode(expression.constructThis)}),
                 ...(expression.construction === undefined ? {} : {construction: encode(expression.construction)}),

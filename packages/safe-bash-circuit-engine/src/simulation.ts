@@ -2043,8 +2043,12 @@ export class CircuitSimulation {
       if (e.expression === undefined && e.kind !== "photocurrent") return true;
       const before = this.expressionValue(i, solution, timeStep), after = this.expressionValue(i, next, timeStep);
       if (e.kind === "photocurrent") return Math.abs(after.inputs.get("current")! - before.inputs.get("current")!) < .0001;
-      if (e.kind === "controlled-current" && e.params[0])
-        return [...before.inputs].every(([name, value]) => Math.abs(after.inputs.get(name)! - value) <= .001);
+      if (e.kind === "controlled-current" && e.params[0]) {
+        // Constant-output feedback probes isolate the tolerance changes after
+        // ten and two hundred solves, independently of the transfer function.
+        const tolerance = iteration >= 199 ? .1 : iteration >= 9 ? .01 : .001;
+        return [...before.inputs].every(([name, value]) => Math.abs(after.inputs.get(name)! - value) <= tolerance);
+      }
       const linear = before.value + [...before.gradient].reduce((sum, [node, g]) => sum + g * (next[node]! - solution[node]!), 0);
       return [...before.inputs].every(([name, value]) => Math.abs(after.inputs.get(name)! - value) <= .001)
         && (Math.abs(after.value - linear) < 1e-10 || this.steps > 1);

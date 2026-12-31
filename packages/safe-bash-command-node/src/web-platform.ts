@@ -14,7 +14,8 @@ globalThis.Blob = class Blob {
     this.#bytes = new Uint8Array(size);
     let offset = 0;
     for (const bytes of chunks) { this.#bytes.set(bytes, offset); offset += bytes.length; }
-    const type = String(options.type ?? '');
+    const { type: mediaType = '' } = options;
+    const type = String(mediaType);
     this.#type = Array.from(type).every(char => char.charCodeAt(0) >= 32 && char.charCodeAt(0) <= 126) ? type.toLowerCase() : '';
   }
   get size() { return this.#bytes.length; }

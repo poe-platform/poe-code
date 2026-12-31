@@ -42,6 +42,18 @@ test('Blob snapshots byte views and supports slicing, text, and streams', async 
   `), '5 text/plain AB日\nAB\nAB日\n');
 });
 
+test('Blob media types default only undefined and normalize printable ASCII', async () => {
+  assert.equal(await evaluate(`
+    const options = [{}, { type: undefined }, { type: null }, { type: 23 },
+      { type: 'TEXT/PLAIN' }, { type: 'text/é' }, { type: 'text/plain\\n' }];
+    console.log(JSON.stringify(options.map(option => new Blob(['abc'], option).type)));
+    let reads = 0;
+    const blob = new Blob(['abc'], { get type() { reads++; return null; } });
+    console.log(blob.type, blob.size, reads);
+    console.log(JSON.stringify(new Blob(['abc']).type));
+  `), '["","","null","23","text/plain","",""]\nnull 3 1\n""\n');
+});
+
 test('structuredClone preserves graph identity and transfers byte buffers atomically', async () => {
   assert.equal(await evaluate(`
     const bytes = new Uint8Array([1, 128, 255]);

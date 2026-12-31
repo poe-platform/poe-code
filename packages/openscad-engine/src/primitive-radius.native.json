@@ -1,0 +1,274 @@
+[
+  {
+    "source": "sphere($fn=8);",
+    "normalized": "sphere($fn = 8, $fa = 12, $fs = 2, r = 1);",
+    "warnings": []
+  },
+  {
+    "source": "sphere(r=undef,$fn=8);",
+    "normalized": "sphere($fn = 8, $fa = 12, $fs = 2, r = 1);",
+    "warnings": []
+  },
+  {
+    "source": "sphere(d=undef,$fn=8);",
+    "normalized": "sphere($fn = 8, $fa = 12, $fs = 2, r = 1);",
+    "warnings": []
+  },
+  {
+    "source": "sphere(r=false,$fn=8);",
+    "normalized": "sphere($fn = 8, $fa = 12, $fs = 2, r = 1);",
+    "warnings": []
+  },
+  {
+    "source": "sphere(d=false,$fn=8);",
+    "normalized": "sphere($fn = 8, $fa = 12, $fs = 2, r = 1);",
+    "warnings": []
+  },
+  {
+    "source": "sphere(r=3,d=false,$fn=8);",
+    "normalized": "sphere($fn = 8, $fa = 12, $fs = 2, r = 3);",
+    "warnings": []
+  },
+  {
+    "source": "sphere(r=false,d=8,$fn=8);",
+    "normalized": "sphere($fn = 8, $fa = 12, $fs = 2, r = 4);",
+    "warnings": []
+  },
+  {
+    "source": "sphere(r=3,d=8,$fn=8);",
+    "normalized": "sphere($fn = 8, $fa = 12, $fs = 2, r = 4);",
+    "warnings": [
+      "Ignoring radius argument \"r\" as diameter \"d\" is defined too."
+    ]
+  },
+  {
+    "source": "sphere(r=\"bad\",d=[8],$fn=8);",
+    "normalized": "sphere($fn = 8, $fa = 12, $fs = 2, r = 1);",
+    "warnings": []
+  },
+  {
+    "source": "sphere(r=-2,$fn=8);",
+    "normalized": "sphere($fn = 8, $fa = 12, $fs = 2, r = -2);",
+    "warnings": []
+  },
+  {
+    "source": "sphere(r=0,$fn=8);",
+    "normalized": "sphere($fn = 8, $fa = 12, $fs = 2, r = 0);",
+    "warnings": []
+  },
+  {
+    "source": "circle($fn=8);",
+    "normalized": "circle($fn = 8, $fa = 12, $fs = 2, r = 1);",
+    "warnings": []
+  },
+  {
+    "source": "circle(r=undef,$fn=8);",
+    "normalized": "circle($fn = 8, $fa = 12, $fs = 2, r = 1);",
+    "warnings": []
+  },
+  {
+    "source": "circle(d=undef,$fn=8);",
+    "normalized": "circle($fn = 8, $fa = 12, $fs = 2, r = 1);",
+    "warnings": []
+  },
+  {
+    "source": "circle(r=false,$fn=8);",
+    "normalized": "circle($fn = 8, $fa = 12, $fs = 2, r = 1);",
+    "warnings": []
+  },
+  {
+    "source": "circle(d=false,$fn=8);",
+    "normalized": "circle($fn = 8, $fa = 12, $fs = 2, r = 1);",
+    "warnings": []
+  },
+  {
+    "source": "circle(r=3,d=false,$fn=8);",
+    "normalized": "circle($fn = 8, $fa = 12, $fs = 2, r = 3);",
+    "warnings": []
+  },
+  {
+    "source": "circle(r=false,d=8,$fn=8);",
+    "normalized": "circle($fn = 8, $fa = 12, $fs = 2, r = 4);",
+    "warnings": []
+  },
+  {
+    "source": "circle(r=3,d=8,$fn=8);",
+    "normalized": "circle($fn = 8, $fa = 12, $fs = 2, r = 4);",
+    "warnings": [
+      "Ignoring radius argument \"r\" as diameter \"d\" is defined too."
+    ]
+  },
+  {
+    "source": "circle(r=\"bad\",d=[8],$fn=8);",
+    "normalized": "circle($fn = 8, $fa = 12, $fs = 2, r = 1);",
+    "warnings": []
+  },
+  {
+    "source": "circle(r=-2,$fn=8);",
+    "normalized": "circle($fn = 8, $fa = 12, $fs = 2, r = -2);",
+    "warnings": []
+  },
+  {
+    "source": "circle(r=0,$fn=8);",
+    "normalized": "circle($fn = 8, $fa = 12, $fs = 2, r = 0);",
+    "warnings": []
+  },
+  {
+    "source": "cylinder(10,d=8,false,$fn=8);",
+    "normalized": "cylinder($fn = 8, $fa = 12, $fs = 2, h = 10, r1 = 4, r2 = 4, center = false);",
+    "warnings": []
+  },
+  {
+    "source": "cylinder(10,8,false,$fn=8);",
+    "normalized": "cylinder($fn = 8, $fa = 12, $fs = 2, h = 10, r1 = 8, r2 = 1, center = false);",
+    "warnings": []
+  },
+  {
+    "source": "cylinder(h=10,r1=false,r2=false,$fn=8);",
+    "normalized": "cylinder($fn = 8, $fa = 12, $fs = 2, h = 10, r1 = 1, r2 = 1, center = false);",
+    "warnings": []
+  },
+  {
+    "source": "cylinder(h=10,r1=\"bad\",r2=[2],$fn=8);",
+    "normalized": "cylinder($fn = 8, $fa = 12, $fs = 2, h = 10, r1 = 1, r2 = 1, center = false);",
+    "warnings": []
+  },
+  {
+    "source": "cylinder(10,undef,undef,$fn=8);",
+    "normalized": "cylinder($fn = 8, $fa = 12, $fs = 2, h = 10, r1 = 1, r2 = 1, center = false);",
+    "warnings": []
+  },
+  {
+    "source": "cylinder(h=false,r=false,$fn=8);",
+    "normalized": "cylinder($fn = 8, $fa = 12, $fs = 2, h = 1, r1 = 1, r2 = 1, center = false);",
+    "warnings": []
+  },
+  {
+    "source": "cylinder(h=[3],d=\"bad\",$fn=8);",
+    "normalized": "cylinder($fn = 8, $fa = 12, $fs = 2, h = 1, r1 = 1, r2 = 1, center = false);",
+    "warnings": []
+  },
+  {
+    "source": "cylinder(h=4,r=3,d=false,$fn=8);",
+    "normalized": "cylinder($fn = 8, $fa = 12, $fs = 2, h = 4, r1 = 3, r2 = 3, center = false);",
+    "warnings": []
+  },
+  {
+    "source": "cylinder(h=4,r=false,d=8,$fn=8);",
+    "normalized": "cylinder($fn = 8, $fa = 12, $fs = 2, h = 4, r1 = 4, r2 = 4, center = false);",
+    "warnings": []
+  },
+  {
+    "source": "cylinder(h=4,r=3,d=8,$fn=8);",
+    "normalized": "cylinder($fn = 8, $fa = 12, $fs = 2, h = 4, r1 = 4, r2 = 4, center = false);",
+    "warnings": [
+      "Ignoring radius argument \"r\" as diameter \"d\" is defined too."
+    ]
+  },
+  {
+    "source": "cylinder(h=4,r1=false,r2=false,r=3,$fn=8);",
+    "normalized": "cylinder($fn = 8, $fa = 12, $fs = 2, h = 4, r1 = 3, r2 = 3, center = false);",
+    "warnings": []
+  },
+  {
+    "source": "cylinder(h=4,d1=false,d2=false,r=3,$fn=8);",
+    "normalized": "cylinder($fn = 8, $fa = 12, $fs = 2, h = 4, r1 = 3, r2 = 3, center = false);",
+    "warnings": []
+  },
+  {
+    "source": "cylinder(h=4,r1=2,r2=4,d1=false,d2=false,$fn=8);",
+    "normalized": "cylinder($fn = 8, $fa = 12, $fs = 2, h = 4, r1 = 2, r2 = 4, center = false);",
+    "warnings": []
+  },
+  {
+    "source": "cylinder(h=4,r1=2,r2=4,r=3,$fn=8);",
+    "normalized": "cylinder($fn = 8, $fa = 12, $fs = 2, h = 4, r1 = 2, r2 = 4, center = false);",
+    "warnings": [
+      "Cylinder arguments ambiguous: both \"r\" and \"r1\" specified"
+    ]
+  },
+  {
+    "source": "cylinder(h=4,r1=false,r2=4,r=3,$fn=8);",
+    "normalized": "cylinder($fn = 8, $fa = 12, $fs = 2, h = 4, r1 = 3, r2 = 4, center = false);",
+    "warnings": [
+      "Cylinder arguments ambiguous: both \"r\" and \"r2\" specified"
+    ]
+  },
+  {
+    "source": "cylinder(h=4,r1=2,r2=false,r=3,$fn=8);",
+    "normalized": "cylinder($fn = 8, $fa = 12, $fs = 2, h = 4, r1 = 2, r2 = 3, center = false);",
+    "warnings": [
+      "Cylinder arguments ambiguous: both \"r\" and \"r1\" specified"
+    ]
+  },
+  {
+    "source": "cylinder(h=4,d=8,r1=2,r2=3,$fn=8);",
+    "normalized": "cylinder($fn = 8, $fa = 12, $fs = 2, h = 4, r1 = 2, r2 = 3, center = false);",
+    "warnings": [
+      "Cylinder arguments ambiguous: both \"d\" and \"r1\" specified"
+    ]
+  },
+  {
+    "source": "cylinder(h=4,d1=8,d2=6,r1=2,r2=3,$fn=8);",
+    "normalized": "cylinder($fn = 8, $fa = 12, $fs = 2, h = 4, r1 = 4, r2 = 3, center = false);",
+    "warnings": [
+      "Ignoring radius argument \"r1\" as diameter \"d1\" is defined too.",
+      "Ignoring radius argument \"r2\" as diameter \"d2\" is defined too."
+    ]
+  },
+  {
+    "source": "cylinder(h=4,r=3,d=8,r1=2,r2=4,$fn=8);",
+    "normalized": "cylinder($fn = 8, $fa = 12, $fs = 2, h = 4, r1 = 2, r2 = 4, center = false);",
+    "warnings": [
+      "Ignoring radius argument \"r\" as diameter \"d\" is defined too.",
+      "Cylinder arguments ambiguous: both \"d\" and \"r1\" specified"
+    ]
+  },
+  {
+    "source": "cylinder(h=4,r=3,d1=8,d2=6,$fn=8);",
+    "normalized": "cylinder($fn = 8, $fa = 12, $fs = 2, h = 4, r1 = 4, r2 = 3, center = false);",
+    "warnings": [
+      "Cylinder arguments ambiguous: both \"r\" and \"d1\" specified"
+    ]
+  },
+  {
+    "source": "cylinder(h=4,d=8,d1=6,d2=4,$fn=8);",
+    "normalized": "cylinder($fn = 8, $fa = 12, $fs = 2, h = 4, r1 = 3, r2 = 2, center = false);",
+    "warnings": [
+      "Cylinder arguments ambiguous: both \"d\" and \"d1\" specified"
+    ]
+  },
+  {
+    "source": "cylinder(r=1,d=2,r1=3,r2=4,d1=5,d2=6);",
+    "normalized": "cylinder($fn = 0, $fa = 12, $fs = 2, h = 1, r1 = 2.5, r2 = 3, center = false);",
+    "warnings": [
+      "Ignoring radius argument \"r\" as diameter \"d\" is defined too.",
+      "Ignoring radius argument \"r1\" as diameter \"d1\" is defined too.",
+      "Ignoring radius argument \"r2\" as diameter \"d2\" is defined too.",
+      "Cylinder arguments ambiguous: both \"d\" and \"d1\" specified"
+    ]
+  },
+  {
+    "source": "cylinder(r=1,d=2,r2=4,d1=5);",
+    "normalized": "cylinder($fn = 0, $fa = 12, $fs = 2, h = 1, r1 = 2.5, r2 = 4, center = false);",
+    "warnings": [
+      "Ignoring radius argument \"r\" as diameter \"d\" is defined too.",
+      "Cylinder arguments ambiguous: both \"d\" and \"d1\" specified"
+    ]
+  },
+  {
+    "source": "cylinder(r=1,d=2,r1=3,d2=6);",
+    "normalized": "cylinder($fn = 0, $fa = 12, $fs = 2, h = 1, r1 = 3, r2 = 3, center = false);",
+    "warnings": [
+      "Ignoring radius argument \"r\" as diameter \"d\" is defined too.",
+      "Cylinder arguments ambiguous: both \"d\" and \"r1\" specified"
+    ]
+  },
+  {
+    "source": "cylinder(d=2,d1=5,r2=4);",
+    "normalized": "cylinder($fn = 0, $fa = 12, $fs = 2, h = 1, r1 = 2.5, r2 = 4, center = false);",
+    "warnings": [
+      "Cylinder arguments ambiguous: both \"d\" and \"d1\" specified"
+    ]
+  }
+]

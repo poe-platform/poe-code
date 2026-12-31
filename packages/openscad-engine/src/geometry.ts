@@ -34,6 +34,15 @@ function number(value: ScadValue, fallback: number): number {
   return value === undefined ? fallback : typeof value === "number" ? value : NaN;
 }
 
+function primitiveRadius(node: SceneNode, context: BuildContext, radiusName: string, diameterName: string, fallback: number): number {
+  const r = node.parameters[radiusName], d = node.parameters[diameterName];
+  if (typeof d === "number") {
+    if (typeof r === "number") context.onDiagnostic?.({ severity: "warning", message: `Ignoring radius argument "${radiusName}" as diameter "${diameterName}" is defined too.`, location: node.location });
+    return d / 2;
+  }
+  return typeof r === "number" ? r : fallback;
+}
+
 function vector(value: ScadValue, fallback: Vec3, scalar = false): Vec3 {
   if (value === undefined) return fallback;
   if (scalar && typeof value === "number") return [value, value, value];
@@ -193,7 +202,7 @@ function* build(node: SceneNode, context: BuildContext, depth: number): Generato
       return { dimension: 2, contours: [[[dx, dy], [dx + x, dy], [dx + x, dy + y], [dx, dy + y]]] };
     }
     case "circle": {
-      const radius = p.d === undefined ? number(p.r, 1) : number(p.d, 2) / 2;
+      const radius = primitiveRadius(node, context, "r", "d", 1);
       if (!Number.isFinite(radius) || radius <= 0) return { dimension: 2, contours: [] };
       const count = fragments(radius, ...quality), contour: Vec2[] = [];
       budget.allocate(count, 0);
@@ -421,12 +430,15 @@ function* build(node: SceneNode, context: BuildContext, depth: number): Generato
       if (!valid) context.onDiagnostic?.({ severity: "warning", message: `Unable to convert cube(size=${formatValue(p.size)}, ...) parameter to a number or a vec3 of numbers`, location: node.location });
       return cube(size, p.center === true, budget);
     }
-    case "sphere": return yield* sphere(p.d === undefined ? number(p.r, 1) : number(p.d, 2) / 2, quality, budget);
+    case "sphere": return yield* sphere(primitiveRadius(node, context, "r", "d", 1), quality, budget);
     case "cylinder": {
-      const common = p.d === undefined ? number(p.r, 1) : number(p.d, 2) / 2;
-      const bottom = p.d1 === undefined ? number(p.r1, common) : number(p.d1, 2) / 2;
-      const top = p.d2 === undefined ? number(p.r2, common) : number(p.d2, 2) / 2;
-      return yield* cylinder(number(p.h, 1), bottom, top, p.center === true, quality, budget);
+      const common = primitiveRadius(node, context, "r", "d", 1);
+      const bottom = primitiveRadius(node, context, "r1", "d1", common);
+      const top = primitiveRadius(node, context, "r2", "d2", common);
+      const commonName = typeof p.d === "number" ? "d" : typeof p.r === "number" ? "r" : undefined;
+      const separateName = ["d1", "r1", "d2", "r2"].find(name => typeof p[name] === "number");
+      if (commonName && separateName) context.onDiagnostic?.({ severity: "warning", message: `Cylinder arguments ambiguous: both "${commonName}" and "${separateName}" specified`, location: node.location });
+      return yield* cylinder(typeof p.h === "number" ? p.h : 1, bottom, top, p.center === true, quality, budget);
     }
     case "union": case "difference": case "intersection": return yield* combine(node.children, node.operation, context, depth + 1);
     case "render": case "group": return yield* combine(node.children, "union", context, depth + 1);

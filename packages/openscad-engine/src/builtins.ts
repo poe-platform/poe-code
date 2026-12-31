@@ -1,4 +1,4 @@
-import { binary, compare, equal, formatValue, valueType, type ScadValue } from "./values.js";
+import { binary, compare, formatValue, valueType, type ScadValue } from "./values.js";
 import { sinDegrees, cosDegrees, tanDegrees, inverseDegrees, fragments } from "./math.js";
 import { randomNumbers } from "./random.js";
 
@@ -103,24 +103,6 @@ export const builtins: Readonly<Record<string, Builtin>> = {
     if (!upper || lower[0] === upper[0]) return lower[1];
     const ratio = (key - lower[0]) / (upper[0] - lower[0]);
     return binary("+", binary("*", lower[1], 1 - ratio, allocate), binary("*", upper[1], ratio, allocate), allocate);
-  } },
-  search: { parameters: ["match_value", "string_or_vector", "num_returns_per_match", "index_col_num"], evaluate: ([needle, haystack, maximum = 1, column = 0], allocate) => {
-    const source = typeof haystack === "string" ? [...haystack] : Array.isArray(haystack) ? haystack : [];
-    const needles = typeof needle === "string" ? [...needle] : Array.isArray(needle) ? needle : [needle];
-    const result: ScadValue[] = [];
-    for (const sought of needles) {
-      const matches: number[] = [];
-      for (let i = 0; i < source.length; i++) {
-        const item = source[i];
-        if (equal(sought, item) || equal(sought, Array.isArray(item) && typeof column === "number" ? item[column] : item)) {
-          allocate(1); matches.push(i);
-          if (typeof maximum === "number" && maximum > 0 && matches.length >= maximum) break;
-        }
-      }
-      if (typeof needle === "number") return matches;
-      allocate(1); result.push(maximum === 1 && matches.length ? matches[0] : matches);
-    }
-    return result;
   } },
   version: { parameters: [], evaluate: () => [2026, 11, 0] },
   version_num: { parameters: ["v"], evaluate: ([value = [2026, 11, 0]]) => Array.isArray(value) && value.every(item => typeof item === "number") ? (value[0] ?? 0) * 10000 + (value[1] ?? 0) * 100 + (value[2] ?? 0) : undefined }

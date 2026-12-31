@@ -1,0 +1,143 @@
+[
+  {
+    "source": "echo(search(\"i\",\"0123456789\"),search(\"aXb\",\"ab\"),search(\"aXb\",\"ab\",0),search(\"aXb\",\"ab\",2));",
+    "echo": "ECHO: [], [0, 1], [[0], [], [1]], [[0], [], [1]]",
+    "warnings": []
+  },
+  {
+    "source": "echo(search([\"a\",\"X\",\"b\"],\"ab\"),search([\"a\",\"X\",\"b\"],[\"a\",\"b\"]));",
+    "echo": "ECHO: [[], [], []], [0, [], 1]",
+    "warnings": []
+  },
+  {
+    "source": "echo(search(\"\", \"abc\"),search([],\"abc\"),search(undef,[undef]),search(true,[true]),search(false,[false]));",
+    "echo": "ECHO: [], [], undef, undef, undef",
+    "warnings": []
+  },
+  {
+    "source": "echo(search(\"a\",[\"a\",\"b\",\"aa\"]), search(\"ab\",[[\"a\",1],[\"b\",2],[\"aa\",3]]));",
+    "echo": "ECHO: [], [0, 1]",
+    "warnings": [
+      "Invalid entry in search vector at index 0, required number of values in the entry: 1. Invalid entry: \"a\""
+    ]
+  },
+  {
+    "source": "echo(search(\"abc\",\"abcabc\",-1),search(\"abc\",\"abcabc\",1.9),search(\"abc\",\"abcabc\",0.5),search(\"abc\",\"abcabc\",undef),search(\"abc\",\"abcabc\",true));",
+    "echo": "ECHO: [[0, 3], [1, 4], [2, 5]], [0, 1, 2], [[0, 3], [1, 4], [2, 5]], [[0, 3], [1, 4], [2, 5]], [[0, 3], [1, 4], [2, 5]]",
+    "warnings": []
+  },
+  {
+    "source": "echo(search([1],[[0,1],[1,0]],1,0.9),search([1],[[0,1],[1,0]],1,-1),search([1],[[0,1],[1,0]],1,undef));",
+    "echo": "ECHO: [1], [[]], [1]",
+    "warnings": []
+  },
+  {
+    "source": "echo(search(1,[1,[1,2],1],0),search([1],[1,[1,2],1],0),search(\"ab\",[\"ab\",\"b\",\"a\"],0),search([\"ab\"],[\"ab\",\"b\",\"a\"],0));",
+    "echo": "ECHO: [0, 1, 2], [[0, 1, 2]], [], [[0]]",
+    "warnings": [
+      "Invalid entry in search vector at index 0, required number of values in the entry: 1. Invalid entry: \"ab\""
+    ]
+  },
+  {
+    "source": "echo(search(2,[1,2,2]),search(2,[1,2,2],0),search(2,[1,2,2],-1),search(2,[1,2,2],undef));",
+    "echo": "ECHO: [1], [1, 2], [1, 2], [1, 2]",
+    "warnings": []
+  },
+  {
+    "source": "echo(search([\"a\",1],[\"a\",1,[\"a\",2],[1,3]],0),search([\"a\"],\"a\"),search([1],\"1\"));",
+    "echo": "ECHO: [[0, 2], [1, 3]], [[]], [[]]",
+    "warnings": []
+  },
+  {
+    "source": "echo(search(\"a\",[[\"a\",0],[\"ab\",1],[\"a\",2]],0),search(\"a\",[[],[\"a\"]]),search(\"a\",[[\"a\"],[]]));",
+    "echo": "ECHO: [[0, 1, 2]], [], [0]",
+    "warnings": [
+      "Invalid entry in search vector at index 0, required number of values in the entry: 1. Invalid entry: []"
+    ]
+  },
+  {
+    "source": "echo(search(\"a\",[[0,\"a\"],[0,\"a\"]],0,1),search(\"a\",[[0,\"ab\"]],0,1),search(\"a\",[[\"a\"],[]],1,1));",
+    "echo": "ECHO: [[0, 1]], [[0]], []",
+    "warnings": [
+      "Invalid entry in search vector at index 0, required number of values in the entry: 2. Invalid entry: [\"a\"]"
+    ]
+  },
+  {
+    "source": "echo(search(1,[[0,1],[1,0]],1,1),search([1],[[0,1],[1,0]],1,1),search([[1,0]],[[1,0],[0,1]],1,0));",
+    "echo": "ECHO: [0], [0], [0]",
+    "warnings": []
+  },
+  {
+    "source": "echo(search([undef,true,false],[undef,true,false]),search(0/0,[0/0]),search(1/0,[1/0]));",
+    "echo": "ECHO: [0, 1, 2], [], [0]",
+    "warnings": []
+  },
+  {
+    "source": "echo(search(\"😀x😀\",\"a😀😀\",0),search(\"😀x😀\",\"a😀😀\",1),search([\"😀\"],[\"😀\",\"xx\"]));",
+    "echo": "ECHO: [[1, 2], [], [1, 2]], [1, 1], [0]",
+    "warnings": []
+  },
+  {
+    "source": "echo(search(\"a\",1),search([1],1),search(1,1),search([1],undef));",
+    "echo": "ECHO: [], [[]], [], [[]]",
+    "warnings": []
+  },
+  {
+    "source": "echo(search([1],[1,1,1],2.9),search([1],[1,1,1],true),search([1],[1,1,1],\"x\"),search([1],[1,1,1],0/0));",
+    "echo": "ECHO: [[0, 1]], [[0, 1, 2]], [[0, 1, 2]], [[0, 1, 2]]",
+    "warnings": []
+  },
+  {
+    "source": "echo(search(\"ab\",[[\"a\"],42,[\"b\"]],1),search(\"ab\",[[\"a\"],42,[\"b\"]],0));",
+    "echo": "ECHO: [], []",
+    "warnings": [
+      "Invalid entry in search vector at index 1, required number of values in the entry: 1. Invalid entry: 42",
+      "Invalid entry in search vector at index 1, required number of values in the entry: 1. Invalid entry: 42"
+    ]
+  },
+  {
+    "source": "echo(search(\"ab\",[[\"xxab\"],[\"ba\"]],0),search(\"1\",[[1],[\"1\"]],0),search(\"a\",[[true],[\"a\"]],0));",
+    "echo": "ECHO: [[], [1]], [[1]], [[1]]",
+    "warnings": []
+  },
+  {
+    "source": "echo(search(\"a\",[[\"\"],[\"a\"]]),search(\"a\",[[[\"a\"]],[\"a\"]]),search(\"a\",[[undef],[\"a\"]]));",
+    "echo": "ECHO: [1], [1], [1]",
+    "warnings": []
+  },
+  {
+    "source": "echo(search([1],[[1],1],1,-1),search([1],[[1],1],1,\"bad\"),search(\"a\",\"a\",1,-1));",
+    "echo": "ECHO: [[]], [0], [0]",
+    "warnings": []
+  },
+  {
+    "source": "echo(search(\"a\",\"a\",1/0),search(\"a\",\"a\",4294967296),search(\"a\",\"a\",4294967297),search(\"a\",\"a\",-4294967295));",
+    "echo": "ECHO: [[0]], [[0]], [0], [0]",
+    "warnings": []
+  },
+  {
+    "source": "echo(search([1],[[1],1],1,4294967296),search([1],[[1],1],1,1/0));",
+    "echo": "ECHO: [0], [0]",
+    "warnings": []
+  },
+  {
+    "source": "echo(search(\"😀\",[[\"😀abc\"]]),search(\"x😀\",[[\"x😀\"]],0));",
+    "echo": "ECHO: [0], [[0], []]",
+    "warnings": []
+  },
+  {
+    "source": "echo(search(1,[1,[0,1],1],0,1),search([1],[1,[0,1],1],0,1),search([[1,0]],[[1,0],[0,1]],1,1));",
+    "echo": "ECHO: [1], [[1]], [[]]",
+    "warnings": []
+  },
+  {
+    "source": "echo(search([1],[1,[],1],0,-1),search([1],[1,[],1],0,2),search(1,[1,[],1],0,2));",
+    "echo": "ECHO: [[]], [[]], []",
+    "warnings": []
+  },
+  {
+    "source": "echo(search([[1,0]],[[1,0],[0,1]],1,2),search([undef],[undef,[],[0]],0,1));",
+    "echo": "ECHO: [[]], [[]]",
+    "warnings": []
+  }
+]

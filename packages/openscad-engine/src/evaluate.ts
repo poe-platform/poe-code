@@ -1,3 +1,4 @@
+import { searchBuiltin } from "./search.js";
 import { type Argument, type Diagnostic, type Expression, type Parameter, type SourceLocation, type Statement } from "./ast.js";
 import { builtins, type Builtin } from "./builtins.js";
 import { fontBuiltins } from "./font-builtins.js";
@@ -85,6 +86,7 @@ class Evaluator {
   private readonly moduleNames: string[] = [];
   private readonly builtins: Readonly<Record<string, Builtin>> = {
     ...builtins,
+    search: searchBuiltin(() => this.tick(this.location), message => this.warn(message)),
     ...fontBuiltins(() => this.textFonts ??= [...this.result.fonts.values()].map(bytes => new OpenTypeFont(bytes)), () => this.tick(this.location)),
     parent_module: { parameters: [], variadic: true, evaluate: args => {
       if (args.length > 1) { this.warn(`parent_module() number of parameters does not match: expected 1, found ${args.length}`); return undefined; }

@@ -40,15 +40,24 @@ const result = await build({
   bundle: true, write: false, format: 'cjs', platform: 'browser', target: 'es2022',
   external: ['buffer', 'util'],
   plugins: [{
-    name: 'string-decoder-base64url',
+    name: 'string-decoder-compatibility',
     setup(build) {
-      build.onLoad({ filter: /\/string_decoder\/lib\/string_decoder\.js$/ }, async ({ path }) => ({
+      build.onLoad({ filter: /\/string_decoder\/lib\/string_decoder\.js$/ }, async ({ path }) => {
+        const source = await readFile(path, 'utf8');
+        // string_decoder 1.3.0 flushes pending bytes without consuming them.
+        // Preserve its decoding paths, then reset each stateful end() method.
+        const methods = /function (?:utf8|utf16|base64)End\(buf\) \{[\s\S]*?\n\}/g;
+        assert.equal([...source.matchAll(methods)].length, 3);
+        const reset = source.replace(methods, method => method
+          .replace(/return r \+ ([^;]+);/g, 'r += $1;')
+          .replace('  return r;', '  this.lastNeed = this.lastTotal = 0;\n  return r;'));
         // Share the existing three-byte buffering and use the guest Buffer codec.
-        contents: (await readFile(path, 'utf8'))
+        return { contents: reset
           .replaceAll("case 'base64':", "case 'base64url': case 'base64':")
           .replaceAll(".toString('base64',", '.toString(this.encoding,'),
-        loader: 'js',
-      }));
+          loader: 'js',
+        };
+      });
     },
   }],
   minify: true, legalComments: 'external', metafile: true, outfile: 'platform.js',

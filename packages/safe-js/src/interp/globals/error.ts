@@ -291,8 +291,9 @@ async function createNativeError(name: ErrorName, args: readonly SandboxValue[],
         return progress.error!;
     }
   } catch (error) {
-    if (frame !== undefined && isFatalSandboxError(error) && error.budget === "stringLength" &&
-        (progress.phase === "message-admit" || progress.phase === "create")) resumableBudgetErrors.add(error);
+    if (frame !== undefined && isFatalSandboxError(error) &&
+        (error.budget === "stringLength" && (progress.phase === "message-admit" || progress.phase === "create") ||
+          error.budget === "arrayLength" && progress.phase === "append")) resumableBudgetErrors.add(error);
     throw error;
   } finally { release(); }
 }

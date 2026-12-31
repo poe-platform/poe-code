@@ -1,5 +1,5 @@
 import {promiseContinuations, thenableResolvers} from "./interp/promise-continuations.js";
-import {hostInputStates, reconnectHostInput, resolveHostInputObject, type HostInputProgress, type HostInputIdentity} from "./interp/host-input-state.js";
+import {hostInputStates, reconnectHostInput, resolveHostInputIdentity, type HostInputProgress, type HostInputIdentity} from "./interp/host-input-state.js";
 import {restore as restoreExecution} from "./snapshot/restore.js";
 import type {SerializedSnapshot} from "./snapshot/serialize.js";
 import {getGeneratorOrigin} from "./interp/closure-origin.js";
@@ -271,7 +271,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
       const preparingSnapshot = compilingSnapshot ?? inputSnapshot;
       if (preparingSnapshot !== undefined) {
         let restored: ReturnType<typeof restoreExecution>;
-        const inputObjects = new Map<string, object>();
+        const inputObjects = new Map<string, object | symbol>();
         try {
           if (inputSnapshot !== undefined) {
             inputHostCalls = new HostCallJournal(inputSnapshot.sourceHash, readHostCallSnapshot(inputSnapshot), options.hostCallResumeProvider, inputSnapshot.replay as HostCallReplay | undefined, budget, operation.owner);
@@ -285,7 +285,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
                 const closure = typeof guest === "object" && guest !== null && "kind" in guest && guest.kind === "ref" ? heap[String(guest.id)] : undefined;
                 if (closure?.kind !== "host-function" && closure?.kind !== "module-function") continue;
                 if (!("id" in native) || options.hostInputIdentity === undefined) throw new TypeError("Restoring this input requires hostInputIdentity.");
-                const value = resolveHostInputObject(native.id, options.hostInputIdentity, inputObjects);
+                const value = resolveHostInputIdentity(native.id, options.hostInputIdentity, inputObjects);
                 const capability = closure.kind === "host-function" ? closure.capability : `host:${JSON.stringify([closure.module, ...closure.path])}`;
                 reconnectHostInputFunction(value, capability, {budget, compileOwner: operation.owner, hostCalls: inputHostCalls, signal: options.signal, lifecycle});
               }
@@ -296,6 +296,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
           scopeChain: [{id: "root", bindings: {execution: preparingSnapshot.execution as import("./snapshot/serialize.js").SerializedSnapshotValue}}],
           heap: preparingSnapshot.heap as SerializedSnapshot["heap"], callStack: [], pendingPromises: [], moduleBindings: {}
         }, {source, importSpecifiers: options.importSpecifiers, budget, hostCalls: inputHostCalls,
+          moduleOptions: {hostInputIdentity: options.hostInputIdentity},
           globals: {sink: options.sink, random: generator.next, clock: options.clock}}, operation.owner);
           restoredBuiltinBindings = restored.builtinBindings;
         }
@@ -312,7 +313,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
           if (!execution.found || !hostInputStates.has(execution.value as object)) throw new TypeError("Missing host input frame.");
           initialInput = execution.value as unknown as HostInputProgress;
           for (let frame: HostInputProgress | undefined = initialInput; frame !== undefined; frame = frame.previous as unknown as HostInputProgress | undefined) {
-            hostInputStates.get(frame)!.objects = inputObjects;
+            hostInputStates.get(frame)!.objects = new Map([...hostInputStates.get(frame)!.objects ?? [], ...inputObjects]);
             reconnectHostInput(frame, options.hostInputIdentity);
           }
         } else {

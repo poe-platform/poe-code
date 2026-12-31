@@ -1,4 +1,4 @@
-import {hostInputStates, reconnectHostInput, resolveHostInputObject, type HostInputProgress, type HostInputIdentity} from "./interp/host-input-state.js";
+import {hostInputStates, reconnectHostInput, resolveHostInputIdentity, type HostInputProgress, type HostInputIdentity} from "./interp/host-input-state.js";
 import {invokeRawClosure} from "./interp/values.js";
 import {runCallTrampoline} from "./interp/tail-call.js";
 import {coerceThrownValue,createThrowCompletion,isCapturedException} from "./interp/exceptions.js";
@@ -1137,19 +1137,19 @@ class RealmState {
     const inputFrame = heap?.[String(inputReference?.id)];
     if (inputFrame?.kind === "host-input") {
       for (const id of this.hostCalls.inputPromiseOrder()) createInputPromiseBinding(undefined, id, {...this.bridgeOptions(), hostCalls: this.hostCalls});
-      const objects = new Map<string, object>();
+      const objects = new Map<string, object | symbol>();
       for (const [native, guest] of inputFrame.copies) {
         const closure = typeof guest === "object" && guest !== null && "kind" in guest && guest.kind === "ref" ? heap![String(guest.id)] : undefined;
         if (closure?.kind !== "host-function") continue;
         if (!("id" in native)) throw new TypeError("Missing host function identity.");
-        reconnectHostInputFunction(resolveHostInputObject(native.id, this.options.hostInputIdentity, objects), closure.capability, this.bridgeOptions());
+        reconnectHostInputFunction(resolveHostInputIdentity(native.id, this.options.hostInputIdentity, objects), closure.capability, this.bridgeOptions());
       }
       const restored = restoreExecution({sourceHash: snapshot!.sourceHash, currentAstNodeId: 0,
         ...(this.sourceType === undefined ? {} : {sourceType: this.sourceType}),
         scopeChain: [{id: "root", bindings: {execution: snapshot!.execution as import("./snapshot/serialize.js").SerializedSnapshotValue,
           ...(snapshot!.entryPointArgs === undefined ? {} : {entryPointArgs: snapshot!.entryPointArgs as import("./snapshot/serialize.js").SerializedSnapshotValue})}}],
         heap, callStack: [], pendingPromises: [], moduleBindings: {}
-      }, {...this.bridgeOptions(), source: this.source ?? "", globals: {sink: this.options.sink, random: this.random.next, clock: this.options.clock}}, this.lease.owner);
+      }, {...this.bridgeOptions(), source: this.source ?? "", moduleOptions: {hostInputIdentity: this.options.hostInputIdentity}, globals: {sink: this.options.sink, random: this.random.next, clock: this.options.clock}}, this.lease.owner);
       const args = restored.currentScope.lookup("entryPointArgs");
       if (args.found) {
         if (!Array.isArray(args.value)) throw new TypeError("Invalid saved entry-point arguments.");
@@ -1158,7 +1158,7 @@ class RealmState {
       const input = restored.currentScope.lookup("execution");
       if (!input.found || !hostInputStates.has(input.value as object)) throw new TypeError("Missing host input frame.");
       this.initialInput = input.value as unknown as HostInputProgress;
-      hostInputStates.get(this.initialInput)!.objects = objects;
+      hostInputStates.get(this.initialInput)!.objects = new Map([...hostInputStates.get(this.initialInput)!.objects ?? [], ...objects]);
       this.builtinBindings = restored.builtinBindings ?? createBuiltinBindings({budget: this.budget,
         compileOwner: this.lease.owner, sink: this.options.sink, clock: this.options.clock, random: this.random.next});
       snapshot = undefined;

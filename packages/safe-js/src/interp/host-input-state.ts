@@ -1,9 +1,10 @@
+import {wellKnownSymbols} from "./symbols.js";
 import type {SandboxValue} from "./values.js";
 
-/** Reconnect native inputs and active Map/Set iterators at their saved positions. */
+/** Reconnect native objects, Symbols, and active Map/Set iterators at their saved positions. */
 export type HostInputIdentity = {
-  id(value: object): string;
-  resolve(id: string): object;
+  id(value: object | symbol): string;
+  resolve(id: string): object | symbol;
 };
 
 export type HostInputReference<T> = {id: string} | {value: T};
@@ -42,11 +43,12 @@ export type HostInputProgress<T = SandboxValue, R = unknown> = {
 
 export const hostInputStates = new WeakMap<object, {
   seen: Map<object, SandboxValue>;
+  symbols?: Set<symbol>;
   identity?: HostInputIdentity;
   restored?: true;
   reading?: boolean;
-  ids?: Map<object, string>;
-  objects?: Map<string, object>;
+  ids?: Map<object | symbol, string>;
+  objects?: Map<string, object | symbol>;
 }>();
 
 export function mapHostInputProgress<T, U, R, S>(
@@ -76,45 +78,53 @@ export function captureHostInput<T>(progress: HostInputProgress, encode: (value:
   if (state.reading) throw new TypeError("Cannot snapshot an active host input read.");
   if (progress.frames.some(frame => frame.kind === "unsupported"))
     throw new TypeError("Cannot snapshot the active host input conversion.");
-  const ids = new Map<string, object>();
+  const ids = new Map<string, object | symbol>();
   const known = state.ids ??= new Map();
+  const symbols = new Set(state.symbols);
+  for (const frame of progress.frames) {
+    for (const key of [...frame.keys ?? [], ...(frame.properties ?? []).map(property => property.key)])
+      if (typeof key === "symbol") symbols.add(key);
+  }
+  for (const value of Object.values(wellKnownSymbols)) symbols.delete(value);
   const identify = (value: unknown): HostInputReference<T> => {
-    if ((typeof value !== "object" || value === null) && typeof value !== "function") return {value: encode(value as SandboxValue)};
-    if (state.identity === undefined) throw new TypeError("A partial host input containing objects requires hostInputIdentity.");
-    const id = known.get(value as object) ?? state.identity.id(value as object);
+    if (typeof value === "symbol" ? Object.values(wellKnownSymbols).includes(value)
+      : (typeof value !== "object" || value === null) && typeof value !== "function") return {value: encode(value as SandboxValue)};
+    if (state.identity === undefined) throw new TypeError("A partial host input containing objects or symbols requires hostInputIdentity.");
+    const id = known.get(value as object | symbol) ?? state.identity.id(value as object | symbol);
     if (typeof id !== "string" || id.length === 0) throw new TypeError("Host input IDs must be nonempty strings.");
-    if (ids.has(id) && ids.get(id) !== value) throw new TypeError("Host input IDs must identify distinct objects.");
-    ids.set(id, value as object);
-    known.set(value as object, id);
+    if (ids.has(id) && ids.get(id) !== value) throw new TypeError("Host input IDs must identify distinct inputs.");
+    ids.set(id, value as object | symbol);
+    known.set(value as object | symbol, id);
     return {id};
   };
-  return mapHostInputProgress({...progress, copies: [...state.seen]}, encode, identify);
+  return mapHostInputProgress({...progress, copies: [...state.seen, ...[...symbols].map(value => [value, value] as [symbol, SandboxValue])]}, encode, identify);
 }
 
 export function reconnectHostInput(progress: HostInputProgress, identity?: HostInputIdentity): void {
   const state = hostInputStates.get(progress)!;
   state.identity = identity;
   if (!state.restored) return;
-  const resolved = state.objects ?? new Map<string, object>();
+  const resolved = state.objects ?? new Map<string, object | symbol>();
   const native = (value: HostInputReference<SandboxValue>): unknown => {
     if ("value" in value) return value.value;
-    return resolveHostInputObject(value.id, identity, resolved);
+    return resolveHostInputIdentity(value.id, identity, resolved);
   };
   const restored = mapHostInputProgress(progress as HostInputProgress<SandboxValue, HostInputReference<SandboxValue>>, value => value, native);
   Object.assign(progress, restored);
-  state.seen = new Map(restored.copies as Array<[object, SandboxValue]>);
+  state.seen = new Map(restored.copies.filter(([native]) => typeof native !== "symbol") as Array<[object, SandboxValue]>);
+  state.symbols = new Set(restored.copies.flatMap(([native]) => typeof native === "symbol" ? [native] : []));
   state.ids = new Map([...resolved].map(([id, object]) => [object, id]));
   progress.copies = [];
   delete state.restored;
   delete state.objects;
 }
 
-export function resolveHostInputObject(id: string, identity: HostInputIdentity | undefined, objects: Map<string, object>): object {
+export function resolveHostInputIdentity(id: string, identity: HostInputIdentity | undefined, objects: Map<string, object | symbol>): object | symbol {
   const existing = objects.get(id);
   if (existing !== undefined) return existing;
   if (identity === undefined) throw new TypeError("Restoring this input requires hostInputIdentity.");
   const object = identity.resolve(id);
-  if ((typeof object !== "object" || object === null) && typeof object !== "function") throw new TypeError("Host input resolver must return an object.");
+  if ((typeof object !== "object" || object === null) && typeof object !== "function" && typeof object !== "symbol") throw new TypeError("Host input resolver must return an object or symbol.");
   if (identity.id(object) !== id) throw new TypeError("Host input resolver returned a different identity.");
   objects.set(id, object);
   return object;

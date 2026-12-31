@@ -1,7 +1,7 @@
 import {projectHeapModuleInputs} from "./replay-inputs.js";
 import { restrictedArgumentsAccessors } from "../interp/accessors.js";
 import {dynamicCompilations, type DynamicCompilationProgress} from "../parse/dynamic-compilation.js";
-import {hostInputStates, mapHostInputProgress, reconnectHostInput, resolveHostInputObject, type HostInputProgress} from "../interp/host-input-state.js";
+import {hostInputStates, mapHostInputProgress, reconnectHostInput, resolveHostInputIdentity, type HostInputProgress} from "../interp/host-input-state.js";
 import {buildDynamicCompilationSyntax} from "../parse/parser.js";
 import {mapImportExpression, mapBindingExpression, mapBinaryConversionState, mapUpdateExpression} from "../interp/generator-expression-state.js";
 import {reflectionFrames,reflectionMethods,mapReflectionFrame,type ReflectionFrame} from "../interp/reflection-frame.js";
@@ -292,6 +292,7 @@ type RestoreState = {
   compilation: CompileScope;
   heap: Record<string, SerializedHeapValue>;
   heapValueById: Map<number, RuntimeSnapshotValue>;
+  inputObjects: Map<string, object | symbol>;
   resolvingStorage: Set<number>;
   moduleBindings: Record<string, SandboxValue>;
   nodeById: Map<number, ParseResult>;
@@ -351,7 +352,7 @@ export function restore(
     }
 
     const suppliedModules = projectHeapModuleInputs(options.modules ?? {}, snapshot.heap);
-    const inputObjects = new Map<string, object>();
+    const inputObjects = new Map<string, object | symbol>();
     if (Object.values(snapshot.heap ?? {}).some(node => node.kind === "scope-frame" && node.moduleInput !== undefined)) {
       for (const frame of Object.values(snapshot.heap ?? {})) {
         if (frame.kind !== "host-input") continue;
@@ -359,7 +360,7 @@ export function restore(
           const closure = typeof guest === "object" && guest !== null && "kind" in guest && guest.kind === "ref" ? snapshot.heap![String(guest.id)] : undefined;
           if (closure?.kind !== "host-function" && closure?.kind !== "module-function") continue;
           if (!("id" in native)) throw new TypeError("Missing host input function identity.");
-          const value = resolveHostInputObject(native.id, options.moduleOptions?.hostInputIdentity, inputObjects);
+          const value = resolveHostInputIdentity(native.id, options.moduleOptions?.hostInputIdentity, inputObjects);
           const capability = closure.kind === "host-function" ? closure.capability : `host:${JSON.stringify([closure.module, ...closure.path])}`;
           reconnectHostInputFunction(value, capability, {...options, budget, compileOwner: operation.owner});
         }
@@ -401,7 +402,7 @@ export function restore(
       budget,
       compilation,
       heap: snapshot.heap ?? {},
-      heapValueById: new Map(),
+      heapValueById: new Map(), inputObjects,
       resolvingStorage: new Set(),
       moduleBindings: restoreModuleBindings(snapshot.moduleBindings, options.modules, {
         ...options.moduleOptions,
@@ -417,6 +418,24 @@ export function restore(
       scopeById: new Map(),
       scopeFrameById: new Map()
     };
+
+    // Input Symbols cross the bridge unchanged. Reconnect them before any
+    // property keys or saved values acquire a fresh heap identity.
+    for (const frame of Object.values(state.heap)) {
+      if (frame.kind !== "host-input") continue;
+      for (const [native, guest] of frame.copies) {
+        if (typeof guest !== "object" || guest === null || !("kind" in guest) || guest.kind !== "ref" || typeof guest.id !== "number") continue;
+        const symbol = state.heap[String(guest.id)];
+        if (symbol?.kind !== "symbol") continue;
+        if (!("id" in native)) throw new TypeError("Missing host input symbol identity.");
+        const value = resolveHostInputIdentity(native.id, options.moduleOptions?.hostInputIdentity, inputObjects);
+        if (typeof value !== "symbol" || value.description !== symbol.description || symbol.wellKnown !== undefined)
+          throw new TypeError("Host input resolver returned a different symbol.");
+        const existing = state.heapValueById.get(guest.id);
+        if (existing !== undefined && existing !== value) throw new TypeError("Conflicting host input symbol identities.");
+        state.heapValueById.set(guest.id, value);
+      }
+    }
 
     const guestFrames = new Map<number, Extract<SerializedHeapValue, { kind: "scope-frame" }>>();
     for (const [id, node] of Object.entries(state.heap)) {
@@ -1532,7 +1551,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
 
   if (serialized.kind === "host-input") {
     const progress = {} as HostInputProgress;
-    hostInputStates.set(progress, {seen: new Map(), restored: true});
+    hostInputStates.set(progress, {seen: new Map(), restored: true, objects: state.inputObjects});
     state.heapValueById.set(id, progress as unknown as SandboxValue);
     state.initializeIterators.push(() => {
       const {kind: ignoredKind, ...saved} = serialized;

@@ -427,7 +427,7 @@ export class CircuitSimulation {
         continue;
       }
       for (const pin of pins) connect(pins[0]!, pin);
-      if (["rail", "sweep", "am-source", "fm-source", "logic-input", "opamp", "decade"].includes(e.kind))
+      if (["rail", "sweep", "am-source", "fm-source", "logic-input", "opamp", "norton", "decade"].includes(e.kind))
         connect(pins[0]!, ground);
     }
     const initialCurrents = circuit.elements.map(e => e.kind === "current" ? e.params[0]! : e.kind === "inductor" ? e.params[1]! : 0);
@@ -478,7 +478,8 @@ export class CircuitSimulation {
     this.nodes = this.terminalKeys.map(pins => pins.map(node));
     let nodeCount = ids.size - 1;
     this.amplifierNodes = circuit.elements.map((e, i) => e.kind === "comparator"
-      ? [this.nodes[i]![1]!, this.nodes[i]![0]!, nodeCount++] : this.nodes[i]!);
+      ? [this.nodes[i]![1]!, this.nodes[i]![0]!, nodeCount++] : e.kind === "norton"
+        ? [this.nodes[i]![1]!, -1, this.nodes[i]![2]!] : this.nodes[i]!);
     this.junctionNodes = circuit.elements.map((e, i) => (e.type === "d" || e.kind === "led") && (e.params[6] ?? 0) > 0
       ? [nodeCount++, this.nodes[i]![1]!] : this.nodes[i]!);
     this.diacNodes = circuit.elements.map(e => e.kind === "diac" ? [nodeCount++, nodeCount++] : []);
@@ -518,7 +519,7 @@ export class CircuitSimulation {
     this.capacitorResistance = series;
     let size = this.nodeCount;
     this.sourceIndices = circuit.elements.map(e => {
-      const count = e.kind === "digital-comparator" ? 3 : e.kind === "bus-input" ? e.params[0]! : e.kind === "shift-register" ? e.type === "PisoShift" ? 1 : e.params[0]! : e.kind === "dac" ? 1 : e.kind === "adc" ? e.params[0]! : e.kind === "multiplexer" ? 1 : e.kind === "demultiplexer" ? 2 ** e.params[0]! : e.kind === "segment-decoder" ? 7 : e.kind === "vco" ? 3 : e.kind === "flip-flop" ? 2 : (e.kind === "decade" || e.kind === "binary-counter" || e.kind === "latch") ? e.params[0]! : ["ammeter", "wattmeter", "voltage", "rail", "sweep", "am-source", "fm-source", "opamp", "comparator", "phase-comparator", "current-conveyor", "logic-input", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind) ? 1 : 0;
+      const count = e.kind === "digital-comparator" ? 3 : e.kind === "bus-input" ? e.params[0]! : e.kind === "shift-register" ? e.type === "PisoShift" ? 1 : e.params[0]! : e.kind === "dac" ? 1 : e.kind === "adc" ? e.params[0]! : e.kind === "multiplexer" ? 1 : e.kind === "demultiplexer" ? 2 ** e.params[0]! : e.kind === "segment-decoder" ? 7 : e.kind === "vco" ? 3 : e.kind === "flip-flop" ? 2 : (e.kind === "decade" || e.kind === "binary-counter" || e.kind === "latch") ? e.params[0]! : ["ammeter", "wattmeter", "voltage", "rail", "sweep", "am-source", "fm-source", "opamp", "comparator", "norton", "phase-comparator", "current-conveyor", "logic-input", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind) ? 1 : 0;
       const offset = size; size += count; return count ? offset : -1;
     });
     this.size = size;
@@ -756,9 +757,9 @@ export class CircuitSimulation {
     // Gates and sampled switches do not request nonlinear iterations. A purely
     // linear circuit propagates one stage per step; analog devices can request
     // further solves that propagate those outputs within the same timestep.
-    const nonlinear = this.circuit.elements.some(e => ["diode", "led", "transistor", "mosfet", "jfet", "triode", "scr", "triac", "diac", "opamp", "comparator", "decade"].includes(e.kind));
+    const nonlinear = this.circuit.elements.some(e => ["diode", "led", "transistor", "mosfet", "jfet", "triode", "scr", "triac", "diac", "opamp", "comparator", "norton", "decade"].includes(e.kind));
     const hasLogic = this.circuit.elements.some(e => ["and", "nand", "or", "nor", "xor", "xnor", "flip-flop", "binary-counter", "latch", "shift-register", "phase-comparator", "segment-decoder", "rom", "adc", "dac", "multiplexer", "demultiplexer", "timer", "decade"].includes(e.kind));
-    const junctionOnly = !hasLogic && !this.circuit.elements.some(e => e.kind === "opamp" || e.kind === "comparator");
+    const junctionOnly = !hasLogic && !this.circuit.elements.some(e => e.kind === "opamp" || e.kind === "comparator" || e.kind === "norton");
     // Transistors and internal series junctions limit their own Newton steps.
     // Global damping as well changes their startup when logic is present.
     const hasJunction = this.circuit.elements.some((e, i) => ["diode", "led"].includes(e.kind)
@@ -821,6 +822,9 @@ export class CircuitSimulation {
       return (a < 0 ? 0 : solution[a]!) - (node < 0 ? 0 : solution[node]!);
     });
     const triacVoltages = thyristorVoltages.map(voltage => [voltage, -voltage]);
+    const nortonVoltages = this.nodes.map(([a = -1, b = -1]) => [
+      a < 0 ? 0 : solution[a]!, b < 0 ? 0 : solution[b]!, b < 0 ? 0 : -solution[b]!
+    ]);
     const diodeVoltages = this.junctionNodes.map(([a = -1, b = -1]) =>
       (a < 0 ? 0 : solution[a]!) - (b < 0 ? 0 : solution[b]!));
     for (let iteration = 0; iteration < (nonlinear ? this.limits.maxIterations : 1); iteration++) {
@@ -1154,7 +1158,33 @@ export class CircuitSimulation {
         const k = this.sourceIndices[i]!;
         voltageSource(a, -1, k, 0); add(k, b, -1);
         add(this.nodes[i]![2]!, k, e.params[0]!);
-      } else if (e.kind === "opamp" || e.kind === "comparator") {
+      } else if (e.kind === "opamp" || e.kind === "comparator" || e.kind === "norton") {
+        if (e.kind === "norton") {
+          const [plus = -1, minus = -1] = this.nodes[i]!;
+          // The plus diode is mirrored into the minus input. Reuse its full
+          // Newton tangent so coupled startup follows the same current law.
+          for (const [branch, value] of [at(plus), at(minus), -at(minus)].entries()) {
+            let voltage = value;
+            const thermal = .05173, saturation = 1 / Math.expm1(.805904783 / thermal);
+            const previous = nortonVoltages[i]![branch]!;
+            const critical = thermal * Math.log(thermal / (Math.SQRT2 * saturation));
+            if (voltage > critical && Math.abs(voltage - previous) > 2 * thermal) {
+              junctionLimited = true;
+              const ratio = 1 + (voltage - previous) / thermal;
+              voltage = previous > 0 ? ratio > 0 ? previous + thermal * Math.log(ratio) : critical : thermal * Math.log(voltage / thermal);
+            }
+            nortonVoltages[i]![branch] = voltage;
+            const exponential = Math.exp(Math.min(80, voltage / thermal));
+            const g = saturation * exponential / thermal + .01 * saturation;
+            const intercept = saturation * (exponential - 1) - g * voltage;
+            if (!branch) {
+              conductance(plus, -1, g); current(plus, -1, intercept);
+              add(minus, plus, g); current(minus, -1, intercept);
+            } else {
+              conductance(minus, -1, g); current(minus, -1, branch === 1 ? intercept : -intercept);
+            }
+          }
+        }
         const [a = -1, b = -1, output = -1] = this.amplifierNodes[i]!;
         if (e.kind === "comparator") {
           digital[i] = at(output) >= 2.5 ? 1 : 0;
@@ -1168,7 +1198,7 @@ export class CircuitSimulation {
         // Settle a large rail reversal with one additional solve. Repeated live
         // probes vary in how far dependent gates propagate; choose a stable,
         // deterministic path without an unbounded open-loop intermediate.
-        const reversal = !opampReversed.has(i) && difference * opampInputs[i]! < 0 && Math.abs(difference - opampInputs[i]!) > .1;
+        const reversal = e.kind !== "norton" && !opampReversed.has(i) && difference * opampInputs[i]! < 0 && Math.abs(difference - opampInputs[i]!) > .1;
         const rail = value > e.params[0]! ? e.params[0]! : value < e.params[1]! ? e.params[1]! : undefined;
         if (reversal) { opampReversed.add(i); opampTransition = true; }
         opampInputs[i] = difference;
@@ -1359,7 +1389,12 @@ export class CircuitSimulation {
     // instead of requiring an arbitrary common-mode voltage to stop moving.
     const devicesConverged = this.circuit.elements.every((e, i) => {
       if (e.kind === "decade") return false;
-      if (e.kind === "opamp" || e.kind === "comparator") {
+      if (e.kind === "opamp" || e.kind === "comparator" || e.kind === "norton") {
+        if (e.kind === "norton") {
+          const [plus = -1, minus = -1] = this.nodes[i]!;
+          const vp = plus < 0 ? 0 : next[plus]!, vm = minus < 0 ? 0 : next[minus]!;
+          if (![vp, vm, -vm].every((v, branch) => Math.abs(v - nortonVoltages[i]![branch]!) < .01)) return false;
+        }
         const [minus = -1, plus = -1] = this.amplifierNodes[i]!;
         const midpoint = e.params[0]! / 2 + e.params[1]! / 2;
         const afterInput = (plus < 0 ? 0 : next[plus]!) - (minus < 0 ? 0 : next[minus]!);
@@ -1368,8 +1403,11 @@ export class CircuitSimulation {
         // by at most 0.1 V. A linear segment leaving the rails still requires
         // another solve, even with a tiny differential-input correction.
         const sampledInput = (plus < 0 ? 0 : sampled[plus]!) - (minus < 0 ? 0 : sampled[minus]!);
+        // Norton clamp probes retain a linear output up to 0.1 V past a rail
+        // for one interval, then stamp the saturated segment on the next.
+        const railTolerance = e.kind === "norton" ? .1 : 0;
         return Math.abs(afterInput - sampledInput) <= .1
-          && (!opampLinear[i] || (after >= e.params[1]! && after <= e.params[0]!));
+          && (!opampLinear[i] || (after >= e.params[1]! - railTolerance && after <= e.params[0]! + railTolerance));
       }
       if (e.kind === "transistor" || e.kind === "mosfet" || e.kind === "jfet") {
         const pins = this.nodes[i]!, before = pins.map(at), after = pins.map(node => node < 0 ? 0 : next[node]!);
@@ -1481,7 +1519,7 @@ export class CircuitSimulation {
     const nextCrystals = new Map(this.crystals);
     const elements: ElementState[] = this.circuit.elements.map((e, i) => {
       const voltages = this.nodes[i]!.map(voltageAt);
-      const outputDevice = ["opamp", "comparator", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind);
+      const outputDevice = ["opamp", "comparator", "norton", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind);
       const voltage = e.kind === "bus-input" || e.kind === "label" ? voltages[0]! : e.kind === "bus-splitter" ? 0 : e.kind === "wire" ? voltages[0]! - voltages[voltages.length / 2]! : e.kind === "wattmeter" ? voltages[1]! - voltages[0]! : e.kind === "triode" ? voltages[0]! - voltages[2]! : e.kind === "timer" ? voltages[5]! - (voltages[7] ?? 0) : outputDevice ? voltages.at(-1)! : (voltages[0] ?? 0) - (voltages[1] ?? 0);
       let amperes = 0;
       if (e.kind === "resistor") amperes = voltage / e.params[0]!;
@@ -1611,6 +1649,13 @@ export class CircuitSimulation {
         amperes = -currents[e.type === "160" && !closed ? 2 : 1]!;
       }
       else if (e.kind === "logic-output" && e.flags & 4) currents[0] = voltages[0]! / 1e6;
+      else if (e.kind === "norton") {
+        const thermal = .05173, saturation = 1 / Math.expm1(.805904783 / thermal);
+        currents[0] = saturation * Math.expm1(voltages[0]! / thermal);
+        currents[1] = 2 * saturation * Math.sinh(voltages[1]! / thermal) + currents[0]!;
+        currents[2] = solution[this.sourceIndices[i]!]!;
+        amperes = 0;
+      }
       else if (e.kind === "comparator") currents[2] = voltages[2]! * ((digital[i] ? .05 : 0) + 1e-10);
       else if (outputDevice) currents[currents.length - 1] = amperes;
       else if (e.kind === "timer") {

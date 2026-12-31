@@ -8,7 +8,7 @@ const kinds: Readonly<Record<string, ElementKind>> = {
   Fuse: "fuse", "181": "lamp", WattmeterTrue: "wattmeter",
   w: "wire", rw: "wire", g: "ground", r: "resistor", ThermistorNTC: "resistor", m: "memristor", c: "capacitor", pc: "capacitor", l: "inductor", T: "transformer", cr: "crystal", Gyrator: "gyrator",
   v: "voltage", R: "rail", A: "rail", n: "rail", "172": "rail", "170": "sweep", i: "current", s: "switch", S: "switch", O: "probe", p: "probe", "211": "audio-output", x: "text", b: "box", Line: "line", ln: "label", "207": "label",
-  "187": "spark-gap", "370": "ammeter", "200": "am-source", AM: "am-source", "201": "fm-source", FM: "fm-source", Comparator: "comparator", "182": "schmitt", "183": "schmitt", "178": "relay", "171": "transmission-line", "174": "potentiometer", "179": "current-conveyor", "159": "analog-switch", "160": "analog-switch", d: "diode", z: "diode", "176": "diode", "175": "diode", "162": "led", a: "opamp", f: "mosfet", j: "jfet", L: "logic-input", M: "logic-output", I: "inverter",
+  "187": "spark-gap", "370": "ammeter", "200": "am-source", AM: "am-source", "201": "fm-source", FM: "fm-source", Comparator: "comparator", nor: "norton", "182": "schmitt", "183": "schmitt", "178": "relay", "171": "transmission-line", "174": "potentiometer", "179": "current-conveyor", "159": "analog-switch", "160": "analog-switch", d: "diode", z: "diode", "176": "diode", "175": "diode", "162": "led", a: "opamp", f: "mosfet", j: "jfet", L: "logic-input", M: "logic-output", I: "inverter",
   "150": "and", "151": "nand", "152": "or", "153": "nor", "154": "xor", Xnor: "xnor", "155": "flip-flop", "156": "flip-flop", "158": "vco", "161": "phase-comparator", "165": "timer", "163": "decade", "164": "binary-counter", "168": "latch", "419": "decimal-display", ROM: "rom", SipoShift: "shift-register", PisoShift: "shift-register", "166": "dac", "167": "adc", "184": "multiplexer", "185": "demultiplexer", "157": "segment-display", SevenSegDecoder: "segment-decoder", t: "transistor"
 };
 
@@ -291,7 +291,10 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       if (params.slice(1).some(c => c < 0 || c > 1)) fail("LED color channels must be between 0 and 1");
       if (flags & 2 && words[6] === "default-led") params.push(3.73 * .025865, 9.32e-11, .042);
     } else if (kind === "comparator") params = [15, -15, 100000, number(6, 0)];
-    else if (kind === "opamp") {
+    else if (kind === "norton") {
+      if (flags & ~3) fail("unsupported Norton layout");
+      params = [12, 0, 100000, number(6, 0)];
+    } else if (kind === "opamp") {
       params = [number(6, 15), number(7, -15), xml ? number(8, 100000) : flags & 4 ? 1000 : 100000,
         xml ? number(9, 0) : number(10, 0) - number(9, 0)];
       if (!Number.isFinite(params[3])) fail("op-amp saved input numerical overflow");

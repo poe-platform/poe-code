@@ -89,7 +89,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): { reco
     }
     if (name === "adj") continue;
     if (records.length > limits.maxElements) throw new Error("circuit element limit exceeded");
-    if ((element.children.length && name !== "cr" && name !== "Comparator") || (element.text.trim() && name !== "rw" && name !== "ROM")) throw new Error(`unsupported nested content in <${name}>`);
+    if ((element.children.length && name !== "cr" && name !== "Comparator" && name !== "nor") || (element.text.trim() && name !== "rw" && name !== "ROM")) throw new Error(`unsupported nested content in <${name}>`);
     const attributes = new Map(element.attributes.map(a => [a.name, a.value]));
     const get = (key: string, fallback = ""): string => {
       const value = attributes.get(key); attributes.delete(key); return value ?? fallback;
@@ -125,14 +125,14 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): { reco
       flags = String(model?.flags ?? 22);
       params = [...(model?.params ?? ["1", ".2", "0", ".05", "1000000", ".02", "20", ".015", ".005", "0"])];
       params[2] = get("i", "0"); params[9] = get("ip", "0");
-    } else if (name === "Comparator") {
+    } else if (name === "Comparator" || name === "nor") {
       let saved = "0";
-      if (element.children.length > 1) throw new Error("invalid comparator saved state");
+      if (element.children.length > 1) throw new Error(`invalid ${name === "nor" ? "Norton" : "comparator"} saved state`);
       for (const child of element.children) {
         const state = new Map(child.attributes.map(a => [a.name, a.value]));
         if (child.name !== "a" || child.namespace || child.children.length || child.text.trim()
-          || state.get("ix") !== "0" || [...state.keys()].some(key => !["ix", "vd"].includes(key)))
-          throw new Error("unsupported comparator saved state");
+          || state.get("ix") !== (name === "nor" ? "3" : "0") || [...state.keys()].some(key => !["ix", "vd"].includes(key)))
+          throw new Error(`unsupported ${name === "nor" ? "Norton" : "comparator"} saved state`);
         saved = state.get("vd") ?? "0";
       }
       params = [saved];

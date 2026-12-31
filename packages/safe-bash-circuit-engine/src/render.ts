@@ -246,6 +246,22 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       emit(text(px, py + 4, formatQuantity(element.params[1] ? measurement.averagePower ?? 0 : measurement.voltage * measurement.current, "W"), palette.text));
       emit("</g>"); continue;
     }
+    if (element.expression !== undefined && element.params[0]) {
+      const count = element.params[0], spacing = element.flags & 1 ? 16 : 32;
+      const left = x + spacing / 2, right = x + 2.5 * spacing;
+      emit(`<rect x="${left}" y="${y - spacing / 2}" width="${2 * spacing}" height="${Math.max(2, count) * spacing}" rx="8" fill="${palette.surface}" stroke="${palette.border}"/>`);
+      elementPins(element, circuit.flags).forEach(([px, py], pin) => {
+        const input = pin < count, edge = input ? left : right;
+        emit(`<path data-controlled-pin="${pin}" d="M${px} ${py}H${edge}" stroke="${voltageColor(measurement.voltages[pin]!)}"/>`);
+        emit(text(edge + (input ? 1 : -1) * spacing / 2, py + 3,
+          input ? String.fromCharCode(65 + pin) : `${element.kind === "controlled-voltage" ? "V" : "I"}${pin === count ? "+" : "−"}`, palette.muted, spacing === 16 ? 8 : 10));
+        if (!input && Math.abs(measurement.currents[pin]!) > 1e-10) {
+          const phase = (((measurement.secondaryCharge ?? 0) * (pin === count ? 50_000 : -50_000)) % 1 + 1) % 1;
+          emit(`<circle cx="${f(px + (edge - px) * phase)}" cy="${py}" r="2" fill="${palette.accent}" stroke="none"/>`);
+        }
+      });
+      emit("</g>"); continue;
+    }
     if (element.kind === "gyrator") {
       const pins = elementPins(element, circuit.flags), middle = (x + ex) / 2;
       const half = Math.min(12, Math.abs(ex - x) / 4), top = Math.min(y, y + element.params[1]!), height = Math.abs(element.params[1]!);
@@ -393,6 +409,12 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     let currentLead = left;
     const lead = (): void => emit(`<path d="M0 0H${f(left)}M${f(right)} 0H${f(length)}"/>`);
     if (element.kind === "wire" || element.kind === "label" || element.kind === "bus-input") emit(`<path d="M0 0H${f(length)}"${busWidth > 1 ? ` stroke-width="4" data-bus-width="${busWidth}"` : ""}/>`);
+    else if (element.expression !== undefined) {
+      emit(`<path d="M0 0H${f(left)}"/><path d="M${f(right)} 0H${f(length)}" stroke="${voltageColor(measurement.voltages[1]!)}"/>`);
+      emit(`<path data-controlled-symbol="${element.kind}" d="M${f(left)} 0L${f(center)} -18L${f(right)} 0L${f(center)} 18Z" fill="${palette.surface}"/>`);
+      if (element.kind === "controlled-current") emit(`<path d="M${f(center - 9)} 0H${f(center + 9)}m-5 -4l5 4l-5 4"/>`);
+      else { emit(uprightText(center - 9, 0, "−", 10)); emit(uprightText(center + 9, 0, "+", 10)); }
+    }
     else if (element.kind === "resistor" || element.kind === "potentiometer") {
       lead();
       emit(`<rect x="${f(left)}" y="-6" width="${f(right - left)}" height="12" rx="2" fill="${palette.surface}"/>`);
@@ -705,6 +727,8 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         : vertical
         ? [[mx + halfWidth + clearance, my + 4], [mx - halfWidth - clearance, my + 4]]
         : [[mx, my - (element.kind === "led" ? 38 : 24)], [mx, my + 30]];
+      if (!vertical && (element.kind === "ammeter" || element.kind === "probe" && element.flags & 2))
+        candidates.push([mx + halfWidth + 24, my + 4], [mx - halfWidth - 24, my + 4]);
       const sides = [...candidates];
       for (const shift of [-20, 20, -40, 40]) for (const side of sides) {
         candidates.push([side[0]!, side[1]! + shift]);
@@ -716,6 +740,10 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         const intersects = (left: number, top: number, right: number, bottom: number): boolean => box.left < right && box.right > left && box.top < bottom && box.bottom > top;
         let penalty = labelBoxes.filter(b => intersects(b.left, b.top, b.right, b.bottom)).length * 10;
         for (const other of circuit.elements) {
+          if ((other.kind === "ammeter" || other.kind === "probe") && other.flags & 2) {
+            const cx = (other.start[0] + other.end[0]) / 2, cy = (other.start[1] + other.end[1]) / 2;
+            if (intersects(cx - 16, cy - 16, cx + 16, cy + 16)) penalty += 4;
+          }
           if (["voltage", "current", "sweep", "am-source", "fm-source"].includes(other.kind) || (other.kind === "rail" && other.type !== "A" && other.params[0]! > 0)) {
             const terminal = other.kind === "rail" || other.kind === "sweep" || other.kind === "am-source" || other.kind === "fm-source";
             const cx = terminal ? other.end[0] : (other.start[0] + other.end[0]) / 2;

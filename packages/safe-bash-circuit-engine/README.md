@@ -43,6 +43,8 @@ starting with `/` display an active-low overbar. Saved states, explicit source p
 op-amp gain are preserved. XML ICs and additional electrical models are still
 unsupported; unknown components or electrical attributes produce errors.
 DTD declarations are rejected and XML parsing is bounded by resource limits.
+Controlled voltage/current sources (`212`/`213`, XML `<VCVS>`/`<VCCS>`, `<cv>`/`<ci>`) support bounded arithmetic expressions, `abs`, `sin`, `cos`, `step`, `clamp`, and `pwl`. Chip inputs use `a`, `b`, and subsequent letters; named voltage probes and ammeters use `v(name)`/`i(name)`, with `dvdt(name)`/`didt(name)` for derivatives. `t`, `timestep`, and `lastoutput` support ramps and discrete integration. Expressions never execute JavaScript. Unknown names and unsupported syntax produce errors.
+
 XML voltage sources and rails support internal series resistance (`ir`), including voltage drop under load and finite current between parallel supplies. Their labels retain the specified voltage.
 Noise sources start at zero, then hold one uniform sample per timestep between bias minus amplitude and bias plus amplitude. Reset reproduces the local noise sequence.
 Variable rails retain the saved slider setting at its original resolution;

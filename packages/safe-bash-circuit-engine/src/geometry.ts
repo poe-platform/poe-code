@@ -167,6 +167,11 @@ export function elementPins(element: CircuitElement, circuitFlags = 0): readonly
     const [x, y] = element.start, right = element.end[0], bottom = y + element.params[5]!;
     return [[x, y], [right, element.flags & 4 ? bottom : y], [x, bottom], [right, element.flags & 4 ? y : bottom]];
   }
+  if ((element.kind === "controlled-voltage" || element.kind === "controlled-current") && element.params[0]) {
+    const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32;
+    return [...Array.from({ length: element.params[0] }, (_, pin) => [x, y + pin * spacing] as Point),
+      [x + 3 * spacing, y], [x + 3 * spacing, y + spacing]];
+  }
   if (element.kind === "gyrator") {
     const [x, y] = element.start, right = element.end[0], bottom = y + element.params[1]!;
     return [[x, y], [right, y], [x, bottom], [right, bottom]];

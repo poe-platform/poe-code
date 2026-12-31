@@ -24,6 +24,30 @@ test.each(native.cases)("loads native customizer values: $name", async row => {
   for (const line of row.output.split("\n").filter(line => line.startsWith("WARNING:"))) expect(result.stderr).toContain(line.slice(0, line.indexOf(" in file")));
 });
 
+// Recorded OpenSCAD 2026.11-RC1 behavior: only ASCII whitespace is accepted.
+for (const mode of ["CLI", "SDK"]) test.each([
+  ["plain", "", true], ["space", " ", true], ["tab", "\t", true],
+  ["LF", "\n", true], ["CR", "\r", true], ["VT", "\v", true], ["FF", "\f", true],
+  ["NBSP", "\u00a0", false], ["em space", "\u2003", false]
+] as const)(`loads Boolean presets with %s through ${mode}`, async (_name, whitespace, accepted) => {
+  for (const initial of [false, true]) for (const [token, value] of [["false", false], ["true", true], ["0", false], ["1", true]] as const) {
+    for (const saved of new Set([whitespace + token, token + whitespace, whitespace + token + whitespace])) {
+      const source = `a=${initial};\necho([is_num(a),is_bool(a),is_string(a),is_list(a),a]);`;
+      const parameters = JSON.stringify({ parameterSets: { Saved: { a: saved } } });
+      const result = await run(source, parameters, mode === "CLI" ? ["-p", "params.json", "-P", "Saved"] : [],
+        mode === "SDK" ? { parameterFile: "params.json", parameterSet: "Saved" } : {});
+      try {
+        expect(result.exitCode, result.stderr).toBe(0);
+        expect(result.stderr).toBe("");
+        expect(new TextDecoder().decode(await readFuseFile(result.fs, "/out.echo")))
+          .toBe(`ECHO: [false, true, false, false, ${accepted ? value : initial}]\n`);
+        expect(new TextDecoder().decode(await readFuseFile(result.fs, "/model.scad"))).toBe(source);
+        expect(new TextDecoder().decode(await readFuseFile(result.fs, "/params.json"))).toBe(parameters);
+      } finally { await result.fs.destroy(); }
+    }
+  }
+});
+
 test("ignores a missing parameter set", async () => {
   const result = await run("a=1;echo(a);", { parameterSets: { Saved: { a: "3" } } }, ["-p", "params.json", "-P", "Missing"]);
   expect(result.exitCode).toBe(0);

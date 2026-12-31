@@ -89,7 +89,11 @@ export async function customizerDefinitions(source: string, values: Record<strin
     let value: typeof initial | undefined;
     if (typeof initial === "number") value = number(text);
     else if (typeof initial === "string") value = text;
-    else if (typeof initial === "boolean") value = text === "true" || text === "1" ? true : text === "false" || text === "0" ? false : undefined;
+    else if (typeof initial === "boolean") {
+      // Native accepts ASCII whitespace, but not Unicode whitespace such as NBSP.
+      const boolean = /^[ \t\n\r\v\f]*(true|false|1|0)[ \t\n\r\v\f]*$/.exec(text);
+      if (boolean) value = boolean[1] === "true" || boolean[1] === "1";
+    }
     else {
       const vector = text.trim();
       if (vector.startsWith("[") && vector.endsWith("]")) {

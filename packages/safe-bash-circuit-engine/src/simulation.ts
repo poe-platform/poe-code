@@ -250,6 +250,7 @@ export class CircuitSimulation {
   private relays = new Map<number, { position: number; target: number; contact: number }>();
   private readonly relayLinks = new Map<number, number>();
   private relayCoils = new Map<number, { stage: number; position: number; filtered: number; changed: number }>();
+  private threePhaseMotors = new Map<number, { d: number; q: number; speed: number }>();
   private batteries = new Map<number, { voltage: number; current: number }>();
   private tailCharges = new Map<number, { charge: number; current: number }>();
   private varactorCurrents = new Map<number, number>();
@@ -438,6 +439,10 @@ export class CircuitSimulation {
       }
       if (e.kind === "wattmeter") {
         connect(pins[0]!, pins[1]!); connect(pins[2]!, pins[3]!);
+        continue;
+      }
+      if (e.kind === "three-phase-motor") {
+        for (let winding = 0; winding < 3; winding++) connect(pins[winding * 2]!, pins[winding * 2 + 1]!);
         continue;
       }
       if (e.kind === "tapped-transformer") {
@@ -752,7 +757,7 @@ export class CircuitSimulation {
       this.relayCoils.set(i, { stage: previous?.stage ?? e.params[7]!, position: previous?.position ?? e.params[8]!, filtered: 0, changed: previous?.changed ?? 0 });
     }
     this.tailCharges.clear();
-    this.batteries.clear();
+    this.batteries.clear(); this.threePhaseMotors.clear();
     for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "battery")
       this.batteries.set(i, { voltage: 0, current: 0 });
     this.gateDelays.clear();
@@ -794,6 +799,7 @@ export class CircuitSimulation {
         temperature: this.resetBias ? 300 : e.params[0]!,
         resistance: lampResistance(this.resetBias ? 300 : e.params[0]!, e.params)
       } : {}),
+      ...(e.kind === "three-phase-motor" ? { angularVelocity: 0, rotorAngle: this.state?.elements[i]?.rotorAngle ?? 0, windingCharges: [0, 0, 0] } : {}),
       ...(e.kind === "dc-motor" ? { angularVelocity: 0, rotorAngle: this.state?.elements[i]?.rotorAngle ?? e.params[7]! } : {}),
       ...(e.kind === "battery" ? { stateOfCharge: Math.min(1, e.params[this.resetBias ? 4 : 5]!) } : {}),
       voltage: e.type === "176" ? e.params[1]! : e.kind === "capacitor" ? this.initialCapacitorVoltages[i]! : e.kind === "crystal" ? this.resetBias ? .001 : e.params[4]! : 0,
@@ -881,6 +887,7 @@ export class CircuitSimulation {
   snapshot(): CircuitState {
     return { time: this.state.time, elements: this.state.elements.slice(0, this.circuit.elements.length).map(e => ({ ...e, voltages: [...e.voltages], currents: [...e.currents],
       ...(e.voltageProfile ? { voltageProfile: [...e.voltageProfile] } : {}),
+      ...(e.windingCharges ? { windingCharges: [...e.windingCharges] } : {}),
       ...(e.ledBrightness ? { ledBrightness: [...e.ledBrightness] } : {}) })),
       ...(this.solverCircuit.scopes?.length ? { scopes: this.scopeHistory.snapshot() } : {}) };
   }
@@ -997,6 +1004,25 @@ export class CircuitSimulation {
       const contact = target !== previous.target || position > 0 && position < 1 ? 2 : position;
       const inductive = e.params[1]! / timeStep, conductance = 1 / (inductive + e.params[6]!);
       return [i, { position, target, contact, conductance, source: this.state.elements[i]!.current * inductive * conductance }] as const;
+    }));
+    const threePhaseMotors = new Map(this.solverCircuit.elements.flatMap((e, i) => {
+      if (e.kind !== "three-phase-motor") return [];
+      const previous = this.state.elements[i]!, rotor = this.threePhaseMotors.get(i) ?? { d: 0, q: 0, speed: 0 };
+      const ia = previous.currents[0]!, ib = previous.currents[2]!, ic = previous.currents[4]!;
+      const sd = (2 * ia - ib - ic) / 3, sq = (ib - ic) / Math.sqrt(3), zero = (ia + ib + ic) / 3;
+      const [rs, rr, ls, lr, lm, friction, inertia] = e.params as readonly [number, number, number, number, number, number, number];
+      // Public loaded controls identify explicit mechanical sampling, followed
+      // by backward-Euler coupled stator/rotor windings in d/q coordinates.
+      const torque = 1.5 * lm * (sd * rotor.q - sq * rotor.d);
+      const speed = (1 - friction * timeStep / inertia) * rotor.speed + 6 * torque * timeStep / inertia;
+      const a = ls / timeStep + rs, c = lr / timeStep + rr, m = lm / timeStep, determinant = a * c - m * m;
+      const rd = (lm * sd + lr * rotor.d) / timeStep + speed * (lr * rotor.q + lm * sq) / 1.5;
+      const rq = (lm * sq + lr * rotor.q) / timeStep - speed * (lr * rotor.d + lm * sd) / 1.5;
+      const hd = (c * (ls * sd + lm * rotor.d) / timeStep - m * rd) / determinant;
+      const hq = (c * (ls * sq + lm * rotor.q) / timeStep - m * rq) / determinant;
+      const h0 = ls / timeStep * zero / a, conductance = c / determinant, common = (1 / a - conductance) / 3;
+      return [[i, { conductance, common, sources: [hd + h0, -.5 * hd + Math.sqrt(3) / 2 * hq + h0,
+        -.5 * hd - Math.sqrt(3) / 2 * hq + h0], rd, rq, c, m, speed }] as const];
     }));
     const tappedTransformers = new Map(this.solverCircuit.elements.flatMap((e, i) => {
       if (e.kind !== "tapped-transformer") return [];
@@ -1279,6 +1305,17 @@ export class CircuitSimulation {
         for (let port = 0; port < 2; port++) {
           conductance(pins[port + 2]!, pins[port]!, 1 / e.params[1]!);
           current(pins[port]!, pins[port + 2]!, line.incoming[port]! / e.params[1]!);
+        }
+      } else if (e.kind === "three-phase-motor") {
+        const motor = threePhaseMotors.get(i)!, pins = this.nodes[i]!;
+        for (let winding = 0; winding < 3; winding++) {
+          const a = pins[2 * winding]!, b = pins[2 * winding + 1]!;
+          current(a, b, motor.sources[winding]!);
+          for (let port = 0; port < 3; port++) {
+            const c = pins[2 * port]!, d = pins[2 * port + 1]!;
+            const g = motor.common + (winding === port ? motor.conductance : 0);
+            add(a, c, g); add(a, d, -g); add(b, c, -g); add(b, d, g);
+          }
         }
       } else if (e.kind === "tapped-transformer") {
         const t = tappedTransformers.get(i)!, pins = this.nodes[i]!;
@@ -2047,6 +2084,7 @@ export class CircuitSimulation {
     const nextTailCharges = new Map<number, { charge: number; current: number }>();
     const nextVaractorCurrents = new Map<number, number>();
     const nextCrystals = new Map(this.crystals);
+    const nextThreePhaseMotors = new Map(this.threePhaseMotors);
     const nextBatteries = new Map(this.batteries);
     const elements: ElementState[] = this.solverCircuit.elements.map((e, i) => {
       const voltages = this.nodes[i]!.map(voltageAt);
@@ -2055,7 +2093,7 @@ export class CircuitSimulation {
       const voltage = e.type === "IGBT" && e.kind === "subcircuit" ? voltages[1]! - voltages[2]! : e.kind === "bus-input" || e.kind === "label" ? voltages[0]! : e.kind === "bus-splitter" ? 0 : e.kind === "wire" ? voltages[0]! - voltages[voltages.length / 2]! : e.kind === "wattmeter" ? voltages[1]! - voltages[0]! : e.kind === "triode" ? voltages[0]! - voltages[2]! : e.kind === "timer" ? voltages[5]! - (voltages[7] ?? 0) : outputDevice ? voltages.at(-1)! : (voltages[0] ?? 0) - (voltages[1] ?? 0);
       let amperes = 0;
       if (e.kind === "resistor" || e.kind === "probe" && e.params[0]! > 0) amperes = voltage / e.params[0]!;
-      let motor: { angularVelocity: number; rotorAngle: number } | undefined;
+      let motor: { angularVelocity: number; rotorAngle: number; windingCharges?: readonly number[] } | undefined;
       if (e.kind === "dc-motor") {
         const previous = this.state.elements[i]!, trial = motorTrials.get(i)!;
         amperes = trial.current;
@@ -2186,6 +2224,25 @@ export class CircuitSimulation {
           currents[common] = currents[common]! + branch;
           currents[post] = -branch + (e.flags & 16 ? voltages[post]! / e.params[4]! : 0);
         }
+      }
+      else if (e.kind === "three-phase-motor") {
+        const t = threePhaseMotors.get(i)!;
+        const windingVoltages = [0, 2, 4].map(pin => voltages[pin]! - voltages[pin + 1]!);
+        const common = t.common * windingVoltages.reduce((sum, v) => sum + v, 0);
+        for (let winding = 0; winding < 3; winding++) {
+          currents[2 * winding] = t.conductance * windingVoltages[winding]! + common + t.sources[winding]!;
+          currents[2 * winding + 1] = -currents[2 * winding]!;
+        }
+        const sd = (2 * currents[0]! - currents[2]! - currents[4]!) / 3, sq = (currents[2]! - currents[4]!) / Math.sqrt(3);
+        const d = (t.rd - t.m * sd) / t.c, q = (t.rq - t.m * sq) / t.c;
+        if (![d, q, t.speed].every(Number.isFinite)) throw new Error("circuit numerical overflow");
+        nextThreePhaseMotors.set(i, { d, q, speed: t.speed });
+        amperes = -q;
+        // The two-pole-pair motor has electrical speed 2/3 of this scaled state.
+        const rotorAngle = (previous.rotorAngle! + t.speed / 3 * timeStep) % (2 * Math.PI);
+        const windingCharges = [0, 1, 2].map(winding => previous.windingCharges![winding]! + currents[2 * winding]! * timeStep);
+        if (![rotorAngle, ...windingCharges].every(Number.isFinite)) throw new Error("circuit numerical overflow");
+        motor = { angularVelocity: t.speed / 3, rotorAngle, windingCharges };
       }
       else if (e.kind === "tapped-transformer") {
         const t = tappedTransformers.get(i)!;
@@ -2360,7 +2417,7 @@ export class CircuitSimulation {
         elements[i] = { ...elements[i]!, secondaryCharge };
       }
     }
-    this.tailCharges = nextTailCharges;
+    this.tailCharges = nextTailCharges; this.threePhaseMotors = nextThreePhaseMotors;
     this.crystals = nextCrystals; this.varactorCurrents = nextVaractorCurrents; this.relays = relays; this.batteries = nextBatteries; this.relayCoils = relayCoils;
     for (const [i, line] of this.transmissionLines) {
       const voltages = elements[i]!.voltages;

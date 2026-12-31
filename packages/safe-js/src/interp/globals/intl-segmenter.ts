@@ -1,4 +1,4 @@
-import type { Budget } from "../budget.js";
+import {isFatalSandboxError, resumableBudgetErrors, type Budget} from "../budget.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
 import { readPropertyDescriptor } from "../accessors.js";
 import { createIntlSupportedLocalesOf, canonicalizeGuestLocales, convertIntlOption, intlOptionsObject, readIntlProperty, type LocaleListState, type IntlOptionState } from "../intl-options.js";
@@ -8,7 +8,7 @@ import { createIntrinsicObject, getSandboxPropertyDescriptor, materializeFunctio
 import { reflectionMethods } from "../reflection-frame.js";
 import type { PropertyOperationState } from "../property-operation-state.js";
 import { retainValues } from "../resources.js";
-import { sandboxNumber, sandboxString } from "../string-coercion.js";
+import { objectToPrimitive, sandboxNumber } from "../string-coercion.js";
 import { allocateIntrinsicData, allocateProducedSandboxValue, createSandboxClosure, type SandboxClosure, type SandboxValue } from "../values.js";
 
 const supportedLocalesOf = Intl.Segmenter.supportedLocalesOf;
@@ -93,14 +93,26 @@ export function createSegmenterConstructor(realmBudget: Budget): SandboxClosure 
         const receiver = context?.thisValue;
         segmenterState(receiver);
         const frame = context?.reflectionFrame;
-        const progress = (frame?.state ?? {phase: "input", index: 0}) as {phase: "input" | "cost"; index: number; text?: string};
+        const progress = (frame?.state ?? {phase: "input", index: 0}) as {phase: "input" | "admit" | "cost"; index: number; text?: string};
         if (frame !== undefined) frame.state = progress;
         const release = retainValues(budget, () => [receiver, input, progress]);
         try {
           if (progress.phase === "input") {
-            progress.text = await sandboxString(input, budget, context, new Set(),
-              frame === undefined ? undefined : frame.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+            const primitive = input !== null && typeof input === "object"
+              ? await objectToPrimitive(input, budget, context, new Set(), "string", false,
+                frame === undefined ? undefined : frame.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}) : input;
+            if (typeof primitive === "symbol") throw new TypeError("Cannot convert a Symbol value to a string");
+            if (typeof primitive === "function") throw new TypeError("Expected a sandbox value.");
+            progress.text = String(primitive);
             if (frame !== undefined) delete frame.conversion;
+            progress.phase = "admit";
+          }
+          if (progress.phase === "admit") {
+            try {budget.allocateString(progress.text!);}
+            catch (error) {
+              if (frame !== undefined && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+              throw error;
+            }
             progress.phase = "cost";
           }
           while (progress.index < progress.text!.length) {

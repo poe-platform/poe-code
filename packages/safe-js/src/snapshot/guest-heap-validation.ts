@@ -3847,12 +3847,14 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         length = source.input.length + (node.operation === "Segments.iterator" ? 0 : 1);
       }
       if (segment || containing) {
-        if (progress.phase !== "input" && progress.phase !== "cost") throw new TypeError("Invalid Segmenter method phase.");
+        if (progress.phase !== "input" && progress.phase !== "cost" && !(segment && progress.phase === "admit"))
+          throw new TypeError("Invalid Segmenter method phase.");
         if (progress.phase === "input") {
           if (index !== 0 || progress.text !== undefined || progress.offset !== undefined || node.conversion === undefined)
             throw new TypeError("Invalid Segmenter input conversion.");
         } else if (segment) {
           if (typeof progress.text !== "string") throw new TypeError("Missing Segmenter input string.");
+          if (progress.phase === "admit" && index !== 0) throw new TypeError("Invalid Segmenter admission position.");
           length = progress.text.length;
         } else if (!(typeof progress.offset === "number" && Number.isInteger(progress.offset)) &&
             !(progress.offset !== null && typeof progress.offset === "object" && record(progress.offset).kind === "number" && ["Infinity", "-Infinity", "-0"].includes(String(record(progress.offset).value))))

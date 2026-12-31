@@ -323,7 +323,14 @@ function* meshTree(mesh: Mesh, epsilon: number, budget: GeometryBudget): Generat
   if (faces.length > 32) {
     const bounds = meshBounds(mesh), origin: Vec3 = [0, 0, 0];
     for (const axis of [0, 1, 2] as const) origin[axis] = bounds.min[axis] + (bounds.max[axis] - bounds.min[axis]) / 2;
-    root.convex = { origin, group: yield* groupPlanes(faces.map(face => face.plane), origin, budget) };
+    // Coplanar hull triangles share a half-space. Retain every boundary face
+    // below, but classify against each exactly equal plane only once.
+    const planes = new Map<string, Plane>();
+    for (const face of faces) {
+      if (budget.step()) yield;
+      planes.set(`${face.plane.normal.join(",")},${face.plane.distance}`, face.plane);
+    }
+    root.convex = { origin, group: yield* groupPlanes([...planes.values()], origin, budget) };
   }
   // A convex solid is the intersection of the back half-spaces of its faces.
   // Its BSP has no front branches, so no polygon partitioning is necessary.

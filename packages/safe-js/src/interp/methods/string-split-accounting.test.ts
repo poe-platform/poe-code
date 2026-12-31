@@ -90,6 +90,41 @@ it.each([false, true])("observes mutations through an array iterator alias (held
   }
 });
 
+it("preserves a replaced native array iterator next method", () => {
+  const prototype = Object.getPrototypeOf([][Symbol.iterator]());
+  const descriptor = Object.getOwnPropertyDescriptor(prototype, "next")!;
+  const observed: unknown[] = [];
+  let result: SandboxArray;
+  Object.defineProperty(prototype, "next", {...descriptor, value: function () {
+    const result = Reflect.apply(descriptor.value, this, []);
+    if (result.value === "left" || result.value === "right") observed.push(result.value);
+    return result;
+  }});
+  try {result = split(",");}
+  finally {Object.defineProperty(prototype, "next", descriptor);}
+  expect(result).toEqual(["left", "right"]);
+  expect(observed).toEqual(["left", "right"]);
+});
+
+it("preserves native iterator cleanup on a foreign admission path", () => {
+  const prototype = Object.getPrototypeOf([][Symbol.iterator]());
+  const descriptor = Object.getOwnPropertyDescriptor(prototype, "return");
+  const next = prototype.next;
+  let closed = 0, failure: unknown;
+  Object.defineProperty(prototype, "return", {configurable: true, value: function () {
+    if (Reflect.apply(next, this, []).value === "right") closed++;
+    return {};
+  }});
+  try {split(",", new Budget({stringLength: 3}));}
+  catch (error) {failure = error;}
+  finally {
+    if (descriptor === undefined) Reflect.deleteProperty(prototype, "return");
+    else Object.defineProperty(prototype, "return", descriptor);
+  }
+  expect(failure).toMatchObject({budget: "stringLength"});
+  expect(closed).toBe(1);
+});
+
 it("preserves arrays returned by a replaced native split method", () => {
   const native = String.prototype.split;
   const foreign = ["foreign"];

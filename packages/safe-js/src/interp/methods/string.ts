@@ -43,6 +43,11 @@ const nativeSplitSymbol = Symbol.split;
 const nativeSplitDescriptor = Object.getOwnPropertyDescriptor;
 const nativeSplitPrototype = Object.getPrototypeOf;
 const nativeSplitApply = Reflect.apply;
+const nativeSplitArrayPrototype = Array.prototype;
+const nativeSplitArrayIterator = nativeSplitArrayPrototype[Symbol.iterator];
+const nativeSplitIteratorPrototype = Object.getPrototypeOf([][Symbol.iterator]());
+const nativeSplitIteratorNext = nativeSplitIteratorPrototype.next;
+const nativeSplitIteratorBase = Object.getPrototypeOf(nativeSplitIteratorPrototype);
 
 const stringMethodLengths = {
   ...Object.fromEntries(Object.entries(stringHtmlMethods).map(([name, [, attribute]]) => [name, attribute === "" ? 0 : 1])) as Record<keyof typeof stringHtmlMethods, number>,
@@ -1095,7 +1100,9 @@ async function expandReplacement(
 }
 
 type StringSplitState = {
-  phase: "limit" | "separator" | "separator-admit" | "split"; limit?: number; separator?: string | SandboxRegex; conversion?: PrimitiveConversionState;
+  phase: "limit" | "separator" | "separator-admit" | "split" | "array-admit" | "strings";
+  limit?: number; separator?: string | SandboxRegex; conversion?: PrimitiveConversionState;
+  count?: number; offset?: number; result?: SandboxValue[]; index?: number;
 };
 
 function callSplit(
@@ -1108,7 +1115,7 @@ function callSplit(
   state: StringSplitState = {phase: "limit"}
 ): SandboxValue[] | Promise<SandboxValue[]> {
   const pattern = args[0];
-  const release = retainValues(budget, () => [value, ...args, state.separator, state.conversion?.hook]);
+  const release = retainValues(budget, () => [value, ...args, state.separator, state.result, state.conversion?.hook]);
   const withLimit = (number: number): SandboxValue[] | Promise<SandboxValue[]> => {
     if (state.phase === "limit") {state.limit = number >>> 0; delete state.conversion; state.phase = "separator";}
     const split = () => {
@@ -1120,7 +1127,7 @@ function callSplit(
         }
         state.phase = "split";
       }
-      const result = splitNormalized(value, state.separator, state.limit!, budget, parent);
+      const result = splitNormalized(value, state.separator, state.limit!, budget, state, parent);
       const prototype = getSandboxPrototype(result, budget);
       if (prototype !== null) setSandboxPrototype(result, prototype, budget);
       return result;
@@ -1155,6 +1162,7 @@ function splitNormalized(
   separator: string | SandboxRegex | undefined,
   limit: number,
   budget: Budget,
+  state: StringSplitState,
   parent?: CompileScope
 ): SandboxValue[] {
   if (limit === 0) return [];
@@ -1201,44 +1209,73 @@ function splitNormalized(
       operation.release();
     }
   }
-  const arrayLimit = budget.limits.arrayLength;
-  if (arrayLimit !== undefined) {
-    let count = 1;
-    if (separator === "") {
-      count = Math.min(value.length, limit);
-    } else if (separator !== undefined) {
-      let offset = 0;
-      // Count only far enough to admit the guest limit or reject the host
-      // limit. No parts array is created during this bounded preflight.
-      while (count < limit && count <= arrayLimit) {
-        const index = value.indexOf(separator, offset);
-        if (index === -1) break;
-        count++;
-        offset = index + separator.length;
+  if (state.result === undefined) {
+    const arrayLimit = budget.limits.arrayLength;
+    if (arrayLimit !== undefined) {
+      state.count ??= 1;
+      if (separator === "") {
+        state.count = Math.min(value.length, limit);
+      } else if (separator !== undefined) {
+        state.offset ??= 0;
+        // Count only far enough to admit the guest limit or reject the host
+        // limit. No parts array is created during this bounded preflight.
+        while (state.count < limit && state.count <= arrayLimit) {
+          const index = value.indexOf(separator, state.offset);
+          if (index === -1) break;
+          state.count++;
+          state.offset = index + separator.length;
+        }
       }
+      try {budget.allocateArrayLength(state.count);}
+      catch (error) {
+        if (isFatalSandboxError(error) && error.budget === "arrayLength") resumableBudgetErrors.add(error);
+        throw error;
+      }
+      // If checks are suspended, admission succeeds even beyond arrayLimit;
+      // the native call must still honor the original guest limit.
     }
-    budget.allocateArrayLength(count);
-    // If checks are suspended, admission succeeds even beyond arrayLimit;
-    // the native call must still honor the original guest limit.
+    const split = value.split;
+    // Select the method before checking its dispatch path: a native getter may
+    // install a Symbol.split hook. Hook results can have foreign aliases.
+    const intrinsic = split === nativeStringSplit && (separator === undefined || (
+        nativeSplitPrototype(nativeStringPrototype) === nativeObjectPrototype &&
+        nativeSplitPrototype(nativeObjectPrototype) === null &&
+        nativeSplitDescriptor(nativeStringPrototype, nativeSplitSymbol) === undefined &&
+        nativeSplitDescriptor(nativeObjectPrototype, nativeSplitSymbol) === undefined
+      ));
+    const nativeResult = nativeSplitApply(split, value, [separator, limit]) as string[];
+    // Establish private storage before budget or iterator callbacks can expose it.
+    const result = intrinsic && runResources.getStore()?.nativeDataResults !== true ? createIntrinsicArray(nativeResult) as string[] : nativeResult;
+    const nativeIteration = nativeSplitDescriptor(nativeSplitArrayPrototype, Symbol.iterator)?.value === nativeSplitArrayIterator &&
+      nativeSplitDescriptor(nativeSplitIteratorPrototype, "next")?.value === nativeSplitIteratorNext &&
+      nativeSplitPrototype(nativeSplitIteratorPrototype) === nativeSplitIteratorBase && nativeSplitPrototype(nativeSplitIteratorBase) === nativeObjectPrototype &&
+      nativeSplitPrototype(nativeObjectPrototype) === null && nativeSplitDescriptor(nativeSplitIteratorPrototype, "return") === undefined &&
+      nativeSplitDescriptor(nativeSplitIteratorBase, "return") === undefined && nativeSplitDescriptor(nativeObjectPrototype, "return") === undefined;
+    if (!intrinsic || !nativeIteration) {
+      // Foreign hooks and iterators keep their original identity and observations.
+      budget.allocateArrayLength(result.length);
+      for (const part of result) budget.allocateString(part);
+      return result;
+    }
+    state.result = result; state.index = 0; state.phase = "array-admit";
+    delete state.count; delete state.offset;
   }
-  const split = value.split;
-  // Select the method before checking its dispatch path: a native getter may
-  // install a Symbol.split hook. Hook results can have foreign aliases.
-  const owned = runResources.getStore()?.nativeDataResults !== true &&
-    split === nativeStringSplit && (separator === undefined || (
-      nativeSplitPrototype(nativeStringPrototype) === nativeObjectPrototype &&
-      nativeSplitPrototype(nativeObjectPrototype) === null &&
-      nativeSplitDescriptor(nativeStringPrototype, nativeSplitSymbol) === undefined &&
-      nativeSplitDescriptor(nativeObjectPrototype, nativeSplitSymbol) === undefined
-    ));
-  const nativeResult = nativeSplitApply(split, value, [separator, limit]) as string[];
-  // Establish private storage before budget or iterator callbacks can expose it.
-  const result = owned ? createIntrinsicArray(nativeResult) as string[] : nativeResult;
-  budget.allocateArrayLength(result.length);
-  // Admit the container before checking each string. Foreign hook outputs keep
-  // their original identity and fresh observations.
-  for (const part of result) budget.allocateString(part);
-  return result;
+  if (state.phase === "array-admit") {
+    try {budget.allocateArrayLength(state.result.length);}
+    catch (error) {
+      if (isFatalSandboxError(error) && error.budget === "arrayLength") resumableBudgetErrors.add(error);
+      throw error;
+    }
+    state.phase = "strings";
+  }
+  for (; state.index! < state.result.length; state.index!++) {
+    try {budget.allocateString(state.result[state.index!] as string);}
+    catch (error) {
+      if (isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+      throw error;
+    }
+  }
+  return state.result;
 }
 
 type CreatedPatternState = {

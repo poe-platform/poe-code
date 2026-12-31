@@ -1546,6 +1546,19 @@ function initializeDataMeasurement(
     }
   }
 
+  function* boxedReferences(value: object): Generator<unknown, void> {
+    const primitive = boxedValue(value);
+    if (typeof primitive === "symbol") yield primitive;
+    else usage += typeof primitive === "string" ? primitive.length : 8;
+    const prototype = getSandboxPrototype(value);
+    if (prototype !== null) yield prototype;
+    for (const [key, descriptor] of boxedDataProperties(value)) {
+      usage += key.length + 1;
+      if ("value" in descriptor) yield descriptor.value;
+      else for (const closure of retainedAccessorClosures(descriptor)) yield closure;
+    }
+  }
+
   const visit = (value: unknown, depth = 0): void => {
     // Keep ordered record/array descendants off the native call stack.
     const floor = pendingCount;
@@ -1940,16 +1953,7 @@ function initializeDataMeasurement(
           break entry;
         }
         if (isSandboxBox(value)) {
-          const primitive = boxedValue(value);
-          if (typeof primitive === "symbol") visit(primitive, depth + 1);
-          else usage += typeof primitive === "string" ? primitive.length : 8;
-          const prototype = getSandboxPrototype(value);
-          if (prototype !== null) visit(prototype, depth + 1);
-          for (const [key, descriptor] of boxedDataProperties(value)) {
-            usage += key.length + 1;
-            if ("value" in descriptor) visit(descriptor.value, depth + 1);
-            else for (const closure of retainedAccessorClosures(descriptor)) visit(closure, depth + 1);
-          }
+          appendContinuation(undefined, depth + 1, undefined, undefined, undefined, undefined, boxedReferences(value));
           break entry;
         }
         const wrapperState = iteratorWrapperStates.get(value);

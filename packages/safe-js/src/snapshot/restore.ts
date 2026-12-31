@@ -1267,13 +1267,13 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
   if (serialized.kind === "boxed") {
     const value = createSandboxBox(deserializeValue(serialized.value, state));
     state.heapValueById.set(id, value);
-    restoreBoxedProperties(value, serialized, entry => deserializeValue(entry, state));
+    state.initializeIterators.push(() => restoreBoxedProperties(value, serialized, entry => deserializeValue(entry, state)));
     return value;
   }
   if (serialized.kind === "date") {
     const value = restoreDateTime(serialized.time);
     state.heapValueById.set(id, value);
-    restoreDateProperties(value, serialized, entry => deserializeValue(entry, state));
+    state.initializeIterators.push(() => restoreDateProperties(value, serialized, entry => deserializeValue(entry, state)));
     return value;
   }
   if (serialized.kind === "source-module-graph") {

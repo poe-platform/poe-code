@@ -1,0 +1,257 @@
+[
+  {
+    "operation": "difference",
+    "source": "$fn=48;difference(){difference(){sphere(10);sphere(8);}translate([0,0,-12])cube([12,12,24]);}",
+    "volume": 1522.1872822712658,
+    "bounds": {
+      "min": [
+        -9.97859,
+        -9.97859,
+        -9.97859
+      ],
+      "max": [
+        9.97859,
+        9.97859,
+        9.97859
+      ]
+    }
+  },
+  {
+    "operation": "intersection",
+    "source": "$fn=48;intersection(){difference(){sphere(10);sphere(8);}translate([0,0,-12])cube([12,12,24]);}",
+    "volume": 507.39576071958606,
+    "bounds": {
+      "min": [
+        0,
+        0,
+        -9.97859
+      ],
+      "max": [
+        9.97859,
+        9.97859,
+        9.97859
+      ]
+    }
+  },
+  {
+    "operation": "union",
+    "source": "$fn=48;union(){difference(){sphere(10);sphere(8);}translate([0,0,-12])cube([12,12,24]);}",
+    "volume": 4978.187282271272,
+    "bounds": {
+      "min": [
+        -9.97859,
+        -9.97859,
+        -12
+      ],
+      "max": [
+        12,
+        12,
+        12
+      ]
+    }
+  },
+  {
+    "operation": "difference after difference",
+    "source": "$fn=16;difference(){difference(){sphere(10);translate([4,0,0])sphere(8);}translate([0,0,-12])cube([12,12,24]);}",
+    "volume": 1914.8136510490717,
+    "bounds": {
+      "min": [
+        -9.80785,
+        -9.80785,
+        -9.80785
+      ],
+      "max": [
+        6.60308,
+        9.80785,
+        9.80785
+      ]
+    }
+  },
+  {
+    "operation": "intersection after difference",
+    "source": "$fn=16;intersection(){difference(){sphere(10);translate([4,0,0])sphere(8);}translate([0,0,-12])cube([12,12,24]);}",
+    "volume": 250.6348017201187,
+    "bounds": {
+      "min": [
+        0,
+        0,
+        -9.80785
+      ],
+      "max": [
+        6.60308,
+        9.80785,
+        9.80785
+      ]
+    }
+  },
+  {
+    "operation": "union after difference",
+    "source": "$fn=16;union(){difference(){sphere(10);translate([4,0,0])sphere(8);}translate([0,0,-12])cube([12,12,24]);}",
+    "volume": 5370.813651049071,
+    "bounds": {
+      "min": [
+        -9.80785,
+        -9.80785,
+        -12
+      ],
+      "max": [
+        12,
+        12,
+        12
+      ]
+    }
+  },
+  {
+    "operation": "difference after intersection",
+    "source": "$fn=16;difference(){intersection(){sphere(10);translate([4,0,0])sphere(8);}translate([0,0,-12])cube([12,12,24]);}",
+    "volume": 1030.68738705563,
+    "bounds": {
+      "min": [
+        -3.84628,
+        -7.84628,
+        -7.84628
+      ],
+      "max": [
+        9.80785,
+        6.58261,
+        7.84628
+      ]
+    }
+  },
+  {
+    "operation": "intersection after intersection",
+    "source": "$fn=16;intersection(){intersection(){sphere(10);translate([4,0,0])sphere(8);}translate([0,0,-12])cube([12,12,24]);}",
+    "volume": 731.1988391477989,
+    "bounds": {
+      "min": [
+        0,
+        0,
+        -7.84628
+      ],
+      "max": [
+        9.80785,
+        7.84628,
+        7.84628
+      ]
+    }
+  },
+  {
+    "operation": "union after intersection",
+    "source": "$fn=16;union(){intersection(){sphere(10);translate([4,0,0])sphere(8);}translate([0,0,-12])cube([12,12,24]);}",
+    "volume": 4486.68738705563,
+    "bounds": {
+      "min": [
+        -3.84628,
+        -7.84628,
+        -12
+      ],
+      "max": [
+        12,
+        12,
+        12
+      ]
+    }
+  },
+  {
+    "operation": "difference after union",
+    "source": "$fn=16;difference(){union(){sphere(10);translate([4,0,0])sphere(8);}translate([0,0,-12])cube([12,12,24]);}",
+    "volume": 3069.9554031317944,
+    "bounds": {
+      "min": [
+        -9.80785,
+        -9.80785,
+        -9.80785
+      ],
+      "max": [
+        11.8463,
+        9.80785,
+        9.80785
+      ]
+    }
+  },
+  {
+    "operation": "intersection after union",
+    "source": "$fn=16;intersection(){union(){sphere(10);translate([4,0,0])sphere(8);}translate([0,0,-12])cube([12,12,24]);}",
+    "volume": 1106.2880062673594,
+    "bounds": {
+      "min": [
+        0,
+        0,
+        -9.80785
+      ],
+      "max": [
+        11.8463,
+        9.80785,
+        9.80785
+      ]
+    }
+  },
+  {
+    "operation": "union after union",
+    "source": "$fn=16;union(){union(){sphere(10);translate([4,0,0])sphere(8);}translate([0,0,-12])cube([12,12,24]);}",
+    "volume": 6525.955403131797,
+    "bounds": {
+      "min": [
+        -9.80785,
+        -9.80785,
+        -12
+      ],
+      "max": [
+        12,
+        12,
+        12
+      ]
+    }
+  },
+  {
+    "operation": "difference separated shells",
+    "source": "$fn=16;difference(){union(){difference(){sphere(10);sphere(8);}difference(){translate([30,0,0])sphere(10);translate([30,0,0])sphere(8);}}translate([0,0,-12])cube([45,12,24]);}",
+    "volume": 2395.6795859229296,
+    "bounds": {
+      "min": [
+        -9.80785,
+        -9.80785,
+        -9.80785
+      ],
+      "max": [
+        39.8079,
+        9.80785,
+        9.80785
+      ]
+    }
+  },
+  {
+    "operation": "intersection separated shells",
+    "source": "$fn=16;intersection(){union(){difference(){sphere(10);sphere(8);}difference(){translate([30,0,0])sphere(10);translate([30,0,0])sphere(8);}}translate([0,0,-12])cube([45,12,24]);}",
+    "volume": 1437.4098092308443,
+    "bounds": {
+      "min": [
+        0,
+        0,
+        -9.80785
+      ],
+      "max": [
+        39.8079,
+        9.80785,
+        9.80785
+      ]
+    }
+  },
+  {
+    "operation": "union separated shells",
+    "source": "$fn=16;union(){union(){difference(){sphere(10);sphere(8);}difference(){translate([30,0,0])sphere(10);translate([30,0,0])sphere(8);}}translate([0,0,-12])cube([45,12,24]);}",
+    "volume": 15355.679585922942,
+    "bounds": {
+      "min": [
+        -9.80785,
+        -9.80785,
+        -12
+      ],
+      "max": [
+        45,
+        12,
+        12
+      ]
+    }
+  }
+]

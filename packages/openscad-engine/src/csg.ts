@@ -5,13 +5,18 @@ import { cube } from "./primitives.js";
 interface Plane { normal: Vec3; distance: number }
 interface Polygon { points: Vec3[]; plane: Plane; color?: Color }
 interface PlaneGroup { center: Vec3; radius: number; distance: number; planes?: Plane[]; children?: [PlaneGroup, PlaneGroup] }
-interface BspNode { plane?: Plane; polygons: Polygon[]; front?: BspNode; back?: BspNode; bounds?: { min: Vec3; max: Vec3 }; inverted?: boolean; convex?: { origin: Vec3; group: PlaneGroup } }
+interface BspNode { plane?: Plane; polygons: Polygon[]; front?: BspNode; back?: BspNode; bounds?: { min: Vec3; max: Vec3 }; inverted?: boolean; convex?: { origin: Vec3; group: PlaneGroup }; classifier?: Classifier }
+type Classifier = { tree: BspNode } | { operation: "union" | "difference" | "intersection"; left: Classifier; right: Classifier };
 interface Partition { front: Polygon[]; back: Polygon[]; coplanarFront: Polygon[]; coplanarBack: Polygon[] }
 
 // Disjoint unions already prove a separating plane. Retain that partition
 // only for the exact mesh; transforms and other topology changes create new
 // meshes and therefore cannot accidentally reuse it.
 const separatedUnions = new WeakMap<Mesh, { plane: Plane; clearance: number; front: Mesh; back: Mesh }>();
+// Keep the solid's membership rule independently of its clipped boundary.
+// Rebuilding a BSP from a curved cavity otherwise compares its many parallel
+// nested surfaces quadratically. These immutable trees retain planes only.
+const classifiers = new WeakMap<Mesh, Classifier>();
 
 function polygonPlane(points: Vec3[]): Plane | undefined {
   const origin = points[0];
@@ -206,7 +211,32 @@ function* build(tree: BspNode, polygons: Polygon[], epsilon: number, budget: Geo
   }
 }
 
-function* clip(polygons: Polygon[], tree: BspNode, epsilon: number, budget: GeometryBudget): Generator<void, Polygon[]> {
+function* classify(polygons: Polygon[], classifier: Classifier, inside: boolean, epsilon: number, budget: GeometryBudget): Generator<void, Polygon[]> {
+  const result: Polygon[] = [];
+  const pending = [{ polygons, classifier, inside, output: result }];
+  while (pending.length) {
+    if (budget.step()) yield;
+    const task = pending.pop()!;
+    if (!task.polygons.length) continue;
+    if ("tree" in task.classifier) {
+      for (const polygon of yield* clip(task.polygons, task.classifier.tree, epsilon, budget, task.inside)) task.output.push(polygon);
+      continue;
+    }
+    const { operation, left, right } = task.classifier;
+    const conjunction = operation === "union" ? !task.inside : task.inside;
+    const rightInside = operation === "difference" ? !task.inside : task.inside;
+    const intermediate: Polygon[] = [];
+    // The LIFO continuation consumes the intermediate array only after the
+    // left classifier fills it. OR emits the left side, then only the portion
+    // of the right side outside it; shared surfaces are never duplicated.
+    pending.push({ polygons: intermediate, classifier: right, inside: rightInside, output: task.output });
+    pending.push({ polygons: task.polygons, classifier: left, inside: conjunction ? task.inside : !task.inside, output: intermediate });
+    if (!conjunction) pending.push({ polygons: task.polygons, classifier: left, inside: task.inside, output: task.output });
+  }
+  return result;
+}
+
+function* clip(polygons: Polygon[], tree: BspNode, epsilon: number, budget: GeometryBudget, complement = false): Generator<void, Polygon[]> {
   const result: Polygon[] = [];
   if (tree.bounds) {
     const bounds = tree.bounds;
@@ -219,7 +249,7 @@ function* clip(polygons: Polygon[], tree: BspNode, epsilon: number, budget: Geom
           || polygon.points.every(point => point[axis] > bounds.max[axis] + epsilon)) { separated = true; break; }
       }
       if (!separated) candidates.push(polygon);
-      else if (!tree.inverted) result.push(polygon);
+      else if (!!tree.inverted === complement) result.push(polygon);
     }
     polygons = candidates;
   }
@@ -227,11 +257,15 @@ function* clip(polygons: Polygon[], tree: BspNode, epsilon: number, budget: Geom
   while (pending.length) {
     const task = pending.pop()!;
     if (!task.polygons.length) continue;
-    if (task.tree.convex) {
-      for (const polygon of yield* clipConvex(task.polygons, task.tree.convex, !!tree.inverted, epsilon, budget)) result.push(polygon);
+    if (task.tree.classifier) {
+      for (const polygon of yield* classify(task.polygons, task.tree.classifier, !!tree.inverted !== complement, epsilon, budget)) result.push(polygon);
       continue;
     }
-    if (!task.tree.plane) { for (const polygon of task.polygons) result.push(polygon); continue; }
+    if (task.tree.convex) {
+      for (const polygon of yield* clipConvex(task.polygons, task.tree.convex, !!tree.inverted !== complement, epsilon, budget)) result.push(polygon);
+      continue;
+    }
+    if (!task.tree.plane) { if (!complement) for (const polygon of task.polygons) result.push(polygon); continue; }
     const front: Polygon[] = [], back: Polygon[] = [];
     for (const polygon of task.polygons) {
       if (budget.step(polygon.points.length)) yield;
@@ -242,8 +276,9 @@ function* clip(polygons: Polygon[], tree: BspNode, epsilon: number, budget: Geom
       for (const part of parts.coplanarBack) back.push(part);
     }
     if (task.tree.front) pending.push({ tree: task.tree.front, polygons: front });
-    else for (const polygon of front) result.push(polygon);
+    else if (!complement) for (const polygon of front) result.push(polygon);
     if (task.tree.back) pending.push({ tree: task.tree.back, polygons: back });
+    else if (complement) for (const polygon of back) result.push(polygon);
   }
   return result;
 }
@@ -310,6 +345,8 @@ function* polygons(mesh: Mesh, budget: GeometryBudget): Generator<void, Polygon[
 }
 
 function* meshTree(mesh: Mesh, epsilon: number, budget: GeometryBudget): Generator<void, BspNode> {
+  const classifier = classifiers.get(mesh);
+  if (classifier) return { polygons: yield* polygons(mesh, budget), classifier };
   const separated = separatedUnions.get(mesh);
   if (separated && separated.clearance > epsilon) {
     if (budget.step()) yield;
@@ -341,6 +378,24 @@ function* meshTree(mesh: Mesh, epsilon: number, budget: GeometryBudget): Generat
     if (i + 1 < faces.length) { node.back = { polygons: [] }; node = node.back; }
   }
   return root;
+}
+
+function* retainClassifier(tree: BspNode, budget: GeometryBudget): Generator<void, Classifier> {
+  if (tree.classifier) return tree.classifier;
+  const root: BspNode = { polygons: [] }, pending = [{ source: tree, target: root }];
+  while (pending.length) {
+    if (budget.step()) yield;
+    const { source, target } = pending.pop()!;
+    if (source.bounds) target.bounds = source.bounds;
+    if (source.classifier) { target.classifier = source.classifier; continue; }
+    if (source.convex) { target.convex = source.convex; continue; }
+    if (source.plane) target.plane = source.plane;
+    for (const side of ["front", "back"] as const) if (source[side]) {
+      target[side] = { polygons: [] };
+      pending.push({ source: source[side], target: target[side] });
+    }
+  }
+  return { tree: root };
 }
 
 export function* booleanMesh(operation: "union" | "difference" | "intersection", left: Mesh, right: Mesh, budget: GeometryBudget): Generator<void, Mesh> {
@@ -377,6 +432,7 @@ export function* booleanMesh(operation: "union" | "difference" | "intersection",
   // Clipping changes stored boundary faces, but retains the classification
   // planes. These original bounds remain valid through clipping and inversion.
   a.bounds = aBounds; b.bounds = bBounds;
+  const classifier: Classifier = { operation, left: yield* retainClassifier(a, budget), right: yield* retainClassifier(b, budget) };
   if (operation !== "union") invert(a);
   if (operation === "intersection") {
     yield* clipTree(b, a, epsilon, budget); invert(b);
@@ -405,6 +461,7 @@ export function* booleanMesh(operation: "union" | "difference" | "intersection",
     if (indices[0] === indices.at(-1)) indices.pop();
     if (indices.length >= 3) { budget.allocate(0, 1); result.faces.push({ vertices: indices, ...(polygon.color ? { color: polygon.color } : {}) }); }
   }
+  if (!result.convex) classifiers.set(result, classifier);
   return result;
 }
 

@@ -10,6 +10,7 @@ export interface RenderOptions extends GeometryOptions {
   height?: number;
   maxPixels?: number;
   camera?: Camera;
+  lighting?: boolean;
   background?: Color;
   backgroundBottom?: Color;
   color?: Color;
@@ -26,6 +27,7 @@ export function imageDimensions(options: Pick<RenderOptions, "width" | "height" 
 
 function* rasterize(geometry: Geometry, options: RenderOptions, budget: GeometryBudget): Generator<void, RenderedImage> {
   const [width, height] = imageDimensions(options);
+  if (options.lighting !== undefined && typeof options.lighting !== "boolean") throw new TypeError("lighting must be a boolean");
   const pixels = new Uint8Array(width * height * 4), depth = new Float64Array(width * height);
   depth.fill(Infinity);
   const background = options.background ?? [0.97, 0.975, 0.985, 1];
@@ -67,7 +69,7 @@ function* rasterize(geometry: Geometry, options: RenderOptions, budget: Geometry
     for (const triangle of triangles) {
       if (budget.step()) yield;
       const indices = triangle.vertices, normal = normalize(cross(subtract(mesh.vertices[indices[1]!]!, mesh.vertices[indices[0]!]!), subtract(mesh.vertices[indices[2]!]!, mesh.vertices[indices[0]!]!)));
-      const shade = geometry.dimension === 2 ? 1 : 0.2 + Math.abs(dot(normal, light));
+      const shade = (options.lighting ?? geometry.dimension === 3) ? 0.2 + Math.abs(dot(normal, light)) : 1;
       const color = face.color ?? (face.cut ? options.cutColor : undefined) ?? options.color ?? [1, 0.67, 0.17, 1];
       if (color.length !== 4 || !color.every(Number.isFinite)) throw new TypeError("color must be finite RGBA");
       const clipped: Vec3[] = [];

@@ -57,3 +57,15 @@ test("raster and HTML distinguish subtraction surfaces without overriding explic
     expect(colors).toEqual(new Set(explicit ? ["[0,1,0,1]"] : ["[0,0,1,1]", "[1,0,0,1]"]));
   }
 });
+
+for (const renderer of [renderImage, exportHtml]) test(`${renderer.name} validates lighting controls`, async () => {
+  await expect(renderer(empty, { lighting: "yes" as unknown as boolean })).rejects.toThrow("lighting must be a boolean");
+});
+
+test("solid lighting can be disabled while the HTML viewer retains its model dimension", async () => {
+  const geometry = (await buildGeometry((await evaluateScad('color([0.4,0.4,0.4])cube(10,center=true);')).scene))!;
+  const image = await renderImage(geometry, { width: 40, height: 40, lighting: false });
+  expect([...image.pixels.slice((20*40+20)*4, (20*40+20)*4+4)]).toEqual([102,102,102,255]);
+  const html = await exportHtml(geometry, { lighting: false }), marker = '<script id="model" type="application/json">', start = html.indexOf(marker) + marker.length;
+  expect(JSON.parse(html.slice(start, html.indexOf("</script>", start)))).toMatchObject({ flat: false, lighting: false });
+});

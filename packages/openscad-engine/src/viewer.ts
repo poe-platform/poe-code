@@ -3,7 +3,7 @@ export async function mountViewer(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>("canvas")!;
   const status = document.querySelector<HTMLElement>("#status")!;
   const data = JSON.parse(document.querySelector("#model")!.textContent!) as {
-    vertices: string[]; radius: number; flat: boolean; background: [number, number, number, number]; backgroundBottom: [number, number, number, number];
+    vertices: string[]; radius: number; flat: boolean; lighting: boolean; background: [number, number, number, number]; backgroundBottom: [number, number, number, number];
     view: { target: number[]; right: number[]; up: number[]; eye: number[]; distance: number; height?: number; fieldOfView: number; perspective: boolean; custom: boolean };
   };
   const gl = canvas.getContext("webgl", { antialias: true, alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
@@ -17,7 +17,7 @@ export async function mountViewer(): Promise<void> {
   gl.attachShader(program, shader(gl.VERTEX_SHADER, `
     attribute vec3 position; attribute vec3 normal; attribute vec4 color;
     uniform vec3 right; uniform vec3 up; uniform vec3 eye; uniform vec3 target;
-    uniform float distance; uniform float span; uniform float aspect; uniform float perspective; uniform float isFlat;
+    uniform float distance; uniform float span; uniform float aspect; uniform float perspective; uniform float lighting;
     uniform float near; uniform float far; uniform float focal;
     varying vec4 tint;
     void main(){
@@ -25,7 +25,7 @@ export async function mountViewer(): Promise<void> {
       float x=dot(relative,right), y=dot(relative,up), z=distance-dot(relative,eye);
       if(perspective>0.5) gl_Position=vec4(x*focal/aspect,y*focal,((far+near)*z-2.0*far*near)/(far-near),z);
       else gl_Position=vec4(x/(span*aspect),y/span,(2.0*z-far-near)/(far-near),1.0);
-      float shade=isFlat>0.5?1.0:0.2+abs(dot(normal,normalize(-right+up+eye)));
+      float shade=lighting<0.5?1.0:0.2+abs(dot(normal,normalize(-right+up+eye)));
       tint=vec4(color.rgb*shade,color.a);
     }`));
   gl.attachShader(program, shader(gl.FRAGMENT_SHADER, "precision mediump float; varying vec4 tint; void main(){vec4 c=clamp(tint,0.0,1.0);gl_FragColor=vec4(c.rgb*c.a,c.a);}"));
@@ -40,7 +40,7 @@ export async function mountViewer(): Promise<void> {
   const modelBuffer = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, modelBuffer); gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
   const uniform = (name: string): WebGLUniformLocation | null => gl.getUniformLocation(program, name);
-  gl.uniform1f(uniform("isFlat"), data.flat ? 1 : 0);
+  gl.uniform1f(uniform("lighting"), data.lighting ? 1 : 0);
   gl.uniform3fv(uniform("target"), data.view.target);
   gl.uniform1f(uniform("focal"), 1 / Math.tan(data.view.fieldOfView * Math.PI / 360));
   gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);

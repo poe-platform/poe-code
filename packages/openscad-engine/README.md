@@ -250,7 +250,8 @@ The HTML file contains compressed model data, styles and viewer code. Open it of
 browser with WebGL; no server or external assets are needed. Image rendering
 uses a software renderer and works without a browser. Solid shading follows
 the camera with two opposing lights, matching native OpenSCAD. Planar output
-uses unshaded colors. `camera` accepts `eye`,
+uses unshaded colors by default; `lighting: true` enables preview-style
+shading for planar geometry, and `lighting: false` disables shading for solids. `camera` accepts `eye`,
 `target`, optional `up`, `projection`, `fieldOfView`, and orthographic `height`.
 Pass the same `camera` to `exportHtml` to retain the image's viewpoint in the
 offline viewer. Reset view restores that camera, including its projection.

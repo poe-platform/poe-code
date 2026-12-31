@@ -15,17 +15,26 @@ export function* textLanguage(characters: readonly string[], script: string, lan
       const tag = scripts[name] ?? name;
       for (let i = 0; i < 4; i++) scriptTag = scriptTag * 256 + tag.charCodeAt(i);
     }
-  } else for (const character of characters) {
-    const code = character.codePointAt(0)!;
-    let lower = 0, upper = data.scripts.length;
-    while (lower < upper) {
-      if (step()) yield;
-      const mid = (lower + upper) >>> 1, range = data.scripts[mid]!;
-      if (code < range[0]!) upper = mid;
-      else if (code > range[1]!) lower = mid + 1;
-      else { scriptTag = range[2]!; break; }
+  } else {
+    let mixed = false;
+    for (const character of characters) {
+      const code = character.codePointAt(0)!;
+      let lower = 0, upper = data.scripts.length;
+      while (lower < upper) {
+        if (step()) yield;
+        const mid = (lower + upper) >>> 1, range = data.scripts[mid]!;
+        if (code < range[0]!) upper = mid;
+        else if (code > range[1]!) lower = mid + 1;
+        else {
+          if (scriptTag && scriptTag !== range[2]!) mixed = true;
+          scriptTag = range[2]!;
+          break;
+        }
+      }
     }
-    if (scriptTag) break;
+    // Native OpenSCAD leaves mixed text without a script. The ranges already
+    // omit Common, Inherited and Unknown characters.
+    if (mixed) scriptTag = 0;
   }
   let name = language.toLowerCase().replaceAll("_", "-");
   while (name && !languages[name]) {

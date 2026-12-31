@@ -1,0 +1,2050 @@
+[
+  {
+    "name": "DejaVuSans.ttf/مرحبا abc/ltr/s1/None",
+    "font": "DejaVuSans.ttf",
+    "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"مرحبا abc\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"ltr\",spacing=1);echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);\nlinear_extrude(height=1)text(\"مرحبا abc\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"ltr\",spacing=1,$fn=16);",
+    "metrics": [
+      [
+        0.9472,
+        -3.392
+      ],
+      [
+        68.7781,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        70.5839,
+        0
+      ]
+    ],
+    "volume": 165.2718369875849,
+    "bounds": {
+      "min": [
+        0.9494,
+        -3.3906,
+        0
+      ],
+      "max": [
+        69.7222,
+        10.5536,
+        1
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf/مرحبا abc/ltr/s1/Arab",
+    "font": "DejaVuSans.ttf",
+    "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"مرحبا abc\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"ltr\",spacing=1,script=\"Arab\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);\nlinear_extrude(height=1)text(\"مرحبا abc\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"ltr\",spacing=1,script=\"Arab\",$fn=16);",
+    "metrics": [
+      [
+        0.9472,
+        -3.392
+      ],
+      [
+        60.5248,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        62.3306,
+        0
+      ]
+    ],
+    "volume": 152.91092758181,
+    "bounds": {
+      "min": [
+        0.9494,
+        -3.3906,
+        0
+      ],
+      "max": [
+        61.4689,
+        10.5536,
+        1
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf/مرحبا abc/ltr/s1/Latn",
+    "font": "DejaVuSans.ttf",
+    "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"مرحبا abc\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"ltr\",spacing=1,script=\"Latn\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.9472,
+        -3.392
+      ],
+      [
+        68.7781,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        70.5839,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans.ttf/مرحبا abc/ltr/s1/Zyyy",
+    "font": "DejaVuSans.ttf",
+    "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"مرحبا abc\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"ltr\",spacing=1,script=\"Zyyy\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.9472,
+        -3.392
+      ],
+      [
+        68.7781,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        70.5839,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans.ttf/مرحبا abc/rtl/s1/None",
+    "font": "DejaVuSans.ttf",
+    "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"مرحبا abc\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"rtl\",spacing=1);echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);\nlinear_extrude(height=1)text(\"مرحبا abc\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"rtl\",spacing=1,$fn=16);",
+    "metrics": [
+      [
+        0.7616,
+        -3.392
+      ],
+      [
+        68.8071,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        70.5839,
+        0
+      ]
+    ],
+    "volume": 164.85775143440338,
+    "bounds": {
+      "min": [
+        0.7663,
+        -3.3906,
+        0
+      ],
+      "max": [
+        69.5661,
+        10.5536,
+        1
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf/مرحبا abc/rtl/s1/Arab",
+    "font": "DejaVuSans.ttf",
+    "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"مرحبا abc\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"rtl\",spacing=1,script=\"Arab\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);\nlinear_extrude(height=1)text(\"مرحبا abc\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"rtl\",spacing=1,script=\"Arab\",$fn=16);",
+    "metrics": [
+      [
+        0.7616,
+        -3.392
+      ],
+      [
+        59.6245,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        61.4896,
+        0
+      ]
+    ],
+    "volume": 147.06522749162343,
+    "bounds": {
+      "min": [
+        0.7663,
+        -3.3906,
+        0
+      ],
+      "max": [
+        60.3838,
+        10.5536,
+        1
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf/مرحبا abc/rtl/s1/Latn",
+    "font": "DejaVuSans.ttf",
+    "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"مرحبا abc\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"rtl\",spacing=1,script=\"Latn\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.7616,
+        -3.392
+      ],
+      [
+        68.8071,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        70.5839,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans.ttf/مرحبا abc/rtl/s1/Zyyy",
+    "font": "DejaVuSans.ttf",
+    "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"مرحبا abc\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"rtl\",spacing=1,script=\"Zyyy\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.7616,
+        -3.392
+      ],
+      [
+        68.8071,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        70.5839,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans.ttf/abc مرحبا/ltr/s1/None",
+    "font": "DejaVuSans.ttf",
+    "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"abc مرحبا\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"ltr\",spacing=1);echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);\nlinear_extrude(height=1)text(\"abc مرحبا\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"ltr\",spacing=1,$fn=16);",
+    "metrics": [
+      [
+        0.832,
+        -3.392
+      ],
+      [
+        68.4531,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        70.5839,
+        0
+      ]
+    ],
+    "volume": 165.2718594559521,
+    "bounds": {
+      "min": [
+        0.8341,
+        -3.3906,
+        0
+      ],
+      "max": [
+        69.2816,
+        10.5536,
+        1
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf/abc مرحبا/ltr/s1/Arab",
+    "font": "DejaVuSans.ttf",
+    "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"abc مرحبا\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"ltr\",spacing=1,script=\"Arab\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);\nlinear_extrude(height=1)text(\"abc مرحبا\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"ltr\",spacing=1,script=\"Arab\",$fn=16);",
+    "metrics": [
+      [
+        0.832,
+        -3.392
+      ],
+      [
+        60.1998,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        62.3306,
+        0
+      ]
+    ],
+    "volume": 152.9109500501768,
+    "bounds": {
+      "min": [
+        0.8341,
+        -3.3906,
+        0
+      ],
+      "max": [
+        61.0283,
+        10.5536,
+        1
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf/abc مرحبا/ltr/s1/Latn",
+    "font": "DejaVuSans.ttf",
+    "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"abc مرحبا\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"ltr\",spacing=1,script=\"Latn\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.832,
+        -3.392
+      ],
+      [
+        68.4531,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        70.5839,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans.ttf/abc مرحبا/ltr/s1/Zyyy",
+    "font": "DejaVuSans.ttf",
+    "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"abc مرحبا\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"ltr\",spacing=1,script=\"Zyyy\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.832,
+        -3.392
+      ],
+      [
+        68.4531,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        70.5839,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans.ttf/abc مرحبا/rtl/s1/None",
+    "font": "DejaVuSans.ttf",
+    "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"abc مرحبا\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"rtl\",spacing=1);echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);\nlinear_extrude(height=1)text(\"abc مرحبا\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"rtl\",spacing=1,$fn=16);",
+    "metrics": [
+      [
+        1.3056,
+        -3.392
+      ],
+      [
+        68.0185,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        70.5839,
+        0
+      ]
+    ],
+    "volume": 164.8577560610141,
+    "bounds": {
+      "min": [
+        1.3088,
+        -3.3906,
+        0
+      ],
+      "max": [
+        69.3221,
+        10.5536,
+        1
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf/abc مرحبا/rtl/s1/Arab",
+    "font": "DejaVuSans.ttf",
+    "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"abc مرحبا\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"rtl\",spacing=1,script=\"Arab\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);\nlinear_extrude(height=1)text(\"abc مرحبا\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"rtl\",spacing=1,script=\"Arab\",$fn=16);",
+    "metrics": [
+      [
+        1.3056,
+        -3.392
+      ],
+      [
+        58.9242,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        61.4896,
+        0
+      ]
+    ],
+    "volume": 147.06526515263724,
+    "bounds": {
+      "min": [
+        1.3088,
+        -3.3906,
+        0
+      ],
+      "max": [
+        60.2278,
+        10.5536,
+        1
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf/abc مرحبا/rtl/s1/Latn",
+    "font": "DejaVuSans.ttf",
+    "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"abc مرحبا\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"rtl\",spacing=1,script=\"Latn\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        1.3056,
+        -3.392
+      ],
+      [
+        68.0185,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        70.5839,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans.ttf/abc مرحبا/rtl/s1/Zyyy",
+    "font": "DejaVuSans.ttf",
+    "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"abc مرحبا\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"rtl\",spacing=1,script=\"Zyyy\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        1.3056,
+        -3.392
+      ],
+      [
+        68.0185,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        70.5839,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans.ttf/مرحبا/ltr/s1/None",
+    "font": "DejaVuSans.ttf",
+    "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"مرحبا\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"ltr\",spacing=1);echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.9472,
+        -3.392
+      ],
+      [
+        30.7063,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        32.9523,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans.ttf/مرحبا/ltr/s1/Arab",
+    "font": "DejaVuSans.ttf",
+    "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"مرحبا\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"ltr\",spacing=1,script=\"Arab\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.9472,
+        -3.392
+      ],
+      [
+        30.7063,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        32.9523,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans.ttf/مرحبا/ltr/s1/Latn",
+    "font": "DejaVuSans.ttf",
+    "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"مرحبا\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"ltr\",spacing=1,script=\"Latn\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.9472,
+        -3.392
+      ],
+      [
+        38.9596,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        41.2056,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans.ttf/مرحبا/ltr/s1/Zyyy",
+    "font": "DejaVuSans.ttf",
+    "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"مرحبا\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"ltr\",spacing=1,script=\"Zyyy\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.9472,
+        -3.392
+      ],
+      [
+        38.9596,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        41.2056,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans.ttf/مرحبا/rtl/s1/None",
+    "font": "DejaVuSans.ttf",
+    "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"مرحبا\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"rtl\",spacing=1);echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        1.3056,
+        -3.392
+      ],
+      [
+        29.7022,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        32.1113,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans.ttf/مرحبا/rtl/s1/Arab",
+    "font": "DejaVuSans.ttf",
+    "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"مرحبا\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"rtl\",spacing=1,script=\"Arab\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        1.3056,
+        -3.392
+      ],
+      [
+        29.7022,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        32.1113,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans.ttf/مرحبا/rtl/s1/Latn",
+    "font": "DejaVuSans.ttf",
+    "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"مرحبا\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"rtl\",spacing=1,script=\"Latn\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        1.3056,
+        -3.392
+      ],
+      [
+        38.8848,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        41.2056,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans.ttf/مرحبا/rtl/s1/Zyyy",
+    "font": "DejaVuSans.ttf",
+    "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"مرحبا\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"rtl\",spacing=1,script=\"Zyyy\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        1.3056,
+        -3.392
+      ],
+      [
+        38.8848,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        41.2056,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans.ttf/ببa/ltr/s1/None",
+    "font": "DejaVuSans.ttf",
+    "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ببa\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"ltr\",spacing=1);echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.8768,
+        -2.3744
+      ],
+      [
+        32.5246,
+        10.1504
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        34.6612,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans.ttf/ببa/ltr/s1/Arab",
+    "font": "DejaVuSans.ttf",
+    "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ببa\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"ltr\",spacing=1,script=\"Arab\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.8704,
+        -2.3744
+      ],
+      [
+        23.8844,
+        10.1504
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        26.0146,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans.ttf/ببa/ltr/s1/Latn",
+    "font": "DejaVuSans.ttf",
+    "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ببa\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"ltr\",spacing=1,script=\"Latn\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.8768,
+        -2.3744
+      ],
+      [
+        32.5246,
+        10.1504
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        34.6612,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans.ttf/ببa/ltr/s1/Zyyy",
+    "font": "DejaVuSans.ttf",
+    "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ببa\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"ltr\",spacing=1,script=\"Zyyy\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.8768,
+        -2.3744
+      ],
+      [
+        32.5246,
+        10.1504
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        34.6612,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans.ttf/ببa/rtl/s1/None",
+    "font": "DejaVuSans.ttf",
+    "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ببa\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"rtl\",spacing=1);echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.832,
+        -2.3744
+      ],
+      [
+        32.7669,
+        10.1504
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        34.6612,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans.ttf/ببa/rtl/s1/Arab",
+    "font": "DejaVuSans.ttf",
+    "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ببa\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"rtl\",spacing=1,script=\"Arab\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.832,
+        -2.3744
+      ],
+      [
+        23.973,
+        10.1504
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        26.0146,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans.ttf/ببa/rtl/s1/Latn",
+    "font": "DejaVuSans.ttf",
+    "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ببa\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"rtl\",spacing=1,script=\"Latn\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.832,
+        -2.3744
+      ],
+      [
+        32.7669,
+        10.1504
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        34.6612,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans.ttf/ببa/rtl/s1/Zyyy",
+    "font": "DejaVuSans.ttf",
+    "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ببa\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"rtl\",spacing=1,script=\"Zyyy\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.832,
+        -2.3744
+      ],
+      [
+        32.7669,
+        10.1504
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        34.6612,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans.ttf/aبب/ltr/s1/None",
+    "font": "DejaVuSans.ttf",
+    "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"aبب\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"ltr\",spacing=1);echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.832,
+        -2.3744
+      ],
+      [
+        32.7669,
+        10.1504
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        34.6612,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans.ttf/aبب/ltr/s1/Arab",
+    "font": "DejaVuSans.ttf",
+    "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"aبب\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"ltr\",spacing=1,script=\"Arab\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.832,
+        -2.3744
+      ],
+      [
+        23.973,
+        10.1504
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        26.0146,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans.ttf/aبب/ltr/s1/Latn",
+    "font": "DejaVuSans.ttf",
+    "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"aبب\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"ltr\",spacing=1,script=\"Latn\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.832,
+        -2.3744
+      ],
+      [
+        32.7669,
+        10.1504
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        34.6612,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans.ttf/aبب/ltr/s1/Zyyy",
+    "font": "DejaVuSans.ttf",
+    "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"aبب\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"ltr\",spacing=1,script=\"Zyyy\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.832,
+        -2.3744
+      ],
+      [
+        32.7669,
+        10.1504
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        34.6612,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans.ttf/aبب/rtl/s1/None",
+    "font": "DejaVuSans.ttf",
+    "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"aبب\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"rtl\",spacing=1);echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.8768,
+        -2.3744
+      ],
+      [
+        32.5246,
+        10.1504
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        34.6612,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans.ttf/aبب/rtl/s1/Arab",
+    "font": "DejaVuSans.ttf",
+    "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"aبب\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"rtl\",spacing=1,script=\"Arab\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.8704,
+        -2.3744
+      ],
+      [
+        23.8844,
+        10.1504
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        26.0146,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans.ttf/aبب/rtl/s1/Latn",
+    "font": "DejaVuSans.ttf",
+    "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"aبب\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"rtl\",spacing=1,script=\"Latn\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.8768,
+        -2.3744
+      ],
+      [
+        32.5246,
+        10.1504
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        34.6612,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans.ttf/aبب/rtl/s1/Zyyy",
+    "font": "DejaVuSans.ttf",
+    "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"aبب\",size=10,font=\"DejaVu Sans:style=Book\",direction=\"rtl\",spacing=1,script=\"Zyyy\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.8768,
+        -2.3744
+      ],
+      [
+        32.5246,
+        10.1504
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        34.6612,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans-Bold.ttf/مرحبا abc/ltr/s1/None",
+    "font": "DejaVuSans-Bold.ttf",
+    "source": "use <DejaVuSans-Bold.ttf>;\nm=textmetrics(\"مرحبا abc\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"ltr\",spacing=1);echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);\nlinear_extrude(height=1)text(\"مرحبا abc\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"ltr\",spacing=1,$fn=16);",
+    "metrics": [
+      [
+        0.9472,
+        -3.392
+      ],
+      [
+        77.4133,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        79.2847,
+        0
+      ]
+    ],
+    "volume": 280.1709544800593,
+    "bounds": {
+      "min": [
+        0.9494,
+        -3.3906,
+        0
+      ],
+      "max": [
+        78.3551,
+        10.5536,
+        1
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans-Bold.ttf/مرحبا abc/ltr/s1/Arab",
+    "font": "DejaVuSans-Bold.ttf",
+    "source": "use <DejaVuSans-Bold.ttf>;\nm=textmetrics(\"مرحبا abc\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"ltr\",spacing=1,script=\"Arab\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);\nlinear_extrude(height=1)text(\"مرحبا abc\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"ltr\",spacing=1,script=\"Arab\",$fn=16);",
+    "metrics": [
+      [
+        0.9472,
+        -3.392
+      ],
+      [
+        69.316,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        71.1874,
+        0
+      ]
+    ],
+    "volume": 257.2884811654399,
+    "bounds": {
+      "min": [
+        0.9494,
+        -3.3906,
+        0
+      ],
+      "max": [
+        70.2578,
+        10.5536,
+        1
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans-Bold.ttf/مرحبا abc/ltr/s1/Latn",
+    "font": "DejaVuSans-Bold.ttf",
+    "source": "use <DejaVuSans-Bold.ttf>;\nm=textmetrics(\"مرحبا abc\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"ltr\",spacing=1,script=\"Latn\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.9472,
+        -3.392
+      ],
+      [
+        77.4133,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        79.2847,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans-Bold.ttf/مرحبا abc/ltr/s1/Zyyy",
+    "font": "DejaVuSans-Bold.ttf",
+    "source": "use <DejaVuSans-Bold.ttf>;\nm=textmetrics(\"مرحبا abc\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"ltr\",spacing=1,script=\"Zyyy\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.9472,
+        -3.392
+      ],
+      [
+        77.4133,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        79.2847,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans-Bold.ttf/مرحبا abc/rtl/s1/None",
+    "font": "DejaVuSans-Bold.ttf",
+    "source": "use <DejaVuSans-Bold.ttf>;\nm=textmetrics(\"مرحبا abc\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"rtl\",spacing=1);echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);\nlinear_extrude(height=1)text(\"مرحبا abc\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"rtl\",spacing=1,$fn=16);",
+    "metrics": [
+      [
+        0.5952,
+        -3.392
+      ],
+      [
+        77.675,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        79.2847,
+        0
+      ]
+    ],
+    "volume": 279.6081516443047,
+    "bounds": {
+      "min": [
+        0.5968,
+        -3.3906,
+        0
+      ],
+      "max": [
+        78.2669,
+        10.5536,
+        1
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans-Bold.ttf/مرحبا abc/rtl/s1/Arab",
+    "font": "DejaVuSans-Bold.ttf",
+    "source": "use <DejaVuSans-Bold.ttf>;\nm=textmetrics(\"مرحبا abc\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"rtl\",spacing=1,script=\"Arab\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);\nlinear_extrude(height=1)text(\"مرحبا abc\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"rtl\",spacing=1,script=\"Arab\",$fn=16);",
+    "metrics": [
+      [
+        0.5952,
+        -3.392
+      ],
+      [
+        68.9057,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        70.5161,
+        0
+      ]
+    ],
+    "volume": 247.267496145066,
+    "bounds": {
+      "min": [
+        0.5968,
+        -3.3906,
+        0
+      ],
+      "max": [
+        69.4983,
+        10.5536,
+        1
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans-Bold.ttf/مرحبا abc/rtl/s1/Latn",
+    "font": "DejaVuSans-Bold.ttf",
+    "source": "use <DejaVuSans-Bold.ttf>;\nm=textmetrics(\"مرحبا abc\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"rtl\",spacing=1,script=\"Latn\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.5952,
+        -3.392
+      ],
+      [
+        77.675,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        79.2847,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans-Bold.ttf/مرحبا abc/rtl/s1/Zyyy",
+    "font": "DejaVuSans-Bold.ttf",
+    "source": "use <DejaVuSans-Bold.ttf>;\nm=textmetrics(\"مرحبا abc\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"rtl\",spacing=1,script=\"Zyyy\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.5952,
+        -3.392
+      ],
+      [
+        77.675,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        79.2847,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans-Bold.ttf/abc مرحبا/ltr/s1/None",
+    "font": "DejaVuSans-Bold.ttf",
+    "source": "use <DejaVuSans-Bold.ttf>;\nm=textmetrics(\"abc مرحبا\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"ltr\",spacing=1);echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);\nlinear_extrude(height=1)text(\"abc مرحبا\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"ltr\",spacing=1,$fn=16);",
+    "metrics": [
+      [
+        0.5952,
+        -3.392
+      ],
+      [
+        77.5256,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        79.2847,
+        0
+      ]
+    ],
+    "volume": 280.1709244666731,
+    "bounds": {
+      "min": [
+        0.5968,
+        -3.3906,
+        0
+      ],
+      "max": [
+        78.1181,
+        10.5536,
+        1
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans-Bold.ttf/abc مرحبا/ltr/s1/Arab",
+    "font": "DejaVuSans-Bold.ttf",
+    "source": "use <DejaVuSans-Bold.ttf>;\nm=textmetrics(\"abc مرحبا\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"ltr\",spacing=1,script=\"Arab\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);\nlinear_extrude(height=1)text(\"abc مرحبا\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"ltr\",spacing=1,script=\"Arab\",$fn=16);",
+    "metrics": [
+      [
+        0.5952,
+        -3.392
+      ],
+      [
+        69.4283,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        71.1874,
+        0
+      ]
+    ],
+    "volume": 257.2884511520539,
+    "bounds": {
+      "min": [
+        0.5968,
+        -3.3906,
+        0
+      ],
+      "max": [
+        70.0208,
+        10.5536,
+        1
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans-Bold.ttf/abc مرحبا/ltr/s1/Latn",
+    "font": "DejaVuSans-Bold.ttf",
+    "source": "use <DejaVuSans-Bold.ttf>;\nm=textmetrics(\"abc مرحبا\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"ltr\",spacing=1,script=\"Latn\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.5952,
+        -3.392
+      ],
+      [
+        77.5256,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        79.2847,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans-Bold.ttf/abc مرحبا/ltr/s1/Zyyy",
+    "font": "DejaVuSans-Bold.ttf",
+    "source": "use <DejaVuSans-Bold.ttf>;\nm=textmetrics(\"abc مرحبا\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"ltr\",spacing=1,script=\"Zyyy\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.5952,
+        -3.392
+      ],
+      [
+        77.5256,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        79.2847,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans-Bold.ttf/abc مرحبا/rtl/s1/None",
+    "font": "DejaVuSans-Bold.ttf",
+    "source": "use <DejaVuSans-Bold.ttf>;\nm=textmetrics(\"abc مرحبا\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"rtl\",spacing=1);echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);\nlinear_extrude(height=1)text(\"abc مرحبا\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"rtl\",spacing=1,$fn=16);",
+    "metrics": [
+      [
+        1.1648,
+        -3.392
+      ],
+      [
+        77.0292,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        79.2847,
+        0
+      ]
+    ],
+    "volume": 279.60816778533706,
+    "bounds": {
+      "min": [
+        1.1664,
+        -3.3906,
+        0
+      ],
+      "max": [
+        78.1923,
+        10.5536,
+        1
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans-Bold.ttf/abc مرحبا/rtl/s1/Arab",
+    "font": "DejaVuSans-Bold.ttf",
+    "source": "use <DejaVuSans-Bold.ttf>;\nm=textmetrics(\"abc مرحبا\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"rtl\",spacing=1,script=\"Arab\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);\nlinear_extrude(height=1)text(\"abc مرحبا\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"rtl\",spacing=1,script=\"Arab\",$fn=16);",
+    "metrics": [
+      [
+        1.1648,
+        -3.392
+      ],
+      [
+        68.2606,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        70.5161,
+        0
+      ]
+    ],
+    "volume": 247.2674911309456,
+    "bounds": {
+      "min": [
+        1.1664,
+        -3.3906,
+        0
+      ],
+      "max": [
+        69.4237,
+        10.5536,
+        1
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans-Bold.ttf/abc مرحبا/rtl/s1/Latn",
+    "font": "DejaVuSans-Bold.ttf",
+    "source": "use <DejaVuSans-Bold.ttf>;\nm=textmetrics(\"abc مرحبا\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"rtl\",spacing=1,script=\"Latn\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        1.1648,
+        -3.392
+      ],
+      [
+        77.0292,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        79.2847,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans-Bold.ttf/abc مرحبا/rtl/s1/Zyyy",
+    "font": "DejaVuSans-Bold.ttf",
+    "source": "use <DejaVuSans-Bold.ttf>;\nm=textmetrics(\"abc مرحبا\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"rtl\",spacing=1,script=\"Zyyy\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        1.1648,
+        -3.392
+      ],
+      [
+        77.0292,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        79.2847,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans-Bold.ttf/مرحبا/ltr/s1/None",
+    "font": "DejaVuSans-Bold.ttf",
+    "source": "use <DejaVuSans-Bold.ttf>;\nm=textmetrics(\"مرحبا\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"ltr\",spacing=1);echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.9472,
+        -3.392
+      ],
+      [
+        36.6937,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        38.8048,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans-Bold.ttf/مرحبا/ltr/s1/Arab",
+    "font": "DejaVuSans-Bold.ttf",
+    "source": "use <DejaVuSans-Bold.ttf>;\nm=textmetrics(\"مرحبا\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"ltr\",spacing=1,script=\"Arab\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.9472,
+        -3.392
+      ],
+      [
+        36.6937,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        38.8048,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans-Bold.ttf/مرحبا/ltr/s1/Latn",
+    "font": "DejaVuSans-Bold.ttf",
+    "source": "use <DejaVuSans-Bold.ttf>;\nm=textmetrics(\"مرحبا\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"ltr\",spacing=1,script=\"Latn\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.9472,
+        -3.392
+      ],
+      [
+        44.791,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        46.9021,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans-Bold.ttf/مرحبا/ltr/s1/Zyyy",
+    "font": "DejaVuSans-Bold.ttf",
+    "source": "use <DejaVuSans-Bold.ttf>;\nm=textmetrics(\"مرحبا\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"ltr\",spacing=1,script=\"Zyyy\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.9472,
+        -3.392
+      ],
+      [
+        44.791,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        46.9021,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans-Bold.ttf/مرحبا/rtl/s1/None",
+    "font": "DejaVuSans-Bold.ttf",
+    "source": "use <DejaVuSans-Bold.ttf>;\nm=textmetrics(\"مرحبا\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"rtl\",spacing=1);echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        1.1648,
+        -3.392
+      ],
+      [
+        35.9535,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        38.1335,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans-Bold.ttf/مرحبا/rtl/s1/Arab",
+    "font": "DejaVuSans-Bold.ttf",
+    "source": "use <DejaVuSans-Bold.ttf>;\nm=textmetrics(\"مرحبا\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"rtl\",spacing=1,script=\"Arab\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        1.1648,
+        -3.392
+      ],
+      [
+        35.9535,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        38.1335,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans-Bold.ttf/مرحبا/rtl/s1/Latn",
+    "font": "DejaVuSans-Bold.ttf",
+    "source": "use <DejaVuSans-Bold.ttf>;\nm=textmetrics(\"مرحبا\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"rtl\",spacing=1,script=\"Latn\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        1.1648,
+        -3.392
+      ],
+      [
+        44.7228,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        46.9021,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans-Bold.ttf/مرحبا/rtl/s1/Zyyy",
+    "font": "DejaVuSans-Bold.ttf",
+    "source": "use <DejaVuSans-Bold.ttf>;\nm=textmetrics(\"مرحبا\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"rtl\",spacing=1,script=\"Zyyy\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        1.1648,
+        -3.392
+      ],
+      [
+        44.7228,
+        13.9456
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        46.9021,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans-Bold.ttf/ببa/ltr/s1/None",
+    "font": "DejaVuSans-Bold.ttf",
+    "source": "use <DejaVuSans-Bold.ttf>;\nm=textmetrics(\"ببa\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"ltr\",spacing=1);echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.8704,
+        -2.0672
+      ],
+      [
+        35.3246,
+        9.8432
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        37.2857,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans-Bold.ttf/ببa/ltr/s1/Arab",
+    "font": "DejaVuSans-Bold.ttf",
+    "source": "use <DejaVuSans-Bold.ttf>;\nm=textmetrics(\"ببa\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"ltr\",spacing=1,script=\"Arab\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.8704,
+        -2.4064
+      ],
+      [
+        27.329,
+        10.1824
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        29.2901,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans-Bold.ttf/ببa/ltr/s1/Latn",
+    "font": "DejaVuSans-Bold.ttf",
+    "source": "use <DejaVuSans-Bold.ttf>;\nm=textmetrics(\"ببa\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"ltr\",spacing=1,script=\"Latn\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.8704,
+        -2.0672
+      ],
+      [
+        35.3246,
+        9.8432
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        37.2857,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans-Bold.ttf/ببa/ltr/s1/Zyyy",
+    "font": "DejaVuSans-Bold.ttf",
+    "source": "use <DejaVuSans-Bold.ttf>;\nm=textmetrics(\"ببa\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"ltr\",spacing=1,script=\"Zyyy\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.8704,
+        -2.0672
+      ],
+      [
+        35.3246,
+        9.8432
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        37.2857,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans-Bold.ttf/ببa/rtl/s1/None",
+    "font": "DejaVuSans-Bold.ttf",
+    "source": "use <DejaVuSans-Bold.ttf>;\nm=textmetrics(\"ببa\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"rtl\",spacing=1);echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.5952,
+        -2.0672
+      ],
+      [
+        35.8666,
+        9.8432
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        37.2857,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans-Bold.ttf/ببa/rtl/s1/Arab",
+    "font": "DejaVuSans-Bold.ttf",
+    "source": "use <DejaVuSans-Bold.ttf>;\nm=textmetrics(\"ببa\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"rtl\",spacing=1,script=\"Arab\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.5952,
+        -2.4064
+      ],
+      [
+        27.531,
+        10.1824
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        29.2901,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans-Bold.ttf/ببa/rtl/s1/Latn",
+    "font": "DejaVuSans-Bold.ttf",
+    "source": "use <DejaVuSans-Bold.ttf>;\nm=textmetrics(\"ببa\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"rtl\",spacing=1,script=\"Latn\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.5952,
+        -2.0672
+      ],
+      [
+        35.8666,
+        9.8432
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        37.2857,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans-Bold.ttf/ببa/rtl/s1/Zyyy",
+    "font": "DejaVuSans-Bold.ttf",
+    "source": "use <DejaVuSans-Bold.ttf>;\nm=textmetrics(\"ببa\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"rtl\",spacing=1,script=\"Zyyy\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.5952,
+        -2.0672
+      ],
+      [
+        35.8666,
+        9.8432
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        37.2857,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans-Bold.ttf/aبب/ltr/s1/None",
+    "font": "DejaVuSans-Bold.ttf",
+    "source": "use <DejaVuSans-Bold.ttf>;\nm=textmetrics(\"aبب\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"ltr\",spacing=1);echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.5952,
+        -2.0672
+      ],
+      [
+        35.8666,
+        9.8432
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        37.2857,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans-Bold.ttf/aبب/ltr/s1/Arab",
+    "font": "DejaVuSans-Bold.ttf",
+    "source": "use <DejaVuSans-Bold.ttf>;\nm=textmetrics(\"aبب\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"ltr\",spacing=1,script=\"Arab\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.5952,
+        -2.4064
+      ],
+      [
+        27.531,
+        10.1824
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        29.2901,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans-Bold.ttf/aبب/ltr/s1/Latn",
+    "font": "DejaVuSans-Bold.ttf",
+    "source": "use <DejaVuSans-Bold.ttf>;\nm=textmetrics(\"aبب\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"ltr\",spacing=1,script=\"Latn\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.5952,
+        -2.0672
+      ],
+      [
+        35.8666,
+        9.8432
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        37.2857,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans-Bold.ttf/aبب/ltr/s1/Zyyy",
+    "font": "DejaVuSans-Bold.ttf",
+    "source": "use <DejaVuSans-Bold.ttf>;\nm=textmetrics(\"aبب\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"ltr\",spacing=1,script=\"Zyyy\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.5952,
+        -2.0672
+      ],
+      [
+        35.8666,
+        9.8432
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        37.2857,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans-Bold.ttf/aبب/rtl/s1/None",
+    "font": "DejaVuSans-Bold.ttf",
+    "source": "use <DejaVuSans-Bold.ttf>;\nm=textmetrics(\"aبب\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"rtl\",spacing=1);echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.8704,
+        -2.0672
+      ],
+      [
+        35.3246,
+        9.8432
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        37.2857,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans-Bold.ttf/aبب/rtl/s1/Arab",
+    "font": "DejaVuSans-Bold.ttf",
+    "source": "use <DejaVuSans-Bold.ttf>;\nm=textmetrics(\"aبب\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"rtl\",spacing=1,script=\"Arab\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.8704,
+        -2.4064
+      ],
+      [
+        27.329,
+        10.1824
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        29.2901,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans-Bold.ttf/aبب/rtl/s1/Latn",
+    "font": "DejaVuSans-Bold.ttf",
+    "source": "use <DejaVuSans-Bold.ttf>;\nm=textmetrics(\"aبب\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"rtl\",spacing=1,script=\"Latn\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.8704,
+        -2.0672
+      ],
+      [
+        35.3246,
+        9.8432
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        37.2857,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "DejaVuSans-Bold.ttf/aبب/rtl/s1/Zyyy",
+    "font": "DejaVuSans-Bold.ttf",
+    "source": "use <DejaVuSans-Bold.ttf>;\nm=textmetrics(\"aبب\",size=10,font=\"DejaVu Sans:style=Bold\",direction=\"rtl\",spacing=1,script=\"Zyyy\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+    "metrics": [
+      [
+        0.8704,
+        -2.0672
+      ],
+      [
+        35.3246,
+        9.8432
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        37.2857,
+        0
+      ]
+    ]
+  }
+]

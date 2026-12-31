@@ -255,7 +255,20 @@ const deepEqual = (left, right, strict, seen = new Map()) => {
   }
   if (left instanceof Date || right instanceof Date) return left instanceof Date && right instanceof Date && Object.is(+left,+right);
   if (left instanceof RegExp || right instanceof RegExp) return left instanceof RegExp && right instanceof RegExp && String(left) === String(right) && left.lastIndex === right.lastIndex;
-  if (Object.prototype.toString.call(left) !== Object.prototype.toString.call(right)) return false;
+  const tag = Object.prototype.toString.call(left);
+  if (tag !== Object.prototype.toString.call(right)) return false;
+  let valueOf;
+  switch (tag) {
+    case '[object Number]': valueOf = Number.prototype.valueOf; break;
+    case '[object Boolean]': valueOf = Boolean.prototype.valueOf; break;
+    case '[object BigInt]': valueOf = BigInt.prototype.valueOf; break;
+    case '[object Symbol]': valueOf = Symbol.prototype.valueOf; break;
+    case '[object String]': valueOf = String.prototype.valueOf; break;
+  }
+  if (valueOf) {
+    try { if (!Object.is(valueOf.call(left),valueOf.call(right))) return false; }
+    catch { return false; }
+  }
   if (seen.has(left)) return seen.get(left) === right;
   seen.set(left,right);
   try {

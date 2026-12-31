@@ -79,20 +79,36 @@ describe("aggregate sandbox data budget", () => {
   });
 
   it.each([false, true])(
-    "charges completed host replay values even after scope drops them (async: %s)",
+    "releases completed host values after scope drops them (async: %s)",
     async (asynchronous) => {
       const source =
         "for (let index = 0; index < 100; index += 1) { await read(); } return 'done';";
-      const read = () => "x".repeat(64);
-      await expect(
-        run(source, {
-          bindings: { read: asynchronous ? async () => read() : read },
-          budget: new Budget({ dataSize: 4096 })
-        })
-      ).rejects.toSatisfy((error: unknown) => {
+      let calls = 0;
+      const read = () => {calls++; return "x".repeat(64);};
+      expect(await run(source, {
+        bindings: { read: asynchronous ? async () => read() : read },
+        budget: new Budget({ dataSize: 4096 })
+      })).toMatchObject({ok: true, returnValue: "done"});
+      expect(calls).toBe(100);
+    }
+  );
+
+  it.each([false, true])(
+    "charges completed host values retained by guest code (async: %s)",
+    async (asynchronous) => {
+      const source =
+        "const values = []; for (let index = 0; index < 100; index += 1) { values.push(await read()); } return values.length;";
+      let calls = 0;
+      const read = () => {calls++; return "x".repeat(64);};
+      await expect(run(source, {
+        bindings: { read: asynchronous ? async () => read() : read },
+        budget: new Budget({ dataSize: 4096 })
+      })).rejects.toSatisfy((error: unknown) => {
         expectDataBudgetError(error);
         return true;
       });
+      expect(calls).toBeGreaterThan(1);
+      expect(calls).toBeLessThan(100);
     }
   );
 

@@ -85,11 +85,12 @@ test("loads font use declarations separately from SCAD and selects supplied font
     for (let j = 0; j < length; j += 4) view.setUint16(offset + j, view.getUint16(offset + j) * 2);
   }
   const paths: string[] = [];
-  const evaluated = await evaluateScad('use <fonts/custom.ttf> use <fonts/custom.ttf> text("AA",font="Liberation Sans:style=Regular");', {
+  const evaluated = await evaluateScad('use <fonts/custom.ttf> use <fonts/custom.ttf> text("AA",font="Liberation Sans:style=Regular");echo(textmetrics("AA",font="Liberation Sans:style=Regular").advance);', {
     filename: "/models/main.scad", readFile: async path => { paths.push(path); return bytes; }
   });
   expect(paths).toEqual(["/models/fonts/custom.ttf"]);
   expect(evaluated.fonts.get("/models/fonts/custom.ttf")).toBe(bytes);
+  expect(evaluated.echoes[0]!.text).toBe("ECHO: [37.0552, 0]");
   const result = await buildGeometry(evaluated.scene, { fonts: evaluated.fonts });
   if (result?.dimension !== 2) throw new Error("Expected text");
   const ordinary = await text('text("AA");');
@@ -151,4 +152,44 @@ test("reads vertical advances and top bearings including shared trailing advance
 test("falls back to horizontal font ascent and descent without typographic metrics", () => {
   const font = new TrueTypeFont(withFontTables({ "OS/2": new Uint8Array(0) }));
   expect(font.verticalMetrics(font.glyphId(65))).toEqual({ advance: 2288, originY: 1848, minX: 4, maxX: 1362 });
+});
+
+test.each([
+  ['"Ag"', [0.0256, -2.8864], [16.067, 12.4416], [0, 0], [16.9881, 0]],
+  ['"Ag",direction="rtl"', [0.5824, -2.8864], [16.3835, 12.4416], [0, 0], [16.9881, 0]],
+  ['"Ag",direction="ttb"', [-4.6063, -24.7235], [9.216, 22.9872], [0, 0], [0, -26.0688]],
+  ['"Ag",direction="btt"', [-4.6063, -24.3259], [9.216, 22.9792], [0, 0], [0, -26.0688]],
+  ['"Ag",valign="center"', [0.0256, -6.2208], [16.067, 12.4416], [0, -3.3344], [16.9881, 0]],
+  ['"Ag",valign="bottom"', [0.0256, 0], [16.067, 12.4416], [0, 2.8864], [16.9881, 0]],
+  ['"AV"', [0.0256, 0], [17.4106, 9.5552], [0, 0], [17.4968, 0]],
+  ['"A "', [0.0256, 0], [9.216, 9.5552], [0, 0], [12.3563, 0]],
+  ['" "', [0, 0], [0, 0], [0, 0], [3.8588, 0]],
+  ['""', [0, 0], [0, 0], [0, 0], [0, 0]],
+  ['"_",valign="center",halign="center"', [-4.07335, -0.4448], [8.096, 0.8896], [-3.86215, 2.32], [7.7243, 0]],
+  ['"-",valign="bottom",halign="center"', [-1.69815, 0], [3.3984, 1.0944], [-2.31255, -3.1424], [4.6251, 0]],
+  ['" ",valign="center",halign="center"', [0, 0], [0, 0], [0, 0], [3.8588, 0]],
+  ['"A",size=-1', [-0.00256, 0], [-0.9216, -0.95552], [0, 0], [-0.92638, 0]],
+] as const)("exposes recorded native text metrics for %s", async (parameters, position, size, offset, advance) => {
+  const result = await evaluateScad(`m=textmetrics(${parameters});cube([m.position,m.size,m.offset,m.advance]);`);
+  expect(result.diagnostics).toEqual([]);
+  const actual = result.scene[0]!.parameters.size as number[][];
+  [position, size, offset, advance].forEach((vector, i) => vector.forEach((value, j) => expect(actual[i]![j]).toBeCloseTo(value, 3)));
+});
+
+test("exposes font metrics and supports first-class metric functions", async () => {
+  const result = await evaluateScad('f=fontmetrics;m=f(size=10);cube([m.nominal.ascent,m.nominal.descent,m.max.ascent,m.max.descent,m.interline]);echo(m.font.family,m.font.style,is_undef(textmetrics));');
+  expect(result.diagnostics).toEqual([]);
+  const actual = result.scene[0]!.parameters.size as number[];
+  [12.5733, -2.9433, 13.6109, -4.2114, 15.9709].forEach((value, i) => expect(actual[i]).toBeCloseTo(value, 3));
+  expect(result.echoes[0]!.text).toBe('ECHO: "Liberation Sans", "Regular", false');
+});
+
+test("bounds text metric evaluation and yields for cancellation", async () => {
+  const source = `echo(textmetrics("${"M".repeat(8192)}"));`;
+  await expect(evaluateScad(source, { maxValues: 100 })).rejects.toThrow("value limit");
+  await expect(evaluateScad(source, { maxSteps: 100 })).rejects.toThrow("step limit");
+  const controller = new AbortController(), reason = new Error("stop measuring text");
+  const running = evaluateScad(source, { signal: controller.signal });
+  setTimeout(() => controller.abort(reason), 0);
+  await expect(running).rejects.toBe(reason);
 });

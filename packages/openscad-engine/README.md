@@ -35,7 +35,8 @@ const geometry = await buildGeometry(scene, { fonts });
 - 3MF model packages with ZIP/ZIP64 containers, material colors, build items
   and nested component transforms; 3MF export retains model colors.
 - Text outlines with a bundled Liberation Sans Regular font, kerning,
-  horizontal/vertical alignment and extrusion of curved letters and counters.
+  horizontal and vertical writing directions, alignment, `textmetrics()` and
+  `fontmetrics()`, and extrusion of curved letters and counters.
 - Height-map surfaces from numeric grids and PNG images, including inversion,
   grayscale, palettes, 16-bit samples and interlaced images.
 - PNG images with model colors, depth testing and configurable cameras.

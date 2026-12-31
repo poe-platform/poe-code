@@ -134,10 +134,19 @@ export class TrueTypeFont {
     return this.view.getUint16(this.table("hmtx", 4) + Math.min(glyph, this.metricsCount - 1) * 4);
   }
 
-  verticalMetrics(glyph: number): { advance: number; originY: number; minX: number; maxX: number } {
+  bounds(glyph: number): [number, number, number, number] | undefined {
     const data = this.glyphData(glyph);
-    const minX = data?.getInt16(2) ?? 0, minY = data?.getInt16(4) ?? 0;
-    const maxX = data?.getInt16(6) ?? 0, maxY = data?.getInt16(8) ?? 0;
+    return data ? [data.getInt16(2), data.getInt16(4), data.getInt16(6), data.getInt16(8)] : undefined;
+  }
+
+  metrics(): { ascent: number; descent: number; maxAscent: number; maxDescent: number; interline: number } {
+    const hhea = this.table("hhea", 36), head = this.table("head", 54);
+    const ascent = this.view.getInt16(hhea + 4), descent = this.view.getInt16(hhea + 6);
+    return { ascent, descent, maxAscent: this.view.getInt16(head + 42), maxDescent: this.view.getInt16(head + 38), interline: ascent - descent + this.view.getInt16(hhea + 8) };
+  }
+
+  verticalMetrics(glyph: number): { advance: number; originY: number; minX: number; maxX: number } {
+    const [minX, minY, maxX, maxY] = this.bounds(glyph) ?? [0, 0, 0, 0];
     if (this.verticalMetricsCount && glyph < this.glyphCount) {
       const base = this.table("vmtx", 0), count = this.verticalMetricsCount;
       const advance = this.view.getUint16(base + Math.min(glyph, count - 1) * 4);

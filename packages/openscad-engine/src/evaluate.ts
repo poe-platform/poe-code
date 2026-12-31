@@ -1,5 +1,7 @@
 import { type Argument, type Diagnostic, type Expression, type Parameter, type SourceLocation, type Statement } from "./ast.js";
 import { builtins } from "./builtins.js";
+import { fontBuiltins } from "./font-builtins.js";
+import { TrueTypeFont } from "./truetype.js";
 import { geometryParameters, type SceneNode } from "./scene.js";
 import { loadSources, type SourceOptions } from "./sources.js";
 import { binary, formatValue, objectMember, truth, valueType, type ScadFunction, type ScadObject, type ScadValue, type Scope } from "./values.js";
@@ -79,6 +81,8 @@ class Evaluator {
   definitions = new Set<Statement>();
   private globals = newScope();
   private readonly libraries = new Map<Statement[], Scope>();
+  private textFonts?: TrueTypeFont[];
+  private readonly builtins = { ...builtins, ...fontBuiltins(() => this.textFonts ??= [...this.result.fonts.values()].map(bytes => new TrueTypeFont(bytes)), () => this.tick(this.location)) };
 
   constructor(private readonly options: EvaluateOptions) {
     this.location = { file: options.filename ?? "<input>", offset: 0, line: 1, column: 1 };
@@ -123,7 +127,7 @@ class Evaluator {
   private get(scope: Scope, name: string): ScadValue {
     const entry = lookup(scope, name);
     if (entry) return entry.value;
-    if (Object.hasOwn(builtins, name)) return { kind: "builtin", name };
+    if (Object.hasOwn(this.builtins, name)) return { kind: "builtin", name };
     this.warn(`Ignoring unknown variable "${name}"`);
     return undefined;
   }
@@ -265,7 +269,7 @@ class Evaluator {
         const value = current.values.get(expression.name);
         if (value && typeof value === "object" && !Array.isArray(value) && (value.kind === "function" || value.kind === "builtin")) return value;
       }
-      if (Object.hasOwn(builtins, expression.name)) return { kind: "builtin", name: expression.name };
+      if (Object.hasOwn(this.builtins, expression.name)) return { kind: "builtin", name: expression.name };
     }
     return yield* this.expression(expression, scope);
   }
@@ -274,15 +278,14 @@ class Evaluator {
     if (fn && typeof fn === "object" && !Array.isArray(fn)) {
       if (fn.kind === "function") return yield* this.invoke(fn, arguments_, scope);
       if (fn.kind === "builtin") {
-        const builtin = builtins[fn.name]!;
+        const builtin = this.builtins[fn.name]!;
         if (fn.name === "is_undef" && arguments_.length === 1 && arguments_[0]!.value.kind === "identifier" && (arguments_[0]!.name === undefined || arguments_[0]!.name === "v")) {
           const name = arguments_[0]!.value.name;
-          return lookup(scope, name)?.value === undefined && !Object.hasOwn(builtins, name);
+          return lookup(scope, name)?.value === undefined && !Object.hasOwn(this.builtins, name);
         }
         const args = yield* this.arguments(arguments_, scope);
-        if (builtin.variadic) return builtin.evaluate(args.map(argument => argument.value), this.allocate, args.map(argument => argument.name));
         const values: ScadValue[] = []; let position = 0;
-        for (const argument of args) {
+        for (const argument of builtin.variadic ? [] : args) {
           const index = argument.name === undefined ? position++ : builtin.parameters.indexOf(argument.name);
           if (index < 0 || index >= builtin.parameters.length) this.warn(`Unexpected argument to ${fn.name}`, location);
           else values[index] = argument.value;
@@ -291,7 +294,8 @@ class Evaluator {
           const name = builtin.parameters[i]!;
           if (name.startsWith("$") && !(i in values)) values[i] = lookup(scope, name)?.value;
         }
-        return builtin.evaluate(values, this.allocate);
+        const result = builtin.variadic ? builtin.evaluate(args.map(argument => argument.value), this.allocate, args.map(argument => argument.name)) : builtin.evaluate(values, this.allocate);
+        return result && typeof result === "object" && "next" in result ? yield* result : result;
       }
     }
     this.warn("Ignoring unknown function", location); return undefined;

@@ -401,6 +401,12 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         const phase = ((charge * 50_000 % 1 + 1) % 1);
         emit(`<circle data-scr-current="${name}" cx="${f(x1 + (x2 - x1) * phase)}" cy="${f(y1 + (y2 - y1) * phase)}" r="2.5" fill="${palette.accent}" stroke="none"/>`);
       }
+    } else if (element.kind === "diac") {
+      const other = voltageColor(measurement.voltages[1]!);
+      emit(`<path d="M0 0H${f(center - 8)}M${f(center - 8)} -16V16"/>`);
+      emit(`<path d="M${f(center + 8)} 0H${f(length)}M${f(center + 8)} -16V16" stroke="${other}"/>`);
+      emit(`<path d="M${f(center - 8)} -16L${f(center + 8)} -8L${f(center - 8)} 0Z" fill="${color}"/>`);
+      emit(`<path d="M${f(center + 8)} 0L${f(center - 8)} 8L${f(center + 8)} 16Z" fill="${other}" stroke="${other}"/>`);
     } else if (element.kind === "spark-gap") {
       emit(`<path d="M0 0H${f(center - 10)}M${f(center + 10)} 0H${f(length)}"/>`);
       emit(`<path d="M${f(center - 10)} -6L${f(center - 4)} 0L${f(center - 10)} 6Z" fill="${voltageColor(measurement.voltages[0]!)}"/>`);

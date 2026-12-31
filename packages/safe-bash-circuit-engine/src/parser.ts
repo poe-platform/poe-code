@@ -3,7 +3,7 @@ import { xmlCircuitRecords } from "./xml.js";
 import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, type ElementKind } from "./types.js";
 
 const kinds: Readonly<Record<string, ElementKind>> = {
-  "177": "scr", "173": "triode", "169": "tapped-transformer",
+  "203": "diac", "177": "scr", "173": "triode", "169": "tapped-transformer",
   Fuse: "fuse", "181": "lamp", WattmeterTrue: "wattmeter",
   w: "wire", rw: "wire", g: "ground", r: "resistor", ThermistorNTC: "resistor", m: "memristor", c: "capacitor", pc: "capacitor", l: "inductor", T: "transformer", cr: "crystal", Gyrator: "gyrator",
   v: "voltage", R: "rail", A: "rail", n: "rail", "172": "rail", "170": "sweep", i: "current", s: "switch", S: "switch", O: "probe", p: "probe", "211": "audio-output", x: "text", b: "box", Line: "line", ln: "label", "207": "label",
@@ -209,6 +209,9 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       params = [type === "n" ? 6 : number(6, type === "A" ? 1 : 0), number(7, 40), number(8, 5), number(9, 0), !xml && flags & 2 ? Math.PI / 2 : number(10, 0), number(11, 0.5)];
       if (!Number.isInteger(params[0]) || params[0]! < 0 || params[0]! > 6) fail("unsupported voltage waveform");
       if (params[1]! < 0 || params[5]! < 0 || params[5]! > 1) fail("invalid waveform frequency or duty cycle");
+    } else if (kind === "diac") {
+      params = [number(6, 500), number(7, 1e8), number(8, 30), number(9, .01)];
+      if (params[0]! <= 0 || params[1]! <= 0 || params[2]! < 0 || params[3]! < 0) fail("invalid DIAC resistance or threshold");
     } else if (kind === "spark-gap") {
       params = [number(6), number(7), number(8), number(9)];
       if (params[0]! <= 0 || params[1]! <= 0 || params[2]! < 0 || params[3]! < 0) fail("invalid spark gap resistance or threshold");

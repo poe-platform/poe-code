@@ -14,7 +14,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): { reco
   const records: string[][] = [["$", settings.get("f") ?? "1", settings.get("ts") ?? "0.000005"]];
   const scopes: CircuitScope[] = [];
   const aliases: Readonly<Record<string, string>> = {
-    SCR: "177", Triode: "173", tt: "169",
+    Diac: "203", SCR: "177", Triode: "173", tt: "169",
     Lamp: "181",
     TunnelDiode: "175", Varactor: "176", Latch: "168", DAC: "166", ADC: "167", mux: "184", dmux: "185", ssd: "157", SparkGap: "187", Ammeter: "370", PhaseComp: "161", VCO: "158", And: "150", Nand: "151", Or: "152", Nor: "153", Xor: "154", DFlipFlop: "155", JKFlipFlop: "156", LED: "162", VarRail: "172", sw: "170", as: "159", as2: "160", pt: "174", CC2: "179", tl: "171", dd: "419", ctr: "164", aout: "211", rl: "178", Schmitt: "182", InvertingSchmitt: "183"
   };
@@ -105,6 +105,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): { reco
       if (name === "g") get("sy");
       if (name === "O") get("sc");
     } else if (name === "WattmeterTrue") params = [get("w", "0"), get("meter", "0")];
+    else if (name === "Diac") params = [get("ron", "500"), get("roff", "100000000"), get("bd", "30"), get("hc", ".01")];
     else if (name === "Fuse") params = [get("re", ".0613"), get("i2", "6.73"), get("he", "0"), get("bl", "false")];
     else if (name === "Lamp") params = [get("te", "300"), get("np", "100"), get("nv", "120"), get("wa", ".4"), get("co", ".4")];
     else if (name === "SCR") {

@@ -231,6 +231,7 @@ export class CircuitSimulation {
   readonly limits: CircuitLimits;
   private readonly nodes: readonly (readonly number[])[];
   private readonly amplifierNodes: readonly (readonly number[])[];
+  private readonly diacNodes: readonly (readonly number[])[];
   private readonly scrNodes: readonly number[];
   private scrResistances = new Map<number, number>();
   private readonly junctionNodes: readonly (readonly number[])[];
@@ -460,6 +461,7 @@ export class CircuitSimulation {
       ? [this.nodes[i]![1]!, this.nodes[i]![0]!, nodeCount++] : this.nodes[i]!);
     this.junctionNodes = circuit.elements.map((e, i) => (e.type === "d" || e.kind === "led") && (e.params[6] ?? 0) > 0
       ? [nodeCount++, this.nodes[i]![1]!] : this.nodes[i]!);
+    this.diacNodes = circuit.elements.map(e => e.kind === "diac" ? [nodeCount++, nodeCount++] : []);
     this.scrNodes = circuit.elements.map(e => e.kind === "scr" ? nodeCount++ : -1);
     this.nodeCount = nodeCount;
     this.weakGroundNodes = weakGrounds.map(point => ids.get(root(point))!);
@@ -700,7 +702,7 @@ export class CircuitSimulation {
     // Gates and sampled switches do not request nonlinear iterations. A purely
     // linear circuit propagates one stage per step; analog devices can request
     // further solves that propagate those outputs within the same timestep.
-    const nonlinear = this.circuit.elements.some(e => ["diode", "led", "transistor", "mosfet", "jfet", "triode", "scr", "opamp", "comparator", "decade"].includes(e.kind));
+    const nonlinear = this.circuit.elements.some(e => ["diode", "led", "transistor", "mosfet", "jfet", "triode", "scr", "diac", "opamp", "comparator", "decade"].includes(e.kind));
     const hasLogic = this.circuit.elements.some(e => ["and", "nand", "or", "nor", "xor", "xnor", "flip-flop", "binary-counter", "latch", "shift-register", "phase-comparator", "segment-decoder", "rom", "adc", "dac", "multiplexer", "demultiplexer", "timer", "decade"].includes(e.kind));
     const junctionOnly = !hasLogic && !this.circuit.elements.some(e => e.kind === "opamp" || e.kind === "comparator");
     // Transistors and internal series junctions limit their own Newton steps.
@@ -730,7 +732,7 @@ export class CircuitSimulation {
     const digital = [...this.digital];
     // Breakdown and extinction sample the completed interval once. A spark
     // cannot ignite early merely because another device needs Newton solves.
-    for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "spark-gap") {
+    for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "spark-gap" || e.kind === "diac") {
       const previous = this.state.elements[i]!;
       if (Math.abs(previous.current) < e.params[3]!) digital[i] = 0;
       if (Math.abs(previous.voltage) > e.params[2]!) digital[i] = 1;
@@ -749,6 +751,10 @@ export class CircuitSimulation {
       fmCycles.set(i, previous.cycles + (this.state.time - previous.time)
         * (e.params[0]! + e.params[3]! * Math.sin(2 * Math.PI * e.params[1]! * this.state.time)));
     }
+    const diacVoltages = this.diacNodes.map((nodes, i) => nodes.map((node, branch) => {
+      const pin = this.nodes[i]![branch]!;
+      return (pin < 0 ? 0 : solution[pin]!) - solution[node]!;
+    }));
     const scrResistances = new Map(this.scrResistances);
     const scrVoltages = this.scrNodes.map((node, i) => {
       const a = this.nodes[i]![0] ?? -1;
@@ -911,6 +917,25 @@ export class CircuitSimulation {
         voltageSource(output, this.nodes[i]![3]!, this.sourceIndices[i]!, 0);
       } else if (e.kind === "ammeter") {
         voltageSource(a, b, this.sourceIndices[i]!, 0);
+      } else if (e.kind === "diac") {
+        // Two opposed PN junctions each retain their own series resistance.
+        // Combining them behind one resistor changes the measured off leakage.
+        for (const [branch, node] of this.diacNodes[i]!.entries()) {
+          const anode = branch ? b : a, cathode = branch ? a : b;
+          conductance(node, cathode, 1 / e.params[digital[i] ? 0 : 1]!);
+          let voltage = at(anode) - at(node);
+          const thermal = .05173, saturation = 1 / Math.expm1(.805904783 / thermal), previous = diacVoltages[i]![branch]!;
+          const critical = thermal * Math.log(thermal / (Math.SQRT2 * saturation));
+          if (voltage > critical && Math.abs(voltage - previous) > 2 * thermal) {
+            junctionLimited = true;
+            const ratio = 1 + (voltage - previous) / thermal;
+            voltage = previous > 0 ? ratio > 0 ? previous + thermal * Math.log(ratio) : critical : thermal * Math.log(voltage / thermal);
+          }
+          diacVoltages[i]![branch] = voltage;
+          const exponential = Math.exp(Math.min(80, voltage / thermal));
+          const g = saturation * exponential / thermal + .01 * saturation;
+          conductance(anode, node, g); current(anode, node, saturation * (exponential - 1) - g * voltage);
+        }
       } else if (e.kind === "scr") {
         // The measured legacy device has a PN junction, a latching anode
         // resistor, and an independent gate-cathode resistor.
@@ -1266,6 +1291,10 @@ export class CircuitSimulation {
           return Math.abs(value - linear) <= 1e-12 + 1e-8 * Math.abs(value);
         });
       }
+      if (e.kind === "diac") return this.diacNodes[i]!.every((node, branch) => {
+        const pin = this.nodes[i]![branch]!;
+        return Math.abs((pin < 0 ? 0 : next[pin]!) - next[node]! - diacVoltages[i]![branch]!) < .01;
+      });
       if (e.kind === "scr") {
         const pins = this.nodes[i]!, voltage = (node: number): number => node < 0 ? 0 : next[node]!;
         return [1, 2].every(pin => Math.abs((voltage(pins[0]!) - voltage(pins[pin]!)) - (at(pins[0]!) - at(pins[pin]!))) < .01)
@@ -1354,6 +1383,8 @@ export class CircuitSimulation {
       if (e.kind === "resistor") amperes = voltage / e.params[0]!;
       if (e.kind === "fuse") amperes = voltage / fuses.get(i)!.resistance;
       if (e.kind === "lamp") amperes = voltage / lamps.get(i)!.resistance;
+      if (e.kind === "diac") amperes = ((voltageAt(this.diacNodes[i]![0]!) - voltages[1]!)
+        - (voltageAt(this.diacNodes[i]![1]!) - voltages[0]!)) / e.params[digital[i] ? 0 : 1]!;
       if (e.kind === "spark-gap") amperes = voltage / e.params[digital[i] ? 0 : 1]!;
       if (e.kind === "memristor") amperes = voltage / memristors.get(i)!.resistance;
       if (e.kind === "crystal") {

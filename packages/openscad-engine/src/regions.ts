@@ -127,6 +127,34 @@ export function* booleanRegion(operation: "union" | "difference" | "intersection
 }
 
 function* arrangeRegion(operation: "union" | "difference" | "intersection", left: Region, right: Region, budget: GeometryBudget, fillRule: "evenodd" | "nonzero", min: Vec2, epsilon: number): Generator<void, Region> {
+  const vertices: Vec2[] = [], vertexIds = new Map<string, number[]>();
+  const vertex = (point: Vec2): number => {
+    const x = Math.floor((point[0] - min[0]) / epsilon), y = Math.floor((point[1] - min[1]) / epsilon);
+    let nearest: number | undefined, distance = epsilon;
+    // Quantization alone separates arbitrarily close points at cell boundaries.
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+      for (const id of vertexIds.get(`${x + dx},${y + dy}`) ?? []) {
+        const candidate = vertices[id]!, separation = Math.hypot(point[0] - candidate[0], point[1] - candidate[1]);
+        if (separation <= distance) { nearest = id; distance = separation; }
+      }
+    }
+    if (nearest !== undefined) return nearest;
+    budget.allocate(1, 0);
+    const id = vertices.length, key = `${x},${y}`, bucket = vertexIds.get(key) ?? [];
+    vertices.push(point); bucket.push(id); vertexIds.set(key, bucket);
+    return id;
+  };
+  const snapped: Region[] = [];
+  for (const region of [left, right]) {
+    const contours: Vec2[][] = [];
+    for (const contour of region.contours) {
+      const points: Vec2[] = [];
+      for (const point of contour) { if (budget.step()) yield; points.push(vertices[vertex(point)]!); }
+      contours.push(points);
+    }
+    snapped.push({ ...region, contours });
+  }
+  left = snapped[0]!; right = snapped[1]!;
   const segments: Segment[] = [];
   for (const region of [left, right]) for (const contour of region.contours) for (let i = 0; i < contour.length; i++) {
     if (budget.step()) yield;
@@ -161,23 +189,6 @@ function* arrangeRegion(operation: "union" | "difference" | "intersection", left
       if (v[other]) for (const point of [a.a, a.b]) addCut(b, (point[other] - b.a[other]) / v[other]);
     }
   }
-  const vertices: Vec2[] = [], vertexIds = new Map<string, number[]>();
-  const vertex = (point: Vec2): number => {
-    const x = Math.floor((point[0] - min[0]) / epsilon), y = Math.floor((point[1] - min[1]) / epsilon);
-    let nearest: number | undefined, distance = epsilon;
-    // Quantization alone separates arbitrarily close points at cell boundaries.
-    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
-      for (const id of vertexIds.get(`${x + dx},${y + dy}`) ?? []) {
-        const candidate = vertices[id]!, separation = Math.hypot(point[0] - candidate[0], point[1] - candidate[1]);
-        if (separation <= distance) { nearest = id; distance = separation; }
-      }
-    }
-    if (nearest !== undefined) return nearest;
-    budget.allocate(1, 0);
-    const id = vertices.length, key = `${x},${y}`, bucket = vertexIds.get(key) ?? [];
-    vertices.push(point); bucket.push(id); vertexIds.set(key, bucket);
-    return id;
-  };
   const edges = new Map<string, [number, number]>();
   const occupied = function* (point: Vec2, direction: Vec2): Generator<void, boolean> {
     const a = yield* contains(left, point, direction, budget, fillRule), b = yield* contains(right, point, direction, budget, fillRule);

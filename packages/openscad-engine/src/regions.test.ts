@@ -184,3 +184,14 @@ test("closes shallow-angle intersections whose floating-point quotients disagree
     expect(area(result)).toBeCloseTo(281.2409, 4);
   }
 });
+
+test.each([
+  { left: [[-17.32050807568877,-10],[0,0],[-19.999977619948844,0.029919918874028895]], right: [[-19.999977619948844,0.029919918874029394],[0,0],[0,20]] },
+])("closes touching triangles with independently rounded shared boundaries: $left", ({ left, right }) => {
+  const a: Region = { dimension: 2, contours: [left as Vec2[]] }, b: Region = { dimension: 2, contours: [right as Vec2[]] };
+  const expected = Math.abs(regionArea(a.contours[0]!)) + Math.abs(regionArea(b.contours[0]!));
+  for (const [left, right] of [[a, b], [b, a]]) {
+    const result = finish(booleanRegion("union", left!, right!, new GeometryBudget({})));
+    expect(area(result)).toBeCloseTo(expected, 8);
+  }
+});

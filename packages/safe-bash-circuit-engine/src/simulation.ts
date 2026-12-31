@@ -178,49 +178,51 @@ function closedSwitchPin(element: CircuitElement): number {
     : element.params[0] === 0 ? 1 : -1;
 }
 
-/** Recover ideal connector currents by KCL on a spanning forest. Circulating
+interface ConnectorEdge { readonly index: number; readonly from: string; readonly to: string; readonly a: number; readonly b: number; }
+
+/** Recover each ideal connector lane by KCL on a spanning forest. Circulating
  * current in an ideal wire loop is indeterminate; unused loop edges carry zero. */
-function connectorCurrents(circuit: Circuit, elements: ElementState[]): void {
+function connectorCurrents(circuit: Circuit, elements: ElementState[], terminals: readonly (readonly string[])[], edges: readonly ConnectorEdge[]): void {
   const balances = new Map<string, number>();
-  const adjacency = new Map<string, { to: string; index: number; forward: boolean }[]>();
+  const adjacency = new Map<string, { to: string; edge: ConnectorEdge; forward: boolean }[]>();
   const charge = (point: string, value: number): void => {
     const total = (balances.get(point) ?? 0) + value;
     if (!Number.isFinite(total)) throw new Error("circuit numerical overflow");
     balances.set(point, total);
   };
-  for (const [index, e] of circuit.elements.entries()) {
-    const selected = closedSwitchPin(e);
-    const a = e.start.join(","), b = e.kind === "ground" ? "ground" : e.kind === "label" ? `label:${e.label}` : selected >= 0 ? elementPins(e, circuit.flags)[selected]!.join(",") : e.end.join(",");
-    if (e.kind === "wire" || e.kind === "ground" || e.kind === "label" || selected >= 0) {
-      if (!adjacency.has(a)) adjacency.set(a, []);
-      if (!adjacency.has(b)) adjacency.set(b, []);
-      adjacency.get(a)!.push({ to: b, index, forward: true });
-      adjacency.get(b)!.push({ to: a, index, forward: false });
-    } else {
-      const currents = elements[index]!.currents;
-      for (const [pin, point] of elementPins(e, circuit.flags).entries()) charge(point.join(","), currents[pin] ?? 0);
-      charge("ground", -currents.reduce((sum, value) => sum + value, 0));
-    }
+  const connectors = new Set(edges.map(edge => edge.index));
+  for (const edge of edges) {
+    if (!adjacency.has(edge.from)) adjacency.set(edge.from, []);
+    if (!adjacency.has(edge.to)) adjacency.set(edge.to, []);
+    adjacency.get(edge.from)!.push({ to: edge.to, edge, forward: true });
+    adjacency.get(edge.to)!.push({ to: edge.from, edge, forward: false });
+  }
+  for (const [index, state] of elements.entries()) if (!connectors.has(index)) {
+    for (const [pin, point] of terminals[index]!.entries()) charge(point, state.currents[pin] ?? 0);
+    charge("ground", -state.currents.reduce((sum, value) => sum + value, 0));
   }
   const visited = new Set<string>();
   for (const start of adjacency.keys()) {
     if (visited.has(start)) continue;
     visited.add(start);
-    const order: { vertex: string; parent?: string; index?: number; forward?: boolean }[] = [{ vertex: start }];
+    const order: { vertex: string; parent?: string; edge?: ConnectorEdge; forward?: boolean }[] = [{ vertex: start }];
     for (let i = 0; i < order.length; i++) {
       const entry = order[i]!;
-      for (const edge of adjacency.get(entry.vertex) ?? []) {
-        if (visited.has(edge.to)) continue;
-        visited.add(edge.to);
-        order.push({ vertex: edge.to, parent: entry.vertex, index: edge.index, forward: edge.forward });
+      for (const next of adjacency.get(entry.vertex) ?? []) {
+        if (visited.has(next.to)) continue;
+        visited.add(next.to);
+        order.push({ vertex: next.to, parent: entry.vertex, edge: next.edge, forward: next.forward });
       }
     }
     for (let i = order.length - 1; i > 0; i--) {
-      const entry = order[i]!, value = balances.get(entry.vertex) ?? 0;
-      const amperes = entry.forward ? value : -value;
-      const element = circuit.elements[entry.index!]!, selected = closedSwitchPin(element);
-      elements[entry.index!] = { ...elements[entry.index!]!, current: amperes,
-        currents: elementPins(element, circuit.flags).map((_, pin) => pin === 0 ? amperes : pin === (selected >= 0 ? selected : 1) ? -amperes : 0) };
+      const entry = order[i]!, value = balances.get(entry.vertex) ?? 0, edge = entry.edge!;
+      const amperes = entry.forward ? value : -value, state = elements[edge.index]!, currents = [...state.currents];
+      currents[edge.a] = currents[edge.a]! + amperes;
+      if (edge.b >= 0) currents[edge.b] = currents[edge.b]! - amperes;
+      const kind = circuit.elements[edge.index]!.kind;
+      const bus = kind === "bus-splitter" || kind === "wire" && currents.length > 2 || kind === "label" && currents.length > 1;
+      elements[edge.index] = { ...state, currents, current: kind === "bus-splitter" ? 0
+        : bus ? currents.slice(0, kind === "wire" ? currents.length / 2 : currents.length).reduce((sum, value) => sum + value, 0) : currents[0]! };
       charge(entry.parent!, value);
     }
   }
@@ -230,6 +232,8 @@ export class CircuitSimulation {
   readonly circuit: Circuit;
   readonly limits: CircuitLimits;
   private readonly nodes: readonly (readonly number[])[];
+  private readonly terminalKeys: readonly (readonly string[])[];
+  private readonly connectorEdges: readonly ConnectorEdge[];
   private readonly amplifierNodes: readonly (readonly number[])[];
   private readonly diacNodes: readonly (readonly number[])[];
   private readonly thyristorNodes: readonly number[];
@@ -286,9 +290,41 @@ export class CircuitSimulation {
       const selected = closedSwitchPin(element);
       if (element.kind === "wire") union(key(element.start), key(element.end));
       if (selected >= 0) union(key(element.start), key(elementPins(element, circuit.flags)[selected]!));
-      if (element.kind === "ground") union(key(element.start), "ground");
       if (element.kind === "label") union(key(element.start), `label:${element.label}`);
     }
+    // Bus width follows ideal wires and named nets, while each bit retains a
+    // separate electrical node. Ordinary components connect to bit zero.
+    const widths = new Map<string, number>();
+    for (const e of circuit.elements) if (e.kind === "bus-input" || e.kind === "bus-splitter") {
+      const pins = elementPins(e, circuit.flags), total = e.params[0]! * (e.kind === "bus-splitter" ? e.params[1]! : 1);
+      const net = root(key(pins[0]!));
+      widths.set(net, Math.max(widths.get(net) ?? 1, total));
+      if (e.kind === "bus-splitter") for (const point of pins.slice(total)) {
+        const output = root(key(point));
+        widths.set(output, Math.max(widths.get(output) ?? 1, e.params[1]!));
+      }
+    }
+    const laneKey = (point: Point, bit: number): string => key(point) + (bit ? `:bit${bit}` : "");
+    this.terminalKeys = circuit.elements.map(e => {
+      const pins = elementPins(e, circuit.flags), width = widths.get(root(key(e.start))) ?? 1;
+      if (e.kind === "wire") return [e.start, e.end].flatMap(point => Array.from({ length: width }, (_, bit) => laneKey(point, bit)));
+      if (e.kind === "label") return Array.from({ length: width }, (_, bit) => laneKey(e.start, bit));
+      if (e.kind === "switch" && pins.some(point => (widths.get(root(key(point))) ?? 1) > 1)) throw new Error("unsupported bus switch");
+      return pins.map((point, pin) => laneKey(point, e.kind === "bus-input" ? pin
+        : e.kind === "bus-splitter" ? pin < pins.length / 2 ? pin : (pin - pins.length / 2) % e.params[1]! : 0));
+    });
+    const connectorEdges: ConnectorEdge[] = [];
+    for (const [index, e] of circuit.elements.entries()) {
+      const pins = this.terminalKeys[index]!, selected = closedSwitchPin(e);
+      if (e.kind === "wire" || e.kind === "bus-splitter") {
+        const width = pins.length / 2;
+        for (let bit = 0; bit < width; bit++) connectorEdges.push({ index, from: pins[bit]!, to: pins[bit + width]!, a: bit, b: bit + width });
+      } else if (e.kind === "ground") connectorEdges.push({ index, from: pins[0]!, to: "ground", a: 0, b: -1 });
+      else if (e.kind === "label") pins.forEach((from, bit) => connectorEdges.push({ index, from, to: `label:${e.label}` + (bit ? `:bit${bit}` : ""), a: bit, b: -1 }));
+      else if (selected >= 0) connectorEdges.push({ index, from: pins[0]!, to: pins[selected]!, a: 0, b: selected });
+    }
+    this.connectorEdges = connectorEdges;
+    for (const edge of connectorEdges) union(edge.from, edge.to);
     // Coordinate unions above represent ideal conductors. This separate graph
     // finds electrical islands without shorting their component branches.
     const adjacency = new Map<string, Map<string, Set<number>>>();
@@ -309,7 +345,9 @@ export class CircuitSimulation {
         continue;
       }
       if (["text", "box", "line", "probe", "audio-output", "logic-output"].includes(e.kind)) continue;
-      const pins = elementPins(e, circuit.flags).map(point => root(key(point)));
+      const pins = this.terminalKeys[i]!.map(root);
+      if (e.kind === "bus-input") { pins.forEach(pin => connect(pin, ground)); continue; }
+      if (e.kind === "wire" || e.kind === "label" || e.kind === "bus-splitter") { pins.forEach(pin => connect(pin, pin)); continue; }
       if (e.kind === "switch" || e.kind === "current") {
         for (const pin of pins) connect(pin, pin);
         continue; // Current sources supply no return path; closed switches are unioned above.
@@ -430,12 +468,11 @@ export class CircuitSimulation {
     const visited = new Set<string>();
     // With no explicit ground or rail, only the first voltage source supplies
     // the fallback reference. Additional floating islands use file node order.
-    const firstSource = circuit.elements.some(e => ["ground", "rail", "sweep", "am-source", "fm-source", "logic-input"].includes(e.kind))
+    const firstSource = circuit.elements.some(e => ["ground", "rail", "sweep", "am-source", "fm-source", "logic-input", "bus-input"].includes(e.kind))
       ? undefined : circuit.elements.find(e => e.kind === "voltage");
     const weakGrounds: string[] = [];
-    const references = firstSource ? [firstSource, ...circuit.elements] : circuit.elements;
-    for (const point of references.flatMap(e => elementPins(e, circuit.flags))) {
-      const candidate = root(key(point));
+    for (const point of firstSource ? [...this.terminalKeys[circuit.elements.indexOf(firstSource)]!, ...this.terminalKeys.flat()] : this.terminalKeys.flat()) {
+      const candidate = root(point);
       if (!adjacency.has(candidate) || visited.has(candidate)) continue;
       const island = [candidate]; visited.add(candidate);
       for (let i = 0; i < island.length; i++) {
@@ -450,12 +487,12 @@ export class CircuitSimulation {
       }
     }
     const ids = new Map<string, number>([[root("ground"), -1]]);
-    const node = (point: Point): number => {
-      const value = root(key(point));
+    const node = (point: string): number => {
+      const value = root(point);
       if (!ids.has(value)) ids.set(value, ids.size - 1);
       return ids.get(value)!;
     };
-    this.nodes = circuit.elements.map(e => elementPins(e, circuit.flags).map(node));
+    this.nodes = this.terminalKeys.map(pins => pins.map(node));
     let nodeCount = ids.size - 1;
     this.amplifierNodes = circuit.elements.map((e, i) => e.kind === "comparator"
       ? [this.nodes[i]![1]!, this.nodes[i]![0]!, nodeCount++] : this.nodes[i]!);
@@ -484,6 +521,7 @@ export class CircuitSimulation {
     this.initialCapacitorVoltages = circuit.elements.map((e, i) => e.kind === "capacitor"
       ? !e.params[2] && idealRoot(this.nodes[i]![0]!) === idealRoot(this.nodes[i]![1]!) ? 0 : e.params[1]! : 0);
     for (const [i, e] of circuit.elements.entries()) {
+      if (e.kind === "bus-input") for (const node of this.nodes[i]!) idealParents[idealRoot(node)] = idealRoot(-1);
       if (["voltage", "rail", "sweep", "am-source", "fm-source", "logic-input"].includes(e.kind) && !e.params[6])
         idealParents[idealRoot(this.nodes[i]![0]!)] = idealRoot(this.nodes[i]![1] ?? -1);
     }
@@ -497,7 +535,7 @@ export class CircuitSimulation {
     this.capacitorResistance = series;
     let size = this.nodeCount;
     this.sourceIndices = circuit.elements.map(e => {
-      const count = e.kind === "shift-register" ? e.type === "PisoShift" ? 1 : e.params[0]! : e.kind === "dac" ? 1 : e.kind === "adc" ? e.params[0]! : e.kind === "multiplexer" ? 1 : e.kind === "demultiplexer" ? 2 ** e.params[0]! : e.kind === "segment-decoder" ? 7 : e.kind === "vco" ? 3 : e.kind === "flip-flop" ? 2 : (e.kind === "decade" || e.kind === "binary-counter" || e.kind === "latch") ? e.params[0]! : ["ammeter", "wattmeter", "voltage", "rail", "sweep", "am-source", "fm-source", "opamp", "comparator", "phase-comparator", "current-conveyor", "logic-input", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind) ? 1 : 0;
+      const count = e.kind === "bus-input" ? e.params[0]! : e.kind === "shift-register" ? e.type === "PisoShift" ? 1 : e.params[0]! : e.kind === "dac" ? 1 : e.kind === "adc" ? e.params[0]! : e.kind === "multiplexer" ? 1 : e.kind === "demultiplexer" ? 2 ** e.params[0]! : e.kind === "segment-decoder" ? 7 : e.kind === "vco" ? 3 : e.kind === "flip-flop" ? 2 : (e.kind === "decade" || e.kind === "binary-counter" || e.kind === "latch") ? e.params[0]! : ["ammeter", "wattmeter", "voltage", "rail", "sweep", "am-source", "fm-source", "opamp", "comparator", "phase-comparator", "current-conveyor", "logic-input", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind) ? 1 : 0;
       const offset = size; size += count; return count ? offset : -1;
     });
     this.size = size;
@@ -559,13 +597,13 @@ export class CircuitSimulation {
       ...(e.kind === "fuse" ? { fuseHeat: e.params[2]!, fuseBlown: Boolean(e.params[3]) } : {}),
       ...(e.kind === "relay" ? { relayPosition: this.relays.get(i)!.position } : {}),
       current: e.kind === "relay" ? e.params[2]! : e.kind === "inductor" ? this.initialCurrents[i]! : 0,
-      voltages: elementPins(e, this.circuit.flags).map(() => 0),
+      voltages: this.nodes[i]!.map(() => 0),
       // Live analysis clears saved winding currents when any terminal
       // shares the ground node. A zero-volt rail retains a separate node.
       currents: e.kind === "tapped-transformer" && !this.nodes[i]!.includes(-1)
         ? [e.params[2]!, -e.params[2]!, e.params[3]!, e.params[4]! - e.params[3]!, -e.params[4]!]
         : e.kind === "transformer" && !this.nodes[i]!.includes(-1)
-        ? [e.params[2]!, e.params[3]!, -e.params[2]!, -e.params[3]!] : elementPins(e, this.circuit.flags).map(() => 0), charge: 0
+        ? [e.params[2]!, e.params[3]!, -e.params[2]!, -e.params[3]!] : this.nodes[i]!.map(() => 0), charge: 0
     })) };
   }
 
@@ -1117,6 +1155,8 @@ export class CircuitSimulation {
         const gain = rail === undefined ? e.params[2]! : 1e-4;
         voltageSource(output, -1, k, rail === undefined ? midpoint : rail - gain * (rail - midpoint) / e.params[2]!);
         add(k, a, gain); add(k, b, -gain);
+      } else if (e.kind === "bus-input") {
+        for (const [bit, node] of this.nodes[i]!.entries()) voltageSource(node, -1, this.sourceIndices[i]! + bit, Math.floor(e.params[1]! / 2 ** bit) % 2 ? 5 : 0);
       } else if (e.kind === "logic-input") voltageSource(a, -1, this.sourceIndices[i]!, e.params[2]! + e.params[0]! * (e.params[1]! - e.params[2]!) / (e.flags & 1 ? 2 : 1));
       else if (e.kind === "schmitt") {
         const input = a < 0 ? 0 : sampled[a]!;
@@ -1407,7 +1447,7 @@ export class CircuitSimulation {
     const elements: ElementState[] = this.circuit.elements.map((e, i) => {
       const voltages = this.nodes[i]!.map(voltageAt);
       const outputDevice = ["opamp", "comparator", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind);
-      const voltage = e.kind === "wattmeter" ? voltages[1]! - voltages[0]! : e.kind === "triode" ? voltages[0]! - voltages[2]! : e.kind === "timer" ? voltages[5]! - (voltages[7] ?? 0) : outputDevice ? voltages.at(-1)! : (voltages[0] ?? 0) - (voltages[1] ?? 0);
+      const voltage = e.kind === "bus-input" || e.kind === "label" ? voltages[0]! : e.kind === "bus-splitter" ? 0 : e.kind === "wire" ? voltages[0]! - voltages[voltages.length / 2]! : e.kind === "wattmeter" ? voltages[1]! - voltages[0]! : e.kind === "triode" ? voltages[0]! - voltages[2]! : e.kind === "timer" ? voltages[5]! - (voltages[7] ?? 0) : outputDevice ? voltages.at(-1)! : (voltages[0] ?? 0) - (voltages[1] ?? 0);
       let amperes = 0;
       if (e.kind === "resistor") amperes = voltage / e.params[0]!;
       if (e.kind === "fuse") amperes = voltage / fuses.get(i)!.resistance;
@@ -1560,6 +1600,9 @@ export class CircuitSimulation {
           const target = enabled && Math.floor(value / 2 ** (dataBits - 1 - bit)) % 2 ? 5 : 0;
           currents[pin] = (voltages[pin]! - target) * (enabled ? 1 : 1e-8);
         }
+      } else if (e.kind === "bus-input") {
+        for (let bit = 0; bit < e.params[0]!; bit++) currents[bit] = solution[this.sourceIndices[i]! + bit]!;
+        amperes = -currents.reduce((sum, value) => sum + value, 0);
       } else if (e.kind === "dac") {
         currents[e.params[0]!] = solution[this.sourceIndices[i]!]!;
       } else if (e.kind === "adc") {
@@ -1606,7 +1649,7 @@ export class CircuitSimulation {
         ...(e.kind === "decimal-display" || e.kind === "segment-display" ? { displayValue: digital[i]! } : {}),
         ...(e.kind === "relay" ? { relayPosition: relays.get(i)!.position } : {}) };
     });
-    connectorCurrents(this.circuit, elements);
+    connectorCurrents(this.circuit, elements, this.terminalKeys, this.connectorEdges);
     for (let i = 0; i < elements.length; i++) {
       const charge = this.state.elements[i]!.charge + elements[i]!.current * timeStep;
       if (!Number.isFinite(charge)) throw new Error("circuit numerical overflow");

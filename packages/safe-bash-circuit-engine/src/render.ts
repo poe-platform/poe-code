@@ -97,7 +97,9 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     const measurement = state.elements[index]!;
     if (![measurement.voltage, measurement.current, ...measurement.voltages].every(Number.isFinite)) throw new Error("non-finite circuit measurement");
     const voltageColor = (voltage: number): string => Math.abs(voltage) < 0.01 ? palette.muted : voltage >= 0 ? palette.accent : "#d97706";
-    const color = voltageColor(measurement.voltages[0] ?? 0);
+    const busWidth = element.kind === "bus-input" || element.kind === "bus-splitter" ? element.params[0]! * (element.kind === "bus-splitter" ? element.params[1]! : 1)
+      : element.kind === "wire" ? measurement.voltages.length / 2 : element.kind === "label" ? measurement.voltages.length : 1;
+    const color = busWidth > 1 ? palette.muted : voltageColor(measurement.voltages[0] ?? 0);
     if (element.kind === "text") {
       const font = Math.min(24, Math.max(10, element.params[0]!));
       element.label.split("\n").forEach((line, i) => emit(text(x, y + i * font * 1.4, line, palette.text, font, "start", !!(element.flags & 2))));
@@ -110,7 +112,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       emit("</g>");
       continue;
     }
-    for (const point of elementPins(element, circuit.flags)) {
+    for (const point of new Map(elementPins(element, circuit.flags).map(point => [point.join(","), point])).values()) {
       const key = point.join(","), previous = connections.get(key);
       connections.set(key, { x: point[0], y: point[1], count: (previous?.count ?? 0) + 1 });
     }
@@ -118,6 +120,26 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       : element.kind === "mosfet" ? element.flags & 1 ? "P-MOSFET" : "N-MOSFET"
         : element.kind === "jfet" ? element.flags & 1 ? "P-JFET" : "N-JFET" : element.kind;
     emit(`<g data-element="${index}" data-kind="${element.kind}" stroke="${color}"><title>${escape(`${name}: ${formatQuantity(measurement.voltage, "V")}, ${formatQuantity(measurement.current, "A")}`)}</title>`);
+    if (element.kind === "bus-splitter") {
+      const spacing = element.flags & 1 ? 16 : 32, rotated = Boolean(element.flags & 4096);
+      const bodyX = x + spacing / 2, bodyY = y - spacing / 2;
+      const count = element.params[0]!, perOutput = element.params[1]!;
+      const bodyWidth = (rotated ? count : 2) * spacing, bodyHeight = (rotated ? 2 : count) * spacing;
+      emit(`<rect x="${bodyX}" y="${bodyY}" width="${bodyWidth}" height="${bodyHeight}" rx="6" fill="${palette.surface}" stroke="${palette.border}"/>`);
+      const pins = elementPins(element, circuit.flags);
+      for (const pin of [0, ...Array.from({ length: count }, (_, bit) => busWidth + bit * perOutput)]) {
+        const [px, py] = pins[pin]!, top = py < bodyY, bottom = py > bodyY + bodyHeight;
+        const bx = top || bottom ? px : px < bodyX ? bodyX : bodyX + bodyWidth;
+        const by = top ? bodyY : bottom ? bodyY + bodyHeight : py;
+        emit(`<path d="M${px} ${py}L${bx} ${by}" stroke="${pin === 0 || perOutput > 1 ? palette.muted : voltageColor(measurement.voltages[pin]!)}"${pin === 0 || perOutput > 1 ? ` stroke-width="4" data-bus-width="${pin === 0 ? busWidth : perOutput}"` : ""}/>`);
+        const outside = pin === 0 && spacing === 16;
+        emit(text(outside ? top || bottom ? px : px + (px < bodyX ? -6 : 6) : top || bottom ? px : bx + (px < bodyX ? 1 : -1) * spacing / 2,
+          outside ? top ? py - 8 : bottom ? py + 18 : py - 8 : top ? by + 12 : bottom ? by - 5 : by + 4,
+          pin === 0 ? `Bus/${busWidth}` : perOutput > 1 ? `${pin - busWidth}–${pin - busWidth + perOutput - 1}` : String(pin - busWidth),
+          palette.muted, pin === 0 ? 8 : 10, outside && !top && !bottom ? px < bodyX ? "end" : "start" : "middle"));
+      }
+      emit("</g>"); continue;
+    }
     if (element.type === "rw") {
       const route = element.params, lengths: number[] = [];
       let path = `M${route[0]} ${route[1]}`, total = 0;
@@ -126,8 +148,8 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         const segment = Math.hypot(route[i]! - route[i - 2]!, route[i + 1]! - route[i - 1]!);
         lengths.push(segment); total += segment;
       }
-      emit(`<path d="${path}"/>`);
-      if (Math.abs(measurement.current) > 1e-10 && total > 40) {
+      emit(`<path d="${path}"${busWidth > 1 ? ` stroke-width="4" data-bus-width="${busWidth}"` : ""}/>`);
+      if (busWidth === 1 && Math.abs(measurement.current) > 1e-10 && total > 40) {
         let distance = ((measurement.charge * 50_000 % 1 + 1) % 1) * total;
         for (const [segment, span] of lengths.entries()) {
           if (span > 0 && distance <= span) {
@@ -363,7 +385,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       `<g transform="rotate(${f(-angle)} ${f(px)} ${f(py)})">${text(px, py + size / 3, value, palette.text, size)}</g>`;
     const left = Math.max(0, center - 18), right = Math.min(length, center + 18);
     const lead = (): void => emit(`<path d="M0 0H${f(left)}M${f(right)} 0H${f(length)}"/>`);
-    if (element.kind === "wire" || element.kind === "label") emit(`<path d="M0 0H${f(length)}"/>`);
+    if (element.kind === "wire" || element.kind === "label" || element.kind === "bus-input") emit(`<path d="M0 0H${f(length)}"${busWidth > 1 ? ` stroke-width="4" data-bus-width="${busWidth}"` : ""}/>`);
     else if (element.kind === "resistor" || element.kind === "potentiometer") {
       lead();
       emit(`<rect x="${f(left)}" y="-6" width="${f(right - left)}" height="12" rx="2" fill="${palette.surface}"/>`);
@@ -619,12 +641,13 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         emit(uprightText(leadLength - 4, -12, "+"));
       } else emit(`<path d="M0 0H${f(length)}"/><circle cx="${f(length)}" cy="0" r="3" fill="${palette.surface}"/>`);
     }
-    if (Math.abs(measurement.current) > 1e-10 && !measurement.fuseBlown && length > 40 && !["transistor", "mosfet", "jfet", "triode", "scr", "triac", "opamp", "comparator", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(element.kind)) {
+    if (busWidth === 1 && element.kind !== "bus-input" && Math.abs(measurement.current) > 1e-10 && !measurement.fuseBlown && length > 40 && !["transistor", "mosfet", "jfet", "triode", "scr", "triac", "opamp", "comparator", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(element.kind)) {
       const phase = ((measurement.charge * (["am-source", "fm-source"].includes(element.kind) ? -50_000 : 50_000)) % 1 + 1) % 1;
       emit(`<circle cx="${f(4 + phase * Math.max(4, left - 8))}" cy="0" r="2.5" fill="${palette.accent}" stroke="none"/>`);
     }
     emit("</g>");
     if (element.kind === "label") emit(text(ex + Math.sign(dx) * 8, ey + (dx ? 4 : dy > 0 ? 18 : -8), element.label.startsWith("/") ? element.label.slice(1) : element.label, palette.text, 12, dx > 0 ? "start" : dx < 0 ? "end" : "middle", element.label.startsWith("/")));
+    if (element.kind === "bus-input") emit(text(ex + Math.sign(dx) * 10, ey + (dx ? 4 : dy > 0 ? 18 : -8), String(element.params[1]), palette.text, 12, dx > 0 ? "start" : dx < 0 ? "end" : "middle"));
     if (element.kind === "audio-output") emit(text(ex + Math.sign(dx) * 8, ey + (dx ? 4 : dy > 0 ? 18 : -8), element.params[2] === 1 ? "Audio Out" : `Audio ${element.params[2]}`, palette.text, 12, dx > 0 ? "start" : dx < 0 ? "end" : "middle"));
     let label = "";
     if (element.kind === "wire") {

@@ -3,6 +3,7 @@ import { xmlCircuitRecords } from "./xml.js";
 import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, type ElementKind } from "./types.js";
 
 const kinds: Readonly<Record<string, ElementKind>> = {
+  bli: "bus-input", bs: "bus-splitter",
   "206": "triac", "203": "diac", "177": "scr", "173": "triode", "169": "tapped-transformer",
   Fuse: "fuse", "181": "lamp", WattmeterTrue: "wattmeter",
   w: "wire", rw: "wire", g: "ground", r: "resistor", ThermistorNTC: "resistor", m: "memristor", c: "capacitor", pc: "capacitor", l: "inductor", T: "transformer", cr: "crystal", Gyrator: "gyrator",
@@ -85,7 +86,18 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
     const flags = number(5);
     if (!Number.isSafeInteger(flags) || flags < 0) fail("invalid flags");
     let params: number[] = [], label = "";
-    if (kind === "wattmeter") {
+    if (kind === "bus-input" || kind === "bus-splitter") {
+      params = [number(6, 4)];
+      if (!Number.isInteger(params[0]) || params[0]! < 1 || params[0]! > 32) fail("bus width must be 1..32");
+      if (kind === "bus-input") {
+        params.push(number(7, 0));
+        if (!Number.isSafeInteger(params[1]) || params[1]! < 0 || params[1]! >= 2 ** params[0]!) fail("bus value is outside its width");
+        if (number(8, 0) !== 0) fail("unsupported bus input position");
+      } else {
+        params.push(number(7, 1));
+        if (!Number.isInteger(params[1]) || params[1]! < 1 || params[0]! * params[1]! > 32) fail("total bus width must be 1..32");
+      }
+    } else if (kind === "wattmeter") {
       params = [number(6, 0), number(7, 0)];
       if (!Number.isInteger(params[0]) || Math.abs(params[0]!) > 1_000_000) fail("invalid wattmeter width");
       if (params[1] !== 0 && params[1] !== 1) fail("unsupported wattmeter measurement");

@@ -3,6 +3,18 @@ import type { CircuitElement, Point } from "./types.js";
 /** Terminal locations in the source coordinate system, shared by solver and drawing. */
 export function elementPins(element: CircuitElement, circuitFlags = 0): readonly Point[] {
   if (["text", "box", "line"].includes(element.kind)) return [];
+  if (element.kind === "bus-input") return Array.from({ length: element.params[0]! }, () => element.start);
+  if (element.kind === "bus-splitter") {
+    const [x, y] = element.start, count = element.params[0]!, spacing = element.flags & 1 ? 16 : 32, rotated = Boolean(element.flags & 4096);
+    const point = (column: number, row: number): Point => {
+      let a = rotated ? row + 1 : column, b = rotated ? column - 1 : row;
+      if (element.flags & 1024) a = (rotated ? count + 1 : 3) - a;
+      if (element.flags & 2048) b = (rotated ? 1 : count - 1) - b;
+      return [x + a * spacing, y + b * spacing];
+    };
+    const perOutput = element.params[1]!, width = count * perOutput;
+    return [...Array.from({ length: width }, () => point(0, 0)), ...Array.from({ length: width }, (_, bit) => point(3, count - 1 - Math.floor(bit / perOutput)))];
+  }
   if (element.kind === "wattmeter") {
     const [x, y] = element.start, [ex, ey] = element.end, dx = ex - x, dy = ey - y, length = Math.hypot(dx, dy);
     if (!length) throw new Error(`line ${element.line}: wattmeter requires a direction`);

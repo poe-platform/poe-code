@@ -1,0 +1,99 @@
+{
+  "reference": "OpenSCAD 2026.11-RC1; recorded 2026-12-31; MuPDF path inspection; A4, show-scale=false, fill-color=#35A1F0, stroke-color=tomato. All cases exit 0 with one page and two contours; painted paths contain eight segments.",
+  "models": [
+    {
+      "name": "hole",
+      "source": "difference(){square([40,20],center=true);square([10,5],center=true);}"
+    },
+    {
+      "name": "islands",
+      "source": "square([10,10]);translate([20,0]) square([10,10]);"
+    }
+  ],
+  "cases": [
+    {
+      "fill": false,
+      "stroke": false,
+      "strokeWidth": 0,
+      "fillPaths": 0,
+      "strokePaths": 0
+    },
+    {
+      "fill": false,
+      "stroke": false,
+      "strokeWidth": 0.35,
+      "fillPaths": 0,
+      "strokePaths": 0
+    },
+    {
+      "fill": false,
+      "stroke": false,
+      "strokeWidth": 2,
+      "fillPaths": 0,
+      "strokePaths": 0
+    },
+    {
+      "fill": false,
+      "stroke": true,
+      "strokeWidth": 0,
+      "fillPaths": 0,
+      "strokePaths": 0
+    },
+    {
+      "fill": false,
+      "stroke": true,
+      "strokeWidth": 0.35,
+      "fillPaths": 0,
+      "strokePaths": 1
+    },
+    {
+      "fill": false,
+      "stroke": true,
+      "strokeWidth": 2,
+      "fillPaths": 0,
+      "strokePaths": 1
+    },
+    {
+      "fill": true,
+      "stroke": false,
+      "strokeWidth": 0,
+      "fillPaths": 1,
+      "strokePaths": 0
+    },
+    {
+      "fill": true,
+      "stroke": false,
+      "strokeWidth": 0.35,
+      "fillPaths": 1,
+      "strokePaths": 0
+    },
+    {
+      "fill": true,
+      "stroke": false,
+      "strokeWidth": 2,
+      "fillPaths": 1,
+      "strokePaths": 0
+    },
+    {
+      "fill": true,
+      "stroke": true,
+      "strokeWidth": 0,
+      "fillPaths": 1,
+      "strokePaths": 0
+    },
+    {
+      "fill": true,
+      "stroke": true,
+      "strokeWidth": 0.35,
+      "fillPaths": 1,
+      "strokePaths": 1
+    },
+    {
+      "fill": true,
+      "stroke": true,
+      "strokeWidth": 2,
+      "fillPaths": 1,
+      "strokePaths": 1
+    }
+  ]
+}

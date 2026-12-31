@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, readFuseFile, writeFuseFile, toByteSource } from "safe-bash-contracts";
 import { createOpenScadCommand, type OpenScadCommandsOptions } from "./index.js";
+import paintNative from "./pdf-paint.native.json" with { type: "json" };
 
 async function run(args: string[], options: OpenScadCommandsOptions = {}, source = "square([40,30]);") {
   const fs = createMemoryFuseFileSystem(), stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
@@ -11,6 +12,26 @@ async function run(args: string[], options: OpenScadCommandsOptions = {}, source
     stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
   return { ...result, fs, stdout: new TextDecoder().decode(new Uint8Array(stdout.flatMap(x => [...x]))), stderr: new TextDecoder().decode(new Uint8Array(stderr.flatMap(x => [...x]))) };
 }
+
+for (const model of paintNative.models) test.each(paintNative.cases)(`matches native PDF painting through CLI and SDK for ${model.name}: %j`, async ({ fillPaths, strokePaths, ...pdf }) => {
+  const cli = await run(["model.scad", "-o", "model.pdf",
+    "-O", "export-pdf/show-scale=false", "-O", `export-pdf/fill=${pdf.fill}`,
+    "-O", `export-pdf/stroke=${pdf.stroke}`, "-O", `export-pdf/stroke-width=${pdf.strokeWidth}`,
+    "-O", "export-pdf/fill-color=#35A1F0", "-O", "export-pdf/stroke-color=tomato"
+  ], {}, model.source);
+  const sdk = await run(["model.scad", "-o", "model.pdf"], { pdf: {
+    ...pdf, showScale: false, fillColor: "#35A1F0", strokeColor: "tomato"
+  } }, model.source);
+  for (const result of [cli, sdk]) {
+    expect(result.exitCode, result.stderr).toBe(0);
+    const output = new TextDecoder().decode(await readFuseFile(result.fs, "/model.pdf"));
+    expect(output).toContain("/Count 1");
+    expect(output.match(/\nh\n/g)).toHaveLength(2);
+    expect(output.match(/^(?:f\*|B\*)$/gm) ?? []).toHaveLength(fillPaths);
+    expect(output.match(/^(?:S|B\*)$/gm) ?? []).toHaveLength(strokePaths);
+  }
+  expect(await readFuseFile(cli.fs, "/model.pdf")).toEqual(await readFuseFile(sdk.fs, "/model.pdf"));
+});
 
 test("exports a PDF file with source filename metadata", async () => {
   const result = await run(["model.scad", "-o", "model.pdf"]);

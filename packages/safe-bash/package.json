@@ -3515,9 +3515,9 @@
           "portable": true
         },
         "safe-bash-command-openscad": {
-          "version": "0.0.60",
+          "version": "0.0.61",
           "dependencies": {
-            "openscad-engine": "npm:@poe-platform/openscad-engine@0.0.124",
+            "openscad-engine": "npm:@poe-platform/openscad-engine@0.0.125",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.80"
           },
           "devDependencies": {
@@ -3528,7 +3528,7 @@
           "portable": true
         },
         "openscad-engine": {
-          "version": "0.0.124",
+          "version": "0.0.125",
           "dependencies": {},
           "devDependencies": {
             "typescript": "https://registry.npmjs.org/@typescript/typescript6/-/typescript6-6.0.2.tgz",
@@ -5182,8 +5182,8 @@
     "safe-bash-command-rm": "npm:@poe-platform/safe-bash-command-rm@0.0.3",
     "terser": "https://registry.npmjs.org/terser/-/terser-5.51.4.tgz",
     "@poe-code/document-fonts": "npm:@poe-platform/document-fonts@0.0.5",
-    "safe-bash-command-openscad": "npm:@poe-platform/safe-bash-command-openscad@0.0.60",
-    "openscad-engine": "npm:@poe-platform/openscad-engine@0.0.124"
+    "safe-bash-command-openscad": "npm:@poe-platform/safe-bash-command-openscad@0.0.61",
+    "openscad-engine": "npm:@poe-platform/openscad-engine@0.0.125"
   },
   "main": "./dist/index.js",
   "imports": {

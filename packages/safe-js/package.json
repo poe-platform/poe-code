@@ -131,7 +131,8 @@
     "@formatjs/intl-datetimeformat-calendar-islamic-umalqura": "https://registry.npmjs.org/@formatjs/intl-datetimeformat-calendar-islamic-umalqura/-/intl-datetimeformat-calendar-islamic-umalqura-1.1.14.tgz",
     "@formatjs/intl-datetimeformat-calendar-japanese": "https://registry.npmjs.org/@formatjs/intl-datetimeformat-calendar-japanese/-/intl-datetimeformat-calendar-japanese-1.1.14.tgz",
     "@formatjs/intl-datetimeformat-calendar-persian": "https://registry.npmjs.org/@formatjs/intl-datetimeformat-calendar-persian/-/intl-datetimeformat-calendar-persian-1.1.14.tgz",
-    "@formatjs/intl-datetimeformat-calendar-roc": "https://registry.npmjs.org/@formatjs/intl-datetimeformat-calendar-roc/-/intl-datetimeformat-calendar-roc-1.1.14.tgz"
+    "@formatjs/intl-datetimeformat-calendar-roc": "https://registry.npmjs.org/@formatjs/intl-datetimeformat-calendar-roc/-/intl-datetimeformat-calendar-roc-1.1.14.tgz",
+    "cldr-numbers-full": "https://registry.npmjs.org/cldr-numbers-full/-/cldr-numbers-full-48.2.0.tgz"
   },
   "poeCode": {
     "scriptTests": [

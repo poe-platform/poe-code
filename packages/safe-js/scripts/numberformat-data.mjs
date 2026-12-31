@@ -440,26 +440,36 @@ async function generate() {
     const { stat } = await import("node:fs/promises");
     try {
       const scriptStat = await stat(fileURLToPath(import.meta.url));
+      const manifestStat = await stat(resolve(packageDirectory, "package.json"));
       const stats = await Promise.all(expectedFiles.map(name => stat(resolve(output, name))));
-      if (stats.every(item => item.size > 0 && item.mtimeMs >= scriptStat.mtimeMs)) return;
-    } catch { /* Proceed with generation when outputs are absent or older than script. */ }
+      if (stats.every(item => item.size > 0 && item.mtimeMs >= Math.max(scriptStat.mtimeMs, manifestStat.mtimeMs))) return;
+    } catch { /* Proceed when outputs are absent or older than their inputs. */ }
   }
   const require = createRequire(import.meta.url);
   const dataDirectory = resolve(dirname(require.resolve("@formatjs/intl-numberformat")), "locale-data");
   const unitDirectory = dirname(require.resolve("cldr-units-full/package.json"));
+  const numberDirectory = dirname(require.resolve("cldr-numbers-full/package.json"));
+  const numberingSystems = {};
   const values = [];
   for (const filename of (await readdir(dataDirectory)).filter(name => name.endsWith(".js")).sort()) {
     const value = extractNumberFormatData(await readFile(resolve(dataDirectory, filename), "utf8"), filename);
     const units = JSON.parse(await readFile(resolve(unitDirectory, "main", value.locale, "units.json"), "utf8"));
+    const {numbers} = JSON.parse(await readFile(resolve(numberDirectory, "main", value.locale, "numbers.json"), "utf8")).main[value.locale];
+    const systems = [numbers.defaultNumberingSystem, ...Object.values(numbers.otherNumberingSystems)];
+    if (systems.some(system => typeof system !== "string" || system.length === 0))
+      throw new TypeError(`Invalid ${value.locale} numbering systems.`);
+    numberingSystems[value.locale] = [...new Set(systems)];
     values.push(mergeSubsecondUnitData(value, units));
   }
   if (values.length === 0) throw new Error("Missing NumberFormat locale data.");
   await mkdir(output, { recursive: true });
   const license = await readFile(resolve(dataDirectory, "../LICENSE.md"), "utf8");
   const unitLicense = await readFile(resolve(unitDirectory, "LICENSE"), "utf8");
-  const source = numberFormatDataModule(values, `${license}\n\nSupplemental unit data:\n${unitLicense}`);
+  const numberLicense = await readFile(resolve(numberDirectory, "LICENSE"), "utf8");
+  const source = numberFormatDataModule(values, `${license}\n\nSupplemental CLDR data:\n${[...new Set([unitLicense, numberLicense])].join("\n\n")}`) +
+    `export const localeNumberingSystems = Object.freeze(${JSON.stringify(numberingSystems)});\n`;
   await writeFile(resolve(output, "numberformat.js"), source);
-  await writeFile(resolve(output, "numberformat.d.ts"), 'import type { NumberFormat } from "@formatjs/intl-numberformat";\nexport declare const localeData: Readonly<Record<string, () => Parameters<typeof NumberFormat.__addLocaleData>[0]>>;\nexport declare const currencies: readonly string[];\n');
+  await writeFile(resolve(output, "numberformat.d.ts"), 'import type { NumberFormat } from "@formatjs/intl-numberformat";\nexport declare const localeData: Readonly<Record<string, () => Parameters<typeof NumberFormat.__addLocaleData>[0]>>;\nexport declare const currencies: readonly string[];\nexport declare const localeNumberingSystems: Readonly<Record<string, readonly string[]>>;\n');
   const engine = isolateNumberFormatEngine(await readFile(require.resolve("@formatjs/intl-numberformat"), "utf8"), license);
   await writeFile(resolve(output, "numberformat-engine.js"), engine);
   await writeFile(resolve(output, "numberformat-engine.d.ts"), 'export { NumberFormat } from "@formatjs/intl-numberformat";\n');

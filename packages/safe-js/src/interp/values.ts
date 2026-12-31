@@ -906,7 +906,79 @@ export function cloneSandboxValue(value: SandboxValue, options: { compilation?: 
 }
 
 export function allocateProducedSandboxValue(value: SandboxValue, budget: Budget): SandboxValue {
-  allocateSandboxValue(value, budget, new WeakSet());
+  if (budget.limits.stringLength === undefined && budget.limits.arrayLength === undefined) return value;
+  const pending = [value];
+  const seen = new WeakSet<object>();
+  while (pending.length > 0) {
+    const current = pending.pop();
+    if (typeof current === "string") {
+      budget.allocateString(current);
+      continue;
+    }
+    if (current === null || typeof current !== "object" || isSandboxClosure(current) || seen.has(current)) continue;
+    seen.add(current);
+    const children: SandboxValue[] = [];
+    if (isSandboxRegex(current)) {
+      children.push(current.source, current.flags);
+      const properties = getRegexProperties(current);
+      for (const key of Reflect.ownKeys(properties)) {
+        if (typeof key === "string") {
+          if (key !== "lastIndex") children.push(key);
+        } else if (key.description !== undefined) children.push(key.description);
+        const descriptor = Object.getOwnPropertyDescriptor(properties, key)!;
+        if ("value" in descriptor) children.push(descriptor.value);
+      }
+    } else if (isSandboxDataView(current) || isSandboxArrayBuffer(current) || isSandboxSharedArrayBuffer(current)) {
+      if (isSandboxDataView(current)) children.push(dataViewBuffer(current));
+      else budget.allocateArrayLength(isSandboxSharedArrayBuffer(current) ? sharedArrayBufferStorage(current).maxByteLength
+        : arrayBufferOptions(current)?.maxByteLength ?? arrayBufferLength(current));
+      for (const key of Reflect.ownKeys(current)) {
+        if (typeof key === "string") children.push(key);
+        else if (key.description !== undefined) children.push(key.description);
+        const descriptor = Object.getOwnPropertyDescriptor(current, key)!;
+        if ("value" in descriptor) children.push(descriptor.value);
+      }
+    } else if (isSandboxBox(current)) {
+      const primitive = boxedValue(current);
+      if (typeof primitive === "string") children.push(primitive);
+      for (const [key, descriptor] of boxedDataProperties(current, true)) {
+        if (typeof key === "string") children.push(key);
+        else if (key.description !== undefined) children.push(key.description);
+        if ("value" in descriptor) children.push(descriptor.value);
+      }
+    } else if (isNumericTypedArray(current)) {
+      const storage = typedArrayStorage(current);
+      budget.allocateArrayLength(Math.ceil(storage.byteLength / storage.elementSize));
+      const capacity = arrayBufferOptions(storage.buffer)?.maxByteLength;
+      if (capacity !== undefined) budget.allocateArrayLength(capacity);
+      for (const [key, descriptor] of typedArrayProperties(current)) {
+        if (typeof key === "string") children.push(key);
+        else if (typeof key === "symbol" && key.description !== undefined) children.push(key.description);
+        if ("value" in descriptor) children.push(descriptor.value);
+      }
+    } else if (isSandboxMap(current)) {
+      budget.allocateCollectionEntries(current.entries.size);
+      children.push(getCollectionProperties(current));
+      for (const [key, entry] of current.entries) children.push(key, entry);
+    } else if (isSandboxSet(current)) {
+      budget.allocateCollectionEntries(current.values.size);
+      children.push(getCollectionProperties(current));
+      for (const entry of current.values) children.push(entry);
+    } else if (isSandboxPromise(current)) {
+      children.push(getPromiseProperties(current));
+    } else if (isSandboxArguments(current)) {
+      for (const [, entry] of getSandboxArgumentEntries(current)) children.push(entry);
+    } else {
+      if (Array.isArray(current)) budget.allocateArrayLength(current.length);
+      for (const key of Reflect.ownKeys(current)) {
+        if (typeof key === "symbol" && internalSymbols.has(key)) continue;
+        const descriptor = Object.getOwnPropertyDescriptor(current, key);
+        if (descriptor !== undefined && "value" in descriptor) children.push(descriptor.value);
+      }
+    }
+    // Preserve depth-first admission, including each property name before its value.
+    for (let index = children.length - 1; index >= 0; index--) pending.push(children[index]);
+  }
   return value;
 }
 
@@ -3527,144 +3599,6 @@ function isSandboxPrimitive(value: unknown): value is SandboxPrimitive {
   );
 }
 
-function allocateSandboxValue(value: SandboxValue, budget: Budget, seen: WeakSet<object>): void {
-  if (isSandboxRegex(value)) {
-    if (seen.has(value)) return;
-    seen.add(value);
-    budget.allocateString(value.source);
-    budget.allocateString(value.flags);
-    const properties = getRegexProperties(value);
-    for (const key of Reflect.ownKeys(properties)) {
-      if (typeof key === "string") {
-        if (key !== "lastIndex") budget.allocateString(key);
-      } else if (key.description !== undefined) budget.allocateString(key.description);
-      const descriptor = Object.getOwnPropertyDescriptor(properties, key)!;
-      if ("value" in descriptor) allocateSandboxValue(descriptor.value, budget, seen);
-    }
-    return;
-  }
-  if (typeof value === "string") {
-    budget.allocateString(value);
-    return;
-  }
-
-  if (isSandboxDataView(value) || isSandboxArrayBuffer(value) || isSandboxSharedArrayBuffer(value)) {
-    if (seen.has(value)) return;
-    seen.add(value);
-    if (isSandboxDataView(value)) allocateSandboxValue(dataViewBuffer(value), budget, seen);
-    else budget.allocateArrayLength(isSandboxSharedArrayBuffer(value) ? sharedArrayBufferStorage(value).maxByteLength
-      : arrayBufferOptions(value)?.maxByteLength ?? arrayBufferLength(value));
-    for (const key of Reflect.ownKeys(value)) {
-      if (typeof key === "string") budget.allocateString(key);
-      else if (key.description !== undefined) budget.allocateString(key.description);
-      const descriptor = Object.getOwnPropertyDescriptor(value, key)!;
-      if ("value" in descriptor) allocateSandboxValue(descriptor.value, budget, seen);
-    }
-    return;
-  }
-
-  if (isSandboxBox(value)) {
-    if (seen.has(value)) return;
-    seen.add(value);
-    const primitive = boxedValue(value);
-    if (typeof primitive === "string") budget.allocateString(primitive);
-    for (const [key, descriptor] of boxedDataProperties(value, true)) {
-      if (typeof key === "string") budget.allocateString(key);
-      else if (key.description !== undefined) budget.allocateString(key.description);
-      if ("value" in descriptor) allocateSandboxValue(descriptor.value, budget, seen);
-    }
-    return;
-  }
-
-  if (isNumericTypedArray(value)) {
-    if (seen.has(value)) return;
-    seen.add(value);
-    const storage = typedArrayStorage(value);
-    budget.allocateArrayLength(Math.ceil(storage.byteLength / storage.elementSize));
-    const capacity = arrayBufferOptions(typedArrayStorage(value).buffer)?.maxByteLength;
-    if (capacity !== undefined) budget.allocateArrayLength(capacity);
-    for (const [key, descriptor] of typedArrayProperties(value)) {
-      if (typeof key === "string") budget.allocateString(key);
-      else if (typeof key === "symbol" && key.description !== undefined) budget.allocateString(key.description);
-      if ("value" in descriptor) allocateSandboxValue(descriptor.value, budget, seen);
-    }
-    return;
-  }
-
-  if (Array.isArray(value)) {
-    if (seen.has(value)) {
-      return;
-    }
-
-    seen.add(value);
-    budget.allocateArrayLength(value.length);
-    for (const key of Reflect.ownKeys(value)) {
-      if (typeof key === "symbol" && internalSymbols.has(key)) continue;
-      const descriptor = Object.getOwnPropertyDescriptor(value, key);
-      if (descriptor !== undefined && "value" in descriptor)
-        allocateSandboxValue(descriptor.value, budget, seen);
-    }
-
-    return;
-  }
-
-  if (isSandboxMap(value)) {
-    if (seen.has(value)) {
-      return;
-    }
-
-    seen.add(value);
-    budget.allocateCollectionEntries(value.entries.size);
-    allocateSandboxValue(getCollectionProperties(value), budget, seen);
-    for (const [key, entry] of value.entries) {
-      allocateSandboxValue(key, budget, seen);
-      allocateSandboxValue(entry, budget, seen);
-    }
-    return;
-  }
-
-  if (isSandboxSet(value)) {
-    if (seen.has(value)) {
-      return;
-    }
-
-    seen.add(value);
-    budget.allocateCollectionEntries(value.values.size);
-    allocateSandboxValue(getCollectionProperties(value), budget, seen);
-    for (const entry of value.values) {
-      allocateSandboxValue(entry, budget, seen);
-    }
-    return;
-  }
-
-  if (isSandboxPromise(value)) {
-    if (seen.has(value)) return;
-    seen.add(value);
-    allocateSandboxValue(getPromiseProperties(value), budget, seen);
-    return;
-  }
-
-  if (typeof value !== "object" || value === null || isSandboxClosure(value)) {
-    return;
-  }
-
-  if (seen.has(value)) {
-    return;
-  }
-
-  seen.add(value);
-  if (isSandboxArguments(value)) {
-    for (const [, entry] of getSandboxArgumentEntries(value))
-      allocateSandboxValue(entry, budget, seen);
-    return;
-  }
-  for (const key of Reflect.ownKeys(value)) {
-    if (typeof key === "symbol" && internalSymbols.has(key)) continue;
-    const descriptor = Object.getOwnPropertyDescriptor(value, key);
-    if (descriptor !== undefined && "value" in descriptor)
-      allocateSandboxValue(descriptor.value, budget, seen);
-  }
-}
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {

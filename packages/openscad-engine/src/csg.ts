@@ -18,6 +18,30 @@ const separatedUnions = new WeakMap<Mesh, { plane: Plane; clearance: number; fro
 // Rebuilding a BSP from a curved cavity otherwise compares its many parallel
 // nested surfaces quadratically. These immutable trees retain planes only.
 const classifiers = new WeakMap<Mesh, Classifier>();
+// Singular affine transforms retain their points for hulls and raw exports,
+// but enclose no solid. Color changes share the same vertex buffer.
+const collapsedVertices = new WeakSet<Vec3[]>();
+
+function singularMatrix(matrix: Matrix): boolean {
+  const a = normalize(matrix[0]), b = normalize(matrix[1]), c = normalize(matrix[2]);
+  const terms = [a[0] * b[1] * c[2], a[1] * b[2] * c[0], a[2] * b[0] * c[1], -a[0] * b[2] * c[1], -a[1] * b[0] * c[2], -a[2] * b[1] * c[0]];
+  if (Math.abs(terms.reduce((sum, term) => sum + term, 0)) > Number.EPSILON * 32 * terms.reduce((sum, term) => sum + Math.abs(term), 0)) return false;
+  // An exact dyadic determinant distinguishes truly dependent columns from
+  // small invertible transforms and cancellation in the floating estimate.
+  const view = new DataView(new ArrayBuffer(8));
+  const columns = matrix.slice(0, 3).map(column => {
+    const values = column.map(value => {
+      view.setFloat64(0, value);
+      const bits = view.getBigUint64(0), field = Number((bits >> 52n) & 2047n);
+      const magnitude = (bits & ((1n << 52n) - 1n)) | (field ? 1n << 52n : 0n);
+      return { mantissa: bits >> 63n ? -magnitude : magnitude, exponent: field ? field - 1075 : -1074 };
+    });
+    const exponent = Math.min(...values.filter(value => value.mantissa !== 0n).map(value => value.exponent));
+    return values.map(value => value.mantissa ? value.mantissa << BigInt(value.exponent - exponent) : 0n);
+  });
+  const [x, y, z] = columns as [bigint[], bigint[], bigint[]];
+  return x[0]! * (y[1]! * z[2]! - y[2]! * z[1]!) + x[1]! * (y[2]! * z[0]! - y[0]! * z[2]!) + x[2]! * (y[0]! * z[1]! - y[1]! * z[0]!) === 0n;
+}
 
 function polygonPlane(points: Vec3[]): Plane | undefined {
   const origin = points[0];
@@ -415,6 +439,11 @@ function* retainClassifier(tree: BspNode, budget: GeometryBudget): Generator<voi
 /** Affine transforms preserve solid membership when their inverse exists. */
 export function* transformSolid(mesh: Mesh, matrix: Matrix, budget: GeometryBudget): Generator<void, Mesh> {
   const result = yield* transformMesh(mesh, matrix, budget);
+  if (budget.step(36)) yield;
+  if (collapsedVertices.has(mesh.vertices) || singularMatrix(matrix)) {
+    collapsedVertices.add(result.vertices);
+    return result;
+  }
   if (!classifiers.has(mesh) && !separatedUnions.has(mesh)) return result;
   const determinant = dot(matrix[0], cross(matrix[1], matrix[2]));
   if (!Number.isFinite(determinant) || determinant === 0) return result;
@@ -512,6 +541,8 @@ export function* transformSolid(mesh: Mesh, matrix: Matrix, budget: GeometryBudg
 }
 
 export function* booleanMesh(operation: "union" | "difference" | "intersection", left: Mesh, right: Mesh, budget: GeometryBudget): Generator<void, Mesh> {
+  if (collapsedVertices.has(left.vertices)) left = { dimension: 3, vertices: [], faces: [] };
+  if (collapsedVertices.has(right.vertices)) right = { dimension: 3, vertices: [], faces: [] };
   if (!left.faces.length) return operation === "union" ? right : left;
   if (!right.faces.length) return operation === "intersection" ? right : left;
   left = yield* orientSolid(left, budget); right = yield* orientSolid(right, budget);

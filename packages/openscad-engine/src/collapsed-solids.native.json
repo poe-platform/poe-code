@@ -1,0 +1,138 @@
+[
+  {
+    "source": "union(){cube();color(\"red\")translate([10,0,0])scale([1,1,0])cube();}",
+    "volume": 0.9999999999999999,
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        1,
+        1,
+        1
+      ]
+    }
+  },
+  {
+    "source": "union(){cube();translate([10,0,0])multmatrix([[1,0,1,0],[0,1,0,0],[1,0,1,0]])cube();}",
+    "volume": 0.9999999999999999,
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        1,
+        1,
+        1
+      ]
+    }
+  },
+  {
+    "source": "difference(){scale([1,1,0])cube();cube();}",
+    "empty": true
+  },
+  {
+    "source": "scale([1,1,0])cube();",
+    "volume": 0,
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        1,
+        1,
+        0
+      ]
+    }
+  },
+  {
+    "source": "union(){cube();translate([10,0,0])scale([1,1,0])cube();}",
+    "volume": 0.9999999999999999,
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        1,
+        1,
+        1
+      ]
+    }
+  },
+  {
+    "source": "difference(){cube([4,4,4]);translate([2,2,0])scale([1,1,0])cube([10,10,10],center=true);}",
+    "volume": 63.99999999999999,
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        4,
+        4,
+        4
+      ]
+    }
+  },
+  {
+    "source": "intersection(){cube();scale([1,1,0])cube();}",
+    "empty": true
+  },
+  {
+    "source": "hull(){cube();translate([10,0,0])scale([1,1,0])cube();}",
+    "volume": 5.999999999999999,
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        11,
+        1,
+        1
+      ]
+    }
+  },
+  {
+    "source": "minkowski(){cube();translate([10,0,0])scale([1,1,0])cube();}",
+    "volume": 3.9999999999999996,
+    "bounds": {
+      "min": [
+        10,
+        0,
+        0
+      ],
+      "max": [
+        12,
+        2,
+        1
+      ]
+    }
+  },
+  {
+    "source": "union(){cube();translate([10,0,0])rotate([30,20,10])scale([1,1,0])cube();}",
+    "volume": 0.9999999999999999,
+    "bounds": {
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        1,
+        1,
+        1
+      ]
+    }
+  }
+]

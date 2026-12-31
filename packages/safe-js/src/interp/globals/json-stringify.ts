@@ -1,4 +1,4 @@
-import type {Budget} from "../budget.js";
+import {isFatalSandboxError, resumableBudgetErrors, type Budget} from "../budget.js";
 import {retainValues} from "../resources.js";
 import {guestProxyStates} from "../guest-proxy.js";
 import {sandboxIsArray} from "../guest-proxy-array.js";
@@ -227,6 +227,10 @@ export async function stringifyJson(
         default: throw new TypeError("Invalid JSON stringify phase.");
       }
     }
+  } catch (error) {
+    if (context?.reflectionFrame !== undefined && isFatalSandboxError(error) && error.budget === "stringLength" &&
+        (state.phase === "finish" || state.quote !== undefined)) resumableBudgetErrors.add(error);
+    throw error;
   } finally {budget.setRetainedDataUsage(allocation, 0); release();}
 
   function finish(value: string | undefined): void {
@@ -262,7 +266,6 @@ export async function stringifyJson(
     const progress = state.quote ??= {text, index: 0, length: 2};
     budget.allocateStringLength(progress.length);
     while (progress.index < text.length) {
-      budget.visitNode();
       const index = progress.index, code = text.charCodeAt(index);
       let size = 1;
       if ([0x22, 0x5c, 8, 9, 10, 12, 13].includes(code)) size = 2;
@@ -275,6 +278,7 @@ export async function stringifyJson(
         if (!(previous >= 0xd800 && previous <= 0xdbff)) size = 6;
       }
       budget.allocateStringLength(progress.length + size);
+      budget.visitNode();
       progress.length += size;
       progress.index++;
     }

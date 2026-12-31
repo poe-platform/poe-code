@@ -300,6 +300,11 @@ async function constructTypedArray(args: readonly SandboxValue[], budget: Budget
         default: throw new TypeError("Invalid typed array construction phase.");
       }
     }
+  } catch (error) {
+    if (frame !== undefined && isFatalSandboxError(error) &&
+        (error.budget === "dataSize" && ["initialize", "allocate", "check"].includes(state.phase) ||
+         error.budget === "arrayLength" && ["initialize", "allocate", "append"].includes(state.phase))) resumableBudgetErrors.add(error);
+    throw error;
   } finally { release(); }
 }
 

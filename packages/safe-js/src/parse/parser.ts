@@ -3135,7 +3135,10 @@ class Parser {
     if (name === "constructor") throw new Error("A class field cannot be named constructor.");
     const value = this.consumePunctuator("=") === undefined ? undefined : this.withLexicalContext({
       newTarget: true, superProperty: true, superCall: false,
-      arguments: false, return: false, await: false, strictAwait: true
+      arguments: false, return: false, await: false, strictAwait: true,
+      ...(this.lexicalContext.grammar === undefined ? {} : {
+        grammar: {...this.lexicalContext.grammar, await: isStatic, yield: false}
+      })
     }, () => this.withFunctionContext("normal", () => this.parseExpression().node));
     const end = value?.span.end ?? key.span.end;
     if (this.consumePunctuator(";") === undefined && this.currentToken().value !== "}" &&

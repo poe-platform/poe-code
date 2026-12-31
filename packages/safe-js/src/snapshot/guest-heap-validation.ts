@@ -1459,8 +1459,10 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         : key === "fractionalSecondDigits" ? typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > 3
         : typeof value !== "string"))
         throw new TypeError("Invalid requested DateTimeFormat option type.");
-      const actual = dateTimeFormatState(createSandboxDateTimeFormat(options.locale, { timeZone: options.timeZone, ...requested } as DateTimeFormatOptions)).options;
-      if (Object.keys(options).length !== Object.keys(actual).length || Object.keys(actual).some(key => options[key] !== actual[key]))
+      const actual = dateTimeFormatState(createSandboxDateTimeFormat(options.locale, { timeZone: options.timeZone, ...requested } as DateTimeFormatOptions));
+      // Older snapshots stored ICU's primary zone while retaining the requested alias.
+      if (Object.keys(options).length !== Object.keys(actual.options).length || Object.keys(actual.options).some(key =>
+        options[key] !== actual.options[key] && !(key === "timeZone" && options[key] === actual.native.resolvedOptions().timeZone)))
         throw new TypeError("Requested DateTimeFormat options do not match resolved options.");
     }
     if (node.format !== undefined) {

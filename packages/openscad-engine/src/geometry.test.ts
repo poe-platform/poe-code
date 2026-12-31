@@ -11,6 +11,15 @@ async function mesh(source: string): Promise<Mesh> {
   return result;
 }
 
+test("clips a curved solid and a hollow box within bounded work", async () => {
+  const source = "$fn=32;translate([0,0,8])difference(){cube(16,center=true);sphere(10.5);}translate([0,0,8.5])sphere(8.5);";
+  const result = await buildGeometry((await evaluateScad(source)).scene, { maxOperations: 1_000_000 });
+  if (result?.dimension !== 3) throw new Error("Expected a solid");
+  // Native OpenSCAD's separately tessellated box and enclosed sphere.
+  expect(meshVolume(result)).toBeCloseTo(2940.188893, 3);
+  expectClosed(result);
+});
+
 test("preserves implicit unions at module and control-flow boundaries", async () => {
   const pair = "{cube(2);translate([3,0,0])cube(2);}";
   for (const child of ["pair();", "for(x=[0,3])translate([x,0,0])cube(2);", "if(true)" + pair,

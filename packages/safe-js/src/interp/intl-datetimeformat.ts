@@ -28,7 +28,11 @@ export function createSandboxDateTimeFormat(locales: string | string[], options:
   if (restoring) delete input.hour12;
   const native = new NativeDateTimeFormat(locales, input);
   const value = Object.create(null) as SandboxObject;
-  states.set(value, { native, options: { ...Reflect.apply(resolvedOptions, native, []) },
+  // Older ICU formatters replace named aliases with primary identifiers.
+  // Resolve casing with the same IANA identifier rules as Temporal instead.
+  const resolved = { ...Reflect.apply(resolvedOptions, native, []) };
+  if (typeof input.timeZone === "string") resolved.timeZone = new Backend.ZonedDateTime(0n, input.timeZone).timeZoneId;
+  states.set(value, { native, options: resolved,
     ...(!restoring ? { requestedOptions: { ...options } } : requestedOptions === undefined ? {} : { requestedOptions: { ...requestedOptions } }) });
   return value;
 }

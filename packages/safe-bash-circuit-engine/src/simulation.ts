@@ -401,6 +401,11 @@ export class CircuitSimulation {
         pins.forEach((pin, index) => connect(pin, (e.kind === "multiplexer" ? index === pins.length - 1 : index < 2 ** e.params[0]!) ? ground : pin));
         continue;
       }
+      if (e.kind === "adder") {
+        const bits = e.params[0]!;
+        pins.forEach((pin, index) => connect(pin, (e.type === "HalfAdder" ? index < 2 : index >= 2 * bits && index < 3 * bits || index === 3 * bits + 1) ? ground : pin));
+        continue;
+      }
       if (e.kind === "digital-comparator") {
         pins.forEach((pin, index) => connect(pin, index >= 2 * e.params[0]! ? ground : pin));
         continue;
@@ -529,7 +534,7 @@ export class CircuitSimulation {
     this.capacitorResistance = series;
     let size = this.nodeCount;
     this.sourceIndices = circuit.elements.map(e => {
-      const count = e.kind === "digital-comparator" ? 3 : e.kind === "bus-input" ? e.params[0]! : e.kind === "shift-register" ? e.type === "PisoShift" ? 1 : e.params[0]! : e.kind === "dac" ? 1 : e.kind === "adc" ? e.params[0]! : e.kind === "multiplexer" ? 1 : e.kind === "demultiplexer" ? 2 ** e.params[0]! : e.kind === "segment-decoder" ? 7 : e.kind === "vco" ? 3 : e.kind === "flip-flop" ? 2 : (e.kind === "decade" || e.kind === "binary-counter" || e.kind === "latch") ? e.params[0]! : ["controlled-voltage", "ammeter", "wattmeter", "voltage", "rail", "sweep", "am-source", "fm-source", "opamp", "comparator", "norton", "phase-comparator", "current-conveyor", "logic-input", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind) ? 1 : 0;
+      const count = e.kind === "adder" ? e.params[0]! + 1 : e.kind === "digital-comparator" ? 3 : e.kind === "bus-input" ? e.params[0]! : e.kind === "shift-register" ? e.type === "PisoShift" ? 1 : e.params[0]! : e.kind === "dac" ? 1 : e.kind === "adc" ? e.params[0]! : e.kind === "multiplexer" ? 1 : e.kind === "demultiplexer" ? 2 ** e.params[0]! : e.kind === "segment-decoder" ? 7 : e.kind === "vco" ? 3 : e.kind === "flip-flop" ? 2 : (e.kind === "decade" || e.kind === "binary-counter" || e.kind === "latch") ? e.params[0]! : ["controlled-voltage", "ammeter", "wattmeter", "voltage", "rail", "sweep", "am-source", "fm-source", "opamp", "comparator", "norton", "phase-comparator", "current-conveyor", "logic-input", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind) ? 1 : 0;
       const offset = size; size += count; return count ? offset : -1;
     });
     for (const [i, e] of circuit.elements.entries()) if (e.label && ["label", "probe", "ammeter"].includes(e.kind)) {
@@ -1347,6 +1352,14 @@ export class CircuitSimulation {
           const on = this.steps === 1 && iteration === 0 ? false : mux || pin === selected ? input : Boolean(e.flags & 16);
           voltageSource(pins[mux ? pins.length - 1 : pin]!, -1, this.sourceIndices[i]! + pin, on ? 5 : 0);
         }
+      } else if (e.kind === "adder") {
+        const pins = this.nodes[i]!, bits = e.params[0]!, half = e.type === "HalfAdder";
+        // Adders sample the completed interval, independently of analog iterations.
+        const high = (pin: number): number => pins[pin]! >= 0 && this.solution[pins[pin]!]! > 2.5 ? 1 : 0;
+        const value = half ? high(2) + high(3) : pins.slice(0, 2 * bits)
+          .reduce((value, _, pin) => value + high(pin) * 2 ** (pin % bits), high(3 * bits));
+        for (let bit = 0; bit <= bits; bit++) voltageSource(pins[half ? bit : bit === bits ? 3 * bits + 1 : 2 * bits + bit]!,
+          -1, this.sourceIndices[i]! + bit, Math.floor(value / 2 ** bit) % 2 ? 5 : 0);
       } else if (e.kind === "digital-comparator") {
         const bits = e.params[0]!, pins = this.nodes[i]!;
         // The comparator samples the completed interval once, even while PN
@@ -1783,6 +1796,9 @@ export class CircuitSimulation {
         currents[currents.length - 1] = solution[this.sourceIndices[i]!]!;
       } else if (e.kind === "demultiplexer") {
         for (let pin = 0; pin < 2 ** e.params[0]!; pin++) currents[pin] = solution[this.sourceIndices[i]! + pin]!;
+      } else if (e.kind === "adder") {
+        const bits = e.params[0]!;
+        for (let bit = 0; bit <= bits; bit++) currents[e.type === "HalfAdder" ? bit : bit === bits ? 3 * bits + 1 : 2 * bits + bit] = solution[this.sourceIndices[i]! + bit]!;
       } else if (e.kind === "digital-comparator") {
         for (let pin = 0; pin < 3; pin++) currents[2 * e.params[0]! + pin] = solution[this.sourceIndices[i]! + pin]!;
       } else if (e.kind === "segment-decoder") {

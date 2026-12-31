@@ -5,7 +5,7 @@ import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, t
 
 const kinds: Readonly<Record<string, ElementKind>> = {
   "212": "controlled-voltage", "213": "controlled-current", cv: "controlled-voltage", ci: "controlled-current",
-  bli: "bus-input", bs: "bus-splitter", dcmp: "digital-comparator",
+  FullAdder: "adder", HalfAdder: "adder", bli: "bus-input", bs: "bus-splitter", dcmp: "digital-comparator",
   "206": "triac", "203": "diac", "177": "scr", "173": "triode", "169": "tapped-transformer",
   Fuse: "fuse", "181": "lamp", WattmeterTrue: "wattmeter",
   w: "wire", rw: "wire", g: "ground", r: "resistor", ThermistorNTC: "resistor", m: "memristor", c: "capacitor", pc: "capacitor", l: "inductor", T: "transformer", cr: "crystal", Gyrator: "gyrator",
@@ -104,6 +104,10 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
         if (legacyScopes.length >= limits.maxElements) fail("circuit scope limit exceeded");
         legacyScopes.push({ words: ["o", ...words[6]!.split("_")], embeddedElement: elements.length });
       }
+    } else if (kind === "adder") {
+      params = [type === "HalfAdder" ? 1 : number(6, 4)];
+      if (!Number.isInteger(params[0]) || params[0]! < 1 || params[0]! > 32) fail("adder bit count must be 1..32");
+      if (flags & ~7171) fail("unsupported adder layout");
     } else if (kind === "digital-comparator") {
       params = [number(6, 4), number(7, 0), number(8, 0), number(9, 0), number(10, 0)];
       if (!Number.isInteger(params[0]) || params[0]! < 1 || params[0]! > 32) fail("digital comparator bit count must be 1..32");

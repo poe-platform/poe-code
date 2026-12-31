@@ -113,6 +113,8 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): { reco
       if (scopes.length >= limits.maxElements) throw new Error("circuit scope limit exceeded");
       scopes.push(readXmlScope(element.children[0]!, elementCount));
       params = [];
+    } else if (name === "FullAdder" || name === "HalfAdder") {
+      params = [name === "FullAdder" ? get("bi", "4") : "1"];
     } else if (name === "dcmp") {
       const bits = get("bi", "4");
       params = [bits, get("bo", "0"), ...Array.from({ length: 3 }, (_, pin) => get(`v${2 * Number(bits) + pin}`, "0"))];

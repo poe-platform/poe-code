@@ -8,7 +8,7 @@ export interface Arguments {
   width: number;
   height: number;
   camera?: number[];
-  projection: "orthographic" | "perspective";
+  projection?: "orthographic" | "perspective";
   title?: string;
   dependencies?: string;
   parameterFile?: string;
@@ -31,8 +31,8 @@ export const help = `Usage: openscad [options] input.scad
   -D NAME=EXPRESSION       Override a model parameter; may be repeated
   -p FILE -P SET           Load a saved customizer parameter set
   --imgsize WIDTH,HEIGHT   PNG dimensions (default 800,600)
-  --camera VALUES          Eye,target (6 values) or target,rotation,distance (7)
-  --projection o|p         Orthographic or perspective image
+  --camera VALUES          PNG/HTML eye,target (6) or target,rotation,distance (7)
+  --projection o|p         Orthographic or perspective PNG/HTML view
   --viewall --autocenter   Fit the model in the image (the default)
   --title TEXT             Model or HTML title
   -d FILE                  Write Makefile dependencies
@@ -121,7 +121,7 @@ function exportSetting(setting: string, pdf: PdfOptions, svg: SvgOptions): void 
 }
 
 export function parseArguments(args: readonly string[]): Arguments {
-  const result: Arguments = { input: "-", outputs: [], defines: [], width: 800, height: 600, projection: "orthographic", quiet: false, hardwarnings: false, help: false, version: false, helpExport: false, pdf: {}, svg: {} };
+  const result: Arguments = { input: "-", outputs: [], defines: [], width: 800, height: 600, quiet: false, hardwarnings: false, help: false, version: false, helpExport: false, pdf: {}, svg: {} };
   const outputs: string[] = []; let format: string | undefined, input = false, end = false;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;

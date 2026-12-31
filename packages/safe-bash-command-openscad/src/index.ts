@@ -1,6 +1,6 @@
 import {
   buildGeometry, decodeScadSource, encodePng, evaluateScad, exportCsg, exportGeometry, exportHtml, renderImage,
-  type Diagnostic, type Geometry, type ScadValue, type PdfOptions, type SvgOptions
+  type Diagnostic, type Geometry, type ScadValue, type PdfOptions, type SvgOptions, type Camera
 } from "openscad-engine";
 import {
   collectBytes, commandRuntimeIdentity, getCommandArguments, InputByteBudget, pathOf,
@@ -36,6 +36,7 @@ export interface OpenScadCommandsOptions {
   readonly parameterSet?: string;
   readonly pdf?: PdfOptions;
   readonly svg?: SvgOptions;
+  readonly camera?: Camera;
 }
 
 export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): CommandDefinition {
@@ -178,10 +179,15 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
           try {
             check();
             const controls = { ...limits, maxOutputBytes: limits.maxOutputBytes - outputBytes, signal: context.signal };
+            let camera: Camera | undefined;
+            if ((output.format === "png" || output.format === "html") && (args.camera || args.projection || options.camera)) {
+              camera = args.camera || !options.camera ? imageCamera(geometry!, args) : options.camera;
+              if (args.projection) camera = { ...camera, projection: args.projection };
+            }
             if (output.format === "echo") bytes = new TextEncoder().encode(echoes);
             else if (output.format === "csg") bytes = new TextEncoder().encode(csg);
-            else if (output.format === "png") bytes = encodePng(await renderImage(geometry!, { ...controls, width: args.width, height: args.height, camera: imageCamera(geometry!, args) }), controls.maxOutputBytes);
-            else if (output.format === "html") bytes = new TextEncoder().encode(await exportHtml(geometry!, { ...controls, ...(args.title !== undefined ? { title: args.title } : {}) }));
+            else if (output.format === "png") bytes = encodePng(await renderImage(geometry!, { ...controls, width: args.width, height: args.height, ...(camera ? { camera } : {}) }), controls.maxOutputBytes);
+            else if (output.format === "html") bytes = new TextEncoder().encode(await exportHtml(geometry!, { ...controls, ...(camera ? { camera } : {}), ...(args.title !== undefined ? { title: args.title } : {}) }));
             else bytes = await exportGeometry(geometry!, { ...controls, format: output.format, ...(args.title !== undefined ? { title: args.title } : {}), pdf: {
               filename: args.input === "-" ? "stdin.scad" : args.input.split("/").at(-1)!, ...options.pdf,
               ...(args.title !== undefined ? { title: args.title } : {}), ...args.pdf

@@ -29,6 +29,10 @@ openscad profile.scad -o profile.pdf -O export-pdf/paper-size=letter
 
 The HTML viewer includes its model and works offline in a browser with WebGL.
 Drag to orbit, scroll to zoom, reset the view or save a PNG image.
+PNG and HTML share `--camera` and `--projection`; the SDK's `camera` also accepts
+an up vector, field of view and orthographic height. Explicit `--camera` replaces
+the SDK camera, while `--projection` overrides only its projection. Reset view
+restores the saved camera and projection.
 
 Register the command through the standard Safe Bash plugin interface:
 

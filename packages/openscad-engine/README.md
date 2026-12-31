@@ -81,6 +81,9 @@ inconsistent face winding in closed meshes, preserving enclosed cavities.
 Standalone mesh exports keep the supplied winding. A polygon without a
 points vector contributes empty geometry, so missing glyphs in older libraries
 do not discard the surrounding model.
+Hulls use the points referenced by polyhedron faces, including through groups,
+colors and affine transforms. They can consume a nonplanar face as a point set
+without triangulating it; unused vertices do not enter the hull.
 Linear extrusion accepts both `height` and `h`; a defined `height` takes
 precedence and reports a warning when both are supplied, matching current
 OpenSCAD. With neither value defined, an explicit extrusion vector supplies

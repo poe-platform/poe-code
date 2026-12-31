@@ -115,12 +115,12 @@ function matchesDimension(geometry: Geometry, dimension: 2 | 3 | undefined, node
   return false;
 }
 
-function* combine(nodes: readonly SceneNode[], operation: "union" | "difference" | "intersection", context: BuildContext, depth: number, dimension?: 2 | 3): Generator<void, Geometry | undefined> {
+function* combine(nodes: readonly SceneNode[], operation: "union" | "difference" | "intersection" | "points", context: BuildContext, depth: number, dimension?: 2 | 3): Generator<void, Geometry | undefined> {
   const { budget } = context;
-  if (operation === "union") {
+  if (operation === "union" || operation === "points") {
     const geometries: Geometry[] = [];
     for (const node of nodes) {
-      const geometry = yield* build(node, context, depth);
+      const geometry = yield* build(node, context, depth, operation === "points");
       if (!geometry) continue;
       if (dimension !== undefined && geometry.dimension !== dimension) {
         context.onDiagnostic?.({ severity: "warning", message: `Ignoring ${geometry.dimension}D child object for ${dimension}D operation`, location: node.location });
@@ -128,6 +128,23 @@ function* combine(nodes: readonly SceneNode[], operation: "union" | "difference"
       }
       if (!matchesDimension(geometry, geometries[0]?.dimension, node, context)) continue;
       geometries.push(geometry);
+    }
+    if (operation === "points") {
+      if (!geometries.length) return undefined;
+      if (geometries[0]!.dimension === 2) {
+        const contours: Vec2[][] = [];
+        for (const geometry of geometries) if (geometry.dimension === 2) for (const contour of geometry.contours) {
+          if (budget.step(contour.length)) yield;
+          contours.push(contour);
+        }
+        return { dimension: 2, contours };
+      }
+      const vertices: Vec3[] = [];
+      for (const geometry of geometries) if (geometry.dimension === 3) for (const point of geometry.vertices) {
+        if (budget.step()) yield;
+        budget.allocate(1, 0); vertices.push(point);
+      }
+      return { dimension: 3, vertices, faces: [] };
     }
     if (geometries.every((geometry): geometry is Region => geometry.dimension === 2))
       return geometries.length ? yield* unionRegions(geometries, budget) : undefined;
@@ -164,7 +181,7 @@ function* combine(nodes: readonly SceneNode[], operation: "union" | "difference"
   return result;
 }
 
-function* build(node: SceneNode, context: BuildContext, depth: number): Generator<void, Geometry | undefined> {
+function* build(node: SceneNode, context: BuildContext, depth: number, hullInput = false): Generator<void, Geometry | undefined> {
   const { budget } = context;
   if (budget.step()) yield;
   if (depth > 512) throw new RangeError("geometry depth limit exceeded");
@@ -338,18 +355,25 @@ function* build(node: SceneNode, context: BuildContext, depth: number): Generato
           vertices.push(index);
         }
         if (vertices.length < 3) continue;
+        // Hulls consume the referenced points, even when the face itself
+        // cannot be triangulated. Other operations still validate its surface.
+        if (hullInput) { budget.allocate(0, 1); mesh.faces.push({ vertices }); continue; }
         const triangles = yield* triangulateFace(mesh, { vertices: vertices.reverse() }, budget);
         for (const triangle of triangles) mesh.faces.push(triangle);
+      }
+      if (hullInput) {
+        const used = new Set<number>(), vertices: Vec3[] = [];
+        for (const face of mesh.faces) for (const index of face.vertices) {
+          if (budget.step()) yield;
+          if (!used.has(index)) { used.add(index); budget.allocate(1, 0); vertices.push(mesh.vertices[index]!); }
+        }
+        return { dimension: 3, vertices, faces: [] };
       }
       return yield* weldMesh(mesh, budget);
     }
     case "hull": {
-      const children: Geometry[] = [];
-      for (const child of node.children) {
-        const geometry = yield* build(child, context, depth + 1);
-        if (geometry && matchesDimension(geometry, children[0]?.dimension, child, context)) children.push(geometry);
-      }
-      return yield* convexHull(children, budget);
+      const points = yield* combine(node.children, "points", context, depth + 1);
+      return points ? yield* convexHull([points], budget) : undefined;
     }
     case "minkowski": {
       let result: Geometry | undefined;
@@ -366,7 +390,7 @@ function* build(node: SceneNode, context: BuildContext, depth: number): Generato
       return mixed && result?.dimension === 2 && count < 2 ? { dimension: 2, contours: [] } : result;
     }
     case "color": {
-      const child = yield* combine(node.children, "union", context, depth + 1);
+      const child = yield* combine(node.children, hullInput ? "points" : "union", context, depth + 1);
       if (!child) return undefined;
       let color: Color | undefined;
       if (Array.isArray(p.c) && p.c.length >= 3 && p.c.every(n => typeof n === "number" && Number.isFinite(n)))
@@ -407,7 +431,7 @@ function* build(node: SceneNode, context: BuildContext, depth: number): Generato
       return yield* projectMesh(child, p.cut === true, budget);
     }
     case "resize": {
-      const child = yield* combine(node.children, "union", context, depth + 1);
+      const child = yield* combine(node.children, hullInput ? "points" : "union", context, depth + 1);
       if (!child) return undefined;
       const bounds = child.dimension === 3 ? meshBounds(child) : { min: [Infinity, Infinity, 0], max: [-Infinity, -Infinity, 0] };
       if (child.dimension === 2) for (const contour of child.contours) for (const point of contour) {
@@ -449,10 +473,10 @@ function* build(node: SceneNode, context: BuildContext, depth: number): Generato
       if (commonName && separateName) context.onDiagnostic?.({ severity: "warning", message: `Cylinder arguments ambiguous: both "${commonName}" and "${separateName}" specified`, location: node.location });
       return yield* cylinder(typeof p.h === "number" ? p.h : 1, bottom, top, p.center === true, quality, budget);
     }
-    case "union": case "difference": case "intersection": return yield* combine(node.children, node.operation, context, depth + 1);
-    case "render": case "group": return yield* combine(node.children, "union", context, depth + 1);
+    case "difference": case "intersection": return yield* combine(node.children, node.operation, context, depth + 1);
+    case "union": case "render": case "group": return yield* combine(node.children, hullInput ? "points" : "union", context, depth + 1);
     case "translate": case "rotate": case "scale": case "mirror": case "multmatrix": {
-      const child = yield* combine(node.children, "union", context, depth + 1);
+      const child = yield* combine(node.children, hullInput ? "points" : "union", context, depth + 1);
       if (!child) return undefined;
       const transform = matrix(node, context);
       if (!transform.every(column => column.every(Number.isFinite))) {

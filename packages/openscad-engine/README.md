@@ -81,6 +81,10 @@ inconsistent face winding in closed meshes, preserving enclosed cavities.
 Standalone mesh exports keep the supplied winding. A polygon without a
 points vector contributes empty geometry, so missing glyphs in older libraries
 do not discard the surrounding model.
+Linear extrusion accepts both `height` and `h`; a defined `height` takes
+precedence and reports a warning when both are supplied, matching current
+OpenSCAD. With neither value defined, an explicit extrusion vector supplies
+the height through its length.
 `fill()` removes holes from 2D regions while preserving separate outer shapes;
 it leaves 3D geometry unchanged, matching OpenSCAD. Legacy `assign()` bindings
 remain supported for older models, including files that newer native OpenSCAD

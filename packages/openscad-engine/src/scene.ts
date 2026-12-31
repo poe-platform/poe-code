@@ -16,7 +16,7 @@ export const geometryParameters: Readonly<Record<string, readonly string[]>> = {
   polygon: ["points", "paths", "convexity"], union: [], group: [], difference: [], intersection: [], hull: [], minkowski: [],
   translate: ["v"], rotate: ["a", "v"], scale: ["v"], resize: ["newsize", "auto"], mirror: ["v"], multmatrix: ["m"],
   color: ["c", "alpha"], offset: ["r", "delta", "chamfer"], projection: ["cut"], render: ["convexity"],
-  linear_extrude: ["height", "v", "scale", "center", "twist", "slices", "segments", "convexity"],
+  linear_extrude: ["height", "v", "scale", "center", "twist", "slices", "segments", "convexity", "h"],
   rotate_extrude: ["angle", "start", "convexity"], surface: ["file", "center", "invert", "convexity"],
   import: ["file", "convexity", "layer", "origin", "scale", "center", "dpi", "id"],
   text: ["text", "size", "font", "direction", "language", "script", "halign", "valign", "spacing"],

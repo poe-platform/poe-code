@@ -584,6 +584,8 @@ class Evaluator {
       if (name === undefined || !name.startsWith("$") && !names.includes(name)) { this.warn(`Unexpected argument to ${statement.name}`); continue; }
       parameters[name] = argument.value;
     }
+    if (statement.name === "linear_extrude" && parameters.height !== undefined && parameters.h !== undefined)
+      this.warn('Specified both "height" and "h"', statement.location);
     for (const name of ["$fn", "$fa", "$fs"]) if (!Object.hasOwn(parameters, name)) parameters[name] = lookup(scope, name)?.value;
     const childScope = newScope(scope);
     for (const [name, value] of Object.entries(parameters)) if (name.startsWith("$")) childScope.values.set(name, value);

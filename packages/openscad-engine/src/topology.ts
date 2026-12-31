@@ -347,23 +347,33 @@ export function* triangulateFace(mesh: Mesh, face: Face, budget: GeometryBudget)
 /** BSP fragments can meet at a vertex in the middle of a neighboring edge.
  * Split those edges using existing vertex identities before exposing the mesh. */
 export function* conformMesh(mesh: Mesh, budget: GeometryBudget): Generator<void, Mesh> {
-  const balances = new Map<string, number>();
+  const balances = new Map<string, { a: number; b: number; balance: number }>();
   const key = (a: number, b: number): string => `${Math.min(a, b)},${Math.max(a, b)}`;
+  const change = (a: number, b: number, amount: number): void => {
+    const id = key(a, b), edge = balances.get(id);
+    const balance = (edge?.balance ?? 0) + (a < b ? amount : -amount);
+    if (!balance) balances.delete(id);
+    else if (edge) edge.balance = balance;
+    else balances.set(id, { a: Math.min(a, b), b: Math.max(a, b), balance });
+  };
   for (let pass = 0; ; pass++) {
     balances.clear();
     for (const face of mesh.faces) for (let i = 0; i < face.vertices.length; i++) {
       if (budget.step()) yield;
       const a = face.vertices[i]!, b = face.vertices[(i + 1) % face.vertices.length]!;
-      const id = key(a, b); balances.set(id, (balances.get(id) ?? 0) + (a < b ? 1 : -1));
+      change(a, b, 1);
     }
-    if ([...balances.values()].every(n => n === 0)) return mesh;
+    if (!balances.size) return mesh;
     if (pass === 1) break;
     mesh = yield* weldMesh(mesh, budget);
   }
   const bounds = meshBounds(mesh);
   // Match vertex-welding precision: a broader repair radius can cross a
   // positive gap that welding deliberately kept as separate boundaries.
-  const tolerance = Math.max(...subtract(bounds.max, bounds.min).map(n => n * 1e-12), ...bounds.min.map(n => Math.abs(n) * Number.EPSILON * 32), ...bounds.max.map(n => Math.abs(n) * Number.EPSILON * 32));
+  const span = Math.max(...subtract(bounds.max, bounds.min));
+  const precision = Math.max(...bounds.min.map(n => Math.abs(n) * Number.EPSILON * 32), ...bounds.max.map(n => Math.abs(n) * Number.EPSILON * 32));
+  const tolerance = Math.max(span * 1e-12, precision);
+  const junctionTolerance = Math.max(span * 1e-9, precision);
   budget.allocate(mesh.vertices.length, 0);
   const indices = mesh.vertices.map((_, i) => i);
   interface PointGroup { min: Vec3; max: Vec3; first: number; last: number; children?: [PointGroup, PointGroup] }
@@ -394,9 +404,9 @@ export function* conformMesh(mesh: Mesh, budget: GeometryBudget): Generator<void
       if (budget.step()) yield;
       const a = face.vertices[i]!, b = face.vertices[(i + 1) % face.vertices.length]!;
       vertices.push(a);
-      if (balances.get(key(a, b)) === 0) continue;
       const id = `${a},${b}`;
       let inserted = replacements.get(id);
+      if (!inserted && !balances.has(key(a, b))) continue;
       if (!inserted) {
         const start = mesh.vertices[a]!, end = mesh.vertices[b]!, direction = subtract(end, start), length2 = dot(direction, direction);
         const splits: { index: number; t: number }[] = [];
@@ -430,9 +440,46 @@ export function* conformMesh(mesh: Mesh, budget: GeometryBudget): Generator<void
         splits.sort((a, b) => a.t - b.t); inserted = splits.map(split => split.index);
         budget.allocate(inserted.length, 0); replacements.set(id, inserted); replacements.set(`${b},${a}`, [...inserted].reverse());
       }
-      for (const index of inserted) vertices.push(index);
+      let previous = a;
+      if (inserted.length) {
+        change(a, b, -1);
+        for (const index of inserted) {
+          if (budget.step()) yield;
+          vertices.push(index); change(previous, index, 1);
+          previous = index;
+        }
+        change(previous, b, 1);
+      }
     }
     budget.allocate(0, 1); faces.push({ ...face, vertices });
+  }
+  // Splitting exact junctions can expose a three-edge boundary loop. If its
+  // middle vertex only departed from the opposite edge by Boolean roundoff,
+  // the existing directed path identifies the join without crossing a gap
+  // to unrelated vertices or adding a new face.
+  const successors = new Map<number, number | undefined>();
+  for (const edge of balances.values()) {
+    if (budget.step()) yield;
+    const a = edge.balance > 0 ? edge.a : edge.b, b = edge.balance > 0 ? edge.b : edge.a;
+    if (Math.abs(edge.balance) !== 1 || (successors.has(a) && successors.get(a) !== b)) successors.set(a, undefined);
+    else successors.set(a, b);
+  }
+  const junctions = new Map<string, number>();
+  for (const [a, b] of successors) {
+    if (budget.step()) yield;
+    if (b === undefined) continue;
+    const middle = successors.get(b);
+    if (middle === undefined || successors.get(middle) !== a) continue;
+    const start = mesh.vertices[a]!, direction = subtract(mesh.vertices[b]!, start);
+    const relative = subtract(mesh.vertices[middle]!, start), t = dot(relative, direction) / dot(direction, direction);
+    if (t <= 0 || t >= 1) continue;
+    if (Math.hypot(relative[0] - t * direction[0], relative[1] - t * direction[1], relative[2] - t * direction[2]) <= junctionTolerance)
+      junctions.set(`${a},${b}`, middle);
+  }
+  if (junctions.size) for (const face of faces) for (let i = face.vertices.length - 1; i >= 0; i--) {
+    if (budget.step()) yield;
+    const middle = junctions.get(`${face.vertices[i]},${face.vertices[(i + 1) % face.vertices.length]}`);
+    if (middle !== undefined) { budget.allocate(1, 0); face.vertices.splice(i + 1, 0, middle); }
   }
   return { ...mesh, faces };
 }

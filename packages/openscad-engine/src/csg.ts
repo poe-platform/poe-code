@@ -581,11 +581,7 @@ export function* booleanMesh(operation: "union" | "difference" | "intersection",
   // An oversized cutter must not erase the smaller operand's features. Use
   // the smaller solid's extent, retaining the coordinate precision floor.
   const scale = Math.min(Math.max(...subtract(aBounds.max, aBounds.min)), Math.max(...subtract(bBounds.max, bBounds.min)));
-  const precision = Math.max(...min.map(value => Math.abs(value) * Number.EPSILON * 16), ...max.map(value => Math.abs(value) * Number.EPSILON * 16));
-  const epsilon = Math.max(scale * 1e-10, precision);
-  // Plane classification tolerates roundoff in nearly coplanar faces. Using
-  // that same tolerance to merge vertices can move a cut off its shared edge.
-  const weldTolerance = Math.max(scale * 1e-12, precision);
+  const epsilon = Math.max(scale * 1e-9, ...min.map(value => Math.abs(value) * Number.EPSILON * 16), ...max.map(value => Math.abs(value) * Number.EPSILON * 16));
   const a = yield* meshTree(left, epsilon, budget), b = yield* meshTree(right, epsilon, budget);
   // Clipping changes stored boundary faces, but retains the classification
   // planes. These original bounds remain valid through clipping and inversion.
@@ -616,7 +612,7 @@ export function* booleanMesh(operation: "union" | "difference" | "intersection",
     if (budget.step(polygon.points.length)) yield;
     const indices: number[] = [];
     for (const point of polygon.points) {
-      const key = point.map((value, axis) => Math.round((value - min[axis]!) / weldTolerance)).join(",");
+      const key = point.map((value, axis) => Math.round((value - min[axis]!) / epsilon)).join(",");
       let index = vertices.get(key);
       if (index === undefined) { budget.allocate(1, 0); index = result.vertices.length; vertices.set(key, index); result.vertices.push(point); }
       if (indices.at(-1) !== index) indices.push(index);

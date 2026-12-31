@@ -3,6 +3,22 @@ import { GeometryBudget } from "./geometry-budget.js";
 import { conformMesh, triangulateFace, weldMesh } from "./topology.js";
 import type { Face, Mesh } from "./mesh.js";
 
+test.each([4e-10, -4e-10, 4e-7])("conforms an existing boundary path with roundoff %s", offset => {
+  const mesh: Mesh = {
+    dimension: 3,
+    vertices: [[0,0,0], [1,0,0], [0,1,0], [0,0,1], [0.25,offset,0], [0.5,offset,0]],
+    faces: [[0,2,1], [0,4,1,3], [0,3,2], [1,2,3]].map(vertices => ({ vertices })),
+  };
+  const execution = conformMesh(mesh, new GeometryBudget({}));
+  let result: Mesh;
+  for (;;) { const step = execution.next(); if (step.done) { result = step.value; break; } }
+  expect(result.vertices).toEqual(mesh.vertices);
+  // The existing two-edge path proves which vertex belongs to this edge.
+  // An equally close unrelated vertex must not enter either face.
+  expect(result.faces[0]!.vertices).toEqual(Math.abs(offset) < 1e-9 ? [0,2,1,4] : [0,2,1]);
+  expect(result.faces.slice(1)).toEqual(mesh.faces.slice(1));
+});
+
 test("welds repeated facet vertices within a bounded work budget", () => {
   const mesh: Mesh = { dimension: 3, vertices: [], faces: [] };
   for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {

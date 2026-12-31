@@ -4,6 +4,7 @@ import { buildGeometry, type Mesh } from "./geometry.js";
 import { cross, dot, meshVolume, meshBounds, type Vec3 } from "./mesh.js";
 import { booleanRegion, regionArea } from "./regions.js";
 import { GeometryBudget } from "./geometry-budget.js";
+import type { Diagnostic } from "./ast.js";
 
 async function mesh(source: string): Promise<Mesh> {
   const result = await buildGeometry((await evaluateScad(source)).scene);
@@ -18,6 +19,19 @@ test("clips a curved solid and a hollow box within bounded work", async () => {
   // Native OpenSCAD's separately tessellated box and enclosed sphere.
   expect(meshVolume(result)).toBeCloseTo(2940.188893, 3);
   expectClosed(result);
+});
+
+test("warns about missing polygon points and preserves the surrounding model", async () => {
+  const diagnostics: Diagnostic[] = [];
+  const evaluated = await evaluateScad("linear_extrude(2){\npolygon();\nsquare(3);\n}", { filename: "/label.scad" });
+  const result = await buildGeometry(evaluated.scene, { onDiagnostic: diagnostic => diagnostics.push(diagnostic) });
+  if (result?.dimension !== 3) throw new Error("Expected a solid");
+  expect(meshVolume(result)).toBe(18);
+  expect(diagnostics).toMatchObject([{ severity: "warning", message: expect.stringContaining("polygon points"), location: { file: "/label.scad", line: 2 } }]);
+  const empty = await buildGeometry((await evaluateScad("intersection(){polygon();square(3);}")).scene);
+  expect(empty).toEqual({ dimension: 2, contours: [] });
+  const reason = new Error("reject geometry warning");
+  await expect(buildGeometry(evaluated.scene, { onDiagnostic: () => { throw reason; } })).rejects.toBe(reason);
 });
 
 test("preserves implicit unions at module and control-flow boundaries", async () => {

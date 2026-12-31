@@ -72,6 +72,9 @@ region with polygon contours (`dimension: 2`). It accepts `signal`,
 two million vertices, one million faces and twenty million operations,
 including intermediate geometry. Unsupported modeling operations throw an
 explicit error. `meshBounds` and `meshVolume` inspect a generated solid.
+`onDiagnostic` receives source-located geometry warnings. A polygon without a
+points vector contributes empty geometry, so missing glyphs in older libraries
+do not discard the surrounding model.
 `fill()` removes holes from 2D regions while preserving separate outer shapes;
 it leaves 3D geometry unchanged, matching OpenSCAD. Legacy `assign()` bindings
 remain supported for older models, including files that newer native OpenSCAD

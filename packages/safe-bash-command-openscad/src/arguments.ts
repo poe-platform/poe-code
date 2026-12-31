@@ -1,4 +1,4 @@
-import type { ExportOptions, PdfOptions } from "openscad-engine";
+import type { ExportOptions, PdfOptions, SvgOptions } from "openscad-engine";
 
 export type OutputFormat = ExportOptions["format"] | "png" | "html" | "echo" | "csg";
 export interface Arguments {
@@ -20,13 +20,14 @@ export interface Arguments {
   version: boolean;
   helpExport: boolean;
   pdf: PdfOptions;
+  svg: SvgOptions;
 }
 
 export const help = `Usage: openscad [options] input.scad
 
   -o FILE                  Export a model, image or standalone HTML viewer
   --export-format FORMAT   stl, asciistl, off, obj, amf, 3mf, wrl, pdf, svg, dxf, png, html, echo, csg
-  -O SECTION/KEY=VALUE     PDF export settings; see --help-export
+  -O SECTION/KEY=VALUE     PDF and SVG export settings; see --help-export
   -D NAME=EXPRESSION       Override a model parameter; may be repeated
   -p FILE -P SET           Load a saved customizer parameter set
   --imgsize WIDTH,HEIGHT   PNG dimensions (default 800,600)
@@ -66,14 +67,41 @@ export const exportHelp = `PDF export settings: -O export-pdf/KEY=VALUE
 PDF preserves true millimeter scale; oversized models are clipped to the page.
 Ruler ticks remain 10 mm apart regardless of grid-size.
 Example: -O export-pdf/paper-size=letter -O export-pdf/show-grid=true
+
+SVG export settings: -O export-svg/KEY=VALUE
+
+  fill                true or false (default)
+  fill-color          CSS color name or hex color (default white)
+  stroke              true (default) or false
+  stroke-color        CSS color name or hex color (default black)
+  stroke-width        0–999 mm (default 0.35)
+
+SVG bounds include the stroke and round outward to whole millimeters.
+External paint-server URLs are not supported.
 `;
 
-function pdfSetting(setting: string, pdf: PdfOptions): void {
-  const equal = setting.indexOf("=");
-  if (!setting.startsWith("export-pdf/") || equal < 0) throw new Error(`unsupported export setting '${setting}'`);
-  const key = setting.slice(11, equal), value = setting.slice(equal + 1);
-  const booleans = { "show-filename": "showFilename", "show-scale": "showScale", "show-scale-message": "showScaleMessage", "show-grid": "showGrid", "add-meta-data": "addMetadata", fill: "fill", stroke: "stroke" } as const;
-  const strings = { "fill-color": "fillColor", "stroke-color": "strokeColor", "meta-data-title": "title", "meta-data-author": "author", "meta-data-subject": "subject", "meta-data-keywords": "keywords" } as const;
+function exportSetting(setting: string, pdf: PdfOptions, svg: SvgOptions): void {
+  const equal = setting.indexOf("="), slash = setting.indexOf("/"), section = setting.slice(0, slash);
+  if ((section !== "export-pdf" && section !== "export-svg") || equal < slash) throw new Error(`unsupported export setting '${setting}'`);
+  const key = setting.slice(slash + 1, equal), value = setting.slice(equal + 1), style = section === "export-svg" ? svg : pdf;
+  if (key === "fill" || key === "stroke") {
+    if (value !== "true" && value !== "false") throw new Error(`export setting '${key}' requires true or false`);
+    style[key] = value === "true";
+    return;
+  }
+  if (key === "fill-color" || key === "stroke-color") {
+    style[key === "fill-color" ? "fillColor" : "strokeColor"] = value;
+    return;
+  }
+  if (key === "stroke-width") {
+    const number = Number(value);
+    if (!value.trim() || !Number.isFinite(number) || number < 0 || number > 999) throw new Error(`export setting '${key}' requires a number between 0 and 999`);
+    style.strokeWidth = number;
+    return;
+  }
+  if (section !== "export-pdf") throw new Error(`unsupported export setting '${key}'`);
+  const booleans = { "show-filename": "showFilename", "show-scale": "showScale", "show-scale-message": "showScaleMessage", "show-grid": "showGrid", "add-meta-data": "addMetadata" } as const;
+  const strings = { "meta-data-title": "title", "meta-data-author": "author", "meta-data-subject": "subject", "meta-data-keywords": "keywords" } as const;
   if (Object.hasOwn(booleans, key)) {
     if (value !== "true" && value !== "false") throw new Error(`export setting '${key}' requires true or false`);
     pdf[booleans[key as keyof typeof booleans]] = value === "true";
@@ -85,15 +113,15 @@ function pdfSetting(setting: string, pdf: PdfOptions): void {
   } else if (key === "orientation") {
     if (value !== "portrait" && value !== "landscape" && value !== "auto") throw new Error(`invalid export orientation '${value}'`);
     pdf.orientation = value;
-  } else if (key === "grid-size" || key === "stroke-width") {
-    const number = Number(value), minimum = key === "grid-size" ? 1 : 0, maximum = key === "grid-size" ? 100 : 999;
-    if (!value.trim() || !Number.isFinite(number) || number < minimum || number > maximum) throw new Error(`export setting '${key}' requires a number between ${minimum} and ${maximum}`);
-    if (key === "grid-size") pdf.gridSize = number; else pdf.strokeWidth = number;
+  } else if (key === "grid-size") {
+    const number = Number(value);
+    if (!value.trim() || !Number.isFinite(number) || number < 1 || number > 100) throw new Error(`export setting '${key}' requires a number between 1 and 100`);
+    pdf.gridSize = number;
   } else throw new Error(`unsupported export setting '${key}'`);
 }
 
 export function parseArguments(args: readonly string[]): Arguments {
-  const result: Arguments = { input: "-", outputs: [], defines: [], width: 800, height: 600, projection: "orthographic", quiet: false, hardwarnings: false, help: false, version: false, helpExport: false, pdf: {} };
+  const result: Arguments = { input: "-", outputs: [], defines: [], width: 800, height: 600, projection: "orthographic", quiet: false, hardwarnings: false, help: false, version: false, helpExport: false, pdf: {}, svg: {} };
   const outputs: string[] = []; let format: string | undefined, input = false, end = false;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
@@ -108,8 +136,8 @@ export function parseArguments(args: readonly string[]): Arguments {
     if (!end && name === "-o") outputs.push(value());
     else if (!end && arg.startsWith("-o") && !arg.startsWith("--") && arg.length > 2) outputs.push(arg.slice(2));
     else if (!end && name === "--export-format") format = value();
-    else if (!end && (name === "-O" || name === "--O")) pdfSetting(value(), result.pdf);
-    else if (!end && arg.startsWith("-O") && arg.length > 2) pdfSetting(arg.slice(2), result.pdf);
+    else if (!end && (name === "-O" || name === "--O")) exportSetting(value(), result.pdf, result.svg);
+    else if (!end && arg.startsWith("-O") && arg.length > 2) exportSetting(arg.slice(2), result.pdf, result.svg);
     else if (!end && name === "-D") result.defines.push(value());
     else if (!end && (name === "-p" || name === "--p")) result.parameterFile = value();
     else if (!end && (name === "-P" || name === "--P")) result.parameterSet = value();

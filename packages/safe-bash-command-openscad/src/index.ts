@@ -1,6 +1,6 @@
 import {
   buildGeometry, decodeScadSource, encodePng, evaluateScad, exportCsg, exportGeometry, exportHtml, renderImage,
-  type Diagnostic, type Geometry, type ScadValue, type PdfOptions
+  type Diagnostic, type Geometry, type ScadValue, type PdfOptions, type SvgOptions
 } from "openscad-engine";
 import {
   collectBytes, commandRuntimeIdentity, getCommandArguments, InputByteBudget, pathOf,
@@ -35,6 +35,7 @@ export interface OpenScadCommandsOptions {
   readonly parameterFile?: string;
   readonly parameterSet?: string;
   readonly pdf?: PdfOptions;
+  readonly svg?: SvgOptions;
 }
 
 export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): CommandDefinition {
@@ -184,7 +185,7 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
             else bytes = await exportGeometry(geometry!, { ...controls, format: output.format, ...(args.title !== undefined ? { title: args.title } : {}), pdf: {
               filename: args.input === "-" ? "stdin.scad" : args.input.split("/").at(-1)!, ...options.pdf,
               ...(args.title !== undefined ? { title: args.title } : {}), ...args.pdf
-            } });
+            }, svg: { ...options.svg, ...args.svg } });
             if (bytes.length > controls.maxOutputBytes) throw new RangeError("output byte limit exceeded");
           } catch (error) {
             context.signal.throwIfAborted(); if (hostFailure) throw hostFailure.reason;

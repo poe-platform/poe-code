@@ -85,6 +85,12 @@ drawings are clipped to the page. Use `--help-export` to list the
 `pdf`; explicit CLI settings override them. Ruler ticks stay ten millimeters
 apart regardless of grid spacing.
 
+SVG exports planar geometry with black outlines by default. Control fills,
+colors and line widths using `-O export-svg/KEY=VALUE` or the SDK's `svg` option;
+explicit CLI settings override SDK values. Bounds include the stroke and round
+outward to whole millimeters. Colors accept CSS names and hex values; external
+paint-server URLs are not supported. Use `--help-export` for all settings.
+
 Solid exports (STL, OFF, OBJ, AMF, 3MF, VRML, PDF, SVG and DXF) ignore `--preview` and
 `--render`, including when combined with echo or image output. They evaluate
 with `$preview=false` unless the source, plugin `defines`, or `-D` overrides it.

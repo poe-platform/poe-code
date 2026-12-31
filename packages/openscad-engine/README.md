@@ -21,7 +21,8 @@ const geometry = await buildGeometry(scene, { fonts });
   profile; source locations and diagnostic callbacks.
 - Explicit source-byte, syntax-node and parsing-depth limits, plus `AbortSignal`.
 - Lexical function closures, dynamic special variables, tail calls, vector and
-  matrix arithmetic, and evaluated module children.
+  matrix arithmetic, evaluated module children and module-stack queries through
+  `parent_module()` and `$parent_modules`.
 - Include/use libraries loaded only through your supplied `readFile` callback.
 - Independent polygon and solid Boolean operations, primitives, affine
   transforms, resizing, polyhedra, convex hulls, linear extrusion and revolved

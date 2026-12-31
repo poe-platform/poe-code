@@ -1,5 +1,5 @@
 import { type Argument, type Diagnostic, type Expression, type Parameter, type SourceLocation, type Statement } from "./ast.js";
-import { builtins } from "./builtins.js";
+import { builtins, type Builtin } from "./builtins.js";
 import { fontBuiltins } from "./font-builtins.js";
 import { OpenTypeFont } from "./opentype.js";
 import { geometryParameters, type SceneNode } from "./scene.js";
@@ -82,7 +82,21 @@ class Evaluator {
   private globals = newScope();
   private readonly libraries = new Map<Statement[], Scope>();
   private textFonts?: OpenTypeFont[];
-  private readonly builtins = { ...builtins, ...fontBuiltins(() => this.textFonts ??= [...this.result.fonts.values()].map(bytes => new OpenTypeFont(bytes)), () => this.tick(this.location)) };
+  private readonly moduleNames: string[] = [];
+  private readonly builtins: Readonly<Record<string, Builtin>> = {
+    ...builtins,
+    ...fontBuiltins(() => this.textFonts ??= [...this.result.fonts.values()].map(bytes => new OpenTypeFont(bytes)), () => this.tick(this.location)),
+    parent_module: { parameters: [], variadic: true, evaluate: args => {
+      if (args.length > 1) { this.warn(`parent_module() number of parameters does not match: expected 1, found ${args.length}`); return undefined; }
+      const value = args.length ? args[0] : 1;
+      if (typeof value !== "number") { this.warn(`parent_module() parameter could not be converted: argument 0: expected number, found ${valueType(value)} (${formatValue(value)})`); return undefined; }
+      let index = Math.trunc(value);
+      if (!Number.isFinite(index) || index < -2147483648 || index > 2147483647) index = -2147483648;
+      if (index < 0) { this.warn(`Negative parent module index (${index}) not allowed`); return undefined; }
+      if (index >= this.moduleNames.length) { this.warn(`Parent module index (${index}) greater than the number of modules on the stack`); return undefined; }
+      return this.moduleNames[this.moduleNames.length - index - 1];
+    } }
+  };
 
   constructor(private readonly options: EvaluateOptions) {
     this.location = { file: options.filename ?? "<input>", offset: 0, line: 1, column: 1 };
@@ -522,6 +536,7 @@ class Evaluator {
     const module = definition?.modules.get(statement.name);
     if (module) {
       if (++this.callDepth > this.maxCallDepth) throw new ScadEvaluationError("call depth limit exceeded", statement.location);
+      this.moduleNames.push(statement.name);
       try {
         const local = yield* this.parameters(module.parameters, statement.arguments, scope, module.scope);
         local.children = { statements: statement.children, scope };
@@ -531,9 +546,10 @@ class Evaluator {
           if (!["assignment", "module", "function", "empty"].includes(child.kind)) count++;
         }
         local.values.set("$children", count);
+        local.values.set("$parent_modules", this.moduleNames.length);
         const children = yield* this.scope([module.body], local, local);
         return children.length ? children : [this.scene("union", {}, [], statement)];
-      } finally { this.callDepth--; }
+      } finally { this.moduleNames.pop(); this.callDepth--; }
     }
     const names = Object.hasOwn(geometryParameters, statement.name) ? geometryParameters[statement.name] : undefined;
     if (!names) { this.warn(`Ignoring unknown module '${statement.name}'`, statement.location); return []; }

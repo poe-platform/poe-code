@@ -223,7 +223,8 @@ async function generalNumeric(view: View): Promise<GeneralNumeric> {
   if (first === 45 || first === 43) offset++;
   let token = "";
   for (let i = 0; i < 3; i++) token += String.fromCharCode(await view.at(offset + i) ?? 0).toLowerCase();
-  if (token === "nan") return { rank: 1, value: 0n };
+  // GNU x86 orders NaNs by sign, with equal payload/case spellings per sign.
+  if (token === "nan") return { rank: 1, value: negative ? -1n : 0n };
   if (token === "inf") return { rank: negative ? 2 : 4, value: 0n };
   const hex = token.startsWith("0x");
   if (hex) offset += 2;

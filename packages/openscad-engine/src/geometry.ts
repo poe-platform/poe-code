@@ -54,10 +54,11 @@ function transformVector(value: ScadValue, fallback: Vec3, missingZ: number): Ve
   return result;
 }
 
-function matrix(node: SceneNode): Matrix {
+function matrix(node: SceneNode, context: BuildContext): Matrix {
   const p = node.parameters;
   if (node.operation === "translate") {
     const valid = Array.isArray(p.v) && (p.v.length === 2 || p.v.length === 3) && p.v.every(n => typeof n === "number" && Number.isFinite(n));
+    if (!valid) context.onDiagnostic?.({ severity: "warning", message: `Unable to convert translate(${formatValue(p.v)}) parameter to a vec3 or vec2 of numbers`, location: node.location });
     return [[1, 0, 0], [0, 1, 0], [0, 0, 1], valid ? vector(p.v, [0, 0, 0]) : [0, 0, 0]];
   }
   if (node.operation === "scale") {
@@ -69,6 +70,8 @@ function matrix(node: SceneNode): Matrix {
     return [[1 - 2 * x * x, -2 * x * y, -2 * x * z], [-2 * x * y, 1 - 2 * y * y, -2 * y * z], [-2 * x * z, -2 * y * z, 1 - 2 * z * z], [0, 0, 0]];
   }
   if (node.operation === "rotate") {
+    if (typeof p.a === "number" && !Number.isFinite(p.a) || Array.isArray(p.a) && p.a.some(value => typeof value === "number" && !Number.isFinite(value)))
+      context.onDiagnostic?.({ severity: "warning", message: `Problem converting rotate(a=${formatValue(p.a)}) parameter`, location: node.location });
     if (Array.isArray(p.a)) {
       const angles: Vec3 = [0, 0, 0];
       // Each Euler coordinate takes the next numeric value within the
@@ -92,7 +95,6 @@ function matrix(node: SceneNode): Matrix {
   for (let row = 0; row < 3; row++) for (let column = 0; column < 4; column++) {
     const values = p.m[row], value = Array.isArray(values) ? values[column] : undefined;
     result[column]![row] = (typeof value === "number" ? value : result[column]![row]!) / divisor;
-    if (!Number.isFinite(result[column]![row])) throw new TypeError("multmatrix requires finite normalized coordinates");
   }
   return result;
 }
@@ -412,7 +414,12 @@ function* build(node: SceneNode, context: BuildContext, depth: number): Generato
     case "translate": case "rotate": case "scale": case "mirror": case "multmatrix": {
       const child = yield* combine(node.children, "union", context, depth + 1);
       if (!child) return undefined;
-      return child.dimension === 2 ? yield* transformRegion(child, matrix(node), budget) : yield* transformMesh(child, matrix(node), budget);
+      const transform = matrix(node, context);
+      if (!transform.every(column => column.every(Number.isFinite))) {
+        context.onDiagnostic?.({ severity: "warning", message: "Transformation matrix contains Not-a-Number and/or Infinity - removing object.", location: node.location });
+        return undefined;
+      }
+      return child.dimension === 2 ? yield* transformRegion(child, transform, budget) : yield* transformMesh(child, transform, budget);
     }
     default: throw new Error(`Geometry operation '${node.operation}' is not implemented`);
   }

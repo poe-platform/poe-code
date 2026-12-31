@@ -99,7 +99,7 @@ it("replays receiver and argument aliases without repeating the host operation",
   const pending = run(source, { bindings });
   expect(await pending).toMatchObject({ ok: true, returnValue: [[true, 3], 4] });
   const wire = JSON.parse(await dump(pending));
-  expect(wire.replay.version).toBe(2);
+  expect(wire.replay.version).toBe(3);
   expect(await run(source, { bindings, snapshot: restore(wire, { source }) }))
     .toMatchObject({ ok: true, returnValue: [[true, 3], 4] });
   expect(calls).toBe(1);

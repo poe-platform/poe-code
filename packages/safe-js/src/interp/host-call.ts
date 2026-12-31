@@ -5,7 +5,7 @@ import { sha256 } from "safe-bash-checksum-engine/sha256";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { activePromiseTracker, observeSandboxPromise } from "./promise-tracker.js";
 import { promiseReplayContext } from "./promise-replay.js";
-import { importedPromiseOrigins, importedPromiseSnapshots } from "./promise-state.js";
+import { importedPromiseOrigins, importedPromiseSnapshots, importedPromises } from "./promise-state.js";
 import { activeCancellation } from "./cancel.js";
 import { runResources } from "./resources.js";
 import { typedArrayDataProperties, typedArrayStorage, typedArrayViewLayouts, isNumericTypedArray } from "./typed-array.js";
@@ -63,10 +63,11 @@ export type HostCallRecord = {
   sharedEffectOrder?: number;
   callbacks?: HostCallbackRecord[];
   functions?: number[];
+  importedPromises?: number[];
 };
 
 export type HostCallReplay = {
-  version: 1 | 2;
+  version: 1 | 2 | 3;
   calls: Array<
     Omit<HostCallRecord, "outcome" | "asynchronous"> & {
       asynchronous: boolean;
@@ -191,6 +192,7 @@ export class HostCallJournal {
   private readonly deferredSharedOutcomes = new Map<string, ()=>SandboxValue>();
   private readonly sharedPrefixSizes = new Map<string, number>();
   private readonly recordedReplay: boolean;
+  private continuing = false;
   private retainedSize = 0;
   private readonly outcomeSizes = new Map<string, number>();
   private readonly capabilities = new Map<string, SandboxClosure>();
@@ -200,7 +202,7 @@ export class HostCallJournal {
   private readonly resolveInputSymbol = this.inputSymbols.get.bind(this.inputSymbols);
   private readonly inputPromises = new Map<string, SandboxPromise>();
   private readonly inputPromiseIds = new WeakMap<SandboxPromise, string>();
-  private readonly importedPromiseMemo = new Map<string, Map<number, SandboxPromise>>();
+  readonly importedPromiseMemo = new Map<string, Map<number, SandboxPromise>>();
   private readonly proofImportedPromises = new WeakSet<SandboxPromise>();
   private readonly requiredHostCapabilities = new Set<string>();
   private readonly capabilityIds = new WeakMap<SandboxClosure, string>();
@@ -288,6 +290,7 @@ export class HostCallJournal {
       this.records = records.map((record) => ({
         ...record,
         ...(record.functions === undefined ? {} : { functions: [...record.functions] }),
+        ...(record.importedPromises === undefined ? {} : { importedPromises: [...record.importedPromises] }),
         ...(record.callbacks === undefined ? {} : { callbacks: structuredClone(record.callbacks) }),
         ...(record.sharedPrefix === undefined ? {} : { sharedPrefix: structuredClone(record.sharedPrefix) }),
         ...(record.outcome === undefined ? {} : { outcome: copyOutcome(record.outcome) })
@@ -297,7 +300,7 @@ export class HostCallJournal {
         this.nextSharedOrder = Math.max(this.nextSharedOrder, (record.sharedEffectOrder ?? 0) + 1, (record.sharedPrefixOrder ?? 0) + 1);
         for (const callback of record.callbacks ?? []) this.nextSharedOrder = Math.max(this.nextSharedOrder, (callback.sharedOrder ?? 0) + 1);
       }
-      this.retainedSize = this.records.length;
+      this.retainedSize = this.records.length + this.records.reduce((size, record) => size + (record.importedPromises?.length ?? 0), 0);
       try {
         this.budget?.setRetainedDataUsage(this, this.retainedSize);
         for (const record of this.records) {
@@ -329,6 +332,7 @@ export class HostCallJournal {
         throw error;
       }
       this.restored = [...this.records];
+      if ((replay as HostCallReplay | undefined)?.version === 3) this.resumeExecution();
       const capabilities = this.capabilities;
       const reconnectableCalls = this.reconnectableCalls;
       const pendingPromises = this.pendingPromises;
@@ -353,6 +357,19 @@ export class HostCallJournal {
   }
 
   resumeExecution(): void {
+    this.continuing = true;
+    for (const record of this.records) {
+      const nodes = this.encodedOutcomes.get(record.id)?.data.nodes ?? [];
+      for (const [index, node] of nodes.entries()) {
+        if (node.kind !== "pending-imported-promise") continue;
+        if (!(record.importedPromises ??= []).includes(index)) {
+          this.budget?.setRetainedDataUsage(this, this.retainedSize + 1);
+          this.retainedSize++;
+          record.importedPromises.push(index);
+        }
+      }
+      record.importedPromises?.sort((left, right) => left - right);
+    }
     for (const record of this.records)
       for (const callback of record.callbacks ?? []) this.callbackStepOffset = Math.max(this.callbackStepOffset, callback.step);
     this.restored.length = 0;
@@ -516,6 +533,19 @@ export class HostCallJournal {
     record.lifecycle = "consumed";
   }
 
+  releaseCompletedOutcome(record: HostCallRecord): void {
+    if (!this.continuing || this.pendingPromises.has(record.id) || this.reconnectableCalls.has(record.id) ||
+        !["settled", "consumed", "cancelled"].includes(record.lifecycle)) return;
+    this.retainedSize -= this.outcomeSizes.get(record.id) ?? 0;
+    this.outcomeSizes.delete(record.id);
+    this.outcomes.delete(record.id);
+    this.encodedOutcomes.delete(record.id);
+    this.sharedEffects.delete(record.id);
+    this.sharedOutcomeArguments.delete(record.id);
+    delete record.outcome;
+    this.budget?.setRetainedDataUsage(this, this.retainedSize);
+  }
+
   cancel(record: HostCallRecord, reason: SandboxValue): void {
     if (record.lifecycle === "settled" || record.lifecycle === "consumed") return;
     this.retainOutcome(record, { status: "rejected", reason });
@@ -620,7 +650,8 @@ export class HostCallJournal {
       )
       .map(({ outcome, ...record }) => ({
         ...structuredClone(record),
-        ...(outcome === undefined ? {} : { outcome: copyOutcome(outcome) })
+        ...(outcome === undefined || this.continuing && !this.pendingPromises.has(record.id) && !this.reconnectableCalls.has(record.id)
+          ? {} : { outcome: copyOutcome(outcome) })
       }));
   }
 
@@ -815,7 +846,8 @@ export class HostCallJournal {
       copied = copyOutcome(outcome,snapshots);
       size = measureSandboxData(
         [outcome.status === "fulfilled" ? outcome.value : outcome.reason,...arguments_],
-        { ...defaultDataMeasurementOptions, ignoreClosures: true, compileTickets: included }
+        { ...defaultDataMeasurementOptions, ignoreClosures: true, compileTickets: included },
+        undefined, undefined, promise => this.registerImportedPromise(record, promise)
       );
       retainedSize = this.retainedSize + size - (this.outcomeSizes.get(record.id) ?? 0);
       budget?.reconcileCompileData(retainedSize, included, included, this);
@@ -837,6 +869,16 @@ export class HostCallJournal {
     this.sharedOutcomeArguments.set(record.id,associations);
     this.sharedArguments.delete(record.id);
     record.outcome = copied;
+  }
+
+  private registerImportedPromise(record: HostCallRecord, promise: SandboxPromise): void {
+    if (!this.continuing || !importedPromises.has(promise) || importedPromiseOrigins.has(promise) || !this.records.includes(record)) return;
+    const declarations = record.importedPromises ??= [];
+    const node = (declarations.at(-1) ?? -1) + 1;
+    this.budget?.setRetainedDataUsage(this, this.retainedSize + 1);
+    this.retainedSize++;
+    declarations.push(node);
+    importedPromiseOrigins.set(promise, {callId: record.id, node});
   }
 
   replayOutcome(record: HostCallRecord): HostCallOutcome | undefined {
@@ -922,17 +964,12 @@ export class HostCallJournal {
     return outcome === undefined ? undefined : copyOutcome(outcome);
   }
 
-  async reconcileImportedPromise(callId: string, node: number, promise?: SandboxPromise): Promise<SandboxValue> {
-    if (promise !== undefined) {
-      let entries = this.importedPromiseMemo.get(callId);
-      if (entries === undefined) this.importedPromiseMemo.set(callId, entries = new Map());
-      entries.set(node, promise);
-      importedPromiseOrigins.set(promise, {callId, node});
-    }
+  async reconcileImportedPromise(callId: string, node: number): Promise<SandboxValue> {
     const parent = this.records.find(record => record.id === callId);
     const encoded = this.encodedOutcomes.get(callId);
-    if (parent === undefined || encoded?.data.nodes[node]?.kind !== "pending-imported-promise")
-      throw new TypeError("Missing pending imported Promise declaration.");
+    if (parent === undefined || (!parent.importedPromises?.includes(node) && encoded?.data.nodes[node]?.kind !== "pending-imported-promise"))
+      throw new HostCallResumabilityError(parent ?? {id: callId, lifecycle: "created"}, "reset",
+        "Missing pending imported Promise declaration; reset is required.");
     const record: HostCallRecord = {
       id: `${callId}/promise/${node}`, runId: parent.runId, sourceHash: parent.sourceHash,
       moduleId: parent.moduleId, operation: `${parent.operation}/promise/${node}`,
@@ -942,12 +979,20 @@ export class HostCallJournal {
     const outcome = await this.reconcile(record);
     const value = outcome.status === "fulfilled" ? outcome.value : outcome.reason;
     this.recordImportedPromiseOutcome(callId, node, outcome);
+    this.releaseCompletedOutcome(record);
     if (outcome.status === "rejected") throw value;
     return value;
   }
 
   private recordImportedPromiseOutcome(callId: string, node: number, outcome: HostCallOutcome): void {
+    const parent = this.records.find(record => record.id === callId);
     const encoded = this.encodedOutcomes.get(callId);
+    if (this.continuing && parent?.importedPromises?.includes(node) && encoded?.data.nodes[node]?.kind !== "pending-imported-promise") {
+      measureSandboxData([outcome.status === "fulfilled" ? outcome.value : outcome.reason],
+        {...defaultDataMeasurementOptions, ignoreClosures: true}, undefined, undefined,
+        promise => this.registerImportedPromise(parent, promise));
+      return;
+    }
     if (encoded?.data.nodes[node]?.kind !== "pending-imported-promise")
       throw new TypeError("Missing pending imported Promise declaration.");
     const { scheduleId, properties } = encoded.data.nodes[node];
@@ -983,7 +1028,7 @@ export class HostCallJournal {
   }
 
   snapshotReplay(): HostCallReplay {
-    for (const [callId, entries] of this.importedPromiseMemo) {
+    if (!this.continuing) for (const [callId, entries] of this.importedPromiseMemo) {
       for (const [node, promise] of entries) {
         if (!this.proofImportedPromises.has(promise)) continue;
         if (this.encodedOutcomes.get(callId)?.data.nodes[node]?.kind !== "pending-imported-promise") continue;
@@ -998,10 +1043,11 @@ export class HostCallJournal {
     for (const [callId, entries] of this.importedPromiseMemo)
       for (const [node, promise] of entries) importedIdentities.set(promise, { callId, node });
     const replay: HostCallReplay = structuredClone({
-      version: this.records.some(record => record.callbacks?.some(callback => callback.hasReceiver)) ? 2 : 1,
+      version: this.continuing ? 3 : this.records.some(record => record.callbacks?.some(callback => callback.hasReceiver)) ? 2 : 1,
       calls: this.records.map(({ outcome: ignoredOutcome, asynchronous, ...record }) => {
         void ignoredOutcome;
-        const outcome = this.outcomes.get(record.id);
+        const outcome = this.continuing && !this.pendingPromises.has(record.id) && !this.reconnectableCalls.has(record.id)
+          ? undefined : this.outcomes.get(record.id);
         const sharedArguments:Array<[number,number]>=[];
         const capturedBlocks=new Set<object>();
         const associations=this.sharedOutcomeArguments.get(record.id);
@@ -1125,7 +1171,7 @@ function restoreReplayCalls(
     input === null ||
     typeof input !== "object" ||
     !("version" in input) ||
-    (input.version !== 1 && input.version !== 2) ||
+    (input.version !== 1 && input.version !== 2 && input.version !== 3) ||
     !("calls" in input) ||
     !Array.isArray(input.calls)
   ) {
@@ -1206,6 +1252,10 @@ function restoreReplayCalls(
     }
     if (readCallOrdinal(entry) !== index + 1)
       throw new TypeError("Replay calls must have consecutive ordinals.");
+    if (entry.importedPromises !== undefined && (input.version !== 3 || !Array.isArray(entry.importedPromises) ||
+        entry.importedPromises.some((node: unknown, index: number) => !Number.isSafeInteger(node) || Number(node) < 0 ||
+          index > 0 && Number(node) <= entry.importedPromises[index - 1])))
+      throw new TypeError("Invalid imported Promise declarations.");
     if (entry.callbacks !== undefined) {
       if (!Array.isArray(entry.callbacks)) throw new TypeError("Invalid replay callbacks.");
       let previousStep = 0;
@@ -1213,7 +1263,7 @@ function restoreReplayCalls(
         if (
           callback === null ||
           typeof callback !== "object" ||
-          (callback.hasReceiver !== undefined && (callback.hasReceiver !== true || input.version !== 2)) ||
+          (callback.hasReceiver !== undefined && (callback.hasReceiver !== true || input.version === 1)) ||
           !Number.isSafeInteger(callback.id) ||
           callback.id < 1 ||
           !Number.isSafeInteger(callback.step) ||
@@ -1284,7 +1334,7 @@ function restoreReplayCalls(
         entry.outcome.status === "fulfilled"
           ? { status: "fulfilled", value }
           : { status: "rejected", reason: value };
-    } else if (["settled", "consumed", "cancelled"].includes(entry.lifecycle)) {
+    } else if (input.version !== 3 && ["settled", "consumed", "cancelled"].includes(entry.lifecycle)) {
       throw new TypeError("Missing replay call outcome.");
     }
     return { ...entry, ...(outcome === undefined ? {} : { outcome }) } as HostCallRecord;

@@ -44,7 +44,7 @@ export class OpenTypeFont {
     this.glyphCount = this.view.getUint16(this.table("maxp", 6) + 4);
     if (!this.metricsCount || this.metricsCount > this.glyphCount) throw new TypeError("invalid font metric count");
     this.table("hmtx", this.metricsCount * 4 + (this.glyphCount - this.metricsCount) * 2);
-    const cff = this.tables.get("CFF ");
+    const cff = this.tables.get("CFF ") ?? this.tables.get("CFF2");
     if (cff) this.cff = new CffFont(bytes.subarray(cff.offset, cff.offset + cff.length), this.glyphCount, this.unitsPerEm);
     else { this.table("loca", (this.glyphCount + 1) * (this.longLocations ? 4 : 2)); this.table("glyf", 0); }
     this.outlineUnit = (cff ? 100 / 72 : 1.3888) / this.unitsPerEm;

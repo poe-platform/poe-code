@@ -1,0 +1,53 @@
+[
+  {
+    "operation": "static",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,$fn=32);",
+    "volume": 158.36005790000002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "operation": "variable",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"A\",font=\"SCAD CFF2 Fixture\",size=10,$fn=32);",
+    "volume": 67.5158179,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        7.6389,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "operation": "neutral",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"A\",font=\"SCAD CFF2 Fixture\",size=10,$fn=32);",
+    "volume": 92.59324074,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        9.0278,
+        11.1111,
+        2
+      ]
+    }
+  }
+]

@@ -50,11 +50,14 @@ export function* hull3(points: Vec3[], budget: GeometryBudget): Generator<void, 
   if (Math.abs(dot(normal, subtract(points[fourth]!, points[first]!))) <= epsilon) return empty;
   const interior: Vec3 = [0, 0, 0];
   for (const i of [first, second, third, fourth]) for (const axis of [0, 1, 2] as const) interior[axis] += points[i]![axis] / 4;
+  const adjacency = new Map<string, Triangle>();
   const triangle = (a: number, b: number, c: number): Triangle => {
     let normal = normalize(cross(subtract(points[b]!, points[a]!), subtract(points[c]!, points[a]!)));
     if (dot(normal, subtract(interior, points[a]!)) > 0) { [b, c] = [c, b]; normal = [-normal[0], -normal[1], -normal[2]]; }
     budget.allocate(0, 1);
-    return { indices: [a, b, c], normal, outside: [] };
+    const face: Triangle = { indices: [a, b, c], normal, outside: [] };
+    adjacency.set(`${a},${b}`, face); adjacency.set(`${b},${c}`, face); adjacency.set(`${c},${a}`, face);
+    return face;
   };
   const faces = new Set([triangle(first, second, third), triangle(first, fourth, second), triangle(first, third, fourth), triangle(second, fourth, third)]);
   const pending = new Set<Triangle>();
@@ -78,9 +81,23 @@ export function* hull3(points: Vec3[], budget: GeometryBudget): Generator<void, 
       if (distance > maximum) { apex = i; maximum = distance; }
     }
     const horizon = new Map<string, [number, number]>(), orphaned: number[] = [];
-    for (const face of faces) {
+    // Faces visible from an exterior point form a connected patch of a convex
+    // hull. Walk its neighbors rather than rescanning the entire boundary.
+    const frontier = [selected], visited = new Set<Triangle>(), visible: Triangle[] = [];
+    while (frontier.length) {
+      const face = frontier.pop()!;
+      if (visited.has(face)) continue;
+      visited.add(face);
       if (budget.step()) yield;
       if (dot(face.normal, subtract(points[apex]!, points[face.indices[0]]!)) <= epsilon) continue;
+      visible.push(face);
+      for (let side = 0; side < 3; side++) {
+        const a = face.indices[side]!, b = face.indices[(side + 1) % 3]!, neighbor = adjacency.get(`${b},${a}`);
+        if (neighbor && !visited.has(neighbor)) frontier.push(neighbor);
+      }
+    }
+    for (const face of visible) {
+      if (budget.step()) yield;
       faces.delete(face); pending.delete(face);
       for (const i of face.outside) {
         if (budget.step()) yield;
@@ -88,6 +105,7 @@ export function* hull3(points: Vec3[], budget: GeometryBudget): Generator<void, 
       }
       for (let side = 0; side < 3; side++) {
         const a = face.indices[side]!, b = face.indices[(side + 1) % 3]!;
+        adjacency.delete(`${a},${b}`);
         if (!horizon.delete(`${b},${a}`)) horizon.set(`${a},${b}`, [a, b]);
       }
     }

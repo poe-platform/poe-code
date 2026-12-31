@@ -2536,8 +2536,13 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         }
       }
     }
-    if (node.operation === "Class.key" || node.operation === "Class.heritage") {
-      if (node.phase !== "key" || !absent(node.key) || node.operation === "Class.heritage" && node.call === undefined ||
+    validateClassOperation();
+    function validateClassOperation(): void {
+      if (node.operation !== "Class.key" && node.operation !== "Class.heritage") return;
+      if (node.operation === "Class.key" && node.phase === "read") {
+        if (typeof node.key !== "string" || !absent(node.state) || node.call !== undefined || node.conversion !== undefined)
+          throw new TypeError("Invalid completed class key.");
+      } else if (node.phase !== "key" || !absent(node.key) || node.operation === "Class.heritage" && node.call === undefined ||
           (node.operation === "Class.key" ? absent(node.state) || node.conversion === undefined
             : !absent(node.state) || node.conversion !== undefined))
         throw new TypeError("Invalid active class operation.");

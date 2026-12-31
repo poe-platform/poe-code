@@ -1,6 +1,9 @@
 import {executionCheckpoint} from "./generator.js";
 import {classConstructorNode} from "../parse/class-constructor.js";
 import {TailCallHandoff} from "./tail-call.js";
+import {isFatalSandboxError, resumableBudgetErrors} from "./budget.js";
+import type {PropertyOperationState} from "./property-operation-state.js";
+import {objectToPrimitive} from "./string-coercion.js";
 import type { ClassElement, ClassNode } from "../parse.js";
 import { getFunctionRealmPrototype, registerFunctionRealm, inheritExecution } from "./function-realm.js";
 import { getFunctionLength } from "../parse/bindings.js";
@@ -8,7 +11,7 @@ import { functionSources } from "../parse/function-source.js";
 import { dynamicNodeSources, dynamicValueSources } from "../parse/function-source.js";
 import { accessorAdapter, restrictedArgumentsAccessors } from "./accessors.js";
 import { createInterpretedClosure, executeClosure, type AsyncEvaluationContext, type AsyncEvaluationResult, type EvaluateAsyncNode } from "./async.js";
-import { createReflectionFrame, reflectionKey, type ReflectionFrame } from "./reflection-frame.js";
+import { createReflectionFrame, type ReflectionFrame } from "./reflection-frame.js";
 import { retainValues } from "./resources.js";
 import { deferFunctionProperties, getSandboxPrototype, materializeFunctionProperties, storePrototype } from "./object-model.js";
 import { defineDataProperty } from "./globals/object-array.js";
@@ -80,8 +83,7 @@ export async function evaluateClass(
       progress.prototypeParent = prototypeParent;
       progress.phase = "keys";
     }
-    // Computed keys are the suspension points of class definition. Keep their
-    // values and lexical environment before assembling the inaccessible class.
+    // Admit names and retain computed keys before assembling the inaccessible class.
     for (; progress.phase !== "static" && progress.index < node.body.body.length; progress.index++) {
       const element = node.body.body[progress.index]!;
       if (progress.phase === "keys" && context.generatorResume?.checkpoint && !context.generatorResume.completed &&
@@ -98,7 +100,17 @@ export async function evaluateClass(
         try {context.budget.visitNode();}
         catch (error) {await suspendBudgetFailure(error, node, classContext);}
       }
-      if (element.type === "StaticBlock" || !element.computed) continue;
+      if (element.type === "StaticBlock" || element.type === "MethodDefinition" && element.kind === "constructor") continue;
+      if (!element.computed) {
+        const key = element.key.type === "PrivateIdentifier" ? `#${element.key.name}`
+          : element.key.type === "Identifier" ? element.key.name : String((element.key as {value: string | number}).value);
+        try {context.budget.allocateString(key);}
+        catch (error) {
+          if (isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+          await suspendBudgetFailure(error, node, classContext);
+        }
+        continue;
+      }
       if (progress.phase !== "key") {
         const result = await evaluateNode(element.key, classContext);
         if (result.kind !== "normal") return result;
@@ -119,9 +131,28 @@ export async function evaluateClass(
         if (completion.type === "return") return {kind: "return", hasValue: true, value: completion.value as SandboxValue};
       }
       try {
-        key = await reflectionKey(frame.state, context.budget, {...callContext,
-          ...createNativeCallContext(node, frame, classContext, context.callStack), reflectionFrame: frame});
-      } catch (error) {await suspendBudgetFailure(error, node, classContext);throw error;}
+        if (frame.phase === "key") {
+          const native = {...callContext, ...createNativeCallContext(node, frame, classContext, context.callStack), reflectionFrame: frame};
+          const value = frame.state;
+          const primitive = value !== null && typeof value === "object"
+            ? await objectToPrimitive(value, context.budget, {...native, getProperty: async (receiver, name) => {
+              const result = await native.getProperty!(receiver, name, native.sourceReference, frame.property as PropertyOperationState);
+              frame.property = {phase: "init"};
+              return result;
+            }}, new Set(), "string", false, frame.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}) : value;
+          frame.key = typeof primitive === "symbol" ? primitive : String(primitive);
+          frame.state = undefined;
+          frame.property = {phase: "init"};
+          delete frame.conversion;
+          frame.phase = "read";
+        }
+        key = frame.key as string | symbol;
+        if (typeof key === "string") context.budget.allocateString(key);
+      } catch (error) {
+        if (frame.phase === "read" && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+        await suspendBudgetFailure(error, node, classContext);
+        throw error;
+      }
       if (element.static && key === "prototype") throw new TypeError("Invalid static class property prototype.");
       progress.keys.push(key);
       delete progress.frame;
@@ -152,7 +183,6 @@ export async function evaluateClass(
       } else {
         key = privateName !== undefined ? `#${privateName.description}` : element.key.type === "Identifier" ? element.key.name : String((element.key as { value: string | number }).value);
       }
-      if (typeof key === "string") context.budget.allocateString(key);
       if (element.type === "PropertyDefinition") {
         (element.static ? statics : fields).push({ element, key, ...(privateName === undefined ? {} : { privateName }) });
       } else if (progress.phase !== "static") {

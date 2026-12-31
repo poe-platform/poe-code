@@ -346,7 +346,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         const progress = (record.expressionStates as Record<string, {phase: "prototype" | "key" | "keys"; index: number}>)[String(node.nodeId)]!;
         const classNode = node as unknown as import("../parse.js").ClassNode;
         if (progress.phase === "prototype" ? classNode.superClass === undefined || progress.index !== 0
-          : progress.phase === "keys" ? !checkpoint || classNode.body.body[progress.index] === undefined
+          : progress.phase === "keys" ? !checkpointBoundary || classNode.body.body[progress.index] === undefined
           : progress.phase !== "key" || classNode.body.body[progress.index]?.type === "StaticBlock" ||
             !(classNode.body.body[progress.index] as {computed?: boolean} | undefined)?.computed)
           throw new TypeError("Invalid class operation source position.");

@@ -3,7 +3,7 @@ export async function mountViewer(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>("canvas")!;
   const status = document.querySelector<HTMLElement>("#status")!;
   const data = JSON.parse(document.querySelector("#model")!.textContent!) as {
-    vertices: string[]; radius: number; flat: boolean; lighting: boolean; background: [number, number, number, number]; backgroundBottom: [number, number, number, number];
+    vertices: string[]; lineVertices: number; radius: number; flat: boolean; lighting: boolean; background: [number, number, number, number]; backgroundBottom: [number, number, number, number];
     view: { target: number[]; right: number[]; up: number[]; eye: number[]; distance: number; height?: number; fieldOfView: number; perspective: boolean; custom: boolean };
   };
   const gl = canvas.getContext("webgl", { antialias: true, alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
@@ -15,16 +15,32 @@ export async function mountViewer(): Promise<void> {
   };
   const program = gl.createProgram()!;
   gl.attachShader(program, shader(gl.VERTEX_SHADER, `
-    attribute vec3 position; attribute vec3 normal; attribute vec4 color;
+    attribute vec3 position; attribute vec3 normal; attribute vec4 color; attribute vec2 offset;
     uniform vec3 right; uniform vec3 up; uniform vec3 eye; uniform vec3 target;
     uniform float distance; uniform float span; uniform float aspect; uniform float perspective; uniform float lighting;
-    uniform float near; uniform float far; uniform float focal;
+    uniform float near; uniform float far; uniform float focal; uniform float contours; uniform vec2 viewport;
     varying vec4 tint;
-    void main(){
-      vec3 relative=position-target;
+    vec4 project(vec3 point){
+      vec3 relative=point-target;
       float x=dot(relative,right), y=dot(relative,up), z=distance-dot(relative,eye);
-      if(perspective>0.5) gl_Position=vec4(x*focal/aspect,y*focal,((far+near)*z-2.0*far*near)/(far-near),z);
-      else gl_Position=vec4(x/(span*aspect),y/span,(2.0*z-far-near)/(far-near),1.0);
+      if(perspective>0.5) return vec4(x*focal/aspect,y*focal,((far+near)*z-2.0*far*near)/(far-near),z);
+      else return vec4(x/(span*aspect),y/span,(2.0*z-far-near)/(far-near),1.0);
+    }
+    void main(){
+      gl_Position=project(position);
+      if(contours>0.5){
+        vec4 end=project(normal);
+        if(perspective>0.5){
+        if(gl_Position.w<near && end.w<near){gl_Position=vec4(0.0,0.0,-2.0,1.0);tint=color;return;}
+        if(gl_Position.w<near)gl_Position=mix(gl_Position,end,(near-gl_Position.w)/(end.w-gl_Position.w));
+        if(end.w<near)end=mix(end,gl_Position,(near-end.w)/(gl_Position.w-end.w));
+        }
+        vec2 delta=(end.xy/end.w-gl_Position.xy/gl_Position.w)*viewport;
+        vec2 perpendicular=length(delta)>0.0?normalize(vec2(-delta.y,delta.x)):vec2(0.0);
+        gl_Position=mix(gl_Position,end,offset.x);
+        gl_Position.xy+=perpendicular*offset.y*2.0/viewport*gl_Position.w;
+        tint=color;return;
+      }
       float shade=lighting<0.5?1.0:0.2+abs(dot(normal,normalize(-right+up+eye)));
       tint=vec4(color.rgb*shade,color.a);
     }`));
@@ -39,6 +55,17 @@ export async function mountViewer(): Promise<void> {
   for (let i = 0; i < vertices.length; i++) vertices[i] = view.getFloat32(i * 4, true);
   const modelBuffer = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, modelBuffer); gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
+  const lineBuffer = gl.createBuffer(), lines = new Float32Array(data.lineVertices / 2 * 6 * 12);
+  let lineOffset = 0;
+  for (let start = vertices.length - data.lineVertices * 10; start < vertices.length; start += 20) {
+    for (const [t, side] of [[0,-1],[1,-1],[1,1],[0,-1],[1,1],[0,1]]) {
+      lines.set(vertices.subarray(start, start + 3), lineOffset);
+      lines.set(vertices.subarray(start + 10, start + 13), lineOffset + 3);
+      lines.set(vertices.subarray(start + 6, start + 10), lineOffset + 6);
+      lines[lineOffset + 10] = t!; lines[lineOffset + 11] = side!; lineOffset += 12;
+    }
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER, lineBuffer); gl.bufferData(gl.ARRAY_BUFFER, lines, gl.STATIC_DRAW);
   const uniform = (name: string): WebGLUniformLocation | null => gl.getUniformLocation(program, name);
   gl.uniform1f(uniform("lighting"), data.lighting ? 1 : 0);
   gl.uniform3fv(uniform("target"), data.view.target);
@@ -64,7 +91,7 @@ export async function mountViewer(): Promise<void> {
     if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
     gl.viewport(0, 0, width, height); gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.useProgram(backgroundProgram);
-    for (const name of ["position", "normal", "color"]) gl.disableVertexAttribArray(gl.getAttribLocation(program, name));
+    for (const name of ["position", "normal", "color", "offset"]) gl.disableVertexAttribArray(gl.getAttribLocation(program, name));
     gl.bindBuffer(gl.ARRAY_BUFFER, backgroundBuffer); gl.enableVertexAttribArray(backgroundPosition); gl.vertexAttribPointer(backgroundPosition, 2, gl.FLOAT, false, 0, 0);
     gl.uniform4fv(gl.getUniformLocation(backgroundProgram, "topColor"), data.background);
     gl.uniform4fv(gl.getUniformLocation(backgroundProgram, "bottomColor"), data.backgroundBottom);
@@ -88,7 +115,17 @@ export async function mountViewer(): Promise<void> {
     gl.uniform1f(uniform("aspect"), width / height); gl.uniform1f(uniform("perspective"), perspective ? 1 : 0);
     projection.textContent = perspective ? "Perspective" : "Orthographic";
     projection.setAttribute("aria-pressed", String(perspective));
-    gl.drawArrays(gl.TRIANGLES, 0, vertices.length / 10);
+    gl.uniform1f(uniform("lighting"), data.lighting ? 1 : 0); gl.uniform1f(uniform("contours"), 0);
+    gl.drawArrays(gl.TRIANGLES, 0, vertices.length / 10 - data.lineVertices);
+    if (data.lineVertices) {
+      gl.disable(gl.DEPTH_TEST); gl.uniform1f(uniform("contours"), 1); gl.uniform2f(uniform("viewport"), width, height);
+      gl.bindBuffer(gl.ARRAY_BUFFER, lineBuffer);
+      for (const [name, size, offset] of [["position",3,0],["normal",3,12],["color",4,24],["offset",2,40]] as const) {
+        const attribute = gl.getAttribLocation(program, name); gl.enableVertexAttribArray(attribute); gl.vertexAttribPointer(attribute, size, gl.FLOAT, false, 48, offset);
+      }
+      gl.drawArrays(gl.TRIANGLES, 0, lines.length / 12);
+      gl.enable(gl.DEPTH_TEST);
+    }
     canvas.dataset.rendered = "true";
   };
   const schedule = (): void => { if (!frame) frame = requestAnimationFrame(draw); };

@@ -255,6 +255,8 @@ shading for planar geometry, and `lighting: false` disables shading for solids. 
 `target`, optional `up`, `projection`, `fieldOfView`, and orthographic `height`.
 Pass the same `camera` to `exportHtml` to retain the image's viewpoint in the
 offline viewer. Reset view restores that camera, including its projection.
+Set `contourColor` to draw two-pixel outer and hole outlines on 2D regions
+in both PNG and HTML, independently of face lighting.
 PNG and HTML accept RGBA `color` for uncolored faces and `background`, which
 can be transparent. Set `backgroundBottom` to blend vertically from the top
 background to a second color; both renderers interpolate at pixel centers.

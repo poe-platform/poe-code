@@ -15,6 +15,7 @@ export interface RenderOptions extends GeometryOptions {
   backgroundBottom?: Color;
   color?: Color;
   cutColor?: Color;
+  contourColor?: Color;
 }
 export interface RenderedImage { width: number; height: number; pixels: Uint8Array }
 
@@ -32,7 +33,7 @@ function* rasterize(geometry: Geometry, options: RenderOptions, budget: Geometry
   depth.fill(Infinity);
   const background = options.background ?? [0.97, 0.975, 0.985, 1];
   const bottom = options.backgroundBottom ?? background;
-  for (const [key, value] of Object.entries({ background, backgroundBottom: bottom, color: options.color, cutColor: options.cutColor }))
+  for (const [key, value] of Object.entries({ background, backgroundBottom: bottom, color: options.color, cutColor: options.cutColor, contourColor: options.contourColor }))
     if (value && (value.length !== 4 || !value.every(Number.isFinite))) throw new TypeError(`${key} must be finite RGBA`);
   for (let i = 0; i < width * height; i++) {
     if (budget.step()) yield;
@@ -100,6 +101,46 @@ function* rasterize(geometry: Geometry, options: RenderOptions, budget: Geometry
           pixels[pixel * 4 + 3] = Math.round(outAlpha * 255);
         }
       }
+    }
+  }
+  if (geometry.dimension === 2 && options.contourColor) {
+    const covered = new Uint8Array(width * height), color = options.contourColor;
+    for (const contour of geometry.contours) for (let index = 0; index < contour.length; index++) {
+      if (budget.step()) yield;
+      const points = [contour[index]!, contour[(index + 1) % contour.length]!].map(point => {
+        const relative = subtract([point[0], point[1], 0], camera.eye);
+        return [dot(relative, right), dot(relative, up), dot(relative, forward)] as Vec3;
+      });
+      let [a, b] = points as [Vec3, Vec3];
+      if (a[2] < near && b[2] < near) continue;
+      if ((a[2] < near) !== (b[2] < near)) {
+        const t = (near - a[2]) / (b[2] - a[2]);
+        const clipped: Vec3 = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, near];
+        if (a[2] < near) a = clipped; else b = clipped;
+      }
+      a = screen(a); b = screen(b);
+      const dx = b[0] - a[0], dy = b[1] - a[1];
+      if (![...a, ...b, dx, dy].every(Number.isFinite)) continue;
+      const major = Math.abs(dx) >= Math.abs(dy) ? 0 : 1, minor = 1 - major;
+      const start = Math.max(0, Math.floor(Math.min(a[major]!, b[major]!) - 1));
+      const end = Math.min((major === 0 ? width : height) - 1, Math.ceil(Math.max(a[major]!, b[major]!) + 1));
+      for (let along = start; along <= end; along++) {
+        if (budget.step()) yield;
+        const t = a[major] === b[major] ? 0 : Math.max(0, Math.min(1, (along + 0.5 - a[major]!) / (b[major]! - a[major]!)));
+        const middle = a[minor]! + (b[minor]! - a[minor]!) * t;
+        for (let across = Math.max(0, Math.floor(middle - 1.5)); across <= Math.min((minor === 0 ? width : height) - 1, Math.ceil(middle + 1.5)); across++) {
+          if (budget.step()) yield;
+          const x = major === 0 ? along : across, y = major === 0 ? across : along;
+          if (along + 0.5 >= Math.min(a[major]!, b[major]!) && along + 0.5 < Math.max(a[major]!, b[major]!) && Math.abs(across + 0.5 - middle) < 1) covered[y * width + x] = 1;
+        }
+      }
+    }
+    for (let pixel = 0; pixel < covered.length; pixel++) {
+      if (budget.step()) yield;
+      if (!covered[pixel]) continue;
+      const alpha = Math.max(0, Math.min(1, color[3])), oldAlpha = pixels[pixel * 4 + 3]! / 255, outAlpha = alpha + oldAlpha * (1 - alpha);
+      for (let component = 0; component < 3; component++) pixels[pixel * 4 + component] = outAlpha === 0 ? 0 : Math.round((Math.max(0, Math.min(1, color[component]!)) * 255 * alpha + pixels[pixel * 4 + component]! * oldAlpha * (1 - alpha)) / outAlpha);
+      pixels[pixel * 4 + 3] = Math.round(outAlpha * 255);
     }
   }
   return { width, height, pixels };

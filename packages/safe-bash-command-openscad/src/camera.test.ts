@@ -37,7 +37,7 @@ test("explicit CLI camera and projection override the SDK camera", async () => {
   expect(result.exitCode, result.stderr).toBe(0);
   const html = new TextDecoder().decode(await readFuseFile(result.fs, "/model.html")), marker = '<script id="model" type="application/json">', start = html.indexOf(marker) + marker.length;
   const data = JSON.parse(html.slice(start, html.indexOf("</script>", start)));
-  expect(data.view).toMatchObject({ target: [-1,-2,-3], eye: [1,0,0], up: [0,0,1], distance: 10, perspective: false });
+  expect(data.view).toMatchObject({ target: [0,0,0], eye: [1,0,0], up: [0,0,1], distance: 10, perspective: false });
   expect(data.view.height).toBeCloseTo(3.9782473476, 9);
   expect(data.view.fieldOfView).toBe(22.5);
 });

@@ -204,15 +204,15 @@ export class OpenTypeFont {
     return result;
   }
 
-  *position(glyphs: GlyphPosition[], step: () => boolean, allocate: (count: number) => void, vertical = false): Generator<void> {
-    if (this.substitution) yield* this.substitution.apply(glyphs, vertical, step, allocate);
+  *position(glyphs: GlyphPosition[], step: () => boolean, allocate: (count: number) => void, vertical = false, script = 0x6c61746e, language = 0): Generator<void> {
+    if (this.substitution) yield* this.substitution.apply(glyphs, vertical, step, allocate, script, language);
     const layout = this.substitution ?? this.positioning;
     if (layout) for (const glyph of glyphs) {
       if (step()) yield;
       if (layout.isMark(glyph.id)) { glyph.mark = true; glyph.advanceX -= this.advance(glyph.id); }
     }
     if (vertical) return;
-    if (this.positioning && (yield* this.positioning.apply(glyphs, step, allocate))) return;
+    if (this.positioning && (yield* this.positioning.apply(glyphs, step, allocate, script, language))) return;
     for (let i = 0; i + 1 < glyphs.length; i++) {
       if (step()) yield;
       glyphs[i]!.advanceX += this.kerning(glyphs[i]!.id, glyphs[i + 1]!.id);

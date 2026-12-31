@@ -90,13 +90,16 @@ fallback for unavailable families. `evaluateScad` returns a `fonts` map
 for font-file `use` declarations; pass it to `buildGeometry(scene, { fonts })`.
 You can also provide your own map of font filenames to bytes. Font loading
 uses the same explicit filesystem callback and source limits as libraries;
-supplied fonts also count toward geometry's asset limits. Common Latin and
-default-script glyph substitution supports single, multiple, alternate and
+supplied fonts also count toward geometry's asset limits. OpenType glyph
+substitution supports single, multiple, alternate and
 ligature lookups, contextual and chained contextual rules, reverse chaining,
 extension tables and GDEF mark filtering, shared with `textmetrics()`.
+The `script` and `language` parameters select font layout tables in both metrics
+and geometry. When `script` is omitted, the first character with a Unicode script
+determines the selection; language subtags fall back to their base language.
 Legacy CFF composite outlines and CFF2 default-instance outlines are supported,
 including variation blends at the default axis coordinates. Selecting variable
-font axes and complex-script shaping are not supported yet. Latin and default-script OpenType
+font axes and complex-script shaping are not supported yet. OpenType
 kerning supports single adjustments, explicit pairs, class pairs, contextual
 and chained contextual lookups, extensions and GDEF mark filtering; placement
 and advance adjustments are shared with `textmetrics()`. The bundled fonts are distributed

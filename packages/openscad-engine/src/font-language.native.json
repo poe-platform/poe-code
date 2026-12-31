@@ -1,0 +1,6482 @@
+[
+  {
+    "name": "AB--",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"\",language=\"\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"\",language=\"\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.0059,
+        9.728
+      ],
+      [
+        16.111,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163579999998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.6944,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "AB--en",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"\",language=\"en\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"\",language=\"en\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.0059,
+        9.728
+      ],
+      [
+        16.111,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163579999998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.6944,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "AB--tr",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"\",language=\"tr\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"\",language=\"tr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.2836,
+        9.728
+      ],
+      [
+        13.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.6388,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "AB--tr-TR",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"\",language=\"tr-TR\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"\",language=\"tr-TR\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.2836,
+        9.728
+      ],
+      [
+        13.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.6388,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "AB--sr",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"\",language=\"sr\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"\",language=\"sr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.0059,
+        9.728
+      ],
+      [
+        16.111,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163579999998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.6944,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "AB-latn-",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"latn\",language=\"\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"latn\",language=\"\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.0059,
+        9.728
+      ],
+      [
+        16.111,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163579999998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.6944,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "AB-latn-en",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"latn\",language=\"en\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"latn\",language=\"en\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.0059,
+        9.728
+      ],
+      [
+        16.111,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163579999998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.6944,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "AB-latn-tr",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"latn\",language=\"tr\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"latn\",language=\"tr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.2836,
+        9.728
+      ],
+      [
+        13.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.6388,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "AB-latn-tr-TR",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"latn\",language=\"tr-TR\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"latn\",language=\"tr-TR\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.2836,
+        9.728
+      ],
+      [
+        13.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.6388,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "AB-latn-sr",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"latn\",language=\"sr\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"latn\",language=\"sr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.0059,
+        9.728
+      ],
+      [
+        16.111,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163579999998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.6944,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "AB-Latn-",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"Latn\",language=\"\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"Latn\",language=\"\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.0059,
+        9.728
+      ],
+      [
+        16.111,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163579999998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.6944,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "AB-Latn-en",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"Latn\",language=\"en\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"Latn\",language=\"en\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.0059,
+        9.728
+      ],
+      [
+        16.111,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163579999998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.6944,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "AB-Latn-tr",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"Latn\",language=\"tr\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"Latn\",language=\"tr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.2836,
+        9.728
+      ],
+      [
+        13.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.6388,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "AB-Latn-tr-TR",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"Latn\",language=\"tr-TR\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"Latn\",language=\"tr-TR\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.2836,
+        9.728
+      ],
+      [
+        13.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.6388,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "AB-Latn-sr",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"Latn\",language=\"sr\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"Latn\",language=\"sr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.0059,
+        9.728
+      ],
+      [
+        16.111,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163579999998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.6944,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "AB-grek-",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"grek\",language=\"\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"grek\",language=\"\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.7003,
+        9.728
+      ],
+      [
+        14.7222,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422059998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        14.0555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "AB-grek-en",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"grek\",language=\"en\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"grek\",language=\"en\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.7003,
+        9.728
+      ],
+      [
+        14.7222,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422059998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        14.0555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "AB-grek-tr",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"grek\",language=\"tr\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"grek\",language=\"tr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.7003,
+        9.728
+      ],
+      [
+        14.7222,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422059998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        14.0555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "AB-grek-tr-TR",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"grek\",language=\"tr-TR\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"grek\",language=\"tr-TR\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.7003,
+        9.728
+      ],
+      [
+        14.7222,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422059998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        14.0555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "AB-grek-sr",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"grek\",language=\"sr\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"grek\",language=\"sr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.7003,
+        9.728
+      ],
+      [
+        14.7222,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422059998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        14.0555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "AB-cyrl-",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"cyrl\",language=\"\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"cyrl\",language=\"\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.867,
+        9.728
+      ],
+      [
+        15.8332,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.5555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "AB-cyrl-en",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"cyrl\",language=\"en\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"cyrl\",language=\"en\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.867,
+        9.728
+      ],
+      [
+        15.8332,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.5555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "AB-cyrl-tr",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"cyrl\",language=\"tr\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"cyrl\",language=\"tr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.867,
+        9.728
+      ],
+      [
+        15.8332,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.5555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "AB-cyrl-tr-TR",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"cyrl\",language=\"tr-TR\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"cyrl\",language=\"tr-TR\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.867,
+        9.728
+      ],
+      [
+        15.8332,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.5555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "AB-cyrl-sr",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"cyrl\",language=\"sr\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"cyrl\",language=\"sr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.8669,
+        9.728
+      ],
+      [
+        13.0554,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.6892142206,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.2221,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "AB-deva-",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"deva\",language=\"\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"deva\",language=\"\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.5893,
+        9.728
+      ],
+      [
+        15.2778,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.2778,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "AB-deva-en",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"deva\",language=\"en\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"deva\",language=\"en\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.5893,
+        9.728
+      ],
+      [
+        15.2778,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.2778,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "AB-deva-tr",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"deva\",language=\"tr\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"deva\",language=\"tr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.5893,
+        9.728
+      ],
+      [
+        15.2778,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.2778,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "AB-deva-tr-TR",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"deva\",language=\"tr-TR\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"deva\",language=\"tr-TR\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.5893,
+        9.728
+      ],
+      [
+        15.2778,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.2778,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "AB-deva-sr",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"deva\",language=\"sr\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"deva\",language=\"sr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.5893,
+        9.728
+      ],
+      [
+        15.2778,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.2778,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "AB-dev2-",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"dev2\",language=\"\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"dev2\",language=\"\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        16.6725,
+        9.728
+      ],
+      [
+        16.6666,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.6892142206,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "AB-dev2-en",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"dev2\",language=\"en\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"dev2\",language=\"en\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        16.6725,
+        9.728
+      ],
+      [
+        16.6666,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.6892142206,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "AB-dev2-tr",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"dev2\",language=\"tr\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"dev2\",language=\"tr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.2836,
+        9.728
+      ],
+      [
+        13.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.6388,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "AB-dev2-tr-TR",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"dev2\",language=\"tr-TR\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"dev2\",language=\"tr-TR\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.2836,
+        9.728
+      ],
+      [
+        13.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.6388,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "AB-dev2-sr",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"dev2\",language=\"sr\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"dev2\",language=\"sr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        16.6725,
+        9.728
+      ],
+      [
+        16.6666,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.6892142206,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "AB-zyyy-",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"zyyy\",language=\"\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"zyyy\",language=\"\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        16.6725,
+        9.728
+      ],
+      [
+        16.6666,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.6892142206,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "AB-zyyy-en",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"zyyy\",language=\"en\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"zyyy\",language=\"en\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        16.6725,
+        9.728
+      ],
+      [
+        16.6666,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.6892142206,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "AB-zyyy-tr",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"zyyy\",language=\"tr\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"zyyy\",language=\"tr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.2836,
+        9.728
+      ],
+      [
+        13.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.6388,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "AB-zyyy-tr-TR",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"zyyy\",language=\"tr-TR\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"zyyy\",language=\"tr-TR\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.2836,
+        9.728
+      ],
+      [
+        13.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.6388,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "AB-zyyy-sr",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"zyyy\",language=\"sr\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"zyyy\",language=\"sr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        16.6725,
+        9.728
+      ],
+      [
+        16.6666,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.6892142206,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "AB-junk-",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"junk\",language=\"\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"junk\",language=\"\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        16.6725,
+        9.728
+      ],
+      [
+        16.6666,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.6892142206,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "AB-junk-en",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"junk\",language=\"en\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"junk\",language=\"en\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        16.6725,
+        9.728
+      ],
+      [
+        16.6666,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.6892142206,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "AB-junk-tr",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"junk\",language=\"tr\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"junk\",language=\"tr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.2836,
+        9.728
+      ],
+      [
+        13.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.6388,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "AB-junk-tr-TR",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"junk\",language=\"tr-TR\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"junk\",language=\"tr-TR\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.2836,
+        9.728
+      ],
+      [
+        13.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.6388,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "AB-junk-sr",
+    "letters": "AB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"junk\",language=\"sr\",$fn=32);m=textmetrics(\"AB\",font=\"SCAD CFF Fixture\",size=10,script=\"junk\",language=\"sr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        16.6725,
+        9.728
+      ],
+      [
+        16.6666,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.6892142206,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ--",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"\",language=\"\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"\",language=\"\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.7003,
+        9.728
+      ],
+      [
+        14.7222,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422059998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        14.0555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ--en",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"\",language=\"en\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"\",language=\"en\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.7003,
+        9.728
+      ],
+      [
+        14.7222,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422059998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        14.0555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ--tr",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"\",language=\"tr\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"\",language=\"tr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.7003,
+        9.728
+      ],
+      [
+        14.7222,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422059998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        14.0555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ--tr-TR",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"\",language=\"tr-TR\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"\",language=\"tr-TR\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.7003,
+        9.728
+      ],
+      [
+        14.7222,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422059998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        14.0555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ--sr",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"\",language=\"sr\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"\",language=\"sr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.7003,
+        9.728
+      ],
+      [
+        14.7222,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422059998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        14.0555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ-latn-",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"latn\",language=\"\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"latn\",language=\"\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.0059,
+        9.728
+      ],
+      [
+        16.111,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163579999998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.6944,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ-latn-en",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"latn\",language=\"en\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"latn\",language=\"en\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.0059,
+        9.728
+      ],
+      [
+        16.111,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163579999998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.6944,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ-latn-tr",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"latn\",language=\"tr\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"latn\",language=\"tr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.2836,
+        9.728
+      ],
+      [
+        13.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.6388,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ-latn-tr-TR",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"latn\",language=\"tr-TR\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"latn\",language=\"tr-TR\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.2836,
+        9.728
+      ],
+      [
+        13.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.6388,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ-latn-sr",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"latn\",language=\"sr\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"latn\",language=\"sr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.0059,
+        9.728
+      ],
+      [
+        16.111,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163579999998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.6944,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ-Latn-",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"Latn\",language=\"\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"Latn\",language=\"\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.0059,
+        9.728
+      ],
+      [
+        16.111,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163579999998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.6944,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ-Latn-en",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"Latn\",language=\"en\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"Latn\",language=\"en\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.0059,
+        9.728
+      ],
+      [
+        16.111,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163579999998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.6944,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ-Latn-tr",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"Latn\",language=\"tr\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"Latn\",language=\"tr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.2836,
+        9.728
+      ],
+      [
+        13.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.6388,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ-Latn-tr-TR",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"Latn\",language=\"tr-TR\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"Latn\",language=\"tr-TR\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.2836,
+        9.728
+      ],
+      [
+        13.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.6388,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ-Latn-sr",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"Latn\",language=\"sr\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"Latn\",language=\"sr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.0059,
+        9.728
+      ],
+      [
+        16.111,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163579999998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.6944,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ-grek-",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"grek\",language=\"\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"grek\",language=\"\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.7003,
+        9.728
+      ],
+      [
+        14.7222,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422059998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        14.0555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ-grek-en",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"grek\",language=\"en\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"grek\",language=\"en\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.7003,
+        9.728
+      ],
+      [
+        14.7222,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422059998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        14.0555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ-grek-tr",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"grek\",language=\"tr\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"grek\",language=\"tr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.7003,
+        9.728
+      ],
+      [
+        14.7222,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422059998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        14.0555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ-grek-tr-TR",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"grek\",language=\"tr-TR\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"grek\",language=\"tr-TR\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.7003,
+        9.728
+      ],
+      [
+        14.7222,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422059998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        14.0555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ-grek-sr",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"grek\",language=\"sr\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"grek\",language=\"sr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.7003,
+        9.728
+      ],
+      [
+        14.7222,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422059998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        14.0555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ-cyrl-",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"cyrl\",language=\"\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"cyrl\",language=\"\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.867,
+        9.728
+      ],
+      [
+        15.8332,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.5555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ-cyrl-en",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"cyrl\",language=\"en\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"cyrl\",language=\"en\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.867,
+        9.728
+      ],
+      [
+        15.8332,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.5555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ-cyrl-tr",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"cyrl\",language=\"tr\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"cyrl\",language=\"tr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.867,
+        9.728
+      ],
+      [
+        15.8332,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.5555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ-cyrl-tr-TR",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"cyrl\",language=\"tr-TR\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"cyrl\",language=\"tr-TR\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.867,
+        9.728
+      ],
+      [
+        15.8332,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.5555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ-cyrl-sr",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"cyrl\",language=\"sr\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"cyrl\",language=\"sr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.8669,
+        9.728
+      ],
+      [
+        13.0554,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.6892142206,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.2221,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ-deva-",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"deva\",language=\"\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"deva\",language=\"\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.5893,
+        9.728
+      ],
+      [
+        15.2778,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.2778,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ-deva-en",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"deva\",language=\"en\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"deva\",language=\"en\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.5893,
+        9.728
+      ],
+      [
+        15.2778,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.2778,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ-deva-tr",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"deva\",language=\"tr\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"deva\",language=\"tr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.5893,
+        9.728
+      ],
+      [
+        15.2778,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.2778,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ-deva-tr-TR",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"deva\",language=\"tr-TR\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"deva\",language=\"tr-TR\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.5893,
+        9.728
+      ],
+      [
+        15.2778,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.2778,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ-deva-sr",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"deva\",language=\"sr\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"deva\",language=\"sr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.5893,
+        9.728
+      ],
+      [
+        15.2778,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.2778,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ-dev2-",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"dev2\",language=\"\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"dev2\",language=\"\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        16.6725,
+        9.728
+      ],
+      [
+        16.6666,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.6892142206,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ-dev2-en",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"dev2\",language=\"en\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"dev2\",language=\"en\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        16.6725,
+        9.728
+      ],
+      [
+        16.6666,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.6892142206,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ-dev2-tr",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"dev2\",language=\"tr\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"dev2\",language=\"tr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.2836,
+        9.728
+      ],
+      [
+        13.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.6388,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ-dev2-tr-TR",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"dev2\",language=\"tr-TR\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"dev2\",language=\"tr-TR\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.2836,
+        9.728
+      ],
+      [
+        13.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.6388,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ-dev2-sr",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"dev2\",language=\"sr\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"dev2\",language=\"sr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        16.6725,
+        9.728
+      ],
+      [
+        16.6666,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.6892142206,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ-zyyy-",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"zyyy\",language=\"\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"zyyy\",language=\"\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        16.6725,
+        9.728
+      ],
+      [
+        16.6666,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.6892142206,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ-zyyy-en",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"zyyy\",language=\"en\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"zyyy\",language=\"en\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        16.6725,
+        9.728
+      ],
+      [
+        16.6666,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.6892142206,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ-zyyy-tr",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"zyyy\",language=\"tr\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"zyyy\",language=\"tr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.2836,
+        9.728
+      ],
+      [
+        13.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.6388,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ-zyyy-tr-TR",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"zyyy\",language=\"tr-TR\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"zyyy\",language=\"tr-TR\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.2836,
+        9.728
+      ],
+      [
+        13.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.6388,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ-zyyy-sr",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"zyyy\",language=\"sr\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"zyyy\",language=\"sr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        16.6725,
+        9.728
+      ],
+      [
+        16.6666,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.6892142206,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ-junk-",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"junk\",language=\"\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"junk\",language=\"\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        16.6725,
+        9.728
+      ],
+      [
+        16.6666,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.6892142206,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ-junk-en",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"junk\",language=\"en\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"junk\",language=\"en\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        16.6725,
+        9.728
+      ],
+      [
+        16.6666,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.6892142206,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ-junk-tr",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"junk\",language=\"tr\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"junk\",language=\"tr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.2836,
+        9.728
+      ],
+      [
+        13.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.6388,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ-junk-tr-TR",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"junk\",language=\"tr-TR\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"junk\",language=\"tr-TR\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.2836,
+        9.728
+      ],
+      [
+        13.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.6388,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ΑΒ-junk-sr",
+    "letters": "ΑΒ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"junk\",language=\"sr\",$fn=32);m=textmetrics(\"ΑΒ\",font=\"SCAD CFF Fixture\",size=10,script=\"junk\",language=\"sr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        16.6725,
+        9.728
+      ],
+      [
+        16.6666,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.6892142206,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ--",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"\",language=\"\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"\",language=\"\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.867,
+        9.728
+      ],
+      [
+        15.8332,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.5555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ--en",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"\",language=\"en\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"\",language=\"en\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.867,
+        9.728
+      ],
+      [
+        15.8332,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.5555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ--tr",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"\",language=\"tr\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"\",language=\"tr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.867,
+        9.728
+      ],
+      [
+        15.8332,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.5555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ--tr-TR",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"\",language=\"tr-TR\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"\",language=\"tr-TR\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.867,
+        9.728
+      ],
+      [
+        15.8332,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.5555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ--sr",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"\",language=\"sr\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"\",language=\"sr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.8669,
+        9.728
+      ],
+      [
+        13.0554,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.6892142206,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.2221,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ-latn-",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"latn\",language=\"\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"latn\",language=\"\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.0059,
+        9.728
+      ],
+      [
+        16.111,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163579999998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.6944,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ-latn-en",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"latn\",language=\"en\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"latn\",language=\"en\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.0059,
+        9.728
+      ],
+      [
+        16.111,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163579999998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.6944,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ-latn-tr",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"latn\",language=\"tr\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"latn\",language=\"tr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.2836,
+        9.728
+      ],
+      [
+        13.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.6388,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ-latn-tr-TR",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"latn\",language=\"tr-TR\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"latn\",language=\"tr-TR\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.2836,
+        9.728
+      ],
+      [
+        13.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.6388,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ-latn-sr",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"latn\",language=\"sr\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"latn\",language=\"sr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.0059,
+        9.728
+      ],
+      [
+        16.111,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163579999998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.6944,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ-Latn-",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"Latn\",language=\"\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"Latn\",language=\"\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.0059,
+        9.728
+      ],
+      [
+        16.111,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163579999998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.6944,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ-Latn-en",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"Latn\",language=\"en\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"Latn\",language=\"en\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.0059,
+        9.728
+      ],
+      [
+        16.111,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163579999998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.6944,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ-Latn-tr",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"Latn\",language=\"tr\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"Latn\",language=\"tr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.2836,
+        9.728
+      ],
+      [
+        13.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.6388,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ-Latn-tr-TR",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"Latn\",language=\"tr-TR\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"Latn\",language=\"tr-TR\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.2836,
+        9.728
+      ],
+      [
+        13.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.6388,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ-Latn-sr",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"Latn\",language=\"sr\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"Latn\",language=\"sr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.0059,
+        9.728
+      ],
+      [
+        16.111,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163579999998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.6944,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ-grek-",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"grek\",language=\"\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"grek\",language=\"\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.7003,
+        9.728
+      ],
+      [
+        14.7222,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422059998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        14.0555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ-grek-en",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"grek\",language=\"en\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"grek\",language=\"en\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.7003,
+        9.728
+      ],
+      [
+        14.7222,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422059998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        14.0555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ-grek-tr",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"grek\",language=\"tr\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"grek\",language=\"tr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.7003,
+        9.728
+      ],
+      [
+        14.7222,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422059998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        14.0555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ-grek-tr-TR",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"grek\",language=\"tr-TR\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"grek\",language=\"tr-TR\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.7003,
+        9.728
+      ],
+      [
+        14.7222,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422059998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        14.0555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ-grek-sr",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"grek\",language=\"sr\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"grek\",language=\"sr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.7003,
+        9.728
+      ],
+      [
+        14.7222,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422059998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        14.0555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ-cyrl-",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"cyrl\",language=\"\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"cyrl\",language=\"\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.867,
+        9.728
+      ],
+      [
+        15.8332,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.5555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ-cyrl-en",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"cyrl\",language=\"en\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"cyrl\",language=\"en\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.867,
+        9.728
+      ],
+      [
+        15.8332,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.5555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ-cyrl-tr",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"cyrl\",language=\"tr\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"cyrl\",language=\"tr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.867,
+        9.728
+      ],
+      [
+        15.8332,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.5555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ-cyrl-tr-TR",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"cyrl\",language=\"tr-TR\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"cyrl\",language=\"tr-TR\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.867,
+        9.728
+      ],
+      [
+        15.8332,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.5555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ-cyrl-sr",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"cyrl\",language=\"sr\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"cyrl\",language=\"sr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.8669,
+        9.728
+      ],
+      [
+        13.0554,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.6892142206,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.2221,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ-deva-",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"deva\",language=\"\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"deva\",language=\"\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.5893,
+        9.728
+      ],
+      [
+        15.2778,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.2778,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ-deva-en",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"deva\",language=\"en\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"deva\",language=\"en\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.5893,
+        9.728
+      ],
+      [
+        15.2778,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.2778,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ-deva-tr",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"deva\",language=\"tr\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"deva\",language=\"tr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.5893,
+        9.728
+      ],
+      [
+        15.2778,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.2778,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ-deva-tr-TR",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"deva\",language=\"tr-TR\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"deva\",language=\"tr-TR\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.5893,
+        9.728
+      ],
+      [
+        15.2778,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.2778,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ-deva-sr",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"deva\",language=\"sr\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"deva\",language=\"sr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.5893,
+        9.728
+      ],
+      [
+        15.2778,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.2778,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ-dev2-",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"dev2\",language=\"\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"dev2\",language=\"\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        16.6725,
+        9.728
+      ],
+      [
+        16.6666,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.6892142206,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ-dev2-en",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"dev2\",language=\"en\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"dev2\",language=\"en\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        16.6725,
+        9.728
+      ],
+      [
+        16.6666,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.6892142206,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ-dev2-tr",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"dev2\",language=\"tr\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"dev2\",language=\"tr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.2836,
+        9.728
+      ],
+      [
+        13.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.6388,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ-dev2-tr-TR",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"dev2\",language=\"tr-TR\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"dev2\",language=\"tr-TR\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.2836,
+        9.728
+      ],
+      [
+        13.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.6388,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ-dev2-sr",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"dev2\",language=\"sr\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"dev2\",language=\"sr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        16.6725,
+        9.728
+      ],
+      [
+        16.6666,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.6892142206,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ-zyyy-",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"zyyy\",language=\"\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"zyyy\",language=\"\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        16.6725,
+        9.728
+      ],
+      [
+        16.6666,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.6892142206,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ-zyyy-en",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"zyyy\",language=\"en\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"zyyy\",language=\"en\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        16.6725,
+        9.728
+      ],
+      [
+        16.6666,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.6892142206,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ-zyyy-tr",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"zyyy\",language=\"tr\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"zyyy\",language=\"tr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.2836,
+        9.728
+      ],
+      [
+        13.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.6388,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ-zyyy-tr-TR",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"zyyy\",language=\"tr-TR\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"zyyy\",language=\"tr-TR\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.2836,
+        9.728
+      ],
+      [
+        13.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.6388,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ-zyyy-sr",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"zyyy\",language=\"sr\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"zyyy\",language=\"sr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        16.6725,
+        9.728
+      ],
+      [
+        16.6666,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.6892142206,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ-junk-",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"junk\",language=\"\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"junk\",language=\"\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        16.6725,
+        9.728
+      ],
+      [
+        16.6666,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.6892142206,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ-junk-en",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"junk\",language=\"en\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"junk\",language=\"en\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        16.6725,
+        9.728
+      ],
+      [
+        16.6666,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.6892142206,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ-junk-tr",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"junk\",language=\"tr\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"junk\",language=\"tr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.2836,
+        9.728
+      ],
+      [
+        13.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.6388,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ-junk-tr-TR",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"junk\",language=\"tr-TR\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"junk\",language=\"tr-TR\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.2836,
+        9.728
+      ],
+      [
+        13.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.6388,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "АБ-junk-sr",
+    "letters": "АБ",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"junk\",language=\"sr\",$fn=32);m=textmetrics(\"АБ\",font=\"SCAD CFF Fixture\",size=10,script=\"junk\",language=\"sr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        16.6725,
+        9.728
+      ],
+      [
+        16.6666,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.6892142206,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख--",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"\",language=\"\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"\",language=\"\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.5893,
+        9.728
+      ],
+      [
+        15.2778,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.2778,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख--en",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"\",language=\"en\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"\",language=\"en\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.5893,
+        9.728
+      ],
+      [
+        15.2778,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.2778,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख--tr",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"\",language=\"tr\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"\",language=\"tr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.5893,
+        9.728
+      ],
+      [
+        15.2778,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.2778,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख--tr-TR",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"\",language=\"tr-TR\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"\",language=\"tr-TR\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.5893,
+        9.728
+      ],
+      [
+        15.2778,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.2778,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख--sr",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"\",language=\"sr\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"\",language=\"sr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.5893,
+        9.728
+      ],
+      [
+        15.2778,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.2778,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख-latn-",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"latn\",language=\"\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"latn\",language=\"\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.0059,
+        9.728
+      ],
+      [
+        16.111,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163579999998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.6944,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख-latn-en",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"latn\",language=\"en\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"latn\",language=\"en\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.0059,
+        9.728
+      ],
+      [
+        16.111,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163579999998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.6944,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख-latn-tr",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"latn\",language=\"tr\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"latn\",language=\"tr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.2836,
+        9.728
+      ],
+      [
+        13.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.6388,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख-latn-tr-TR",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"latn\",language=\"tr-TR\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"latn\",language=\"tr-TR\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.2836,
+        9.728
+      ],
+      [
+        13.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.6388,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख-latn-sr",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"latn\",language=\"sr\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"latn\",language=\"sr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.0059,
+        9.728
+      ],
+      [
+        16.111,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163579999998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.6944,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख-Latn-",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"Latn\",language=\"\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"Latn\",language=\"\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.0059,
+        9.728
+      ],
+      [
+        16.111,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163579999998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.6944,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख-Latn-en",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"Latn\",language=\"en\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"Latn\",language=\"en\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.0059,
+        9.728
+      ],
+      [
+        16.111,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163579999998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.6944,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख-Latn-tr",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"Latn\",language=\"tr\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"Latn\",language=\"tr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.2836,
+        9.728
+      ],
+      [
+        13.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.6388,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख-Latn-tr-TR",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"Latn\",language=\"tr-TR\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"Latn\",language=\"tr-TR\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.2836,
+        9.728
+      ],
+      [
+        13.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.6388,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख-Latn-sr",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"Latn\",language=\"sr\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"Latn\",language=\"sr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.0059,
+        9.728
+      ],
+      [
+        16.111,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163579999998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.6944,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख-grek-",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"grek\",language=\"\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"grek\",language=\"\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.7003,
+        9.728
+      ],
+      [
+        14.7222,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422059998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        14.0555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख-grek-en",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"grek\",language=\"en\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"grek\",language=\"en\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.7003,
+        9.728
+      ],
+      [
+        14.7222,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422059998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        14.0555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख-grek-tr",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"grek\",language=\"tr\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"grek\",language=\"tr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.7003,
+        9.728
+      ],
+      [
+        14.7222,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422059998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        14.0555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख-grek-tr-TR",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"grek\",language=\"tr-TR\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"grek\",language=\"tr-TR\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.7003,
+        9.728
+      ],
+      [
+        14.7222,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422059998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        14.0555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख-grek-sr",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"grek\",language=\"sr\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"grek\",language=\"sr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.7003,
+        9.728
+      ],
+      [
+        14.7222,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422059998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        14.0555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख-cyrl-",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"cyrl\",language=\"\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"cyrl\",language=\"\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.867,
+        9.728
+      ],
+      [
+        15.8332,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.5555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख-cyrl-en",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"cyrl\",language=\"en\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"cyrl\",language=\"en\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.867,
+        9.728
+      ],
+      [
+        15.8332,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.5555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख-cyrl-tr",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"cyrl\",language=\"tr\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"cyrl\",language=\"tr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.867,
+        9.728
+      ],
+      [
+        15.8332,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.5555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख-cyrl-tr-TR",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"cyrl\",language=\"tr-TR\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"cyrl\",language=\"tr-TR\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.867,
+        9.728
+      ],
+      [
+        15.8332,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.5555,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख-cyrl-sr",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"cyrl\",language=\"sr\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"cyrl\",language=\"sr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.8669,
+        9.728
+      ],
+      [
+        13.0554,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.6892142206,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.2221,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख-deva-",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"deva\",language=\"\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"deva\",language=\"\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.5893,
+        9.728
+      ],
+      [
+        15.2778,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.2778,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख-deva-en",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"deva\",language=\"en\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"deva\",language=\"en\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.5893,
+        9.728
+      ],
+      [
+        15.2778,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.2778,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख-deva-tr",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"deva\",language=\"tr\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"deva\",language=\"tr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.5893,
+        9.728
+      ],
+      [
+        15.2778,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.2778,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख-deva-tr-TR",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"deva\",language=\"tr-TR\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"deva\",language=\"tr-TR\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.5893,
+        9.728
+      ],
+      [
+        15.2778,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.2778,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख-deva-sr",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"deva\",language=\"sr\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"deva\",language=\"sr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        14.5893,
+        9.728
+      ],
+      [
+        15.2778,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.2778,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख-dev2-",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"dev2\",language=\"\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"dev2\",language=\"\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        16.6725,
+        9.728
+      ],
+      [
+        16.6666,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.6892142206,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख-dev2-en",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"dev2\",language=\"en\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"dev2\",language=\"en\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        16.6725,
+        9.728
+      ],
+      [
+        16.6666,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.6892142206,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख-dev2-tr",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"dev2\",language=\"tr\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"dev2\",language=\"tr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.2836,
+        9.728
+      ],
+      [
+        13.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.6388,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख-dev2-tr-TR",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"dev2\",language=\"tr-TR\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"dev2\",language=\"tr-TR\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.2836,
+        9.728
+      ],
+      [
+        13.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.6388,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख-dev2-sr",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"dev2\",language=\"sr\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"dev2\",language=\"sr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        16.6725,
+        9.728
+      ],
+      [
+        16.6666,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.6892142206,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख-zyyy-",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"zyyy\",language=\"\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"zyyy\",language=\"\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        16.6725,
+        9.728
+      ],
+      [
+        16.6666,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.6892142206,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख-zyyy-en",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"zyyy\",language=\"en\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"zyyy\",language=\"en\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        16.6725,
+        9.728
+      ],
+      [
+        16.6666,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.6892142206,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख-zyyy-tr",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"zyyy\",language=\"tr\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"zyyy\",language=\"tr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.2836,
+        9.728
+      ],
+      [
+        13.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.6388,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख-zyyy-tr-TR",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"zyyy\",language=\"tr-TR\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"zyyy\",language=\"tr-TR\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.2836,
+        9.728
+      ],
+      [
+        13.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.6388,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख-zyyy-sr",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"zyyy\",language=\"sr\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"zyyy\",language=\"sr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        16.6725,
+        9.728
+      ],
+      [
+        16.6666,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.6892142206,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख-junk-",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"junk\",language=\"\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"junk\",language=\"\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        16.6725,
+        9.728
+      ],
+      [
+        16.6666,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.6892142206,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख-junk-en",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"junk\",language=\"en\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"junk\",language=\"en\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        16.6725,
+        9.728
+      ],
+      [
+        16.6666,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.6892142206,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख-junk-tr",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"junk\",language=\"tr\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"junk\",language=\"tr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.2836,
+        9.728
+      ],
+      [
+        13.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.6388,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख-junk-tr-TR",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"junk\",language=\"tr-TR\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"junk\",language=\"tr-TR\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        15.2836,
+        9.728
+      ],
+      [
+        13.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        13.6388,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "कख-junk-sr",
+    "letters": "कख",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"junk\",language=\"sr\",$fn=32);m=textmetrics(\"कख\",font=\"SCAD CFF Fixture\",size=10,script=\"junk\",language=\"sr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        16.6725,
+        9.728
+      ],
+      [
+        16.6666,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.6892142206,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    }
+  }
+]

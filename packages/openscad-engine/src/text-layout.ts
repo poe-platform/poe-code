@@ -2,6 +2,7 @@ import fontData from "./fonts.json" with { type: "json" };
 import { OpenTypeFont } from "./opentype.js";
 import type { Vec2 } from "./mesh.js";
 import type { GlyphPosition } from "./gpos.js";
+import { textLanguage } from "./font-language.js";
 
 const bundledFonts = new Map<(typeof fontData)[number], OpenTypeFont>();
 
@@ -13,6 +14,8 @@ export interface TextParameters {
   valign: string;
   direction: string;
   font: string;
+  script: string;
+  language: string;
 }
 
 export function selectTextFont(name: string, fonts: readonly OpenTypeFont[]): OpenTypeFont {
@@ -48,6 +51,7 @@ export function* layoutText(parameters: TextParameters, font: OpenTypeFont, step
   if (!parameters.text || !Number.isFinite(scale) || scale === 0) return result;
   allocate(parameters.text.length);
   const characters = [...parameters.text.normalize("NFC")];
+  const [script, language] = yield* textLanguage(characters, parameters.script, parameters.language, step);
   const vertical = parameters.direction === "ttb" || parameters.direction === "btt";
   if (parameters.direction === "rtl" || parameters.direction === "btt") characters.reverse();
   const outlineUnit = font.outlineUnit, metricUnit = 100 / 72 / font.unitsPerEm;
@@ -59,7 +63,7 @@ export function* layoutText(parameters: TextParameters, font: OpenTypeFont, step
     const id = font.glyphId(character.codePointAt(0)!);
     positioned.push({ id, x: 0, y: 0, advanceX: 0, advanceY: 0 });
   }
-  yield* font.position(positioned, step, allocate, vertical);
+  yield* font.position(positioned, step, allocate, vertical, script, language);
   let advance = 0, advanceY = 0, minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   let ascent = -Infinity, descent = Infinity;
   for (const placement of positioned) {

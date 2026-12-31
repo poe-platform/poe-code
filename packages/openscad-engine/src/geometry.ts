@@ -176,7 +176,7 @@ function* build(node: SceneNode, context: BuildContext, depth: number): Generato
     const value = p[name]; quality[index] = typeof value === "number" ? value : 0;
   }
   switch (node.operation) {
-    case "text": return yield* textRegion({ text: typeof p.text === "string" ? p.text : "", size: number(p.size, 10), spacing: number(p.spacing, 1), halign: typeof p.halign === "string" ? p.halign : "", valign: typeof p.valign === "string" ? p.valign : "baseline", direction: typeof p.direction === "string" ? p.direction : "ltr", font: typeof p.font === "string" ? p.font : "Liberation Sans", quality }, context.fonts, budget);
+    case "text": return yield* textRegion({ text: typeof p.text === "string" ? p.text : "", size: number(p.size, 10), spacing: number(p.spacing, 1), halign: typeof p.halign === "string" ? p.halign : "", valign: typeof p.valign === "string" ? p.valign : "baseline", direction: typeof p.direction === "string" ? p.direction : "ltr", font: typeof p.font === "string" ? p.font : "Liberation Sans", language: typeof p.language === "string" ? p.language : "en", script: typeof p.script === "string" ? p.script : "", quality }, context.fonts, budget);
     case "import": {
       const asset = context.assets.get(node);
       if (!asset) {

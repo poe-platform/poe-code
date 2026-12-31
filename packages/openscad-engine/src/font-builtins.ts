@@ -10,10 +10,10 @@ export function fontBuiltins(fonts: () => readonly OpenTypeFont[], step: () => b
   return {
     textmetrics: {
       parameters: geometryParameters.text!,
-      *evaluate([text = "", size = 10, name = "", halign = "", valign = "", spacing = 1, direction = "ltr"], allocate) {
-        if (typeof text !== "string" || typeof size !== "number" || typeof name !== "string" || typeof halign !== "string" || typeof valign !== "string" || typeof spacing !== "number" || typeof direction !== "string") return undefined;
+      *evaluate([text = "", size = 10, name = "", halign = "", valign = "", spacing = 1, direction = "ltr", language = "en", script = ""], allocate) {
+        if (typeof text !== "string" || typeof size !== "number" || typeof name !== "string" || typeof halign !== "string" || typeof valign !== "string" || typeof spacing !== "number" || typeof direction !== "string" || typeof language !== "string" || typeof script !== "string") return undefined;
         const font = selectTextFont(name, fonts());
-        const layout = yield* layoutText({ text, size, font: name, halign, valign, spacing, direction }, font, step, allocate);
+        const layout = yield* layoutText({ text, size, font: name, halign, valign, spacing, direction, language, script }, font, step, allocate);
         allocate(16);
         return object({ position: layout.position, size: layout.size, ascent: layout.ascent, descent: layout.descent, offset: layout.offset, advance: layout.advance });
       }

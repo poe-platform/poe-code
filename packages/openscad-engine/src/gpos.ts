@@ -175,8 +175,8 @@ export class GlyphPositioning extends OpenTypeLayout {
     return null;
   }
 
-  *apply(glyphs: GlyphPosition[], step: () => boolean, allocate: (count: number) => void): Generator<void, boolean> {
-    const selected = yield* this.lookups([0x6b65726e], step, allocate); // kern
+  *apply(glyphs: GlyphPosition[], step: () => boolean, allocate: (count: number) => void, script = 0x6c61746e, language = 0): Generator<void, boolean> {
+    const selected = yield* this.lookups([0x6b65726e], step, allocate, script, language); // kern
     if (!selected) return false;
     for (const index of [...selected].sort((a, b) => a - b)) {
       if (step()) yield;

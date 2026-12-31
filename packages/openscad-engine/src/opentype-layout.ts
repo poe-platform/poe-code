@@ -1,3 +1,17 @@
+// OpenType's newer Indic/Myanmar layout tables take precedence when present.
+const modernScripts: Readonly<Record<number, number>> = {
+  0x62656e67: 0x626e6732, // beng → bng2
+  0x64657661: 0x64657632, // deva → dev2
+  0x67756a72: 0x676a7232, // gujr → gjr2
+  0x67757275: 0x67757232, // guru → gur2
+  0x6b6e6461: 0x6b6e6432, // knda → knd2
+  0x6d6c796d: 0x6d6c6d32, // mlym → mlm2
+  0x6d796d72: 0x6d796d32, // mymr → mym2
+  0x6f727961: 0x6f727932, // orya → ory2
+  0x74616d6c: 0x746d6c32, // taml → tml2
+  0x74656c75: 0x74656c32 // telu → tel2
+};
+
 /** Shared OpenType layout coverage, feature selection and mark filtering. */
 export class OpenTypeLayout {
   protected readonly view: DataView;
@@ -64,18 +78,28 @@ export class OpenTypeLayout {
     return !!v && this.glyphClass(v, v.getUint16(4), glyph) === 3;
   }
 
-  protected *lookups(tags: readonly number[], step: () => boolean, allocate: (count: number) => void): Generator<void, Set<number> | undefined> {
+  protected *lookups(tags: readonly number[], step: () => boolean, allocate: (count: number) => void, scriptTag: number, languageTag: number): Generator<void, Set<number> | undefined> {
     const v = this.view, scripts = v.getUint16(4), features = v.getUint16(6);
-    const scriptCount = v.getUint16(scripts); let script = 0, fallback = 0;
+    const scriptCount = v.getUint16(scripts); let script = 0, modern = 0, fallback = 0, latin = 0;
     for (let i = 0; i < scriptCount; i++) {
       if (step()) yield;
       const record = scripts + 2 + i * 6, tag = v.getUint32(record);
-      if (tag === 0x6c61746e) script = scripts + v.getUint16(record + 4); // latn
+      if (tag === scriptTag) script = scripts + v.getUint16(record + 4);
+      if (tag === modernScripts[scriptTag]) modern = scripts + v.getUint16(record + 4);
       if (tag === 0x44464c54) fallback = scripts + v.getUint16(record + 4); // DFLT
+      if (tag === 0x6c61746e) latin = scripts + v.getUint16(record + 4); // latn
     }
-    script ||= fallback;
-    if (!script || !v.getUint16(script)) return undefined;
-    const language = script + v.getUint16(script), featureCount = v.getUint16(language + 4), totalFeatures = v.getUint16(features);
+    script = modern || script || fallback || latin;
+    if (!script) return undefined;
+    let languageOffset = v.getUint16(script);
+    const languageCount = v.getUint16(script + 2);
+    for (let i = 0; i < languageCount; i++) {
+      if (step()) yield;
+      const record = script + 4 + i * 6;
+      if (v.getUint32(record) === languageTag) { languageOffset = v.getUint16(record + 4); break; }
+    }
+    if (!languageOffset) return undefined;
+    const language = script + languageOffset, featureCount = v.getUint16(language + 4), totalFeatures = v.getUint16(features);
     const selected = new Set<number>(); let available = false;
     for (let i = -1; i < featureCount; i++) {
       if (step()) yield;

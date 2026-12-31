@@ -206,12 +206,12 @@ export class GlyphSubstitution extends OpenTypeLayout {
     return null;
   }
 
-  *apply(glyphs: GlyphPosition[], vertical: boolean, step: () => boolean, allocate: (count: number) => void): Generator<void> {
+  *apply(glyphs: GlyphPosition[], vertical: boolean, step: () => boolean, allocate: (count: number) => void, script = 0x6c61746e, language = 0): Generator<void> {
     // Common composition and localization apply in both writing orientations.
     const tags = [0x63636d70, 0x6c6f636c, 0x726c6967]; // ccmp, locl, rlig
     if (vertical) tags.push(0x76657274, 0x76727432); // vert, vrt2
     else tags.push(0x6c696761, 0x636c6967); // liga, clig
-    const selected = yield* this.lookups(tags, step, allocate);
+    const selected = yield* this.lookups(tags, step, allocate, script, language);
     if (!selected) return;
     // A linked buffer makes nested insertions/deletions proportional to the
     // affected glyphs, without moving the rest of the text after every match.

@@ -4,7 +4,8 @@ import { cube } from "./primitives.js";
 
 interface Plane { normal: Vec3; distance: number }
 interface Polygon { points: Vec3[]; plane: Plane; color?: Color }
-interface BspNode { plane?: Plane; polygons: Polygon[]; front?: BspNode; back?: BspNode; bounds?: { min: Vec3; max: Vec3 }; inverted?: boolean }
+interface PlaneGroup { center: Vec3; radius: number; distance: number; planes?: Plane[]; children?: [PlaneGroup, PlaneGroup] }
+interface BspNode { plane?: Plane; polygons: Polygon[]; front?: BspNode; back?: BspNode; bounds?: { min: Vec3; max: Vec3 }; inverted?: boolean; convex?: { origin: Vec3; group: PlaneGroup } }
 interface Partition { front: Polygon[]; back: Polygon[]; coplanarFront: Polygon[]; coplanarBack: Polygon[] }
 
 // Disjoint unions already prove a separating plane. Retain that partition
@@ -46,6 +47,70 @@ function partition(polygon: Polygon, plane: Plane, epsilon: number, budget: Geom
     }
     if (frontPoints.length >= 3) { budget.allocate(0, 1); result.front.push({ ...polygon, points: frontPoints }); }
     if (backPoints.length >= 3) { budget.allocate(0, 1); result.back.push({ ...polygon, points: backPoints }); }
+  }
+  return result;
+}
+
+function* groupPlanes(planes: Plane[], origin: Vec3, budget: GeometryBudget): Generator<void, PlaneGroup> {
+  const min: Vec3 = [Infinity, Infinity, Infinity], max: Vec3 = [-Infinity, -Infinity, -Infinity];
+  let distance = Infinity;
+  for (const plane of planes) {
+    if (budget.step()) yield;
+    for (const axis of [0, 1, 2] as const) { min[axis] = Math.min(min[axis], plane.normal[axis]); max[axis] = Math.max(max[axis], plane.normal[axis]); }
+    distance = Math.min(distance, plane.distance - dot(plane.normal, origin));
+  }
+  const center: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
+  let radius = 0;
+  for (const plane of planes) { if (budget.step()) yield; radius = Math.max(radius, Math.hypot(...subtract(plane.normal, center))); }
+  const group: PlaneGroup = { center, radius, distance };
+  if (planes.length <= 8) { group.planes = planes; return group; }
+  let axis: 0 | 1 | 2 = 0;
+  for (const candidate of [1, 2] as const) if (max[candidate] - min[candidate] > max[axis] - min[axis]) axis = candidate;
+  let lower: Plane[] = [], upper: Plane[] = [];
+  for (const plane of planes) { if (budget.step()) yield; (plane.normal[axis] < center[axis] ? lower : upper).push(plane); }
+  if (!lower.length || !upper.length) { const middle = planes.length >>> 1; lower = planes.slice(0, middle); upper = planes.slice(middle); }
+  group.children = [yield* groupPlanes(lower, origin, budget), yield* groupPlanes(upper, origin, budget)];
+  return group;
+}
+
+function* clipConvex(polygons: Polygon[], convex: NonNullable<BspNode["convex"]>, inverted: boolean, epsilon: number, budget: GeometryBudget): Generator<void, Polygon[]> {
+  const result: Polygon[] = [];
+  for (const polygon of polygons) {
+    let remaining: Polygon | undefined = polygon;
+    const center: Vec3 = [0, 0, 0];
+    for (const point of polygon.points) {
+      if (budget.step()) yield;
+      for (const axis of [0, 1, 2] as const) center[axis] += (point[axis] - convex.origin[axis]) / polygon.points.length;
+    }
+    const pending = [convex.group];
+    while (pending.length && remaining) {
+      const group = pending.pop()!;
+      let inside = true;
+      for (const point of remaining.points) {
+        if (budget.step()) yield;
+        const relative = subtract(point, convex.origin);
+        // Every normal lies in this ball. Cauchy-Schwarz bounds all its
+        // half-spaces together; strict admission leaves coplanar faces to the
+        // ordinary orientation-sensitive partition rule.
+        if (dot(group.center, relative) + group.radius * Math.hypot(...relative) - group.distance >= -epsilon) { inside = false; break; }
+      }
+      if (inside) continue;
+      if (group.children) {
+        const [a, b] = group.children;
+        // Visit the likely rejecting direction first, before unrelated planes
+        // can subdivide a polygon that is wholly outside the solid.
+        const first = dot(a.center, center) - a.distance >= dot(b.center, center) - b.distance;
+        pending.push(first ? b : a, first ? a : b); continue;
+      }
+      for (const plane of group.planes!) {
+        if (!remaining) break;
+        if (budget.step(remaining.points.length)) yield;
+        const parts = partition(remaining, plane, epsilon, budget);
+        if (!inverted) { result.push(...parts.front, ...parts.coplanarFront); }
+        remaining = parts.back[0] ?? parts.coplanarBack[0];
+      }
+    }
+    if (remaining && inverted) result.push(remaining);
   }
   return result;
 }
@@ -156,6 +221,10 @@ function* clip(polygons: Polygon[], tree: BspNode, epsilon: number, budget: Geom
   while (pending.length) {
     const task = pending.pop()!;
     if (!task.polygons.length) continue;
+    if (task.tree.convex) {
+      for (const polygon of yield* clipConvex(task.polygons, task.tree.convex, !!tree.inverted, epsilon, budget)) result.push(polygon);
+      continue;
+    }
     if (!task.tree.plane) { for (const polygon of task.polygons) result.push(polygon); continue; }
     const front: Polygon[] = [], back: Polygon[] = [];
     for (const polygon of task.polygons) {
@@ -243,24 +312,12 @@ function* meshTree(mesh: Mesh, epsilon: number, budget: GeometryBudget): Generat
       back: yield* meshTree(separated.back, epsilon, budget) };
   }
   const root: BspNode = { polygons: [] };
-  let faces = yield* polygons(mesh, budget);
+  const faces = yield* polygons(mesh, budget);
   if (!mesh.convex) { yield* build(root, faces, epsilon, budget); return root; }
   if (faces.length > 32) {
-    // Test well-separated supporting planes first. Ordered latitude rings
-    // otherwise make an outside face visit most of a curved solid's planes.
-    // Convex half-spaces commute, so this only changes rejection work.
-    const leading = new Set<Polygon>();
-    for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) {
-      if (x === 0 && y === 0 && z === 0) continue;
-      let best = -Infinity, selected = faces[0]!;
-      for (const face of faces) {
-        if (budget.step()) yield;
-        const score = face.plane.normal[0] * x + face.plane.normal[1] * y + face.plane.normal[2] * z;
-        if (score > best) { best = score; selected = face; }
-      }
-      leading.add(selected);
-    }
-    faces = [...leading, ...faces.filter(face => !leading.has(face))];
+    const bounds = meshBounds(mesh), origin: Vec3 = [0, 0, 0];
+    for (const axis of [0, 1, 2] as const) origin[axis] = bounds.min[axis] + (bounds.max[axis] - bounds.min[axis]) / 2;
+    root.convex = { origin, group: yield* groupPlanes(faces.map(face => face.plane), origin, budget) };
   }
   // A convex solid is the intersection of the back half-spaces of its faces.
   // Its BSP has no front branches, so no polygon partitioning is necessary.

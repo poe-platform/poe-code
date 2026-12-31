@@ -132,7 +132,7 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
               return { exitCode: 1 };
             }
             if (outputs.some(output => output.preview === preview && output.format === "csg"))
-              csg = await exportCsg(evaluation.scene, { ...limits, maxOutputBytes: limits.maxOutputBytes - outputBytes, signal: context.signal });
+              csg = await exportCsg(evaluation.scene, { ...limits, filename, maxOutputBytes: limits.maxOutputBytes - outputBytes, signal: context.signal });
             if (outputs.some(output => output.preview === preview && output.format !== "echo" && output.format !== "csg")) {
               const pendingDiagnostics: Uint8Array[] = [];
               let diagnosticBytes = 0;

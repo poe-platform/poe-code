@@ -40,6 +40,19 @@ const result = await build({
   bundle: true, write: false, format: 'cjs', platform: 'browser', target: 'es2022',
   external: ['buffer', 'util'],
   plugins: [{
+    name: 'util-format-buffer-compatibility',
+    setup(build) {
+      build.onLoad({ filter: /\/node-inspect-extracted\/dist\/inspect\.js$/ }, async ({ path }) => {
+        const source = await readFile(path, 'utf8');
+        // Node captures built-in names before Buffer is installed globally. The
+        // extracted formatter sees our guest Buffer too; exclude it only from
+        // hasBuiltInToString so %s decodes bytes without changing inspection.
+        const builtInToString = '&&Je.has(n.value.name)';
+        assert.equal(source.split(builtInToString).length, 2);
+        return { contents: source.replace(builtInToString, '&&n.value.name!=="Buffer"' + builtInToString), loader: 'js' };
+      });
+    },
+  }, {
     name: 'string-decoder-compatibility',
     setup(build) {
       build.onLoad({ filter: /\/string_decoder\/lib\/string_decoder\.js$/ }, async ({ path }) => {

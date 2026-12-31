@@ -1,9 +1,9 @@
 import {expect, it, onTestFinished, vi} from "vitest";
 import {createRealm} from "./realm.js";
 import {dump} from "./dump.js";
+import {run} from "./run.js";
 import {Budget} from "./interp/budget.js";
 import type {SerializedSnapshot} from "./snapshot/serialize.js";
-import {SnapshotNotReadyError} from "./snapshot/not-ready.js";
 
 it.each([undefined,"after-prefix"] as const)("closes a quiescent restored classic import and releases its frame (%s)", async callbackScheduling => {
   let entered!:()=>void;
@@ -82,21 +82,68 @@ it.each(["script","module","import"])("closes a cold paused restored %s without 
   finally {await restored.close();}
 });
 
-it.each([0,4,5])("only emits restorable checkpoints during module preparation (microtasks=%s)", async ticks => {
-  const original=createRealm({callbackScheduling:"after-prefix"});
-  const execution=original.evaluate('export const answer=42;', {sourceType:"module",filename:"entry"}).catch(error=>error);
+it.each([0,4,5].flatMap(ticks => ([undefined,"after-prefix"] as const).map(callbackScheduling => ({ticks,callbackScheduling}))))("captures a paused checkpoint during module preparation ($ticks microtasks, $callbackScheduling)", async ({ticks,callbackScheduling}) => {
+  const source = 'globalThis.prepared=42;export const answer=42;';
+  const original=createRealm({callbackScheduling});
+  const execution=original.evaluate(source, {sourceType:"module",filename:"entry"}).catch(error=>error);
   let captured:unknown;
   try {
     for(let index=0;index<ticks;index++) await Promise.resolve();
     await original.pause();captured=await dump(original).catch(error=>error);
   } finally {original.resume();await execution;await original.close();}
-  if (captured instanceof SnapshotNotReadyError) return;
   expect(captured).toBeTypeOf("string");
-  const restored=createRealm({snapshot:JSON.parse(captured as string),sourceResolver:id=>({id,source:'export const answer=42;'})});
+  const sourceResolver=vi.fn((id:string)=>({id,source}));
+  const restored=createRealm({snapshot:JSON.parse(captured as string),sourceResolver});
   try {
+    expect(await restored.evaluate('return prepared;')).toMatchObject({ok:true,returnValue:42});
+    expect(sourceResolver).not.toHaveBeenCalled();
     expect(await restored.evaluate('import {answer} from "entry";export {answer};',
       {sourceType:"module",filename:"next"})).toMatchObject({ok:true,returnValue:{answer:42}});
   } finally {await restored.close();}
+});
+
+it("retains queued module preparation through cold paused restores without executing its body", async () => {
+  const log=vi.fn();
+  const original=createRealm({callbackScheduling:"after-prefix",sink:{log,error:vi.fn()}});
+  const execution=original.evaluate('console.log("body");globalThis.prepared=42;export const answer=42;',
+    {sourceType:"module",filename:"entry"}).catch(error=>error);
+  let snapshot;
+  try {await original.pause();snapshot=JSON.parse(await dump(original));}
+  finally {await original.close();await execution;}
+  expect(log).not.toHaveBeenCalled();
+  for(let cycle=0;cycle<2;cycle++) {
+    const restored=createRealm({snapshot,sink:{log,error:vi.fn()}});
+    try {await restored.pause();snapshot=JSON.parse(await dump(restored));}
+    finally {await restored.close();}
+    expect(log).not.toHaveBeenCalled();
+  }
+  const restored=createRealm({snapshot,sink:{log,error:vi.fn()}});
+  try {expect(await restored.evaluate('return prepared;')).toMatchObject({ok:true,returnValue:42});}
+  finally {await restored.close();}
+  expect(log.mock.calls).toEqual([["body"]]);
+});
+
+it.each([undefined,"after-prefix"] as const)("resumes a realm's module preparation after its step budget expires (%s)", async callbackScheduling => {
+  const original=createRealm({callbackScheduling,budget:new Budget({maxSteps:1})});
+  let snapshot;
+  try {
+    await expect(original.evaluate('globalThis.prepared=42;export const answer=42;',
+      {sourceType:"module",filename:"entry"})).rejects.toMatchObject({code:"budgetExceeded",budget:"steps"});
+    snapshot=JSON.parse(await dump(original,{onFailure:"checkpoint"}));
+  } finally {await original.close();}
+  const restored=createRealm({snapshot});
+  try {expect(await restored.evaluate('return prepared;')).toMatchObject({ok:true,returnValue:42});}
+  finally {await restored.close();}
+});
+
+it.each([false,true])("captures a run paused during module preparation (extensions=%s)", async extensions => {
+  const source='export const answer=42;';
+  const options={sourceType:"module" as const,...(extensions ? {extensions:[]} : {})};
+  const execution=run(source,options);
+  let snapshot;
+  try {await execution.pause();snapshot=JSON.parse(await dump(execution));}
+  finally {execution.resume();expect(await execution).toMatchObject({ok:true,returnValue:{answer:42}});}
+  expect(await run(source,{...options,snapshot})).toMatchObject({ok:true,returnValue:{answer:42}});
 });
 
 it.each([false,true])("preserves the import owner of a queued thenable job (promise created earlier=%s)", async earlier => {

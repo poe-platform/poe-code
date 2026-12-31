@@ -533,7 +533,6 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     const groups = tokens.length;
     const identities = new Set(tokens.map(token => reference(token, ["object", "guest-object"])));
     if (identities.size !== groups) throw new TypeError("Duplicate module import groups.");
-    if (groups > records.length + array(node.imports).length) throw new TypeError("Invalid module import groups.");
     if (node.entryGroup !== undefined && (node.entry === undefined || integer(node.entryGroup) >= groups))
       throw new TypeError("Invalid module entry group.");
     const ids = new Set(records.map(entry => entry.id));
@@ -585,6 +584,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       }
     }
     if (node.entry !== undefined && !ids.has(node.entry) && !preparing.has(node.entry)) throw new TypeError("Unknown module entry.");
+    if (groups > records.length + array(node.imports).length + (preparing.has(node.entry) ? 1 : 0))
+      throw new TypeError("Invalid module import groups.");
     const metadata = new Map<unknown, Pick<ReturnType<typeof parseSourceModule>, "exports" | "imports" | "moduleRequests">>();
     const syntax = (id: unknown) => {
       let parsed = metadata.get(id);

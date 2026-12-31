@@ -1293,7 +1293,8 @@ class RealmState {
       const graph = restored.currentScope.lookup("moduleGraph");
       const savedGraph = graph.found ? graph.value as unknown as import("./modules/source-graph.js").SourceModuleGraphSnapshot : undefined;
       if (savedGraph !== undefined) this.ensureSourceGraph().restore(savedGraph);
-      const moduleEntry = savedGraph?.records.find(record => record.id === savedGraph.entry && (this.sourceType === "module" || !record.completed || savedGraph.entryGroup !== undefined));
+      const moduleEntry = savedGraph?.records.find(record => record.id === savedGraph.entry && (this.sourceType === "module" || !record.completed || savedGraph.entryGroup !== undefined))
+        ?? savedGraph?.preparing?.find(progress => progress.source.id === savedGraph.entry)?.source;
       for (const [name, namespace] of Object.entries(this.scope.lookupModuleEnvironment()?.namespaces ?? {}))
         this.convertedModules.set(name, namespace as Record<string, SandboxValue>);
       if (this.options.sourceResolver !== undefined) {
@@ -1556,7 +1557,7 @@ class RealmState {
       surfaceUnhandledThrows: true,
       onYield: this.checkpoint, onCheckpointReady: this.checkpoint,
       shouldCheckpoint: () => this.failure !== undefined && this.failureSnapshot === undefined || (this.snapshotScheduler?.checkpointDue ?? false),
-      serializePreparation: this.options.callbackScheduling === "after-prefix",
+      serializePreparation: true,
       ...(this.options.sourceImportTimeoutMs === undefined
         ? {}
         : {
@@ -1572,13 +1573,8 @@ class RealmState {
   }
 
   private async evaluateModule(source: string, filename: string): Promise<InterpreterResult> {
-    const prepare = () => {
-      this.ensureSourceGraph();
-    };
+    const graph = this.ensureSourceGraph();
     const scheduled = this.options.callbackScheduling === "after-prefix";
-    if (scheduled) await this.queue.run(prepare);
-    else prepare();
-    const graph = this.sourceGraph!;
     const before = graph.stats.nodeVisits;
     const evaluate = async () => {
       const namespace = await graph.evaluateSource({id:filename,source}, module => {

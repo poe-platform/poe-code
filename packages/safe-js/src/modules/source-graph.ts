@@ -529,6 +529,9 @@ export class SourceModuleGraph {
     this.entryGroup = importGroupContext.getStore();
     const restored = this.restored;
     this.resume();
+    // Keep the entry source in the graph while registration waits for a job.
+    if (this.options.serializePreparation && !this.records.has(source.id) && !this.preparing.has(source.id))
+      this.preparing.set(source.id, {source: {id: source.id, source: source.source, type: source.type}});
     const entry = this.options.serializePreparation
       ? await this.jobs.run(() => this.register(source)) : this.register(source);
     if (entry.linked === undefined) await this.loadGraph(entry);

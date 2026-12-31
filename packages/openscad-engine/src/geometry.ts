@@ -97,6 +97,13 @@ function matrix(node: SceneNode): Matrix {
   return result;
 }
 
+function matchesDimension(geometry: Geometry, dimension: 2 | 3 | undefined, node: SceneNode, context: BuildContext): boolean {
+  if (dimension === undefined || dimension === geometry.dimension) return true;
+  context.onDiagnostic?.({ severity: "warning", message: "Mixing 2D and 3D objects is not supported", location: node.location });
+  context.onDiagnostic?.({ severity: "warning", message: `Ignoring ${geometry.dimension}D child object for ${dimension}D operation`, location: node.location });
+  return false;
+}
+
 function* combine(nodes: readonly SceneNode[], operation: "union" | "difference" | "intersection", context: BuildContext, depth: number): Generator<void, Geometry | undefined> {
   const { budget } = context;
   if (operation === "union") {
@@ -104,7 +111,7 @@ function* combine(nodes: readonly SceneNode[], operation: "union" | "difference"
     for (const node of nodes) {
       const geometry = yield* build(node, context, depth);
       if (!geometry) continue;
-      if (geometries.length && geometries[0]!.dimension !== geometry.dimension) throw new TypeError("Cannot combine 2D and 3D geometry");
+      if (!matchesDimension(geometry, geometries[0]?.dimension, node, context)) continue;
       geometries.push(geometry);
     }
     if (geometries.every((geometry): geometry is Region => geometry.dimension === 2))
@@ -128,6 +135,10 @@ function* combine(nodes: readonly SceneNode[], operation: "union" | "difference"
     const geometry = yield* build(node, context, depth);
     if (!geometry) {
       if (operation === "intersection" || !result) return undefined;
+      continue;
+    }
+    if (!matchesDimension(geometry, result?.dimension, node, context)) {
+      if (operation === "intersection") result = result?.dimension === 2 ? { dimension: 2, contours: [] } : { dimension: 3, vertices: [], faces: [] };
       continue;
     }
     if (!result) result = geometry;
@@ -291,16 +302,23 @@ function* build(node: SceneNode, context: BuildContext, depth: number): Generato
     }
     case "hull": {
       const children: Geometry[] = [];
-      for (const child of node.children) { const geometry = yield* build(child, context, depth + 1); if (geometry) children.push(geometry); }
+      for (const child of node.children) {
+        const geometry = yield* build(child, context, depth + 1);
+        if (geometry && matchesDimension(geometry, children[0]?.dimension, child, context)) children.push(geometry);
+      }
       return yield* convexHull(children, budget);
     }
     case "minkowski": {
       let result: Geometry | undefined;
+      let count = 0;
       for (const child of node.children) {
         const geometry = yield* build(child, context, depth + 1);
-        if (geometry) result = result ? yield* minkowski(result, geometry, budget) : geometry;
+        if (geometry && matchesDimension(geometry, result?.dimension, child, context)) {
+          count++;
+          result = result ? yield* minkowski(result, geometry, budget) : geometry;
+        }
       }
-      return result;
+      return result?.dimension === 2 && count < 2 ? { dimension: 2, contours: [] } : result;
     }
     case "color": {
       const child = yield* combine(node.children, "union", context, depth + 1);

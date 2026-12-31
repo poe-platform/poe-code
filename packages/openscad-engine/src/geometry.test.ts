@@ -54,6 +54,46 @@ test.each([
   for (const diagnostic of diagnostics) expect(diagnostic).toMatchObject({ severity: "warning", location: { file: "/solid.scad", line: 1 } });
 });
 
+test.each(["union", "difference", "intersection", "hull"])("recovers mixed dimensions in %s using the first child", async operation => {
+  for (const [children, dimension] of [["cube(2);\nsquare(3);", 3], ["square(3);\ncube(2);", 2]] as const) {
+    const diagnostics: Diagnostic[] = [];
+    const scene = (await evaluateScad(`${operation}(){\n${children}\n}`, { filename: "/mixed.scad" })).scene;
+    const result = await buildGeometry(scene, { onDiagnostic: diagnostic => diagnostics.push(diagnostic) });
+    expect(result?.dimension).toBe(dimension);
+    if (result?.dimension === 3) expect(meshVolume(result)).toBeCloseTo(operation === "intersection" ? 0 : 8, 8);
+    else if (result?.dimension === 2) expect(result.contours.reduce((sum, contour) => sum + regionArea(contour), 0)).toBe(operation === "intersection" ? 0 : 9);
+    expect(diagnostics).toMatchObject([
+      { severity: "warning", message: expect.stringContaining("Mixing 2D and 3D") },
+      { severity: "warning", message: `Ignoring ${dimension === 3 ? 2 : 3}D child object for ${dimension}D operation`, location: { file: "/mixed.scad", line: 3 } }
+    ]);
+    const reason = new Error("reject mixed dimensions");
+    await expect(buildGeometry(scene, { onDiagnostic: () => { throw reason; } })).rejects.toBe(reason);
+  }
+});
+
+test.each(["union", "difference", "intersection", "hull"])("keeps empty first-child dimensions in %s", async operation => {
+  const solid = await buildGeometry((await evaluateScad(`${operation}(){cube(0);square(3);}`)).scene);
+  expect(solid).toMatchObject({ dimension: 3, vertices: [], faces: [] });
+  const planar = await buildGeometry((await evaluateScad(`${operation}(){square(0);cube(3);}`)).scene);
+  expect(planar).toMatchObject({ dimension: 2, contours: [] });
+  const disabled = await buildGeometry((await evaluateScad(`${operation}(){*square(3);cube(2);}`)).scene);
+  expect(disabled?.dimension).toBe(3);
+  if (disabled?.dimension === 3) expect(meshVolume(disabled)).toBeCloseTo(8, 8);
+});
+
+test("filters mixed Minkowski children before combining compatible operands", async () => {
+  const diagnostics: Diagnostic[] = [];
+  const scene = (await evaluateScad("minkowski(){cube(2);square(3);cube(4);}")).scene;
+  const solid = await buildGeometry(scene, { onDiagnostic: diagnostic => diagnostics.push(diagnostic) });
+  if (solid?.dimension !== 3) throw new Error("Expected a solid");
+  expect(meshVolume(solid)).toBeCloseTo(216, 8);
+  expect(diagnostics).toHaveLength(2);
+  const flat = await buildGeometry((await evaluateScad("minkowski(){square(3);cube(2);square(4);}")).scene);
+  if (flat?.dimension !== 2) throw new Error("Expected a region");
+  expect(flat.contours.reduce((sum, contour) => sum + regionArea(contour), 0)).toBe(49);
+  expect(await buildGeometry((await evaluateScad("minkowski(){square(3);cube(2);}")).scene)).toEqual({ dimension: 2, contours: [] });
+});
+
 test("bounds malformed polyhedron faces and preserves diagnostic cancellation", async () => {
   const scene = (await evaluateScad("polyhedron([[0,0,0],[2,0,0],[0,2,0]],faces=[true,[0,1,2,99]]);")).scene;
   const reason = new Error("stop on invalid face");

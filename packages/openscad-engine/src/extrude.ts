@@ -3,7 +3,7 @@ import { subtract, type Mesh, type Region, type Vec2, type Vec3 } from "./mesh.j
 import { cosDegrees, sinDegrees } from "./math.js";
 import { boundaryEdges, triangulateRegion } from "./triangulate.js";
 import { weldMesh } from "./topology.js";
-import { booleanRegion } from "./regions.js";
+import { booleanRegion, regionArea } from "./regions.js";
 
 export function* linearExtrude(region: Region, height: number, direction: Vec3, center: boolean, twist: number, slices: number | undefined, scale: Vec2, segments: number | undefined, quality: [number, number, number], budget: GeometryBudget): Generator<void, Mesh> {
   const result: Mesh = { dimension: 3, vertices: [], faces: [] };
@@ -57,15 +57,15 @@ export function* linearExtrude(region: Region, height: number, direction: Vec3, 
     }
     refined.contours.push(points);
   }
-  const cap = yield* triangulateRegion(refined, budget), points: Vec2[] = [], boundary: [number, number][] = [];
+  const cap = yield* triangulateRegion(refined, budget), points: Vec2[] = [], boundary: [number, number, boolean][] = [];
   const profileIndices = new Map<string, number>();
   for (const contour of refined.contours) {
-    const start = points.length;
+    const start = points.length, preferFirst = (regionArea(contour) < 0) === (twist <= 0);
     for (let i = 0; i < contour.length; i++) {
       if (budget.step()) yield;
       const point = contour[i]!;
       profileIndices.set(`${point[0]},${point[1]}`, points.length);
-      boundary.push([points.length, start + (i + 1) % contour.length]); points.push(point);
+      boundary.push([points.length, start + (i + 1) % contour.length, preferFirst]); points.push(point);
     }
   }
   const count = points.length;
@@ -98,11 +98,12 @@ export function* linearExtrude(region: Region, height: number, direction: Vec3, 
       result.faces.push({ vertices: layer === 0 ? vertices.reverse() : vertices });
     }
   }
-  for (let layer = 0; layer < slices; layer++) for (const [a, b] of boundary) {
+  for (let layer = 0; layer < slices; layer++) for (const [a, b, preferFirst] of boundary) {
     if (budget.step()) yield;
     const bottomA = a + layer * count, bottomB = b + layer * count, topA = bottomA + count, topB = bottomB + count;
     const first = Math.hypot(...subtract(result.vertices[bottomA]!, result.vertices[topB]!)), second = Math.hypot(...subtract(result.vertices[bottomB]!, result.vertices[topA]!));
-    if (first <= second + Math.max(first, second) * 1e-12)
+    // Equal diagonals follow the twist direction, reversed for hole contours.
+    if (Math.abs(first - second) <= Math.max(first, second) * 1e-12 ? preferFirst : first < second)
       result.faces.push({ vertices: [bottomA, bottomB, topB] }, { vertices: [bottomA, topB, topA] });
     else result.faces.push({ vertices: [bottomA, bottomB, topA] }, { vertices: [bottomB, topB, topA] });
   }

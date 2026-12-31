@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { evaluateScad } from "./evaluate.js";
 import { buildGeometry, type Mesh } from "./geometry.js";
-import { meshVolume, meshBounds } from "./mesh.js";
+import { cross, dot, meshVolume, meshBounds, type Vec3 } from "./mesh.js";
 import { booleanRegion, regionArea } from "./regions.js";
 import { GeometryBudget } from "./geometry-budget.js";
 
@@ -371,6 +371,45 @@ test("matches native rotation then anisotropic scaling of twisted extrusions", a
   expect(meshVolume(result)).toBeCloseTo(16.688017529, 4);
 });
 
+function meshCentroid(solid: Mesh): Vec3 {
+  const moment: Vec3 = [0, 0, 0];
+  let volume = 0;
+  for (const face of solid.faces) for (let i = 1; i + 1 < face.vertices.length; i++) {
+    const a = solid.vertices[face.vertices[0]!]!, b = solid.vertices[face.vertices[i]!]!, c = solid.vertices[face.vertices[i + 1]!]!;
+    const tetrahedron = dot(a, cross(b, c)) / 6;
+    volume += tetrahedron;
+    for (const axis of [0, 1, 2] as const) moment[axis] += tetrahedron * (a[axis] + b[axis] + c[axis]) / 4;
+  }
+  return moment.map(value => value / volume) as Vec3;
+}
+
+test.each([-90, 90])("matches native volume and centroid for tied diagonals at twist %s", async twist => {
+  const result = await mesh(`linear_extrude(height=7,twist=${twist},slices=4,segments=0)square([2,3]);`);
+  // OpenSCAD 2021.01 and 2026.11-RC1 OFF output, rounded to six significant digits.
+  expect(meshVolume(result)).toBeCloseTo(46.7383415071, 4);
+  const centroid = meshCentroid(result), bounds = meshBounds(result);
+  const expectedCentroid = twist < 0 ? [-0.3142087699, 1.5710435218, 3.5] : [1.5710435218, 0.3142087699, 3.5];
+  for (const axis of [0, 1, 2] as const) expect(centroid[axis]).toBeCloseTo(expectedCentroid[axis]!, 5);
+  expect(bounds.min).toEqual(twist < 0 ? [-3, 0, 0] : [0, -2, 0]);
+  expect(bounds.max).toEqual(twist < 0 ? [2, 3.5370054622640397, 7] : [3.5370054622640397, 3, 7]);
+  expectClosed(result);
+});
+
+test.each([-90, 90])("keeps tied hole diagonals consistent with the removed solid at twist %s", async twist => {
+  const extrude = `linear_extrude(height=7,twist=${twist},slices=4,segments=0)`;
+  const outer = await mesh(extrude + "square(10,center=true);");
+  const hole = await mesh(extrude + "square([2,3]);");
+  const hollow = await mesh(extrude + "difference(){square(10,center=true);square([2,3]);}");
+  const outerVolume = meshVolume(outer), holeVolume = meshVolume(hole), hollowVolume = meshVolume(hollow);
+  expect(hollowVolume).toBeCloseTo(outerVolume - holeVolume, 8);
+  const outerCentroid = meshCentroid(outer), holeCentroid = meshCentroid(hole), hollowCentroid = meshCentroid(hollow);
+  for (const axis of [0, 1, 2] as const) {
+    expect(hollowCentroid[axis]).toBeCloseTo((outerVolume * outerCentroid[axis] - holeVolume * holeCentroid[axis]) / hollowVolume, 8);
+  }
+  expect(meshBounds(hollow)).toEqual(meshBounds(outer));
+  expectClosed(hollow);
+});
+
 test("extrudes along a normalized direction while preserving the profile plane", async () => {
   for (const [v, direction] of [["[1,0,1]", [1,0,1]], ["[1,2,3]", [1,2,3]], ["[0,0,2]", [0,0,1]],
     ["[1,undef,2]", [1,0,1]], ["[1,2]", [0,0,1]], ["4", [0,0,1]]] as const) {
@@ -390,9 +429,11 @@ test("extrudes along a normalized direction while preserving the profile plane",
     const result = await buildGeometry((await evaluateScad(`linear_extrude(10,v=${v})square(2);`)).scene);
     expect(result).toEqual({dimension:3,vertices:[],faces:[]});
   }
-  const twisted = await mesh("linear_extrude(10,v=[1,0,1],center=true,twist=90,slices=3)square([2,3]);");
-  expect(meshVolume(twisted)).toBeCloseTo(45.54037584, 3);
-  expectClosed(twisted);
+  for (const twist of [-90, 90]) {
+    const twisted = await mesh(`linear_extrude(10,v=[1,0,1],center=true,twist=${twist},slices=3)square([2,3]);`);
+    expect(meshVolume(twisted)).toBeCloseTo(45.54037584, 3);
+    expectClosed(twisted);
+  }
 });
 
 test("refines twisted extrusion edges without breaking equal-edge symmetry", async () => {

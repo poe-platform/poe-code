@@ -869,8 +869,10 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
             case 'encodeInto': {
               const length = Number(values[1]);
               bound(length, limits.fileBytes, 'encoding');
-              const bytes = new Uint8Array(length);
-              const result = encoder.encodeInto(String(values[0]), bytes);
+              const text = String(values[0]);
+              // UTF-8 needs at most three bytes per UTF-16 code unit.
+              const bytes = new Uint8Array(Math.min(length, text.length * 3));
+              const result = encoder.encodeInto(text, bytes);
               value = { ...result, bytes: Array.from(bytes.subarray(0, result.written)) }; break;
             }
             case 'createDecoder': {

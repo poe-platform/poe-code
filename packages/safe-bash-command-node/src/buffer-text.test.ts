@@ -74,6 +74,51 @@ test('text conversion respects view bounds, malformed input, and decoder reset',
   `), 'utf-8 true false\nAB\nTypeError\nC\n{"read":1,"written":1} 99,65,99,99,99\nefbfbd\nRangeError\nTypeError\n');
 });
 
+test('TextEncoder.encodeInto matches native Unicode truncation and preserves destination views', async () => {
+  const strings = ['', 'ASCII', 'é日😀', '\ud800', '\udc00', 'A\ud800B', 'e\u0301', '\ufeff\0'];
+  const source = `
+    const encoder = new TextEncoder(), results = [];
+    for (const text of ${JSON.stringify(strings)}) {
+      for (let capacity = 0; capacity <= 10; capacity++) {
+        for (const offset of [0, 7]) {
+          const bytes = new Uint8Array(offset + capacity + 2).fill(99);
+          const result = encoder.encodeInto(text, bytes.subarray(offset, offset + capacity));
+          results.push([result, Array.from(bytes)]);
+        }
+      }
+    }
+    return JSON.stringify(results);
+  `;
+  assert.equal(await evaluate(`console.log((function () { ${source} })())`), new Function(source)() + '\n');
+});
+
+test('TextEncoder.encodeInto bounds temporary backing storage by input and output capacity', async (t) => {
+  const encodeInto = TextEncoder.prototype.encodeInto;
+  const capacities: number[] = [];
+  t.mock.method(TextEncoder.prototype, 'encodeInto', function (this: TextEncoder, text: string, bytes: Uint8Array) {
+    capacities.push(bytes.buffer.byteLength);
+    return encodeInto.call(this, text, bytes);
+  });
+  assert.equal(await evaluate(`
+    const encoder = new TextEncoder();
+    for (const capacity of [256, 65536, 1048576]) {
+      const destination = new Uint8Array(capacity).fill(99);
+      for (const text of ['', 'A', '', 'A']) {
+        const result = encoder.encodeInto(text, destination);
+        if (result.read !== text.length || result.written !== text.length) throw Error('counts');
+      }
+      if (destination[0] !== 65 || destination.subarray(1).some(byte => byte !== 99)) throw Error('bytes');
+    }
+    const small = new Uint8Array(1).fill(99);
+    console.log(JSON.stringify(encoder.encodeInto('日'.repeat(1000), small)), small[0]);
+  `), '{"read":0,"written":0} 99\n');
+  assert.equal(capacities.length, 13);
+  for (let index = 0; index < 12; index++) {
+    assert.ok(capacities[index]! <= (index % 2 === 0 ? 0 : 3), `temporary backing storage: ${capacities[index]}`);
+  }
+  assert.ok(capacities[12]! <= 1);
+});
+
 test('filesystem string encodings preserve binary payloads and Buffer module identity', async () => {
   assert.equal(await evaluate(`
     const fs = require('fs');

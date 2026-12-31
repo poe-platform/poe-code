@@ -42,7 +42,7 @@ export function createFunctionPrototype(realmBudget: Budget, installHasInstance 
                 { ...invocation, stack, thisValue, newTarget }, thisValue, construct, newTarget)
         }, context?.stack ?? [], context)
       });
-    if (name === "apply" || name === "bind") reflectionMethods.set(method, name === "apply" ? "Function.apply" : "Function.bind");
+    if (name !== "call") reflectionMethods.set(method, `Function.${name}`);
     Object.defineProperty(properties, name, {value: method, writable: true, configurable: true});
   }
   const hasInstance = installHasInstance ? createSandboxClosure({ guest: true, sandbox: true, name: "[Symbol.hasInstance]", length: 1,

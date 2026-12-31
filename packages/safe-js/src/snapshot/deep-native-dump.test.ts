@@ -4,7 +4,7 @@ import {restore as restoreDump} from "../restore.js";
 import {restore} from "./restore.js";
 import {serialize} from "./serialize.js";
 
-it.each(["array", "object", "buffer"])("round-trips deep native %s heap nodes with aliases and cycles", kind => {
+it.each(["array", "object", "buffer", "typed"])("round-trips deep native %s heap nodes with aliases and cycles", kind => {
   const leaf: {root?: unknown} = {};
   let value: unknown = leaf;
   for (let depth = 0; depth < 4_096; depth++) {
@@ -13,7 +13,7 @@ it.each(["array", "object", "buffer"])("round-trips deep native %s heap nodes wi
     else {
       const buffer = new ArrayBuffer(0);
       Object.defineProperty(buffer, "next", {value, enumerable: true});
-      value = new DataView(buffer);
+      value = kind === "typed" ? new Uint8Array(buffer) : new DataView(buffer);
     }
   }
   leaf.root = value;

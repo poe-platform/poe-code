@@ -1535,6 +1535,17 @@ function initializeDataMeasurement(
     }
   }
 
+  function* typedArrayReferences(value: NumericTypedArray): Generator<unknown, void> {
+    yield typedArrayStorage(value).buffer;
+    for (const [key, descriptor] of typedArrayProperties(value)) {
+      // Symbol properties were captured by the common object traversal.
+      if (typeof key !== "string") continue;
+      usage += 1 + key.length;
+      if ("value" in descriptor) yield descriptor.value;
+      else for (const closure of retainedAccessorClosures(descriptor)) yield closure;
+    }
+  }
+
   const visit = (value: unknown, depth = 0): void => {
     // Keep ordered record/array descendants off the native call stack.
     const floor = pendingCount;
@@ -2017,25 +2028,13 @@ function initializeDataMeasurement(
             usage += storage.byteLength;
           }
         }
-        if (isSandboxDataView(value)) {
-          const references = dataViewReferences(value);
+        if (isSandboxDataView(value) || isNumericTypedArray(value)) {
+          const references = isSandboxDataView(value) ? dataViewReferences(value) : typedArrayReferences(value);
           const first = nextDataCollection(references);
           appendContinuation(undefined, depth + 1, undefined, undefined, undefined, undefined, references);
           value = first.value;
           depth++;
           continue walk;
-        }
-        if (isNumericTypedArray(value)) {
-          const storage = typedArrayStorage(value);
-          visit(storage.buffer, depth + 1);
-          for (const [key, descriptor] of typedArrayProperties(value)) {
-            // Symbol properties were captured by the common object traversal above.
-            if (typeof key !== "string") continue;
-            usage += 1 + key.length;
-            if ("value" in descriptor) visit(descriptor.value, depth + 1);
-            else for (const closure of retainedAccessorClosures(descriptor)) visit(closure, depth + 1);
-          }
-          break entry;
         }
         if (arrayLength !== undefined) {
           usage += arrayLength;

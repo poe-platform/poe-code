@@ -6,7 +6,7 @@ import { DeferredFunction } from "./deferred-function.js";
 import { scopeDataRoots } from "./scope-data-roots.js";
 import { createSandboxClosure, createSandboxMap, createSandboxSet, measureSandboxData, type SandboxValue } from "./values.js";
 
-function fixture(kind: "arguments" | "intrinsic" | "options" | "captures" | "map" | "set", fails: boolean) {
+function fixture(kind: "arguments" | "intrinsic" | "options" | "captures" | "map" | "set" | "typed", fails: boolean) {
   const payload = { text: "payload" };
   const root = {};
   let append!: (value: SandboxValue) => void;
@@ -31,7 +31,8 @@ function fixture(kind: "arguments" | "intrinsic" | "options" | "captures" | "map
   const options = { ignoreClosures: false };
   const reference = new WeakRef(kind === "options" ? options : payload);
   const roots = kind === "map" ? [createSandboxMap([[payload, observer]])]
-    : kind === "set" ? [createSandboxSet([payload, observer])] : [...(captured ?? [root]), observer];
+    : kind === "set" ? [createSandboxSet([payload, observer])]
+    : kind === "typed" ? [Object.assign(new Uint8Array(), {payload, observer})] : [...(captured ?? [root]), observer];
   if (fails) expect(() => measureSandboxData(roots, options)).toThrow(failure);
   else measureSandboxData(roots, options);
   return { append, reference };
@@ -58,7 +59,9 @@ it.skipIf(typeof global.gc !== "function").each([
   { kind: "map" as const, fails: false },
   { kind: "map" as const, fails: true },
   { kind: "set" as const, fails: false },
-  { kind: "set" as const, fails: true }
+  { kind: "set" as const, fails: true },
+  { kind: "typed" as const, fails: false },
+  { kind: "typed" as const, fails: true }
 ])("releases $kind after measurement (fails=$fails)", async ({ kind, fails }) => {
   const { append, reference } = fixture(kind, fails);
   const control = {};

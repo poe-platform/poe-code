@@ -93,6 +93,20 @@ test("assembles clipped Boolean surfaces without repartitioning the final bounda
   expectClosed(result);
 });
 
+test("avoids partitioning Boolean faces outside the other solid's bounds", async () => {
+  const source = "{sphere(5,$fn=24);translate([8,0,0])sphere(5,$fn=24);}";
+  const results: Mesh[] = [];
+  for (const operation of ["union", "difference", "intersection"]) {
+    const result = await buildGeometry((await evaluateScad(operation + "()" + source)).scene, {maxOperations:300_000});
+    if (result?.dimension !== 3) throw new Error("Expected a solid");
+    expectClosed(result);
+    results.push(result);
+  }
+  const original = meshVolume(await mesh("sphere(5,$fn=24);"));
+  expect(meshVolume(results[0]!) + meshVolume(results[2]!)).toBeCloseTo(2 * original, 8);
+  expect(meshVolume(results[1]!) + meshVolume(results[2]!)).toBeCloseTo(original, 8);
+});
+
 test("closes bracing faces whose coincident vertices straddle a spatial bucket", async () => {
   const result = await mesh("union(){cube([22,16,2]);cube([2,16,32]);translate([1.9999,2,1.9999])rotate([90,0,0])linear_extrude(2)polygon([[0,0],[20,0],[0,30]]);}");
   expectClosed(result);

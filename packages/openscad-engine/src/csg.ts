@@ -4,7 +4,7 @@ import { cube } from "./primitives.js";
 
 interface Plane { normal: Vec3; distance: number }
 interface Polygon { points: Vec3[]; plane: Plane; color?: Color }
-interface BspNode { plane?: Plane; polygons: Polygon[]; front?: BspNode; back?: BspNode }
+interface BspNode { plane?: Plane; polygons: Polygon[]; front?: BspNode; back?: BspNode; bounds?: { min: Vec3; max: Vec3 }; inverted?: boolean }
 interface Partition { front: Polygon[]; back: Polygon[]; coplanarFront: Polygon[]; coplanarBack: Polygon[] }
 
 function polygonPlane(points: Vec3[]): Plane | undefined {
@@ -132,6 +132,21 @@ function* build(tree: BspNode, polygons: Polygon[], epsilon: number, budget: Geo
 
 function* clip(polygons: Polygon[], tree: BspNode, epsilon: number, budget: GeometryBudget): Generator<void, Polygon[]> {
   const result: Polygon[] = [];
+  if (tree.bounds) {
+    const bounds = tree.bounds;
+    const candidates: Polygon[] = [];
+    for (const polygon of polygons) {
+      if (budget.step(polygon.points.length)) yield;
+      let separated = false;
+      for (const axis of [0, 1, 2] as const) {
+        if (polygon.points.every(point => point[axis] < bounds.min[axis] - epsilon)
+          || polygon.points.every(point => point[axis] > bounds.max[axis] + epsilon)) { separated = true; break; }
+      }
+      if (!separated) candidates.push(polygon);
+      else if (!tree.inverted) result.push(polygon);
+    }
+    polygons = candidates;
+  }
   const pending = [{ polygons, tree }];
   while (pending.length) {
     const task = pending.pop()!;
@@ -167,6 +182,7 @@ function* clipTree(tree: BspNode, other: BspNode, epsilon: number, budget: Geome
 }
 
 function invert(tree: BspNode): void {
+  tree.inverted = !tree.inverted;
   for (const node of nodes(tree)) {
     if (node.plane) node.plane = { normal: [-node.plane.normal[0], -node.plane.normal[1], -node.plane.normal[2]], distance: -node.plane.distance };
     node.polygons = node.polygons.map(polygon => ({ ...polygon, points: [...polygon.points].reverse(), plane: {
@@ -240,6 +256,9 @@ export function* booleanMesh(operation: "union" | "difference" | "intersection",
   const scale = Math.max(...subtract(max, min));
   const epsilon = Math.max(scale * 1e-9, ...min.map(value => Math.abs(value) * Number.EPSILON * 16), ...max.map(value => Math.abs(value) * Number.EPSILON * 16));
   const a = yield* meshTree(left, epsilon, budget), b = yield* meshTree(right, epsilon, budget);
+  // Clipping changes stored boundary faces, but retains the classification
+  // planes. These original bounds remain valid through clipping and inversion.
+  a.bounds = aBounds; b.bounds = bBounds;
   if (operation !== "union") invert(a);
   if (operation === "intersection") {
     yield* clipTree(b, a, epsilon, budget); invert(b);

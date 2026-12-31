@@ -18,6 +18,7 @@ export interface EvaluateOptions extends SourceOptions {
   maxValues?: number;
   maxSceneNodes?: number;
   maxOutputBytes?: number;
+  onEcho?: (echo: ScadEcho) => void;
 }
 
 export interface ScadEcho { text: string; location: SourceLocation }
@@ -346,7 +347,9 @@ class Evaluator {
       this.output(prefix);
       return prefix + formatValue(argument.value, true, this.output);
     }).join("");
-    this.result.echoes.push({ text, location });
+    const echo = { text, location };
+    this.result.echoes.push(echo);
+    this.options.onEcho?.(echo);
   }
 
   private assert(args: readonly { name?: string; value: ScadValue }[], location: SourceLocation): void {

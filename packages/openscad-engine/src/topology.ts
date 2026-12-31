@@ -124,11 +124,13 @@ export function* triangulateFace(mesh: Mesh, face: Face, budget: GeometryBudget)
       // Earlier ears may leave a convex, nearly collinear tail even when
       // the original face was concave. Test the remaining boundary before
       // treating the lack of a positive-area ear as an invalid polygon.
-      convex = true;
-      for (let i = 0; i < remaining.length && convex; i++) {
-        for (const point of remaining) {
-          if (budget.step()) yield;
-          if (turn(remaining[i]!, remaining[(i + 1) % remaining.length]!, point) < 0) { convex = false; break; }
+      if (!convex) {
+        convex = true;
+        for (let i = 0; i < remaining.length && convex; i++) {
+          for (const point of remaining) {
+            if (budget.step()) yield;
+            if (turn(remaining[i]!, remaining[(i + 1) % remaining.length]!, point) < 0) { convex = false; break; }
+          }
         }
       }
       if (!convex) throw new TypeError("Polyhedron face is self-intersecting or degenerate");

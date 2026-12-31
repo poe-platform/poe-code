@@ -123,3 +123,15 @@ test("rejects a self-intersecting face instead of fanning across its boundary", 
     for (const step of triangulateFace(mesh, { vertices: [0,1,3,5,4,2] }, new GeometryBudget({}))) void step;
   }).toThrow("self-intersecting");
 });
+
+test("triangulates long collinear tails without repeatedly checking proven convexity", () => {
+  const mesh: Mesh = { dimension: 3, vertices: [[0,0,0],[1,0,0],[0,1,0]], faces: [] };
+  for (let i = 1; i < 250; i++) mesh.vertices.push([0, 1 - i / 250, 0]);
+  const execution = triangulateFace(mesh, { vertices: mesh.vertices.map((_, i) => i) }, new GeometryBudget({ maxOperations: 70_000 }));
+  for (;;) {
+    const result = execution.next();
+    if (!result.done) continue;
+    expect(result.value).toHaveLength(mesh.vertices.length - 2);
+    break;
+  }
+});

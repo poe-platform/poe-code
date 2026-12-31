@@ -3,6 +3,7 @@ import type { Region, Vec2 } from "./mesh.js";
 
 type Point = { x: bigint; y: bigint; d: bigint };
 type Segment = { a: Point; b: Point; cuts: { n: bigint; d: bigint; point: Point }[] };
+type WindingIndex = { min: bigint; max: bigint; edges?: Segment[]; children?: [WindingIndex, WindingIndex] };
 
 function gcd(a: bigint, b: bigint): bigint {
   a = a < 0n ? -a : a; b = b < 0n ? -b : b;
@@ -40,10 +41,9 @@ export function* exactBooleanRegion(operation: "union" | "difference" | "interse
     encoded.push(entry);
   }
   if (!Number.isFinite(exponent)) return { dimension: 2, contours: [] };
-  const operands: Point[][][] = [], segments: Segment[] = [];
+  const operands: Segment[][] = [[], []], segments: Segment[] = [];
   let position = 0;
-  for (const region of [left, right]) {
-    const contours: Point[][] = [];
+  for (const [side, region] of [left, right].entries()) {
     for (const contour of region.contours) {
       const points: Point[] = [];
       for (let i = 0; i < contour.length; i++) {
@@ -52,24 +52,31 @@ export function* exactBooleanRegion(operation: "union" | "difference" | "interse
         const { x, y } = encoded[position++]!;
         points.push(point(x[0] ? x[0] << BigInt(x[1] - exponent) : 0n, y[0] ? y[0] << BigInt(y[1] - exponent) : 0n));
       }
-      contours.push(points);
       for (let i = 0; i < points.length; i++) {
         const a = points[i]!, b = points[(i + 1) % points.length]!;
         if (a.x === b.x && a.y === b.y) continue;
         budget.allocate(2, 0);
-        segments.push({ a, b, cuts: [{ n: 0n, d: 1n, point: a }, { n: 1n, d: 1n, point: b }] });
+        const segment = { a, b, cuts: [{ n: 0n, d: 1n, point: a }, { n: 1n, d: 1n, point: b }] };
+        segments.push(segment); operands[side]!.push(segment);
       }
     }
-    operands.push(contours);
   }
   const cut = (segment: Segment, n: bigint, d: bigint, point: Point): void => {
     if (d < 0n) { n = -n; d = -d; }
     if (n > 0n && n < d) { budget.allocate(1, 0); segment.cuts.push({ n, d, point }); }
   };
-  for (let i = 0; i < segments.length; i++) for (let j = i + 1; j < segments.length; j++) {
+  budget.allocate(segments.length, 0);
+  const ordered = segments.map((segment, index) => ({ segment, index, min: segment.a.x < segment.b.x ? segment.a.x : segment.b.x, max: segment.a.x > segment.b.x ? segment.a.x : segment.b.x, low: segment.a.y < segment.b.y ? segment.a.y : segment.b.y, high: segment.a.y > segment.b.y ? segment.a.y : segment.b.y }));
+  if (budget.step(16 * ordered.length * Math.ceil(Math.log2(ordered.length + 1)))) yield;
+  ordered.sort((a, b) => a.min < b.min ? -1 : a.min > b.min ? 1 : 0);
+  for (let i = 0; i < ordered.length; i++) for (let j = i + 1; j < ordered.length; j++) {
+    if (budget.step(8)) yield;
+    const first = ordered[i]!, second = ordered[j]!;
+    if (second.min > first.max) break;
+    if (second.low > first.high || first.low > second.high) continue;
     // The exponent range of finite IEEE doubles bounds integer operand sizes.
     if (budget.step(128)) yield;
-    const a = segments[i]!, b = segments[j]!, u = vector(a.a, a.b), v = vector(b.a, b.b), w = vector(a.a, b.a);
+    const a = first.index < second.index ? first.segment : second.segment, b = first.index < second.index ? second.segment : first.segment, u = vector(a.a, a.b), v = vector(b.a, b.b), w = vector(a.a, b.a);
     const denominator = cross(u, v), t = cross(w, v), s = cross(w, u);
     if (denominator) {
       if (denominator > 0n ? t < 0n || t > denominator || s < 0n || s > denominator : t > 0n || t < denominator || s > 0n || s < denominator) continue;
@@ -82,21 +89,46 @@ export function* exactBooleanRegion(operation: "union" | "difference" | "interse
       for (const p of [a.a, a.b]) cut(b, p[axisB] - b.a[axisB], axisB === "x" ? v[0] : v[1], p);
     }
   }
-  function* inside(contours: Point[][], p: Point, direction: [bigint, bigint]): Generator<void, boolean> {
+  function* windingIndex(edges: Segment[]): Generator<void, WindingIndex | undefined> {
+    if (!edges.length) return undefined;
+    if (budget.step(16 * edges.length * Math.ceil(Math.log2(edges.length + 1)))) yield;
+    edges.sort((a, b) => { const delta = a.a.y + a.b.y - b.a.y - b.b.y; return delta < 0n ? -1 : delta > 0n ? 1 : 0; });
+    function* build(start: number, end: number): Generator<void, WindingIndex> {
+      budget.allocate(1, 0);
+      let min = edges[start]!.a.y, max = min;
+      for (let i = start; i < end; i++) {
+        if (budget.step(8)) yield;
+        for (const y of [edges[i]!.a.y, edges[i]!.b.y]) { if (y < min) min = y; if (y > max) max = y; }
+      }
+      if (end - start <= 8) return { min, max, edges: edges.slice(start, end) };
+      const middle = (start + end) >>> 1;
+      return { min, max, children: [yield* build(start, middle), yield* build(middle, end)] };
+    }
+    return yield* build(0, edges.length);
+  }
+  const leftIndex = yield* windingIndex(operands[0]!), rightIndex = yield* windingIndex(operands[1]!);
+  function* inside(index: WindingIndex | undefined, p: Point, direction: [bigint, bigint]): Generator<void, boolean> {
+    if (!index) return false;
     let winding = 0;
-    for (const contour of contours) for (let i = 0; i < contour.length; i++) {
-      if (budget.step(64)) yield;
-      const a = contour[i]!, b = contour[(i + 1) % contour.length]!;
-      const above = (y: bigint): boolean => y * p.d === p.y ? direction[1] < 0n : y * p.d > p.y;
-      if (above(a.y) === above(b.y)) continue;
-      const u = vector(a, b), orientation = cross(u, [p.x - a.x * p.d, p.y - a.y * p.d]);
-      const side = orientation || cross(u, direction);
-      if (u[1] > 0n ? side > 0n : side < 0n) winding += u[1] > 0n ? 1 : -1;
+    const pending = [index];
+    while (pending.length) {
+      if (budget.step(8)) yield;
+      const group = pending.pop()!;
+      if (group.min * p.d > p.y || group.max * p.d < p.y) continue;
+      if (group.children) { pending.push(...group.children); continue; }
+      for (const { a, b } of group.edges!) {
+        if (budget.step(64)) yield;
+        const above = (y: bigint): boolean => y * p.d === p.y ? direction[1] < 0n : y * p.d > p.y;
+        if (above(a.y) === above(b.y)) continue;
+        const u = vector(a, b), orientation = cross(u, [p.x - a.x * p.d, p.y - a.y * p.d]);
+        const side = orientation || cross(u, direction);
+        if (u[1] > 0n ? side > 0n : side < 0n) winding += u[1] > 0n ? 1 : -1;
+      }
     }
     return fillRule === "nonzero" ? winding !== 0 : winding % 2 !== 0;
   }
   const occupied = function* (p: Point, direction: [bigint, bigint]): Generator<void, boolean> {
-    const a = yield* inside(operands[0]!, p, direction), b = yield* inside(operands[1]!, p, direction);
+    const a = yield* inside(leftIndex, p, direction), b = yield* inside(rightIndex, p, direction);
     return operation === "union" ? a || b : operation === "difference" ? a && !b : a && b;
   };
   const vertices: Point[] = [], ids = new Map<string, number>(), edges = new Map<string, [number, number]>();

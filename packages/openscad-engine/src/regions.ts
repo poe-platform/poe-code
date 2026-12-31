@@ -4,6 +4,7 @@ import { exactIntersection } from "./segment-intersection.js";
 import { exactBooleanRegion } from "./exact-regions.js";
 
 interface Segment { a: Vec2; b: Vec2; cuts: number[] }
+interface WindingIndex { min: number; max: number; edges?: Segment[]; children?: [WindingIndex, WindingIndex] }
 const cross = (a: Vec2, b: Vec2): number => a[0] * b[1] - a[1] * b[0];
 const subtract = (a: Vec2, b: Vec2): Vec2 => [a[0] - b[0], a[1] - b[1]];
 const pointAt = (segment: Segment, t: number): Vec2 => [segment.a[0] + (segment.b[0] - segment.a[0]) * t, segment.a[1] + (segment.b[1] - segment.a[1]) * t];
@@ -16,19 +17,46 @@ export function regionArea(contour: readonly Vec2[]): number {
   return area;
 }
 
-function* contains(region: Region, point: Vec2, direction: Vec2, budget: GeometryBudget, fillRule: "evenodd" | "nonzero"): Generator<void, boolean> {
+function* windingIndex(edges: Segment[], budget: GeometryBudget): Generator<void, WindingIndex> {
+  if (edges.length <= 8) return { min: -Infinity, max: Infinity, edges };
+  if (budget.step(edges.length * Math.ceil(Math.log2(edges.length + 1)))) yield;
+  edges.sort((a, b) => a.a[1] + a.b[1] - b.a[1] - b.b[1]);
+  function* build(start: number, end: number): Generator<void, WindingIndex> {
+    budget.allocate(1, 0);
+    let min = Infinity, max = -Infinity;
+    for (let i = start; i < end; i++) {
+      if (budget.step()) yield;
+      min = Math.min(min, edges[i]!.a[1], edges[i]!.b[1]);
+      max = Math.max(max, edges[i]!.a[1], edges[i]!.b[1]);
+    }
+    if (end - start <= 8) return { min, max, edges: edges.slice(start, end) };
+    const middle = (start + end) >>> 1;
+    return { min, max, children: [yield* build(start, middle), yield* build(middle, end)] };
+  }
+  return yield* build(0, edges.length);
+}
+
+function* contains(index: WindingIndex, point: Vec2, direction: Vec2, budget: GeometryBudget, fillRule: "evenodd" | "nonzero"): Generator<void, boolean> {
   let winding = 0;
-  for (const contour of region.contours) for (let i = 0; i < contour.length; i++) {
-    if (budget.step()) yield;
-    const a = contour[i]!, b = contour[(i + 1) % contour.length]!;
-    const above = (y: number): boolean => Math.abs(y - point[1]) <= Number.EPSILON * 16 * (Math.abs(y) + Math.abs(point[1])) ? direction[1] < 0 : y > point[1];
-    if (above(a[1]) === above(b[1])) continue;
-    const u = subtract(b, a), w = subtract(point, a), orientation = cross(u, w);
-    const roundoff = Number.EPSILON * 16 * (Math.abs(u[0]) * (Math.abs(point[1]) + Math.abs(a[1])) + Math.abs(u[1]) * (Math.abs(point[0]) + Math.abs(a[0])));
-    // Classify p + infinitesimal * direction. A fixed offset can cross an
-    // unrelated edge and erase narrow features at nearly tangent intersections.
-    const side = Math.abs(orientation) <= roundoff ? cross(u, direction) : orientation;
-    if (u[1] > 0 ? side > 0 : side < 0) winding += u[1] > 0 ? 1 : -1;
+  const pending = [index];
+  while (pending.length) {
+    const group = pending.pop()!;
+    const margin = Number.EPSILON * 16 * (Math.max(Math.abs(group.min), Math.abs(group.max)) + Math.abs(point[1]));
+    // Keep endpoint rounding inside the query interval. The leaf predicate
+    // still decides which side of a coincident vertex the infinitesimal takes.
+    if (group.min > group.max || point[1] < group.min - margin || point[1] > group.max + margin) continue;
+    if (group.children) { if (budget.step()) yield; pending.push(...group.children); continue; }
+    for (const { a, b } of group.edges!) {
+      if (budget.step()) yield;
+      const above = (y: number): boolean => Math.abs(y - point[1]) <= Number.EPSILON * 16 * (Math.abs(y) + Math.abs(point[1])) ? direction[1] < 0 : y > point[1];
+      if (above(a[1]) === above(b[1])) continue;
+      const u = subtract(b, a), w = subtract(point, a), orientation = cross(u, w);
+      const roundoff = Number.EPSILON * 16 * (Math.abs(u[0]) * (Math.abs(point[1]) + Math.abs(a[1])) + Math.abs(u[1]) * (Math.abs(point[0]) + Math.abs(a[0])));
+      // Classify p + infinitesimal * direction. A fixed offset can cross an
+      // unrelated edge and erase narrow features at nearly tangent intersections.
+      const side = Math.abs(orientation) <= roundoff ? cross(u, direction) : orientation;
+      if (u[1] > 0 ? side > 0 : side < 0) winding += u[1] > 0 ? 1 : -1;
+    }
   }
   return fillRule === "nonzero" ? winding !== 0 : winding % 2 !== 0;
 }
@@ -156,19 +184,30 @@ function* arrangeRegion(operation: "union" | "difference" | "intersection", left
     snapped.push({ ...region, contours });
   }
   left = snapped[0]!; right = snapped[1]!;
-  const segments: Segment[] = [];
-  for (const region of [left, right]) for (const contour of region.contours) for (let i = 0; i < contour.length; i++) {
+  const segments: Segment[] = [], operands: Segment[][] = [[], []];
+  for (const [side, region] of [left, right].entries()) for (const contour of region.contours) for (let i = 0; i < contour.length; i++) {
     if (budget.step()) yield;
     const a = contour[i]!, b = contour[(i + 1) % contour.length]!;
-    if (a[0] !== b[0] || a[1] !== b[1]) { budget.allocate(2, 0); segments.push({ a, b, cuts: [0, 1] }); }
+    if (a[0] !== b[0] || a[1] !== b[1]) {
+      budget.allocate(2, 0);
+      const segment = { a, b, cuts: [0, 1] };
+      segments.push(segment); operands[side]!.push(segment);
+    }
   }
   const addCut = (segment: Segment, t: number): void => {
     const distance = epsilon / Math.hypot(segment.b[0] - segment.a[0], segment.b[1] - segment.a[1]);
     if (t > distance && t < 1 - distance) { budget.allocate(1, 0); segment.cuts.push(t); }
   };
-  for (let i = 0; i < segments.length; i++) for (let j = i + 1; j < segments.length; j++) {
+  budget.allocate(segments.length, 0);
+  const ordered = segments.map((segment, index) => ({ segment, index, min: Math.min(segment.a[0], segment.b[0]), max: Math.max(segment.a[0], segment.b[0]), low: Math.min(segment.a[1], segment.b[1]), high: Math.max(segment.a[1], segment.b[1]) }));
+  if (budget.step(ordered.length * Math.ceil(Math.log2(ordered.length + 1)))) yield;
+  ordered.sort((a, b) => a.min - b.min);
+  for (let i = 0; i < ordered.length; i++) for (let j = i + 1; j < ordered.length; j++) {
     if (budget.step()) yield;
-    const a = segments[i]!, b = segments[j]!, u = subtract(a.b, a.a), v = subtract(b.b, b.a), w = subtract(b.a, a.a);
+    const first = ordered[i]!, second = ordered[j]!;
+    if (second.min - first.max > epsilon) break;
+    if (second.low - first.high > epsilon || first.low - second.high > epsilon) continue;
+    const a = first.index < second.index ? first.segment : second.segment, b = first.index < second.index ? second.segment : first.segment, u = subtract(a.b, a.a), v = subtract(b.b, b.a), w = subtract(b.a, a.a);
     const denominator = cross(u, v);
     if (Math.abs(denominator) > epsilon * Math.max(Math.hypot(...u), Math.hypot(...v))) {
       const error = Number.EPSILON * 16 * (Math.abs(u[0] * v[1]) + Math.abs(u[1] * v[0]));
@@ -191,8 +230,9 @@ function* arrangeRegion(operation: "union" | "difference" | "intersection", left
     }
   }
   const edges = new Map<string, [number, number]>();
+  const leftIndex = yield* windingIndex(operands[0]!, budget), rightIndex = yield* windingIndex(operands[1]!, budget);
   const occupied = function* (point: Vec2, direction: Vec2): Generator<void, boolean> {
-    const a = yield* contains(left, point, direction, budget, fillRule), b = yield* contains(right, point, direction, budget, fillRule);
+    const a = yield* contains(leftIndex, point, direction, budget, fillRule), b = yield* contains(rightIndex, point, direction, budget, fillRule);
     return operation === "union" ? a || b : operation === "difference" ? a && !b : a && b;
   };
   for (const segment of segments) {

@@ -41,3 +41,13 @@ test("accounts for exact arrangement work and storage and preserves cancellation
   controller.abort(reason);
   expect(() => execution.next()).toThrow(reason);
 });
+
+test("bounds exact fallback work for finely tessellated planar boundaries", async () => {
+  const { exactBooleanRegion } = await import("./exact-regions.js");
+  const circles = [0, 10].map(x => ({ dimension: 2 as const, contours: [Array.from({ length: 128 }, (_, i): [number, number] => [x + 10 * Math.cos(i * 2 * Math.PI / 128), 10 * Math.sin(i * 2 * Math.PI / 128)])] }));
+  const result = finish(exactBooleanRegion("union", circles[0]!, circles[1]!, "evenodd", new GeometryBudget({ maxOperations: 2_000_000 })));
+  expect(result.contours).toHaveLength(1);
+  const overlap = 200 * Math.acos(0.5) - 5 * Math.sqrt(300);
+  const expected = 200 * Math.PI - overlap;
+  expect(Math.abs(result.contours.reduce((sum, contour) => sum + regionArea(contour), 0) / expected - 1)).toBeLessThan(1e-3);
+});

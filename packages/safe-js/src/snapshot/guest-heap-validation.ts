@@ -3904,27 +3904,34 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       "Intl.PluralRules.select", "Intl.PluralRules.selectRange"].includes(String(node.operation))) {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid NumberFormat input frame.");
       const progress = record(reference(node.state, ["object"]).entries), index = integer(progress.index);
-      fields(progress, ["index", "values", "current"]);
+      const output = String(node.operation).startsWith("Intl.PluralRules.") && progress.result !== undefined;
+      fields(progress, output ? ["index", "values", "result"] : ["index", "values", "current"]);
       const values = array(reference(progress.values, ["array"]).items);
-      if (index !== values.length || index >= (String(node.operation).includes("Range") ? 2 : 1)) throw new TypeError("Invalid NumberFormat input position.");
+      const count = String(node.operation).includes("Range") ? 2 : 1;
+      if (index !== values.length || (output ? index !== count : index >= count)) throw new TypeError("Invalid NumberFormat input position.");
       for (const value of values) if (!(typeof value === "number" || typeof value === "string" || ["number", "bigint"].includes(String(record(value).kind))))
         throw new TypeError("Invalid NumberFormat converted input.");
-      const current = record(reference(progress.current, ["object"]).entries), cursor = integer(current.index);
-      fields(current, ["phase", "index"], ["value", "conversion"]);
-      if (current.phase === "primitive") {
-        if (cursor !== 0 || current.value !== undefined) throw new TypeError("Unexpected NumberFormat primitive input.");
-        const conversion = record(reference(current.conversion, ["object"]).entries);
-        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
-        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1)
-          throw new TypeError("Invalid NumberFormat primitive conversion.");
-        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
-        if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid NumberFormat conversion entry.");
+      if (output) {
+        if (node.call !== undefined || typeof progress.result !== "string" || !["zero", "one", "two", "few", "many", "other"].includes(progress.result))
+          throw new TypeError("Invalid PluralRules output.");
       } else {
-        if (current.phase !== "cost" || current.conversion !== undefined || node.call !== undefined ||
-            !(typeof current.value === "string" || record(current.value).kind === "bigint"))
-          throw new TypeError("Invalid NumberFormat input cost.");
-        const size = typeof current.value === "string" ? current.value.length : BigInt(String(record(current.value).value)).toString(16).length * 4;
-        if (cursor >= size) throw new TypeError("Invalid NumberFormat input cursor.");
+        const current = record(reference(progress.current, ["object"]).entries), cursor = integer(current.index);
+        fields(current, ["phase", "index"], ["value", "conversion"]);
+        if (current.phase === "primitive") {
+          if (cursor !== 0 || current.value !== undefined) throw new TypeError("Unexpected NumberFormat primitive input.");
+          const conversion = record(reference(current.conversion, ["object"]).entries);
+          fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+          if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1)
+            throw new TypeError("Invalid NumberFormat primitive conversion.");
+          if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+          if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid NumberFormat conversion entry.");
+        } else {
+          if (current.phase !== "cost" || current.conversion !== undefined || node.call !== undefined ||
+              !(typeof current.value === "string" || record(current.value).kind === "bigint"))
+            throw new TypeError("Invalid NumberFormat input cost.");
+          const size = typeof current.value === "string" ? current.value.length : BigInt(String(record(current.value).value)).toString(16).length * 4;
+          if (cursor >= size) throw new TypeError("Invalid NumberFormat input cursor.");
+        }
       }
     }
     if (["Intl.DateTimeFormat.format", "Intl.DateTimeFormat.formatToParts", "Intl.DateTimeFormat.formatRange", "Intl.DateTimeFormat.formatRangeToParts"].includes(String(node.operation))) {

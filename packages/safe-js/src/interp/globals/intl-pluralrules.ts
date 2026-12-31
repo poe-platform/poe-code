@@ -1,4 +1,4 @@
-import type { Budget } from "../budget.js";
+import {isFatalSandboxError, resumableBudgetErrors, type Budget} from "../budget.js";
 import { reflectionMethods } from "../reflection-frame.js";
 import type { PropertyOperationState } from "../property-operation-state.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
@@ -104,7 +104,7 @@ export function createPluralRulesConstructor(realmBudget: Budget): SandboxClosur
         if (range && (first === undefined || second === undefined)) throw new TypeError("PluralRules range requires both values.");
         const frame = context?.reflectionFrame;
         const state = (frame === undefined ? {index: 0, values: []} : frame.state ??= {index: 0, values: []}) as {
-          index: number; values: Array<string | number | bigint>; current?: NumberFormatValueState;
+          index: number; values: Array<string | number | bigint>; current?: NumberFormatValueState; result?: string;
         };
         const release = retainValues(budget, () => [receiver, first, second, state]);
         try {
@@ -114,7 +114,12 @@ export function createPluralRulesConstructor(realmBudget: Budget): SandboxClosur
             delete state.current;
             state.index++;
           }
-          return allocateProducedSandboxValue(selectPlural(receiver, state.values), budget);
+          state.result ??= selectPlural(receiver, state.values);
+          try {return budget.allocateString(state.result);}
+          catch (error) {
+            if (frame !== undefined && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+            throw error;
+          }
         } finally { release(); }
       }
     });

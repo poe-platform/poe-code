@@ -13,7 +13,7 @@ export interface SceneNode {
 export const geometryParameters: Readonly<Record<string, readonly string[]>> = {
   cube: ["size", "center"], sphere: ["r", "d"], cylinder: ["h", "r1", "r2", "center", "r", "d", "d1", "d2"],
   polyhedron: ["points", "faces", "convexity", "triangles"], square: ["size", "center"], circle: ["r", "d"],
-  polygon: ["points", "paths", "convexity"], union: [], difference: [], intersection: [], hull: [], minkowski: [],
+  polygon: ["points", "paths", "convexity"], union: [], group: [], difference: [], intersection: [], hull: [], minkowski: [],
   translate: ["v"], rotate: ["a", "v"], scale: ["v"], resize: ["newsize", "auto"], mirror: ["v"], multmatrix: ["m"],
   color: ["c", "alpha"], offset: ["r", "delta", "chamfer"], projection: ["cut"], render: ["convexity"],
   linear_extrude: ["height", "center", "convexity", "twist", "slices", "scale", "segments", "v"],

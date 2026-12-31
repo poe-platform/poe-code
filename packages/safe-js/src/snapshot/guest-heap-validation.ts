@@ -5576,6 +5576,31 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       }
       if (position > 2 && node.call !== undefined) throw new TypeError("Unexpected typed array copyWithin call.");
     }
+    validateTypedArrayJoin();
+    function validateTypedArrayJoin(): void {
+      if (node.operation !== "TypedArray.join") return;
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined)
+        throw new TypeError("Invalid typed array join frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      fields(progress, ["phase", "index", "length", "text", "separator"], ["conversion"]);
+      const length = integer(progress.length), index = integer(progress.index);
+      if (length > maxArrayLength || index > length || !["separator", "separator-admit", "step", "append"].includes(phase) ||
+          phase === "append" && index === length || typeof progress.text !== "string" || typeof progress.separator !== "string" ||
+          index === 0 && phase !== "append" && progress.text !== "" ||
+          (phase === "separator" || phase === "separator-admit") && index !== 0)
+        throw new TypeError("Invalid typed array join cursor.");
+      if (phase !== "separator" && node.call !== undefined) throw new TypeError("Unexpected typed array join call.");
+      if (progress.conversion !== undefined) {
+        if (phase !== "separator") throw new TypeError("Unexpected typed array join conversion.");
+        const conversion = record(reference(progress.conversion, ["object"]).entries);
+        fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+        if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+            conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value")
+          throw new TypeError("Invalid typed array join conversion.");
+        if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+        if (conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid typed array join conversion entry.");
+      }
+    }
     if (node.operation === "TypedArray.toLocaleString") {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid typed array locale frame.");
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);

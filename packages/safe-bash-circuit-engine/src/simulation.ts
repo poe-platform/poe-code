@@ -4,33 +4,6 @@ import { elementPins } from "./geometry.js";
 
 const tappedWindings = [[0, 1], [2, 3], [3, 4]] as const;
 
-/** Partial-pivot Gaussian elimination for the modified nodal equations. */
-function solve(matrix: Float64Array[], rhs: Float64Array): Float64Array {
-  const n = rhs.length;
-  for (let column = 0; column < n; column++) {
-    let pivot = column;
-    for (let row = column + 1; row < n; row++)
-      if (Math.abs(matrix[row]![column]!) > Math.abs(matrix[pivot]![column]!)) pivot = row;
-    if (Math.abs(matrix[pivot]![column]!) < 1e-18) throw new Error("singular circuit: floating node or conflicting ideal sources");
-    [matrix[column], matrix[pivot]] = [matrix[pivot]!, matrix[column]!];
-    [rhs[column], rhs[pivot]] = [rhs[pivot]!, rhs[column]!];
-    for (let row = column + 1; row < n; row++) {
-      const ratio = matrix[row]![column]! / matrix[column]![column]!;
-      if (!ratio) continue;
-      for (let k = column + 1; k < n; k++) matrix[row]![k] = matrix[row]![k]! - ratio * matrix[column]![k]!;
-      rhs[row] = rhs[row]! - ratio * rhs[column]!;
-    }
-  }
-  const result = new Float64Array(n);
-  for (let row = n - 1; row >= 0; row--) {
-    let value = rhs[row]!;
-    for (let column = row + 1; column < n; column++) value -= matrix[row]![column]! * result[column]!;
-    result[row] = value / matrix[row]![row]!;
-    if (!Number.isFinite(result[row])) throw new Error("circuit numerical overflow");
-  }
-  return result;
-}
-
 function waveform(params: readonly number[], time: number): number {
   const [kind = 0, frequency = 40, amplitude = 5, offset = 0, phase = 0, duty = 0.5] = params;
   const angle = 2 * Math.PI * time * frequency + phase;
@@ -624,6 +597,39 @@ export class CircuitSimulation {
     for (const [i, sweep] of this.sweeps) { sweep.phase = 0; sweep.frequency = this.circuit.elements[i]!.params[0]!; sweep.direction = 1; }
   }
 
+  /** Partial-pivot Gaussian elimination for the modified nodal equations. */
+  private solve(matrix: Float64Array[], rhs: Float64Array): Float64Array {
+    const n = rhs.length;
+    // Pivot search, ratio checks and back substitution always scan these rows.
+    this.work += 3 * n * (n - 1) / 2 + 8 * n;
+    if (this.work > this.limits.maxWork) throw new Error("circuit work limit exceeded");
+    for (let column = 0; column < n; column++) {
+      let pivot = column;
+      for (let row = column + 1; row < n; row++)
+        if (Math.abs(matrix[row]![column]!) > Math.abs(matrix[pivot]![column]!)) pivot = row;
+      if (Math.abs(matrix[pivot]![column]!) < 1e-18) throw new Error("singular circuit: floating node or conflicting ideal sources");
+      [matrix[column], matrix[pivot]] = [matrix[pivot]!, matrix[column]!];
+      [rhs[column], rhs[pivot]] = [rhs[pivot]!, rhs[column]!];
+      for (let row = column + 1; row < n; row++) {
+        const ratio = matrix[row]![column]! / matrix[column]![column]!;
+        if (!ratio) continue;
+        // Charge only the elimination rows that run, before entering their loop.
+        this.work += 2 * (n - column);
+        if (this.work > this.limits.maxWork) throw new Error("circuit work limit exceeded");
+        for (let k = column + 1; k < n; k++) matrix[row]![k] = matrix[row]![k]! - ratio * matrix[column]![k]!;
+        rhs[row] = rhs[row]! - ratio * rhs[column]!;
+      }
+    }
+    const result = new Float64Array(n);
+    for (let row = n - 1; row >= 0; row--) {
+      let value = rhs[row]!;
+      for (let column = row + 1; column < n; column++) value -= matrix[row]![column]! * result[column]!;
+      result[row] = value / matrix[row]![row]!;
+      if (!Number.isFinite(result[row])) throw new Error("circuit numerical overflow");
+    }
+    return result;
+  }
+
   snapshot(): CircuitState {
     return { time: this.state.time, elements: this.state.elements.map(e => ({ ...e, voltages: [...e.voltages], currents: [...e.currents],
       ...(e.voltageProfile ? { voltageProfile: [...e.voltageProfile] } : {}) })),
@@ -854,7 +860,7 @@ export class CircuitSimulation {
           e.params[0]! * ((base < 0 ? 0 : solution[base]!) - (node < 0 ? 0 : solution[node]!)));
       }
     }
-    this.work += Math.max(1, this.size ** 3) + this.circuit.elements.length * 8 + this.scopeHistory.workPerStep;
+    this.work += Math.max(1, this.size ** 2) + this.circuit.elements.length * 8 + this.scopeHistory.workPerStep;
     if (this.work > this.limits.maxWork) throw new Error("circuit work limit exceeded");
     const matrix = Array.from({ length: this.size }, () => new Float64Array(this.size));
     const rhs = new Float64Array(this.size);
@@ -1344,7 +1350,7 @@ export class CircuitSimulation {
         for (let pin = 2; pin < count + 2; pin++) voltageSource(pins[pin]!, -1, this.sourceIndices[i]! + pin - 2, digital[i] === pin - 2 ? 5 : 0);
       }
     }
-    const next = solve(matrix, rhs);
+    const next = this.solve(matrix, rhs);
     let delta = 0;
     for (let i = 0; i < this.nodeCount; i++) delta = Math.max(delta, Math.abs(next[i]! - solution[i]!));
     // An off diode bridge leaves the capacitor's common-mode voltage weakly

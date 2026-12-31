@@ -68,13 +68,30 @@ export function* triangulateRegion(region: Region, budget: GeometryBudget): Gene
   };
   for (const slab of slabs) {
     const boundary: number[] = [];
-    for (const x of cuts[slab.lower]!) {
+    const lower = cuts[slab.lower]!, upper = cuts[slab.upper]!;
+    // Start at the first lower cut inside the inclusive epsilon interval.
+    let lo = 0, hi = lower.length;
+    while (lo < hi) {
       if (budget.step()) yield;
-      if (x >= slab.bottom[0] - epsilon && x <= slab.bottom[1] + epsilon) boundary.push(vertex(x, ys[slab.lower]!));
+      const mid = Math.floor((lo + hi) / 2);
+      if (lower[mid]! < slab.bottom[0] - epsilon) lo = mid + 1;
+      else hi = mid;
     }
-    for (const x of [...cuts[slab.upper]!].reverse()) {
+    for (let i = lo; i < lower.length && lower[i]! <= slab.bottom[1] + epsilon; i++) {
       if (budget.step()) yield;
-      if (x >= slab.top[0] - epsilon && x <= slab.top[1] + epsilon) boundary.push(vertex(x, ys[slab.upper]!));
+      boundary.push(vertex(lower[i]!, ys[slab.lower]!));
+    }
+    // Find the first excluded upper cut, then walk the shared cuts backwards.
+    lo = 0; hi = upper.length;
+    while (lo < hi) {
+      if (budget.step()) yield;
+      const mid = Math.floor((lo + hi) / 2);
+      if (upper[mid]! <= slab.top[1] + epsilon) lo = mid + 1;
+      else hi = mid;
+    }
+    for (let i = lo - 1; i >= 0 && upper[i]! >= slab.top[0] - epsilon; i--) {
+      if (budget.step()) yield;
+      boundary.push(vertex(upper[i]!, ys[slab.upper]!));
     }
     const center = vertex((slab.bottom[0] + slab.bottom[1] + slab.top[0] + slab.top[1]) / 4, (ys[slab.lower]! + ys[slab.upper]!) / 2);
     for (let i = 0; i < boundary.length; i++) {

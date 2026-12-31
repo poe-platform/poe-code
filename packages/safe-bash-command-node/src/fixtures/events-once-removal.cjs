@@ -3,7 +3,7 @@ const Events = require('node:events');
 
 (async () => {
   for (const key of ['ready', Symbol('ready'), 'error']) {
-    for (const count of [16, 128, 512]) {
+    for (const count of [16, 128, 512]) for (const fail of [false, true]) {
       const emitter = new Events();
       emitter.setMaxListeners(0);
       const retained = () => {};
@@ -20,17 +20,21 @@ const Events = require('node:events');
         return result;
       };
       const controller = new AbortController();
+      const failure = new Error('emitted error');
       const waits = Array.from({ length: count }, (_, index) => Events.once(emitter, key,
-        index === 0 ? { signal: controller.signal } : undefined));
-      emitter.emit(key, 3);
+        index === 0 ? { signal: controller.signal } : undefined).catch(error => error));
+      emitter.emit(fail ? 'error' : key, fail ? failure : 3);
       assert.equal(eventRemovals, count);
       assert.equal(errorRemovals, key === 'error' ? 0 : count);
       assert.equal(missing, 0);
       assert.deepEqual(emitter.listeners(key), [retained]);
       assert.deepEqual(emitter.listeners('error'), [retained]);
-      controller.abort('already resolved');
+      controller.abort('already settled');
       assert.equal(missing, 0);
-      assert.deepEqual(await Promise.all(waits), Array.from({ length: count }, () => [3]));
+      for (const value of await Promise.all(waits)) {
+        if (fail && key !== 'error') assert.equal(value, failure);
+        else assert.deepEqual(value, [fail ? failure : 3]);
+      }
     }
   }
   console.log('removal counts passed');

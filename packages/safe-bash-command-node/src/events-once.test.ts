@@ -6,7 +6,7 @@ import { createNodeCommand } from './index.js';
 
 for (const [fixture, description, expected] of [
   ['events-once', 'cancels waits and removes only its own listeners on every settlement path', '120 cases passed\nintegration passed\n'],
-  ['events-once-removal', 'removes successful waits once while preserving listener order and reentrant emission', 'removal counts passed\nreentrant emission passed\n'],
+  ['events-once-removal', 'removes settled waits once while preserving listener order and reentrant emission', 'removal counts passed\nreentrant emission passed\n'],
 ]) test(`events.once ${description}`, async () => {
   const source = await readFile(new URL(`./fixtures/${fixture}.cjs`, import.meta.url), 'utf8');
   const fs = createMemoryFuseFileSystem();

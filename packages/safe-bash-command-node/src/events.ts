@@ -6,16 +6,16 @@ builtins.events.once = function once(emitter, name, options = {}) {
     const abortError = () => Object.assign(new Error('The operation was aborted', { cause: signal.reason }), { name: 'AbortError', code: 'ABORT_ERR' });
     if (signal?.aborted) { reject(abortError()); return; }
     const isEmitter = typeof emitter.on === 'function';
-    const cleanup = (eventFired = false) => {
+    const cleanup = firedListener => {
       if (isEmitter) {
-        // The once wrapper removes itself before calling the resolver.
-        if (!eventFired) emitter.removeListener(name, resolver);
-        if (name !== 'error') emitter.removeListener('error', errorListener);
+        // Each once wrapper removes itself before calling its listener.
+        if (firedListener !== resolver) emitter.removeListener(name, resolver);
+        if (name !== 'error' && firedListener !== errorListener) emitter.removeListener('error', errorListener);
       } else emitter.removeEventListener(name, resolver);
       signal?.removeEventListener('abort', abortListener);
     };
-    const resolver = (...values) => { cleanup(true); resolve(values); };
-    const errorListener = error => { cleanup(); reject(error); };
+    const resolver = (...values) => { cleanup(resolver); resolve(values); };
+    const errorListener = error => { cleanup(errorListener); reject(error); };
     const abortListener = () => { cleanup(); reject(abortError()); };
     if (isEmitter) {
       emitter.once(name, resolver);

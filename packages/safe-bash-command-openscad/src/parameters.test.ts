@@ -86,6 +86,26 @@ test("reports source and customizer warnings once and honors hardwarnings", asyn
   expect(strict.stderr).toContain("adjusting maximum value");
 });
 
+// Recorded OpenSCAD 2026.11-RC1: explicit minima and actual maxima still warn.
+test.each([
+  { declared: -2, range: "[0:10]", min: -2, max: 10, warning: "below the declared minimum 0" },
+  { declared: [-2, 3], range: "[0:10]", min: -2, max: 10, warning: "below the declared minimum 0" },
+  { declared: 12, range: "[10]", min: 0, max: 12, warning: "above the declared maximum 10" },
+  { declared: [2, 12], range: "[10]", min: 0, max: 12, warning: "above the declared maximum 10" }
+])("retains declared bounds under hardwarnings: $declared $range", async ({ declared, range, min, max, warning }) => {
+  for (const hard of [false, true]) {
+    const result = await run(`size=${JSON.stringify(declared)}; // ${range}\n`, ["-o", "out.param", ...hard ? ["--hardwarnings"] : []]);
+    try {
+      expect(result.exitCode, result.stderr).toBe(hard ? 1 : 0);
+      expect(result.stderr).toContain(warning);
+      if (hard) await expect(readFuseFile(result.fs, "/out.param")).rejects.toThrow();
+      else expect(JSON.parse(new TextDecoder().decode(await readFuseFile(result.fs, "/out.param"))).parameters).toEqual([
+        { name: "size", group: "Parameters", type: "number", initial: declared, min, max, step: 1 }
+      ]);
+    } finally { await result.fs.destroy(); }
+  }
+});
+
 // Recorded OpenSCAD 2026.11-RC1 values; reference tools are not needed at test time.
 for (const sdk of [false, true]) test.each([
   { declared: 2, saved: -3, upperOnly: -3.0, bounded: 0.0 },

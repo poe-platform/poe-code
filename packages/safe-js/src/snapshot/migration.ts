@@ -56,8 +56,7 @@ export function validateMigrationJournal(
     owner
   );
   try {
-    const restored = journal.snapshotReplay();
-    for (const call of restored.calls) {
+    for (const call of (replay as HostCallReplay).calls) {
       if (["created", "running"].includes(call.lifecycle) && call.outcome !== undefined)
         throw new TypeError("Unresolved migration calls cannot contain a recorded outcome.");
       for (const callback of call.callbacks ?? []) {
@@ -65,7 +64,7 @@ export function validateMigrationJournal(
           throw new TypeError("Migration callback has no registered source function.");
       }
     }
-    return restored;
+    return journal.snapshotReplay();
   } finally {
     journal.dispose();
   }

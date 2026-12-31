@@ -39,6 +39,7 @@ describe("explicit checkpoint migration", () => {
     await execution;
     const snapshot = JSON.parse(await dump(execution));
     snapshot.replay.calls[0].lifecycle = "running";
+    snapshot.replay.calls[0].outcome = {status: "fulfilled", data: {root: true, nodes: []}};
     expect(() => inspectSnapshotMigration(snapshot, { source })).toThrow("outcome");
   });
 
@@ -138,7 +139,7 @@ describe("explicit checkpoint migration", () => {
       const entry = migrated.migration.history[0]!;
       if (mode === "source") entry.replay.calls[0]!.sourceHash = "wrong";
       if (mode === "ordinal") entry.replay.calls[0]!.id = `${entry.replay.calls[0]!.runId}:3`;
-      if (mode === "outcome") delete entry.replay.calls[0]!.outcome;
+      if (mode === "outcome") Object.assign(entry.replay.calls[0]!, {outcome: {status: "invalid", data: {root: true, nodes: []}}});
       if (mode === "ancestry") entry.targetSourceHash = "wrong";
       if (mode === "state-capability")
         migrated.migration.state = { root: { tag: "capability", id: "unsafe" }, nodes: [] };
@@ -176,6 +177,50 @@ describe("explicit checkpoint migration", () => {
     const saved = JSON.parse(await dump(continuation));
     expect(saved.migration).toEqual(migrated.migration);
     expect((await run(targetSource, { snapshot: saved, entryPointArgs })).returnValue).toBe(9);
+    expect(effect).toHaveBeenCalledOnce();
+  });
+
+  it.each([1, 2] as const)("preserves version-%s archived journals and their required outcomes", async version => {
+    const source = version === 1 ? "return await effect();" : "return await effect(function(){return this.value});";
+    const targetSource = "return import.meta.migration;";
+    const execution = run(source, {bindings: {effect: async (callback?: () => unknown) => callback === undefined ? 8 : await callback.call({value: 8})}});
+    await execution;
+    const snapshot = JSON.parse(await dump(execution));
+    if (version === 2) expect(snapshot.replay.calls[0].callbacks[0].hasReceiver).toBe(true);
+    snapshot.replay.version = version;
+    delete snapshot.replay.calls[0].outcome;
+    expect(() => inspectSnapshotMigration(snapshot, {source})).toThrow("outcome");
+    snapshot.replay.calls[0].outcome = {status: "fulfilled", data: {root: 8, nodes: []}};
+    const migrated = migrateSnapshot(snapshot, {source, targetSource, state: 8, reconciliation: {
+      checkpointDigest: inspectSnapshotMigration(snapshot, {source}).checkpointDigest, quiescent: true, calls: []
+    }});
+    expect(migrated.migration.history[0]!.replay.version).toBe(version);
+    expect(await run(targetSource, {snapshot: migrated})).toMatchObject({ok: true, returnValue: 8});
+    delete migrated.migration.history[0]!.replay.calls[0]!.outcome;
+    expect(() => restore(migrated, {source: targetSource})).toThrow("outcome");
+  });
+
+  it("retains continuation journal versions through successive migrations", async () => {
+    const effect = vi.fn(() => () => 8);
+    let source = "effect(); return 8;", execution = run(source, {bindings: {effect}});
+    await execution;
+    let snapshot = JSON.parse(await dump(execution));
+    expect(snapshot.replay.version).toBe(3);
+    expect(snapshot.replay.calls[0]).not.toHaveProperty("outcome");
+    for (let cycle = 1; cycle <= 2; cycle++) {
+      const targetSource = `return import.meta.migration + ${cycle};`;
+      const migrated = migrateSnapshot(snapshot, {source, targetSource, state: 8, reconciliation: {
+        checkpointDigest: inspectSnapshotMigration(snapshot, {source}).checkpointDigest, quiescent: true, calls: []
+      }});
+      expect(migrated.migration.history).toHaveLength(cycle);
+      expect(migrated.migration.history[0]!.replay.version).toBe(3);
+      expect(migrated.migration.history[0]!.replay.calls[0]).not.toHaveProperty("outcome");
+      execution = run(targetSource, {snapshot: migrated});
+      expect(await execution).toMatchObject({ok: true, returnValue: 8 + cycle});
+      snapshot = JSON.parse(await dump(execution));
+      expect(await run(targetSource, {snapshot})).toMatchObject({ok: true, returnValue: 8 + cycle});
+      source = targetSource;
+    }
     expect(effect).toHaveBeenCalledOnce();
   });
 

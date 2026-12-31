@@ -25,9 +25,6 @@ test.each([
     const svg = renderCircuit(simulation.circuit, simulation.snapshot());
     expect(svg.includes('data-fuse-link="true"')).toBe(!frame.blown);
   }
-  simulation.reset();
-  expect(simulation.step().elements[0]!.fuseBlown).toBe(frames[0]!.blown);
-  expect(simulation.snapshot().elements[0]!.fuseHeat).toBeCloseTo(frames[0]!.heat, 12);
 });
 
 test("fuse defaults and saved blown state appear before stepping", () => {

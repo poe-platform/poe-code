@@ -791,12 +791,17 @@ export class CircuitSimulation {
       ...(e.kind === "memristor" ? { dopedWidth: e.params[2]!,
         resistance: e.params[0]! * (e.params[2]! / e.params[3]!) + e.params[1]! * (1 - e.params[2]! / e.params[3]!) } : {}),
       voltage: e.type === "176" ? e.params[1]! : e.kind === "capacitor" ? this.initialCapacitorVoltages[i]! : e.kind === "crystal" ? e.params[4]! : 0,
-      ...(e.kind === "fuse" ? { fuseHeat: e.params[2]!, fuseBlown: Boolean(e.params[3]) } : {}),
       ...(e.kind === "relay" ? { relayPosition: this.relays.get(i)!.position } : {}),
       ...(e.kind === "relay-coil" ? { relayPosition: this.relayCoils.get(i)!.position } : {}),
       // Unlinked contacts import their saved position; Reset closes them.
       ...(e.kind === "relay-contact" && !this.relayLinks.has(i) ? { relayPosition: this.resetBias || e.params[2] === 0 ? 1 : 0 } : {}),
       current: e.kind === "relay-coil" ? this.resetBias ? 0 : e.params[1]! : e.kind === "relay" ? e.params[2]! : e.kind === "inductor" ? this.initialCurrents[i]! : 0,
+      // FuseElm.reset clears heat/trip state but retains current for the next thermal update.
+      ...(e.kind === "fuse" ? {
+        fuseHeat: this.resetBias ? 0 : e.params[2]!,
+        fuseBlown: !this.resetBias && Boolean(e.params[3]),
+        current: this.resetBias ? this.state.elements[i]!.current : 0
+      } : {}),
       voltages: this.nodes[i]!.map(() => 0),
       // Live analysis clears saved winding currents when any terminal
       // shares the ground node. A zero-volt rail retains a separate node.

@@ -7,6 +7,11 @@ interface Polygon { points: Vec3[]; plane: Plane; color?: Color }
 interface BspNode { plane?: Plane; polygons: Polygon[]; front?: BspNode; back?: BspNode; bounds?: { min: Vec3; max: Vec3 }; inverted?: boolean }
 interface Partition { front: Polygon[]; back: Polygon[]; coplanarFront: Polygon[]; coplanarBack: Polygon[] }
 
+// Disjoint unions already prove a separating plane. Retain that partition
+// only for the exact mesh; transforms and other topology changes create new
+// meshes and therefore cannot accidentally reuse it.
+const separatedUnions = new WeakMap<Mesh, { plane: Plane; clearance: number; front: Mesh; back: Mesh }>();
+
 function polygonPlane(points: Vec3[]): Plane | undefined {
   const origin = points[0];
   if (!origin) return undefined;
@@ -230,6 +235,13 @@ function* polygons(mesh: Mesh, budget: GeometryBudget): Generator<void, Polygon[
 }
 
 function* meshTree(mesh: Mesh, epsilon: number, budget: GeometryBudget): Generator<void, BspNode> {
+  const separated = separatedUnions.get(mesh);
+  if (separated && separated.clearance > epsilon) {
+    if (budget.step()) yield;
+    return { polygons: [], plane: separated.plane,
+      front: yield* meshTree(separated.front, epsilon, budget),
+      back: yield* meshTree(separated.back, epsilon, budget) };
+  }
   const root: BspNode = { polygons: [] };
   let faces = yield* polygons(mesh, budget);
   if (!mesh.convex) { yield* build(root, faces, epsilon, budget); return root; }
@@ -267,19 +279,24 @@ export function* booleanMesh(operation: "union" | "difference" | "intersection",
   left = yield* orientSolid(left, budget); right = yield* orientSolid(right, budget);
   const aBounds = meshBounds(left), bBounds = meshBounds(right);
   const min: Vec3 = [0, 0, 0], max: Vec3 = [0, 0, 0];
-  let disjoint = false;
+  let separatingAxis: 0 | 1 | 2 | undefined;
   for (const axis of [0, 1, 2] as const) {
     min[axis] = Math.min(aBounds.min[axis], bBounds.min[axis]); max[axis] = Math.max(aBounds.max[axis], bBounds.max[axis]);
-    if (aBounds.max[axis] < bBounds.min[axis] || bBounds.max[axis] < aBounds.min[axis]) disjoint = true;
+    if (aBounds.max[axis] < bBounds.min[axis] || bBounds.max[axis] < aBounds.min[axis]) separatingAxis = axis;
   }
-  if (disjoint && operation !== "union") return operation === "difference" ? left : { dimension: 3, vertices: [], faces: [] };
-  if (disjoint) {
+  if (separatingAxis !== undefined && operation !== "union") return operation === "difference" ? left : { dimension: 3, vertices: [], faces: [] };
+  if (separatingAxis !== undefined) {
     budget.allocate(left.vertices.length + right.vertices.length, left.faces.length + right.faces.length);
     const result: Mesh = { dimension: 3, vertices: [...left.vertices, ...right.vertices], faces: [...left.faces] };
     for (const face of right.faces) {
       if (budget.step(face.vertices.length)) yield;
       result.faces.push({ ...face, vertices: face.vertices.map(i => i + left.vertices.length) });
     }
+    const normal: Vec3 = [0, 0, 0]; normal[separatingAxis] = 1;
+    const leftFirst = aBounds.max[separatingAxis] < bBounds.min[separatingAxis];
+    const lower = leftFirst ? aBounds : bBounds, upper = leftFirst ? bBounds : aBounds;
+    const distance = lower.max[separatingAxis] + (upper.min[separatingAxis] - lower.max[separatingAxis]) / 2;
+    separatedUnions.set(result, { plane: { normal, distance }, clearance: Math.min(distance - lower.max[separatingAxis], upper.min[separatingAxis] - distance), front: leftFirst ? right : left, back: leftFirst ? left : right });
     return result;
   }
   const scale = Math.max(...subtract(max, min));

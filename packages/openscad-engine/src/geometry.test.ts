@@ -12,6 +12,19 @@ async function mesh(source: string): Promise<Mesh> {
   return result;
 }
 
+test.each([
+  ["difference", "[50,10,10]", "[x,0,0]", 4835.120343],
+  ["intersection", "[50,10,10]", "[x,0,0]", 164.879657],
+  ["union", "[50,10,10]", "[x,0,0]", 5000],
+  ["difference", "[10,50,10]", "[0,-x,0]", 4835.120343]
+] as const)("combines separated curved solids without rebuilding their convex partitions: %s %s %s", async (operation, size, position, volume) => {
+  const source = `$fn=32;${operation}(){cube(${size},center=true);for(x=[-16:8:16])translate(${position})sphere(2);}`;
+  const result = await buildGeometry((await evaluateScad(source)).scene, { maxOperations: 1_000_000 });
+  if (result?.dimension !== 3) throw new Error("Expected a solid");
+  expect(meshVolume(result)).toBeCloseTo(volume, 3);
+  expectClosed(result);
+});
+
 test("clips a curved solid and a hollow box within bounded work", async () => {
   const source = "$fn=32;translate([0,0,8])difference(){cube(16,center=true);sphere(10.5);}translate([0,0,8.5])sphere(8.5);";
   const result = await buildGeometry((await evaluateScad(source)).scene, { maxOperations: 1_000_000 });

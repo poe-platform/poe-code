@@ -1,7 +1,7 @@
 import { reflectionMethods, type ReflectionOperation } from "../reflection-frame.js";
 import { retainValues } from "../resources.js";
 import type { PropertyOperationState } from "../property-operation-state.js";
-import type { Budget } from "../budget.js";
+import { isFatalSandboxError, resumableBudgetErrors, type Budget } from "../budget.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
 import { accessorAdapter, readPropertyDescriptor } from "../accessors.js";
 import { buildLocaleTag, createSandboxLocale, localeMember, localeTag, type LocaleTagState } from "../intl-locale.js";
@@ -68,10 +68,23 @@ export function createLocaleConstructor(realmBudget: Budget): SandboxClosure {
             return allocateProducedSandboxValue(state.result, budget);
           } finally { release(); }
         }
+        if (name.startsWith("get")) {
+          const frame = context?.reflectionFrame;
+          const state = (frame?.state ?? {result: localeMember(receiver, name)}) as {result: SandboxValue};
+          if (frame !== undefined) frame.state = state;
+          const release = retainValues(budget, () => [state]);
+          try { return allocateIntrinsicData(state.result, budget); }
+          catch (error) {
+            if (frame !== undefined && isFatalSandboxError(error) && (error.budget === "stringLength" || error.budget === "arrayLength"))
+              resumableBudgetErrors.add(error);
+            throw error;
+          }
+          finally { release(); }
+        }
         return allocateIntrinsicData(name === "toString" ? localeTag(receiver) : localeMember(receiver, name), budget);
       }
     });
-    if (name === "maximize" || name === "minimize") reflectionMethods.set(closure, `Intl.Locale.${name}` as ReflectionOperation);
+    if (!getter && name !== "toString") reflectionMethods.set(closure, `Intl.Locale.${name}` as ReflectionOperation);
     Object.defineProperty(prototype, name, getter
       ? { get: accessorAdapter(closure, "get"), configurable: true }
       : { value: closure, writable: true, configurable: true });

@@ -3956,6 +3956,17 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         else if (typeof progress.result !== "string") throw new TypeError("Invalid DateTimeFormat output.");
       }
     }
+    if (["Intl.Locale.getCalendars", "Intl.Locale.getCollations", "Intl.Locale.getHourCycles", "Intl.Locale.getNumberingSystems",
+      "Intl.Locale.getTimeZones", "Intl.Locale.getTextInfo", "Intl.Locale.getWeekInfo"].includes(String(node.operation))) validateLocaleQuery();
+    function validateLocaleQuery(): void {
+      if (node.phase !== "key" || !absent(node.key) || node.call !== undefined || node.conversion !== undefined)
+        throw new TypeError("Invalid Locale query frame.");
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, ["result"]);
+      if (node.operation === "Intl.Locale.getTimeZones" && absent(progress.result)) return;
+      reference(progress.result, node.operation === "Intl.Locale.getWeekInfo" || node.operation === "Intl.Locale.getTextInfo"
+        ? ["object", "guest-object"] : ["array", "guest-array"]);
+    }
     if (node.operation === "Intl.Locale.maximize" || node.operation === "Intl.Locale.minimize") {
       if (node.phase !== "key" || !absent(node.key) || node.call !== undefined || node.conversion !== undefined) throw new TypeError("Invalid Locale result frame.");
       const progress = record(reference(node.state, ["object"]).entries);

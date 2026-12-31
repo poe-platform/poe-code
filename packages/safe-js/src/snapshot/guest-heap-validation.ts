@@ -3865,13 +3865,13 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid relative time frame.");
       const progress = record(reference(node.state, ["object"]).entries), index = integer(progress.index);
       fields(progress, ["phase", "index"], ["value", "unit"]);
-      if (!["number", "unit", "format"].includes(String(progress.phase))) throw new TypeError("Invalid relative time phase.");
+      if (!["number", "unit", "admit", "format"].includes(String(progress.phase))) throw new TypeError("Invalid relative time phase.");
       if (progress.phase === "number") {
         if (progress.value !== undefined) throw new TypeError("Unexpected relative time value.");
       } else if (typeof progress.value !== "number" && (progress.value === null || typeof progress.value !== "object" || record(progress.value).kind !== "number"))
         throw new TypeError("Invalid relative time value.");
-      if (progress.phase === "format") {
-        if (typeof progress.unit !== "string" || index > progress.unit.length || node.conversion !== undefined || node.call !== undefined)
+      if (progress.phase === "admit" || progress.phase === "format") {
+        if (typeof progress.unit !== "string" || (progress.phase === "admit" ? index !== 0 : index > progress.unit.length) || node.conversion !== undefined || node.call !== undefined)
           throw new TypeError("Invalid relative time scan.");
       } else if (progress.unit !== undefined || index !== 0 || node.conversion === undefined)
         throw new TypeError("Invalid relative time conversion.");

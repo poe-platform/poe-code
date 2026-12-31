@@ -1,11 +1,11 @@
 import {reflectionMethods} from "../reflection-frame.js";
 import type { PropertyOperationState } from "../property-operation-state.js";
-import type { Budget } from "../budget.js";
+import {isFatalSandboxError, resumableBudgetErrors, type Budget} from "../budget.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
 import { readPropertyDescriptor } from "../accessors.js";
 import { createIntlSupportedLocalesOf, canonicalizeGuestLocales, convertIntlOption, intlOptionsObject, readIntlProperty, type LocaleListState, type IntlOptionState } from "../intl-options.js";
 import { createSandboxRelativeTimeFormat, formatRelativeTime, relativeTimeFormatState, relativeTimeFormatOptions } from "../intl-relativetimeformat.js";
-import { sandboxNumber, sandboxString } from "../string-coercion.js";
+import { objectToPrimitive, sandboxNumber } from "../string-coercion.js";
 import { createIntrinsicObject, getSandboxPropertyDescriptor, materializeFunctionProperties, setSandboxPrototype } from "../object-model.js";
 import { retainValues } from "../resources.js";
 import { allocateIntrinsicData, allocateProducedSandboxValue, createSandboxClosure, type SandboxClosure, type SandboxValue } from "../values.js";
@@ -90,7 +90,7 @@ export function createRelativeTimeFormatConstructor(realmBudget: Budget): Sandbo
         relativeTimeFormatState(receiver);
         const frame = context?.reflectionFrame;
         const state = (frame?.state ?? {phase: "number", index: 0}) as {
-          phase: "number" | "unit" | "format"; index: number; value?: number; unit?: string;
+          phase: "number" | "unit" | "admit" | "format"; index: number; value?: number; unit?: string;
         };
         if (frame !== undefined) frame.state = state;
         const release = retainValues(budget, () => [receiver, input, unit, state]);
@@ -102,9 +102,21 @@ export function createRelativeTimeFormatConstructor(realmBudget: Budget): Sandbo
             state.phase = "unit";
           }
           if (state.phase === "unit") {
-            state.unit = await sandboxString(unit, budget, context, new Set(),
-              frame === undefined ? undefined : frame.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+            const primitive = unit !== null && typeof unit === "object"
+              ? await objectToPrimitive(unit, budget, context, new Set(), "string", false,
+                frame === undefined ? undefined : frame.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}) : unit;
+            if (typeof primitive === "symbol") throw new TypeError("Cannot convert a Symbol value to a string");
+            if (typeof primitive === "function") throw new TypeError("Expected a sandbox value.");
+            state.unit = String(primitive);
             if (frame !== undefined) delete frame.conversion;
+            state.phase = "admit";
+          }
+          if (state.phase === "admit") {
+            try {budget.allocateString(state.unit!);}
+            catch (error) {
+              if (frame !== undefined && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+              throw error;
+            }
             state.phase = "format";
           }
           while (state.index < state.unit!.length) {budget.visitNode(); state.index++;}

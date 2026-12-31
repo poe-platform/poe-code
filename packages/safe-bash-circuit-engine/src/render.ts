@@ -1018,7 +1018,11 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       && !(element.kind === "rail" && element.params[0] === 0)) label = "";
     if (label) {
       const vertical = Math.abs(dy) > Math.abs(dx);
-      const halfWidth = Array.from(label).length * 3.5 + 3, mx = (x + ex) / 2, my = (y + ey) / 2;
+      const halfWidth = Array.from(label).length * 3.5 + 3;
+      // A one-terminal probe names its open endpoint. Centering its caption
+      // on a long lead can make it appear to label a neighboring device.
+      const pointProbe = element.kind === "probe" && element.type !== "p";
+      const mx = pointProbe ? ex : (x + ex) / 2, my = pointProbe ? ey : (y + ey) / 2;
       const relayTimer = element.kind === "relay-contact" && Boolean(element.flags & 4)
         && circuit.elements.some(e => e.kind === "relay-coil" && e.label === element.label && (e.params[6] === 1 || e.params[6] === 2));
       const clearance = element.kind === "relay-coil" || relayTimer ? 40 : element.kind === "led" || element.kind === "am-source" || element.kind === "fm-source" || ((element.kind === "voltage" || element.kind === "rail") && element.params[0]! > 0) ? 32 : 18;
@@ -1029,7 +1033,8 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         : [[mx, my - (element.kind === "relay-coil" || relayTimer ? 42 : element.kind === "led" ? 38 : 24)], [mx, my + 30]];
       if (!vertical && (element.kind === "ammeter" || element.kind === "probe" && element.flags & 2))
         candidates.push([mx + halfWidth + 24, my + 4], [mx - halfWidth - 24, my + 4]);
-      candidates.push([mx, Math.min(y, ey) - 12], [mx, Math.max(y, ey) + 30], [Math.min(x, ex) - halfWidth - 24, my + 4], [Math.max(x, ex) + halfWidth + 24, my + 4]);
+      if (pointProbe) candidates.push([ex, ey - 12], [ex, ey + 30], [ex + halfWidth + 24, ey + 4], [ex - halfWidth - 24, ey + 4]);
+      else candidates.push([mx, Math.min(y, ey) - 12], [mx, Math.max(y, ey) + 30], [Math.min(x, ex) - halfWidth - 24, my + 4], [Math.max(x, ex) + halfWidth + 24, my + 4]);
       const sides = [...candidates];
       for (const shift of [-20, 20, -40, 40]) for (const side of sides) {
         candidates.push([side[0]!, side[1]! + shift]);

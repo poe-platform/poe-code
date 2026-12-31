@@ -9,6 +9,8 @@ import {
   type PendingHostCallPolicyMode
 } from "./index.js";
 
+import {encodeReplayData} from "./snapshot/replay-data.js";
+
 type RunOptions = NonNullable<Parameters<typeof run>[1]>;
 type Surface = "module" | "bindings";
 
@@ -276,7 +278,16 @@ describe.each<Surface>(["module", "bindings"])("public named policy on %s", (sur
       })
     );
     const saved = JSON.parse(await dump(original));
-    if (legacy) delete saved.execution;
+    if (legacy) {
+      delete saved.execution;
+      saved.replay.version = 2;
+      saved.replay.calls[0].outcome = {status: "fulfilled", data: encodeReplayData(31)};
+      expect(await run(call.source, {...call.options(() => {
+        events.push("unexpected replacement");
+        return 31;
+      }), snapshot: restore(structuredClone(saved), {source: call.source})}))
+        .toMatchObject({ok: true, returnValue: 31});
+    }
     const unchanged = JSON.stringify(saved);
     registerPendingHostCallPolicy({
       moduleId: call.moduleId,

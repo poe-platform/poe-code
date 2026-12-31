@@ -867,7 +867,10 @@ export async function evaluateNode(
   if (replayWait !== undefined) await suspendJob(replayWait);
   if (context.generatorResume === undefined || context.generatorResume.completed) {
     try { assertPromiseExecutionAllowed(); context.budget.visitNode(); }
-    catch (error) { await suspendBudgetFailure(error, node, context); }
+    catch (error) {
+      if (isFatalSandboxError(error) && error.budget === "deadline") resumableBudgetErrors.add(error);
+      await suspendBudgetFailure(error, node, context);
+    }
     context.stats.nodeVisits += 1;
   }
 

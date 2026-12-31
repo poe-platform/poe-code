@@ -668,14 +668,17 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         }
         const aggregateSettlement = child.kind === "reflection-frame" && child.operation === "Promise.aggregate";
         if (aggregateSettlement) {
-          const progress = heap[String((child.state as {id: number}).id)] as {entries: {value: {id: number}}};
+          const progress = heap[String((child.state as {id: number}).id)] as {entries: {value?: {id: number}}};
           const entry = heap[String((callee?.entry as {id: number} | undefined)?.id)] as {called?: boolean; aggregate?: {id: number}} | undefined;
           const aggregate = heap[String(entry?.aggregate?.id)] as {remaining?: number; method?: string; values?: {id: number}; capability: {resolve: {id: number}; reject: {id: number}}} | undefined;
           const value = heap[String(progress.entries.value?.id)] as {errorType?: string} | undefined;
-          const call = child.call as {tail?: true; callee: {id: number}};
-          if (constructingCall || callee?.kind !== "aggregate-handler" || entry?.called !== true || aggregate?.remaining !== 0 ||
+          const call = child.call as {tail?: true; callee: {id: number}} | undefined;
+          if (constructingCall || callee?.kind !== "aggregate-handler" || aggregate === undefined || (call === undefined
+            ? progress.entries.value !== undefined || !(aggregate.method === "allSettled" && entry?.called === false && aggregate.remaining !== undefined && aggregate.remaining > 0 ||
+                aggregate.method === "any" && entry?.called === true && aggregate.remaining === 0)
+            : entry?.called !== true || aggregate.remaining !== 0 ||
               (aggregate.method === "any" ? value?.errorType !== "AggregateError" : progress.entries.value?.id !== aggregate.values?.id) ||
-              call.tail !== true && call.callee.id !== aggregate.capability[aggregate.method === "any" ? "reject" : "resolve"].id)
+              call.tail !== true && call.callee.id !== aggregate.capability[aggregate.method === "any" ? "reject" : "resolve"].id))
             throw new TypeError("Invalid aggregate settlement frame owner.");
         }
         const promiseResolution = child.kind === "reflection-frame" && child.operation === "Promise.fulfill";

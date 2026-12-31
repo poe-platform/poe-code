@@ -1343,11 +1343,14 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             const progress = record(reference(frame.state, ["object"]).entries);
             const entry = reference(callee.entry, ["aggregate-entry"]);
             const aggregate = reference(entry.aggregate, ["promise-aggregate"]);
-            const child = record(frame.call);
+            const child = frame.call === undefined ? undefined : record(frame.call);
             const capability = record(aggregate.capability);
-            if (callee.kind !== "aggregate-handler" || entry.called !== true || aggregate.remaining !== 0 ||
+            if (callee.kind !== "aggregate-handler" || (child === undefined
+              ? progress.value !== undefined || !(aggregate.method === "allSettled" && entry.called === false && integer(aggregate.remaining) > 0 ||
+                  aggregate.method === "any" && entry.called === true && aggregate.remaining === 0)
+              : entry.called !== true || aggregate.remaining !== 0 ||
                 (aggregate.method === "any" ? reference(progress.value).errorType !== "AggregateError" : reference(progress.value) !== reference(aggregate.values)) ||
-                child.tail !== true && reference(child.callee) !== reference(capability[aggregate.method === "any" ? "reject" : "resolve"]))
+                child.tail !== true && reference(child.callee) !== reference(capability[aggregate.method === "any" ? "reject" : "resolve"])))
               throw new TypeError("Invalid aggregate settlement callback owner.");
           } else if (frame.kind === "reflection-frame" && frame.operation === "Promise.fulfill") {
             const progress = record(reference(frame.state, ["object"]).entries);
@@ -2678,12 +2681,12 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         entry: ["promiseResolve", "iterator", "value"], "resolve-entry": ["promiseResolve", "iterator", "value", "handlers"],
         then: ["promiseResolve", "iterator", "entry", "handlers"],
         invoke: ["promiseResolve", "iterator", "entry", "handlers", "value", "previousReactions"],
-        finish: ["promiseResolve", "iterator", "result"], settle: ["promiseResolve", "iterator", "value"],
+        finish: ["promiseResolve", "iterator", "result"], settle: ["promiseResolve", "iterator"],
         close: ["promiseResolve", "iterator", "failure"], "close-call": ["promiseResolve", "iterator", "failure", "closeMethod"], reject: ["failure"]
       };
       if (!Object.hasOwn(phaseFields, phase)) throw new TypeError("Invalid aggregate factory phase.");
       fields(progress, ["phase", ...(phase === "capability" ? [] : ["represented"]), ...phaseFields[phase]!],
-        phase === "reject" ? ["promiseResolve", "iterator"] : []);
+        phase === "reject" ? ["promiseResolve", "iterator"] : phase === "settle" ? ["value"] : []);
       let aggregate: Record<string, unknown> | undefined;
       if (phase === "capability") {
         reference(progress.executor, ["capability-executor"]);
@@ -2694,6 +2697,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             aggregate.iteration !== (["close", "close-call", "reject"].includes(phase) ? "abrupt" : phase === "settle" ? "complete" : "active"))
           throw new TypeError("Invalid aggregate factory ownership.");
       }
+      if (phase === "settle" && node.call === undefined &&
+          (progress.value !== undefined || aggregate!.method !== "any" || aggregate!.remaining !== 0))
+        throw new TypeError("Invalid aggregate output admission.");
       if (progress.promiseResolve !== undefined) callable(progress.promiseResolve);
       if (progress.closeMethod !== undefined) callable(progress.closeMethod);
       if (progress.acquisition !== undefined) {
@@ -2847,13 +2853,17 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     if (node.operation === "Promise.aggregate") {
       const progress = record(reference(node.state, ["object"]).entries);
-      fields(progress, ["value"]);
-      reference(progress.value, objectKinds);
-      const child = record(node.call);
-      const args = array(reference(child.args, ["array"]).items);
-      if (child.getter !== undefined || child.construct !== undefined || child.tail !== true &&
-          (!absent(child.thisValue) || args.length !== 1 || reference(args[0]) !== reference(progress.value)))
-        throw new TypeError("Invalid aggregate settlement frame.");
+      fields(progress, [], ["value"]);
+      if (node.call === undefined) {
+        if (progress.value !== undefined) throw new TypeError("Invalid aggregate admission frame.");
+      } else {
+        reference(progress.value, objectKinds);
+        const child = record(node.call);
+        const args = array(reference(child.args, ["array"]).items);
+        if (child.getter !== undefined || child.construct !== undefined || child.tail !== true &&
+            (!absent(child.thisValue) || args.length !== 1 || reference(args[0]) !== reference(progress.value)))
+          throw new TypeError("Invalid aggregate settlement frame.");
+      }
     }
     if (node.operation === "Promise.fulfill") {
       const progress = record(reference(node.state, ["object"]).entries);

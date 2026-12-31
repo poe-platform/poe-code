@@ -8,7 +8,7 @@ import {runCallTrampoline} from "./tail-call.js";
 import {importGroupContext, promiseImportGroups} from "./import-group.js";
 import { createIteratorResult } from "./iterator-result.js";
 import { restoreSandboxIterator } from "./iteration.js";
-import { SandboxError, Budget, isFatalSandboxError } from "./budget.js";
+import { SandboxError, Budget, isFatalSandboxError, resumableBudgetErrors } from "./budget.js";
 import { isFatalHostError } from "./host-call.js";
 import { getFunctionRealmPrototype, registerFunctionRealm } from "./function-realm.js";
 import { guestProxyStates } from "./guest-proxy.js";
@@ -972,9 +972,10 @@ async function settleIterable(
         }
       } catch (error) {
         if (isFatalSandboxError(error) || isFatalHostError(error)) {
-          if (!(isFatalSandboxError(error) && error.budget === "steps" && frame !== undefined) &&
-              ["entry", "resolve-entry", "then", "invoke"].includes(progress.phase)) await closeIterator(iterator!, true);
-          if (isSandboxPromise(capability.promise)) observeSandboxPromise(capability.promise, frame !== undefined && isFatalSandboxError(error) && error.budget === "steps");
+          const checkpoint = frame !== undefined && isFatalSandboxError(error) &&
+            (error.budget === "steps" || resumableBudgetErrors.has(error));
+          if (!checkpoint && ["entry", "resolve-entry", "then", "invoke"].includes(progress.phase)) await closeIterator(iterator!, true);
+          if (isSandboxPromise(capability.promise)) observeSandboxPromise(capability.promise, checkpoint);
           throw error;
         }
         if (progress.phase === "reject") throw error;
@@ -998,11 +999,16 @@ async function completePromiseAggregate(aggregate: PromiseAggregateState, budget
   const frame = context?.reflectionFrame?.operation === "Promise.aggregate" || context?.reflectionFrame?.operation === `Promise.${method}` ? context.reflectionFrame : undefined;
   let value = (frame?.state as {value: SandboxValue} | undefined)?.value;
   if (frame?.state === undefined || !Object.hasOwn(frame.state as object, "value")) {
-    if (method === "any") {
-      const error = createSubsetErrorValue("AggregateError", "All promises were rejected", [], budget);
-      Object.defineProperty(error, "errors", {value: values, writable: true, configurable: true});
-      value = budgetIfNeeded(error, {budget, context});
-    } else value = budgetIfNeeded(values, {budget, context});
+    try {
+      if (method === "any") {
+        const error = createSubsetErrorValue("AggregateError", "All promises were rejected", [], budget);
+        Object.defineProperty(error, "errors", {value: values, writable: true, configurable: true});
+        value = budgetIfNeeded(error, {budget, context});
+      } else value = budgetIfNeeded(values, {budget, context});
+    } catch (error) {
+      if (frame !== undefined && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+      throw error;
+    }
     if (frame !== undefined) Object.assign(frame.state ??= {}, {value});
   }
   await invokeBuiltinClosure(method === "any" ? capability.reject : capability.resolve, [value], budget, context, undefined);
@@ -1017,10 +1023,17 @@ export function createPromiseAggregateHandler(entry: PromiseAggregateEntry, acti
     call: async ([settlement], invocation = context) => {
       const frame = invocation?.reflectionFrame?.operation === "Promise.aggregate" ? invocation.reflectionFrame : undefined;
       if (entry.called && frame?.state === undefined) return undefined;
+      if (frame !== undefined) frame.state ??= {};
       const executionBudget = budget.forExecution(invocation?.execution?.budget ?? budget);
       if (!entry.called) {
         const {method, values} = aggregate;
-        if (method === "allSettled") executionBudget.allocateString(action);
+        if (method === "allSettled") {
+          try {executionBudget.allocateString(action);}
+          catch (error) {
+            if (frame !== undefined && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+            throw error;
+          }
+        }
         entry.called = true;
         if (method === "allSettled") {
           const result = action === "fulfilled" ? {status: action, value: settlement} : {status: action, reason: settlement};

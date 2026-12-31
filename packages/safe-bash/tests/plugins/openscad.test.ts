@@ -118,9 +118,11 @@ test("OpenSCAD forwards SDK customizer presets through lazy loading", async cont
   const shell = new Shell({ fs });
   context.after(() => shell.dispose());
   shell.use(core.openScadCommands({ parameterFile: "/sizes.json", parameterSet: "Large" }));
-  const result = await shell.exec("openscad /model.scad -o /model.echo");
+  const result = await shell.exec("openscad /model.scad -o /model.echo -o /model.param");
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/model.echo")), "ECHO: 24\n");
+  const parameters = JSON.parse(new TextDecoder().decode(await readFuseFile(fs, "/model.param")));
+  assert.deepEqual(parameters, { title: "model", parameters: [{ name: "diameter", group: "Parameters", type: "number", initial: 24, step: 1 }] });
 });
 
 for (const factory of ["command", "commands", "plugin", "family"] as const) {

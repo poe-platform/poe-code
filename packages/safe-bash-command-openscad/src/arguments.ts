@@ -1,4 +1,4 @@
-import type { ExportOptions } from "openscad-engine";
+import type { ExportOptions, PdfOptions } from "openscad-engine";
 
 export type OutputFormat = ExportOptions["format"] | "png" | "html" | "echo" | "csg";
 export interface Arguments {
@@ -18,12 +18,15 @@ export interface Arguments {
   preview?: boolean;
   help: boolean;
   version: boolean;
+  helpExport: boolean;
+  pdf: PdfOptions;
 }
 
 export const help = `Usage: openscad [options] input.scad
 
   -o FILE                  Export a model, image or standalone HTML viewer
-  --export-format FORMAT   stl, asciistl, off, obj, amf, 3mf, wrl, svg, dxf, png, html, echo, csg
+  --export-format FORMAT   stl, asciistl, off, obj, amf, 3mf, wrl, pdf, svg, dxf, png, html, echo, csg
+  -O SECTION/KEY=VALUE     PDF export settings; see --help-export
   -D NAME=EXPRESSION       Override a model parameter; may be repeated
   -p FILE -P SET           Load a saved customizer parameter set
   --imgsize WIDTH,HEIGHT   PNG dimensions (default 800,600)
@@ -42,8 +45,55 @@ stdout; stdout requires --export-format. Includes and assets use the virtual
 filesystem and OPENSCADPATH. HTML includes its model and viewer for offline use.
 `;
 
+export const exportHelp = `PDF export settings: -O export-pdf/KEY=VALUE
+
+  paper-size          a6, a5, a4 (default), a3, letter, legal, tabloid
+  orientation         portrait (default), landscape, auto
+  show-filename       true or false (default)
+  show-scale          true (default) or false
+  show-scale-message  true (default) or false
+  show-grid           true or false (default)
+  grid-size           1–100 mm (default 10)
+  fill                true or false (default)
+  fill-color          color name or #RRGGBB (default black)
+  stroke              true (default) or false
+  stroke-color        color name or #RRGGBB (default black)
+  stroke-width        0–999 mm (default 0.35)
+  add-meta-data       true (default) or false
+  meta-data-title, meta-data-author, meta-data-subject, meta-data-keywords
+                      Unicode document metadata
+
+PDF preserves true millimeter scale; oversized models are clipped to the page.
+Ruler ticks remain 10 mm apart regardless of grid-size.
+Example: -O export-pdf/paper-size=letter -O export-pdf/show-grid=true
+`;
+
+function pdfSetting(setting: string, pdf: PdfOptions): void {
+  const equal = setting.indexOf("=");
+  if (!setting.startsWith("export-pdf/") || equal < 0) throw new Error(`unsupported export setting '${setting}'`);
+  const key = setting.slice(11, equal), value = setting.slice(equal + 1);
+  const booleans = { "show-filename": "showFilename", "show-scale": "showScale", "show-scale-message": "showScaleMessage", "show-grid": "showGrid", "add-meta-data": "addMetadata", fill: "fill", stroke: "stroke" } as const;
+  const strings = { "fill-color": "fillColor", "stroke-color": "strokeColor", "meta-data-title": "title", "meta-data-author": "author", "meta-data-subject": "subject", "meta-data-keywords": "keywords" } as const;
+  if (Object.hasOwn(booleans, key)) {
+    if (value !== "true" && value !== "false") throw new Error(`export setting '${key}' requires true or false`);
+    pdf[booleans[key as keyof typeof booleans]] = value === "true";
+  } else if (Object.hasOwn(strings, key)) pdf[strings[key as keyof typeof strings]] = value;
+  else if (key === "paper-size") {
+    const papers = ["a6", "a5", "a4", "a3", "letter", "legal", "tabloid"] as const;
+    if (!(papers as readonly string[]).includes(value)) throw new Error(`invalid export paper size '${value}'`);
+    pdf.paperSize = value as typeof papers[number];
+  } else if (key === "orientation") {
+    if (value !== "portrait" && value !== "landscape" && value !== "auto") throw new Error(`invalid export orientation '${value}'`);
+    pdf.orientation = value;
+  } else if (key === "grid-size" || key === "stroke-width") {
+    const number = Number(value), minimum = key === "grid-size" ? 1 : 0, maximum = key === "grid-size" ? 100 : 999;
+    if (!value.trim() || !Number.isFinite(number) || number < minimum || number > maximum) throw new Error(`export setting '${key}' requires a number between ${minimum} and ${maximum}`);
+    if (key === "grid-size") pdf.gridSize = number; else pdf.strokeWidth = number;
+  } else throw new Error(`unsupported export setting '${key}'`);
+}
+
 export function parseArguments(args: readonly string[]): Arguments {
-  const result: Arguments = { input: "-", outputs: [], defines: [], width: 800, height: 600, projection: "orthographic", quiet: false, hardwarnings: false, help: false, version: false };
+  const result: Arguments = { input: "-", outputs: [], defines: [], width: 800, height: 600, projection: "orthographic", quiet: false, hardwarnings: false, help: false, version: false, helpExport: false, pdf: {} };
   const outputs: string[] = []; let format: string | undefined, input = false, end = false;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
@@ -58,6 +108,8 @@ export function parseArguments(args: readonly string[]): Arguments {
     if (!end && name === "-o") outputs.push(value());
     else if (!end && arg.startsWith("-o") && !arg.startsWith("--") && arg.length > 2) outputs.push(arg.slice(2));
     else if (!end && name === "--export-format") format = value();
+    else if (!end && (name === "-O" || name === "--O")) pdfSetting(value(), result.pdf);
+    else if (!end && arg.startsWith("-O") && arg.length > 2) pdfSetting(arg.slice(2), result.pdf);
     else if (!end && name === "-D") result.defines.push(value());
     else if (!end && (name === "-p" || name === "--p")) result.parameterFile = value();
     else if (!end && (name === "-P" || name === "--P")) result.parameterSet = value();
@@ -84,16 +136,17 @@ export function parseArguments(args: readonly string[]): Arguments {
     else if (!end && arg === "--preview") result.preview = true;
     else if (!end && (arg === "--viewall" || arg === "--autocenter")) continue;
     else if (!end && (arg === "--help" || arg === "-h")) result.help = true;
+    else if (!end && arg === "--help-export") result.helpExport = true;
     else if (!end && (arg === "--version" || arg === "-v")) result.version = true;
     else if (!end && arg.startsWith("-") && arg !== "-") throw new Error(`unknown option '${arg}'`);
     else { if (input) throw new Error("expected one input SCAD file"); result.input = arg; input = true; }
   }
-  if (result.help || result.version) return result;
+  if (result.help || result.version || result.helpExport) return result;
   if (!outputs.length) throw new Error("an output is required; use -o FILE or -o - --export-format FORMAT");
   for (const filename of outputs) {
     let selected = (format ?? filename.slice(filename.lastIndexOf(".") + 1)).toLowerCase();
     if (selected === "binstl") selected = "stl";
-    if (!["stl", "asciistl", "off", "obj", "amf", "3mf", "wrl", "svg", "dxf", "png", "html", "echo", "csg"].includes(selected)) throw new Error(`unsupported export format '${selected}'`);
+    if (!["stl", "asciistl", "off", "obj", "amf", "3mf", "wrl", "pdf", "svg", "dxf", "png", "html", "echo", "csg"].includes(selected)) throw new Error(`unsupported export format '${selected}'`);
     if (!filename) throw new Error("output filename must not be empty");
     result.outputs.push({ filename, format: selected as OutputFormat });
   }

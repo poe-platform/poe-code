@@ -1,13 +1,13 @@
 import {
   buildGeometry, decodeScadSource, encodePng, evaluateScad, exportCsg, exportGeometry, exportHtml, renderImage,
-  type Diagnostic, type Geometry, type ScadValue
+  type Diagnostic, type Geometry, type ScadValue, type PdfOptions
 } from "openscad-engine";
 import {
   collectBytes, commandRuntimeIdentity, getCommandArguments, InputByteBudget, pathOf,
   readFuseFileStream, writeBytes, writeFileOutput, writeFuseFile,
   type CommandDefinition, type VirtualShellPlugin
 } from "safe-bash-contracts";
-import { help, parseArguments, type Arguments } from "./arguments.js";
+import { help, exportHelp, parseArguments, type Arguments } from "./arguments.js";
 import { imageCamera } from "./camera.js";
 import { customizerDefinitions } from "./customizer.js";
 
@@ -34,6 +34,7 @@ export interface OpenScadCommandsOptions {
   readonly libraryPaths?: readonly string[];
   readonly parameterFile?: string;
   readonly parameterSet?: string;
+  readonly pdf?: PdfOptions;
 }
 
 export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): CommandDefinition {
@@ -54,8 +55,8 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
         let args: Arguments;
         try { args = parseArguments(values); }
         catch (error) { await writeBytes(context.stderr, new TextEncoder().encode(`openscad: ${error instanceof Error ? error.message : String(error)}\n`), context.signal); return { exitCode: 1 }; }
-        if (args.help || args.version) {
-          await writeBytes(context.stdout, new TextEncoder().encode(args.help ? help : "openscad (independent Safe Bash engine)\n"), context.signal);
+        if (args.help || args.version || args.helpExport) {
+          await writeBytes(context.stdout, new TextEncoder().encode(args.help ? help : args.helpExport ? exportHelp : "openscad (independent Safe Bash engine)\n"), context.signal);
           return { exitCode: 0 };
         }
         if (args.outputs.some(output => output.filename === "-") && context.stdout.ownedOutput)
@@ -180,7 +181,10 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
             else if (output.format === "csg") bytes = new TextEncoder().encode(csg);
             else if (output.format === "png") bytes = encodePng(await renderImage(geometry!, { ...controls, width: args.width, height: args.height, camera: imageCamera(geometry!, args) }), controls.maxOutputBytes);
             else if (output.format === "html") bytes = new TextEncoder().encode(await exportHtml(geometry!, { ...controls, ...(args.title !== undefined ? { title: args.title } : {}) }));
-            else bytes = await exportGeometry(geometry!, { ...controls, format: output.format, ...(args.title !== undefined ? { title: args.title } : {}) });
+            else bytes = await exportGeometry(geometry!, { ...controls, format: output.format, ...(args.title !== undefined ? { title: args.title } : {}), pdf: {
+              filename: args.input === "-" ? "stdin.scad" : args.input.split("/").at(-1)!, ...options.pdf,
+              ...(args.title !== undefined ? { title: args.title } : {}), ...args.pdf
+            } });
             if (bytes.length > controls.maxOutputBytes) throw new RangeError("output byte limit exceeded");
           } catch (error) {
             context.signal.throwIfAborted(); if (hostFailure) throw hostFailure.reason;

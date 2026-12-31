@@ -1,6 +1,7 @@
 import type { GeometryBudget } from "./geometry-budget.js";
 import { CffFont } from "./cff.js";
 import { PairPositioning, type GlyphPosition } from "./gpos.js";
+import { GlyphSubstitution } from "./gsub.js";
 
 export interface FontPoint { x: number; y: number; on: boolean; cubic?: boolean }
 
@@ -21,6 +22,7 @@ export class OpenTypeFont {
   private readonly cmapEnd: number;
   private readonly cff?: CffFont;
   private readonly positioning?: PairPositioning;
+  private readonly substitution?: GlyphSubstitution;
   readonly outlineUnit: number;
 
   constructor(readonly bytes: Uint8Array) {
@@ -48,6 +50,8 @@ export class OpenTypeFont {
     this.outlineUnit = (cff ? 100 / 72 : 1.3888) / this.unitsPerEm;
     const gpos = this.tables.get("GPOS"), gdef = this.tables.get("GDEF");
     if (gpos) this.positioning = new PairPositioning(bytes.subarray(gpos.offset, gpos.offset + gpos.length), gdef && bytes.subarray(gdef.offset, gdef.offset + gdef.length));
+    const gsub = this.tables.get("GSUB");
+    if (gsub) this.substitution = new GlyphSubstitution(bytes.subarray(gsub.offset, gsub.offset + gsub.length), gdef && bytes.subarray(gdef.offset, gdef.offset + gdef.length));
     this.verticalMetricsCount = this.tables.has("vhea") ? this.view.getUint16(this.table("vhea", 36) + 34) : 0;
     if (this.tables.has("vhea")) {
       if (!this.verticalMetricsCount || this.verticalMetricsCount > this.glyphCount) throw new TypeError("invalid vertical font metric count");
@@ -165,15 +169,16 @@ export class OpenTypeFont {
     return { ascent, descent, maxAscent: this.view.getInt16(head + 42), maxDescent: this.view.getInt16(head + 38), interline: ascent - descent + this.view.getInt16(hhea + 8) };
   }
 
-  verticalMetrics(glyph: number, bounds: [number, number, number, number] | undefined): { advance: number; originY: number; minX: number; maxX: number } {
-    const [minX, minY, maxX, maxY] = bounds ?? [0, 0, 0, 0];
+  verticalMetrics(glyph: number, bounds: [number, number, number, number] | undefined): { advance: number; originX: number; originY: number } {
+    const [minX, minY, , maxY] = bounds ?? [0, 0, 0, 0];
     if (this.verticalMetricsCount && glyph < this.glyphCount) {
       const base = this.table("vmtx", 0), count = this.verticalMetricsCount;
       const advance = this.view.getUint16(base + Math.min(glyph, count - 1) * 4);
       const bearing = this.view.getInt16(base + (glyph < count ? glyph * 4 + 2 : count * 4 + (glyph - count) * 2));
-      return { advance, originY: maxY + bearing, minX, maxX };
+      return { advance, originX: this.advance(glyph) / 2, originY: maxY + bearing };
     }
-    return { advance: this.verticalAdvance, originY: maxY + Math.trunc((this.verticalAdvance - (maxY - minY)) / 2), minX, maxX };
+    return { advance: this.verticalAdvance, originX: this.cff ? minX : this.advance(glyph) / 2,
+      originY: this.cff ? maxY : maxY + Math.trunc((this.verticalAdvance - (maxY - minY)) / 2) };
   }
 
   kerning(left: number, right: number): number {
@@ -199,7 +204,14 @@ export class OpenTypeFont {
     return result;
   }
 
-  *position(glyphs: GlyphPosition[], step: () => boolean, allocate: (count: number) => void): Generator<void> {
+  *position(glyphs: GlyphPosition[], step: () => boolean, allocate: (count: number) => void, vertical = false): Generator<void> {
+    if (this.substitution) yield* this.substitution.apply(glyphs, vertical, step, allocate);
+    const layout = this.substitution ?? this.positioning;
+    if (layout) for (const glyph of glyphs) {
+      if (step()) yield;
+      if (layout.isMark(glyph.id)) { glyph.mark = true; glyph.advanceX -= this.advance(glyph.id); }
+    }
+    if (vertical) return;
     if (this.positioning && (yield* this.positioning.apply(glyphs, step, allocate))) return;
     for (let i = 0; i + 1 < glyphs.length; i++) {
       if (step()) yield;

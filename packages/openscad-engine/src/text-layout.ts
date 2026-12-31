@@ -51,7 +51,7 @@ export function* layoutText(parameters: TextParameters, font: OpenTypeFont, step
     const id = font.glyphId(character.codePointAt(0)!);
     positioned.push({ id, x: 0, y: 0, advanceX: 0, advanceY: 0 });
   }
-  if (!vertical) yield* font.position(positioned, step, allocate);
+  yield* font.position(positioned, step, allocate, vertical);
   let advance = 0, advanceY = 0, minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   let ascent = -Infinity, descent = Infinity;
   for (const placement of positioned) {
@@ -59,7 +59,7 @@ export function* layoutText(parameters: TextParameters, font: OpenTypeFont, step
     const id = placement.id;
     const bounds = yield* font.bounds(id, step, allocate);
     const verticalMetrics = vertical ? font.verticalMetrics(id, bounds) : undefined;
-    const x = vertical ? -metric(font.advance(id) / 2) : advance + metric(placement.x);
+    const x = verticalMetrics ? -metric(verticalMetrics.originX) : advance + metric(placement.x);
     const y = verticalMetrics ? -advance - metric(verticalMetrics.originY) : advanceY + metric(placement.y);
     result.glyphs.push({ id, x, y });
     if (bounds) {
@@ -68,7 +68,7 @@ export function* layoutText(parameters: TextParameters, font: OpenTypeFont, step
       maxX = Math.max(maxX, x + right); maxY = Math.max(maxY, y + top);
       ascent = Math.max(ascent, top); descent = Math.min(descent, bottom);
     }
-    advance += (verticalMetrics ? metric(verticalMetrics.advance) : metric(font.advance(id)) + metric(placement.advanceX)) * parameters.spacing;
+    advance += (verticalMetrics ? placement.mark ? 0 : metric(verticalMetrics.advance) : metric(font.advance(id)) + metric(placement.advanceX)) * parameters.spacing;
     advanceY += metric(placement.advanceY) * parameters.spacing;
   }
   result.advance = vertical ? [0, -advance * scale] : [advance * scale, advanceY * scale];

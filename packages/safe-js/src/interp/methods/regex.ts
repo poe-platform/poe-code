@@ -17,11 +17,11 @@ import { invokeBuiltinClosure } from "../builtin-call.js";
 import { getSandboxPropertyDescriptor, getSandboxPrototype, hasExplicitSandboxPrototype, setSandboxPrototype } from "../object-model.js";
 import { readPropertyDescriptor } from "../accessors.js";
 import { retainValues } from "../resources.js";
-import { objectToPrimitive, sandboxNumber, sandboxString } from "../string-coercion.js";
+import { objectToPrimitive, sandboxNumber } from "../string-coercion.js";
 import { setSandboxProperty } from "../interpreter.js";
 
 type RegexSearchState = {
-  phase: "input" | "previous" | "reset" | "exec" | "current" | "restore" | "index";
+  phase: "input" | "input-admit" | "previous" | "reset" | "exec" | "current" | "restore" | "index";
   property: PropertyOperationState; conversion?: PrimitiveConversionState; exec?: RegexExecState;
   string?: string; previous?: SandboxValue; result?: SandboxValue;
 };
@@ -39,9 +39,14 @@ export async function regexSearch(target: SandboxValue, input: SandboxValue, bud
   };
   try {
     if (state.phase === "input") {
-      state.string = await sandboxString(input, budget, context, undefined,
-        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
-      delete state.conversion; state.phase = "previous";
+      const primitive = input !== null && typeof input === "object"
+        ? await objectToPrimitive(input, budget, context, new Set(), "string", false,
+          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}) : input;
+      if (typeof primitive === "symbol") throw new TypeError("Cannot convert a Symbol value to a string");
+      state.string = String(primitive); delete state.conversion; state.phase = "input-admit";
+    }
+    if (state.phase === "input-admit") {
+      budget.allocateString(state.string!); state.phase = "previous";
     }
     if (state.phase === "previous") {
       state.previous = await read(target, "lastIndex"); state.property = {phase: "init"}; state.phase = "reset";
@@ -63,6 +68,9 @@ export async function regexSearch(target: SandboxValue, input: SandboxValue, bud
       state.property = {phase: "init"}; state.phase = "index";
     }
     return state.result === null ? -1 : await read(state.result, "index");
+  } catch (error) {
+    if (frame !== undefined && state.phase === "input-admit" && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+    throw error;
   } finally { release(); }
 }
 
@@ -177,7 +185,7 @@ export function setRegexMember(
 }
 
 type RegexExecutionState = {
-  phase: "input" | "exec" | "cursor" | "match" | "result";
+  phase: "input" | "input-admit" | "exec" | "cursor" | "match" | "result";
   lastIndex?: number; matcher?: RegexMatchProgress;
   input?: string; cursor?: SandboxValue; conversion?: PrimitiveConversionState; exec?: RegexExecState;
 };
@@ -204,12 +212,16 @@ export async function callRegexMethod(
   const release = retainValues(budget, () => [target, ...args, state]);
   try {
     if (state.phase === "input") {
-      const input = await sandboxString(args[0], budget, context, undefined,
-        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
-      if (typeof args[0] !== "string") state.input = input;
-      delete state.conversion; state.phase = "exec";
+      const value = args[0];
+      const primitive = value !== null && typeof value === "object"
+        ? await objectToPrimitive(value, budget, context, new Set(), "string", false,
+          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}) : value;
+      if (typeof primitive === "symbol") throw new TypeError("Cannot convert a Symbol value to a string");
+      if (typeof value !== "string") state.input = String(primitive);
+      delete state.conversion; state.phase = "input-admit";
     }
     const input = typeof args[0] === "string" ? args[0] : state.input!;
+    if (state.phase === "input-admit") {budget.allocateString(input); state.phase = "exec";}
     if (methodName === "test") {
       release();
       return await regexExec(target, input, budget, context, state.exec ??= {phase: "read", property: {phase: "init"}}) !== null;
@@ -228,7 +240,8 @@ export async function callRegexMethod(
     }
     return toMatchArray(state.matcher!.match!, input, budget);
   } catch (error) {
-    if (isFatalSandboxError(error) && (state.phase === "result" && error.budget === "arrayLength" ||
+    if (isFatalSandboxError(error) && (state.phase === "input-admit" && error.budget === "stringLength" ||
+        state.phase === "result" && error.budget === "arrayLength" ||
         state.phase === "match" && error.budget === "dataSize"))
       resumableBudgetErrors.add(error);
     throw error;

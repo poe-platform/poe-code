@@ -13,6 +13,7 @@ openscad mount.scad -o mount.csg
 openscad mount.scad -o mount.wrl
 openscad mount.scad -o mount.pov --camera=30,-40,25,0,0,0
 openscad mount.scad -o mount.param
+openscad mount.scad -o mount.ast
 openscad profile.scad -o profile.svg
 openscad profile.scad -o profile.pdf -O export-pdf/paper-size=letter
 ```
@@ -92,6 +93,14 @@ title. Parameter export evaluates the source for echoes and diagnostics but
 does not build meshes or load geometry assets. When exporting only parameters,
 a model assertion still allows metadata to be exported; resource limits and
 cancellation remain enforced.
+
+AST output preserves parsed declarations, expressions, numeric precision and
+display modifiers without evaluating the model or opening its libraries and
+geometry assets. It includes CLI, SDK and saved-preset overrides; SDK function
+values cannot be serialized. Include/use paths remain references, so save the
+output beside the source. Comments and customizer annotations are omitted.
+The output preserves declaration order and modifiers, unlike native OpenSCAD's
+normalized debug AST dump. It uses the same input, syntax and output limits.
 
 CSG output contains evaluated parameters, transforms and Boolean operations in
 SCAD-compatible source syntax. It preserves references to asset filenames and

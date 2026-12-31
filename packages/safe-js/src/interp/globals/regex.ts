@@ -18,8 +18,8 @@ import {
   type SandboxValue
 } from "../values.js";
 import { CompileScope } from "../regex/compile-guard.js";
-import { SandboxError, type Budget, type CompileOwner } from "../budget.js";
-import { sandboxNumber, sandboxString } from "../string-coercion.js";
+import { SandboxError, isFatalSandboxError, resumableBudgetErrors, type Budget, type CompileOwner } from "../budget.js";
+import { objectToPrimitive, sandboxNumber, sandboxString } from "../string-coercion.js";
 import { createIntrinsicObject, getSandboxPropertyDescriptor, getSandboxPrototype, installRegexPrototype, materializeFunctionProperties, registerIntrinsicObject, setSandboxPrototype, storePrototype } from "../object-model.js";
 import { accessorAdapter, readPropertyDescriptor } from "../accessors.js";
 import { callRegexMethod, getRegexMember, regexFlagProperties, regexSearch, type RegexMethodName } from "../methods/regex.js";
@@ -45,7 +45,7 @@ type RegexCompileState = {
 };
 
 type RegexMatchAllState = {
-  phase: "input" | "constructor" | "species" | "flags" | "flags-string" | "construct" | "cursor" | "cursor-number" | "set" | "iterator";
+  phase: "input" | "input-admit" | "constructor" | "species" | "flags" | "flags-string" | "construct" | "cursor" | "cursor-number" | "set" | "iterator";
   property: PropertyOperationState; conversion?: PrimitiveConversionState;
   string?: string; species?: SandboxValue; field?: SandboxValue; flags?: string; matcher?: SandboxValue; cursor?: number;
 };
@@ -303,7 +303,15 @@ export function createRegexGlobals(options: { budget: Budget; compileOwner?: Com
           state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
         try {
           if (state.phase === "input") {
-            state.string = await string(args[0]); delete state.conversion; state.phase = "constructor";
+            const input = args[0];
+            const primitive = input !== null && typeof input === "object"
+              ? await objectToPrimitive(input, budget, context, new Set(), "string", false,
+                state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}) : input;
+            if (typeof primitive === "symbol") throw new TypeError("Cannot convert a Symbol value to a string");
+            state.string = String(primitive); delete state.conversion; state.phase = "input-admit";
+          }
+          if (state.phase === "input-admit") {
+            budget.allocateString(state.string!); state.phase = "constructor";
           }
           if (state.phase === "constructor") {
             state.field = await read(target, "constructor"); state.species = constructor; state.phase = "species";
@@ -338,6 +346,9 @@ export function createRegexGlobals(options: { budget: Budget; compileOwner?: Com
           }
           return restoreSandboxRegExpIterator({matcher: state.matcher, input: state.string!, exhausted: false,
             global: state.flags!.includes("g"), unicode: state.flags!.includes("u") || state.flags!.includes("v")}, undefined, budget, state.property.lookup ??= {});
+        } catch (error) {
+          if (frame !== undefined && state.phase === "input-admit" && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+          throw error;
         } finally { release(); }
       } }),
     writable: true, configurable: true

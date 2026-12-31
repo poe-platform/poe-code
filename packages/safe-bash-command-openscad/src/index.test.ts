@@ -15,6 +15,76 @@ async function run(args: string[], source = "cube([2,3,4]);", options: OpenScadC
 }
 
 test.each([
+  { args: ["model.scad", "-o", "out.ast"] },
+  { args: ["-", "-o", "-", "--export-format=ast"] }
+])("exports syntax without evaluating expressions or reading assets: $args", async ({ args }) => {
+  const source = 'include <missing.scad> function forever()=forever(); assert(false)import("missing.stl");echo(forever());';
+  const result = await run(args, source, { limits: { maxSteps: 0, maxVertices: 0, maxFaces: 0, maxFiles: 1 } });
+  expect(result.stderr).toBe("");
+  expect(result.exitCode).toBe(0);
+  const text = new TextDecoder().decode(args.includes("out.ast") ? await readFuseFile(result.fs, "/out.ast") : result.stdout);
+  expect(text).toContain("include <missing.scad>");
+  expect(text).toContain("function forever()");
+  expect(text).toContain("assert(false)");
+});
+
+test("preserves exact SDK and CLI declarations in AST output", async () => {
+  const result = await run(["model.scad", "-o", "out.ast", "-D", "a=7"], 'a=1;b=2;echo(a,b,s,vector,range,obj);cube([a,b,obj.key]);', {
+    defines: { a: 5, b: 0.1234567890123456, s: 'é\n"\\', vector: [true, undefined, -0], range: { kind: "range", start: 1, step: 2, end: 5 }, obj: { kind: "object", members: new Map([["key", 9]]) } }
+  });
+  expect(result.exitCode).toBe(0);
+  const model = await evaluateScad(new TextDecoder().decode(await readFuseFile(result.fs, "/out.ast")));
+  expect(model.echoes[0]?.text).toBe('ECHO: 7, 0.123457, "é\n"\\", [true, undef, 0], [1 : 2 : 5], { key : 9 }');
+  expect(model.scene[0]?.parameters.size).toEqual([7, 0.1234567890123456, 9]);
+});
+
+test("bounds SDK declarations and rejects function values in AST exports", async () => {
+  const nodes = await run(["model.scad", "-o", "out.ast"], "", { defines: { a: [1,2,3] }, limits: { maxNodes: 2 } });
+  expect(nodes.exitCode).toBe(1);
+  expect(nodes.stderr).toContain("syntax node limit");
+  const functions = await run(["model.scad", "-o", "out.ast"], "", { defines: { a: { kind: "builtin", name: "sin" } } });
+  expect(functions.exitCode).toBe(1);
+  expect(functions.stderr).toContain("cannot serialize SDK function values");
+});
+
+test("preserves sparse SDK vectors as undefined elements in AST output", async () => {
+  const vector: number[] = []; vector[2] = 3;
+  const result = await run(["model.scad", "-o", "out.ast"], "echo(vector);", { defines: { vector } });
+  expect(result.exitCode, result.stderr).toBe(0);
+  const exported = await evaluateScad(new TextDecoder().decode(await readFuseFile(result.fs, "/out.ast")));
+  expect(exported.echoes[0]?.text).toBe("ECHO: [undef, undef, 3]");
+});
+
+test("AST warnings respect quiet, hardwarnings and diagnostic limits", async () => {
+  const source = String.raw`echo("\q");`;
+  const warning = await run(["model.scad", "-o", "out.ast", "--hardwarnings"], source);
+  expect(warning.exitCode).toBe(1);
+  expect(warning.stderr).toContain("Undefined escape sequence");
+  const quiet = await run(["model.scad", "-o", "out.ast", "-q"], source);
+  expect(quiet.exitCode).toBe(0);
+  expect(quiet.stderr).toBe("");
+  const limited = await run(["model.scad", "-o", "out.ast"], source, { limits: { maxOutputBytes: 16 } });
+  expect(limited.exitCode).toBe(1);
+  expect(limited.stderr).toContain("output byte limit");
+});
+
+test("AST export shares output limits and rejects syntax errors", async () => {
+  const limited = await run(["model.scad", "-o", "a.ast", "-o", "b.ast"], "cube();", { limits: { maxOutputBytes: 8 } });
+  expect(limited.exitCode).toBe(1);
+  expect(limited.stderr).toContain("output byte limit");
+  const invalid = await run(["model.scad", "-o", "out.ast"], "cube(");
+  expect(invalid.exitCode).toBe(1);
+  expect(invalid.stderr).toContain("model.scad");
+});
+
+test("exports syntax alongside evaluated solids", async () => {
+  const result = await run(["model.scad", "-o", "out.ast", "-o", "out.off"], "a=2;cube(a);");
+  expect(result.exitCode).toBe(0);
+  expect(new TextDecoder().decode(await readFuseFile(result.fs, "/out.ast"))).toContain("cube(a)");
+  expect(new TextDecoder().decode(await readFuseFile(result.fs, "/out.off"))).toContain("OFF");
+});
+
+test.each([
   { args: ["model.scad", "-o", "out.pov"] },
   { args: ["-", "-o", "-", "--export-format=pov"] }
 ])("exports a standalone POV-Ray scene through files and streams: $args", async ({ args }) => {

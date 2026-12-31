@@ -2,6 +2,7 @@ import { sha256 } from "safe-bash-checksum-engine/sha256";
 import { bytesToHex } from "@noble/hashes/utils.js";
 
 import { assertSnapshotInactive } from "./interp/running-state.js";
+import type { HostCallReplay } from "./interp/host-call.js";
 import { deepCopyToSandbox } from "./interp/values.js";
 import { hashSource } from "./parse/hash.js";
 import { parseModule } from "./parse/parser.js";
@@ -83,7 +84,7 @@ export function migrateSnapshot(
         sourceHash: inspection.sourceHash,
         targetSourceHash,
         executionSemantics: inspection.executionSemantics,
-        replay: { version: 1, calls: inspection.calls },
+        replay: { version: (snapshot.replay as HostCallReplay).version, calls: inspection.calls },
         reconciliation: structuredClone(options.reconciliation)
       }
     ]

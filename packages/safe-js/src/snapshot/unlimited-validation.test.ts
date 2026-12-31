@@ -3,6 +3,33 @@ import { Budget } from "../interp/budget.js";
 import { parseModule } from "../parse/parser.js";
 import { validateInterpreterSnapshot } from "./validation.js";
 import { validateGuestHeapNode } from "./guest-heap-validation.js";
+import { serialize } from "./serialize.js";
+import { restore } from "./restore.js";
+import { restore as restoreDump } from "../restore.js";
+import { serializeSafeJSSnapshot } from "./dump-format.js";
+
+it.each([false, true])("restores numeric bindings below the source hash length (dump=%s)", publicDump => {
+  const source = "return x;";
+  let snapshot = serialize({source, currentAstNodeId: 1,
+    scopeChain: [{id: "module", bindings: {x: 42}}],
+    callStack: [], pendingPromises: [], moduleBindings: {}});
+  snapshot = JSON.parse(JSON.stringify(snapshot));
+  if (publicDump) snapshot = restoreDump(JSON.parse(serializeSafeJSSnapshot(snapshot)), {source});
+  const restored = restore(snapshot, {source, budget: new Budget({stringLength: 1})});
+  expect(restored.currentScope.lookup("x").value).toBe(42);
+  expect(() => restore(snapshot, {source: "return 43;", budget: new Budget({stringLength: 1})}))
+    .toThrow("source changed since snapshot was taken");
+});
+
+it.each([1, 2])("checks actual binding strings independently of source identity (length=%s)", length => {
+  const source = "return x;";
+  const snapshot = serialize({source, currentAstNodeId: 1,
+    scopeChain: [{id: "module", bindings: {x: "x".repeat(length)}}],
+    callStack: [], pendingPromises: [], moduleBindings: {}});
+  const restoreValue = () => restore(snapshot, {source, budget: new Budget({stringLength: 1})});
+  if (length === 1) expect(restoreValue().currentScope.lookup("x").value).toBe("x");
+  else expect(restoreValue).toThrow("$.scopeChain[0].bindings.x: exceeds string limit 1");
+});
 
 it("accepts more than 100000 call frames without a call-depth budget and enforces explicit budgets", () => {
   const source = parseModule("return 1");

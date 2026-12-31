@@ -500,7 +500,7 @@ export function validateInterpreterSnapshot(
   // collection limits below and retained data usage when restoring the graph.
   validateGenericValue(snapshot, "$", 0, dataState);
   const root = requireRecord(snapshot, "$");
-  requireNonEmptyString(root.sourceHash, "$.sourceHash", limits);
+  requireNonEmptyString(root.sourceHash, "$.sourceHash", dataState.limits);
   if (root.sourceType !== undefined && root.sourceType !== "module") fail("invalidValue", "$.sourceType", "unknown source grammar");
   requireNodeId(root.currentAstNodeId, "$.currentAstNodeId", nodeById);
   const scopes = requireArray(root.scopeChain, "$.scopeChain", state);

@@ -156,7 +156,7 @@ if (geometry) {
 }
 ```
 
-The HTML file contains its model, styles and viewer code. Open it offline in a
+The HTML file contains compressed model data, styles and viewer code. Open it offline in a
 browser with WebGL; no server or external assets are needed. Image rendering
 uses a software renderer and works without a browser. `camera` accepts `eye`,
 `target`, optional `up`, `projection`, `fieldOfView`, and orthographic `height`.

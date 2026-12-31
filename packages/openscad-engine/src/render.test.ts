@@ -93,8 +93,9 @@ test("keeps small translated models visible after the HTML viewer converts posit
   const html = await exportHtml(await geometry("translate([1e12,-1e12,1e12])cube([2,3,4]);"));
   const marker = '<script id="model" type="application/json">';
   const start = html.indexOf(marker) + marker.length;
-  const data = JSON.parse(html.slice(start, html.indexOf("</script>", start))) as { vertices: string };
-  const bytes = Uint8Array.from(atob(data.vertices), character => character.charCodeAt(0));
+  const data = JSON.parse(html.slice(start, html.indexOf("</script>", start))) as { vertices: string[] };
+  const compressed = data.vertices.map(chunk => Uint8Array.from(atob(chunk), character => character.charCodeAt(0)));
+  const bytes = new Uint8Array(await new Response(new Blob(compressed).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
   const view = new DataView(bytes.buffer);
   const positions = Float32Array.from({ length: bytes.length / 4 }, (_, i) => view.getFloat32(i * 4, true));
   for (const [axis, expected] of [2,3,4].entries()) {
@@ -108,10 +109,11 @@ test("packs HTML positions, normals and translucent colors as portable float32 d
   const mesh = await geometry("color([0.2,0.4,0.6,0.5])cube([2,3,4]);");
   const html = await exportHtml(mesh, { title: "Pièce" });
   const marker = '<script id="model" type="application/json">', start = html.indexOf(marker) + marker.length;
-  const data = JSON.parse(html.slice(start, html.indexOf("</script>", start))) as { vertices: string; radius: number; flat: boolean };
+  const data = JSON.parse(html.slice(start, html.indexOf("</script>", start))) as { vertices: string[]; radius: number; flat: boolean };
   expect(data.flat).toBe(false);
   expect(data.radius).toBeCloseTo(Math.hypot(2, 3, 4) / 2);
-  const bytes = Uint8Array.from(atob(data.vertices), character => character.charCodeAt(0));
+  const compressed = data.vertices.map(chunk => Uint8Array.from(atob(chunk), character => character.charCodeAt(0)));
+  const bytes = new Uint8Array(await new Response(new Blob(compressed).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
   expect(bytes).toHaveLength(12 * 3 * 10 * 4);
   const view = new DataView(bytes.buffer);
   for (let offset = 0; offset < bytes.length; offset += 40) {
@@ -121,4 +123,33 @@ test("packs HTML positions, normals and translucent colors as portable float32 d
   const size = new TextEncoder().encode(html).length;
   await expect(exportHtml(mesh, { title: "Pièce", maxOutputBytes: size })).resolves.toBe(html);
   await expect(exportHtml(mesh, { title: "Pièce", maxOutputBytes: size - 1 })).rejects.toThrow("output byte limit");
+});
+
+test("compresses large standalone viewers without changing the vertex payload", async () => {
+  const { exportHtml } = await import("./html.js");
+  const mesh = await geometry("sphere(r=10,$fn=64);");
+  const html = await exportHtml(mesh);
+  // The viewer includes thousands of triangles but should remain easy to share.
+  expect(new TextEncoder().encode(html).length).toBeLessThan(150_000);
+  const marker = '<script id="model" type="application/json">', start = html.indexOf(marker) + marker.length;
+  const data = JSON.parse(html.slice(start, html.indexOf("</script>", start))) as { vertices: string[] };
+  const compressed = data.vertices.map(chunk => Uint8Array.from(atob(chunk), character => character.charCodeAt(0)));
+  const packed = new DataView(await new Response(new Blob(compressed).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+  const stl = await exportGeometry(mesh, { format: "stl" }), triangles = new DataView(stl.buffer, stl.byteOffset, stl.byteLength);
+  const count = triangles.getUint32(80, true);
+  expect(packed.byteLength).toBe(count * 120);
+  for (let face = 0; face < count; face++) for (let vertex = 0; vertex < 3; vertex++) for (let axis = 0; axis < 3; axis++) {
+    expect(packed.getFloat32(face * 120 + vertex * 40 + axis * 4, true)).toBe(triangles.getFloat32(84 + face * 50 + 12 + vertex * 12 + axis * 4, true));
+  }
+});
+
+test("bounds compressed exports and cancels their streaming work", async () => {
+  const { exportHtml } = await import("./html.js");
+  const mesh = await geometry("sphere(r=10,$fn=64);");
+  await expect(exportHtml(mesh, { maxOutputBytes: 20_000 })).rejects.toThrow("output byte limit");
+  await expect(exportHtml(mesh, { maxOperations: 20 })).rejects.toThrow("operation limit");
+  const controller = new AbortController(), reason = new Error("stop HTML compression");
+  const pending = exportHtml(mesh, { signal: controller.signal });
+  queueMicrotask(() => controller.abort(reason));
+  await expect(pending).rejects.toBe(reason);
 });

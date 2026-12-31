@@ -1,8 +1,8 @@
 /** Embedded verbatim in exported HTML. Keep this function self-contained. */
-export function mountViewer(): void {
+export async function mountViewer(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>("canvas")!;
   const status = document.querySelector<HTMLElement>("#status")!;
-  const data = JSON.parse(document.querySelector("#model")!.textContent!) as { vertices: string; radius: number; flat: boolean };
+  const data = JSON.parse(document.querySelector("#model")!.textContent!) as { vertices: string[]; radius: number; flat: boolean };
   const gl = canvas.getContext("webgl", { antialias: true, alpha: false, preserveDrawingBuffer: true });
   if (!gl) { status.textContent = "This browser could not start the 3D viewer. Enable WebGL and reopen this file."; return; }
   const shader = (type: number, source: string): WebGLShader => {
@@ -28,7 +28,9 @@ export function mountViewer(): void {
   gl.linkProgram(program);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) ?? "Could not link viewer shader");
   gl.useProgram(program);
-  const bytes = Uint8Array.from(atob(data.vertices), character => character.charCodeAt(0)), view = new DataView(bytes.buffer);
+  const compressed = data.vertices.map(chunk => Uint8Array.from(atob(chunk), character => character.charCodeAt(0)));
+  const unpacked = await new Response(new Blob(compressed).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+  const bytes = new Uint8Array(unpacked), view = new DataView(unpacked);
   const vertices = new Float32Array(bytes.length / 4);
   for (let i = 0; i < vertices.length; i++) vertices[i] = view.getFloat32(i * 4, true);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);

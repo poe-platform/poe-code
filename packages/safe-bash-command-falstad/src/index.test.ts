@@ -41,6 +41,40 @@ test.each(["stdin", "file", "output file"])("imports escaped custom logic names 
   expect(new TextDecoder().decode(await readFuseFile(result.fs, "/input.falstad"))).toBe(input);
 });
 
+test.each(["stdin", "file", "output file"])("resets incompatible series inductor histories through %s", async route => {
+  // Recorded CircuitJS1 currents at the first and eighth intervals, for both integrators.
+  for (const [flags, currents] of [[0, [.00003332777870355, .000499372754283981]],
+    [2, [.000066644451849384, .000532534221408059]]] as const) {
+    for (const input of [
+      `<cir ts=".00001"><r x="0 0 80 0" r="10"/>
+<l x="80 0 80 80" f="${flags}" l=".1" i=".1" ic="0"/>
+<l x="80 80 80 160" f="${flags}" l=".2" i=".2" ic="0"/>
+<g x="80 160 80 192"/><R x="0 0 -48 0" maxv="2"/></cir>`,
+      `$ 1 .00001 10 50 5 50
+r 0 0 80 0 0 10
+l 80 0 80 80 ${flags} .1 .1 0
+l 80 80 80 160 ${flags} .2 .2 0
+g 80 160 80 192 0
+R 0 0 -48 0 0 0 40 2 0`
+    ]) {
+      for (const [index, time] of [.00001, .00008].entries()) {
+        const args = ["--format", "json", "--time", String(time)];
+        if (route !== "stdin") args.unshift("input.falstad");
+        if (route === "output file") args.push("-o", "state.json");
+        const result = await run(input, args);
+        expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+        const json = route === "output file"
+          ? new TextDecoder().decode(await readFuseFile(result.fs, "/state.json")) : result.stdout;
+        if (route === "output file") expect(result.stdout).toBe("");
+        const state = JSON.parse(json);
+        expect(state.time).toBeCloseTo(time, 14);
+        for (const coil of [1, 2]) expect(state.elements[coil].current).toBeCloseTo(currents[index]!, 12);
+        expect(new TextDecoder().decode(await readFuseFile(result.fs, "/input.falstad"))).toBe(input);
+      }
+    }
+  }
+});
+
 test.each([["--unknown"], ["--time"], ["--format", "exe"], ["--time", "NaN"], ["--theme", "pink"], ["one", "two"]])("rejects malformed arguments %j", async (...args) => {
   expect(await run(source, args)).toMatchObject({ exitCode: 1, stdout: "" });
 });

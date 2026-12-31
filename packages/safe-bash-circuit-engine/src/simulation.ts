@@ -541,15 +541,20 @@ export class CircuitSimulation {
       const start = root(this.terminalKeys[index]![0]!), end = root(this.terminalKeys[index]![1]!);
       const visited = new Set([start]), pending = [start];
       for (let at = 0; at < pending.length && !visited.has(end); at++) {
-        for (const [neighbor, owners] of adjacency.get(pending[at]!) ?? []) {
-          if (visited.has(neighbor) || [...owners].every(owner => owner === index || e.kind === "current"
-            && circuit.elements[owner]!.kind === "inductor" && Math.abs(initialCurrents[owner]!) > 1e-10)) continue;
+        const from = pending[at]!;
+        for (const [neighbor, owners] of adjacency.get(from) ?? []) {
+          if (visited.has(neighbor) || [...owners].every(owner => {
+            if (owner === index) return true;
+            if (circuit.elements[owner]!.kind !== "inductor") return false;
+            const current = initialCurrents[owner]! * (from === root(this.terminalKeys[owner]![0]!) ? -1 : 1);
+            return Math.abs(current - (e.kind === "inductor" ? initialCurrents[index]! : 0)) > 1e-10;
+          })) continue;
           visited.add(neighbor); pending.push(neighbor);
         }
       }
       // Live analysis disables open sources and resets unconnected inductor
-      // histories in file order. A source also rejects a path through a winding
-      // whose current exceeds the measured 0.1 nA tolerance.
+      // histories in file order. Return-path winding currents must match in the
+      // traversal direction; current sources have zero current during validation.
       if (!visited.has(end)) initialCurrents[index] = e.kind === "inductor" ? e.params[2]! : 0;
     }
     this.initialCurrents = initialCurrents;

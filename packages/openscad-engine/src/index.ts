@@ -8,7 +8,7 @@ export { buildGeometry, type BuildGeometryOptions, type GeometryOptions, type Ge
 export { meshBounds, meshVolume } from "./mesh.js";
 export { renderImage, type RenderOptions, type RenderedImage, type Camera } from "./render.js";
 export { encodePng } from "./png.js";
-export { exportGeometry, type ExportOptions } from "./export.js";
+export { exportGeometry, type ExportOptions, type SvgOptions } from "./export.js";
 export { type PdfOptions } from "./pdf.js";
 export { exportHtml, type HtmlOptions } from "./html.js";
 export { exportCsg, type CsgOptions } from "./scene-export.js";

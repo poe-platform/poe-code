@@ -3,16 +3,32 @@ import { cross, normalize, subtract, type Geometry, type Mesh } from "./mesh.js"
 import { triangulateFace } from "./topology.js";
 import { export3mf } from "./3mf.js";
 import { exportPdf, type PdfOptions } from "./pdf.js";
+import { namedColors } from "./named-colors.js";
+
+export interface SvgOptions {
+  fill?: boolean;
+  fillColor?: string;
+  stroke?: boolean;
+  strokeColor?: string;
+  strokeWidth?: number;
+}
 
 export interface ExportOptions extends GeometryOptions {
   format: "stl" | "asciistl" | "off" | "obj" | "svg" | "dxf" | "amf" | "3mf" | "wrl" | "pdf";
   title?: string;
   pdf?: PdfOptions;
+  svg?: SvgOptions;
   maxOutputBytes?: number;
 }
 
 export function escapeXml(text: string): string {
   return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&apos;");
+}
+
+function svgColor(value: string): string {
+  if (Object.hasOwn(namedColors, value.toLowerCase()) || value.toLowerCase() === "transparent"
+    || value.startsWith("#") && [4,5,7,9].includes(value.length) && [...value.slice(1)].every(c => "0123456789abcdefABCDEF".includes(c))) return value;
+  throw new TypeError("SVG color must be a named color or hexadecimal color");
 }
 
 function* encode(geometry: Geometry, options: ExportOptions, budget: GeometryBudget): Generator<void, Uint8Array> {
@@ -29,13 +45,20 @@ function* encode(geometry: Geometry, options: ExportOptions, budget: GeometryBud
     if (options.format === "pdf") return yield* exportPdf(geometry, { ...(options.title !== undefined ? { title: options.title } : {}), ...options.pdf }, maximum, budget);
     if (options.format !== "svg" && options.format !== "dxf") throw new TypeError(`${options.format} export requires 3D geometry`);
     if (options.format === "svg") {
+      const style = options.svg ?? {}, strokeWidth = style.strokeWidth ?? 0.35;
+      if (!Number.isFinite(strokeWidth) || strokeWidth < 0 || strokeWidth > 999) throw new RangeError("SVG strokeWidth must be between 0 and 999 millimeters");
+      const fillColor = svgColor(style.fillColor ?? "white"), strokeColor = svgColor(style.strokeColor ?? "black");
       let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
       for (const contour of geometry.contours) for (const [x, y] of contour) {
         if (budget.step()) yield;
+        if (!Number.isFinite(x) || !Number.isFinite(y)) throw new RangeError("non-finite SVG coordinate");
         minX = Math.min(minX, x); minY = Math.min(minY, y); maxX = Math.max(maxX, x); maxY = Math.max(maxY, y);
       }
       if (!Number.isFinite(minX)) { minX = minY = 0; maxX = maxY = 1; }
-      write(`<svg xmlns="http://www.w3.org/2000/svg" width="${maxX - minX}mm" height="${maxY - minY}mm" viewBox="${minX} ${-maxY} ${maxX - minX} ${maxY - minY}"><title>${escapeXml(options.title ?? "OpenSCAD model")}</title><path fill="#ffab2b" fill-rule="evenodd" transform="scale(1,-1)" d="`);
+      const padding = style.stroke === false ? 0 : strokeWidth / 2;
+      minX = Math.floor(minX - padding); minY = Math.floor(minY - padding);
+      maxX = Math.ceil(maxX + padding); maxY = Math.ceil(maxY + padding);
+      write(`<svg xmlns="http://www.w3.org/2000/svg" width="${maxX - minX}mm" height="${maxY - minY}mm" viewBox="${minX} ${-maxY} ${maxX - minX} ${maxY - minY}"><title>${escapeXml(options.title ?? "OpenSCAD Model")}</title><path fill="${style.fill ? fillColor : "none"}" stroke="${style.stroke === false ? "none" : strokeColor}" stroke-width="${strokeWidth}" fill-rule="evenodd" transform="scale(1,-1)" d="`);
       for (const contour of geometry.contours) {
         for (let i = 0; i < contour.length; i++) { if (budget.step()) yield; write(`${i === 0 ? "M" : "L"}${contour[i]![0]} ${contour[i]![1]} `); }
         write("Z ");

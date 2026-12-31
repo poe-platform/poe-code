@@ -189,6 +189,12 @@ black 0.35 mm outlines and calibration rulers. The PDF contains vector paths
 and needs no external fonts or assets. Non-ASCII filename labels use the bundled
 font's outlines and supported glyphs. `PdfOptions` describes all settings.
 
+SVG exports default to black 0.35 mm outlines with no fill, matching native
+OpenSCAD. The canvas encloses the geometry and stroke in whole millimeters.
+Use `svg.fill`, `svg.fillColor`, `svg.stroke`, `svg.strokeColor` and
+`svg.strokeWidth` to select drawing styles. Colors accept CSS names and hex
+colors; external paint-server references are not supported.
+
 Render or share the same geometry without installing a native renderer:
 
 ```ts

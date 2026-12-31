@@ -14,6 +14,29 @@ async function run(args: string[], source = "cube([2,3,4]);", options: OpenScadC
   return { ...result, fs, stdout: new Uint8Array(stdout.flatMap(x => [...x])), stderr: new TextDecoder().decode(new Uint8Array(stderr.flatMap(x => [...x]))) };
 }
 
+test.each([
+  { args: ["model.scad", "-o", "out.wrl"] },
+  { args: ["-", "-o", "-", "--export-format=wrl"] }
+])("exports VRML through files and standard streams: $args", async ({ args }) => {
+  const result = await run(args, 'color("red") cube(2);');
+  expect(result.exitCode).toBe(0);
+  const bytes = args.includes("out.wrl") ? await readFuseFile(result.fs, "/out.wrl") : result.stdout;
+  const output = new TextDecoder().decode(bytes);
+  expect(output.startsWith("#VRML V2.0 utf8\n")).toBe(true);
+  expect(output).toContain("IndexedFaceSet");
+  expect(output).toContain("colorPerVertex FALSE");
+  expect(output).toContain("1 0 0,");
+});
+
+test("reports planar VRML and output-budget failures", async () => {
+  const planar = await run(["model.scad", "-o", "out.wrl"], "square(2);");
+  expect(planar.exitCode).toBe(1);
+  expect(planar.stderr).toContain("wrl export requires 3D geometry");
+  const limited = await run(["model.scad", "-o", "out.wrl"], "cube(2);", { limits: { maxOutputBytes: 40 } });
+  expect(limited.exitCode).toBe(1);
+  expect(limited.stderr).toContain("output byte limit");
+});
+
 // Native OpenSCAD 2026.11-RC1 CSG mode follows echo export's $preview rules.
 test.each([
   { flags: [], size: 2 },

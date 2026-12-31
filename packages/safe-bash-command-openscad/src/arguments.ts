@@ -23,7 +23,7 @@ export interface Arguments {
 export const help = `Usage: openscad [options] input.scad
 
   -o FILE                  Export a model, image or standalone HTML viewer
-  --export-format FORMAT   stl, asciistl, off, obj, amf, 3mf, svg, dxf, png, html, echo, csg
+  --export-format FORMAT   stl, asciistl, off, obj, amf, 3mf, wrl, svg, dxf, png, html, echo, csg
   -D NAME=EXPRESSION       Override a model parameter; may be repeated
   -p FILE -P SET           Load a saved customizer parameter set
   --imgsize WIDTH,HEIGHT   PNG dimensions (default 800,600)
@@ -93,7 +93,7 @@ export function parseArguments(args: readonly string[]): Arguments {
   for (const filename of outputs) {
     let selected = (format ?? filename.slice(filename.lastIndexOf(".") + 1)).toLowerCase();
     if (selected === "binstl") selected = "stl";
-    if (!["stl", "asciistl", "off", "obj", "amf", "3mf", "svg", "dxf", "png", "html", "echo", "csg"].includes(selected)) throw new Error(`unsupported export format '${selected}'`);
+    if (!["stl", "asciistl", "off", "obj", "amf", "3mf", "wrl", "svg", "dxf", "png", "html", "echo", "csg"].includes(selected)) throw new Error(`unsupported export format '${selected}'`);
     if (!filename) throw new Error("output filename must not be empty");
     result.outputs.push({ filename, format: selected as OutputFormat });
   }

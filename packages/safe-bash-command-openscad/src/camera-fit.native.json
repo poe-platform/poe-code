@@ -1,0 +1,1005 @@
+{
+  "reference": "OpenSCAD 2026.11-RC1 camera summary and rendered pixels",
+  "source": "translate([20,10,0])cube([10,20,30],center=true);\n",
+  "cases": [
+    {
+      "camera": "0,0,0,55,0,25,250",
+      "size": "400,300",
+      "projection": "o",
+      "flags": [],
+      "native": {
+        "distance": 250.0,
+        "fov": 22.5,
+        "rotation": [
+          55.0,
+          0.0,
+          25.0
+        ],
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "pixelBounds": [
+        241,
+        93,
+        294,
+        205
+      ]
+    },
+    {
+      "camera": "0,0,0,55,0,25,250",
+      "size": "400,300",
+      "projection": "o",
+      "flags": [
+        "--autocenter"
+      ],
+      "native": {
+        "distance": 250.0,
+        "fov": 22.5,
+        "rotation": [
+          55.0,
+          0.0,
+          25.0
+        ],
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "pixelBounds": [
+        241,
+        93,
+        294,
+        205
+      ]
+    },
+    {
+      "camera": "0,0,0,55,0,25,250",
+      "size": "400,300",
+      "projection": "o",
+      "flags": [
+        "--viewall"
+      ],
+      "native": {
+        "distance": 210.51257840187688,
+        "fov": 22.5,
+        "rotation": [
+          55.0,
+          0.0,
+          25.0
+        ],
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "pixelBounds": [
+        249,
+        82,
+        311,
+        216
+      ]
+    },
+    {
+      "camera": "0,0,0,55,0,25,250",
+      "size": "400,300",
+      "projection": "o",
+      "flags": [
+        "--viewall",
+        "--autocenter"
+      ],
+      "native": {
+        "distance": 95.89551516719051,
+        "fov": 22.5,
+        "rotation": [
+          55.0,
+          0.0,
+          25.0
+        ],
+        "translation": [
+          20.0,
+          10.0,
+          0.0
+        ]
+      },
+      "pixelBounds": [
+        131,
+        3,
+        269,
+        297
+      ]
+    },
+    {
+      "camera": "0,0,0,55,0,25,250",
+      "size": "400,300",
+      "projection": "p",
+      "flags": [],
+      "native": {
+        "distance": 250.0,
+        "fov": 22.5,
+        "rotation": [
+          55.0,
+          0.0,
+          25.0
+        ],
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "pixelBounds": [
+        240,
+        93,
+        295,
+        205
+      ]
+    },
+    {
+      "camera": "0,0,0,55,0,25,250",
+      "size": "400,300",
+      "projection": "p",
+      "flags": [
+        "--autocenter"
+      ],
+      "native": {
+        "distance": 250.0,
+        "fov": 22.5,
+        "rotation": [
+          55.0,
+          0.0,
+          25.0
+        ],
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "pixelBounds": [
+        240,
+        93,
+        295,
+        205
+      ]
+    },
+    {
+      "camera": "0,0,0,55,0,25,250",
+      "size": "400,300",
+      "projection": "p",
+      "flags": [
+        "--viewall"
+      ],
+      "native": {
+        "distance": 210.51257840187688,
+        "fov": 22.5,
+        "rotation": [
+          55.0,
+          0.0,
+          25.0
+        ],
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "pixelBounds": [
+        248,
+        82,
+        313,
+        216
+      ]
+    },
+    {
+      "camera": "0,0,0,55,0,25,250",
+      "size": "400,300",
+      "projection": "p",
+      "flags": [
+        "--viewall",
+        "--autocenter"
+      ],
+      "native": {
+        "distance": 95.89551516719051,
+        "fov": 22.5,
+        "rotation": [
+          55.0,
+          0.0,
+          25.0
+        ],
+        "translation": [
+          20.0,
+          10.0,
+          0.0
+        ]
+      },
+      "pixelBounds": [
+        119,
+        4,
+        271,
+        298
+      ]
+    },
+    {
+      "camera": "0,0,0,55,0,25,250",
+      "size": "300,400",
+      "projection": "o",
+      "flags": [],
+      "native": {
+        "distance": 250.0,
+        "fov": 22.5,
+        "rotation": [
+          55.0,
+          0.0,
+          25.0
+        ],
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "pixelBounds": [
+        205,
+        124,
+        275,
+        274
+      ]
+    },
+    {
+      "camera": "0,0,0,55,0,25,250",
+      "size": "300,400",
+      "projection": "o",
+      "flags": [
+        "--autocenter"
+      ],
+      "native": {
+        "distance": 250.0,
+        "fov": 22.5,
+        "rotation": [
+          55.0,
+          0.0,
+          25.0
+        ],
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "pixelBounds": [
+        205,
+        124,
+        275,
+        274
+      ]
+    },
+    {
+      "camera": "0,0,0,55,0,25,250",
+      "size": "300,400",
+      "projection": "o",
+      "flags": [
+        "--viewall"
+      ],
+      "native": {
+        "distance": 210.51257840187688,
+        "fov": 22.5,
+        "rotation": [
+          55.0,
+          0.0,
+          25.0
+        ],
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "pixelBounds": [
+        215,
+        109,
+        299,
+        287
+      ]
+    },
+    {
+      "camera": "0,0,0,55,0,25,250",
+      "size": "300,400",
+      "projection": "o",
+      "flags": [
+        "--viewall",
+        "--autocenter"
+      ],
+      "native": {
+        "distance": 95.89551516719051,
+        "fov": 22.5,
+        "rotation": [
+          55.0,
+          0.0,
+          25.0
+        ],
+        "translation": [
+          20.0,
+          10.0,
+          0.0
+        ]
+      },
+      "pixelBounds": [
+        58,
+        4,
+        242,
+        396
+      ]
+    },
+    {
+      "camera": "0,0,0,55,0,25,250",
+      "size": "300,400",
+      "projection": "p",
+      "flags": [],
+      "native": {
+        "distance": 250.0,
+        "fov": 22.5,
+        "rotation": [
+          55.0,
+          0.0,
+          25.0
+        ],
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "pixelBounds": [
+        204,
+        124,
+        276,
+        274
+      ]
+    },
+    {
+      "camera": "0,0,0,55,0,25,250",
+      "size": "300,400",
+      "projection": "p",
+      "flags": [
+        "--autocenter"
+      ],
+      "native": {
+        "distance": 250.0,
+        "fov": 22.5,
+        "rotation": [
+          55.0,
+          0.0,
+          25.0
+        ],
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "pixelBounds": [
+        204,
+        124,
+        276,
+        274
+      ]
+    },
+    {
+      "camera": "0,0,0,55,0,25,250",
+      "size": "300,400",
+      "projection": "p",
+      "flags": [
+        "--viewall"
+      ],
+      "native": {
+        "distance": 210.51257840187688,
+        "fov": 22.5,
+        "rotation": [
+          55.0,
+          0.0,
+          25.0
+        ],
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "pixelBounds": [
+        214,
+        110,
+        300,
+        287
+      ]
+    },
+    {
+      "camera": "0,0,0,55,0,25,250",
+      "size": "300,400",
+      "projection": "p",
+      "flags": [
+        "--viewall",
+        "--autocenter"
+      ],
+      "native": {
+        "distance": 95.89551516719051,
+        "fov": 22.5,
+        "rotation": [
+          55.0,
+          0.0,
+          25.0
+        ],
+        "translation": [
+          20.0,
+          10.0,
+          0.0
+        ]
+      },
+      "pixelBounds": [
+        42,
+        5,
+        245,
+        397
+      ]
+    },
+    {
+      "camera": "0,0,250,0,0,0",
+      "size": "400,300",
+      "projection": "o",
+      "flags": [],
+      "native": {
+        "distance": 250.0,
+        "fov": 22.5,
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "pixelBounds": [
+        245,
+        90,
+        275,
+        150
+      ]
+    },
+    {
+      "camera": "0,0,250,0,0,0",
+      "size": "400,300",
+      "projection": "o",
+      "flags": [
+        "--autocenter"
+      ],
+      "native": {
+        "distance": 250.0,
+        "fov": 22.5,
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "pixelBounds": [
+        245,
+        90,
+        275,
+        150
+      ]
+    },
+    {
+      "camera": "0,0,250,0,0,0",
+      "size": "400,300",
+      "projection": "o",
+      "flags": [
+        "--viewall"
+      ],
+      "native": {
+        "distance": 210.51257840187688,
+        "fov": 22.5,
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "pixelBounds": [
+        254,
+        78,
+        290,
+        150
+      ]
+    },
+    {
+      "camera": "0,0,250,0,0,0",
+      "size": "400,300",
+      "projection": "o",
+      "flags": [
+        "--viewall",
+        "--autocenter"
+      ],
+      "native": {
+        "distance": 95.89551516719051,
+        "fov": 22.5,
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "translation": [
+          20.0,
+          10.0,
+          0.0
+        ]
+      },
+      "pixelBounds": [
+        161,
+        71,
+        239,
+        229
+      ]
+    },
+    {
+      "camera": "0,0,250,0,0,0",
+      "size": "400,300",
+      "projection": "p",
+      "flags": [],
+      "native": {
+        "distance": 250.0,
+        "fov": 22.5,
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "pixelBounds": [
+        243,
+        86,
+        280,
+        150
+      ]
+    },
+    {
+      "camera": "0,0,250,0,0,0",
+      "size": "400,300",
+      "projection": "p",
+      "flags": [
+        "--autocenter"
+      ],
+      "native": {
+        "distance": 250.0,
+        "fov": 22.5,
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "pixelBounds": [
+        243,
+        86,
+        280,
+        150
+      ]
+    },
+    {
+      "camera": "0,0,250,0,0,0",
+      "size": "400,300",
+      "projection": "p",
+      "flags": [
+        "--viewall"
+      ],
+      "native": {
+        "distance": 210.51257840187688,
+        "fov": 22.5,
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "pixelBounds": [
+        250,
+        73,
+        296,
+        150
+      ]
+    },
+    {
+      "camera": "0,0,250,0,0,0",
+      "size": "400,300",
+      "projection": "p",
+      "flags": [
+        "--viewall",
+        "--autocenter"
+      ],
+      "native": {
+        "distance": 95.89551516719051,
+        "fov": 22.5,
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "translation": [
+          20.0,
+          10.0,
+          0.0
+        ]
+      },
+      "pixelBounds": [
+        153,
+        57,
+        247,
+        243
+      ]
+    },
+    {
+      "camera": "0,0,250,0,0,0",
+      "size": "300,400",
+      "projection": "o",
+      "flags": [],
+      "native": {
+        "distance": 250.0,
+        "fov": 22.5,
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "pixelBounds": [
+        210,
+        120,
+        251,
+        200
+      ]
+    },
+    {
+      "camera": "0,0,250,0,0,0",
+      "size": "300,400",
+      "projection": "o",
+      "flags": [
+        "--autocenter"
+      ],
+      "native": {
+        "distance": 250.0,
+        "fov": 22.5,
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "pixelBounds": [
+        210,
+        120,
+        251,
+        200
+      ]
+    },
+    {
+      "camera": "0,0,250,0,0,0",
+      "size": "300,400",
+      "projection": "o",
+      "flags": [
+        "--viewall"
+      ],
+      "native": {
+        "distance": 210.51257840187688,
+        "fov": 22.5,
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "pixelBounds": [
+        222,
+        104,
+        269,
+        200
+      ]
+    },
+    {
+      "camera": "0,0,250,0,0,0",
+      "size": "300,400",
+      "projection": "o",
+      "flags": [
+        "--viewall",
+        "--autocenter"
+      ],
+      "native": {
+        "distance": 95.89551516719051,
+        "fov": 22.5,
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "translation": [
+          20.0,
+          10.0,
+          0.0
+        ]
+      },
+      "pixelBounds": [
+        98,
+        95,
+        202,
+        305
+      ]
+    },
+    {
+      "camera": "0,0,250,0,0,0",
+      "size": "300,400",
+      "projection": "p",
+      "flags": [],
+      "native": {
+        "distance": 250.0,
+        "fov": 22.5,
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "pixelBounds": [
+        207,
+        114,
+        257,
+        200
+      ]
+    },
+    {
+      "camera": "0,0,250,0,0,0",
+      "size": "300,400",
+      "projection": "p",
+      "flags": [
+        "--autocenter"
+      ],
+      "native": {
+        "distance": 250.0,
+        "fov": 22.5,
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "pixelBounds": [
+        207,
+        114,
+        257,
+        200
+      ]
+    },
+    {
+      "camera": "0,0,250,0,0,0",
+      "size": "300,400",
+      "projection": "p",
+      "flags": [
+        "--viewall"
+      ],
+      "native": {
+        "distance": 210.51257840187688,
+        "fov": 22.5,
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "pixelBounds": [
+        217,
+        97,
+        279,
+        200
+      ]
+    },
+    {
+      "camera": "0,0,250,0,0,0",
+      "size": "300,400",
+      "projection": "p",
+      "flags": [
+        "--viewall",
+        "--autocenter"
+      ],
+      "native": {
+        "distance": 95.89551516719051,
+        "fov": 22.5,
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "translation": [
+          20.0,
+          10.0,
+          0.0
+        ]
+      },
+      "pixelBounds": [
+        88,
+        76,
+        212,
+        324
+      ]
+    },
+    {
+      "camera": null,
+      "size": "400,300",
+      "projection": null,
+      "flags": [],
+      "native": {
+        "distance": 95.89551516719051,
+        "fov": 22.5,
+        "rotation": [
+          55.0,
+          0.0,
+          25.0
+        ],
+        "translation": [
+          20.0,
+          10.0,
+          0.0
+        ]
+      },
+      "pixelBounds": [
+        119,
+        4,
+        271,
+        298
+      ]
+    },
+    {
+      "camera": null,
+      "size": "400,300",
+      "projection": null,
+      "flags": [
+        "--autocenter"
+      ],
+      "native": {
+        "distance": 95.89551516719051,
+        "fov": 22.5,
+        "rotation": [
+          55.0,
+          0.0,
+          25.0
+        ],
+        "translation": [
+          20.0,
+          10.0,
+          0.0
+        ]
+      },
+      "pixelBounds": [
+        119,
+        4,
+        271,
+        298
+      ]
+    },
+    {
+      "camera": null,
+      "size": "400,300",
+      "projection": null,
+      "flags": [
+        "--viewall"
+      ],
+      "native": {
+        "distance": 95.89551516719051,
+        "fov": 22.5,
+        "rotation": [
+          55.0,
+          0.0,
+          25.0
+        ],
+        "translation": [
+          20.0,
+          10.0,
+          0.0
+        ]
+      },
+      "pixelBounds": [
+        119,
+        4,
+        271,
+        298
+      ]
+    },
+    {
+      "camera": null,
+      "size": "400,300",
+      "projection": null,
+      "flags": [
+        "--viewall",
+        "--autocenter"
+      ],
+      "native": {
+        "distance": 95.89551516719051,
+        "fov": 22.5,
+        "rotation": [
+          55.0,
+          0.0,
+          25.0
+        ],
+        "translation": [
+          20.0,
+          10.0,
+          0.0
+        ]
+      },
+      "pixelBounds": [
+        119,
+        4,
+        271,
+        298
+      ]
+    }
+  ]
+}

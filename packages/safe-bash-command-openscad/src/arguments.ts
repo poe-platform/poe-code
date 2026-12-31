@@ -8,6 +8,8 @@ export interface Arguments {
   width: number;
   height: number;
   camera?: number[];
+  viewAll?: boolean;
+  autoCenter?: boolean;
   projection?: "orthographic" | "perspective";
   title?: string;
   dependencies?: string;
@@ -34,8 +36,9 @@ export const help = `Usage: openscad [options] input.scad
   --imgsize WIDTH,HEIGHT   PNG dimensions (default 800,600)
   --animate FRAMES         Export numbered frames with $t from 0 to (FRAMES-1)/FRAMES
   --camera VALUES          PNG/HTML/POV eye,target (6) or target,rotation,distance (7)
-  --projection o|p         Orthographic or perspective PNG/HTML/POV view
-  --viewall --autocenter   Fit the model in the image (the default)
+  --projection o|p         Orthographic or perspective view (default p)
+  --viewall                Fit the model while retaining camera direction
+  --autocenter             Center the model when fitting the camera
   --title TEXT             Model or HTML title
   -d FILE                  Write Makefile dependencies
   --render --preview       Set $preview to false or true
@@ -168,7 +171,8 @@ export function parseArguments(args: readonly string[]): Arguments {
     else if (!end && arg === "--hardwarnings") result.hardwarnings = true;
     else if (!end && arg === "--render") result.preview ??= false;
     else if (!end && arg === "--preview") result.preview = true;
-    else if (!end && (arg === "--viewall" || arg === "--autocenter")) continue;
+    else if (!end && arg === "--viewall") result.viewAll = true;
+    else if (!end && arg === "--autocenter") result.autoCenter = true;
     else if (!end && (arg === "--help" || arg === "-h")) result.help = true;
     else if (!end && arg === "--help-export") result.helpExport = true;
     else if (!end && (arg === "--version" || arg === "-v")) result.version = true;

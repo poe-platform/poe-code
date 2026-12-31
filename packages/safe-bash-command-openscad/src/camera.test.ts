@@ -57,6 +57,45 @@ test("camera settings do not affect mesh exports", async () => {
   expect(new TextDecoder().decode(await readFuseFile(result.fs, "/model.off"))).toMatch(/^OFF\n8 6 0\n/);
 });
 
+test("SDK fitting and centering share the PNG, HTML and POV camera", async () => {
+  const camera: Camera = { eye: [0,0,10], target: [0,0,0], up: [0,1,0], fieldOfView: 60, height: 99 };
+  const result = await run(["model.scad", "-o", "model.png", "-o", "model.html", "-o", "model.pov", "--imgsize=32,24"], { camera, viewAll: true, autoCenter: true });
+  expect(result.exitCode, result.stderr).toBe(0);
+  const radius = Math.sqrt(56) / 2, distance = radius / Math.sin(Math.PI / 6);
+  const fitted: Camera = { ...camera, target: [1,2,3], eye: [1,2,3 + distance], height: distance * 2 * Math.tan(Math.PI / 6) };
+  const geometry = await buildGeometry((await evaluateScad(source)).scene);
+  if (!geometry) throw new Error("Expected model");
+  expect(await readFuseFile(result.fs, "/model.png")).toEqual(encodePng(await renderImage(geometry, { width: 32, height: 24, camera: fitted })));
+  const html = new TextDecoder().decode(await readFuseFile(result.fs, "/model.html")), marker = '<script id="model" type="application/json">', start = html.indexOf(marker) + marker.length;
+  const data = JSON.parse(html.slice(start, html.indexOf("</script>", start)));
+  expect(data.view.target).toEqual([0,0,0]);
+  expect(data.view.distance).toBeCloseTo(distance, 10);
+  expect(data.view.height).toBeCloseTo(fitted.height!, 10);
+  const pov = new TextDecoder().decode(await readFuseFile(result.fs, "/model.pov"));
+  expect(pov).toContain(`location <${fitted.eye.join(",")}>`);
+  expect(pov).toContain("direction <0,0,-1>");
+  expect(camera).toEqual({ eye: [0,0,10], target: [0,0,0], up: [0,1,0], fieldOfView: 60, height: 99 });
+});
+
+test("CLI fitting overrides disabled SDK fitting and keeps the CLI field of view", async () => {
+  const result = await run(["model.scad", "-o", "model.html", "--camera=0,0,50,0,0,0", "--viewall", "--autocenter"], {
+    camera: { eye: [20,30,40], target: [0,0,0], fieldOfView: 60 }, viewAll: false, autoCenter: false
+  });
+  expect(result.exitCode, result.stderr).toBe(0);
+  const html = new TextDecoder().decode(await readFuseFile(result.fs, "/model.html")), marker = '<script id="model" type="application/json">', start = html.indexOf(marker) + marker.length;
+  const data = JSON.parse(html.slice(start, html.indexOf("</script>", start)));
+  expect(data.view.target).toEqual([0,0,0]);
+  expect(data.view.fieldOfView).toBe(22.5);
+  expect(data.view.distance).toBeCloseTo(Math.sqrt(56) / 2 / Math.sin(Math.PI / 16), 10);
+});
+
+test("the automatic HTML viewer retains responsive fitting", async () => {
+  const result = await run(["model.scad", "-o", "model.html"]);
+  expect(result.exitCode, result.stderr).toBe(0);
+  const html = new TextDecoder().decode(await readFuseFile(result.fs, "/model.html")), marker = '<script id="model" type="application/json">', start = html.indexOf(marker) + marker.length;
+  expect(JSON.parse(html.slice(start, html.indexOf("</script>", start))).view.custom).toBe(false);
+});
+
 // Pixel bounds recorded from OpenSCAD 2026.11-RC1, 400x300, cube(10,center=true).
 test.each([
   { values: "0,0,100,0,0,0", projection: "o", bounds: [162,112,238,188] },

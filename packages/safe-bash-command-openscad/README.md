@@ -39,6 +39,14 @@ PNG and HTML share `--camera` and `--projection`; the SDK's `camera` also accept
 an up vector, field of view and orthographic height. Explicit `--camera` replaces
 the SDK camera, while `--projection` overrides only its projection. Reset view
 restores the saved camera and projection.
+`--viewall` fits the model while retaining the camera direction and target;
+add `--autocenter` to move the target to the model's center. As in OpenSCAD,
+`--autocenter` alone leaves an explicit camera unchanged. The SDK exposes
+the same controls as `viewAll` and `autoCenter`. Without an explicit camera,
+PNG and POV exports use native perspective framing with a 22.5° field of view;
+the default HTML viewer fits
+responsively to its viewport. Fitting uses the camera's field of view and
+does not change with image aspect ratio, matching native OpenSCAD.
 
 Register the command through the standard Safe Bash plugin interface:
 

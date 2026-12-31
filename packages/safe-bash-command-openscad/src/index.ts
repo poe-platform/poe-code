@@ -38,6 +38,8 @@ export interface OpenScadCommandsOptions {
   readonly pdf?: PdfOptions;
   readonly svg?: SvgOptions;
   readonly camera?: Camera;
+  readonly viewAll?: boolean;
+  readonly autoCenter?: boolean;
   readonly animationFrames?: number;
 }
 
@@ -247,10 +249,8 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
               check();
               const controls = { ...limits, maxOutputBytes: limits.maxOutputBytes - outputBytes, signal: context.signal };
               let camera: Camera | undefined;
-              if ((output.format === "png" || output.format === "html" || output.format === "pov") && (args.camera || args.projection || options.camera)) {
-                camera = args.camera || !options.camera ? imageCamera(geometry!, args) : options.camera;
-                if (args.projection) camera = { ...camera, projection: args.projection };
-              }
+              if (output.format === "png" || output.format === "pov" || output.format === "html" && (args.camera || args.projection || options.camera || args.viewAll || options.viewAll))
+                camera = imageCamera(geometry!, { ...args, viewAll: args.viewAll ?? options.viewAll ?? false, autoCenter: args.autoCenter ?? options.autoCenter ?? false }, options.camera);
               if (output.format === "echo") bytes = new TextEncoder().encode(echoes);
               else if (output.format === "param") bytes = new TextEncoder().encode(parameters);
               else if (output.format === "csg") bytes = new TextEncoder().encode(csg);

@@ -3,8 +3,9 @@ import { Shell } from "@poe-platform/safe-bash/shell";
 import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs";
 import { readFuseFile, writeFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import { createCommandArguments, toByteSource } from "@poe-platform/safe-bash/contracts";
-import { createFalstadCommand, falstadCommands, type FalstadCommandsOptions } from "./index.js";
+import { CircuitSimulation, parseCircuit, createFalstadCommand, falstadCommands, type FalstadCommandsOptions } from "./index.js";
 import motorRotation from "../../safe-bash-circuit-engine/src/dc-motor-rotation.native.json" with { type: "json" };
+import threePhase from "../../safe-bash-circuit-engine/src/three-phase-common-mode.native.json" with { type: "json" };
 
 const source = "R 0 0 -32 0 0 0 40 5 0\nr 0 0 100 0 0 1000\nr 100 0 100 80 0 1000\ng 100 80 100 96 0";
 
@@ -25,6 +26,29 @@ test("renders stdin to SVG and virtual input files to JSON measurements", async 
   expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
   const data = JSON.parse(new TextDecoder().decode(await readFuseFile(result.fs, "/state.json")));
   expect(data.elements[1].current).toBeCloseTo(0.0025, 9);
+});
+
+test.each(["stdin", "file", "output file"])("preserves native three-phase common-mode currents through %s", async route => {
+  for (const row of threePhase.cases) {
+    const frame = row.frames.at(-1)!;
+    const args = ["--format", "json", "--time", String(frame.step * row.dt)];
+    if (route !== "stdin") args.unshift("input.falstad");
+    if (route === "output file") args.push("-o", "state.json");
+    const result = await run(row.source, args);
+    expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+    const json = route === "output file"
+      ? new TextDecoder().decode(await readFuseFile(result.fs, "/state.json")) : result.stdout;
+    if (route === "output file") expect(result.stdout).toBe("");
+    const state = JSON.parse(json), motor = state.elements[0];
+    const simulation = new CircuitSimulation(parseCircuit(row.source));
+    for (let step = 0; step < frame.step; step++) simulation.step(row.dt);
+    expect(json).toBe(JSON.stringify(simulation.snapshot()) + "\n");
+    expect(motor.angularVelocity).toBeCloseTo(-frame.speed, 9);
+    expect(motor.rotorAngle).toBeCloseTo(row.initialAngle - frame.angle, 9);
+    for (const [winding, current] of frame.currents.entries()) {
+      expect(motor.currents[2 * winding]).toBeCloseTo(current, 9);
+    }
+  }
 });
 
 test.each(motorRotation.cases)("renders native DC motor rotation through CLI SVG: $name", async entry => {

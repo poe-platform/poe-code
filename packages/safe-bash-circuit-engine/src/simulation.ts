@@ -1013,11 +1013,12 @@ export class CircuitSimulation {
       const [rs, rr, ls, lr, lm, friction, inertia] = e.params as readonly [number, number, number, number, number, number, number];
       // Public loaded controls identify explicit mechanical sampling, followed
       // by backward-Euler coupled stator/rotor windings in d/q coordinates.
-      const torque = 1.5 * lm * (sd * rotor.q - sq * rotor.d);
+      // Native torque and quadrature back-EMF use phase A, including its common-mode current.
+      const torque = 1.5 * lm * (ia * rotor.q - sq * rotor.d);
       const speed = (1 - friction * timeStep / inertia) * rotor.speed + 6 * torque * timeStep / inertia;
       const a = ls / timeStep + rs, c = lr / timeStep + rr, m = lm / timeStep, determinant = a * c - m * m;
       const rd = (lm * sd + lr * rotor.d) / timeStep + speed * (lr * rotor.q + lm * sq) / 1.5;
-      const rq = (lm * sq + lr * rotor.q) / timeStep - speed * (lr * rotor.d + lm * sd) / 1.5;
+      const rq = (lm * sq + lr * rotor.q) / timeStep - speed * (lr * rotor.d + lm * ia) / 1.5;
       const hd = (c * (ls * sd + lm * rotor.d) / timeStep - m * rd) / determinant;
       const hq = (c * (ls * sq + lm * rotor.q) / timeStep - m * rq) / determinant;
       const h0 = ls / timeStep * zero / a, conductance = c / determinant, common = (1 / a - conductance) / 3;

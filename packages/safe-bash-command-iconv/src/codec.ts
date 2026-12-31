@@ -218,6 +218,9 @@ export async function convert(reader: Reader, options: Parsed, state: Conversion
     }
     const asciiDirect = (options.from === "utf8" || options.from === "ascii" || options.from === "latin1")
       && (options.to === "utf8" || options.to === "ascii" || options.to === "latin1");
+    // Target failures include shift bytes consumed since the previous scalar,
+    // even when reading that scalar spans multiple input buffers.
+    let conversionPosition = position + offset;
     while (offset < input.length || !reader.ended) {
       if (offset === input.length) { await refill(); continue; }
       if (asciiDirect && input[offset]! < 128 && used < buffer.length && batchCount < 8160) {
@@ -229,6 +232,7 @@ export async function convert(reader: Reader, options: Parsed, state: Conversion
         buffer.set(input.subarray(offset, offset + run), used);
         used += run;
         offset += run;
+        conversionPosition = position + offset;
         batchCount += run;
         started = true;
         if (batchCount === 8160) {
@@ -298,10 +302,12 @@ export async function convert(reader: Reader, options: Parsed, state: Conversion
       if (error === "illegal" && options.discard) status = 1;
       else if (error) {
         await flush();
-        await lifecycle.diagnostic(error === "illegal" ? `illegal input sequence at position ${position + offset}` : "incomplete character or shift sequence at end of buffer");
+        const errorPosition = "error" in decoded ? position + offset : conversionPosition;
+        await lifecycle.diagnostic(error === "illegal" ? `illegal input sequence at position ${errorPosition}` : "incomplete character or shift sequence at end of buffer");
         return { status: 1, fatal: true };
       }
       offset += decoded.count;
+      if ("error" in decoded || decoded.value !== undefined) conversionPosition = position + offset;
       if (batchCount === 8160) {
         batchCount = 0;
         firstTargetBatch = false;

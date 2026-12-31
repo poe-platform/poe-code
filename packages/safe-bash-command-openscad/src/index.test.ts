@@ -93,6 +93,32 @@ function offBounds(source: string) {
   return [0, 1, 2].map(axis => [Math.min(...vertices.map(vertex => vertex[axis]!)), Math.max(...vertices.map(vertex => vertex[axis]!))]);
 }
 
+test.each([
+  { segments: 0, counts: [1,1,1,1] },
+  { segments: 8, counts: [2,2,2,2] },
+  { segments: 13, counts: [2,4,2,4] }
+])("exports the native middle-ring layout with segments=$segments", async ({ segments, counts }) => {
+  const source = `linear_extrude(height=7,twist=90,slices=4,segments=${segments})square([2,3]);`;
+  const result = await run(["model.scad", "-o", "out.off", "--quiet"], source);
+  expect(result.exitCode).toBe(0);
+  expect(result.stdout).toEqual(new Uint8Array());
+  expect(result.stderr).toBe("");
+  expect(new TextDecoder().decode(await readFuseFile(result.fs, "/model.scad"))).toBe(source);
+  const tokens = new TextDecoder().decode(await readFuseFile(result.fs, "/out.off")).trim().split(/\s+/);
+  expect(tokens[0]).toBe("OFF");
+  const vertices = Array.from({ length: Number(tokens[1]) }, (_, i) => tokens.slice(4 + i * 3, 7 + i * 3).map(Number));
+  const ring = vertices.filter(p => p[2] === 3.5).map(p => [(p[0]! - p[1]!) / Math.SQRT2, (p[0]! + p[1]!) / Math.SQRT2]);
+  expect(ring).toHaveLength(counts.reduce((a, b) => a + b, 0));
+  const profile = [[0,0],[2,0],[2,3],[0,3]];
+  for (const [i, count] of counts.entries()) {
+    const a = profile[i]!, b = profile[(i + 1) % profile.length]!;
+    for (let j = 0; j < count; j++) expect(ring).toContainEqual([
+      expect.closeTo(a[0]! + (b[0]! - a[0]!) * j / count, 5),
+      expect.closeTo(a[1]! + (b[1]! - a[1]!) * j / count, 5)
+    ]);
+  }
+});
+
 test.each(overrides.cases)("matches recorded native parameter overrides: $name", async ({ source, args, references }) => {
   const result = await run(args.map(arg => arg === "main.scad" ? "model.scad" : arg), source);
   expect(result.exitCode, result.stderr).toBe(0);

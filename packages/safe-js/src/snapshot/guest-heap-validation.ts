@@ -5715,12 +5715,14 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if (node.operation === "JSON.stringify") {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid JSON stringify frame.");
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
-      fields(progress, ["phase", "index", "gap", "propertySize", "walkers"], ["propertyList", "seen", "length", "value", "result", "conversion", "property", "quote"]);
+      fields(progress, ["phase", "index", "gap", "propertySize", "walkers"], ["propertyList", "seen", "length", "value", "result", "conversion", "property", "quote", "text"]);
       const index = integer(progress.index);
       integer(progress.propertySize);
       if (!["init", "list-length", "list-number", "list-next", "list-get", "list-convert", "list-add", "indent", "walk", "finish"].includes(phase) ||
           typeof progress.gap !== "string" || progress.gap.length > 10) throw new TypeError("Invalid JSON stringify setup.");
       if (phase === "list-add" && typeof progress.value !== "string") throw new TypeError("Invalid converted JSON property name.");
+      if (progress.text !== undefined && (typeof progress.text !== "string" || progress.conversion !== undefined ||
+          !["list-convert", "indent", "walk"].includes(phase))) throw new TypeError("Invalid JSON string conversion.");
       if (progress.length !== undefined && index > integer(progress.length)) throw new TypeError("Invalid JSON replacer cursor.");
       if (progress.propertyList !== undefined) {
         const keys = array(reference(progress.propertyList, ["array"]).items);

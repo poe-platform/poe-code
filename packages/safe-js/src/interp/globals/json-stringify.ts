@@ -8,7 +8,7 @@ import {sandboxGetProperty} from "../guest-proxy-get.js";
 import {invokeBuiltinClosure} from "../builtin-call.js";
 import {isRawJson} from "../raw-json.js";
 import {boxedValue, isSandboxBox} from "../boxed.js";
-import {sandboxNumber, sandboxString, type PrimitiveConversionState} from "../string-coercion.js";
+import {objectToPrimitive, sandboxNumber, type PrimitiveConversionState} from "../string-coercion.js";
 import type {PropertyOperationState} from "../property-operation-state.js";
 import {getSandboxPrototype, setSandboxPrototype} from "../object-model.js";
 import {
@@ -28,7 +28,7 @@ export async function stringifyJson(
   const initial = {phase: "init", index: 0, gap: "", propertySize: 0, walkers: []};
   const state = (context?.reflectionFrame === undefined ? initial : context.reflectionFrame.state ??= initial) as {
     phase: string; index: number; gap: string; propertySize: number; walkers: StringifyFrame[]; propertyList?: string[]; seen?: SandboxSet;
-    length?: number; value?: SandboxValue; result?: string; conversion?: PrimitiveConversionState;
+    length?: number; value?: SandboxValue; result?: string; conversion?: PrimitiveConversionState; text?: string;
     property?: PropertyOperationState; quote?: {text: string; index: number; length: number};
   };
   const caller: SandboxCallContext = {
@@ -233,7 +233,7 @@ export async function stringifyJson(
     }
   } catch (error) {
     if (context?.reflectionFrame !== undefined && isFatalSandboxError(error) &&
-        (error.budget === "stringLength" && (state.phase === "finish" || state.quote !== undefined) ||
+        (error.budget === "stringLength" && (state.phase === "finish" || state.quote !== undefined || state.text !== undefined) ||
          state.phase === "list-add" && (error.budget === "arrayLength" || error.budget === "dataSize"))) resumableBudgetErrors.add(error);
     throw error;
   } finally {budget.setRetainedDataUsage(allocation, 0); release();}
@@ -245,8 +245,17 @@ export async function stringifyJson(
   }
 
   async function string(value: SandboxValue): Promise<string> {
-    const result = await sandboxString(value, budget, bridge, new Set(), state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
-    delete state.conversion;
+    if (state.text === undefined) {
+      const primitive = value !== null && typeof value === "object"
+        ? await objectToPrimitive(value, budget, bridge, new Set(), "string", false,
+          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}) : value;
+      if (typeof primitive === "symbol") throw new TypeError("Cannot convert a Symbol value to a string");
+      if (typeof primitive === "function") throw new TypeError("Expected a sandbox value.");
+      state.text = String(primitive);
+      delete state.conversion;
+    }
+    const result = budget.allocateString(state.text);
+    delete state.text;
     return result;
   }
 

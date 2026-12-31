@@ -302,6 +302,7 @@ const deepEqual = (left, right, strict, seen = new Map()) => {
       }
     } else if (left instanceof Error) {
       if (left.name !== right.name || left.message !== right.message || !deepEqual(left.cause,right.cause,strict,seen)) return false;
+      if (!deepEqual(left.errors,right.errors,strict,seen)) return false;
     } else if (left instanceof WeakMap || left instanceof WeakSet || left instanceof Promise) return false;
     const keys=strict ? Reflect.ownKeys(left).filter(key=>Object.prototype.propertyIsEnumerable.call(left,key)) : Object.keys(left);
     const other=strict ? Reflect.ownKeys(right).filter(key=>Object.prototype.propertyIsEnumerable.call(right,key)) : Object.keys(right);

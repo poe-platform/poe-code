@@ -1,6 +1,7 @@
 import { GeometryBudget, type GeometryOptions } from "./geometry-budget.js";
 import { cross, dot, normalize, subtract, type Color, type Geometry, type Mesh, type Vec3 } from "./mesh.js";
 import { displayMeshes, displayBounds } from "./display.js";
+import { displayLines } from "./display-lines.js";
 import { triangulateFace } from "./topology.js";
 import { cameraFrame, type Camera } from "./camera.js";
 export type { Camera } from "./camera.js";
@@ -11,6 +12,7 @@ export interface RenderOptions extends GeometryOptions {
   maxPixels?: number;
   camera?: Camera;
   lighting?: boolean;
+  edges?: boolean;
   background?: Color;
   backgroundBottom?: Color;
   color?: Color;
@@ -31,6 +33,7 @@ export function imageDimensions(options: Pick<RenderOptions, "width" | "height" 
 function* rasterize(geometry: Geometry, options: RenderOptions, budget: GeometryBudget): Generator<void, RenderedImage> {
   const [width, height] = imageDimensions(options);
   if (options.lighting !== undefined && typeof options.lighting !== "boolean") throw new TypeError("lighting must be a boolean");
+  if (options.edges !== undefined && typeof options.edges !== "boolean") throw new TypeError("edges must be a boolean");
   const pixels = new Uint8Array(width * height * 4), depth = new Float64Array(width * height);
   depth.fill(Infinity);
   const background = options.background ?? [0.97, 0.975, 0.985, 1];
@@ -119,12 +122,12 @@ function* rasterize(geometry: Geometry, options: RenderOptions, budget: Geometry
       }
     }
   }
-  if (geometry.dimension === 2 && options.contourColor) {
-    const covered = new Uint8Array(width * height), color = options.contourColor;
-    for (const contour of geometry.contours) for (let index = 0; index < contour.length; index++) {
-      if (budget.step()) yield;
-      const points = [contour[index]!, contour[(index + 1) % contour.length]!].map(point => {
-        const relative = subtract([point[0], point[1], 0], camera.eye);
+  if (options.edges || geometry.dimension === 2 && options.contourColor) {
+    const covered = new Map<number, { color: Color; distance: number }>();
+    for (const line of displayLines(geometry, display, options, budget)) {
+      if (!line) { yield; continue; }
+      const points = [line.a, line.b].map(point => {
+        const relative = subtract(point, camera.eye);
         return [dot(relative, right), dot(relative, up), dot(relative, forward)] as Vec3;
       });
       let [a, b] = points as [Vec3, Vec3];
@@ -147,13 +150,17 @@ function* rasterize(geometry: Geometry, options: RenderOptions, budget: Geometry
         for (let across = Math.max(0, Math.floor(middle - 1.5)); across <= Math.min((minor === 0 ? width : height) - 1, Math.ceil(middle + 1.5)); across++) {
           if (budget.step()) yield;
           const x = major === 0 ? along : across, y = major === 0 ? across : along;
-          if (along + 0.5 >= Math.min(a[major]!, b[major]!) && along + 0.5 < Math.max(a[major]!, b[major]!) && Math.abs(across + 0.5 - middle) < 1) covered[y * width + x] = 1;
+          if (along + 0.5 < Math.min(a[major]!, b[major]!) || along + 0.5 >= Math.max(a[major]!, b[major]!) || Math.abs(across + 0.5 - middle) >= 1) continue;
+          const pixel = y * width + x, z = a[2] + (b[2] - a[2]) * t, distance = line.overlay ? -Infinity : perspective ? 1 / z : z;
+          // A pixel-wide bias keeps the edge on its own sloping surface.
+          const bias = line.overlay ? 0 : perspective ? distance / focal : viewHeight / height;
+          if (distance > depth[pixel]! + bias || distance > (covered.get(pixel)?.distance ?? Infinity) + bias) continue;
+          covered.set(pixel, { color: line.color, distance });
         }
       }
     }
-    for (let pixel = 0; pixel < covered.length; pixel++) {
+    for (const [pixel, { color }] of covered) {
       if (budget.step()) yield;
-      if (!covered[pixel]) continue;
       const alpha = Math.max(0, Math.min(1, color[3])), oldAlpha = pixels[pixel * 4 + 3]! / 255, outAlpha = alpha + oldAlpha * (1 - alpha);
       for (let component = 0; component < 3; component++) pixels[pixel * 4 + component] = outAlpha === 0 ? 0 : Math.round((Math.max(0, Math.min(1, color[component]!)) * 255 * alpha + pixels[pixel * 4 + component]! * oldAlpha * (1 - alpha)) / outAlpha);
       pixels[pixel * 4 + 3] = Math.round(outAlpha * 255);

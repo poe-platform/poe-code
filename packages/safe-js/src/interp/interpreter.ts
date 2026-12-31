@@ -4276,6 +4276,26 @@ export function createPatternContext(
     restoredPatternState: id => context.generatorResume === undefined ? undefined : context.restoredGeneratorExpressionStates?.get(id),
     withPatternState: (id, state) => context.generatorYield === undefined ? createPatternContext(context, scope, evaluate)
       : createPatternContext({ ...context, generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [id, state]]) }, scope, evaluate),
+    readProperty: async (node, state, value, key) => {
+      state.property ??= {phase: "init"};
+      const invocation = {...evaluationContext,
+        generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId!, state]])};
+      const callContext = {...createCoercionContext(invocation),
+        ...(context.checkpointRoot === undefined ? {} : createNativeCallContext(node, state, invocation, context.callStack))};
+      if (state.call === undefined && context.generatorResume?.checkpoint && !context.generatorResume.completed &&
+          context.generatorResume.yieldNodeId === node.nodeId && context.generatorYield !== undefined) {
+        context.captureGeneratorScope?.(scope, context.generatorBlockScopes, context.finallyCompletions,
+          invocation.generatorExpressionStates, context.statementCompletions);
+        const completion = await context.generatorYield(undefined, node.nodeId, executionCheckpoint);
+        context.generatorResume.completed = true;
+        if (completion.type === "throw") throw completion.value;
+      }
+      try {
+        const result = await callContext.getProperty!(value, key, context.sourceReference, state.property as unknown as PropertyOperationState);
+        delete state.property;
+        return result;
+      } catch (error) {await suspendBudgetFailure(error, node, invocation);throw error;}
+    },
     copyRest: async (node, value, excludedKeys) => {
       const saved = context.generatorResume === undefined || node.nodeId === undefined ? undefined
         : context.restoredGeneratorExpressionStates?.get(node.nodeId);
@@ -5956,7 +5976,7 @@ async function invokeSandboxClosure(
   directEval = false,
   executeSyncFrame?: SandboxCallContext["executeSyncFrame"],
   frame?: SandboxValue,
-  callNode?: ParseResult | VariableDeclarator | ArrayPattern | SpreadElement | RestElement | Extract<ClassElement, {type: "PropertyDefinition"}>,
+  callNode?: ParseResult | VariableDeclarator | ArrayPattern | ObjectPattern | SpreadElement | RestElement | Extract<ClassElement, {type: "PropertyDefinition"}>,
   callState?: {index?: number; callee: SandboxValue; thisValue: SandboxValue; args: SandboxValue; enter?: true; sourceReference?: SandboxValue; frame?: SandboxValue; consumer?: SandboxValue; tail?: true; constructThis?: SandboxValue; construction?: SandboxValue}
 ): Promise<SandboxValue> {
   if (callState?.index !== undefined && callNode !== undefined &&
@@ -6144,7 +6164,7 @@ async function invokeSandboxClosure(
 
 
 export function createNativeCallContext(
-  node: ParseResult | VariableDeclarator | ArrayPattern | SpreadElement | RestElement | Extract<ClassElement, {type: "PropertyDefinition"}>,
+  node: ParseResult | VariableDeclarator | ArrayPattern | ObjectPattern | SpreadElement | RestElement | Extract<ClassElement, {type: "PropertyDefinition"}>,
   state: Pick<IteratorConsumerState, "call">, context: EvaluationContext, stack: readonly string[], property?: PropertyOperationState
 ): Pick<SandboxCallContext, "getProperty" | "invokeClosure"> {
   const invoke = async (callee: SandboxClosure, args: readonly SandboxValue[], receiver: SandboxValue, getter?: true, proxyTarget?: SandboxValue, construct?: boolean, newTarget?: SandboxClosure) => {
@@ -6207,7 +6227,7 @@ function createCallContinuation(
 }
 
 function createCallFrameExecutor(
-  node: ParseResult | VariableDeclarator | ArrayPattern | SpreadElement | RestElement | Extract<ClassElement, {type: "PropertyDefinition"}>,
+  node: ParseResult | VariableDeclarator | ArrayPattern | ObjectPattern | SpreadElement | RestElement | Extract<ClassElement, {type: "PropertyDefinition"}>,
   callee: SandboxValue,
   context: EvaluationContext,
   state: {frame?: SandboxValue; index?: number; tail?: true},

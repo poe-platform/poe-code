@@ -1178,6 +1178,7 @@ export class CircuitSimulation {
       batteries.set(i, { resistance, capacitorResistance, history: resistance * (previous.voltage / capacitorResistance + previous.current),
         voltage: batteryVoltage(this.state.elements[i]!.stateOfCharge!, e.params) });
     }
+    const startupRails = new Map<number, number>();
     const opampLinear: boolean[] = [];
     const opampReversed = new Set<number>();
     const digital = [...this.digital];
@@ -1716,7 +1717,7 @@ export class CircuitSimulation {
         // probes vary in how far dependent gates propagate; choose a stable,
         // deterministic path without an unbounded open-loop intermediate.
         const reversal = e.kind !== "norton" && !opampReversed.has(i) && difference * opampInputs[i]! < 0 && Math.abs(difference - opampInputs[i]!) > .1;
-        const rail = value > e.params[0]! ? e.params[0]! : value < e.params[1]! ? e.params[1]! : undefined;
+        const rail = startupRails.get(i) ?? (value > e.params[0]! ? e.params[0]! : value < e.params[1]! ? e.params[1]! : undefined);
         if (reversal) { opampReversed.add(i); opampTransition = true; }
         opampInputs[i] = difference;
         opampLinear[i] = rail === undefined;
@@ -2008,6 +2009,15 @@ export class CircuitSimulation {
         for (let pin = 2; pin < count + 2; pin++) voltageSource(pins[pin]!, -1, this.sourceIndices[i]! + pin - 2, digital[i] === pin - 2 ? 5 : 0);
       }
     }
+    // Positive-feedback startup can have an unstable linear root. Preserve the
+    // initial equations to distinguish it from a stable low-gain amplifier.
+    // Later switched-feedback controls deliberately retain their linear roots.
+    let startupMatrix: Float64Array[] | undefined;
+    if (this.steps === 1 && this.solverCircuit.elements.some((e, i) => e.kind === "opamp" && opampLinear[i])) {
+      this.work += this.size ** 2;
+      if (this.work > this.limits.maxWork) throw new Error("circuit work limit exceeded");
+      startupMatrix = matrix.map(row => row.slice());
+    }
     const next = this.solve(matrix, rhs);
     let delta = 0;
     for (let i = 0; i < this.nodeCount; i++) delta = Math.max(delta, Math.abs(next[i]! - solution[i]!));
@@ -2125,6 +2135,41 @@ export class CircuitSimulation {
         && Math.abs(after.value - output) <= Math.abs(after.value) * .01;
     });
     if (controlledConverged && (!nonlinear || (!channelLimited && !opampTransition && ((!junctionLimited && delta < 1e-8) || devicesConverged)))) {
+      if (startupMatrix) {
+        // Test the feedback selected by the solved control terminals. A switch
+        // opening on startup must not seed a rail through its old closed path.
+        for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "analog-switch") {
+          const pins = this.nodes[i]!, control = pins.at(-1)!;
+          const closed = ((control < 0 ? 0 : next[control]!) >= e.params[2]!) !== !!(e.flags & 1);
+          if (Number(closed) === digital[i]) continue;
+          const difference = 1 / e.params[closed ? 0 : 1]! - 1 / e.params[closed ? 1 : 0]!;
+          for (let branch = 1; branch <= (e.type === "160" ? 2 : 1); branch++) {
+            const a = pins[0]!, b = pins[branch]!, g = branch === 1 ? difference : -difference;
+            if (a >= 0) startupMatrix[a]![a] = startupMatrix[a]![a]! + g;
+            if (b >= 0) startupMatrix[b]![b] = startupMatrix[b]![b]! + g;
+            if (a >= 0 && b >= 0) {
+              startupMatrix[a]![b] = startupMatrix[a]![b]! - g;
+              startupMatrix[b]![a] = startupMatrix[b]![a]! - g;
+            }
+          }
+        }
+        let unstable = false;
+        for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "opamp" && opampLinear[i]) {
+          const output = this.amplifierNodes[i]![2]!;
+          if (output < 0) continue;
+          this.work += this.size ** 2;
+          if (this.work > this.limits.maxWork) throw new Error("circuit work limit exceeded");
+          const unit = new Float64Array(this.size);
+          unit[this.sourceIndices[i]!] = 1;
+          const response = this.solve(startupMatrix.map(row => row.slice()), unit);
+          if (response[output]! < 0) {
+            startupRails.set(i, next[output]! > this.state.elements[i]!.voltages[2]! ? e.params[1]! : e.params[0]!);
+            opampReversed.add(i);
+            unstable = true;
+          }
+        }
+        if (unstable) { solution = next; sampled = next; continue; }
+      }
       solution = next; converged = true; iterations = iteration + 1;
       for (const [i, e] of this.solverCircuit.elements.entries()) if (e.expression !== undefined)
         this.expressionGuesses.set(i, this.expressionValue(i, next, timeStep).inputs);

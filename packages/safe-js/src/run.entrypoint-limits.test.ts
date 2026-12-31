@@ -40,6 +40,16 @@ it.each([false, true])("does not count built-in RegExp storage as imported data 
   })).toMatchObject({ok: true, returnValue: true});
 });
 
+it.each([false, true])("still checks RegExp cursor values and user metadata (extensions=%s)", async extensions => {
+  for (const [key, value] of [["lastIndex", "xx"], ["xx", 0], ["x", "xx"], [Symbol("xx"), 0]] as const) {
+    const input = /x/;
+    Object.defineProperty(input, key, {value});
+    await expect(run("export default () => 1;", {
+      ...(extensions ? {extensions: []} : {}), entryPointArgs: [input], budget: new Budget({stringLength: 1})
+    })).rejects.toMatchObject({budget: "stringLength", current: 2, limit: 1});
+  }
+});
+
 it.each([false, true])("preserves small string budgets for generated iterator results (extensions=%s)", async extensions => {
   expect(await run("async function* f(){yield 1} return (await f().next()).value;", {
     ...(extensions ? {extensions: []} : {}), budget: new Budget({stringLength: 1})

@@ -160,7 +160,7 @@ export function resolveModuleFunction(environment: ModuleEnvironment, origin: Mo
   if (environment.available.includes(origin.module)) resolveModuleNamespace(environment, origin.module, false);
   const backend = moduleEnvironments.get(environment)!;
   const key = JSON.stringify([origin.module, ...origin.path]);
-  const capability = backend.capabilities.get(key) ?? backend.options.hostCalls?.resolveCapability(`host:${key}`);
+  const capability = backend.capabilities.get(key) ?? (backend.options.hostCalls ?? backend.options.realm?.hostCalls)?.resolveCapability(`host:${key}`);
   if (capability === undefined) throw new UnresolvedReplayCapabilityError(`host:${key}`);
   return capability;
 }

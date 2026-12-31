@@ -57,7 +57,8 @@ function lookup(scope: Scope, name: string): { value: ScadValue } | undefined {
   let current: Scope | undefined = scope;
   while (current) {
     if (current.values.has(name)) return { value: current.values.get(name) };
-    current = name.startsWith("$") ? current.dynamic : current.parent;
+    // $children describes the lexical module, including in forwarded children.
+    current = name.startsWith("$") && name !== "$children" ? current.dynamic : current.parent;
   }
   return undefined;
 }
@@ -502,9 +503,11 @@ class Evaluator {
     }
     if (statement.name === "children" || statement.name === "child") {
       let owner: Scope | undefined = scope;
-      while (owner && !owner.children) owner = owner.dynamic;
+      while (owner && !owner.children) owner = owner.parent;
       if (!owner?.children) return [];
-      const childScope = newScope(owner.children.scope);
+      // Child declarations retain their lexical owner while special values
+      // come from the module that is currently rendering them.
+      const childScope = newScope(owner.children.scope, scope);
       const children = (yield* this.prepare(owner.children.statements, childScope)).filter(child => !["assignment", "module", "function", "empty"].includes(child.kind));
       const args = yield* this.arguments(statement.arguments, scope);
       const indices = args.length ? this.iterable(args[0]?.value) : children.keys();

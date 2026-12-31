@@ -124,3 +124,15 @@ it.each(["Map", "Set"])("closes %s iteration when an adder loses its host capabi
     .rejects.toBeInstanceOf(HostCallResumabilityError);
   expect(closes).toBe(1);
 });
+
+it.each([undefined, {fixture: {}}])("retains an unused missing module operation without invoking it (%s)", async modules => {
+  const source='const {fn}=await import("fixture");mark();return fn===fn;';
+  const entered=Promise.withResolvers<void>();
+  const execution=run(source,{bindings:{mark:()=>entered.resolve()},modules:{fixture:{fn:()=>0}}});
+  await entered.promise;
+  let snapshot;
+  try {await execution.pause();snapshot=JSON.parse(await dump(execution));}
+  finally {execution.resume();expect(await execution).toMatchObject({ok:true,returnValue:true});}
+  expect(await run(source,{snapshot,modules,bindings:{mark:()=>{throw new Error("Repeated completed call");}}}))
+    .toMatchObject({ok:true,returnValue:true});
+});

@@ -1,4 +1,4 @@
-import { Temporal as Backend } from "temporal-polyfill/full/implementation";
+import { Temporal as Backend } from "../../intl-data/dist/temporal-engine.js";
 import {isFatalSandboxError, resumableBudgetErrors, type Budget} from "../budget.js";
 import { sandboxGetProperty } from "../guest-proxy-get.js";
 import type { PropertyOperationState } from "../property-operation-state.js";

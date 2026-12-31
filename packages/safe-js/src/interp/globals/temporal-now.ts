@@ -1,4 +1,4 @@
-import { Temporal as Backend } from "temporal-polyfill/full/implementation";
+import { Temporal as Backend } from "../../intl-data/dist/temporal-engine.js";
 import type { Budget } from "../budget.js";
 import { createDataCheckpoint } from "../data-checkpoint.js";
 import { createIntrinsicObject, getSandboxPrototype, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype } from "../object-model.js";

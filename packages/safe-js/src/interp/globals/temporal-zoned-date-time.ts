@@ -1,11 +1,11 @@
 import type { PropertyOperationState } from "../property-operation-state.js";
-import {createCalendarDateTimeFormat,needsCalendarEraFormatAtTime} from "../datetimeformat-calendar.js";
+import {createCalendarDateTimeFormat,needsCalendarFormatAtTime} from "../datetimeformat-calendar.js";
 import {DateTimeFormat as CalendarDateTimeFormat} from "../../intl-data/dist/datetimeformat-engine.js";
 import { formatTemporalLocale } from "./temporal-locale.js";
 import { reflectionMethods } from "../reflection-frame.js";
 import type { TemporalInputState } from "./temporal-input-state.js";
 import { rejectNonIanaTimeZone } from "../time-zone-identifier.js";
-import { Temporal as Backend } from "temporal-polyfill/full/implementation";
+import { Temporal as Backend } from "../../intl-data/dist/temporal-engine.js";
 import type { Budget } from "../budget.js";
 import { accessorAdapter } from "../accessors.js";
 import { createDataCheckpoint } from "../data-checkpoint.js";
@@ -361,7 +361,7 @@ export function createTemporalZonedDateTimeConstructor(realmBudget: Budget, inst
         return await formatTemporalLocale(args,budget,context,(locales,options)=>{
           const value = new Backend.ZonedDateTime(fields.epochNanoseconds, fields.timeZone, fields.calendar);
           const resolved=new Intl.DateTimeFormat(locales,{...options,timeZone:fields.timeZone} as Intl.DateTimeFormatOptions).resolvedOptions();
-          if(needsCalendarEraFormatAtTime({...resolved},value.epochMilliseconds)) {
+          if(needsCalendarFormatAtTime({...resolved},value.epochMilliseconds)) {
             const formatter=createCalendarDateTimeFormat(locales,{...options,timeZone:fields.timeZone});
             return CalendarDateTimeFormat.__formatTemporal({kind:"ZonedDateTime",calendar:fields.calendar,
               epochNanoseconds:fields.epochNanoseconds,timeZone:fields.timeZone},formatter.resolvedOptions().locale,

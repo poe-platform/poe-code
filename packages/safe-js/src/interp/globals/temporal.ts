@@ -2,7 +2,7 @@ import type { PropertyOperationState } from "../property-operation-state.js";
 import { reflectionMethods } from "../reflection-frame.js";
 import {isFatalSandboxError,resumableBudgetErrors,type Budget} from "../budget.js";
 import { prepareTemporalString } from "../temporal-offset-validation.js";
-import { Temporal as TemporalBackend } from "temporal-polyfill/full/implementation";
+import { Temporal as TemporalBackend } from "../../intl-data/dist/temporal-engine.js";
 import { accessorAdapter } from "../accessors.js";
 import { createDataCheckpoint } from "../data-checkpoint.js";
 import { formatDateLocale } from "../date-locale.js";

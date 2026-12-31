@@ -1,3 +1,4 @@
+import { Temporal as CalendarBackend } from "../intl-data/dist/temporal-engine.js";
 import { types } from "#safe-js-platform";
 import { Temporal as Backend } from "temporal-polyfill/full/implementation";
 import { temporalPlainDateNumericFields, type TemporalPlainDateFields } from "./temporal-plain-date.js";
@@ -13,7 +14,7 @@ const NativePlainYearMonth = nativeTemporal !== null && typeof nativeTemporal ==
   ? Object.getOwnPropertyDescriptor(nativeTemporal, "PlainYearMonth")?.value as typeof Backend.PlainYearMonth | undefined
   : undefined;
 const HostPlainYearMonth = NativePlainYearMonth ?? Backend.PlainYearMonth;
-const hostReaders = new Map([Backend.PlainYearMonth, HostPlainYearMonth].map(constructor => [constructor.prototype, {
+const hostReaders = new Map([Backend.PlainYearMonth, CalendarBackend.PlainYearMonth, HostPlainYearMonth].map(constructor => [constructor.prototype, {
   format: Object.getOwnPropertyDescriptor(constructor.prototype, "toString")!.value as (options: { calendarName: "always" }) => string,
   calendar: Object.getOwnPropertyDescriptor(constructor.prototype, "calendarId")!.get!
 }]));

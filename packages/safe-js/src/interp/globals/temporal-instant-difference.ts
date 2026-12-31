@@ -1,4 +1,4 @@
-import { Temporal as TemporalBackend } from "temporal-polyfill/full/implementation";
+import { Temporal as TemporalBackend } from "../../intl-data/dist/temporal-engine.js";
 import type { Budget } from "../budget.js";
 import { createSandboxTemporalDuration, temporalDurationFieldNames } from "../temporal-duration.js";
 import type { SandboxCallContext, SandboxValue } from "../values.js";

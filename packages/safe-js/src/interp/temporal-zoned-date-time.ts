@@ -1,3 +1,4 @@
+import { Temporal as CalendarBackend } from "../intl-data/dist/temporal-engine.js";
 import { rejectNonIanaTimeZone } from "./time-zone-identifier.js";
 import { types } from "#safe-js-platform";
 import { Temporal as Backend } from "temporal-polyfill/full/implementation";
@@ -17,7 +18,7 @@ const NativeZonedDateTime = nativeTemporal !== null && typeof nativeTemporal ===
   ? Object.getOwnPropertyDescriptor(nativeTemporal, "ZonedDateTime")?.value as typeof Backend.ZonedDateTime | undefined
   : undefined;
 const HostZonedDateTime = NativeZonedDateTime ?? Backend.ZonedDateTime;
-const hostReaders = new Map([Backend.ZonedDateTime, HostZonedDateTime].map(constructor => [constructor.prototype, {
+const hostReaders = new Map([Backend.ZonedDateTime, CalendarBackend.ZonedDateTime, HostZonedDateTime].map(constructor => [constructor.prototype, {
   epochNanoseconds: Object.getOwnPropertyDescriptor(constructor.prototype, "epochNanoseconds")!.get!,
   timeZone: Object.getOwnPropertyDescriptor(constructor.prototype, "timeZoneId")!.get!,
   calendar: Object.getOwnPropertyDescriptor(constructor.prototype, "calendarId")!.get!

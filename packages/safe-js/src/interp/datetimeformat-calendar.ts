@@ -1,4 +1,4 @@
-import {Temporal} from "temporal-polyfill/full/implementation";
+import {Temporal} from "../intl-data/dist/temporal-engine.js";
 import {DateTimeFormat} from "../intl-data/dist/datetimeformat-engine.js";
 import {base, calendars} from "../intl-data/dist/datetimeformat.js";
 import type {DateTimeFormatOptions} from "./intl-datetimeformat.js";
@@ -47,7 +47,8 @@ export function createCalendarDateTimeFormat(locales:string|string[],options:Dat
     {...options,timeZone:resolved.timeZone,calendar:resolved.calendar,numberingSystem:resolved.numberingSystem} as Intl.DateTimeFormatOptions);
 }
 
-export function needsCalendarEraFormat(calendar:string,fields:{isoYear:number;isoMonth:number;isoDay:number}):boolean {
+export function needsCalendarFormat(calendar:string,fields:{isoYear:number;isoMonth:number;isoDay:number}):boolean {
+  if(calendar==="chinese" || calendar==="dangi")return true;
   if(!["coptic","islamic-civil","islamic-tbla","islamic-umalqura","japanese"].includes(calendar))return false;
   if(outsideDateRange(fields))return true;
   const date=new Date(0);
@@ -56,9 +57,11 @@ export function needsCalendarEraFormat(calendar:string,fields:{isoYear:number;is
   return calendar==="coptic" ? value.year<=0 : calendar==="japanese" ? value.era==="AD" || value.era==="BC" : value.era==="1";
 }
 
-export function needsCalendarEraFormatAtTime(options:DateTimeFormatOptions,milliseconds:number):boolean {
+export function needsCalendarFormatAtTime(options:DateTimeFormatOptions,milliseconds:number):boolean {
   const calendar=options.calendar as string;
-  if(!["coptic","islamic-civil","islamic-tbla","islamic-umalqura","japanese"].includes(calendar) || !Number.isFinite(milliseconds))return false;
+  if(!Number.isFinite(milliseconds))return false;
+  if(calendar==="chinese" || calendar==="dangi")return true;
+  if(!["coptic","islamic-civil","islamic-tbla","islamic-umalqura","japanese"].includes(calendar))return false;
   const date=Temporal.Instant.fromEpochMilliseconds(Math.trunc(milliseconds)).toZonedDateTimeISO(options.timeZone as string);
-  return needsCalendarEraFormat(calendar,{isoYear:date.year,isoMonth:date.month,isoDay:date.day});
+  return needsCalendarFormat(calendar,{isoYear:date.year,isoMonth:date.month,isoDay:date.day});
 }

@@ -1,9 +1,9 @@
-import {createCalendarDateTimeFormat, needsCalendarEraFormat, outsideDateRange} from "../datetimeformat-calendar.js";
+import {createCalendarDateTimeFormat, needsCalendarFormat, outsideDateRange} from "../datetimeformat-calendar.js";
 import { formatTemporalLocale } from "./temporal-locale.js";
 import { reflectionMethods } from "../reflection-frame.js";
 import type { TemporalInputState } from "./temporal-input-state.js";
 import { recoverMissingIsoMonth } from "../intl-iso-month.js";
-import { Temporal as Backend } from "temporal-polyfill/full/implementation";
+import { Temporal as Backend } from "../../intl-data/dist/temporal-engine.js";
 import {isFatalSandboxError,resumableBudgetErrors,type Budget} from "../budget.js";
 import { accessorAdapter } from "../accessors.js";
 import { createDataCheckpoint } from "../data-checkpoint.js";
@@ -109,7 +109,7 @@ export function createTemporalPlainYearMonthConstructor(realmBudget: Budget, pro
           // calendar date without shifting its year/month by that zone.
           delete options.timeZone;
           const value = new Backend.PlainYearMonth(fields.isoYear, fields.isoMonth, fields.calendar, fields.isoDay);
-          const result = ((outsideDateRange(fields) || needsCalendarEraFormat(new Intl.DateTimeFormat(locales,options as Intl.DateTimeFormatOptions).resolvedOptions().calendar,fields)) ? createCalendarDateTimeFormat(locales,options).format(value) : value.toLocaleString(locales, options as Intl.DateTimeFormatOptions));
+          const result = ((outsideDateRange(fields) || needsCalendarFormat(new Intl.DateTimeFormat(locales,options as Intl.DateTimeFormatOptions).resolvedOptions().calendar,fields)) ? createCalendarDateTimeFormat(locales,options).format(value) : value.toLocaleString(locales, options as Intl.DateTimeFormatOptions));
           return recoverMissingIsoMonth(result, locales, { ...options, timeZone: "UTC" }, "format", () => [
             new Backend.PlainDate(fields.isoYear, fields.isoMonth, fields.isoDay).toZonedDateTime("UTC").epochMilliseconds
           ]);

@@ -678,9 +678,9 @@ function literalReplacementLength(
 }
 
 type FastRegexReplacementState = {
-  phase: "init" | "cursor" | "matches" | "callback" | "result"; cursor?: SandboxValue; global?: boolean;
+  phase: "init" | "cursor" | "matches" | "callback" | "result" | "result-admit" | "append" | "output-admit" | "finish"; cursor?: SandboxValue; global?: boolean;
   matches?: RegexMatch[]; collection?: RegexCollectionState; substitution?: SubstitutionState; index: number; copiedThrough: number; output: string;
-  field?: SandboxValue; conversion?: PrimitiveConversionState;
+  field?: SandboxValue; conversion?: PrimitiveConversionState; text?: string;
 };
 
 async function replaceRegex(
@@ -692,7 +692,7 @@ async function replaceRegex(
   context: SandboxCallContext | undefined,
   state: FastRegexReplacementState
 ): Promise<string> {
-  const release = retainValues(budget, () => [value, regex, state.cursor, replacement, state.output, state.matches, state.collection, state.substitution, state.field, state.conversion?.hook]);
+  const release = retainValues(budget, () => [value, regex, state.cursor, replacement, state.output, state.text, state.matches, state.collection, state.substitution, state.field, state.conversion?.hook]);
   try {
     if (state.phase === "init") {
       state.global = regex.flags.includes("g");
@@ -711,21 +711,37 @@ async function replaceRegex(
     }
     for (; state.index < state.matches!.length; state.index++) {
       const match = state.matches![state.index];
-      let text: string;
-      if (typeof replacement === "string") text = await expandReplacement(replacement, match.text, match.captures, value, match.index, budget, context, undefined,
-        state.substitution ??= {phase: "scan", index: 0, output: "", property: {phase: "init"}});
-      else {
+      if (typeof replacement === "string") {
+        if (state.phase === "callback") {
+          state.text = await expandReplacement(replacement, match.text, match.captures, value, match.index, budget, context, undefined,
+            state.substitution ??= {phase: "scan", index: 0, output: "", property: {phase: "init"}});
+          state.phase = "append";
+        }
+      } else {
         if (state.phase === "callback") {
           state.field = await callClosure(replacement, [match.text, ...match.captures, match.index, value]); state.phase = "result";
         }
-        text = await sandboxString(state.field, budget, context, undefined,
-          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
-        delete state.conversion; delete state.field;
+        if (state.phase === "result") {
+          const field = state.field;
+          const primitive = field !== null && typeof field === "object"
+            ? await objectToPrimitive(field, budget, context, new Set(), "string", false,
+              state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}) : field;
+          if (typeof primitive === "symbol") throw new TypeError("Cannot convert a Symbol value to a string");
+          state.text = String(primitive); delete state.conversion; delete state.field; state.phase = "result-admit";
+        }
+        if (state.phase === "result-admit") {budget.allocateString(state.text!); state.phase = "append";}
       }
-      state.output = budget.allocateString(state.output + value.slice(state.copiedThrough, match.index) + text);
-      state.copiedThrough = match.index + match.text.length; delete state.substitution; state.phase = "callback";
+      if (state.phase === "append") {
+        state.output += value.slice(state.copiedThrough, match.index) + state.text!; state.phase = "output-admit";
+      }
+      budget.allocateString(state.output);
+      state.copiedThrough = match.index + match.text.length; delete state.substitution; delete state.text; state.phase = "callback";
     }
-    return budget.allocateString(state.output + value.slice(state.copiedThrough));
+    if (state.phase !== "finish") {state.output += value.slice(state.copiedThrough); state.phase = "finish";}
+    return budget.allocateString(state.output);
+  } catch (error) {
+    if (["result-admit", "output-admit", "finish"].includes(state.phase) && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+    throw error;
   } finally { release(); }
 }
 
@@ -737,7 +753,7 @@ function readReplacementProperty(target: SandboxValue, key: string, budget: Budg
 }
 
 type RegexReplacementState = {
-  phase: "input" | "input-admit" | "replacement" | "dispatch" | "fast" | "flags" | "flags-string" | "flags-admit" | "reset" | "exec" | "empty" | "empty-string" | "lastIndex" | "lastIndex-number" | "advance" | "count" | "count-number" | "match" | "match-string" | "position" | "position-number" | "captures" | "capture-string" | "groups" | "replace" | "callback" | "result" | "append";
+  phase: "input" | "input-admit" | "replacement" | "replacement-admit" | "dispatch" | "fast" | "flags" | "flags-string" | "flags-admit" | "reset" | "exec" | "empty" | "empty-string" | "lastIndex" | "lastIndex-number" | "advance" | "count" | "count-number" | "match" | "match-string" | "position" | "position-number" | "captures" | "capture-string" | "groups" | "replace" | "callback" | "result" | "result-admit" | "append" | "output-admit" | "finish";
   property: PropertyOperationState; conversion?: PrimitiveConversionState; exec?: RegexExecState;
   value?: string; replacement?: string | SandboxClosure; fast?: FastRegexReplacementState;
   global?: boolean; unicode?: boolean; matches: SandboxValue[]; current?: SandboxValue; field?: SandboxValue;
@@ -761,7 +777,7 @@ export async function regexReplace(
   if (frame !== undefined && progress === undefined) frame.state = state as unknown as SandboxValue;
   const release = retainValues(budget, () => [state.phase === "input" ? input : undefined, state.value, regex,
     state.phase === "input" || state.phase === "input-admit" || state.phase === "replacement" ? replacementInput : undefined, state.replacement,
-    state.matches, state.current, state.field, state.groups, state.matched, state.captures, state.output, state.conversion?.hook]);
+    state.matches, state.current, state.field, state.groups, state.matched, state.captures, state.output, state.text, state.conversion?.hook]);
   const read = async (target: SandboxValue, key: string) => {
     const value = await readReplacementProperty(target, key, budget, context, state.property);
     state.property = {phase: "init"}; return value;
@@ -780,9 +796,16 @@ export async function regexReplace(
     }
     if (state.phase === "input-admit") {budget.allocateString(state.value!); state.phase = "replacement";}
     if (state.phase === "replacement") {
-      state.replacement = isSandboxClosure(replacementInput) ? replacementInput : await string(replacementInput);
-      delete state.conversion; state.phase = "dispatch";
+      if (isSandboxClosure(replacementInput)) {state.replacement = replacementInput; state.phase = "dispatch";}
+      else {
+        const primitive = replacementInput !== null && typeof replacementInput === "object"
+          ? await objectToPrimitive(replacementInput, budget, context, new Set(), "string", false,
+            state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}) : replacementInput;
+        if (typeof primitive === "symbol") throw new TypeError("Cannot convert a Symbol value to a string");
+        state.replacement = String(primitive); delete state.conversion; state.phase = "replacement-admit";
+      }
     }
+    if (state.phase === "replacement-admit") {budget.allocateString(state.replacement as string); state.phase = "dispatch";}
     const value = state.value!, replacement = state.replacement!;
     if (state.phase === "dispatch") {
       state.phase = isSandboxRegex(regex) && getSandboxRegexPattern(regex).groups === undefined
@@ -875,20 +898,31 @@ export async function regexReplace(
         if (state.groups !== undefined) args.push(state.groups);
         budget.allocateArrayLength(args.length); state.field = await callClosure(replacement as SandboxClosure, args); state.phase = "result";
       }
-      if (state.phase === "result") {state.text = await string(state.field); delete state.field; delete state.conversion; state.phase = "append";}
-      const text = typeof replacement === "string"
-        ? await expandReplacement(replacement, state.matched!, state.captures, value, state.position!, budget, context, state.groups,
-          state.substitution ??= {phase: "scan", index: 0, output: "", property: {phase: "init"}})
-        : state.text!;
-      if (state.position! >= state.copiedThrough) {
-        state.output = budget.allocateString(state.output + value.slice(state.copiedThrough, state.position) + text);
-        state.copiedThrough = state.position! + state.matched!.length;
+      if (state.phase === "result") {
+        const field = state.field;
+        const primitive = field !== null && typeof field === "object"
+          ? await objectToPrimitive(field, budget, context, new Set(), "string", false,
+            state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}) : field;
+        if (typeof primitive === "symbol") throw new TypeError("Cannot convert a Symbol value to a string");
+        state.text = String(primitive); delete state.field; delete state.conversion; state.phase = "result-admit";
+      }
+      if (state.phase === "result-admit") {budget.allocateString(state.text!); state.phase = "append";}
+      if (state.phase === "append") {
+        if (typeof replacement === "string") state.text = await expandReplacement(replacement, state.matched!, state.captures, value, state.position!, budget, context, state.groups,
+          state.substitution ??= {phase: "scan", index: 0, output: "", property: {phase: "init"}});
+        if (state.position! >= state.copiedThrough) {
+          state.output += value.slice(state.copiedThrough, state.position) + state.text!; state.phase = "output-admit";
+        }
+      }
+      if (state.phase === "output-admit") {
+        budget.allocateString(state.output); state.copiedThrough = state.position! + state.matched!.length;
       }
       delete state.matched; state.captures = []; delete state.groups; delete state.text; delete state.substitution; state.phase = "count";
     }
-    return budget.allocateString(state.output + value.slice(state.copiedThrough));
+    if (state.phase !== "finish") {state.output += value.slice(state.copiedThrough); state.phase = "finish";}
+    return budget.allocateString(state.output);
   } catch (error) {
-    if ((state.phase === "input-admit" || state.phase === "flags-admit") && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+    if (["input-admit", "flags-admit", "replacement-admit", "result-admit", "output-admit", "finish"].includes(state.phase) && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
     throw error;
   } finally { release(); }
 }

@@ -120,8 +120,8 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       params = [number(6, 4)];
       if (!Number.isInteger(params[0]) || params[0]! < 1 || params[0]! > 32) fail("bus width must be 1..32");
       if (kind === "bus-input") {
-        params.push(number(7, 0));
-        if (!Number.isSafeInteger(params[1]) || params[1]! < 0 || params[1]! >= 2 ** params[0]!) fail("bus value is outside its width");
+        params.push(Math.trunc(number(7, 0)));
+        if (!Number.isSafeInteger(params[1])) fail("bus value exceeds safe integer precision");
         if (number(8, 0) !== 0) fail("unsupported bus input position");
       } else {
         params.push(number(7, 1));

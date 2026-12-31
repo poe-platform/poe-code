@@ -20,6 +20,20 @@ import { v8Source } from './v8.js';
 /** Executed only inside QuickJS. Private bridges never expose host objects to the guest. */
 export const bootstrap = String.raw`
 (() => {
+// QuickJS inherits stack access from Error.prototype. Give constructed Node
+// errors their own property so replacement stays hidden and deletion still works.
+const getErrorStack = Object.getOwnPropertyDescriptor(Error.prototype, 'stack').get;
+for (const NativeError of [Error, TypeError, RangeError, SyntaxError, ReferenceError, URIError, EvalError, AggregateError]) {
+  const ownStack = error => Object.defineProperty(error, 'stack', {
+    value: getErrorStack.call(error), writable: true, configurable: true, enumerable: false,
+  });
+  const NodeError = new Proxy(NativeError, {
+    apply(target, receiver, args) { return ownStack(Reflect.apply(target, receiver, args)); },
+    construct(target, args, newTarget) { return ownStack(Reflect.construct(target, args, newTarget)); },
+  });
+  Object.defineProperty(NativeError.prototype, 'constructor', { value: NodeError, writable: true, configurable: true });
+  globalThis[NativeError.name] = NodeError;
+}
 const bridge = globalThis.__host;
 const monotonicTime = globalThis.__hrtime;
 delete globalThis.__hrtime;

@@ -4,7 +4,7 @@ import { deepCopyToSandbox, measureSandboxData } from "./values.js";
 import { HostCallJournal } from "./host-call.js";
 import { copyHostValueToSandbox, wrapCallerInjectedBindings } from "./host-bridge.js";
 
-it.each(["binding", "host", "replay", "rebind"])("enforces admitted symbol and value string limits through %s", async surface => {
+it.each(["binding", "host", "rebind"])("enforces newly admitted symbol and value string limits through %s", async surface => {
   for (const target of ["key", "value"] as const) for (const length of [128, 129]) {
     const key = Symbol(target === "key" ? "x".repeat(length) : "data");
     const input = Promise.resolve(7);
@@ -12,14 +12,30 @@ it.each(["binding", "host", "replay", "rebind"])("enforces admitted symbol and v
     admitNativePromiseProperties(input, [key]);
     const budget = new Budget({ stringLength: 128 });
     const source = surface === "host" ? "const input = (await load()).input; return Object.getOwnPropertySymbols(input).length" : "return Object.getOwnPropertySymbols(input).length";
-    const original = surface === "replay" ? await run(source, { bindings: { input } }) : undefined;
-    const snapshot = original === undefined ? undefined : restore(JSON.parse(await dump(original)), { source });
     const outcome = await Promise.resolve().then(() => surface === "rebind"
       ? wrapCallerInjectedBindings({ input: deepCopyToSandbox(input) }, { budget, promiseReplacements: new WeakMap() })
-      : run(source, { budget, snapshot, bindings: surface === "replay" ? undefined : surface === "host" ? { load: () => ({ input }) } : { input } })
+      : run(source, { budget, bindings: surface === "host" ? { load: () => ({ input }) } : { input } })
     ).then(value => ({ value }), error => ({ error }));
     if (length === 129) expect(outcome, `${surface} ${target}`).toMatchObject({ error: { code: "budgetExceeded", budget: "stringLength" } });
     else expect(outcome).not.toHaveProperty("error");
+  }
+});
+
+it.each(["key", "value"])("preserves previously admitted Promise property %s strings across restoration", async target => {
+  const key = Symbol(target === "key" ? "x".repeat(129) : "data");
+  const input = Promise.resolve(7);
+  Object.defineProperty(input, key, { value: target === "value" ? "x".repeat(129) : 1 });
+  admitNativePromiseProperties(input, [key]);
+  const source = "await 0; const key = Object.getOwnPropertySymbols(input)[0]; return [key.description.length, typeof input[key] === 'string' ? input[key].length : input[key]]";
+  const expected = target === "key" ? [129, 1] : [4, 129];
+  const task = run(source, { bindings: { input } });
+  const checkpoint = JSON.parse(await dump(task));
+  expect(checkpoint.execution).toBeDefined();
+  expect(await task).toMatchObject({ ok: true, returnValue: expected });
+  for (let cycle = 0; cycle < 2; cycle++) {
+    const snapshot = restore(structuredClone(checkpoint), { source });
+    expect(await run(source, { snapshot, budget: new Budget({ stringLength: 128 }) }))
+      .toMatchObject({ ok: true, returnValue: expected });
   }
 });
 

@@ -87,3 +87,16 @@ test("exports a self-contained HTML viewer with safely embedded metadata", async
   expect(html).toContain("Reset view");
   await expect(exportHtml(await geometry("cube(2);"),{maxOutputBytes:100})).rejects.toThrow("output byte limit");
 });
+
+test("keeps small translated models visible after the HTML viewer converts positions to float32", async () => {
+  const { exportHtml } = await import("./html.js");
+  const html = await exportHtml(await geometry("translate([1e12,-1e12,1e12])cube([2,3,4]);"));
+  const marker = '<script id="model" type="application/json">';
+  const start = html.indexOf(marker) + marker.length;
+  const data = JSON.parse(html.slice(start, html.indexOf("</script>", start))) as { vertices: number[] };
+  const positions = new Float32Array(data.vertices);
+  for (const [axis, expected] of [2,3,4].entries()) {
+    const values = Array.from({ length: positions.length / 10 }, (_, i) => positions[i * 10 + axis]!);
+    expect(Math.max(...values) - Math.min(...values)).toBe(expected);
+  }
+});

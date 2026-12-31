@@ -162,6 +162,24 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       const spacing = element.flags & 1 ? 16 : 32, rotated = Boolean(element.flags & 4096);
       const bodyX = x + spacing / 2, bodyY = y - spacing / 2;
       const count = element.params[0]!, perOutput = element.params[1]!;
+      if (element.flags & 2) {
+        const pins = elementPins(element, circuit.flags), input = pins[0]!, near = pins.at(-1)!, far = pins[busWidth]!;
+        const cx = (input[0] + near[0]) / 2, cy = (input[1] + near[1]) / 2;
+        const direction = element.flags & (rotated ? 1024 : 2048) ? -1 : 1;
+        const padding = direction * spacing / 4;
+        emit(`<path d="M${rotated ? cx - padding : cx} ${rotated ? cy : cy - padding}L${rotated ? far[0] + padding : cx} ${rotated ? cy : far[1] + padding}" stroke="${palette.muted}" stroke-width="4" data-bus-width="${busWidth}"/>`);
+        for (const pin of [0, ...Array.from({ length: count }, (_, bit) => busWidth + bit * perOutput)]) {
+          const [px, py] = pins[pin]!;
+          emit(`<path d="M${px} ${py}L${rotated ? px : cx} ${rotated ? cy : py}" stroke="${pin === 0 || perOutput > 1 ? palette.muted : voltageColor(measurement.voltages[pin]!)}"${pin === 0 || perOutput > 1 ? ` stroke-width="4" data-bus-width="${pin === 0 ? busWidth : perOutput}"` : ""}/>`);
+          if (pin !== 0) {
+            const side = Math.sign(rotated ? py - cy : px - cx), size = spacing === 16 ? 6 : 8;
+            emit(text(rotated ? px + 4 : cx + side * 4, rotated ? cy + (side > 0 ? size + 2 : -4) : py - 5,
+              perOutput > 1 ? `${pin - busWidth}–${pin - busWidth + perOutput - 1}` : String(pin - busWidth),
+              palette.muted, size, rotated || side > 0 ? "start" : "end"));
+          }
+        }
+        emit("</g>"); continue;
+      }
       const bodyWidth = (rotated ? count : 2) * spacing, bodyHeight = (rotated ? 2 : count) * spacing;
       emit(`<rect x="${bodyX}" y="${bodyY}" width="${bodyWidth}" height="${bodyHeight}" rx="6" fill="${palette.surface}" stroke="${palette.border}"/>`);
       const pins = elementPins(element, circuit.flags);

@@ -255,6 +255,7 @@ offline viewer. Reset view restores that camera, including its projection.
 PNG and HTML accept RGBA `color` for uncolored faces and `background`, which
 can be transparent. Set `backgroundBottom` to blend vertically from the top
 background to a second color; both renderers interpolate at pixel centers.
-Explicit model colors take precedence over the fallback color. `maxPixels` defaults to 16,777,216;
+`cutColor` selects a separate fallback for surfaces created by subtraction.
+Explicit model colors take precedence over both fallback colors. `maxPixels` defaults to 16,777,216;
 model and HTML exports accept `maxOutputBytes` (128 MiB by default), as does
 the second argument to `encodePng`. All asynchronous operations accept `signal`.

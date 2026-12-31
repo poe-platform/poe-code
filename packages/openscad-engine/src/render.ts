@@ -13,6 +13,7 @@ export interface RenderOptions extends GeometryOptions {
   background?: Color;
   backgroundBottom?: Color;
   color?: Color;
+  cutColor?: Color;
 }
 export interface RenderedImage { width: number; height: number; pixels: Uint8Array }
 
@@ -29,7 +30,7 @@ function* rasterize(geometry: Geometry, options: RenderOptions, budget: Geometry
   depth.fill(Infinity);
   const background = options.background ?? [0.97, 0.975, 0.985, 1];
   const bottom = options.backgroundBottom ?? background;
-  for (const [key, value] of Object.entries({ background, backgroundBottom: bottom, color: options.color }))
+  for (const [key, value] of Object.entries({ background, backgroundBottom: bottom, color: options.color, cutColor: options.cutColor }))
     if (value && (value.length !== 4 || !value.every(Number.isFinite))) throw new TypeError(`${key} must be finite RGBA`);
   for (let i = 0; i < width * height; i++) {
     if (budget.step()) yield;
@@ -67,7 +68,7 @@ function* rasterize(geometry: Geometry, options: RenderOptions, budget: Geometry
       if (budget.step()) yield;
       const indices = triangle.vertices, normal = normalize(cross(subtract(mesh.vertices[indices[1]!]!, mesh.vertices[indices[0]!]!), subtract(mesh.vertices[indices[2]!]!, mesh.vertices[indices[0]!]!)));
       const shade = geometry.dimension === 2 ? 1 : 0.3 + 0.7 * Math.max(0, dot(normal, light));
-      const color = face.color ?? options.color ?? [1, 0.67, 0.17, 1];
+      const color = face.color ?? (face.cut ? options.cutColor : undefined) ?? options.color ?? [1, 0.67, 0.17, 1];
       if (color.length !== 4 || !color.every(Number.isFinite)) throw new TypeError("color must be finite RGBA");
       const clipped: Vec3[] = [];
       for (let i = 0; i < 3; i++) {

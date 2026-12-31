@@ -30,7 +30,7 @@ test("HTML embeds background endpoints and fallback colors while preserving mode
 });
 
 for (const renderer of [renderImage, exportHtml]) {
-  for (const key of ["background", "backgroundBottom", "color"] as const) test(`${renderer.name} rejects invalid ${key} even for an empty model`, async () => {
+  for (const key of ["background", "backgroundBottom", "color", "cutColor"] as const) test(`${renderer.name} rejects invalid ${key} even for an empty model`, async () => {
     for (const value of [[0, 0, 0], [0, NaN, 0, 1], [0, 0, Infinity, 1]])
       await expect(renderer(empty, { [key]: value as Color })).rejects.toThrow(`${key} must be finite RGBA`);
   });
@@ -39,3 +39,21 @@ for (const renderer of [renderImage, exportHtml]) {
     await expect(renderer(empty, { background: top, backgroundBottom: bottom, signal: AbortSignal.abort(reason) })).rejects.toBe(reason);
   });
 }
+
+test("raster and HTML distinguish subtraction surfaces without overriding explicit model colors", async () => {
+  const source = 'difference(){cube(10,center=true);cylinder(h=12,r=3,center=true,$fn=16);}';
+  for (const explicit of [false, true]) {
+    const geometry = (await buildGeometry((await evaluateScad((explicit ? 'color("lime")' : "") + source)).scene))!;
+    const options = { color: [0,0,1,1] as Color, cutColor: [1,0,0,1] as Color, background: [0,0,0,1] as Color };
+    const raster = await renderImage(geometry, { ...options, width: 40, height: 40 });
+    const red = raster.pixels.filter((n, i) => i % 4 === 0 && n > 30).length;
+    const blue = raster.pixels.filter((n, i) => i % 4 === 2 && n > 30).length;
+    expect(red > 0).toBe(!explicit); expect(blue > 0).toBe(!explicit);
+    const html = await exportHtml(geometry, options), marker = '<script id="model" type="application/json">', start = html.indexOf(marker) + marker.length;
+    const data = JSON.parse(html.slice(start, html.indexOf("</script>", start))) as { vertices: string[] };
+    const chunks = data.vertices.map(chunk => Uint8Array.from(atob(chunk), c => c.charCodeAt(0)));
+    const bytes = await new Response(new Blob(chunks).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer(), view = new DataView(bytes), colors = new Set<string>();
+    for (let offset = 0; offset < bytes.byteLength; offset += 40) colors.add(JSON.stringify([24,28,32,36].map(i => view.getFloat32(offset + i, true))));
+    expect(colors).toEqual(new Set(explicit ? ["[0,1,0,1]"] : ["[0,0,1,1]", "[1,0,0,1]"]));
+  }
+});

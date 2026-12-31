@@ -25,7 +25,7 @@ Drag to orbit, scroll to zoom, reset the view or save a PNG image.
 Register the command through the standard Safe Bash plugin interface:
 
 ```ts
-import { openScadCommands } from "@poe-platform/safe-bash-command-openscad";
+import { openScadCommands } from "@poe-platform/safe-bash/commands/openscad";
 
 const plugin = openScadCommands({
   defines: { diameter: 24 },
@@ -39,7 +39,7 @@ const plugin = openScadCommands({
 `OpenScadCommandsOptions` and `OpenScadLimits` are public exports. CLI `-D`
 assignments override the plugin's `defines`. `OPENSCADPATH` adds library search
 paths within the virtual filesystem. Use `-d model.d` to export dependencies,
-`--hardwarnings` to reject evaluation warnings, and `--help` for camera and
+`--hardwarnings` to reject evaluation and geometry warnings, and `--help` for camera and
 output options. A `-` input reads stdin; `-o -` writes stdout and requires
 `--export-format`.
 

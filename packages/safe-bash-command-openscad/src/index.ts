@@ -104,7 +104,23 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
             }
             if (args.hardwarnings && evaluation.diagnostics.length) throw new Error("stopped because --hardwarnings is enabled");
             if (outputs.some(output => output.preview === preview && output.format !== "echo")) {
-              geometry = await buildGeometry(evaluation.scene, { ...limits, maxAssetBytes: limits.maxInputBytes, maxAssetFiles: limits.maxFiles, fonts: evaluation.fonts, readFile, libraryPaths, signal: context.signal });
+              const pendingDiagnostics: Uint8Array[] = [];
+              let diagnosticBytes = 0;
+              try {
+                geometry = await buildGeometry(evaluation.scene, { ...limits, maxAssetBytes: limits.maxInputBytes, maxAssetFiles: limits.maxFiles, fonts: evaluation.fonts, readFile, libraryPaths, signal: context.signal,
+                  onDiagnostic(diagnostic) {
+                    if (!args.quiet) {
+                      const bytes = new TextEncoder().encode(`${diagnostic.severity.toUpperCase()}: ${diagnostic.message} in file ${diagnostic.location.file}, line ${diagnostic.location.line}\n`);
+                      diagnosticBytes += bytes.length;
+                      if (diagnosticBytes > limits.maxOutputBytes - outputBytes) throw new RangeError("output byte limit exceeded");
+                      pendingDiagnostics.push(bytes);
+                    }
+                    if (args.hardwarnings) throw new Error("stopped because --hardwarnings is enabled");
+                  }
+                });
+              } finally {
+                for (const bytes of pendingDiagnostics) await write(bytes, "-", context.stderr);
+              }
               if (!geometry || (geometry.dimension === 3 ? !geometry.faces.length : !geometry.contours.length)) throw new Error("top level object is empty");
             }
             modes.set(preview, { geometry, echoes });

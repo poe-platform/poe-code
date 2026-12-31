@@ -14,6 +14,22 @@ async function run(args: string[], source = "cube([2,3,4]);", options: OpenScadC
   return { ...result, fs, stdout: new Uint8Array(stdout.flatMap(x => [...x])), stderr: new TextDecoder().decode(new Uint8Array(stderr.flatMap(x => [...x]))) };
 }
 
+test("reports geometry warnings and honors quiet and hardwarnings", async () => {
+  const source = "linear_extrude(2){polygon();square(3);}";
+  const ordinary = await run(["model.scad", "-o", "out.off"], source);
+  expect(ordinary.exitCode).toBe(0);
+  expect(ordinary.stderr).toContain("WARNING: Unable to convert polygon points");
+  expect(ordinary.stderr).toContain("/model.scad, line 1");
+  const quiet = await run(["model.scad", "-o", "out.off", "--quiet"], source);
+  expect(quiet.exitCode).toBe(0); expect(quiet.stderr).toBe("");
+  expect(await readFuseFile(quiet.fs, "/out.off")).toEqual(await readFuseFile(ordinary.fs, "/out.off"));
+  const strict = await run(["model.scad", "-o", "out.off", "--hardwarnings"], source);
+  expect(strict.exitCode).toBe(1);
+  expect(strict.stderr).toContain("WARNING: Unable to convert polygon points");
+  expect(strict.stderr).toContain("stopped because --hardwarnings is enabled");
+  await expect(readFuseFile(strict.fs, "/out.off")).rejects.toMatchObject({ code: "ENOENT" });
+});
+
 test.each([-90, 90])("exports the native twisted extrusion volume at twist %s", async twist => {
   const source = `linear_extrude(height=7,twist=${twist},slices=4,segments=0)square([2,3]);`;
   const result = await run(["model.scad", "-o", "out.off", "--quiet"], source);

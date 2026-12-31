@@ -1568,6 +1568,23 @@ function initializeDataMeasurement(
     }
   }
 
+  function* regexReferences(value: SandboxRegex): Generator<unknown, void> {
+    const {source, flags, lastIndex} = captureRegexData(value);
+    const compiled = regexCompiledData(getSandboxRegexPattern(value));
+    const staged = compiled.ticket === undefined ? 0 : compiled.ticket.owner.budget.compileTicketUsage(compiled.ticket);
+    usage += Math.max(6 + source.length + flags.length + compiled.units, staged - 1);
+    if (compiled.ticket !== undefined) options.compileTickets?.add(compiled.ticket);
+    yield lastIndex;
+    for (const key of Reflect.ownKeys(getRegexProperties(value))) {
+      if (key === "lastIndex") continue;
+      const descriptor = Object.getOwnPropertyDescriptor(getRegexProperties(value), key)!;
+      usage += 1 + (typeof key === "string" ? key.length : 0);
+      if (typeof key === "symbol") yield key;
+      if ("value" in descriptor) yield descriptor.value;
+      else for (const closure of retainedAccessorClosures(descriptor)) yield closure;
+    }
+  }
+
   const visit = (value: unknown, depth = 0): void => {
     // Keep ordered record/array descendants off the native call stack.
     const floor = pendingCount;
@@ -2356,23 +2373,7 @@ function initializeDataMeasurement(
           break entry;
         }
         if (isSandboxRegex(value)) {
-          const { source, flags, lastIndex } = captureRegexData(value);
-          const compiled = regexCompiledData(getSandboxRegexPattern(value));
-          const staged =
-            compiled.ticket === undefined
-              ? 0
-              : compiled.ticket.owner.budget.compileTicketUsage(compiled.ticket);
-          usage += Math.max(6 + source.length + flags.length + compiled.units, staged - 1);
-          if (compiled.ticket !== undefined) options.compileTickets?.add(compiled.ticket);
-          visit(lastIndex, depth + 1);
-          for (const key of Reflect.ownKeys(getRegexProperties(value))) {
-            if (key === "lastIndex") continue;
-            const descriptor = Object.getOwnPropertyDescriptor(getRegexProperties(value), key)!;
-            usage += 1 + (typeof key === "string" ? key.length : 0);
-            if (typeof key === "symbol") visit(key, depth + 1);
-            if ("value" in descriptor) visit(descriptor.value, depth + 1);
-            else for (const closure of retainedAccessorClosures(descriptor)) visit(closure, depth + 1);
-          }
+          appendContinuation(undefined, depth + 1, undefined, undefined, undefined, undefined, regexReferences(value));
           break entry;
         }
 

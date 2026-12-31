@@ -6,9 +6,9 @@ import { DeferredFunction } from "./deferred-function.js";
 import { scopeDataRoots } from "./scope-data-roots.js";
 import { setSandboxPrototype } from "./object-model.js";
 import { createSandboxBox } from "./boxed.js";
-import { createSandboxClosure, createSandboxMap, createSandboxSet, measureSandboxData, type SandboxValue } from "./values.js";
+import { createSandboxClosure, createSandboxMap, createSandboxSet, createSandboxRegex, getRegexProperties, measureSandboxData, type SandboxValue } from "./values.js";
 
-function fixture(kind: "arguments" | "intrinsic" | "options" | "captures" | "map" | "set" | "typed" | "boxed" | "prototype", fails: boolean) {
+function fixture(kind: "arguments" | "intrinsic" | "options" | "captures" | "map" | "set" | "typed" | "boxed" | "prototype" | "regex", fails: boolean) {
   const payload = { text: "payload" };
   const root = {};
   let append!: (value: SandboxValue) => void;
@@ -36,6 +36,12 @@ function fixture(kind: "arguments" | "intrinsic" | "options" | "captures" | "map
     : kind === "set" ? [createSandboxSet([payload, observer])]
     : kind === "typed" ? [Object.assign(new Uint8Array(), {payload, observer})]
     : kind === "boxed" ? [Object.assign(createSandboxBox(1), {payload, observer})] : [...(captured ?? [root]), observer];
+  if (kind === "regex") {
+    const regex = createSandboxRegex("a");
+    regex.lastIndex = payload;
+    getRegexProperties(regex).observer = observer;
+    roots.splice(0, roots.length, regex);
+  }
   if (kind === "prototype") {
     let prototype: object = {observer};
     for (let index = 0; index < 64; index++) {
@@ -77,7 +83,9 @@ it.skipIf(typeof global.gc !== "function").each([
   { kind: "boxed" as const, fails: false },
   { kind: "boxed" as const, fails: true },
   { kind: "prototype" as const, fails: false },
-  { kind: "prototype" as const, fails: true }
+  { kind: "prototype" as const, fails: true },
+  { kind: "regex" as const, fails: false },
+  { kind: "regex" as const, fails: true }
 ])("releases $kind after measurement (fails=$fails)", async ({ kind, fails }) => {
   const { append, reference } = fixture(kind, fails);
   const control = {};

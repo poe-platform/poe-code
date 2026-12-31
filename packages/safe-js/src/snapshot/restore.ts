@@ -1350,8 +1350,10 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
     const value = serialized.pattern === undefined ? createSandboxRegex(serialized.source, serialized.flags, 0, state.compilation, undefined, true)
       : createSandboxRegexFromPattern(serialized.source, serialized.flags, deserializeValue(serialized.pattern, state) as unknown as import("../interp/regex/parse.js").RegexPattern, 0, state.compilation);
     state.heapValueById.set(id, value);
-    value.lastIndex = deserializeValue(serialized.lastIndex, state) as SandboxValue;
-    restoreRegexProperties(value, serialized, entry => deserializeValue(entry, state));
+    state.initializeIterators.push(() => {
+      value.lastIndex = deserializeValue(serialized.lastIndex, state) as SandboxValue;
+      restoreRegexProperties(value, serialized, entry => deserializeValue(entry, state));
+    });
     return value;
   }
   if (serialized.kind === "arraybuffer" || serialized.kind === "sharedarraybuffer" || serialized.kind === "dataview") {

@@ -5,7 +5,7 @@ const crcTable = Uint32Array.from({ length: 256 }, (_, value) => {
   return value;
 });
 
-/** Read the bounded ZIP container used by 3MF. No paths reach a filesystem. */
+/** Read the bounded ZIP container used by 3MF and AMF. No paths reach a filesystem. */
 export async function readZip(bytes: Uint8Array, maximum: number, budget: GeometryBudget): Promise<Map<string, Uint8Array>> {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), files = new Map<string, Uint8Array>();
   const uint64 = (offset: number): number => {

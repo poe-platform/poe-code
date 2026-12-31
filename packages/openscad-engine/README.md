@@ -164,6 +164,11 @@ sources on Linux x86_64. Portions of this software are copyright © 2023
 The FreeType Project (www.freetype.org). All rights reserved. FreeType and
 WASI libc notices are in `FREETYPE-LICENSE.txt` and `WASI-LICENSE.txt`.
 For `import()` and `surface()`, pass `readFile` to `buildGeometry`.
+AMF import supports plain XML and ZIP-compressed files using OpenSCAD 2021.01
+semantics: all mesh objects and volumes, unchanged numeric coordinates, and no
+material colors or constellation transforms. A ZIP member matching the input
+basename is selected, falling back to the sole member. Ambiguous archives and
+invalid triangle indices are rejected. AMF was removed from OpenSCAD 2026.11-RC1.
 3MF import supports core meshes and components with uniform face colors;
 textures, external model parts and per-vertex color gradients are not supported.
 Like OpenSCAD, it preserves numeric coordinates even when the package specifies

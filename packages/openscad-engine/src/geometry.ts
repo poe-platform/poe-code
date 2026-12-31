@@ -3,6 +3,7 @@ import { importMesh } from "./import.js";
 import { importSvg } from "./svg.js";
 import { importDxf } from "./dxf.js";
 import { import3mf } from "./3mf.js";
+import { importAmf } from "./amf.js";
 import { textRegion } from "./text.js";
 import { OpenTypeFont } from "./opentype.js";
 import { surfaceMesh } from "./surface.js";
@@ -201,6 +202,7 @@ function* build(node: SceneNode, context: BuildContext, depth: number, hullInput
         return filename.endsWith(".svg") || filename.endsWith(".dxf") ? { dimension: 2, contours: [] } : { dimension: 3, vertices: [], faces: [] };
       }
       if (asset.filename.toLowerCase().endsWith(".3mf")) return yield* import3mf(asset, budget);
+      if (asset.filename.toLowerCase().endsWith(".amf")) return yield* importAmf(asset, budget);
       if (asset.filename.toLowerCase().endsWith(".dxf")) return yield* importDxf(asset, p, budget);
       return asset.filename.toLowerCase().endsWith(".svg") ? yield* importSvg(asset, p, budget) : yield* importMesh(asset, budget);
     }

@@ -1,0 +1,239 @@
+{
+  "reference": "OpenSCAD 2021.01; AMF removed in 2026.11-RC1. Coordinates, volume and face count recorded from native OFF export. Native also ignores object color and constellation transforms.",
+  "cases": [
+    {
+      "name": "unit-millimeter",
+      "bounds": {
+        "min": [
+          -5.0,
+          -5.0,
+          -5.0
+        ],
+        "max": [
+          5.0,
+          5.0,
+          5.0
+        ]
+      },
+      "volume": 1000.0000000000001,
+      "faces": 12,
+      "xml": "<amf unit=\"millimeter\"><metadata type=\"producer\">OpenSCAD 2021.01</metadata><object id=\"0\"><mesh><vertices><vertex><coordinates><x>-5</x><y>5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>5</x><y>5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>-5</x><y>5</y><z>-5</z></coordinates></vertex><vertex><coordinates><x>5</x><y>5</y><z>-5</z></coordinates></vertex><vertex><coordinates><x>-5</x><y>-5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>5</x><y>-5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>-5</x><y>-5</y><z>-5</z></coordinates></vertex><vertex><coordinates><x>5</x><y>-5</y><z>-5</z></coordinates></vertex></vertices><volume><triangle><v1>0</v1><v2>1</v2><v3>2</v3></triangle><triangle><v1>2</v1><v2>1</v2><v3>3</v3></triangle><triangle><v1>4</v1><v2>5</v2><v3>1</v3></triangle><triangle><v1>0</v1><v2>4</v2><v3>1</v3></triangle><triangle><v1>4</v1><v2>0</v2><v3>6</v3></triangle><triangle><v1>6</v1><v2>0</v2><v3>2</v3></triangle><triangle><v1>2</v1><v2>3</v2><v3>6</v3></triangle><triangle><v1>6</v1><v2>3</v2><v3>7</v3></triangle><triangle><v1>7</v1><v2>3</v2><v3>1</v3></triangle><triangle><v1>5</v1><v2>7</v2><v3>1</v3></triangle><triangle><v1>6</v1><v2>7</v2><v3>5</v3></triangle><triangle><v1>4</v1><v2>6</v2><v3>5</v3></triangle></volume></mesh></object></amf>"
+    },
+    {
+      "name": "unit-inch",
+      "bounds": {
+        "min": [
+          -5.0,
+          -5.0,
+          -5.0
+        ],
+        "max": [
+          5.0,
+          5.0,
+          5.0
+        ]
+      },
+      "volume": 1000.0000000000001,
+      "faces": 12,
+      "xml": "<amf unit=\"inch\"><metadata type=\"producer\">OpenSCAD 2021.01</metadata><object id=\"0\"><mesh><vertices><vertex><coordinates><x>-5</x><y>5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>5</x><y>5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>-5</x><y>5</y><z>-5</z></coordinates></vertex><vertex><coordinates><x>5</x><y>5</y><z>-5</z></coordinates></vertex><vertex><coordinates><x>-5</x><y>-5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>5</x><y>-5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>-5</x><y>-5</y><z>-5</z></coordinates></vertex><vertex><coordinates><x>5</x><y>-5</y><z>-5</z></coordinates></vertex></vertices><volume><triangle><v1>0</v1><v2>1</v2><v3>2</v3></triangle><triangle><v1>2</v1><v2>1</v2><v3>3</v3></triangle><triangle><v1>4</v1><v2>5</v2><v3>1</v3></triangle><triangle><v1>0</v1><v2>4</v2><v3>1</v3></triangle><triangle><v1>4</v1><v2>0</v2><v3>6</v3></triangle><triangle><v1>6</v1><v2>0</v2><v3>2</v3></triangle><triangle><v1>2</v1><v2>3</v2><v3>6</v3></triangle><triangle><v1>6</v1><v2>3</v2><v3>7</v3></triangle><triangle><v1>7</v1><v2>3</v2><v3>1</v3></triangle><triangle><v1>5</v1><v2>7</v2><v3>1</v3></triangle><triangle><v1>6</v1><v2>7</v2><v3>5</v3></triangle><triangle><v1>4</v1><v2>6</v2><v3>5</v3></triangle></volume></mesh></object></amf>"
+    },
+    {
+      "name": "unit-meter",
+      "bounds": {
+        "min": [
+          -5.0,
+          -5.0,
+          -5.0
+        ],
+        "max": [
+          5.0,
+          5.0,
+          5.0
+        ]
+      },
+      "volume": 1000.0000000000001,
+      "faces": 12,
+      "xml": "<amf unit=\"meter\"><metadata type=\"producer\">OpenSCAD 2021.01</metadata><object id=\"0\"><mesh><vertices><vertex><coordinates><x>-5</x><y>5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>5</x><y>5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>-5</x><y>5</y><z>-5</z></coordinates></vertex><vertex><coordinates><x>5</x><y>5</y><z>-5</z></coordinates></vertex><vertex><coordinates><x>-5</x><y>-5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>5</x><y>-5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>-5</x><y>-5</y><z>-5</z></coordinates></vertex><vertex><coordinates><x>5</x><y>-5</y><z>-5</z></coordinates></vertex></vertices><volume><triangle><v1>0</v1><v2>1</v2><v3>2</v3></triangle><triangle><v1>2</v1><v2>1</v2><v3>3</v3></triangle><triangle><v1>4</v1><v2>5</v2><v3>1</v3></triangle><triangle><v1>0</v1><v2>4</v2><v3>1</v3></triangle><triangle><v1>4</v1><v2>0</v2><v3>6</v3></triangle><triangle><v1>6</v1><v2>0</v2><v3>2</v3></triangle><triangle><v1>2</v1><v2>3</v2><v3>6</v3></triangle><triangle><v1>6</v1><v2>3</v2><v3>7</v3></triangle><triangle><v1>7</v1><v2>3</v2><v3>1</v3></triangle><triangle><v1>5</v1><v2>7</v2><v3>1</v3></triangle><triangle><v1>6</v1><v2>7</v2><v3>5</v3></triangle><triangle><v1>4</v1><v2>6</v2><v3>5</v3></triangle></volume></mesh></object></amf>"
+    },
+    {
+      "name": "unit-micron",
+      "bounds": {
+        "min": [
+          -5.0,
+          -5.0,
+          -5.0
+        ],
+        "max": [
+          5.0,
+          5.0,
+          5.0
+        ]
+      },
+      "volume": 1000.0000000000001,
+      "faces": 12,
+      "xml": "<amf unit=\"micron\"><metadata type=\"producer\">OpenSCAD 2021.01</metadata><object id=\"0\"><mesh><vertices><vertex><coordinates><x>-5</x><y>5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>5</x><y>5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>-5</x><y>5</y><z>-5</z></coordinates></vertex><vertex><coordinates><x>5</x><y>5</y><z>-5</z></coordinates></vertex><vertex><coordinates><x>-5</x><y>-5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>5</x><y>-5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>-5</x><y>-5</y><z>-5</z></coordinates></vertex><vertex><coordinates><x>5</x><y>-5</y><z>-5</z></coordinates></vertex></vertices><volume><triangle><v1>0</v1><v2>1</v2><v3>2</v3></triangle><triangle><v1>2</v1><v2>1</v2><v3>3</v3></triangle><triangle><v1>4</v1><v2>5</v2><v3>1</v3></triangle><triangle><v1>0</v1><v2>4</v2><v3>1</v3></triangle><triangle><v1>4</v1><v2>0</v2><v3>6</v3></triangle><triangle><v1>6</v1><v2>0</v2><v3>2</v3></triangle><triangle><v1>2</v1><v2>3</v2><v3>6</v3></triangle><triangle><v1>6</v1><v2>3</v2><v3>7</v3></triangle><triangle><v1>7</v1><v2>3</v2><v3>1</v3></triangle><triangle><v1>5</v1><v2>7</v2><v3>1</v3></triangle><triangle><v1>6</v1><v2>7</v2><v3>5</v3></triangle><triangle><v1>4</v1><v2>6</v2><v3>5</v3></triangle></volume></mesh></object></amf>"
+    },
+    {
+      "name": "unit-feet",
+      "bounds": {
+        "min": [
+          -5.0,
+          -5.0,
+          -5.0
+        ],
+        "max": [
+          5.0,
+          5.0,
+          5.0
+        ]
+      },
+      "volume": 1000.0000000000001,
+      "faces": 12,
+      "xml": "<amf unit=\"feet\"><metadata type=\"producer\">OpenSCAD 2021.01</metadata><object id=\"0\"><mesh><vertices><vertex><coordinates><x>-5</x><y>5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>5</x><y>5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>-5</x><y>5</y><z>-5</z></coordinates></vertex><vertex><coordinates><x>5</x><y>5</y><z>-5</z></coordinates></vertex><vertex><coordinates><x>-5</x><y>-5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>5</x><y>-5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>-5</x><y>-5</y><z>-5</z></coordinates></vertex><vertex><coordinates><x>5</x><y>-5</y><z>-5</z></coordinates></vertex></vertices><volume><triangle><v1>0</v1><v2>1</v2><v3>2</v3></triangle><triangle><v1>2</v1><v2>1</v2><v3>3</v3></triangle><triangle><v1>4</v1><v2>5</v2><v3>1</v3></triangle><triangle><v1>0</v1><v2>4</v2><v3>1</v3></triangle><triangle><v1>4</v1><v2>0</v2><v3>6</v3></triangle><triangle><v1>6</v1><v2>0</v2><v3>2</v3></triangle><triangle><v1>2</v1><v2>3</v2><v3>6</v3></triangle><triangle><v1>6</v1><v2>3</v2><v3>7</v3></triangle><triangle><v1>7</v1><v2>3</v2><v3>1</v3></triangle><triangle><v1>5</v1><v2>7</v2><v3>1</v3></triangle><triangle><v1>6</v1><v2>7</v2><v3>5</v3></triangle><triangle><v1>4</v1><v2>6</v2><v3>5</v3></triangle></volume></mesh></object></amf>"
+    },
+    {
+      "name": "unit-unknown",
+      "bounds": {
+        "min": [
+          -5.0,
+          -5.0,
+          -5.0
+        ],
+        "max": [
+          5.0,
+          5.0,
+          5.0
+        ]
+      },
+      "volume": 1000.0000000000001,
+      "faces": 12,
+      "xml": "<amf unit=\"unknown\"><metadata type=\"producer\">OpenSCAD 2021.01</metadata><object id=\"0\"><mesh><vertices><vertex><coordinates><x>-5</x><y>5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>5</x><y>5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>-5</x><y>5</y><z>-5</z></coordinates></vertex><vertex><coordinates><x>5</x><y>5</y><z>-5</z></coordinates></vertex><vertex><coordinates><x>-5</x><y>-5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>5</x><y>-5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>-5</x><y>-5</y><z>-5</z></coordinates></vertex><vertex><coordinates><x>5</x><y>-5</y><z>-5</z></coordinates></vertex></vertices><volume><triangle><v1>0</v1><v2>1</v2><v3>2</v3></triangle><triangle><v1>2</v1><v2>1</v2><v3>3</v3></triangle><triangle><v1>4</v1><v2>5</v2><v3>1</v3></triangle><triangle><v1>0</v1><v2>4</v2><v3>1</v3></triangle><triangle><v1>4</v1><v2>0</v2><v3>6</v3></triangle><triangle><v1>6</v1><v2>0</v2><v3>2</v3></triangle><triangle><v1>2</v1><v2>3</v2><v3>6</v3></triangle><triangle><v1>6</v1><v2>3</v2><v3>7</v3></triangle><triangle><v1>7</v1><v2>3</v2><v3>1</v3></triangle><triangle><v1>5</v1><v2>7</v2><v3>1</v3></triangle><triangle><v1>6</v1><v2>7</v2><v3>5</v3></triangle><triangle><v1>4</v1><v2>6</v2><v3>5</v3></triangle></volume></mesh></object></amf>"
+    },
+    {
+      "name": "objects",
+      "bounds": {
+        "min": [
+          -5.0,
+          -5.0,
+          -5.0
+        ],
+        "max": [
+          25.0,
+          5.0,
+          5.0
+        ]
+      },
+      "volume": 2000.0,
+      "faces": 24,
+      "xml": "<amf unit=\"millimeter\"><metadata type=\"producer\">OpenSCAD 2021.01</metadata><object id=\"0\"><mesh><vertices><vertex><coordinates><x>-5</x><y>5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>5</x><y>5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>-5</x><y>5</y><z>-5</z></coordinates></vertex><vertex><coordinates><x>5</x><y>5</y><z>-5</z></coordinates></vertex><vertex><coordinates><x>-5</x><y>-5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>5</x><y>-5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>-5</x><y>-5</y><z>-5</z></coordinates></vertex><vertex><coordinates><x>5</x><y>-5</y><z>-5</z></coordinates></vertex></vertices><volume><triangle><v1>0</v1><v2>1</v2><v3>2</v3></triangle><triangle><v1>2</v1><v2>1</v2><v3>3</v3></triangle><triangle><v1>4</v1><v2>5</v2><v3>1</v3></triangle><triangle><v1>0</v1><v2>4</v2><v3>1</v3></triangle><triangle><v1>4</v1><v2>0</v2><v3>6</v3></triangle><triangle><v1>6</v1><v2>0</v2><v3>2</v3></triangle><triangle><v1>2</v1><v2>3</v2><v3>6</v3></triangle><triangle><v1>6</v1><v2>3</v2><v3>7</v3></triangle><triangle><v1>7</v1><v2>3</v2><v3>1</v3></triangle><triangle><v1>5</v1><v2>7</v2><v3>1</v3></triangle><triangle><v1>6</v1><v2>7</v2><v3>5</v3></triangle><triangle><v1>4</v1><v2>6</v2><v3>5</v3></triangle></volume></mesh></object><object id=\"1\"><mesh><vertices><vertex><coordinates><x>15.0</x><y>5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>25.0</x><y>5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>15.0</x><y>5</y><z>-5</z></coordinates></vertex><vertex><coordinates><x>25.0</x><y>5</y><z>-5</z></coordinates></vertex><vertex><coordinates><x>15.0</x><y>-5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>25.0</x><y>-5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>15.0</x><y>-5</y><z>-5</z></coordinates></vertex><vertex><coordinates><x>25.0</x><y>-5</y><z>-5</z></coordinates></vertex></vertices><volume><triangle><v1>0</v1><v2>1</v2><v3>2</v3></triangle><triangle><v1>2</v1><v2>1</v2><v3>3</v3></triangle><triangle><v1>4</v1><v2>5</v2><v3>1</v3></triangle><triangle><v1>0</v1><v2>4</v2><v3>1</v3></triangle><triangle><v1>4</v1><v2>0</v2><v3>6</v3></triangle><triangle><v1>6</v1><v2>0</v2><v3>2</v3></triangle><triangle><v1>2</v1><v2>3</v2><v3>6</v3></triangle><triangle><v1>6</v1><v2>3</v2><v3>7</v3></triangle><triangle><v1>7</v1><v2>3</v2><v3>1</v3></triangle><triangle><v1>5</v1><v2>7</v2><v3>1</v3></triangle><triangle><v1>6</v1><v2>7</v2><v3>5</v3></triangle><triangle><v1>4</v1><v2>6</v2><v3>5</v3></triangle></volume></mesh></object></amf>"
+    },
+    {
+      "name": "volumes",
+      "bounds": {
+        "min": [
+          -5.0,
+          -5.0,
+          -5.0
+        ],
+        "max": [
+          5.0,
+          5.0,
+          5.0
+        ]
+      },
+      "volume": 1000.0000000000001,
+      "faces": 12,
+      "xml": "<amf unit=\"millimeter\"><metadata type=\"producer\">OpenSCAD 2021.01</metadata><object id=\"0\"><mesh><vertices><vertex><coordinates><x>-5</x><y>5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>5</x><y>5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>-5</x><y>5</y><z>-5</z></coordinates></vertex><vertex><coordinates><x>5</x><y>5</y><z>-5</z></coordinates></vertex><vertex><coordinates><x>-5</x><y>-5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>5</x><y>-5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>-5</x><y>-5</y><z>-5</z></coordinates></vertex><vertex><coordinates><x>5</x><y>-5</y><z>-5</z></coordinates></vertex></vertices><volume><triangle><v1>0</v1><v2>1</v2><v3>2</v3></triangle><triangle><v1>2</v1><v2>1</v2><v3>3</v3></triangle><triangle><v1>4</v1><v2>5</v2><v3>1</v3></triangle><triangle><v1>0</v1><v2>4</v2><v3>1</v3></triangle><triangle><v1>4</v1><v2>0</v2><v3>6</v3></triangle><triangle><v1>6</v1><v2>0</v2><v3>2</v3></triangle></volume><volume><triangle><v1>2</v1><v2>3</v2><v3>6</v3></triangle><triangle><v1>6</v1><v2>3</v2><v3>7</v3></triangle><triangle><v1>7</v1><v2>3</v2><v3>1</v3></triangle><triangle><v1>5</v1><v2>7</v2><v3>1</v3></triangle><triangle><v1>6</v1><v2>7</v2><v3>5</v3></triangle><triangle><v1>4</v1><v2>6</v2><v3>5</v3></triangle></volume></mesh></object></amf>"
+    },
+    {
+      "name": "constellation",
+      "bounds": {
+        "min": [
+          -5.0,
+          -5.0,
+          -5.0
+        ],
+        "max": [
+          5.0,
+          5.0,
+          5.0
+        ]
+      },
+      "volume": 1000.0000000000001,
+      "faces": 12,
+      "xml": "<amf unit=\"millimeter\"><metadata type=\"producer\">OpenSCAD 2021.01</metadata><object id=\"0\"><mesh><vertices><vertex><coordinates><x>-5</x><y>5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>5</x><y>5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>-5</x><y>5</y><z>-5</z></coordinates></vertex><vertex><coordinates><x>5</x><y>5</y><z>-5</z></coordinates></vertex><vertex><coordinates><x>-5</x><y>-5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>5</x><y>-5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>-5</x><y>-5</y><z>-5</z></coordinates></vertex><vertex><coordinates><x>5</x><y>-5</y><z>-5</z></coordinates></vertex></vertices><volume><triangle><v1>0</v1><v2>1</v2><v3>2</v3></triangle><triangle><v1>2</v1><v2>1</v2><v3>3</v3></triangle><triangle><v1>4</v1><v2>5</v2><v3>1</v3></triangle><triangle><v1>0</v1><v2>4</v2><v3>1</v3></triangle><triangle><v1>4</v1><v2>0</v2><v3>6</v3></triangle><triangle><v1>6</v1><v2>0</v2><v3>2</v3></triangle><triangle><v1>2</v1><v2>3</v2><v3>6</v3></triangle><triangle><v1>6</v1><v2>3</v2><v3>7</v3></triangle><triangle><v1>7</v1><v2>3</v2><v3>1</v3></triangle><triangle><v1>5</v1><v2>7</v2><v3>1</v3></triangle><triangle><v1>6</v1><v2>7</v2><v3>5</v3></triangle><triangle><v1>4</v1><v2>6</v2><v3>5</v3></triangle></volume></mesh></object><constellation id=\"1\"><instance objectid=\"0\"><deltax>20</deltax><rz>45</rz></instance></constellation></amf>"
+    },
+    {
+      "name": "color",
+      "bounds": {
+        "min": [
+          -5.0,
+          -5.0,
+          -5.0
+        ],
+        "max": [
+          5.0,
+          5.0,
+          5.0
+        ]
+      },
+      "volume": 1000.0000000000001,
+      "faces": 12,
+      "xml": "<amf unit=\"millimeter\"><metadata type=\"producer\">OpenSCAD 2021.01</metadata><object id=\"0\"><mesh><vertices><vertex><coordinates><x>-5</x><y>5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>5</x><y>5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>-5</x><y>5</y><z>-5</z></coordinates></vertex><vertex><coordinates><x>5</x><y>5</y><z>-5</z></coordinates></vertex><vertex><coordinates><x>-5</x><y>-5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>5</x><y>-5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>-5</x><y>-5</y><z>-5</z></coordinates></vertex><vertex><coordinates><x>5</x><y>-5</y><z>-5</z></coordinates></vertex></vertices><volume><triangle><v1>0</v1><v2>1</v2><v3>2</v3></triangle><triangle><v1>2</v1><v2>1</v2><v3>3</v3></triangle><triangle><v1>4</v1><v2>5</v2><v3>1</v3></triangle><triangle><v1>0</v1><v2>4</v2><v3>1</v3></triangle><triangle><v1>4</v1><v2>0</v2><v3>6</v3></triangle><triangle><v1>6</v1><v2>0</v2><v3>2</v3></triangle><triangle><v1>2</v1><v2>3</v2><v3>6</v3></triangle><triangle><v1>6</v1><v2>3</v2><v3>7</v3></triangle><triangle><v1>7</v1><v2>3</v2><v3>1</v3></triangle><triangle><v1>5</v1><v2>7</v2><v3>1</v3></triangle><triangle><v1>6</v1><v2>7</v2><v3>5</v3></triangle><triangle><v1>4</v1><v2>6</v2><v3>5</v3></triangle></volume></mesh><color><r>1</r><g>0</g><b>0</b><a>0.5</a></color></object></amf>"
+    },
+    {
+      "name": "missing-x",
+      "bounds": {
+        "min": [
+          -5.0,
+          -5.0,
+          -5.0
+        ],
+        "max": [
+          5.0,
+          5.0,
+          5.0
+        ]
+      },
+      "volume": 833.3333333333334,
+      "faces": 12,
+      "xml": "<amf unit=\"millimeter\"><metadata type=\"producer\">OpenSCAD 2021.01</metadata><object id=\"0\"><mesh><vertices><vertex><coordinates><y>5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>5</x><y>5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>-5</x><y>5</y><z>-5</z></coordinates></vertex><vertex><coordinates><x>5</x><y>5</y><z>-5</z></coordinates></vertex><vertex><coordinates><x>-5</x><y>-5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>5</x><y>-5</y><z>5</z></coordinates></vertex><vertex><coordinates><x>-5</x><y>-5</y><z>-5</z></coordinates></vertex><vertex><coordinates><x>5</x><y>-5</y><z>-5</z></coordinates></vertex></vertices><volume><triangle><v1>0</v1><v2>1</v2><v3>2</v3></triangle><triangle><v1>2</v1><v2>1</v2><v3>3</v3></triangle><triangle><v1>4</v1><v2>5</v2><v3>1</v3></triangle><triangle><v1>0</v1><v2>4</v2><v3>1</v3></triangle><triangle><v1>4</v1><v2>0</v2><v3>6</v3></triangle><triangle><v1>6</v1><v2>0</v2><v3>2</v3></triangle><triangle><v1>2</v1><v2>3</v2><v3>6</v3></triangle><triangle><v1>6</v1><v2>3</v2><v3>7</v3></triangle><triangle><v1>7</v1><v2>3</v2><v3>1</v3></triangle><triangle><v1>5</v1><v2>7</v2><v3>1</v3></triangle><triangle><v1>6</v1><v2>7</v2><v3>5</v3></triangle><triangle><v1>4</v1><v2>6</v2><v3>5</v3></triangle></volume></mesh></object></amf>"
+    },
+    {
+      "name": "zip-model.amf",
+      "bounds": {
+        "min": [
+          -5.0,
+          -5.0,
+          -5.0
+        ],
+        "max": [
+          5.0,
+          5.0,
+          5.0
+        ]
+      },
+      "volume": 1000.0000000000001,
+      "faces": 12,
+      "archive": "UEsDBBQAAAAIAGGon10k695fTgEAAKEHAAAJAAAAbW9kZWwuYW1mtZVNboMwEIX3OYXFhhU1PwG6MI6qdt9FT0DBSV0BRmAQ5PS1A0atVYUQwgb5aTzfzNNgDTp0eQZaUtWUFZHpPNkmIEXCUlqcIrPhR+vZPOAdivMjaArKIyOnWUZzwkll4B1A4hSnMY8B70sSGWXF0iaRsfeSFB+vL2/AtV2BdRBUV2Ua+/wmCQc0jQxbciSo/pIHgEQ3nCakvqhBkg6jhLFKtBVzFQGow5aPYKdkj4XqlTpLdR4h8Hc2giPzhgJb868asLZ28JACmgVr6yFsUOC6hQ3GcFeFQUxPA7Usa3IypvGKxsUpIwraOtgWCc6kXSzeoPgq7WFXaE9V/Zv/H86dwXnLcHsN52s4ZxlON7tfh9O7szVcsAwXzOBWjsJ7bHc6LlyGC2dwC0fha7hwHU43q+P8dT9KcDNOBKYHLLfjZf8hOKxGsXOhWLr4B1BLAQIUAxQAAAAIAGGon10k695fTgEAAKEHAAAJAAAAAAAAAAAAAACAAQAAAABtb2RlbC5hbWZQSwUGAAAAAAEAAQA3AAAAdQEAAAAA"
+    },
+    {
+      "name": "zip-model.xml",
+      "bounds": {
+        "min": [
+          -5.0,
+          -5.0,
+          -5.0
+        ],
+        "max": [
+          5.0,
+          5.0,
+          5.0
+        ]
+      },
+      "volume": 1000.0000000000001,
+      "faces": 12,
+      "archive": "UEsDBBQAAAAIAGGon10k695fTgEAAKEHAAAJAAAAbW9kZWwueG1stZVNboMwEIX3OYXFhhU1PwG6MI6qdt9FT0DBSV0BRmAQ5PS1A0atVYUQwgb5aTzfzNNgDTp0eQZaUtWUFZHpPNkmIEXCUlqcIrPhR+vZPOAdivMjaArKIyOnWUZzwkll4B1A4hSnMY8B70sSGWXF0iaRsfeSFB+vL2/AtV2BdRBUV2Ua+/wmCQc0jQxbciSo/pIHgEQ3nCakvqhBkg6jhLFKtBVzFQGow5aPYKdkj4XqlTpLdR4h8Hc2giPzhgJb868asLZ28JACmgVr6yFsUOC6hQ3GcFeFQUxPA7Usa3IypvGKxsUpIwraOtgWCc6kXSzeoPgq7WFXaE9V/Zv/H86dwXnLcHsN52s4ZxlON7tfh9O7szVcsAwXzOBWjsJ7bHc6LlyGC2dwC0fha7hwHU43q+P8dT9KcDNOBKYHLLfjZf8hOKxGsXOhWLr4B1BLAQIUAxQAAAAIAGGon10k695fTgEAAKEHAAAJAAAAAAAAAAAAAACAAQAAAABtb2RlbC54bWxQSwUGAAAAAAEAAQA3AAAAdQEAAAAA"
+    }
+  ]
+}

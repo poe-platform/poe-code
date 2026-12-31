@@ -34,7 +34,7 @@ export async function loadAssets(scene: readonly SceneNode[], options: AssetOpti
     if (node.operation !== "import" && node.operation !== "surface") continue;
     const value = node.parameters.file, filename = value === undefined ? "" : typeof value === "string" ? value : formatValue(value);
     const from = node.location.file, slash = from.lastIndexOf("/"), directory = slash < 0 ? "." : from.slice(0, slash) || "/";
-    if (node.operation === "import" && !["stl", "off", "obj", "svg", "dxf", "3mf"].includes(filename.slice(filename.lastIndexOf(".") + 1).toLowerCase())) {
+    if (node.operation === "import" && !["stl", "off", "obj", "svg", "dxf", "3mf", "amf"].includes(filename.slice(filename.lastIndexOf(".") + 1).toLowerCase())) {
       onDiagnostic?.({ severity: "error", message: `Unsupported file format while trying to import file '${filename ? resolvePath(directory, filename) : ""}'`, location: node.location });
       continue;
     }
@@ -67,7 +67,9 @@ export async function loadAssets(scene: readonly SceneNode[], options: AssetOpti
       onDiagnostic?.({ severity: !surface && extension.endsWith(".svg") ? "error" : "warning", message, location: node.location });
       continue;
     }
-    if (node.operation === "import" && !found.archive && found.filename.toLowerCase().endsWith(".3mf")) {
+    const extension = found.filename.slice(found.filename.lastIndexOf(".") + 1).toLowerCase();
+    const compressedAmf = extension === "amf" && found.bytes[0] === 80 && found.bytes[1] === 75;
+    if (node.operation === "import" && !found.archive && (extension === "3mf" || compressedAmf)) {
       found.archive = await readZip(found.bytes, maximum - total, budget);
       for (const bytes of found.archive.values()) total += bytes.length;
     }

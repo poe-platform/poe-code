@@ -7750,5 +7750,5173 @@
         0
       ]
     }
+  },
+  {
+    "name": "context",
+    "letters": "AB",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        16.6725,
+        9.728
+      ],
+      "advance": [
+        16.6666,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context",
+    "letters": "AB",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.36079212060002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.9722,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        15.2837,
+        9.728
+      ],
+      "advance": [
+        16.6666,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context",
+    "letters": "BABA",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 340.04927212060016,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        32.6388,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        31.9503,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context",
+    "letters": "BABA",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 363.3776942206001,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        31.6943,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        33.3391,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context",
+    "letters": "ABB",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 272.53345422060005,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        23.361,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        25.0058,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context",
+    "letters": "ABB",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 249.20503212060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.3055,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        23.617,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context",
+    "letters": "A B",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.3600579,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        23.361,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        25.0058,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context",
+    "letters": "A B",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.36079212060002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.3055,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        23.617,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "chained",
+    "letters": "AB",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.36005790000002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        16.6725,
+        9.728
+      ],
+      "advance": [
+        16.6666,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "chained",
+    "letters": "AB",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.36079212060002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.9722,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        15.2837,
+        9.728
+      ],
+      "advance": [
+        16.6666,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "chained",
+    "letters": "BABA",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 340.04927212060016,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        32.6388,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        31.9503,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "chained",
+    "letters": "BABA",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 316.7201158000001,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        31.6943,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        33.3391,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "chained",
+    "letters": "ABB",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 249.20429790000006,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        23.361,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        25.0058,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "chained",
+    "letters": "ABB",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 249.20503212060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.3055,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        23.617,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "chained",
+    "letters": "A B",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.3600579,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        23.361,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        25.0058,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "chained",
+    "letters": "A B",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.36079212060002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.3055,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        23.617,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-multiple",
+    "letters": "AB",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 249.20503212060007,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        23.361,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        25.0058,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-multiple",
+    "letters": "AB",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.36079212060002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.9722,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        15.2837,
+        9.728
+      ],
+      "advance": [
+        16.6666,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-multiple",
+    "letters": "BABA",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 407.5650900206001,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        40.9721,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        40.2836,
+        9.728
+      ],
+      "advance": [
+        41.6665,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-multiple",
+    "letters": "BABA",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 498.4093300206001,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        48.3609,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        50.0057,
+        9.728
+      ],
+      "advance": [
+        49.9998,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-multiple",
+    "letters": "ABB",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 340.0492721206001,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        31.6943,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        33.3391,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-multiple",
+    "letters": "ABB",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 249.20503212060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.3055,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        23.617,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-multiple",
+    "letters": "A B",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.3600579,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        23.361,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        25.0058,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-multiple",
+    "letters": "A B",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.36079212060002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.3055,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        23.617,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-ligature",
+    "letters": "AB",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.36005790000002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        16.6725,
+        9.728
+      ],
+      "advance": [
+        16.6666,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-ligature",
+    "letters": "AB",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.36079212060002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.9722,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        15.2837,
+        9.728
+      ],
+      "advance": [
+        16.6666,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-ligature",
+    "letters": "BABA",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 316.72085002060015,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        32.6388,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        31.9503,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-ligature",
+    "letters": "BABA",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 316.7201158000001,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        31.6943,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        33.3391,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-ligature",
+    "letters": "ABB",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.36005790000002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        16.6725,
+        9.728
+      ],
+      "advance": [
+        16.6666,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-ligature",
+    "letters": "ABB",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 249.20503212060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.3055,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        23.617,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-ligature",
+    "letters": "A B",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.3600579,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        23.361,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        25.0058,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-ligature",
+    "letters": "A B",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.36079212060002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.3055,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        23.617,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-marks",
+    "letters": "AB",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        16.6725,
+        9.728
+      ],
+      "advance": [
+        16.6666,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-marks",
+    "letters": "AB",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.36079212060002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.9722,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        15.2837,
+        9.728
+      ],
+      "advance": [
+        16.6666,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-marks",
+    "letters": "BABA",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 340.04927212060016,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        32.6388,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        31.9503,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-marks",
+    "letters": "BABA",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 363.3776942206001,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        31.6943,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        33.3391,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-marks",
+    "letters": "ABB",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 272.53345422060005,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        23.361,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        25.0058,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-marks",
+    "letters": "ABB",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 249.20503212060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.3055,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        23.617,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-marks",
+    "letters": "A B",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        16.6725,
+        9.728
+      ],
+      "advance": [
+        16.6666,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-marks",
+    "letters": "A B",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.36079212060002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.9722,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        15.2837,
+        9.728
+      ],
+      "advance": [
+        16.6666,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-1",
+    "letters": "AB",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        16.6725,
+        9.728
+      ],
+      "advance": [
+        16.6666,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-1",
+    "letters": "AB",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.36079212060002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.9722,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        15.2837,
+        9.728
+      ],
+      "advance": [
+        16.6666,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-1",
+    "letters": "BABA",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 340.04927212060016,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        32.6388,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        31.9503,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-1",
+    "letters": "BABA",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 363.3776942206001,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        31.6943,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        33.3391,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-1",
+    "letters": "ABB",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 272.53345422060005,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        23.361,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        25.0058,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-1",
+    "letters": "ABB",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 249.20503212060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.3055,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        23.617,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-1",
+    "letters": "A B",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.3600579,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        23.361,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        25.0058,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-1",
+    "letters": "A B",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.36079212060002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.3055,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        23.617,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-2",
+    "letters": "AB",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        16.6725,
+        9.728
+      ],
+      "advance": [
+        16.6666,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-2",
+    "letters": "AB",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.36079212060002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.9722,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        15.2837,
+        9.728
+      ],
+      "advance": [
+        16.6666,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-2",
+    "letters": "BABA",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 340.04927212060016,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        32.6388,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        31.9503,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-2",
+    "letters": "BABA",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 363.3776942206001,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        31.6943,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        33.3391,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-2",
+    "letters": "ABB",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 272.53345422060005,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        23.361,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        25.0058,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-2",
+    "letters": "ABB",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 249.20503212060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.3055,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        23.617,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-2",
+    "letters": "A B",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.3600579,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        23.361,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        25.0058,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-2",
+    "letters": "A B",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.36079212060002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.3055,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        23.617,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "chained-1",
+    "letters": "AB",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.36005790000002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        16.6725,
+        9.728
+      ],
+      "advance": [
+        16.6666,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "chained-1",
+    "letters": "AB",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.36079212060002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.9722,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        15.2837,
+        9.728
+      ],
+      "advance": [
+        16.6666,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "chained-1",
+    "letters": "BABA",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 340.04927212060016,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        32.6388,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        31.9503,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "chained-1",
+    "letters": "BABA",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 316.7201158000001,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        31.6943,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        33.3391,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "chained-1",
+    "letters": "ABB",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 249.20429790000006,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        23.361,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        25.0058,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "chained-1",
+    "letters": "ABB",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 249.20503212060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.3055,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        23.617,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "chained-1",
+    "letters": "A B",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.3600579,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        23.361,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        25.0058,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "chained-1",
+    "letters": "A B",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.36079212060002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.3055,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        23.617,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "chained-2",
+    "letters": "AB",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.36005790000002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        16.6725,
+        9.728
+      ],
+      "advance": [
+        16.6666,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "chained-2",
+    "letters": "AB",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.36079212060002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.9722,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        15.2837,
+        9.728
+      ],
+      "advance": [
+        16.6666,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "chained-2",
+    "letters": "BABA",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 340.04927212060016,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        32.6388,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        31.9503,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "chained-2",
+    "letters": "BABA",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 316.7201158000001,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        31.6943,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        33.3391,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "chained-2",
+    "letters": "ABB",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 249.20429790000006,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        23.361,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        25.0058,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "chained-2",
+    "letters": "ABB",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 249.20503212060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.3055,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        23.617,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "chained-2",
+    "letters": "A B",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.3600579,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        23.361,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        25.0058,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "chained-2",
+    "letters": "A B",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.36079212060002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.3055,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        23.617,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-ligature-shift",
+    "letters": "AB",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.36005790000002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        16.6725,
+        9.728
+      ],
+      "advance": [
+        16.6666,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-ligature-shift",
+    "letters": "AB",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.36079212060002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.9722,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        15.2837,
+        9.728
+      ],
+      "advance": [
+        16.6666,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-ligature-shift",
+    "letters": "BABA",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 316.72085002060015,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        32.6388,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        31.9503,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-ligature-shift",
+    "letters": "BABA",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 316.7201158000001,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        31.6943,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        33.3391,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-ligature-shift",
+    "letters": "ABB",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.9722,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        15.2837,
+        9.728
+      ],
+      "advance": [
+        16.6666,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-ligature-shift",
+    "letters": "ABB",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 249.20503212060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.3055,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        23.617,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-ligature-shift",
+    "letters": "A B",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.3600579,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        23.361,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        25.0058,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-ligature-shift",
+    "letters": "A B",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.36079212060002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.3055,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        23.617,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-delete",
+    "letters": "AB",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 90.84497422060001,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        6.69445,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        8.3392,
+        9.728
+      ],
+      "advance": [
+        8.3333,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-delete",
+    "letters": "AB",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.36079212060002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.9722,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        15.2837,
+        9.728
+      ],
+      "advance": [
+        16.6666,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-delete",
+    "letters": "BABA",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 249.20503212060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.3055,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        23.617,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-delete",
+    "letters": "BABA",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        16.6725,
+        9.728
+      ],
+      "advance": [
+        16.6666,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-delete",
+    "letters": "ABABBA",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 340.04927212060016,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        32.6388,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        31.9503,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-delete",
+    "letters": "ABABBA",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 340.04927212060016,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        32.6388,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        31.9503,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-delete",
+    "letters": "A B",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.3600579,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        23.361,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        25.0058,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-delete",
+    "letters": "A B",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.36079212060002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.3055,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        23.617,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-nested",
+    "letters": "AB",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.36005790000002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        16.6725,
+        9.728
+      ],
+      "advance": [
+        16.6666,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-nested",
+    "letters": "AB",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.36079212060002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.9722,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        15.2837,
+        9.728
+      ],
+      "advance": [
+        16.6666,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-nested",
+    "letters": "BABA",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 340.04927212060016,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        32.6388,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        31.9503,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-nested",
+    "letters": "BABA",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 316.7201158000001,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        31.6943,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        33.3391,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-nested",
+    "letters": "ABABBA",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 475.08017370000005,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        49.3054,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        48.6169,
+        9.728
+      ],
+      "advance": [
+        49.9998,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-nested",
+    "letters": "ABABBA",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 498.40859580000006,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        49.3054,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        48.6169,
+        9.728
+      ],
+      "advance": [
+        49.9998,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-nested",
+    "letters": "A B",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.3600579,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        23.361,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        25.0058,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-nested",
+    "letters": "A B",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.36079212060002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.3055,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        23.617,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "chained-long",
+    "letters": "AB",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.36005790000002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        16.6725,
+        9.728
+      ],
+      "advance": [
+        16.6666,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "chained-long",
+    "letters": "AB",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.36079212060002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.9722,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        15.2837,
+        9.728
+      ],
+      "advance": [
+        16.6666,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "chained-long",
+    "letters": "BABA",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 316.72085002060015,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        32.6388,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        31.9503,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "chained-long",
+    "letters": "BABA",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 316.7201158000001,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        31.6943,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        33.3391,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "chained-long",
+    "letters": "ABABBA",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 498.40859580000006,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        49.3054,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        48.6169,
+        9.728
+      ],
+      "advance": [
+        49.9998,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "chained-long",
+    "letters": "ABABBA",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 475.08017370000005,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        49.3054,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        48.6169,
+        9.728
+      ],
+      "advance": [
+        49.9998,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "chained-long",
+    "letters": "A B",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.3600579,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        23.361,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        25.0058,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "chained-long",
+    "letters": "A B",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.36079212060002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.3055,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        23.617,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-cross-boundary",
+    "letters": "AB",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 90.84497422060001,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        6.69445,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        8.3392,
+        9.728
+      ],
+      "advance": [
+        8.3333,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-cross-boundary",
+    "letters": "AB",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.36079212060002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.9722,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        15.2837,
+        9.728
+      ],
+      "advance": [
+        16.6666,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-cross-boundary",
+    "letters": "BABA",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 249.20503212060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.3055,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        23.617,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-cross-boundary",
+    "letters": "BABA",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        16.6725,
+        9.728
+      ],
+      "advance": [
+        16.6666,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-cross-boundary",
+    "letters": "ABABBA",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 340.04927212060016,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        32.6388,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        31.9503,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-cross-boundary",
+    "letters": "ABABBA",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 340.04927212060016,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        32.6388,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        31.9503,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-cross-boundary",
+    "letters": "A B",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.3600579,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        23.361,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        25.0058,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-cross-boundary",
+    "letters": "A B",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.36079212060002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.3055,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        23.617,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-extension",
+    "letters": "AB",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 181.68921422060004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.0277,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        16.6725,
+        9.728
+      ],
+      "advance": [
+        16.6666,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-extension",
+    "letters": "AB",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.36079212060002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.9722,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        15.2837,
+        9.728
+      ],
+      "advance": [
+        16.6666,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-extension",
+    "letters": "BABA",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 340.04927212060016,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        32.6388,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        31.9503,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-extension",
+    "letters": "BABA",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 363.3776942206001,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        31.6943,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        33.3391,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-extension",
+    "letters": "ABABBA",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 521.7377521206001,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        49.3054,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        48.6169,
+        9.728
+      ],
+      "advance": [
+        49.9998,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-extension",
+    "letters": "ABABBA",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 521.7377521206001,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        49.3054,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        48.6169,
+        9.728
+      ],
+      "advance": [
+        49.9998,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-extension",
+    "letters": "A B",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.3600579,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        23.361,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        25.0058,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-extension",
+    "letters": "A B",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.36079212060002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.3055,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        23.617,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-created-mark",
+    "letters": "AB",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 67.5158179,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        7.6389,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        6.9504,
+        9.728
+      ],
+      "advance": [
+        8.3333,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-created-mark",
+    "letters": "AB",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.36079212060002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.9722,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        15.2837,
+        9.728
+      ],
+      "advance": [
+        16.6666,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-created-mark",
+    "letters": "BABA",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 225.87661002060003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.3055,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        23.617,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-created-mark",
+    "letters": "BABA",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 135.03163580000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.9722,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        15.2837,
+        9.728
+      ],
+      "advance": [
+        16.6666,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-created-mark",
+    "letters": "ABABBA",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 293.39169370000013,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        32.6388,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        31.9503,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-created-mark",
+    "letters": "ABABBA",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 293.39169370000013,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        32.6388,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        31.9503,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-created-mark",
+    "letters": "A B",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 67.5158179,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        7.6389,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        6.9504,
+        9.728
+      ],
+      "advance": [
+        8.3333,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-created-mark",
+    "letters": "A B",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.36079212060002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.9722,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        15.2837,
+        9.728
+      ],
+      "advance": [
+        16.6666,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-inserted-mark",
+    "letters": "AB",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 249.20503212060007,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        23.361,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        25.0058,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-inserted-mark",
+    "letters": "AB",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.36079212060002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.9722,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        15.2837,
+        9.728
+      ],
+      "advance": [
+        16.6666,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-inserted-mark",
+    "letters": "BABA",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 407.5650900206001,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        40.9721,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        40.2836,
+        9.728
+      ],
+      "advance": [
+        41.6665,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-inserted-mark",
+    "letters": "BABA",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 498.4093300206001,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        48.3609,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        50.0057,
+        9.728
+      ],
+      "advance": [
+        49.9998,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-inserted-mark",
+    "letters": "ABABBA",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 656.7693879206,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        65.972,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        65.2835,
+        9.728
+      ],
+      "advance": [
+        66.6664,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-inserted-mark",
+    "letters": "ABABBA",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 656.7693879206,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        65.972,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        65.2835,
+        9.728
+      ],
+      "advance": [
+        66.6664,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-inserted-mark",
+    "letters": "A B",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 249.20503212060007,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        23.361,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        25.0058,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "context-inserted-mark",
+    "letters": "A B",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 158.36079212060002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.9722,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        15.2837,
+        9.728
+      ],
+      "advance": [
+        16.6666,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
   }
 ]

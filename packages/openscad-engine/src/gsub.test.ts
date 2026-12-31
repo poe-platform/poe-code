@@ -93,3 +93,37 @@ test("retains ignored marks while matching reverse context", () => {
   finish(new GlyphSubstitution(tables.get("GSUB")!, tables.get("GDEF")).apply(glyphs, false, () => false, () => {}));
   expect(glyphs.map(glyph => glyph.id)).toEqual([2,1,3,2]);
 });
+
+test.each([
+  ["context-multiple", [2, 3, 2, 3], [3, 2, 3, 3, 2, 3]],
+  ["context-ligature", [2, 3, 3], [2, 3]],
+  ["context-ligature-shift", [2, 3, 3], [2, 2]],
+  ["context-marks", [2, 1, 3, 2, 1, 3], [3, 1, 3, 3, 1, 3]],
+] as const)("uses the updated input sequence for %s", (name, input, expected) => {
+  const tables = fontTables(name), glyphs = positions([...input]);
+  finish(new GlyphSubstitution(tables.get("GSUB")!, tables.get("GDEF")).apply(glyphs, false, () => false, () => {}));
+  expect(glyphs.map(glyph => glyph.id)).toEqual(expected);
+});
+
+test("bounds nested contextual lookups and rejects invalid nested references", () => {
+  for (const index of [1, 65535]) {
+    const bytes = fontTables("context").get("GSUB")!, view = new DataView(bytes.buffer);
+    const list = view.getUint16(8), lookup = list + view.getUint16(list + 4), context = lookup + view.getUint16(lookup + 6);
+    const records = context + 6 + 2 * view.getUint16(context + 2);
+    view.setUint16(records + 2, index);
+    expect(() => finish(new GlyphSubstitution(bytes).apply(positions([2, 3]), false, () => false, () => {})))
+      .toThrow(index === 1 ? "nesting limit" : "lookup index");
+    const reason = new Error("cancel nested context"); let steps = 0;
+    if (index === 1) expect(() => finish(new GlyphSubstitution(bytes).apply(positions([2, 3]), false, () => {
+      if (++steps === 100) throw reason;
+      return true;
+    }, () => {}))).toThrow(reason);
+  }
+});
+
+test("bounds long contextual insertion runs without quadratic sequence copying", () => {
+  const budget = new GeometryBudget({ maxOperations: 30_000, maxVertices: 30_000 });
+  const glyphs = positions(Array.from({ length: 2048 }, (_, i) => i % 2 ? 3 : 2));
+  finish(new GlyphSubstitution(fontTables("context-multiple").get("GSUB")!).apply(glyphs, false, () => budget.step(), count => budget.allocate(count, 0)));
+  expect(glyphs.map(glyph => glyph.id)).toEqual(Array.from({ length: 3072 }, (_, i) => i % 3 === 1 ? 2 : 3));
+});

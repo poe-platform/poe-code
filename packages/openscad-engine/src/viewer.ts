@@ -2,7 +2,7 @@
 export function mountViewer(): void {
   const canvas = document.querySelector<HTMLCanvasElement>("canvas")!;
   const status = document.querySelector<HTMLElement>("#status")!;
-  const data = JSON.parse(document.querySelector("#model")!.textContent!) as { vertices: number[]; radius: number; flat: boolean };
+  const data = JSON.parse(document.querySelector("#model")!.textContent!) as { vertices: string; radius: number; flat: boolean };
   const gl = canvas.getContext("webgl", { antialias: true, alpha: false, preserveDrawingBuffer: true });
   if (!gl) { status.textContent = "This browser could not start the 3D viewer. Enable WebGL and reopen this file."; return; }
   const shader = (type: number, source: string): WebGLShader => {
@@ -28,7 +28,10 @@ export function mountViewer(): void {
   gl.linkProgram(program);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) ?? "Could not link viewer shader");
   gl.useProgram(program);
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data.vertices), gl.STATIC_DRAW);
+  const bytes = Uint8Array.from(atob(data.vertices), character => character.charCodeAt(0)), view = new DataView(bytes.buffer);
+  const vertices = new Float32Array(bytes.length / 4);
+  for (let i = 0; i < vertices.length; i++) vertices[i] = view.getFloat32(i * 4, true);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
   for (const [name, size, offset] of [["position", 3, 0], ["normal", 3, 12], ["color", 4, 24]] as const) {
     const attribute = gl.getAttribLocation(program, name); gl.enableVertexAttribArray(attribute); gl.vertexAttribPointer(attribute, size, gl.FLOAT, false, 40, offset);
   }
@@ -51,7 +54,7 @@ export function mountViewer(): void {
     gl.uniform1f(uniform("distance"), data.radius * 4 * zoom * fit);
     gl.uniform1f(uniform("span"), data.radius * 1.125 * zoom * fit);
     gl.uniform1f(uniform("aspect"), width / height); gl.uniform1f(uniform("perspective"), perspective ? 1 : 0);
-    gl.drawArrays(gl.TRIANGLES, 0, data.vertices.length / 10);
+    gl.drawArrays(gl.TRIANGLES, 0, vertices.length / 10);
     canvas.dataset.rendered = "true";
   };
   const schedule = (): void => { if (!frame) frame = requestAnimationFrame(draw); };

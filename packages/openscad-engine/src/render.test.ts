@@ -93,10 +93,32 @@ test("keeps small translated models visible after the HTML viewer converts posit
   const html = await exportHtml(await geometry("translate([1e12,-1e12,1e12])cube([2,3,4]);"));
   const marker = '<script id="model" type="application/json">';
   const start = html.indexOf(marker) + marker.length;
-  const data = JSON.parse(html.slice(start, html.indexOf("</script>", start))) as { vertices: number[] };
-  const positions = new Float32Array(data.vertices);
+  const data = JSON.parse(html.slice(start, html.indexOf("</script>", start))) as { vertices: string };
+  const bytes = Uint8Array.from(atob(data.vertices), character => character.charCodeAt(0));
+  const view = new DataView(bytes.buffer);
+  const positions = Float32Array.from({ length: bytes.length / 4 }, (_, i) => view.getFloat32(i * 4, true));
   for (const [axis, expected] of [2,3,4].entries()) {
     const values = Array.from({ length: positions.length / 10 }, (_, i) => positions[i * 10 + axis]!);
     expect(Math.max(...values) - Math.min(...values)).toBe(expected);
   }
+});
+
+test("packs HTML positions, normals and translucent colors as portable float32 data", async () => {
+  const { exportHtml } = await import("./html.js");
+  const mesh = await geometry("color([0.2,0.4,0.6,0.5])cube([2,3,4]);");
+  const html = await exportHtml(mesh, { title: "Pièce" });
+  const marker = '<script id="model" type="application/json">', start = html.indexOf(marker) + marker.length;
+  const data = JSON.parse(html.slice(start, html.indexOf("</script>", start))) as { vertices: string; radius: number; flat: boolean };
+  expect(data.flat).toBe(false);
+  expect(data.radius).toBeCloseTo(Math.hypot(2, 3, 4) / 2);
+  const bytes = Uint8Array.from(atob(data.vertices), character => character.charCodeAt(0));
+  expect(bytes).toHaveLength(12 * 3 * 10 * 4);
+  const view = new DataView(bytes.buffer);
+  for (let offset = 0; offset < bytes.length; offset += 40) {
+    expect(Math.hypot(...[12, 16, 20].map(i => view.getFloat32(offset + i, true)))).toBe(1);
+    expect([24, 28, 32, 36].map(i => view.getFloat32(offset + i, true))).toEqual([0.2, 0.4, 0.6, 0.5].map(Math.fround));
+  }
+  const size = new TextEncoder().encode(html).length;
+  await expect(exportHtml(mesh, { title: "Pièce", maxOutputBytes: size })).resolves.toBe(html);
+  await expect(exportHtml(mesh, { title: "Pièce", maxOutputBytes: size - 1 })).rejects.toThrow("output byte limit");
 });

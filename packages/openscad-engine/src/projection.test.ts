@@ -48,3 +48,15 @@ test("discards edge-on numerical slivers when projecting intersected text solids
   // Recorded OpenSCAD 2026.11-RC1 binary STL; allow native glyph and export quantization.
   expect(Math.abs(meshVolume(geometry) / 296.1018139822485 - 1)).toBeLessThan(1e-6);
 });
+
+
+test("joins section endpoints across spatial bucket boundaries", async () => {
+  const source = `projection(cut=true)translate([0,0,-0.984375])hull(){
+    translate([-60,-25,0])cube([120,25,0.0001]);
+    translate([-60,-0.01,1])cube([120,0.01,0.0001]);
+  }`;
+  const region = await buildGeometry((await evaluateScad(source)).scene);
+  if (region?.dimension !== 2) throw new Error("Expected a section");
+  expect(region.contours).toHaveLength(1);
+  expect(region.contours.reduce((sum, contour) => sum + regionArea(contour), 0)).toBeCloseTo(120 * 0.40296775, 8);
+});

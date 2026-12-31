@@ -14,11 +14,22 @@ export function* projectMesh(mesh: Mesh, cut: boolean, budget: GeometryBudget): 
     return (yield* convexHull([{ dimension: 2, contours: [points] }], budget)) as Region;
   }
   const bounds = meshBounds(mesh), epsilon = Math.max(...subtract(bounds.max, bounds.min).map(n => n * 1e-10), ...bounds.min.map(n => Math.abs(n) * Number.EPSILON * 16), ...bounds.max.map(n => Math.abs(n) * Number.EPSILON * 16));
-  const vertices: Vec2[] = [], ids = new Map<string, number>(), segments = new Map<string, [number, number]>();
+  const vertices: Vec2[] = [], ids = new Map<string, number[]>(), segments = new Map<string, [number, number]>();
   const vertex = (point: Vec2): number => {
-    const key = `${Math.round((point[0] - bounds.min[0]) / epsilon)},${Math.round((point[1] - bounds.min[1]) / epsilon)}`;
-    let id = ids.get(key);
-    if (id === undefined) { budget.allocate(1, 0); id = vertices.length; vertices.push(point); ids.set(key, id); }
+    const x = Math.floor((point[0] - bounds.min[0]) / epsilon), y = Math.floor((point[1] - bounds.min[1]) / epsilon);
+    let nearest: number | undefined, distance = epsilon;
+    // Intersections computed from opposite edge directions can fall on either
+    // side of a cell boundary. Join by distance, not by the rounded cell alone.
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+      for (const id of ids.get(`${x + dx},${y + dy}`) ?? []) {
+        const candidate = vertices[id]!, separation = Math.hypot(point[0] - candidate[0], point[1] - candidate[1]);
+        if (separation <= distance) { nearest = id; distance = separation; }
+      }
+    }
+    if (nearest !== undefined) return nearest;
+    budget.allocate(1, 0);
+    const id = vertices.length, key = `${x},${y}`, bucket = ids.get(key) ?? [];
+    vertices.push(point); bucket.push(id); ids.set(key, bucket);
     return id;
   };
   for (const face of mesh.faces) {

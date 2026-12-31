@@ -190,6 +190,8 @@ export class GlyphSubstitution extends OpenTypeLayout {
         } else {
           owner = cursor.glyph!;
           if (current.indic && owner.indic?.base) { current.indic.base = true; current.indic.half = !!owner.indic.half; }
+          // A non-base component can carry an explicit halant+ZWJ half request.
+          else if (current.indic && owner.indic?.half) current.indic.half = true;
           component = total; total += owner.ligatureComponents ?? 1;
           cursor.previous!.next = cursor.next;
           if (cursor.next) cursor.next.previous = cursor.previous;

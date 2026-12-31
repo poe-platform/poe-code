@@ -43,6 +43,15 @@ test("retains ignored marks when replacing ligature components", () => {
   expect(glyphs.map(glyph => glyph.id)).toEqual([3, 1, 3]);
 });
 
+test.each([false, true])("retains a consumed non-base half request with first-component half=%s", half => {
+  const glyphs = positions([2, 3]);
+  glyphs[0]!.indic = { code: 0x924, base: true, half };
+  glyphs[1]!.indic = { code: 0x930, half: true };
+  finish(new GlyphSubstitution(fontTables("ligature").get("GSUB")!).apply(glyphs, false, () => false, () => {}));
+  expect(glyphs).toHaveLength(1);
+  expect(glyphs[0]!.indic).toMatchObject({ base: true, half: true });
+});
+
 test("bounds substitution work and allocation, yielding and preserving cancellation", () => {
   const font = new GlyphSubstitution(fontTables("multiple").get("GSUB")!);
   for (const field of ["step", "allocate"] as const) {

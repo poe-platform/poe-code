@@ -76,9 +76,12 @@ export function* shapeDevanagari(glyphs: GlyphPosition[], substitution: GlyphSub
     for (let i = syllable.length - 1; i >= 0; i--) {
       if (step()) yield;
       const glyph = syllable[i]!;
+      // Halant+ZWJ ends the base search: preceding consonants stay half forms.
+      if (glyph.joinControl === 0x200d && syllable[i - 1]?.indic?.code === 0x94d) {
+        if (base < 0 && !reph) base = syllable.length;
+        break;
+      }
       if (!baseCharacter(glyph) || glyph === reph) continue;
-      // A final halant+ZWJ asks for a half form; keep looking for the base.
-      if (i > 0 && syllable[i + 1]?.indic?.code === 0x94d && syllable[i + 2]?.joinControl === 0x200d) continue;
       base = i;
       if (!consonant(glyph) || i === 0 || syllable[i - 1]?.joinControl || !substitution) break;
       let below = belowForms.get(glyph.id);

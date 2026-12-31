@@ -11,6 +11,8 @@ export interface EvaluateOptions extends SourceOptions {
   defines?: Readonly<Record<string, ScadValue>>;
   /** Initial $preview value; model assignments and defines can override it. */
   preview?: boolean;
+  /** Initial animation $t value; model assignments and defines can override it. */
+  time?: number;
   /** Command-line assignments, evaluated in model scope without overwrite warnings. */
   definitions?: string;
   maxSteps?: number;
@@ -102,6 +104,7 @@ class Evaluator {
   };
 
   constructor(private readonly options: EvaluateOptions) {
+    if (options.time !== undefined && !Number.isFinite(options.time)) throw new RangeError("time must be finite");
     this.location = { file: options.filename ?? "<input>", offset: 0, line: 1, column: 1 };
     for (const name of ["maxSteps", "maxCallDepth", "maxValues", "maxSceneNodes", "maxOutputBytes"] as const) {
       const value = options[name];
@@ -150,7 +153,7 @@ class Evaluator {
 
   *run(statements: Statement[]): Generator<void, Evaluation> {
     const globals = this.globals;
-    for (const [name, value] of Object.entries({ PI: Math.PI, $fn: 0, $fa: 12, $fs: 2, $t: 0, $preview: this.options.preview ?? false,
+    for (const [name, value] of Object.entries({ PI: Math.PI, $fn: 0, $fa: 12, $fs: 2, $t: this.options.time ?? 0, $preview: this.options.preview ?? false,
       $vpt: [0, 0, 0], $vpr: [55, 0, 25], $vpd: 140, $vpf: 22.5 })) globals.values.set(name, value);
     this.result.scene = yield* this.scope(statements, globals, globals, true);
     return this.result;

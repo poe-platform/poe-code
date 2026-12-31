@@ -66,6 +66,8 @@ and display modifiers instead of normalizing them away. Set `maxOutputBytes`,
 `maxOperations` and `signal` to bound output or cancel serialization.
 
 `evaluateScad` returns the evaluated scene, echo messages and diagnostics.
+Pass `time` to set the initial animation variable `$t` for a frame (default zero).
+Source assignments, SDK `defines` and command-line `definitions` can override it.
 Scene nodes contain operation names, evaluated parameters and child nodes;
 they are not tessellated meshes yet. Ordinary variables keep OpenSCAD's scope
 and assignment rules; `defines` supplies explicit top-level values. To load

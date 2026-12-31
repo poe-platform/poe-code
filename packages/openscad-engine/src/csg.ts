@@ -16,11 +16,17 @@ const separatedUnions = new WeakMap<Mesh, { plane: Plane; clearance: number; fro
 function polygonPlane(points: Vec3[]): Plane | undefined {
   const origin = points[0];
   if (!origin) return undefined;
+  let largest = 0, selected: Vec3 | undefined;
   for (let i = 1; i + 1 < points.length; i++) {
-    const normal = normalize(cross(subtract(points[i]!, origin), subtract(points[i + 1]!, origin)));
-    if (dot(normal, normal) > 0) return { normal, distance: dot(normal, origin) };
+    const normal = cross(subtract(points[i]!, origin), subtract(points[i + 1]!, origin));
+    const area = Math.hypot(...normal);
+    if (area > largest) { largest = area; selected = normal; }
   }
-  return undefined;
+  // Boundary refinement can put several collinear points first. Their tiny
+  // rounding cross product must not define the plane of the whole face.
+  if (!selected) return undefined;
+  const normal = normalize(selected);
+  return { normal, distance: dot(normal, origin) };
 }
 
 function partition(polygon: Polygon, plane: Plane, epsilon: number, budget: GeometryBudget): Partition {

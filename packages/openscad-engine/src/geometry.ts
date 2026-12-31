@@ -183,7 +183,10 @@ function* build(node: SceneNode, context: BuildContext, depth: number): Generato
       return asset ? yield* surfaceMesh(asset, p.center === true, p.invert === true, budget) : { dimension: 3, vertices: [], faces: [] };
     }
     case "square": {
-      const [x, y] = vector(p.size, [1, 1, 0], true);
+      let x = 1, y = 1;
+      if (typeof p.size === "number") x = y = p.size;
+      else if (Array.isArray(p.size) && p.size.length === 2 && typeof p.size[0] === "number" && typeof p.size[1] === "number") [x, y] = p.size;
+      else if (p.size !== undefined) context.onDiagnostic?.({ severity: "warning", message: `Unable to convert square(size=${formatValue(p.size)}, ...) parameter to a number or a vec2 of numbers`, location: node.location });
       if (![x, y].every(n => Number.isFinite(n) && n > 0)) return { dimension: 2, contours: [] };
       const dx = p.center === true ? -x / 2 : 0, dy = p.center === true ? -y / 2 : 0;
       budget.allocate(4, 0);
@@ -401,7 +404,23 @@ function* build(node: SceneNode, context: BuildContext, depth: number): Generato
       const transform: Matrix = [[factors[0], 0, 0], [0, factors[1], 0], [0, 0, factors[2]], [0, 0, 0]];
       return child.dimension === 2 ? yield* transformRegion(child, transform, budget) : yield* transformMesh(child, transform, budget);
     }
-    case "cube": return cube(vector(p.size, [1, 1, 1], true), p.center === true, budget);
+    case "cube": {
+      const size: Vec3 = [1, 1, 1];
+      let valid = p.size === undefined;
+      if (typeof p.size === "number") { size.fill(p.size); valid = true; }
+      else if (Array.isArray(p.size) && p.size.length === 3) {
+        valid = true;
+        // Native vec3 conversion keeps the numeric prefix when a later
+        // component is invalid; wrong-length vectors keep all defaults.
+        for (const axis of [0, 1, 2] as const) {
+          const value = p.size[axis];
+          if (typeof value !== "number") { valid = false; break; }
+          size[axis] = value;
+        }
+      }
+      if (!valid) context.onDiagnostic?.({ severity: "warning", message: `Unable to convert cube(size=${formatValue(p.size)}, ...) parameter to a number or a vec3 of numbers`, location: node.location });
+      return cube(size, p.center === true, budget);
+    }
     case "sphere": return yield* sphere(p.d === undefined ? number(p.r, 1) : number(p.d, 2) / 2, quality, budget);
     case "cylinder": {
       const common = p.d === undefined ? number(p.r, 1) : number(p.d, 2) / 2;

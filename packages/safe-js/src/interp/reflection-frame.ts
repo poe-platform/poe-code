@@ -1,8 +1,8 @@
-import type {Budget} from "./budget.js";
+import {isFatalSandboxError,resumableBudgetErrors,type Budget} from "./budget.js";
 import {mapSavedCall,type SavedCall} from "./iterator-consumer-state.js";
 import {toPropertyKey} from "./property-key.js";
 import type {PropertyOperationState} from "./property-operation-state.js";
-import type {PrimitiveConversionState} from "./string-coercion.js";
+import {objectToPrimitive,sandboxString,type PrimitiveConversionState} from "./string-coercion.js";
 import type {SandboxCallContext,SandboxClosure,SandboxValue} from "./values.js";
 
 export const reflectionPaths = {
@@ -711,7 +711,7 @@ export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
   "Array.reduce", "Array.reduceRight", "Array.forEach", "Array.flatMap"
 ]);
 export type ReflectionFrame<T=SandboxValue>={
-  operation:ReflectionOperation;phase:"key"|"read";key:T;property:T;state:T;
+  operation:ReflectionOperation;phase:"key"|"key-admit"|"read";key:T;property:T;state:T;
   conversion?:PrimitiveConversionState<T>;call?:SavedCall<T>;aggregate?:T;returnValue?:T;
 };
 export const reflectionMethods=new WeakMap<SandboxClosure,ReflectionOperation>();
@@ -729,12 +729,24 @@ export function mapReflectionFrame<T,U>(frame:ReflectionFrame<T>,map:(value:T, f
 }
 export function reflectionKey(value:SandboxValue,budget:Budget,context?:SandboxCallContext):string|symbol|Promise<string|symbol>{
   const frame=context?.reflectionFrame;
-  if(frame?.phase==="read")return frame.key as string|symbol;
-  const conversion=context===undefined || frame===undefined?context:{...context,getProperty:async(value:SandboxValue,key:PropertyKey)=>{
+  if(context===undefined||frame===undefined)return toPropertyKey(value,budget,context);
+  if(frame.phase==="read")return frame.key as string|symbol;
+  const conversion={...context,getProperty:async(value:SandboxValue,key:PropertyKey)=>{
     const result=await context.getProperty!(value,key,context.sourceReference,frame.property as PropertyOperationState);
     frame.property={phase:"init"};return result;
   }};
-  const result=toPropertyKey(value,budget,conversion,frame===undefined?undefined:frame.conversion ??= {phase:"exotic-get",index:0,hook:undefined});
-  const finish=(key:string|symbol)=>{if(frame!==undefined){frame.key=key;frame.phase="read";frame.property={phase:"init"};delete frame.conversion;}return key;};
-  return typeof result==="string" || typeof result==="symbol"?finish(result):result.then(finish);
+  const admit=(primitive:SandboxValue)=>{
+    frame.key=primitive;frame.phase="key-admit";delete frame.conversion;
+    try{return typeof primitive==="symbol"?primitive:sandboxString(primitive,budget,context);}
+    catch(error){
+      if(isFatalSandboxError(error)&&error.budget==="stringLength")resumableBudgetErrors.add(error);
+      throw error;
+    }
+  };
+  const result=frame.phase==="key-admit"?admit(frame.key):value!==null&&typeof value==="object"
+    ?objectToPrimitive(value,budget,conversion,new Set(),"string",false,
+      frame.conversion??={phase:"exotic-get",index:0,hook:undefined}).then(admit)
+    :typeof value==="string"||typeof value==="symbol"?value:admit(value);
+  const finish=(key:string|symbol)=>{frame.key=key;frame.phase="read";frame.property={phase:"init"};return key;};
+  return typeof result==="string"||typeof result==="symbol"?finish(result):result.then(finish);
 }

@@ -3904,7 +3904,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       "Intl.PluralRules.select", "Intl.PluralRules.selectRange"].includes(String(node.operation))) {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid NumberFormat input frame.");
       const progress = record(reference(node.state, ["object"]).entries), index = integer(progress.index);
-      const output = String(node.operation).startsWith("Intl.PluralRules.") && progress.result !== undefined;
+      const output = progress.result !== undefined;
       fields(progress, output ? ["index", "values", "result"] : ["index", "values", "current"]);
       const values = array(reference(progress.values, ["array"]).items);
       const count = String(node.operation).includes("Range") ? 2 : 1;
@@ -3912,7 +3912,10 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       for (const value of values) if (!(typeof value === "number" || typeof value === "string" || ["number", "bigint"].includes(String(record(value).kind))))
         throw new TypeError("Invalid NumberFormat converted input.");
       if (output) {
-        if (node.call !== undefined || typeof progress.result !== "string" || !["zero", "one", "two", "few", "many", "other"].includes(progress.result))
+        if (node.call !== undefined) throw new TypeError("Unexpected NumberFormat output call.");
+        if (String(node.operation).endsWith("ToParts")) reference(progress.result, ["array", "guest-array"]);
+        else if (typeof progress.result !== "string") throw new TypeError("Invalid NumberFormat output.");
+        if (String(node.operation).startsWith("Intl.PluralRules.") && !["zero", "one", "two", "few", "many", "other"].includes(String(progress.result)))
           throw new TypeError("Invalid PluralRules output.");
       } else {
         const current = record(reference(progress.current, ["object"]).entries), cursor = integer(current.index);

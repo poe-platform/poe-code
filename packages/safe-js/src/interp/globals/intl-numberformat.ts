@@ -1,4 +1,4 @@
-import type { Budget } from "../budget.js";
+import {isFatalSandboxError, resumableBudgetErrors, type Budget} from "../budget.js";
 import { reflectionMethods } from "../reflection-frame.js";
 import type { PropertyOperationState } from "../property-operation-state.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
@@ -24,7 +24,7 @@ export function createNumberFormatConstructor(realmBudget: Budget): SandboxClosu
     if (range && (args[0] === undefined || args[1] === undefined)) throw new TypeError("NumberFormat range requires both values.");
     const frame = context?.reflectionFrame;
     const state = (frame === undefined ? {index: 0, values: []} : frame.state ??= {index: 0, values: []}) as {
-      index: number; values: Array<string | number | bigint>; current?: NumberFormatValueState;
+      index: number; values: Array<string | number | bigint>; current?: NumberFormatValueState; result?: SandboxValue;
     };
     const release = retainValues(budget, () => [context?.thisValue, state]);
     try {
@@ -34,7 +34,12 @@ export function createNumberFormatConstructor(realmBudget: Budget): SandboxClosu
         delete state.current;
         state.index++;
       }
-      return allocateIntrinsicData(formatNumberValue(context?.thisValue, method, state.values, budget), budget);
+      state.result ??= formatNumberValue(context?.thisValue, method, state.values, budget);
+      try {return allocateIntrinsicData(state.result, budget);}
+      catch (error) {
+        if (frame !== undefined && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+        throw error;
+      }
     } finally { release(); }
   };
   const formatTarget = createSandboxClosure({

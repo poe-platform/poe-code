@@ -371,6 +371,47 @@ test("matches native rotation then anisotropic scaling of twisted extrusions", a
   expect(meshVolume(result)).toBeCloseTo(16.688017529, 4);
 });
 
+test("extrudes along a normalized direction while preserving the profile plane", async () => {
+  for (const [v, direction] of [["[1,0,1]", [1,0,1]], ["[1,2,3]", [1,2,3]], ["[0,0,2]", [0,0,1]],
+    ["[1,undef,2]", [1,0,1]], ["[1,2]", [0,0,1]], ["4", [0,0,1]]] as const) {
+    const length = Math.hypot(...direction), unit = direction.map(n => n / length);
+    for (const center of [false, true]) {
+      const result = await mesh(`linear_extrude(height=10,v=${v},center=${center})square([2,3]);`);
+      expect(meshVolume(result)).toBeCloseTo(60 * unit[2]!, 8);
+      const bounds = meshBounds(result);
+      for (const axis of [0,1,2] as const) {
+        expect(bounds.min[axis]).toBeCloseTo(center ? -5 * unit[axis]! : 0, 8);
+        expect(bounds.max[axis]).toBeCloseTo([2,3,0][axis]! + (center ? 5 : 10) * unit[axis]!, 8);
+      }
+      expectClosed(result);
+    }
+  }
+  for (const v of ["[1,0,0]", "[0,0,-1]", "[0,0,0]"]) {
+    const result = await buildGeometry((await evaluateScad(`linear_extrude(10,v=${v})square(2);`)).scene);
+    expect(result).toEqual({dimension:3,vertices:[],faces:[]});
+  }
+  const twisted = await mesh("linear_extrude(10,v=[1,0,1],center=true,twist=90,slices=3)square([2,3]);");
+  expect(meshVolume(twisted)).toBeCloseTo(45.54037584, 3);
+  expectClosed(twisted);
+});
+
+test("refines twisted extrusion edges without breaking equal-edge symmetry", async () => {
+  const sideVertices = (solid: Mesh): number => new Set(solid.faces
+    .filter(face => new Set(face.vertices.map(i => solid.vertices[i]![2])).size > 1)
+    .flatMap(face => face.vertices)).size;
+  for (const [segments, vertices, volume] of [["undef",24,64.4038834],["0",16,68.1538818],
+    ["5",16,68.1538818],["6",24,64.4038834],["7",24,64.4038834],["8",32,62.7372260]] as const) {
+    const result = await mesh(`linear_extrude(10,twist=90,slices=3,segments=${segments})square([2,3]);`);
+    expect(sideVertices(result), segments).toBe(vertices);
+    expect(meshVolume(result), segments).toBeCloseTo(volume, 3);
+    expectClosed(result);
+  }
+  const narrow = await mesh("linear_extrude(10,twist=90,slices=3)square([1,7]);");
+  expect(sideVertices(narrow)).toBe(40);
+  const capped = await mesh("linear_extrude(10,twist=90,slices=3,$fa=30,$fs=0.1)square([2,3]);");
+  expect(sideVertices(capped)).toBe(48);
+});
+
 test("revolves profiles with closed axis vertices and partial-angle caps", async () => {
   const full = await mesh("rotate_extrude($fn=12) translate([2,0])square([1,3]);");
   expectClosed(full);

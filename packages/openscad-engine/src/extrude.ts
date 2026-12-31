@@ -1,12 +1,12 @@
 import type { GeometryBudget } from "./geometry-budget.js";
-import { subtract, type Mesh, type Region, type Vec2 } from "./mesh.js";
+import { subtract, type Mesh, type Region, type Vec2, type Vec3 } from "./mesh.js";
 import { cosDegrees, sinDegrees } from "./math.js";
 import { boundaryEdges, triangulateRegion } from "./triangulate.js";
 import { weldMesh } from "./topology.js";
 
-export function* linearExtrude(region: Region, height: number, center: boolean, twist: number, slices: number | undefined, scale: Vec2, segments: number | undefined, quality: [number, number, number], budget: GeometryBudget): Generator<void, Mesh> {
+export function* linearExtrude(region: Region, height: number, direction: Vec3, center: boolean, twist: number, slices: number | undefined, scale: Vec2, segments: number | undefined, quality: [number, number, number], budget: GeometryBudget): Generator<void, Mesh> {
   const result: Mesh = { dimension: 3, vertices: [], faces: [] };
-  if (![height, twist, ...scale].every(Number.isFinite) || height <= 0 || scale.some(n => n < 0)) return result;
+  if (![height, twist, ...scale, ...direction].every(Number.isFinite) || height <= 0 || direction[2] <= 0 || scale.some(n => n < 0)) return result;
   if (slices === undefined || !Number.isFinite(slices)) {
     let radius = 0;
     for (const contour of region.contours) for (const point of contour) { if (budget.step()) yield; radius = Math.max(radius, Math.hypot(...point)); }
@@ -20,18 +20,28 @@ export function* linearExtrude(region: Region, height: number, center: boolean, 
   const refined: Region = { dimension: 2, contours: [] };
   for (const contour of region.contours) {
     const lengths = contour.map((a, i) => Math.hypot(a[0] - contour[(i + 1) % contour.length]![0], a[1] - contour[(i + 1) % contour.length]![1]));
-    const perimeter = lengths.reduce((a, b) => a + b, 0);
-    const target = segments ?? (quality[0] > 0 ? quality[0] : twist === 0 ? contour.length : Math.min(360 / quality[1], perimeter * Math.max(1, ...scale) / quality[2]));
+    const automatic = segments === undefined && quality[0] <= 0 && twist !== 0;
+    const target = segments ?? (quality[0] > 0 ? quality[0] : automatic ? 360 / Math.max(0.01, quality[1]) : contour.length);
     if (!Number.isFinite(target) || target < 0) throw new RangeError("extrusion segments must be finite and nonnegative");
-    const subdivisions = contour.map(() => 1);
+    const subdivisions = lengths.map(length => automatic ? Math.max(1, Math.ceil(length * Math.max(1, ...scale) / Math.max(0.01, quality[2]))) : 1);
+    let total = subdivisions.reduce((sum, count) => sum + count, 0);
+    const refine = !automatic || total > Math.max(contour.length, Math.floor(target));
+    if (refine) { subdivisions.fill(1); total = contour.length; }
     budget.allocate(Math.max(contour.length, Math.ceil(target)), 0);
-    for (let total = contour.length; total < Math.floor(target); total++) {
+    while (refine && total < Math.floor(target)) {
       let longest = 0;
       for (let i = 1; i < contour.length; i++) {
         if (budget.step()) yield;
         if (lengths[i]! / subdivisions[i]! > lengths[longest]! / subdivisions[longest]!) longest = i;
       }
-      subdivisions[longest] = subdivisions[longest]! + 1;
+      const equal: number[] = [];
+      for (let i = 0; i < contour.length; i++) {
+        if (budget.step()) yield;
+        if (subdivisions[i] === subdivisions[longest] && Math.abs(lengths[i]! - lengths[longest]!) <= lengths[longest]! * 1e-12) equal.push(i);
+      }
+      if (total + equal.length > Math.floor(target)) break;
+      for (const i of equal) subdivisions[i] = subdivisions[i]! + 1;
+      total += equal.length;
     }
     const points: Vec2[] = [];
     for (let i = 0; i < contour.length; i++) {
@@ -49,11 +59,11 @@ export function* linearExtrude(region: Region, height: number, center: boolean, 
   const count = cap.vertices.length;
   budget.allocate(count * (slices + 1), cap.faces.length * 2 + boundary.length * slices * 2);
   for (let layer = 0; layer <= slices; layer++) {
-    const t = layer / slices, c = cosDegrees(-twist * t), s = sinDegrees(-twist * t);
+    const t = layer / slices, c = cosDegrees(-twist * t), s = sinDegrees(-twist * t), distance = (t - (center ? 0.5 : 0)) * height;
     for (const point of cap.vertices) {
       if (budget.step()) yield;
       const [x, y] = point;
-      result.vertices.push([(x * c - y * s) * (1 + (scale[0] - 1) * t), (x * s + y * c) * (1 + (scale[1] - 1) * t), (t - (center ? 0.5 : 0)) * height]);
+      result.vertices.push([(x * c - y * s) * (1 + (scale[0] - 1) * t), (x * s + y * c) * (1 + (scale[1] - 1) * t), distance]);
     }
   }
   for (const face of cap.faces) {
@@ -66,6 +76,11 @@ export function* linearExtrude(region: Region, height: number, center: boolean, 
     if (Math.hypot(...subtract(result.vertices[bottomA]!, result.vertices[topB]!)) <= Math.hypot(...subtract(result.vertices[bottomB]!, result.vertices[topA]!)))
       result.faces.push({ vertices: [bottomA, bottomB, topB] }, { vertices: [bottomA, topB, topA] });
     else result.faces.push({ vertices: [bottomA, bottomB, topA] }, { vertices: [bottomB, topB, topA] });
+  }
+  // Native diagonal selection precedes the oblique extrusion transform.
+  if (direction[0] !== 0 || direction[1] !== 0 || direction[2] !== 1) for (const point of result.vertices) {
+    if (budget.step()) yield;
+    point[0] += point[2] * direction[0]; point[1] += point[2] * direction[1]; point[2] *= direction[2];
   }
   return scale.includes(0) ? yield* weldMesh(result, budget) : result;
 }

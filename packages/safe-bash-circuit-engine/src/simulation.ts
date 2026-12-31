@@ -780,8 +780,9 @@ export class CircuitSimulation {
     }
     for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "wattmeter")
       this.wattmeters.set(i, { sum: 0, cycleSum: 0, cycleSteps: 0, minimum: 0, maximum: 0, threshold: 0, above: false, crossed: false });
+    // CompositeElm.reset resets the crystal's capacitors to 1 mV and inductor to 0 A.
     for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "crystal")
-      this.crystals.set(i, { parallelCurrent: 0, seriesVoltage: e.params[5]!, seriesCurrent: e.params[6]!, inductorVoltage: 0 });
+      this.crystals.set(i, { parallelCurrent: 0, seriesVoltage: this.resetBias ? .001 : e.params[5]!, seriesCurrent: this.resetBias ? 0 : e.params[6]!, inductorVoltage: 0 });
     return { time: 0, elements: this.solverCircuit.elements.map((e, i) => ({
       // Reset clears the electrical solution while the display keeps its afterglow.
       ...(e.kind === "led-matrix" ? { ledBrightness: this.state?.elements[i]?.ledBrightness ?? Array(e.params[0]! * e.params[1]!).fill(0) } : {}),
@@ -792,7 +793,7 @@ export class CircuitSimulation {
         resistance: lampResistance(this.resetBias ? 300 : e.params[0]!, e.params)
       } : {}),
       ...(e.kind === "battery" ? { stateOfCharge: Math.min(1, e.params[this.resetBias ? 4 : 5]!) } : {}),
-      voltage: e.type === "176" ? e.params[1]! : e.kind === "capacitor" ? this.initialCapacitorVoltages[i]! : e.kind === "crystal" ? e.params[4]! : 0,
+      voltage: e.type === "176" ? e.params[1]! : e.kind === "capacitor" ? this.initialCapacitorVoltages[i]! : e.kind === "crystal" ? this.resetBias ? .001 : e.params[4]! : 0,
       ...(e.kind === "relay" ? { relayPosition: this.relays.get(i)!.position } : {}),
       ...(e.kind === "relay-coil" ? { relayPosition: this.relayCoils.get(i)!.position } : {}),
       // Unlinked contacts import their saved position; Reset closes them.

@@ -563,7 +563,7 @@ function wrapCallerInjectedFunction(
               const exports: CallbackExports = {ids: completed.callbackIds ?? [], ...(completed.callbackIds === undefined ? {} : {index: 0})};
               const copied = deepCopyFromSandbox(completed.value, {compilation,
                 representedPromises: true,
-                onSharedBuffer: callbacks.journal?.markSharedCallbackExport.bind(callbacks.journal),
+                onSharedBuffer: callbacks.journal?.registerSharedStorage.bind(callbacks.journal),
                 unwrapHostObject: options.realm === undefined ? undefined : object => exportHostCapability(object, options.realm!.owner),
                 wrapClosure: closure => {
                   if (options.realm === undefined) return wrapSandboxClosureForHost(closure, stackFrames, options.budget,
@@ -1221,7 +1221,7 @@ function wrapSandboxClosureForHost(
     let leaveCall: (() => void) | undefined;
     const wrapClosure = (nestedClosure: SandboxClosure) =>
       wrapSandboxClosureForHost(nestedClosure, stackFrames, budget, compileOwner, callbacks, signal);
-    const onSharedBuffer = callbacks?.journal?.markSharedCallbackExport.bind(callbacks.journal);
+    const onSharedBuffer = callbacks?.journal?.registerSharedStorage.bind(callbacks.journal);
     const index = token === undefined ? undefined : Number(token.slice(token.lastIndexOf("/") + 1)) - 1;
     const capture = (status: "fulfilled" | "rejected", value: SandboxValue) => {
       if (index !== undefined && callbacks !== undefined)

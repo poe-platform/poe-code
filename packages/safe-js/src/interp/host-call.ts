@@ -172,7 +172,6 @@ export class UnresolvedReplayCapabilityError extends TypeError {
 
 export class HostCallJournal {
   disposed = false;
-  private sharedCallbackExported = false;
   private readonly pendingReconciliations = new Set<() => void>();
   private readonly promiseReplay = promiseReplayContext.getStore();
   readonly reconnectableCalls = new Map<string, HostCallInvocation>();
@@ -461,13 +460,6 @@ export class HostCallJournal {
     this.budget?.setRetainedDataUsage(this.exposedSharedStorage, this.exposedSharedStorage.size + 1);
     // Retain the shared memory without importing host-owned wrapper properties.
     this.exposedSharedStorage.set(block, cloneSharedArrayBufferStorage(value));
-  }
-
-  markSharedCallbackExport(value: SharedArrayBuffer): void {
-    if (this.exposedSharedStorage.has(sharedArrayBufferStorage(value).block)) return;
-    // Previously exposed blocks already have recovery history. A new callback
-    // export has no recorded association for the host's retained alias.
-    this.sharedCallbackExported = true;
   }
 
   captureSharedPrefix(record:HostCallRecord):void {
@@ -991,10 +983,6 @@ export class HostCallJournal {
   }
 
   snapshotReplay(): HostCallReplay {
-    if (this.sharedCallbackExported)
-      throw new MissingReplayCapabilityError(
-        "Shared storage exported by a guest callback has no deterministic recovery history."
-      );
     for (const [callId, entries] of this.importedPromiseMemo) {
       for (const [node, promise] of entries) {
         if (!this.proofImportedPromises.has(promise)) continue;

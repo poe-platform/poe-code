@@ -56,10 +56,6 @@ it.each(["object", "shared", "error"] as const)("captures restored pending callb
     execution = realm.evaluate("return 0;").catch(error => error);
     await Promise.race([ready, execution.then(result => {throw result;})]);
     await setImmediate(); await realm.pause();
-    if (kind === "shared") {
-      await expect(dump(realm)).rejects.toThrow("Shared storage exported by a guest callback");
-      return;
-    }
     const again = JSON.parse(await dump(realm));
     await realm.close(); await execution;
     realm = createRealm({snapshot: again, bindings: {
@@ -71,6 +67,7 @@ it.each(["object", "shared", "error"] as const)("captures restored pending callb
     }});
     expect(await realm.evaluate("return 7;")).toMatchObject({ok: true, returnValue: 7});
     if (kind === "error") expect(seen.map(value => value instanceof TypeError)).toEqual([true, true]);
+    else if (kind === "shared") expect(seen.map(value => (value as SharedArrayBuffer).byteLength)).toEqual([4, 4]);
     else expect(seen).toEqual([{n: 1}, {n: 1}]);
   } finally {await realm.close(); await execution;}
 });
@@ -228,15 +225,21 @@ it.each([false,true])("preserves thrown Error brands at the host callback bounda
 });
 
 
-it("keeps shared callback exports subject to host shared-state recovery", async () => {
+it("retains shared storage allocated only inside a completed callback", async () => {
   let entered!:()=>void;
   const ready=new Promise<void>(resolve=>{entered=resolve;});
   const realm=createRealm({bindings:{read:declareHostOperation(async(callback:()=>Promise<SharedArrayBuffer>)=>{
     const buffer=await callback();new Int32Array(buffer)[0]=7;entered();return new Promise(()=>{});
   },"re-issue")}});
-  const execution=realm.evaluate('await read(()=>new SharedArrayBuffer(4));').catch(error=>error);
-  try{await Promise.race([ready, execution.then(result => {throw result;})]);await realm.pause();await expect(dump(realm)).rejects.toThrow('Shared storage exported by a guest callback');}
+  const execution=realm.evaluate('let count=0;let value=await read(()=>{count++;return new SharedArrayBuffer(4)});').catch(error=>error);
+  let snapshot;
+  try{await Promise.race([ready, execution.then(result => {throw result;})]);await realm.pause();snapshot=JSON.parse(await dump(realm));}
   finally{await realm.close();await execution;}
+  const restored=createRealm({snapshot,bindings:{read:declareHostOperation(async(callback:()=>Promise<SharedArrayBuffer>)=>{
+    const view=new Int32Array(await callback());expect(view[0]).toBe(7);view[0]+=2;return view[0];
+  },"re-issue")}});
+  try{expect(await restored.evaluate('return [count,value]')).toMatchObject({ok:true,returnValue:[1,9]});}
+  finally{await restored.close();}
 });
 
 it.each([undefined, 2])("preserves a new callback handle after the previous export was revoked (limit=%s)", async limit => {

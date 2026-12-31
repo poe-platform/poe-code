@@ -700,7 +700,7 @@ class RealmState {
     return deepCopyFromSandbox(value, {
       compilation: this.compilation,
       wrapClosure: closure => this.wrapCallback(closure, false, false, journal, callbackIds === undefined ? undefined : {ids: callbackIds}),
-      onSharedBuffer: journal?.journal?.markSharedCallbackExport.bind(journal.journal),
+      onSharedBuffer: journal?.journal?.registerSharedStorage.bind(journal.journal),
       unwrapHostObject: (object) => exportHostCapability(object, this)
     });
   }

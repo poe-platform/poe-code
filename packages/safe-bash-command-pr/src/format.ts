@@ -484,7 +484,8 @@ export class Formatter {
       this.needHeader = this.options.extremities;
       let printed = false;
       let left = this.body * (this.options.doubleSpace ? 2 : 1);
-      while (left > 0 && this.ready()) {
+      // Clipped lines consume column slots without consuming output rows.
+      while (left > 0 && this.ready() && this.columns.some(column => column.remaining > 0 || column.status === "feed")) {
         this.outputPosition = 0; this.spaces = 0; this.separators = 0; this.vertical = false; this.alignEmpty = false; this.empty = true;
         for (const column of this.columns) {
           this.budget.charge();
@@ -557,7 +558,8 @@ export class Formatter {
       this.needHeader = this.options.extremities;
       let printed = false;
       let left = this.body * (this.options.doubleSpace ? 2 : 1);
-      while (left > 0 && this.ready()) {
+      // Clipped lines consume column slots without consuming output rows.
+      while (left > 0 && this.ready() && this.columns.some(column => column.remaining > 0 || column.status === "feed")) {
         this.outputPosition = 0; this.spaces = 0; this.separators = 0; this.vertical = false; this.alignEmpty = false; this.empty = true;
         for (const column of this.columns) {
           this.budget.charge();

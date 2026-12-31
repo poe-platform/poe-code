@@ -24,3 +24,25 @@ test("bundled od preserves GNU float precision across file boundaries and stdin"
   assert.equal(stdin.stdout, "  7.2911220195563975e-304 -7.2911220195563975e-304\n");
   for (const [index, piece] of pieces.entries()) assert.deepEqual(await readFuseFile(fs, `/${index}`), new Uint8Array(piece));
 });
+
+for (const endian of ["little", "big"]) {
+  test(`bundled od rounds ${endian} float32 halfway values to even`, async t => {
+    const fs = createMemoryFuseFileSystem();
+    const shell = new Shell({ fs, cwd: "/" }).use(odCommands());
+    t.after(async () => { await shell.dispose(); await fs.destroy(); });
+    const bytes = Buffer.from("4a750c49ca750c49", "hex");
+    if (endian === "little") bytes.swap32();
+    const original = bytes.slice();
+    const pieces = [bytes.subarray(0, 3), bytes.subarray(3, 6), bytes.subarray(6)];
+    for (const [index, piece] of pieces.entries()) await writeFuseFile(fs, `/${index}`, piece);
+    const files = await shell.exec(`od -An -tf4 --endian=${endian} /0 /1 /2`);
+    const stdin = await shell.exec(`od -An -tfF --endian=${endian}`, { stdin: bytes });
+    for (const result of [files, stdin]) {
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stderr, "");
+      assert.equal(result.stdout, "       4014866.2      -4014866.2\n");
+    }
+    assert.deepEqual(bytes, original);
+    for (const [index, piece] of pieces.entries()) assert.deepEqual(await readFuseFile(fs, `/${index}`), new Uint8Array(piece));
+  });
+}

@@ -1,3 +1,4 @@
+import { Temporal as CalendarBackend } from "../intl-data/dist/temporal-engine.js";
 import type { SandboxObject } from "./values.js";
 import { types } from "#safe-js-platform";
 import { Temporal as TemporalBackend } from "temporal-polyfill/full/implementation";
@@ -10,7 +11,7 @@ const NativePlainTime = nativeTemporal !== null && typeof nativeTemporal === "ob
   ? Object.getOwnPropertyDescriptor(nativeTemporal, "PlainTime")?.value as typeof TemporalBackend.PlainTime | undefined
   : undefined;
 const HostPlainTime = NativePlainTime ?? TemporalBackend.PlainTime;
-const hostFieldReaders = new Map([TemporalBackend.PlainTime, HostPlainTime].map(constructor => [
+const hostFieldReaders = new Map([TemporalBackend.PlainTime, CalendarBackend.PlainTime, HostPlainTime].map(constructor => [
   constructor.prototype, temporalPlainTimeFieldNames.map(name => Object.getOwnPropertyDescriptor(constructor.prototype, name)!.get!)
 ]));
 const exportedTimes = new WeakSet<object>();

@@ -1,3 +1,4 @@
+import { Temporal as CalendarBackend } from "../intl-data/dist/temporal-engine.js";
 import { types } from "#safe-js-platform";
 import { Temporal as Backend } from "temporal-polyfill/full/implementation";
 import type { SandboxObject } from "./values.js";
@@ -13,7 +14,7 @@ const NativePlainDate = nativeTemporal !== null && typeof nativeTemporal === "ob
   ? Object.getOwnPropertyDescriptor(nativeTemporal, "PlainDate")?.value as typeof Backend.PlainDate | undefined
   : undefined;
 const HostPlainDate = NativePlainDate ?? Backend.PlainDate;
-const hostReaders = new Map([Backend.PlainDate, HostPlainDate].map(constructor => [constructor.prototype, {
+const hostReaders = new Map([Backend.PlainDate, CalendarBackend.PlainDate, HostPlainDate].map(constructor => [constructor.prototype, {
   iso: Object.getOwnPropertyDescriptor(constructor.prototype, "withCalendar")!.value as (calendar: string) => object,
   calendar: Object.getOwnPropertyDescriptor(constructor.prototype, "calendarId")!.get!,
   fields: ["year", "month", "day"].map(name => Object.getOwnPropertyDescriptor(constructor.prototype, name)!.get!)

@@ -1,7 +1,7 @@
 import type { Budget } from "../budget.js";
 import {reflectionMethods} from "../reflection-frame.js";
 import type {TemporalInputState} from "./temporal-input-state.js";
-import { Temporal as Backend } from "temporal-polyfill/full/implementation";
+import { Temporal as Backend } from "../../intl-data/dist/temporal-engine.js";
 import { accessorAdapter } from "../accessors.js";
 import { createDataCheckpoint } from "../data-checkpoint.js";
 import { getFunctionRealmPrototype, registerRealmPrototype } from "../function-realm.js";

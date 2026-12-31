@@ -1,4 +1,4 @@
-import { Temporal as TemporalBackend } from "temporal-polyfill/full/implementation";
+import { Temporal as TemporalBackend } from "../../intl-data/dist/temporal-engine.js";
 import {isFatalSandboxError,resumableBudgetErrors,type Budget} from "../budget.js";
 import { parseTemporalTimeZoneString } from "../temporal-time-zone-string.js";
 import { sandboxGetProperty } from "../guest-proxy-get.js";

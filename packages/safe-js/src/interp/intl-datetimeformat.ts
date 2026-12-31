@@ -1,5 +1,5 @@
 import type { SandboxClosure, SandboxObject, SandboxValue } from "./values.js";
-import { Intl as BackendIntl, Temporal as Backend } from "temporal-polyfill/full/implementation";
+import { Intl as BackendIntl, Temporal as Backend } from "../intl-data/dist/temporal-engine.js";
 import { isSandboxTemporalInstant, temporalInstantEpoch } from "./temporal-instant.js";
 import { isSandboxTemporalPlainTime, temporalPlainTimeFields } from "./temporal-plain-time.js";
 import { isSandboxTemporalPlainDateTime, temporalPlainDateTimeFields } from "./temporal-plain-date-time.js";
@@ -10,7 +10,7 @@ import { isSandboxTemporalZonedDateTime } from "./temporal-zoned-date-time.js";
 
 import { recoverMissingIsoMonth } from "./intl-iso-month.js";
 import {dateTimeFormatLocales} from "./intl-locale.js";
-import {createCalendarDateTimeFormat, needsCalendarEraFormat, needsCalendarEraFormatAtTime, outsideDateRange} from "./datetimeformat-calendar.js";
+import {createCalendarDateTimeFormat, needsCalendarFormat, needsCalendarFormatAtTime, outsideDateRange} from "./datetimeformat-calendar.js";
 
 const NativeDateTimeFormat = Intl.DateTimeFormat;
 const resolvedOptions = NativeDateTimeFormat.prototype.resolvedOptions;
@@ -79,28 +79,28 @@ export function formatDateTimeValue(receiver: unknown, method: "format" | keyof 
     const converted = values.map(value => {
       if (yearMonth) {
         const fields = temporalPlainYearMonthFields(value);
-        calendarFormat ||= outsideDateRange(fields) || needsCalendarEraFormat(state.options.calendar as string,fields);
+        calendarFormat ||= outsideDateRange(fields) || needsCalendarFormat(state.options.calendar as string,fields);
         return new Backend.PlainYearMonth(fields.isoYear, fields.isoMonth, fields.calendar, fields.isoDay);
       }
       if (monthDay) {
         const fields = temporalPlainMonthDayFields(value);
-        calendarFormat ||= outsideDateRange(fields) || needsCalendarEraFormat(state.options.calendar as string,fields);
+        calendarFormat ||= outsideDateRange(fields) || needsCalendarFormat(state.options.calendar as string,fields);
         return new Backend.PlainMonthDay(fields.isoMonth, fields.isoDay, fields.calendar, fields.isoYear);
       }
       if (date) {
         const fields = temporalPlainDateFields(value);
-        calendarFormat ||= outsideDateRange(fields) || needsCalendarEraFormat(state.options.calendar as string,fields);
+        calendarFormat ||= outsideDateRange(fields) || needsCalendarFormat(state.options.calendar as string,fields);
         return new Backend.PlainDate(fields.isoYear, fields.isoMonth, fields.isoDay, fields.calendar);
       }
       if (dateTime) {
         const fields = temporalPlainDateTimeFields(value);
-        calendarFormat ||= outsideDateRange(fields) || needsCalendarEraFormat(state.options.calendar as string,fields);
+        calendarFormat ||= outsideDateRange(fields) || needsCalendarFormat(state.options.calendar as string,fields);
         return new Backend.PlainDateTime(fields.isoYear, fields.isoMonth, fields.isoDay,
           fields.hour, fields.minute, fields.second, fields.millisecond, fields.microsecond, fields.nanosecond, fields.calendar);
       }
       if (plain) return Backend.PlainTime.from(temporalPlainTimeFields(value));
       const instant = new Backend.Instant(temporalInstantEpoch(value));
-      calendarFormat ||= needsCalendarEraFormatAtTime(state.options, instant.epochMilliseconds);
+      calendarFormat ||= needsCalendarFormatAtTime(state.options, instant.epochMilliseconds);
       return instant;
     });
     const formatter = calendarFormat ? createCalendarDateTimeFormat(state.options.locale as string, options)
@@ -115,9 +115,15 @@ export function formatDateTimeValue(receiver: unknown, method: "format" | keyof 
         return new Backend.PlainDate(fields.isoYear, fields.isoMonth, fields.isoDay).toZonedDateTime("UTC").epochMilliseconds;
       }));
   }
-  if (values.some(value => needsCalendarEraFormatAtTime(state.options, value as number))) {
-    const options = {...state.options};
-    delete options.hour12;
+  if (values.some(value => needsCalendarFormatAtTime(state.options, value as number))) {
+    // ICU omits related-year fields from resolvedOptions for lunisolar
+    // calendars. Retain the original, already-converted component request.
+    const options: DateTimeFormatOptions = {...(state.requestedOptions ?? state.options), calendar:state.options.calendar,
+      numberingSystem:state.options.numberingSystem,timeZone:state.options.timeZone};
+    if (state.options.hourCycle !== undefined) {
+      delete options.hour12;
+      options.hourCycle = state.options.hourCycle;
+    }
     const formatter = createCalendarDateTimeFormat(state.options.locale as string, options);
     return Reflect.apply(formatter[method], formatter, values);
   }

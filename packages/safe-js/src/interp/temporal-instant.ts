@@ -1,3 +1,4 @@
+import { Temporal as CalendarBackend } from "../intl-data/dist/temporal-engine.js";
 import type { SandboxObject } from "./values.js";
 import { types } from "#safe-js-platform";
 import { Temporal as TemporalBackend } from "temporal-polyfill/full/implementation";
@@ -8,7 +9,7 @@ const NativeInstant = nativeTemporal !== null && typeof nativeTemporal === "obje
   : undefined;
 const HostInstant = NativeInstant ?? TemporalBackend.Instant;
 const readHostEpoch = Object.getOwnPropertyDescriptor(HostInstant.prototype, "epochNanoseconds")!.get!;
-const hostEpochReaders = new Map([TemporalBackend.Instant, HostInstant].map(constructor => [
+const hostEpochReaders = new Map([TemporalBackend.Instant, CalendarBackend.Instant, HostInstant].map(constructor => [
   constructor.prototype, Object.getOwnPropertyDescriptor(constructor.prototype, "epochNanoseconds")!.get!
 ]));
 const exportedInstants = new WeakSet<object>();

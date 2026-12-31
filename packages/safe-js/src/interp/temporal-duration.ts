@@ -1,3 +1,4 @@
+import { Temporal as CalendarBackend } from "../intl-data/dist/temporal-engine.js";
 import type { SandboxObject } from "./values.js";
 import { Temporal as TemporalBackend } from "temporal-polyfill/full/implementation";
 import { types } from "#safe-js-platform";
@@ -13,7 +14,7 @@ export const temporalDurationFieldNames = [
   "milliseconds", "microseconds", "nanoseconds"
 ] as const;
 export type TemporalDurationFields = Readonly<Record<typeof temporalDurationFieldNames[number], number>>;
-const hostFieldReaders = new Map([TemporalBackend.Duration, HostDuration].map(constructor => [
+const hostFieldReaders = new Map([TemporalBackend.Duration, CalendarBackend.Duration, HostDuration].map(constructor => [
   constructor.prototype, temporalDurationFieldNames.map(name => Object.getOwnPropertyDescriptor(constructor.prototype, name)!.get!)
 ]));
 const exportedDurations = new WeakSet<object>();

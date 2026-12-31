@@ -1,7 +1,7 @@
 import {formatDurationValue,type DurationFormattingState} from "../intl-duration-format-call.js";
 import type { Budget } from "../budget.js";
 import {reflectionMethods} from "../reflection-frame.js";
-import { Temporal as TemporalBackend } from "temporal-polyfill/full/implementation";
+import { Temporal as TemporalBackend } from "../../intl-data/dist/temporal-engine.js";
 import { accessorAdapter } from "../accessors.js";
 import { createDataCheckpoint } from "../data-checkpoint.js";
 import { getFunctionRealmPrototype, registerRealmPrototype } from "../function-realm.js";

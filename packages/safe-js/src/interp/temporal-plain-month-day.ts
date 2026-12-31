@@ -1,3 +1,4 @@
+import { Temporal as CalendarBackend } from "../intl-data/dist/temporal-engine.js";
 import { types } from "#safe-js-platform";
 import { Temporal as Backend } from "temporal-polyfill/full/implementation";
 import { hostTemporalPlainDateFields, temporalPlainDateNumericFields, type TemporalPlainDateFields } from "./temporal-plain-date.js";
@@ -13,7 +14,7 @@ const NativePlainMonthDay = nativeTemporal !== null && typeof nativeTemporal ===
   ? Object.getOwnPropertyDescriptor(nativeTemporal, "PlainMonthDay")?.value as typeof Backend.PlainMonthDay | undefined
   : undefined;
 const HostPlainMonthDay = NativePlainMonthDay ?? Backend.PlainMonthDay;
-const hostFormatters = new Map([Backend.PlainMonthDay, HostPlainMonthDay].map(constructor =>
+const hostFormatters = new Map([Backend.PlainMonthDay, CalendarBackend.PlainMonthDay, HostPlainMonthDay].map(constructor =>
   [constructor.prototype, Object.getOwnPropertyDescriptor(constructor.prototype, "toString")!.value as (options: { calendarName: "always" }) => string]));
 const dateFrom = Backend.PlainDate.from;
 const exportedMonthDays = new WeakSet<object>();

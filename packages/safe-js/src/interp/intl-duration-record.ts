@@ -1,4 +1,4 @@
-import {Temporal as TemporalBackend} from "temporal-polyfill/full/implementation";
+import {Temporal as TemporalBackend} from "../intl-data/dist/temporal-engine.js";
 import type { Budget } from "./budget.js";
 import {readIntlProperty} from "./intl-options.js";
 import {sandboxNumber,type PrimitiveConversionState} from "./string-coercion.js";

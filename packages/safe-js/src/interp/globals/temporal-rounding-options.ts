@@ -1,4 +1,4 @@
-import type { Temporal as Backend } from "temporal-polyfill/full/implementation";
+import type { Temporal as Backend } from "../../intl-data/dist/temporal-engine.js";
 import type { Budget } from "../budget.js";
 import { retainValues } from "../resources.js";
 import {readTemporalInputField, readTemporalInputOption, type TemporalFieldState} from "./temporal-input-state.js";

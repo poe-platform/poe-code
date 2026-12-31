@@ -60,13 +60,23 @@ function useHostTimeZones(source) {
   return source;
 }
 
+function useCalendarTables(source) {
+  const parsed=ts.createSourceFile("exoticCalendars-utils.js",source,ts.ScriptTarget.Latest,true,ts.ScriptKind.JS);
+  const declarations=parsed.statements.filter(statement=>ts.isFunctionDeclaration(statement) && statement.name?.text==="createIntlScrapedCalendarData");
+  if(parsed.parseDiagnostics.length || declarations.length!==1 || !declarations[0].body ||
+    declarations[0].parameters.length!==1 || declarations[0].parameters[0].name.getText(parsed)!=="normCalendarId")
+    throw new TypeError("Unexpected Temporal calendar implementation.");
+  const start=declarations[0].body.getStart(parsed)+1;
+  return source.slice(0,start)+'\nif(normCalendarId==="chinese" || normCalendarId==="dangi")return tableCalendarData(normCalendarId,isoDateToEpochDays);\n'+source.slice(start);
+}
+
 async function generate() {
   const root=fileURLToPath(new URL("../",import.meta.url));
   const manifest=JSON.parse(await readFile(resolve(root,"package.json"),"utf8"));
   const prefix="@formatjs/intl-datetimeformat-calendar-";
   const calendars=Object.keys(manifest.devDependencies).filter(name=>name.startsWith(prefix)).map(name=>name.slice(prefix.length)).sort();
   const output=resolve(root,"src/intl-data/dist");
-  const files=["datetimeformat.js","datetimeformat.d.ts","datetimeformat-engine.js","datetimeformat-engine.d.ts",
+  const files=["datetimeformat.js","datetimeformat.d.ts","datetimeformat-engine.js","datetimeformat-engine.d.ts","temporal-engine.js","temporal-engine.d.ts",
     "datetimeformat-locales.js",...calendars.map(calendar=>`datetimeformat-${calendar}.js`)];
   if(process.argv.includes("--copy")) {
     const destination=resolve(root,"dist/intl-data/dist");
@@ -91,8 +101,23 @@ async function generate() {
     outfile:resolve(output,"datetimeformat-engine.js"),define:{globalThis:"safeJsIntlGlobal",Intl:"safeJsIntlGlobal.Intl"},
     banner:{js:`/*!\n${license}\n*/\nimport {hostTimeZoneOffset,hostTimeZoneName} from "../../interp/datetimeformat-time-zone.js";\nconst safeJsIntlGlobal = {Intl:Object.create(null,Object.getOwnPropertyDescriptors(Intl))};`},legalComments:"inline"});
   await copyFile(resolve(engineDirectory,"index.d.ts"),resolve(output,"datetimeformat-engine.d.ts"));
+  const temporalEntry=require.resolve("temporal-polyfill/full/implementation");
+  const temporalLicense=await readFile(resolve(dirname(temporalEntry),"../LICENSE"),"utf8");
+  if(temporalLicense.includes("*/"))throw new TypeError("Invalid Temporal license.");
+  let calendarModules=0;
+  await build({entryPoints:[temporalEntry],bundle:true,format:"esm",platform:"neutral",outfile:resolve(output,"temporal-engine.js"),
+    banner:{js:`/*!\n${temporalLicense}\n*/\nimport {tableCalendarData} from "../../interp/temporal-lunisolar.js";`},legalComments:"inline",
+    plugins:[{name:"calendar-tables",setup(build){
+      build.onLoad({filter:/exoticCalendars-utils\.js$/},async({path})=>{
+        calendarModules++;
+        return {contents:useCalendarTables(await readFile(path,"utf8")),resolveDir:dirname(path),loader:"js"};
+      });
+    }}]});
+  if(calendarModules!==1)throw new TypeError("Missing Temporal calendar module.");
+  await writeFile(resolve(output,"temporal-engine.d.ts"),'export {Temporal,Intl,toTemporalInstant} from "temporal-polyfill/full/implementation";\n');
   const imports=['import {localeData} from "./datetimeformat-locales.js";'];
   const entries=[];
+  const tables=[];
   const directories=new Map();
   const licenses=new Set([license]);
   for(const calendar of calendars) {
@@ -101,12 +126,22 @@ async function generate() {
     const ownerLicense=await readFile(resolve(directory,"LICENSE.md"),"utf8");
     licenses.add(ownerLicense);
     if(ownerLicense.includes("*/"))throw new TypeError("Invalid calendar license.");
-    const source=isolateCalendarData(await readFile(resolve(directory,"index.js"),"utf8"));
+    let source=isolateCalendarData(await readFile(resolve(directory,"index.js"),"utf8"));
+    const lunisolar=calendar==="chinese" || calendar==="dangi";
+    if(lunisolar) {
+      const parsed=ts.createSourceFile("calendar.js",source,ts.ScriptTarget.Latest,true,ts.ScriptKind.JS);
+      const table=parsed.statements.filter(statement=>ts.isVariableStatement(statement))
+        .flatMap(statement=>[...statement.declarationList.declarations]).filter(declaration=>declaration.name.getText(parsed)===calendar);
+      if(parsed.parseDiagnostics.length || table.length!==1 || !table[0].initializer || !ts.isObjectLiteralExpression(table[0].initializer))
+        throw new TypeError(`Missing ${calendar} calendar table.`);
+      source+=`\nexport {${calendar} as table};\n`;
+    }
     await build({stdin:{contents:source,resolveDir:directory,sourcefile:"calendar.js"},bundle:true,format:"esm",platform:"neutral",
       outfile:resolve(output,`datetimeformat-${calendar}.js`),banner:{js:`/*!\n${ownerLicense}\n*/`},legalComments:"inline"});
     const index=entries.length;
-    imports.push(`import engine${index} from "./datetimeformat-${calendar}.js";`);
+    imports.push(`import engine${index}${lunisolar?`,{table as table${index}}`:""} from "./datetimeformat-${calendar}.js";`);
     entries.push(`${JSON.stringify(calendar)}: engine${index}`);
+    if(lunisolar)tables.push(`${JSON.stringify(calendar)}: table${index}`);
   }
   const names=(await readdir(resolve(engineDirectory,"locale-data"))).filter(name=>name.endsWith(".js")).sort();
   if(!names.length)throw new TypeError("Missing DateTimeFormat locale data.");
@@ -126,14 +161,16 @@ async function generate() {
   console.log(JSON.stringify({dateTimeFormatLocales:names.length,calendars:calendars.length,sourceBytes:Buffer.byteLength(source)}));
   await writeFile(resolve(output,"datetimeformat.js"),imports.join("\n")+`
 export const base=Object.fromEntries(Object.entries(localeData).filter(([key])=>!key.includes("/")));
+const tables={${tables.join(",")}};
 export const calendars=Object.fromEntries(Object.entries({${entries.join(",")}}).map(([calendar,engine])=>[
-  calendar,{engine,locales:Object.fromEntries(Object.keys(base).map(locale=>[locale,localeData[calendar+"/"+locale]]))}
+  calendar,{engine,table:tables[calendar],locales:Object.fromEntries(Object.keys(base).map(locale=>[locale,localeData[calendar+"/"+locale]]))}
 ]));
 `);
   await writeFile(resolve(output,"datetimeformat.d.ts"),`import {DateTimeFormat} from "./datetimeformat-engine.js";
 export declare const base: Readonly<Record<string,()=>Parameters<typeof DateTimeFormat.__addLocaleData>[0]>>;
 export declare const calendars: Readonly<Record<string,{
   engine:Parameters<typeof DateTimeFormat.__addCalendarData>[0];
+  table?:{firstYear:number;endDay:number;checkpoints:readonly number[];dictionary:readonly number[];years:string};
   locales:Readonly<Record<string,()=>Parameters<typeof DateTimeFormat.__addCalendarLocaleData>[0]>>;
 }>>;
 `);

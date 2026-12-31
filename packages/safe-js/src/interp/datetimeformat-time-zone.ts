@@ -1,4 +1,4 @@
-import {Temporal} from "temporal-polyfill/full/implementation";
+import {Temporal} from "../intl-data/dist/temporal-engine.js";
 
 const NativeDateTimeFormat=Intl.DateTimeFormat;
 

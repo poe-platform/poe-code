@@ -29,3 +29,21 @@ test("exports anisotropically refined extrusion profiles", async () => {
   expect(new TextDecoder().decode(await readFuseFile(result.fs, "/model.scad"))).toBe(source);
 });
 
+test("exports the six-point extrusion profile for a fractional angular cap", async () => {
+  const source = "$fa=70; linear_extrude(height=7,twist=90,slices=4) square([2,3]);";
+  const result = await run(["model.scad", "-o", "out.off", "--quiet"], source);
+  expect(result.exitCode).toBe(0);
+  expect(result.stdout).toEqual(new Uint8Array());
+  expect(result.stderr).toBe("");
+  const imported = await buildGeometry((await evaluateScad('import("/out.off");')).scene, {
+    readFile: filename => readFuseFile(result.fs, filename)
+  });
+  if (imported?.dimension !== 3) throw new Error("Expected an exported solid");
+  const middle = imported.vertices.filter(p => p[2] === 3.5)
+    .map(([x, y]) => [(x - y) / Math.SQRT2, (x + y) / Math.SQRT2]);
+  expect(middle).toHaveLength(6);
+  for (const [x, y] of [[0,0],[2,0],[2,1.5],[2,3],[0,3],[0,1.5]])
+    expect(middle).toContainEqual([expect.closeTo(x!, 6), expect.closeTo(y!, 6)]);
+  expect(meshVolume(imported)).toBeCloseTo(44.7292343874, 4);
+  expect(new TextDecoder().decode(await readFuseFile(result.fs, "/model.scad"))).toBe(source);
+});

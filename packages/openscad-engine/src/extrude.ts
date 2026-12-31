@@ -7,7 +7,8 @@ import { booleanRegion, regionArea } from "./regions.js";
 
 export function* linearExtrude(region: Region, height: number, direction: Vec3, center: boolean, twist: number, slices: number | undefined, scale: Vec2, segments: number | undefined, quality: [number, number, number], budget: GeometryBudget): Generator<void, Mesh> {
   const result: Mesh = { dimension: 3, vertices: [], faces: [] };
-  if (![height, twist, ...scale, ...direction].every(Number.isFinite) || height <= 0 || direction[2] <= 0 || scale.some(n => n < 0)) return result;
+  if (![height, twist, ...scale, ...direction].every(Number.isFinite) || height <= 0 || direction[2] <= 0) return result;
+  scale = [Math.max(0, scale[0]), Math.max(0, scale[1])];
   region = yield* booleanRegion("union", region, { dimension: 2, contours: [] }, budget);
   // A straight, uniformly tapered convex profile is a convex solid. The
   // normalized single contour is simple and has material on its left.
@@ -164,8 +165,9 @@ export function* linearExtrude(region: Region, height: number, direction: Vec3, 
     const bottomA = a + layer * count, bottomB = b + layer * count, topA = bottomA + count, topB = bottomB + count;
     const bottom = sideSplits.get(`${bottomA},${bottomB}`) ?? [], top = sideSplits.get(`${topB},${topA}`) ?? [];
     const first = Math.hypot(...subtract(result.vertices[bottomA]!, result.vertices[topB]!)), second = Math.hypot(...subtract(result.vertices[bottomB]!, result.vertices[topA]!));
-    // Equal diagonals follow the twist direction, reversed for hole contours.
-    if (Math.abs(first - second) <= Math.max(first, second) * 1e-12 ? preferFirst : first < second)
+    // A collapsed end ring uses the longer diagonal; ordinary rings use
+    // the shorter one. Equal diagonals follow the contour and twist direction.
+    if (Math.abs(first - second) <= Math.max(first, second) * 1e-12 ? preferFirst : layer === slices - 1 && scale.includes(0) ? first > second : first < second)
       result.faces.push({ vertices: [bottomA, ...bottom, bottomB, topB] }, { vertices: [bottomA, topB, ...top, topA] });
     else result.faces.push({ vertices: [bottomA, ...bottom, bottomB, topA] }, { vertices: [bottomB, topB, ...top, topA] });
   }

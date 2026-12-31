@@ -5,6 +5,20 @@ import { meshVolume } from "./mesh.js";
 import native from "./range.native.json" with { type: "json" };
 import infinite from "./range-infinity.native.json" with { type: "json" };
 
+// Recorded with OpenSCAD 2021.01 and 2026.11-RC1.
+test.each([
+  ["[1:-1:3]", 0, "begin is smaller than the end, but step is negative"],
+  ["[3:-1:1]", 3, undefined],
+  ["[1:-1:1]", 1, undefined],
+  ["[1:1:3]", 3, undefined],
+  ["[3:1:1]", 0, "begin is greater than the end, but step is positive"],
+  ["[1:1:1]", 1, undefined]
+])("matches native range direction diagnostics for %s", async (range, count, warning) => {
+  const result = await evaluateScad(`echo(len([for(x=${range})x]));cube(1);`);
+  expect(result.echoes.map(echo => echo.text)).toEqual([`ECHO: ${count}`]);
+  expect(result.diagnostics.map(diagnostic => diagnostic.message)).toEqual(warning ? [warning] : []);
+});
+
 test.each(native)("matches native floating range $range", async ({ range, count }) => {
   const result = await evaluateScad(`echo(len([for (x = ${range}) x]));`);
   expect(result.echoes.map(echo => echo.text)).toEqual([`ECHO: ${count}`]);

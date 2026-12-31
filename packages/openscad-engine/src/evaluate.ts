@@ -432,6 +432,7 @@ class Evaluator {
           const end = yield* this.expression(expression.end, scope);
           if (typeof start !== "number" || typeof step !== "number" || typeof end !== "number") { this.warn("Range bounds must be numbers"); return undefined; }
           if (start > end && step > 0) this.warn("begin is greater than the end, but step is positive");
+          if (start < end && step < 0) this.warn("begin is smaller than the end, but step is negative");
           return { kind: "range", start, step, end };
         }
         case "unary": {

@@ -279,6 +279,9 @@ export function* conformMesh(mesh: Mesh, budget: GeometryBudget): Generator<void
     mesh = yield* weldMesh(mesh, budget);
   }
   const bounds = meshBounds(mesh);
+  // Match vertex-welding precision: a broader repair radius can cross a
+  // positive gap that welding deliberately kept as separate boundaries.
+  const tolerance = Math.max(...subtract(bounds.max, bounds.min).map(n => n * 1e-12), ...bounds.min.map(n => Math.abs(n) * Number.EPSILON * 32), ...bounds.max.map(n => Math.abs(n) * Number.EPSILON * 32));
   budget.allocate(mesh.vertices.length, 0);
   const indices = mesh.vertices.map((_, i) => i);
   interface PointGroup { min: Vec3; max: Vec3; first: number; last: number; children?: [PointGroup, PointGroup] }
@@ -314,10 +317,6 @@ export function* conformMesh(mesh: Mesh, budget: GeometryBudget): Generator<void
       let inserted = replacements.get(id);
       if (!inserted) {
         const start = mesh.vertices[a]!, end = mesh.vertices[b]!, direction = subtract(end, start), length2 = dot(direction, direction);
-        // Use welding precision at the edge's own scale. A mesh-wide radius
-        // can span a real gap between separate solids in a large assembly.
-        const tolerance = Math.max(Math.sqrt(length2) * 1e-12,
-          ...start.map(n => Math.abs(n) * Number.EPSILON * 32), ...end.map(n => Math.abs(n) * Number.EPSILON * 32));
         const splits: { index: number; t: number }[] = [];
         const candidates = [root];
         while (candidates.length) {

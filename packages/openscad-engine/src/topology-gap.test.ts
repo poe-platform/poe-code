@@ -37,3 +37,17 @@ test.each([4, 32, 128])("bounds repair work for %i disjoint holed cells", async 
   }
   expect([...balances.values()].filter(balance => balance !== 0)).toEqual([]);
 });
+
+test.each(["difference", "intersection"])("repairs rounded intersections from a large %s cutter", async operation => {
+  const source = `${operation}(){for(i=[0:3])translate([i*2.00000001,0,0])difference(){cube([2,2,1]);translate([.75,.625,0])cube([.5,.75,1]);}translate([-1,-1,-1])cube([100000,100000,1.5]);}`;
+  const result = await buildGeometry((await evaluateScad(source)).scene);
+  if (result?.dimension !== 3) throw new Error("Expected a solid");
+  expect(meshVolume(result)).toBeCloseTo(7.25, 8);
+  const balances = new Map<string, number>();
+  for (const face of result.faces) for (let i = 0; i < face.vertices.length; i++) {
+    const a = face.vertices[i]!, b = face.vertices[(i + 1) % face.vertices.length]!;
+    const key = `${Math.min(a, b)},${Math.max(a, b)}`;
+    balances.set(key, (balances.get(key) ?? 0) + (a < b ? 1 : -1));
+  }
+  expect([...balances.values()].filter(balance => balance !== 0)).toEqual([]);
+});

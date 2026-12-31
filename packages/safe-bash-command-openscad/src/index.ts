@@ -108,7 +108,8 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
               && Object.hasOwn(saved.parameterSets, parameterSet)) {
               const values: unknown = (saved.parameterSets as Record<string, unknown>)[parameterSet];
               if (values && typeof values === "object" && !Array.isArray(values)) {
-                const customizer = await customizerDefinitions(source + "\n" + definitions, values as Record<string, unknown>, { ...limits, maxSourceBytes: limits.maxInputBytes, filename, signal: context.signal });
+                const customizer = await customizerDefinitions(source, values as Record<string, unknown>, { ...limits, maxSourceBytes: limits.maxInputBytes, filename,
+                  defines: options.defines ?? {}, definitions, signal: context.signal });
                 definitions += "\n" + customizer.definitions;
                 if (!args.quiet) for (const warning of customizer.warnings) await diagnostics(`WARNING: ${warning}\n`);
                 if (args.hardwarnings && customizer.warnings.length) throw new Error("stopped because --hardwarnings is enabled");

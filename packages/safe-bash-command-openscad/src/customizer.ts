@@ -1,4 +1,4 @@
-import { parseScad, ScadSyntaxError, type Expression, type ParseOptions } from "openscad-engine";
+import { parseScad, ScadSyntaxError, type EvaluateOptions, type Expression, type ParseOptions, type ScadValue } from "openscad-engine";
 
 function literal(expression: Expression): number | string | boolean | number[] | undefined {
   if (expression.kind === "literal") return expression.value;
@@ -39,7 +39,9 @@ function annotationParts(comment: string | undefined, allocate: () => void): str
 }
 
 /** Saved customizer values are data, never arbitrary SCAD expressions. */
-export async function customizerDefinitions(source: string, values: Record<string, unknown>, options: ParseOptions): Promise<{ definitions: string; warnings: string[] }> {
+export async function customizerDefinitions(source: string, values: Record<string, unknown>, options: ParseOptions & Pick<EvaluateOptions, "defines" | "definitions">): Promise<{ definitions: string; warnings: string[] }> {
+  const sourceLength = source.length, overrideLine = source.split("\n").length + 1;
+  source += "\n" + (options.definitions ?? "");
   const statements = parseScad(source, options), comments = new Map<number, string>();
   const assignments = new Map(statements.filter(statement => statement.kind === "assignment").map(statement => [statement.name, statement]));
   const assignmentLines = new Set([...assignments.values()].map(statement => statement.location.line));
@@ -65,14 +67,26 @@ export async function customizerDefinitions(source: string, values: Record<strin
   }
   const lineCounts = new Map<number, number>();
   for (const statement of statements) lineCounts.set(statement.location.line, (lineCounts.get(statement.location.line) ?? 0) + 1);
+  const parameters = new Map<string, { initial: ScadValue; line: number; comment?: string | undefined }>();
+  for (const [name, statement] of assignments) {
+    parameters.set(name, { initial: literal(statement.value), line: statement.location.line,
+      comment: lineCounts.get(statement.location.line) === 1 ? comments.get(statement.location.line)?.trim() : undefined });
+  }
+  // SDK defines replace source declarations without inheriting their annotations.
+  // A final CLI declaration still takes precedence and is evaluated in model scope.
+  for (const [name, initial] of Object.entries(options.defines ?? {})) {
+    const statement = assignments.get(name);
+    if (!statement || statement.location.offset < sourceLength) parameters.set(name, { initial, line: overrideLine });
+  }
   const definitions: string[] = [], warnings: string[] = [];
   let optionCount = 0;
-  for (const [name, statement] of assignments) {
+  for (const [name, parameter] of parameters) {
     options.signal?.throwIfAborted();
-    if (statement.location.line >= cutoff) continue;
-    const initial = literal(statement.value), raw = values[name];
-    if (initial === undefined) continue;
-    const comment = lineCounts.get(statement.location.line) === 1 ? comments.get(statement.location.line)?.trim() : undefined;
+    if (parameter.line >= cutoff) continue;
+    const { initial, comment } = parameter, raw = values[name];
+    if (typeof initial !== "number" && typeof initial !== "string" && typeof initial !== "boolean"
+      && !(Array.isArray(initial) && initial.length >= 2 && initial.length <= 4
+        && initial.every((value): value is number => typeof value === "number" && Number.isFinite(value)))) continue;
     const entries = annotationParts(comment, () => {
       if (++optionCount > (options.maxNodes ?? 1_000_000)) throw new RangeError("customizer option limit exceeded");
     }), bounds = entries?.length === 1 ? entries[0]!.map(number) : undefined;

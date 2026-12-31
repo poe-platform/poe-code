@@ -555,6 +555,26 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         emit(`<path d="M${f(right)} 0H${f(length)}" stroke="${voltageColor(measurement.voltages[1]!)}"/>`);
         emit(`<path d="M${f(cx)} ${f(cy)}V${f(cy / 2)}H${f(tip)}V${6 * side}m-4 ${6 * side}l4 ${-6 * side}l4 ${6 * side}" stroke="${voltageColor(measurement.voltages[2]!)}"/>`);
       }
+    } else if (element.kind === "relay-coil") {
+      currentLead = Math.max(0, center - 12);
+      emit(`<path d="M0 0H${f(center - 12)}"/><path d="M${f(center + 12)} 0H${f(length)}" stroke="${voltageColor(measurement.voltages[1]!)}"/>`);
+      emit(`<g data-relay-type="${element.params[6]}" stroke="${palette.muted}"><rect data-relay-coil="true" x="${f(center - 12)}" y="-32" width="24" height="64" fill="${palette.surface}"/>`);
+      if (element.params[6] === 1) emit(`<path d="M${f(center - 12)} 20H${f(center + 12)}L${f(center - 12)} 32M${f(center - 12)} 20L${f(center + 12)} 32"/>`);
+      if (element.params[6] === 2) emit(`<rect x="${f(center - 12)}" y="20" width="24" height="12" fill="${palette.muted}"/>`);
+      if (element.params[6] === 3) emit(`<path d="M${f(center - 5)} -8V0H${f(center + 5)}V8"/>`);
+      emit("</g>");
+    } else if (element.kind === "relay-contact") {
+      const coilIndex = circuit.elements.findIndex(e => e.kind === "relay-coil" && e.label === element.label);
+      const closed = measurement.relayPosition === undefined
+        ? coilIndex < 0 ? element.params[2] === 0 : Boolean(state.elements[coilIndex]!.relayPosition) !== Boolean(element.flags & 2)
+        : Boolean(measurement.relayPosition);
+      currentLead = Math.max(0, center - 16);
+      emit(`<path d="M0 0H${f(center - 16)}"/><path d="M${f(center + 16)} 0H${f(length)}" stroke="${voltageColor(measurement.voltages[1]!)}"/>`);
+      emit(`<path data-relay-closed="${closed}" d="M${f(center - 16)} 0L${f(center + 16)} ${closed ? 0 : -16}" stroke="${palette.muted}"/>`);
+      const type = circuit.elements[coilIndex]?.params[6];
+      if (element.flags & 4 && (type === 1 || type === 2)) {
+        emit(`<path d="M${f(center - 2)} 0V-24M${f(center + 2)} 0V-24M${f(center - 6)} -24Q${f(center)} ${type === 1 ? -32 : -16} ${f(center + 6)} -24" stroke="${palette.muted}"/>`);
+      }
     } else if (element.kind === "battery") {
       currentLead = Math.max(0, center - 4);
       emit(`<path d="M0 0H${f(center - 4)}M${f(center - 4)} -10V10"/>`);
@@ -830,6 +850,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     if (element.type === "ThermistorNTC") label = `${element.params[1]} °C = ${label}`;
     if (element.kind === "potentiometer" && element.flags & 1)
       label = `${formatQuantity(element.params[0]! * element.params[1]!, "Ω")} / ${formatQuantity(element.params[0]! * (1 - element.params[1]!), "Ω")}`;
+    if (element.kind === "relay-coil" || element.kind === "relay-contact") label = element.label;
     if (element.kind === "capacitor") label = formatQuantity(element.params[0]!, "F");
     if (element.kind === "battery") {
       if (element.flags & 1) label = formatQuantity(batteryVoltage(measurement.stateOfCharge!, element.params), "V");
@@ -857,17 +878,19 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       if (element.flags & 1) label = measurement.voltage > threshold * 1.5 ? "2" : measurement.voltage > threshold * 0.5 ? "1" : "0";
       else label = measurement.voltage >= threshold ? (element.flags & 2 ? "1" : "H") : (element.flags & 2 ? "0" : "L");
     }
-    if ((circuit.flags ?? 1) & 16 && element.type !== "A" && !["logic-input", "logic-output", "probe", "ammeter", "wire", "potentiometer"].includes(element.kind)
+    if ((circuit.flags ?? 1) & 16 && element.type !== "A" && !["logic-input", "logic-output", "probe", "ammeter", "wire", "potentiometer", "relay-coil", "relay-contact"].includes(element.kind)
       && !(element.kind === "rail" && element.params[0] === 0)) label = "";
     if (label) {
       const vertical = Math.abs(dy) > Math.abs(dx);
       const halfWidth = Array.from(label).length * 3.5 + 3, mx = (x + ex) / 2, my = (y + ey) / 2;
-      const clearance = element.kind === "led" || element.kind === "am-source" || element.kind === "fm-source" || ((element.kind === "voltage" || element.kind === "rail") && element.params[0]! > 0) ? 32 : 18;
+      const relayTimer = element.kind === "relay-contact" && Boolean(element.flags & 4)
+        && circuit.elements.some(e => e.kind === "relay-coil" && e.label === element.label && (e.params[6] === 1 || e.params[6] === 2));
+      const clearance = element.kind === "relay-coil" || relayTimer ? 40 : element.kind === "led" || element.kind === "am-source" || element.kind === "fm-source" || ((element.kind === "voltage" || element.kind === "rail") && element.params[0]! > 0) ? 32 : 18;
       const candidates = element.type === "A" ? [[ex, ey - 10], [ex, ey + 20]] : element.kind === "mosfet" || element.kind === "jfet"
         ? [[ex + halfWidth + (vertical ? 24 : 12), ey + 4], [ex - halfWidth - (vertical ? 24 : 12), ey + 4]]
         : vertical
         ? [[mx + halfWidth + clearance, my + 4], [mx - halfWidth - clearance, my + 4]]
-        : [[mx, my - (element.kind === "led" ? 38 : 24)], [mx, my + 30]];
+        : [[mx, my - (element.kind === "relay-coil" || relayTimer ? 42 : element.kind === "led" ? 38 : 24)], [mx, my + 30]];
       if (!vertical && (element.kind === "ammeter" || element.kind === "probe" && element.flags & 2))
         candidates.push([mx + halfWidth + 24, my + 4], [mx - halfWidth - 24, my + 4]);
       candidates.push([mx, Math.min(y, ey) - 12], [mx, Math.max(y, ey) + 30], [Math.min(x, ex) - halfWidth - 24, my + 4], [Math.max(x, ex) + halfWidth + 24, my + 4]);

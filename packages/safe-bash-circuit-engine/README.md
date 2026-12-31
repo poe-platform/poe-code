@@ -72,6 +72,8 @@ Current conveyors preserve X/Y/Z pin order, small symbols and horizontal/vertica
 flips. X follows the voltage at the high-impedance Y input; Z copies X terminal
 current with the saved signed gain.
 
+Separate labeled relay coils and contacts (`425`/`426`, XML `<RelayCoil>`/`<RelayContact>`) support normal, on-delay, off-delay and latching operation, filtered pickup/dropout thresholds, saved states and linked normally closed contacts. Reset clears coil current while retaining the mechanical state and pending timer. Separate set/reset coils are not yet supported.
+
 Relays preserve coil inductance/resistance, saved current and contact position,
 independent poles, pickup/dropout hysteresis, mechanical travel time and optional
 output pull-downs. Their moving contacts and coil current are visible in the

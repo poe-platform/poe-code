@@ -248,6 +248,8 @@ export class CircuitSimulation {
   private readonly antennaPhases = new Map<number, number>();
   private readonly sweeps = new Map<number, { phase: number; frequency: number; direction: number }>();
   private relays = new Map<number, { position: number; target: number; contact: number }>();
+  private readonly relayLinks = new Map<number, number>();
+  private relayCoils = new Map<number, { stage: number; position: number; filtered: number; changed: number }>();
   private batteries = new Map<number, { voltage: number; current: number }>();
   private varactorCurrents = new Map<number, number>();
   private wattmeters = new Map<number, { sum: number; cycleSum: number; cycleSteps: number;
@@ -651,6 +653,12 @@ export class CircuitSimulation {
     }
     this.size = size;
     if (size > this.limits.maxMatrixSize) throw new Error("circuit matrix size limit exceeded");
+    const relayLabels = new Map<string, number>();
+    for (const [i, e] of circuit.elements.entries()) if (e.kind === "relay-coil") {
+      if (relayLabels.has(e.label)) throw new Error(`multiple relay coils named '${e.label}' are not supported`);
+      relayLabels.set(e.label, i);
+    }
+    for (const [i, e] of circuit.elements.entries()) if (e.kind === "relay-contact" && relayLabels.has(e.label)) this.relayLinks.set(i, relayLabels.get(e.label)!);
     this.state = this.initialState();
     this.scopeHistory = new ScopeHistory(circuit, this.limits.maxScopeSamples);
     this.solution = new Float64Array(size);
@@ -738,6 +746,10 @@ export class CircuitSimulation {
   }
 
   private initialState(): CircuitState {
+    for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "relay-coil") {
+      const previous = this.relayCoils.get(i);
+      this.relayCoils.set(i, { stage: previous?.stage ?? e.params[7]!, position: previous?.position ?? e.params[8]!, filtered: 0, changed: previous?.changed ?? 0 });
+    }
     this.batteries.clear();
     for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "battery")
       this.batteries.set(i, { voltage: 0, current: 0 });
@@ -781,7 +793,8 @@ export class CircuitSimulation {
       voltage: e.type === "176" ? e.params[1]! : e.kind === "capacitor" ? this.initialCapacitorVoltages[i]! : e.kind === "crystal" ? e.params[4]! : 0,
       ...(e.kind === "fuse" ? { fuseHeat: e.params[2]!, fuseBlown: Boolean(e.params[3]) } : {}),
       ...(e.kind === "relay" ? { relayPosition: this.relays.get(i)!.position } : {}),
-      current: e.kind === "relay" ? e.params[2]! : e.kind === "inductor" ? this.initialCurrents[i]! : 0,
+      ...(e.kind === "relay-coil" ? { relayPosition: this.relayCoils.get(i)!.position } : {}),
+      current: e.kind === "relay-coil" ? this.resetBias ? 0 : e.params[1]! : e.kind === "relay" ? e.params[2]! : e.kind === "inductor" ? this.initialCurrents[i]! : 0,
       voltages: this.nodes[i]!.map(() => 0),
       // Live analysis clears saved winding currents when any terminal
       // shares the ground node. A zero-volt rail retains a separate node.
@@ -930,6 +943,27 @@ export class CircuitSimulation {
       if (!Number.isFinite(change)) throw new Error("circuit numerical overflow");
       const dopedWidth = Math.max(0, Math.min(e.params[3]!, previous.dopedWidth! + change));
       return [[i, { resistance, dopedWidth }] as const];
+    }));
+    const relayCoils = new Map([...this.relayCoils].map(([i, previous]) => {
+      const e = this.solverCircuit.elements[i]!, decay = Math.exp(-timeStep / .001);
+      const coil = { ...previous, filtered: previous.filtered * decay + Math.abs(this.state.elements[i]!.current) * (1 - decay) };
+      const now = this.state.time, type = e.params[6]!;
+      if (coil.stage === 0 && coil.filtered > e.params[2]!) { coil.stage = 1; coil.changed = now; }
+      else if (coil.stage === 1) {
+        if (coil.filtered < e.params[4]!) coil.stage = 0;
+        else if (now - coil.changed > (type === 2 ? 0 : e.params[5]!)) { coil.stage = 2; coil.position = type === 3 ? 1 - coil.position : 1; }
+      } else if (coil.stage === 2 && coil.filtered < e.params[4]!) { coil.stage = 3; coil.changed = now; }
+      else if (coil.stage === 3) {
+        if (coil.filtered > e.params[2]!) coil.stage = 2;
+        else if (now - coil.changed > (type === 1 ? 0 : e.params[5]!)) { coil.stage = 0; if (type !== 3) coil.position = 0; }
+      }
+      this.work += 32;
+      return [i, coil] as const;
+    }));
+    const relayContacts = new Map(this.solverCircuit.elements.flatMap((e, i) => {
+      if (e.kind !== "relay-contact") return [];
+      const coil = relayCoils.get(this.relayLinks.get(i)!);
+      return [[i, coil ? Boolean(coil.position) !== Boolean(e.flags & 2) : e.params[2] === 0] as const];
     }));
     const relays = new Map([...this.relays].map(([i, previous]) => {
       const e = this.solverCircuit.elements[i]!, coil = Math.abs(this.state.elements[i]!.current);
@@ -1132,7 +1166,11 @@ export class CircuitSimulation {
     let channelLimited = false, opampTransition = false, junctionLimited = false;
     for (const [i, e] of this.solverCircuit.elements.entries()) {
       const [a = -1, b = -1, output = -1] = this.nodes[i]!, previous = this.state.elements[i]!;
-      if (e.kind === "battery") {
+      if (e.kind === "relay-coil") {
+        const inductive = e.params[0]! / timeStep, g = 1 / (inductive + e.params[3]!);
+        conductance(a, b, g); current(a, b, previous.current * inductive * g);
+      } else if (e.kind === "relay-contact") conductance(a, b, 1 / e.params[relayContacts.get(i) ? 0 : 1]!);
+      else if (e.kind === "battery") {
         const battery = batteries.get(i)!, k = this.sourceIndices[i]!;
         voltageSource(a, b, k, battery.history - battery.voltage);
         add(k, k, -e.params[0]! - battery.resistance);
@@ -1955,6 +1993,8 @@ export class CircuitSimulation {
       const voltage = e.kind === "bus-input" || e.kind === "label" ? voltages[0]! : e.kind === "bus-splitter" ? 0 : e.kind === "wire" ? voltages[0]! - voltages[voltages.length / 2]! : e.kind === "wattmeter" ? voltages[1]! - voltages[0]! : e.kind === "triode" ? voltages[0]! - voltages[2]! : e.kind === "timer" ? voltages[5]! - (voltages[7] ?? 0) : outputDevice ? voltages.at(-1)! : (voltages[0] ?? 0) - (voltages[1] ?? 0);
       let amperes = 0;
       if (e.kind === "resistor" || e.kind === "probe" && e.params[0]! > 0) amperes = voltage / e.params[0]!;
+      if (e.kind === "relay-coil") amperes = (voltage + this.state.elements[i]!.current * e.params[0]! / timeStep) / (e.params[3]! + e.params[0]! / timeStep);
+      if (e.kind === "relay-contact") amperes = voltage / e.params[relayContacts.get(i) ? 0 : 1]!;
       if (e.kind === "fuse") amperes = voltage / fuses.get(i)!.resistance;
       if (e.kind === "lamp") amperes = voltage / lamps.get(i)!.resistance;
       if (e.kind === "diac") amperes = ((voltageAt(this.diacNodes[i]![0]!) - voltages[1]!)
@@ -2197,6 +2237,7 @@ export class CircuitSimulation {
       else if (currents.length) {
         currents[0] = amperes; if (currents.length > 1) currents[1] = -amperes;
       }
+      if (e.kind === "relay-contact" && !relayContacts.get(i)) amperes = 0;
       if (![amperes, ...currents].every(Number.isFinite)) throw new Error("circuit numerical overflow");
       const meter = this.wattmeters.get(i);
       if (meter) {
@@ -2217,6 +2258,8 @@ export class CircuitSimulation {
         if (![power, meter.sum, meter.cycleSum, meter.threshold].every(Number.isFinite)) throw new Error("circuit numerical overflow");
       }
       return { voltage, current: amperes, voltages, currents, charge: 0, ...memristors.get(i), ...lamps.get(i), ...fuses.get(i),
+        ...(e.kind === "relay-coil" ? { relayPosition: relayCoils.get(i)!.position } : {}),
+        ...(e.kind === "relay-contact" ? { relayPosition: relayContacts.get(i) ? 1 : 0 } : {}),
         ...(stateOfCharge === undefined ? {} : { stateOfCharge }),
         ...(meter ? { averagePower: meter.average ?? meter.sum / this.steps } : {}),
         ...(e.kind === "decimal-display" || e.kind === "segment-display" ? { displayValue: digital[i]! } : {}),
@@ -2235,7 +2278,7 @@ export class CircuitSimulation {
         elements[i] = { ...elements[i]!, secondaryCharge };
       }
     }
-    this.crystals = nextCrystals; this.varactorCurrents = nextVaractorCurrents; this.relays = relays; this.batteries = nextBatteries;
+    this.crystals = nextCrystals; this.varactorCurrents = nextVaractorCurrents; this.relays = relays; this.batteries = nextBatteries; this.relayCoils = relayCoils;
     for (const [i, line] of this.transmissionLines) {
       const voltages = elements[i]!.voltages;
       const left = 2 * (voltages[2]! - voltages[0]!) - line.incoming[0]!;

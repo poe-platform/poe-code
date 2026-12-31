@@ -7,7 +7,7 @@ const kinds: Readonly<Record<string, ElementKind>> = {
   "212": "controlled-voltage", "213": "controlled-current", cv: "controlled-voltage", ci: "controlled-current",
   "405": "led-matrix", LEDArray: "led-matrix", "208": "custom-logic", cl: "custom-logic", SeqGen: "sequence-generator", Optocoupler: "subcircuit", cc: "subcircuit", ins: "instruction-display", FullAdder: "adder", HalfAdder: "adder", bli: "bus-input", bs: "bus-splitter", dcmp: "digital-comparator",
   "206": "triac", "203": "diac", "177": "scr", "173": "triode", "169": "tapped-transformer",
-  Battery: "battery", Fuse: "fuse", "181": "lamp", WattmeterTrue: "wattmeter",
+  "425": "relay-coil", RelayCoil: "relay-coil", "426": "relay-contact", RelayContact: "relay-contact", Battery: "battery", Fuse: "fuse", "181": "lamp", WattmeterTrue: "wattmeter",
   w: "wire", rw: "wire", g: "ground", r: "resistor", ThermistorNTC: "resistor", m: "memristor", c: "capacitor", pc: "capacitor", l: "inductor", T: "transformer", cr: "crystal", Gyrator: "gyrator",
   v: "voltage", R: "rail", A: "rail", n: "rail", "172": "rail", "170": "sweep", i: "current", s: "switch", S: "switch", O: "probe", p: "probe", "211": "audio-output", x: "text", b: "box", Line: "line", "423": "line", ln: "label", "207": "label",
   "187": "spark-gap", "370": "ammeter", "200": "am-source", AM: "am-source", "201": "fm-source", FM: "fm-source", "403": "scope", Comparator: "comparator", nor: "norton", "182": "schmitt", "183": "schmitt", "178": "relay", "171": "transmission-line", "174": "potentiometer", "179": "current-conveyor", "159": "analog-switch", "160": "analog-switch", d: "diode", z: "diode", "176": "diode", "175": "diode", "162": "led", a: "opamp", f: "mosfet", j: "jfet", L: "logic-input", M: "logic-output", I: "inverter",
@@ -233,6 +233,16 @@ function parseRecords(parsed: XmlCircuitRecords, limits: CircuitLimits, xml: boo
       if (params[3]! <= 0 || params[2]! < 0 || params[2]! > params[3]!) fail("invalid memristor doped or total width");
       if (params[4]! < 0) fail("memristor mobility must be nonnegative");
       if (flags) fail("unsupported memristor flags");
+    } else if (kind === "relay-coil" || kind === "relay-contact") {
+      label = decode(words[6] ?? "label");
+      if (kind === "relay-coil") {
+        params = [number(7, .2), number(8, 0), number(9, .02), number(10, 20), number(11, .015), number(12, .005), number(13, 0), number(14, 0), number(15, 0)];
+        if (params[0]! <= 0 || params[3]! <= 0 || params[2]! <= params[4]! || params[4]! < 0 || params[5]! < 0) fail("invalid relay coil parameters");
+        if (![0, 1, 2, 3].includes(params[6]!) || ![0, 1, 2, 3].includes(params[7]!) || ![0, 1].includes(params[8]!) || flags) fail("unsupported relay coil type, state or flags");
+      } else {
+        params = [number(7, .05), number(8, 1e6), number(9, 0)];
+        if (params[0]! <= 0 || params[1]! <= 0 || ![0, 1].includes(params[2]!) || flags & ~7) fail("invalid relay contact parameters");
+      }
     } else if (kind === "relay") {
       params = [number(6, 1), number(7, .2), number(8, 0), number(9, .05), number(10, 1e6),
         number(11, .02), number(12, 20), number(13, .015), number(14, .005), number(15, 0)];

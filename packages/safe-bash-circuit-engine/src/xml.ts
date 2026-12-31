@@ -139,7 +139,7 @@ function readRecords(root: XmlElement, limits: CircuitLimits, models: Map<string
     }
     const coordinates = get("x").trim().split(" ").filter(Boolean);
     if (coordinates.length !== 4) throw new Error(`invalid coordinates on <${name}>`);
-    let flags = get("f", name === "Ammeter" || name === "Battery" ? "3" : name === "Triode" || name === "Triac" ? "2" : name === "SCR" ? "3" : "0");
+    let flags = get("f", name === "RelayContact" ? "4" : name === "Ammeter" || name === "Battery" ? "3" : name === "Triode" || name === "Triac" ? "2" : name === "SCR" ? "3" : "0");
     const flagValue = Number(flags);
     if (!Number.isSafeInteger(flagValue) || flagValue < 0) throw new Error(`invalid flags on <${name}>`);
     let params: string[];
@@ -233,6 +233,8 @@ function readRecords(root: XmlElement, limits: CircuitLimits, models: Map<string
     }
     else if (name === "Triode") params = [get("mu", "93"), get("kg", "680")];
     else if (name === "rw") params = [element.text.trim()];
+    else if (name === "RelayCoil") params = [get("lb", "label"), get("in", ".2"), get("ci", "0"), get("oc", ".02"), get("cr", "20"), get("ofc", ".015"), get("swt", ".005"), get("tp", "0"), get("st", "0"), get("sp", "0")];
+    else if (name === "RelayContact") params = [get("lb", "label"), get("ron", ".05"), get("roff", "1000000"), get("ip", "0")];
     else if (name === "rl") {
       const name = get("mo", "default"), model = relayModels.get(name);
       if (!model && name !== "default") throw new Error(`unsupported relay model '${name}'`);

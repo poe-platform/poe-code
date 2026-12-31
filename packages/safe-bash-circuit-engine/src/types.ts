@@ -83,7 +83,7 @@ export const defaultCircuitLimits: CircuitLimits = Object.freeze({
   maxSteps: 200_000,
   maxDelaySamples: 200_000,
   maxScopeSamples: 200_000,
-  maxIterations: 100,
+  maxIterations: 1000,
   maxMatrixSize: 384,
   maxWork: 500_000_000,
   maxOutputBytes: 16_777_216

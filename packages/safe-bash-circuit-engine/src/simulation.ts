@@ -1107,11 +1107,12 @@ export class CircuitSimulation {
         : e.kind === "segment-display" && e.params[2] === 1 ? pins.slice(0, -1).map(pin => [pin, pins.at(-1)!] as const) : [];
     });
     const displayVoltages = displayJunctions.map(pairs => pairs.map(([a, b]) => (a < 0 ? 0 : solution[a]!) - (b < 0 ? 0 : solution[b]!)));
+    // Preserve early recovery when the configured budget allows more Newton steps.
     for (let iteration = 0; iteration < (nonlinear ? this.limits.maxIterations : 1); iteration++) {
     // A tunnel junction loses its operating point at either hysteresis knee.
     // Newton can cycle there indefinitely. Try the farther conducting branch
     // within the existing budget, then solve the unchanged circuit equations.
-    if (iteration > 0 && iteration === Math.floor(this.limits.maxIterations / 2)) {
+    if (iteration > 0 && iteration === Math.floor(Math.min(100, this.limits.maxIterations) / 2)) {
       for (const [i, e] of this.solverCircuit.elements.entries()) if (e.type === "175") {
         const [a = -1, b = -1] = this.junctionNodes[i]!;
         const target = this.state.elements[i]!.voltage < .525 / 2 ? .525 : 0;
@@ -1120,12 +1121,12 @@ export class CircuitSimulation {
         diodeVoltages[i] = target;
       }
     }
-    const recoverBipolar = !hasFet && iteration >= Math.floor(this.limits.maxIterations / 2)
+    const recoverBipolar = !hasFet && iteration >= Math.floor(Math.min(100, this.limits.maxIterations) / 2)
       && bipolarVoltages.some(voltages => voltages.length > 0);
     // At a hysteresis knee the previous operating point can trap Newton's
     // method. Try the opposite transistor bias within the remaining budget;
     // the guess must still solve the original circuit equations.
-    if (!hasFet && iteration > 0 && iteration === Math.floor(this.limits.maxIterations / 2)) {
+    if (!hasFet && iteration > 0 && iteration === Math.floor(Math.min(100, this.limits.maxIterations) / 2)) {
       for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "transistor") {
         const [base = -1, , emitter = -1] = this.nodes[i]!, previous = this.state.elements[i]!.voltages;
         const conducting = e.params[0]! * (previous[0]! - previous[2]!) > .6;
@@ -1134,7 +1135,7 @@ export class CircuitSimulation {
     }
     // A coupled winding can drive a transistor straight into saturation.
     // If changing only the base bias still stalls, seed both junctions there.
-    if (!hasFet && iteration === Math.floor(this.limits.maxIterations * .75)) {
+    if (!hasFet && iteration === Math.floor(Math.min(100, this.limits.maxIterations) * .75)) {
       for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "transistor") {
         const [base = -1, collector = -1, emitter = -1] = this.nodes[i]!;
         const reference = emitter < 0 ? 0 : solution[emitter]!;
@@ -1417,7 +1418,7 @@ export class CircuitSimulation {
         if (e.kind === "mosfet") channelVoltages[i]![0] = voltages[0]!;
         if (e.kind === "mosfet" || e.kind === "jfet") for (let pin = 1; pin < 3; pin++) {
           const previous = channelVoltages[i]![pin]!;
-          const bound = Math.max(0.5, 0.1 * Math.abs(previous));
+          const bound = .5;
           channelLimited ||= Math.abs(voltages[pin]! - previous) > bound;
           voltages[pin] = previous + Math.max(-bound, Math.min(bound, voltages[pin]! - previous));
           channelVoltages[i]![pin] = voltages[pin]!;
@@ -1942,7 +1943,7 @@ export class CircuitSimulation {
     // it stalls, use the remaining iteration budget to damp all FET terminals
     // together: floating gate guesses can otherwise jump between remote bias
     // points despite the source/drain stamp limits.
-    if (hasFet && iteration >= Math.floor(this.limits.maxIterations / 2)) for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "mosfet" || e.kind === "jfet") {
+    if (hasFet && iteration >= Math.floor(Math.min(100, this.limits.maxIterations) / 2)) for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "mosfet" || e.kind === "jfet") {
       for (const node of this.nodes[i]!) if (node >= 0 && next[node] !== solution[node])
         damping = Math.min(damping, (0.5 + 0.1 * Math.abs(solution[node]!)) / Math.abs(next[node]! - solution[node]!));
     }

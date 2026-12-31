@@ -1,5 +1,5 @@
 import {expect, it} from "vitest";
-import {run, Budget, admitNativePromiseProperties} from "./core.js";
+import {run, Budget, declareHostOperation, admitNativePromiseProperties} from "./core.js";
 import {dump} from "./dump.js";
 
 it.each([false, true])("checks imported entry argument limits (extensions=%s)", async extensions => {
@@ -80,13 +80,46 @@ it.each([false, true])("checks imported property key lengths (extensions=%s)", a
   }
 });
 
-it.each([false, true])("applies tighter limits when restoring entry arguments (extensions=%s)", async extensions => {
-  const source = "export default () => 1;";
-  for (const [budget, input] of [["stringLength", "x".repeat(100)], ["arrayLength", Array(100).fill(0)]] as const) {
-    const original = run(source, {...(extensions ? {extensions: []} : {}), entryPointArgs: [input]});
-    expect(await original).toMatchObject({ok: true, returnValue: 1});
-    const snapshot = JSON.parse(await dump(original));
-    await expect(run(source, {...(extensions ? {extensions: []} : {}), snapshot, budget: new Budget({[budget]: 16})}))
-      .rejects.toMatchObject({code: "budgetExceeded"});
+it.each([false, true])("preserves admitted entry strings under a lower restored limit (extensions=%s)", async extensions => {
+  const source = "export default value => value;";
+  const input = "x".repeat(100);
+  const original = run(source, {...(extensions ? {extensions: []} : {}), entryPointArgs: [input]});
+  expect(await original).toMatchObject({ok: true, returnValue: input});
+  const snapshot = JSON.parse(await dump(original));
+  for (let cycle = 0; cycle < 2; cycle++) {
+    expect(await run(source, {...(extensions ? {extensions: []} : {}), snapshot, budget: new Budget({stringLength: 16})}))
+      .toMatchObject({ok: true, returnValue: input});
   }
+});
+
+it.each([false, true])("requires capacity for retained entry arrays (extensions=%s)", async extensions => {
+  const source = "export default () => 1;";
+  const original = run(source, {...(extensions ? {extensions: []} : {}), entryPointArgs: [Array(100).fill(0)]});
+  expect(await original).toMatchObject({ok: true, returnValue: 1});
+  const snapshot = JSON.parse(await dump(original));
+  await expect(run(source, {...(extensions ? {extensions: []} : {}), snapshot, budget: new Budget({arrayLength: 16})}))
+    .rejects.toMatchObject({code: "budgetExceeded", budget: "arrayLength"});
+});
+
+it.each([false, true])("retains admitted strings in suspended entry arguments (extensions=%s)", async extensions => {
+  const source = "export default async (value, alias, key, symbol) => {prefix();await wait();return [value===alias,value.text,value[symbol],value[key]];};";
+  const key = "key".repeat(30), text = "x".repeat(100);
+  const symbol = Symbol("entry");
+  const input = {[key]: 1, text, [symbol]: text};
+  const expected = {ok: true, returnValue: [true, text, text, 1]};
+  let effects = 0;
+  const pending = Promise.withResolvers<void>();
+  const entered = Promise.withResolvers<void>();
+  const prefix = () => {effects++;};
+  const original = run(source, {...(extensions ? {extensions: []} : {}), entryPointArgs: [input, input, key, symbol],
+    bindings: {prefix, wait: declareHostOperation(() => {entered.resolve();return pending.promise;}, "re-issue")}});
+  await entered.promise;
+  let snapshot;
+  try {snapshot = JSON.parse(await dump(original));} finally {pending.resolve();}
+  expect(await original).toMatchObject(expected);
+  for (let cycle = 0; cycle < 2; cycle++) {
+    expect(await run(source, {...(extensions ? {extensions: []} : {}), snapshot, budget: new Budget({stringLength: 16}),
+      bindings: {prefix, wait: declareHostOperation(() => Promise.resolve(), "re-issue")}})).toMatchObject(expected);
+  }
+  expect(effects).toBe(1);
 });

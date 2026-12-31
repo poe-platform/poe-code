@@ -1248,7 +1248,6 @@ class RealmState {
       const args = restored.currentScope.lookup("entryPointArgs");
       if (args.found) {
         if (!Array.isArray(args.value)) throw new TypeError("Invalid saved entry-point arguments.");
-        allocateProducedSandboxValue(args.value, this.budget);
         this.entryPointArgs = args.value;
       }
       const unobserved = restored.currentScope.lookup("unobservedPromises");

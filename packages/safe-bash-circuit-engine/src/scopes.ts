@@ -2,7 +2,9 @@ import type { XmlElement } from "@poe-code/xml-ast";
 import type { CircuitScope, ScopePlot } from "./types.js";
 
 function checkedScope(scope: CircuitScope): CircuitScope {
-  if (![scope.element, scope.position, scope.flags].every(n => Number.isSafeInteger(n) && n >= 0)
+  if (![scope.element, scope.flags].every(n => Number.isSafeInteger(n) && n >= 0)
+    || !Number.isSafeInteger(scope.position) || scope.position < (scope.embeddedElement === undefined ? 0 : -1)
+    || scope.embeddedElement !== undefined && (!Number.isSafeInteger(scope.embeddedElement) || scope.embeddedElement < 0)
     || !Number.isSafeInteger(scope.speed) || scope.speed < 1) throw new Error("invalid scope settings");
   for (const plot of scope.plots) {
     if (![plot.element, plot.value, plot.flags].every(n => Number.isSafeInteger(n) && n >= 0)
@@ -15,7 +17,7 @@ function checkedScope(scope: CircuitScope): CircuitScope {
     ...(scope.xy ? { xy: Object.freeze([...scope.xy]) } : {}) });
 }
 
-export function readXmlScope(node: XmlElement): CircuitScope {
+export function readXmlScope(node: XmlElement, embeddedElement?: number): CircuitScope {
   const attrs = new Map(node.attributes.map(a => [a.name, a.value]));
   const element = Number(attrs.get("en") ?? 0), flags = attrs.get("f") ?? "x3";
   const flagValue = Number(flags.startsWith("x") ? `0${flags}` : flags);
@@ -29,11 +31,12 @@ export function readXmlScope(node: XmlElement): CircuitScope {
   });
   const xyKeys = ["xy2x", "xy2y", "xy2br", "xy2r", "xy2g", "xy2b"];
   return checkedScope({ element, speed: Number(attrs.get("sp") ?? 64), flags: (flagValue & ~4096) | (flagValue & 16 ? 0x200000 : 0),
+    ...(embeddedElement === undefined ? {} : { embeddedElement }),
     position: Number(attrs.get("p") ?? 0), label: attrs.get("x") ?? "", plots,
     ...(xyKeys.some(k => attrs.has(k)) ? { xy: xyKeys.map((k, i) => Number(attrs.get(k) ?? (i < 2 ? i : -1))) } : {}) });
 }
 
-export function readLegacyScope(words: readonly string[], index: number, elementTypes: readonly string[] = [], circuitFlags = 1): CircuitScope {
+export function readLegacyScope(words: readonly string[], index: number, elementTypes: readonly string[] = [], circuitFlags = 1, embeddedElement?: number): CircuitScope {
   const element = Number(words[1]), speed = Number(words[2]), rawValue = Number(words[3]), rawFlags = Number(words[4]);
   if (!Number.isSafeInteger(rawFlags) || rawFlags < 0 || rawFlags > 0x7fffffff) throw new Error("invalid scope flags");
   const voltageScale = Number(words[5]), currentScale = Number(words[6]);
@@ -61,6 +64,6 @@ export function readLegacyScope(words: readonly string[], index: number, element
   const scales = new Map(plots.map(p => [p.value, p.scale]));
   plots = plots.map(p => ({ ...p, scale: scales.get(p.value)! }));
   if (rawFlags & 16) plots = plots.map(p => ({ ...p, manualScale: p.scale / (p.value === 7 ? 8 : 4), position: p.value === 7 ? -100 : 0 }));
-  return checkedScope({ element, speed, flags: (rawFlags & ~(32 | 2048 | 4096)) | (rawFlags & 16 ? 0x200000 : 0), position,
+  return checkedScope({ ...(embeddedElement === undefined ? {} : { embeddedElement }), element, speed, flags: (rawFlags & ~(32 | 2048 | 4096)) | (rawFlags & 16 ? 0x200000 : 0), position,
     label: words.slice(cursor).join(" ").replaceAll("\\s", " "), plots });
 }

@@ -2,7 +2,7 @@ import type { CircuitElement, Point } from "./types.js";
 
 /** Terminal locations in the source coordinate system, shared by solver and drawing. */
 export function elementPins(element: CircuitElement, circuitFlags = 0): readonly Point[] {
-  if (["text", "box", "line"].includes(element.kind)) return [];
+  if (["text", "box", "line", "scope"].includes(element.kind)) return [];
   if (element.kind === "digital-comparator") {
     const [x, y] = element.start, bits = element.params[0]!, bus = element.params[1] === 2;
     const spacing = element.flags & 1 ? 16 : 32, height = bus ? 3 : Math.max(3, 2 * bits), rotated = Boolean(element.flags & 4096);

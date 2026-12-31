@@ -199,7 +199,8 @@ function* build(node: SceneNode, context: BuildContext, depth: number): Generato
       if (!child) return undefined;
       if (child.dimension !== 2) throw new TypeError("linear_extrude requires 2D geometry");
       const scale = vector(p.scale, [1, 1, 1], true), twist = number(p.twist, 0);
-      return yield* linearExtrude(child, number(p.height, 100), p.center === true, twist, p.slices === undefined ? undefined : number(p.slices, 1), [scale[0], scale[1]], p.segments === undefined ? undefined : number(p.segments, 0), quality, budget);
+      const direction = normalize(Array.isArray(p.v) && p.v.length === 3 ? transformVector(p.v, [0, 0, 1], 1) : [0, 0, 1]);
+      return yield* linearExtrude(child, number(p.height, 100), direction, p.center === true, twist, p.slices === undefined ? undefined : number(p.slices, 1), [scale[0], scale[1]], p.segments === undefined ? undefined : number(p.segments, 0), quality, budget);
     }
     case "rotate_extrude": {
       const child = yield* combine(node.children, "union", context, depth + 1);

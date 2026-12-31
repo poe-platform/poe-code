@@ -11,6 +11,8 @@ export interface Arguments {
   projection: "orthographic" | "perspective";
   title?: string;
   dependencies?: string;
+  parameterFile?: string;
+  parameterSet?: string;
   quiet: boolean;
   hardwarnings: boolean;
   preview?: boolean;
@@ -23,6 +25,7 @@ export const help = `Usage: openscad [options] input.scad
   -o FILE                  Export a model, image or standalone HTML viewer
   --export-format FORMAT   stl, asciistl, off, obj, amf, 3mf, svg, dxf, png, html, echo
   -D NAME=EXPRESSION       Override a model parameter; may be repeated
+  -p FILE -P SET           Load a saved customizer parameter set
   --imgsize WIDTH,HEIGHT   PNG dimensions (default 800,600)
   --camera VALUES          Eye,target (6 values) or target,rotation,distance (7)
   --projection o|p         Orthographic or perspective image
@@ -56,6 +59,10 @@ export function parseArguments(args: readonly string[]): Arguments {
     else if (!end && arg.startsWith("-o") && !arg.startsWith("--") && arg.length > 2) outputs.push(arg.slice(2));
     else if (!end && name === "--export-format") format = value();
     else if (!end && name === "-D") result.defines.push(value());
+    else if (!end && (name === "-p" || name === "--p")) result.parameterFile = value();
+    else if (!end && (name === "-P" || name === "--P")) result.parameterSet = value();
+    else if (!end && arg.startsWith("-p") && !arg.startsWith("--") && arg.length > 2) result.parameterFile = arg.slice(2);
+    else if (!end && arg.startsWith("-P") && !arg.startsWith("--") && arg.length > 2) result.parameterSet = arg.slice(2);
     else if (!end && arg.startsWith("-D") && arg.length > 2) result.defines.push(arg.slice(2));
     else if (!end && name === "--imgsize") {
       const dimensions = value().split(",").map(Number);

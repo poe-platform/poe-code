@@ -1,0 +1,604 @@
+{
+  "reference": "OpenSCAD 2026.11-RC1",
+  "cases": [
+    {
+      "name": "expressions",
+      "source": "a=2+3;b=abs(-1);c=-2;d=1e3;echo(a,b,c,d);",
+      "values": {
+        "a": "9",
+        "b": "9",
+        "c": "-8",
+        "d": "2e2"
+      },
+      "exitCode": 0,
+      "output": "ECHO: 5, 1, -8, 200\n",
+      "stderr": ""
+    },
+    {
+      "name": "hidden",
+      "source": "a=1;/* [Hidden] */b=2;echo(a,b);",
+      "values": {
+        "a": "4",
+        "b": "5"
+      },
+      "exitCode": 0,
+      "output": "ECHO: 4, 5\n",
+      "stderr": ""
+    },
+    {
+      "name": "scopes",
+      "source": "a=1;module m(){a=2;echo(a);}echo(a);m();",
+      "values": {
+        "a": "5"
+      },
+      "exitCode": 0,
+      "output": "ECHO: 1\nECHO: 2\n",
+      "stderr": ""
+    },
+    {
+      "name": "bounds",
+      "source": "a=1;//[0:10]\nb=2;//[1:2:9]\nc=\"a\";//[a,b,c]\necho(a,b,c);",
+      "values": {
+        "a": "20",
+        "b": "4",
+        "c": "x"
+      },
+      "exitCode": 0,
+      "output": "ECHO: 10, 4, \"a\"\n",
+      "stderr": ""
+    },
+    {
+      "name": "vector",
+      "source": "a=[1,2,3];b=[1];c=[[1,2],[3,4]];echo(a,b,c);",
+      "values": {
+        "a": "[4,5]",
+        "b": "[7,8,9]",
+        "c": "[[5,6],[7,8]]"
+      },
+      "exitCode": 0,
+      "output": "ECHO: [1, 2, 3], [1], [[1, 2], [3, 4]]\n",
+      "stderr": ""
+    },
+    {
+      "name": "bool",
+      "source": "a=true;b=false;c=true;d=false;echo(a,b,c,d);",
+      "values": {
+        "a": "False",
+        "b": "1",
+        "c": "0",
+        "d": "yes"
+      },
+      "exitCode": 0,
+      "output": "ECHO: true, true, false, false\n",
+      "stderr": ""
+    },
+    {
+      "name": "special",
+      "source": "$fn=8;$preview=false;echo($fn,$preview);",
+      "values": {
+        "$fn": "16",
+        "$preview": "true"
+      },
+      "exitCode": 0,
+      "output": "ECHO: 16, true\n",
+      "stderr": ""
+    },
+    {
+      "name": "late",
+      "source": "module m(){} a=2; echo(a);",
+      "values": {
+        "a": "5"
+      },
+      "exitCode": 0,
+      "output": "ECHO: 2\n",
+      "stderr": ""
+    },
+    {
+      "name": "multiline",
+      "source": "a=1;\nmodule m(){a=2;echo(a);}\necho(a);m();",
+      "values": {
+        "a": "5"
+      },
+      "exitCode": 0,
+      "output": "ECHO: 5\nECHO: 2\n",
+      "stderr": ""
+    },
+    {
+      "name": "function",
+      "source": "a=1;\nfunction f()=3;\nb=2;\necho(a,b);",
+      "values": {
+        "a": "5",
+        "b": "6"
+      },
+      "exitCode": 0,
+      "output": "ECHO: 5, 6\n",
+      "stderr": ""
+    },
+    {
+      "name": "block-comment",
+      "source": "a=1;\n/* { */\nb=2;\necho(a,b);",
+      "values": {
+        "a": "5",
+        "b": "6"
+      },
+      "exitCode": 0,
+      "output": "ECHO: 5, 6\n",
+      "stderr": ""
+    },
+    {
+      "name": "string-brace",
+      "source": "a=\"{\";\nb=2;\necho(a,b);",
+      "values": {
+        "a": "x",
+        "b": "6"
+      },
+      "exitCode": 0,
+      "output": "ECHO: \"{\", 2\n",
+      "stderr": ""
+    },
+    {
+      "name": "dimension",
+      "source": "a=[1,2];b=[1,2,3];c=[1,2,3,4];d=[1,2,3,4,5];\necho(a,b,c,d);",
+      "values": {
+        "a": "[7,8]",
+        "b": "[7,8,9]",
+        "c": "[7,8,9,0]",
+        "d": "[7,8,9,0,1]"
+      },
+      "exitCode": 0,
+      "output": "ECHO: [7, 8], [7, 8, 9], [7, 8, 9, 0], [1, 2, 3, 4, 5]\n",
+      "stderr": ""
+    },
+    {
+      "name": "numbers",
+      "source": "a=1;b=2;c=3;d=4;e=5;f=6;\necho(a,b,c,d,e,f);",
+      "values": {
+        "a": " 7 ",
+        "b": "1e2",
+        "c": "3.5",
+        "d": "nan",
+        "e": "0x10",
+        "f": null
+      },
+      "exitCode": 0,
+      "output": "ECHO: 7, 100, 3.5, 4, 5, 6\n",
+      "stderr": ""
+    },
+    {
+      "name": "length",
+      "source": "a=\"hello\";//[3]\necho(a);",
+      "values": {
+        "a": "abcdef"
+      },
+      "exitCode": 0,
+      "output": "ECHO: \"abcdef\"\n",
+      "stderr": ""
+    },
+    {
+      "name": "invalid-define",
+      "source": "a=1;echo(a);",
+      "values": {
+        "a": "no"
+      },
+      "flags": [
+        "-D",
+        "a=9"
+      ],
+      "exitCode": 0,
+      "output": "ECHO: 9\n",
+      "stderr": ""
+    },
+    {
+      "name": "choice-define",
+      "source": "a=\"a\";//[a,b,c]\necho(a);",
+      "values": {
+        "a": "x"
+      },
+      "flags": [
+        "-D",
+        "a=\"b\""
+      ],
+      "exitCode": 0,
+      "output": "ECHO: \"x\"\n",
+      "stderr": ""
+    },
+    {
+      "name": "choice-default",
+      "source": "a=5;//[1,2,3]\necho(a);",
+      "values": {
+        "a": "7"
+      },
+      "flags": [],
+      "exitCode": 0,
+      "output": "ECHO: 5\n",
+      "stderr": ""
+    },
+    {
+      "name": "vector-values",
+      "source": "a=[1,2];b=[1,2,3];echo(a,b);",
+      "values": {
+        "a": "[+2,-3]",
+        "b": "[3, 4.5, 6e1]"
+      },
+      "flags": [],
+      "exitCode": 0,
+      "output": "ECHO: [2, -3], [3, 4.5, 60]\n",
+      "stderr": ""
+    },
+    {
+      "name": "null-string",
+      "source": "a=\"a\";b=\"b\";c=\"c\";echo(a,b,c);",
+      "values": {
+        "a": null,
+        "b": {},
+        "c": []
+      },
+      "flags": [],
+      "exitCode": 0,
+      "output": "ECHO: \"null\", \"\", \"\"\n",
+      "stderr": ""
+    },
+    {
+      "name": "empty-num",
+      "source": "a=1;echo(a);",
+      "values": {
+        "a": ""
+      },
+      "flags": [],
+      "exitCode": 0,
+      "output": "ECHO: 1\n",
+      "stderr": ""
+    },
+    {
+      "name": "unknown-define",
+      "source": "echo(a);",
+      "values": {
+        "a": "5"
+      },
+      "flags": [
+        "-D",
+        "a=9"
+      ],
+      "exitCode": 0,
+      "output": "ECHO: 5\n",
+      "stderr": ""
+    },
+    {
+      "name": "expression-define",
+      "source": "a=2+3;echo(a);",
+      "values": {
+        "a": "8"
+      },
+      "flags": [
+        "-D",
+        "a=9"
+      ],
+      "exitCode": 0,
+      "output": "ECHO: 8\n",
+      "stderr": ""
+    },
+    {
+      "name": "define-expression",
+      "source": "a=1;echo(a);",
+      "values": {
+        "a": "8"
+      },
+      "flags": [
+        "-D",
+        "a=2+3"
+      ],
+      "exitCode": 0,
+      "output": "ECHO: 5\n",
+      "stderr": ""
+    },
+    {
+      "name": "define-after-brace",
+      "source": "module m(){}\na=1;echo(a);",
+      "values": {
+        "a": "8"
+      },
+      "flags": [
+        "-D",
+        "a=9"
+      ],
+      "exitCode": 0,
+      "output": "ECHO: 9\n",
+      "stderr": ""
+    },
+    {
+      "name": "define-before-brace",
+      "source": "a=1;\nmodule m(){}\necho(a);",
+      "values": {
+        "a": "8"
+      },
+      "flags": [
+        "-D",
+        "a=9"
+      ],
+      "exitCode": 0,
+      "output": "ECHO: 9\n",
+      "stderr": ""
+    },
+    {
+      "name": "shared-comment",
+      "source": "a=1;b=2;//[0:3]\necho(a,b);",
+      "values": {
+        "a": "9",
+        "b": "9"
+      },
+      "exitCode": 0,
+      "output": "ECHO: 9, 9\n",
+      "stderr": ""
+    },
+    {
+      "name": "vector-bounds",
+      "source": "a=[1,2];//[0:3]\necho(a);",
+      "values": {
+        "a": "[-5,9]"
+      },
+      "exitCode": 0,
+      "output": "ECHO: [0, 3]\n",
+      "stderr": ""
+    },
+    {
+      "name": "parentheses",
+      "source": "a=(1);b=-(-1);c=+2;echo(a,b,c);",
+      "values": {
+        "a": "5",
+        "b": "6",
+        "c": "7"
+      },
+      "exitCode": 0,
+      "output": "ECHO: 5, 6, 7\n",
+      "stderr": ""
+    },
+    {
+      "name": "string-choices",
+      "source": "a=\"a\";//[a:Alpha,b:Beta]\necho(a);",
+      "values": {
+        "a": "b"
+      },
+      "exitCode": 0,
+      "output": "ECHO: \"b\"\n",
+      "stderr": ""
+    },
+    {
+      "name": "string-unlisted",
+      "source": "a=\"z\";//[a,b,c]\necho(a);",
+      "values": {
+        "a": "x"
+      },
+      "exitCode": 0,
+      "output": "ECHO: \"z\"\n",
+      "stderr": ""
+    },
+    {
+      "name": "numeric-choice",
+      "source": "a=1;//[1:Small,2:Large]\necho(a);",
+      "values": {
+        "a": "2"
+      },
+      "exitCode": 0,
+      "output": "ECHO: 2\n",
+      "stderr": ""
+    },
+    {
+      "name": "numeric-unlisted",
+      "source": "a=1;//[1:Small,2:Large]\necho(a);",
+      "values": {
+        "a": "7"
+      },
+      "exitCode": 0,
+      "output": "ECHO: 1\n",
+      "stderr": ""
+    },
+    {
+      "name": "reversed-bounds",
+      "source": "a=5;//[10:0]\necho(a);",
+      "values": {
+        "a": "7"
+      },
+      "exitCode": 0,
+      "output": "WARNING: Parameter \"a\": value 5 is below the declared minimum 10, adjusting minimum value in file case.scad, line 1\nWARNING: Parameter \"a\": value 5 is above the declared maximum 0, adjusting maximum value in file case.scad, line 1\nECHO: 5\n",
+      "stderr": ""
+    },
+    {
+      "name": "step-bounds",
+      "source": "a=2;//[1:2:9]\necho(a);",
+      "values": {
+        "a": "4.5"
+      },
+      "exitCode": 0,
+      "output": "ECHO: 4.5\n",
+      "stderr": ""
+    },
+    {
+      "name": "numeric-max",
+      "source": "a=5;//[10]\necho(a);",
+      "values": {
+        "a": "20"
+      },
+      "exitCode": 0,
+      "output": "ECHO: 10\n",
+      "stderr": ""
+    },
+    {
+      "name": "negative",
+      "source": "a=-2;//[-10:-1]\necho(a);",
+      "values": {
+        "a": "-20"
+      },
+      "exitCode": 0,
+      "output": "ECHO: -10\n",
+      "stderr": ""
+    },
+    {
+      "name": "string-escapes",
+      "source": "a=\"a\";echo([for(i=[0:len(a)-1])ord(a[i])]);",
+      "values": {
+        "a": "a\"\\\n\tb\b\f"
+      },
+      "exitCode": 0,
+      "output": "ECHO: [97, 34, 92, 10, 9, 98, 8, 12]\n",
+      "stderr": ""
+    },
+    {
+      "name": "true-choice",
+      "source": "a=true;//[false,true]\necho(a);",
+      "values": {
+        "a": "false"
+      },
+      "exitCode": 0,
+      "output": "ECHO: false\n",
+      "stderr": ""
+    },
+    {
+      "name": "empty-set-bounds",
+      "source": "a=5;//[0:3]\necho(a);",
+      "values": {},
+      "exitCode": 0,
+      "output": "WARNING: Parameter \"a\": value 5 is above the declared maximum 3, adjusting maximum value in file case.scad, line 1\nECHO: 5\n",
+      "stderr": ""
+    },
+    {
+      "name": "multiline-vector",
+      "source": "a=[\n1,2\n];//[0:3]\necho(a);",
+      "values": {
+        "a": "[-5,9]"
+      },
+      "exitCode": 0,
+      "output": "ECHO: [-5, 9]\n",
+      "stderr": ""
+    },
+    {
+      "name": "quoted-choices",
+      "source": "a=\"a\";//[\"a\",\"b\"]\necho(a);",
+      "values": {
+        "a": "b"
+      },
+      "exitCode": 0,
+      "output": "ECHO: \"b\"\n",
+      "stderr": ""
+    },
+    {
+      "name": "leading-label",
+      "source": "a=1; // size [0:3]\necho(a);",
+      "values": {
+        "a": "9"
+      },
+      "exitCode": 0,
+      "output": "ECHO: 9\n",
+      "stderr": ""
+    },
+    {
+      "name": "vector-default-bounds",
+      "source": "a=[-5,9];//[0:3]\necho(a);",
+      "values": {
+        "a": "[-10,10]"
+      },
+      "exitCode": 0,
+      "output": "WARNING: Parameter \"a\": value -5 is below the declared minimum 0, adjusting minimum value in file case.scad, line 1\nWARNING: Parameter \"a\": value 9 is above the declared maximum 3, adjusting maximum value in file case.scad, line 1\nECHO: [-5, 9]\n",
+      "stderr": ""
+    },
+    {
+      "name": "negative-max",
+      "source": "a=-3;//[10]\necho(a);",
+      "values": {
+        "a": "-6"
+      },
+      "exitCode": 0,
+      "output": "ECHO: -6\n",
+      "stderr": ""
+    },
+    {
+      "name": "no-bounds",
+      "source": "a=1;//[bad:range]\necho(a);",
+      "values": {
+        "a": "5"
+      },
+      "exitCode": 0,
+      "output": "ECHO: 1\n",
+      "stderr": ""
+    },
+    {
+      "name": "mixed-vector",
+      "source": "a=[1,\"x\"];echo(a);",
+      "values": {
+        "a": "[5,6]"
+      },
+      "exitCode": 0,
+      "output": "ECHO: [1, \"x\"]\n",
+      "stderr": ""
+    },
+    {
+      "name": "empty-value",
+      "source": "a=\"a\";//[a,b]\necho(a);",
+      "values": {
+        "a": ""
+      },
+      "exitCode": 0,
+      "output": "ECHO: \"a\"\n",
+      "stderr": ""
+    },
+    {
+      "name": "comma-choice",
+      "source": "a=\"a,b\";//[\"a,b\",\"c:d\"]\necho(a);",
+      "values": {
+        "a": "c:d"
+      },
+      "exitCode": 0,
+      "output": "ECHO: \"c:d\"\n",
+      "stderr": ""
+    },
+    {
+      "name": "quote-label",
+      "source": "a=\"a\";//[a:\"Alpha, A\",b:\"Beta: B\"]\necho(a);",
+      "values": {
+        "a": "b"
+      },
+      "exitCode": 0,
+      "output": "ECHO: \"b\"\n",
+      "stderr": ""
+    },
+    {
+      "name": "square-choice",
+      "source": "a=\"a\";//[\"a\",\"b]c\"]\necho(a);",
+      "values": {
+        "a": "b]c"
+      },
+      "exitCode": 0,
+      "output": "ECHO: \"b]c\"\n",
+      "stderr": ""
+    },
+    {
+      "name": "hex-vector",
+      "source": "a=[1,2];echo(a);",
+      "values": {
+        "a": "[0x10,2]"
+      },
+      "exitCode": 0,
+      "output": "ECHO: [1, 2]\n",
+      "stderr": ""
+    },
+    {
+      "name": "vector-expression",
+      "source": "a=[1,2];echo(a);",
+      "values": {
+        "a": "[2+3,4]"
+      },
+      "exitCode": 0,
+      "output": "ECHO: [1, 2]\n",
+      "stderr": ""
+    },
+    {
+      "name": "multiline-assignment",
+      "source": "a=\n1;//[0:3]\necho(a);",
+      "values": {
+        "a": "9"
+      },
+      "exitCode": 0,
+      "output": "ECHO: 9\n",
+      "stderr": ""
+    }
+  ]
+}

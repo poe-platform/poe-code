@@ -9,6 +9,7 @@ import {
 } from "safe-bash-contracts";
 import { help, parseArguments, type Arguments } from "./arguments.js";
 import { imageCamera } from "./camera.js";
+import { customizerDefinitions } from "./customizer.js";
 
 export interface OpenScadLimits {
   readonly maxInputBytes: number;
@@ -31,6 +32,8 @@ export interface OpenScadCommandsOptions {
   readonly limits?: Partial<OpenScadLimits>;
   readonly defines?: Readonly<Record<string, ScadValue>>;
   readonly libraryPaths?: readonly string[];
+  readonly parameterFile?: string;
+  readonly parameterSet?: string;
 }
 
 export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): CommandDefinition {
@@ -91,10 +94,31 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
           const filename = args.input === "-" ? pathOf(context, "stdin.scad") : pathOf(context, args.input);
           const libraryPaths = [...options.libraryPaths ?? [], ...context.env.OPENSCADPATH?.split(":").filter(Boolean) ?? []].map(path => pathOf(context, path));
           const source = decodeScadSource(bytes);
+          let definitions = args.defines.map(definition => `${definition};`).join("\n");
+          const parameterFile = args.parameterFile ?? options.parameterFile, parameterSet = args.parameterSet ?? options.parameterSet;
+          if (parameterFile && parameterSet) {
+            let saved: unknown;
+            try { saved = JSON.parse(decodeScadSource(await readFile(parameterFile))); }
+            catch (error) {
+              context.signal.throwIfAborted();
+              if (!(error instanceof SyntaxError) && !(error && typeof error === "object" && "code" in error && error.code === "ENOENT")) throw error;
+              await diagnostics(`ERROR: Cannot open Parameter Set '${parameterFile}': ${error instanceof Error ? error.message : String(error)}\n`);
+            }
+            if (saved && typeof saved === "object" && "parameterSets" in saved && saved.parameterSets && typeof saved.parameterSets === "object"
+              && Object.hasOwn(saved.parameterSets, parameterSet)) {
+              const values: unknown = (saved.parameterSets as Record<string, unknown>)[parameterSet];
+              if (values && typeof values === "object" && !Array.isArray(values)) {
+                const customizer = await customizerDefinitions(source + "\n" + definitions, values as Record<string, unknown>, { ...limits, maxSourceBytes: limits.maxInputBytes, filename, signal: context.signal });
+                definitions += "\n" + customizer.definitions;
+                if (!args.quiet) for (const warning of customizer.warnings) await diagnostics(`WARNING: ${warning}\n`);
+                if (args.hardwarnings && customizer.warnings.length) throw new Error("stopped because --hardwarnings is enabled");
+              }
+            }
+          }
           // Evaluate at most once per mode, sharing input reads and output accounting.
           for (const preview of new Set(outputs.map(output => output.preview))) {
             const evaluation = await evaluateScad(source, { ...limits, maxSourceBytes: limits.maxInputBytes, filename, readFile, libraryPaths,
-              defines: options.defines ?? {}, preview, definitions: args.defines.map(definition => `${definition};`).join("\n"), signal: context.signal });
+              defines: options.defines ?? {}, preview, definitions, signal: context.signal });
             check();
             let geometry: Geometry | undefined, echoes = "";
             if (!args.quiet) {

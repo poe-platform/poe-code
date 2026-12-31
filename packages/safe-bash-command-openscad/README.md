@@ -6,6 +6,7 @@ an independent modeling engine and your shell's virtual filesystem.
 
 ```sh
 openscad mount.scad -D 'diameter=24' -o mount.stl
+openscad mount.scad -p sizes.json -P Large -o large.stl
 openscad mount.scad -o mount.png --imgsize=1200,900
 openscad mount.scad -o mount.html --title 'Mounting bracket'
 openscad profile.scad -o profile.svg
@@ -47,6 +48,14 @@ resolve from the SCAD file that imports them. Use `-d model.d` to export depende
 output options. Missing assets, invalid asset filenames and incompatible extrusion children
 report diagnostics while the remaining model renders; `--hardwarnings` rejects
 these incomplete models.
+Use `-p FILE -P SET`, or the SDK's `parameterFile` and `parameterSet`, to load
+saved OpenSCAD customizer presets from the virtual filesystem. A preset file
+contains `{"parameterSets":{"Large":{"diameter":"24"}}}`. Eligible literal
+assignments before the first model block retain their source types, slider
+bounds and dropdown choices. Valid saved values take precedence over `-D`;
+expressions in saved values are not executed. Missing sets leave model defaults
+unchanged. Parameter files share the input byte and file limits and appear in
+dependency output.
 A `-` input reads stdin; `-o -` writes stdout and requires
 `--export-format`.
 

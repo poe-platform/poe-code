@@ -230,7 +230,7 @@ test("normalizes random bounds and counts and admits output before allocating it
 });
 
 test("continues random sequences across state refreshes and handles nonfinite seeds", async () => {
-  const result = await evaluateScad('v=rands(seed_value=123,min_value=0,max_value=1,value_count=1000);echo([for(i=[0,311,312,623,624,999])v[i]]);echo(rands(0,1,1,1/0),rands(0,1,1,-1/0),rands(0,1,1,0/0));');
+  const result = await evaluateScad('v=rands(min_value=0,max_value=1,value_count=1000,seed_value=123);echo([for(i=[0,311,312,623,624,999])v[i]]);echo(rands(0,1,1,1/0),rands(0,1,1,-1/0),rands(0,1,1,0/0));');
   expect(result.echoes.map(echo => echo.text)).toEqual([
     'ECHO: [0.712955, 0.246395, 0.0775184, 0.122141, 0.883515, 0.84365]',
     'ECHO: [0.0776717], [0.458262], [0.592845]'

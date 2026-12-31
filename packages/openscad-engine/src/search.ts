@@ -19,8 +19,9 @@ function* matches(a: ScadValue, b: ScadValue, step: () => boolean): Generator<vo
 
 export function searchBuiltin(step: () => boolean, warn: (message: string) => void): Builtin {
   return {
-    parameters: ["match_value", "string_or_vector", "num_returns_per_match", "index_col_num"],
+    parameters: [], variadic: true,
     *evaluate(args, allocate) {
+      if (args.length < 2 || args.length > 4) return undefined;
       const [needle, haystack, maximum, column] = args;
       if (typeof needle !== "number" && typeof needle !== "string" && !Array.isArray(needle)) return undefined;
       // OpenSCAD converts these optional arguments to unsigned 32-bit values;

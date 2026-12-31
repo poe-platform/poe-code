@@ -1,0 +1,374 @@
+[
+  {
+    "source": "echo(abs(x=-2));",
+    "echoes": [
+      "ECHO: 2"
+    ]
+  },
+  {
+    "source": "echo(abs(unknown=-2));",
+    "echoes": [
+      "ECHO: 2"
+    ]
+  },
+  {
+    "source": "echo(abs(-2,3));",
+    "echoes": [
+      "ECHO: undef"
+    ]
+  },
+  {
+    "source": "echo(sin(unknown=30));",
+    "echoes": [
+      "ECHO: 0.5"
+    ]
+  },
+  {
+    "source": "echo(sin(30,60));",
+    "echoes": [
+      "ECHO: undef"
+    ]
+  },
+  {
+    "source": "echo(pow(x=2,3));",
+    "echoes": [
+      "ECHO: 8"
+    ]
+  },
+  {
+    "source": "echo(pow(y=3,x=2));",
+    "echoes": [
+      "ECHO: 9"
+    ]
+  },
+  {
+    "source": "echo(pow(x=2,x=3));",
+    "echoes": [
+      "ECHO: 8"
+    ]
+  },
+  {
+    "source": "echo(pow(2,3,4));",
+    "echoes": [
+      "ECHO: undef"
+    ]
+  },
+  {
+    "source": "echo(atan2(x=3,y=2));",
+    "echoes": [
+      "ECHO: 56.3099"
+    ]
+  },
+  {
+    "source": "echo(atan2(2,3,4));",
+    "echoes": [
+      "ECHO: undef"
+    ]
+  },
+  {
+    "source": "echo(log(y=100,x=10));",
+    "echoes": [
+      "ECHO: 0.5"
+    ]
+  },
+  {
+    "source": "echo(log(10,100,2));",
+    "echoes": [
+      "ECHO: undef"
+    ]
+  },
+  {
+    "source": "echo(log(10,undef));",
+    "echoes": [
+      "ECHO: undef"
+    ]
+  },
+  {
+    "source": "echo(len(unknown=[1,2]));",
+    "echoes": [
+      "ECHO: 2"
+    ]
+  },
+  {
+    "source": "echo(len([1,2],3));",
+    "echoes": [
+      "ECHO: undef"
+    ]
+  },
+  {
+    "source": "echo(chr(unknown=65));",
+    "echoes": [
+      "ECHO: \"A\""
+    ]
+  },
+  {
+    "source": "echo(chr(65,66));",
+    "echoes": [
+      "ECHO: \"AB\""
+    ]
+  },
+  {
+    "source": "echo(ord(unknown=\"A\"));",
+    "echoes": [
+      "ECHO: 65"
+    ]
+  },
+  {
+    "source": "echo(ord(\"A\",\"B\"));",
+    "echoes": [
+      "ECHO: undef"
+    ]
+  },
+  {
+    "source": "echo(norm(unknown=[3,4]));",
+    "echoes": [
+      "ECHO: 5"
+    ]
+  },
+  {
+    "source": "echo(norm([3,4],5));",
+    "echoes": [
+      "ECHO: undef"
+    ]
+  },
+  {
+    "source": "echo(cross(b=[0,1,0],a=[1,0,0]));",
+    "echoes": [
+      "ECHO: [0, 0, -1]"
+    ]
+  },
+  {
+    "source": "echo(cross([1,0],[0,1],3));",
+    "echoes": [
+      "ECHO: undef"
+    ]
+  },
+  {
+    "source": "echo(is_num(unknown=1));",
+    "echoes": [
+      "ECHO: true"
+    ]
+  },
+  {
+    "source": "echo(is_num(1,2));",
+    "echoes": [
+      "ECHO: undef"
+    ]
+  },
+  {
+    "source": "echo(is_num());",
+    "echoes": [
+      "ECHO: undef"
+    ]
+  },
+  {
+    "source": "echo(is_undef(unknown=undef));",
+    "echoes": [
+      "ECHO: true"
+    ]
+  },
+  {
+    "source": "echo(is_undef(undef,1));",
+    "echoes": [
+      "ECHO: undef"
+    ]
+  },
+  {
+    "source": "echo(is_undef());",
+    "echoes": [
+      "ECHO: undef"
+    ]
+  },
+  {
+    "source": "echo(lookup(table=[[0,2],[1,4]],key=0.5));",
+    "echoes": [
+      "ECHO: undef"
+    ]
+  },
+  {
+    "source": "echo(lookup(0.5,[[0,2],[1,4]],3));",
+    "echoes": [
+      "ECHO: undef"
+    ]
+  },
+  {
+    "source": "echo(rands(min_value=1,max_value=2,value_count=2,seed_value=42));",
+    "echoes": [
+      "ECHO: [1.79654, 1.18343]"
+    ]
+  },
+  {
+    "source": "echo(rands(seed_value=42,value_count=2,max_value=2,min_value=1));",
+    "echoes": [
+      "ECHO: [41.8874, 39.3023]"
+    ]
+  },
+  {
+    "source": "echo(rands(1,2,2,42,9));",
+    "echoes": [
+      "ECHO: undef"
+    ]
+  },
+  {
+    "source": "echo(version_num(undef));",
+    "echoes": [
+      "ECHO: undef"
+    ]
+  },
+  {
+    "source": "echo(fragments(d=10,$fn=8));",
+    "echoes": [
+      "ECHO: 8"
+    ]
+  },
+  {
+    "source": "echo(fragments(r=2,4,$fn=8));",
+    "echoes": [
+      "ECHO: 8"
+    ]
+  },
+  {
+    "source": "echo(search(find_this=\"a\",search_table=\"ab\"));",
+    "echoes": [
+      "ECHO: [0]"
+    ]
+  },
+  {
+    "source": "echo(search(search_table=\"ab\",find_this=\"a\"));",
+    "echoes": [
+      "ECHO: [0]"
+    ]
+  },
+  {
+    "source": "echo(textmetrics(text=\"A\",size=8,\"B\"));",
+    "echoes": [
+      "ECHO: { position : [0.02048, 0], size : [7.3728, 7.64416], ascent : 7.64416, descent : 0, offset : [0, 0], advance : [7.41104, 0] }"
+    ]
+  },
+  {
+    "source": "echo(textmetrics(\"A\",size=8,font=\"Liberation Sans\",\"rtl\"));",
+    "echoes": [
+      "ECHO: { position : [0.02048, 0], size : [7.3728, 7.64416], ascent : 7.64416, descent : 0, offset : [0, 0], advance : [7.41104, 0] }"
+    ]
+  },
+  {
+    "source": "echo(search(find_this=\"y\",search_table=\"xyz\"));",
+    "echoes": [
+      "ECHO: [1]"
+    ]
+  },
+  {
+    "source": "echo(search(search_table=\"xyz\",find_this=\"y\"));",
+    "echoes": [
+      "ECHO: [0]"
+    ]
+  },
+  {
+    "source": "echo(search(match_value=\"y\",string_or_vector=\"xyz\"));",
+    "echoes": [
+      "ECHO: [1]"
+    ]
+  },
+  {
+    "source": "echo(search(string_or_vector=\"xyz\",match_value=\"y\"));",
+    "echoes": [
+      "ECHO: [0]"
+    ]
+  },
+  {
+    "source": "echo(search(\"y\",\"xyz\",1,0,10));",
+    "echoes": [
+      "ECHO: undef"
+    ]
+  },
+  {
+    "source": "echo(chr());",
+    "echoes": [
+      "ECHO: \"\""
+    ]
+  },
+  {
+    "source": "echo(chr(65,66));",
+    "echoes": [
+      "ECHO: \"AB\""
+    ]
+  },
+  {
+    "source": "echo(chr([65,[66,67]],68));",
+    "echoes": [
+      "ECHO: \"ABCD\""
+    ]
+  },
+  {
+    "source": "echo(chr([65,66],67));",
+    "echoes": [
+      "ECHO: \"ABC\""
+    ]
+  },
+  {
+    "source": "echo(chr(undef));",
+    "echoes": [
+      "ECHO: \"\""
+    ]
+  },
+  {
+    "source": "echo(chr(\"abc\"));",
+    "echoes": [
+      "ECHO: \"\""
+    ]
+  },
+  {
+    "source": "echo(has_key(key=\"a\",object=object(a=1)));",
+    "echoes": [
+      "ECHO: undef"
+    ]
+  },
+  {
+    "source": "echo(has_key(object=object(a=1),key=\"a\"));",
+    "echoes": [
+      "ECHO: true"
+    ]
+  },
+  {
+    "source": "echo(is_undef(unknown=missing));",
+    "echoes": [
+      "ECHO: true"
+    ]
+  },
+  {
+    "source": "echo(is_undef(v=missing));",
+    "echoes": [
+      "ECHO: true"
+    ]
+  },
+  {
+    "source": "echo(version_num(unknown=[2020,2,3])/10000);",
+    "echoes": [
+      "ECHO: 2020.02"
+    ]
+  },
+  {
+    "source": "echo(version_num([2020,2,3],5)/10000);",
+    "echoes": [
+      "ECHO: 2020.02"
+    ]
+  },
+  {
+    "source": "f=fontmetrics(font=\"Liberation Sans\",12);echo([f.font.family,f.font.style,round(f.nominal.ascent*1000)/1000]);",
+    "echoes": [
+      "ECHO: [\"Liberation Sans\", \"Regular\", 15.088]"
+    ]
+  },
+  {
+    "source": "echo(chr(65.9));",
+    "echoes": [
+      "ECHO: \"A\""
+    ]
+  },
+  {
+    "source": "echo(chr(0,-1,1114111,1114112));",
+    "echoes": [
+      "ECHO: \"\udbff\udfff\""
+    ]
+  }
+]

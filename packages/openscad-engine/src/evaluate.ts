@@ -316,13 +316,14 @@ class Evaluator {
       if (fn.kind === "function") return yield* this.invoke(fn, arguments_, scope);
       if (fn.kind === "builtin") {
         const builtin = this.builtins[fn.name]!;
-        if (fn.name === "is_undef" && arguments_.length === 1 && arguments_[0]!.value.kind === "identifier" && (arguments_[0]!.name === undefined || arguments_[0]!.name === "v")) {
+        if (fn.name === "is_undef" && arguments_.length === 1 && arguments_[0]!.value.kind === "identifier") {
           const name = arguments_[0]!.value.name;
           return lookup(scope, name)?.value === undefined;
         }
         const args = yield* this.arguments(arguments_, scope);
         const values: ScadValue[] = []; let position = 0;
         for (const argument of builtin.variadic ? [] : args) {
+          while (position in values) position++;
           const index = argument.name === undefined ? position++ : builtin.parameters.indexOf(argument.name);
           if (index < 0 || index >= builtin.parameters.length) this.warn(`Unexpected argument to ${fn.name}`, location);
           else values[index] = argument.value;

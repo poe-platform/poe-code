@@ -1,0 +1,241 @@
+{
+  "reference": "Recorded OpenSCAD 2026.11-RC1 and 2021.01 on 2026-12-31. 2021 include cases fail before export; 2026 succeeds. Both fail when relative CSG output moves to exports/. Native timestamp warnings are unrelated.",
+  "cases": [
+    {
+      "name": "import/direct/False",
+      "files": {
+        "models/main.scad": "import(\"unit.off\");",
+        "models/unit.off": "OFF\n8 6 0\n0 0 0\n0 0 1\n0 1 0\n0 1 1\n1 0 0\n1 0 1\n1 1 0\n1 1 1\n4 0 1 3 2\n4 0 2 6 4\n4 0 4 5 1\n4 1 5 7 3\n4 2 3 7 6\n4 4 6 7 5\n"
+      },
+      "asset": "models/unit.off",
+      "exportedAsset": "unit.off",
+      "nativeCsg": "import(file = \"unit.off\", origin = [0, 0], scale = 1, center = false, convexity = 1, $fn = 0, $fa = 12, $fs = 2, timestamp = -4638924435);\n\n",
+      "originalExit": 0,
+      "roundtripExit": 0,
+      "movedExit": 1,
+      "native2021OriginalExit": 0
+    },
+    {
+      "name": "import/direct/True",
+      "files": {
+        "models/main.scad": "import(\"assets/unit.off\");",
+        "models/assets/unit.off": "OFF\n8 6 0\n0 0 0\n0 0 1\n0 1 0\n0 1 1\n1 0 0\n1 0 1\n1 1 0\n1 1 1\n4 0 1 3 2\n4 0 2 6 4\n4 0 4 5 1\n4 1 5 7 3\n4 2 3 7 6\n4 4 6 7 5\n"
+      },
+      "asset": "models/assets/unit.off",
+      "exportedAsset": "assets/unit.off",
+      "nativeCsg": "import(file = \"assets/unit.off\", origin = [0, 0], scale = 1, center = false, convexity = 1, $fn = 0, $fa = 12, $fs = 2, timestamp = -4638924435);\n\n",
+      "originalExit": 0,
+      "roundtripExit": 0,
+      "movedExit": 1,
+      "native2021OriginalExit": 0
+    },
+    {
+      "name": "import/include/False",
+      "files": {
+        "models/lib/part.scad": "import(\"unit.off\");",
+        "models/main.scad": "include <lib/part.scad>",
+        "models/lib/unit.off": "OFF\n8 6 0\n0 0 0\n0 0 1\n0 1 0\n0 1 1\n1 0 0\n1 0 1\n1 1 0\n1 1 1\n4 0 1 3 2\n4 0 2 6 4\n4 0 4 5 1\n4 1 5 7 3\n4 2 3 7 6\n4 4 6 7 5\n"
+      },
+      "asset": "models/lib/unit.off",
+      "exportedAsset": "lib/unit.off",
+      "nativeCsg": "import(file = \"lib/unit.off\", origin = [0, 0], scale = 1, center = false, convexity = 1, $fn = 0, $fa = 12, $fs = 2, timestamp = -4638924435);\n\n",
+      "originalExit": 0,
+      "roundtripExit": 0,
+      "movedExit": 1,
+      "native2021OriginalExit": 1
+    },
+    {
+      "name": "import/include/True",
+      "files": {
+        "models/lib/part.scad": "import(\"assets/unit.off\");",
+        "models/main.scad": "include <lib/part.scad>",
+        "models/lib/assets/unit.off": "OFF\n8 6 0\n0 0 0\n0 0 1\n0 1 0\n0 1 1\n1 0 0\n1 0 1\n1 1 0\n1 1 1\n4 0 1 3 2\n4 0 2 6 4\n4 0 4 5 1\n4 1 5 7 3\n4 2 3 7 6\n4 4 6 7 5\n"
+      },
+      "asset": "models/lib/assets/unit.off",
+      "exportedAsset": "lib/assets/unit.off",
+      "nativeCsg": "import(file = \"lib/assets/unit.off\", origin = [0, 0], scale = 1, center = false, convexity = 1, $fn = 0, $fa = 12, $fs = 2, timestamp = -4638924435);\n\n",
+      "originalExit": 0,
+      "roundtripExit": 0,
+      "movedExit": 1,
+      "native2021OriginalExit": 1
+    },
+    {
+      "name": "import/use/False",
+      "files": {
+        "models/lib/part.scad": "module part(){import(\"unit.off\");}",
+        "models/main.scad": "use <lib/part.scad> part();",
+        "models/lib/unit.off": "OFF\n8 6 0\n0 0 0\n0 0 1\n0 1 0\n0 1 1\n1 0 0\n1 0 1\n1 1 0\n1 1 1\n4 0 1 3 2\n4 0 2 6 4\n4 0 4 5 1\n4 1 5 7 3\n4 2 3 7 6\n4 4 6 7 5\n"
+      },
+      "asset": "models/lib/unit.off",
+      "exportedAsset": "lib/unit.off",
+      "nativeCsg": "group() {\n\timport(file = \"lib/unit.off\", origin = [0, 0], scale = 1, center = false, convexity = 1, $fn = 0, $fa = 12, $fs = 2, timestamp = -4638924435);\n}\n\n",
+      "originalExit": 0,
+      "roundtripExit": 0,
+      "movedExit": 1,
+      "native2021OriginalExit": 0
+    },
+    {
+      "name": "import/use/True",
+      "files": {
+        "models/lib/part.scad": "module part(){import(\"assets/unit.off\");}",
+        "models/main.scad": "use <lib/part.scad> part();",
+        "models/lib/assets/unit.off": "OFF\n8 6 0\n0 0 0\n0 0 1\n0 1 0\n0 1 1\n1 0 0\n1 0 1\n1 1 0\n1 1 1\n4 0 1 3 2\n4 0 2 6 4\n4 0 4 5 1\n4 1 5 7 3\n4 2 3 7 6\n4 4 6 7 5\n"
+      },
+      "asset": "models/lib/assets/unit.off",
+      "exportedAsset": "lib/assets/unit.off",
+      "nativeCsg": "group() {\n\timport(file = \"lib/assets/unit.off\", origin = [0, 0], scale = 1, center = false, convexity = 1, $fn = 0, $fa = 12, $fs = 2, timestamp = -4638924435);\n}\n\n",
+      "originalExit": 0,
+      "roundtripExit": 0,
+      "movedExit": 1,
+      "native2021OriginalExit": 0
+    },
+    {
+      "name": "import/nested-use/False",
+      "files": {
+        "models/lib/nested/part.scad": "module part(){import(\"unit.off\");}",
+        "models/main.scad": "use <lib/nested/part.scad> part();",
+        "models/lib/nested/unit.off": "OFF\n8 6 0\n0 0 0\n0 0 1\n0 1 0\n0 1 1\n1 0 0\n1 0 1\n1 1 0\n1 1 1\n4 0 1 3 2\n4 0 2 6 4\n4 0 4 5 1\n4 1 5 7 3\n4 2 3 7 6\n4 4 6 7 5\n"
+      },
+      "asset": "models/lib/nested/unit.off",
+      "exportedAsset": "lib/nested/unit.off",
+      "nativeCsg": "group() {\n\timport(file = \"lib/nested/unit.off\", origin = [0, 0], scale = 1, center = false, convexity = 1, $fn = 0, $fa = 12, $fs = 2, timestamp = -4638924435);\n}\n\n",
+      "originalExit": 0,
+      "roundtripExit": 0,
+      "movedExit": 1,
+      "native2021OriginalExit": 0
+    },
+    {
+      "name": "import/nested-use/True",
+      "files": {
+        "models/lib/nested/part.scad": "module part(){import(\"assets/unit.off\");}",
+        "models/main.scad": "use <lib/nested/part.scad> part();",
+        "models/lib/nested/assets/unit.off": "OFF\n8 6 0\n0 0 0\n0 0 1\n0 1 0\n0 1 1\n1 0 0\n1 0 1\n1 1 0\n1 1 1\n4 0 1 3 2\n4 0 2 6 4\n4 0 4 5 1\n4 1 5 7 3\n4 2 3 7 6\n4 4 6 7 5\n"
+      },
+      "asset": "models/lib/nested/assets/unit.off",
+      "exportedAsset": "lib/nested/assets/unit.off",
+      "nativeCsg": "group() {\n\timport(file = \"lib/nested/assets/unit.off\", origin = [0, 0], scale = 1, center = false, convexity = 1, $fn = 0, $fa = 12, $fs = 2, timestamp = -4638924434);\n}\n\n",
+      "originalExit": 0,
+      "roundtripExit": 0,
+      "movedExit": 1,
+      "native2021OriginalExit": 0
+    },
+    {
+      "name": "surface/direct/False",
+      "files": {
+        "models/main.scad": "surface(\"heights.dat\");",
+        "models/heights.dat": "0 1 0\n1 2 1\n0 1 0\n"
+      },
+      "asset": "models/heights.dat",
+      "exportedAsset": "heights.dat",
+      "nativeCsg": "surface(file = \"heights.dat\", center = false, invert = false, timestamp = -4638924434);\n\n",
+      "originalExit": 0,
+      "roundtripExit": 0,
+      "movedExit": 1,
+      "native2021OriginalExit": 0
+    },
+    {
+      "name": "surface/direct/True",
+      "files": {
+        "models/main.scad": "surface(\"assets/heights.dat\");",
+        "models/assets/heights.dat": "0 1 0\n1 2 1\n0 1 0\n"
+      },
+      "asset": "models/assets/heights.dat",
+      "exportedAsset": "assets/heights.dat",
+      "nativeCsg": "surface(file = \"assets/heights.dat\", center = false, invert = false, timestamp = -4638924434);\n\n",
+      "originalExit": 0,
+      "roundtripExit": 0,
+      "movedExit": 1,
+      "native2021OriginalExit": 0
+    },
+    {
+      "name": "surface/include/False",
+      "files": {
+        "models/lib/part.scad": "surface(\"heights.dat\");",
+        "models/main.scad": "include <lib/part.scad>",
+        "models/lib/heights.dat": "0 1 0\n1 2 1\n0 1 0\n"
+      },
+      "asset": "models/lib/heights.dat",
+      "exportedAsset": "lib/heights.dat",
+      "nativeCsg": "surface(file = \"lib/heights.dat\", center = false, invert = false, timestamp = -4638924434);\n\n",
+      "originalExit": 0,
+      "roundtripExit": 0,
+      "movedExit": 1,
+      "native2021OriginalExit": 1
+    },
+    {
+      "name": "surface/include/True",
+      "files": {
+        "models/lib/part.scad": "surface(\"assets/heights.dat\");",
+        "models/main.scad": "include <lib/part.scad>",
+        "models/lib/assets/heights.dat": "0 1 0\n1 2 1\n0 1 0\n"
+      },
+      "asset": "models/lib/assets/heights.dat",
+      "exportedAsset": "lib/assets/heights.dat",
+      "nativeCsg": "surface(file = \"lib/assets/heights.dat\", center = false, invert = false, timestamp = -4638924434);\n\n",
+      "originalExit": 0,
+      "roundtripExit": 0,
+      "movedExit": 1,
+      "native2021OriginalExit": 1
+    },
+    {
+      "name": "surface/use/False",
+      "files": {
+        "models/lib/part.scad": "module part(){surface(\"heights.dat\");}",
+        "models/main.scad": "use <lib/part.scad> part();",
+        "models/lib/heights.dat": "0 1 0\n1 2 1\n0 1 0\n"
+      },
+      "asset": "models/lib/heights.dat",
+      "exportedAsset": "lib/heights.dat",
+      "nativeCsg": "group() {\n\tsurface(file = \"lib/heights.dat\", center = false, invert = false, timestamp = -4638924434);\n}\n\n",
+      "originalExit": 0,
+      "roundtripExit": 0,
+      "movedExit": 1,
+      "native2021OriginalExit": 0
+    },
+    {
+      "name": "surface/use/True",
+      "files": {
+        "models/lib/part.scad": "module part(){surface(\"assets/heights.dat\");}",
+        "models/main.scad": "use <lib/part.scad> part();",
+        "models/lib/assets/heights.dat": "0 1 0\n1 2 1\n0 1 0\n"
+      },
+      "asset": "models/lib/assets/heights.dat",
+      "exportedAsset": "lib/assets/heights.dat",
+      "nativeCsg": "group() {\n\tsurface(file = \"lib/assets/heights.dat\", center = false, invert = false, timestamp = -4638924434);\n}\n\n",
+      "originalExit": 0,
+      "roundtripExit": 0,
+      "movedExit": 1,
+      "native2021OriginalExit": 0
+    },
+    {
+      "name": "surface/nested-use/False",
+      "files": {
+        "models/lib/nested/part.scad": "module part(){surface(\"heights.dat\");}",
+        "models/main.scad": "use <lib/nested/part.scad> part();",
+        "models/lib/nested/heights.dat": "0 1 0\n1 2 1\n0 1 0\n"
+      },
+      "asset": "models/lib/nested/heights.dat",
+      "exportedAsset": "lib/nested/heights.dat",
+      "nativeCsg": "group() {\n\tsurface(file = \"lib/nested/heights.dat\", center = false, invert = false, timestamp = -4638924434);\n}\n\n",
+      "originalExit": 0,
+      "roundtripExit": 0,
+      "movedExit": 1,
+      "native2021OriginalExit": 0
+    },
+    {
+      "name": "surface/nested-use/True",
+      "files": {
+        "models/lib/nested/part.scad": "module part(){surface(\"assets/heights.dat\");}",
+        "models/main.scad": "use <lib/nested/part.scad> part();",
+        "models/lib/nested/assets/heights.dat": "0 1 0\n1 2 1\n0 1 0\n"
+      },
+      "asset": "models/lib/nested/assets/heights.dat",
+      "exportedAsset": "lib/nested/assets/heights.dat",
+      "nativeCsg": "group() {\n\tsurface(file = \"lib/nested/assets/heights.dat\", center = false, invert = false, timestamp = -4638924433);\n}\n\n",
+      "originalExit": 0,
+      "roundtripExit": 0,
+      "movedExit": 1,
+      "native2021OriginalExit": 0
+    }
+  ]
+}

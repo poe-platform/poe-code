@@ -167,7 +167,12 @@ the loaded bytes. Cancellation also interrupts pending asset reads.
 transforms, Boolean operations and display modifiers. It retains numeric precision
 and escapes strings for source syntax. Asset filenames and font names remain
 references; keep the corresponding files and fonts available when opening the
-result. Function-valued geometry parameters cannot be serialized. Use
+result. For named sources, pass the same `filename` used by `evaluateScad` to
+`exportCsg(scene, { filename })`: relative `import` and `surface` references from
+libraries are rewritten relative to the main source directory, without reading
+assets. Save the CSG beside the main source to preserve those references; moving
+it to another directory changes relative asset resolution, as in native OpenSCAD.
+Function-valued geometry parameters cannot be serialized. Use
 `maxOutputBytes`, `maxOperations` and `signal` to bound or cancel the export.
 
 VRML (`format: "wrl"`) exports triangulated solids with face colors. Like native

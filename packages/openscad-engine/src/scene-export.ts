@@ -1,8 +1,11 @@
 import { GeometryBudget, type GeometryOptions } from "./geometry-budget.js";
+import { resolvePath } from "./files.js";
 import { geometryParameters, type SceneNode } from "./scene.js";
-import type { ScadValue } from "./values.js";
+import { formatValue, type ScadValue } from "./values.js";
 
 export interface CsgOptions extends Pick<GeometryOptions, "signal" | "maxOperations"> {
+  /** Original main source filename; asset references remain relative to its directory. */
+  filename?: string;
   maxOutputBytes?: number;
 }
 
@@ -10,6 +13,7 @@ function *encode(scene: readonly SceneNode[], options: CsgOptions, budget: Geome
   const maximum = options.maxOutputBytes ?? 128 * 1024 * 1024;
   if (!Number.isSafeInteger(maximum) || maximum < 0) throw new RangeError("maxOutputBytes must be a nonnegative safe integer");
   const encoder = new TextEncoder(), parts: string[] = [];
+  const sourceDirectory = resolvePath(".", options.filename ?? "<input>").split("/").slice(0, -1);
   let total = 0;
   function write(text: string): void {
     if (text.length > maximum - total) throw new RangeError("output byte limit exceeded");
@@ -60,7 +64,21 @@ function *encode(scene: readonly SceneNode[], options: CsgOptions, budget: Geome
     let index = 0;
     for (const name of [...geometryParameters[item.operation]!, "$fn", "$fa", "$fs"]) {
       if (!Object.hasOwn(item.parameters, name)) continue;
-      if (index++) write(", "); write(name + " = "); yield* value(item.parameters[name], 0);
+      let parameter = item.parameters[name];
+      if (name === "file" && (item.operation === "import" || item.operation === "surface") && parameter !== undefined && parameter !== "") {
+        const filename = typeof parameter === "string" ? parameter : formatValue(parameter);
+        if (!filename.startsWith("/")) {
+          const from = item.location.file, slash = from.lastIndexOf("/");
+          const path = resolvePath(slash < 0 ? "." : from.slice(0, slash) || "/", filename);
+          const target = path.split("/");
+          if (path.startsWith("/") === (sourceDirectory[0] === "")) {
+            let common = 0;
+            while (common < sourceDirectory.length && sourceDirectory[common] === target[common]) common++;
+            parameter = "../".repeat(sourceDirectory.length - common) + target.slice(common).join("/");
+          } else parameter = path;
+        }
+      }
+      if (index++) write(", "); write(name + " = "); yield* value(parameter, 0);
     }
     if (item.children.length) {
       write(") {\n");

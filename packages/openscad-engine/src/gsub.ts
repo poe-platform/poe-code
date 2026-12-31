@@ -10,17 +10,25 @@ interface GlyphNode {
 
 /** Substitute glyphs before their advances and positioning are evaluated. */
 export class GlyphSubstitution extends OpenTypeLayout {
-  private *match(current: GlyphNode, direction: -1 | 1, count: number, pattern: number, format: number, base: number, classes: number, flags: number, filter: number, step: () => boolean, skipJoiners = false): Generator<void, GlyphNode | null> {
+  private *match(current: GlyphNode, direction: -1 | 1, count: number, pattern: number, format: number, base: number, classes: number, flags: number, filter: number, step: () => boolean, skipJoiners = false, onIgnored?: (node: GlyphNode) => void): Generator<void, GlyphNode | null> {
     const v = this.view;
     if (pattern + count * 2 > v.byteLength) throw new TypeError("truncated GSUB context");
     for (let i = 0; i < count; i++) {
       let candidate: GlyphNode | undefined = current;
-      do { if (step()) yield; candidate = direction === 1 ? candidate.next : candidate.previous; }
-      while (candidate?.glyph && (skipJoiners && candidate.glyph.joinControl === 0x200d || this.ignored(candidate.glyph.id, flags, filter)));
-      if (!candidate?.glyph) return null;
-      const expected = v.getUint16(pattern + i * 2), id = candidate.glyph.id;
-      if (format === 3 ? this.coverage(v, base + expected, id) < 0 : (format === 2 ? this.glyphClass(v, classes, id) : id) !== expected) return null;
-      current = candidate;
+      const expected = v.getUint16(pattern + i * 2);
+      for (;;) {
+        if (step()) yield;
+        candidate = direction === 1 ? candidate.next : candidate.previous;
+        if (!candidate?.glyph) return null;
+        const id = candidate.glyph.id;
+        const matches = format === 3 ? this.coverage(v, base + expected, id) >= 0 : (format === 2 ? this.glyphClass(v, classes, id) : id) === expected;
+        // A joiner may be explicitly named by the font's contextual rule.
+        if (this.ignored(id, flags, filter) || skipJoiners && candidate.glyph.joinControl === 0x200d && !matches) {
+          onIgnored?.(candidate); continue;
+        }
+        if (!matches) return null;
+        current = candidate; break;
+      }
     }
     return current;
   }
@@ -62,7 +70,10 @@ export class GlyphSubstitution extends OpenTypeLayout {
         if (this.coverage(v, offset + v.getUint16(cursor), current.glyph!.id) < 0) continue;
         cursor += 2;
       }
-      const last = yield* this.match(current, 1, inputCount - 1, cursor, format, offset, inputClasses, flags, filter, step, true);
+      let ignored: Set<GlyphNode> | undefined;
+      const last = yield* this.match(current, 1, inputCount - 1, cursor, format, offset, inputClasses, flags, filter, step, false, node => {
+        allocate(1); (ignored ??= new Set()).add(node);
+      });
       if (!last) continue;
       cursor += (inputCount - 1) * 2;
       if (chained) {
@@ -77,13 +88,6 @@ export class GlyphSubstitution extends OpenTypeLayout {
       const before = current.previous!; let end = last.next;
       // Sequence indices retain the original match's mark filtering. A glyph
       // that becomes a mark (or a newly inserted mark) still occupies a position.
-      let ignored: Set<GlyphNode> | undefined;
-      for (let node: GlyphNode | undefined = current; node !== end; node = node!.next) {
-        if (step()) yield;
-        if (node!.glyph!.joinControl === 0x200d || this.ignored(node!.glyph!.id, flags, filter)) {
-          allocate(1); (ignored ??= new Set()).add(node!);
-        }
-      }
       for (let i = 0; i < recordCount; i++) {
         if (step()) yield;
         while (end?.removed) { if (step()) yield; end = end.next; }

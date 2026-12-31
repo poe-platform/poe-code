@@ -216,22 +216,11 @@ export class OpenTypeFont {
 
   *position(glyphs: GlyphPosition[], step: () => boolean, allocate: (count: number) => void, vertical = false, script = 0x6c61746e, language = 0, rightToLeft = false): Generator<void> {
     if (this.substitution) yield* this.substitution.apply(glyphs, vertical, step, allocate, script, language);
-    if (rightToLeft) {
-      allocate(glyphs.length * 2);
-      const clusters = new Map<number | undefined, GlyphPosition[]>();
-      for (const glyph of glyphs) {
-        if (step()) yield;
-        const cluster = glyph.markLigature?.glyph.cluster ?? glyph.cluster;
-        const group = clusters.get(cluster);
-        if (group) group.push(glyph); else clusters.set(cluster, [glyph]);
-      }
-      glyphs.length = 0;
-      for (const group of [...clusters.values()].reverse()) for (const glyph of group) { if (step()) yield; glyphs.push(glyph); }
-    }
     const layout = this.substitution ?? this.positioning;
     const glyphClasses = this.tables.has("GDEF") && this.view.getUint16(this.table("GDEF", 12) + 4);
     for (const glyph of glyphs) {
       if (step()) yield;
+      glyph.advance = this.advance(glyph.id);
       // Unicode mark classes are a fallback only when GDEF supplies none.
       glyph.mark = !!(layout?.isMark(glyph.id) || !glyphClasses && glyph.mark);
       if (glyph.mark && !vertical) glyph.advanceX -= this.advance(glyph.id);
@@ -248,22 +237,53 @@ export class OpenTypeFont {
         glyphs[i]!.advanceX += this.kerning(glyphs[i]!.id, glyphs[i + 1]!.id);
       }
     }
+    if (glyphs.some(glyph => glyph.cursiveParent !== undefined)) {
+      allocate(glyphs.length * 2);
+      const visited = new Uint8Array(glyphs.length), pending: number[] = [];
+      for (let i = 0; i < glyphs.length; i++) {
+        if (step()) yield;
+        let current = i;
+        while (glyphs[current]!.cursiveParent !== undefined && visited[current] === 0) {
+          if (step()) yield;
+          visited[current] = 1; pending.push(current);
+          current = glyphs[current]!.cursiveParent!;
+        }
+        if (visited[current] === 1) throw new TypeError("cyclic GPOS cursive attachment");
+        visited[current] = 2;
+        while (pending.length) {
+          if (step()) yield;
+          const index = pending.pop()!, glyph = glyphs[index]!, parent = glyph.cursiveParent!;
+          glyph.y += glyphs[parent]!.y;
+          visited[index] = 2;
+        }
+      }
+    }
     if (glyphs.some(glyph => glyph.attachment)) {
       allocate(glyphs.length * 2);
       const origins: [number, number][] = []; let x = 0, y = 0;
-      for (const glyph of glyphs) {
+      for (let index = 0; index < glyphs.length; index++) {
         if (step()) yield;
+        const i = rightToLeft ? glyphs.length - index - 1 : index, glyph = glyphs[i]!;
         const metrics = vertical ? this.verticalMetrics(glyph.id, yield* this.bounds(glyph.id, step, allocate)) : undefined;
-        const current: [number, number] = metrics ? [x - metrics.originX, y - metrics.originY] : [x, y];
-        origins.push(current);
-        if (glyph.attachment) {
-          const attachment = glyph.attachment, parent = glyphs[attachment.parent]!, origin = origins[attachment.parent]!;
-          glyph.x = parent.x + attachment.x + origin[0] - current[0];
-          glyph.y = parent.y + attachment.y + origin[1] - current[1];
-        }
-        x += (vertical ? 0 : this.advance(glyph.id)) + glyph.advanceX;
+        origins[i] = metrics ? [x - metrics.originX, y - metrics.originY] : [x, y];
+        x += (vertical ? 0 : glyph.advance!) + glyph.advanceX;
         y += (metrics && !glyph.mark ? -metrics.advance : 0) + glyph.advanceY;
       }
+      for (let i = 0; i < glyphs.length; i++) {
+        if (step()) yield;
+        const glyph = glyphs[i]!, attachment = glyph.attachment;
+        if (!attachment) continue;
+        const parent = glyphs[attachment.parent]!, origin = origins[attachment.parent]!, current = origins[i]!;
+        glyph.x = parent.x + attachment.x + origin[0] - current[0];
+        glyph.y = parent.y + attachment.y + origin[1] - current[1];
+      }
+    }
+    // Arabic substitutions and attachments use logical order. The completed
+    // placements are consumed in visual order by both metrics and outlines.
+    if (rightToLeft) for (let i = 0; i < Math.floor(glyphs.length / 2); i++) {
+      if (step()) yield;
+      const j = glyphs.length - i - 1, glyph = glyphs[i]!;
+      glyphs[i] = glyphs[j]!; glyphs[j] = glyph;
     }
   }
 

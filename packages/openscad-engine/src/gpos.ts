@@ -3,8 +3,9 @@ import { OpenTypeLayout } from "./opentype-layout.js";
 export interface GlyphPosition {
   id: number; x: number; y: number; advanceX: number; advanceY: number;
   mark?: boolean;
+  advance?: number;
+  cursiveParent?: number;
   form?: number;
-  cluster?: number;
   joinControl?: number;
   ligatureComponents?: number;
   markLigature?: { glyph: GlyphPosition; component: number };
@@ -18,6 +19,54 @@ export class GlyphPositioning extends OpenTypeLayout {
     if (format < 1 || format > 3) throw new TypeError("unsupported GPOS anchor format");
     if (offset + 4 + format * 2 > this.view.byteLength) throw new TypeError("truncated GPOS anchor");
     return [this.view.getInt16(offset + 2), this.view.getInt16(offset + 4)];
+  }
+
+  private *cursive(offset: number, glyphs: GlyphPosition[], current: number, flags: number, filter: number, rightToLeft: boolean, step: () => boolean): Generator<void, boolean> {
+    const v = this.view;
+    if (v.getUint16(offset) !== 1) throw new TypeError("unsupported GPOS cursive format");
+    const coverage = offset + v.getUint16(offset + 2), count = v.getUint16(offset + 4);
+    if (offset + 6 + count * 4 > v.byteLength) throw new TypeError("truncated GPOS cursive anchors");
+    const first = this.coverage(v, coverage, glyphs[current]!.id);
+    if (first < 0) return false;
+    let next = current + 1;
+    while (next < glyphs.length && (glyphs[next]!.joinControl !== undefined || this.ignored(glyphs[next]!.id, flags, filter))) { if (step()) yield; next++; }
+    if (next === glyphs.length) return false;
+    const second = this.coverage(v, coverage, glyphs[next]!.id);
+    if (second < 0) return false;
+    if (first >= count || second >= count) throw new TypeError("invalid GPOS cursive coverage");
+    const a = v.getUint16(offset + 6 + first * 4 + 2);
+    const b = v.getUint16(offset + 6 + second * 4);
+    if (!a || !b) return false;
+    const leftAnchor = this.anchor(offset + a), rightAnchor = this.anchor(offset + b);
+    const left = glyphs[current]!, right = glyphs[next]!;
+    if (left.advance === undefined || right.advance === undefined) throw new TypeError("cursive positioning requires glyph advances");
+    if (rightToLeft) {
+      const shift = leftAnchor[0] + left.x;
+      left.advanceX -= shift; left.x -= shift;
+      right.advance = rightAnchor[0] + right.x; right.advanceX = 0;
+    } else {
+      left.advance = leftAnchor[0] + left.x; left.advanceX = 0;
+      const shift = rightAnchor[0] + right.x;
+      right.advanceX -= shift; right.x -= shift;
+    }
+    const child = flags & 1 ? current : next, parent = flags & 1 ? next : current;
+    // Reroot the child's existing chain before attaching it to a new baseline.
+    // Relative offsets change sign when an edge changes direction.
+    let index = child, previous: number | undefined, relative = 0;
+    while (true) {
+      if (step()) yield;
+      const glyph = glyphs[index]!, ancestor = glyph.cursiveParent, y = glyph.y;
+      if (previous === undefined) delete glyph.cursiveParent;
+      else { glyph.cursiveParent = previous; glyph.y = -relative; }
+      if (ancestor === undefined || ancestor === parent) break;
+      previous = index; relative = y; index = ancestor;
+    }
+    const attached = glyphs[child]!;
+    attached.cursiveParent = parent;
+    attached.y = (flags & 1 ? -1 : 1) * (leftAnchor[1] - rightAnchor[1]);
+    delete attached.attachment;
+    if (glyphs[parent]!.cursiveParent === child) { delete glyphs[parent]!.cursiveParent; glyphs[parent]!.y = 0; }
+    return true;
   }
 
   private *attach(type: number, offset: number, glyphs: GlyphPosition[], current: number, flags: number, filter: number, step: () => boolean): Generator<void, boolean> {
@@ -51,6 +100,7 @@ export class GlyphPositioning extends OpenTypeLayout {
     if (!markAnchor || !baseAnchor) return false;
     const a = this.anchor(marks + markAnchor), b = this.anchor(anchorBase + baseAnchor);
     glyphs[current]!.attachment = { parent, x: b[0] - a[0], y: b[1] - a[1] };
+    delete glyphs[current]!.cursiveParent;
     return true;
   }
 
@@ -129,7 +179,7 @@ export class GlyphPositioning extends OpenTypeLayout {
     return current;
   }
 
-  private *context(type: number, offset: number, glyphs: GlyphPosition[], current: number, flags: number, filter: number, depth: number, step: () => boolean, allocate: (count: number) => void): Generator<void, number | null> {
+  private *context(type: number, offset: number, glyphs: GlyphPosition[], current: number, flags: number, filter: number, depth: number, step: () => boolean, allocate: (count: number) => void, rightToLeft: boolean): Generator<void, number | null> {
     const v = this.view, format = v.getUint16(offset), chained = type === 8;
     if (format < 1 || format > 3) throw new TypeError("unsupported GPOS context format");
     let set = offset, rules = 1, backClasses = 0, inputClasses = 0, lookClasses = 0;
@@ -186,14 +236,14 @@ export class GlyphPositioning extends OpenTypeLayout {
         if (step()) yield;
         const sequence = v.getUint16(cursor + i * 4), lookup = v.getUint16(cursor + i * 4 + 2), target = targets[sequence];
         if (target === undefined) throw new TypeError("invalid GPOS sequence index");
-        yield* this.lookup(lookup, glyphs, target, depth + 1, step, allocate);
+        yield* this.lookup(lookup, glyphs, target, depth + 1, step, allocate, rightToLeft);
       }
       return last + 1;
     }
     return null;
   }
 
-  private *lookup(index: number, glyphs: GlyphPosition[], current: number, depth: number, step: () => boolean, allocate: (count: number) => void): Generator<void, number | null> {
+  private *lookup(index: number, glyphs: GlyphPosition[], current: number, depth: number, step: () => boolean, allocate: (count: number) => void, rightToLeft: boolean): Generator<void, number | null> {
     if (depth > 32) throw new RangeError("GPOS lookup depth limit exceeded");
     if (step()) yield;
     const v = this.view, lookups = v.getUint16(8), lookupCount = v.getUint16(lookups);
@@ -217,10 +267,12 @@ export class GlyphPositioning extends OpenTypeLayout {
         if (right === glyphs.length) return null;
         const consumed = this.pair(offset, glyphs[current]!, glyphs[right]!);
         if (consumed) return consumed === 2 ? right + 1 : current + 1;
+      } else if (type === 3) {
+        if (yield* this.cursive(offset, glyphs, current, flags, filter, rightToLeft, step)) return current + 1;
       } else if (type === 4 || type === 5 || type === 6) {
         if (yield* this.attach(type, offset, glyphs, current, flags, filter, step)) return current + 1;
       } else if (type === 7 || type === 8) {
-        const next = yield* this.context(type, offset, glyphs, current, flags, filter, depth, step, allocate);
+        const next = yield* this.context(type, offset, glyphs, current, flags, filter, depth, step, allocate, rightToLeft);
         if (next !== null) return next;
       } else throw new TypeError("unsupported GPOS kerning lookup");
     }
@@ -231,11 +283,12 @@ export class GlyphPositioning extends OpenTypeLayout {
     // Native vertical text enables mark attachment but neither kern nor vkrn.
     const kerning = vertical ? undefined : yield* this.lookups([0x6b65726e], step, allocate, script, language);
     const marks = yield* this.lookups([0x6d61726b, 0x6d6b6d6b], step, allocate, script, language); // mark, mkmk
-    if (!kerning && !marks) return false;
-    const selected = new Set([...kerning ?? [], ...marks ?? []]);
+    const cursive = vertical ? undefined : yield* this.lookups([0x63757273], step, allocate, script, language); // curs
+    if (!kerning && !marks && !cursive) return false;
+    const selected = new Set([...kerning ?? [], ...marks ?? [], ...cursive ?? []]);
     for (const index of [...selected].sort((a, b) => a - b)) {
       if (step()) yield;
-      for (let i = 0; i < glyphs.length;) i = (yield* this.lookup(index, glyphs, i, 0, step, allocate)) ?? i + 1;
+      for (let i = 0; i < glyphs.length;) i = (yield* this.lookup(index, glyphs, i, 0, step, allocate, script === 0x61726162)) ?? i + 1;
     }
     return !!kerning;
   }

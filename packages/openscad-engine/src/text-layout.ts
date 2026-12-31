@@ -84,15 +84,7 @@ export function* layoutText(parameters: TextParameters, font: OpenTypeFont, step
     if (code === 0x200c || code === 0x200d) glyph.joinControl = code;
     positioned.push(glyph);
   }
-  if (rightToLeft) {
-    let cluster = 0;
-    for (let i = 0; i < characters.length; i++) {
-      if (step()) yield;
-      if (i && !markCharacter.test(characters[i]!) && characters[i] !== "\u200d") cluster++;
-      positioned[i]!.cluster = cluster;
-    }
-    yield* joinArabic(characters, positioned, step);
-  }
+  if (rightToLeft) yield* joinArabic(characters, positioned, step);
   yield* font.position(positioned, step, allocate, vertical, script, language, rightToLeft);
   let advance = 0, crossAdvance = 0, minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   let ascent = -Infinity, descent = Infinity;
@@ -111,7 +103,7 @@ export function* layoutText(parameters: TextParameters, font: OpenTypeFont, step
       maxX = Math.max(maxX, x + right); maxY = Math.max(maxY, y + top);
       ascent = Math.max(ascent, top); descent = Math.min(descent, bottom);
     }
-    advance += (verticalMetrics ? (placement.mark ? 0 : metric(verticalMetrics.advance)) - metric(placement.advanceY) : metric(font.advance(id)) + metric(placement.advanceX)) * parameters.spacing;
+    advance += (verticalMetrics ? (placement.mark ? 0 : metric(verticalMetrics.advance)) - metric(placement.advanceY) : metric(placement.advance!) + metric(placement.advanceX)) * parameters.spacing;
     crossAdvance += metric(verticalMetrics ? placement.advanceX : placement.advanceY) * parameters.spacing;
   }
   result.advance = vertical ? [crossAdvance * scale, -advance * scale] : [advance * scale, crossAdvance * scale];

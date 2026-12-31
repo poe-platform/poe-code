@@ -673,6 +673,11 @@ export function createSandboxPromise(
 
   promiseStates.set(sandboxPromise, {status: "pending"});
   const recordSettlement = (status: "fulfilled" | "rejected", value: SandboxValue) => {
+    const invocation = hostCallInvocations.get(sandboxPromise);
+    // The host has finished; only admitting its saved output remains retryable.
+    if (status === "rejected" && value instanceof SandboxError && value.code === "budgetExceeded" &&
+        invocation?.output !== undefined) return;
+    if (invocation !== undefined) delete invocation.output;
     promiseStates.set(sandboxPromise, { status, value });
     hostCallInvocations.delete(sandboxPromise);
     if (metadata.hostCall !== undefined && metadata.hostCallJournal?.pendingPromises.get(metadata.hostCall.id) === sandboxPromise)
@@ -2105,6 +2110,7 @@ function initializeDataMeasurement(
           const invocation = hostCallInvocations.get(value);
           if (invocation !== undefined) {
             visit(invocation.capability, depth + 1);
+            visit(invocation.output, depth + 1);
             visit(invocation.args, depth + 1);
             for (const frame of invocation.nested ?? []) {
               visit(frame.source, depth + 1);

@@ -612,6 +612,9 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         const frameId = (invocation.frame as {id: number}).id;
         if (consumers.has(frameId)) throw new TypeError("Cyclic native conversion frame.");
         consumers.add(frameId);
+        const hostOutput = child.kind === "reflection-frame" && child.operation === "Host.output";
+        if (hostOutput && !["host-function", "module-function"].includes(String(callee?.kind)))
+          throw new TypeError("Invalid host output continuation owner.");
         const hostAwait = child.kind === "reflection-frame" && child.operation === "Host.await";
         if (hostAwait && (record.joinedAwait === undefined || !["host-function", "module-function"].includes(String(callee?.kind))))
           throw new TypeError("Invalid joined host continuation owner.");
@@ -683,7 +686,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
               : callee.kind !== "promise-resolver" || (callee.promise as {id: number}).id !== progress.entries.promise?.id))
             throw new TypeError("Invalid promise resolution frame owner.");
         }
-        if (!(invocation === rootInvocation && expected?.kind === "field" && child.kind === "reflection-frame" && child.operation === "Reflect.defineProperty") && !hostAwait && !finallyCallback && !aggregateSettlement && !promiseResolution && !proxyOperation && !boundConstruction && !classConstruction && !functionConstruction &&
+        if (!(invocation === rootInvocation && expected?.kind === "field" && child.kind === "reflection-frame" && child.operation === "Reflect.defineProperty") && !hostAwait && !hostOutput && !finallyCallback && !aggregateSettlement && !promiseResolution && !proxyOperation && !boundConstruction && !classConstruction && !functionConstruction &&
             !(invocation === rootInvocation && (expected?.kind === "for-of" || expected?.kind === "yield-delegate") && expression.frame !== undefined && child.kind === "reflection-frame" && child.operation === "Promise.resolve") &&
             !(invocation === rootInvocation && expected?.kind === "class" && child.kind === "reflection-frame" &&
               child.operation === (expected.phase === "prototype" ? "Class.heritage" : expected.phase === "key" ? "Class.key" : "")) &&

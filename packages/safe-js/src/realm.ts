@@ -374,6 +374,7 @@ class RealmState {
 
   bridgeOptions = (): HostBridgeOptions => ({
     resources: this.resources,
+    hostInputIdentity: this.options.hostInputIdentity,
     budget: this.budget,
     compileOwner: this.lease.owner,
     signal: this.controller.signal,

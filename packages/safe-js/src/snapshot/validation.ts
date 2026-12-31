@@ -259,7 +259,7 @@ function validateDumpReferences(
   state: ValidationState,
   heapIds: Set<number>,
   heap: Record<string, unknown>,
-  role: "completed-node" | "completed-result" | "completed-reference" | "module-records" | "module-record" | "root" | "heap" | "heap-node" | "scope-chain" | "scope" | "scope-map" | "scope-cells" | "scope-cell" | "namespace-bindings" | "import-target" | "expressions" | "expression" | "continuation-call" | "function-environment" | "instance-fields" | "resource-state" | "property-map" | "data" = "data",
+  role: "completed-node" | "completed-result" | "completed-reference" | "module-records" | "module-record" | "root" | "heap" | "heap-node" | "scope-chain" | "scope" | "scope-map" | "scope-cells" | "scope-cell" | "namespace-bindings" | "import-target" | "expressions" | "expression" | "continuation-call" | "function-environment" | "instance-fields" | "resource-state" | "property-map" | "host-call" | "data" = "data",
   allowScopeReference = false,
   allowConstructionReference = false,
   allowThenableReference = false,
@@ -347,6 +347,7 @@ function validateDumpReferences(
     const childRole = role === "root" && key === "heap" ? "heap" : role === "heap" ? "heap-node"
       : role === "root" && key === "scopeChain" ? "scope-chain"
       : (role === "root" || role === "scope") && key === "bindings" ? "property-map"
+      : role === "heap-node" && record.kind === "pending-promise" && key === "hostCall" ? "host-call"
       : role === "heap-node" && key === "entries" && state.scopeResourceNodes?.has(record) ? "resource-state"
       : role === "heap-node" && propertyMapHeapKinds.has(record.kind) && key === "entries" ? "property-map"
       : role === "heap-node" && (record.kind === "guest-function" || record.kind === "guest-generator") && key === "environment" ? "function-environment"
@@ -382,7 +383,7 @@ function validateDumpReferences(
       role === "heap-node" && ((record.kind === "thenable-resolver" && key === "continuation") ||
         (record.kind === "pending-promise" && key === "thenable")),
       role === "heap-node" && ["guest-function", "guest-class", "guest-generator", "guest-array"].includes(String(record.kind)) && key === "dynamicSource",
-      ((key === "execution" && (role === "root" || role === "property-map")) || (role === "heap-node" && record.kind === "host-input" && key === "previous")) && (heap[String((entry as {id?: number})?.id)] as {kind?: string})?.kind === "host-input" ? "host-input" :
+      ((role === "host-call" && key === "output") || (role === "heap-node" && record.kind === "reflection-frame" && record.operation === "Host.output" && key === "state") || (key === "execution" && (role === "root" || role === "property-map")) || (role === "heap-node" && record.kind === "host-input" && key === "previous")) && (heap[String((entry as {id?: number})?.id)] as {kind?: string})?.kind === "host-input" ? "host-input" :
       entry === state.compilationRoot || role === "heap-node" && record.kind === "reflection-frame" && record.operation === "Eval.parse" && key === "state" ||
         state.compilationStates?.has(record) && key === "compilation" ? "dynamic-compilation"
         : (role === "continuation-call" || role === "expression" && (record.kind === "call" || record.kind === "tagged" || record.kind === "new")) && key === "consumer" ? "iterator-consumer"

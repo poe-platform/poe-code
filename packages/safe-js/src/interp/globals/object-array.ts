@@ -562,7 +562,11 @@ function createArrayGlobal(realmBudget: Budget): SandboxClosure {
     const release = retainValues(budget, () => [target, ...args, state as unknown as SandboxValue]);
     const finish = (): SandboxArray => {
       if (state.phase === "allocate") {
-        state.result = createArrayFromConstructorArgs(args, budget);
+        try {state.result = createArrayFromConstructorArgs(args, budget);}
+        catch (error) {
+          if (isFatalSandboxError(error) && (error.budget === "arrayLength" || error.budget === "dataSize")) resumableBudgetErrors.add(error);
+          throw error;
+        }
         state.phase = "install";
       }
       setSandboxPrototype(state.result!, state.prototype as object, budget, true, state.lookup ??= {});

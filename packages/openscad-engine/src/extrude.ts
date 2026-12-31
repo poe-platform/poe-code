@@ -51,12 +51,15 @@ export function* linearExtrude(region: Region, height: number, direction: Vec3, 
       let longest = 0;
       for (let i = 1; i < contour.length; i++) {
         if (budget.step()) yield;
-        if (lengths[i]! / subdivisions[i]! > lengths[longest]! / subdivisions[longest]!) longest = i;
+        if (lengths[i]! / (subdivisions[i]! + 0.5) > lengths[longest]! / (subdivisions[longest]! + 0.5)) longest = i;
       }
+      // Native splitOutlineByFn groups split scores within 0.1%, even when
+      // the original edge lengths or subdivision counts differ.
+      const score = lengths[longest]! / (subdivisions[longest]! + 0.5);
       const equal: number[] = [];
       for (let i = 0; i < contour.length; i++) {
         if (budget.step()) yield;
-        if (subdivisions[i] === subdivisions[longest] && Math.abs(lengths[i]! - lengths[longest]!) <= lengths[longest]! * 1e-12) equal.push(i);
+        if (lengths[i]! / (subdivisions[i]! + 0.5) >= score * 0.999) equal.push(i);
       }
       if (total + equal.length > Math.floor(target)) break;
       for (const i of equal) subdivisions[i] = subdivisions[i]! + 1;

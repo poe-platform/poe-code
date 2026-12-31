@@ -14,6 +14,7 @@ openscad mount.scad -o mount.wrl
 openscad mount.scad -o mount.pov --camera=30,-40,25,0,0,0
 openscad mount.scad -o mount.param
 openscad mount.scad -o mount.ast
+openscad motion.scad -o frame.png --animate 30
 openscad profile.scad -o profile.svg
 openscad profile.scad -o profile.pdf -O export-pdf/paper-size=letter
 ```
@@ -60,6 +61,15 @@ resolve from the SCAD file that imports them. Use `-d model.d` to export depende
 output options. Missing assets, invalid asset filenames and incompatible extrusion children
 report diagnostics while the remaining model renders; `--hardwarnings` rejects
 these incomplete models.
+Use `--animate N`, or the SDK's `animationFrames`, to render N frames with initial
+`$t` values `0/N` through `(N-1)/N`. Files are numbered from `frame00000.png`;
+model formats and standalone HTML use the same numbering. Echo output combines
+all frames in its original filename. Zero disables animation, and CLI selection
+overrides the SDK setting. Animated output requires filenames rather than stdout.
+Source assignments and explicit definitions can override `$t`. Input files and
+stdin are read once; all frames share the input and output byte budgets. The
+frame count multiplied by the number of outputs must fit `maxFiles`.
+
 Use `-p FILE -P SET`, or the SDK's `parameterFile` and `parameterSet`, to load
 saved OpenSCAD customizer presets from the virtual filesystem. A preset file
 contains `{"parameterSets":{"Large":{"diameter":"24"}}}`. Eligible literal

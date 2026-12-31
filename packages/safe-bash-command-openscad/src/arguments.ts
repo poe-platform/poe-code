@@ -13,6 +13,7 @@ export interface Arguments {
   dependencies?: string;
   parameterFile?: string;
   parameterSet?: string;
+  animationFrames?: number;
   quiet: boolean;
   hardwarnings: boolean;
   preview?: boolean;
@@ -31,6 +32,7 @@ export const help = `Usage: openscad [options] input.scad
   -D NAME=EXPRESSION       Override a model parameter; may be repeated
   -p FILE -P SET           Load a saved customizer parameter set
   --imgsize WIDTH,HEIGHT   PNG dimensions (default 800,600)
+  --animate FRAMES         Export numbered frames with $t from 0 to (FRAMES-1)/FRAMES
   --camera VALUES          PNG/HTML/POV eye,target (6) or target,rotation,distance (7)
   --projection o|p         Orthographic or perspective PNG/HTML/POV view
   --viewall --autocenter   Fit the model in the image (the default)
@@ -148,6 +150,10 @@ export function parseArguments(args: readonly string[]): Arguments {
       const dimensions = value().split(",").map(Number);
       if (dimensions.length !== 2 || !dimensions.every(n => Number.isSafeInteger(n) && n > 0)) throw new Error("--imgsize requires two positive integers");
       [result.width, result.height] = dimensions as [number, number];
+    } else if (!end && name === "--animate") {
+      const text = value(), count = Number(text);
+      if (!text.trim() || !Number.isSafeInteger(count) || count < 0) throw new Error("--animate requires a nonnegative safe integer");
+      result.animationFrames = count;
     } else if (!end && name === "--camera") {
       const camera = value().split(",").map(Number);
       if (![6, 7].includes(camera.length) || !camera.every(Number.isFinite) || camera.length === 7 && camera[6]! <= 0) throw new Error("--camera requires six finite coordinates or seven camera values with a positive distance");

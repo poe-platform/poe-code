@@ -38,9 +38,11 @@ export interface OpenScadCommandsOptions {
   readonly pdf?: PdfOptions;
   readonly svg?: SvgOptions;
   readonly camera?: Camera;
+  readonly animationFrames?: number;
 }
 
 export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): CommandDefinition {
+  if (options.animationFrames !== undefined && (!Number.isSafeInteger(options.animationFrames) || options.animationFrames < 0)) throw new RangeError("animationFrames must be a nonnegative safe integer");
   const limits: OpenScadLimits = {
     maxInputBytes: 16 * 1024 * 1024, maxOutputBytes: 128 * 1024 * 1024,
     maxNodes: 1_000_000, maxDepth: 256, maxFiles: 1024, maxIncludeDepth: 64,
@@ -78,181 +80,198 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
           const bytes = await collectBytes(readFuseFileStream(context.fs, filename, { signal: context.signal, maxBytes: limits.maxInputBytes - inputBytes }), { signal: context.signal, maxBytes: limits.maxInputBytes - inputBytes });
           inputBytes += bytes.length; files.set(filename, bytes); check(); return bytes;
         };
-        const write = async (bytes: Uint8Array, filename: string, sink = context.stdout): Promise<void> => {
+        const write = async (bytes: Uint8Array, filename: string, sink = context.stdout, append = false): Promise<void> => {
           check();
           if (bytes.length > limits.maxOutputBytes - outputBytes) throw new RangeError("output byte limit exceeded");
           outputBytes += bytes.length;
           try {
             if (filename === "-") await writeBytes(sink, bytes, context.signal);
-            else await writeFileOutput(context, bytes, data => writeFuseFile(context.fs, pathOf(context, filename), data, { signal: context.signal }));
+            else await writeFileOutput(context, bytes, data => writeFuseFile(context.fs, pathOf(context, filename), data, { signal: context.signal, flag: append ? "a" : "w" }));
           } catch (reason) { hostFailure = { reason }; throw reason; }
         };
         const diagnostics = async (text: string): Promise<void> => write(new TextEncoder().encode(text), "-", context.stderr);
-        const outputs = args.outputs.map(output => ({ ...output, preview: ["echo", "csg", "param", "png", "html"].includes(output.format)
-          ? args.preview ?? (output.format === "echo" || output.format === "csg" || output.format === "param") : false }));
-        const modes = new Map<boolean, { geometry: Geometry | undefined; echoes: string; csg: string; parameters: string }>();
-        let ast = "";
-        const hardWarning = new Error("stopped because --hardwarnings is enabled");
-        try {
-          if (args.outputs.length > limits.maxFiles) throw new RangeError("output file limit exceeded");
-          const bytes = args.input === "-" ? await collectBytes(context.stdin, { signal: context.signal, maxBytes: limits.maxInputBytes }) : await readFile(args.input);
-          if (args.input === "-") inputBytes += bytes.length;
-          const filename = args.input === "-" ? pathOf(context, "stdin.scad") : pathOf(context, args.input);
-          const libraryPaths = [...options.libraryPaths ?? [], ...context.env.OPENSCADPATH?.split(":").filter(Boolean) ?? []].map(path => pathOf(context, path));
-          const source = decodeScadSource(bytes);
-          let definitions = args.defines.map(definition => `${definition};`).join("\n");
-          const schemaDefinitions = definitions;
-          let parameterValues: Record<string, ScadValue> = {};
-          const parameterWarnings = new Set<string>();
-          const parameterFile = args.parameterFile ?? options.parameterFile, parameterSet = args.parameterSet ?? options.parameterSet;
-          if (parameterFile && parameterSet) {
-            let saved: unknown;
-            try { saved = JSON.parse(decodeScadSource(await readFile(parameterFile))); }
-            catch (error) {
-              context.signal.throwIfAborted();
-              if (!(error instanceof SyntaxError) && !(error && typeof error === "object" && "code" in error && error.code === "ENOENT")) throw error;
-              await diagnostics(`ERROR: Cannot open Parameter Set '${parameterFile}': ${error instanceof Error ? error.message : String(error)}\n`);
+        const animationFrames = args.animationFrames ?? options.animationFrames ?? 0, frameCount = Math.max(1, animationFrames);
+        const targetFiles = new Set<string>();
+        let source: string | undefined;
+        for (let frame = 0; frame < frameCount; frame++) {
+          if (frame) await new Promise<void>(resolve => setTimeout(resolve, 0));
+          const outputs = args.outputs.map(output => {
+            let filename = output.filename;
+            if (animationFrames && output.format !== "echo") {
+              const dot = filename.lastIndexOf("."), extension = dot > filename.lastIndexOf("/") + 1 ? dot : filename.length;
+              filename = filename.slice(0, extension) + String(frame).padStart(5, "0") + filename.slice(extension);
             }
-            if (saved && typeof saved === "object" && "parameterSets" in saved && saved.parameterSets && typeof saved.parameterSets === "object"
-              && Object.hasOwn(saved.parameterSets, parameterSet)) {
-              const values: unknown = (saved.parameterSets as Record<string, unknown>)[parameterSet];
-              if (values && typeof values === "object" && !Array.isArray(values)) {
-                const customizer = await customizerDefinitions(source, values as Record<string, unknown>, { ...limits, maxSourceBytes: limits.maxInputBytes, filename,
-                  defines: options.defines ?? {}, definitions, signal: context.signal });
-                definitions += "\n" + customizer.definitions;
-                parameterValues = customizer.values;
-                for (const warning of customizer.warnings) parameterWarnings.add(warning);
-                if (!args.quiet) for (const warning of customizer.warnings) await diagnostics(`WARNING: ${warning}\n`);
-                if (args.hardwarnings && customizer.warnings.length) throw new Error("stopped because --hardwarnings is enabled");
+            return { ...output, filename, preview: ["echo", "csg", "param", "png", "html"].includes(output.format)
+              ? args.preview ?? (output.format === "echo" || output.format === "csg" || output.format === "param") : false };
+          });
+          const modes = new Map<boolean, { geometry: Geometry | undefined; echoes: string; csg: string; parameters: string }>();
+          let ast = "";
+          const hardWarning = new Error("stopped because --hardwarnings is enabled");
+          try {
+            if (args.outputs.length > Math.floor(limits.maxFiles / frameCount)) throw new RangeError("output file limit exceeded");
+            if (animationFrames && args.outputs.some(output => output.filename === "-")) throw new Error("--animate is not supported when exporting to stdout");
+            if (source === undefined) {
+              const bytes = args.input === "-" ? await collectBytes(context.stdin, { signal: context.signal, maxBytes: limits.maxInputBytes }) : await readFile(args.input);
+              if (args.input === "-") inputBytes += bytes.length;
+              source = decodeScadSource(bytes);
+            }
+            const filename = args.input === "-" ? pathOf(context, "stdin.scad") : pathOf(context, args.input);
+            const libraryPaths = [...options.libraryPaths ?? [], ...context.env.OPENSCADPATH?.split(":").filter(Boolean) ?? []].map(path => pathOf(context, path));
+            let definitions = args.defines.map(definition => `${definition};`).join("\n");
+            const schemaDefinitions = definitions;
+            let parameterValues: Record<string, ScadValue> = {};
+            const parameterWarnings = new Set<string>();
+            const parameterFile = args.parameterFile ?? options.parameterFile, parameterSet = args.parameterSet ?? options.parameterSet;
+            if (parameterFile && parameterSet) {
+              let saved: unknown;
+              try { saved = JSON.parse(decodeScadSource(await readFile(parameterFile))); }
+              catch (error) {
+                context.signal.throwIfAborted();
+                if (!(error instanceof SyntaxError) && !(error && typeof error === "object" && "code" in error && error.code === "ENOENT")) throw error;
+                await diagnostics(`ERROR: Cannot open Parameter Set '${parameterFile}': ${error instanceof Error ? error.message : String(error)}\n`);
+              }
+              if (saved && typeof saved === "object" && "parameterSets" in saved && saved.parameterSets && typeof saved.parameterSets === "object"
+                && Object.hasOwn(saved.parameterSets, parameterSet)) {
+                const values: unknown = (saved.parameterSets as Record<string, unknown>)[parameterSet];
+                if (values && typeof values === "object" && !Array.isArray(values)) {
+                  const customizer = await customizerDefinitions(source, values as Record<string, unknown>, { ...limits, maxSourceBytes: limits.maxInputBytes, filename,
+                    defines: options.defines ?? {}, definitions, signal: context.signal });
+                  definitions += "\n" + customizer.definitions;
+                  parameterValues = customizer.values;
+                  for (const warning of customizer.warnings) parameterWarnings.add(warning);
+                  if (!args.quiet) for (const warning of customizer.warnings) await diagnostics(`WARNING: ${warning}\n`);
+                  if (args.hardwarnings && customizer.warnings.length) throw new Error("stopped because --hardwarnings is enabled");
+                }
               }
             }
-          }
-          if (outputs.some(output => output.format === "ast")) {
-            const pending: Diagnostic[] = [];
-            let diagnosticBytes = 0;
-            try {
-              ast = await exportSyntax(source, definitions, options.defines ?? {}, { ...limits, filename,
-                maxSourceBytes: limits.maxInputBytes, maxOutputBytes: limits.maxOutputBytes - outputBytes, signal: context.signal,
-                onDiagnostic(diagnostic) {
-                  if (!outputs.every(output => output.format === "ast")) return;
-                  if (!args.quiet) {
-                    diagnosticBytes += new TextEncoder().encode(`${diagnostic.severity.toUpperCase()}: ${diagnostic.message} in file ${diagnostic.location.file}, line ${diagnostic.location.line}\n`).length;
-                    if (diagnosticBytes > limits.maxOutputBytes - outputBytes) throw new RangeError("output byte limit exceeded");
-                    pending.push(diagnostic);
-                  }
-                  if (args.hardwarnings) throw hardWarning;
-                }
-              });
-            } finally {
-              if (!args.quiet) for (const diagnostic of pending) await diagnostics(`${diagnostic.severity.toUpperCase()}: ${diagnostic.message} in file ${diagnostic.location.file}, line ${diagnostic.location.line}\n`);
-            }
-          }
-          // Evaluate at most once per mode, sharing input reads and output accounting.
-          for (const preview of new Set(outputs.filter(output => output.format !== "ast").map(output => output.preview))) {
-            let geometry: Geometry | undefined, echoes = "", csg = "", parameters = "";
-            const pendingDiagnostics: Uint8Array[] = [];
-            let diagnosticBytes = 0;
-            const queueDiagnostic = (text: string): void => {
-              const bytes = new TextEncoder().encode(text);
-              if (bytes.length > limits.maxOutputBytes - outputBytes - diagnosticBytes) throw new RangeError("output byte limit exceeded");
-              diagnosticBytes += bytes.length;
-              pendingDiagnostics.push(bytes);
-            };
-            const onDiagnostic = (diagnostic: Diagnostic): void => {
-              if (!args.quiet) queueDiagnostic(`${diagnostic.severity.toUpperCase()}: ${diagnostic.message} in file ${diagnostic.location.file}, line ${diagnostic.location.line}\n`);
-              if (args.hardwarnings) throw hardWarning;
-            };
-            const flushDiagnostics = async (): Promise<void> => {
-              for (const bytes of pendingDiagnostics) await write(bytes, "-", context.stderr);
-              pendingDiagnostics.length = 0;
-              diagnosticBytes = 0;
-            };
-            let evaluation;
-            try {
-              if (outputs.some(output => output.preview === preview && output.format === "param")) parameters = JSON.stringify(await extractParameters(source, {
-                ...limits, maxSourceBytes: limits.maxInputBytes, filename, defines: options.defines ?? {}, definitions: schemaDefinitions,
-                values: parameterValues, ...(args.title !== undefined ? { title: args.title } : {}), signal: context.signal,
-                onDiagnostic(diagnostic) {
-                  // Evaluation reports syntax diagnostics; preset loading may already report adjusted bounds.
-                  if (diagnostic.message.startsWith('Parameter "') && !parameterWarnings.has(diagnostic.message)) onDiagnostic(diagnostic);
-                }
-              }));
-              evaluation = await evaluateScad(source, { ...limits, maxSourceBytes: limits.maxInputBytes, filename, readFile, libraryPaths,
-                defines: options.defines ?? {}, preview, definitions, signal: context.signal, onDiagnostic,
-                onEcho(echo) {
-                  if (!args.quiet) {
-                    echoes += `${echo.text}\n`;
-                    if (!args.outputs.some(output => output.format === "echo")) queueDiagnostic(`${echo.text}\n`);
-                  }
-                }
-              });
-            } catch (error) {
-              context.signal.throwIfAborted();
-              if (!outputs.every(output => output.format === "param" || output.format === "ast") || !(error instanceof ScadEvaluationError)
-                || !error.message.startsWith(`${error.location.file}:${error.location.line}:${error.location.column}: Assertion failed`)) throw error;
-              queueDiagnostic(`ERROR: ${error.message}\n`);
-            } finally { await flushDiagnostics(); }
-            check();
-            if (outputs.some(output => output.preview === preview && output.format === "csg"))
-              csg = await exportCsg(evaluation!.scene, { ...limits, filename, maxOutputBytes: limits.maxOutputBytes - outputBytes, signal: context.signal });
-            if (outputs.some(output => output.preview === preview && output.format !== "echo" && output.format !== "csg" && output.format !== "param" && output.format !== "ast")) {
+            if (outputs.some(output => output.format === "ast")) {
+              const pending: Diagnostic[] = [];
+              let diagnosticBytes = 0;
               try {
-                geometry = await buildGeometry(evaluation!.scene, { ...limits, maxAssetBytes: limits.maxInputBytes, maxAssetFiles: limits.maxFiles, fonts: evaluation!.fonts, readFile, signal: context.signal,
-                  onDiagnostic
+                ast = await exportSyntax(source, definitions, options.defines ?? {}, { ...limits, filename,
+                  maxSourceBytes: limits.maxInputBytes, maxOutputBytes: limits.maxOutputBytes - outputBytes, signal: context.signal,
+                  onDiagnostic(diagnostic) {
+                    if (!outputs.every(output => output.format === "ast")) return;
+                    if (!args.quiet) {
+                      diagnosticBytes += new TextEncoder().encode(`${diagnostic.severity.toUpperCase()}: ${diagnostic.message} in file ${diagnostic.location.file}, line ${diagnostic.location.line}\n`).length;
+                      if (diagnosticBytes > limits.maxOutputBytes - outputBytes) throw new RangeError("output byte limit exceeded");
+                      pending.push(diagnostic);
+                    }
+                    if (args.hardwarnings) throw hardWarning;
+                  }
                 });
+              } finally {
+                if (!args.quiet) for (const diagnostic of pending) await diagnostics(`${diagnostic.severity.toUpperCase()}: ${diagnostic.message} in file ${diagnostic.location.file}, line ${diagnostic.location.line}\n`);
+              }
+            }
+            // Evaluate at most once per mode, sharing input reads and output accounting.
+            for (const preview of new Set(outputs.filter(output => output.format !== "ast").map(output => output.preview))) {
+              let geometry: Geometry | undefined, echoes = "", csg = "", parameters = "";
+              const pendingDiagnostics: Uint8Array[] = [];
+              let diagnosticBytes = 0;
+              const queueDiagnostic = (text: string): void => {
+                const bytes = new TextEncoder().encode(text);
+                if (bytes.length > limits.maxOutputBytes - outputBytes - diagnosticBytes) throw new RangeError("output byte limit exceeded");
+                diagnosticBytes += bytes.length;
+                pendingDiagnostics.push(bytes);
+              };
+              const onDiagnostic = (diagnostic: Diagnostic): void => {
+                if (!args.quiet) queueDiagnostic(`${diagnostic.severity.toUpperCase()}: ${diagnostic.message} in file ${diagnostic.location.file}, line ${diagnostic.location.line}\n`);
+                if (args.hardwarnings) throw hardWarning;
+              };
+              const flushDiagnostics = async (): Promise<void> => {
+                for (const bytes of pendingDiagnostics) await write(bytes, "-", context.stderr);
+                pendingDiagnostics.length = 0;
+                diagnosticBytes = 0;
+              };
+              let evaluation;
+              try {
+                if (outputs.some(output => output.preview === preview && output.format === "param")) parameters = JSON.stringify(await extractParameters(source, {
+                  ...limits, maxSourceBytes: limits.maxInputBytes, filename, defines: options.defines ?? {}, definitions: schemaDefinitions,
+                  values: parameterValues, ...(args.title !== undefined ? { title: args.title } : {}), signal: context.signal,
+                  onDiagnostic(diagnostic) {
+                    // Evaluation reports syntax diagnostics; preset loading may already report adjusted bounds.
+                    if (diagnostic.message.startsWith('Parameter "') && !parameterWarnings.has(diagnostic.message)) onDiagnostic(diagnostic);
+                  }
+                }));
+                evaluation = await evaluateScad(source, { ...limits, maxSourceBytes: limits.maxInputBytes, filename, readFile, libraryPaths,
+                  defines: options.defines ?? {}, preview, time: frame / frameCount, definitions, signal: context.signal, onDiagnostic,
+                  onEcho(echo) {
+                    if (!args.quiet) {
+                      echoes += `${echo.text}\n`;
+                      if (!args.outputs.some(output => output.format === "echo")) queueDiagnostic(`${echo.text}\n`);
+                    }
+                  }
+                });
+              } catch (error) {
+                context.signal.throwIfAborted();
+                if (!outputs.every(output => output.format === "param" || output.format === "ast") || !(error instanceof ScadEvaluationError)
+                  || !error.message.startsWith(`${error.location.file}:${error.location.line}:${error.location.column}: Assertion failed`)) throw error;
+                queueDiagnostic(`ERROR: ${error.message}\n`);
               } finally { await flushDiagnostics(); }
-              if (!geometry || (geometry.dimension === 3 ? !geometry.faces.length : !geometry.contours.length)) {
-                if (!args.quiet) await diagnostics("openscad: top level object is empty\n");
+              check();
+              if (outputs.some(output => output.preview === preview && output.format === "csg"))
+                csg = await exportCsg(evaluation!.scene, { ...limits, filename, maxOutputBytes: limits.maxOutputBytes - outputBytes, signal: context.signal });
+              if (outputs.some(output => output.preview === preview && output.format !== "echo" && output.format !== "csg" && output.format !== "param" && output.format !== "ast")) {
+                try {
+                  geometry = await buildGeometry(evaluation!.scene, { ...limits, maxAssetBytes: limits.maxInputBytes, maxAssetFiles: limits.maxFiles, fonts: evaluation!.fonts, readFile, signal: context.signal,
+                    onDiagnostic
+                  });
+                } finally { await flushDiagnostics(); }
+                if (!geometry || (geometry.dimension === 3 ? !geometry.faces.length : !geometry.contours.length)) {
+                  if (!args.quiet) await diagnostics("openscad: top level object is empty\n");
+                  return { exitCode: 1 };
+                }
+              }
+              modes.set(preview, { geometry, echoes, csg, parameters });
+            }
+          } catch (error) {
+            context.signal.throwIfAborted(); if (hostFailure) throw hostFailure.reason;
+            if (!args.quiet || error !== hardWarning) await writeBytes(context.stderr, new TextEncoder().encode(`openscad: ${error instanceof Error ? error.message : String(error)}\n`), context.signal);
+            return { exitCode: 1 };
+          }
+          for (const output of outputs) {
+            targetFiles.add(output.filename);
+            if (output.format === "ast") {
+              try { await write(new TextEncoder().encode(ast), output.filename); }
+              catch (error) {
+                context.signal.throwIfAborted(); if (hostFailure) throw hostFailure.reason;
+                await writeBytes(context.stderr, new TextEncoder().encode(`openscad: ${error instanceof Error ? error.message : String(error)}\n`), context.signal);
                 return { exitCode: 1 };
               }
+              continue;
             }
-            modes.set(preview, { geometry, echoes, csg, parameters });
-          }
-        } catch (error) {
-          context.signal.throwIfAborted(); if (hostFailure) throw hostFailure.reason;
-          if (!args.quiet || error !== hardWarning) await writeBytes(context.stderr, new TextEncoder().encode(`openscad: ${error instanceof Error ? error.message : String(error)}\n`), context.signal);
-          return { exitCode: 1 };
-        }
-        for (const output of outputs) {
-          if (output.format === "ast") {
-            try { await write(new TextEncoder().encode(ast), output.filename); }
-            catch (error) {
+            const { geometry, echoes, csg, parameters } = modes.get(output.preview)!;
+            let bytes: Uint8Array;
+            try {
+              check();
+              const controls = { ...limits, maxOutputBytes: limits.maxOutputBytes - outputBytes, signal: context.signal };
+              let camera: Camera | undefined;
+              if ((output.format === "png" || output.format === "html" || output.format === "pov") && (args.camera || args.projection || options.camera)) {
+                camera = args.camera || !options.camera ? imageCamera(geometry!, args) : options.camera;
+                if (args.projection) camera = { ...camera, projection: args.projection };
+              }
+              if (output.format === "echo") bytes = new TextEncoder().encode(echoes);
+              else if (output.format === "param") bytes = new TextEncoder().encode(parameters);
+              else if (output.format === "csg") bytes = new TextEncoder().encode(csg);
+              else if (output.format === "png") bytes = encodePng(await renderImage(geometry!, { ...controls, width: args.width, height: args.height, ...(camera ? { camera } : {}) }), controls.maxOutputBytes);
+              else if (output.format === "html") bytes = new TextEncoder().encode(await exportHtml(geometry!, { ...controls, ...(camera ? { camera } : {}), ...(args.title !== undefined ? { title: args.title } : {}) }));
+              else bytes = await exportGeometry(geometry!, { ...controls, format: output.format, ...(camera ? { camera } : {}), ...(args.title !== undefined ? { title: args.title } : {}), pdf: {
+                filename: args.input === "-" ? "stdin.scad" : args.input.split("/").at(-1)!, ...options.pdf,
+                ...(args.title !== undefined ? { title: args.title } : {}), ...args.pdf
+              }, svg: { ...options.svg, ...args.svg } });
+              if (bytes.length > controls.maxOutputBytes) throw new RangeError("output byte limit exceeded");
+            } catch (error) {
               context.signal.throwIfAborted(); if (hostFailure) throw hostFailure.reason;
               await writeBytes(context.stderr, new TextEncoder().encode(`openscad: ${error instanceof Error ? error.message : String(error)}\n`), context.signal);
               return { exitCode: 1 };
             }
-            continue;
+            await write(bytes, output.filename, context.stdout, output.format === "echo" && frame > 0);
           }
-          const { geometry, echoes, csg, parameters } = modes.get(output.preview)!;
-          let bytes: Uint8Array;
-          try {
-            check();
-            const controls = { ...limits, maxOutputBytes: limits.maxOutputBytes - outputBytes, signal: context.signal };
-            let camera: Camera | undefined;
-            if ((output.format === "png" || output.format === "html" || output.format === "pov") && (args.camera || args.projection || options.camera)) {
-              camera = args.camera || !options.camera ? imageCamera(geometry!, args) : options.camera;
-              if (args.projection) camera = { ...camera, projection: args.projection };
-            }
-            if (output.format === "echo") bytes = new TextEncoder().encode(echoes);
-            else if (output.format === "param") bytes = new TextEncoder().encode(parameters);
-            else if (output.format === "csg") bytes = new TextEncoder().encode(csg);
-            else if (output.format === "png") bytes = encodePng(await renderImage(geometry!, { ...controls, width: args.width, height: args.height, ...(camera ? { camera } : {}) }), controls.maxOutputBytes);
-            else if (output.format === "html") bytes = new TextEncoder().encode(await exportHtml(geometry!, { ...controls, ...(camera ? { camera } : {}), ...(args.title !== undefined ? { title: args.title } : {}) }));
-            else bytes = await exportGeometry(geometry!, { ...controls, format: output.format, ...(camera ? { camera } : {}), ...(args.title !== undefined ? { title: args.title } : {}), pdf: {
-              filename: args.input === "-" ? "stdin.scad" : args.input.split("/").at(-1)!, ...options.pdf,
-              ...(args.title !== undefined ? { title: args.title } : {}), ...args.pdf
-            }, svg: { ...options.svg, ...args.svg } });
-            if (bytes.length > controls.maxOutputBytes) throw new RangeError("output byte limit exceeded");
-          } catch (error) {
-            context.signal.throwIfAborted(); if (hostFailure) throw hostFailure.reason;
-            await writeBytes(context.stderr, new TextEncoder().encode(`openscad: ${error instanceof Error ? error.message : String(error)}\n`), context.signal);
-            return { exitCode: 1 };
-          }
-          await write(bytes, output.filename);
         }
         if (args.dependencies) {
           const escape = (path: string): string => path.replaceAll("\\", "\\\\").replaceAll("$", "$$").replaceAll("#", "\\#").replaceAll(" ", "\\ ").replaceAll(":", "\\:");
-          const targets = args.outputs.map(output => escape(output.filename)).join(" ");
+          const targets = [...targetFiles].map(escape).join(" ");
           await write(new TextEncoder().encode(`${targets}: ${[...files.keys()].map(escape).join(" ")}\n`), args.dependencies);
         }
         return { exitCode: 0 };

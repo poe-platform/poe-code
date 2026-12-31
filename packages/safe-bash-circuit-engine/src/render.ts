@@ -818,10 +818,11 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         : [[mx, my - (element.kind === "led" ? 38 : 24)], [mx, my + 30]];
       if (!vertical && (element.kind === "ammeter" || element.kind === "probe" && element.flags & 2))
         candidates.push([mx + halfWidth + 24, my + 4], [mx - halfWidth - 24, my + 4]);
+      candidates.push([mx, Math.min(y, ey) - 12], [mx, Math.max(y, ey) + 30], [Math.min(x, ex) - halfWidth - 24, my + 4], [Math.max(x, ex) + halfWidth + 24, my + 4]);
       const sides = [...candidates];
       for (const shift of [-20, 20, -40, 40]) for (const side of sides) {
         candidates.push([side[0]!, side[1]! + shift]);
-        if (element.kind === "mosfet" || element.kind === "jfet" || element.kind === "potentiometer" || element.kind === "resistor" || element.kind === "diode") candidates.push([side[0]! + shift, side[1]!]);
+        if (element.kind === "mosfet" || element.kind === "jfet" || element.kind === "potentiometer" || element.kind === "resistor" || element.kind === "diode" || element.kind === "led") candidates.push([side[0]! + shift, side[1]!]);
       }
       let position = candidates[0]!, best = Infinity;
       for (const candidate of candidates) {
@@ -829,6 +830,15 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         const intersects = (left: number, top: number, right: number, bottom: number): boolean => box.left < right && box.right > left && box.top < bottom && box.bottom > top;
         let penalty = labelBoxes.filter(b => intersects(b.left, b.top, b.right, b.bottom)).length * 10;
         for (const other of circuit.elements) {
+          if (other.kind === "diode" || other.kind === "led" || other.kind === "resistor") {
+            const dx = other.end[0] - other.start[0], dy = other.end[1] - other.start[1], length = Math.hypot(dx, dy) || 1;
+            const cx = (other.start[0] + other.end[0]) / 2, cy = (other.start[1] + other.end[1]) / 2;
+            const half = Math.min(18, length / 2);
+            const corners = other.kind === "resistor" ? [[-half, -6], [half, 6]] : [[-10, other.kind === "led" ? -25 : -12], [other.kind === "led" ? 20 : 10, 12]];
+            const points = corners.flatMap(([x]) => corners.map(([, y]) => [cx + x! * dx / length - y! * dy / length, cy + x! * dy / length + y! * dx / length]));
+            if (intersects(Math.min(...points.map(p => p[0]!)) - 3, Math.min(...points.map(p => p[1]!)) - 3,
+              Math.max(...points.map(p => p[0]!)) + 3, Math.max(...points.map(p => p[1]!)) + 3)) penalty += 4;
+          }
           if ((other.kind === "ammeter" || other.kind === "probe") && other.flags & 2) {
             const cx = (other.start[0] + other.end[0]) / 2, cy = (other.start[1] + other.end[1]) / 2;
             if (intersects(cx - 16, cy - 16, cx + 16, cy + 16)) penalty += 4;
@@ -839,7 +849,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
             const cy = terminal ? other.end[1] : (other.start[1] + other.end[1]) / 2;
             if (intersects(cx - 20, cy - 20, cx + 20, cy + 20)) penalty += 4;
           }
-          if ((other === element && !["mosfet", "jfet", "potentiometer", "resistor"].includes(element.kind)) || ["text", "box", "line"].includes(other.kind)) continue;
+          if ((other === element && !["mosfet", "jfet", "potentiometer", "resistor", "diode", "led"].includes(element.kind)) || ["text", "box", "line"].includes(other.kind)) continue;
           if (other.kind === "ground" || other.type === "w" || other.kind === "rail" && other.params[0] === 0) {
             const segments: [Point, Point][] = [[other.start, other.end]];
             if (other.kind === "ground") {

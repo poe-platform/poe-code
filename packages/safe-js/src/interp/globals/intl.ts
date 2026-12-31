@@ -1,6 +1,6 @@
 import {currencies} from "../../intl-data/dist/numberformat.js";
 import { retainValues } from "../resources.js";
-import type { Budget } from "../budget.js";
+import { isFatalSandboxError, resumableBudgetErrors, type Budget } from "../budget.js";
 import { createLocaleConstructor } from "./intl-locale.js";
 import { createCollatorConstructor } from "./intl-collator.js";
 import { createNumberFormatConstructor } from "./intl-numberformat.js";
@@ -32,7 +32,7 @@ export function createIntlGlobal(budget: Budget, now: ReturnType<typeof createSa
     supportedValuesOf: async ([key], context) => {
       const executionBudget = budget.forExecution(context?.execution?.budget ?? budget);
       const frame = context?.reflectionFrame;
-      const state = (frame?.state ?? {phase: "convert", index: 0}) as {phase: string; index: number; text?: string};
+      const state = (frame?.state ?? {phase: "convert", index: 0}) as {phase: string; index: number; text?: string; result?: string[]};
       if (frame !== undefined) frame.state = state;
       const release = retainValues(executionBudget, () => [state]);
       try {
@@ -43,18 +43,26 @@ export function createIntlGlobal(budget: Budget, now: ReturnType<typeof createSa
           state.phase = "scan";
         }
         while (state.index < state.text!.length) {executionBudget.visitNode(); state.index++;}
-        let values = supportedValuesOf(state.text as Parameters<typeof supportedValuesOf>[0]);
-        // ECMA-402's calendar table excludes these older ICU calendar types.
-        if (state.text === "calendar") values = values.filter(value => value !== "islamic" && value !== "islamic-rgsa");
-        if (state.text === "currency") values.push(...currencies);
-        if (state.text === "unit") values.push("microsecond", "nanosecond");
-        if (state.text === "timeZone") {
-          values.push("UTC");
-          for (let offset = -14; offset <= 12; offset++) {
-            if (offset !== 0) values.push(`Etc/GMT${offset > 0 ? "+" : ""}${offset}`);
+        if (state.result === undefined) {
+          let values = supportedValuesOf(state.text as Parameters<typeof supportedValuesOf>[0]);
+          // ECMA-402's calendar table excludes these older ICU calendar types.
+          if (state.text === "calendar") values = values.filter(value => value !== "islamic" && value !== "islamic-rgsa");
+          if (state.text === "currency") values.push(...currencies);
+          if (state.text === "unit") values.push("microsecond", "nanosecond");
+          if (state.text === "timeZone") {
+            values.push("UTC");
+            for (let offset = -14; offset <= 12; offset++) {
+              if (offset !== 0) values.push(`Etc/GMT${offset > 0 ? "+" : ""}${offset}`);
+            }
           }
+          state.result = state.text === "unit" || state.text === "timeZone" || state.text === "currency" ? [...new Set(values)].sort() : values;
         }
-        return allocateIntrinsicData(state.text === "unit" || state.text === "timeZone" || state.text === "currency" ? [...new Set(values)].sort() : values, executionBudget);
+        try {return allocateIntrinsicData(state.result, executionBudget);}
+        catch (error) {
+          if (frame !== undefined && isFatalSandboxError(error) && (error.budget === "stringLength" || error.budget === "arrayLength"))
+            resumableBudgetErrors.add(error);
+          throw error;
+        }
       } finally { release(); }
     }
   };

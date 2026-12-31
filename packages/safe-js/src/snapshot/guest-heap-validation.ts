@@ -5268,8 +5268,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (progress.phase === "convert") {
         if (index !== 0 || progress.value !== undefined || node.conversion === undefined)
           throw new TypeError("Invalid Date.parse conversion.");
-      } else if (progress.phase !== "parse" || typeof progress.value !== "string" ||
-          index > progress.value.length || node.conversion !== undefined || node.call !== undefined)
+      } else if (progress.phase !== "parse" && progress.phase !== "admit" || typeof progress.value !== "string" ||
+          (progress.phase === "admit" ? index !== 0 : index > progress.value.length) || node.conversion !== undefined || node.call !== undefined)
         throw new TypeError("Invalid Date.parse position.");
     }
     if (node.operation === "Object.create" || node.operation === "Object.defineProperties") {

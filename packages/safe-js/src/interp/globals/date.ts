@@ -8,7 +8,7 @@ import { createDataCheckpoint } from "../data-checkpoint.js";
 import { createSandboxTemporalInstant } from "../temporal-instant.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
 import { formatDateLocale } from "../date-locale.js";
-import { objectToPrimitive, sandboxNumber, sandboxString } from "../string-coercion.js";
+import { objectToPrimitive, sandboxNumber } from "../string-coercion.js";
 import { createSandboxBox } from "../boxed.js";
 import { invokeBuiltinClosure } from "../builtin-call.js";
 import { createIntrinsicObject, getSandboxPropertyDescriptor, installDatePrototype, materializeFunctionProperties, setSandboxPrototype } from "../object-model.js";
@@ -150,9 +150,21 @@ export function createDateGlobal(
         const release = retainValues(budget, () => [state.value]);
         try {
           if (state.phase === "convert") {
-            state.value = await sandboxString(value, budget, context, new Set(),
-              frame === undefined ? undefined : frame.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+            const primitive = value !== null && typeof value === "object"
+              ? await objectToPrimitive(value, budget, context, new Set(), "string", false,
+                frame === undefined ? undefined : frame.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}) : value;
+            if (typeof primitive === "symbol") throw new TypeError("Cannot convert a Symbol value to a string");
+            if (typeof primitive === "function") throw new TypeError("Expected a sandbox value.");
+            state.value = String(primitive);
             if (frame !== undefined) delete frame.conversion;
+            state.phase = "admit";
+          }
+          if (state.phase === "admit") {
+            try {budget.allocateString(state.value!);}
+            catch (error) {
+              if (frame !== undefined && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+              throw error;
+            }
             state.phase = "parse";
           }
           return parseDate(state.value, budget, state);

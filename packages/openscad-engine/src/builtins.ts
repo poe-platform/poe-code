@@ -157,9 +157,9 @@ export const builtins: Readonly<Record<string, Builtin>> = {
     const ratio = (key - lower[0]) / (upper[0] - lower[0]);
     return binary("+", binary("*", lower[1], 1 - ratio, allocate), binary("*", upper[1], ratio, allocate), allocate);
   } },
-  version: { parameters: [], evaluate: () => [2026, 11, 0] },
+  version: { parameters: [], variadic: true, evaluate: () => [2026, 11] },
   version_num: { parameters: [], variadic: true, evaluate: args => {
-    const value = args.length ? args[0] : [2026, 11, 0];
-    return Array.isArray(value) && value.every(item => typeof item === "number") ? (value[0] ?? 0) * 10000 + (value[1] ?? 0) * 100 + (value[2] ?? 0) : undefined;
+    const value = args.length ? args[0] : [2026, 11];
+    return Array.isArray(value) && (value.length === 2 || value.length === 3) && value.every(item => typeof item === "number") ? value[0]! * 10000 + value[1]! * 100 + (value[2] ?? 0) : undefined;
   } }
 };

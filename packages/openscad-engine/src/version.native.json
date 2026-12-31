@@ -1,0 +1,137 @@
+{
+  "reference": "OpenSCAD 2026.11-RC1",
+  "cases": [
+    {
+      "source": "echo(version());",
+      "records": [
+        "ECHO: [2026, 11]"
+      ]
+    },
+    {
+      "source": "echo(version(1));",
+      "records": [
+        "ECHO: [2026, 11]"
+      ]
+    },
+    {
+      "source": "echo(version(x=1));",
+      "records": [
+        "ECHO: [2026, 11]"
+      ]
+    },
+    {
+      "source": "echo(version_num());",
+      "records": [
+        "ECHO: 2.02611e+7"
+      ]
+    },
+    {
+      "source": "echo(version_num(version()));",
+      "records": [
+        "ECHO: 2.02611e+7"
+      ]
+    },
+    {
+      "source": "echo(version_num([]));",
+      "records": [
+        "ECHO: undef"
+      ]
+    },
+    {
+      "source": "echo(version_num([2021]));",
+      "records": [
+        "ECHO: undef"
+      ]
+    },
+    {
+      "source": "echo(version_num([2021,1]));",
+      "records": [
+        "ECHO: 2.02101e+7"
+      ]
+    },
+    {
+      "source": "echo(version_num([2021,1,2]));",
+      "records": [
+        "ECHO: 2.02101e+7"
+      ]
+    },
+    {
+      "source": "echo(version_num([2021,1,2,3]));",
+      "records": [
+        "ECHO: undef"
+      ]
+    },
+    {
+      "source": "echo(version_num([1.5,2.5,3.5]));",
+      "records": [
+        "ECHO: 15253.5"
+      ]
+    },
+    {
+      "source": "echo(version_num([-1,-2,-3]));",
+      "records": [
+        "ECHO: -10203"
+      ]
+    },
+    {
+      "source": "echo(version_num(undef));",
+      "records": [
+        "ECHO: undef"
+      ]
+    },
+    {
+      "source": "echo(version_num(42));",
+      "records": [
+        "ECHO: undef"
+      ]
+    },
+    {
+      "source": "echo(version_num(\"2021.01\"));",
+      "records": [
+        "ECHO: undef"
+      ]
+    },
+    {
+      "source": "echo(version_num([2021,1,undef]));",
+      "records": [
+        "ECHO: undef"
+      ]
+    },
+    {
+      "source": "echo(version_num([2021,1,2,\"ignored\"]));",
+      "records": [
+        "ECHO: undef"
+      ]
+    },
+    {
+      "source": "echo(version_num([1/0,1]));",
+      "records": [
+        "ECHO: inf"
+      ]
+    },
+    {
+      "source": "echo(version_num([0/0,1]));",
+      "records": [
+        "ECHO: nan"
+      ]
+    },
+    {
+      "source": "echo(version_num([2021,1],2));",
+      "records": [
+        "ECHO: 2.02101e+7"
+      ]
+    },
+    {
+      "source": "echo(version_num(v=[2021,1]));",
+      "records": [
+        "ECHO: 2.02101e+7"
+      ]
+    },
+    {
+      "source": "echo(version_num(version=[2021,1]));",
+      "records": [
+        "ECHO: 2.02101e+7"
+      ]
+    }
+  ]
+}

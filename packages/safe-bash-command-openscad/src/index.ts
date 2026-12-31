@@ -121,7 +121,10 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
               } finally {
                 for (const bytes of pendingDiagnostics) await write(bytes, "-", context.stderr);
               }
-              if (!geometry || (geometry.dimension === 3 ? !geometry.faces.length : !geometry.contours.length)) throw new Error("top level object is empty");
+              if (!geometry || (geometry.dimension === 3 ? !geometry.faces.length : !geometry.contours.length)) {
+                if (!args.quiet) await diagnostics("openscad: top level object is empty\n");
+                return { exitCode: 1 };
+              }
             }
             modes.set(preview, { geometry, echoes });
           }

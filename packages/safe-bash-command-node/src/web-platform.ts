@@ -4,11 +4,15 @@ globalThis.Blob = class Blob {
   #bytes; #type;
   constructor(parts = [], options = {}) {
     if (parts === null || typeof parts !== 'object' || typeof parts[Symbol.iterator] !== 'function') throw new TypeError('Blob parts must be iterable');
+    const { endings = 'transparent' } = options;
+    const endingMode = ''.concat(endings);
+    if (endingMode !== 'transparent' && endingMode !== 'native') throw Object.assign(new TypeError("The property 'options.endings' is invalid. Received '" + endingMode + "'"), { code: 'ERR_INVALID_ARG_VALUE' });
     const chunks = [];
     let size = 0;
     for (const part of parts) {
       const bytes = part instanceof Blob ? part.#bytes : part instanceof ArrayBuffer ? new Uint8Array(part)
-        : ArrayBuffer.isView(part) ? new Uint8Array(part.buffer, part.byteOffset, part.byteLength) : new TextEncoder().encode(String(part));
+        : ArrayBuffer.isView(part) ? new Uint8Array(part.buffer, part.byteOffset, part.byteLength)
+        : new TextEncoder().encode(endingMode === 'native' ? String(part).replace(/\r\n?/g, '\n') : String(part));
       chunks.push(bytes); size += bytes.length;
     }
     this.#bytes = new Uint8Array(size);

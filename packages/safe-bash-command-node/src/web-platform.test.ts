@@ -42,6 +42,60 @@ test('Blob snapshots byte views and supports slicing, text, and streams', async 
   `), '5 text/plain AB日\nAB\nAB日\n');
 });
 
+test('Blob native endings normalize each string part and preserve binary parts', async () => {
+  const cases = [
+    { parts: "['A\\r\\nB\\rC\\nD']", transparent: 'A\r\nB\rC\nD', native: 'A\nB\nC\nD' },
+    { parts: "['A\\r', '\\nB']", transparent: 'A\r\nB', native: 'A\n\nB' },
+    { parts: "['é🙂\\r\\n', '\\ud800\\r', '\\udc00']", transparent: 'é🙂\r\n�\r�', native: 'é🙂\n�\n�' },
+    {
+      parts: "['a\\r', new Uint8Array([13, 10]), '\\n', new DataView(new Uint8Array([99, 13, 10, 99]).buffer, 1, 2), Buffer.from('b\\r\\n'), new Blob(['c\\r\\nd']), new Uint8Array([13, 10]).buffer, 'e\\r\\nf']",
+      transparent: 'a\r\r\n\n\r\nb\r\nc\r\nd\r\ne\r\nf',
+      native: 'a\n\r\n\n\r\nb\r\nc\r\nd\r\ne\nf',
+    },
+  ];
+  for (const { parts, transparent, native } of cases) {
+    for (const endings of [undefined, 'transparent', 'native']) {
+      const expected = endings === 'native' ? native : transparent;
+      const bytes = [...new TextEncoder().encode(expected)];
+      assert.deepEqual(JSON.parse(await evaluate(`
+        (async () => {
+          const blob = new (require('node:buffer').Blob)(${parts}, { endings: ${JSON.stringify(endings)} });
+          const stream = [];
+          for await (const chunk of blob.stream()) stream.push(...chunk);
+          console.log(JSON.stringify({ size: blob.size, text: await blob.text(),
+            arrayBuffer: [...new Uint8Array(await blob.arrayBuffer())], bytes: [...await blob.bytes()], stream }));
+        })()
+      `)), { size: bytes.length, text: expected, arrayBuffer: bytes, bytes, stream: bytes });
+    }
+  }
+});
+
+test('Blob rejects unsupported ending modes before processing parts', async () => {
+  assert.equal(await evaluate(`
+    for (const endings of ['other', '', 'Native', null, false, 1, {}, ['other']]) {
+      try {
+        new Blob([{ toString() { throw new Error('processed part'); } }], { endings });
+        console.log('accepted');
+      } catch (error) { console.log(error instanceof TypeError, error.code); }
+    }
+  `), 'true ERR_INVALID_ARG_VALUE\n'.repeat(8));
+});
+
+test('Blob converts ending options to strings and reads the option once', async () => {
+  assert.equal(await evaluate(String.raw`
+    (async () => {
+      let reads = 0;
+      const blob = new Blob(['A\r\nB'], { get endings() { reads++; return { toString() { return 'native'; } }; } });
+      console.log(reads, JSON.stringify(await blob.text()));
+      console.log(JSON.stringify(await new Blob(['A\r\nB'], { endings: ['native'] }).text()));
+      try { new Blob([], { endings: Symbol('native') }); }
+      catch (error) { console.log(error instanceof TypeError, error.code); }
+      try { new Blob([], { endings: 'other' }); }
+      catch (error) { console.log(error.name, error.code, error.message); }
+    })()
+  `), '1 "A\\nB"\n"A\\nB"\ntrue undefined\nTypeError ERR_INVALID_ARG_VALUE The property \'options.endings\' is invalid. Received \'other\'\n');
+});
+
 test('Blob media types default only undefined and normalize printable ASCII', async () => {
   assert.equal(await evaluate(`
     const options = [{}, { type: undefined }, { type: null }, { type: 23 },

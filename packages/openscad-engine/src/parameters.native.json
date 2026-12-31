@@ -1,0 +1,1146 @@
+{
+  "reference": "OpenSCAD 2026.11-RC1 --export-format=param",
+  "cases": [
+    {
+      "name": "controls",
+      "source": "/* [Size] */\n// Overall width\nwidth=10; // [1:2:30]\n// Select a finish\nfinish=\"matte\"; // [matte:Matte surface, gloss:Glossy]\nenabled=true;\nparts=3; // [1,2,3,4]\nposition=[1,2,3];\nlabel=\"hello\";\ncomputed=2*3;\n/* [Hidden] */\nsecret=7;\ncube(width);\nafter=8;\n",
+      "expected": {
+        "parameters": [
+          {
+            "caption": "Overall width",
+            "group": "Size",
+            "initial": 10.0,
+            "max": 30.0,
+            "min": 1.0,
+            "name": "width",
+            "step": 2.0,
+            "type": "number"
+          },
+          {
+            "caption": "Select a finish",
+            "group": "Size",
+            "initial": "matte",
+            "name": "finish",
+            "options": [
+              {
+                "name": "Matte surface",
+                "value": "matte"
+              },
+              {
+                "name": "Glossy",
+                "value": "gloss"
+              }
+            ],
+            "type": "string"
+          },
+          {
+            "group": "Size",
+            "initial": true,
+            "name": "enabled",
+            "type": "boolean"
+          },
+          {
+            "group": "Size",
+            "initial": 3.0,
+            "name": "parts",
+            "options": [
+              {
+                "name": "1",
+                "value": 1.0
+              },
+              {
+                "name": "2",
+                "value": 2.0
+              },
+              {
+                "name": "3",
+                "value": 3.0
+              },
+              {
+                "name": "4",
+                "value": 4.0
+              }
+            ],
+            "type": "number"
+          },
+          {
+            "group": "Size",
+            "initial": [
+              1.0,
+              2.0,
+              3.0
+            ],
+            "name": "position",
+            "type": "number"
+          },
+          {
+            "group": "Size",
+            "initial": "hello",
+            "name": "label",
+            "type": "string"
+          }
+        ],
+        "title": "controls"
+      }
+    },
+    {
+      "name": "ranges",
+      "source": "a=5; // [10]\nb=5; // [0:10]\nc=2.5; // [0:0.25:10]\nd=-2; // [0:10]\ne=12; // [0:10]\nf=[-2,5,12]; // [0:2:10]\ng=\"text\"; // [20]\nh=\"dog\"; // [cat, bird]\ni=7; // [1:One, 2:Two]\nj=[];\nk=[1];\nl=[1,2,3,4];\nm=[1,2,3,4,5];\nn=undef;\n$fn=30;\n",
+      "expected": {
+        "parameters": [
+          {
+            "group": "Parameters",
+            "initial": 5.0,
+            "max": 10.0,
+            "min": 0.0,
+            "name": "a",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": 5.0,
+            "max": 10.0,
+            "min": 0.0,
+            "name": "b",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": 2.5,
+            "max": 10.0,
+            "min": 0.0,
+            "name": "c",
+            "step": 0.25,
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": -2.0,
+            "max": 10.0,
+            "min": -2.0,
+            "name": "d",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": 12.0,
+            "max": 12.0,
+            "min": 0.0,
+            "name": "e",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": [
+              -2.0,
+              5.0,
+              12.0
+            ],
+            "max": 12.0,
+            "min": -2.0,
+            "name": "f",
+            "step": 2.0,
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": "text",
+            "name": "g",
+            "type": "string"
+          },
+          {
+            "group": "Parameters",
+            "initial": "dog",
+            "name": "h",
+            "options": [
+              {
+                "name": "dog",
+                "value": "dog"
+              },
+              {
+                "name": "cat",
+                "value": "cat"
+              },
+              {
+                "name": "bird",
+                "value": "bird"
+              }
+            ],
+            "type": "string"
+          },
+          {
+            "group": "Parameters",
+            "initial": 7.0,
+            "name": "i",
+            "options": [
+              {
+                "name": "7",
+                "value": 7.0
+              },
+              {
+                "name": "One",
+                "value": 1.0
+              },
+              {
+                "name": "Two",
+                "value": 2.0
+              }
+            ],
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": [
+              1.0
+            ],
+            "name": "k",
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": [
+              1.0,
+              2.0,
+              3.0,
+              4.0
+            ],
+            "name": "l",
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": 30.0,
+            "name": "$fn",
+            "step": 1.0,
+            "type": "number"
+          }
+        ],
+        "title": "ranges"
+      }
+    },
+    {
+      "name": "labels",
+      "source": "// Plain caption\nplain=2.25;\n// First line\n// Second line\nmultiline=4;\n// Caption separated by blank\n\nblank=6;\n/* Block caption */\nblock=7;\n/* [Group One] */\nfoo=8;\n// [Not a group]\nbar=9;\n/* [Hidden] */\nsecret=1;\n/* [Global] */\nall=2;\n/* [Group Two] */\nvector=[-1,2.5];\n",
+      "expected": {
+        "parameters": [
+          {
+            "caption": "Plain caption",
+            "group": "Parameters",
+            "initial": 2.25,
+            "name": "plain",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "caption": "Second line",
+            "group": "Parameters",
+            "initial": 4.0,
+            "name": "multiline",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": 6.0,
+            "name": "blank",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "initial": 7.0,
+            "name": "block",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "group": "Group One",
+            "initial": 8.0,
+            "name": "foo",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "caption": "[Not a group]",
+            "group": "Group One",
+            "initial": 9.0,
+            "name": "bar",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "group": "Global",
+            "initial": 2.0,
+            "name": "all",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "group": "Group Two",
+            "initial": [
+              -1.0,
+              2.5
+            ],
+            "name": "vector",
+            "type": "number"
+          }
+        ],
+        "title": "labels"
+      }
+    },
+    {
+      "name": "imports",
+      "source": "include <lib.scad>\nwidth=4;\npart();\n",
+      "expected": {
+        "parameters": [
+          {
+            "group": "Parameters",
+            "initial": 4.0,
+            "name": "width",
+            "step": 1.0,
+            "type": "number"
+          }
+        ],
+        "title": "imports"
+      }
+    },
+    {
+      "name": "quoted",
+      "source": "label=\"{\";\nwidth=10;\ncube(width);\n",
+      "expected": {
+        "title": "quoted"
+      }
+    },
+    {
+      "name": "syntax",
+      "source": "// Header\nb=1;\na=2;\nb=3;\nz=0;\nx=4; y=5; // [1:10]\nname=\"a\\nb\\\"c\"; // [\"a\\nb\\\"c\":Caption, \"hi\":Another]\nflag=false; // [1:5]\none=[1]; // [0:5]\nmodule model(){cube();}\nafter=6;\n",
+      "expected": {
+        "parameters": [
+          {
+            "group": "Parameters",
+            "initial": 3.0,
+            "name": "b",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": 2.0,
+            "name": "a",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": 0.0,
+            "name": "z",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": 4.0,
+            "name": "x",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": 5.0,
+            "name": "y",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": "a\nb\"c",
+            "name": "name",
+            "options": [
+              {
+                "name": "Caption",
+                "value": "a\nb\"c"
+              },
+              {
+                "name": "Another",
+                "value": "hi"
+              }
+            ],
+            "type": "string"
+          },
+          {
+            "group": "Parameters",
+            "initial": false,
+            "name": "flag",
+            "type": "boolean"
+          },
+          {
+            "group": "Parameters",
+            "initial": [
+              1.0
+            ],
+            "max": 5.0,
+            "min": 0.0,
+            "name": "one",
+            "step": 1.0,
+            "type": "number"
+          }
+        ],
+        "title": "syntax"
+      }
+    },
+    {
+      "name": "dropdowns",
+      "source": "a=2; // [1,3]\nb=2; // [\"1\":One, \"2\":Two]\nc=\"2\"; // [1:One,2:Two]\nd=2; // [cat:Cat, 2:Two]\ne=\"cat\"; // [\"cat\":\"Quoted Label\", dog: Dog]\nf=2; // [10:0]\ng=2; // [0:-1:10]\nh=2; // [0:0:10]\ni=2; // [-4]\nj=[1,2]; // [1,2,3]\n",
+      "expected": {
+        "parameters": [
+          {
+            "group": "Parameters",
+            "initial": 2.0,
+            "name": "a",
+            "options": [
+              {
+                "name": "2",
+                "value": 2.0
+              },
+              {
+                "name": "1",
+                "value": 1.0
+              },
+              {
+                "name": "3",
+                "value": 3.0
+              }
+            ],
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": 2.0,
+            "name": "b",
+            "options": [
+              {
+                "name": "2",
+                "value": 2.0
+              },
+              {
+                "name": "One",
+                "value": "1"
+              },
+              {
+                "name": "Two",
+                "value": "2"
+              }
+            ],
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": "2",
+            "name": "c",
+            "options": [
+              {
+                "name": "2",
+                "value": "2"
+              },
+              {
+                "name": "One",
+                "value": 1.0
+              },
+              {
+                "name": "Two",
+                "value": 2.0
+              }
+            ],
+            "type": "string"
+          },
+          {
+            "group": "Parameters",
+            "initial": 2.0,
+            "name": "d",
+            "options": [
+              {
+                "name": "Cat",
+                "value": "cat"
+              },
+              {
+                "name": "Two",
+                "value": 2.0
+              }
+            ],
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": "cat",
+            "name": "e",
+            "options": [
+              {
+                "name": "Quoted Label",
+                "value": "cat"
+              },
+              {
+                "name": "Dog",
+                "value": "dog"
+              }
+            ],
+            "type": "string"
+          },
+          {
+            "group": "Parameters",
+            "initial": 2.0,
+            "max": 2.0,
+            "min": 2.0,
+            "name": "f",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": 2.0,
+            "max": 10.0,
+            "min": 0.0,
+            "name": "g",
+            "step": -1.0,
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": 2.0,
+            "max": 10.0,
+            "min": 0.0,
+            "name": "h",
+            "step": 0.0,
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": 2.0,
+            "max": 2.0,
+            "min": 0.0,
+            "name": "i",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": [
+              1.0,
+              2.0
+            ],
+            "name": "j",
+            "type": "number"
+          }
+        ],
+        "title": "dropdowns"
+      }
+    },
+    {
+      "name": "literal-override",
+      "filename": "controls.scad",
+      "source": "/* [Size] */\n// Overall width\nwidth=10; // [1:2:30]\n// Select a finish\nfinish=\"matte\"; // [matte:Matte surface, gloss:Glossy]\nenabled=true;\nparts=3; // [1,2,3,4]\nposition=[1,2,3];\nlabel=\"hello\";\ncomputed=2*3;\n/* [Hidden] */\nsecret=7;\ncube(width);\nafter=8;\n",
+      "definitions": "width=6;extra=4;",
+      "expected": {
+        "parameters": [
+          {
+            "caption": "Select a finish",
+            "group": "Size",
+            "initial": "matte",
+            "name": "finish",
+            "options": [
+              {
+                "name": "Matte surface",
+                "value": "matte"
+              },
+              {
+                "name": "Glossy",
+                "value": "gloss"
+              }
+            ],
+            "type": "string"
+          },
+          {
+            "group": "Size",
+            "initial": true,
+            "name": "enabled",
+            "type": "boolean"
+          },
+          {
+            "group": "Size",
+            "initial": 3.0,
+            "name": "parts",
+            "options": [
+              {
+                "name": "1",
+                "value": 1.0
+              },
+              {
+                "name": "2",
+                "value": 2.0
+              },
+              {
+                "name": "3",
+                "value": 3.0
+              },
+              {
+                "name": "4",
+                "value": 4.0
+              }
+            ],
+            "type": "number"
+          },
+          {
+            "group": "Size",
+            "initial": [
+              1.0,
+              2.0,
+              3.0
+            ],
+            "name": "position",
+            "type": "number"
+          },
+          {
+            "group": "Size",
+            "initial": "hello",
+            "name": "label",
+            "type": "string"
+          }
+        ],
+        "title": "controls"
+      }
+    },
+    {
+      "name": "override",
+      "filename": "controls.scad",
+      "source": "/* [Size] */\n// Overall width\nwidth=10; // [1:2:30]\n// Select a finish\nfinish=\"matte\"; // [matte:Matte surface, gloss:Glossy]\nenabled=true;\nparts=3; // [1,2,3,4]\nposition=[1,2,3];\nlabel=\"hello\";\ncomputed=2*3;\n/* [Hidden] */\nsecret=7;\ncube(width);\nafter=8;\n",
+      "definitions": "width=2*3;",
+      "expected": {
+        "parameters": [
+          {
+            "caption": "Select a finish",
+            "group": "Size",
+            "initial": "matte",
+            "name": "finish",
+            "options": [
+              {
+                "name": "Matte surface",
+                "value": "matte"
+              },
+              {
+                "name": "Glossy",
+                "value": "gloss"
+              }
+            ],
+            "type": "string"
+          },
+          {
+            "group": "Size",
+            "initial": true,
+            "name": "enabled",
+            "type": "boolean"
+          },
+          {
+            "group": "Size",
+            "initial": 3.0,
+            "name": "parts",
+            "options": [
+              {
+                "name": "1",
+                "value": 1.0
+              },
+              {
+                "name": "2",
+                "value": 2.0
+              },
+              {
+                "name": "3",
+                "value": 3.0
+              },
+              {
+                "name": "4",
+                "value": 4.0
+              }
+            ],
+            "type": "number"
+          },
+          {
+            "group": "Size",
+            "initial": [
+              1.0,
+              2.0,
+              3.0
+            ],
+            "name": "position",
+            "type": "number"
+          },
+          {
+            "group": "Size",
+            "initial": "hello",
+            "name": "label",
+            "type": "string"
+          }
+        ],
+        "title": "controls"
+      }
+    },
+    {
+      "name": "comments",
+      "source": "/* ordinary */\na=1;\nb=2;\n\nc=3;\n/* many\n lines\n*/\nd=4;\ne=5;\n\n//Hello\nf=6;\n//    Hello  \ng=7;\n//// Hello ////\nh=8;\n// A // B\ni=9;\n/////////\nj=10;\n",
+      "expected": {
+        "parameters": [
+          {
+            "initial": 1.0,
+            "name": "a",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "initial": 2.0,
+            "name": "b",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "initial": 3.0,
+            "name": "c",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "initial": 4.0,
+            "name": "d",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "initial": 5.0,
+            "name": "e",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "caption": "Hello",
+            "initial": 6.0,
+            "name": "f",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "caption": "Hello  ",
+            "initial": 7.0,
+            "name": "g",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "caption": "  Hello   ",
+            "initial": 8.0,
+            "name": "h",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "caption": "A   B",
+            "initial": 9.0,
+            "name": "i",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "caption": "   /",
+            "initial": 10.0,
+            "name": "j",
+            "step": 1.0,
+            "type": "number"
+          }
+        ],
+        "title": "comments"
+      }
+    },
+    {
+      "name": "block-comments",
+      "source": "/* first\nsecond */\na=1;\n/* single */\nb=2;\n/* [Group] */\nc=3;\n/* multi\n line */\nd=4;\n/* other */\ne=5;\n",
+      "expected": {
+        "parameters": [
+          {
+            "group": "Parameters",
+            "initial": 1.0,
+            "name": "a",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "initial": 2.0,
+            "name": "b",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "group": "Group",
+            "initial": 3.0,
+            "name": "c",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "group": "Group",
+            "initial": 4.0,
+            "name": "d",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "initial": 5.0,
+            "name": "e",
+            "step": 1.0,
+            "type": "number"
+          }
+        ],
+        "title": "block-comments"
+      }
+    },
+    {
+      "name": "annotation-syntax",
+      "source": "a=4; // 3\nb=[1,2]; // 0.25\nc=4; // [0:10] more\nd=4; // [0,1,2,]\ne=4; // [[0:10]]\nf=4; // [0:Zero; 1:One]\ng=4; // []\nh=4; // [0:Zero (round), 4:Four  04.00 mm]\ni=\"x\"; // [x:\" X  (round)  04.00 \", y: 0.10 mm]\n  // indented caption\nj=4;\n  /* [Indented] */\nk=4;\n/* [Group] trailing text */\nl=4;\n",
+      "expected": {
+        "parameters": [
+          {
+            "group": "Parameters",
+            "initial": 4.0,
+            "name": "a",
+            "step": 3.0,
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": [
+              1.0,
+              2.0
+            ],
+            "name": "b",
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": 4.0,
+            "name": "c",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": 4.0,
+            "name": "d",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": 4.0,
+            "name": "e",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": 4.0,
+            "name": "f",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": 4.0,
+            "name": "g",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": 4.0,
+            "name": "h",
+            "options": [
+              {
+                "name": "Zero round",
+                "value": 0.0
+              },
+              {
+                "name": "Four 4 mm",
+                "value": 4.0
+              }
+            ],
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": "x",
+            "name": "i",
+            "options": [
+              {
+                "name": " X  (round)  04.00 ",
+                "value": "x"
+              },
+              {
+                "name": "0.1 mm",
+                "value": "y"
+              }
+            ],
+            "type": "string"
+          },
+          {
+            "group": "Parameters",
+            "initial": 4.0,
+            "name": "j",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "group": "Indented",
+            "initial": 4.0,
+            "name": "k",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "group": "Group",
+            "initial": 4.0,
+            "name": "l",
+            "step": 1.0,
+            "type": "number"
+          }
+        ],
+        "title": "annotation-syntax"
+      }
+    },
+    {
+      "name": "annotation-whitespace",
+      "source": "a=1; // [0:10]\t\nb=1; // \t[0:10]\nc=1; // [0:\t10]\nd=1; // 0.2\t\n// double CR\r\r\ne=1;\r\r\n",
+      "expected": {
+        "parameters": [
+          {
+            "group": "Parameters",
+            "initial": 1.0,
+            "max": 10.0,
+            "min": 0.0,
+            "name": "a",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": 1.0,
+            "max": 10.0,
+            "min": 0.0,
+            "name": "b",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": 1.0,
+            "name": "c",
+            "options": [
+              {
+                "name": "1",
+                "value": 1.0
+              },
+              {
+                "name": "\t10",
+                "value": 0.0
+              }
+            ],
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": 1.0,
+            "name": "d",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "caption": "double CR\r",
+            "group": "Parameters",
+            "initial": 1.0,
+            "name": "e",
+            "step": 1.0,
+            "type": "number"
+          }
+        ],
+        "title": "annotation-whitespace"
+      }
+    },
+    {
+      "name": "tabs",
+      "source": "a0=1; // [0:10]\na1=1; // [0:10] \na2=1; // [0:10]  \na3=1; // [0:10]\t\na4=1; // [0:10]\t\t\na5=1; // [0:10]\t\t\t\na6=1; // [0:10] \t\na7=1; // [0:10] \t\t\na8=1; // [0:10]\t \na9=1; // [0:10]\r\na10=1; // [0:10]\t\r\na11=1; // [0:10]\t\t\r\n",
+      "expected": {
+        "parameters": [
+          {
+            "group": "Parameters",
+            "initial": 1.0,
+            "max": 10.0,
+            "min": 0.0,
+            "name": "a0",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": 1.0,
+            "max": 10.0,
+            "min": 0.0,
+            "name": "a1",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": 1.0,
+            "max": 10.0,
+            "min": 0.0,
+            "name": "a2",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": 1.0,
+            "max": 10.0,
+            "min": 0.0,
+            "name": "a3",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": 1.0,
+            "name": "a4",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": 1.0,
+            "name": "a5",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": 1.0,
+            "max": 10.0,
+            "min": 0.0,
+            "name": "a6",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": 1.0,
+            "name": "a7",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": 1.0,
+            "max": 10.0,
+            "min": 0.0,
+            "name": "a8",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": 1.0,
+            "max": 10.0,
+            "min": 0.0,
+            "name": "a9",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": 1.0,
+            "max": 10.0,
+            "min": 0.0,
+            "name": "a10",
+            "step": 1.0,
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": 1.0,
+            "name": "a11",
+            "step": 1.0,
+            "type": "number"
+          }
+        ],
+        "title": "tabs"
+      }
+    },
+    {
+      "name": "option-words",
+      "source": "a=1; // [1:Hi (rounded) 01 0.10 mm, 2:one/two + x - 01.00]\nb=1; // [1:hello.world 2.0mm 3x3 01x2, 2:it's @ 50% !]\nc=\"hi (yes)\"; // [hi (yes), nope]\n",
+      "expected": {
+        "parameters": [
+          {
+            "group": "Parameters",
+            "initial": 1.0,
+            "name": "a",
+            "options": [
+              {
+                "name": "Hi rounded 1 0.1 mm",
+                "value": 1.0
+              },
+              {
+                "name": "one/two + x - 1",
+                "value": 2.0
+              }
+            ],
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": 1.0,
+            "name": "b",
+            "options": [
+              {
+                "name": "hello.world 2.0mm 3x3 01x2",
+                "value": 1.0
+              },
+              {
+                "name": "it's @ 50% !",
+                "value": 2.0
+              }
+            ],
+            "type": "number"
+          },
+          {
+            "group": "Parameters",
+            "initial": "hi (yes)",
+            "name": "c",
+            "options": [
+              {
+                "name": "hi (yes)",
+                "value": "hi (yes)"
+              },
+              {
+                "name": "hi yes",
+                "value": "hi yes"
+              },
+              {
+                "name": "nope",
+                "value": "nope"
+              }
+            ],
+            "type": "string"
+          }
+        ],
+        "title": "option-words"
+      }
+    }
+  ]
+}

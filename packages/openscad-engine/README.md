@@ -24,6 +24,8 @@ const geometry = await buildGeometry(scene, { fonts });
   matrix arithmetic, evaluated module children and module-stack queries through
   `parent_module()` and `$parent_modules`.
 - Include/use libraries loaded only through your supplied `readFile` callback.
+- Customizer parameter metadata for building model controls: labels, groups,
+  dropdowns, numeric ranges and typed initial values.
 - Independent polygon and solid Boolean operations, primitives, affine
   transforms, resizing, polyhedra, convex hulls, linear extrusion and revolved
   profiles; offsets, planar hole filling, projection, cross sections and concave
@@ -174,6 +176,18 @@ assets. Save the CSG beside the main source to preserve those references; moving
 it to another directory changes relative asset resolution, as in native OpenSCAD.
 Function-valued geometry parameters cannot be serialized. Use
 `maxOutputBytes`, `maxOperations` and `signal` to bound or cancel the export.
+
+`extractParameters(source, { filename: "bracket.scad" })` returns OpenSCAD's
+parameter schema as a JavaScript object, ready to serialize as JSON or use in
+your own controls. It reads literal assignments and customizer annotations
+without evaluating geometry or loading includes and assets. Hidden groups and
+assignments after the first model block are omitted. `values` supplies typed
+saved values while retaining labels and bounds; numeric values are clamped and
+dropdowns retain their declared choices. `title` overrides the filename-derived
+title. `defines` supplies SDK declarations without inheriting source annotations;
+`definitions` appends source overrides and takes precedence over `defines`.
+The parser's source, node and nesting limits also apply; annotation entries use
+the node limit, and `signal` cancels extraction.
 
 VRML (`format: "wrl"`) exports triangulated solids with face colors. Like native
 OpenSCAD, it omits transparency and uses the Cornfield default material for

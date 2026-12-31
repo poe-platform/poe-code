@@ -5,6 +5,19 @@ import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/shell.js";
 import { agentCommands } from "../../src/plugins/index.js";
 import * as core from "../../src/core.js";
+import { evaluateScad } from "openscad-engine";
+
+test("OpenSCAD exports evaluated CSG through the lazy plugin without a mesh budget", async context => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/model.scad", new TextEncoder().encode("cube($preview?2:3);"));
+  const shell = new Shell({ fs });
+  context.after(() => shell.dispose());
+  shell.use(core.openScadCommands({ limits: { maxVertices: 0, maxFaces: 0 } }));
+  const result = await shell.exec("openscad /model.scad --export-format=csg -o -");
+  assert.equal(result.exitCode, 0, result.stderr);
+  const evaluated = await evaluateScad(result.stdout);
+  assert.equal(evaluated.scene[0]?.parameters.size, 2);
+});
 
 test("OpenSCAD shell arguments select preview by default for echo exports", async context => {
   const fs = createMemoryFuseFileSystem();

@@ -228,7 +228,8 @@ export async function callRegexMethod(
     }
     return toMatchArray(state.matcher!.match!, input, budget);
   } catch (error) {
-    if (state.phase === "result" && isFatalSandboxError(error) && error.budget === "arrayLength")
+    if (isFatalSandboxError(error) && (state.phase === "result" && error.budget === "arrayLength" ||
+        state.phase === "match" && error.budget === "dataSize"))
       resumableBudgetErrors.add(error);
     throw error;
   } finally { release(); }

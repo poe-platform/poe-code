@@ -1,5 +1,5 @@
-import {expect, it} from 'vitest';
-import {Budget, dump, run} from '../../index.js';
+import {expect, it, vi} from 'vitest';
+import {Budget, dump, run, type RunSnapshot} from '../../index.js';
 
 it('charges live backtracking and capture state before exceeding the data budget', async () => {
   const source = 'const r=/((a){20})+/;return r.test("a".repeat(800))';
@@ -23,12 +23,20 @@ it('releases completed backtracking state between repeated matches', async () =>
 });
 
 it('resumes a data-limited match when given a larger data budget', async () => {
-  const source = 'let calls=0;const r=/((a){20})+/;const input={toString(){calls++;return "a".repeat(800)}};return [r.test(input),calls]';
-  const limited = run(source, {budget: new Budget({maxSteps: 100000, dataSize: 5000})});
-  await expect(limited).rejects.toMatchObject({budget: 'dataSize'});
-  const snapshot = JSON.parse(await dump(limited, {onFailure: 'checkpoint'}));
-  expect(await run(source, {snapshot, budget: new Budget({maxSteps: 100000, dataSize: 1000000})}))
-    .toMatchObject({ok: true, returnValue: [true, 1]});
+  const source = 'effect();let calls=0;const r=/((a){20})+/;const input={toString(){calls++;return "a".repeat(800)}};return [r.test(input),calls]';
+  const effect = vi.fn();
+  let snapshot: RunSnapshot | undefined;
+  for (let failure = 0; failure < 2; failure++) {
+    const limited = run(source, {snapshot, bindings:{effect}, budget: new Budget({maxSteps: 100000, dataSize: 5000})});
+    await expect(limited).rejects.toMatchObject({budget: 'dataSize'});
+    snapshot = JSON.parse(await dump(limited, {onFailure: 'checkpoint'}));
+    expect(snapshot!.execution).toBeDefined();
+    expect(effect).toHaveBeenCalledOnce();
+  }
+  for (let cycle = 0; cycle < 2; cycle++)
+    expect(await run(source, {snapshot, bindings:{effect}, budget: new Budget({maxSteps: 100000, dataSize: 1000000})}))
+      .toMatchObject({ok: true, returnValue: [true, 1]});
+  expect(effect).toHaveBeenCalledOnce();
 });
 
 it.each(['a', 'b'])('does not repeat a completed /%s/ attempt after its data charge suspends', async source => {

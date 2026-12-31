@@ -217,6 +217,7 @@ type SnapshotId = RuntimeScopeFrame["id"];
 export type RestoreOptions = {
   realm?: RealmBridge;
   hostBindings?: SerializedSnapshotValue;
+  sharedStorage?: SerializedSnapshotValue;
   jobs?: SandboxJobQueue;
   globals?: Pick<Parameters<typeof createBuiltinBindings>[0], "sink" | "random" | "clock">;
   shouldCheckpoint?: () => boolean;
@@ -464,6 +465,7 @@ export function restore(
 
     const callStack = snapshot.callStack.map((frame) => restoreCallFrame(frame, state));
     const hostBindings = options.hostBindings === undefined ? [] : deserializeValue(options.hostBindings, state);
+    const sharedStorage = options.sharedStorage === undefined ? [] : deserializeValue(options.sharedStorage, state);
     for (const initialize of state.initializeIterators) initialize();
     for (const scope of state.guestScopes.values()) {
       if (scope.moduleEnvironment !== undefined) {
@@ -518,11 +520,16 @@ export function restore(
     }));
     if (state.promiseReactionRecords.size !== 0) throw new TypeError("Unlisted restored promise reaction.");
     if (!Array.isArray(hostBindings)) throw new TypeError("Invalid restored host bindings.");
+    if (!Array.isArray(sharedStorage) || !sharedStorage.every(isSandboxSharedArrayBuffer))
+      throw new TypeError("Invalid restored shared storage.");
+    if (sharedStorage.length > 0 && state.hostCalls === undefined)
+      throw new TypeError("Restoring shared storage requires its host journal.");
     for (const entry of hostBindings) {
       const invocation = entry as unknown as import("../interp/host-call-state.js").HostCallInvocation;
       if (!isSandboxClosure(invocation.capability) || !Array.isArray(invocation.args) || !Array.isArray(invocation.callbacks))
         throw new TypeError("Invalid restored host binding.");
     }
+    for (const buffer of sharedStorage) state.hostCalls!.registerSharedStorage(buffer);
     finalizationActivation.phase = "active";
     finalizationActivation.rollback.length = 0;
     for (const dispatch of finalizationActivation.pending.splice(0)) dispatch();

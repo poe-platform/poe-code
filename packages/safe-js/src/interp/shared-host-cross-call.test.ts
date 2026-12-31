@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { run } from "../run.js";
 import { dump } from "../dump.js";
 import { Budget } from "./budget.js";
-import { createSharedArrayBufferStorage } from "./shared-array-buffer.js";
+import { createSharedArrayBufferStorage, isSandboxSharedArrayBuffer } from "./shared-array-buffer.js";
 import { HostCallJournal } from "./host-call.js";
 
 it("retains exposed storage roots until journal disposal", () => {
@@ -12,9 +12,12 @@ it("retains exposed storage roots until journal disposal", () => {
   const { record } = journal.issue({ moduleId: "host", operation: "save", argumentDigest: "buffer", policy: "re-issue" });
   journal.registerSharedArguments(record, [buffer]);
   journal.settle(record, { status: "fulfilled", value: undefined });
-  expect([...budget.retainedValues()]).toContain(buffer);
+  const roots = [...budget.retainedValues()].filter(isSandboxSharedArrayBuffer);
+  expect(roots).toHaveLength(1);
+  new Uint8Array(roots[0])[0] = 7;
+  expect(new Uint8Array(buffer)[0]).toBe(7);
   journal.dispose();
-  expect([...budget.retainedValues()]).not.toContain(buffer);
+  expect([...budget.retainedValues()].filter(isSandboxSharedArrayBuffer)).toHaveLength(0);
 });
 
 it("rejects malformed shared registry markers", () => {

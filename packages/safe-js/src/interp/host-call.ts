@@ -10,7 +10,7 @@ import { activeCancellation } from "./cancel.js";
 import { runResources } from "./resources.js";
 import { typedArrayDataProperties, typedArrayStorage, typedArrayViewLayouts, isNumericTypedArray } from "./typed-array.js";
 import { arrayBufferDataProperties, arrayBufferLength, arrayBufferOptions, isSandboxArrayBuffer } from "./array-buffer.js";
-import { isSandboxSharedArrayBuffer, sharedArrayBufferStorage, snapshotSharedArrayBufferStorage } from "./shared-array-buffer.js";
+import { cloneSharedArrayBufferStorage, isSandboxSharedArrayBuffer, sharedArrayBufferStorage, snapshotSharedArrayBufferStorage } from "./shared-array-buffer.js";
 import { restoreSharedHostValue } from "./shared-host-storage.js";
 import { dataViewBuffer, dataViewDataProperties, dataViewLayout, isSandboxDataView } from "./data-view.js";
 import { copyNativeDate, serializedDateTime } from "./date.js";
@@ -183,7 +183,7 @@ export class HostCallJournal {
   private readonly restored: HostCallRecord[];
   private readonly outcomes = new Map<string, HostCallOutcome>();
   private readonly sharedArguments = new Map<string, readonly SharedArrayBuffer[]>();
-  private readonly exposedSharedStorage = new Map<object, SharedArrayBuffer>();
+  readonly exposedSharedStorage = new Map<object, SharedArrayBuffer>();
   private readonly sharedAppliedOrder = new Map<object, number>();
   private nextSharedOrder = 1;
   private readonly sharedOutcomeArguments = new Map<string, WeakMap<object, number>>();
@@ -458,12 +458,14 @@ export class HostCallJournal {
     const { block } = sharedArrayBufferStorage(value);
     if (this.exposedSharedStorage.has(block)) return;
     this.budget?.setRetainedDataUsage(this.exposedSharedStorage, this.exposedSharedStorage.size + 1);
-    this.exposedSharedStorage.set(block, value);
+    // Retain the shared memory without importing host-owned wrapper properties.
+    this.exposedSharedStorage.set(block, cloneSharedArrayBufferStorage(value));
   }
 
-  markSharedCallbackExport(): void {
-    // Callback results are not replay events. Neither their storage association
-    // nor subsequent writes through the host's retained alias are captured.
+  markSharedCallbackExport(value: SharedArrayBuffer): void {
+    if (this.exposedSharedStorage.has(sharedArrayBufferStorage(value).block)) return;
+    // Previously exposed blocks already have recovery history. A new callback
+    // export has no recorded association for the host's retained alias.
     this.sharedCallbackExported = true;
   }
 

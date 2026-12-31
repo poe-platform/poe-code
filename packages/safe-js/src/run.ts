@@ -762,7 +762,8 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
                 ...(restoredSnapshot.queuedPromiseJobs === undefined ? {} : {queuedPromiseJobs: restoredSnapshot.queuedPromiseJobs as import("./snapshot/serialize.js").SerializedSnapshotValue}),
                 ...(restoredSnapshot.pendingHostCalls === undefined ? {} : {pendingHostCalls: restoredSnapshot.pendingHostCalls as import("./snapshot/serialize.js").SerializedSnapshotValue})}}],
               heap: (restoredSnapshot.heap ?? {}) as SerializedSnapshot["heap"], callStack: [], pendingPromises: [], moduleBindings: {}
-            }, {source, importSpecifiers: options.importSpecifiers, budget, hostCalls, hostBindings: restoredSnapshot.hostBindings as import("./snapshot/serialize.js").SerializedSnapshotValue | undefined, modules: suppliedModules,
+            }, {source, importSpecifiers: options.importSpecifiers, budget, hostCalls, hostBindings: restoredSnapshot.hostBindings as import("./snapshot/serialize.js").SerializedSnapshotValue | undefined,
+              sharedStorage: restoredSnapshot.sharedStorage as import("./snapshot/serialize.js").SerializedSnapshotValue | undefined, modules: suppliedModules,
               moduleOptions: {nativePromises,promiseReplacements:inputPromiseReplacements,hostInputIdentity:options.hostInputIdentity,
                 prepareInputPromise: legacyInputs === undefined ? (create, id) => prepareInputPromise(create(), id) : undefined}, signal: options.signal, jobs,
               globals: {sink: options.sink, random: random.generator.next, clock: options.clock}, shouldCheckpoint: () => activeSnapshotScheduler.checkpointDue, onYield: onRestoredYield}, operation.owner);
@@ -1152,6 +1153,7 @@ function buildRunSnapshot(input: {
     ...(queuedPromiseJobs.length === 0 ? {} : {queuedPromiseJobs}),
     ...(unobservedPromises.length === 0 ? {} : {unobservedPromises}),
     ...(hostBindings.length === 0 ? {} : {hostBindings}),
+    ...(input.hostCalls.exposedSharedStorage.size === 0 ? {} : {sharedStorage: [...input.hostCalls.exposedSharedStorage.values()]}),
     ...(input.completed ? {completed: true} : {}),
     clock: input.clock?.snapshot(),
     ...(hostCalls.length === 0 ? {} : { hostCalls }),

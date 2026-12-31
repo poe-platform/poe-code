@@ -1240,6 +1240,7 @@ class RealmState {
       }, {...this.bridgeOptions(), source: this.source ?? "", jobs: this.queue,
         onYield: this.checkpoint, shouldCheckpoint: () => this.failure !== undefined && this.failureSnapshot === undefined || (this.snapshotScheduler?.checkpointDue ?? false),
         hostBindings: snapshot.hostBindings as import("./snapshot/serialize.js").SerializedSnapshotValue | undefined,
+        sharedStorage: snapshot.sharedStorage as import("./snapshot/serialize.js").SerializedSnapshotValue | undefined,
         moduleOptions: {hostInputIdentity: this.options.hostInputIdentity, nativePromises: this.bridge.inputPromises},
         modules: this.modules, globals: {sink: this.options.sink, random: this.random.next, clock: this.options.clock}
       }, this.lease.owner);
@@ -1492,6 +1493,7 @@ class RealmState {
       bindings: {}, rootScope: this.scope,
       replay: this.hostCalls!.snapshotReplay(),
       ...(hostBindings.length === 0 ? {} : {hostBindings}),
+      ...(this.hostCalls!.exposedSharedStorage.size === 0 ? {} : {sharedStorage: [...this.hostCalls!.exposedSharedStorage.values()]}),
       ...(this.hostCalls!.pendingPromises.size === 0 ? {} : {pendingHostCalls: [...this.hostCalls!.pendingPromises.values()]}),
       ...(this.execution === undefined ? {} : {execution: this.execution}),
       ...(this.entryPointArgs === undefined ? {} : {entryPointArgs: this.entryPointArgs}),

@@ -6,6 +6,7 @@ import { meshBounds, meshVolume } from "./mesh.js";
 import { GeometryBudget } from "./geometry-budget.js";
 import { writeZip } from "./zip.js";
 import fixtures from "./amf.native.json" with { type: "json" };
+import encodings from "./amf-encoding.native.json" with { type: "json" };
 
 const encoder = new TextEncoder();
 const cube = fixtures.cases[0]!.xml!;
@@ -26,6 +27,21 @@ test.each(fixtures.cases)("imports legacy AMF geometry: $name", async fixture =>
   expect(meshVolume(model)).toBeCloseTo(fixture.volume, 8);
   expect(model.faces).toHaveLength(fixture.faces);
   expect(model.faces.every(face => face.color === undefined)).toBe(true);
+});
+
+test.each(encodings.cases)("decodes AMF geometry: $name", async fixture => {
+  const bytes = Uint8Array.from(atob(fixture.bytes), c => c.charCodeAt(0));
+  const original = bytes.slice();
+  const scene = (await evaluateScad(fixture.source)).scene;
+  const model = await buildGeometry(scene, { readFile: async () => bytes });
+  if (model?.dimension !== 3) throw new Error("Expected AMF solid");
+  expect(meshBounds(model)).toEqual(fixture.bounds);
+  expect(meshVolume(model)).toBeCloseTo(fixture.volume, 8);
+  expect(model.vertices).toHaveLength(4);
+  expect(model.faces).toHaveLength(4);
+  const edges = model.faces.flatMap(face => face.vertices.map((a, i) => [a, face.vertices[(i + 1) % face.vertices.length]!]));
+  for (const [a, b] of edges) expect(edges.filter(([c, d]) => c === b && d === a)).toHaveLength(1);
+  expect(bytes).toEqual(original);
 });
 
 test("round trips the engine's AMF export", async () => {

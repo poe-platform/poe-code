@@ -14,7 +14,9 @@ export function* importAmf(asset: GeometryAsset, budget: GeometryBudget): Genera
     if (!selected) throw new TypeError("AMF archive has no unambiguous model entry");
     bytes = selected;
   }
-  const document = yield* parseXml(new TextDecoder().decode(bytes), budget);
+  const encoding = bytes[0] === 0xff && bytes[1] === 0xfe ? "utf-16le"
+    : bytes[0] === 0xfe && bytes[1] === 0xff ? "utf-16be" : "utf-8";
+  const document = yield* parseXml(new TextDecoder(encoding).decode(bytes), budget);
   if (document.name !== "amf") throw new TypeError("invalid AMF document");
   const result: Mesh = { dimension: 3, vertices: [], faces: [] };
   for (const object of document.children) {

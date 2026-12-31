@@ -15,6 +15,8 @@ async function run(args: string[], source = "cube([2,3,4]);", options: OpenScadC
 }
 
 test.each([
+  ['import("missing.stl");cube(2);', "Can't open import file '/missing.stl'"],
+  ['surface("missing.dat");cube(2);', "The file '/missing.dat' couldn't be opened."],
   ["linear_extrude(2){polygon();square(3);}", "Unable to convert polygon points"],
   ["linear_extrude(2)polygon([[0,0],[3,0],[3,3],[0,3]],[[0,1,2,3,4]]);", "Point index 4 is out of bounds"]
 ])("reports geometry warnings and honors quiet and hardwarnings: %s", async (source, message) => {
@@ -29,6 +31,17 @@ test.each([
   expect(strict.exitCode).toBe(1);
   expect(strict.stderr).toContain(`WARNING: ${message}`);
   expect(strict.stderr).toContain("stopped because --hardwarnings is enabled");
+  await expect(readFuseFile(strict.fs, "/out.off")).rejects.toMatchObject({ code: "ENOENT" });
+});
+
+test("reports a rejected revolution while exporting the remaining model", async () => {
+  const source = "rotate_extrude()square(2,center=true);cube(2);";
+  const result = await run(["model.scad", "-o", "out.off"], source);
+  expect(result.exitCode).toBe(0);
+  expect(result.stderr).toContain("ERROR: Children of rotate_extrude() may not lie across the Y axis");
+  expect(offBounds(new TextDecoder().decode(await readFuseFile(result.fs, "/out.off")))).toEqual([[0,2],[0,2],[0,2]]);
+  const strict = await run(["model.scad", "-o", "out.off", "--hardwarnings"], source);
+  expect(strict.exitCode).toBe(1);
   await expect(readFuseFile(strict.fs, "/out.off")).rejects.toMatchObject({ code: "ENOENT" });
 });
 

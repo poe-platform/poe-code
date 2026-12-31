@@ -75,6 +75,20 @@ export function elementPins(element: CircuitElement, circuitFlags = 0): readonly
       y + (element.flags & 2048 ? 3 - row : row) * spacing];
     return [point(0, 0), point(0, 3), point(3, 0), point(3, 1), point(3, 2), point(3, 3)];
   }
+  if (element.kind === "sram") {
+    const [address = 4, data = 4, bus = 0] = element.params, separate = Boolean(element.flags & 8);
+    const height = bus ? separate ? 2 : 1 : separate ? address + data : Math.max(address, data);
+    const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32, rotated = Boolean(element.flags & 4096);
+    const point = (column: number, row: number): Point => {
+      let a = rotated ? row + 1 : column, b = rotated ? column - 1 : row;
+      if (element.flags & 1024) a = (rotated ? height + 2 : 3) - a;
+      if (element.flags & 2048) b = (rotated ? 1 : height) - b;
+      return [x + a * spacing, y + b * spacing];
+    };
+    return [point(0, 0), point(3, 0), ...Array.from({ length: address }, (_, pin) => point(0, bus ? height : height - address + pin + 1)),
+      ...Array.from({ length: data }, (_, pin) => point(3, bus ? height : height - data + pin + 1)),
+      ...(separate ? Array.from({ length: data }, (_, pin) => point(0, bus ? 1 : pin + 1)) : [])];
+  }
   if (element.kind === "rom") {
     const [address = 4, data = 4] = element.params, height = Math.max(address, data);
     const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32;

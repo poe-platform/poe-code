@@ -91,7 +91,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): { reco
     }
     if (name === "adj") continue;
     if (records.length > limits.maxElements) throw new Error("circuit element limit exceeded");
-    if ((element.children.length && name !== "cr" && name !== "Comparator" && name !== "nor" && name !== "Scope") || (element.text.trim() && name !== "rw" && name !== "ROM")) throw new Error(`unsupported nested content in <${name}>`);
+    if ((element.children.length && name !== "cr" && name !== "Comparator" && name !== "nor" && name !== "Scope") || (element.text.trim() && name !== "rw" && name !== "ROM" && name !== "SRAM")) throw new Error(`unsupported nested content in <${name}>`);
     const attributes = new Map(element.attributes.map(a => [a.name, a.value]));
     const get = (key: string, fallback = ""): string => {
       const value = attributes.get(key); attributes.delete(key); return value ?? fallback;
@@ -159,10 +159,10 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): { reco
       params = [get("ma", "1000"), get("po", "0.5")]; get("sl");
     } else if (name === "M") params = [get("th", "2.5")];
     else if (name === "dd") { params = [get("bc", "4"), get("dm", "0"), get("bo", "0")]; get("bi"); }
-    else if (name === "ROM") {
+    else if (name === "ROM" || name === "SRAM") {
       const empty = get("em", "0");
-      if (!["0", "1"].includes(empty)) throw new Error("invalid ROM empty-memory flag");
-      get("bi"); params = [get("ab", "4"), get("db", "4"), element.text];
+      if (!["0", "1"].includes(empty)) throw new Error(`invalid ${name} empty-memory flag`);
+      get("bi"); params = [get("ab", "4"), get("db", "4"), element.text, ...(name === "SRAM" ? [get("bo", "0")] : [])];
     }
     else if (name === "ADC" || name === "DAC") params = [get("bi", "4")];
     else if (name === "mux" || name === "dmux") params = [get("se", "2"), get("im", "0"), get("dw", "4"), get("bo", "0")];

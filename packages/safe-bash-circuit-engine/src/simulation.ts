@@ -232,7 +232,7 @@ export class CircuitSimulation {
   private gateDelays = new Map<number, { target: number; deadline: number; output: number }>();
   private noiseRandom = 0x6d2b79f5;
   private readonly noise = new Map<number, number>();
-  private readonly romWords = new Map<number, Map<number, number>>();
+  private readonly memoryWords = new Map<number, Map<number, number>>();
   private readonly fmPhases = new Map<number, { cycles: number; time: number }>();
   private readonly antennaPhases = new Map<number, number>();
   private readonly sweeps = new Map<number, { phase: number; frequency: number; direction: number }>();
@@ -307,12 +307,22 @@ export class CircuitSimulation {
         const net = root(key(pins[pin]!)); widths.set(net, Math.max(widths.get(net) ?? 1, lanes));
       }
     }
+    for (const e of circuit.elements) if (e.kind === "sram" && e.params[2] === 2) {
+      const pins = elementPins(e, circuit.flags), address = e.params[0]!, data = e.params[1]!;
+      for (const [pin, width] of [[2, address], [2 + address, data], ...(e.flags & 8 ? [[2 + address + data, data]] : [])]) {
+        const net = root(key(pins[pin!]!)); widths.set(net, Math.max(widths.get(net) ?? 1, width!));
+      }
+    }
     const laneKey = (point: Point, bit: number): string => key(point) + (bit ? `:bit${bit}` : "");
     this.terminalKeys = circuit.elements.map(e => {
       const pins = elementPins(e, circuit.flags), width = widths.get(root(key(e.start))) ?? 1;
       if (e.kind === "wire") return [e.start, e.end].flatMap(point => Array.from({ length: width }, (_, bit) => laneKey(point, bit)));
       if (e.kind === "label") return Array.from({ length: width }, (_, bit) => laneKey(e.start, bit));
       if (e.kind === "switch" && pins.some(point => (widths.get(root(key(point))) ?? 1) > 1)) throw new Error("unsupported bus switch");
+      if (e.kind === "sram" && e.params[2] === 2) {
+        const address = e.params[0]!, data = e.params[1]!;
+        return pins.map((point, pin) => laneKey(point, pin < 2 ? 0 : pin < 2 + address ? address + 1 - pin : data - 1 - (pin - 2 - address) % data));
+      }
       if (e.kind === "multiplexer" && e.params[1] === 2) {
         const lanes = e.params[2]!, inputs = (2 ** e.params[0]!) * lanes;
         return pins.map((point, pin) => laneKey(point, pin < inputs ? pin % lanes : pin < inputs + e.params[0]! ? 0 : pin - inputs - e.params[0]!));
@@ -411,6 +421,10 @@ export class CircuitSimulation {
         connect(pins[0]!, pins[4]!);
         for (const pin of [1, 5]) connect(pins[pin]!, ground);
         connect(pins[2]!, pins[3]!);
+        continue;
+      }
+      if (e.kind === "sram") {
+        pins.forEach((pin, index) => connect(pin, index >= e.params[0]! + 2 && index < e.params[0]! + e.params[1]! + 2 ? ground : pin));
         continue;
       }
       if (e.kind === "rom") {
@@ -581,10 +595,10 @@ export class CircuitSimulation {
       : e.kind === "shift-register" ? e.params[1]!
       : e.kind === "latch" ? e.params.slice(1, e.params[0]! + 1).reduce((word, v, bit) => word + (v > 2.5 ? 2 ** bit : 0), 0)
       : e.kind === "binary-counter" ? e.params.slice(3, 3 + e.params[0]!).reduce((value, v) => 2 * value + (v > 2.5 ? 1 : 0), 0) : 0);
-    for (const [i, e] of circuit.elements.entries()) if (e.kind === "rom") {
+    for (const [i, e] of circuit.elements.entries()) if (e.kind === "rom" || e.kind === "sram") {
       const words = new Map<number, number>();
-      for (let p = 2; p < e.params.length; p += 2) words.set(e.params[p]!, e.params[p + 1]!);
-      this.romWords.set(i, words);
+      for (let p = e.kind === "sram" ? 3 : 2; p < e.params.length; p += 2) words.set(e.params[p]!, e.params[p + 1]!);
+      this.memoryWords.set(i, words);
     }
     this.digital = [...this.initialDigital];
     // A high clock on load is an initial level, not a rising edge.
@@ -849,7 +863,7 @@ export class CircuitSimulation {
     // linear circuit propagates one stage per step; analog devices can request
     // further solves that propagate those outputs within the same timestep.
     const nonlinear = this.circuit.elements.some(e => ["controlled-voltage", "controlled-current", "diode", "led", "transistor", "mosfet", "jfet", "triode", "scr", "triac", "diac", "opamp", "comparator", "norton", "decade"].includes(e.kind) || e.kind === "segment-display" && e.params[2] === 1);
-    const hasLogic = this.circuit.elements.some(e => ["and", "nand", "or", "nor", "xor", "xnor", "flip-flop", "binary-counter", "latch", "shift-register", "phase-comparator", "segment-decoder", "rom", "adc", "dac", "multiplexer", "demultiplexer", "timer", "decade"].includes(e.kind));
+    const hasLogic = this.circuit.elements.some(e => ["and", "nand", "or", "nor", "xor", "xnor", "flip-flop", "binary-counter", "latch", "shift-register", "phase-comparator", "segment-decoder", "rom", "sram", "adc", "dac", "multiplexer", "demultiplexer", "timer", "decade"].includes(e.kind));
     const junctionOnly = !hasLogic && !this.circuit.elements.some(e => e.kind === "opamp" || e.kind === "comparator" || e.kind === "norton");
     // Transistors and internal series junctions limit their own Newton steps.
     // Global damping as well changes their startup when logic is present.
@@ -1348,11 +1362,22 @@ export class CircuitSimulation {
           target = output;
         }
         voltageSource(pins.at(-1)!, -1, this.sourceIndices[i]!, target);
+      } else if (e.kind === "sram") {
+        const pins = this.nodes[i]!, addressBits = e.params[0]!, dataBits = e.params[1]!;
+        const sample = (pin: number): number => this.steps === 1 && iteration === 0 || pins[pin]! < 0 ? 0 : sampled[pins[pin]!]!;
+        const address = pins.slice(2, addressBits + 2).reduce((value, _, bit) => 2 * value + (sample(bit + 2) > 2.5 ? 1 : 0), 0) | 0;
+        const enabled = sample(1) < 2.5 && (Boolean(e.flags & 8) || sample(0) >= 2.5);
+        const value = this.steps === 1 && iteration === 0 ? 0 : this.memoryWords.get(i)!.get(address) ?? 0;
+        digital[i] = enabled ? value : -1;
+        for (let bit = 0; bit < dataBits; bit++) {
+          const node = pins[addressBits + 2 + bit]!, target = enabled && Math.floor(value / 2 ** (dataBits - 1 - bit)) % 2 ? 5 : 0;
+          conductance(node, -1, enabled ? 1 : 1e-8); current(node, -1, -target);
+        }
       } else if (e.kind === "rom") {
         const pins = this.nodes[i]!, addressBits = e.params[0]!, dataBits = e.params[1]!;
         const sample = (pin: number): number => this.steps === 1 && iteration === 0 || pins[pin]! < 0 ? 0 : sampled[pins[pin]!]!;
         const address = pins.slice(1, addressBits + 1).reduce((value, _, bit) => 2 * value + (sample(bit + 1) > 2.5 ? 1 : 0), 0);
-        const enabled = sample(0) < 2.5, value = this.romWords.get(i)!.get(address) ?? 0;
+        const enabled = sample(0) < 2.5, value = this.memoryWords.get(i)!.get(address) ?? 0;
         digital[i] = enabled ? value : -1;
         for (let bit = 0; bit < dataBits; bit++) {
           const node = pins[addressBits + 1 + bit]!;
@@ -1599,6 +1624,15 @@ export class CircuitSimulation {
       const actual = junction(voltage, e).current;
       return Math.abs(actual - linear) <= 1e-12 + 1e-8 * Math.abs(actual);
     });
+    // SRAM captures writes from the solved terminals, including analog substeps.
+    for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "sram") {
+      const pins = this.nodes[i]!, at = (pin: number): number => pins[pin]! < 0 ? 0 : next[pins[pin]!]!;
+      if (at(0) >= 2.5) continue;
+      const addressBits = e.params[0]!, dataBits = e.params[1]!, start = addressBits + 2 + (e.flags & 8 ? dataBits : 0);
+      const address = pins.slice(2, addressBits + 2).reduce((value, _, bit) => 2 * value + (at(bit + 2) > 2.5 ? 1 : 0), 0) | 0;
+      const value = pins.slice(start, start + dataBits).reduce((value, _, bit) => 2 * value + (at(start + bit) > 2.5 ? 1 : 0), 0);
+      this.memoryWords.get(i)!.set(address, value);
+    }
     const controlledConverged = this.circuit.elements.every((e, i) => {
       if (e.expression === undefined) return true;
       const before = this.expressionValue(i, solution, timeStep), after = this.expressionValue(i, next, timeStep);
@@ -1829,10 +1863,10 @@ export class CircuitSimulation {
         currents[output] = solution[this.sourceIndices[i]!]!;
         currents[output + 1] = solution[this.sourceIndices[i]! + 1]!;
         amperes = e.type === "193" ? 0 : currents[output]! + currents[output + 1]!;
-      } else if (e.kind === "rom") {
+      } else if (e.kind === "rom" || e.kind === "sram") {
         const value = digital[i]!, enabled = value >= 0, addressBits = e.params[0]!, dataBits = e.params[1]!;
         for (let bit = 0; bit < dataBits; bit++) {
-          const pin = addressBits + 1 + bit;
+          const pin = addressBits + (e.kind === "sram" ? 2 : 1) + bit;
           const target = enabled && Math.floor(value / 2 ** (dataBits - 1 - bit)) % 2 ? 5 : 0;
           currents[pin] = (voltages[pin]! - target) * (enabled ? 1 : 1e-8);
         }

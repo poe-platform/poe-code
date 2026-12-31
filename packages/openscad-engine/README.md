@@ -98,6 +98,8 @@ Text supports mark-to-base, mark-to-ligature and mark-to-mark
 anchors, including accents on individual ligature components and stacked marks.
 Right-to-left text keeps combining marks with their base when reversing clusters.
 Vertical text applies mark anchors using its vertical glyph origins and advances.
+Arabic text selects joining forms, required ligatures and contextual substitutions,
+respects join controls, and places vowel marks after shadda.
 Canonical normalization uses the selected font’s available glyphs, retaining
 separate letters and accents when a precomposed glyph is unavailable.
 The `script` and `language` parameters select font layout tables in both metrics
@@ -105,7 +107,8 @@ and geometry. When `script` is omitted, the first character with a Unicode scrip
 determines the selection; language subtags fall back to their base language.
 Legacy CFF composite outlines and CFF2 default-instance outlines are supported,
 including variation blends at the default axis coordinates. Selecting variable
-font axes and complex-script shaping are not supported yet. OpenType
+font axes, cursive attachment anchors and other complex-script shaping are not
+supported yet. OpenType
 kerning supports single adjustments, explicit pairs, class pairs, contextual
 and chained contextual lookups, extensions and GDEF mark filtering; placement
 and advance adjustments are shared with `textmetrics()`. The bundled fonts are distributed

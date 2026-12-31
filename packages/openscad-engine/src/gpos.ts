@@ -3,6 +3,9 @@ import { OpenTypeLayout } from "./opentype-layout.js";
 export interface GlyphPosition {
   id: number; x: number; y: number; advanceX: number; advanceY: number;
   mark?: boolean;
+  form?: number;
+  cluster?: number;
+  joinControl?: number;
   ligatureComponents?: number;
   markLigature?: { glyph: GlyphPosition; component: number };
   attachment?: { parent: number; x: number; y: number };

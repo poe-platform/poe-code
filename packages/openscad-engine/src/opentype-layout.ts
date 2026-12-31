@@ -78,7 +78,7 @@ export class OpenTypeLayout {
     return !!v && this.glyphClass(v, v.getUint16(4), glyph) === 3;
   }
 
-  protected *lookups(tags: readonly number[], step: () => boolean, allocate: (count: number) => void, scriptTag: number, languageTag: number): Generator<void, Set<number> | undefined> {
+  protected *lookups(tags: readonly number[], step: () => boolean, allocate: (count: number) => void, scriptTag: number, languageTag: number, includeRequired = true): Generator<void, Set<number> | undefined> {
     const v = this.view, scripts = v.getUint16(4), features = v.getUint16(6);
     const scriptCount = v.getUint16(scripts); let script = 0, modern = 0, fallback = 0, latin = 0;
     for (let i = 0; i < scriptCount; i++) {
@@ -101,7 +101,7 @@ export class OpenTypeLayout {
     if (!languageOffset) return undefined;
     const language = script + languageOffset, featureCount = v.getUint16(language + 4), totalFeatures = v.getUint16(features);
     const selected = new Set<number>(); let available = false;
-    for (let i = -1; i < featureCount; i++) {
+    for (let i = includeRequired ? -1 : 0; i < featureCount; i++) {
       if (step()) yield;
       const index = v.getUint16(language + (i < 0 ? 2 : 6 + i * 2));
       if (i < 0 && index === 0xffff) continue;

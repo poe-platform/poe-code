@@ -214,12 +214,29 @@ export class OpenTypeFont {
     return result;
   }
 
-  *position(glyphs: GlyphPosition[], step: () => boolean, allocate: (count: number) => void, vertical = false, script = 0x6c61746e, language = 0): Generator<void> {
+  *position(glyphs: GlyphPosition[], step: () => boolean, allocate: (count: number) => void, vertical = false, script = 0x6c61746e, language = 0, rightToLeft = false): Generator<void> {
     if (this.substitution) yield* this.substitution.apply(glyphs, vertical, step, allocate, script, language);
+    if (rightToLeft) {
+      allocate(glyphs.length * 2);
+      const clusters = new Map<number | undefined, GlyphPosition[]>();
+      for (const glyph of glyphs) {
+        if (step()) yield;
+        const cluster = glyph.markLigature?.glyph.cluster ?? glyph.cluster;
+        const group = clusters.get(cluster);
+        if (group) group.push(glyph); else clusters.set(cluster, [glyph]);
+      }
+      glyphs.length = 0;
+      for (const group of [...clusters.values()].reverse()) for (const glyph of group) { if (step()) yield; glyphs.push(glyph); }
+    }
     const layout = this.substitution ?? this.positioning;
     if (layout) for (const glyph of glyphs) {
       if (step()) yield;
       if (layout.isMark(glyph.id)) { glyph.mark = true; if (!vertical) glyph.advanceX -= this.advance(glyph.id); }
+    }
+    for (const glyph of glyphs) if (glyph.joinControl) {
+      if (step()) yield;
+      if (!vertical && !glyph.mark) glyph.advanceX -= this.advance(glyph.id);
+      glyph.mark = true;
     }
     const kerned = this.positioning && (yield* this.positioning.apply(glyphs, step, allocate, script, language, vertical));
     if (!vertical && !kerned) {

@@ -3,9 +3,11 @@ import { OpenTypeFont } from "./opentype.js";
 import type { Vec2 } from "./mesh.js";
 import type { GlyphPosition } from "./gpos.js";
 import { textLanguage } from "./font-language.js";
+import { joinArabic } from "./text-joining.js";
 import { normalizeText } from "./text-normalization.js";
 
 const bundledFonts = new Map<(typeof fontData)[number], OpenTypeFont>();
+const markCharacter = /^\p{Mark}$/u;
 const graphemes = new Intl.Segmenter("und", { granularity: "grapheme" });
 
 export interface TextParameters {
@@ -55,9 +57,15 @@ export function* layoutText(parameters: TextParameters, font: OpenTypeFont, step
   let characters = [...parameters.text];
   const [script, language] = yield* textLanguage(characters, parameters.script, parameters.language, step);
   const vertical = parameters.direction === "ttb" || parameters.direction === "btt";
-  if (parameters.direction === "rtl" || parameters.direction === "btt") {
+  const rightToLeft = !vertical && script === 0x61726162;
+  if ((parameters.direction === "rtl") !== rightToLeft || parameters.direction === "btt") {
     const clusters: string[] = [];
-    for (const { segment } of graphemes.segment(characters.join(""))) { if (step()) yield; allocate(1); clusters.push(segment); }
+    if (rightToLeft) for (const character of characters) {
+      if (step()) yield; allocate(1);
+      if ((markCharacter.test(character) || character === "\u200d") && clusters.length) clusters[clusters.length - 1] += character;
+      else clusters.push(character);
+    }
+    else for (const { segment } of graphemes.segment(characters.join(""))) { if (step()) yield; allocate(1); clusters.push(segment); }
     characters.length = 0;
     for (let i = clusters.length - 1; i >= 0; i--) for (const character of clusters[i]!) { if (step()) yield; characters.push(character); }
   }
@@ -65,18 +73,30 @@ export function* layoutText(parameters: TextParameters, font: OpenTypeFont, step
   // The shaping scale rounds 100/72 to its integer grid before glyph scaling.
   const metricUnit = 1.38889 / font.unitsPerEm;
   const metric = (value: number): number => Math.round(value * metricUnit * 100000) / 100000;
-  allocate(characters.length * 5);
+  allocate(characters.length * 8);
   const positioned: GlyphPosition[] = [];
   for (const character of characters) {
     if (step()) yield;
-    const id = font.glyphId(character.codePointAt(0)!);
-    positioned.push({ id, x: 0, y: 0, advanceX: 0, advanceY: 0 });
+    const code = character.codePointAt(0)!, id = font.glyphId(code);
+    const glyph: GlyphPosition = { id, x: 0, y: 0, advanceX: 0, advanceY: 0 };
+    if (code === 0x200c || code === 0x200d) glyph.joinControl = code;
+    positioned.push(glyph);
   }
-  yield* font.position(positioned, step, allocate, vertical, script, language);
+  if (rightToLeft) {
+    let cluster = 0;
+    for (let i = 0; i < characters.length; i++) {
+      if (step()) yield;
+      if (i && !markCharacter.test(characters[i]!) && characters[i] !== "\u200d") cluster++;
+      positioned[i]!.cluster = cluster;
+    }
+    yield* joinArabic(characters, positioned, step);
+  }
+  yield* font.position(positioned, step, allocate, vertical, script, language, rightToLeft);
   let advance = 0, crossAdvance = 0, minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   let ascent = -Infinity, descent = Infinity;
   for (const placement of positioned) {
     if (step()) yield;
+    if (placement.joinControl) continue;
     const id = placement.id;
     const verticalMetrics = vertical ? font.verticalMetrics(id, yield* font.bounds(id, step, allocate)) : undefined;
     const bounds = yield* font.inkBounds(id, step, allocate);

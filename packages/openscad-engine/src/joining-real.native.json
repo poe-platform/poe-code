@@ -1,0 +1,3346 @@
+[
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "ب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب\",font=\"DejaVu Sans\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"ب\",font=\"DejaVu Sans\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.8768,
+        -2.3744
+      ],
+      [
+        11.136,
+        6.912
+      ],
+      [
+        13.0751,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 38.52201654792347,
+    "bounds": {
+      "min": [
+        0.881600022315979,
+        -2.3743999004364014,
+        0
+      ],
+      "max": [
+        12.009599685668945,
+        4.5366997718811035,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "ب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب\",font=\"DejaVu Sans\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"ب\",font=\"DejaVu Sans\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.8768,
+        -2.3744
+      ],
+      [
+        11.136,
+        6.912
+      ],
+      [
+        13.0751,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 38.52201654792347,
+    "bounds": {
+      "min": [
+        0.881600022315979,
+        -2.3743999004364014,
+        0
+      ],
+      "max": [
+        12.009599685668945,
+        4.5366997718811035,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "ب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب\",font=\"DejaVu Sans\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"ب\",font=\"DejaVu Sans\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -5.6607,
+        -10.3972
+      ],
+      [
+        11.136,
+        6.912
+      ],
+      [
+        0,
+        -13.8889
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 38.52201925685633,
+    "bounds": {
+      "min": [
+        -5.655900001525879,
+        -10.397199630737305,
+        0
+      ],
+      "max": [
+        5.472099781036377,
+        -3.4860999584198,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "ب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب\",font=\"DejaVu Sans\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"ب\",font=\"DejaVu Sans\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -5.6607,
+        -10.3972
+      ],
+      [
+        11.136,
+        6.912
+      ],
+      [
+        0,
+        -13.8889
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 38.52201925685633,
+    "bounds": {
+      "min": [
+        -5.655900001525879,
+        -10.397199630737305,
+        0
+      ],
+      "max": [
+        5.472099781036377,
+        -3.4860999584198,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "بب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بب\",font=\"DejaVu Sans\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"بب\",font=\"DejaVu Sans\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.8704,
+        -2.3744
+      ],
+      [
+        15.4236,
+        6.912
+      ],
+      [
+        17.5036,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 59.870415063180424,
+    "bounds": {
+      "min": [
+        0.881600022315979,
+        -2.3743999004364014,
+        0
+      ],
+      "max": [
+        16.289499282836914,
+        4.5366997718811035,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "بب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بب\",font=\"DejaVu Sans\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"بب\",font=\"DejaVu Sans\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.8704,
+        -2.3744
+      ],
+      [
+        15.4236,
+        6.912
+      ],
+      [
+        17.5036,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 59.870415063180424,
+    "bounds": {
+      "min": [
+        0.881600022315979,
+        -2.3743999004364014,
+        0
+      ],
+      "max": [
+        16.289499282836914,
+        4.5366997718811035,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "بب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بب\",font=\"DejaVu Sans\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"بب\",font=\"DejaVu Sans\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -5.6607,
+        -24.2861
+      ],
+      [
+        11.136,
+        20.8009
+      ],
+      [
+        0,
+        -27.7778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 77.04403374492163,
+    "bounds": {
+      "min": [
+        -5.655900001525879,
+        -24.286100387573242,
+        0
+      ],
+      "max": [
+        5.472099781036377,
+        -3.4860999584198,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "بب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بب\",font=\"DejaVu Sans\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"بب\",font=\"DejaVu Sans\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -5.6607,
+        -24.2861
+      ],
+      [
+        11.136,
+        20.8009
+      ],
+      [
+        0,
+        -27.7778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 77.04403374492163,
+    "bounds": {
+      "min": [
+        -5.655900001525879,
+        -24.286100387573242,
+        0
+      ],
+      "max": [
+        5.472099781036377,
+        -3.4860999584198,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "با",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"با\",font=\"DejaVu Sans\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"با\",font=\"DejaVu Sans\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.8768,
+        -2.3744
+      ],
+      [
+        14.7583,
+        12.928
+      ],
+      [
+        16.9339,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 64.85249491344015,
+    "bounds": {
+      "min": [
+        0.881600022315979,
+        -2.3743999004364014,
+        0
+      ],
+      "max": [
+        15.631600379943848,
+        10.551600456237793,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "با",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"با\",font=\"DejaVu Sans\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"با\",font=\"DejaVu Sans\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        1.3056,
+        -2.0352
+      ],
+      [
+        5.5822,
+        12.5888
+      ],
+      [
+        8.0974,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 43.39353902800729,
+    "bounds": {
+      "min": [
+        1.3087999820709229,
+        -2.0352001190185547,
+        0
+      ],
+      "max": [
+        6.883299827575684,
+        10.551600456237793,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "با",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"با\",font=\"DejaVu Sans\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"با\",font=\"DejaVu Sans\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -5.6607,
+        -26.1095
+      ],
+      [
+        11.136,
+        22.6243
+      ],
+      [
+        0,
+        -27.7778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 64.85248252818752,
+    "bounds": {
+      "min": [
+        -5.655900001525879,
+        -26.109500885009766,
+        0
+      ],
+      "max": [
+        5.472099781036377,
+        -3.4860999584198,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "با",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"با\",font=\"DejaVu Sans\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"با\",font=\"DejaVu Sans\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -5.6607,
+        -24.2861
+      ],
+      [
+        11.136,
+        22.6191
+      ],
+      [
+        0,
+        -27.7778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 64.85247686697184,
+    "bounds": {
+      "min": [
+        -5.655900001525879,
+        -24.286100387573242,
+        0
+      ],
+      "max": [
+        5.472099781036377,
+        -1.6690000295639038,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "اب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"اب\",font=\"DejaVu Sans\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"اب\",font=\"DejaVu Sans\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        1.3056,
+        -2.0352
+      ],
+      [
+        5.5822,
+        12.5888
+      ],
+      [
+        8.0974,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 43.39353902800729,
+    "bounds": {
+      "min": [
+        1.3087999820709229,
+        -2.0352001190185547,
+        0
+      ],
+      "max": [
+        6.883299827575684,
+        10.551600456237793,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "اب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"اب\",font=\"DejaVu Sans\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"اب\",font=\"DejaVu Sans\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.8768,
+        -2.3744
+      ],
+      [
+        14.7583,
+        12.928
+      ],
+      [
+        16.9339,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 64.85249491344015,
+    "bounds": {
+      "min": [
+        0.881600022315979,
+        -2.3743999004364014,
+        0
+      ],
+      "max": [
+        15.631600379943848,
+        10.551600456237793,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "اب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"اب\",font=\"DejaVu Sans\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"اب\",font=\"DejaVu Sans\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -5.6607,
+        -24.2861
+      ],
+      [
+        11.136,
+        22.6191
+      ],
+      [
+        0,
+        -27.7778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 64.85247686697184,
+    "bounds": {
+      "min": [
+        -5.655900001525879,
+        -24.286100387573242,
+        0
+      ],
+      "max": [
+        5.472099781036377,
+        -1.6690000295639038,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "اب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"اب\",font=\"DejaVu Sans\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"اب\",font=\"DejaVu Sans\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -5.6607,
+        -26.1095
+      ],
+      [
+        11.136,
+        22.6243
+      ],
+      [
+        0,
+        -27.7778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 64.85248252818752,
+    "bounds": {
+      "min": [
+        -5.655900001525879,
+        -26.109500885009766,
+        0
+      ],
+      "max": [
+        5.472099781036377,
+        -3.4860999584198,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "باب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"باب\",font=\"DejaVu Sans\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"باب\",font=\"DejaVu Sans\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.8768,
+        -2.3744
+      ],
+      [
+        19.0861,
+        12.928
+      ],
+      [
+        21.1725,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 81.91556901597602,
+    "bounds": {
+      "min": [
+        0.881600022315979,
+        -2.3743999004364014,
+        0
+      ],
+      "max": [
+        19.95840072631836,
+        10.551600456237793,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "باب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"باب\",font=\"DejaVu Sans\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"باب\",font=\"DejaVu Sans\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.8768,
+        -2.3744
+      ],
+      [
+        19.0861,
+        12.928
+      ],
+      [
+        21.1725,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 81.91556901597602,
+    "bounds": {
+      "min": [
+        0.881600022315979,
+        -2.3743999004364014,
+        0
+      ],
+      "max": [
+        19.95840072631836,
+        10.551600456237793,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "باب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"باب\",font=\"DejaVu Sans\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"باب\",font=\"DejaVu Sans\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -5.6607,
+        -38.175
+      ],
+      [
+        11.136,
+        34.6898
+      ],
+      [
+        0,
+        -41.6667
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 103.37449688279945,
+    "bounds": {
+      "min": [
+        -5.655900001525879,
+        -38.17499923706055,
+        0
+      ],
+      "max": [
+        5.472099781036377,
+        -3.4860999584198,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "باب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"باب\",font=\"DejaVu Sans\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"باب\",font=\"DejaVu Sans\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -5.6607,
+        -38.175
+      ],
+      [
+        11.136,
+        34.6898
+      ],
+      [
+        0,
+        -41.6667
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 103.37449688279945,
+    "bounds": {
+      "min": [
+        -5.655900001525879,
+        -38.17499923706055,
+        0
+      ],
+      "max": [
+        5.472099781036377,
+        -3.4860999584198,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "سلام",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"سلام\",font=\"DejaVu Sans\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"سلام\",font=\"DejaVu Sans\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.8768,
+        -3.392
+      ],
+      [
+        31.6298,
+        13.9456
+      ],
+      [
+        33.6101,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 172.53958200137592,
+    "bounds": {
+      "min": [
+        0.881600022315979,
+        -3.3905999660491943,
+        0
+      ],
+      "max": [
+        32.50429916381836,
+        10.551600456237793,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "سلام",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"سلام\",font=\"DejaVu Sans\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"سلام\",font=\"DejaVu Sans\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.9472,
+        -3.3408
+      ],
+      [
+        26.4288,
+        13.8944
+      ],
+      [
+        28.5238,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 151.82326536476077,
+    "bounds": {
+      "min": [
+        0.949400007724762,
+        -3.336400032043457,
+        0
+      ],
+      "max": [
+        27.37019920349121,
+        10.551600456237793,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "سلام",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"سلام\",font=\"DejaVu Sans\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"سلام\",font=\"DejaVu Sans\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -7.6003,
+        -52.8404
+      ],
+      [
+        14.9248,
+        50.1362
+      ],
+      [
+        0,
+        -55.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 193.93954343427785,
+    "bounds": {
+      "min": [
+        -7.5954999923706055,
+        -52.83599853515625,
+        0
+      ],
+      "max": [
+        7.323200225830078,
+        -2.7063000202178955,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "سلام",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"سلام\",font=\"DejaVu Sans\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"سلام\",font=\"DejaVu Sans\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -7.6003,
+        -52.8509
+      ],
+      [
+        14.9248,
+        50.138
+      ],
+      [
+        0,
+        -55.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 193.9395368040596,
+    "bounds": {
+      "min": [
+        -7.5954999923706055,
+        -52.8494987487793,
+        0
+      ],
+      "max": [
+        7.323200225830078,
+        -2.713099956512451,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "العربية",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"العربية\",font=\"DejaVu Sans\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"العربية\",font=\"DejaVu Sans\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.5696,
+        -3.392
+      ],
+      [
+        38.0224,
+        13.9456
+      ],
+      [
+        39.5712,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 196.36784434734176,
+    "bounds": {
+      "min": [
+        0.569599986076355,
+        -3.3905999660491943,
+        0
+      ],
+      "max": [
+        38.587398529052734,
+        10.551600456237793,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "العربية",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"العربية\",font=\"DejaVu Sans\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"العربية\",font=\"DejaVu Sans\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.9792,
+        -3.392
+      ],
+      [
+        35.6792,
+        13.9456
+      ],
+      [
+        37.9572,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 195.84768309699933,
+    "bounds": {
+      "min": [
+        0.983299970626831,
+        -3.3905999660491943,
+        0
+      ],
+      "max": [
+        36.65489959716797,
+        10.551600456237793,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "العربية",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"العربية\",font=\"DejaVu Sans\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"العربية\",font=\"DejaVu Sans\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -5.6607,
+        -94.0384
+      ],
+      [
+        11.136,
+        92.3714
+      ],
+      [
+        0,
+        -97.2223
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 282.64198159779033,
+    "bounds": {
+      "min": [
+        -5.655900001525879,
+        -94.03489685058594,
+        0
+      ],
+      "max": [
+        5.472099781036377,
+        -1.6690000295639038,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "العربية",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"العربية\",font=\"DejaVu Sans\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"العربية\",font=\"DejaVu Sans\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -5.6607,
+        -95.554
+      ],
+      [
+        11.136,
+        92.369
+      ],
+      [
+        0,
+        -97.2223
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 282.64193501375144,
+    "bounds": {
+      "min": [
+        -5.655900001525879,
+        -95.55400085449219,
+        0
+      ],
+      "max": [
+        5.472099781036377,
+        -3.1854000091552734,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "بَّ",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَّ\",font=\"DejaVu Sans\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"بَّ\",font=\"DejaVu Sans\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.8768,
+        -2.3744
+      ],
+      [
+        11.136,
+        14.9253
+      ],
+      [
+        13.0751,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 59.47825437646051,
+    "bounds": {
+      "min": [
+        0.881600022315979,
+        -2.3743999004364014,
+        0
+      ],
+      "max": [
+        12.009599685668945,
+        12.546899795532227,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "بَّ",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَّ\",font=\"DejaVu Sans\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"بَّ\",font=\"DejaVu Sans\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.8768,
+        -2.3744
+      ],
+      [
+        11.136,
+        14.9253
+      ],
+      [
+        13.0751,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 59.47825437646051,
+    "bounds": {
+      "min": [
+        0.881600022315979,
+        -2.3743999004364014,
+        0
+      ],
+      "max": [
+        12.009599685668945,
+        12.546899795532227,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "بَّ",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَّ\",font=\"DejaVu Sans\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"بَّ\",font=\"DejaVu Sans\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -5.6607,
+        -10.3972
+      ],
+      [
+        11.136,
+        14.9253
+      ],
+      [
+        0,
+        -13.8889
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 59.47825838900218,
+    "bounds": {
+      "min": [
+        -5.655900001525879,
+        -10.397199630737305,
+        0
+      ],
+      "max": [
+        5.472099781036377,
+        4.524099826812744,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "بَّ",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَّ\",font=\"DejaVu Sans\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"بَّ\",font=\"DejaVu Sans\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -5.6607,
+        -10.3972
+      ],
+      [
+        11.136,
+        14.9253
+      ],
+      [
+        0,
+        -13.8889
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 59.47825838900218,
+    "bounds": {
+      "min": [
+        -5.655900001525879,
+        -10.397199630737305,
+        0
+      ],
+      "max": [
+        5.472099781036377,
+        4.524099826812744,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "بَّ",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَّ\",font=\"DejaVu Sans\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"بَّ\",font=\"DejaVu Sans\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.8768,
+        -2.3744
+      ],
+      [
+        11.136,
+        14.9253
+      ],
+      [
+        13.0751,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 59.47825437646051,
+    "bounds": {
+      "min": [
+        0.881600022315979,
+        -2.3743999004364014,
+        0
+      ],
+      "max": [
+        12.009599685668945,
+        12.546899795532227,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "بَّ",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَّ\",font=\"DejaVu Sans\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"بَّ\",font=\"DejaVu Sans\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.8768,
+        -2.3744
+      ],
+      [
+        11.136,
+        14.9253
+      ],
+      [
+        13.0751,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 59.47825437646051,
+    "bounds": {
+      "min": [
+        0.881600022315979,
+        -2.3743999004364014,
+        0
+      ],
+      "max": [
+        12.009599685668945,
+        12.546899795532227,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "بَّ",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَّ\",font=\"DejaVu Sans\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"بَّ\",font=\"DejaVu Sans\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -5.6607,
+        -10.3972
+      ],
+      [
+        11.136,
+        14.9253
+      ],
+      [
+        0,
+        -13.8889
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 59.47825838900218,
+    "bounds": {
+      "min": [
+        -5.655900001525879,
+        -10.397199630737305,
+        0
+      ],
+      "max": [
+        5.472099781036377,
+        4.524099826812744,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "بَّ",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَّ\",font=\"DejaVu Sans\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"بَّ\",font=\"DejaVu Sans\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -5.6607,
+        -10.3972
+      ],
+      [
+        11.136,
+        14.9253
+      ],
+      [
+        0,
+        -13.8889
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 59.47825838900218,
+    "bounds": {
+      "min": [
+        -5.655900001525879,
+        -10.397199630737305,
+        0
+      ],
+      "max": [
+        5.472099781036377,
+        4.524099826812744,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "لَّا",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"لَّا\",font=\"DejaVu Sans\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"لَّا\",font=\"DejaVu Sans\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.9664,
+        -2.1184
+      ],
+      [
+        11.6848,
+        16.7038
+      ],
+      [
+        13.95,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 96.63589493496688,
+    "bounds": {
+      "min": [
+        0.9764999747276306,
+        -2.115799903869629,
+        0
+      ],
+      "max": [
+        12.647700309753418,
+        14.581399917602539,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "لَّا",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"لَّا\",font=\"DejaVu Sans\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"لَّا\",font=\"DejaVu Sans\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.5696,
+        -0.1408
+      ],
+      [
+        7.4315,
+        17.0998
+      ],
+      [
+        7.921,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 70.1486584968372,
+    "bounds": {
+      "min": [
+        0.569599986076355,
+        -0.1356000006198883,
+        0
+      ],
+      "max": [
+        7.995299816131592,
+        16.954999923706055,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "لَّا",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"لَّا\",font=\"DejaVu Sans\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"لَّا\",font=\"DejaVu Sans\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -4.0792,
+        -26.1095
+      ],
+      [
+        7.8784,
+        29.5322
+      ],
+      [
+        0,
+        -27.7778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 96.6358695946863,
+    "bounds": {
+      "min": [
+        -4.0690999031066895,
+        -26.109500885009766,
+        0
+      ],
+      "max": [
+        3.7971999645233154,
+        3.4186999797821045,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "لَّا",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"لَّا\",font=\"DejaVu Sans\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"لَّا\",font=\"DejaVu Sans\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -4.0792,
+        -27.17
+      ],
+      [
+        7.8784,
+        25.503
+      ],
+      [
+        0,
+        -27.7778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 94.7744732361864,
+    "bounds": {
+      "min": [
+        -4.0690999031066895,
+        -27.167400360107422,
+        0
+      ],
+      "max": [
+        3.7971999645233154,
+        -1.6690000295639038,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "لَّا",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"لَّا\",font=\"DejaVu Sans\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"لَّا\",font=\"DejaVu Sans\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.9664,
+        -2.1184
+      ],
+      [
+        11.6848,
+        16.7038
+      ],
+      [
+        13.95,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 96.63589493496688,
+    "bounds": {
+      "min": [
+        0.9764999747276306,
+        -2.115799903869629,
+        0
+      ],
+      "max": [
+        12.647700309753418,
+        14.581399917602539,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "لَّا",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"لَّا\",font=\"DejaVu Sans\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"لَّا\",font=\"DejaVu Sans\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.5696,
+        -0.1408
+      ],
+      [
+        7.4315,
+        17.0998
+      ],
+      [
+        7.921,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 70.1486584968372,
+    "bounds": {
+      "min": [
+        0.569599986076355,
+        -0.1356000006198883,
+        0
+      ],
+      "max": [
+        7.995299816131592,
+        16.954999923706055,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "لَّا",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"لَّا\",font=\"DejaVu Sans\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"لَّا\",font=\"DejaVu Sans\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -4.0792,
+        -26.1095
+      ],
+      [
+        7.8784,
+        29.5322
+      ],
+      [
+        0,
+        -27.7778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 96.6358695946863,
+    "bounds": {
+      "min": [
+        -4.0690999031066895,
+        -26.109500885009766,
+        0
+      ],
+      "max": [
+        3.7971999645233154,
+        3.4186999797821045,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "لَّا",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"لَّا\",font=\"DejaVu Sans\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"لَّا\",font=\"DejaVu Sans\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -4.0792,
+        -27.17
+      ],
+      [
+        7.8784,
+        25.503
+      ],
+      [
+        0,
+        -27.7778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 94.7744732361864,
+    "bounds": {
+      "min": [
+        -4.0690999031066895,
+        -27.167400360107422,
+        0
+      ],
+      "max": [
+        3.7971999645233154,
+        -1.6690000295639038,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "بّٰ",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بّٰ\",font=\"DejaVu Sans\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"بّٰ\",font=\"DejaVu Sans\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.8768,
+        -2.3744
+      ],
+      [
+        11.136,
+        13.3445
+      ],
+      [
+        13.0751,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 55.77461103874259,
+    "bounds": {
+      "min": [
+        0.881600022315979,
+        -2.3743999004364014,
+        0
+      ],
+      "max": [
+        12.009599685668945,
+        10.965200424194336,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "بّٰ",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بّٰ\",font=\"DejaVu Sans\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"بّٰ\",font=\"DejaVu Sans\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.8768,
+        -2.3744
+      ],
+      [
+        11.136,
+        13.3445
+      ],
+      [
+        13.0751,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 55.77461103874259,
+    "bounds": {
+      "min": [
+        0.881600022315979,
+        -2.3743999004364014,
+        0
+      ],
+      "max": [
+        12.009599685668945,
+        10.965200424194336,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "بّٰ",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بّٰ\",font=\"DejaVu Sans\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"بّٰ\",font=\"DejaVu Sans\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -5.6607,
+        -10.3972
+      ],
+      [
+        11.136,
+        13.3445
+      ],
+      [
+        0,
+        -13.8889
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 55.774611389680295,
+    "bounds": {
+      "min": [
+        -5.655900001525879,
+        -10.397199630737305,
+        0
+      ],
+      "max": [
+        5.472099781036377,
+        2.9423999786376953,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "بّٰ",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بّٰ\",font=\"DejaVu Sans\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"بّٰ\",font=\"DejaVu Sans\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -5.6607,
+        -10.3972
+      ],
+      [
+        11.136,
+        13.3445
+      ],
+      [
+        0,
+        -13.8889
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 55.774611389680295,
+    "bounds": {
+      "min": [
+        -5.655900001525879,
+        -10.397199630737305,
+        0
+      ],
+      "max": [
+        5.472099781036377,
+        2.9423999786376953,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "سلامٌ",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"سلامٌ\",font=\"DejaVu Sans\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"سلامٌ\",font=\"DejaVu Sans\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.8768,
+        -3.392
+      ],
+      [
+        31.6298,
+        13.9456
+      ],
+      [
+        33.6101,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 186.5793089263463,
+    "bounds": {
+      "min": [
+        0.881600022315979,
+        -3.3905999660491943,
+        0
+      ],
+      "max": [
+        32.50429916381836,
+        10.551600456237793,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "سلامٌ",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"سلامٌ\",font=\"DejaVu Sans\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"سلامٌ\",font=\"DejaVu Sans\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.9472,
+        -3.3408
+      ],
+      [
+        26.4288,
+        13.8944
+      ],
+      [
+        28.5238,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 165.8629936788223,
+    "bounds": {
+      "min": [
+        0.949400007724762,
+        -3.336400032043457,
+        0
+      ],
+      "max": [
+        27.37019920349121,
+        10.551600456237793,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "سلامٌ",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"سلامٌ\",font=\"DejaVu Sans\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"سلامٌ\",font=\"DejaVu Sans\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -7.6003,
+        -52.8404
+      ],
+      [
+        14.9248,
+        50.1362
+      ],
+      [
+        0,
+        -55.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 206.3623225712444,
+    "bounds": {
+      "min": [
+        -7.5954999923706055,
+        -52.83599853515625,
+        0
+      ],
+      "max": [
+        7.323200225830078,
+        -2.7063000202178955,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "سلامٌ",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"سلامٌ\",font=\"DejaVu Sans\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"سلامٌ\",font=\"DejaVu Sans\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -7.6003,
+        -52.8509
+      ],
+      [
+        14.9248,
+        55.457
+      ],
+      [
+        0,
+        -55.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 207.97926414562284,
+    "bounds": {
+      "min": [
+        -7.5954999923706055,
+        -52.8494987487793,
+        0
+      ],
+      "max": [
+        7.323200225830078,
+        2.6033999919891357,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "مُحَمَّد",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"مُحَمَّد\",font=\"DejaVu Sans\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"مُحَمَّد\",font=\"DejaVu Sans\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.9472,
+        -3.3408
+      ],
+      [
+        30.0963,
+        14.8744
+      ],
+      [
+        31.8332,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 183.8078288131407,
+    "bounds": {
+      "min": [
+        0.949400007724762,
+        -3.336400032043457,
+        0
+      ],
+      "max": [
+        31.039400100708008,
+        11.529600143432617,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "مُحَمَّد",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"مُحَمَّد\",font=\"DejaVu Sans\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"مُحَمَّد\",font=\"DejaVu Sans\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.8448,
+        -0.3392
+      ],
+      [
+        29.7764,
+        11.8728
+      ],
+      [
+        31.7247,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 181.7438614829169,
+    "bounds": {
+      "min": [
+        0.8476999998092651,
+        -0.3391000032424927,
+        0
+      ],
+      "max": [
+        30.618900299072266,
+        11.529600143432617,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "مُحَمَّد",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"مُحَمَّد\",font=\"DejaVu Sans\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"مُحَمَّد\",font=\"DejaVu Sans\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -3.4203,
+        -51.6269
+      ],
+      [
+        7.8912,
+        54.233
+      ],
+      [
+        0,
+        -55.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 194.19122538144265,
+    "bounds": {
+      "min": [
+        -3.4179999828338623,
+        -51.62220001220703,
+        0
+      ],
+      "max": [
+        4.468599796295166,
+        2.6033999919891357,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "مُحَمَّد",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"مُحَمَّد\",font=\"DejaVu Sans\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"مُحَمَّد\",font=\"DejaVu Sans\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -3.4203,
+        -52.8404
+      ],
+      [
+        7.8912,
+        48.909
+      ],
+      [
+        0,
+        -55.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 196.95933998421364,
+    "bounds": {
+      "min": [
+        -3.4179999828338623,
+        -52.83599853515625,
+        0
+      ],
+      "max": [
+        4.468599796295166,
+        -3.9337000846862793,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "لَا",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"لَا\",font=\"DejaVu Sans\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"لَا\",font=\"DejaVu Sans\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.9664,
+        -2.1184
+      ],
+      [
+        11.6848,
+        12.672
+      ],
+      [
+        13.95,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 81.58787747197238,
+    "bounds": {
+      "min": [
+        0.9764999747276306,
+        -2.115799903869629,
+        0
+      ],
+      "max": [
+        12.647700309753418,
+        10.551600456237793,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "لَا",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"لَا\",font=\"DejaVu Sans\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"لَا\",font=\"DejaVu Sans\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.5696,
+        -0.1408
+      ],
+      [
+        7.2907,
+        13.0294
+      ],
+      [
+        7.921,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 55.10064888449938,
+    "bounds": {
+      "min": [
+        0.569599986076355,
+        -0.1356000006198883,
+        0
+      ],
+      "max": [
+        7.859600067138672,
+        12.884599685668945,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "لَا",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"لَا\",font=\"DejaVu Sans\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"لَا\",font=\"DejaVu Sans\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -4.0792,
+        -26.1095
+      ],
+      [
+        7.8784,
+        25.5004
+      ],
+      [
+        0,
+        -27.7778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 81.58785349303047,
+    "bounds": {
+      "min": [
+        -4.0690999031066895,
+        -26.109500885009766,
+        0
+      ],
+      "max": [
+        3.7971999645233154,
+        -0.6111000180244446,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "لَا",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"لَا\",font=\"DejaVu Sans\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"لَا\",font=\"DejaVu Sans\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -4.0792,
+        -27.17
+      ],
+      [
+        7.8784,
+        25.503
+      ],
+      [
+        0,
+        -27.7778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 81.58786073890221,
+    "bounds": {
+      "min": [
+        -4.0690999031066895,
+        -27.167400360107422,
+        0
+      ],
+      "max": [
+        3.7971999645233154,
+        -1.6690000295639038,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "بَبّب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَبّب\",font=\"DejaVu Sans\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"بَبّب\",font=\"DejaVu Sans\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.8704,
+        -2.3744
+      ],
+      [
+        19.6147,
+        13.0949
+      ],
+      [
+        21.6947,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 100.46000677108628,
+    "bounds": {
+      "min": [
+        0.881600022315979,
+        -2.3743999004364014,
+        0
+      ],
+      "max": [
+        20.480600357055664,
+        10.714300155639648,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "بَبّب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَبّب\",font=\"DejaVu Sans\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"بَبّب\",font=\"DejaVu Sans\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.8704,
+        -2.3744
+      ],
+      [
+        20.967,
+        13.0949
+      ],
+      [
+        21.6947,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 100.46000890526562,
+    "bounds": {
+      "min": [
+        0.881600022315979,
+        -2.3743999004364014,
+        0
+      ],
+      "max": [
+        21.836700439453125,
+        10.714300155639648,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "بَبّب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَبّب\",font=\"DejaVu Sans\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"بَبّب\",font=\"DejaVu Sans\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -5.6607,
+        -38.175
+      ],
+      [
+        11.136,
+        38.6327
+      ],
+      [
+        0,
+        -41.6667
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 136.52228774968034,
+    "bounds": {
+      "min": [
+        -5.655900001525879,
+        -38.17499923706055,
+        0
+      ],
+      "max": [
+        5.472099781036377,
+        0.4537000060081482,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "بَبّب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَبّب\",font=\"DejaVu Sans\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"بَبّب\",font=\"DejaVu Sans\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -5.6607,
+        -38.175
+      ],
+      [
+        11.136,
+        34.6898
+      ],
+      [
+        0,
+        -41.6667
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 136.52227818980475,
+    "bounds": {
+      "min": [
+        -5.655900001525879,
+        -38.17499923706055,
+        0
+      ],
+      "max": [
+        5.472099781036377,
+        -3.4860999584198,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "بـب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بـب\",font=\"DejaVu Sans\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"بـب\",font=\"DejaVu Sans\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.8704,
+        -2.3744
+      ],
+      [
+        19.4926,
+        6.912
+      ],
+      [
+        21.5726,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 70.02501246147659,
+    "bounds": {
+      "min": [
+        0.881600022315979,
+        -2.3743999004364014,
+        0
+      ],
+      "max": [
+        20.35849952697754,
+        4.5366997718811035,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "بـب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بـب\",font=\"DejaVu Sans\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"بـب\",font=\"DejaVu Sans\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.8704,
+        -2.3744
+      ],
+      [
+        19.4926,
+        6.912
+      ],
+      [
+        21.5726,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 70.02501246147659,
+    "bounds": {
+      "min": [
+        0.881600022315979,
+        -2.3743999004364014,
+        0
+      ],
+      "max": [
+        20.35849952697754,
+        4.5366997718811035,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "بـب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بـب\",font=\"DejaVu Sans\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"بـب\",font=\"DejaVu Sans\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -5.6607,
+        -38.175
+      ],
+      [
+        11.136,
+        34.6898
+      ],
+      [
+        0,
+        -41.6667
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 87.87492802007237,
+    "bounds": {
+      "min": [
+        -5.655900001525879,
+        -38.17499923706055,
+        0
+      ],
+      "max": [
+        5.472099781036377,
+        -3.4860999584198,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "بـب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بـب\",font=\"DejaVu Sans\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"بـب\",font=\"DejaVu Sans\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -5.6607,
+        -38.175
+      ],
+      [
+        11.136,
+        34.6898
+      ],
+      [
+        0,
+        -41.6667
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 87.87492802007237,
+    "bounds": {
+      "min": [
+        -5.655900001525879,
+        -38.17499923706055,
+        0
+      ],
+      "max": [
+        5.472099781036377,
+        -3.4860999584198,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "بءب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بءب\",font=\"DejaVu Sans\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"بءب\",font=\"DejaVu Sans\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.8768,
+        -2.3744
+      ],
+      [
+        30.7419,
+        9.088
+      ],
+      [
+        32.681,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 104.69388845732806,
+    "bounds": {
+      "min": [
+        0.881600022315979,
+        -2.3743999004364014,
+        0
+      ],
+      "max": [
+        31.61549949645996,
+        6.713399887084961,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "بءب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بءب\",font=\"DejaVu Sans\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"بءب\",font=\"DejaVu Sans\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.8768,
+        -2.3744
+      ],
+      [
+        30.7419,
+        9.088
+      ],
+      [
+        32.681,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 104.69388845732806,
+    "bounds": {
+      "min": [
+        0.881600022315979,
+        -2.3743999004364014,
+        0
+      ],
+      "max": [
+        31.61549949645996,
+        6.713399887084961,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "بءب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بءب\",font=\"DejaVu Sans\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"بءب\",font=\"DejaVu Sans\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -5.6607,
+        -38.175
+      ],
+      [
+        11.136,
+        34.6898
+      ],
+      [
+        0,
+        -41.6667
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 104.6938905482078,
+    "bounds": {
+      "min": [
+        -5.655900001525879,
+        -38.17499923706055,
+        0
+      ],
+      "max": [
+        5.472099781036377,
+        -3.4860999584198,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "بءب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بءب\",font=\"DejaVu Sans\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"بءب\",font=\"DejaVu Sans\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -5.6607,
+        -38.175
+      ],
+      [
+        11.136,
+        34.6898
+      ],
+      [
+        0,
+        -41.6667
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 104.6938905482078,
+    "bounds": {
+      "min": [
+        -5.655900001525879,
+        -38.17499923706055,
+        0
+      ],
+      "max": [
+        5.472099781036377,
+        -3.4860999584198,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "ب‍",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‍\",font=\"DejaVu Sans\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"ب‍\",font=\"DejaVu Sans\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.1408,
+        -2.0352
+      ],
+      [
+        2.7968,
+        6.1056
+      ],
+      [
+        3.8656,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 14.634515705062109,
+    "bounds": {
+      "min": [
+        -0.1356000006198883,
+        -2.0352001190185547,
+        0
+      ],
+      "max": [
+        2.6514999866485596,
+        4.06879997253418,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "ب‍",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‍\",font=\"DejaVu Sans\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"ب‍\",font=\"DejaVu Sans\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.1408,
+        -2.0352
+      ],
+      [
+        2.7968,
+        6.1056
+      ],
+      [
+        3.8656,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 14.634515705062109,
+    "bounds": {
+      "min": [
+        -0.1356000006198883,
+        -2.0352001190185547,
+        0
+      ],
+      "max": [
+        2.6514999866485596,
+        4.06879997253418,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "ب‍",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‍\",font=\"DejaVu Sans\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"ب‍\",font=\"DejaVu Sans\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -5.6607,
+        -10.3972
+      ],
+      [
+        11.136,
+        6.912
+      ],
+      [
+        0,
+        -13.8889
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 38.52201925685633,
+    "bounds": {
+      "min": [
+        -5.655900001525879,
+        -10.397199630737305,
+        0
+      ],
+      "max": [
+        5.472099781036377,
+        -3.4860999584198,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "ب‍",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‍\",font=\"DejaVu Sans\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"ب‍\",font=\"DejaVu Sans\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -5.6607,
+        -10.3972
+      ],
+      [
+        11.136,
+        6.912
+      ],
+      [
+        0,
+        -13.8889
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 38.52201925685633,
+    "bounds": {
+      "min": [
+        -5.655900001525879,
+        -10.397199630737305,
+        0
+      ],
+      "max": [
+        5.472099781036377,
+        -3.4860999584198,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "‍ب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"‍ب\",font=\"DejaVu Sans\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"‍ب\",font=\"DejaVu Sans\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.1408,
+        -2.0352
+      ],
+      [
+        2.7968,
+        6.1056
+      ],
+      [
+        3.8656,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 14.634515705062109,
+    "bounds": {
+      "min": [
+        -0.1356000006198883,
+        -2.0352001190185547,
+        0
+      ],
+      "max": [
+        2.6514999866485596,
+        4.06879997253418,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "‍ب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"‍ب\",font=\"DejaVu Sans\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"‍ب\",font=\"DejaVu Sans\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.8704,
+        -2.3744
+      ],
+      [
+        12.9024,
+        6.912
+      ],
+      [
+        13.638,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 45.910463948601304,
+    "bounds": {
+      "min": [
+        0.881600022315979,
+        -2.3743999004364014,
+        0
+      ],
+      "max": [
+        13.772700309753418,
+        4.5366997718811035,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "‍ب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"‍ب\",font=\"DejaVu Sans\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"‍ب\",font=\"DejaVu Sans\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -5.6607,
+        -10.3972
+      ],
+      [
+        11.136,
+        6.912
+      ],
+      [
+        0,
+        -13.8889
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 38.52201925685633,
+    "bounds": {
+      "min": [
+        -5.655900001525879,
+        -10.397199630737305,
+        0
+      ],
+      "max": [
+        5.472099781036377,
+        -3.4860999584198,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "‍ب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"‍ب\",font=\"DejaVu Sans\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"‍ب\",font=\"DejaVu Sans\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -5.6607,
+        -10.3972
+      ],
+      [
+        11.136,
+        6.912
+      ],
+      [
+        0,
+        -13.8889
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 38.52201925685633,
+    "bounds": {
+      "min": [
+        -5.655900001525879,
+        -10.397199630737305,
+        0
+      ],
+      "max": [
+        5.472099781036377,
+        -3.4860999584198,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "ب‌ب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‌ب\",font=\"DejaVu Sans\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"ب‌ب\",font=\"DejaVu Sans\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.8768,
+        -2.3744
+      ],
+      [
+        24.2111,
+        6.912
+      ],
+      [
+        26.1502,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 77.04403322301216,
+    "bounds": {
+      "min": [
+        0.881600022315979,
+        -2.3743999004364014,
+        0
+      ],
+      "max": [
+        25.084699630737305,
+        4.5366997718811035,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "ب‌ب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‌ب\",font=\"DejaVu Sans\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"ب‌ب\",font=\"DejaVu Sans\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.8768,
+        -2.3744
+      ],
+      [
+        24.2111,
+        6.912
+      ],
+      [
+        26.1502,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 77.04403322301216,
+    "bounds": {
+      "min": [
+        0.881600022315979,
+        -2.3743999004364014,
+        0
+      ],
+      "max": [
+        25.084699630737305,
+        4.5366997718811035,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "ب‌ب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‌ب\",font=\"DejaVu Sans\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"ب‌ب\",font=\"DejaVu Sans\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -5.6607,
+        -24.2861
+      ],
+      [
+        11.136,
+        20.8009
+      ],
+      [
+        0,
+        -27.7778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 77.04403374492163,
+    "bounds": {
+      "min": [
+        -5.655900001525879,
+        -24.286100387573242,
+        0
+      ],
+      "max": [
+        5.472099781036377,
+        -3.4860999584198,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "ب‌ب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‌ب\",font=\"DejaVu Sans\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"ب‌ب\",font=\"DejaVu Sans\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -5.6607,
+        -24.2861
+      ],
+      [
+        11.136,
+        20.8009
+      ],
+      [
+        0,
+        -27.7778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 77.04403374492163,
+    "bounds": {
+      "min": [
+        -5.655900001525879,
+        -24.286100387573242,
+        0
+      ],
+      "max": [
+        5.472099781036377,
+        -3.4860999584198,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "ب‍ب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‍ب\",font=\"DejaVu Sans\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"ب‍ب\",font=\"DejaVu Sans\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.1408,
+        -2.0352
+      ],
+      [
+        6.9879,
+        6.1056
+      ],
+      [
+        8.0567,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 34.267866655999555,
+    "bounds": {
+      "min": [
+        -0.1356000006198883,
+        -2.0352001190185547,
+        0
+      ],
+      "max": [
+        6.842599868774414,
+        4.06879997253418,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "ب‍ب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‍ب\",font=\"DejaVu Sans\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"ب‍ب\",font=\"DejaVu Sans\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.8704,
+        -2.3744
+      ],
+      [
+        15.4236,
+        6.912
+      ],
+      [
+        17.5036,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 59.870415063180424,
+    "bounds": {
+      "min": [
+        0.881600022315979,
+        -2.3743999004364014,
+        0
+      ],
+      "max": [
+        16.289499282836914,
+        4.5366997718811035,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "ب‍ب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‍ب\",font=\"DejaVu Sans\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"ب‍ب\",font=\"DejaVu Sans\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -5.6607,
+        -24.2861
+      ],
+      [
+        11.136,
+        20.8009
+      ],
+      [
+        0,
+        -27.7778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 77.04403374492163,
+    "bounds": {
+      "min": [
+        -5.655900001525879,
+        -24.286100387573242,
+        0
+      ],
+      "max": [
+        5.472099781036377,
+        -3.4860999584198,
+        2
+      ]
+    }
+  },
+  {
+    "name": "DejaVuSans.ttf",
+    "letters": "ب‍ب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‍ب\",font=\"DejaVu Sans\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"ب‍ب\",font=\"DejaVu Sans\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -5.6607,
+        -24.2861
+      ],
+      [
+        11.136,
+        20.8009
+      ],
+      [
+        0,
+        -27.7778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 77.04403374492163,
+    "bounds": {
+      "min": [
+        -5.655900001525879,
+        -24.286100387573242,
+        0
+      ],
+      "max": [
+        5.472099781036377,
+        -3.4860999584198,
+        2
+      ]
+    }
+  }
+]

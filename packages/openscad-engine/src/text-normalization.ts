@@ -57,5 +57,20 @@ export function* normalizeText(text: string, font: OpenTypeFont, step: () => boo
     result.push(character);
     previousOrder = order;
   }
+  // Arabic vowel marks follow shadda in typographic order, even though
+  // their canonical combining classes place them before it.
+  for (let i = 1; i < result.length; i++) {
+    if (step()) yield;
+    if (result[i] !== "\u0651") continue;
+    let j = i;
+    while (j) {
+      if (step()) yield;
+      const order = combiningClass(result[j - 1]!);
+      if (order < 27 || order > 32) break;
+      result[j] = result[j - 1]!;
+      j--;
+    }
+    result[j] = "\u0651";
+  }
   return result;
 }

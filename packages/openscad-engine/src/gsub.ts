@@ -10,13 +10,13 @@ interface GlyphNode {
 
 /** Substitute glyphs before their advances and positioning are evaluated. */
 export class GlyphSubstitution extends OpenTypeLayout {
-  private *match(current: GlyphNode, direction: -1 | 1, count: number, pattern: number, format: number, base: number, classes: number, flags: number, filter: number, step: () => boolean): Generator<void, GlyphNode | null> {
+  private *match(current: GlyphNode, direction: -1 | 1, count: number, pattern: number, format: number, base: number, classes: number, flags: number, filter: number, step: () => boolean, skipJoiners = false): Generator<void, GlyphNode | null> {
     const v = this.view;
     if (pattern + count * 2 > v.byteLength) throw new TypeError("truncated GSUB context");
     for (let i = 0; i < count; i++) {
       let candidate: GlyphNode | undefined = current;
       do { if (step()) yield; candidate = direction === 1 ? candidate.next : candidate.previous; }
-      while (candidate?.glyph && this.ignored(candidate.glyph.id, flags, filter));
+      while (candidate?.glyph && (skipJoiners && candidate.glyph.joinControl === 0x200d || this.ignored(candidate.glyph.id, flags, filter)));
       if (!candidate?.glyph) return null;
       const expected = v.getUint16(pattern + i * 2), id = candidate.glyph.id;
       if (format === 3 ? this.coverage(v, base + expected, id) < 0 : (format === 2 ? this.glyphClass(v, classes, id) : id) !== expected) return null;
@@ -51,7 +51,7 @@ export class GlyphSubstitution extends OpenTypeLayout {
       let cursor = format === 3 ? offset + 2 : set + v.getUint16(set + 2 + rule * 2);
       if (chained) {
         const count = v.getUint16(cursor); cursor += 2;
-        if (!(yield* this.match(current, -1, count, cursor, format, offset, backClasses, flags, filter, step))) continue;
+        if (!(yield* this.match(current, -1, count, cursor, format, offset, backClasses, flags, filter, step, true))) continue;
         cursor += count * 2;
       }
       const inputCount = v.getUint16(cursor); cursor += 2;
@@ -62,12 +62,12 @@ export class GlyphSubstitution extends OpenTypeLayout {
         if (this.coverage(v, offset + v.getUint16(cursor), current.glyph!.id) < 0) continue;
         cursor += 2;
       }
-      const last = yield* this.match(current, 1, inputCount - 1, cursor, format, offset, inputClasses, flags, filter, step);
+      const last = yield* this.match(current, 1, inputCount - 1, cursor, format, offset, inputClasses, flags, filter, step, true);
       if (!last) continue;
       cursor += (inputCount - 1) * 2;
       if (chained) {
         const count = v.getUint16(cursor); cursor += 2;
-        if (!(yield* this.match(last, 1, count, cursor, format, offset, lookClasses, flags, filter, step))) continue;
+        if (!(yield* this.match(last, 1, count, cursor, format, offset, lookClasses, flags, filter, step, true))) continue;
         cursor += count * 2;
         recordCount = v.getUint16(cursor); cursor += 2;
       }
@@ -80,7 +80,7 @@ export class GlyphSubstitution extends OpenTypeLayout {
       let ignored: Set<GlyphNode> | undefined;
       for (let node: GlyphNode | undefined = current; node !== end; node = node!.next) {
         if (step()) yield;
-        if (this.ignored(node!.glyph!.id, flags, filter)) {
+        if (node!.glyph!.joinControl === 0x200d || this.ignored(node!.glyph!.id, flags, filter)) {
           allocate(1); (ignored ??= new Set()).add(node!);
         }
       }
@@ -227,25 +227,34 @@ export class GlyphSubstitution extends OpenTypeLayout {
     const tags = [0x63636d70, 0x6c6f636c, 0x726c6967]; // ccmp, locl, rlig
     if (vertical) tags.push(0x76657274, 0x76727432); // vert, vrt2
     else tags.push(0x6c696761, 0x636c6967); // liga, clig
-    const selected = yield* this.lookups(tags, step, allocate, script, language);
-    if (!selected) return;
+    // Arabic form masks and contextual alternates run after composition,
+    // with required ligatures applied to the selected joining forms.
+    const stages = !vertical && script === 0x61726162
+      ? [[0x63636d70, 0x6c6f636c], [0x69736f6c], [0x66696e61], [0x6d656469], [0x696e6974], [0x726c6967], [0x63616c74], [0x6c696761, 0x636c6967]]
+      : [tags];
     // A linked buffer makes nested insertions/deletions proportional to the
     // affected glyphs, without moving the rest of the text after every match.
     allocate(1 + glyphs.length * 3);
     const head: GlyphNode = {}; let tail = head;
     for (const glyph of glyphs) { if (step()) yield; const node: GlyphNode = { glyph, previous: tail }; tail.next = node; tail = node; }
     const v = this.view, list = v.getUint16(8), lookupCount = v.getUint16(list);
-    for (const index of [...selected].sort((a, b) => a - b)) {
-      if (step()) yield;
-      if (index >= lookupCount) throw new TypeError("invalid GSUB lookup index");
-      const lookup = list + v.getUint16(list + 2 + index * 2), type = v.getUint16(lookup), count = v.getUint16(lookup + 4);
-      const reverse = type === 8 || type === 7 && count > 0 && v.getUint16(lookup + v.getUint16(lookup + 6) + 2) === 8;
-      let node = head.next;
-      if (reverse) while (node?.next) { if (step()) yield; node = node.next; }
-      while (node?.glyph) {
+    for (let stage = 0; stage < stages.length; stage++) {
+      const selected = yield* this.lookups(stages[stage]!, step, allocate, script, language, stage === 0);
+      if (!selected) continue;
+      // Stages 1–4 select isol, fina, medi and init on individual glyphs.
+      const form = stages.length > 1 && stage >= 1 && stage <= 4 ? stages[stage]![0] : undefined;
+      for (const index of [...selected].sort((a, b) => a - b)) {
         if (step()) yield;
-        const next = yield* this.lookup(index, node, 0, step, allocate);
-        node = reverse ? node.previous : next === null ? node.next : next;
+        if (index >= lookupCount) throw new TypeError("invalid GSUB lookup index");
+        const lookup = list + v.getUint16(list + 2 + index * 2), type = v.getUint16(lookup), count = v.getUint16(lookup + 4);
+        const reverse = type === 8 || type === 7 && count > 0 && v.getUint16(lookup + v.getUint16(lookup + 6) + 2) === 8;
+        let node = head.next;
+        if (reverse) while (node?.next) { if (step()) yield; node = node.next; }
+        while (node?.glyph) {
+          if (step()) yield;
+          const next = form && node.glyph.form !== form ? null : yield* this.lookup(index, node, 0, step, allocate);
+          node = reverse ? node.previous : next === null ? node.next : next;
+        }
       }
     }
     glyphs.length = 0;

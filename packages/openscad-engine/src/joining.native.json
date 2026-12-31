@@ -1,0 +1,8210 @@
+[
+  {
+    "name": "fixture",
+    "letters": "ب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        6.048,
+        5.7664
+      ],
+      [
+        7.4306,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 69.64635225625881,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        6.319399833679199,
+        5.763899803161621,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "ب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        6.048,
+        5.7664
+      ],
+      [
+        7.4306,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 69.64635225625881,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        6.319399833679199,
+        5.763899803161621,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "ب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -5
+      ],
+      [
+        5.5616,
+        5.0048
+      ],
+      [
+        0,
+        -15.2778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 55.55500030517578,
+    "bounds": {
+      "min": [
+        0,
+        -5,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "ب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -5
+      ],
+      [
+        5.5616,
+        5.0048
+      ],
+      [
+        0,
+        -15.2778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 55.55500030517578,
+    "bounds": {
+      "min": [
+        0,
+        -5,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "بب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"بب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        15.4233,
+        8.0576
+      ],
+      [
+        16.8056,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 206.05834556128815,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        15.694499969482422,
+        8.0556001663208,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "بب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"بب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        15.4233,
+        8.0576
+      ],
+      [
+        16.8056,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 206.05834556128815,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        15.694499969482422,
+        8.0556001663208,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "بب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"بب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -20.2778
+      ],
+      [
+        5.5616,
+        20.2826
+      ],
+      [
+        0,
+        -30.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 111.11000061035156,
+    "bounds": {
+      "min": [
+        0,
+        -20.277799606323242,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "بب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"بب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -20.2778
+      ],
+      [
+        5.5616,
+        20.2826
+      ],
+      [
+        0,
+        -30.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 111.11000061035156,
+    "bounds": {
+      "min": [
+        0,
+        -20.277799606323242,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "ببب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ببب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"ببب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        23.8261,
+        8.0576
+      ],
+      [
+        25.2084,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 308.3448364482496,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        24.097299575805664,
+        8.0556001663208,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "ببب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ببب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"ببب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        23.8261,
+        8.0576
+      ],
+      [
+        25.2084,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 308.3448364482496,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        24.097299575805664,
+        8.0556001663208,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "ببب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ببب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"ببب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -35.5556
+      ],
+      [
+        5.5616,
+        35.5604
+      ],
+      [
+        0,
+        -45.8334
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 166.66500091552734,
+    "bounds": {
+      "min": [
+        0,
+        -35.555599212646484,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "ببب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ببب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"ببب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -35.5556
+      ],
+      [
+        5.5616,
+        35.5604
+      ],
+      [
+        0,
+        -45.8334
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 166.66500091552734,
+    "bounds": {
+      "min": [
+        0,
+        -35.555599212646484,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "با",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"با\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"با\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        13.4786,
+        5.7664
+      ],
+      [
+        14.8612,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 139.29270897873522,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        13.75,
+        5.763899803161621,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "با",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"با\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"با\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        15.4233,
+        8.0576
+      ],
+      [
+        16.8056,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 206.05834556128815,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        15.694499969482422,
+        8.0556001663208,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "با",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"با\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"با\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -20.2778
+      ],
+      [
+        5.5616,
+        20.2826
+      ],
+      [
+        0,
+        -30.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 111.11000061035156,
+    "bounds": {
+      "min": [
+        0,
+        -20.277799606323242,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "با",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"با\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"با\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -20.2778
+      ],
+      [
+        5.5616,
+        20.2826
+      ],
+      [
+        0,
+        -30.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 111.11000061035156,
+    "bounds": {
+      "min": [
+        0,
+        -20.277799606323242,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "اب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"اب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"اب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        15.4233,
+        8.0576
+      ],
+      [
+        16.8056,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 206.05834556128815,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        15.694499969482422,
+        8.0556001663208,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "اب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"اب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"اب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        13.4786,
+        5.7664
+      ],
+      [
+        14.8612,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 139.29270897873522,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        13.75,
+        5.763899803161621,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "اب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"اب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"اب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -20.2778
+      ],
+      [
+        5.5616,
+        20.2826
+      ],
+      [
+        0,
+        -30.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 111.11000061035156,
+    "bounds": {
+      "min": [
+        0,
+        -20.277799606323242,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "اب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"اب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"اب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -20.2778
+      ],
+      [
+        5.5616,
+        20.2826
+      ],
+      [
+        0,
+        -30.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 111.11000061035156,
+    "bounds": {
+      "min": [
+        0,
+        -20.277799606323242,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "باب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"باب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"باب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        22.8539,
+        8.0576
+      ],
+      [
+        24.2362,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 275.70469637709346,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        23.125099182128906,
+        8.0556001663208,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "باب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"باب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"باب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        22.8539,
+        8.0576
+      ],
+      [
+        24.2362,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 275.70469637709346,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        23.125099182128906,
+        8.0556001663208,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "باب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"باب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"باب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -35.5556
+      ],
+      [
+        5.5616,
+        35.5604
+      ],
+      [
+        0,
+        -45.8334
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 166.66500091552734,
+    "bounds": {
+      "min": [
+        0,
+        -35.555599212646484,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "باب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"باب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"باب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -35.5556
+      ],
+      [
+        5.5616,
+        35.5604
+      ],
+      [
+        0,
+        -45.8334
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 166.66500091552734,
+    "bounds": {
+      "min": [
+        0,
+        -35.555599212646484,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "بب ب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بب ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"بب ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        29.3119,
+        8.0576
+      ],
+      [
+        30.6945,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 275.70469128999815,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        29.58329963684082,
+        8.0556001663208,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "بب ب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بب ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"بب ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        29.3122,
+        8.0576
+      ],
+      [
+        30.6945,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 275.7047212786745,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        29.58340072631836,
+        8.0556001663208,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "بب ب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بب ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"بب ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -50.8334
+      ],
+      [
+        5.5616,
+        50.8382
+      ],
+      [
+        0,
+        -61.1112
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 166.66500091552734,
+    "bounds": {
+      "min": [
+        0,
+        -50.83340072631836,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "بب ب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بب ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"بب ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -50.8334
+      ],
+      [
+        5.5616,
+        50.8382
+      ],
+      [
+        0,
+        -61.1112
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 166.66500091552734,
+    "bounds": {
+      "min": [
+        0,
+        -50.83340072631836,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "بَب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"بَب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        15.4233,
+        12.5063
+      ],
+      [
+        16.8056,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 228.2421302195657,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        15.694499969482422,
+        12.5,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "بَب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"بَب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        18.8269,
+        12.5063
+      ],
+      [
+        16.8056,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 228.24213154412377,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        19.097200393676758,
+        12.5,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "بَب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"بَب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -20.2778
+      ],
+      [
+        9.938,
+        27.7841
+      ],
+      [
+        0,
+        -30.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 133.29378626204763,
+    "bounds": {
+      "min": [
+        0,
+        -20.277799606323242,
+        0
+      ],
+      "max": [
+        9.930500030517578,
+        7.5,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "بَب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"بَب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -20.2778
+      ],
+      [
+        9.938,
+        20.2826
+      ],
+      [
+        0,
+        -30.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 133.2937938781862,
+    "bounds": {
+      "min": [
+        0,
+        -20.277799606323242,
+        0
+      ],
+      "max": [
+        9.930500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "بّب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"بّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        15.4233,
+        13.6135
+      ],
+      [
+        16.8056,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 253.28034711386988,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        15.694499969482422,
+        13.611100196838379,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "بّب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"بّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        20.2861,
+        13.6135
+      ],
+      [
+        16.8056,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 253.28034472968415,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        20.555500030517578,
+        13.611100196838379,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "بّب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"بّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -20.2778
+      ],
+      [
+        11.3972,
+        28.8913
+      ],
+      [
+        0,
+        -30.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 158.33199918270108,
+    "bounds": {
+      "min": [
+        0,
+        -20.277799606323242,
+        0
+      ],
+      "max": [
+        11.388799667358398,
+        8.611100196838379,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "بّب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"بّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -20.2778
+      ],
+      [
+        11.3972,
+        20.2826
+      ],
+      [
+        0,
+        -30.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 158.33200818958255,
+    "bounds": {
+      "min": [
+        0,
+        -20.277799606323242,
+        0
+      ],
+      "max": [
+        11.388799667358398,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "بَّ",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        11.3972,
+        14.173
+      ],
+      [
+        7.4306,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 125.74251047421498,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        11.666600227355957,
+        14.16670036315918,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "بَّ",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        11.3972,
+        14.173
+      ],
+      [
+        7.4306,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 125.74251047421498,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        11.666600227355957,
+        14.16670036315918,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "بَّ",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -5
+      ],
+      [
+        11.3972,
+        14.173
+      ],
+      [
+        0,
+        -15.2778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 111.65115594029591,
+    "bounds": {
+      "min": [
+        0,
+        -5,
+        0
+      ],
+      "max": [
+        11.388799667358398,
+        9.16670036315918,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "بَّ",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -5
+      ],
+      [
+        11.3972,
+        14.173
+      ],
+      [
+        0,
+        -15.2778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 111.65115594029591,
+    "bounds": {
+      "min": [
+        0,
+        -5,
+        0
+      ],
+      "max": [
+        11.388799667358398,
+        9.16670036315918,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "بَّ",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        11.3972,
+        14.173
+      ],
+      [
+        7.4306,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 125.74251047421498,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        11.666600227355957,
+        14.16670036315918,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "بَّ",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        11.3972,
+        14.173
+      ],
+      [
+        7.4306,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 125.74251047421498,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        11.666600227355957,
+        14.16670036315918,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "بَّ",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -5
+      ],
+      [
+        11.3972,
+        14.173
+      ],
+      [
+        0,
+        -15.2778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 111.65115594029591,
+    "bounds": {
+      "min": [
+        0,
+        -5,
+        0
+      ],
+      "max": [
+        11.388799667358398,
+        9.16670036315918,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "بَّ",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -5
+      ],
+      [
+        11.3972,
+        14.173
+      ],
+      [
+        0,
+        -15.2778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 111.65115594029591,
+    "bounds": {
+      "min": [
+        0,
+        -5,
+        0
+      ],
+      "max": [
+        11.388799667358398,
+        9.16670036315918,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "بَبّب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَبّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"بَبّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        23.8261,
+        13.6135
+      ],
+      [
+        25.2084,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 377.7506202749232,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        24.097299575805664,
+        13.611100196838379,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "بَبّب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَبّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"بَبّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        27.2297,
+        13.6135
+      ],
+      [
+        25.2084,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 374.85726489798566,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        27.5,
+        13.611100196838379,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "بَبّب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَبّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"بَبّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -35.5556
+      ],
+      [
+        11.3972,
+        43.0619
+      ],
+      [
+        0,
+        -45.8334
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 236.0707941464544,
+    "bounds": {
+      "min": [
+        0,
+        -35.555599212646484,
+        0
+      ],
+      "max": [
+        11.388799667358398,
+        7.5,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "بَبّب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَبّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"بَبّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -35.5556
+      ],
+      [
+        11.3972,
+        35.5604
+      ],
+      [
+        0,
+        -45.8334
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 236.07080937873152,
+    "bounds": {
+      "min": [
+        0,
+        -35.555599212646484,
+        0
+      ],
+      "max": [
+        11.388799667358398,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "بـب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بـب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"بـب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        23.8261,
+        8.0576
+      ],
+      [
+        25.2084,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 308.3448364482496,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        24.097299575805664,
+        8.0556001663208,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "بـب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بـب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"بـب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        23.8261,
+        8.0576
+      ],
+      [
+        25.2084,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 308.3448364482496,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        24.097299575805664,
+        8.0556001663208,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "بـب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بـب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"بـب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -35.5556
+      ],
+      [
+        5.5616,
+        35.5604
+      ],
+      [
+        0,
+        -45.8334
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 166.66500091552734,
+    "bounds": {
+      "min": [
+        0,
+        -35.555599212646484,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "بـب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بـب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"بـب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -35.5556
+      ],
+      [
+        5.5616,
+        35.5604
+      ],
+      [
+        0,
+        -45.8334
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 166.66500091552734,
+    "bounds": {
+      "min": [
+        0,
+        -35.555599212646484,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "بءب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بءب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"بءب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        20.4231,
+        5.7664
+      ],
+      [
+        21.8057,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 194.84770928391103,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        20.694499969482422,
+        5.763899803161621,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "بءب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بءب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"بءب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        20.4231,
+        5.7664
+      ],
+      [
+        21.8057,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 194.84770928391103,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        20.694499969482422,
+        5.763899803161621,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "بءب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بءب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"بءب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -35.5556
+      ],
+      [
+        5.5616,
+        35.5604
+      ],
+      [
+        0,
+        -45.8334
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 166.66500091552734,
+    "bounds": {
+      "min": [
+        0,
+        -35.555599212646484,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "بءب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بءب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"بءب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -35.5556
+      ],
+      [
+        5.5616,
+        35.5604
+      ],
+      [
+        0,
+        -45.8334
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 166.66500091552734,
+    "bounds": {
+      "min": [
+        0,
+        -35.555599212646484,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "ب‍",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‍\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"ب‍\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        6.5344,
+        6.528
+      ],
+      [
+        7.9167,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 85.22434901867948,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        6.805600166320801,
+        6.5278000831604,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "ب‍",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‍\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"ب‍\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        6.5344,
+        6.528
+      ],
+      [
+        7.9167,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 85.22434901867948,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        6.805600166320801,
+        6.5278000831604,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "ب‍",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‍\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"ب‍\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -5
+      ],
+      [
+        5.5616,
+        5.0048
+      ],
+      [
+        0,
+        -15.2778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 55.55500030517578,
+    "bounds": {
+      "min": [
+        0,
+        -5,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "ب‍",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‍\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"ب‍\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -5
+      ],
+      [
+        5.5616,
+        5.0048
+      ],
+      [
+        0,
+        -15.2778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 55.55500030517578,
+    "bounds": {
+      "min": [
+        0,
+        -5,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "‍ب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        6.5344,
+        6.528
+      ],
+      [
+        7.9167,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 85.22434901867948,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        6.805600166320801,
+        6.5278000831604,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "‍ب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        7.5072,
+        8.0576
+      ],
+      [
+        8.8889,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 120.83400393526557,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        7.7778000831604,
+        8.0556001663208,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "‍ب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -5
+      ],
+      [
+        5.5616,
+        5.0048
+      ],
+      [
+        0,
+        -15.2778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 55.55500030517578,
+    "bounds": {
+      "min": [
+        0,
+        -5,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "‍ب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -5
+      ],
+      [
+        5.5616,
+        5.0048
+      ],
+      [
+        0,
+        -15.2778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 55.55500030517578,
+    "bounds": {
+      "min": [
+        0,
+        -5,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "ب‌ب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‌ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"ب‌ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        13.4786,
+        5.7664
+      ],
+      [
+        14.8612,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 139.29270897873522,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        13.75,
+        5.763899803161621,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "ب‌ب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‌ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"ب‌ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        13.4786,
+        5.7664
+      ],
+      [
+        14.8612,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 139.29270897873522,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        13.75,
+        5.763899803161621,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "ب‌ب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‌ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"ب‌ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -20.2778
+      ],
+      [
+        5.5616,
+        20.2826
+      ],
+      [
+        0,
+        -30.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 111.11000061035156,
+    "bounds": {
+      "min": [
+        0,
+        -20.277799606323242,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "ب‌ب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‌ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"ب‌ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -20.2778
+      ],
+      [
+        5.5616,
+        20.2826
+      ],
+      [
+        0,
+        -30.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 111.11000061035156,
+    "bounds": {
+      "min": [
+        0,
+        -20.277799606323242,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "ب‍ب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"ب‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        14.9372,
+        7.296
+      ],
+      [
+        16.3195,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 187.51084772465543,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        15.208399772644043,
+        7.2916998863220215,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "ب‍ب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"ب‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        15.4233,
+        8.0576
+      ],
+      [
+        16.8056,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 206.05834556128815,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        15.694499969482422,
+        8.0556001663208,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "ب‍ب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"ب‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -20.2778
+      ],
+      [
+        5.5616,
+        20.2826
+      ],
+      [
+        0,
+        -30.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 111.11000061035156,
+    "bounds": {
+      "min": [
+        0,
+        -20.277799606323242,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "fixture",
+    "letters": "ب‍ب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"ب‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -20.2778
+      ],
+      [
+        5.5616,
+        20.2826
+      ],
+      [
+        0,
+        -30.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 111.11000061035156,
+    "bounds": {
+      "min": [
+        0,
+        -20.277799606323242,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "ب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        6.048,
+        5.7664
+      ],
+      [
+        7.4306,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 69.64635225625881,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        6.319399833679199,
+        5.763899803161621,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "ب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        6.048,
+        5.7664
+      ],
+      [
+        7.4306,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 69.64635225625881,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        6.319399833679199,
+        5.763899803161621,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "ب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -5
+      ],
+      [
+        5.5616,
+        5.0048
+      ],
+      [
+        0,
+        -15.2778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 55.55500030517578,
+    "bounds": {
+      "min": [
+        0,
+        -5,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "ب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -5
+      ],
+      [
+        5.5616,
+        5.0048
+      ],
+      [
+        0,
+        -15.2778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 55.55500030517578,
+    "bounds": {
+      "min": [
+        0,
+        -5,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "بب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"بب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        8.48,
+        9.5872
+      ],
+      [
+        9.8611,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 162.38326248621104,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        8.75,
+        9.58329963684082,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "بب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"بب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        8.48,
+        9.5872
+      ],
+      [
+        9.8611,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 162.38326248621104,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        8.75,
+        9.58329963684082,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "بب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"بب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -20.2778
+      ],
+      [
+        5.5616,
+        20.2826
+      ],
+      [
+        0,
+        -30.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 111.11000061035156,
+    "bounds": {
+      "min": [
+        0,
+        -20.277799606323242,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "بب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"بب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -20.2778
+      ],
+      [
+        5.5616,
+        20.2826
+      ],
+      [
+        0,
+        -30.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 111.11000061035156,
+    "bounds": {
+      "min": [
+        0,
+        -20.277799606323242,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "ببب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ببب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"ببب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        23.8261,
+        8.0576
+      ],
+      [
+        25.2084,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 308.3448364482496,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        24.097299575805664,
+        8.0556001663208,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "ببب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ببب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"ببب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        23.8261,
+        8.0576
+      ],
+      [
+        25.2084,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 308.3448364482496,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        24.097299575805664,
+        8.0556001663208,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "ببب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ببب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"ببب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -35.5556
+      ],
+      [
+        5.5616,
+        35.5604
+      ],
+      [
+        0,
+        -45.8334
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 166.66500091552734,
+    "bounds": {
+      "min": [
+        0,
+        -35.555599212646484,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "ببب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ببب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"ببب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -35.5556
+      ],
+      [
+        5.5616,
+        35.5604
+      ],
+      [
+        0,
+        -45.8334
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 166.66500091552734,
+    "bounds": {
+      "min": [
+        0,
+        -35.555599212646484,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "با",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"با\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"با\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        13.4786,
+        5.7664
+      ],
+      [
+        14.8612,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 139.29270897873522,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        13.75,
+        5.763899803161621,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "با",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"با\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"با\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        8.48,
+        9.5872
+      ],
+      [
+        9.8611,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 162.38326248621104,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        8.75,
+        9.58329963684082,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "با",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"با\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"با\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -20.2778
+      ],
+      [
+        5.5616,
+        20.2826
+      ],
+      [
+        0,
+        -30.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 111.11000061035156,
+    "bounds": {
+      "min": [
+        0,
+        -20.277799606323242,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "با",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"با\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"با\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -20.2778
+      ],
+      [
+        5.5616,
+        20.2826
+      ],
+      [
+        0,
+        -30.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 111.11000061035156,
+    "bounds": {
+      "min": [
+        0,
+        -20.277799606323242,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "اب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"اب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"اب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        8.48,
+        9.5872
+      ],
+      [
+        9.8611,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 162.38326248621104,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        8.75,
+        9.58329963684082,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "اب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"اب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"اب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        13.4786,
+        5.7664
+      ],
+      [
+        14.8612,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 139.29270897873522,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        13.75,
+        5.763899803161621,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "اب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"اب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"اب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -20.2778
+      ],
+      [
+        5.5616,
+        20.2826
+      ],
+      [
+        0,
+        -30.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 111.11000061035156,
+    "bounds": {
+      "min": [
+        0,
+        -20.277799606323242,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "اب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"اب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"اب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -20.2778
+      ],
+      [
+        5.5616,
+        20.2826
+      ],
+      [
+        0,
+        -30.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 111.11000061035156,
+    "bounds": {
+      "min": [
+        0,
+        -20.277799606323242,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "باب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"باب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"باب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        15.9106,
+        9.5872
+      ],
+      [
+        17.2917,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 232.0296038894956,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        16.180599212646484,
+        9.58329963684082,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "باب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"باب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"باب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        15.9106,
+        9.5872
+      ],
+      [
+        17.2917,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 232.0296038894956,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        16.180599212646484,
+        9.58329963684082,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "باب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"باب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"باب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -35.5556
+      ],
+      [
+        5.5616,
+        35.5604
+      ],
+      [
+        0,
+        -45.8334
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 166.66500091552734,
+    "bounds": {
+      "min": [
+        0,
+        -35.555599212646484,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "باب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"باب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"باب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -35.5556
+      ],
+      [
+        5.5616,
+        35.5604
+      ],
+      [
+        0,
+        -45.8334
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 166.66500091552734,
+    "bounds": {
+      "min": [
+        0,
+        -35.555599212646484,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "بب ب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بب ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"بب ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        22.3674,
+        9.5872
+      ],
+      [
+        23.75,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 232.02960821492104,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        22.6387996673584,
+        9.58329963684082,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "بب ب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بب ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"بب ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        22.3689,
+        9.5872
+      ],
+      [
+        23.75,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 232.02962216818906,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        22.638900756835938,
+        9.58329963684082,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "بب ب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بب ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"بب ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -50.8334
+      ],
+      [
+        5.5616,
+        50.8382
+      ],
+      [
+        0,
+        -61.1112
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 166.66500091552734,
+    "bounds": {
+      "min": [
+        0,
+        -50.83340072631836,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "بب ب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بب ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"بب ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -50.8334
+      ],
+      [
+        5.5616,
+        50.8382
+      ],
+      [
+        0,
+        -61.1112
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 166.66500091552734,
+    "bounds": {
+      "min": [
+        0,
+        -50.83340072631836,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "بَب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"بَب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        14.1047,
+        13.8952
+      ],
+      [
+        9.8611,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 184.5670484690467,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        14.375,
+        13.888899803161621,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "بَب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"بَب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        9.938,
+        12.5063
+      ],
+      [
+        9.8611,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 184.56704714448858,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        10.20829963684082,
+        12.5,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "بَب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"بَب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -20.2778
+      ],
+      [
+        9.938,
+        27.7841
+      ],
+      [
+        0,
+        -30.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 133.29378626204763,
+    "bounds": {
+      "min": [
+        0,
+        -20.277799606323242,
+        0
+      ],
+      "max": [
+        9.930500030517578,
+        7.5,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "بَب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"بَب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -20.2778
+      ],
+      [
+        9.938,
+        20.2826
+      ],
+      [
+        0,
+        -30.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 133.2937938781862,
+    "bounds": {
+      "min": [
+        0,
+        -20.277799606323242,
+        0
+      ],
+      "max": [
+        9.930500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "بّب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"بّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        15.5639,
+        15.0024
+      ],
+      [
+        9.8611,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 209.605261654607,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        15.83329963684082,
+        15,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "بّب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"بّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        11.3972,
+        13.6135
+      ],
+      [
+        9.8611,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 209.6052640387928,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        11.666600227355957,
+        13.611100196838379,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "بّب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"بّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -20.2778
+      ],
+      [
+        11.3972,
+        28.8913
+      ],
+      [
+        0,
+        -30.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 158.33199918270108,
+    "bounds": {
+      "min": [
+        0,
+        -20.277799606323242,
+        0
+      ],
+      "max": [
+        11.388799667358398,
+        8.611100196838379,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "بّب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"بّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -20.2778
+      ],
+      [
+        11.3972,
+        20.2826
+      ],
+      [
+        0,
+        -30.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 158.33200818958255,
+    "bounds": {
+      "min": [
+        0,
+        -20.277799606323242,
+        0
+      ],
+      "max": [
+        11.388799667358398,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "بَّ",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        11.3972,
+        14.173
+      ],
+      [
+        7.4306,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 125.74251047421498,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        11.666600227355957,
+        14.16670036315918,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "بَّ",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        11.3972,
+        14.173
+      ],
+      [
+        7.4306,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 125.74251047421498,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        11.666600227355957,
+        14.16670036315918,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "بَّ",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -5
+      ],
+      [
+        11.3972,
+        14.173
+      ],
+      [
+        0,
+        -15.2778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 111.65115594029591,
+    "bounds": {
+      "min": [
+        0,
+        -5,
+        0
+      ],
+      "max": [
+        11.388799667358398,
+        9.16670036315918,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "بَّ",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -5
+      ],
+      [
+        11.3972,
+        14.173
+      ],
+      [
+        0,
+        -15.2778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 111.65115594029591,
+    "bounds": {
+      "min": [
+        0,
+        -5,
+        0
+      ],
+      "max": [
+        11.388799667358398,
+        9.16670036315918,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "بَّ",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        11.3972,
+        14.173
+      ],
+      [
+        7.4306,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 125.74251047421498,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        11.666600227355957,
+        14.16670036315918,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "بَّ",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        11.3972,
+        14.173
+      ],
+      [
+        7.4306,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 125.74251047421498,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        11.666600227355957,
+        14.16670036315918,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "بَّ",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -5
+      ],
+      [
+        11.3972,
+        14.173
+      ],
+      [
+        0,
+        -15.2778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 111.65115594029591,
+    "bounds": {
+      "min": [
+        0,
+        -5,
+        0
+      ],
+      "max": [
+        11.388799667358398,
+        9.16670036315918,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "بَّ",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -5
+      ],
+      [
+        11.3972,
+        14.173
+      ],
+      [
+        0,
+        -15.2778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 111.65115594029591,
+    "bounds": {
+      "min": [
+        0,
+        -5,
+        0
+      ],
+      "max": [
+        11.388799667358398,
+        9.16670036315918,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "بَبّب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَبّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"بَبّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        23.8261,
+        13.6135
+      ],
+      [
+        25.2084,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 377.7506202749232,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        24.097299575805664,
+        13.611100196838379,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "بَبّب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَبّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"بَبّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        27.2297,
+        13.6135
+      ],
+      [
+        25.2084,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 374.85726489798566,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        27.5,
+        13.611100196838379,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "بَبّب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَبّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"بَبّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -35.5556
+      ],
+      [
+        11.3972,
+        43.0619
+      ],
+      [
+        0,
+        -45.8334
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 236.0707941464544,
+    "bounds": {
+      "min": [
+        0,
+        -35.555599212646484,
+        0
+      ],
+      "max": [
+        11.388799667358398,
+        7.5,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "بَبّب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَبّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"بَبّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -35.5556
+      ],
+      [
+        11.3972,
+        35.5604
+      ],
+      [
+        0,
+        -45.8334
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 236.07080937873152,
+    "bounds": {
+      "min": [
+        0,
+        -35.555599212646484,
+        0
+      ],
+      "max": [
+        11.388799667358398,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "بـب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بـب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"بـب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        23.8261,
+        8.0576
+      ],
+      [
+        25.2084,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 308.3448364482496,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        24.097299575805664,
+        8.0556001663208,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "بـب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بـب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"بـب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        23.8261,
+        8.0576
+      ],
+      [
+        25.2084,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 308.3448364482496,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        24.097299575805664,
+        8.0556001663208,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "بـب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بـب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"بـب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -35.5556
+      ],
+      [
+        5.5616,
+        35.5604
+      ],
+      [
+        0,
+        -45.8334
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 166.66500091552734,
+    "bounds": {
+      "min": [
+        0,
+        -35.555599212646484,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "بـب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بـب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"بـب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -35.5556
+      ],
+      [
+        5.5616,
+        35.5604
+      ],
+      [
+        0,
+        -45.8334
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 166.66500091552734,
+    "bounds": {
+      "min": [
+        0,
+        -35.555599212646484,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "بءب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بءب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"بءب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        20.4231,
+        5.7664
+      ],
+      [
+        21.8057,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 194.84770928391103,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        20.694499969482422,
+        5.763899803161621,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "بءب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بءب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"بءب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        20.4231,
+        5.7664
+      ],
+      [
+        21.8057,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 194.84770928391103,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        20.694499969482422,
+        5.763899803161621,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "بءب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بءب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"بءب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -35.5556
+      ],
+      [
+        5.5616,
+        35.5604
+      ],
+      [
+        0,
+        -45.8334
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 166.66500091552734,
+    "bounds": {
+      "min": [
+        0,
+        -35.555599212646484,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "بءب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بءب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"بءب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -35.5556
+      ],
+      [
+        5.5616,
+        35.5604
+      ],
+      [
+        0,
+        -45.8334
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 166.66500091552734,
+    "bounds": {
+      "min": [
+        0,
+        -35.555599212646484,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "ب‍",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‍\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"ب‍\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        6.5344,
+        6.528
+      ],
+      [
+        7.9167,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 85.22434901867948,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        6.805600166320801,
+        6.5278000831604,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "ب‍",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‍\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"ب‍\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        6.5344,
+        6.528
+      ],
+      [
+        7.9167,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 85.22434901867948,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        6.805600166320801,
+        6.5278000831604,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "ب‍",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‍\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"ب‍\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -5
+      ],
+      [
+        5.5616,
+        5.0048
+      ],
+      [
+        0,
+        -15.2778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 55.55500030517578,
+    "bounds": {
+      "min": [
+        0,
+        -5,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "ب‍",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‍\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"ب‍\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -5
+      ],
+      [
+        5.5616,
+        5.0048
+      ],
+      [
+        0,
+        -15.2778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 55.55500030517578,
+    "bounds": {
+      "min": [
+        0,
+        -5,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "‍ب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        6.5344,
+        6.528
+      ],
+      [
+        7.9167,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 85.22434901867948,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        6.805600166320801,
+        6.5278000831604,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "‍ب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        7.5072,
+        8.0576
+      ],
+      [
+        8.8889,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 120.83400393526557,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        7.7778000831604,
+        8.0556001663208,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "‍ب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -5
+      ],
+      [
+        5.5616,
+        5.0048
+      ],
+      [
+        0,
+        -15.2778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 55.55500030517578,
+    "bounds": {
+      "min": [
+        0,
+        -5,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "‍ب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -5
+      ],
+      [
+        5.5616,
+        5.0048
+      ],
+      [
+        0,
+        -15.2778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 55.55500030517578,
+    "bounds": {
+      "min": [
+        0,
+        -5,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "ب‌ب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‌ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"ب‌ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        13.4786,
+        5.7664
+      ],
+      [
+        14.8612,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 139.29270897873522,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        13.75,
+        5.763899803161621,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "ب‌ب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‌ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"ب‌ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        13.4786,
+        5.7664
+      ],
+      [
+        14.8612,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 139.29270897873522,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        13.75,
+        5.763899803161621,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "ب‌ب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‌ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"ب‌ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -20.2778
+      ],
+      [
+        5.5616,
+        20.2826
+      ],
+      [
+        0,
+        -30.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 111.11000061035156,
+    "bounds": {
+      "min": [
+        0,
+        -20.277799606323242,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "ب‌ب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‌ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"ب‌ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -20.2778
+      ],
+      [
+        5.5616,
+        20.2826
+      ],
+      [
+        0,
+        -30.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 111.11000061035156,
+    "bounds": {
+      "min": [
+        0,
+        -20.277799606323242,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "ب‍ب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"ب‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        14.9372,
+        7.296
+      ],
+      [
+        16.3195,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 187.51084772465543,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        15.208399772644043,
+        7.2916998863220215,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "ب‍ب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"ب‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        15.4233,
+        8.0576
+      ],
+      [
+        16.8056,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 206.05834556128815,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        15.694499969482422,
+        8.0556001663208,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "ب‍ب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"ب‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -20.2778
+      ],
+      [
+        5.5616,
+        20.2826
+      ],
+      [
+        0,
+        -30.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 111.11000061035156,
+    "bounds": {
+      "min": [
+        0,
+        -20.277799606323242,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ligature",
+    "letters": "ب‍ب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"ب‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -20.2778
+      ],
+      [
+        5.5616,
+        20.2826
+      ],
+      [
+        0,
+        -30.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 111.11000061035156,
+    "bounds": {
+      "min": [
+        0,
+        -20.277799606323242,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "ب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        6.048,
+        5.7664
+      ],
+      [
+        7.4306,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 69.64635225625881,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        6.319399833679199,
+        5.763899803161621,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "ب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        6.048,
+        5.7664
+      ],
+      [
+        7.4306,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 69.64635225625881,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        6.319399833679199,
+        5.763899803161621,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "ب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -5
+      ],
+      [
+        5.5616,
+        5.0048
+      ],
+      [
+        0,
+        -15.2778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 55.55500030517578,
+    "bounds": {
+      "min": [
+        0,
+        -5,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "ب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -5
+      ],
+      [
+        5.5616,
+        5.0048
+      ],
+      [
+        0,
+        -15.2778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 55.55500030517578,
+    "bounds": {
+      "min": [
+        0,
+        -5,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "بب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"بب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        15.9097,
+        8.0576
+      ],
+      [
+        17.2917,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 223.12049482222707,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        16.180599212646484,
+        8.0556001663208,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "بب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"بب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        15.9097,
+        8.0576
+      ],
+      [
+        17.2917,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 223.12049482222707,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        16.180599212646484,
+        8.0556001663208,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "بب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"بب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -20.2778
+      ],
+      [
+        5.5616,
+        20.2826
+      ],
+      [
+        0,
+        -30.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 111.11000061035156,
+    "bounds": {
+      "min": [
+        0,
+        -20.277799606323242,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "بب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"بب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -20.2778
+      ],
+      [
+        5.5616,
+        20.2826
+      ],
+      [
+        0,
+        -30.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 111.11000061035156,
+    "bounds": {
+      "min": [
+        0,
+        -20.277799606323242,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "ببب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ببب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"ببب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        23.8261,
+        8.0576
+      ],
+      [
+        25.2084,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 308.3448364482496,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        24.097299575805664,
+        8.0556001663208,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "ببب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ببب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"ببب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        23.8261,
+        8.0576
+      ],
+      [
+        25.2084,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 308.3448364482496,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        24.097299575805664,
+        8.0556001663208,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "ببب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ببب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"ببب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -35.5556
+      ],
+      [
+        5.5616,
+        35.5604
+      ],
+      [
+        0,
+        -45.8334
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 166.66500091552734,
+    "bounds": {
+      "min": [
+        0,
+        -35.555599212646484,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "ببب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ببب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"ببب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -35.5556
+      ],
+      [
+        5.5616,
+        35.5604
+      ],
+      [
+        0,
+        -45.8334
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 166.66500091552734,
+    "bounds": {
+      "min": [
+        0,
+        -35.555599212646484,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "با",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"با\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"با\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        13.4786,
+        5.7664
+      ],
+      [
+        14.8612,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 139.29270897873522,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        13.75,
+        5.763899803161621,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "با",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"با\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"با\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        15.9097,
+        8.0576
+      ],
+      [
+        17.2917,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 223.12049482222707,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        16.180599212646484,
+        8.0556001663208,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "با",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"با\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"با\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -20.2778
+      ],
+      [
+        5.5616,
+        20.2826
+      ],
+      [
+        0,
+        -30.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 111.11000061035156,
+    "bounds": {
+      "min": [
+        0,
+        -20.277799606323242,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "با",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"با\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"با\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -20.2778
+      ],
+      [
+        5.5616,
+        20.2826
+      ],
+      [
+        0,
+        -30.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 111.11000061035156,
+    "bounds": {
+      "min": [
+        0,
+        -20.277799606323242,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "اب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"اب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"اب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        15.9097,
+        8.0576
+      ],
+      [
+        17.2917,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 223.12049482222707,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        16.180599212646484,
+        8.0556001663208,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "اب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"اب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"اب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        13.4786,
+        5.7664
+      ],
+      [
+        14.8612,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 139.29270897873522,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        13.75,
+        5.763899803161621,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "اب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"اب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"اب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -20.2778
+      ],
+      [
+        5.5616,
+        20.2826
+      ],
+      [
+        0,
+        -30.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 111.11000061035156,
+    "bounds": {
+      "min": [
+        0,
+        -20.277799606323242,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "اب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"اب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"اب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -20.2778
+      ],
+      [
+        5.5616,
+        20.2826
+      ],
+      [
+        0,
+        -30.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 111.11000061035156,
+    "bounds": {
+      "min": [
+        0,
+        -20.277799606323242,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "باب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"باب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"باب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        23.3403,
+        8.0576
+      ],
+      [
+        24.7223,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 292.7668734536599,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        23.6112003326416,
+        8.0556001663208,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "باب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"باب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"باب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        23.3403,
+        8.0576
+      ],
+      [
+        24.7223,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 292.7668734536599,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        23.6112003326416,
+        8.0556001663208,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "باب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"باب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"باب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -35.5556
+      ],
+      [
+        5.5616,
+        35.5604
+      ],
+      [
+        0,
+        -45.8334
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 166.66500091552734,
+    "bounds": {
+      "min": [
+        0,
+        -35.555599212646484,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "باب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"باب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"باب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -35.5556
+      ],
+      [
+        5.5616,
+        35.5604
+      ],
+      [
+        0,
+        -45.8334
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 166.66500091552734,
+    "bounds": {
+      "min": [
+        0,
+        -35.555599212646484,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "بب ب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بب ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"بب ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        29.798,
+        8.0576
+      ],
+      [
+        31.1806,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 292.7668625384699,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        30.069400787353516,
+        8.0556001663208,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "بب ب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بب ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"بب ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        29.7986,
+        8.0576
+      ],
+      [
+        31.1806,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 292.7668734536599,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        30.069499969482422,
+        8.0556001663208,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "بب ب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بب ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"بب ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -50.8334
+      ],
+      [
+        5.5616,
+        50.8382
+      ],
+      [
+        0,
+        -61.1112
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 166.66500091552734,
+    "bounds": {
+      "min": [
+        0,
+        -50.83340072631836,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "بب ب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بب ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"بب ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -50.8334
+      ],
+      [
+        5.5616,
+        50.8382
+      ],
+      [
+        0,
+        -61.1112
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 166.66500091552734,
+    "bounds": {
+      "min": [
+        0,
+        -50.83340072631836,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "بَب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"بَب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        15.9097,
+        12.5063
+      ],
+      [
+        17.2917,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 245.30427948050462,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        16.180599212646484,
+        12.5,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "بَب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"بَب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        18.8269,
+        12.5063
+      ],
+      [
+        16.8056,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 228.24213154412377,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        19.097200393676758,
+        12.5,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "بَب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"بَب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -20.2778
+      ],
+      [
+        9.938,
+        27.7841
+      ],
+      [
+        0,
+        -30.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 133.29378626204763,
+    "bounds": {
+      "min": [
+        0,
+        -20.277799606323242,
+        0
+      ],
+      "max": [
+        9.930500030517578,
+        7.5,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "بَب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"بَب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -20.2778
+      ],
+      [
+        9.938,
+        20.2826
+      ],
+      [
+        0,
+        -30.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 133.2937938781862,
+    "bounds": {
+      "min": [
+        0,
+        -20.277799606323242,
+        0
+      ],
+      "max": [
+        9.930500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "بّب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"بّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        15.9097,
+        13.6135
+      ],
+      [
+        17.2917,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 270.34249637480883,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        16.180599212646484,
+        13.611100196838379,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "بّب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"بّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        20.2861,
+        13.6135
+      ],
+      [
+        16.8056,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 253.28034472968415,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        20.555500030517578,
+        13.611100196838379,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "بّب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"بّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -20.2778
+      ],
+      [
+        11.3972,
+        28.8913
+      ],
+      [
+        0,
+        -30.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 158.33199918270108,
+    "bounds": {
+      "min": [
+        0,
+        -20.277799606323242,
+        0
+      ],
+      "max": [
+        11.388799667358398,
+        8.611100196838379,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "بّب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"بّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -20.2778
+      ],
+      [
+        11.3972,
+        20.2826
+      ],
+      [
+        0,
+        -30.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 158.33200818958255,
+    "bounds": {
+      "min": [
+        0,
+        -20.277799606323242,
+        0
+      ],
+      "max": [
+        11.388799667358398,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "بَّ",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        11.3972,
+        14.173
+      ],
+      [
+        7.4306,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 125.74251047421498,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        11.666600227355957,
+        14.16670036315918,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "بَّ",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        11.3972,
+        14.173
+      ],
+      [
+        7.4306,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 125.74251047421498,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        11.666600227355957,
+        14.16670036315918,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "بَّ",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -5
+      ],
+      [
+        11.3972,
+        14.173
+      ],
+      [
+        0,
+        -15.2778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 111.65115594029591,
+    "bounds": {
+      "min": [
+        0,
+        -5,
+        0
+      ],
+      "max": [
+        11.388799667358398,
+        9.16670036315918,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "بَّ",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -5
+      ],
+      [
+        11.3972,
+        14.173
+      ],
+      [
+        0,
+        -15.2778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 111.65115594029591,
+    "bounds": {
+      "min": [
+        0,
+        -5,
+        0
+      ],
+      "max": [
+        11.388799667358398,
+        9.16670036315918,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "بَّ",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        11.3972,
+        14.173
+      ],
+      [
+        7.4306,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 125.74251047421498,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        11.666600227355957,
+        14.16670036315918,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "بَّ",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        11.3972,
+        14.173
+      ],
+      [
+        7.4306,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 125.74251047421498,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        11.666600227355957,
+        14.16670036315918,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "بَّ",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -5
+      ],
+      [
+        11.3972,
+        14.173
+      ],
+      [
+        0,
+        -15.2778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 111.65115594029591,
+    "bounds": {
+      "min": [
+        0,
+        -5,
+        0
+      ],
+      "max": [
+        11.388799667358398,
+        9.16670036315918,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "بَّ",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"بَّ\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -5
+      ],
+      [
+        11.3972,
+        14.173
+      ],
+      [
+        0,
+        -15.2778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 111.65115594029591,
+    "bounds": {
+      "min": [
+        0,
+        -5,
+        0
+      ],
+      "max": [
+        11.388799667358398,
+        9.16670036315918,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "بَبّب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَبّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"بَبّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        23.8261,
+        13.6135
+      ],
+      [
+        25.2084,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 377.7506202749232,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        24.097299575805664,
+        13.611100196838379,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "بَبّب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَبّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"بَبّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        27.2297,
+        13.6135
+      ],
+      [
+        25.2084,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 374.85726489798566,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        27.5,
+        13.611100196838379,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "بَبّب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَبّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"بَبّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -35.5556
+      ],
+      [
+        11.3972,
+        43.0619
+      ],
+      [
+        0,
+        -45.8334
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 236.0707941464544,
+    "bounds": {
+      "min": [
+        0,
+        -35.555599212646484,
+        0
+      ],
+      "max": [
+        11.388799667358398,
+        7.5,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "بَبّب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بَبّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"بَبّب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -35.5556
+      ],
+      [
+        11.3972,
+        35.5604
+      ],
+      [
+        0,
+        -45.8334
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 236.07080937873152,
+    "bounds": {
+      "min": [
+        0,
+        -35.555599212646484,
+        0
+      ],
+      "max": [
+        11.388799667358398,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "بـب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بـب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"بـب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        23.8261,
+        8.0576
+      ],
+      [
+        25.2084,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 308.3448364482496,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        24.097299575805664,
+        8.0556001663208,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "بـب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بـب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"بـب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        23.8261,
+        8.0576
+      ],
+      [
+        25.2084,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 308.3448364482496,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        24.097299575805664,
+        8.0556001663208,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "بـب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بـب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"بـب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -35.5556
+      ],
+      [
+        5.5616,
+        35.5604
+      ],
+      [
+        0,
+        -45.8334
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 166.66500091552734,
+    "bounds": {
+      "min": [
+        0,
+        -35.555599212646484,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "بـب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بـب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"بـب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -35.5556
+      ],
+      [
+        5.5616,
+        35.5604
+      ],
+      [
+        0,
+        -45.8334
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 166.66500091552734,
+    "bounds": {
+      "min": [
+        0,
+        -35.555599212646484,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "بءب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بءب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"بءب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        20.4231,
+        5.7664
+      ],
+      [
+        21.8057,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 194.84770928391103,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        20.694499969482422,
+        5.763899803161621,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "بءب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بءب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"بءب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        20.4231,
+        5.7664
+      ],
+      [
+        21.8057,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 194.84770928391103,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        20.694499969482422,
+        5.763899803161621,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "بءب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بءب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"بءب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -35.5556
+      ],
+      [
+        5.5616,
+        35.5604
+      ],
+      [
+        0,
+        -45.8334
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 166.66500091552734,
+    "bounds": {
+      "min": [
+        0,
+        -35.555599212646484,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "بءب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"بءب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"بءب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -35.5556
+      ],
+      [
+        5.5616,
+        35.5604
+      ],
+      [
+        0,
+        -45.8334
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 166.66500091552734,
+    "bounds": {
+      "min": [
+        0,
+        -35.555599212646484,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "ب‍",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‍\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"ب‍\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        6.5344,
+        6.528
+      ],
+      [
+        7.9167,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 85.22434901867948,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        6.805600166320801,
+        6.5278000831604,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "ب‍",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‍\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"ب‍\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        6.5344,
+        6.528
+      ],
+      [
+        7.9167,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 85.22434901867948,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        6.805600166320801,
+        6.5278000831604,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "ب‍",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‍\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"ب‍\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -5
+      ],
+      [
+        5.5616,
+        5.0048
+      ],
+      [
+        0,
+        -15.2778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 55.55500030517578,
+    "bounds": {
+      "min": [
+        0,
+        -5,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "ب‍",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‍\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"ب‍\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -5
+      ],
+      [
+        5.5616,
+        5.0048
+      ],
+      [
+        0,
+        -15.2778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 55.55500030517578,
+    "bounds": {
+      "min": [
+        0,
+        -5,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "‍ب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        6.5344,
+        6.528
+      ],
+      [
+        7.9167,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 85.22434901867948,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        6.805600166320801,
+        6.5278000831604,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "‍ب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        7.5072,
+        8.0576
+      ],
+      [
+        8.8889,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 120.83400393526557,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        7.7778000831604,
+        8.0556001663208,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "‍ب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -5
+      ],
+      [
+        5.5616,
+        5.0048
+      ],
+      [
+        0,
+        -15.2778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 55.55500030517578,
+    "bounds": {
+      "min": [
+        0,
+        -5,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "‍ب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -5
+      ],
+      [
+        5.5616,
+        5.0048
+      ],
+      [
+        0,
+        -15.2778
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 55.55500030517578,
+    "bounds": {
+      "min": [
+        0,
+        -5,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "ب‌ب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‌ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"ب‌ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        13.4786,
+        5.7664
+      ],
+      [
+        14.8612,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 139.29270897873522,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        13.75,
+        5.763899803161621,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "ب‌ب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‌ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"ب‌ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        13.4786,
+        5.7664
+      ],
+      [
+        14.8612,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 139.29270897873522,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        13.75,
+        5.763899803161621,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "ب‌ب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‌ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"ب‌ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -20.2778
+      ],
+      [
+        5.5616,
+        20.2826
+      ],
+      [
+        0,
+        -30.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 111.11000061035156,
+    "bounds": {
+      "min": [
+        0,
+        -20.277799606323242,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "ب‌ب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‌ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"ب‌ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -20.2778
+      ],
+      [
+        5.5616,
+        20.2826
+      ],
+      [
+        0,
+        -30.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 111.11000061035156,
+    "bounds": {
+      "min": [
+        0,
+        -20.277799606323242,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "ب‍ب",
+    "direction": "ltr",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\",$fn=32);m=textmetrics(\"ب‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ltr\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        14.9372,
+        7.296
+      ],
+      [
+        16.3195,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 187.51084772465543,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        15.208399772644043,
+        7.2916998863220215,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "ب‍ب",
+    "direction": "rtl",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\",$fn=32);m=textmetrics(\"ب‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"rtl\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.2752,
+        0
+      ],
+      [
+        15.9097,
+        8.0576
+      ],
+      [
+        17.2917,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 223.12049482222707,
+    "bounds": {
+      "min": [
+        0.2777999937534332,
+        0,
+        0
+      ],
+      "max": [
+        16.180599212646484,
+        8.0556001663208,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "ب‍ب",
+    "direction": "ttb",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\",$fn=32);m=textmetrics(\"ب‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"ttb\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -20.2778
+      ],
+      [
+        5.5616,
+        20.2826
+      ],
+      [
+        0,
+        -30.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 111.11000061035156,
+    "bounds": {
+      "min": [
+        0,
+        -20.277799606323242,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "name": "contextual",
+    "letters": "ب‍ب",
+    "direction": "btt",
+    "spacing": 1,
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ب‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\",$fn=32);m=textmetrics(\"ب‍ب\",font=\"SCAD Joining Fixture\",size=10,direction=\"btt\");echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        -0.0026,
+        -20.2778
+      ],
+      [
+        5.5616,
+        20.2826
+      ],
+      [
+        0,
+        -30.5556
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 111.11000061035156,
+    "bounds": {
+      "min": [
+        0,
+        -20.277799606323242,
+        0
+      ],
+      "max": [
+        5.555500030517578,
+        0,
+        2
+      ]
+    }
+  }
+]

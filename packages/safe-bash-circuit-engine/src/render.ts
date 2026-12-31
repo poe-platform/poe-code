@@ -118,7 +118,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     }
     const name = element.kind === "transistor" ? element.params[0] === 1 ? "NPN" : "PNP"
       : element.kind === "mosfet" ? element.flags & 1 ? "P-MOSFET" : "N-MOSFET"
-        : element.kind === "jfet" ? element.flags & 1 ? "P-JFET" : "N-JFET" : element.kind;
+        : element.kind === "jfet" ? element.flags & 1 ? "P-JFET" : "N-JFET" : element.kind === "norton" ? "Norton" : element.kind;
     emit(`<g data-element="${index}" data-kind="${element.kind}" stroke="${color}"><title>${escape(`${name}: ${formatQuantity(measurement.voltage, "V")}, ${formatQuantity(measurement.current, "A")}`)}</title>`);
     if (element.kind === "bus-splitter") {
       const spacing = element.flags & 1 ? 16 : 32, rotated = Boolean(element.flags & 4096);
@@ -564,13 +564,18 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       else emit(uprightText(center, 0, element.kind === "and" || element.kind === "nand" ? "&" : element.kind === "xor" || element.kind === "xnor" ? "=1" : element.kind === "inverter" ? "1" : "≥1", 14));
       emit(`<path d="M${f(right + (inverted ? 7 : 0))} 0H${f(length)}" stroke="${voltageColor(measurement.voltages[count]!)}"/>`);
       if (inverted) emit(`<circle cx="${f(right + 3.5)}" cy="0" r="3.5" fill="${palette.surface}" stroke="${voltageColor(measurement.voltages[count]!)}"/>`);
-    } else if (element.kind === "opamp" || element.kind === "comparator") {
+    } else if (element.kind === "opamp" || element.kind === "comparator" || element.kind === "norton") {
       const offset = element.kind !== "comparator" && element.flags & 2 ? 8 : 16;
-      const reversed = !!(element.flags & (element.kind === "comparator" ? 4 : 1)) !== (Math.sign(dy || dx) < 0);
+      const reversed = (!!(element.flags & (element.kind === "comparator" ? 4 : 1)) !== (Math.sign(dy || dx) < 0)) !== (element.kind === "norton");
       emit(`<path d="M0 -${offset}H${f(left)}M0 ${offset}H${f(left)}M${f(left)} -${offset * 2}L${f(right)} 0L${f(left)} ${offset * 2}ZM${f(right)} 0H${f(length)}" fill="${palette.surface}"/>`);
       emit(uprightText(left + 7, -offset, reversed ? "+" : "−"));
       emit(uprightText(left + 7, offset, reversed ? "−" : "+"));
       if (element.kind === "comparator") emit(uprightText(center + 3, 0, "≥", 12));
+      if (element.kind === "norton") {
+        const radius = offset * .4, direction = reversed ? -1 : 1;
+        emit(`<circle cx="${f(left)}" cy="0" r="${f(radius)}" fill="${palette.surface}"/>`);
+        emit(`<path d="M${f(left)} ${f(-radius * .65 * direction)}v${f(radius * 1.3 * direction)}m-2 ${f(-2 * direction)}l2 ${f(2 * direction)}l2 ${f(-2 * direction)}"/>`);
+      }
     } else if (element.type === "A") {
       emit(`<path d="M0 0H${f(length)}"/>`);
     } else if (element.kind === "voltage" || element.kind === "current" || (element.kind === "rail" && element.params[0]! > 0)) {
@@ -646,7 +651,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         emit(uprightText(leadLength - 4, -12, "+"));
       } else emit(`<path d="M0 0H${f(length)}"/><circle cx="${f(length)}" cy="0" r="3" fill="${palette.surface}"/>`);
     }
-    if (busWidth === 1 && element.kind !== "bus-input" && Math.abs(measurement.current) > 1e-10 && !measurement.fuseBlown && length > 40 && !["transistor", "mosfet", "jfet", "triode", "scr", "triac", "opamp", "comparator", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(element.kind)) {
+    if (busWidth === 1 && element.kind !== "bus-input" && Math.abs(measurement.current) > 1e-10 && !measurement.fuseBlown && length > 40 && !["transistor", "mosfet", "jfet", "triode", "scr", "triac", "opamp", "comparator", "norton", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(element.kind)) {
       const phase = ((measurement.charge * (["am-source", "fm-source"].includes(element.kind) ? -50_000 : 50_000)) % 1 + 1) % 1;
       emit(`<circle cx="${f(4 + phase * Math.max(4, left - 8))}" cy="0" r="2.5" fill="${palette.accent}" stroke="none"/>`);
     }

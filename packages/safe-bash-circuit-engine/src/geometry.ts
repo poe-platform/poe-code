@@ -254,7 +254,7 @@ export function elementPins(element: CircuitElement, circuitFlags = 0): readonly
       return [element.start[0] - dy / length * offset, element.start[1] + dx / length * offset];
     }), element.end];
   }
-  if (element.kind === "opamp" || element.kind === "comparator") {
+  if (element.kind === "opamp" || element.kind === "comparator" || element.kind === "norton") {
     const dx = element.end[0] - element.start[0], dy = element.end[1] - element.start[1], length = Math.hypot(dx, dy);
     if (!length) throw new Error(`line ${element.line}: op-amp requires a direction`);
     const offset = (element.flags & (element.kind === "comparator" ? 4 : 1) ? -1 : 1)

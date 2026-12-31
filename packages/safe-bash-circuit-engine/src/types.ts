@@ -1,6 +1,6 @@
 export type Point = readonly [number, number];
 export type ElementKind = "wire" | "ground" | "resistor" | "lamp" | "fuse" | "memristor" | "potentiometer" | "current-conveyor" | "gyrator" | "relay" | "capacitor" | "inductor" | "transformer" | "tapped-transformer" | "transmission-line" | "crystal" |
-  "voltage" | "rail" | "sweep" | "am-source" | "fm-source" | "current" | "ammeter" | "wattmeter" | "spark-gap" | "diac" | "analog-switch" | "switch" | "probe" | "audio-output" | "text" | "box" | "line" | "label" | "diode" | "led" | "opamp" | "comparator" |
+  "voltage" | "rail" | "sweep" | "am-source" | "fm-source" | "current" | "ammeter" | "wattmeter" | "spark-gap" | "diac" | "analog-switch" | "switch" | "probe" | "audio-output" | "text" | "box" | "line" | "label" | "diode" | "led" | "opamp" | "comparator" | "norton" |
   "bus-input" | "bus-splitter" | "digital-comparator" | "logic-input" | "logic-output" | "decimal-display" | "segment-display" | "segment-decoder" | "rom" | "adc" | "dac" | "multiplexer" | "demultiplexer" | "binary-counter" | "latch" | "shift-register" | "vco" | "phase-comparator" | "inverter" | "schmitt" | "and" | "nand" | "or" | "nor" | "xor" | "xnor" | "flip-flop" | "timer" | "decade" | "transistor" | "mosfet" | "jfet" | "triode" | "scr" | "triac";
 
 export interface CircuitElement {

@@ -2006,10 +2006,12 @@ function* copyHostValueBody(
   const date = progress?.kind === "date" ? progress.copy as Date : copyNativeDate(value);
   if (date !== undefined) {
     const existing = state.seen.get(value as object);
-    if (existing !== undefined) return existing;
+    if (existing !== undefined && progress?.copy === undefined) return existing;
     if (progress !== undefined) {progress.kind = "date"; progress.copy = date;}
-    state.allocation!.stage(9);
-    state.seen.set(value as object, date);
+    if (existing === undefined) {
+      state.allocation!.stage(9);
+      state.seen.set(value as object, date);
+    }
     if (options.dataOnly) {
       const properties = progress?.properties ?? dateDataProperties(value as Date).map(([key, descriptor]) => ({...descriptor, key, enumerable: descriptor.enumerable === true}));
       if (progress !== undefined) progress.properties = properties;

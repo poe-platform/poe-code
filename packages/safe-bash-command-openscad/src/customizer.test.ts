@@ -4,6 +4,7 @@ import { createCommandArguments, readFuseFile, writeFuseFile, toByteSource } fro
 import { createOpenScadCommand, type OpenScadCommandsOptions } from "./index.js";
 import native from "./customizer.native.json" with { type: "json" };
 import { customizerDefinitions } from "./customizer.js";
+import { evaluateScad } from "openscad-engine";
 
 async function run(source: string, parameters: unknown, flags: string[] = [], options: OpenScadCommandsOptions = {}) {
   const fs = createMemoryFuseFileSystem(), errors: Uint8Array[] = [];
@@ -52,6 +53,14 @@ test("ignores a missing parameter set", async () => {
   const result = await run("a=1;echo(a);", { parameterSets: { Saved: { a: "3" } } }, ["-p", "params.json", "-P", "Missing"]);
   expect(result.exitCode).toBe(0);
   expect(new TextDecoder().decode(await readFuseFile(result.fs, "/out.echo"))).toBe("ECHO: 1\n");
+});
+
+test("AST output retains the selected customizer values", async () => {
+  const result = await run("a=1;\necho(a);", { parameterSets: { Saved: { a: "7" } } },
+    ["-p", "params.json", "-P", "Saved", "-o", "out.ast"], { defines: { a: 2 } });
+  expect(result.exitCode).toBe(0);
+  const exported = await evaluateScad(new TextDecoder().decode(await readFuseFile(result.fs, "/out.ast")));
+  expect(exported.echoes[0]?.text).toBe("ECHO: 7");
 });
 
 test("counts parameter file bytes against the shared input limit", async () => {

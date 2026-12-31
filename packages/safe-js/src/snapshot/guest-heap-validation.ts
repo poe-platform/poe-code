@@ -7704,6 +7704,42 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           }
           integer(expression.index);
           if (typeof expression.prefix !== "string") throw new TypeError("Invalid template prefix.");
+        } else if (expression.kind === "object-spread") {
+          fields(expression, ["kind", "value", "keys", "index", "phase"], ["property", "call"]);
+          if (!["keys", "admit", "step", "descriptor", "get"].includes(String(expression.phase)) ||
+              expression.value === null || absent(expression.value)) throw new TypeError("Invalid object spread source or phase.");
+          const keys = array(expression.keys);
+          const unique = new Set<string>();
+          for (const key of keys) {
+            if (typeof key !== "string") reference(key, ["symbol"]);
+            unique.add(typeof key === "string" ? `string:${key}` : `symbol:${record(key).id}`);
+          }
+          const index = integer(expression.index);
+          if (unique.size !== keys.length ||
+              expression.phase === "keys" && (keys.length !== 0 || index !== 0) ||
+              expression.phase === "admit" && index !== 0 ||
+              ["step", "descriptor", "get"].includes(String(expression.phase)) && index >= keys.length)
+            throw new TypeError("Invalid object spread key position.");
+          const reading = ["keys", "descriptor", "get"].includes(String(expression.phase));
+          if (expression.property !== undefined) {
+            if (!reading) throw new TypeError("Unexpected object spread property operation.");
+            reference(expression.property, ["object"]);
+          }
+          if (expression.call !== undefined) {
+            if (!reading || expression.property === undefined) throw new TypeError("Invalid object spread call position.");
+            const call = record(expression.call);
+            fields(call, ["callee", "thisValue", "args"], ["enter", "frame", "consumer", "sourceReference", "tail", "getter", "property", "proxyTarget"]);
+            if (call.enter !== undefined) validateCallEntry(call);
+            sourceReference(call.sourceReference);
+            callable(call.callee); reference(call.args, ["array"]);
+            if (call.enter !== true && (call.frame === undefined) === (call.consumer === undefined)) throw new TypeError("Invalid object spread call frame.");
+            if (call.frame !== undefined) reference(call.frame, ["guest-generator", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame"]);
+            if (call.consumer !== undefined) reference(call.consumer, ["iterator-consumer"]);
+            for (const flag of ["tail", "getter"]) if (call[flag] !== undefined && call[flag] !== true) throw new TypeError("Invalid object spread call flag.");
+            if (call.property !== undefined) reference(call.property, ["object"]);
+            if (call.proxyTarget !== undefined) reference(call.proxyTarget, objectKinds);
+          } else if (node.syncFrame === undefined && node.checkpoint !== true && record(node.executionRoot ?? {}).checkpoint !== true)
+            throw new TypeError("Missing object spread checkpoint.");
         } else if (expression.kind === "object") {
           fields(expression, ["kind", "value", "index"], ["key", "current", "lookup"]);
           if (expression.lookup !== undefined) {
@@ -8037,7 +8073,7 @@ export function validateGuestHeapGraphs(
     }
     if (node.syncFrame !== undefined || (node.checkpoint === true && node.asyncFunction !== true && node.async !== true)) synchronousFrames.add(id);
     for (const expression of Object.values((node.expressionStates ?? {}) as Record<string, Record<string, unknown>>)) {
-      const frame = (expression.kind === "for-in" || expression.kind === "declaration" || expression.kind === "update" && expression.frame === undefined || expression.kind === "unary" || expression.kind === "template" || ["binary", "identifier-assignment", "member-assignment"].includes(String(expression.kind)) && expression.phase !== undefined || expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" && expression.frame === undefined || expression.kind === "yield-delegate" && expression.frame === undefined || expression.kind === "spread" || expression.kind === "array-pattern") ? ((expression.call as {frame?: unknown; consumer?: unknown} | undefined)?.frame ?? (expression.call as {consumer?: unknown} | undefined)?.consumer) : expression.frame ?? expression.consumer;
+      const frame = (expression.kind === "for-in" || expression.kind === "declaration" || expression.kind === "update" && expression.frame === undefined || expression.kind === "unary" || expression.kind === "template" || ["binary", "identifier-assignment", "member-assignment"].includes(String(expression.kind)) && expression.phase !== undefined || expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" && expression.frame === undefined || expression.kind === "yield-delegate" && expression.frame === undefined || expression.kind === "spread" || expression.kind === "object-spread" || expression.kind === "array-pattern") ? ((expression.call as {frame?: unknown; consumer?: unknown} | undefined)?.frame ?? (expression.call as {consumer?: unknown} | undefined)?.consumer) : expression.frame ?? expression.consumer;
       if (frame === undefined) continue;
       const child = String(record(frame).id);
       if (callParents.has(child)) throw new TypeError("Shared synchronous call frame.");

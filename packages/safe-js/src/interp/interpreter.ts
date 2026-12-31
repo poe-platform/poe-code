@@ -1174,14 +1174,8 @@ async function evaluateObjectExpression(
       if (index !== startIndex) { delete state.key; delete state.current; delete state.lookup; }
       const property = node.properties[index];
       if (property.type === "SpreadElement") {
-        const spreadEntries = await evaluateObjectSpread(property, context);
-        if (!spreadEntries.ok) {
-          return spreadEntries.result;
-        }
-
-        for (const [key, value] of spreadEntries.value) {
-          defineSandboxProperty(object, key, value);
-        }
+        const spread = await evaluateObjectSpread(property, object, context);
+        if (!spread.ok) return spread.result;
         continue;
       }
 
@@ -6528,50 +6522,78 @@ async function evaluateSpreadElement(
 
 async function evaluateObjectSpread(
   node: SpreadElement,
+  target: SandboxObject,
   context: EvaluationContext
-): Promise<HelperResult<Array<readonly [PropertyKey, SandboxValue]>>> {
-  const value = await evaluateNode(node.argument, context);
-  if (value.kind !== "normal") {
-    return {
-      ok: false,
-      result: value
-    };
-  }
-
-  if (value.value === null || value.value === undefined) {
-    return {
-      ok: true,
-      value: []
-    };
-  }
-
-  if (isGuestHostObject(value.value)) {
-    const entries: Array<readonly [PropertyKey, SandboxValue]> = [];
-    for (const key of [...getHostObjectKeys(value.value), ...getHostObjectSymbolKeys(value.value)]) {
-      if (hasHostObjectMember(value.value, key, true))
-        entries.push([key, getHostObjectMember(value.value, key)]);
-    }
-    return { ok: true, value: entries };
-  }
-
-  const proxy = typeof value.value === "object" && guestProxyStates.has(value.value);
-  const callContext = createCoercionContext(context);
-  let keys: PropertyKey[] = [];
-  const entries: Array<readonly [PropertyKey, SandboxValue]> = [];
-  const release = retainValues(context.budget, () => [value.value, entries, keys]);
+): Promise<HelperResult<void>> {
+  const restored = context.generatorResume === undefined || node.nodeId === undefined
+    ? undefined : context.restoredGeneratorExpressionStates?.get(node.nodeId);
+  if (restored !== undefined && restored.kind !== "object-spread") throw new TypeError("Invalid object spread continuation.");
+  const value = restored === undefined ? await evaluateNode(node.argument, context)
+    : {kind: "normal" as const, value: restored.value};
+  if (value.kind !== "normal") return {ok: false, result: value};
+  if (value.value === null || value.value === undefined) return {ok: true, value: undefined};
+  const state: Extract<GeneratorExpressionState, {kind: "object-spread"}> = restored === undefined
+    ? {kind: "object-spread", value: value.value, keys: [], index: 0, phase: "keys"} : {...restored};
+  if (context.generatorYield !== undefined && node.nodeId !== undefined) context = {...context,
+    generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId, state]])};
+  const callContext = {...createCoercionContext(context),
+    ...(context.checkpointRoot === undefined ? {} : createNativeCallContext(node, state, context, context.callStack))};
+  const source = value.value;
+  const host = isGuestHostObject(source);
+  const proxy = typeof source === "object" && guestProxyStates.has(source);
+  const release = retainValues(context.budget, () => [target, state.value, state.keys, state.property]);
   try {
-    keys = proxy ? await sandboxOwnKeys(value.value, context.budget, callContext)
-      : [...Object.getOwnPropertyNames(reflectionProperties(value.value)), ...ownSandboxSymbolKeys(value.value)];
-    context.budget.allocateArrayLength(keys.length);
-    for (const key of keys) {
-      context.budget.visitNode();
-      const enumerable = proxy
-        ? (await sandboxGetOwnPropertyDescriptor(value.value, key, context.budget, callContext))?.enumerable
-        : hasOwnSandboxProperty(value.value, key, true);
-      if (!enumerable) continue;
-      entries.push([key, await getPropertyValue(value.value, key, context, value.value)]);
+    if (state.call === undefined && context.generatorResume?.checkpoint && !context.generatorResume.completed &&
+        context.generatorResume.yieldNodeId === node.nodeId && context.generatorYield !== undefined) {
+      context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
+        context.generatorExpressionStates, context.statementCompletions);
+      const completion = await context.generatorYield(undefined, node.nodeId, executionCheckpoint);
+      context.generatorResume.completed = true;
+      if (completion.type === "throw") throw completion.value;
     }
-    return { ok: true, value: entries };
+    if (state.phase === "keys") {
+      state.keys = host ? [...getHostObjectKeys(source), ...getHostObjectSymbolKeys(source)]
+        : proxy ? await sandboxOwnKeys(source, context.budget, callContext,
+          (state.property ??= {phase: "init"}) as unknown as PropertyOperationState)
+        : [...Object.getOwnPropertyNames(reflectionProperties(source)), ...ownSandboxSymbolKeys(source)];
+      delete state.property;
+      state.phase = "admit";
+    }
+    const keys = state.keys as Array<string | symbol>;
+    if (state.phase === "admit") {
+      try { context.budget.allocateArrayLength(keys.length); }
+      catch (error) {
+        if (isFatalSandboxError(error) && error.budget === "arrayLength") resumableBudgetErrors.add(error);
+        throw error;
+      }
+      state.phase = "step";
+    }
+    for (; state.index < keys.length; state.index++) {
+      const key = keys[state.index]!;
+      if (state.phase === "step") {
+        context.budget.visitNode();
+        state.phase = "descriptor";
+      }
+      if (state.phase === "descriptor") {
+        const enumerable = host ? hasHostObjectMember(source, key, true) : proxy
+          ? (await sandboxGetOwnPropertyDescriptor(source, key, context.budget, callContext,
+            (state.property ??= {phase: "init"}) as unknown as PropertyOperationState))?.enumerable
+          : hasOwnSandboxProperty(source, key, true);
+        delete state.property;
+        if (!enumerable) {state.phase = "step"; continue;}
+        state.phase = "get";
+      }
+      const entry = host ? getHostObjectMember(source, key)
+        : await callContext.getProperty!(source, key, context.sourceReference,
+          (state.property ??= {phase: "init"}) as unknown as PropertyOperationState);
+      delete state.property;
+      defineSandboxProperty(target, key, entry);
+      state.phase = "step";
+    }
+    return {ok: true, value: undefined};
+  } catch (error) {
+    await suspendBudgetFailure(error, node, context);
+    throw error;
   } finally {
     release();
   }

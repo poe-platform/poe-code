@@ -559,7 +559,7 @@ export function restore(
           }
           if (!isSandboxGenerator(value)) continue;
           for (const expression of getGeneratorOrigin(value)?.expressionStates?.values() ?? []) {
-            const frame = (expression.kind === "declaration" || expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" || expression.kind === "yield-delegate" || expression.kind === "spread") ? expression.call?.frame : "frame" in expression ? expression.frame : undefined;
+            const frame = (expression.kind === "declaration" || expression.kind === "iterator-acquire" || expression.kind === "for-of-iterator" || expression.kind === "yield-delegate" || expression.kind === "spread" || expression.kind === "object-spread") ? expression.call?.frame : "frame" in expression ? expression.frame : undefined;
             if (frame !== null && typeof frame === "object") callerFrames.add(frame);
           }
         }
@@ -2673,6 +2673,10 @@ function restoreGuestGenerator(
             ...(expression.call.tail ? {tail: true as const} : {}),
             ...(expression.call.consumer === undefined ? {} : {consumer: deserializeValue(expression.call.consumer, state) as SandboxValue}),
               ...(expression.call.frame === undefined ? {} : {frame: deserializeValue(expression.call.frame, state) as SandboxValue})}})}
+        : expression.kind === "object-spread" ? {...expression, value: deserializeValue(expression.value, state) as SandboxValue,
+          keys: expression.keys.map(key => deserializeValue(key, state) as SandboxValue),
+          ...(expression.property === undefined ? {} : {property: deserializeValue(expression.property, state) as SandboxValue}),
+          ...(expression.call === undefined ? {} : {call: mapSavedCall(expression.call, (value, field) => restoreContinuationValue(value, state, field))})}
         : expression.kind === "spread" ? {...expression, value: deserializeValue(expression.value, state) as SandboxValue,
           ...(expression.phase === undefined ? {} : {current: deserializeValue(expression.current!, state) as SandboxValue}),
           values: deserializeValue(expression.values, state) as SandboxValue,

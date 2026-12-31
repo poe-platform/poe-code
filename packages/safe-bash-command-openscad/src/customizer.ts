@@ -6,7 +6,7 @@ function literal(expression: Expression): number | string | boolean | number[] |
     const value = literal(expression.operand);
     if (typeof value === "number") return expression.operator === "-" ? -value : value;
   }
-  if (expression.kind === "vector" && expression.elements.length >= 2 && expression.elements.length <= 4) {
+  if (expression.kind === "vector" && expression.elements.length >= 1 && expression.elements.length <= 4) {
     const values = expression.elements.map(literal);
     if (values.every((value): value is number => typeof value === "number" && Number.isFinite(value))) return values;
   }
@@ -86,7 +86,7 @@ export async function customizerDefinitions(source: string, values: Record<strin
     if (parameter.line >= cutoff) continue;
     const { initial, comment } = parameter, raw = values[name];
     if (typeof initial !== "number" && typeof initial !== "string" && typeof initial !== "boolean"
-      && !(Array.isArray(initial) && initial.length >= 2 && initial.length <= 4
+      && !(Array.isArray(initial) && initial.length >= 1 && initial.length <= 4
         && initial.every((value): value is number => typeof value === "number" && Number.isFinite(value)))) continue;
     const entries = annotationParts(comment, () => {
       if (++optionCount > (options.maxNodes ?? 1_000_000)) throw new RangeError("customizer option limit exceeded");

@@ -107,7 +107,7 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
               const pendingDiagnostics: Uint8Array[] = [];
               let diagnosticBytes = 0;
               try {
-                geometry = await buildGeometry(evaluation.scene, { ...limits, maxAssetBytes: limits.maxInputBytes, maxAssetFiles: limits.maxFiles, fonts: evaluation.fonts, readFile, libraryPaths, signal: context.signal,
+                geometry = await buildGeometry(evaluation.scene, { ...limits, maxAssetBytes: limits.maxInputBytes, maxAssetFiles: limits.maxFiles, fonts: evaluation.fonts, readFile, signal: context.signal,
                   onDiagnostic(diagnostic) {
                     if (!args.quiet) {
                       const bytes = new TextEncoder().encode(`${diagnostic.severity.toUpperCase()}: ${diagnostic.message} in file ${diagnostic.location.file}, line ${diagnostic.location.line}\n`);

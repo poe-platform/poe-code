@@ -14,6 +14,24 @@ async function run(args: string[], source = "cube([2,3,4]);", options: OpenScadC
   return { ...result, fs, stdout: new Uint8Array(stdout.flatMap(x => [...x])), stderr: new TextDecoder().decode(new Uint8Array(stderr.flatMap(x => [...x]))) };
 }
 
+// OpenSCAD 2021.01 and 2026.11-RC1 agree on status, warnings and cube bounds.
+test.each(["2", "1+1", "x"])("honors module overwrite warnings for x=%s", async expression => {
+  const source = `module f(x=1){x=${expression};cube(x);}f(x=3);`;
+  for (const hard of [false, true]) for (const quiet of [false, true]) {
+    const result = await run(["model.scad", "-o", "out.off", ...hard ? ["--hardwarnings"] : [], ...quiet ? ["--quiet"] : []], source);
+    const warning = expression === "2";
+    expect(result.exitCode).toBe(hard && warning ? 1 : 0);
+    if (warning && !quiet) expect(result.stderr).toContain('WARNING: Parameter "x" is overwritten with a literal');
+    else expect(result.stderr).not.toContain("WARNING:");
+    if (hard && warning) await expect(readFuseFile(result.fs, "/out.off")).rejects.toMatchObject({ code: "ENOENT" });
+    else {
+      const size = expression === "x" ? 3 : 2;
+      expect(offBounds(new TextDecoder().decode(await readFuseFile(result.fs, "/out.off")))).toEqual([[0, size], [0, size], [0, size]]);
+      if (quiet) expect(result.stderr).toBe("");
+    }
+  }
+});
+
 test.each([
   ['import("missing.stl");cube(2);', "Can't open import file '/missing.stl'"],
   ['surface("missing.dat");cube(2);', "The file '/missing.dat' couldn't be opened."],

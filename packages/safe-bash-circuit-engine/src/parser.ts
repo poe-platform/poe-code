@@ -366,6 +366,9 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       params = [number(6, 2), number(7, 0), number(8, 5)];
       if (!Number.isInteger(params[0]) || params[0]! < 1 || params[0]! > 16) fail("logic gate input count must be 1..16");
       if (params[2]! <= 0) fail("gate high voltage must be positive");
+      const delay = xml ? number(9, 0) : 0;
+      if (delay < 0) fail("gate propagation delay must be nonnegative");
+      if (delay) params.push(delay);
     } else if (kind === "inverter") params = [number(6, 0.5), number(7, 5)];
     else if (kind === "schmitt") {
       params = [number(6, .5), number(7, 1.66), number(8, 3.33), number(9, 5), number(10, 0)];

@@ -229,6 +229,7 @@ export class CircuitSimulation {
   private digital: number[];
   private clockHigh: boolean[];
   private parallelLoads = new Map<number, { high: boolean; output: number }>();
+  private gateDelays = new Map<number, { target: number; deadline: number; output: number }>();
   private noiseRandom = 0x6d2b79f5;
   private readonly noise = new Map<number, number>();
   private readonly romWords = new Map<number, Map<number, number>>();
@@ -599,6 +600,7 @@ export class CircuitSimulation {
   }
 
   private initialState(): CircuitState {
+    this.gateDelays.clear();
     this.expressionOutputs.clear();
     this.scrResistances.clear();
     for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "scr") this.scrResistances.set(i, 1e6);
@@ -854,6 +856,7 @@ export class CircuitSimulation {
     }
     const clockHigh = [...this.clockHigh];
     const parallelLoads = new Map(this.parallelLoads);
+    const gateDelays = new Map(this.gateDelays);
     const time = this.state.time + timeStep;
     const channelVoltages = this.circuit.elements.map((e, i) => (e.kind === "mosfet" || e.kind === "jfet")
       ? this.nodes[i]!.map((node, pin) => this.steps === 1 && e.kind === "mosfet" && !(e.flags & 32)
@@ -1300,6 +1303,13 @@ export class CircuitSimulation {
         if (e.kind === "inverter") {
           const change = e.params[0]! * timeStep * 1e9;
           target = Math.max(previous.voltage - change, Math.min(previous.voltage + change, target));
+        } else if (e.params[3]) {
+          const saved = e.params[1]! > high / 2 ? high : 0;
+          const pending = gateDelays.get(i) ?? { target: saved, deadline: 0, output: saved };
+          const deadline = target === pending.target ? pending.deadline : time + e.params[3];
+          const output = time >= deadline ? target : pending.output;
+          gateDelays.set(i, { target, deadline, output });
+          target = output;
         }
         voltageSource(pins.at(-1)!, -1, this.sourceIndices[i]!, target);
       } else if (e.kind === "rom") {
@@ -1882,6 +1892,7 @@ export class CircuitSimulation {
     this.scrResistances = scrResistances;
     this.solution = solution;
     this.digital = digital;
+    this.gateDelays = gateDelays;
     this.parallelLoads = parallelLoads;
     if (this.steps === 1) for (const [i, previous] of parallelLoads)
       parallelLoads.set(i, { ...previous, high: voltageAt(this.nodes[i]![0]!) > 2.5 });

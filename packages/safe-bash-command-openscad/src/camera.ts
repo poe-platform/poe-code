@@ -3,7 +3,11 @@ import type { Arguments } from "./arguments.js";
 
 export function imageCamera(geometry: Geometry, args: Arguments): Camera {
   const values = args.camera;
-  if (values?.length === 6) return { eye: values.slice(0, 3) as Vec3, target: values.slice(3) as Vec3, projection: args.projection ?? "orthographic", up: [0, 0, 1] };
+  if (values?.length === 6) {
+    const eye = values.slice(0, 3) as Vec3, target = values.slice(3) as Vec3;
+    const up: Vec3 = eye[0] === target[0] && eye[1] === target[1] ? [0, eye[2] >= target[2] ? 1 : -1, 0] : [0, 0, 1];
+    return { eye, target, projection: args.projection ?? "orthographic", up };
+  }
   if (values?.length === 7) {
     const target = values.slice(0, 3) as Vec3;
     const rotate = (point: Vec3): Vec3 => {

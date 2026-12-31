@@ -41,6 +41,24 @@ test("forwards SDK and overriding CLI cameras to POV-Ray", async () => {
   expect(new TextDecoder().decode(cli.stdout)).toContain("location <20,-30,10>");
 });
 
+// Recorded native six-value camera rotations: top [0,0,0], bottom [180,0,0].
+test.each([40, -40])("renders a six-value camera on the Z axis at %s", async z => {
+  const args = ["model.scad", "-o", "out.png", "-o", "out.html", "-o", "out.pov", "--imgsize=32,24", "--projection=p"];
+  const source = "translate([2,3,1])cube([2,4,3]);";
+  const cli = await run([...args, `--camera=2,3,${z},2,3,0`], source);
+  const sdk = await run(args, source, { camera: { eye: [2,3,z], target: [2,3,0], up: [0,z > 0 ? 1 : -1,0], projection: "perspective" } });
+  expect(cli.stderr).toBe("");
+  expect(cli.exitCode).toBe(0);
+  expect(sdk.exitCode).toBe(0);
+  for (const file of ["/out.png", "/out.html", "/out.pov"]) expect(await readFuseFile(cli.fs, file)).toEqual(await readFuseFile(sdk.fs, file));
+});
+
+test("still rejects a six-value camera with coincident eye and target", async () => {
+  const result = await run(["model.scad", "-o", "out.html", "--camera=2,3,4,2,3,4"]);
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain("camera direction");
+});
+
 test("reports planar POV-Ray and output-budget failures", async () => {
   const planar = await run(["model.scad", "-o", "out.pov"], "square(2);");
   expect(planar.exitCode).toBe(1);

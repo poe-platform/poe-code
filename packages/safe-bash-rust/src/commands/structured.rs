@@ -39608,36 +39608,10 @@ fn cmd_mmdc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bu
             }
         }
     } else {
-        let mut parts = vec![format!(
-            r#"<svg xmlns="http://www.w3.org/2000/svg"{id_attr} width="{width}" height="{height}" viewBox="0 0 {vw} {vh}" role="img">"#
-        )];
-        if let Some(ref t) = acc_title {
-            parts.push(format!("<title>{}</title>", escape_mmdc_xml(t)));
-        }
-        if let Some(ref d) = acc_descr {
-            parts.push(format!("<desc>{}</desc>", escape_mmdc_xml(d)));
-        }
-        let (edge_col, _) = theme.color("edge");
-        let (_, [r, g, b, a]) = theme.color("shadowColor");
-        use std::fmt::Write;
-        let mut shadows = String::new();
-        for (i, alpha) in [0.08, 0.12, 0.18].into_iter().enumerate() {
-            let offset = 3 - i;
-            let opacity = (f64::from(a) * alpha).round() / 255.;
-            write!(shadows, r#"<feOffset in="SourceAlpha" dy="{offset}" result="offset{i}"/><feFlood flood-color="rgb({r},{g},{b})" flood-opacity="{opacity}"/><feComposite in2="offset{i}" operator="in" result="shade{i}"/>"#).unwrap();
-        }
-        parts.push(format!(
-            "<defs><filter id=\"{id_prefix}mmdc-shadow\" x=\"-12%\" y=\"-12%\" width=\"124%\" height=\"132%\">{shadows}<feMerge><feMergeNode in=\"shade0\"/><feMergeNode in=\"shade1\"/><feMergeNode in=\"shade2\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter><marker id=\"{id_prefix}mmdc-dart\" viewBox=\"0 0 9 7\" refX=\"9\" refY=\"3.5\" markerWidth=\"9\" markerHeight=\"7\" orient=\"auto-start-reverse\"><path d=\"M 0 0 L 9 3.5 L 0 7 L 2.2 3.5 Z\" fill=\"{edge_col}\" stroke-linejoin=\"round\"/></marker></defs>"
-        ));
-        if !bg_color.eq_ignore_ascii_case("transparent") {
-            parts.push(format!(
-                "<rect width=\"{vw}\" height=\"{vh}\" fill=\"{}\"/>",
-                escape_mmdc_xml(bg_color)
-            ));
-        }
-        parts.extend(scene.elements);
-        parts.push("</svg>".into());
-        parts.join("\n").into_bytes()
+        scene.to_svg(
+            &theme, bg_color, width, height, acc_title.as_deref(), acc_descr.as_deref(),
+            &id_attr, &id_prefix,
+        ).into_bytes()
     };
 
     if let Err(error) = budget.check_cancelled() { return err_out(&error, 1); }
@@ -53991,6 +53965,9 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
         let fs = MemoryVfs::new().fuse();
         let output = cmd_mmdc(&args(&["-i", "-", "-o", "-"]), "flowchart LR; A[Readable labels] --> B", "/", &fs, &ExecutionBudget::default());
         assert_eq!(output.exit_code, 0, "{}", output.stderr);
+        assert_eq!(output.stdout, diagram_renderer_rust::render_mermaid_svg(
+            "flowchart LR; A[Readable labels] --> B", 65536,
+        ).unwrap());
         assert!(output.stdout.contains("textLength="));
         assert!(output.stdout.contains("font-weight=\"400\""));
         assert!(!output.stdout.contains("letter-spacing"));

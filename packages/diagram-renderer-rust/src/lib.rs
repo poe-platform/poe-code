@@ -56,6 +56,29 @@ pub fn render_mermaid(source: &str, limit: usize) -> Result<RenderedDiagram, Str
 
 /// Host configuration supplies defaults; authored Mermaid configuration takes precedence.
 pub fn render_mermaid_with_config(source: &str, limit: usize, host: &theme::Config) -> Result<RenderedDiagram, String> {
+    with_mermaid_layout(source, limit, host, |scene, theme, _, rgba, width, height, _, _| {
+        finish(scene.to_vector(theme, rgba, width, height)?, limit)
+    })
+}
+
+/// Render native mmdc SVG with semantic nodes, edges, labels and accessibility metadata.
+/// Input and output are bounded by `limit`, capped at 1 MiB and 16 MiB respectively.
+pub fn render_mermaid_svg(source: &str, limit: usize) -> Result<String, String> {
+    with_mermaid_layout(source, limit, &theme::Config::default(), |scene, theme, background, _, width, height, title, description| {
+        let svg = scene.to_svg(theme, background, width, height, title, description, "", "");
+        if svg.len() > limit.min(16_777_216) {
+            return Err("Diagram output byte limit exceeded".into());
+        }
+        Ok(svg)
+    })
+}
+
+fn with_mermaid_layout<T>(
+    source: &str,
+    limit: usize,
+    host: &theme::Config,
+    render: impl FnOnce(mermaid::Scene, &theme::Theme, &str, [u8; 4], f64, f64, Option<&str>, Option<&str>) -> Result<T, String>,
+) -> Result<T, String> {
     admit(source, limit)?;
     let mut source = source.to_owned();
     let mut metadata = mermaid::source::Metadata::frontmatter(&mut source)?;
@@ -78,6 +101,7 @@ pub fn render_mermaid_with_config(source: &str, limit: usize, host: &theme::Conf
         "radar" | "radar:" | "radar-beta" | "radar-beta:" => {
             let mut radar = mermaid::radar::Radar::parse(&scanned, limit)?;
             radar.title = radar.title.or(title);
+            title = radar.title.clone();
             radar.layout(&theme, padding, limit)?
         }
         "kanban" => mermaid::kanban::Kanban::parse(&scanned, limit)?.layout(&theme, padding, title.as_deref(), limit)?,
@@ -87,16 +111,19 @@ pub fn render_mermaid_with_config(source: &str, limit: usize, host: &theme::Conf
         "xychart" | "xychart-beta" => {
             let mut chart = mermaid::xychart::XyChart::parse(&scanned, limit)?;
             chart.title = chart.title.or(title);
+            title = chart.title.clone();
             chart.layout(&theme, padding, limit)?
         }
         "treemap" | "treemap-beta" => {
             let mut chart = mermaid::treemap::Treemap::parse(&scanned, limit, &mut || Ok(()))?;
             chart.title = chart.title.or(title);
+            title = chart.title.clone();
             chart.layout(&theme, padding, limit, &mut || Ok(()))?
         }
         "pie" => {
             let mut pie = mermaid::pie::Pie::parse(&scanned, limit)?;
             pie.title = pie.title.or(title);
+            title = pie.title.clone();
             pie.layout(&theme, padding, limit)?
         }
         "quadrantChart" => {
@@ -152,8 +179,8 @@ pub fn render_mermaid_with_config(source: &str, limit: usize, host: &theme::Conf
     if !width.is_finite() || !height.is_finite() || width <= 0. || height <= 0. {
         return Err("Invalid diagram dimensions".into());
     }
-    let (_, rgba) = mermaid::css_color(cfg.background.as_deref().or(host.background.as_deref()).unwrap_or(theme.background()))?;
-    finish(scene.to_vector(&theme, rgba, width, height)?, limit)
+    let (background, rgba) = mermaid::css_color(cfg.background.as_deref().or(host.background.as_deref()).unwrap_or(theme.background()))?;
+    render(scene, &theme, background, rgba, width, height, title.as_deref(), description.as_deref())
 }
 
 /// One DOT parse/layout supplies both screen SVG and editable vector content.

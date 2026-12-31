@@ -21,6 +21,8 @@ let diagram = diagram_renderer_rust::render_mermaid(
 ```
 
 The result contains the shared vector scene and SVG derived from that scene.
+Use `render_mermaid_svg(source, limit)` for native `mmdc` SVG with semantic
+`mmdc-node`, `mmdc-edge`, label groups and accessibility metadata, without a shell.
 
 ## Usage notes
 

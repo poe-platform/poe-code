@@ -4,6 +4,7 @@ import { bufferWriteSource } from './buffer-write.js';
 import { webPlatformSource } from './web-platform.js';
 import { webStreamAdaptersSource } from './web-stream-adapters.js';
 import { readlineSource } from './readline.js';
+import { eventsSource } from './events.js';
 import { cryptoSource, cryptoSigningSource } from './crypto.js';
 import { builtinsSource } from './builtins.js';
 import { fileStreamsSource } from './file-streams.js';
@@ -440,6 +441,7 @@ function __setup(config, platformSource) {
   const equalCryptoBytes = platform.exports.equalCryptoBytes;
   delete platform.exports.equalCryptoBytes;
   Object.assign(builtins, platform.exports);
+  ${eventsSource}
   ${cryptoSigningSource}
   Object.setPrototypeOf(process, builtins.events.EventEmitter.prototype);
   builtins.events.EventEmitter.call(process);

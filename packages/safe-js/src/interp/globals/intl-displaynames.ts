@@ -1,11 +1,11 @@
 import type {PropertyOperationState} from "../property-operation-state.js";
 import {reflectionMethods} from "../reflection-frame.js";
-import type { Budget } from "../budget.js";
+import {isFatalSandboxError, resumableBudgetErrors, type Budget} from "../budget.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
 import { readPropertyDescriptor } from "../accessors.js";
 import { createIntlSupportedLocalesOf, canonicalizeGuestLocales, type LocaleListState } from "../intl-options.js";
 import { createSandboxDisplayNames, displayName, displayNamesState, readDisplayNamesOptions, type DisplayNamesOptionsState } from "../intl-displaynames.js";
-import { sandboxString } from "../string-coercion.js";
+import { objectToPrimitive } from "../string-coercion.js";
 import { createIntrinsicObject, getSandboxPropertyDescriptor, materializeFunctionProperties, setSandboxPrototype } from "../object-model.js";
 import { retainValues } from "../resources.js";
 import { allocateIntrinsicData, allocateProducedSandboxValue, createSandboxClosure, type SandboxClosure, type SandboxValue } from "../values.js";
@@ -77,14 +77,27 @@ export function createDisplayNamesConstructor(realmBudget: Budget): SandboxClosu
         const receiver = context?.thisValue;
         displayNamesState(receiver);
         const frame = context?.reflectionFrame;
-        const state = (frame?.state ?? {index: 0}) as {index: number; code?: string};
+        const state = (frame?.state ?? {index: 0}) as {index: number; code?: string; admit?: true};
         if (frame !== undefined) frame.state = state;
         const release = retainValues(budget, () => [receiver, input, state]);
         try {
           if (state.code === undefined) {
-            state.code = await sandboxString(input, budget, context, new Set(),
-              frame === undefined ? undefined : frame.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+            const primitive = input !== null && typeof input === "object"
+              ? await objectToPrimitive(input, budget, context, new Set(), "string", false,
+                frame === undefined ? undefined : frame.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}) : input;
+            if (typeof primitive === "symbol") throw new TypeError("Cannot convert a Symbol value to a string");
+            if (typeof primitive === "function") throw new TypeError("Expected a sandbox value.");
+            state.code = String(primitive);
             if (frame !== undefined) delete frame.conversion;
+            state.admit = true;
+          }
+          if (state.admit) {
+            try {budget.allocateString(state.code);}
+            catch (error) {
+              if (frame !== undefined && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+              throw error;
+            }
+            delete state.admit;
           }
           while (state.index < state.code.length) {budget.visitNode(); state.index++;}
           return allocateProducedSandboxValue(displayName(receiver, state.code), budget);

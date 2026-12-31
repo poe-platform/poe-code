@@ -1,8 +1,10 @@
+import { parseExpression, type CircuitExpression } from "./expression.js";
 import { readLegacyScope } from "./scopes.js";
 import { xmlCircuitRecords } from "./xml.js";
 import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, type ElementKind } from "./types.js";
 
 const kinds: Readonly<Record<string, ElementKind>> = {
+  "212": "controlled-voltage", "213": "controlled-current", cv: "controlled-voltage", ci: "controlled-current",
   bli: "bus-input", bs: "bus-splitter", dcmp: "digital-comparator",
   "206": "triac", "203": "diac", "177": "scr", "173": "triode", "169": "tapped-transformer",
   Fuse: "fuse", "181": "lamp", WattmeterTrue: "wattmeter",
@@ -86,7 +88,16 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
     const flags = number(5);
     if (!Number.isSafeInteger(flags) || flags < 0) fail("invalid flags");
     let params: number[] = [], label = "";
-    if (kind === "scope") {
+    let expression: CircuitExpression | undefined;
+    if (kind === "controlled-voltage" || kind === "controlled-current") {
+      const chip = type === "212" || type === "213";
+      params = [chip ? number(6, 2) : 0];
+      if (chip && (!Number.isInteger(params[0]) || params[0]! < 1 || params[0]! > 26)) fail("controlled source input count must be 1..26");
+      if (flags & ~(chip ? 1 : 0)) fail("unsupported controlled source flags");
+      label = words[chip ? 7 : 6] ?? (chip ? ".1*(a-b)" : type === "cv" ? "v(in)" : ".001*v(in)");
+      if (!xml) label = label.replaceAll("\\p", "+");
+      expression = parseExpression(label);
+    } else if (kind === "scope") {
       if (flags !== 0) fail("unsupported embedded scope flags");
       if (!xml) {
         if (!words[6] || words.length !== 7) fail("invalid embedded scope record");
@@ -437,6 +448,7 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
     const maxBrightnessCurrent = kind === "led" ? number(flags & 3 ? 10 : 9, .01) : undefined;
     elements.push(Object.freeze({ kind: kind!, type, start: [coordinates[0]!, coordinates[1]!] as const,
       end: [coordinates[2]!, coordinates[3]!] as const, flags, params: Object.freeze(params),
+      ...(expression === undefined ? {} : { expression }),
       ...(maxBrightnessCurrent === undefined ? {} : { maxBrightnessCurrent }), label, line: index + 1 }));
   }
   if (!elements.length && !hasHeader) throw new Error("circuit contains no elements");

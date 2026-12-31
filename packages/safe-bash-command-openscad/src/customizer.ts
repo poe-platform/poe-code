@@ -39,7 +39,7 @@ function annotationParts(comment: string | undefined, allocate: () => void): str
 }
 
 /** Saved customizer values are data, never arbitrary SCAD expressions. */
-export async function customizerDefinitions(source: string, values: Record<string, unknown>, options: ParseOptions & Pick<EvaluateOptions, "defines" | "definitions">): Promise<{ definitions: string; warnings: string[] }> {
+export async function customizerDefinitions(source: string, values: Record<string, unknown>, options: ParseOptions & Pick<EvaluateOptions, "defines" | "definitions">): Promise<{ definitions: string; warnings: string[]; values: Record<string, ScadValue> }> {
   const sourceLength = source.length, overrideLine = source.split("\n").length + 1;
   source += "\n" + (options.definitions ?? "");
   const statements = parseScad(source, options), comments = new Map<number, string>();
@@ -79,6 +79,7 @@ export async function customizerDefinitions(source: string, values: Record<strin
     if (!statement || statement.location.offset < sourceLength) parameters.set(name, { initial, line: overrideLine });
   }
   const definitions: string[] = [], warnings: string[] = [];
+  const applied: Record<string, ScadValue> = Object.create(null);
   let optionCount = 0;
   for (const [name, parameter] of parameters) {
     options.signal?.throwIfAborted();
@@ -135,6 +136,7 @@ export async function customizerDefinitions(source: string, values: Record<strin
     }
     const encoded = typeof value === "string" ? '"' + value.replaceAll("\\", "\\\\").replaceAll('"', '\\"').replaceAll("\n", "\\n").replaceAll("\r", "\\r").replaceAll("\t", "\\t") + '"' : JSON.stringify(value);
     definitions.push(`${name}=${encoded};`);
+    applied[name] = value;
   }
-  return { definitions: definitions.join("\n"), warnings };
+  return { definitions: definitions.join("\n"), warnings, values: applied };
 }

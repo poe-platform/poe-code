@@ -1,5 +1,5 @@
 import {
-  buildGeometry, decodeScadSource, encodePng, evaluateScad, exportCsg, exportGeometry, exportHtml, renderImage,
+  buildGeometry, decodeScadSource, encodePng, evaluateScad, exportCsg, exportGeometry, exportHtml, extractParameters, renderImage, ScadEvaluationError,
   type Diagnostic, type Geometry, type ScadValue, type PdfOptions, type SvgOptions, type Camera
 } from "openscad-engine";
 import {
@@ -87,9 +87,9 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
           } catch (reason) { hostFailure = { reason }; throw reason; }
         };
         const diagnostics = async (text: string): Promise<void> => write(new TextEncoder().encode(text), "-", context.stderr);
-        const outputs = args.outputs.map(output => ({ ...output, preview: ["echo", "csg", "png", "html"].includes(output.format)
-          ? args.preview ?? (output.format === "echo" || output.format === "csg") : false }));
-        const modes = new Map<boolean, { geometry: Geometry | undefined; echoes: string; csg: string }>();
+        const outputs = args.outputs.map(output => ({ ...output, preview: ["echo", "csg", "param", "png", "html"].includes(output.format)
+          ? args.preview ?? (output.format === "echo" || output.format === "csg" || output.format === "param") : false }));
+        const modes = new Map<boolean, { geometry: Geometry | undefined; echoes: string; csg: string; parameters: string }>();
         const hardWarning = new Error("stopped because --hardwarnings is enabled");
         try {
           if (args.outputs.length > limits.maxFiles) throw new RangeError("output file limit exceeded");
@@ -99,6 +99,9 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
           const libraryPaths = [...options.libraryPaths ?? [], ...context.env.OPENSCADPATH?.split(":").filter(Boolean) ?? []].map(path => pathOf(context, path));
           const source = decodeScadSource(bytes);
           let definitions = args.defines.map(definition => `${definition};`).join("\n");
+          const schemaDefinitions = definitions;
+          let parameterValues: Record<string, ScadValue> = {};
+          const parameterWarnings = new Set<string>();
           const parameterFile = args.parameterFile ?? options.parameterFile, parameterSet = args.parameterSet ?? options.parameterSet;
           if (parameterFile && parameterSet) {
             let saved: unknown;
@@ -115,6 +118,8 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
                 const customizer = await customizerDefinitions(source, values as Record<string, unknown>, { ...limits, maxSourceBytes: limits.maxInputBytes, filename,
                   defines: options.defines ?? {}, definitions, signal: context.signal });
                 definitions += "\n" + customizer.definitions;
+                parameterValues = customizer.values;
+                for (const warning of customizer.warnings) parameterWarnings.add(warning);
                 if (!args.quiet) for (const warning of customizer.warnings) await diagnostics(`WARNING: ${warning}\n`);
                 if (args.hardwarnings && customizer.warnings.length) throw new Error("stopped because --hardwarnings is enabled");
               }
@@ -122,7 +127,7 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
           }
           // Evaluate at most once per mode, sharing input reads and output accounting.
           for (const preview of new Set(outputs.map(output => output.preview))) {
-            let geometry: Geometry | undefined, echoes = "", csg = "";
+            let geometry: Geometry | undefined, echoes = "", csg = "", parameters = "";
             const pendingDiagnostics: Uint8Array[] = [];
             let diagnosticBytes = 0;
             const queueDiagnostic = (text: string): void => {
@@ -142,6 +147,14 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
             };
             let evaluation;
             try {
+              if (outputs.some(output => output.preview === preview && output.format === "param")) parameters = JSON.stringify(await extractParameters(source, {
+                ...limits, maxSourceBytes: limits.maxInputBytes, filename, defines: options.defines ?? {}, definitions: schemaDefinitions,
+                values: parameterValues, ...(args.title !== undefined ? { title: args.title } : {}), signal: context.signal,
+                onDiagnostic(diagnostic) {
+                  // Evaluation reports syntax diagnostics; preset loading may already report adjusted bounds.
+                  if (diagnostic.message.startsWith('Parameter "') && !parameterWarnings.has(diagnostic.message)) onDiagnostic(diagnostic);
+                }
+              }));
               evaluation = await evaluateScad(source, { ...limits, maxSourceBytes: limits.maxInputBytes, filename, readFile, libraryPaths,
                 defines: options.defines ?? {}, preview, definitions, signal: context.signal, onDiagnostic,
                 onEcho(echo) {
@@ -151,13 +164,18 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
                   }
                 }
               });
+            } catch (error) {
+              context.signal.throwIfAborted();
+              if (!outputs.every(output => output.format === "param") || !(error instanceof ScadEvaluationError)
+                || !error.message.startsWith(`${error.location.file}:${error.location.line}:${error.location.column}: Assertion failed`)) throw error;
+              queueDiagnostic(`ERROR: ${error.message}\n`);
             } finally { await flushDiagnostics(); }
             check();
             if (outputs.some(output => output.preview === preview && output.format === "csg"))
-              csg = await exportCsg(evaluation.scene, { ...limits, filename, maxOutputBytes: limits.maxOutputBytes - outputBytes, signal: context.signal });
-            if (outputs.some(output => output.preview === preview && output.format !== "echo" && output.format !== "csg")) {
+              csg = await exportCsg(evaluation!.scene, { ...limits, filename, maxOutputBytes: limits.maxOutputBytes - outputBytes, signal: context.signal });
+            if (outputs.some(output => output.preview === preview && output.format !== "echo" && output.format !== "csg" && output.format !== "param")) {
               try {
-                geometry = await buildGeometry(evaluation.scene, { ...limits, maxAssetBytes: limits.maxInputBytes, maxAssetFiles: limits.maxFiles, fonts: evaluation.fonts, readFile, signal: context.signal,
+                geometry = await buildGeometry(evaluation!.scene, { ...limits, maxAssetBytes: limits.maxInputBytes, maxAssetFiles: limits.maxFiles, fonts: evaluation!.fonts, readFile, signal: context.signal,
                   onDiagnostic
                 });
               } finally { await flushDiagnostics(); }
@@ -166,7 +184,7 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
                 return { exitCode: 1 };
               }
             }
-            modes.set(preview, { geometry, echoes, csg });
+            modes.set(preview, { geometry, echoes, csg, parameters });
           }
         } catch (error) {
           context.signal.throwIfAborted(); if (hostFailure) throw hostFailure.reason;
@@ -174,7 +192,7 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
           return { exitCode: 1 };
         }
         for (const output of outputs) {
-          const { geometry, echoes, csg } = modes.get(output.preview)!;
+          const { geometry, echoes, csg, parameters } = modes.get(output.preview)!;
           let bytes: Uint8Array;
           try {
             check();
@@ -185,6 +203,7 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
               if (args.projection) camera = { ...camera, projection: args.projection };
             }
             if (output.format === "echo") bytes = new TextEncoder().encode(echoes);
+            else if (output.format === "param") bytes = new TextEncoder().encode(parameters);
             else if (output.format === "csg") bytes = new TextEncoder().encode(csg);
             else if (output.format === "png") bytes = encodePng(await renderImage(geometry!, { ...controls, width: args.width, height: args.height, ...(camera ? { camera } : {}) }), controls.maxOutputBytes);
             else if (output.format === "html") bytes = new TextEncoder().encode(await exportHtml(geometry!, { ...controls, ...(camera ? { camera } : {}), ...(args.title !== undefined ? { title: args.title } : {}) }));

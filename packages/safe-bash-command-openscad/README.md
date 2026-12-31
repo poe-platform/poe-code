@@ -12,6 +12,7 @@ openscad mount.scad -o mount.html --title 'Mounting bracket'
 openscad mount.scad -o mount.csg
 openscad mount.scad -o mount.wrl
 openscad mount.scad -o mount.pov --camera=30,-40,25,0,0,0
+openscad mount.scad -o mount.param
 openscad profile.scad -o profile.svg
 openscad profile.scad -o profile.pdf -O export-pdf/paper-size=letter
 ```
@@ -24,6 +25,7 @@ openscad profile.scad -o profile.pdf -O export-pdf/paper-size=letter
 - Height maps, STL/OFF/OBJ and SVG/DXF imports.
 - 3MF import and export with model colors and component transforms.
 - STL, OFF, OBJ, AMF, 3MF, VRML, POV-Ray, PDF, SVG and DXF model exports, plus PNG and HTML.
+- Customizer parameter schemas as JSON for labels, groups, ranges and dropdowns.
 - Multiple `-o` outputs share one model evaluation per preview/render mode.
 - Evaluated CSG source export without tessellating the model or opening its geometry assets.
 - Configurable input, output, geometry, evaluation and image limits; cancellation.
@@ -73,7 +75,7 @@ and a fitted camera, requiring no external include files. PNG, HTML and POV-Ray
 share `--camera`, `--projection` and the SDK's `camera` option. An explicit CLI
 camera replaces the SDK camera; a CLI projection alone retains its pose.
 
-Echo and CSG exports (`-o out.echo`, `-o out.csg`) default `$preview`
+Echo, CSG and parameter exports (`-o out.echo`, `-o out.csg`, `-o out.param`) default `$preview`
 to `true`. `--render` selects `false`, and `--preview` selects `true`; preview
 wins when both flags are supplied. Source assignments and plugin `defines`
 override the mode default, and `-D` assignments take precedence over both.
@@ -82,6 +84,14 @@ For example, `echo($preview); cube($preview ? 2 : 3);` exported to both `.echo`
 and `.off` produces `ECHO: true` and a cube with side length 3, in either output
 order. Input reads and the output byte budget are shared across modes; each
 evaluation and geometry build applies the configured resource limits.
+
+Parameter output contains a `title` and optional `parameters` array, matching
+OpenSCAD's customizer JSON schema. Saved presets update initial values while
+retaining control labels and bounds. `--title` overrides the source filename's
+title. Parameter export evaluates the source for echoes and diagnostics but
+does not build meshes or load geometry assets. When exporting only parameters,
+a model assertion still allows metadata to be exported; resource limits and
+cancellation remain enforced.
 
 CSG output contains evaluated parameters, transforms and Boolean operations in
 SCAD-compatible source syntax. It preserves references to asset filenames and

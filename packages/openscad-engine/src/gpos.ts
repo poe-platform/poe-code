@@ -224,8 +224,9 @@ export class GlyphPositioning extends OpenTypeLayout {
     return null;
   }
 
-  *apply(glyphs: GlyphPosition[], step: () => boolean, allocate: (count: number) => void, script = 0x6c61746e, language = 0): Generator<void, boolean> {
-    const kerning = yield* this.lookups([0x6b65726e], step, allocate, script, language); // kern
+  *apply(glyphs: GlyphPosition[], step: () => boolean, allocate: (count: number) => void, script = 0x6c61746e, language = 0, vertical = false): Generator<void, boolean> {
+    // Native vertical text enables mark attachment but neither kern nor vkrn.
+    const kerning = vertical ? undefined : yield* this.lookups([0x6b65726e], step, allocate, script, language);
     const marks = yield* this.lookups([0x6d61726b, 0x6d6b6d6b], step, allocate, script, language); // mark, mkmk
     if (!kerning && !marks) return false;
     const selected = new Set([...kerning ?? [], ...marks ?? []]);

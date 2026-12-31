@@ -92,10 +92,10 @@ export function* layoutText(parameters: TextParameters, font: OpenTypeFont, step
     if (step()) yield;
     if (placement.joinControl) continue;
     const id = placement.id;
-    const verticalMetrics = vertical ? font.verticalMetrics(id, yield* font.bounds(id, step, allocate)) : undefined;
+    const verticalMetrics = vertical ? yield* font.verticalMetrics(id, step, allocate) : undefined;
     const bounds = yield* font.inkBounds(id, step, allocate);
-    const x = (verticalMetrics ? crossAdvance - metric(verticalMetrics.originX) : advance) + metric(placement.x);
-    const y = (verticalMetrics ? -advance - metric(verticalMetrics.originY) : crossAdvance) + metric(placement.y);
+    const x = (verticalMetrics ? crossAdvance - verticalMetrics.originX / 100000 : advance) + metric(placement.x);
+    const y = (verticalMetrics ? -advance - verticalMetrics.originY / 100000 : crossAdvance) + metric(placement.y);
     result.glyphs.push({ id, x, y });
     if (bounds) {
       const [left, bottom, right, top] = bounds;
@@ -103,7 +103,7 @@ export function* layoutText(parameters: TextParameters, font: OpenTypeFont, step
       maxX = Math.max(maxX, x + right); maxY = Math.max(maxY, y + top);
       ascent = Math.max(ascent, top); descent = Math.min(descent, bottom);
     }
-    advance += (verticalMetrics ? (placement.mark ? 0 : metric(verticalMetrics.advance)) - metric(placement.advanceY) : metric(placement.advance!) + metric(placement.advanceX)) * parameters.spacing;
+    advance += (verticalMetrics ? (placement.mark ? 0 : verticalMetrics.advance / 100000) - metric(placement.advanceY) : metric(placement.advance!) + metric(placement.advanceX)) * parameters.spacing;
     crossAdvance += metric(verticalMetrics ? placement.advanceX : placement.advanceY) * parameters.spacing;
   }
   result.advance = vertical ? [crossAdvance * scale, -advance * scale] : [advance * scale, crossAdvance * scale];

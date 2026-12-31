@@ -2,7 +2,7 @@ import type { GeometryBudget } from "./geometry-budget.js";
 import { CffFont } from "./cff.js";
 import { GlyphPositioning, type GlyphPosition } from "./gpos.js";
 import { GlyphSubstitution } from "./gsub.js";
-import { hintedGlyph } from "./truetype.js";
+import { hintedGlyph, verticalGlyphMetrics } from "./truetype.js";
 
 export interface FontPoint { x: number; y: number; on: boolean; cubic?: boolean }
 
@@ -179,16 +179,22 @@ export class OpenTypeFont {
     return bounds?.map((value, i) => (i < 2 ? Math.floor : Math.ceil)(this.cff ? value * this.outlineUnit / 0.00064 : value / 64) * 0.00064) as [number, number, number, number] | undefined;
   }
 
-  verticalMetrics(glyph: number, bounds: [number, number, number, number] | undefined): { advance: number; originX: number; originY: number } {
-    const [minX, minY, , maxY] = bounds ?? [0, 0, 0, 0];
+  *verticalMetrics(glyph: number, step: () => boolean, allocate: (count: number) => void): Generator<void, { advance: number; originX: number; originY: number }> {
+    if (!this.cff) {
+      const metrics = verticalGlyphMetrics(this.bytes, glyph, step);
+      yield;
+      return metrics;
+    }
+    const bounds = yield* this.bounds(glyph, step, allocate);
+    const metric = (value: number): number => Math.round(value * 138889 / this.unitsPerEm);
+    const [minX, , , maxY] = bounds ?? [0, 0, 0, 0];
     if (this.verticalMetricsCount && glyph < this.glyphCount) {
       const base = this.table("vmtx", 0), count = this.verticalMetricsCount;
       const advance = this.view.getUint16(base + Math.min(glyph, count - 1) * 4);
       const bearing = this.view.getInt16(base + (glyph < count ? glyph * 4 + 2 : count * 4 + (glyph - count) * 2));
-      return { advance, originX: this.advance(glyph) / 2, originY: maxY + bearing };
+      return { advance: metric(advance), originX: metric(this.advance(glyph) / 2), originY: metric(maxY + bearing) };
     }
-    return { advance: this.verticalAdvance, originX: this.cff ? minX : this.advance(glyph) / 2,
-      originY: this.cff ? maxY : maxY + Math.trunc((this.verticalAdvance - (maxY - minY)) / 2) };
+    return { advance: metric(this.verticalAdvance), originX: metric(minX), originY: metric(maxY) };
   }
 
   kerning(left: number, right: number): number {
@@ -264,10 +270,12 @@ export class OpenTypeFont {
       for (let index = 0; index < glyphs.length; index++) {
         if (step()) yield;
         const i = rightToLeft ? glyphs.length - index - 1 : index, glyph = glyphs[i]!;
-        const metrics = vertical ? this.verticalMetrics(glyph.id, yield* this.bounds(glyph.id, step, allocate)) : undefined;
-        origins[i] = metrics ? [x - metrics.originX, y - metrics.originY] : [x, y];
+        const metrics = vertical ? yield* this.verticalMetrics(glyph.id, step, allocate) : undefined;
+        // GPOS anchors remain in font units; origins arrive on the FT grid.
+        const unit = this.unitsPerEm / 138889;
+        origins[i] = metrics ? [x - metrics.originX * unit, y - metrics.originY * unit] : [x, y];
         x += (vertical ? 0 : glyph.advance!) + glyph.advanceX;
-        y += (metrics && !glyph.mark ? -metrics.advance : 0) + glyph.advanceY;
+        y += (metrics && !glyph.mark ? -metrics.advance * unit : 0) + glyph.advanceY;
       }
       for (let i = 0; i < glyphs.length; i++) {
         if (step()) yield;

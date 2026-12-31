@@ -6,7 +6,8 @@ interface Hinter {
   _initialize(): void;
   prepare(length: number): number;
   open_font(length: number): number;
-  load_glyph(glyph: number): number;
+  load_glyph(glyph: number, flags: number): number;
+  vertical_metrics(): number;
   outline(): number;
 }
 
@@ -15,11 +16,7 @@ let hinter: Hinter | undefined;
 let currentFont: Uint8Array | undefined;
 let step: () => boolean;
 
-/** OpenSCAD 2021.01/2026.11-RC1 use 100000 at 100 dpi and FT_LOAD_DEFAULT.
- * Keep FreeType's 26.6 coordinates until the existing 1/100000 text scale.
- * One instance owns at most 64 MiB and one font; it has no host I/O imports.
- */
-export function hintedGlyph(bytes: Uint8Array, glyph: number, tick: () => boolean, allocate: (count: number) => void): { contours: FontPoint[][]; bounds: [number, number, number, number] | undefined } {
+function loadGlyph(bytes: Uint8Array, glyph: number, flags: number, tick: () => boolean): Hinter {
   step = tick;
   try {
     if (!hinter) {
@@ -35,14 +32,35 @@ export function hintedGlyph(bytes: Uint8Array, glyph: number, tick: () => boolea
       if (error) throw new TypeError(`invalid TrueType font (${error})`);
       currentFont = bytes;
     }
-    const error = hinter.load_glyph(glyph);
+    const error = hinter.load_glyph(glyph, flags);
     if (error) throw new TypeError(`invalid TrueType glyph (${error})`);
-    const result = new Int32Array(hinter.memory.buffer, hinter.outline(), 9);
+    return hinter;
+  } catch (error) {
+    hinter = undefined; currentFont = undefined;
+    throw error;
+  }
+}
+
+/** Unhinted 26.6 metrics on the same grid as HarfBuzz's FT font backend. */
+export function verticalGlyphMetrics(bytes: Uint8Array, glyph: number, tick: () => boolean): { advance: number; originX: number; originY: number } {
+  const font = loadGlyph(bytes, glyph, 2 /* FT_LOAD_NO_HINTING */, tick);
+  const metrics = new Int32Array(font.memory.buffer, font.vertical_metrics(), 3);
+  return { advance: metrics[0]!, originX: metrics[1]!, originY: metrics[2]! };
+}
+
+/** OpenSCAD 2021.01/2026.11-RC1 use 100000 at 100 dpi and FT_LOAD_DEFAULT.
+ * Keep FreeType's 26.6 coordinates until the existing 1/100000 text scale.
+ * One instance owns at most 64 MiB and one font; it has no host I/O imports.
+ */
+export function hintedGlyph(bytes: Uint8Array, glyph: number, tick: () => boolean, allocate: (count: number) => void): { contours: FontPoint[][]; bounds: [number, number, number, number] | undefined } {
+  try {
+    const font = loadGlyph(bytes, glyph, 0 /* FT_LOAD_DEFAULT */, tick);
+    const result = new Int32Array(font.memory.buffer, font.outline(), 9);
     const count = result[0]!, contourCount = result[1]!;
     allocate(count);
-    const points = new Int32Array(hinter.memory.buffer, result[2]!, count * 2);
-    const tags = new Uint8Array(hinter.memory.buffer, result[3]!, count);
-    const ends = new Int16Array(hinter.memory.buffer, result[4]!, contourCount);
+    const points = new Int32Array(font.memory.buffer, result[2]!, count * 2);
+    const tags = new Uint8Array(font.memory.buffer, result[3]!, count);
+    const ends = new Int16Array(font.memory.buffer, result[4]!, contourCount);
     const contours: FontPoint[][] = [];
     let start = 0;
     for (const end of ends) {

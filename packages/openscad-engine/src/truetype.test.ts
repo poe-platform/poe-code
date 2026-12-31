@@ -4,7 +4,7 @@ import { cross, meshBounds, meshVolume, subtract } from "./mesh.js";
 import fixtures from "./truetype-fixtures.json" with { type: "json" };
 import reference from "./truetype.native.json" with { type: "json" };
 import { OpenTypeFont } from "./opentype.js";
-import { hintedGlyph } from "./truetype.js";
+import { hintedGlyph, verticalGlyphMetrics } from "./truetype.js";
 
 const fonts = new Map(fixtures.map(font => [font.name, Uint8Array.from(atob(font.base64), c => c.charCodeAt(0))]));
 const readFile = async (path: string): Promise<Uint8Array> => fonts.get(path.split("/").at(-1)!)!;
@@ -59,6 +59,14 @@ test.each(reference.hintedBounds)("preserves exact FreeType grid coordinates for
   const bytes = fonts.get("DejaVuSans.ttf")!, font = new OpenTypeFont(bytes);
   const result = hintedGlyph(bytes, font.glyphId(row.text.codePointAt(0)!), () => false, () => {});
   expect(result.bounds).toEqual(row.raw.map(value => Math.round(value * 10000)));
+});
+
+test("combines loaded vertical bearings after scaling on the native integer grid", () => {
+  const bytes = fonts.get("DejaVuSans-Bold.ttf")!, font = new OpenTypeFont(bytes);
+  // Native FT/HarfBuzz: 51202 + 26855, not the stored glyf header's yMax=756.
+  expect(verticalGlyphMetrics(bytes, font.glyphId(0x645), () => false)).toEqual({
+    advance: 138889, originX: 50896, originY: 78057,
+  });
 });
 
 test("interrupts looping TrueType instructions and recovers for the next font", () => {

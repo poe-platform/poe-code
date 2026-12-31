@@ -134,6 +134,13 @@ function withFontTables(extra: Record<string, Uint8Array>): Uint8Array {
   return bytes;
 }
 
+function verticalMetrics(font: OpenTypeFont, code: number) {
+  const iterator = font.verticalMetrics(font.glyphId(code), () => false, () => {});
+  let result = iterator.next();
+  while (!result.done) result = iterator.next();
+  return result.value;
+}
+
 test("reads vertical advances and top bearings including shared trailing advances", () => {
   const ordinary = new OpenTypeFont(Uint8Array.from(atob(fontData[0]!.base64), c => c.charCodeAt(0)));
   const vhea = new Uint8Array(36), vmtx = new Uint8Array(4 + (ordinary.glyphCount - 1) * 2);
@@ -142,8 +149,9 @@ test("reads vertical advances and top bearings including shared trailing advance
   metrics.setUint16(0, 3000); metrics.setInt16(2, 200);
   for (let glyph = 1; glyph < ordinary.glyphCount; glyph++) metrics.setInt16(4 + (glyph - 1) * 2, 200);
   const font = new OpenTypeFont(withFontTables({ vhea, vmtx }));
-  expect(font.verticalMetrics(font.glyphId(65), font.bounds(font.glyphId(65), () => false, () => {}).next().value ?? undefined)).toEqual({ advance: 3000, originX: 683, originY: 1609 });
-  expect(font.verticalMetrics(font.glyphId(103), font.bounds(font.glyphId(103), () => false, () => {}).next().value ?? undefined)).toEqual({ advance: 3000, originX: 569.5, originY: 1299 });
+  // Recorded FreeType 2.13.2 unhinted 26.6 metrics; bearings scale separately.
+  expect(verticalMetrics(font, 65)).toEqual({ advance: 203451, originX: 46319, originY: 109117 });
+  expect(verticalMetrics(font, 103)).toEqual({ advance: 203451, originX: 38621, originY: 88094 });
   expect(() => new OpenTypeFont(withFontTables({ vhea, vmtx: vmtx.subarray(0, 4) }))).toThrow("vmtx");
   new DataView(vhea.buffer).setUint16(34, ordinary.glyphCount + 1);
   expect(() => new OpenTypeFont(withFontTables({ vhea, vmtx }))).toThrow("vertical font metric count");
@@ -151,7 +159,7 @@ test("reads vertical advances and top bearings including shared trailing advance
 
 test("falls back to horizontal font ascent and descent without typographic metrics", () => {
   const font = new OpenTypeFont(withFontTables({ "OS/2": new Uint8Array(0) }));
-  expect(font.verticalMetrics(font.glyphId(65), font.bounds(font.glyphId(65), () => false, () => {}).next().value ?? undefined)).toEqual({ advance: 2288, originX: 683, originY: 1848 });
+  expect(verticalMetrics(font, 65)).toEqual({ advance: 155165, originX: 46319, originY: 125326 });
 });
 
 test.each([

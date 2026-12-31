@@ -1,4 +1,4 @@
-/* FreeType is used only for released OpenSCAD's TrueType outline hinting.
+/* FreeType is used for released OpenSCAD's TrueType outlines and metrics.
  * No filesystem, rasterizer, Fontconfig, or text shaping enters this module. */
 #include <stdlib.h>
 #include <ft2build.h>
@@ -52,8 +52,8 @@ int open_font(unsigned int length) {
   return FT_Set_Char_Size(face, 0, 100000, 100, 100);
 }
 
-int load_glyph(unsigned int glyph) {
-  return FT_Load_Glyph(face, glyph, FT_LOAD_DEFAULT);
+int load_glyph(unsigned int glyph, int flags) {
+  return FT_Load_Glyph(face, glyph, flags);
 }
 
 /* Explicit arrays keep the JS boundary independent of FreeType struct layout. */
@@ -71,5 +71,14 @@ int *outline(void) {
   result[6] = bounds.yMin;
   result[7] = bounds.xMax;
   result[8] = bounds.yMax;
+  return result;
+}
+
+/* HarfBuzz's FT backend combines the already scaled, unhinted bearings. */
+int *vertical_metrics(void) {
+  FT_Glyph_Metrics *metrics = &face->glyph->metrics;
+  result[0] = metrics->vertAdvance;
+  result[1] = metrics->horiBearingX - metrics->vertBearingX;
+  result[2] = metrics->horiBearingY + metrics->vertBearingY;
   return result;
 }

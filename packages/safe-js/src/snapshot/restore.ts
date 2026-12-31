@@ -385,7 +385,7 @@ export function restore(
       resumeHostCalls: [],
       finalizationActivation,
       atomicWaits: [],
-      moduleFunctions: createModuleEnvironment(suppliedModules, {...options.moduleOptions,budget,compileOwner:operation.owner,signal:options.signal,hostCalls:options.hostCalls ?? options.realm?.hostCalls,realm:options.realm}),
+      moduleFunctions: createModuleEnvironment(suppliedModules, {...options.moduleOptions,budget,compileOwner:operation.owner,signal:options.signal,hostCalls:options.hostCalls,realm:options.realm}),
       promiseReactionRecords: new Map(),
       constructionEnvironments: new Map(),
       thenableBridges: new Map(),
@@ -476,7 +476,7 @@ export function restore(
             if (isSandboxPromise(guest)) options.moduleOptions?.nativePromises?.set(native, guest);
         }
         scope.moduleEnvironment = createModuleEnvironment(suppliedModules,{
-          ...options.moduleOptions, budget,compileOwner:operation.owner,signal:options.signal,hostCalls:options.hostCalls ?? options.realm?.hostCalls,realm:options.realm
+          ...options.moduleOptions, budget,compileOwner:operation.owner,signal:options.signal,hostCalls:options.hostCalls,realm:options.realm
         },scope.moduleEnvironment);
       }
     }

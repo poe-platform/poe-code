@@ -27,8 +27,15 @@ export function* projectMesh(mesh: Mesh, cut: boolean, budget: GeometryBudget): 
     if (!cut || points.every(p => Math.abs(p[2]) <= epsilon)) {
       const contour: Vec2[] = points.map(p => [p[0], p[1]]);
       const area = regionArea(contour);
+      let longestEdge = 0;
+      for (let i = 0; i < contour.length; i++) {
+        const a = contour[i]!, b = contour[(i + 1) % contour.length]!;
+        longestEdge = Math.max(longestEdge, Math.hypot(b[0] - a[0], b[1] - a[1]));
+      }
+      // An edge-on face can acquire tiny area from CSG rounding. Compare
+      // its projected width to the length tolerance before building regions.
       if (cut && area < 0) contour.reverse();
-      if (area > epsilon * epsilon || cut && Math.abs(area) > epsilon * epsilon)
+      if (area > epsilon * longestEdge || cut && Math.abs(area) > epsilon * longestEdge)
         regions.push({ dimension: 2, contours: [contour] });
       continue;
     }

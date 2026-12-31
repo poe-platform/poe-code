@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { buildGeometry, evaluateScad } from "./index.js";
+import { buildGeometry, evaluateScad, meshVolume } from "./index.js";
 import { projectMesh } from "./projection.js";
 import { cube } from "./primitives.js";
 import { GeometryBudget } from "./geometry-budget.js";
@@ -39,4 +39,12 @@ test.each([[1,1,1,7], [1,1,2,7], [1,0,2,6]])("cuts touching solids at [%s,%s] wi
   if (region?.dimension !== 2) throw new Error("Expected a section");
   expect(region.contours).toHaveLength(1);
   expect(region.contours.reduce((sum, c) => sum + regionArea(c), 0)).toBeCloseTo(area!, 10);
+});
+
+test("discards edge-on numerical slivers when projecting intersected text solids", async () => {
+  const source = 'linear_extrude(1)projection()rotate([90,0,0])intersection(){linear_extrude(1000,center=true)text("MIA",font="Liberation Sans");rotate([0,90,0])linear_extrude(1000,center=true)text("MIA",font="Liberation Sans");}';
+  const geometry = await buildGeometry((await evaluateScad(source)).scene);
+  if (geometry?.dimension !== 3) throw new Error("Expected the extruded footprint");
+  // Recorded OpenSCAD 2026.11-RC1 binary STL; allow native glyph and export quantization.
+  expect(Math.abs(meshVolume(geometry) / 296.1018139822485 - 1)).toBeLessThan(1e-6);
 });

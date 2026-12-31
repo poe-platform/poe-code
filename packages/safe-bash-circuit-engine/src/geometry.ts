@@ -3,6 +3,13 @@ import type { CircuitElement, Point } from "./types.js";
 /** Terminal locations in the source coordinate system, shared by solver and drawing. */
 export function elementPins(element: CircuitElement, circuitFlags = 0): readonly Point[] {
   if (["text", "box", "line", "scope"].includes(element.kind)) return [];
+  if (element.type === "dar" && element.kind === "subcircuit") {
+    const dx = element.end[0] - element.start[0], dy = element.end[1] - element.start[1], length = Math.hypot(dx, dy);
+    if (!length) throw new Error(`line ${element.line}: Darlington requires a direction`);
+    const offset = 16 * element.params[0]! * Math.sign(dy || dx);
+    return [element.start, [Math.round(element.end[0] + dy / length * offset), Math.round(element.end[1] - dx / length * offset)],
+      [Math.round(element.end[0] - dy / length * offset), Math.round(element.end[1] + dx / length * offset)]];
+  }
   if (element.type === "IGBT" && element.kind === "subcircuit") {
     const dx = element.end[0] - element.start[0], dy = element.end[1] - element.start[1], length = Math.hypot(dx, dy);
     if (!length) throw new Error(`line ${element.line}: IGBT requires a direction`);

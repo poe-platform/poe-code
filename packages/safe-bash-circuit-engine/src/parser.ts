@@ -5,7 +5,7 @@ import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, t
 
 const kinds: Readonly<Record<string, ElementKind>> = {
   "212": "controlled-voltage", "213": "controlled-current", cv: "controlled-voltage", ci: "controlled-current",
-  "405": "led-matrix", LEDArray: "led-matrix", "208": "custom-logic", cl: "custom-logic", SeqGen: "sequence-generator", IGBT: "subcircuit", Optocoupler: "subcircuit", cc: "subcircuit", ins: "instruction-display", FullAdder: "adder", HalfAdder: "adder", bli: "bus-input", bs: "bus-splitter", dcmp: "digital-comparator",
+  "405": "led-matrix", LEDArray: "led-matrix", "208": "custom-logic", cl: "custom-logic", SeqGen: "sequence-generator", dar: "subcircuit", IGBT: "subcircuit", Optocoupler: "subcircuit", cc: "subcircuit", ins: "instruction-display", FullAdder: "adder", HalfAdder: "adder", bli: "bus-input", bs: "bus-splitter", dcmp: "digital-comparator",
   "206": "triac", "203": "diac", "177": "scr", "173": "triode", "169": "tapped-transformer",
   "425": "relay-coil", RelayCoil: "relay-coil", "426": "relay-contact", RelayContact: "relay-contact", Battery: "battery", Fuse: "fuse", "181": "lamp", WattmeterTrue: "wattmeter",
   w: "wire", rw: "wire", g: "ground", r: "resistor", ThermistorNTC: "resistor", m: "memristor", c: "capacitor", pc: "capacitor", l: "inductor", T: "transformer", cr: "crystal", Gyrator: "gyrator",
@@ -150,6 +150,17 @@ function parseRecords(parsed: XmlCircuitRecords, limits: CircuitLimits, xml: boo
       const count = customLogic!.outputs.length;
       if (!xml && words.length !== 7 + count) fail("invalid custom logic saved output count");
       params = [high, ...Array.from({ length: count }, (_, pin) => xml ? 0 : number(7 + pin))];
+    } else if (type === "dar") {
+      if (!xml) fail("Darlington requires XML");
+      if (flags & ~3079) fail("unsupported Darlington flags");
+      params = [number(6, 1), number(7, 0), number(8, 0), number(9, 100), number(10, 0), number(11, 0), number(12, 100)];
+      if (![1, -1].includes(params[0]!) || params[3]! <= 0 || params[6]! <= 0) fail("invalid Darlington model parameters");
+      builtIn = Object.freeze({ width: 1, height: 1,
+        ports: Object.freeze([1, 2, 3].map(node => ({ label: "", node, side: 2, position: 0 }))),
+        circuit: Object.freeze({ timeStep, elements: Object.freeze([
+          internal("transistor", "dar", [params[0]!, ...params.slice(1, 4)], [1, 2, 4]),
+          internal("transistor", "dar", [params[0]!, ...params.slice(4, 7)], [4, 2, 3])
+        ]) }) });
     } else if (type === "IGBT") {
       if (!xml) fail("IGBT requires XML");
       if (flags & ~3079) fail("unsupported IGBT flags");

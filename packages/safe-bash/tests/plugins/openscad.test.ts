@@ -7,6 +7,21 @@ import { agentCommands } from "../../src/plugins/index.js";
 import * as core from "../../src/core.js";
 import { evaluateScad } from "openscad-engine";
 
+test("OpenSCAD retains the SDK camera in an offline viewer through the lazy plugin", async context => {
+  const fs = createMemoryFuseFileSystem(), shell = new Shell({ fs });
+  context.after(() => shell.dispose());
+  await writeFuseFile(fs, "/model.scad", new TextEncoder().encode("cube([2,4,6]);"));
+  shell.use(core.openScadCommands({ camera: { eye: [1,2,13], target: [1,2,3], up: [0,1,0], projection: "perspective" } }));
+  const result = await shell.exec("openscad /model.scad -o /model.html");
+  assert.equal(result.exitCode, 0, result.stderr);
+  const html = new TextDecoder().decode(await readFuseFile(fs, "/model.html"));
+  const marker = '<script id="model" type="application/json">', start = html.indexOf(marker) + marker.length;
+  const data = JSON.parse(html.slice(start, html.indexOf("</script>", start)));
+  assert.deepEqual(data.view.target, [0,0,0]);
+  assert.equal(data.view.distance, 10);
+  assert.equal(data.view.perspective, true);
+});
+
 test("OpenSCAD forwards SVG settings through the lazy plugin", async context => {
   const fs = createMemoryFuseFileSystem(), shell = new Shell({ fs });
   context.after(() => shell.dispose());

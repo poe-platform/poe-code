@@ -7,7 +7,7 @@ import { createBoundFunction } from "../bound-function.js";
 import { invokeBuiltinClosure } from "../builtin-call.js";
 import { createSandboxDateTimeFormat, formatDateTimeValue, dateTimeFormatState, isTemporalDateTimeInput } from "../intl-datetimeformat.js";
 import { readDateTimeFormatOptions, type DateTimeOptionsState } from "../date-locale.js";
-import { createIntlSupportedLocalesOf, canonicalizeGuestLocales, type LocaleListState } from "../intl-options.js";
+import { createIntlResolvedOptions, createIntlSupportedLocalesOf, canonicalizeGuestLocales, type LocaleListState } from "../intl-options.js";
 import { registerBuiltinIdentities } from "../intrinsics.js";
 import { createIntrinsicObject, getSandboxPropertyDescriptor, materializeFunctionProperties, registerIntrinsicFunction, setSandboxPrototype } from "../object-model.js";
 import { sandboxNumber } from "../string-coercion.js";
@@ -101,13 +101,8 @@ export function createDateTimeFormatConstructor(realmBudget: Budget, now: Sandbo
   Object.defineProperties(prototype, {
     constructor: { value: constructor, writable: true, configurable: true },
     [Symbol.toStringTag]: { value: "Intl.DateTimeFormat", configurable: true },
-    resolvedOptions: { value: createSandboxClosure({
-      guest: true, sandbox: true, name: "resolvedOptions", length: 0,
-      call: (_args, context) => {
-        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-        return allocateIntrinsicData({ ...dateTimeFormatState(context?.thisValue).options }, budget);
-      }
-    }), writable: true, configurable: true },
+    resolvedOptions: { value: createIntlResolvedOptions(realmBudget, "Intl.DateTimeFormat.resolvedOptions",
+      receiver => ({...dateTimeFormatState(receiver).options})), writable: true, configurable: true },
     format: { get: accessorAdapter(createSandboxClosure({
       guest: true, sandbox: true, name: "get format", length: 0,
       call: (_args, context) => {

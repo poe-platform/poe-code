@@ -184,6 +184,27 @@ export async function convertIntlOption(value: SandboxValue, key: string, type: 
   throw new RangeError(`Invalid ${key} option.`);
 }
 
+export function createIntlResolvedOptions(realmBudget: Budget, operation: ReflectionOperation, resolve: (receiver: SandboxValue) => SandboxObject) {
+  const closure = createSandboxClosure({
+    guest: true, sandbox: true, name: "resolvedOptions", length: 0,
+    call: (_args, context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
+      const frame = context?.reflectionFrame;
+      const state = (frame?.state ?? {result: resolve(context?.thisValue)}) as {result: SandboxObject};
+      if (frame !== undefined) frame.state = state;
+      const release = retainValues(budget, () => [state]);
+      try {return allocateIntrinsicData(state.result, budget);}
+      catch (error) {
+        if (frame !== undefined && isFatalSandboxError(error) && (error.budget === "stringLength" || error.budget === "arrayLength"))
+          resumableBudgetErrors.add(error);
+        throw error;
+      } finally {release();}
+    }
+  });
+  reflectionMethods.set(closure, operation);
+  return closure;
+}
+
 export function createIntlSupportedLocalesOf(realmBudget: Budget, operation: ReflectionOperation, native: (locales: string[], options: {localeMatcher?: "lookup" | "best fit"}) => string[]) {
   const closure = createSandboxClosure({
     guest: true, sandbox: true, name: "supportedLocalesOf", length: 1,

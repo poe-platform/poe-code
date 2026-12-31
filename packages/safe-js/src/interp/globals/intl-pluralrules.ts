@@ -3,13 +3,13 @@ import { reflectionMethods } from "../reflection-frame.js";
 import type { PropertyOperationState } from "../property-operation-state.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
 import { readPropertyDescriptor } from "../accessors.js";
-import { createIntlSupportedLocalesOf, canonicalizeGuestLocales, convertIntlOption, intlOptionsObject, readIntlProperty, type LocaleListState, type IntlOptionState } from "../intl-options.js";
+import { createIntlResolvedOptions, createIntlSupportedLocalesOf, canonicalizeGuestLocales, convertIntlOption, intlOptionsObject, readIntlProperty, type LocaleListState, type IntlOptionState } from "../intl-options.js";
 import { createSandboxPluralRules, selectPlural, pluralRulesState } from "../intl-pluralrules.js";
 import { numberFormatValue, type NumberFormatValueState } from "../intl-numberformat.js";
 import { readIntlDigitOptions, type IntlDigitOptionsState } from "../intl-digit-options.js";
 import { createIntrinsicObject, getSandboxPropertyDescriptor, materializeFunctionProperties, setSandboxPrototype } from "../object-model.js";
 import { retainValues } from "../resources.js";
-import { allocateIntrinsicData, allocateProducedSandboxValue, createSandboxClosure, type SandboxClosure, type SandboxValue } from "../values.js";
+import { allocateProducedSandboxValue, createSandboxClosure, type SandboxClosure, type SandboxValue } from "../values.js";
 
 const supportedLocalesOf = Intl.PluralRules.supportedLocalesOf;
 const optionTypes = [
@@ -84,13 +84,9 @@ export function createPluralRulesConstructor(realmBudget: Budget): SandboxClosur
   Object.defineProperties(prototype, {
     constructor: { value: constructor, writable: true, configurable: true },
     [Symbol.toStringTag]: { value: "Intl.PluralRules", configurable: true },
-    resolvedOptions: { value: createSandboxClosure({
-      guest: true, sandbox: true, name: "resolvedOptions", length: 0,
-      call: (_args, context) => {
-        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-        const options = pluralRulesState(context?.thisValue).options;
-        return allocateIntrinsicData({ ...options, pluralCategories: [...options.pluralCategories as string[]] }, budget);
-      }
+    resolvedOptions: { value: createIntlResolvedOptions(realmBudget, "Intl.PluralRules.resolvedOptions", receiver => {
+      const options = pluralRulesState(receiver).options;
+      return {...options, pluralCategories: [...options.pluralCategories as string[]]};
     }), writable: true, configurable: true }
   });
   for (const method of ["select", "selectRange"] as const) {

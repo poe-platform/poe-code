@@ -3,7 +3,7 @@ import type { PropertyOperationState } from "../property-operation-state.js";
 import {isFatalSandboxError, resumableBudgetErrors, type Budget} from "../budget.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
 import { readPropertyDescriptor } from "../accessors.js";
-import { createIntlSupportedLocalesOf, canonicalizeGuestLocales, convertIntlOption, intlOptionsObject, readIntlProperty, type LocaleListState, type IntlOptionState } from "../intl-options.js";
+import { createIntlResolvedOptions, createIntlSupportedLocalesOf, canonicalizeGuestLocales, convertIntlOption, intlOptionsObject, readIntlProperty, type LocaleListState, type IntlOptionState } from "../intl-options.js";
 import { createSandboxRelativeTimeFormat, formatRelativeTime, relativeTimeFormatState, relativeTimeFormatOptions } from "../intl-relativetimeformat.js";
 import { objectToPrimitive, sandboxNumber } from "../string-coercion.js";
 import { createIntrinsicObject, getSandboxPropertyDescriptor, materializeFunctionProperties, setSandboxPrototype } from "../object-model.js";
@@ -73,13 +73,8 @@ export function createRelativeTimeFormatConstructor(realmBudget: Budget): Sandbo
   Object.defineProperties(prototype, {
     constructor: { value: constructor, writable: true, configurable: true },
     [Symbol.toStringTag]: { value: "Intl.RelativeTimeFormat", configurable: true },
-    resolvedOptions: { value: createSandboxClosure({
-      guest: true, sandbox: true, name: "resolvedOptions", length: 0,
-      call: (_args, context) => {
-        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-        return allocateIntrinsicData({ ...relativeTimeFormatState(context?.thisValue).options }, budget);
-      }
-    }), writable: true, configurable: true }
+    resolvedOptions: { value: createIntlResolvedOptions(realmBudget, "Intl.RelativeTimeFormat.resolvedOptions",
+      receiver => ({...relativeTimeFormatState(receiver).options})), writable: true, configurable: true }
   });
   for (const method of ["format", "formatToParts"] as const) {
     const callable = createSandboxClosure({

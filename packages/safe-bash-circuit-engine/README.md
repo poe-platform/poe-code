@@ -173,7 +173,7 @@ uses one terminal as its voltage reference. Conflicting ideal sources, unresolve
 overflow, convergence failure and exceeded resource limits produce errors.
 
 Default bounds are 1 MiB input, 1,024 elements, 256 nodes, a 384-row matrix,
-200,000 steps, 100 nonlinear iterations per step, 500 million estimated work
+200,000 steps, 1,000 nonlinear iterations per step, 500 million estimated work
 units, and 16 MiB SVG output. Step/work budgets apply to a simulation lifetime;
 `reset()` restores them. Rendering and solving do not mutate the source circuit.
 This private workspace is also available through the Falstad command's SDK.

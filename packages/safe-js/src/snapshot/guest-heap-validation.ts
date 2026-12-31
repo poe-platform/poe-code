@@ -3956,6 +3956,14 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         else if (typeof progress.result !== "string") throw new TypeError("Invalid DateTimeFormat output.");
       }
     }
+    if (String(node.operation).startsWith("Intl.") && String(node.operation).endsWith(".resolvedOptions")) validateIntlResolvedOptions();
+    function validateIntlResolvedOptions(): void {
+      if (node.phase !== "key" || !absent(node.key) || node.call !== undefined || node.conversion !== undefined)
+        throw new TypeError("Invalid Intl resolved options frame.");
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, ["result"]);
+      reference(progress.result, ["object", "guest-object"]);
+    }
     if (["Intl.Locale.getCalendars", "Intl.Locale.getCollations", "Intl.Locale.getHourCycles", "Intl.Locale.getNumberingSystems",
       "Intl.Locale.getTimeZones", "Intl.Locale.getTextInfo", "Intl.Locale.getWeekInfo"].includes(String(node.operation))) validateLocaleQuery();
     function validateLocaleQuery(): void {
@@ -4078,14 +4086,21 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           progress.admit !== undefined || index !== progress.code.length))
         throw new TypeError("Invalid DisplayNames output.");
     }
-    if (node.operation === "Intl.supportedValuesOf") {
+    if (node.operation === "Intl.supportedValuesOf") validateSupportedValues();
+    function validateSupportedValues(): void {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid supported values frame.");
       const progress = record(reference(node.state, ["object"]).entries), index = integer(progress.index);
-      fields(progress, ["phase", "index"], ["text"]);
+      fields(progress, ["phase", "index"], ["text", "result"]);
       if (progress.phase === "convert") {
         if (index !== 0 || progress.text !== undefined || node.conversion === undefined) throw new TypeError("Invalid supported values conversion.");
       } else if (progress.phase !== "scan" || typeof progress.text !== "string" || index > progress.text.length || node.conversion !== undefined || node.call !== undefined)
         throw new TypeError("Invalid supported values scan.");
+      if (progress.result !== undefined) {
+        if (progress.phase !== "scan" || typeof progress.text !== "string" || index !== progress.text.length ||
+            !["calendar", "collation", "currency", "numberingSystem", "timeZone", "unit"].includes(progress.text))
+          throw new TypeError("Invalid supported values output.");
+        reference(progress.result, ["array", "guest-array"]);
+      }
     }
     function validateIntlOptionPrimitive(option: Record<string, unknown>): void {
       if (!Object.hasOwn(option, "primitive")) return;

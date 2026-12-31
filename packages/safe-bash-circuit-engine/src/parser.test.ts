@@ -5,7 +5,7 @@ test("reads Falstad headers, whitespace, values and saved state", () => {
   const circuit = parseCircuit("$ 1 0.000005 10 50 5 50\r\nr\t0 0 80 0 0 1000\nc 80 0 80 80 0 1e-6 2\ng 80 80 80 96 0\no 1 64 0 35 5 0.1 0\n");
   expect(circuit.timeStep).toBe(5e-6);
   expect(circuit.elements.map(e => e.kind)).toEqual(["resistor", "capacitor", "ground"]);
-  expect(circuit.elements[1]!.params).toEqual([1e-6, 2, 0]);
+  expect(circuit.elements[1]!.params).toEqual([1e-6, 2, 0, .001]);
 });
 
 test.each([

@@ -27,6 +27,12 @@ const svg = renderCircuit(circuit, state, { theme: "dark" });
 | `snapshot()` / `reset()` | Read a copy of state or restore initial conditions |
 | `renderCircuit(circuit, state, { theme?, limits? })` | Standalone, escaped SVG |
 
+Capacitors start at their saved voltage (`vd` in XML). `reset()` clears their
+integration history and restores the configured reset voltage (`iv` in XML,
+the token after saved voltage in legacy text), defaulting to 0.001 V when omitted.
+Ideal capacitors across a pure short remain discharged after import and reset;
+explicit series resistance preserves the corresponding stored voltage.
+
 Supported records: wires (`w`), 1–32 bit bus inputs (XML `<bli>`) and bidirectional splitters (XML `<bs>`), including grouped outputs, compact taps, rotated/mirrored terminals, named bus connections and independent analog lane voltages, grounds (`g`), resistors (`r`), thermistors (XML `<ThermistorNTC>` with the saved temperature and two-point resistance curve), memristors (`m`), spark gaps (`187`, XML `<SparkGap>`), DIACs (`203`, XML `<Diac>`) with bidirectional breakdown and holding-current latching, fuses (XML `<Fuse>`) with saved I²t heat, cooling and permanent trips, capacitors (`c`),
 linear and saturating inductors (`l`, XML `<l isat="…">`) with saved and reset currents, linear and saturating transformers (`T`) and center-tapped transformers (`169`, XML `<tt>`), transmission lines (`171`, XML `<tl>`), three-terminal potentiometers (`174`), current conveyors (`179`, XML `<CC2>`), gyrators (XML `<Gyrator>`), voltage/current sources (`v`, `R`, `i`), amplified antenna sources (`A`) with three AM stations and an FM signal, white-noise sources (`n`, voltage waveform `6`), AM/FM sources (`200`/`201`, XML `<AM>`/`<FM>`), variable rails (`172`), frequency sweeps (`170`, XML `<sw>`), switches (`s`, `S`), analog switches (`159`, `160`, XML `<as>`, `<as2>`), probes
 (`O`, `p`), ammeters (`370`, XML `<Ammeter>`), four-terminal wattmeters (XML `<WattmeterTrue>`), audio-output markers (`211`, XML `<aout>`), text (`x`), decorative boxes (`b`) and decorative lines (`423`, XML `<Line>`), silicon and BAT85 Schottky diodes (`d`), Zener diodes (`z`), tunnel diodes (`175`, XML `<TunnelDiode>`), varactors (`176`, XML `<Varactor>`) with saved charge and voltage-dependent capacitance, LEDs (`162`), op-amps (`a`), open-collector comparators (XML `<Comparator>`), logic

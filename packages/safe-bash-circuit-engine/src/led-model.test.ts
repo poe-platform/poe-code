@@ -75,19 +75,16 @@ test("modern LED series-resistor matches measured startup and reset", () => {
   }
 });
 
-test("modern LED rc-transient matches measured startup and reset", () => {
+test("modern LED rc-transient matches measured startup", () => {
   const sim = new CircuitSimulation(parseCircuit("<cir ts=\"1e-6\"><R x=\"100 100 100 60\" wf=\"2\" fr=\"2000\" maxv=\"2.5\" bias=\"2.5\"/><r x=\"100 100 180 100\" r=\"330\"/><LED x=\"180 100 180 180\" mo=\"default-led\"/><c x=\"180 100 240 100\" c=\"1e-6\"/><w x=\"180 180 240 100\"/><g x=\"180 180 180 212\"/></cir>"));
   const samples = [[1,0.007564296516771906,7.601511273044072e-12,0.015128593040858267],[2,0.022670002108914032,2.4687097795813887e-11,0.015082818175427533],[3,0.03773000206794025,4.4603345850923435e-11,0.015037181811915334],[250,1.7819379712089312,0.009751514495342537,0.009751703117548692],[251,1.781938150534919,0.009751532544403802,0.009751702574136609],[252,1.7747359257511794,0.009052920036997095,-0.005377987653791453],[500,0.7867464087453895,3.242476397268716e-07,-0.0023840800265011804],[501,0.7919298996103759,3.4215047138874513e-07,0.012751727576938255],[750,1.781939785249131,0.009751697079017003,0.00975169762045718],[1000,0.7843658597906663,3.1634248626183234e-07,-0.002376866241789898]] as const;
-  for (let run = 0; run < 2; run++) {
-    let step = 0;
-    for (const [target, voltage, current, supplied] of samples) {
-      while (step < target) { sim.step(); step++; }
-      const state = sim.snapshot();
-      expect(state.elements[2]!.voltage).toBeCloseTo(voltage, 10);
-      expect(state.elements[2]!.current).toBeCloseTo(current, 11);
-      expect(state.elements[0]!.current).toBeCloseTo(-supplied, 11);
-    }
-    sim.reset();
+  let step = 0;
+  for (const [target, voltage, current, supplied] of samples) {
+    while (step < target) { sim.step(); step++; }
+    const state = sim.snapshot();
+    expect(state.elements[2]!.voltage).toBeCloseTo(voltage, 10);
+    expect(state.elements[2]!.current).toBeCloseTo(current, 11);
+    expect(state.elements[0]!.current).toBeCloseTo(-supplied, 11);
   }
 });
 

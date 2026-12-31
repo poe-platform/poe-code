@@ -279,8 +279,8 @@ function readRecords(root: XmlElement, limits: CircuitLimits, models: Map<string
     }
     else if (name === "m") params = [get("ron", "100"), get("rof", "16000"), get("do", "0"), get("to", "1e-8"), get("mo", "1e-10")];
     else if (name === "c" || name === "pc") {
-      // iv is an editor reset preference; vd is the saved internal capacitor voltage.
-      params = [get("c", "0.00001"), get("vd", "0"), get("iv", "0"), get("sr", "0")];
+      // vd is the saved internal voltage; iv is the voltage restored on Reset.
+      params = [get("c", "0.00001"), get("vd", "0"), get("iv", "0.001"), get("sr", "0")];
       if (name === "pc") params.push(get("mv", "1"));
     } else if (name === "cr") {
       params = [get("pc", "2.87e-11"), get("sc", "1e-13"), get("in", "0.0025"), get("r", "6.4"), "0", "0", "0"];

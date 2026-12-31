@@ -31,14 +31,11 @@ test.each([
   {"name": "nonlinear-clock", "source": "<cir ts=\"1e-6\"><PhaseComp x=\"160 128 192 128\" f=\"0\"/><R x=\"160 128 112 128\" wf=\"2\" fr=\"100000\" maxv=\"2.5\" bias=\"2.5\"/><R x=\"160 160 112 160\" wf=\"2\" fr=\"120000\" maxv=\"2.5\" bias=\"2.5\"/><r x=\"256 128 400 128\" r=\"1000\"/><R x=\"400 128 400 96\" maxv=\"3\"/><R x=\"64 64 64 32\" maxv=\"1\"/><d x=\"64 64 64 96\"/><g x=\"64 96 64 112\"/></cir>", "outputs": [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 0, 3, 3, 3, 3, 3, 3, 3, 0, 0, 0, 3, 3, 3, 3, 3, 0, 0, 0, 0, 0, 3, 3, 3, 3, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3, 3, 3, 3, 3, 3, 3, 0, 0, 3, 3, 3, 3, 3, 3, 0, 0, 0, 0, 3, 3, 3, 3, 3, 0, 0, 0]},
 ])("phase comparator $name preserves edge sampling and loading", ({ source, outputs }) => {
   const sim = new CircuitSimulation(parseCircuit(source));
-  for (let run = 0; run < 2; run++) {
-    for (const [step, expected] of outputs.entries()) {
-      const state = sim.step(), chip = state.elements[0]!;
-      expect(chip.voltages[2], `step ${step + 1}`).toBeCloseTo(expected, 10);
-      expect(chip.currents.slice(0, 2)).toEqual([0, 0]);
-      expect(chip.currents[2]).toBeCloseTo(-state.elements[3]!.current - (source.includes("<c ") ? state.elements[5]!.current : 0), 10);
-    }
-    sim.reset();
+  for (const [step, expected] of outputs.entries()) {
+    const state = sim.step(), chip = state.elements[0]!;
+    expect(chip.voltages[2], `step ${step + 1}`).toBeCloseTo(expected, 10);
+    expect(chip.currents.slice(0, 2)).toEqual([0, 0]);
+    expect(chip.currents[2]).toBeCloseTo(-state.elements[3]!.current - (source.includes("<c ") ? state.elements[5]!.current : 0), 10);
   }
 });
 

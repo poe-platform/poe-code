@@ -164,9 +164,10 @@ ${type} 0 0 100 0 ${fields}
 g 100 0 100 32 0`));
   for (let reset = 0; reset < 2; reset++) {
     const state = sim.advance(.002);
-    // Live Reset uses the inductor reset current (omitted here, hence zero).
-    expect(state.elements[1]!.voltage).toBeCloseTo(reset && type === "l" ? 0 : voltage, 10);
-    expect(state.elements[1]!.current).toBeCloseTo(reset && type === "l" ? 0 : current, 12);
+    // Omitted Reset defaults are .001 V for capacitors and zero for inductors.
+    const scale = reset ? type === "l" ? 0 : .001 / 10 : 1;
+    expect(state.elements[1]!.voltage).toBeCloseTo(voltage! * scale, 10);
+    expect(state.elements[1]!.current).toBeCloseTo(current! * scale, 12);
     sim.reset();
   }
 });

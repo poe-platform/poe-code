@@ -18,7 +18,8 @@ test("polarized capacitor stops at the observed reverse voltage crossing", () =>
   expect(sim.advance(.0046).elements[2]!.voltage).toBeCloseTo(-.999354260016312, 11);
   expect(() => sim.step()).toThrow("capacitor exceeded max reverse voltage");
   sim.reset();
-  expect(sim.step().elements[2]!.voltage).toBeCloseTo(-.04809523809523809, 11);
+  // Reset starts at the native .001 V default; h = dt / (2 C) = 5 ohms.
+  expect(sim.step().elements[2]!.voltage).toBeCloseTo(-1.01 - 100 * (-1.01 - .001) / 105, 11);
 });
 
 test.each(['mv="0"', 'sr="10000"'])("reverse voltage limit uses terminal voltage, including %s", attributes => {
@@ -27,7 +28,7 @@ test.each(['mv="0"', 'sr="10000"'])("reverse voltage limit uses terminal voltage
 
 test("polarized capacitor retains saved charge, series resistance and reverse limit", () => {
   const c = parseCircuit('<cir><pc x="0 0 80 0" c=".00001" vd="2.5" iv=".001" sr="10" mv="3"/></cir>');
-  expect(c.elements[0]!.params).toEqual([.00001, 2.5, 10, 3]);
+  expect(c.elements[0]!.params).toEqual([.00001, 2.5, 10, .001, 3]);
   expect(new CircuitSimulation(c).snapshot().elements[0]!.voltage).toBe(2.5);
   expect(renderCircuit(c, new CircuitSimulation(c).snapshot())).toContain(">+</text>");
 });

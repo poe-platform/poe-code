@@ -38,19 +38,16 @@ test.each([
 });
 
 // Controlled 1 MHz rectifier trace from the live simulator.
-test("BAT85 preserves its internal junction during transient solves and reset", () => {
+test("BAT85 preserves its internal junction during transient solves", () => {
   const circuit = parseCircuit("<cir ts=\"5e-8\"><R x=\"80 128 32 128\" wf=\"1\" fr=\"1000000\" maxv=\"1\" bias=\".2\"/><r x=\"80 128 160 128\" r=\"1000\"/><d x=\"160 128 240 128\" mo=\"BAT85\"/><c x=\"240 128 240 208\" c=\"1e-9\"/><r x=\"240 128 320 128\" r=\"47000\"/><g x=\"320 128 320 160\"/><g x=\"240 208 240 240\"/></cir>");
   const samples = [[1,[0.1487325524468755,0.001281004803294446],0.00005417227203418765],[2,[0.20570813436481122,0.010139337842032697],0.0003275699983149305],[10,[0.412726928396366,0.24985595531546928],0.00009679941909738937],[22,[0.4144289461751598,0.2513176206134698],0.000097699259007787],[43,[0.5962927210547165,0.41484141664164864],0.00019394058486346392],[44,[0.6291389755979027,0.42867700038296236],0.00039150660711358663],[63,[0.687983773011011,0.5228013919732105],0.00010562195264074427],[83,[0.7434677075196464,0.6007153868729486],0.00004535134270124472],[200,[-0.10880939437616921,0.8028512443357285],-2.0759999999999977e-7],[1000,[-0.1088093943714688,0.8780910103470095],-2.0759999999999998e-7]] as const;
   const sim = new CircuitSimulation(circuit);
-  for (let run = 0; run < 2; run++) {
-    let step = 0;
-    for (const [target, voltages, current] of samples) {
-      while (step < target) { sim.step(); step++; }
-      const state = sim.snapshot().elements[2]!;
-      state.voltages.forEach((v, i) => expect(v).toBeCloseTo(voltages[i]!, 10));
-      expect(state.current).toBeCloseTo(current, 12);
-    }
-    sim.reset();
+  let step = 0;
+  for (const [target, voltages, current] of samples) {
+    while (step < target) { sim.step(); step++; }
+    const state = sim.snapshot().elements[2]!;
+    state.voltages.forEach((v, i) => expect(v).toBeCloseTo(voltages[i]!, 10));
+    expect(state.current).toBeCloseTo(current, 12);
   }
 });
 

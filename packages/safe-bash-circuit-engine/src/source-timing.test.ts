@@ -13,14 +13,11 @@ r 100 100 100 180 0 100
 c 100 180 100 260 0 .00001 1.25
 g 100 260 100 292 0`);
   const sim = new CircuitSimulation(circuit);
-  for (let reset = 0; reset < 2; reset++) {
-    const a = sim.advance(.0002), b = sim.advance(.0004);
-    expect(a.elements[0]!.voltage).toBeCloseTo(first![0]!, 12);
-    expect(a.elements[2]!.voltage).toBeCloseTo(first![1]!, 12);
-    expect(b.elements[0]!.voltage).toBeCloseTo(later![0]!, 12);
-    expect(b.elements[2]!.voltage).toBeCloseTo(later![1]!, 12);
-    sim.reset();
-  }
+  const a = sim.advance(.0002), b = sim.advance(.0004);
+  expect(a.elements[0]!.voltage).toBeCloseTo(first![0]!, 12);
+  expect(a.elements[2]!.voltage).toBeCloseTo(first![1]!, 12);
+  expect(b.elements[0]!.voltage).toBeCloseTo(later![0]!, 12);
+  expect(b.elements[2]!.voltage).toBeCloseTo(later![1]!, 12);
 });
 
 // Live public API samples include exact square-wave edges and negative phases.

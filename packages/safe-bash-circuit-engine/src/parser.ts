@@ -295,7 +295,7 @@ function parseRecords(parsed: XmlCircuitRecords, limits: CircuitLimits, xml: boo
       if (kind === "capacitor") {
         const series = xml || flags & 4 ? number(9, 0) : 0;
         if (series < 0) fail("capacitor series resistance must be nonnegative");
-        params.push(series);
+        params.push(series, number(8, .001));
         if (type === "pc") {
           const reverse = number(10, 1);
           if (reverse < 0) fail("capacitor reverse voltage limit must be nonnegative");

@@ -222,7 +222,8 @@ export class CircuitSimulation {
   private readonly thyristorNodes: readonly number[];
   private scrResistances = new Map<number, number>();
   private readonly junctionNodes: readonly (readonly number[])[];
-  private readonly initialCapacitorVoltages: readonly number[];
+  private initialCapacitorVoltages: readonly number[];
+  private readonly resetCapacitorVoltages: readonly number[];
   private readonly sourceIndices: readonly number[];
   private readonly nodeCount: number;
   private readonly weakGroundNodes: readonly number[];
@@ -617,10 +618,12 @@ export class CircuitSimulation {
       idealParents[idealRoot(this.nodes[i]![0]!)] = idealRoot(this.nodes[i]![1]!);
     for (const [i, e] of circuit.elements.entries()) if (e.kind === "wattmeter")
       idealParents[idealRoot(this.nodes[i]![2]!)] = idealRoot(this.nodes[i]![3]!);
-    // A pure short discharges an ideal capacitor on import. Explicit series
+    // A pure short discharges an ideal capacitor on import and Reset. Explicit series
     // resistance preserves its stored charge and permits a finite discharge.
     this.initialCapacitorVoltages = circuit.elements.map((e, i) => e.kind === "capacitor"
       ? !e.params[2] && idealRoot(this.nodes[i]![0]!) === idealRoot(this.nodes[i]![1]!) ? 0 : e.params[1]! : 0);
+    this.resetCapacitorVoltages = circuit.elements.map((e, i) => e.kind === "capacitor"
+      ? !e.params[2] && idealRoot(this.nodes[i]![0]!) === idealRoot(this.nodes[i]![1]!) ? 0 : e.params[3]! : 0);
     for (const [i, e] of circuit.elements.entries()) {
       if (e.kind === "bus-input") for (const node of this.nodes[i]!) idealParents[idealRoot(node)] = idealRoot(-1);
       if (["voltage", "rail", "sweep", "am-source", "fm-source", "logic-input"].includes(e.kind) && !e.params[6])
@@ -786,6 +789,7 @@ export class CircuitSimulation {
   reset(): void {
     this.resetBias = true;
     this.initialCurrents = this.resetCurrents;
+    this.initialCapacitorVoltages = this.resetCapacitorVoltages;
     // Reset clears optical junction bias but retains the current sensor's last
     // sample. Loaded public controls start with the corresponding base drive.
     const solution = new Float64Array(this.size);
@@ -1950,7 +1954,7 @@ export class CircuitSimulation {
       }
       const previous = this.state.elements[i]!, trapezoidal = !(e.flags & 2);
       if (e.kind === "capacitor") {
-        if (e.type === "pc" && voltage < -e.params[3]!) throw new Error("capacitor exceeded max reverse voltage");
+        if (e.type === "pc" && voltage < -e.params[4]!) throw new Error("capacitor exceeded max reverse voltage");
         const series = this.capacitorResistance[i]!, resistance = timeStep / ((trapezoidal ? 2 : 1) * e.params[0]!);
         amperes = (voltage - previous.voltage + (series - (trapezoidal ? resistance : 0)) * previous.current) / (resistance + series);
       }

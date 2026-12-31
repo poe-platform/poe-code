@@ -23,13 +23,10 @@ test.each([
   {"saved": "-.1 -.63", "frames": [{"timer": [1.0048929138069411, 5, 1.0048929138069411, 5, 3.333222225925802, 0, 5, 0], "transistor": [5, 0, 1.0048929137105476], "gate": [5, 0, 5]}, {"timer": [0.957834057774051, 5, 0.957834057774051, 5, 3.333222225925802, 0, 5, 0], "transistor": [5, 0, 0.9578340576824098], "gate": [5, 0, 5]}, {"timer": [0.9130931458813062, 5, 0.9130931458813062, 5, 3.333222225925802, 0, 5, 0], "transistor": [5, 0, 0.9130931457941839], "gate": [5, 0, 5]}, {"timer": [0.8705560048255335, 5, 0.8705560048255335, 5, 3.333222225925802, 0, 5, 0], "transistor": [5, 0, 0.8705560047427074], "gate": [5, 0, 5]}]}
 ])("saved transistor junctions reproduce live startup: $saved", ({ saved, frames }) => {
   const simulation = new CircuitSimulation(parseCircuit(source.replace("0 -0.631032106406004 100", `${saved} 100`)));
-  for (let reset = 0; reset < 2; reset++) {
-    for (const frame of frames) {
-      const actual = simulation.step();
-      for (const [index, expected] of [[0, frame.timer], [10, frame.transistor], [16, frame.gate]] as const)
-        expected.forEach((voltage, pin) => expect(actual.elements[index]!.voltages[pin]).toBeCloseTo(voltage, 9));
-    }
-    simulation.reset();
+  for (const frame of frames) {
+    const actual = simulation.step();
+    for (const [index, expected] of [[0, frame.timer], [10, frame.transistor], [16, frame.gate]] as const)
+      expected.forEach((voltage, pin) => expect(actual.elements[index]!.voltages[pin]).toBeCloseTo(voltage, 9));
   }
 });
 

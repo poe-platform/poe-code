@@ -87,7 +87,20 @@ export async function customizerDefinitions(source: string, values: Record<strin
     if (!Object.hasOwn(values, name)) continue;
     const text = raw === null ? "null" : typeof raw === "object" || raw === undefined ? "" : String(raw);
     let value: typeof initial | undefined;
-    if (typeof initial === "number") value = number(text);
+    if (entries && (typeof initial === "number" || typeof initial === "string") && minimum === undefined && !(typeof initial === "string" && bounds?.length === 1 && bounds[0] !== undefined)) {
+      const numeric = number(text);
+      const choices = entries.map(entry => {
+        const choice = entry[0]!;
+        if (choice.startsWith('"')) {
+          try {
+            const parsed = parseScad(`choice=${choice};`, options);
+            if (parsed.length === 1 && parsed[0]?.kind === "assignment" && parsed[0].value.kind === "literal" && typeof parsed[0].value.value === "string") return parsed[0].value.value;
+          } catch (error) { if (!(error instanceof ScadSyntaxError)) throw error; }
+        }
+        return number(choice) ?? choice;
+      });
+      value = choices.find(choice => typeof choice === "number" ? choice === numeric : choice === text);
+    } else if (typeof initial === "number") value = number(text);
     else if (typeof initial === "string") value = text;
     else if (typeof initial === "boolean") {
       // Native accepts ASCII whitespace, but not Unicode whitespace such as NBSP.
@@ -102,23 +115,9 @@ export async function customizerDefinitions(source: string, values: Record<strin
       }
     }
     if (value === undefined) continue;
-    if (entries) {
-      if ((typeof value === "number" || Array.isArray(value)) && minimum !== undefined && maximum !== undefined) {
-        const clamp = (n: number): number => Math.max(minimum!, Math.min(maximum!, n));
-        value = Array.isArray(value) ? value.map(clamp) : clamp(value);
-      } else if ((typeof value === "number" || typeof value === "string") && !(typeof value === "string" && bounds?.length === 1 && bounds[0] !== undefined)) {
-        const choices = entries.map(entry => {
-          const choice = entry[0]!;
-          if (choice.startsWith('"')) {
-            try {
-              const parsed = parseScad(`choice=${choice};`, options);
-              if (parsed.length === 1 && parsed[0]?.kind === "assignment" && parsed[0].value.kind === "literal" && typeof parsed[0].value.value === "string") return parsed[0].value.value;
-            } catch (error) { if (!(error instanceof ScadSyntaxError)) throw error; }
-          }
-          return choice;
-        });
-        if (!choices.some(choice => typeof value === "number" ? number(choice) === value : choice === value)) continue;
-      }
+    if ((typeof value === "number" || Array.isArray(value)) && minimum !== undefined && maximum !== undefined) {
+      const clamp = (n: number): number => Math.max(minimum!, Math.min(maximum!, n));
+      value = Array.isArray(value) ? value.map(clamp) : clamp(value);
     }
     const encoded = typeof value === "string" ? '"' + value.replaceAll("\\", "\\\\").replaceAll('"', '\\"').replaceAll("\n", "\\n").replaceAll("\r", "\\r").replaceAll("\t", "\\t") + '"' : JSON.stringify(value);
     definitions.push(`${name}=${encoded};`);

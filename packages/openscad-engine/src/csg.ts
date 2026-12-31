@@ -382,6 +382,9 @@ export function* booleanMesh(operation: "union" | "difference" | "intersection",
   // only subdivides those surviving faces; no further classification uses it.
   if (operation !== "union") { invert(a); invert(b); }
   const result: Mesh = { dimension: 3, vertices: [], faces: [] };
+  // An intersection of convex solids remains convex. Keep that proof for
+  // later Boolean operations instead of rebuilding a general boundary BSP.
+  if (operation === "intersection" && left.convex && right.convex) result.convex = true;
   const vertices = new Map<string, number>();
   for (const tree of [a, b]) for (const node of nodes(tree)) for (const polygon of node.polygons) {
     if (budget.step(polygon.points.length)) yield;

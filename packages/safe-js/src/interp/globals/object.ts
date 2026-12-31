@@ -220,16 +220,24 @@ export function createObjectGlobal(methods: SandboxObject, realmBudget: Budget):
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         if (typeof value !== "object" || value === null) return false;
         const receiver = requireReceiver(context?.thisValue);
-        let depth = 0;
-        let current: SandboxValue = value;
-        const release = retainValues(budget, () => [receiver, current]);
+        const frame = context?.reflectionFrame;
+        const initial = {phase: "step", receiver, current: value, depth: 0};
+        const state = (frame === undefined ? initial : frame.state ??= initial) as {
+          phase: string; receiver: SandboxValue; current: SandboxValue; depth: number; property?: PropertyOperationState;
+        };
+        const release = retainValues(budget, () => [state as SandboxValue]);
         try {
-          while (current !== null) {
-            budget.visitNode();
-            assertSandboxDataDepth(depth++);
-            const next = sandboxGetPrototypeOf(current, budget, context);
-            current = next instanceof Promise ? await next : next;
-            if (current === receiver) return true;
+          while (state.current !== null) {
+            if (state.phase === "step") {
+              budget.visitNode();
+              assertSandboxDataDepth(state.depth++);
+              state.phase = "prototype";
+            }
+            const next = sandboxGetPrototypeOf(state.current, budget, context, state.property ??= {phase: "init"});
+            state.current = next instanceof Promise ? await next : next;
+            delete state.property;
+            state.phase = "step";
+            if (state.current === state.receiver) return true;
           }
           return false;
         } finally {

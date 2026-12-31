@@ -4827,6 +4827,19 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           : record(time).kind !== "number" || record(time).value !== "NaN") throw new TypeError("Invalid Date setter original time.");
       }
     }
+    validatePrototypeWalk();
+    function validatePrototypeWalk(): void {
+      if (node.operation !== "Object.isPrototypeOf") return;
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid prototype walk frame.");
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, ["phase", "receiver", "current", "depth"], ["property"]);
+      if (progress.receiver === null || absent(progress.receiver)) throw new TypeError("Invalid prototype walk receiver.");
+      reference(progress.current, objectKinds);
+      integer(progress.depth);
+      if (progress.phase === "prototype") reference(progress.property, ["object"]);
+      else if (progress.phase !== "step" || progress.property !== undefined || node.call !== undefined)
+        throw new TypeError("Invalid prototype walk progress.");
+    }
     validateLegacyAccessor();
     function validateLegacyAccessor(): void {
       if (!["Object.__defineGetter__", "Object.__defineSetter__", "Object.__lookupGetter__", "Object.__lookupSetter__"].includes(String(node.operation))) return;

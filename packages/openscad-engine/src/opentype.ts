@@ -229,9 +229,12 @@ export class OpenTypeFont {
       for (const group of [...clusters.values()].reverse()) for (const glyph of group) { if (step()) yield; glyphs.push(glyph); }
     }
     const layout = this.substitution ?? this.positioning;
-    if (layout) for (const glyph of glyphs) {
+    const glyphClasses = this.tables.has("GDEF") && this.view.getUint16(this.table("GDEF", 12) + 4);
+    for (const glyph of glyphs) {
       if (step()) yield;
-      if (layout.isMark(glyph.id)) { glyph.mark = true; if (!vertical) glyph.advanceX -= this.advance(glyph.id); }
+      // Unicode mark classes are a fallback only when GDEF supplies none.
+      glyph.mark = !!(layout?.isMark(glyph.id) || !glyphClasses && glyph.mark);
+      if (glyph.mark && !vertical) glyph.advanceX -= this.advance(glyph.id);
     }
     for (const glyph of glyphs) if (glyph.joinControl) {
       if (step()) yield;

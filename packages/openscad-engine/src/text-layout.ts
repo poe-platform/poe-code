@@ -79,6 +79,8 @@ export function* layoutText(parameters: TextParameters, font: OpenTypeFont, step
     if (step()) yield;
     const code = character.codePointAt(0)!, id = font.glyphId(code);
     const glyph: GlyphPosition = { id, x: 0, y: 0, advanceX: 0, advanceY: 0 };
+    // Missing glyphs have no font mark class; retain the character's semantics.
+    if (!id && markCharacter.test(character)) glyph.mark = true;
     if (code === 0x200c || code === 0x200d) glyph.joinControl = code;
     positioned.push(glyph);
   }

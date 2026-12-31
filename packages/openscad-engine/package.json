@@ -17,10 +17,13 @@
     "dist",
     "LICENSE",
     "UNICODE-LICENSE.txt",
+    "FREETYPE-LICENSE.txt",
+    "WASI-LICENSE.txt",
     "README.md",
     "OFL.txt"
   ],
   "scripts": {
+    "generate:truetype": "python3 scripts/build-truetype.py",
     "build": "node ../../scripts/guard-package-dist.mjs && tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.test.json",
     "lint": "eslint src",

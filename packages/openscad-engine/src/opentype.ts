@@ -2,10 +2,11 @@ import type { GeometryBudget } from "./geometry-budget.js";
 import { CffFont } from "./cff.js";
 import { GlyphPositioning, type GlyphPosition } from "./gpos.js";
 import { GlyphSubstitution } from "./gsub.js";
+import { hintedGlyph } from "./truetype.js";
 
 export interface FontPoint { x: number; y: number; on: boolean; cubic?: boolean }
 
-/** Read SFNT tables directly. Glyph instructions are skipped, never executed. */
+/** Read SFNT layout tables directly; isolate TrueType hinting in bounded WASM. */
 export class OpenTypeFont {
   private readonly view: DataView;
   private readonly tables = new Map<string, { offset: number; length: number }>();
@@ -47,7 +48,7 @@ export class OpenTypeFont {
     const cff = this.tables.get("CFF ") ?? this.tables.get("CFF2");
     if (cff) this.cff = new CffFont(bytes.subarray(cff.offset, cff.offset + cff.length), this.glyphCount, this.unitsPerEm);
     else { this.table("loca", (this.glyphCount + 1) * (this.longLocations ? 4 : 2)); this.table("glyf", 0); }
-    this.outlineUnit = (cff ? 100 / 72 : 1.3888) / this.unitsPerEm;
+    this.outlineUnit = cff ? 100 / 72 / this.unitsPerEm : 1 / 100000;
     const gpos = this.tables.get("GPOS"), gdef = this.tables.get("GDEF");
     if (gpos) this.positioning = new GlyphPositioning(bytes.subarray(gpos.offset, gpos.offset + gpos.length), gdef && bytes.subarray(gdef.offset, gdef.offset + gdef.length));
     const gsub = this.tables.get("GSUB");
@@ -169,6 +170,15 @@ export class OpenTypeFont {
     return { ascent, descent, maxAscent: this.view.getInt16(head + 42), maxDescent: this.view.getInt16(head + 38), interline: ascent - descent + this.view.getInt16(hhea + 8) };
   }
 
+  *inkBounds(glyph: number, step: () => boolean, allocate: (count: number) => void): Generator<void, [number, number, number, number] | undefined> {
+    let bounds: [number, number, number, number] | undefined;
+    if (this.cff) bounds = yield* this.bounds(glyph, step, allocate);
+    else { bounds = hintedGlyph(this.bytes, glyph, step, allocate).bounds; yield; }
+    // Round TrueType's integer 26.6 bounds before conversion to model units.
+    // Floating-point scaling first can turn an exact grid edge into another pixel.
+    return bounds?.map((value, i) => (i < 2 ? Math.floor : Math.ceil)(this.cff ? value * this.outlineUnit / 0.00064 : value / 64) * 0.00064) as [number, number, number, number] | undefined;
+  }
+
   verticalMetrics(glyph: number, bounds: [number, number, number, number] | undefined): { advance: number; originX: number; originY: number } {
     const [minX, minY, , maxY] = bounds ?? [0, 0, 0, 0];
     if (this.verticalMetricsCount && glyph < this.glyphCount) {
@@ -247,67 +257,10 @@ export class OpenTypeFont {
     return new DataView(this.bytes.buffer, this.bytes.byteOffset + glyf + start, end - start);
   }
 
-  *outline(glyph: number, budget: GeometryBudget, depth = 0): Generator<void, FontPoint[][]> {
+  *outline(glyph: number, budget: GeometryBudget): Generator<void, FontPoint[][]> {
     if (this.cff) return yield* this.cff.outline(glyph, budget);
-    if (depth > 32) throw new RangeError("composite font glyph depth limit exceeded");
-    const view = this.glyphData(glyph);
-    if (!view) return [];
-    const count = view.getInt16(0), contours: FontPoint[][] = [];
-    let cursor = 10;
-    if (count >= 0) {
-      const ends: number[] = [];
-      for (let i = 0; i < count; i++) { ends.push(view.getUint16(cursor)); cursor += 2; }
-      const instructionBytes = view.getUint16(cursor); cursor += 2 + instructionBytes;
-      const pointCount = (ends.at(-1) ?? -1) + 1;
-      budget.allocate(pointCount, 0);
-      const flags: number[] = [];
-      while (flags.length < pointCount) {
-        if (budget.step()) yield;
-        const flag = view.getUint8(cursor++), repeat = flag & 8 ? view.getUint8(cursor++) + 1 : 1;
-        if (flags.length + repeat > pointCount) throw new TypeError("glyph flag repeat exceeds point count");
-        for (let i = 0; i < repeat; i++) flags.push(flag);
-      }
-      const points: FontPoint[] = flags.map(flag => ({ x: 0, y: 0, on: (flag & 1) !== 0 }));
-      for (const axis of ["x", "y"] as const) {
-        let coordinate = 0;
-        const short = axis === "x" ? 2 : 4, same = axis === "x" ? 16 : 32;
-        for (let i = 0; i < pointCount; i++) {
-          if (budget.step()) yield;
-          const flag = flags[i]!;
-          if (flag & short) coordinate += view.getUint8(cursor++) * (flag & same ? 1 : -1);
-          else if (!(flag & same)) { coordinate += view.getInt16(cursor); cursor += 2; }
-          points[i]![axis] = coordinate;
-        }
-      }
-      let first = 0;
-      for (const end of ends) { if (end < first) throw new TypeError("glyph contour indices are unordered"); contours.push(points.slice(first, end + 1)); first = end + 1; }
-    } else {
-      let flags: number;
-      do {
-        if (budget.step()) yield;
-        flags = view.getUint16(cursor); const component = view.getUint16(cursor + 2); cursor += 4;
-        let first: number, second: number;
-        if (flags & 1) { first = flags & 2 ? view.getInt16(cursor) : view.getUint16(cursor); second = flags & 2 ? view.getInt16(cursor + 2) : view.getUint16(cursor + 2); cursor += 4; }
-        else { first = flags & 2 ? view.getInt8(cursor) : view.getUint8(cursor); second = flags & 2 ? view.getInt8(cursor + 1) : view.getUint8(cursor + 1); cursor += 2; }
-        let a = 1, b = 0, c = 0, d = 1;
-        const fraction = (): number => { const value = view.getInt16(cursor) / 16384; cursor += 2; return value; };
-        if (flags & 8) a = d = fraction();
-        else if (flags & 64) { a = fraction(); d = fraction(); }
-        else if (flags & 128) { a = fraction(); b = fraction(); c = fraction(); d = fraction(); }
-        const child = yield* this.outline(component, budget, depth + 1);
-        for (const contour of child) for (const point of contour) { const { x, y } = point; point.x = a * x + c * y; point.y = b * x + d * y; }
-        let dx = first, dy = second;
-        if (!(flags & 2)) {
-          const parentPoint = contours.flat()[first], childPoint = child.flat()[second];
-          if (!parentPoint || !childPoint) throw new TypeError("invalid composite glyph attachment point");
-          dx = parentPoint.x - childPoint.x; dy = parentPoint.y - childPoint.y;
-        } else if (flags & 2048) { dx = a * first + c * second; dy = b * first + d * second; }
-        for (const contour of child) {
-          for (const point of contour) { if (budget.step()) yield; point.x += dx; point.y += dy; }
-          contours.push(contour);
-        }
-      } while (flags & 32);
-    }
-    return contours;
+    const result = hintedGlyph(this.bytes, glyph, () => budget.step(), count => budget.allocate(count, 0));
+    yield;
+    return result.contours;
   }
 }

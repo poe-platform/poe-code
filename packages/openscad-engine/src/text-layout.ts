@@ -61,7 +61,7 @@ export function* layoutText(parameters: TextParameters, font: OpenTypeFont, step
     for (let i = clusters.length - 1; i >= 0; i--) for (const character of clusters[i]!) { if (step()) yield; characters.push(character); }
   }
   // The shaping scale rounds 100/72 to its integer grid before glyph scaling.
-  const outlineUnit = font.outlineUnit, metricUnit = 1.38889 / font.unitsPerEm;
+  const metricUnit = 1.38889 / font.unitsPerEm;
   const metric = (value: number): number => Math.round(value * metricUnit * 100000) / 100000;
   allocate(characters.length * 5);
   const positioned: GlyphPosition[] = [];
@@ -76,13 +76,13 @@ export function* layoutText(parameters: TextParameters, font: OpenTypeFont, step
   for (const placement of positioned) {
     if (step()) yield;
     const id = placement.id;
-    const bounds = yield* font.bounds(id, step, allocate);
-    const verticalMetrics = vertical ? font.verticalMetrics(id, bounds) : undefined;
+    const verticalMetrics = vertical ? font.verticalMetrics(id, yield* font.bounds(id, step, allocate)) : undefined;
+    const bounds = yield* font.inkBounds(id, step, allocate);
     const x = (verticalMetrics ? crossAdvance - metric(verticalMetrics.originX) : advance) + metric(placement.x);
     const y = (verticalMetrics ? -advance - metric(verticalMetrics.originY) : crossAdvance) + metric(placement.y);
     result.glyphs.push({ id, x, y });
     if (bounds) {
-      const [left, bottom, right, top] = bounds.map((value, i) => (i < 2 ? Math.floor : Math.ceil)(value * outlineUnit / 0.00064) * 0.00064) as [number, number, number, number];
+      const [left, bottom, right, top] = bounds;
       minX = Math.min(minX, x + left); minY = Math.min(minY, y + bottom);
       maxX = Math.max(maxX, x + right); maxY = Math.max(maxY, y + top);
       ascent = Math.max(ascent, top); descent = Math.min(descent, bottom);

@@ -1,0 +1,4534 @@
+{
+  "target": "OpenSCAD 2026.11-RC1, FreeType 2.13.2 FT_Set_Char_Size(0,100000,100,100), FT_LOAD_DEFAULT. Single O bounds also agree with released 2021.01. Upstream 11043c2 changes to FT_LOAD_NO_HINTING and is outside this target.",
+  "geometry": [
+    {
+      "name": "DejaVuSans.ttf/O/fn7",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"O\",size=10,font=\"DejaVu Sans:style=Book\",$fn=7);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.7798,
+          -0.1984,
+          0.0
+        ],
+        "max": [
+          10.1515,
+          10.3104,
+          1.0
+        ]
+      },
+      "volume": 35.233939217,
+      "area": 125.58914352781116
+    },
+    {
+      "name": "DejaVuSans.ttf/O/fn8",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"O\",size=10,font=\"DejaVu Sans:style=Book\",$fn=8);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.7798,
+          -0.1984,
+          0.0
+        ],
+        "max": [
+          10.1515,
+          10.3104,
+          1.0
+        ]
+      },
+      "volume": 35.233939217,
+      "area": 125.58914352781116
+    },
+    {
+      "name": "DejaVuSans.ttf/O/fn9",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"O\",size=10,font=\"DejaVu Sans:style=Book\",$fn=9);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.7798,
+          -0.1984,
+          0.0
+        ],
+        "max": [
+          10.1515,
+          10.3104,
+          1.0
+        ]
+      },
+      "volume": 35.233939217,
+      "area": 125.58914352781116
+    },
+    {
+      "name": "DejaVuSans.ttf/O/fn15",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"O\",size=10,font=\"DejaVu Sans:style=Book\",$fn=15);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.7798,
+          -0.1984,
+          0.0
+        ],
+        "max": [
+          10.1515,
+          10.3104,
+          1.0
+        ]
+      },
+      "volume": 35.233939217,
+      "area": 125.58914352781116
+    },
+    {
+      "name": "DejaVuSans.ttf/O/fn16",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"O\",size=10,font=\"DejaVu Sans:style=Book\",$fn=16);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.7798,
+          -0.1984,
+          0.0
+        ],
+        "max": [
+          10.1515,
+          10.3104,
+          1.0
+        ]
+      },
+      "volume": 35.747174782783006,
+      "area": 126.81612794187787
+    },
+    {
+      "name": "DejaVuSans.ttf/O/fn17",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"O\",size=10,font=\"DejaVu Sans:style=Book\",$fn=17);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.7798,
+          -0.1984,
+          0.0
+        ],
+        "max": [
+          10.1515,
+          10.3104,
+          1.0
+        ]
+      },
+      "volume": 35.747174782783006,
+      "area": 126.81612794187787
+    },
+    {
+      "name": "DejaVuSans.ttf/O/fn31",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"O\",size=10,font=\"DejaVu Sans:style=Book\",$fn=31);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.7798,
+          -0.1984,
+          0.0
+        ],
+        "max": [
+          10.1515,
+          10.3104,
+          1.0
+        ]
+      },
+      "volume": 35.92682910826498,
+      "area": 127.24511355603889
+    },
+    {
+      "name": "DejaVuSans.ttf/O/fn32",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"O\",size=10,font=\"DejaVu Sans:style=Book\",$fn=32);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.7798,
+          -0.1984,
+          0.0
+        ],
+        "max": [
+          10.1515,
+          10.3104,
+          1.0
+        ]
+      },
+      "volume": 36.01017281127001,
+      "area": 127.44398968251255
+    },
+    {
+      "name": "DejaVuSans.ttf/O/fn33",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"O\",size=10,font=\"DejaVu Sans:style=Book\",$fn=33);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.7798,
+          -0.1984,
+          0.0
+        ],
+        "max": [
+          10.1515,
+          10.3104,
+          1.0
+        ]
+      },
+      "volume": 36.01017281127001,
+      "area": 127.44398968251255
+    },
+    {
+      "name": "DejaVuSans.ttf/O/fn63",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"O\",size=10,font=\"DejaVu Sans:style=Book\",$fn=63);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.7798,
+          -0.1984,
+          0.0
+        ],
+        "max": [
+          10.1515,
+          10.3104,
+          1.0
+        ]
+      },
+      "volume": 36.100202311632806,
+      "area": 127.65881178929341
+    },
+    {
+      "name": "DejaVuSans.ttf/O/fn64",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"O\",size=10,font=\"DejaVu Sans:style=Book\",$fn=64);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.7798,
+          -0.1984,
+          0.0
+        ],
+        "max": [
+          10.1515,
+          10.3104,
+          1.0
+        ]
+      },
+      "volume": 36.11231638267902,
+      "area": 127.68771700732958
+    },
+    {
+      "name": "DejaVuSans.ttf/O/fn65",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"O\",size=10,font=\"DejaVu Sans:style=Book\",$fn=65);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.7798,
+          -0.1984,
+          0.0
+        ],
+        "max": [
+          10.1515,
+          10.3104,
+          1.0
+        ]
+      },
+      "volume": 36.11231638267902,
+      "area": 127.68771700732958
+    },
+    {
+      "name": "DejaVuSans.ttf/Sg/fn7",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"Sg\",size=10,font=\"DejaVu Sans:style=Book\",$fn=7);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.9155,
+          -2.8864,
+          0.0
+        ],
+        "max": [
+          16.3705,
+          10.3104,
+          1.0
+        ]
+      },
+      "volume": 62.78738973800001,
+      "area": 233.1595151929848
+    },
+    {
+      "name": "DejaVuSans.ttf/Sg/fn8",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"Sg\",size=10,font=\"DejaVu Sans:style=Book\",$fn=8);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.9155,
+          -2.8864,
+          0.0
+        ],
+        "max": [
+          16.3705,
+          10.3104,
+          1.0
+        ]
+      },
+      "volume": 62.78738973800001,
+      "area": 233.1595151929848
+    },
+    {
+      "name": "DejaVuSans.ttf/Sg/fn9",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"Sg\",size=10,font=\"DejaVu Sans:style=Book\",$fn=9);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.9155,
+          -2.8864,
+          0.0
+        ],
+        "max": [
+          16.3705,
+          10.3104,
+          1.0
+        ]
+      },
+      "volume": 62.78738973800001,
+      "area": 233.1595151929848
+    },
+    {
+      "name": "DejaVuSans.ttf/Sg/fn15",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"Sg\",size=10,font=\"DejaVu Sans:style=Book\",$fn=15);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.9155,
+          -2.8864,
+          0.0
+        ],
+        "max": [
+          16.3705,
+          10.3104,
+          1.0
+        ]
+      },
+      "volume": 62.78738973800001,
+      "area": 233.1595151929848
+    },
+    {
+      "name": "DejaVuSans.ttf/Sg/fn16",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"Sg\",size=10,font=\"DejaVu Sans:style=Book\",$fn=16);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.9155,
+          -2.8864,
+          0.0
+        ],
+        "max": [
+          16.3705,
+          10.3104,
+          1.0
+        ]
+      },
+      "volume": 63.165263298698044,
+      "area": 234.16645328810276
+    },
+    {
+      "name": "DejaVuSans.ttf/Sg/fn17",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"Sg\",size=10,font=\"DejaVu Sans:style=Book\",$fn=17);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.9155,
+          -2.8864,
+          0.0
+        ],
+        "max": [
+          16.3705,
+          10.3104,
+          1.0
+        ]
+      },
+      "volume": 63.165263298698044,
+      "area": 234.16645328810276
+    },
+    {
+      "name": "DejaVuSans.ttf/Sg/fn31",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"Sg\",size=10,font=\"DejaVu Sans:style=Book\",$fn=31);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.9155,
+          -2.8864,
+          0.0
+        ],
+        "max": [
+          16.3705,
+          10.3104,
+          1.0
+        ]
+      },
+      "volume": 63.29780590576306,
+      "area": 234.5189487509356
+    },
+    {
+      "name": "DejaVuSans.ttf/Sg/fn32",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"Sg\",size=10,font=\"DejaVu Sans:style=Book\",$fn=32);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.9155,
+          -2.8864,
+          0.0
+        ],
+        "max": [
+          16.3705,
+          10.3104,
+          1.0
+        ]
+      },
+      "volume": 63.359000836740016,
+      "area": 234.6818248959115
+    },
+    {
+      "name": "DejaVuSans.ttf/Sg/fn33",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"Sg\",size=10,font=\"DejaVu Sans:style=Book\",$fn=33);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.9155,
+          -2.8864,
+          0.0
+        ],
+        "max": [
+          16.3705,
+          10.3104,
+          1.0
+        ]
+      },
+      "volume": 63.359000836740016,
+      "area": 234.6818248959115
+    },
+    {
+      "name": "DejaVuSans.ttf/Sg/fn63",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"Sg\",size=10,font=\"DejaVu Sans:style=Book\",$fn=63);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.9155,
+          -2.8864,
+          0.0
+        ],
+        "max": [
+          16.3705,
+          10.3104,
+          1.0
+        ]
+      },
+      "volume": 63.42536575486616,
+      "area": 234.8582289713555
+    },
+    {
+      "name": "DejaVuSans.ttf/Sg/fn64",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"Sg\",size=10,font=\"DejaVu Sans:style=Book\",$fn=64);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.9155,
+          -2.8864,
+          0.0
+        ],
+        "max": [
+          16.3705,
+          10.3104,
+          1.0
+        ]
+      },
+      "volume": 63.43411385899588,
+      "area": 234.8815958871501
+    },
+    {
+      "name": "DejaVuSans.ttf/Sg/fn65",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"Sg\",size=10,font=\"DejaVu Sans:style=Book\",$fn=65);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.9155,
+          -2.8864,
+          0.0
+        ],
+        "max": [
+          16.3705,
+          10.3104,
+          1.0
+        ]
+      },
+      "volume": 63.43411385899588,
+      "area": 234.8815958871501
+    },
+    {
+      "name": "DejaVuSans.ttf/O/auto0.7/$fa=12,$fs=2",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"O\",size=0.7,font=\"DejaVu Sans:style=Book\",$fa=12,$fs=2);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.054586,
+          -0.013888,
+          0.0
+        ],
+        "max": [
+          0.710605,
+          0.721728,
+          1.0
+        ]
+      },
+      "volume": 0.17264661835890002,
+      "area": 4.203780933897114
+    },
+    {
+      "name": "DejaVuSans.ttf/O/auto0.7/$fa=30,$fs=.25",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"O\",size=0.7,font=\"DejaVu Sans:style=Book\",$fa=30,$fs=.25);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.054586,
+          -0.013888,
+          0.0
+        ],
+        "max": [
+          0.710605,
+          0.721728,
+          1.0
+        ]
+      },
+      "volume": 0.17264661835890002,
+      "area": 4.203780933897114
+    },
+    {
+      "name": "DejaVuSans.ttf/O/auto0.7/$fa=7,$fs=.3",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"O\",size=0.7,font=\"DejaVu Sans:style=Book\",$fa=7,$fs=.3);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.054586,
+          -0.013888,
+          0.0
+        ],
+        "max": [
+          0.710605,
+          0.721728,
+          1.0
+        ]
+      },
+      "volume": 0.17264661835890002,
+      "area": 4.203780933897114
+    },
+    {
+      "name": "DejaVuSans.ttf/O/auto10/$fa=12,$fs=2",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"O\",size=10,font=\"DejaVu Sans:style=Book\",$fa=12,$fs=2);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.7798,
+          -0.1984,
+          0.0
+        ],
+        "max": [
+          10.1515,
+          10.3104,
+          1.0
+        ]
+      },
+      "volume": 35.92682910826498,
+      "area": 127.24511355603889
+    },
+    {
+      "name": "DejaVuSans.ttf/O/auto10/$fa=30,$fs=.25",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"O\",size=10,font=\"DejaVu Sans:style=Book\",$fa=30,$fs=.25);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.7798,
+          -0.1984,
+          0.0
+        ],
+        "max": [
+          10.1515,
+          10.3104,
+          1.0
+        ]
+      },
+      "volume": 35.233939217,
+      "area": 125.58914352781116
+    },
+    {
+      "name": "DejaVuSans.ttf/O/auto10/$fa=7,$fs=.3",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"O\",size=10,font=\"DejaVu Sans:style=Book\",$fa=7,$fs=.3);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.7798,
+          -0.1984,
+          0.0
+        ],
+        "max": [
+          10.1515,
+          10.3104,
+          1.0
+        ]
+      },
+      "volume": 36.082558295396986,
+      "area": 127.61671811380518
+    },
+    {
+      "name": "NimbusSans-Regular.otf/O/fn7",
+      "source": "use <NimbusSans-Regular.otf>;\nlinear_extrude(height=1)text(\"O\",size=10,font=\"Nimbus Sans:style=Regular\",$fn=7);",
+      "font": "NimbusSans-Regular.otf",
+      "bounds": {
+        "min": [
+          0.5278,
+          -0.3194,
+          0.0
+        ],
+        "max": [
+          10.3056,
+          10.2917,
+          1.0
+        ]
+      },
+      "volume": 33.166079137,
+      "area": 122.21997247802747
+    },
+    {
+      "name": "NimbusSans-Regular.otf/O/fn8",
+      "source": "use <NimbusSans-Regular.otf>;\nlinear_extrude(height=1)text(\"O\",size=10,font=\"Nimbus Sans:style=Regular\",$fn=8);",
+      "font": "NimbusSans-Regular.otf",
+      "bounds": {
+        "min": [
+          0.5278,
+          -0.3194,
+          0.0
+        ],
+        "max": [
+          10.3056,
+          10.2917,
+          1.0
+        ]
+      },
+      "volume": 33.166079137,
+      "area": 122.21997247802747
+    },
+    {
+      "name": "NimbusSans-Regular.otf/O/fn9",
+      "source": "use <NimbusSans-Regular.otf>;\nlinear_extrude(height=1)text(\"O\",size=10,font=\"Nimbus Sans:style=Regular\",$fn=9);",
+      "font": "NimbusSans-Regular.otf",
+      "bounds": {
+        "min": [
+          0.5278,
+          -0.3194,
+          0.0
+        ],
+        "max": [
+          10.3056,
+          10.2917,
+          1.0
+        ]
+      },
+      "volume": 33.166079137,
+      "area": 122.21997247802747
+    },
+    {
+      "name": "NimbusSans-Regular.otf/O/fn15",
+      "source": "use <NimbusSans-Regular.otf>;\nlinear_extrude(height=1)text(\"O\",size=10,font=\"Nimbus Sans:style=Regular\",$fn=15);",
+      "font": "NimbusSans-Regular.otf",
+      "bounds": {
+        "min": [
+          0.5278,
+          -0.3194,
+          0.0
+        ],
+        "max": [
+          10.3056,
+          10.2917,
+          1.0
+        ]
+      },
+      "volume": 33.166079137,
+      "area": 122.21997247802747
+    },
+    {
+      "name": "NimbusSans-Regular.otf/O/fn16",
+      "source": "use <NimbusSans-Regular.otf>;\nlinear_extrude(height=1)text(\"O\",size=10,font=\"Nimbus Sans:style=Regular\",$fn=16);",
+      "font": "NimbusSans-Regular.otf",
+      "bounds": {
+        "min": [
+          0.5278,
+          -0.3194,
+          0.0
+        ],
+        "max": [
+          10.3056,
+          10.2917,
+          1.0
+        ]
+      },
+      "volume": 34.284551368740026,
+      "area": 125.20248445443463
+    },
+    {
+      "name": "NimbusSans-Regular.otf/O/fn17",
+      "source": "use <NimbusSans-Regular.otf>;\nlinear_extrude(height=1)text(\"O\",size=10,font=\"Nimbus Sans:style=Regular\",$fn=17);",
+      "font": "NimbusSans-Regular.otf",
+      "bounds": {
+        "min": [
+          0.5278,
+          -0.3194,
+          0.0
+        ],
+        "max": [
+          10.3056,
+          10.2917,
+          1.0
+        ]
+      },
+      "volume": 34.284551368740026,
+      "area": 125.20248445443463
+    },
+    {
+      "name": "NimbusSans-Regular.otf/O/fn31",
+      "source": "use <NimbusSans-Regular.otf>;\nlinear_extrude(height=1)text(\"O\",size=10,font=\"Nimbus Sans:style=Regular\",$fn=31);",
+      "font": "NimbusSans-Regular.otf",
+      "bounds": {
+        "min": [
+          0.5278,
+          -0.3194,
+          0.0
+        ],
+        "max": [
+          10.3056,
+          10.2917,
+          1.0
+        ]
+      },
+      "volume": 34.68094744784099,
+      "area": 126.25327901942003
+    },
+    {
+      "name": "NimbusSans-Regular.otf/O/fn32",
+      "source": "use <NimbusSans-Regular.otf>;\nlinear_extrude(height=1)text(\"O\",size=10,font=\"Nimbus Sans:style=Regular\",$fn=32);",
+      "font": "NimbusSans-Regular.otf",
+      "bounds": {
+        "min": [
+          0.5278,
+          -0.3194,
+          0.0
+        ],
+        "max": [
+          10.3056,
+          10.2917,
+          1.0
+        ]
+      },
+      "volume": 34.865084794568,
+      "area": 126.74047147312703
+    },
+    {
+      "name": "NimbusSans-Regular.otf/O/fn33",
+      "source": "use <NimbusSans-Regular.otf>;\nlinear_extrude(height=1)text(\"O\",size=10,font=\"Nimbus Sans:style=Regular\",$fn=33);",
+      "font": "NimbusSans-Regular.otf",
+      "bounds": {
+        "min": [
+          0.5278,
+          -0.3194,
+          0.0
+        ],
+        "max": [
+          10.3056,
+          10.2917,
+          1.0
+        ]
+      },
+      "volume": 34.865084794568,
+      "area": 126.74047147312703
+    },
+    {
+      "name": "NimbusSans-Regular.otf/O/fn63",
+      "source": "use <NimbusSans-Regular.otf>;\nlinear_extrude(height=1)text(\"O\",size=10,font=\"Nimbus Sans:style=Regular\",$fn=63);",
+      "font": "NimbusSans-Regular.otf",
+      "bounds": {
+        "min": [
+          0.5278,
+          -0.3194,
+          0.0
+        ],
+        "max": [
+          10.3056,
+          10.2917,
+          1.0
+        ]
+      },
+      "volume": 35.065405689123985,
+      "area": 127.26963589259039
+    },
+    {
+      "name": "NimbusSans-Regular.otf/O/fn64",
+      "source": "use <NimbusSans-Regular.otf>;\nlinear_extrude(height=1)text(\"O\",size=10,font=\"Nimbus Sans:style=Regular\",$fn=64);",
+      "font": "NimbusSans-Regular.otf",
+      "bounds": {
+        "min": [
+          0.5278,
+          -0.3194,
+          0.0
+        ],
+        "max": [
+          10.3056,
+          10.2917,
+          1.0
+        ]
+      },
+      "volume": 35.09230636489998,
+      "area": 127.34069581843418
+    },
+    {
+      "name": "NimbusSans-Regular.otf/O/fn65",
+      "source": "use <NimbusSans-Regular.otf>;\nlinear_extrude(height=1)text(\"O\",size=10,font=\"Nimbus Sans:style=Regular\",$fn=65);",
+      "font": "NimbusSans-Regular.otf",
+      "bounds": {
+        "min": [
+          0.5278,
+          -0.3194,
+          0.0
+        ],
+        "max": [
+          10.3056,
+          10.2917,
+          1.0
+        ]
+      },
+      "volume": 35.09230636489998,
+      "area": 127.34069581843418
+    },
+    {
+      "name": "NimbusSans-Regular.otf/Sg/fn7",
+      "source": "use <NimbusSans-Regular.otf>;\nlinear_extrude(height=1)text(\"Sg\",size=10,font=\"Nimbus Sans:style=Regular\",$fn=7);",
+      "font": "NimbusSans-Regular.otf",
+      "bounds": {
+        "min": [
+          0.6667,
+          -3.0278,
+          0.0
+        ],
+        "max": [
+          15.9445,
+          10.2917,
+          1.0
+        ]
+      },
+      "volume": 63.697296015800006,
+      "area": 240.14842618477127
+    },
+    {
+      "name": "NimbusSans-Regular.otf/Sg/fn8",
+      "source": "use <NimbusSans-Regular.otf>;\nlinear_extrude(height=1)text(\"Sg\",size=10,font=\"Nimbus Sans:style=Regular\",$fn=8);",
+      "font": "NimbusSans-Regular.otf",
+      "bounds": {
+        "min": [
+          0.6667,
+          -3.0278,
+          0.0
+        ],
+        "max": [
+          15.9445,
+          10.2917,
+          1.0
+        ]
+      },
+      "volume": 63.697296015800006,
+      "area": 240.14842618477127
+    },
+    {
+      "name": "NimbusSans-Regular.otf/Sg/fn9",
+      "source": "use <NimbusSans-Regular.otf>;\nlinear_extrude(height=1)text(\"Sg\",size=10,font=\"Nimbus Sans:style=Regular\",$fn=9);",
+      "font": "NimbusSans-Regular.otf",
+      "bounds": {
+        "min": [
+          0.6667,
+          -3.0278,
+          0.0
+        ],
+        "max": [
+          15.9445,
+          10.2917,
+          1.0
+        ]
+      },
+      "volume": 63.697296015800006,
+      "area": 240.14842618477127
+    },
+    {
+      "name": "NimbusSans-Regular.otf/Sg/fn15",
+      "source": "use <NimbusSans-Regular.otf>;\nlinear_extrude(height=1)text(\"Sg\",size=10,font=\"Nimbus Sans:style=Regular\",$fn=15);",
+      "font": "NimbusSans-Regular.otf",
+      "bounds": {
+        "min": [
+          0.6667,
+          -3.0278,
+          0.0
+        ],
+        "max": [
+          15.9445,
+          10.2917,
+          1.0
+        ]
+      },
+      "volume": 63.697296015800006,
+      "area": 240.14842618477127
+    },
+    {
+      "name": "NimbusSans-Regular.otf/Sg/fn16",
+      "source": "use <NimbusSans-Regular.otf>;\nlinear_extrude(height=1)text(\"Sg\",size=10,font=\"Nimbus Sans:style=Regular\",$fn=16);",
+      "font": "NimbusSans-Regular.otf",
+      "bounds": {
+        "min": [
+          0.6667,
+          -3.0278,
+          0.0
+        ],
+        "max": [
+          15.9445,
+          10.2917,
+          1.0
+        ]
+      },
+      "volume": 64.26116856620298,
+      "area": 242.19945938052325
+    },
+    {
+      "name": "NimbusSans-Regular.otf/Sg/fn17",
+      "source": "use <NimbusSans-Regular.otf>;\nlinear_extrude(height=1)text(\"Sg\",size=10,font=\"Nimbus Sans:style=Regular\",$fn=17);",
+      "font": "NimbusSans-Regular.otf",
+      "bounds": {
+        "min": [
+          0.6667,
+          -3.0278,
+          0.0
+        ],
+        "max": [
+          15.9445,
+          10.2917,
+          1.0
+        ]
+      },
+      "volume": 64.26116856620298,
+      "area": 242.19945938052325
+    },
+    {
+      "name": "NimbusSans-Regular.otf/Sg/fn31",
+      "source": "use <NimbusSans-Regular.otf>;\nlinear_extrude(height=1)text(\"Sg\",size=10,font=\"Nimbus Sans:style=Regular\",$fn=31);",
+      "font": "NimbusSans-Regular.otf",
+      "bounds": {
+        "min": [
+          0.6667,
+          -3.0278,
+          0.0
+        ],
+        "max": [
+          15.9445,
+          10.2917,
+          1.0
+        ]
+      },
+      "volume": 64.46317366210998,
+      "area": 242.9208663045784
+    },
+    {
+      "name": "NimbusSans-Regular.otf/Sg/fn32",
+      "source": "use <NimbusSans-Regular.otf>;\nlinear_extrude(height=1)text(\"Sg\",size=10,font=\"Nimbus Sans:style=Regular\",$fn=32);",
+      "font": "NimbusSans-Regular.otf",
+      "bounds": {
+        "min": [
+          0.6667,
+          -3.0278,
+          0.0
+        ],
+        "max": [
+          15.9445,
+          10.2917,
+          1.0
+        ]
+      },
+      "volume": 64.55708040472396,
+      "area": 243.25500523444333
+    },
+    {
+      "name": "NimbusSans-Regular.otf/Sg/fn33",
+      "source": "use <NimbusSans-Regular.otf>;\nlinear_extrude(height=1)text(\"Sg\",size=10,font=\"Nimbus Sans:style=Regular\",$fn=33);",
+      "font": "NimbusSans-Regular.otf",
+      "bounds": {
+        "min": [
+          0.6667,
+          -3.0278,
+          0.0
+        ],
+        "max": [
+          15.9445,
+          10.2917,
+          1.0
+        ]
+      },
+      "volume": 64.55708040472396,
+      "area": 243.25500523444333
+    },
+    {
+      "name": "NimbusSans-Regular.otf/Sg/fn63",
+      "source": "use <NimbusSans-Regular.otf>;\nlinear_extrude(height=1)text(\"Sg\",size=10,font=\"Nimbus Sans:style=Regular\",$fn=63);",
+      "font": "NimbusSans-Regular.otf",
+      "bounds": {
+        "min": [
+          0.6667,
+          -3.0278,
+          0.0
+        ],
+        "max": [
+          15.9445,
+          10.2917,
+          1.0
+        ]
+      },
+      "volume": 64.65953460009554,
+      "area": 243.61777856611818
+    },
+    {
+      "name": "NimbusSans-Regular.otf/Sg/fn64",
+      "source": "use <NimbusSans-Regular.otf>;\nlinear_extrude(height=1)text(\"Sg\",size=10,font=\"Nimbus Sans:style=Regular\",$fn=64);",
+      "font": "NimbusSans-Regular.otf",
+      "bounds": {
+        "min": [
+          0.6667,
+          -3.0278,
+          0.0
+        ],
+        "max": [
+          15.9445,
+          10.2917,
+          1.0
+        ]
+      },
+      "volume": 64.67316496991747,
+      "area": 243.66629547565475
+    },
+    {
+      "name": "NimbusSans-Regular.otf/Sg/fn65",
+      "source": "use <NimbusSans-Regular.otf>;\nlinear_extrude(height=1)text(\"Sg\",size=10,font=\"Nimbus Sans:style=Regular\",$fn=65);",
+      "font": "NimbusSans-Regular.otf",
+      "bounds": {
+        "min": [
+          0.6667,
+          -3.0278,
+          0.0
+        ],
+        "max": [
+          15.9445,
+          10.2917,
+          1.0
+        ]
+      },
+      "volume": 64.67316496991747,
+      "area": 243.66629547565475
+    },
+    {
+      "name": "NimbusSans-Regular.otf/O/auto0.7/$fa=12,$fs=2",
+      "source": "use <NimbusSans-Regular.otf>;\nlinear_extrude(height=1)text(\"O\",size=0.7,font=\"Nimbus Sans:style=Regular\",$fa=12,$fs=2);",
+      "font": "NimbusSans-Regular.otf",
+      "bounds": {
+        "min": [
+          0.036946,
+          -0.022358,
+          0.0
+        ],
+        "max": [
+          0.721392,
+          0.720419,
+          1.0
+        ]
+      },
+      "volume": 0.16251379749290004,
+      "area": 4.237175246842431
+    },
+    {
+      "name": "NimbusSans-Regular.otf/O/auto0.7/$fa=30,$fs=.25",
+      "source": "use <NimbusSans-Regular.otf>;\nlinear_extrude(height=1)text(\"O\",size=0.7,font=\"Nimbus Sans:style=Regular\",$fa=30,$fs=.25);",
+      "font": "NimbusSans-Regular.otf",
+      "bounds": {
+        "min": [
+          0.036946,
+          -0.022358,
+          0.0
+        ],
+        "max": [
+          0.721392,
+          0.720419,
+          1.0
+        ]
+      },
+      "volume": 0.16251379749290004,
+      "area": 4.237175246842431
+    },
+    {
+      "name": "NimbusSans-Regular.otf/O/auto0.7/$fa=7,$fs=.3",
+      "source": "use <NimbusSans-Regular.otf>;\nlinear_extrude(height=1)text(\"O\",size=0.7,font=\"Nimbus Sans:style=Regular\",$fa=7,$fs=.3);",
+      "font": "NimbusSans-Regular.otf",
+      "bounds": {
+        "min": [
+          0.036946,
+          -0.022358,
+          0.0
+        ],
+        "max": [
+          0.721392,
+          0.720419,
+          1.0
+        ]
+      },
+      "volume": 0.16251379749290004,
+      "area": 4.237175246842431
+    },
+    {
+      "name": "NimbusSans-Regular.otf/O/auto10/$fa=12,$fs=2",
+      "source": "use <NimbusSans-Regular.otf>;\nlinear_extrude(height=1)text(\"O\",size=10,font=\"Nimbus Sans:style=Regular\",$fa=12,$fs=2);",
+      "font": "NimbusSans-Regular.otf",
+      "bounds": {
+        "min": [
+          0.5278,
+          -0.3194,
+          0.0
+        ],
+        "max": [
+          10.3056,
+          10.2917,
+          1.0
+        ]
+      },
+      "volume": 34.68094744784099,
+      "area": 126.25327901942003
+    },
+    {
+      "name": "NimbusSans-Regular.otf/O/auto10/$fa=30,$fs=.25",
+      "source": "use <NimbusSans-Regular.otf>;\nlinear_extrude(height=1)text(\"O\",size=10,font=\"Nimbus Sans:style=Regular\",$fa=30,$fs=.25);",
+      "font": "NimbusSans-Regular.otf",
+      "bounds": {
+        "min": [
+          0.5278,
+          -0.3194,
+          0.0
+        ],
+        "max": [
+          10.3056,
+          10.2917,
+          1.0
+        ]
+      },
+      "volume": 33.166079137,
+      "area": 122.21997247802747
+    },
+    {
+      "name": "NimbusSans-Regular.otf/O/auto10/$fa=7,$fs=.3",
+      "source": "use <NimbusSans-Regular.otf>;\nlinear_extrude(height=1)text(\"O\",size=10,font=\"Nimbus Sans:style=Regular\",$fa=7,$fs=.3);",
+      "font": "NimbusSans-Regular.otf",
+      "bounds": {
+        "min": [
+          0.5278,
+          -0.3194,
+          0.0
+        ],
+        "max": [
+          10.3056,
+          10.2917,
+          1.0
+        ]
+      },
+      "volume": 35.026084572649005,
+      "area": 127.16581951158304
+    },
+    {
+      "name": "Á",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"Á\",size=10,font=\"DejaVu Sans:style=Book\",$fn=32);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.1085,
+          0.0,
+          0.0
+        ],
+        "max": [
+          9.3853,
+          12.8768,
+          1.0
+        ]
+      },
+      "volume": 33.245373525000005,
+      "area": 124.01752256746522
+    },
+    {
+      "name": "é",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"é\",size=10,font=\"DejaVu Sans:style=Book\",$fn=32);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.7663,
+          -0.1984,
+          0.0
+        ],
+        "max": [
+          7.8052,
+          11.1104,
+          1.0
+        ]
+      },
+      "volume": 29.134152956050013,
+      "area": 114.35369770735124
+    },
+    {
+      "name": "ö",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"ö\",size=10,font=\"DejaVu Sans:style=Book\",$fn=32);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.7663,
+          -0.1984,
+          0.0
+        ],
+        "max": [
+          7.7374,
+          10.5216,
+          1.0
+        ]
+      },
+      "volume": 28.405465966540007,
+      "area": 108.16088697075978
+    },
+    {
+      "name": "a̧",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"a̧\",size=10,font=\"DejaVu Sans:style=Book\",$fn=32);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.8341,
+          -2.6816,
+          0.0
+        ],
+        "max": [
+          7.7788,
+          7.776,
+          1.0
+        ]
+      },
+      "volume": 29.89015736729,
+      "area": 115.68751890044625
+    },
+    {
+      "name": "ά",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"ά\",size=10,font=\"DejaVu Sans:style=Book\",$fn=32);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.7663,
+          -0.1664,
+          0.0
+        ],
+        "max": [
+          8.4901,
+          11.1104,
+          1.0
+        ]
+      },
+      "volume": 31.678208010610003,
+      "area": 120.68028253597345
+    },
+    {
+      "name": "Ä́",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"Ä́\",size=10,font=\"DejaVu Sans:style=Book\",$fn=32);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.1085,
+          0.0,
+          0.0
+        ],
+        "max": [
+          9.3853,
+          12.6784,
+          1.0
+        ]
+      },
+      "volume": 36.541598398999994,
+      "area": 138.4121583366199
+    },
+    {
+      "name": "ẋ̣",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"ẋ̣\",size=10,font=\"DejaVu Sans:style=Book\",$fn=32);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.4001,
+          -2.543,
+          0.0
+        ],
+        "max": [
+          7.7645,
+          10.5536,
+          1.0
+        ]
+      },
+      "volume": 24.95450619,
+      "area": 100.22177088688827
+    },
+    {
+      "name": "fí",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"fí\",size=10,font=\"DejaVu Sans:style=Book\",$fn=32);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.3187,
+          0.0,
+          0.0
+        ],
+        "max": [
+          9.1144,
+          11.1104,
+          1.0
+        ]
+      },
+      "volume": 30.649149082900003,
+      "area": 121.5043832888893
+    },
+    {
+      "name": "ffî",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"ffî\",size=10,font=\"DejaVu Sans:style=Book\",$fn=32);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.3187,
+          0.0,
+          0.0
+        ],
+        "max": [
+          13.6649,
+          11.1104,
+          1.0
+        ]
+      },
+      "volume": 50.67058504600001,
+      "area": 197.6902851642771
+    },
+    {
+      "name": "ñ",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"ñ\",size=10,font=\"DejaVu Sans:style=Book\",$fn=32);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          1.2613,
+          0.0,
+          0.0
+        ],
+        "max": [
+          7.6221,
+          10.7904,
+          1.0
+        ]
+      },
+      "volume": 27.71599570855,
+      "area": 109.6156355147913
+    },
+    {
+      "name": "ǻ",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"ǻ\",size=10,font=\"DejaVu Sans:style=Book\",$fn=32);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.8341,
+          -0.1984,
+          0.0
+        ],
+        "max": [
+          8.4359,
+          12.9344,
+          1.0
+        ]
+      },
+      "volume": 35.74709662661999,
+      "area": 143.62219002276223
+    },
+    {
+      "name": "Ą́",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"Ą́\",size=10,font=\"DejaVu Sans:style=Book\",$fn=32);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.1085,
+          -2.6816,
+          0.0
+        ],
+        "max": [
+          9.7989,
+          12.8784,
+          1.0
+        ]
+      },
+      "volume": 36.77123616065996,
+      "area": 139.44874907026826
+    },
+    {
+      "name": "O",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"O\",size=10,font=\"DejaVu Sans:style=Book\",$fn=32);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.7798,
+          -0.1984,
+          0.0
+        ],
+        "max": [
+          10.1515,
+          10.3104,
+          1.0
+        ]
+      },
+      "volume": 36.01017281127001,
+      "area": 127.44398968251255
+    },
+    {
+      "name": "S",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"S\",size=10,font=\"DejaVu Sans:style=Book\",$fn=32);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.9155,
+          -0.1984,
+          0.0
+        ],
+        "max": [
+          8.0426,
+          10.3104,
+          1.0
+        ]
+      },
+      "volume": 29.737145471840023,
+      "area": 108.74788990017683
+    },
+    {
+      "name": "g",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"g\",size=10,font=\"DejaVu Sans:style=Book\",$fn=32);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.7663,
+          -2.8864,
+          0.0
+        ],
+        "max": [
+          7.5543,
+          7.776,
+          1.0
+        ]
+      },
+      "volume": 33.62177558494,
+      "area": 125.9337784283592
+    },
+    {
+      "name": "A",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"A\",size=10,font=\"DejaVu Sans:style=Book\",$fn=32);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.1085,
+          0.0,
+          0.0
+        ],
+        "max": [
+          9.3853,
+          10.1248,
+          1.0
+        ]
+      },
+      "volume": 31.191651925000006,
+      "area": 113.0200334017988
+    },
+    {
+      "name": "Á",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"Á\",size=10,font=\"DejaVu Sans:style=Book\",$fn=32);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.1085,
+          0.0,
+          0.0
+        ],
+        "max": [
+          9.3853,
+          12.8768,
+          1.0
+        ]
+      },
+      "volume": 33.245373525000005,
+      "area": 124.01752256746522
+    },
+    {
+      "name": "Á",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"Á\",size=10,font=\"DejaVu Sans:style=Book\",$fn=32);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.1085,
+          0.0,
+          0.0
+        ],
+        "max": [
+          9.3853,
+          12.8768,
+          1.0
+        ]
+      },
+      "volume": 33.245373525000005,
+      "area": 124.01752256746522
+    },
+    {
+      "name": "e",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"e\",size=10,font=\"DejaVu Sans:style=Book\",$fn=32);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.7663,
+          -0.1984,
+          0.0
+        ],
+        "max": [
+          7.8052,
+          7.776,
+          1.0
+        ]
+      },
+      "volume": 26.09394239605001,
+      "area": 99.33637603354398
+    },
+    {
+      "name": "é",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"é\",size=10,font=\"DejaVu Sans:style=Book\",$fn=32);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.7663,
+          -0.1984,
+          0.0
+        ],
+        "max": [
+          7.8052,
+          11.1104,
+          1.0
+        ]
+      },
+      "volume": 29.134152956050013,
+      "area": 114.35369770735124
+    },
+    {
+      "name": "é",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"é\",size=10,font=\"DejaVu Sans:style=Book\",$fn=32);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.7663,
+          -0.1984,
+          0.0
+        ],
+        "max": [
+          7.8052,
+          11.1104,
+          1.0
+        ]
+      },
+      "volume": 29.134152956050013,
+      "area": 114.35369770735124
+    },
+    {
+      "name": "o",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"o\",size=10,font=\"DejaVu Sans:style=Book\",$fn=32);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.7663,
+          -0.1984,
+          0.0
+        ],
+        "max": [
+          7.7374,
+          7.776,
+          1.0
+        ]
+      },
+      "volume": 24.634683246540007,
+      "area": 89.63452153075984
+    },
+    {
+      "name": "ö",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"ö\",size=10,font=\"DejaVu Sans:style=Book\",$fn=32);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.7663,
+          -0.1984,
+          0.0
+        ],
+        "max": [
+          7.7374,
+          10.5216,
+          1.0
+        ]
+      },
+      "volume": 28.405465966540007,
+      "area": 108.16088697075978
+    },
+    {
+      "name": "ö",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"ö\",size=10,font=\"DejaVu Sans:style=Book\",$fn=32);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.7663,
+          -0.1984,
+          0.0
+        ],
+        "max": [
+          7.7374,
+          10.5216,
+          1.0
+        ]
+      },
+      "volume": 28.405465966540007,
+      "area": 108.16088697075978
+    },
+    {
+      "name": "a",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"a\",size=10,font=\"DejaVu Sans:style=Book\",$fn=32);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.8341,
+          -0.1984,
+          0.0
+        ],
+        "max": [
+          7.2492,
+          7.776,
+          1.0
+        ]
+      },
+      "volume": 26.147013500219995,
+      "area": 99.31418415511163
+    },
+    {
+      "name": "ç",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"ç\",size=10,font=\"DejaVu Sans:style=Book\",$fn=32);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.7663,
+          -2.6816,
+          0.0
+        ],
+        "max": [
+          6.7745,
+          7.776,
+          1.0
+        ]
+      },
+      "volume": 21.169384653284997,
+      "area": 83.4112053078967
+    },
+    {
+      "name": "ç",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"ç\",size=10,font=\"DejaVu Sans:style=Book\",$fn=32);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.7663,
+          -2.6816,
+          0.0
+        ],
+        "max": [
+          6.7745,
+          7.776,
+          1.0
+        ]
+      },
+      "volume": 21.169384653284997,
+      "area": 83.4112053078967
+    },
+    {
+      "name": "α",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"α\",size=10,font=\"DejaVu Sans:style=Book\",$fn=32);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.7663,
+          -0.1664,
+          0.0
+        ],
+        "max": [
+          8.4901,
+          7.7632,
+          1.0
+        ]
+      },
+      "volume": 28.637997450610005,
+      "area": 105.66296086216617
+    },
+    {
+      "name": "ά",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"ά\",size=10,font=\"DejaVu Sans:style=Book\",$fn=32);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.7663,
+          -0.1664,
+          0.0
+        ],
+        "max": [
+          8.4901,
+          11.1104,
+          1.0
+        ]
+      },
+      "volume": 31.678208010610003,
+      "area": 120.68028253597345
+    },
+    {
+      "name": "ά",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"ά\",size=10,font=\"DejaVu Sans:style=Book\",$fn=32);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.7663,
+          -0.1664,
+          0.0
+        ],
+        "max": [
+          8.4901,
+          11.1104,
+          1.0
+        ]
+      },
+      "volume": 31.678208010610003,
+      "area": 120.68028253597345
+    },
+    {
+      "name": "n",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"n\",size=10,font=\"DejaVu Sans:style=Book\",$fn=32);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          1.2613,
+          0.0,
+          0.0
+        ],
+        "max": [
+          7.6221,
+          7.776,
+          1.0
+        ]
+      },
+      "volume": 22.593201337800004,
+      "area": 85.58872749722748
+    },
+    {
+      "name": "ñ",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"ñ\",size=10,font=\"DejaVu Sans:style=Book\",$fn=32);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          1.2613,
+          0.0,
+          0.0
+        ],
+        "max": [
+          7.6221,
+          10.7904,
+          1.0
+        ]
+      },
+      "volume": 27.71599570855,
+      "area": 109.6156355147913
+    },
+    {
+      "name": "ñ",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"ñ\",size=10,font=\"DejaVu Sans:style=Book\",$fn=32);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          1.2613,
+          0.0,
+          0.0
+        ],
+        "max": [
+          7.6221,
+          10.7904,
+          1.0
+        ]
+      },
+      "volume": 27.71599570855,
+      "area": 109.6156355147913
+    },
+    {
+      "name": "Å",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"Å\",size=10,font=\"DejaVu Sans:style=Book\",$fn=32);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.1085,
+          0.0,
+          0.0
+        ],
+        "max": [
+          9.3853,
+          12.8896,
+          1.0
+        ]
+      },
+      "volume": 37.26508808350004,
+      "area": 138.18913245696874
+    },
+    {
+      "name": "Å",
+      "source": "use <DejaVuSans.ttf>;\nlinear_extrude(height=1)text(\"Å\",size=10,font=\"DejaVu Sans:style=Book\",$fn=32);",
+      "font": "DejaVuSans.ttf",
+      "bounds": {
+        "min": [
+          0.1085,
+          0.0,
+          0.0
+        ],
+        "max": [
+          9.3853,
+          12.8896,
+          1.0
+        ]
+      },
+      "volume": 37.26508808350004,
+      "area": 138.18913245696874
+    }
+  ],
+  "metrics": [
+    {
+      "name": "Á/0.5/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"Á\",size=10,font=\"DejaVu Sans:style=Book\",spacing=0.5,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.1024,
+          0
+        ],
+        [
+          9.2864,
+          12.8768
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          4.75055,
+          0
+        ],
+        12.8768,
+        0
+      ]
+    },
+    {
+      "name": "Á/0.5/center",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"Á\",size=10,font=\"DejaVu Sans:style=Book\",spacing=0.5,halign=\"center\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          -2.27287,
+          0
+        ],
+        [
+          9.2864,
+          12.8768
+        ],
+        [
+          -2.37528,
+          0
+        ],
+        [
+          4.75055,
+          0
+        ],
+        12.8768,
+        0
+      ]
+    },
+    {
+      "name": "Á/1/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"Á\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.1024,
+          0
+        ],
+        [
+          9.2864,
+          12.8768
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.5011,
+          0
+        ],
+        12.8768,
+        0
+      ]
+    },
+    {
+      "name": "Á/1/center",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"Á\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"center\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          -4.64815,
+          0
+        ],
+        [
+          9.2864,
+          12.8768
+        ],
+        [
+          -4.75055,
+          0
+        ],
+        [
+          9.5011,
+          0
+        ],
+        12.8768,
+        0
+      ]
+    },
+    {
+      "name": "Á/2/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"Á\",size=10,font=\"DejaVu Sans:style=Book\",spacing=2,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.1024,
+          0
+        ],
+        [
+          9.2864,
+          12.8768
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          19.0022,
+          0
+        ],
+        12.8768,
+        0
+      ]
+    },
+    {
+      "name": "Á/2/center",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"Á\",size=10,font=\"DejaVu Sans:style=Book\",spacing=2,halign=\"center\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          -9.3987,
+          0
+        ],
+        [
+          9.2864,
+          12.8768
+        ],
+        [
+          -9.5011,
+          0
+        ],
+        [
+          19.0022,
+          0
+        ],
+        12.8768,
+        0
+      ]
+    },
+    {
+      "name": "é/0.5/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"é\",size=10,font=\"DejaVu Sans:style=Book\",spacing=0.5,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.7616,
+          -0.1984
+        ],
+        [
+          7.0464,
+          11.3088
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          4.27245,
+          0
+        ],
+        11.1104,
+        -0.1984
+      ]
+    },
+    {
+      "name": "é/0.5/center",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"é\",size=10,font=\"DejaVu Sans:style=Book\",spacing=0.5,halign=\"center\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          -1.37462,
+          -0.1984
+        ],
+        [
+          7.0464,
+          11.3088
+        ],
+        [
+          -2.13623,
+          0
+        ],
+        [
+          4.27245,
+          0
+        ],
+        11.1104,
+        -0.1984
+      ]
+    },
+    {
+      "name": "é/1/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"é\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.7616,
+          -0.1984
+        ],
+        [
+          7.0464,
+          11.3088
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.5449,
+          0
+        ],
+        11.1104,
+        -0.1984
+      ]
+    },
+    {
+      "name": "é/1/center",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"é\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"center\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          -3.51085,
+          -0.1984
+        ],
+        [
+          7.0464,
+          11.3088
+        ],
+        [
+          -4.27245,
+          0
+        ],
+        [
+          8.5449,
+          0
+        ],
+        11.1104,
+        -0.1984
+      ]
+    },
+    {
+      "name": "é/2/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"é\",size=10,font=\"DejaVu Sans:style=Book\",spacing=2,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.7616,
+          -0.1984
+        ],
+        [
+          7.0464,
+          11.3088
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          17.0898,
+          0
+        ],
+        11.1104,
+        -0.1984
+      ]
+    },
+    {
+      "name": "é/2/center",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"é\",size=10,font=\"DejaVu Sans:style=Book\",spacing=2,halign=\"center\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          -7.7833,
+          -0.1984
+        ],
+        [
+          7.0464,
+          11.3088
+        ],
+        [
+          -8.5449,
+          0
+        ],
+        [
+          17.0898,
+          0
+        ],
+        11.1104,
+        -0.1984
+      ]
+    },
+    {
+      "name": "ö/0.5/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ö\",size=10,font=\"DejaVu Sans:style=Book\",spacing=0.5,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.7616,
+          -0.1984
+        ],
+        [
+          6.976,
+          10.72
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          4.24875,
+          0
+        ],
+        10.5216,
+        -0.1984
+      ]
+    },
+    {
+      "name": "ö/0.5/center",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ö\",size=10,font=\"DejaVu Sans:style=Book\",spacing=0.5,halign=\"center\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          -1.36278,
+          -0.1984
+        ],
+        [
+          6.976,
+          10.72
+        ],
+        [
+          -2.12438,
+          0
+        ],
+        [
+          4.24875,
+          0
+        ],
+        10.5216,
+        -0.1984
+      ]
+    },
+    {
+      "name": "ö/1/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ö\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.7616,
+          -0.1984
+        ],
+        [
+          6.976,
+          10.72
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.4975,
+          0
+        ],
+        10.5216,
+        -0.1984
+      ]
+    },
+    {
+      "name": "ö/1/center",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ö\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"center\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          -3.48715,
+          -0.1984
+        ],
+        [
+          6.976,
+          10.72
+        ],
+        [
+          -4.24875,
+          0
+        ],
+        [
+          8.4975,
+          0
+        ],
+        10.5216,
+        -0.1984
+      ]
+    },
+    {
+      "name": "ö/2/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ö\",size=10,font=\"DejaVu Sans:style=Book\",spacing=2,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.7616,
+          -0.1984
+        ],
+        [
+          6.976,
+          10.72
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          16.995,
+          0
+        ],
+        10.5216,
+        -0.1984
+      ]
+    },
+    {
+      "name": "ö/2/center",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ö\",size=10,font=\"DejaVu Sans:style=Book\",spacing=2,halign=\"center\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          -7.7359,
+          -0.1984
+        ],
+        [
+          6.976,
+          10.72
+        ],
+        [
+          -8.4975,
+          0
+        ],
+        [
+          16.995,
+          0
+        ],
+        10.5216,
+        -0.1984
+      ]
+    },
+    {
+      "name": "a̧/0.5/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"a̧\",size=10,font=\"DejaVu Sans:style=Book\",spacing=0.5,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.7137,
+          -2.6816
+        ],
+        [
+          6.5375,
+          10.4576
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          4.2555,
+          0
+        ],
+        7.776,
+        -2.6816
+      ]
+    },
+    {
+      "name": "a̧/0.5/center",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"a̧\",size=10,font=\"DejaVu Sans:style=Book\",spacing=0.5,halign=\"center\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          -1.41405,
+          -2.6816
+        ],
+        [
+          6.5375,
+          10.4576
+        ],
+        [
+          -2.12775,
+          0
+        ],
+        [
+          4.2555,
+          0
+        ],
+        7.776,
+        -2.6816
+      ]
+    },
+    {
+      "name": "a̧/1/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"a̧\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.832,
+          -2.6816
+        ],
+        [
+          6.9468,
+          10.4576
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.511,
+          0
+        ],
+        7.776,
+        -2.6816
+      ]
+    },
+    {
+      "name": "a̧/1/center",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"a̧\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"center\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          -3.4235,
+          -2.6816
+        ],
+        [
+          6.9468,
+          10.4576
+        ],
+        [
+          -4.2555,
+          0
+        ],
+        [
+          8.511,
+          0
+        ],
+        7.776,
+        -2.6816
+      ]
+    },
+    {
+      "name": "a̧/2/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"a̧\",size=10,font=\"DejaVu Sans:style=Book\",spacing=2,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.832,
+          -2.6816
+        ],
+        [
+          15.4578,
+          10.4576
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          17.022,
+          0
+        ],
+        7.776,
+        -2.6816
+      ]
+    },
+    {
+      "name": "a̧/2/center",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"a̧\",size=10,font=\"DejaVu Sans:style=Book\",spacing=2,halign=\"center\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          -7.679,
+          -2.6816
+        ],
+        [
+          15.4578,
+          10.4576
+        ],
+        [
+          -8.511,
+          0
+        ],
+        [
+          17.022,
+          0
+        ],
+        7.776,
+        -2.6816
+      ]
+    },
+    {
+      "name": "ά/0.5/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ά\",size=10,font=\"DejaVu Sans:style=Book\",spacing=0.5,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.7616,
+          -0.1664
+        ],
+        [
+          7.7312,
+          11.2768
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          4.57765,
+          0
+        ],
+        11.1104,
+        -0.1664
+      ]
+    },
+    {
+      "name": "ά/0.5/center",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ά\",size=10,font=\"DejaVu Sans:style=Book\",spacing=0.5,halign=\"center\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          -1.52722,
+          -0.1664
+        ],
+        [
+          7.7312,
+          11.2768
+        ],
+        [
+          -2.28883,
+          0
+        ],
+        [
+          4.57765,
+          0
+        ],
+        11.1104,
+        -0.1664
+      ]
+    },
+    {
+      "name": "ά/1/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ά\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.7616,
+          -0.1664
+        ],
+        [
+          7.7312,
+          11.2768
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.1553,
+          0
+        ],
+        11.1104,
+        -0.1664
+      ]
+    },
+    {
+      "name": "ά/1/center",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ά\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"center\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          -3.81605,
+          -0.1664
+        ],
+        [
+          7.7312,
+          11.2768
+        ],
+        [
+          -4.57765,
+          0
+        ],
+        [
+          9.1553,
+          0
+        ],
+        11.1104,
+        -0.1664
+      ]
+    },
+    {
+      "name": "ά/2/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ά\",size=10,font=\"DejaVu Sans:style=Book\",spacing=2,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.7616,
+          -0.1664
+        ],
+        [
+          7.7312,
+          11.2768
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          18.3106,
+          0
+        ],
+        11.1104,
+        -0.1664
+      ]
+    },
+    {
+      "name": "ά/2/center",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ά\",size=10,font=\"DejaVu Sans:style=Book\",spacing=2,halign=\"center\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          -8.3937,
+          -0.1664
+        ],
+        [
+          7.7312,
+          11.2768
+        ],
+        [
+          -9.1553,
+          0
+        ],
+        [
+          18.3106,
+          0
+        ],
+        11.1104,
+        -0.1664
+      ]
+    },
+    {
+      "name": "Ä́/0.5/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"Ä́\",size=10,font=\"DejaVu Sans:style=Book\",spacing=0.5,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.1024,
+          0
+        ],
+        [
+          9.2864,
+          12.6784
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          4.75055,
+          0
+        ],
+        12.6784,
+        0
+      ]
+    },
+    {
+      "name": "Ä́/0.5/center",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"Ä́\",size=10,font=\"DejaVu Sans:style=Book\",spacing=0.5,halign=\"center\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          -2.27287,
+          0
+        ],
+        [
+          9.2864,
+          12.6784
+        ],
+        [
+          -2.37528,
+          0
+        ],
+        [
+          4.75055,
+          0
+        ],
+        12.6784,
+        0
+      ]
+    },
+    {
+      "name": "Ä́/1/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"Ä́\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.1024,
+          0
+        ],
+        [
+          9.2864,
+          12.6784
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.5011,
+          0
+        ],
+        12.6784,
+        0
+      ]
+    },
+    {
+      "name": "Ä́/1/center",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"Ä́\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"center\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          -4.64815,
+          0
+        ],
+        [
+          9.2864,
+          12.6784
+        ],
+        [
+          -4.75055,
+          0
+        ],
+        [
+          9.5011,
+          0
+        ],
+        12.6784,
+        0
+      ]
+    },
+    {
+      "name": "Ä́/2/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"Ä́\",size=10,font=\"DejaVu Sans:style=Book\",spacing=2,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.1024,
+          0
+        ],
+        [
+          17.0566,
+          12.6784
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          19.0022,
+          0
+        ],
+        12.6784,
+        0
+      ]
+    },
+    {
+      "name": "Ä́/2/center",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"Ä́\",size=10,font=\"DejaVu Sans:style=Book\",spacing=2,halign=\"center\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          -9.3987,
+          0
+        ],
+        [
+          17.0566,
+          12.6784
+        ],
+        [
+          -9.5011,
+          0
+        ],
+        [
+          19.0022,
+          0
+        ],
+        12.6784,
+        0
+      ]
+    },
+    {
+      "name": "ẋ̣/0.5/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ẋ̣\",size=10,font=\"DejaVu Sans:style=Book\",spacing=0.5,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          -0.0055,
+          -2.5472
+        ],
+        [
+          7.7751,
+          13.1008
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          4.1097,
+          0
+        ],
+        10.5536,
+        -2.5472
+      ]
+    },
+    {
+      "name": "ẋ̣/0.5/center",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ẋ̣\",size=10,font=\"DejaVu Sans:style=Book\",spacing=0.5,halign=\"center\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          -2.06035,
+          -2.5472
+        ],
+        [
+          7.7751,
+          13.1008
+        ],
+        [
+          -2.05485,
+          0
+        ],
+        [
+          4.1097,
+          0
+        ],
+        10.5536,
+        -2.5472
+      ]
+    },
+    {
+      "name": "ẋ̣/1/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ẋ̣\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.3968,
+          -2.5472
+        ],
+        [
+          7.3728,
+          13.1008
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.2194,
+          0
+        ],
+        10.5536,
+        -2.5472
+      ]
+    },
+    {
+      "name": "ẋ̣/1/center",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ẋ̣\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"center\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          -3.7129,
+          -2.5472
+        ],
+        [
+          7.3728,
+          13.1008
+        ],
+        [
+          -4.1097,
+          0
+        ],
+        [
+          8.2194,
+          0
+        ],
+        10.5536,
+        -2.5472
+      ]
+    },
+    {
+      "name": "ẋ̣/2/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ẋ̣\",size=10,font=\"DejaVu Sans:style=Book\",spacing=2,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.3968,
+          -2.5472
+        ],
+        [
+          13.1812,
+          13.1008
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          16.4388,
+          0
+        ],
+        10.5536,
+        -2.5472
+      ]
+    },
+    {
+      "name": "ẋ̣/2/center",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ẋ̣\",size=10,font=\"DejaVu Sans:style=Book\",spacing=2,halign=\"center\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          -7.8226,
+          -2.5472
+        ],
+        [
+          13.1812,
+          13.1008
+        ],
+        [
+          -8.2194,
+          0
+        ],
+        [
+          16.4388,
+          0
+        ],
+        10.5536,
+        -2.5472
+      ]
+    },
+    {
+      "name": "fí/0.5/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"fí\",size=10,font=\"DejaVu Sans:style=Book\",spacing=0.5,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.3136,
+          0
+        ],
+        [
+          6.3616,
+          11.1104
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          4.3742,
+          0
+        ],
+        11.1104,
+        0
+      ]
+    },
+    {
+      "name": "fí/0.5/center",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"fí\",size=10,font=\"DejaVu Sans:style=Book\",spacing=0.5,halign=\"center\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          -1.8735,
+          0
+        ],
+        [
+          6.3616,
+          11.1104
+        ],
+        [
+          -2.1871,
+          0
+        ],
+        [
+          4.3742,
+          0
+        ],
+        11.1104,
+        0
+      ]
+    },
+    {
+      "name": "fí/1/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"fí\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.3136,
+          0
+        ],
+        [
+          8.8064,
+          11.1104
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.7484,
+          0
+        ],
+        11.1104,
+        0
+      ]
+    },
+    {
+      "name": "fí/1/center",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"fí\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"center\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          -4.0606,
+          0
+        ],
+        [
+          8.8064,
+          11.1104
+        ],
+        [
+          -4.3742,
+          0
+        ],
+        [
+          8.7484,
+          0
+        ],
+        11.1104,
+        0
+      ]
+    },
+    {
+      "name": "fí/2/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"fí\",size=10,font=\"DejaVu Sans:style=Book\",spacing=2,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.3136,
+          0
+        ],
+        [
+          13.696,
+          11.1104
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          17.4968,
+          0
+        ],
+        11.1104,
+        0
+      ]
+    },
+    {
+      "name": "fí/2/center",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"fí\",size=10,font=\"DejaVu Sans:style=Book\",spacing=2,halign=\"center\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          -8.4348,
+          0
+        ],
+        [
+          13.696,
+          11.1104
+        ],
+        [
+          -8.7484,
+          0
+        ],
+        [
+          17.4968,
+          0
+        ],
+        11.1104,
+        0
+      ]
+    },
+    {
+      "name": "ffî/0.5/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ffî\",size=10,font=\"DejaVu Sans:style=Book\",spacing=0.5,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.3136,
+          0
+        ],
+        [
+          9.5232,
+          11.1104
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          6.7139,
+          0
+        ],
+        11.1104,
+        0
+      ]
+    },
+    {
+      "name": "ffî/0.5/center",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ffî\",size=10,font=\"DejaVu Sans:style=Book\",spacing=0.5,halign=\"center\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          -3.04335,
+          0
+        ],
+        [
+          9.5232,
+          11.1104
+        ],
+        [
+          -3.35695,
+          0
+        ],
+        [
+          6.7139,
+          0
+        ],
+        11.1104,
+        0
+      ]
+    },
+    {
+      "name": "ffî/1/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ffî\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.3136,
+          0
+        ],
+        [
+          13.3514,
+          11.1104
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          13.4278,
+          0
+        ],
+        11.1104,
+        0
+      ]
+    },
+    {
+      "name": "ffî/1/center",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ffî\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"center\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          -6.4003,
+          0
+        ],
+        [
+          13.3514,
+          11.1104
+        ],
+        [
+          -6.7139,
+          0
+        ],
+        [
+          13.4278,
+          0
+        ],
+        11.1104,
+        0
+      ]
+    },
+    {
+      "name": "ffî/2/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ffî\",size=10,font=\"DejaVu Sans:style=Book\",spacing=2,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.3136,
+          0
+        ],
+        [
+          22.9204,
+          11.1104
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          26.8556,
+          0
+        ],
+        11.1104,
+        0
+      ]
+    },
+    {
+      "name": "ffî/2/center",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ffî\",size=10,font=\"DejaVu Sans:style=Book\",spacing=2,halign=\"center\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          -13.1142,
+          0
+        ],
+        [
+          22.9204,
+          11.1104
+        ],
+        [
+          -13.4278,
+          0
+        ],
+        [
+          26.8556,
+          0
+        ],
+        11.1104,
+        0
+      ]
+    },
+    {
+      "name": "ñ/0.5/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ñ\",size=10,font=\"DejaVu Sans:style=Book\",spacing=0.5,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          1.2608,
+          0
+        ],
+        [
+          6.3616,
+          10.7904
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          4.4013,
+          0
+        ],
+        10.7904,
+        0
+      ]
+    },
+    {
+      "name": "ñ/0.5/center",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ñ\",size=10,font=\"DejaVu Sans:style=Book\",spacing=0.5,halign=\"center\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          -0.93985,
+          0
+        ],
+        [
+          6.3616,
+          10.7904
+        ],
+        [
+          -2.20065,
+          0
+        ],
+        [
+          4.4013,
+          0
+        ],
+        10.7904,
+        0
+      ]
+    },
+    {
+      "name": "ñ/1/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ñ\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          1.2608,
+          0
+        ],
+        [
+          6.3616,
+          10.7904
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.8026,
+          0
+        ],
+        10.7904,
+        0
+      ]
+    },
+    {
+      "name": "ñ/1/center",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ñ\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"center\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          -3.1405,
+          0
+        ],
+        [
+          6.3616,
+          10.7904
+        ],
+        [
+          -4.4013,
+          0
+        ],
+        [
+          8.8026,
+          0
+        ],
+        10.7904,
+        0
+      ]
+    },
+    {
+      "name": "ñ/2/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ñ\",size=10,font=\"DejaVu Sans:style=Book\",spacing=2,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          1.2608,
+          0
+        ],
+        [
+          6.3616,
+          10.7904
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          17.6052,
+          0
+        ],
+        10.7904,
+        0
+      ]
+    },
+    {
+      "name": "ñ/2/center",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ñ\",size=10,font=\"DejaVu Sans:style=Book\",spacing=2,halign=\"center\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          -7.5418,
+          0
+        ],
+        [
+          6.3616,
+          10.7904
+        ],
+        [
+          -8.8026,
+          0
+        ],
+        [
+          17.6052,
+          0
+        ],
+        10.7904,
+        0
+      ]
+    },
+    {
+      "name": "ǻ/0.5/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ǻ\",size=10,font=\"DejaVu Sans:style=Book\",spacing=0.5,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.832,
+          -0.1984
+        ],
+        [
+          7.6096,
+          13.1328
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          4.2555,
+          0
+        ],
+        12.9344,
+        -0.1984
+      ]
+    },
+    {
+      "name": "ǻ/0.5/center",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ǻ\",size=10,font=\"DejaVu Sans:style=Book\",spacing=0.5,halign=\"center\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          -1.29575,
+          -0.1984
+        ],
+        [
+          7.6096,
+          13.1328
+        ],
+        [
+          -2.12775,
+          0
+        ],
+        [
+          4.2555,
+          0
+        ],
+        12.9344,
+        -0.1984
+      ]
+    },
+    {
+      "name": "ǻ/1/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ǻ\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.832,
+          -0.1984
+        ],
+        [
+          7.6096,
+          13.1328
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.511,
+          0
+        ],
+        12.9344,
+        -0.1984
+      ]
+    },
+    {
+      "name": "ǻ/1/center",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ǻ\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"center\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          -3.4235,
+          -0.1984
+        ],
+        [
+          7.6096,
+          13.1328
+        ],
+        [
+          -4.2555,
+          0
+        ],
+        [
+          8.511,
+          0
+        ],
+        12.9344,
+        -0.1984
+      ]
+    },
+    {
+      "name": "ǻ/2/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ǻ\",size=10,font=\"DejaVu Sans:style=Book\",spacing=2,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.832,
+          -0.1984
+        ],
+        [
+          7.6096,
+          13.1328
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          17.022,
+          0
+        ],
+        12.9344,
+        -0.1984
+      ]
+    },
+    {
+      "name": "ǻ/2/center",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ǻ\",size=10,font=\"DejaVu Sans:style=Book\",spacing=2,halign=\"center\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          -7.679,
+          -0.1984
+        ],
+        [
+          7.6096,
+          13.1328
+        ],
+        [
+          -8.511,
+          0
+        ],
+        [
+          17.022,
+          0
+        ],
+        12.9344,
+        -0.1984
+      ]
+    },
+    {
+      "name": "Ą́/0.5/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"Ą́\",size=10,font=\"DejaVu Sans:style=Book\",spacing=0.5,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          -0.95995,
+          -2.6816
+        ],
+        [
+          10.7648,
+          15.56
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          4.75055,
+          0
+        ],
+        10.3488,
+        -2.6816
+      ]
+    },
+    {
+      "name": "Ą́/0.5/center",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"Ą́\",size=10,font=\"DejaVu Sans:style=Book\",spacing=0.5,halign=\"center\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          -3.33522,
+          -2.6816
+        ],
+        [
+          10.7648,
+          15.56
+        ],
+        [
+          -2.37528,
+          0
+        ],
+        [
+          4.75055,
+          0
+        ],
+        10.3488,
+        -2.6816
+      ]
+    },
+    {
+      "name": "Ą́/1/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"Ą́\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.1024,
+          -2.6816
+        ],
+        [
+          9.7024,
+          15.56
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.5011,
+          0
+        ],
+        10.3488,
+        -2.6816
+      ]
+    },
+    {
+      "name": "Ą́/1/center",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"Ą́\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"center\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          -4.64815,
+          -2.6816
+        ],
+        [
+          9.7024,
+          15.56
+        ],
+        [
+          -4.75055,
+          0
+        ],
+        [
+          9.5011,
+          0
+        ],
+        10.3488,
+        -2.6816
+      ]
+    },
+    {
+      "name": "Ą́/2/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"Ą́\",size=10,font=\"DejaVu Sans:style=Book\",spacing=2,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.1024,
+          -2.6816
+        ],
+        [
+          15.7749,
+          15.56
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          19.0022,
+          0
+        ],
+        10.3488,
+        -2.6816
+      ]
+    },
+    {
+      "name": "Ą́/2/center",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"Ą́\",size=10,font=\"DejaVu Sans:style=Book\",spacing=2,halign=\"center\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          -9.3987,
+          -2.6816
+        ],
+        [
+          15.7749,
+          15.56
+        ],
+        [
+          -9.5011,
+          0
+        ],
+        [
+          19.0022,
+          0
+        ],
+        10.3488,
+        -2.6816
+      ]
+    },
+    {
+      "name": "O/1/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"O\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.7744,
+          -0.1984
+        ],
+        [
+          9.3824,
+          10.5088
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          10.9321,
+          0
+        ],
+        10.3104,
+        -0.1984
+      ]
+    },
+    {
+      "name": "S/1/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"S\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.9152,
+          -0.1984
+        ],
+        [
+          7.1296,
+          10.5088
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.8162,
+          0
+        ],
+        10.3104,
+        -0.1984
+      ]
+    },
+    {
+      "name": "g/1/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"g\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.7616,
+          -2.8864
+        ],
+        [
+          6.7968,
+          10.6624
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.8162,
+          0
+        ],
+        7.776,
+        -2.8864
+      ]
+    },
+    {
+      "name": "A/1/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"A\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.1024,
+          0
+        ],
+        [
+          9.2864,
+          10.1248
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.5011,
+          0
+        ],
+        10.1248,
+        0
+      ]
+    },
+    {
+      "name": "Á/1/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"Á\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.1024,
+          0
+        ],
+        [
+          9.2864,
+          12.8768
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.5011,
+          0
+        ],
+        12.8768,
+        0
+      ]
+    },
+    {
+      "name": "Á/1/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"Á\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.1024,
+          0
+        ],
+        [
+          9.2864,
+          12.8768
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.5011,
+          0
+        ],
+        12.8768,
+        0
+      ]
+    },
+    {
+      "name": "e/1/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"e\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.7616,
+          -0.1984
+        ],
+        [
+          7.0464,
+          7.9744
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.5449,
+          0
+        ],
+        7.776,
+        -0.1984
+      ]
+    },
+    {
+      "name": "é/1/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"é\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.7616,
+          -0.1984
+        ],
+        [
+          7.0464,
+          11.3088
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.5449,
+          0
+        ],
+        11.1104,
+        -0.1984
+      ]
+    },
+    {
+      "name": "é/1/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"é\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.7616,
+          -0.1984
+        ],
+        [
+          7.0464,
+          11.3088
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.5449,
+          0
+        ],
+        11.1104,
+        -0.1984
+      ]
+    },
+    {
+      "name": "o/1/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"o\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.7616,
+          -0.1984
+        ],
+        [
+          6.976,
+          7.9744
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.4975,
+          0
+        ],
+        7.776,
+        -0.1984
+      ]
+    },
+    {
+      "name": "ö/1/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ö\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.7616,
+          -0.1984
+        ],
+        [
+          6.976,
+          10.72
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.4975,
+          0
+        ],
+        10.5216,
+        -0.1984
+      ]
+    },
+    {
+      "name": "ö/1/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ö\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.7616,
+          -0.1984
+        ],
+        [
+          6.976,
+          10.72
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.4975,
+          0
+        ],
+        10.5216,
+        -0.1984
+      ]
+    },
+    {
+      "name": "a/1/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"a\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.832,
+          -0.1984
+        ],
+        [
+          6.4192,
+          7.9744
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.511,
+          0
+        ],
+        7.776,
+        -0.1984
+      ]
+    },
+    {
+      "name": "ç/1/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ç\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.7616,
+          -2.6816
+        ],
+        [
+          6.016,
+          10.4576
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          7.6362,
+          0
+        ],
+        7.776,
+        -2.6816
+      ]
+    },
+    {
+      "name": "ç/1/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ç\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.7616,
+          -2.6816
+        ],
+        [
+          6.016,
+          10.4576
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          7.6362,
+          0
+        ],
+        7.776,
+        -2.6816
+      ]
+    },
+    {
+      "name": "α/1/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"α\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.7616,
+          -0.1664
+        ],
+        [
+          7.7312,
+          7.9296
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.1553,
+          0
+        ],
+        7.7632,
+        -0.1664
+      ]
+    },
+    {
+      "name": "ά/1/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ά\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.7616,
+          -0.1664
+        ],
+        [
+          7.7312,
+          11.2768
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.1553,
+          0
+        ],
+        11.1104,
+        -0.1664
+      ]
+    },
+    {
+      "name": "ά/1/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ά\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.7616,
+          -0.1664
+        ],
+        [
+          7.7312,
+          11.2768
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.1553,
+          0
+        ],
+        11.1104,
+        -0.1664
+      ]
+    },
+    {
+      "name": "n/1/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"n\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          1.2608,
+          0
+        ],
+        [
+          6.3616,
+          7.776
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.8026,
+          0
+        ],
+        7.776,
+        0
+      ]
+    },
+    {
+      "name": "ñ/1/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ñ\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          1.2608,
+          0
+        ],
+        [
+          6.3616,
+          10.7904
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.8026,
+          0
+        ],
+        10.7904,
+        0
+      ]
+    },
+    {
+      "name": "ñ/1/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"ñ\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          1.2608,
+          0
+        ],
+        [
+          6.3616,
+          10.7904
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.8026,
+          0
+        ],
+        10.7904,
+        0
+      ]
+    },
+    {
+      "name": "Å/1/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"Å\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.1024,
+          0
+        ],
+        [
+          9.2864,
+          12.8896
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.5011,
+          0
+        ],
+        12.8896,
+        0
+      ]
+    },
+    {
+      "name": "Å/1/left",
+      "source": "use <DejaVuSans.ttf>;\nm=textmetrics(\"Å\",size=10,font=\"DejaVu Sans:style=Book\",spacing=1,halign=\"left\");echo([m.position,m.size,m.offset,m.advance,m.ascent,m.descent]);",
+      "font": "DejaVuSans.ttf",
+      "expected": [
+        [
+          0.1024,
+          0
+        ],
+        [
+          9.2864,
+          12.8896
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          9.5011,
+          0
+        ],
+        12.8896,
+        0
+      ]
+    }
+  ],
+  "retainedCffBoundaries": {
+    "rows": [
+      {
+        "corpus": "cff",
+        "kind": "metrics",
+        "host": "node",
+        "models": 42,
+        "passed": 84,
+        "retained": []
+      },
+      {
+        "corpus": "cff",
+        "kind": "metrics",
+        "host": "bun",
+        "models": 42,
+        "passed": 84,
+        "retained": []
+      },
+      {
+        "corpus": "cff",
+        "kind": "geometry",
+        "host": "node",
+        "models": 18,
+        "passed": 34,
+        "retained": [
+          {
+            "name": "NimbusMonoPS-Regular.otf-AV",
+            "api": "command"
+          },
+          {
+            "name": "NimbusMonoPS-Regular.otf-AV",
+            "api": "direct"
+          }
+        ]
+      },
+      {
+        "corpus": "cff",
+        "kind": "geometry",
+        "host": "bun",
+        "models": 18,
+        "passed": 34,
+        "retained": [
+          {
+            "name": "NimbusMonoPS-Regular.otf-AV",
+            "api": "command"
+          },
+          {
+            "name": "NimbusMonoPS-Regular.otf-AV",
+            "api": "direct"
+          }
+        ]
+      },
+      {
+        "corpus": "gpos",
+        "kind": "metrics",
+        "host": "node",
+        "models": 162,
+        "passed": 324,
+        "retained": []
+      },
+      {
+        "corpus": "gpos",
+        "kind": "metrics",
+        "host": "bun",
+        "models": 162,
+        "passed": 324,
+        "retained": []
+      },
+      {
+        "corpus": "gpos",
+        "kind": "geometry",
+        "host": "node",
+        "models": 18,
+        "passed": 22,
+        "retained": [
+          {
+            "name": "NimbusSans-Regular.otf-AV-s-1-ltr",
+            "api": "command"
+          },
+          {
+            "name": "NimbusSans-Regular.otf-AV-s-1-ltr",
+            "api": "direct"
+          },
+          {
+            "name": "NimbusMonoPS-Regular.otf-AV-s0-ltr",
+            "api": "command"
+          },
+          {
+            "name": "NimbusMonoPS-Regular.otf-AV-s0-ltr",
+            "api": "direct"
+          },
+          {
+            "name": "NimbusMonoPS-Regular.otf-AV-s0-rtl",
+            "api": "command"
+          },
+          {
+            "name": "NimbusMonoPS-Regular.otf-AV-s0-rtl",
+            "api": "direct"
+          },
+          {
+            "name": "NimbusMonoPS-Regular.otf-AV-s0.5-ltr",
+            "api": "command"
+          },
+          {
+            "name": "NimbusMonoPS-Regular.otf-AV-s0.5-ltr",
+            "api": "direct"
+          },
+          {
+            "name": "NimbusMonoPS-Regular.otf-AV-s0.5-rtl",
+            "api": "command"
+          },
+          {
+            "name": "NimbusMonoPS-Regular.otf-AV-s0.5-rtl",
+            "api": "direct"
+          },
+          {
+            "name": "NimbusMonoPS-Regular.otf-AV-s-1-ltr",
+            "api": "command"
+          },
+          {
+            "name": "NimbusMonoPS-Regular.otf-AV-s-1-ltr",
+            "api": "direct"
+          },
+          {
+            "name": "NimbusMonoPS-Regular.otf-AV-s-1-rtl",
+            "api": "command"
+          },
+          {
+            "name": "NimbusMonoPS-Regular.otf-AV-s-1-rtl",
+            "api": "direct"
+          }
+        ]
+      },
+      {
+        "corpus": "gpos",
+        "kind": "geometry",
+        "host": "bun",
+        "models": 18,
+        "passed": 22,
+        "retained": [
+          {
+            "name": "NimbusSans-Regular.otf-AV-s-1-ltr",
+            "api": "command"
+          },
+          {
+            "name": "NimbusSans-Regular.otf-AV-s-1-ltr",
+            "api": "direct"
+          },
+          {
+            "name": "NimbusMonoPS-Regular.otf-AV-s0-ltr",
+            "api": "command"
+          },
+          {
+            "name": "NimbusMonoPS-Regular.otf-AV-s0-ltr",
+            "api": "direct"
+          },
+          {
+            "name": "NimbusMonoPS-Regular.otf-AV-s0-rtl",
+            "api": "command"
+          },
+          {
+            "name": "NimbusMonoPS-Regular.otf-AV-s0-rtl",
+            "api": "direct"
+          },
+          {
+            "name": "NimbusMonoPS-Regular.otf-AV-s0.5-ltr",
+            "api": "command"
+          },
+          {
+            "name": "NimbusMonoPS-Regular.otf-AV-s0.5-ltr",
+            "api": "direct"
+          },
+          {
+            "name": "NimbusMonoPS-Regular.otf-AV-s0.5-rtl",
+            "api": "command"
+          },
+          {
+            "name": "NimbusMonoPS-Regular.otf-AV-s0.5-rtl",
+            "api": "direct"
+          },
+          {
+            "name": "NimbusMonoPS-Regular.otf-AV-s-1-ltr",
+            "api": "command"
+          },
+          {
+            "name": "NimbusMonoPS-Regular.otf-AV-s-1-ltr",
+            "api": "direct"
+          },
+          {
+            "name": "NimbusMonoPS-Regular.otf-AV-s-1-rtl",
+            "api": "command"
+          },
+          {
+            "name": "NimbusMonoPS-Regular.otf-AV-s-1-rtl",
+            "api": "direct"
+          }
+        ]
+      }
+    ],
+    "boundary": "Old geometric summaries compared at 1e-10 tolerance; 32 existing strict failures retained, never counted as passes. Original native tolerance unchanged."
+  },
+  "hintedBounds": [
+    {
+      "text": "O",
+      "flags": "FT_LOAD_DEFAULT",
+      "raw": [
+        0.7797999999999999,
+        -0.1984,
+        10.1515,
+        10.3104
+      ],
+      "gridfit": [
+        0.7744,
+        -0.1984,
+        10.156799999999999,
+        10.3104
+      ]
+    },
+    {
+      "text": "g",
+      "flags": "FT_LOAD_DEFAULT",
+      "raw": [
+        0.7663,
+        -2.8864,
+        7.5543000000000005,
+        7.776
+      ],
+      "gridfit": [
+        0.7616,
+        -2.8864,
+        7.5584,
+        7.776
+      ]
+    },
+    {
+      "text": "A",
+      "flags": "FT_LOAD_DEFAULT",
+      "raw": [
+        0.1085,
+        0.0,
+        9.385299999999999,
+        10.1248
+      ],
+      "gridfit": [
+        0.1024,
+        0.0,
+        9.3888,
+        10.1248
+      ]
+    },
+    {
+      "text": "Á",
+      "flags": "FT_LOAD_DEFAULT",
+      "raw": [
+        0.1085,
+        0.0,
+        9.385299999999999,
+        12.8768
+      ],
+      "gridfit": [
+        0.1024,
+        0.0,
+        9.3888,
+        12.8768
+      ]
+    },
+    {
+      "text": "e",
+      "flags": "FT_LOAD_DEFAULT",
+      "raw": [
+        0.7663,
+        -0.1984,
+        7.8052,
+        7.776
+      ],
+      "gridfit": [
+        0.7616,
+        -0.1984,
+        7.808000000000001,
+        7.776
+      ]
+    },
+    {
+      "text": "o",
+      "flags": "FT_LOAD_DEFAULT",
+      "raw": [
+        0.7663,
+        -0.1984,
+        7.7374,
+        7.776
+      ],
+      "gridfit": [
+        0.7616,
+        -0.1984,
+        7.7376000000000005,
+        7.776
+      ]
+    },
+    {
+      "text": "ö",
+      "flags": "FT_LOAD_DEFAULT",
+      "raw": [
+        0.7663,
+        -0.1984,
+        7.7374,
+        10.5216
+      ],
+      "gridfit": [
+        0.7616,
+        -0.1984,
+        7.7376000000000005,
+        10.5216
+      ]
+    },
+    {
+      "text": "α",
+      "flags": "FT_LOAD_DEFAULT",
+      "raw": [
+        0.7663,
+        -0.1664,
+        8.4901,
+        7.7632
+      ],
+      "gridfit": [
+        0.7616,
+        -0.1664,
+        8.4928,
+        7.7632
+      ]
+    },
+    {
+      "text": "Å",
+      "flags": "FT_LOAD_DEFAULT",
+      "raw": [
+        0.1085,
+        0.0,
+        9.385299999999999,
+        12.889600000000002
+      ],
+      "gridfit": [
+        0.1024,
+        0.0,
+        9.3888,
+        12.889600000000002
+      ]
+    }
+  ]
+}

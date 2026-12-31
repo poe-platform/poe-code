@@ -108,6 +108,20 @@ kerning supports single adjustments, explicit pairs, class pairs, contextual
 and chained contextual lookups, extensions and GDEF mark filtering; placement
 and advance adjustments are shared with `textmetrics()`. The bundled fonts are distributed
 under the SIL Open Font License in `OFL.txt`.
+TrueType outlines and ink metrics target released OpenSCAD 2021.01 and
+2026.11-RC1: FreeType 2.13.2, interpreter version 40, `FT_LOAD_DEFAULT`,
+and `FT_Set_Char_Size(0, 100000, 100, 100)`. A small embedded WebAssembly
+module applies font hinting before the existing curve tessellation; CFF
+outlines and shaping advances retain their separate implementations.
+Newer upstream OpenSCAD source beginning with `11043c2` disables hinting
+and is outside this outline compatibility target. This does not imply that
+all text shaping behavior agrees between the two released native versions.
+The module has no host I/O imports, caps its memory at 64 MiB, and charges
+font instructions and output points to the existing operation and allocation
+budgets. `npm run generate:truetype` regenerates it from checksum-pinned
+sources on Linux x86_64. Portions of this software are copyright © 2023
+The FreeType Project (www.freetype.org). All rights reserved. FreeType and
+WASI libc notices are in `FREETYPE-LICENSE.txt` and `WASI-LICENSE.txt`.
 For `import()` and `surface()`, pass `readFile` to `buildGeometry`.
 3MF import supports core meshes and components with uniform face colors;
 textures, external model parts and per-vertex color gradients are not supported.

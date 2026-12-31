@@ -36,7 +36,7 @@ function readRecords(root: XmlElement, limits: CircuitLimits, models: Map<string
   const records: string[][] = [["$", settings.get("f") ?? "1", settings.get("ts") ?? "0.000005"]];
   const scopes: CircuitScope[] = [];
   const aliases: Readonly<Record<string, string>> = {
-    VCVS: "212", VCCS: "213",
+    VCVS: "212", VCCS: "213", OTA: "402",
     Scope: "403", Triac: "206", Diac: "203", SCR: "177", Triode: "173", tt: "169",
     Lamp: "181",
     TunnelDiode: "175", Varactor: "176", Latch: "168", DAC: "166", ADC: "167", mux: "184", dmux: "185", ssd: "157", SparkGap: "187", Ammeter: "370", PhaseComp: "161", VCO: "158", And: "150", Nand: "151", Or: "152", Nor: "153", Xor: "154", DFlipFlop: "155", TFlipFlop: "193", JKFlipFlop: "156", LED: "162", VarRail: "172", sw: "170", as: "159", as2: "160", pt: "174", CC2: "179", tl: "171", dd: "419", ctr: "164", aout: "211", rl: "178", Schmitt: "182", InvertingSchmitt: "183"
@@ -126,7 +126,7 @@ function readRecords(root: XmlElement, limits: CircuitLimits, models: Map<string
     }
     if (name === "adj") continue;
     if (++budget.count > limits.maxElements || records.length > limits.maxElements) throw new Error("circuit element limit exceeded");
-    if ((element.children.length && name !== "cr" && name !== "Comparator" && name !== "nor" && name !== "Scope" && name !== "cc" && name !== "Optocoupler" && name !== "IGBT" && name !== "dar") || (element.text.trim() && name !== "rw" && name !== "ROM" && name !== "SRAM" && name !== "ins" && name !== "Battery")) throw new Error(`unsupported nested content in <${name}>`);
+    if ((element.children.length && name !== "cr" && name !== "Comparator" && name !== "nor" && name !== "Scope" && name !== "cc" && name !== "Optocoupler" && name !== "IGBT" && name !== "dar" && name !== "OTA") || (element.text.trim() && name !== "rw" && name !== "ROM" && name !== "SRAM" && name !== "ins" && name !== "Battery")) throw new Error(`unsupported nested content in <${name}>`);
     const attributes = new Map(element.attributes.map(a => [a.name, a.value]));
     const get = (key: string, fallback = ""): string => {
       const value = attributes.get(key); attributes.delete(key); return value ?? fallback;
@@ -139,11 +139,24 @@ function readRecords(root: XmlElement, limits: CircuitLimits, models: Map<string
     }
     const coordinates = get("x").trim().split(" ").filter(Boolean);
     if (coordinates.length !== 4) throw new Error(`invalid coordinates on <${name}>`);
-    let flags = get("f", name === "IGBT" || name === "dar" ? "1" : name === "RelayContact" ? "4" : name === "Ammeter" || name === "Battery" ? "3" : name === "Triode" || name === "Triac" ? "2" : name === "SCR" ? "3" : "0");
+    let flags = get("f", name === "IGBT" || name === "dar" || name === "OTA" ? "1" : name === "RelayContact" ? "4" : name === "Ammeter" || name === "Battery" ? "3" : name === "Triode" || name === "Triac" ? "2" : name === "SCR" ? "3" : "0");
     const flagValue = Number(flags);
     if (!Number.isSafeInteger(flagValue) || flagValue < 0) throw new Error(`invalid flags on <${name}>`);
     let params: string[];
-    if (name === "dar") {
+    if (name === "OTA") {
+      budget.count += 18;
+      if (budget.count > limits.maxElements) throw new Error("circuit element limit exceeded");
+      const saved = new Map<number, Map<string, string>>();
+      for (const child of element.children) {
+        const fields = new Map(child.attributes.map(a => [a.name, a.value])), index = Number(fields.get("ix"));
+        if (child.name !== "t" || child.namespace || child.children.length || child.text.trim() || !Number.isInteger(index) || index < 2 || index > 17
+          || saved.has(index) || [...fields.keys()].some(key => !["ix", "vBC", "vBE", "be"].includes(key)))
+          throw new Error("invalid OTA saved state");
+        saved.set(index, fields);
+      }
+      params = [get("nv", "-9"), get("pv", "9"), ...Array.from({ length: 16 }, (_, pin) => pin + 2)
+        .flatMap(index => [saved.get(index)?.get("vBC") ?? "0", saved.get(index)?.get("vBE") ?? "0", saved.get(index)?.get("be") ?? "100"])];
+    } else if (name === "dar") {
       budget.count += 2;
       if (budget.count > limits.maxElements) throw new Error("circuit element limit exceeded");
       const saved = new Map<number, Map<string, string>>();

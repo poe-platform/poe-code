@@ -1090,7 +1090,7 @@ export class CircuitSimulation {
       ? this.nodes[i]!.map((node, pin) => this.steps === 1 && e.kind === "mosfet"
         ? this.resetBias && (e.flags & 32 || e.type === "IGBT") ? 0 : e.params[4 + pin] ?? 0 : node < 0 ? 0 : this.solution[node]!) : []);
     const bipolarVoltages = this.solverCircuit.elements.map((e, i) => e.kind === "transistor"
-      ? [1, 2].map(pin => e.params[0]! * (this.steps === 1 ? e.type === "IGBT" ? 0 : this.resetBias && (e.type === "Optocoupler" || e.type === "IGBT" || e.type === "dar") ? 0 : e.params[pin]!
+      ? [1, 2].map(pin => e.params[0]! * (this.steps === 1 ? e.type === "IGBT" ? 0 : this.resetBias && (e.type === "Optocoupler" || e.type === "IGBT" || e.type === "dar" || e.type === "402") ? 0 : e.params[pin]!
         : (this.solution[this.nodes[i]![0]!] ?? 0) - (this.solution[this.nodes[i]![pin]!] ?? 0))) : []);
     const fmCycles = new Map<number, number>();
     for (const [i, previous] of this.fmPhases) {
@@ -1413,8 +1413,8 @@ export class CircuitSimulation {
         if (e.kind === "mosfet" && this.steps === 1 && iteration === 0)
           for (let pin = 0; pin < 3; pin++) voltages[pin] = this.resetBias && (e.flags & 32 || e.type === "IGBT") ? 0 : e.params[4 + pin] ?? 0;
         if (e.kind === "transistor" && this.steps === 1 && iteration === 0) {
-          voltages[1] = voltages[0]! - (this.resetBias && (e.type === "Optocoupler" || e.type === "IGBT" || e.type === "dar") ? 0 : e.params[1]!);
-          voltages[2] = voltages[0]! - (this.resetBias && (e.type === "Optocoupler" || e.type === "IGBT" || e.type === "dar") ? 0 : e.params[2]!);
+          voltages[1] = voltages[0]! - (this.resetBias && (e.type === "Optocoupler" || e.type === "IGBT" || e.type === "dar" || e.type === "402") ? 0 : e.params[1]!);
+          voltages[2] = voltages[0]! - (this.resetBias && (e.type === "Optocoupler" || e.type === "IGBT" || e.type === "dar" || e.type === "402") ? 0 : e.params[2]!);
         }
         // Limit each PN junction at its measured thermal slope, preserving
         // independent supply voltages and the saved first-step bias.
@@ -2317,8 +2317,8 @@ export class CircuitSimulation {
     });
     connectorCurrents(this.solverCircuit, elements, this.terminalKeys, this.connectorEdges);
     for (let i = 0; i < elements.length; i++) {
-      const charge = this.state.elements[i]!.charge + (this.solverCircuit.elements[i]!.type === "dar"
-        && this.solverCircuit.elements[i]!.kind === "subcircuit" ? elements[i]!.currents[1]! : elements[i]!.current) * timeStep;
+      const charge = this.state.elements[i]!.charge + (this.solverCircuit.elements[i]!.kind === "subcircuit" && ["dar", "402"].includes(this.solverCircuit.elements[i]!.type)
+        ? elements[i]!.currents[this.solverCircuit.elements[i]!.type === "dar" ? 1 : 4]! : elements[i]!.current) * timeStep;
       if (!Number.isFinite(charge)) throw new Error("circuit numerical overflow");
       elements[i] = { ...elements[i]!, charge };
       if (["gyrator", "scr", "triac"].includes(this.solverCircuit.elements[i]!.kind) || this.solverCircuit.elements[i]!.expression !== undefined && this.solverCircuit.elements[i]!.params[0]) {

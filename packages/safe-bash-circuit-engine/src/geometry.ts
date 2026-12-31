@@ -3,6 +3,13 @@ import type { CircuitElement, Point } from "./types.js";
 /** Terminal locations in the source coordinate system, shared by solver and drawing. */
 export function elementPins(element: CircuitElement, circuitFlags = 0): readonly Point[] {
   if (["text", "box", "line", "scope"].includes(element.kind)) return [];
+  if (element.type === "402" && element.kind === "subcircuit") {
+    const [x, y] = element.start, dx = element.end[0] - x, dy = element.end[1] - y, length = Math.hypot(dx, dy);
+    if (!length) throw new Error(`line ${element.line}: OTA requires a direction`);
+    const side = Math.sign(dy || dx), point = (along: number, across: number): Point =>
+      [Math.round(x + (dx * along - dy * across) / length), Math.round(y + (dy * along + dx * across) / length)];
+    return [point(0, -32 * side), point(0, 32 * side), element.start, point(length - 16, -32), element.end];
+  }
   if (element.type === "dar" && element.kind === "subcircuit") {
     const dx = element.end[0] - element.start[0], dy = element.end[1] - element.start[1], length = Math.hypot(dx, dy);
     if (!length) throw new Error(`line ${element.line}: Darlington requires a direction`);

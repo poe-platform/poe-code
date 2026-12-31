@@ -5,7 +5,7 @@ import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, t
 
 const kinds: Readonly<Record<string, ElementKind>> = {
   "212": "controlled-voltage", "213": "controlled-current", cv: "controlled-voltage", ci: "controlled-current",
-  "405": "led-matrix", LEDArray: "led-matrix", "208": "custom-logic", cl: "custom-logic", SeqGen: "sequence-generator", dar: "subcircuit", IGBT: "subcircuit", Optocoupler: "subcircuit", cc: "subcircuit", ins: "instruction-display", FullAdder: "adder", HalfAdder: "adder", bli: "bus-input", bs: "bus-splitter", dcmp: "digital-comparator",
+  "405": "led-matrix", LEDArray: "led-matrix", "208": "custom-logic", cl: "custom-logic", SeqGen: "sequence-generator", "402": "subcircuit", dar: "subcircuit", IGBT: "subcircuit", Optocoupler: "subcircuit", cc: "subcircuit", ins: "instruction-display", FullAdder: "adder", HalfAdder: "adder", bli: "bus-input", bs: "bus-splitter", dcmp: "digital-comparator",
   "206": "triac", "203": "diac", "177": "scr", "173": "triode", "169": "tapped-transformer",
   "425": "relay-coil", RelayCoil: "relay-coil", "426": "relay-contact", RelayContact: "relay-contact", Battery: "battery", Fuse: "fuse", "181": "lamp", WattmeterTrue: "wattmeter",
   w: "wire", rw: "wire", g: "ground", r: "resistor", ThermistorNTC: "resistor", m: "memristor", c: "capacitor", pc: "capacitor", l: "inductor", T: "transformer", cr: "crystal", Gyrator: "gyrator",
@@ -36,7 +36,7 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
 
 function parseRecords(parsed: XmlCircuitRecords, limits: CircuitLimits, xml: boolean): Circuit {
   const elements: CircuitElement[] = [];
-  let timeStep = 5e-6, displayFlags = 1, hasHeader = xml;
+  let timeStep = 5e-6, displayFlags = 1, hasHeader = xml, internalElements = 0;
   const { records, scopes } = parsed;
   const legacyScopes: { words: string[]; embeddedElement?: number }[] = [];
   const transistorModels = new Map<string, number[]>();
@@ -126,7 +126,7 @@ function parseRecords(parsed: XmlCircuitRecords, limits: CircuitLimits, xml: boo
     const kind = Object.hasOwn(kinds, type) ? kinds[type] : undefined;
     if (!kind) fail(`unsupported element '${type}'`);
     if (words.length < 6) fail("missing coordinates or flags");
-    if (elements.length >= limits.maxElements) fail("circuit element limit exceeded");
+    if (elements.length + internalElements >= limits.maxElements) fail("circuit element limit exceeded");
     const coordinates = [number(1), number(2), number(3), number(4)];
     if (coordinates.some(value => !Number.isInteger(value) || Math.abs(value) > 1_000_000)) fail("invalid coordinates");
     const flags = number(5);
@@ -150,6 +150,34 @@ function parseRecords(parsed: XmlCircuitRecords, limits: CircuitLimits, xml: boo
       const count = customLogic!.outputs.length;
       if (!xml && words.length !== 7 + count) fail("invalid custom logic saved output count");
       params = [high, ...Array.from({ length: count }, (_, pin) => xml ? 0 : number(7 + pin))];
+    } else if (type === "402") {
+      if (flags & ~7175) fail("unsupported OTA flags");
+      // Differential pair and current mirrors reconstructed from exposed
+      // child junction voltages and independent five-terminal load controls.
+      const network = [[1, 4, 6, 7], [1, 7, 4, 14], [1, 7, 7, 14], [1, 2, 8, 6], [1, 1, 9, 6],
+        [-1, 10, 8, 15], [-1, 10, 10, 15], [-1, 8, 12, 10], [-1, 11, 9, 15], [-1, 11, 11, 15],
+        [-1, 9, 5, 11], [1, 13, 13, 14], [1, 13, 12, 14], [1, 12, 5, 13], [1, 3, 3, 2], [1, 3, 3, 1]] as const;
+      if (xml) params = [number(6, -9), number(7, 9), ...network.flatMap((_, pin) =>
+        [number(8 + pin * 3, 0), number(9 + pin * 3, 0), number(10 + pin * 3, 100)])];
+      else {
+        const children = words.slice(6).map(record => record.split("_"));
+        if (children.length !== 18 || children.some((child, pin) => child.length !== (pin < 2 ? 7 : 5)
+          || child.some(value => !value || !Number.isFinite(Number(value))) || Number(child[0]) !== 0)) fail("invalid OTA child records");
+        const values = children.map(child => child.map(Number));
+        if (values.slice(0, 2).some(child => child[1] !== 0) || values.slice(2).some((child, pin) => child[1] !== network[pin]![0]))
+          fail("unsupported OTA child model");
+        params = [values[0]![3]! + values[0]![4]!, values[1]![3]! + values[1]![4]!, ...values.slice(2).flatMap(child => child.slice(2))];
+        internalElements += 18;
+        if (elements.length + internalElements >= limits.maxElements) fail("circuit element limit exceeded");
+      }
+      if (!params.every(Number.isFinite) || network.some((_, pin) => params[4 + pin * 3]! <= 0)) fail("invalid OTA model parameters");
+      builtIn = Object.freeze({ width: 1, height: 1,
+        ports: Object.freeze([1, 2, 3, 4, 5].map(node => ({ label: "", node, side: 2, position: 0 }))),
+        circuit: Object.freeze({ timeStep, elements: Object.freeze([
+          internal("rail", "R", [0, 40, params[0]!, 0, 0, .5], [14]), internal("rail", "R", [0, 40, params[1]!, 0, 0, .5], [15]),
+          ...network.map(([polarity, base, collector, emitter], pin) =>
+            internal("transistor", "402", [polarity, ...params.slice(2 + pin * 3, 5 + pin * 3)], [base, collector, emitter]))
+        ]) }) });
     } else if (type === "dar") {
       if (!xml) fail("Darlington requires XML");
       if (flags & ~3079) fail("unsupported Darlington flags");

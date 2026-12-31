@@ -43,6 +43,14 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       const pins = elementPins(e, circuit.flags), dx = e.end[0] - e.start[0], dy = e.end[1] - e.start[1], length = Math.hypot(dx, dy) || 1;
       return [...pins, ...pins.slice(1).map(([x, y]): Point => [x + dx / length * (e.flags & 2 ? 24 : 0), y + dy / length * (e.flags & 2 ? 24 : 0)])];
     }
+    if (e.type === "402" && e.kind === "subcircuit") {
+      const [x, y] = e.start, dx = e.end[0] - x, dy = e.end[1] - y, length = Math.hypot(dx, dy);
+      const outline: Point[] = [[x + dx * (length - 32) / length, y + dy * (length - 32) / length],
+        ...[-48, 48].map(offset => [x + (16 * dx - offset * dy) / length, y + (16 * dy + offset * dx) / length] as Point)];
+      labelBoxes.push({ left: Math.min(...outline.map(p => p[0])), right: Math.max(...outline.map(p => p[0])),
+        top: Math.min(...outline.map(p => p[1])), bottom: Math.max(...outline.map(p => p[1])) });
+      return [...elementPins(e, circuit.flags), ...outline];
+    }
     if (e.type === "dar" && e.kind === "subcircuit") return elementPins(e, circuit.flags);
     if (e.kind === "subcircuit") {
       const spacing = e.type !== "Optocoupler" && e.flags & 2 ? 16 : 32, rotated = e.type !== "Optocoupler" && Boolean(e.flags & 4096), model = e.subcircuit!;
@@ -143,10 +151,31 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       const key = point.join(","), previous = connections.get(key);
       connections.set(key, { x: point[0], y: point[1], count: (previous?.count ?? 0) + 1 });
     }
-    const name = element.type === "dar" ? `${element.params[0] === 1 ? "NPN" : "PNP"} Darlington` : element.type === "IGBT" ? "IGBT" : element.type === "Optocoupler" ? "optocoupler" : element.kind === "transistor" ? element.params[0] === 1 ? "NPN" : "PNP"
+    const name = element.type === "402" ? "OTA" : element.type === "dar" ? `${element.params[0] === 1 ? "NPN" : "PNP"} Darlington` : element.type === "IGBT" ? "IGBT" : element.type === "Optocoupler" ? "optocoupler" : element.kind === "transistor" ? element.params[0] === 1 ? "NPN" : "PNP"
       : element.kind === "mosfet" ? element.flags & 1 ? "P-MOSFET" : "N-MOSFET"
         : element.kind === "jfet" ? element.flags & 1 ? "P-JFET" : "N-JFET" : element.kind === "norton" ? "Norton" : element.kind;
     emit(`<g data-element="${index}" data-kind="${element.kind}" stroke="${color}"><title>${escape(`${name}: ${formatQuantity(measurement.voltage, "V")}, ${formatQuantity(measurement.current, "A")}`)}</title>`);
+    if (element.type === "402") {
+      const side = Math.sign(dy || dx);
+      emit(`<g transform="translate(${f(x)} ${f(y)}) rotate(${f(angle)})">`);
+      emit(`<polygon points="16,-48 ${f(length - 32)},0 16,48" fill="${palette.surface}" stroke="${palette.muted}"/>`);
+      for (const [pin, offset] of [[0, -32 * side], [1, 32 * side], [2, 0]] as const)
+        emit(`<path d="M0 ${offset}H16" stroke="${voltageColor(measurement.voltages[pin]!)}"/>`);
+      emit(text(24, -32 * side + 4, "+", palette.muted, 11));
+      emit(text(24, 32 * side + 4, "−", palette.muted, 11));
+      emit(`<path d="M10 -24H22M10 24H22" stroke="${palette.muted}"/>`);
+      emit(`<polygon points="10,-16 22,-16 16,-24" fill="${palette.muted}" stroke="none"/>`);
+      emit(`<polygon points="10,16 22,16 16,24" fill="${palette.muted}" stroke="none"/>`);
+      emit(`<path d="M${f(length - 16)} -32V-10" stroke="${voltageColor(measurement.voltages[3]!)}"/>`);
+      for (const offset of [24, 8]) emit(`<circle cx="${f(length - offset)}" cy="0" r="9" stroke="${voltageColor(measurement.voltages[4]!)}"/>`);
+      if (Math.abs(measurement.currents[4]!) > 1e-10) {
+        const phase = ((-measurement.charge * 50_000) % 1 + 1) % 1;
+        emit(`<circle cx="${f(length - 32 + phase * 32)}" cy="0" r="2" fill="${palette.accent}" stroke="none"/>`);
+      }
+      emit("</g>");
+      elementPins(element, circuit.flags).forEach(([px, py], pin) => emit(`<circle cx="${f(px)}" cy="${f(py)}" r="2.5" fill="${voltageColor(measurement.voltages[pin]!)}" stroke="none"/>`));
+      emit("</g>"); continue;
+    }
     if (element.type === "dar") {
       const base = Math.max(0, length - 14), polarity = element.params[0]!, side = polarity * Math.sign(dy || dx);
       const collectorColor = voltageColor(measurement.voltages[1]!), emitterColor = voltageColor(measurement.voltages[2]!);

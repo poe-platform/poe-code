@@ -134,6 +134,18 @@ export function elementPins(element: CircuitElement, circuitFlags = 0): readonly
       ...Array.from({ length: bits }, (_, pin) => point(pin + (mux ? 2 : 1), count + 1)),
       ...Array.from({ length: lanes }, () => point(mux ? width : 0, 0))];
   }
+  if (element.kind === "led-matrix") {
+    const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32, [columns, rows] = element.params as readonly [number, number];
+    const rotated = Boolean(element.flags & 4096);
+    const point = (column: number, row: number): Point => {
+      let a = rotated ? row + 1 : column, b = rotated ? column - 1 : row;
+      if (element.flags & 1024) a = (rotated ? rows + 1 : columns + 1) - a;
+      if (element.flags & 2048) b = (rotated ? columns - 1 : rows - 1) - b;
+      return [x + a * spacing, y + b * spacing];
+    };
+    return [...Array.from({ length: columns }, (_, column) => point(column + 1, rows)),
+      ...Array.from({ length: rows }, (_, row) => point(0, row))];
+  }
   if (element.kind === "segment-display" || element.kind === "segment-decoder") {
     const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32;
     const decoder = element.kind === "segment-decoder", extra = !decoder && element.params[1] === 1;

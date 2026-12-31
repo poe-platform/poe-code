@@ -35,8 +35,8 @@ function junction(voltage: number, element: CircuitElement, resistance = element
       conductance: forward / .026 + tunnel * (1 - voltage / .1) + excess
     };
   }
-  const thermal = element.kind === "segment-display" ? 3.73 * .025865 : element.params[4] ?? 2 * 0.025865;
-  const saturation = element.kind === "segment-display" ? 9.32e-11 : element.params[5] ?? 1 / Math.expm1(element.params[0]! / thermal);
+  const thermal = (element.kind === "segment-display" || element.kind === "led-matrix") ? 3.73 * .025865 : element.params[4] ?? 2 * 0.025865;
+  const saturation = (element.kind === "segment-display" || element.kind === "led-matrix") ? 9.32e-11 : element.params[5] ?? 1 / Math.expm1(element.params[0]! / thermal);
   if (element.type === "z") {
     // Live I/V measurements place the reverse knee at 5 mA, with a
     // single thermal-voltage slope independent of forward ideality.
@@ -518,7 +518,7 @@ export class CircuitSimulation {
         pins.forEach((pin, i) => connect(pin, i === output || i === output + 1 ? ground : pin));
         continue;
       }
-      if (e.kind === "segment-display" && e.params[2] === 1) {
+      if (e.kind === "led-matrix" || e.kind === "segment-display" && e.params[2] === 1) {
         for (const pin of pins.slice(0, -1)) connect(pin, pins.at(-1)!);
         continue;
       }
@@ -727,6 +727,8 @@ export class CircuitSimulation {
     for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "crystal")
       this.crystals.set(i, { parallelCurrent: 0, seriesVoltage: e.params[5]!, seriesCurrent: e.params[6]!, inductorVoltage: 0 });
     return { time: 0, elements: this.solverCircuit.elements.map((e, i) => ({
+      // Reset clears the electrical solution while the display keeps its afterglow.
+      ...(e.kind === "led-matrix" ? { ledBrightness: this.state?.elements[i]?.ledBrightness ?? Array(e.params[0]! * e.params[1]!).fill(0) } : {}),
       ...(e.kind === "wattmeter" ? { averagePower: 0 } : {}),
       ...(e.kind === "lamp" ? { temperature: e.params[0]!, resistance: lampResistance(e.params[0]!, e.params) } : {}),
       ...(e.kind === "memristor" ? { dopedWidth: e.params[2]!,
@@ -790,7 +792,8 @@ export class CircuitSimulation {
 
   snapshot(): CircuitState {
     return { time: this.state.time, elements: this.state.elements.slice(0, this.circuit.elements.length).map(e => ({ ...e, voltages: [...e.voltages], currents: [...e.currents],
-      ...(e.voltageProfile ? { voltageProfile: [...e.voltageProfile] } : {}) })),
+      ...(e.voltageProfile ? { voltageProfile: [...e.voltageProfile] } : {}),
+      ...(e.ledBrightness ? { ledBrightness: [...e.ledBrightness] } : {}) })),
       ...(this.solverCircuit.scopes?.length ? { scopes: this.scopeHistory.snapshot() } : {}) };
   }
 
@@ -914,7 +917,7 @@ export class CircuitSimulation {
     // Gates and sampled switches do not request nonlinear iterations. A purely
     // linear circuit propagates one stage per step; analog devices can request
     // further solves that propagate those outputs within the same timestep.
-    const nonlinear = this.solverCircuit.elements.some(e => ["controlled-voltage", "controlled-current", "diode", "led", "transistor", "mosfet", "jfet", "triode", "scr", "triac", "diac", "opamp", "comparator", "norton", "decade"].includes(e.kind) || e.kind === "segment-display" && e.params[2] === 1);
+    const nonlinear = this.solverCircuit.elements.some(e => ["led-matrix", "controlled-voltage", "controlled-current", "diode", "led", "transistor", "mosfet", "jfet", "triode", "scr", "triac", "diac", "opamp", "comparator", "norton", "decade"].includes(e.kind) || e.kind === "segment-display" && e.params[2] === 1);
     const hasLogic = this.solverCircuit.elements.some(e => ["sequence-generator", "and", "nand", "or", "nor", "xor", "xnor", "flip-flop", "loadable-counter", "binary-counter", "latch", "shift-register", "phase-comparator", "segment-decoder", "rom", "sram", "adc", "dac", "multiplexer", "demultiplexer", "timer", "decade"].includes(e.kind));
     const junctionOnly = !hasLogic && !this.solverCircuit.elements.some(e => e.kind === "opamp" || e.kind === "comparator" || e.kind === "norton");
     // Transistors and internal series junctions limit their own Newton steps.
@@ -986,8 +989,13 @@ export class CircuitSimulation {
     ]);
     const diodeVoltages = this.junctionNodes.map(([a = -1, b = -1]) =>
       (a < 0 ? 0 : solution[a]!) - (b < 0 ? 0 : solution[b]!));
-    const segmentVoltages = this.solverCircuit.elements.map((e, i) => e.kind === "segment-display" && e.params[2] === 1
-      ? this.nodes[i]!.slice(0, -1).map(pin => (pin < 0 ? 0 : solution[pin]!) - (this.nodes[i]!.at(-1)! < 0 ? 0 : solution[this.nodes[i]!.at(-1)!]!)) : []);
+    const displayJunctions = this.solverCircuit.elements.map((e, i) => {
+      const pins = this.nodes[i]!;
+      return e.kind === "led-matrix" ? Array.from({ length: e.params[0]! * e.params[1]! }, (_, pixel) =>
+        [pins[e.params[0]! + Math.floor(pixel / e.params[0]!)]!, pins[pixel % e.params[0]!]!] as const)
+        : e.kind === "segment-display" && e.params[2] === 1 ? pins.slice(0, -1).map(pin => [pin, pins.at(-1)!] as const) : [];
+    });
+    const displayVoltages = displayJunctions.map(pairs => pairs.map(([a, b]) => (a < 0 ? 0 : solution[a]!) - (b < 0 ? 0 : solution[b]!)));
     for (let iteration = 0; iteration < (nonlinear ? this.limits.maxIterations : 1); iteration++) {
     // A tunnel junction loses its operating point at either hysteresis knee.
     // Newton can cycle there indefinitely. Try the farther conducting branch
@@ -1486,17 +1494,19 @@ export class CircuitSimulation {
         const mask = this.steps === 1 ? 0
           : [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f, 0x77, 0x7c, 0x39, 0x5e, 0x79, 0x71][value]!;
         for (let pin = 0; pin < 7; pin++) voltageSource(pins[pin]!, -1, this.sourceIndices[i]! + pin, mask & (1 << pin) ? 5 : 0);
-      } else if (e.kind === "segment-display" && e.params[2] === 1) {
-        const pins = this.nodes[i]!, common = pins.at(-1)!, thermal = 3.73 * .025865, saturation = 9.32e-11;
-        for (const [bit, pin] of pins.slice(0, -1).entries()) {
+      } else if (e.kind === "led-matrix" || e.kind === "segment-display" && e.params[2] === 1) {
+        const thermal = 3.73 * .025865, saturation = 9.32e-11;
+        this.work += displayJunctions[i]!.length * 16;
+        if (this.work > this.limits.maxWork) throw new Error("circuit work limit exceeded");
+        for (const [bit, [pin, common]] of displayJunctions[i]!.entries()) {
           let voltage = at(pin) - at(common);
-          const previous = segmentVoltages[i]![bit]!, critical = thermal * Math.log(thermal / (Math.SQRT2 * saturation));
+          const previous = displayVoltages[i]![bit]!, critical = thermal * Math.log(thermal / (Math.SQRT2 * saturation));
           if (voltage > critical && Math.abs(voltage - previous) > 2 * thermal) {
             junctionLimited = true;
             const ratio = 1 + (voltage - previous) / thermal;
             voltage = previous > 0 ? ratio > 0 ? previous + thermal * Math.log(ratio) : critical : thermal * Math.log(voltage / thermal);
           }
-          segmentVoltages[i]![bit] = voltage;
+          displayVoltages[i]![bit] = voltage;
           const model = junction(voltage, e), g = model.conductance + .01 * saturation;
           conductance(pin, common, g); current(pin, common, model.current - g * voltage);
         }
@@ -1728,9 +1738,8 @@ export class CircuitSimulation {
       }
       // Triodes use the full nodal tolerance, without PN-junction early exit.
       if (e.kind === "triode") return false;
-      if (e.kind === "segment-display" && e.params[2] === 1) {
-        const pins = this.nodes[i]!, common = pins.at(-1)!;
-        return pins.slice(0, -1).every((pin, bit) => Math.abs((pin < 0 ? 0 : next[pin]!) - (common < 0 ? 0 : next[common]!) - segmentVoltages[i]![bit]!) < .01);
+      if (e.kind === "led-matrix" || e.kind === "segment-display" && e.params[2] === 1) {
+        return displayJunctions[i]!.every(([pin, common], bit) => Math.abs((pin < 0 ? 0 : next[pin]!) - (common < 0 ? 0 : next[common]!) - displayVoltages[i]![bit]!) < .01);
       }
       if (e.kind !== "diode" && e.kind !== "led") return true;
       if (e.type !== "z") {
@@ -1823,6 +1832,7 @@ export class CircuitSimulation {
     const nextCrystals = new Map(this.crystals);
     const elements: ElementState[] = this.solverCircuit.elements.map((e, i) => {
       const voltages = this.nodes[i]!.map(voltageAt);
+      let ledBrightness: number[] | undefined;
       const outputDevice = ["opamp", "comparator", "norton", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind);
       const voltage = e.kind === "bus-input" || e.kind === "label" ? voltages[0]! : e.kind === "bus-splitter" ? 0 : e.kind === "wire" ? voltages[0]! - voltages[voltages.length / 2]! : e.kind === "wattmeter" ? voltages[1]! - voltages[0]! : e.kind === "triode" ? voltages[0]! - voltages[2]! : e.kind === "timer" ? voltages[5]! - (voltages[7] ?? 0) : outputDevice ? voltages.at(-1)! : (voltages[0] ?? 0) - (voltages[1] ?? 0);
       let amperes = 0;
@@ -1990,6 +2000,16 @@ export class CircuitSimulation {
           const target = enabled && Math.floor(value / 2 ** (dataBits - 1 - bit)) % 2 ? 5 : 0;
           currents[pin] = (voltages[pin]! - target) * (enabled ? 1 : 1e-8);
         }
+      } else if (e.kind === "led-matrix") {
+        const columns = e.params[0]!;
+        ledBrightness = [];
+        for (let row = 0; row < e.params[1]!; row++) for (let column = 0; column < columns; column++) {
+          const current = junction(voltages[columns + row]! - voltages[column]!, e).current;
+          const brightness = Math.max(0, Math.min(1, 1 + .2 * Math.log(Math.max(0, current) / .01)));
+          ledBrightness.push(Math.max(brightness, (this.state.elements[i]!.ledBrightness?.[row * columns + column] ?? 0) * Math.exp(-timeStep / .03)));
+          currents[column] = currents[column]! - current;
+          currents[columns + row] = currents[columns + row]! + current;
+        }
       } else if (e.kind === "segment-display" && e.params[2] === 1) {
         for (let bit = 0; bit < voltages.length - 1; bit++) {
           currents[bit] = junction(voltages[bit]! - voltages.at(-1)!, e).current;
@@ -2061,6 +2081,7 @@ export class CircuitSimulation {
       return { voltage, current: amperes, voltages, currents, charge: 0, ...memristors.get(i), ...lamps.get(i), ...fuses.get(i),
         ...(meter ? { averagePower: meter.average ?? meter.sum / this.steps } : {}),
         ...(e.kind === "decimal-display" || e.kind === "segment-display" ? { displayValue: digital[i]! } : {}),
+        ...(ledBrightness ? { ledBrightness } : {}),
         ...(e.kind === "relay" ? { relayPosition: relays.get(i)!.position } : {}) };
     });
     connectorCurrents(this.solverCircuit, elements, this.terminalKeys, this.connectorEdges);

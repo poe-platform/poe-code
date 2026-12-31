@@ -384,6 +384,26 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       emit(`<path d="M${f(middle - 2)} ${f(y)}v${f(span)}M${f(middle + 2)} ${f(y)}v${f(span)}" stroke="${palette.muted}"/>`);
       emit("</g>"); continue;
     }
+    if (element.kind === "led-matrix") {
+      const [columns, rows] = element.params as readonly [number, number], spacing = element.flags & 1 ? 16 : 32;
+      const rotated = Boolean(element.flags & 4096), width = (rotated ? rows : columns) * spacing, height = (rotated ? columns : rows) * spacing;
+      const bx = x + spacing / 2, by = y - spacing / 2;
+      emit(`<rect x="${bx}" y="${by}" width="${width}" height="${height}" rx="8" fill="${palette.surface}" stroke="${palette.border}"/>`);
+      for (let row = 0; row < rows; row++) for (let column = 0; column < columns; column++) {
+        let a = rotated ? row + 1 : column + 1, b = rotated ? column : row;
+        if (element.flags & 1024) a = (rotated ? rows + 1 : columns + 1) - a;
+        if (element.flags & 2048) b = (rotated ? columns - 1 : rows - 1) - b;
+        const brightness = measurement.ledBrightness?.[row * columns + column] ?? 0;
+        emit(`<circle data-led-pixel="${row * columns + column}" cx="${x + a * spacing}" cy="${y + b * spacing}" r="${spacing / 4}" fill="${brightness ? palette.accent : palette.border}" fill-opacity="${f(brightness || 1)}" stroke="none"/>`);
+      }
+      elementPins(element, circuit.flags).forEach(([px, py], pin) => {
+        const top = py < by, bottom = py > by + height, edgeX = top || bottom ? px : px < bx ? bx : bx + width;
+        const edgeY = top ? by : bottom ? by + height : py;
+        emit(`<path d="M${px} ${py}L${edgeX} ${edgeY}" stroke="${voltageColor(measurement.voltages[pin]!)}"/>`);
+        emit(`<circle cx="${px}" cy="${py}" r="2.5" fill="${palette.surface}"/>`);
+      });
+      emit("</g>"); continue;
+    }
     if (element.kind === "segment-display") {
       const spacing = element.flags & 1 ? 16 : 32, extra = element.params[1] === 1, diode = element.params[2] === 1;
       const rotated = Boolean(element.flags & 4096), columns = extra || diode ? 5 : 4, rows = extra && diode ? 5 : 4;

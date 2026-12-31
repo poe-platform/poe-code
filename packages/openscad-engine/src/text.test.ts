@@ -176,12 +176,12 @@ test.each([
   [position, size, offset, advance].forEach((vector, i) => vector.forEach((value, j) => expect(actual[i]![j]).toBeCloseTo(value, 3)));
 });
 
-test("exposes font metrics and supports first-class metric functions", async () => {
-  const result = await evaluateScad('f=fontmetrics;m=f(size=10);cube([m.nominal.ascent,m.nominal.descent,m.max.ascent,m.max.descent,m.interline]);echo(m.font.family,m.font.style,is_undef(textmetrics));');
+test("exposes font metrics through function literals", async () => {
+  const result = await evaluateScad('f=function(size)fontmetrics(size=size);m=f(size=10);cube([m.nominal.ascent,m.nominal.descent,m.max.ascent,m.max.descent,m.interline]);echo(m.font.family,m.font.style,is_undef(textmetrics));');
   expect(result.diagnostics).toEqual([]);
   const actual = result.scene[0]!.parameters.size as number[];
   [12.5733, -2.9433, 13.6109, -4.2114, 15.9709].forEach((value, i) => expect(actual[i]).toBeCloseTo(value, 3));
-  expect(result.echoes[0]!.text).toBe('ECHO: "Liberation Sans", "Regular", false');
+  expect(result.echoes[0]!.text).toBe('ECHO: "Liberation Sans", "Regular", true');
 });
 
 test("bounds text metric evaluation and yields for cancellation", async () => {

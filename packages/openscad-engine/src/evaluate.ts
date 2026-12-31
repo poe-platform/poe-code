@@ -57,7 +57,6 @@ function lookup(scope: Scope, name: string): { value: ScadValue } | undefined {
   let current: Scope | undefined = scope;
   while (current) {
     if (current.values.has(name)) return { value: current.values.get(name) };
-    if (!name.startsWith("$") && current.functions.has(name)) return { value: current.functions.get(name) };
     current = name.startsWith("$") ? current.dynamic : current.parent;
   }
   return undefined;
@@ -127,7 +126,6 @@ class Evaluator {
   private get(scope: Scope, name: string): ScadValue {
     const entry = lookup(scope, name);
     if (entry) return entry.value;
-    if (Object.hasOwn(this.builtins, name)) return { kind: "builtin", name };
     this.warn(`Ignoring unknown variable "${name}"`);
     return undefined;
   }
@@ -281,7 +279,7 @@ class Evaluator {
         const builtin = this.builtins[fn.name]!;
         if (fn.name === "is_undef" && arguments_.length === 1 && arguments_[0]!.value.kind === "identifier" && (arguments_[0]!.name === undefined || arguments_[0]!.name === "v")) {
           const name = arguments_[0]!.value.name;
-          return lookup(scope, name)?.value === undefined && !Object.hasOwn(this.builtins, name);
+          return lookup(scope, name)?.value === undefined;
         }
         const args = yield* this.arguments(arguments_, scope);
         const values: ScadValue[] = []; let position = 0;

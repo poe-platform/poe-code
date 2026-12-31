@@ -131,6 +131,37 @@ test("keeps functions and variables in their respective namespaces", async () =>
   expect(result.echoes.map(echo => echo.text)).toEqual(["ECHO: 2, 4"]);
 });
 
+test("named functions do not hide variables inherited from enclosing scopes", async () => {
+  const result = await evaluateScad(`
+    module thread(radius=5) {
+      function radius(i)=radius;
+      echo(radius(0),radius);
+    }
+    thread();
+    value=7;
+    module nested() { function value(x)=value+x; echo(value,value(3)); }
+    nested();
+  `);
+  // Recorded with native OpenSCAD 2021 and 2026.
+  expect(result.echoes.map(echo => echo.text)).toEqual(["ECHO: 5, 5", "ECHO: 7, 10"]);
+  expect(result.diagnostics).toEqual([]);
+});
+
+test("declared and builtin function names are not first-class variable values", async () => {
+  const result = await evaluateScad(`
+    function f(x)=x+1;
+    echo(f,is_undef(f),is_function(f));
+    alias=f; echo(alias(2));
+    echo(sin,is_undef(sin),is_function(sin));
+    echo(f(2),sin(30));
+  `);
+  expect(result.echoes.map(echo => echo.text)).toEqual([
+    "ECHO: undef, true, false", "ECHO: undef", "ECHO: undef, true, false", "ECHO: 3, 0.5"
+  ]);
+  expect(result.diagnostics.filter(diagnostic => diagnostic.message.includes("unknown variable"))).toHaveLength(5);
+  expect(result.diagnostics.filter(diagnostic => diagnostic.message.includes("unknown function"))).toHaveLength(1);
+});
+
 test("local function values shadow outer functions and tail calls do not consume call depth", async () => {
   const result = await evaluateScad(`
     function capture()=let(capture=function() 5) capture();

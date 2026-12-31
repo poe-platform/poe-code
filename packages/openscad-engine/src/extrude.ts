@@ -21,11 +21,28 @@ export function* linearExtrude(region: Region, height: number, direction: Vec3, 
   if (!Number.isSafeInteger(slices) || slices < 1) throw new RangeError("extrusion slices must be a positive integer");
   const refined: Region = { dimension: 2, contours: [] };
   for (const contour of region.contours) {
-    const lengths = contour.map((a, i) => Math.hypot(a[0] - contour[(i + 1) % contour.length]![0], a[1] - contour[(i + 1) % contour.length]![1]));
     const automatic = segments === undefined && quality[0] <= 0 && twist !== 0;
     const target = segments ?? (quality[0] > 0 ? quality[0] : automatic ? 360 / Math.max(0.01, quality[1]) : contour.length);
     if (!Number.isFinite(target) || target < 0) throw new RangeError("extrusion segments must be finite and nonnegative");
-    const subdivisions = lengths.map(length => automatic ? Math.max(1, Math.ceil(length * Math.max(1, ...scale) / Math.max(0.01, quality[2]))) : 1);
+    const lengths: number[] = [];
+    for (let i = 0; i < contour.length; i++) {
+      if (budget.step()) yield;
+      const a = contour[i]!, b = contour[(i + 1) % contour.length]!;
+      const x = b[0] - a[0], y = b[1] - a[1];
+      let length = Math.hypot(x, y) * Math.max(1, scale[0]);
+      // Unequal scaling acts after rotation: an edge can be longest at an
+      // interior slice. Uniform scaling has an exact endpoint shortcut.
+      if (scale[0] !== scale[1] && target > contour.length) {
+        length = Math.hypot(x, y);
+        for (let layer = 1; layer <= slices; layer++) {
+          if (budget.step()) yield;
+          const t = layer / slices, c = cosDegrees(-twist * t), s = sinDegrees(-twist * t);
+          length = Math.max(length, Math.hypot((x * c - y * s) * (1 + (scale[0] - 1) * t), (x * s + y * c) * (1 + (scale[1] - 1) * t)));
+        }
+      }
+      lengths.push(length);
+    }
+    const subdivisions = lengths.map(length => automatic ? Math.max(1, Math.ceil(length / Math.max(0.01, quality[2]))) : 1);
     let total = subdivisions.reduce((sum, count) => sum + count, 0);
     const refine = !automatic || total > Math.max(contour.length, Math.floor(target));
     if (refine) { subdivisions.fill(1); total = contour.length; }

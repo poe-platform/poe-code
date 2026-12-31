@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { PairPositioning, type GlyphPosition } from "./gpos.js";
+import { GlyphPositioning, type GlyphPosition } from "./gpos.js";
 import { evaluateScad, buildGeometry, meshVolume, meshBounds } from "./index.js";
 import fixtures from "./gpos-fixtures.json" with { type: "json" };
 import native from "./gpos.native.json" with { type: "json" };
@@ -36,18 +36,18 @@ const positions = (ids: number[]): GlyphPosition[] => ids.map(id => ({ id, x: 0,
 
 test("skips GDEF marks for pair selection while preserving their placement", () => {
   const tables = fontTables("ignore-marks"), glyphs = positions([2, 1, 3]);
-  expect(finish(new PairPositioning(tables.get("GPOS")!, tables.get("GDEF")).apply(glyphs, () => false, () => {}))).toBe(true);
+  expect(finish(new GlyphPositioning(tables.get("GPOS")!, tables.get("GDEF")).apply(glyphs, () => false, () => {}))).toBe(true);
   expect(glyphs.map(glyph => glyph.advanceX)).toEqual([40, 0, 0]);
 });
 
 test("keeps marks selected by the lookup's GDEF filtering set", () => {
   const tables = fontTables("mark-set"), glyphs = positions([2, 1, 3]);
-  finish(new PairPositioning(tables.get("GPOS")!, tables.get("GDEF")).apply(glyphs, () => false, () => {}));
+  finish(new GlyphPositioning(tables.get("GPOS")!, tables.get("GDEF")).apply(glyphs, () => false, () => {}));
   expect(glyphs.map(glyph => glyph.advanceX)).toEqual([0, 0, 0]);
 });
 
 test("bounds GPOS lookup scanning, allocation and cancellation", () => {
-  const tables = fontTables("pairs"), font = new PairPositioning(tables.get("GPOS")!);
+  const tables = fontTables("pairs"), font = new GlyphPositioning(tables.get("GPOS")!);
   for (const field of ["step", "allocate"] as const) {
     const reason = new Error(`stop ${field}`);
     const step = (): boolean => { if (field === "step") throw reason; return false; };
@@ -62,12 +62,12 @@ test("rejects out-of-table positioning offsets and unsupported extensions", () =
   const table = fontTables("pairs").get("GPOS")!;
   for (const field of [4, 6, 8]) {
     const bytes = table.slice(); new DataView(bytes.buffer).setUint16(field, 65535);
-    expect(() => finish(new PairPositioning(bytes).apply(positions([2, 3]), () => false, () => {}))).toThrow();
+    expect(() => finish(new GlyphPositioning(bytes).apply(positions([2, 3]), () => false, () => {}))).toThrow();
   }
   const bytes = fontTables("extension").get("GPOS")!, view = new DataView(bytes.buffer);
   const list = view.getUint16(8), lookup = list + view.getUint16(list + 2), extension = lookup + view.getUint16(lookup + 6);
   view.setUint16(extension + 2, 9);
-  expect(() => finish(new PairPositioning(bytes).apply(positions([2, 3]), () => false, () => {}))).toThrow("extension lookup");
+  expect(() => finish(new GlyphPositioning(bytes).apply(positions([2, 3]), () => false, () => {}))).toThrow("extension lookup");
 });
 
 test("applies a required kerning feature even when the optional feature list is empty", () => {
@@ -75,6 +75,6 @@ test("applies a required kerning feature even when the optional feature list is 
   const scripts = view.getUint16(4), script = scripts + view.getUint16(scripts + 6), language = script + view.getUint16(script);
   view.setUint16(language + 2, 0); view.setUint16(language + 4, 0);
   const glyphs = positions([2, 3]);
-  expect(finish(new PairPositioning(bytes).apply(glyphs, () => false, () => {}))).toBe(true);
+  expect(finish(new GlyphPositioning(bytes).apply(glyphs, () => false, () => {}))).toBe(true);
   expect(glyphs[0]!.advanceX).toBe(40);
 });

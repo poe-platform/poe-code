@@ -1,6 +1,6 @@
 import type { GeometryBudget } from "./geometry-budget.js";
 import { CffFont } from "./cff.js";
-import { PairPositioning, type GlyphPosition } from "./gpos.js";
+import { GlyphPositioning, type GlyphPosition } from "./gpos.js";
 import { GlyphSubstitution } from "./gsub.js";
 
 export interface FontPoint { x: number; y: number; on: boolean; cubic?: boolean }
@@ -21,7 +21,7 @@ export class OpenTypeFont {
   private readonly cmapFormat: number;
   private readonly cmapEnd: number;
   private readonly cff?: CffFont;
-  private readonly positioning?: PairPositioning;
+  private readonly positioning?: GlyphPositioning;
   private readonly substitution?: GlyphSubstitution;
   readonly outlineUnit: number;
 
@@ -49,7 +49,7 @@ export class OpenTypeFont {
     else { this.table("loca", (this.glyphCount + 1) * (this.longLocations ? 4 : 2)); this.table("glyf", 0); }
     this.outlineUnit = (cff ? 100 / 72 : 1.3888) / this.unitsPerEm;
     const gpos = this.tables.get("GPOS"), gdef = this.tables.get("GDEF");
-    if (gpos) this.positioning = new PairPositioning(bytes.subarray(gpos.offset, gpos.offset + gpos.length), gdef && bytes.subarray(gdef.offset, gdef.offset + gdef.length));
+    if (gpos) this.positioning = new GlyphPositioning(bytes.subarray(gpos.offset, gpos.offset + gpos.length), gdef && bytes.subarray(gdef.offset, gdef.offset + gdef.length));
     const gsub = this.tables.get("GSUB");
     if (gsub) this.substitution = new GlyphSubstitution(bytes.subarray(gsub.offset, gsub.offset + gsub.length), gdef && bytes.subarray(gdef.offset, gdef.offset + gdef.length));
     this.verticalMetricsCount = this.tables.has("vhea") ? this.view.getUint16(this.table("vhea", 36) + 34) : 0;

@@ -95,8 +95,9 @@ extension tables and GDEF mark filtering, shared with `textmetrics()`.
 Legacy CFF composite outlines and CFF2 default-instance outlines are supported,
 including variation blends at the default axis coordinates. Selecting variable
 font axes and complex-script shaping are not supported yet. Latin and default-script OpenType
-kerning supports explicit pairs, class pairs, extension lookups and GDEF mark
-filtering; placement and advance adjustments are shared with `textmetrics()`. The bundled font is distributed
+kerning supports single adjustments, explicit pairs, class pairs, contextual
+and chained contextual lookups, extensions and GDEF mark filtering; placement
+and advance adjustments are shared with `textmetrics()`. The bundled font is distributed
 under the SIL Open Font License in `OFL.txt`.
 For `import()` and `surface()`, pass `readFile` and optional `libraryPaths` to `buildGeometry`.
 3MF import supports core meshes and components with uniform face colors;

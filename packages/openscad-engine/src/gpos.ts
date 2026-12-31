@@ -2,15 +2,45 @@ import { OpenTypeLayout } from "./opentype-layout.js";
 
 export interface GlyphPosition { id: number; x: number; y: number; advanceX: number; advanceY: number; mark?: boolean }
 
-/** Design-unit pair positioning. Device hints do not affect unhinted outlines. */
-export class PairPositioning extends OpenTypeLayout {
+/** Design-unit kerning and contextual positioning; device hints do not affect outlines. */
+export class GlyphPositioning extends OpenTypeLayout {
+  private valueSize(format: number): number {
+    if (format > 255) throw new TypeError("invalid GPOS value format");
+    let size = 0;
+    for (let bit = 1; bit <= 128; bit *= 2) if (format & bit) size += 2;
+    return size;
+  }
+
+  private value(offset: number, format: number, glyph: GlyphPosition): number {
+    for (let bit = 0; bit < 8; bit++) if (format & (1 << bit)) {
+      const adjustment = this.view.getInt16(offset); offset += 2;
+      if (bit === 0) glyph.x += adjustment;
+      else if (bit === 1) glyph.y += adjustment;
+      else if (bit === 2) glyph.advanceX += adjustment;
+      else if (bit === 3) glyph.advanceY += adjustment;
+    }
+    return offset;
+  }
+
+  private single(offset: number, glyph: GlyphPosition): boolean {
+    const v = this.view, format = v.getUint16(offset), coverage = this.coverage(v, offset + v.getUint16(offset + 2), glyph.id);
+    if (coverage < 0) return false;
+    const valueFormat = v.getUint16(offset + 4), size = this.valueSize(valueFormat);
+    let value = offset + 6;
+    if (format === 2) {
+      const count = v.getUint16(value);
+      if (coverage >= count || value + 2 + count * size > v.byteLength) throw new TypeError("invalid GPOS single value count");
+      value += 2 + coverage * size;
+    } else if (format !== 1) throw new TypeError("unsupported GPOS single format");
+    this.value(value, valueFormat, glyph);
+    return true;
+  }
+
   private pair(offset: number, left: GlyphPosition, right: GlyphPosition): number {
     const v = this.view, format = v.getUint16(offset), coverage = this.coverage(v, offset + v.getUint16(offset + 2), left.id);
     if (coverage < 0) return 0;
     const firstFormat = v.getUint16(offset + 4), secondFormat = v.getUint16(offset + 6);
-    if ((firstFormat | secondFormat) > 255) throw new TypeError("invalid GPOS value format");
-    const size = (format: number): number => { let count = 0; for (let bit = 1; bit <= 128; bit *= 2) if (format & bit) count += 2; return count; };
-    const firstSize = size(firstFormat), secondSize = size(secondFormat), recordSize = firstSize + secondSize;
+    const firstSize = this.valueSize(firstFormat), secondSize = this.valueSize(secondFormat), recordSize = firstSize + secondSize;
     let value: number;
     if (format === 1) {
       const count = v.getUint16(offset + 8);
@@ -32,49 +62,125 @@ export class PairPositioning extends OpenTypeLayout {
       if (first >= rows || second >= columns || offset + 16 + rows * columns * recordSize > v.byteLength) throw new TypeError("invalid GPOS class matrix");
       value = offset + 16 + (first * columns + second) * recordSize;
     } else throw new TypeError("unsupported GPOS pair format");
-    for (const [glyph, format] of [[left, firstFormat], [right, secondFormat]] as const) {
-      for (let bit = 0; bit < 8; bit++) if (format & (1 << bit)) {
-        const adjustment = v.getInt16(value); value += 2;
-        if (bit === 0) glyph.x += adjustment;
-        else if (bit === 1) glyph.y += adjustment;
-        else if (bit === 2) glyph.advanceX += adjustment;
-        else if (bit === 3) glyph.advanceY += adjustment;
-      }
-    }
+    this.value(this.value(value, firstFormat, left), secondFormat, right);
     return secondFormat ? 2 : 1;
+  }
+
+  private *match(glyphs: GlyphPosition[], current: number, direction: -1 | 1, count: number, pattern: number, format: number, base: number, classes: number, flags: number, filter: number, step: () => boolean): Generator<void, number> {
+    const v = this.view;
+    if (pattern + count * 2 > v.byteLength) throw new TypeError("truncated GPOS context");
+    for (let i = 0; i < count; i++) {
+      do { if (step()) yield; current += direction; }
+      while (glyphs[current] && this.ignored(glyphs[current]!.id, flags, filter));
+      if (!glyphs[current]) return -1;
+      const expected = v.getUint16(pattern + i * 2), id = glyphs[current]!.id;
+      if (format === 3 ? this.coverage(v, base + expected, id) < 0 : (format === 2 ? this.glyphClass(v, classes, id) : id) !== expected) return -1;
+    }
+    return current;
+  }
+
+  private *context(type: number, offset: number, glyphs: GlyphPosition[], current: number, flags: number, filter: number, depth: number, step: () => boolean, allocate: (count: number) => void): Generator<void, number | null> {
+    const v = this.view, format = v.getUint16(offset), chained = type === 8;
+    if (format < 1 || format > 3) throw new TypeError("unsupported GPOS context format");
+    let set = offset, rules = 1, backClasses = 0, inputClasses = 0, lookClasses = 0;
+    if (format !== 3) {
+      const coverage = this.coverage(v, offset + v.getUint16(offset + 2), glyphs[current]!.id);
+      if (coverage < 0) return null;
+      let cursor = offset + 4;
+      if (format === 2) {
+        if (chained) { backClasses = offset + v.getUint16(cursor); cursor += 2; }
+        inputClasses = offset + v.getUint16(cursor); cursor += 2;
+        if (chained) { lookClasses = offset + v.getUint16(cursor); cursor += 2; }
+      }
+      const count = v.getUint16(cursor), index = format === 1 ? coverage : this.glyphClass(v, inputClasses, glyphs[current]!.id);
+      if (cursor + 2 + count * 2 > v.byteLength) throw new TypeError("truncated GPOS context sets");
+      if (index >= count) return null;
+      const relative = v.getUint16(cursor + 2 + index * 2);
+      if (!relative) return null;
+      set = offset + relative; rules = v.getUint16(set);
+      if (set + 2 + rules * 2 > v.byteLength) throw new TypeError("truncated GPOS context rules");
+    }
+    for (let rule = 0; rule < rules; rule++) {
+      if (step()) yield;
+      let cursor = format === 3 ? offset + 2 : set + v.getUint16(set + 2 + rule * 2);
+      if (chained) {
+        const count = v.getUint16(cursor); cursor += 2;
+        if ((yield* this.match(glyphs, current, -1, count, cursor, format, offset, backClasses, flags, filter, step)) < 0) continue;
+        cursor += count * 2;
+      }
+      const inputCount = v.getUint16(cursor); cursor += 2;
+      if (!inputCount) throw new TypeError("empty GPOS input context");
+      let recordCount = 0;
+      if (!chained) { recordCount = v.getUint16(cursor); cursor += 2; }
+      if (format === 3) {
+        if (this.coverage(v, offset + v.getUint16(cursor), glyphs[current]!.id) < 0) continue;
+        cursor += 2;
+      }
+      const last = yield* this.match(glyphs, current, 1, inputCount - 1, cursor, format, offset, inputClasses, flags, filter, step);
+      if (last < 0) continue;
+      cursor += (inputCount - 1) * 2;
+      if (chained) {
+        const count = v.getUint16(cursor); cursor += 2;
+        if ((yield* this.match(glyphs, last, 1, count, cursor, format, offset, lookClasses, flags, filter, step)) < 0) continue;
+        cursor += count * 2;
+        recordCount = v.getUint16(cursor); cursor += 2;
+      }
+      if (cursor + recordCount * 4 > v.byteLength) throw new TypeError("truncated GPOS sequence lookups");
+      allocate(inputCount);
+      const targets: number[] = [];
+      for (let i = current; i <= last; i++) {
+        if (step()) yield;
+        if (!this.ignored(glyphs[i]!.id, flags, filter)) targets.push(i);
+      }
+      for (let i = 0; i < recordCount; i++) {
+        if (step()) yield;
+        const sequence = v.getUint16(cursor + i * 4), lookup = v.getUint16(cursor + i * 4 + 2), target = targets[sequence];
+        if (target === undefined) throw new TypeError("invalid GPOS sequence index");
+        yield* this.lookup(lookup, glyphs, target, depth + 1, step, allocate);
+      }
+      return last + 1;
+    }
+    return null;
+  }
+
+  private *lookup(index: number, glyphs: GlyphPosition[], current: number, depth: number, step: () => boolean, allocate: (count: number) => void): Generator<void, number | null> {
+    if (depth > 32) throw new RangeError("GPOS lookup depth limit exceeded");
+    if (step()) yield;
+    const v = this.view, lookups = v.getUint16(8), lookupCount = v.getUint16(lookups);
+    if (index >= lookupCount) throw new TypeError("invalid GPOS lookup index");
+    const lookup = lookups + v.getUint16(lookups + 2 + index * 2), kind = v.getUint16(lookup), flags = v.getUint16(lookup + 2), count = v.getUint16(lookup + 4);
+    if (flags & 0xe0) throw new TypeError("invalid GPOS lookup flags");
+    const filter = flags & 16 ? v.getUint16(lookup + 6 + count * 2) : 0;
+    if (this.ignored(glyphs[current]!.id, flags, filter)) return null;
+    for (let i = 0; i < count; i++) {
+      if (step()) yield;
+      let offset = lookup + v.getUint16(lookup + 6 + i * 2), type = kind;
+      if (type === 9) {
+        if (v.getUint16(offset) !== 1 || v.getUint16(offset + 2) === 9) throw new TypeError("unsupported GPOS extension lookup");
+        type = v.getUint16(offset + 2); offset += v.getUint32(offset + 4);
+      }
+      if (type === 1) {
+        if (this.single(offset, glyphs[current]!)) return current + 1;
+      } else if (type === 2) {
+        let right = current + 1;
+        while (right < glyphs.length && this.ignored(glyphs[right]!.id, flags, filter)) { if (step()) yield; right++; }
+        if (right === glyphs.length) return null;
+        const consumed = this.pair(offset, glyphs[current]!, glyphs[right]!);
+        if (consumed) return consumed === 2 ? right + 1 : current + 1;
+      } else if (type === 7 || type === 8) {
+        const next = yield* this.context(type, offset, glyphs, current, flags, filter, depth, step, allocate);
+        if (next !== null) return next;
+      } else throw new TypeError("unsupported GPOS kerning lookup");
+    }
+    return null;
   }
 
   *apply(glyphs: GlyphPosition[], step: () => boolean, allocate: (count: number) => void): Generator<void, boolean> {
     const selected = yield* this.lookups([0x6b65726e], step, allocate); // kern
     if (!selected) return false;
-    const v = this.view, lookups = v.getUint16(8);
-    const lookupCount = v.getUint16(lookups);
     for (const index of [...selected].sort((a, b) => a - b)) {
       if (step()) yield;
-      if (index >= lookupCount) throw new TypeError("invalid GPOS lookup index");
-      const lookup = lookups + v.getUint16(lookups + 2 + index * 2), type = v.getUint16(lookup), flags = v.getUint16(lookup + 2), count = v.getUint16(lookup + 4);
-      if (flags & 0xe0) throw new TypeError("invalid GPOS lookup flags");
-      const filter = flags & 16 ? v.getUint16(lookup + 6 + count * 2) : 0;
-      if (type !== 2 && type !== 9) throw new TypeError("unsupported GPOS kerning lookup");
-      for (let i = 0; i + 1 < glyphs.length;) {
-        if (step()) yield;
-        if (this.ignored(glyphs[i]!.id, flags, filter)) { i++; continue; }
-        let right = i + 1;
-        while (right < glyphs.length && this.ignored(glyphs[right]!.id, flags, filter)) { if (step()) yield; right++; }
-        if (right === glyphs.length) break;
-        let consumed = 0;
-        for (let j = 0; j < count; j++) {
-          if (step()) yield;
-          let offset = lookup + v.getUint16(lookup + 6 + j * 2);
-          if (type === 9) {
-            if (v.getUint16(offset) !== 1 || v.getUint16(offset + 2) !== 2) throw new TypeError("unsupported GPOS extension lookup");
-            offset += v.getUint32(offset + 4);
-          }
-          consumed = this.pair(offset, glyphs[i]!, glyphs[right]!);
-          if (consumed) break;
-        }
-        i = consumed === 2 ? right + 1 : i + 1;
-      }
+      for (let i = 0; i < glyphs.length;) i = (yield* this.lookup(index, glyphs, i, 0, step, allocate)) ?? i + 1;
     }
     return true;
   }

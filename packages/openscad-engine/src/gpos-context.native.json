@@ -1,0 +1,1874 @@
+[
+  {
+    "name": "single",
+    "letters": "ABA",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ABA\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"ABA\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.8301,
+        -0.2778
+      ],
+      [
+        23.7559,
+        10.2836
+      ],
+      [
+        25.6944,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 225.8758818,
+    "bounds": {
+      "min": [
+        0.8333,
+        -0.2778,
+        0
+      ],
+      "max": [
+        24.5833,
+        10,
+        2
+      ]
+    }
+  },
+  {
+    "name": "single",
+    "letters": "BAB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"BAB\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"BAB\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.5523,
+        -0.2778
+      ],
+      [
+        25.1447,
+        10.2836
+      ],
+      [
+        24.7221,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 249.20504412065006,
+    "bounds": {
+      "min": [
+        0.5555,
+        -0.2778,
+        0
+      ],
+      "max": [
+        23.361,
+        10,
+        2
+      ]
+    }
+  },
+  {
+    "name": "single",
+    "letters": "AABA",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AABA\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"AABA\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.8301,
+        -0.2778
+      ],
+      [
+        32.6448,
+        10.2836
+      ],
+      [
+        34.5833,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 293.3916997,
+    "bounds": {
+      "min": [
+        0.8333,
+        -0.2778,
+        0
+      ],
+      "max": [
+        33.4722,
+        10,
+        2
+      ]
+    }
+  },
+  {
+    "name": "single",
+    "letters": "A B A",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"A B A\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"A B A\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.8301,
+        -0.2778
+      ],
+      [
+        40.4225,
+        10.2836
+      ],
+      [
+        42.361,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 225.8758818,
+    "bounds": {
+      "min": [
+        0.8333,
+        -0.2778,
+        0
+      ],
+      "max": [
+        41.2499,
+        10,
+        2
+      ]
+    }
+  },
+  {
+    "name": "context",
+    "letters": "ABA",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ABA\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"ABA\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        24.1726,
+        10.0058
+      ],
+      [
+        25.5555,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 225.87587580000007,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.8611,
+        10,
+        2
+      ]
+    }
+  },
+  {
+    "name": "context",
+    "letters": "BAB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"BAB\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"BAB\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        25.0058,
+        9.728
+      ],
+      [
+        24.9999,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 249.20503212059998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        23.361,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "context",
+    "letters": "AABA",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AABA\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"AABA\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        32.5059,
+        10.0058
+      ],
+      [
+        33.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 293.3916937,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        33.1944,
+        10,
+        2
+      ]
+    }
+  },
+  {
+    "name": "context",
+    "letters": "A B A",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"A B A\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"A B A\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        40.2836,
+        9.728
+      ],
+      [
+        41.6665,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 225.87587579999996,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        40.9721,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "classes",
+    "letters": "ABA",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ABA\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"ABA\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        22.7837,
+        9.728
+      ],
+      [
+        24.1666,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 225.87587579999996,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        23.4722,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "classes",
+    "letters": "BAB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"BAB\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"BAB\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        25.0058,
+        9.728
+      ],
+      [
+        24.9999,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 249.20503212059998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        23.361,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "classes",
+    "letters": "AABA",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AABA\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"AABA\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        31.117,
+        9.728
+      ],
+      [
+        32.4999,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 293.3916937,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        31.8055,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "classes",
+    "letters": "A B A",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"A B A\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"A B A\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        40.2836,
+        9.728
+      ],
+      [
+        41.6665,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 225.87587579999996,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        40.9721,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "pair",
+    "letters": "ABA",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ABA\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"ABA\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        22.5059,
+        9.728
+      ],
+      [
+        23.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 225.87587580000002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        23.1944,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "pair",
+    "letters": "BAB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"BAB\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"BAB\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        25.0058,
+        9.728
+      ],
+      [
+        24.9999,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 249.20503212059998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        23.361,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "pair",
+    "letters": "AABA",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AABA\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"AABA\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        30.8392,
+        9.728
+      ],
+      [
+        32.2221,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 293.39169369999996,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        31.5277,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "pair",
+    "letters": "A B A",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"A B A\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"A B A\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        40.2836,
+        9.728
+      ],
+      [
+        41.6665,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 225.87587579999996,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        40.9721,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "extension",
+    "letters": "ABA",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ABA\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"ABA\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        24.1726,
+        10.0058
+      ],
+      [
+        25.5555,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 225.87587580000007,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.8611,
+        10,
+        2
+      ]
+    }
+  },
+  {
+    "name": "extension",
+    "letters": "BAB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"BAB\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"BAB\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        25.0058,
+        9.728
+      ],
+      [
+        24.9999,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 249.20503212059998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        23.361,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "extension",
+    "letters": "AABA",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AABA\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"AABA\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        32.5059,
+        10.0058
+      ],
+      [
+        33.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 293.3916937,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        33.1944,
+        10,
+        2
+      ]
+    }
+  },
+  {
+    "name": "extension",
+    "letters": "A B A",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"A B A\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"A B A\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        40.2836,
+        9.728
+      ],
+      [
+        41.6665,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 225.87587579999996,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        40.9721,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ignore-marks",
+    "letters": "ABA",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ABA\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"ABA\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        22.9226,
+        9.728
+      ],
+      [
+        24.3055,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 225.87587580000007,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        23.6111,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ignore-marks",
+    "letters": "BAB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"BAB\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"BAB\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        25.0058,
+        9.728
+      ],
+      [
+        24.9999,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 249.20503212059998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        23.361,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ignore-marks",
+    "letters": "AABA",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AABA\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"AABA\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        31.2559,
+        9.728
+      ],
+      [
+        32.6388,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 293.3916937000001,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        31.9444,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "ignore-marks",
+    "letters": "A B A",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"A B A\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"A B A\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        22.9226,
+        9.728
+      ],
+      [
+        24.3055,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 225.87587580000007,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        23.6111,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "nested",
+    "letters": "ABA",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ABA\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"ABA\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        23.2003,
+        9.728
+      ],
+      [
+        24.5832,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 225.87587580000007,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        23.8888,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "nested",
+    "letters": "BAB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"BAB\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"BAB\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        25.0058,
+        9.728
+      ],
+      [
+        24.9999,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 249.20503212059998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        23.361,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "nested",
+    "letters": "AABA",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AABA\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"AABA\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        31.5336,
+        9.728
+      ],
+      [
+        32.9165,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 293.3916937,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        32.2221,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "nested",
+    "letters": "A B A",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"A B A\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"A B A\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        40.2836,
+        9.728
+      ],
+      [
+        41.6665,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 225.87587579999996,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        40.9721,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "sequence-1",
+    "letters": "ABA",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ABA\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"ABA\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        24.1726,
+        10.0058
+      ],
+      [
+        25.5555,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 225.87587580000007,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.8611,
+        10,
+        2
+      ]
+    }
+  },
+  {
+    "name": "sequence-1",
+    "letters": "BAB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"BAB\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"BAB\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        25.1447,
+        10.0058
+      ],
+      [
+        25.5555,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 249.20503212059995,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        23.4999,
+        10,
+        2
+      ]
+    }
+  },
+  {
+    "name": "sequence-1",
+    "letters": "AABA",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AABA\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"AABA\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        32.5059,
+        10.0058
+      ],
+      [
+        33.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 293.3916937,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        33.1944,
+        10,
+        2
+      ]
+    }
+  },
+  {
+    "name": "sequence-1",
+    "letters": "A B A",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"A B A\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"A B A\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        40.2836,
+        9.728
+      ],
+      [
+        41.6665,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 225.87587579999996,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        40.9721,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "sequence-2",
+    "letters": "ABA",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ABA\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"ABA\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        24.1726,
+        10.0058
+      ],
+      [
+        25.5555,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 225.87587580000007,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.8611,
+        10,
+        2
+      ]
+    }
+  },
+  {
+    "name": "sequence-2",
+    "letters": "BAB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"BAB\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"BAB\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        25.1447,
+        10.0058
+      ],
+      [
+        25.5555,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 249.20503212059995,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        23.4999,
+        10,
+        2
+      ]
+    }
+  },
+  {
+    "name": "sequence-2",
+    "letters": "AABA",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AABA\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"AABA\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        32.5059,
+        10.0058
+      ],
+      [
+        33.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 293.3916937,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        33.1944,
+        10,
+        2
+      ]
+    }
+  },
+  {
+    "name": "sequence-2",
+    "letters": "A B A",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"A B A\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"A B A\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        40.2836,
+        9.728
+      ],
+      [
+        41.6665,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 225.87587579999996,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        40.9721,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "sequence-3",
+    "letters": "ABA",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ABA\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"ABA\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        24.1726,
+        10.0058
+      ],
+      [
+        25.5555,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 225.87587580000007,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.8611,
+        10,
+        2
+      ]
+    }
+  },
+  {
+    "name": "sequence-3",
+    "letters": "BAB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"BAB\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"BAB\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        25.1447,
+        10.0058
+      ],
+      [
+        25.5555,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 249.20503212059995,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        23.4999,
+        10,
+        2
+      ]
+    }
+  },
+  {
+    "name": "sequence-3",
+    "letters": "AABA",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AABA\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"AABA\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        32.5059,
+        10.0058
+      ],
+      [
+        33.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 293.3916937,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        33.1944,
+        10,
+        2
+      ]
+    }
+  },
+  {
+    "name": "sequence-3",
+    "letters": "A B A",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"A B A\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"A B A\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        40.2836,
+        9.728
+      ],
+      [
+        41.6665,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 225.87587579999996,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        40.9721,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "chain-1",
+    "letters": "ABA",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ABA\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"ABA\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        24.1726,
+        10.0058
+      ],
+      [
+        25.5555,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 225.87587580000007,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.8611,
+        10,
+        2
+      ]
+    }
+  },
+  {
+    "name": "chain-1",
+    "letters": "BAB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"BAB\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"BAB\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        25.0058,
+        9.728
+      ],
+      [
+        24.9999,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 249.20503212059998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        23.361,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "chain-1",
+    "letters": "AABA",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AABA\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"AABA\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        32.5059,
+        10.0058
+      ],
+      [
+        33.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 293.3916937,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        33.1944,
+        10,
+        2
+      ]
+    }
+  },
+  {
+    "name": "chain-1",
+    "letters": "A B A",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"A B A\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"A B A\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        40.2836,
+        9.728
+      ],
+      [
+        41.6665,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 225.87587579999996,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        40.9721,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "chain-2",
+    "letters": "ABA",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ABA\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"ABA\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        24.1726,
+        10.0058
+      ],
+      [
+        25.5555,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 225.87587580000007,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.8611,
+        10,
+        2
+      ]
+    }
+  },
+  {
+    "name": "chain-2",
+    "letters": "BAB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"BAB\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"BAB\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        25.0058,
+        9.728
+      ],
+      [
+        24.9999,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 249.20503212059998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        23.361,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "chain-2",
+    "letters": "AABA",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AABA\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"AABA\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        32.5059,
+        10.0058
+      ],
+      [
+        33.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 293.3916937,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        33.1944,
+        10,
+        2
+      ]
+    }
+  },
+  {
+    "name": "chain-2",
+    "letters": "A B A",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"A B A\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"A B A\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        40.2836,
+        9.728
+      ],
+      [
+        41.6665,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 225.87587579999996,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        40.9721,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "chain-3",
+    "letters": "ABA",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"ABA\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"ABA\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        24.1726,
+        10.0058
+      ],
+      [
+        25.5555,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 225.87587580000007,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.8611,
+        10,
+        2
+      ]
+    }
+  },
+  {
+    "name": "chain-3",
+    "letters": "BAB",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"BAB\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"BAB\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        25.0058,
+        9.728
+      ],
+      [
+        24.9999,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 249.20503212059998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        23.361,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "chain-3",
+    "letters": "AABA",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"AABA\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"AABA\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        32.5059,
+        10.0058
+      ],
+      [
+        33.8888,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 293.3916937,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        33.1944,
+        10,
+        2
+      ]
+    }
+  },
+  {
+    "name": "chain-3",
+    "letters": "A B A",
+    "source": "use <fixture.otf> linear_extrude(2)text(\"A B A\",font=\"SCAD CFF Fixture\",size=10,$fn=32);m=textmetrics(\"A B A\",font=\"SCAD CFF Fixture\",size=10);echo(m.position,m.size,m.advance,m.offset);",
+    "metrics": [
+      [
+        0.6912,
+        0
+      ],
+      [
+        40.2836,
+        9.728
+      ],
+      [
+        41.6665,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "volume": 225.87587579999996,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        40.9721,
+        9.7222,
+        2
+      ]
+    }
+  }
+]

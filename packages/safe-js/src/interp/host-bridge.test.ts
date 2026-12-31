@@ -130,23 +130,57 @@ describe("host bridge", () => {
     ).resolves.toMatchObject({ returnValue: ["left", "right"] });
   });
 
-  it("replays returned methods that are already registered host capabilities", async () => {
+  it("restores completed returned-method results without requiring unused capabilities", async () => {
     const read = vi.fn(async () => 7);
     const service = { read };
-    const modules = { host: { services: { main: service }, client: async () => service } };
+    const client = vi.fn(async () => service);
+    const modules = { host: { services: { main: service }, client } };
     const source =
       'import {client} from "host"; const service=await client(); return await service.read();';
     const first = await run(source, { modules });
-    const snapshot = JSON.parse(await dump(first));
-    await expect(run(source, { modules, snapshot })).resolves.toMatchObject({
-      ok: true,
-      returnValue: 7
+    let snapshot = JSON.parse(await dump(first));
+    for (const options of [{modules}, {modules: {host: {client}}}, {}]) {
+      const restored = await run(source, {...options, snapshot});
+      expect(restored).toMatchObject({ok: true, returnValue: 7});
+      snapshot = JSON.parse(await dump(restored));
+    }
+    expect(client).toHaveBeenCalledOnce();
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["pending", "future"])("requires a returned capability for a %s call after restore", async phase => {
+    const entered = Promise.withResolvers<void>();
+    const pending = Promise.withResolvers<number>();
+    const read = vi.fn(async () => {
+      if (phase === "pending") {entered.resolve(); return pending.promise;}
+      return 7;
     });
-    expect(read).toHaveBeenCalledTimes(1);
-    await expect(
-      run(source, { modules: { host: { client: async () => service } }, snapshot })
-    ).rejects.toThrow(/capability/i);
-    expect(read).toHaveBeenCalledTimes(1);
+    const wait = async () => {entered.resolve(); return pending.promise;};
+    const service = {read};
+    const client = vi.fn(async () => service);
+    const source = `import {client,wait} from "host";const service=await client();
+      ${phase === "future" ? "await wait();" : ""}
+      try{return await service.read()}catch{return -1}`;
+    const first = run(source, {modules: {host: {services: {main: service}, client, wait}}});
+    let snapshot;
+    try {
+      await Promise.race([entered.promise, first.then(() => {throw new Error("Missing pending host call");})]);
+      snapshot = JSON.parse(await dump(first));
+    } finally {pending.resolve(7);}
+    expect(await first).toMatchObject({ok: true, returnValue: 7});
+    const resumedClient = vi.fn(async () => {throw new Error("Repeated client call");});
+    const resumedRead = vi.fn(async () => 7);
+    const resumedWait = async () => 0;
+    await expect(run(source, {snapshot, modules: {host: {client: resumedClient, wait: resumedWait}}}))
+      .rejects.toMatchObject({name: "HostCallResumabilityError", action: "external-reconciliation",
+        message: "Missing restored module operation 'host:services.main.read'."});
+    for (let cycle = 0; cycle < 2; cycle++)
+      expect(await run(source, {snapshot, modules: {host: {services: {main: {read: resumedRead}}, client: resumedClient, wait: resumedWait}}}))
+        .toMatchObject({ok: true, returnValue: 7});
+    expect(client).toHaveBeenCalledOnce();
+    expect(read).toHaveBeenCalledOnce();
+    expect(resumedClient).not.toHaveBeenCalled();
+    expect(resumedRead).toHaveBeenCalledTimes(2);
   });
 
   it("does not invoke array accessors while copying aggregate failures", async () => {

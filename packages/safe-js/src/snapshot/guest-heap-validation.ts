@@ -144,6 +144,18 @@ function validateDurationSettings(settings: Record<string, unknown>, resolve: (v
     }
 }
 
+function validateHostOutput(value: unknown, reference: (value: unknown, kinds?: string[]) => Record<string, unknown>): void {
+  const input = reference(value, ["host-input"]);
+  fields(input, ["kind", "index", "copied", "frames", "copies", "names"]);
+  const names = array(input.names);
+  const frames = array(input.frames);
+  const copied = record(reference(input.copied, ["object"]).entries);
+  if (names.length !== 1 || names[0] !== "value" ||
+      (input.index === 0 ? frames.length === 0 || Object.keys(copied).length !== 0
+        : input.index !== 1 || frames.length !== 0 || Object.keys(copied).length !== 1 || !Object.hasOwn(copied, "value")))
+    throw new TypeError("Invalid host output admission.");
+}
+
 function validateRelativeTimeMethod(node: Record<string, unknown>, reference: (value: unknown, kinds?: string[]) => Record<string, unknown>): void {
   if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid relative time frame.");
   const progress = record(reference(node.state, ["object"]).entries), index = integer(progress.index);
@@ -1186,7 +1198,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     if (node.kind === "pending-promise" && Object.hasOwn(node, "hostCall")) {
       const invocation = record(node.hostCall);
-      fields(invocation, ["id", "capability", "args", "callbacks"], ["nested"]);
+      fields(invocation, ["id", "capability", "args", "callbacks"], ["nested", "output"]);
+      if (invocation.output !== undefined) validateHostOutput(invocation.output, reference);
       if (invocation.nested !== undefined) for (const raw of array(invocation.nested)) {
         const frame = record(raw);
         if (typeof frame.source !== "string") throw new TypeError("Invalid nested source.");
@@ -1342,7 +1355,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               ? reference(progress.thenable) !== callee
               : callee.kind !== "promise-resolver" || reference(callee.promise) !== reference(progress.promise)))
               throw new TypeError("Invalid promise resolution callback owner.");
-          } else if (frame.kind === "reflection-frame" && frame.operation === "Host.await") {
+          } else if (frame.kind === "reflection-frame" && (frame.operation === "Host.await" || frame.operation === "Host.output")) {
             if (!["host-function", "module-function"].includes(String(callee.kind)))
               throw new TypeError("Invalid joined host callback owner.");
           } else {
@@ -2223,9 +2236,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if (["AsyncGenerator.next", "AsyncGenerator.return", "AsyncGenerator.throw"].includes(String(node.operation)))
       reference(node.returnValue, ["pending-promise", "guest-promise"]);
     else if (node.returnValue !== undefined) throw new TypeError("Unexpected native return value.");
-    if((!Object.hasOwn(reflectionPaths,String(node.operation)) && node.operation !== "Proxy.apply" && node.operation !== "Proxy.construct" && node.operation !== "Bound.construct" && node.operation !== "Class.construct" && node.operation !== "Function.construct" && node.operation !== "Promise.fulfill" && node.operation !== "Promise.aggregate" && node.operation !== "Promise.finally" && node.operation !== "Import" && node.operation !== "AsyncCleanup" && node.operation !== "AsyncGenerator.resume" && node.operation !== "Scope.dispose" && node.operation !== "Class.heritage" && node.operation !== "Class.key" && node.operation !== "Host.await") || !["key","read"].includes(String(node.phase)))throw new TypeError("Invalid reflection frame.");
+    if((!Object.hasOwn(reflectionPaths,String(node.operation)) && node.operation !== "Proxy.apply" && node.operation !== "Proxy.construct" && node.operation !== "Bound.construct" && node.operation !== "Class.construct" && node.operation !== "Function.construct" && node.operation !== "Promise.fulfill" && node.operation !== "Promise.aggregate" && node.operation !== "Promise.finally" && node.operation !== "Import" && node.operation !== "AsyncCleanup" && node.operation !== "AsyncGenerator.resume" && node.operation !== "Scope.dispose" && node.operation !== "Class.heritage" && node.operation !== "Class.key" && node.operation !== "Host.await" && node.operation !== "Host.output") || !["key","read"].includes(String(node.phase)))throw new TypeError("Invalid reflection frame.");
     reference(node.property,["object","guest-object"]);
-    if(!absent(node.state))reference(node.state, node.operation === "Host.await" ? ["pending-promise", "guest-promise"] : node.operation === "Eval.parse" ? ["object", "dynamic-compilation"] : node.operation === "Class.key" ? objectKinds : String(node.operation).startsWith("AsyncGenerator.") ? ["async-generator-driver"] : node.operation === "AsyncCleanup" || node.operation === "AsyncDisposableStack.disposeAsync" || node.operation === "Scope.dispose" ? ["async-cleanup"] : ["object","guest-object"]);
+    if(!absent(node.state))reference(node.state, node.operation === "Host.output" ? ["host-input"] : node.operation === "Host.await" ? ["pending-promise", "guest-promise"] : node.operation === "Eval.parse" ? ["object", "dynamic-compilation"] : node.operation === "Class.key" ? objectKinds : String(node.operation).startsWith("AsyncGenerator.") ? ["async-generator-driver"] : node.operation === "AsyncCleanup" || node.operation === "AsyncDisposableStack.disposeAsync" || node.operation === "Scope.dispose" ? ["async-cleanup"] : ["object","guest-object"]);
     if ((node.operation === "String.replace" || node.operation === "String.replaceAll") && !absent(node.state)) {
       const literal = record(reference(node.state, ["object"]).entries).literal;
       if (literal !== undefined) {
@@ -6587,6 +6600,10 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         for (const entry of entries) if (array(reference(entry, ["array"]).items).length !== 2) throw new TypeError("Invalid import attribute entry.");
         if (progress.property !== undefined) reference(progress.property, ["object"]);
       }
+    } else if (node.operation === "Host.output") {
+      if (node.call !== undefined || node.conversion !== undefined || node.phase !== "key" || typeof node.key !== "string")
+        throw new TypeError("Invalid host output continuation.");
+      validateHostOutput(node.state, reference);
     } else if (node.operation === "Host.await") {
       if (node.call !== undefined || node.conversion !== undefined || node.phase !== "key" || !absent(node.key))
         throw new TypeError("Invalid joined host continuation.");

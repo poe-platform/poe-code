@@ -6063,6 +6063,8 @@ async function invokeSandboxClosure(
         if (result instanceof Promise) result = await result;
         } catch (error) {
             if (nativeBudgetFrame && (nativeFrame !== undefined || consumer !== undefined) && callNode !== undefined &&
+                (!["Host.output", "Host.await"].includes(reflectionMethod ?? "") ||
+                  (nativeFrame as unknown as ReflectionFrame).operation === "Host.output" && (nativeFrame as unknown as ReflectionFrame).state !== undefined) &&
                 (helperMethod === undefined || (nativeFrame as unknown as IteratorHelperFrame).checkpoint === true || ["limit", "next-method", "close-method"].includes((nativeFrame as unknown as IteratorHelperFrame).phase)) &&
                 (!promiseThen || (nativeFrame as unknown as PromiseThenFrame).phase !== "capability") &&
                 (reflectionMethod !== "Promise.prototype.finally" || ((nativeFrame as unknown as ReflectionFrame).state as {phase?: string})?.phase !== "invoke") &&

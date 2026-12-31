@@ -26,7 +26,7 @@ import { guestProxyStates } from "./guest-proxy.js";
 import { prepareGuestProxyCall } from "./guest-proxy-call.js";
 import { sandboxGetProperty } from "./guest-proxy-get.js";
 import { invokeBuiltinClosure } from "./builtin-call.js";
-import { hostCapabilityIdentities, hostCallInvocations } from "./host-call-state.js";
+import { hostCapabilityIdentities, hostCallInvocations, type HostCallInvocation } from "./host-call-state.js";
 import { moduleFunctionOrigins } from "./module-function-origin.js";
 import { hostFunctionMetadata } from "./host-function-metadata.js";
 import { copyNativeDate, dateDataProperties } from "./date.js";
@@ -45,7 +45,7 @@ import { exportHostCapability, importHostCapability, isGuestHostObject, isLiveCa
 import { activeCancellation, awaitSandboxValue } from "./cancel.js";
 import { ordinaryHasInstance } from "./instanceof.js";
 import { attachErrorSpan, replaceErrorStack, type ErrorSourceSpan } from "../error/shape.js";
-import { SandboxError, type Budget, type CompileOwner, type CompileTicket } from "./budget.js";
+import { SandboxError, resumableBudgetErrors, type Budget, type CompileOwner, type CompileTicket } from "./budget.js";
 import {createRegexParseState, type RegexParseState} from "./regex/parse.js";
 import { CompileScope, regexCompiledData } from "./regex/compile-guard.js";
 import { arrayBufferDataProperties, arrayBufferLength, arrayBufferOptions, copyArrayBufferStorage, isSandboxArrayBuffer } from "./array-buffer.js";
@@ -162,6 +162,7 @@ export type RealmBridge = {
 
 export type HostBridgeOptions = {
   dataOnly?: true;
+  hostInputIdentity?: HostInputIdentity;
   prepareInputPromise?: RealmBridge["prepareInputPromise"];
   resources?: RunResources;
   realm?: RealmBridge;
@@ -234,22 +235,14 @@ export function wrapCallerInjectedBindings(
 ): Record<string, SandboxValue> {
   const operation = options.budget.acquireCompileOwner(false, options.compileOwner);
   const allocation = new HostCopyAllocation(options.budget, operation.owner, true);
-  options = { ...options, resources: options.resources ?? runResources.getStore(), registerCapabilities: true, compileOwner: operation.owner,
+  options = { ...options, hostInputIdentity: identity ?? options.hostInputIdentity, resources: options.resources ?? runResources.getStore(), registerCapabilities: true, compileOwner: operation.owner,
     prepareInputPromise: options.prepareInputPromise ?? options.realm?.prepareInputPromise };
   try {
     if (progress !== undefined) reconnectHostInput(progress, identity);
     if (progress?.section === "entry") options.budget.allocateArrayLength(progress.entry!.length);
     if (progress !== undefined) allocation.inputSymbols = hostInputStates.get(progress)!.symbols ??= new Set();
     const state: HostCopyState = { seen: progress === undefined ? new WeakMap<object, SandboxValue>() : hostInputStates.get(progress)!.seen, allocation, progress };
-    if (state.seen instanceof Map) for (const [native, copied] of state.seen) {
-      if (isSandboxArrayBuffer(native) && isSandboxArrayBuffer(copied) ||
-          isSandboxSharedArrayBuffer(native) && isSandboxSharedArrayBuffer(copied))
-        (state.float32Buffers ??= new WeakMap()).set(native, copied);
-      else if (isNumericTypedArray(native) && isNumericTypedArray(copied))
-        (state.float32Buffers ??= new WeakMap()).set(typedArrayStorage(native).buffer, typedArrayStorage(copied).buffer);
-      else if (isSandboxDataView(native) && isSandboxDataView(copied))
-        (state.float32Buffers ??= new WeakMap()).set(dataViewBuffer(native), dataViewBuffer(copied));
-    }
+    restoreHostCopyBuffers(state);
     const copied = (progress?.copied ?? {}) as Record<string, SandboxValue>;
     for (const value of Object.values(copied)) allocation.complete(value);
     if (progress !== undefined && progress.frames.length > 0) {
@@ -459,12 +452,25 @@ function wrapCallerInjectedFunction(
       options.realm?.assertActive();
       const waiting = context?.reflectionFrame?.operation === "Host.await" ? context.reflectionFrame : undefined;
       if (waiting !== undefined && isSandboxPromise(waiting.state)) return waiting.state;
+      const outputFrame = context?.reflectionFrame?.operation === "Host.output" ? context.reflectionFrame : undefined;
       const hostCalls = options.hostCalls?.disposed ? undefined : options.hostCalls;
       const operationLease = options.budget.acquireCompileOwner(false, options.compileOwner);
       const compilation = new CompileScope(operationLease.owner);
       let captured: ReturnType<RealmBridge["captureArguments"]> | undefined;
       try {
         if (options.signal?.aborted) throw readAbortReason(options.signal);
+        if (outputFrame?.state !== undefined) {
+          const record = hostCalls?.records.find(record => record.id === outputFrame.key);
+          if (record === undefined) throw new HostCallResumabilityError({id: String(outputFrame.key), lifecycle: "running"},
+            "external-reconciliation", "Missing host output journal record.");
+          hostCalls!.issue({moduleId: options.moduleId ?? "<bindings>", operation: options.operation ?? bindingName,
+            argumentDigest: record.argumentDigest, policy: declaredPolicy ?? "re-issue"}, record.id);
+          const value = copyHostCallOutput(outputFrame.state as unknown as HostInputProgress, context?.stack ?? [], options);
+          hostCalls!.settle(record, {status: "fulfilled", value});
+          hostCalls!.consume(record);
+          hostCalls!.releaseCompletedOutcome(record);
+          return value;
+        }
         if (context?.restoredHostCall !== undefined && hostCalls === undefined)
           throw new HostCallResumabilityError({id: context.restoredHostCall.id, lifecycle: "running"}, "external-reconciliation",
             "Restored host operation requires its recovery declaration.");
@@ -667,6 +673,8 @@ function wrapCallerInjectedFunction(
             callbacks.restored.map((invocation) => invocation.result)
           );
         const invocationArgs = cloneSandboxValue([...args], {compilation}) as SandboxValue[];
+        let invocation: HostCallInvocation | undefined;
+        let output = context?.restoredHostCall?.output;
         const result = executeHostCall(
           issued.record,
           context?.restoredHostCall === undefined ? issued.restored : "continuation",
@@ -677,7 +685,14 @@ function wrapCallerInjectedFunction(
           context?.span,
           callbacks,
           hostOperationReplayHandlers.get(value)?.bind(undefined, hostArgs),
-          awaitResult && waiting === undefined
+          awaitResult && waiting === undefined,
+          output,
+          progress => {
+            output = progress;
+            if (invocation !== undefined) invocation.output = progress;
+            const frame = outputFrame ?? (issued.record.asynchronous === false ? waiting : undefined);
+            if (frame !== undefined) {frame.operation = "Host.output"; frame.key = issued.record.id; frame.state = progress as unknown as SandboxValue;}
+          }
         );
         // The restored promise owns this internal reissue before the async bridge returns it.
         if (context?.restoredHostCall !== undefined && isSandboxPromise(result)) observeSandboxPromise(result, true);
@@ -685,7 +700,7 @@ function wrapCallerInjectedFunction(
         const identity = isSandboxClosure(closure) ? hostCapabilityIdentities.get(closure) : undefined;
         const capability = identity === undefined ? undefined : hostCalls.resolveCapability(identity);
         if (capability !== undefined) {
-          const invocation = {id: issued.record.id, capability, args: invocationArgs, callbacks: callbacks.outcomes, ...(nested === undefined ? {} : {nested})};
+          invocation = {id: issued.record.id, capability, args: invocationArgs, callbacks: callbacks.outcomes, ...(!isSandboxPromise(result) || output === undefined ? {} : {output}), ...(nested === undefined ? {} : {nested})};
           if (isSandboxPromise(result)) {
             hostCallInvocations.set(result, invocation);
             if (context?.restoredHostCall === undefined) hostCalls.pendingPromises.set(issued.record.id, result);
@@ -721,7 +736,7 @@ function wrapCallerInjectedFunction(
     name: bindingName,
     properties: (closure) => {
       state.seen.set(value, closure);
-      if (awaitResult && options.hostCalls !== undefined) reflectionMethods.set(closure, "Host.await");
+      if (options.hostCalls !== undefined) reflectionMethods.set(closure, awaitResult ? "Host.await" : "Host.output");
       // Constructor callbacks are operations, not host function property sources.
       if (validateResult !== undefined) return {};
       if (options.registerCapabilities) {
@@ -781,9 +796,38 @@ function executeHostCall(
   span?: ErrorSourceSpan,
   callbacks?: HostCallbacks,
   onReplay?: (outcome: HostCallOutcome) => void,
-  awaitResult = false
+  awaitResult = false,
+  output?: HostInputProgress,
+  saveOutput?: (progress: HostInputProgress) => void
 ): SandboxValue {
   const hostCalls = options.hostCalls as HostCallJournal;
+  const admit = (value: unknown): SandboxValue => {
+    if (output === undefined) {
+      output = {names: ["value"], index: 0, copied: {}, copies: [], frames: [{input: value,
+        kind: (typeof value === "object" && value !== null) || typeof value === "function" ? "unsupported" : "value", index: 0, descriptorUnits: 0}]};
+      hostInputStates.set(output, {seen: new Map(), identity: options.hostInputIdentity});
+      saveOutput?.(output);
+    }
+    return copyHostCallOutput(output, stackFrames, options);
+  };
+  const admitAsync = (value: unknown): HostCallOutcome | Promise<never> => {
+    try {return {status: "fulfilled", value: admit(value)};}
+    catch (error) {
+      if (error instanceof SandboxError && error.code === "budgetExceeded") {
+        SandboxJobQueue.requestFailureCheckpoint();
+        return Promise.resolve(SandboxJobQueue.checkpoint()).then(() => {throw error;});
+      }
+      if (isFatalBridgeError(error)) throw error;
+      return {status: "rejected", reason: createHostErrorValue(error, stackFrames, options, span)};
+    }
+  };
+  if (output !== undefined) {
+    if (record.asynchronous) return createHostCallPromise(record, Promise.resolve().then(() => admitAsync(undefined)), hostCalls);
+    const value = admit(undefined);
+    hostCalls.settle(record, {status: "fulfilled", value});
+    hostCalls.consume(record);
+    return value;
+  }
   let replayed: HostCallOutcome | undefined;
   try {
     replayed = restored ? hostCalls.replayOutcome(record) : undefined;
@@ -892,7 +936,7 @@ function executeHostCall(
 
   if (!isPromiseLike(result)) {
     record.asynchronous = false;
-    const value = copyHostValueToSandbox(result, stackFrames, {...options, registerCapabilities: false}, {seen: new WeakMap()}, "<root>");
+    const value = admit(result);
     hostCalls.settle(record, { status: "fulfilled", value });
     hostCalls.consume(record);
     return value;
@@ -904,23 +948,7 @@ function executeHostCall(
   // awaitResult retains that job, so its cancellation must remain immediate.
   const outcome = wrapHostPromiseWithSignal(Promise.resolve(result), options.signal,
     awaitResult || options.signal === undefined ? undefined : captureJobScheduler()).then(
-    (value): HostCallOutcome => {
-      try {
-        return {
-          status: "fulfilled",
-          value: copyHostValueToSandbox(value, stackFrames, {...options, registerCapabilities: false}, {seen: new WeakMap()}, "<root>")
-        };
-      } catch (error) {
-        if (isFatalBridgeError(error)) {
-          throw error;
-        }
-
-        return {
-          status: "rejected",
-          reason: createHostErrorValue(error, stackFrames, options, span)
-        };
-      }
-    },
+    admitAsync,
     (error): HostCallOutcome | Promise<never> => {
       if (isFatalBridgeError(error)) {
         return Promise.reject(error);
@@ -935,6 +963,33 @@ function executeHostCall(
     }
   );
   return createHostCallPromise(record, outcome, hostCalls);
+}
+
+function copyHostCallOutput(progress: HostInputProgress, stack: readonly string[], options: HostBridgeOptions): SandboxValue {
+  reconnectHostInput(progress, options.hostInputIdentity);
+  const operation = options.budget.acquireCompileOwner(false, options.compileOwner);
+  const allocation = new HostCopyAllocation(options.budget, operation.owner);
+  const saved = hostInputStates.get(progress)!;
+  allocation.inputSymbols = saved.symbols ??= new Set();
+  const copied = progress.copied as SandboxObject;
+  const state: HostCopyState = {seen: saved.seen, allocation, progress};
+  restoreHostCopyBuffers(state);
+  try {
+    for (const frame of progress.frames) if (frame.copy !== undefined) allocation.borrow(frame.copy);
+    if (progress.index === 0) {
+      copied.value = copyHostValueToSandbox(progress.frames[0]!.input, stack,
+        {...options, registerCapabilities: false, compileOwner: operation.owner}, state, "<root>");
+      progress.index = 1;
+      saved.seen.clear();
+      saved.symbols?.clear();
+    }
+    allocation.commit(measureSandboxData([copied.value], {...defaultDataMeasurementOptions,
+      ignoreHostObjectPrototypes: true, excludedValues: allocation.references}));
+    return copied.value;
+  } catch (error) {
+    if (error instanceof SandboxError && error.code === "budgetExceeded") resumableBudgetErrors.add(error);
+    throw error;
+  } finally {allocation.dispose(); operation.release();}
 }
 
 function restoreReplayedHostState(
@@ -1583,6 +1638,18 @@ type HostCopyState = {
   sharedBufferSizes?: WeakMap<object, number>;
   allocation?: HostCopyAllocation;
 };
+
+function restoreHostCopyBuffers(state: HostCopyState): void {
+  if (state.seen instanceof Map) for (const [native, copied] of state.seen) {
+    if (isSandboxArrayBuffer(native) && isSandboxArrayBuffer(copied) ||
+        isSandboxSharedArrayBuffer(native) && isSandboxSharedArrayBuffer(copied))
+      (state.float32Buffers ??= new WeakMap()).set(native, copied);
+    else if (isNumericTypedArray(native) && isNumericTypedArray(copied))
+      (state.float32Buffers ??= new WeakMap()).set(typedArrayStorage(native).buffer, typedArrayStorage(copied).buffer);
+    else if (isSandboxDataView(native) && isSandboxDataView(copied))
+      (state.float32Buffers ??= new WeakMap()).set(dataViewBuffer(native), dataViewBuffer(copied));
+  }
+}
 
 function checkHostBufferAllocation(buffer: ArrayBufferLike, view: object | undefined, budget: Budget, state: HostCopyState): void {
   const length = arrayBufferLength(buffer);

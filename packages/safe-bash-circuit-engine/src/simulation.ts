@@ -1,5 +1,5 @@
 import { batteryVoltage } from "./battery.js";
-import { evaluateExpression, type ExpressionValue } from "./expression.js";
+import { evaluateExpression, type ExpressionValue, type CircuitExpression } from "./expression.js";
 import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, type CircuitState, type ElementState, type Point } from "./types.js";
 import { ScopeHistory } from "./scope-history.js";
 import { elementPins } from "./geometry.js";
@@ -279,12 +279,17 @@ export class CircuitSimulation {
       if (!model) continue;
       const nodeKey = (node: number): string => node === 0 ? "ground" : `subcircuit:${index}:${node}`;
       ports.set(index, model.ports.map(port => nodeKey(port.node)));
+      const unijunction = elements[index]!.type === "Unijunction";
+      const localExpression = (value: CircuitExpression): CircuitExpression => typeof value !== "object" ? value
+        : { op: value.op, args: value.op === "i" ? [`subcircuit${index}_${value.args[0]}`] : value.args.map(localExpression) };
       for (const element of model.circuit.elements) {
         if (elements.length >= this.limits.maxElements) throw new Error("circuit element limit exceeded");
         const pins = elementPins(element, circuit.flags);
         if (!element.localNodes || element.localNodes.length !== pins.length) throw new Error("subcircuit terminal/node count mismatch");
-        if (element.expression) throw new Error("unsupported subcircuit controlled expression");
-        const instance = { ...element };
+        if (element.expression && !unijunction) throw new Error("unsupported subcircuit controlled expression");
+        const instance = { ...element,
+          ...(unijunction && element.label ? { label: `subcircuit${index}_${element.label}` } : {}),
+          ...(unijunction && element.expression ? { expression: localExpression(element.expression) } : {}) };
         internalNodes.set(instance, element.localNodes.map(nodeKey));
         elements.push(instance);
       }
@@ -656,7 +661,7 @@ export class CircuitSimulation {
       const count = e.kind === "custom-logic" ? e.customLogic!.triState ? 0 : e.customLogic!.outputs.length : e.kind === "loadable-counter" ? e.params[0]! + 1 : e.kind === "adder" ? e.params[0]! + 1 : e.kind === "digital-comparator" ? 3 : e.kind === "bus-input" ? e.params[0]! : e.kind === "shift-register" ? e.type === "PisoShift" ? 1 : e.params[0]! : e.kind === "dac" ? 1 : e.kind === "adc" ? e.params[0]! : e.kind === "multiplexer" ? e.params[1] === 2 ? e.params[2]! : 1 : e.kind === "demultiplexer" ? 2 ** e.params[0]! : e.kind === "segment-decoder" ? 7 : e.kind === "vco" ? 3 : e.kind === "flip-flop" ? 2 : (e.kind === "decade" || e.kind === "binary-counter" || e.kind === "latch") ? e.params[0]! : ["battery", "sequence-generator", "controlled-voltage", "photocurrent", "ammeter", "wattmeter", "voltage", "rail", "sweep", "am-source", "fm-source", "opamp", "comparator", "norton", "phase-comparator", "current-conveyor", "logic-input", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind) ? 1 : 0;
       const offset = size; size += count; return count ? offset : -1;
     });
-    for (const [i, e] of circuit.elements.entries()) if (!internalNodes.has(e) && e.label && ["label", "probe", "ammeter"].includes(e.kind)) {
+    for (const [i, e] of circuit.elements.entries()) if ((!internalNodes.has(e) || e.type === "UJTCurrent") && e.label && ["label", "probe", "ammeter"].includes(e.kind)) {
       const key = `${e.kind === "ammeter" ? "i" : "v"}:${e.label}`;
       if (this.expressionReferences.has(key) && e.kind !== "label") throw new Error(`ambiguous controlled reference '${e.label}'`);
       this.expressionReferences.set(key, i);
@@ -2496,11 +2501,12 @@ export class CircuitSimulation {
     });
     connectorCurrents(this.solverCircuit, elements, this.terminalKeys, this.connectorEdges);
     for (let i = 0; i < elements.length; i++) {
-      const charge = this.state.elements[i]!.charge + (this.solverCircuit.elements[i]!.kind === "subcircuit" && ["dar", "402"].includes(this.solverCircuit.elements[i]!.type)
+      const unijunction = this.solverCircuit.elements[i]!.type === "Unijunction";
+      const charge = this.state.elements[i]!.charge + (unijunction ? elements[i]!.currents[0]! : this.solverCircuit.elements[i]!.kind === "subcircuit" && ["dar", "402"].includes(this.solverCircuit.elements[i]!.type)
         ? elements[i]!.currents[this.solverCircuit.elements[i]!.type === "dar" ? 1 : 4]! : elements[i]!.current) * timeStep;
       if (!Number.isFinite(charge)) throw new Error("circuit numerical overflow");
       elements[i] = { ...elements[i]!, charge };
-      if (["gyrator", "scr", "triac"].includes(this.solverCircuit.elements[i]!.kind) || this.solverCircuit.elements[i]!.expression !== undefined && this.solverCircuit.elements[i]!.params[0]) {
+      if (unijunction || ["gyrator", "scr", "triac"].includes(this.solverCircuit.elements[i]!.kind) || this.solverCircuit.elements[i]!.expression !== undefined && this.solverCircuit.elements[i]!.params[0]) {
         const pin = this.solverCircuit.elements[i]!.expression !== undefined ? this.solverCircuit.elements[i]!.params[0]! : this.solverCircuit.elements[i]!.kind === "gyrator" ? 1 : 2;
         const secondaryCharge = (this.state.elements[i]!.secondaryCharge ?? 0) + elements[i]!.currents[pin]! * timeStep;
         if (!Number.isFinite(secondaryCharge)) throw new Error("circuit numerical overflow");

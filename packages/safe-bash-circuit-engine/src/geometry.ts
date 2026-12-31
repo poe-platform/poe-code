@@ -3,6 +3,13 @@ import type { CircuitElement, Point } from "./types.js";
 /** Terminal locations in the source coordinate system, shared by solver and drawing. */
 export function elementPins(element: CircuitElement, circuitFlags = 0): readonly Point[] {
   if (["text", "box", "line", "scope"].includes(element.kind)) return [];
+  if (element.type === "Unijunction" && element.kind === "subcircuit") {
+    const dx = element.end[0] - element.start[0], dy = element.end[1] - element.start[1], length = Math.hypot(dx, dy);
+    if (!length) throw new Error(`line ${element.line}: unijunction requires a direction`);
+    const offset = 32 * Math.sign(dy || dx) * (element.flags & 2 ? -1 : 1);
+    return [element.start, [element.end[0] + Math.trunc(-dy / length * offset),
+      element.end[1] + Math.trunc(dx / length * offset)], element.end];
+  }
   if (element.type === "402" && element.kind === "subcircuit") {
     const [x, y] = element.start, dx = element.end[0] - x, dy = element.end[1] - y, length = Math.hypot(dx, dy);
     if (!length) throw new Error(`line ${element.line}: OTA requires a direction`);

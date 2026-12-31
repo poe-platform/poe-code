@@ -126,7 +126,7 @@ function readRecords(root: XmlElement, limits: CircuitLimits, models: Map<string
     }
     if (name === "adj") continue;
     if (++budget.count > limits.maxElements || records.length > limits.maxElements) throw new Error("circuit element limit exceeded");
-    if ((element.children.length && name !== "cr" && name !== "Comparator" && name !== "nor" && name !== "Scope" && name !== "cc" && name !== "Optocoupler" && name !== "IGBT" && name !== "dar" && name !== "OTA") || (element.text.trim() && name !== "rw" && name !== "ROM" && name !== "SRAM" && name !== "ins" && name !== "Battery")) throw new Error(`unsupported nested content in <${name}>`);
+    if ((element.children.length && name !== "cr" && name !== "Comparator" && name !== "nor" && name !== "Scope" && name !== "cc" && name !== "Optocoupler" && name !== "IGBT" && name !== "dar" && name !== "OTA" && name !== "Unijunction") || (element.text.trim() && name !== "rw" && name !== "ROM" && name !== "SRAM" && name !== "ins" && name !== "Battery")) throw new Error(`unsupported nested content in <${name}>`);
     const attributes = new Map(element.attributes.map(a => [a.name, a.value]));
     const get = (key: string, fallback = ""): string => {
       const value = attributes.get(key); attributes.delete(key); return value ?? fallback;
@@ -143,7 +143,20 @@ function readRecords(root: XmlElement, limits: CircuitLimits, models: Map<string
     const flagValue = Number(flags);
     if (!Number.isSafeInteger(flagValue) || flagValue < 0) throw new Error(`invalid flags on <${name}>`);
     let params: string[];
-    if (name === "OTA") {
+    if (name === "Unijunction") {
+      budget.count += 7;
+      if (budget.count > limits.maxElements) throw new Error("circuit element limit exceeded");
+      if (element.children.length > 1) throw new Error("invalid unijunction saved state");
+      let saved = "0";
+      for (const child of element.children) {
+        const fields = new Map(child.attributes.map(a => [a.name, a.value]));
+        if (child.name !== "c" || child.namespace || child.children.length || child.text.trim()
+          || fields.get("ix") !== "5" || [...fields.keys()].some(key => key !== "ix" && key !== "vd"))
+          throw new Error("invalid unijunction saved state");
+        saved = fields.get("vd") ?? "0";
+      }
+      params = [saved];
+    } else if (name === "OTA") {
       budget.count += 18;
       if (budget.count > limits.maxElements) throw new Error("circuit element limit exceeded");
       const saved = new Map<number, Map<string, string>>();

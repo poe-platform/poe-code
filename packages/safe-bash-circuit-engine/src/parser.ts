@@ -5,7 +5,7 @@ import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, t
 
 const kinds: Readonly<Record<string, ElementKind>> = {
   "212": "controlled-voltage", "213": "controlled-current", cv: "controlled-voltage", ci: "controlled-current",
-  "405": "led-matrix", LEDArray: "led-matrix", "208": "custom-logic", cl: "custom-logic", SeqGen: "sequence-generator", "402": "subcircuit", dar: "subcircuit", IGBT: "subcircuit", Optocoupler: "subcircuit", cc: "subcircuit", ins: "instruction-display", FullAdder: "adder", HalfAdder: "adder", bli: "bus-input", bs: "bus-splitter", dcmp: "digital-comparator",
+  "405": "led-matrix", LEDArray: "led-matrix", "208": "custom-logic", cl: "custom-logic", SeqGen: "sequence-generator", "402": "subcircuit", dar: "subcircuit", IGBT: "subcircuit", Optocoupler: "subcircuit", Unijunction: "subcircuit", cc: "subcircuit", ins: "instruction-display", FullAdder: "adder", HalfAdder: "adder", bli: "bus-input", bs: "bus-splitter", dcmp: "digital-comparator",
   "206": "triac", "203": "diac", "177": "scr", "173": "triode", "169": "tapped-transformer",
   "427": "three-phase-motor", ThreePhaseMotor: "three-phase-motor", DCMotor: "dc-motor", "425": "relay-coil", RelayCoil: "relay-coil", "426": "relay-contact", RelayContact: "relay-contact", Battery: "battery", Fuse: "fuse", "181": "lamp", WattmeterTrue: "wattmeter",
   w: "wire", rw: "wire", g: "ground", r: "resistor", ThermistorNTC: "resistor", m: "memristor", c: "capacitor", pc: "capacitor", l: "inductor", T: "transformer", cr: "crystal", Gyrator: "gyrator",
@@ -152,6 +152,25 @@ function parseRecords(parsed: XmlCircuitRecords, limits: CircuitLimits, xml: boo
       const count = customLogic!.outputs.length;
       if (!xml && words.length !== 7 + count) fail("invalid custom logic saved output count");
       params = [high, ...Array.from({ length: count }, (_, pin) => xml ? 0 : number(7 + pin))];
+    } else if (type === "Unijunction") {
+      if (flags & ~7175) fail("unsupported unijunction flags");
+      if (!xml) fail("unsupported legacy unijunction record");
+      params = [number(6, 0)];
+      // Public child-state exports and loaded terminal measurements identify
+      // a diode, two base resistances and a nonlinear feedback conductance.
+      displayFlags |= 64;
+      builtIn = Object.freeze({ width: 1, height: 2,
+        ports: Object.freeze([1, 2, 3].map(node => Object.freeze({ node, label: "", side: 2, position: 0 }))),
+        circuit: Object.freeze({ timeStep, elements: Object.freeze([
+          internal("diode", "d", [.805904783, 0, 0, 0, .046557, 2.13e-11], [1, 4]),
+          internal("voltage", "v", [0, 40, 0, 0, 0, .5, 38.15], [7, 2]),
+          Object.freeze({ ...internal("ammeter", "UJTCurrent", [0], [4, 5]), label: "emitter" }),
+          Object.freeze({ ...internal("controlled-voltage", "cv", [0], [0, 6]), expression: parseExpression("1000*i(emitter)") }),
+          internal("resistor", "r", [2518], [3, 5]),
+          Object.freeze({ ...internal("controlled-current", "213", [6], [5, 7, 5, 7, 6, 0, 7, 5]),
+            expression: parseExpression(".00028*(a-b)+.00575*(c-d)*(e-f)") }),
+          Object.freeze({ ...internal("capacitor", "c", [35e-12, params[0]!, 0, 0], [5, 7]), flags: 2 })
+        ]) }) });
     } else if (type === "402") {
       if (flags & ~7175) fail("unsupported OTA flags");
       // Differential pair and current mirrors reconstructed from exposed

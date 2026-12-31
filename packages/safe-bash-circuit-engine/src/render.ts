@@ -51,7 +51,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         top: Math.min(...outline.map(p => p[1])), bottom: Math.max(...outline.map(p => p[1])) });
       return [...elementPins(e, circuit.flags), ...outline];
     }
-    if (e.type === "dar" && e.kind === "subcircuit") return elementPins(e, circuit.flags);
+    if ((e.type === "dar" || e.type === "Unijunction") && e.kind === "subcircuit") return elementPins(e, circuit.flags);
     if (e.kind === "subcircuit") {
       const spacing = e.type !== "Optocoupler" && e.flags & 2 ? 16 : 32, rotated = e.type !== "Optocoupler" && Boolean(e.flags & 4096), model = e.subcircuit!;
       const left = e.start[0] + spacing / 2, top = e.start[1] - spacing / 2;
@@ -151,10 +151,35 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       const key = point.join(","), previous = connections.get(key);
       connections.set(key, { x: point[0], y: point[1], count: (previous?.count ?? 0) + 1 });
     }
-    const name = element.type === "402" ? "OTA" : element.type === "dar" ? `${element.params[0] === 1 ? "NPN" : "PNP"} Darlington` : element.type === "IGBT" ? "IGBT" : element.type === "Optocoupler" ? "optocoupler" : element.kind === "transistor" ? element.params[0] === 1 ? "NPN" : "PNP"
+    const name = element.type === "Unijunction" ? "Unijunction" : element.type === "402" ? "OTA" : element.type === "dar" ? `${element.params[0] === 1 ? "NPN" : "PNP"} Darlington` : element.type === "IGBT" ? "IGBT" : element.type === "Optocoupler" ? "optocoupler" : element.kind === "transistor" ? element.params[0] === 1 ? "NPN" : "PNP"
       : element.kind === "mosfet" ? element.flags & 1 ? "P-MOSFET" : "N-MOSFET"
         : element.kind === "jfet" ? element.flags & 1 ? "P-JFET" : "N-JFET" : element.kind === "norton" ? "Norton" : element.kind;
     emit(`<g data-element="${index}" data-kind="${element.kind}" stroke="${color}"><title>${escape(`${name}: ${formatQuantity(measurement.voltage, "V")}, ${formatQuantity(measurement.current, "A")}`)}</title>`);
+    if (element.type === "Unijunction") {
+      const pins = elementPins(element, circuit.flags), side = Math.sign(dy || dx) * (element.flags & 2 ? -1 : 1);
+      const point = (along: number, across: number): Point => [x + (dx * along - dy * across * side) / length, y + (dy * along + dx * across * side) / length];
+      const p = (along: number, across: number): string => point(along, across).map(f).join(" ");
+      const channel = Math.max(0, length - 12), elbow = Math.max(0, length - 28);
+      emit(`<path d="M${f(x)} ${f(y)}L${p(elbow, 0)}L${p(channel, 16)}"/>`);
+      emit(`<polygon points="${p(channel, 16)} ${p(channel - 8, 12)} ${p(channel - 4, 8)}" fill="${color}" stroke="none"/>`);
+      emit(`<path d="M${p(channel, 0)}L${p(channel, 32)}" stroke="${palette.muted}" stroke-width="3"/>`);
+      for (const [pin, offset] of [[1, 24], [2, 8]] as const) {
+        const [px, py] = pins[pin]!;
+        emit(`<path d="M${f(px)} ${f(py)}L${p(length, offset)}L${p(channel, offset)}" stroke="${voltageColor(measurement.voltages[pin]!)}"/>`);
+      }
+      for (const pin of [0, 1, 2]) {
+        if (Math.abs(measurement.currents[pin]!) <= 1e-10) continue;
+        const charge = pin === 0 ? measurement.charge : pin === 2 ? measurement.secondaryCharge ?? 0 : -measurement.charge - (measurement.secondaryCharge ?? 0);
+        const phase = ((charge * 50_000) % 1 + 1) % 1;
+        const start = pins[pin]!, corner = point(length, pin === 1 ? 24 : 8);
+        const dot = pin === 0 ? point(phase * elbow, 0) : phase < .4
+          ? [start[0] + (corner[0] - start[0]) * phase / .4, start[1] + (corner[1] - start[1]) * phase / .4]
+          : point(length + (channel - length) * (phase - .4) / .6, pin === 1 ? 24 : 8);
+        emit(`<circle cx="${f(dot[0]!)}" cy="${f(dot[1]!)}" r="2" fill="${palette.accent}" stroke="none"/>`);
+      }
+      pins.forEach(([px, py], pin) => emit(`<circle cx="${f(px)}" cy="${f(py)}" r="2.5" fill="${voltageColor(measurement.voltages[pin]!)}" stroke="none"/>`));
+      emit("</g>"); continue;
+    }
     if (element.type === "402") {
       const side = Math.sign(dy || dx);
       emit(`<g transform="translate(${f(x)} ${f(y)}) rotate(${f(angle)})">`);

@@ -1,0 +1,160 @@
+import type { GeometryBudget } from "./geometry-budget.js";
+import type { Region, Vec2 } from "./mesh.js";
+
+type Point = { x: bigint; y: bigint; d: bigint };
+type Segment = { a: Point; b: Point; cuts: { n: bigint; d: bigint; point: Point }[] };
+
+function gcd(a: bigint, b: bigint): bigint {
+  a = a < 0n ? -a : a; b = b < 0n ? -b : b;
+  while (b) { const next = a % b; a = b; b = next; }
+  return a;
+}
+
+function point(x: bigint, y: bigint, d = 1n): Point {
+  if (d < 0n) { x = -x; y = -y; d = -d; }
+  const divisor = gcd(gcd(x, y), d);
+  return { x: x / divisor, y: y / divisor, d: d / divisor };
+}
+
+const cross = (a: [bigint, bigint], b: [bigint, bigint]): bigint => a[0] * b[1] - a[1] * b[0];
+const vector = (a: Point, b: Point): [bigint, bigint] => [b.x * a.d - a.x * b.d, b.y * a.d - a.y * b.d];
+
+/** Exact fallback for arrangements whose floating-point boundary cannot close.
+ * Intersections retain rational coordinates until each contour is complete. */
+export function* exactBooleanRegion(operation: "union" | "difference" | "intersection", left: Region, right: Region, fillRule: "evenodd" | "nonzero", budget: GeometryBudget): Generator<void, Region> {
+  const view = new DataView(new ArrayBuffer(8));
+  const binary = (value: number): [bigint, number] => {
+    view.setFloat64(0, value);
+    const bits = view.getBigUint64(0), field = Number((bits >> 52n) & 2047n);
+    const mantissa = (bits & ((1n << 52n) - 1n)) | (field ? 1n << 52n : 0n);
+    return [bits >> 63n ? -mantissa : mantissa, field ? field - 1075 : -1074];
+  };
+  const encoded: { x: [bigint, number]; y: [bigint, number] }[] = [];
+  let exponent = Infinity;
+  for (const region of [left, right]) for (const contour of region.contours) for (const [x, y] of contour) {
+    if (budget.step(8)) yield;
+    budget.allocate(1, 0);
+    const entry = { x: binary(x), y: binary(y) };
+    if (entry.x[0]) exponent = Math.min(exponent, entry.x[1]);
+    if (entry.y[0]) exponent = Math.min(exponent, entry.y[1]);
+    encoded.push(entry);
+  }
+  if (!Number.isFinite(exponent)) return { dimension: 2, contours: [] };
+  const operands: Point[][][] = [], segments: Segment[] = [];
+  let position = 0;
+  for (const region of [left, right]) {
+    const contours: Point[][] = [];
+    for (const contour of region.contours) {
+      const points: Point[] = [];
+      for (let i = 0; i < contour.length; i++) {
+        if (budget.step(8)) yield;
+        budget.allocate(1, 0);
+        const { x, y } = encoded[position++]!;
+        points.push(point(x[0] ? x[0] << BigInt(x[1] - exponent) : 0n, y[0] ? y[0] << BigInt(y[1] - exponent) : 0n));
+      }
+      contours.push(points);
+      for (let i = 0; i < points.length; i++) {
+        const a = points[i]!, b = points[(i + 1) % points.length]!;
+        if (a.x === b.x && a.y === b.y) continue;
+        budget.allocate(2, 0);
+        segments.push({ a, b, cuts: [{ n: 0n, d: 1n, point: a }, { n: 1n, d: 1n, point: b }] });
+      }
+    }
+    operands.push(contours);
+  }
+  const cut = (segment: Segment, n: bigint, d: bigint, point: Point): void => {
+    if (d < 0n) { n = -n; d = -d; }
+    if (n > 0n && n < d) { budget.allocate(1, 0); segment.cuts.push({ n, d, point }); }
+  };
+  for (let i = 0; i < segments.length; i++) for (let j = i + 1; j < segments.length; j++) {
+    // The exponent range of finite IEEE doubles bounds integer operand sizes.
+    if (budget.step(128)) yield;
+    const a = segments[i]!, b = segments[j]!, u = vector(a.a, a.b), v = vector(b.a, b.b), w = vector(a.a, b.a);
+    const denominator = cross(u, v), t = cross(w, v), s = cross(w, u);
+    if (denominator) {
+      if (denominator > 0n ? t < 0n || t > denominator || s < 0n || s > denominator : t > 0n || t < denominator || s > 0n || s < denominator) continue;
+      budget.allocate(1, 0);
+      const intersection = point(a.a.x * denominator + u[0] * t, a.a.y * denominator + u[1] * t, denominator);
+      cut(a, t, denominator, intersection); cut(b, s, denominator, intersection);
+    } else if (cross(w, u) === 0n) {
+      const axisA = u[0] ? "x" : "y", axisB = v[0] ? "x" : "y";
+      for (const p of [b.a, b.b]) cut(a, p[axisA] - a.a[axisA], axisA === "x" ? u[0] : u[1], p);
+      for (const p of [a.a, a.b]) cut(b, p[axisB] - b.a[axisB], axisB === "x" ? v[0] : v[1], p);
+    }
+  }
+  function* inside(contours: Point[][], p: Point, direction: [bigint, bigint]): Generator<void, boolean> {
+    let winding = 0;
+    for (const contour of contours) for (let i = 0; i < contour.length; i++) {
+      if (budget.step(64)) yield;
+      const a = contour[i]!, b = contour[(i + 1) % contour.length]!;
+      const above = (y: bigint): boolean => y * p.d === p.y ? direction[1] < 0n : y * p.d > p.y;
+      if (above(a.y) === above(b.y)) continue;
+      const u = vector(a, b), orientation = cross(u, [p.x - a.x * p.d, p.y - a.y * p.d]);
+      const side = orientation || cross(u, direction);
+      if (u[1] > 0n ? side > 0n : side < 0n) winding += u[1] > 0n ? 1 : -1;
+    }
+    return fillRule === "nonzero" ? winding !== 0 : winding % 2 !== 0;
+  }
+  const occupied = function* (p: Point, direction: [bigint, bigint]): Generator<void, boolean> {
+    const a = yield* inside(operands[0]!, p, direction), b = yield* inside(operands[1]!, p, direction);
+    return operation === "union" ? a || b : operation === "difference" ? a && !b : a && b;
+  };
+  const vertices: Point[] = [], ids = new Map<string, number>(), edges = new Map<string, [number, number]>();
+  const vertex = (p: Point): number => {
+    const key = `${p.x},${p.y},${p.d}`;
+    let id = ids.get(key);
+    if (id === undefined) { budget.allocate(1, 0); id = vertices.length; ids.set(key, id); vertices.push(p); }
+    return id;
+  };
+  for (const segment of segments) {
+    if (budget.step(16 * segment.cuts.length * Math.ceil(Math.log2(segment.cuts.length + 1)))) yield;
+    segment.cuts.sort((a, b) => { const comparison = a.n * b.d - b.n * a.d; return comparison < 0n ? -1 : comparison > 0n ? 1 : 0; });
+    for (let i = 0; i + 1 < segment.cuts.length; i++) {
+      if (budget.step(128)) yield;
+      const a = segment.cuts[i]!, b = segment.cuts[i + 1]!;
+      if (a.n * b.d === b.n * a.d) continue;
+      const p = point(a.point.x * b.point.d + b.point.x * a.point.d, a.point.y * b.point.d + b.point.y * a.point.d, 2n * a.point.d * b.point.d);
+      const [dx, dy] = vector(a.point, b.point);
+      const leftInside = yield* occupied(p, [-dy, dx]), rightInside = yield* occupied(p, [dy, -dx]);
+      if (leftInside === rightInside) continue;
+      const start = vertex(leftInside ? a.point : b.point), end = vertex(leftInside ? b.point : a.point);
+      edges.set(`${start},${end}`, [start, end]);
+    }
+  }
+  const number = (n: bigint, d: bigint): number => {
+    const negative = n < 0n; n = negative ? -n : n;
+    if (!n) return 0;
+    const nShift = Math.max(0, n.toString(2).length - 53), dShift = Math.max(0, d.toString(2).length - 53);
+    const power = nShift - dShift + exponent, scale = Math.max(-1022, Math.min(1023, power));
+    return (negative ? -1 : 1) * Number(n >> BigInt(nShift)) / Number(d >> BigInt(dShift)) * 2 ** (power - scale) * 2 ** scale;
+  };
+  const adjacent = new Map<number, number[]>();
+  for (const [start, end] of edges.values()) { const list = adjacent.get(start) ?? []; list.push(end); adjacent.set(start, list); }
+  const contours: Vec2[][] = [];
+  while (edges.size) {
+    const [first, second] = edges.values().next().value!;
+    let start = first, end = second;
+    const contour: Vec2[] = [];
+    for (;;) {
+      if (budget.step(64)) yield;
+      const p = vertices[start]!;
+      budget.allocate(1, 0); contour.push([number(p.x, p.d), number(p.y, p.d)]);
+      edges.delete(`${start},${end}`);
+      if (end === first) break;
+      const candidates = (adjacent.get(end) ?? []).filter(next => edges.has(`${end},${next}`));
+      if (!candidates.length) throw new Error("Exact polygon boundary is not closed");
+      const incoming = vector(vertices[end]!, vertices[start]!);
+      let next = candidates[0]!, best: [bigint, bigint] | undefined;
+      for (const candidate of candidates) {
+        if (budget.step(64)) yield;
+        const ray = vector(vertices[end]!, vertices[candidate]!);
+        const angle: [bigint, bigint] = [incoming[0] * ray[0] + incoming[1] * ray[1], -cross(incoming, ray)];
+        const half = (v: [bigint, bigint]): number => v[1] < 0n || v[1] === 0n && v[0] < 0n ? 1 : 0;
+        if (!best || half(angle) < half(best) || half(angle) === half(best) && cross(angle, best) > 0n) { best = angle; next = candidate; }
+      }
+      start = end; end = next;
+    }
+    if (contour.length >= 3) contours.push(contour);
+  }
+  return { dimension: 2, contours, ...(left.color ? { color: left.color } : {}) };
+}

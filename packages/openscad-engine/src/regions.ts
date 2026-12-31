@@ -1,6 +1,7 @@
 import type { GeometryBudget } from "./geometry-budget.js";
 import type { Matrix, Region, Vec2 } from "./mesh.js";
 import { exactIntersection } from "./segment-intersection.js";
+import { exactBooleanRegion } from "./exact-regions.js";
 
 interface Segment { a: Vec2; b: Vec2; cuts: number[] }
 const cross = (a: Vec2, b: Vec2): number => a[0] * b[1] - a[1] * b[0];
@@ -221,7 +222,7 @@ function* arrangeRegion(operation: "union" | "difference" | "intersection", left
       contour.push(vertices[start]!); edges.delete(`${start},${end}`);
       if (end === first[0]) break;
       const candidates = (outgoing.get(end) ?? []).filter(next => edges.has(`${end},${next}`));
-      if (!candidates.length) throw new Error("Polygon boundary is not closed");
+      if (!candidates.length) return yield* exactBooleanRegion(operation, left, right, fillRule, budget);
       // The immediately clockwise edge from the reversed incoming ray follows
       // the same filled face even at a vertex where two components touch.
       const incoming = subtract(vertices[start]!, vertices[end]!);

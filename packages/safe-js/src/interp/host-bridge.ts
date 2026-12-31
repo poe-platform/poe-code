@@ -1879,7 +1879,7 @@ function* copyHostValueBody(
         const segment = keys.some(key => typeof key === "symbol")
           ? JSON.stringify(typeof key === "symbol" ? ["symbol", index] : ["property", key]) : key as string;
         if (key !== "lastIndex") state.allocation!.stage(1 + (typeof key === "string" ? key.length : 0));
-        Object.defineProperty(getRegexProperties(copy), typeof key === "string" ? budget.allocateString(key) : key, {
+        Object.defineProperty(getRegexProperties(copy), typeof key === "string" && key !== "lastIndex" ? budget.allocateString(key) : key, {
           ...descriptor,
           value: yield copyHostValueNode(descriptor.value, stackFrames,
             { ...options, capabilityPath: [...(options.capabilityPath ?? []), segment] }, state,

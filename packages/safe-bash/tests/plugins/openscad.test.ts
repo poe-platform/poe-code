@@ -39,6 +39,18 @@ test("default agent renders a virtual SCAD model to mesh, PNG and offline HTML",
   assert.ok(!html.includes('<script src='));
 });
 
+test("OpenSCAD forwards SDK customizer presets through lazy loading", async context => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/model.scad", new TextEncoder().encode("diameter=12;echo(diameter);"));
+  await writeFuseFile(fs, "/sizes.json", new TextEncoder().encode(JSON.stringify({ parameterSets: { Large: { diameter: "24" } } })));
+  const shell = new Shell({ fs });
+  context.after(() => shell.dispose());
+  shell.use(core.openScadCommands({ parameterFile: "/sizes.json", parameterSet: "Large" }));
+  const result = await shell.exec("openscad /model.scad -o /model.echo");
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/model.echo")), "ECHO: 24\n");
+});
+
 for (const factory of ["command", "commands", "plugin", "family"] as const) {
   test(`OpenSCAD ${factory} retains configured limits across lazy loading`, async context => {
     const fs = createMemoryFuseFileSystem();

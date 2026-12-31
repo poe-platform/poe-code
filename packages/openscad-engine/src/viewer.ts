@@ -3,10 +3,10 @@ export async function mountViewer(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>("canvas")!;
   const status = document.querySelector<HTMLElement>("#status")!;
   const data = JSON.parse(document.querySelector("#model")!.textContent!) as {
-    vertices: string[]; radius: number; flat: boolean;
+    vertices: string[]; radius: number; flat: boolean; background: [number, number, number, number]; backgroundBottom: [number, number, number, number];
     view: { target: number[]; right: number[]; up: number[]; eye: number[]; distance: number; height?: number; fieldOfView: number; perspective: boolean; custom: boolean };
   };
-  const gl = canvas.getContext("webgl", { antialias: true, alpha: false, preserveDrawingBuffer: true });
+  const gl = canvas.getContext("webgl", { antialias: true, alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
   if (!gl) { status.textContent = "This browser could not start the 3D viewer. Enable WebGL and reopen this file."; return; }
   const shader = (type: number, source: string): WebGLShader => {
     const shader = gl.createShader(type)!; gl.shaderSource(shader, source); gl.compileShader(shader);
@@ -28,7 +28,7 @@ export async function mountViewer(): Promise<void> {
       float shade=isFlat>0.5?1.0:0.3+0.7*max(0.0,dot(normal,normalize(vec3(-0.4,-0.6,1.0))));
       tint=vec4(color.rgb*shade,color.a);
     }`));
-  gl.attachShader(program, shader(gl.FRAGMENT_SHADER, "precision mediump float; varying vec4 tint; void main(){gl_FragColor=tint;}"));
+  gl.attachShader(program, shader(gl.FRAGMENT_SHADER, "precision mediump float; varying vec4 tint; void main(){vec4 c=clamp(tint,0.0,1.0);gl_FragColor=vec4(c.rgb*c.a,c.a);}"));
   gl.linkProgram(program);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) ?? "Could not link viewer shader");
   gl.useProgram(program);
@@ -37,16 +37,23 @@ export async function mountViewer(): Promise<void> {
   const bytes = new Uint8Array(unpacked), view = new DataView(unpacked);
   const vertices = new Float32Array(bytes.length / 4);
   for (let i = 0; i < vertices.length; i++) vertices[i] = view.getFloat32(i * 4, true);
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
-  for (const [name, size, offset] of [["position", 3, 0], ["normal", 3, 12], ["color", 4, 24]] as const) {
-    const attribute = gl.getAttribLocation(program, name); gl.enableVertexAttribArray(attribute); gl.vertexAttribPointer(attribute, size, gl.FLOAT, false, 40, offset);
-  }
+  const modelBuffer = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, modelBuffer); gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
   const uniform = (name: string): WebGLUniformLocation | null => gl.getUniformLocation(program, name);
   gl.uniform1f(uniform("isFlat"), data.flat ? 1 : 0);
   gl.uniform3fv(uniform("target"), data.view.target);
   gl.uniform1f(uniform("focal"), 1 / Math.tan(data.view.fieldOfView * Math.PI / 360));
   gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
-  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  const backgroundProgram = gl.createProgram()!;
+  gl.attachShader(backgroundProgram, shader(gl.VERTEX_SHADER, "attribute vec2 position; void main(){gl_Position=vec4(position,0.0,1.0);}"));
+  gl.attachShader(backgroundProgram, shader(gl.FRAGMENT_SHADER, `precision mediump float;
+    uniform vec4 topColor; uniform vec4 bottomColor; uniform float height;
+    void main(){vec4 c=mix(bottomColor,topColor,gl_FragCoord.y/height);gl_FragColor=vec4(c.rgb*c.a,c.a);}`));
+  gl.linkProgram(backgroundProgram);
+  if (!gl.getProgramParameter(backgroundProgram, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(backgroundProgram) ?? "Could not link background shader");
+  const backgroundPosition = gl.getAttribLocation(backgroundProgram, "position"), backgroundBuffer = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, backgroundBuffer); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,3,-1,-1,3]), gl.STATIC_DRAW);
   const projection = document.querySelector<HTMLButtonElement>("#projection")!;
   const rotatable = !data.flat || data.view.custom;
   let azimuth = 0, elevation = 0, zoom = 1, perspective = data.view.perspective, frame = 0;
@@ -55,7 +62,18 @@ export async function mountViewer(): Promise<void> {
     const ratio = Math.min(window.devicePixelRatio || 1, 2), bounds = canvas.getBoundingClientRect();
     const width = Math.max(1, Math.round(bounds.width * ratio)), height = Math.max(1, Math.round(bounds.height * ratio));
     if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
-    gl.viewport(0, 0, width, height); gl.clearColor(0.956, 0.964, 0.977, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.viewport(0, 0, width, height); gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.useProgram(backgroundProgram);
+    for (const name of ["position", "normal", "color"]) gl.disableVertexAttribArray(gl.getAttribLocation(program, name));
+    gl.bindBuffer(gl.ARRAY_BUFFER, backgroundBuffer); gl.enableVertexAttribArray(backgroundPosition); gl.vertexAttribPointer(backgroundPosition, 2, gl.FLOAT, false, 0, 0);
+    gl.uniform4fv(gl.getUniformLocation(backgroundProgram, "topColor"), data.background);
+    gl.uniform4fv(gl.getUniformLocation(backgroundProgram, "bottomColor"), data.backgroundBottom);
+    gl.uniform1f(gl.getUniformLocation(backgroundProgram, "height"), height); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disableVertexAttribArray(backgroundPosition); gl.useProgram(program); gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND);
+    gl.bindBuffer(gl.ARRAY_BUFFER, modelBuffer);
+    for (const [name, size, offset] of [["position", 3, 0], ["normal", 3, 12], ["color", 4, 24]] as const) {
+      const attribute = gl.getAttribLocation(program, name); gl.enableVertexAttribArray(attribute); gl.vertexAttribPointer(attribute, size, gl.FLOAT, false, 40, offset);
+    }
     const ca = Math.cos(azimuth), sa = Math.sin(azimuth), ce = Math.cos(elevation), se = Math.sin(elevation);
     const { right, up, eye } = data.view;
     gl.uniform3fv(uniform("right"), right.map((value, i) => value * ca - eye[i]! * sa));

@@ -252,6 +252,9 @@ uses a software renderer and works without a browser. `camera` accepts `eye`,
 `target`, optional `up`, `projection`, `fieldOfView`, and orthographic `height`.
 Pass the same `camera` to `exportHtml` to retain the image's viewpoint in the
 offline viewer. Reset view restores that camera, including its projection.
-RGBA `background` can be transparent. `maxPixels` defaults to 16,777,216;
+PNG and HTML accept RGBA `color` for uncolored faces and `background`, which
+can be transparent. Set `backgroundBottom` to blend vertically from the top
+background to a second color; both renderers interpolate at pixel centers.
+Explicit model colors take precedence over the fallback color. `maxPixels` defaults to 16,777,216;
 model and HTML exports accept `maxOutputBytes` (128 MiB by default), as does
 the second argument to `encodePng`. All asynchronous operations accept `signal`.

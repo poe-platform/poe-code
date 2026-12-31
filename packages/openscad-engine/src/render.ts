@@ -11,6 +11,7 @@ export interface RenderOptions extends GeometryOptions {
   maxPixels?: number;
   camera?: Camera;
   background?: Color;
+  backgroundBottom?: Color;
   color?: Color;
 }
 export interface RenderedImage { width: number; height: number; pixels: Uint8Array }
@@ -27,10 +28,16 @@ function* rasterize(geometry: Geometry, options: RenderOptions, budget: Geometry
   const pixels = new Uint8Array(width * height * 4), depth = new Float64Array(width * height);
   depth.fill(Infinity);
   const background = options.background ?? [0.97, 0.975, 0.985, 1];
-  if (background.length !== 4 || !background.every(Number.isFinite)) throw new TypeError("background must be finite RGBA");
+  const bottom = options.backgroundBottom ?? background;
+  for (const [key, value] of Object.entries({ background, backgroundBottom: bottom, color: options.color }))
+    if (value && (value.length !== 4 || !value.every(Number.isFinite))) throw new TypeError(`${key} must be finite RGBA`);
   for (let i = 0; i < width * height; i++) {
     if (budget.step()) yield;
-    for (let component = 0; component < 4; component++) pixels[i * 4 + component] = Math.round(Math.max(0, Math.min(1, background[component]!)) * 255);
+    const t = (Math.floor(i / width) + 0.5) / height;
+    for (let component = 0; component < 4; component++) {
+      const a = Math.max(0, Math.min(1, background[component]!)), b = Math.max(0, Math.min(1, bottom[component]!));
+      pixels[i * 4 + component] = Math.round((a * (1 - t) + b * t) * 255);
+    }
   }
   const mesh: Mesh = geometry.dimension === 2 ? yield* triangulateRegion(geometry, budget) : geometry;
   if (!mesh.faces.length) return { width, height, pixels };

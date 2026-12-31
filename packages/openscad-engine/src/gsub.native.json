@@ -6382,5 +6382,1373 @@
         0
       ]
     }
+  },
+  {
+    "name": "reverse",
+    "letters": "AAA",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 225.87587580000002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.3055,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        23.617,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "reverse",
+    "letters": "AAA",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 225.87587580000002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.3055,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        23.617,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "reverse",
+    "letters": "AAA",
+    "direction": "ttb",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 225.876770022,
+    "bounds": {
+      "min": [
+        0.0032,
+        -37.5,
+        0
+      ],
+      "max": [
+        6.9477,
+        0,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0,
+        -37.5
+      ],
+      "size": [
+        8.3392,
+        37.5058
+      ],
+      "advance": [
+        0,
+        -41.6667
+      ],
+      "offset": [
+        0.0032,
+        0
+      ]
+    }
+  },
+  {
+    "name": "reverse",
+    "letters": "BAAA",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 316.72085002060015,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        32.6388,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        31.9503,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "reverse",
+    "letters": "BAAA",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 316.7201158000001,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        31.6943,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        33.3391,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "reverse",
+    "letters": "BAAA",
+    "direction": "ttb",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 316.72174424260004,
+    "bounds": {
+      "min": [
+        0.0032,
+        -51.3889,
+        0
+      ],
+      "max": [
+        6.9477,
+        0,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0,
+        -51.3889
+      ],
+      "size": [
+        8.3392,
+        51.3947
+      ],
+      "advance": [
+        0,
+        -55.5556
+      ],
+      "offset": [
+        0.0032,
+        0
+      ]
+    }
+  },
+  {
+    "name": "reverse",
+    "letters": "A AA",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 225.87587580000007,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        32.6388,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        31.9503,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "reverse",
+    "letters": "A AA",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 225.8766100206001,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        32.6388,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        31.9503,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "reverse",
+    "letters": "A AA",
+    "direction": "ttb",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 225.87677002200002,
+    "bounds": {
+      "min": [
+        0.0032,
+        -51.3889,
+        0
+      ],
+      "max": [
+        6.9477,
+        0,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0,
+        -51.3889
+      ],
+      "size": [
+        8.3392,
+        51.3947
+      ],
+      "advance": [
+        0,
+        -55.5556
+      ],
+      "offset": [
+        0.0032,
+        0
+      ]
+    }
+  },
+  {
+    "name": "reverse-context",
+    "letters": "AAA",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 202.54745370000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.3055,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        23.617,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "reverse-context",
+    "letters": "AAA",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 202.54745370000003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.3055,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        23.617,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "reverse-context",
+    "letters": "AAA",
+    "direction": "ttb",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 202.5474537,
+    "bounds": {
+      "min": [
+        0.0032,
+        -37.5,
+        0
+      ],
+      "max": [
+        6.9477,
+        0,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0,
+        -37.5
+      ],
+      "size": [
+        6.9504,
+        37.5058
+      ],
+      "advance": [
+        0,
+        -41.6667
+      ],
+      "offset": [
+        0.0032,
+        0
+      ]
+    }
+  },
+  {
+    "name": "reverse-context",
+    "letters": "BAAA",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 316.72085002060015,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        32.6388,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        31.9503,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "reverse-context",
+    "letters": "BAAA",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 293.3916937000001,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        31.6943,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        33.3391,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "reverse-context",
+    "letters": "BAAA",
+    "direction": "ttb",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 316.72174424260004,
+    "bounds": {
+      "min": [
+        0.0032,
+        -51.3889,
+        0
+      ],
+      "max": [
+        6.9477,
+        0,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0,
+        -51.3889
+      ],
+      "size": [
+        8.3392,
+        51.3947
+      ],
+      "advance": [
+        0,
+        -55.5556
+      ],
+      "offset": [
+        0.0032,
+        0
+      ]
+    }
+  },
+  {
+    "name": "reverse-context",
+    "letters": "A AA",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 202.5474537000001,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        32.6388,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        31.9503,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "reverse-context",
+    "letters": "A AA",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 202.54745370000012,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        32.6388,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        31.9503,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "reverse-context",
+    "letters": "A AA",
+    "direction": "ttb",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 202.5474537,
+    "bounds": {
+      "min": [
+        0.0032,
+        -51.3889,
+        0
+      ],
+      "max": [
+        6.9477,
+        0,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0,
+        -51.3889
+      ],
+      "size": [
+        6.9504,
+        51.3947
+      ],
+      "advance": [
+        0,
+        -55.5556
+      ],
+      "offset": [
+        0.0032,
+        0
+      ]
+    }
+  },
+  {
+    "name": "reverse-extension",
+    "letters": "AAA",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 225.87587580000002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.3055,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        23.617,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "reverse-extension",
+    "letters": "AAA",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 225.87587580000002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.3055,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        23.617,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "reverse-extension",
+    "letters": "AAA",
+    "direction": "ttb",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 225.876770022,
+    "bounds": {
+      "min": [
+        0.0032,
+        -37.5,
+        0
+      ],
+      "max": [
+        6.9477,
+        0,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0,
+        -37.5
+      ],
+      "size": [
+        8.3392,
+        37.5058
+      ],
+      "advance": [
+        0,
+        -41.6667
+      ],
+      "offset": [
+        0.0032,
+        0
+      ]
+    }
+  },
+  {
+    "name": "reverse-extension",
+    "letters": "BAAA",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 316.72085002060015,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        32.6388,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        31.9503,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "reverse-extension",
+    "letters": "BAAA",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 316.7201158000001,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        31.6943,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        33.3391,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "reverse-extension",
+    "letters": "BAAA",
+    "direction": "ttb",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 316.72174424260004,
+    "bounds": {
+      "min": [
+        0.0032,
+        -51.3889,
+        0
+      ],
+      "max": [
+        6.9477,
+        0,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0,
+        -51.3889
+      ],
+      "size": [
+        8.3392,
+        51.3947
+      ],
+      "advance": [
+        0,
+        -55.5556
+      ],
+      "offset": [
+        0.0032,
+        0
+      ]
+    }
+  },
+  {
+    "name": "reverse-extension",
+    "letters": "A AA",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 225.87587580000007,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        32.6388,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        31.9503,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "reverse-extension",
+    "letters": "A AA",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 225.8766100206001,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        32.6388,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        31.9503,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "reverse-extension",
+    "letters": "A AA",
+    "direction": "ttb",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 225.87677002200002,
+    "bounds": {
+      "min": [
+        0.0032,
+        -51.3889,
+        0
+      ],
+      "max": [
+        6.9477,
+        0,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0,
+        -51.3889
+      ],
+      "size": [
+        8.3392,
+        51.3947
+      ],
+      "advance": [
+        0,
+        -55.5556
+      ],
+      "offset": [
+        0.0032,
+        0
+      ]
+    }
+  },
+  {
+    "name": "reverse-marks",
+    "letters": "AAA",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 225.87587580000002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.3055,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        23.617,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "reverse-marks",
+    "letters": "AAA",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 225.87587580000002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.3055,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        23.617,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "reverse-marks",
+    "letters": "AAA",
+    "direction": "ttb",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 225.876770022,
+    "bounds": {
+      "min": [
+        0.0032,
+        -37.5,
+        0
+      ],
+      "max": [
+        6.9477,
+        0,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0,
+        -37.5
+      ],
+      "size": [
+        8.3392,
+        37.5058
+      ],
+      "advance": [
+        0,
+        -41.6667
+      ],
+      "offset": [
+        0.0032,
+        0
+      ]
+    }
+  },
+  {
+    "name": "reverse-marks",
+    "letters": "BAAA",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 316.72085002060015,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        32.6388,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        31.9503,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "reverse-marks",
+    "letters": "BAAA",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 316.7201158000001,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        31.6943,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        33.3391,
+        9.728
+      ],
+      "advance": [
+        33.3332,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "reverse-marks",
+    "letters": "BAAA",
+    "direction": "ttb",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 316.72174424260004,
+    "bounds": {
+      "min": [
+        0.0032,
+        -51.3889,
+        0
+      ],
+      "max": [
+        6.9477,
+        0,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0,
+        -51.3889
+      ],
+      "size": [
+        8.3392,
+        51.3947
+      ],
+      "advance": [
+        0,
+        -55.5556
+      ],
+      "offset": [
+        0.0032,
+        0
+      ]
+    }
+  },
+  {
+    "name": "reverse-marks",
+    "letters": "A AA",
+    "direction": "ltr",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 225.87587580000002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.3055,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        23.617,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "reverse-marks",
+    "letters": "A AA",
+    "direction": "rtl",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 225.87587580000002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        24.3055,
+        9.7222,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0.6912,
+        0
+      ],
+      "size": [
+        23.617,
+        9.728
+      ],
+      "advance": [
+        24.9999,
+        0
+      ],
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "reverse-marks",
+    "letters": "A AA",
+    "direction": "ttb",
+    "spacing": 1,
+    "halign": "left",
+    "volume": 225.876770022,
+    "bounds": {
+      "min": [
+        0.0032,
+        -37.5,
+        0
+      ],
+      "max": [
+        6.9477,
+        0,
+        2
+      ]
+    },
+    "metrics": {
+      "position": [
+        0,
+        -37.5
+      ],
+      "size": [
+        8.3392,
+        37.5058
+      ],
+      "advance": [
+        0,
+        -41.6667
+      ],
+      "offset": [
+        0.0032,
+        0
+      ]
+    }
   }
 ]

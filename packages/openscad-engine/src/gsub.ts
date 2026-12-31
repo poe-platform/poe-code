@@ -12,6 +12,26 @@ export class GlyphSubstitution extends OpenTypeLayout {
     const format = v.getUint16(offset), current = glyphs[index]!;
     const coverage = this.coverage(v, offset + v.getUint16(offset + 2), current.id);
     if (coverage < 0) return undefined;
+    if (type === 8) {
+      if (format !== 1) throw new TypeError("unsupported GSUB reverse chaining format");
+      let cursor = offset + 4;
+      for (const direction of [-1, 1]) {
+        const count = v.getUint16(cursor); cursor += 2;
+        if (cursor + count * 2 > v.byteLength) throw new TypeError("truncated GSUB reverse context");
+        let position = index;
+        for (let i = 0; i < count; i++) {
+          if (step()) yield;
+          do { if (step()) yield; position += direction; }
+          while (position >= 0 && position < glyphs.length && (omitted.has(position) || this.ignored(glyphs[position]!.id, flags, filter)));
+          if (position < 0 || position >= glyphs.length || this.coverage(v, offset + v.getUint16(cursor + i * 2), glyphs[position]!.id) < 0) return undefined;
+        }
+        cursor += count * 2;
+      }
+      const count = v.getUint16(cursor);
+      if (coverage >= count || cursor + 2 + count * 2 > v.byteLength) throw new TypeError("invalid GSUB reverse replacement");
+      current.id = v.getUint16(cursor + 2 + coverage * 2);
+      return [current];
+    }
     if (type === 1) {
       if (format === 1) current.id = (current.id + v.getInt16(offset + 4)) & 0xffff;
       else if (format === 2) {
@@ -73,10 +93,11 @@ export class GlyphSubstitution extends OpenTypeLayout {
       const lookup = list + v.getUint16(list + 2 + index * 2), type = v.getUint16(lookup), flags = v.getUint16(lookup + 2), count = v.getUint16(lookup + 4);
       if (flags & 0xe0) throw new TypeError("invalid GSUB lookup flags");
       const filter = flags & 16 ? v.getUint16(lookup + 6 + count * 2) : 0;
+      const reverse = type === 8 || type === 7 && count > 0 && v.getUint16(lookup + v.getUint16(lookup + 6) + 2) === 8;
       // Each lookup produces a new sequence in one pass. Splicing after each
       // match would repeatedly move the remaining text and make long runs quadratic.
       const output: GlyphPosition[] = [], omitted = new Set<number>();
-      for (let i = 0; i < glyphs.length; i++) {
+      for (let i = reverse ? glyphs.length - 1 : 0; i >= 0 && i < glyphs.length; i += reverse ? -1 : 1) {
         if (step()) yield;
         if (omitted.has(i)) continue;
         let replacement: GlyphPosition[] | undefined;
@@ -88,7 +109,9 @@ export class GlyphSubstitution extends OpenTypeLayout {
         for (const glyph of replacement ?? [glyphs[i]!]) { if (step()) yield; allocate(1); output.push(glyph); }
       }
       glyphs.length = 0;
-      for (const glyph of output) { if (step()) yield; glyphs.push(glyph); }
+      for (let i = reverse ? output.length - 1 : 0; i >= 0 && i < output.length; i += reverse ? -1 : 1) {
+        if (step()) yield; glyphs.push(output[i]!);
+      }
     }
   }
 }

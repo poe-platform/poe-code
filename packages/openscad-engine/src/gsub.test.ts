@@ -80,3 +80,16 @@ test("applies required substitutions independently of their feature tag", () => 
   finish(new GlyphSubstitution(bytes).apply(glyphs, false, () => false, () => {}));
   expect(glyphs.map(glyph => glyph.id)).toEqual([3]);
 });
+
+
+test("applies reverse chaining from the end without reordering the output", () => {
+  const tables = fontTables("reverse"), glyphs = positions([2,2,2]);
+  finish(new GlyphSubstitution(tables.get("GSUB")!).apply(glyphs, false, () => false, () => {}));
+  expect(glyphs.map(glyph => glyph.id)).toEqual([2,3,2]);
+});
+
+test("retains ignored marks while matching reverse context", () => {
+  const tables = fontTables("reverse-marks"), glyphs = positions([2,1,2,2]);
+  finish(new GlyphSubstitution(tables.get("GSUB")!, tables.get("GDEF")).apply(glyphs, false, () => false, () => {}));
+  expect(glyphs.map(glyph => glyph.id)).toEqual([2,1,3,2]);
+});

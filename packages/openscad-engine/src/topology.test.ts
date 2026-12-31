@@ -50,6 +50,23 @@ test("conforms long strip edges using nearby vertices within a bounded work budg
   for (const face of result.faces) expect(face.vertices).toHaveLength(66);
 });
 
+test.each([1, -1])("conforms separated diagonal solids without scanning unrelated vertices (direction %s)", sign => {
+  const mesh: Mesh = { dimension: 3, vertices: [], faces: [] };
+  for (let i = 0; i < 500; i++) {
+    const offset = i / 10, base = mesh.vertices.length;
+    mesh.vertices.push([offset, 0, 0], [offset + 100, 100, 100 * sign], [offset + 100, 100.01, 100 * sign], [offset + 100, 100, 100.01 * sign], [offset + 50, 50, 50 * sign]);
+    for (const face of [[0, 2, 1], [0, 4, 1, 3], [0, 3, 2], [1, 2, 3]]) mesh.faces.push({ vertices: face.map(index => base + index) });
+  }
+  const execution = conformMesh(mesh, new GeometryBudget({ maxOperations: 300_000 }));
+  let result: Mesh;
+  for (;;) { const step = execution.next(); if (step.done) { result = step.value; break; } }
+  expect(result.vertices).toEqual(mesh.vertices);
+  for (let i = 0; i < 500; i++) {
+    expect(result.faces[i * 4]!.vertices).toEqual([i * 5, i * 5 + 2, i * 5 + 1, i * 5 + 4]);
+    expect(result.faces.slice(i * 4 + 1, i * 4 + 4)).toEqual(mesh.faces.slice(i * 4 + 1, i * 4 + 4));
+  }
+});
+
 test.each([[0,1,2,3,4,3,2], [3,4,3,2,0,1,2]])("triangulates a face with a retraced boundary spur %j", (...indices) => {
   const mesh: Mesh = { dimension: 3, vertices: [[0,0,0],[4,0,0],[0,4,0],[0,5,0],[0,6,0]], faces: [] };
   const generator = triangulateFace(mesh, { vertices: indices }, new GeometryBudget({}));

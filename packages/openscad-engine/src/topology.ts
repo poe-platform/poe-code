@@ -1,4 +1,4 @@
-import { cross, dot, meshBounds, normalize, subtract, type Face, type Mesh, type Vec2 } from "./mesh.js";
+import { cross, dot, meshBounds, normalize, subtract, type Face, type Mesh, type Vec2, type Vec3 } from "./mesh.js";
 import type { GeometryBudget } from "./geometry-budget.js";
 
 /** Merge coincident vertices, including extrusion axes and collapsed tips. */
@@ -161,11 +161,28 @@ export function* conformMesh(mesh: Mesh, budget: GeometryBudget): Generator<void
   }
   const bounds = meshBounds(mesh);
   const epsilon = Math.max(...subtract(bounds.max, bounds.min).map(n => n * 2e-9), ...bounds.min.map(n => Math.abs(n) * Number.EPSILON * 32), ...bounds.max.map(n => Math.abs(n) * Number.EPSILON * 32));
-  budget.allocate(mesh.vertices.length * 3, 0);
-  const sorted: number[][] = [];
-  for (const axis of [0, 1, 2] as const) {
-    if (budget.step(mesh.vertices.length * Math.ceil(Math.log2(mesh.vertices.length + 1)))) yield;
-    sorted.push(mesh.vertices.map((_, i) => i).sort((a, b) => mesh.vertices[a]![axis] - mesh.vertices[b]![axis]));
+  budget.allocate(mesh.vertices.length, 0);
+  const indices = mesh.vertices.map((_, i) => i);
+  interface PointGroup { min: Vec3; max: Vec3; first: number; last: number; children?: [PointGroup, PointGroup] }
+  const root: PointGroup = { ...bounds, first: 0, last: indices.length }, pending = [root];
+  while (pending.length) {
+    const group = pending.pop()!;
+    if (group.last - group.first <= 8) continue;
+    let axis: 0 | 1 | 2 = 0;
+    for (const candidate of [1, 2] as const) if (group.max[candidate] - group.min[candidate] > group.max[axis] - group.min[axis]) axis = candidate;
+    const middle = group.min[axis] / 2 + group.max[axis] / 2;
+    let split = group.first;
+    const lower: PointGroup = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity], first: group.first, last: 0 };
+    const upper: PointGroup = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity], first: 0, last: group.last };
+    budget.allocate(4, 0);
+    for (let i = group.first; i < group.last; i++) {
+      if (budget.step()) yield;
+      const point = mesh.vertices[indices[i]!]!, child = point[axis] < middle ? lower : upper;
+      for (const coordinate of [0, 1, 2] as const) { child.min[coordinate] = Math.min(child.min[coordinate], point[coordinate]); child.max[coordinate] = Math.max(child.max[coordinate], point[coordinate]); }
+      if (child === lower) { [indices[i], indices[split]] = [indices[split]!, indices[i]!]; split++; }
+    }
+    if (split === group.first || split === group.last) continue;
+    lower.last = split; upper.first = split; group.children = [lower, upper]; pending.push(lower, upper);
   }
   const replacements = new Map<string, number[]>(), faces: Face[] = [];
   for (const face of mesh.faces) {
@@ -179,34 +196,33 @@ export function* conformMesh(mesh: Mesh, budget: GeometryBudget): Generator<void
       let inserted = replacements.get(id);
       if (!inserted) {
         const start = mesh.vertices[a]!, end = mesh.vertices[b]!, direction = subtract(end, start), length2 = dot(direction, direction);
-        let candidates = sorted[0]!, first = 0, last = candidates.length;
-        // Every point on the edge lies in all three coordinate intervals.
-        // Search the sparsest interval, often perpendicular to a long edge.
-        for (const axis of [0, 1, 2] as const) {
-          const indices = sorted[axis]!, minimum = Math.min(start[axis], end[axis]) - epsilon, maximum = Math.max(start[axis], end[axis]) + epsilon;
-          let lower = 0, upper = indices.length;
-          while (lower < upper) {
-            if (budget.step()) yield;
-            const mid = (lower + upper) >>> 1;
-            if (mesh.vertices[indices[mid]!]![axis] < minimum) lower = mid + 1; else upper = mid;
-          }
-          const begin = lower; upper = indices.length;
-          while (lower < upper) {
-            if (budget.step()) yield;
-            const mid = (lower + upper) >>> 1;
-            if (mesh.vertices[indices[mid]!]![axis] <= maximum) lower = mid + 1; else upper = mid;
-          }
-          if (lower - begin < last - first) { candidates = indices; first = begin; last = lower; }
-        }
         const splits: { index: number; t: number }[] = [];
-        for (let j = first; j < last; j++) {
+        const candidates = [root];
+        while (candidates.length) {
           if (budget.step()) yield;
-          const index = candidates[j]!, point = mesh.vertices[index]!;
-          if (index === a || index === b) continue;
-          const relative = subtract(point, start), t = dot(relative, direction) / length2;
-          if (t <= 0 || t >= 1) continue;
-          const distance = Math.hypot(relative[0] - t * direction[0], relative[1] - t * direction[1], relative[2] - t * direction[2]);
-          if (distance <= epsilon) splits.push({ index, t });
+          const group = candidates.pop()!;
+          // A point within tolerance of the segment must belong to a box
+          // intersected by that segment after expanding the box by tolerance.
+          let enter = 0, leave = 1;
+          for (const axis of [0, 1, 2] as const) {
+            const min = group.min[axis] - epsilon, max = group.max[axis] + epsilon;
+            if (direction[axis] === 0) { if (start[axis] < min || start[axis] > max) { leave = -1; break; } }
+            else {
+              const first = (min - start[axis]) / direction[axis], last = (max - start[axis]) / direction[axis];
+              enter = Math.max(enter, Math.min(first, last)); leave = Math.min(leave, Math.max(first, last));
+            }
+          }
+          if (enter > leave) continue;
+          if (group.children) { candidates.push(...group.children); continue; }
+          for (let j = group.first; j < group.last; j++) {
+            if (budget.step()) yield;
+            const index = indices[j]!, point = mesh.vertices[index]!;
+            if (index === a || index === b) continue;
+            const relative = subtract(point, start), t = dot(relative, direction) / length2;
+            if (t <= 0 || t >= 1) continue;
+            const distance = Math.hypot(relative[0] - t * direction[0], relative[1] - t * direction[1], relative[2] - t * direction[2]);
+            if (distance <= epsilon) splits.push({ index, t });
+          }
         }
         splits.sort((a, b) => a.t - b.t); inserted = splits.map(split => split.index);
         budget.allocate(inserted.length, 0); replacements.set(id, inserted); replacements.set(`${b},${a}`, [...inserted].reverse());

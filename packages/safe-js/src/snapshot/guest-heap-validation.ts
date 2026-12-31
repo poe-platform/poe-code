@@ -3940,13 +3940,20 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if (["Intl.DateTimeFormat.format", "Intl.DateTimeFormat.formatToParts", "Intl.DateTimeFormat.formatRange", "Intl.DateTimeFormat.formatRangeToParts"].includes(String(node.operation))) {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid DateTimeFormat input frame.");
       const progress = record(reference(node.state, ["object"]).entries), index = integer(progress.index);
-      fields(progress, ["index", "values"]);
+      const output = progress.result !== undefined;
+      fields(progress, output ? ["index", "values", "result"] : ["index", "values"]);
       const values = array(reference(progress.values, ["array"]).items);
-      if (index !== values.length || index >= (String(node.operation).includes("Range") ? 2 : 1)) throw new TypeError("Invalid DateTimeFormat input position.");
+      const count = String(node.operation).includes("Range") ? 2 : 1;
+      if (index !== values.length || (output ? index !== count : index >= count)) throw new TypeError("Invalid DateTimeFormat input position.");
       for (const value of values) {
         if (typeof value === "number" || typeof value === "object" && value !== null && record(value).kind === "number") continue;
         reference(value, ["guest-temporal-instant", "guest-temporal-plain-time", "guest-temporal-plain-date-time", "guest-temporal-plain-date",
           "guest-temporal-plain-month-day", "guest-temporal-plain-year-month", "guest-temporal-zoned-date-time"]);
+      }
+      if (output) {
+        if (node.call !== undefined || node.conversion !== undefined) throw new TypeError("Unexpected DateTimeFormat output conversion.");
+        if (String(node.operation).endsWith("ToParts")) reference(progress.result, ["array", "guest-array"]);
+        else if (typeof progress.result !== "string") throw new TypeError("Invalid DateTimeFormat output.");
       }
     }
     if (node.operation === "Intl.Locale.maximize" || node.operation === "Intl.Locale.minimize") {

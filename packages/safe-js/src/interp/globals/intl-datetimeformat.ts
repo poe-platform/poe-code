@@ -1,6 +1,6 @@
 import {reflectionMethods, type ReflectionOperation} from "../reflection-frame.js";
 import type {PropertyOperationState} from "../property-operation-state.js";
-import type { Budget } from "../budget.js";
+import {isFatalSandboxError, resumableBudgetErrors, type Budget} from "../budget.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
 import { accessorAdapter, readPropertyDescriptor } from "../accessors.js";
 import { createBoundFunction } from "../bound-function.js";
@@ -25,7 +25,7 @@ export function createDateTimeFormatConstructor(realmBudget: Budget, now: Sandbo
     if (range && (args[0] === undefined || args[1] === undefined)) throw new TypeError("DateTimeFormat range requires both values.");
     const frame = context?.reflectionFrame;
     const state = (frame === undefined ? {index: 0, values: []} : frame.state ??= {index: 0, values: []}) as {
-      index: number; values: SandboxValue[];
+      index: number; values: SandboxValue[]; result?: SandboxValue;
     };
     const release = retainValues(budget, () => [context?.thisValue, state]);
     try {
@@ -37,7 +37,12 @@ export function createDateTimeFormatConstructor(realmBudget: Budget, now: Sandbo
         if (frame !== undefined) delete frame.conversion;
         state.index++;
       }
-      return allocateIntrinsicData(formatDateTimeValue(context?.thisValue, method, state.values), budget);
+      state.result ??= formatDateTimeValue(context?.thisValue, method, state.values);
+      try {return allocateIntrinsicData(state.result, budget);}
+      catch (error) {
+        if (frame !== undefined && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+        throw error;
+      }
     } finally { release(); }
   };
   const formatTarget = createSandboxClosure({

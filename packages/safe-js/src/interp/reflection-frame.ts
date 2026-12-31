@@ -243,6 +243,12 @@ export const reflectionPaths = {
   "Date.toTimeString": ["Date", "prototype", "toTimeString"],
   "Date.toString": ["Date", "prototype", "toString"],
   "Date.now": ["Date", "now"],
+  // Temporal.Now methods keep their original intrinsic installation identities.
+  "Temporal.Now.instant": ["instant"],
+  "Temporal.Now.plainDateTimeISO": ["plainDateTimeISO"],
+  "Temporal.Now.zonedDateTimeISO": ["zonedDateTimeISO"],
+  "Temporal.Now.plainDateISO": ["plainDateISO"],
+  "Temporal.Now.plainTimeISO": ["plainTimeISO"],
   "Date.setTime": ["Date", "prototype", "setTime"],
   "Date.setDate": ["Date", "prototype", "setDate"],
   "Date.setFullYear": ["Date", "prototype", "setFullYear"],
@@ -503,6 +509,8 @@ export const reflectionPaths = {
 export type ReflectionOperation=keyof typeof reflectionPaths | "Host.await" | "Proxy.apply" | "Proxy.construct" | "Bound.construct" | "Class.construct" | "Function.construct" | "Import" | "Promise.fulfill" | "Promise.aggregate" | "Promise.finally" | "AsyncCleanup" | "Scope.dispose" | "Class.heritage" | "Class.key" | "AsyncGenerator.resume";
 // These operations retain their own progress when a step limit interrupts native work.
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
+  "Temporal.Now.instant", "Temporal.Now.plainDateTimeISO",
+  "Temporal.Now.zonedDateTimeISO", "Temporal.Now.plainDateISO", "Temporal.Now.plainTimeISO",
   "Temporal.PlainTime.create", "Temporal.Duration.create", "Temporal.Duration.toLocaleString", "Intl.DurationFormat.create", "Intl.DurationFormat.format", "Intl.DurationFormat.formatToParts",
   "Temporal.PlainTime.toLocaleString",
   "Temporal.PlainDate.toLocaleString",

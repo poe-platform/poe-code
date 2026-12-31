@@ -1,4 +1,4 @@
-import type { Budget } from "../budget.js";
+import { isFatalSandboxError, resumableBudgetErrors, type Budget } from "../budget.js";
 import type {PropertyOperationState} from "../property-operation-state.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
 import { arrayBufferDetached, arrayBufferLength, arrayBufferOptions, arrayBufferPrototypes, isSandboxArrayBuffer } from "../array-buffer.js";
@@ -77,8 +77,14 @@ export function createArrayBufferGlobal(realmBudget: Budget): SandboxClosure {
         if (state.phase === "allocate") {
           if (state.maximum !== undefined && resizeBuffer === undefined)
             throw new TypeError("Resizable ArrayBuffer requires host runtime support.");
-          budget.allocateArrayLength(state.maximum ?? state.length!);
-          budget.provisionDataUsage(state.length! + 1)();
+          try {
+            budget.allocateArrayLength(state.maximum ?? state.length!);
+            budget.provisionDataUsage(state.length! + 1)();
+          } catch (error) {
+            if (frame !== undefined && isFatalSandboxError(error) &&
+                (error.budget === "arrayLength" || error.budget === "dataSize")) resumableBudgetErrors.add(error);
+            throw error;
+          }
           state.result = Reflect.construct(ArrayBuffer, [state.length!, state.maximum === undefined ? undefined : {maxByteLength: state.maximum}]) as ArrayBuffer;
           state.phase = "install";
         }

@@ -7,6 +7,18 @@ import { agentCommands } from "../../src/plugins/index.js";
 import * as core from "../../src/core.js";
 import { evaluateScad } from "openscad-engine";
 
+test("OpenSCAD forwards SVG settings through the lazy plugin", async context => {
+  const fs = createMemoryFuseFileSystem(), shell = new Shell({ fs });
+  context.after(() => shell.dispose());
+  await writeFuseFile(fs, "/profile.scad", new TextEncoder().encode("square([40,30]);"));
+  shell.use(core.openScadCommands({ svg: { fill: true, fillColor: "red", stroke: false } }));
+  const result = await shell.exec("openscad /profile.scad --export-format=svg -o -");
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.ok(result.stdout.includes('viewBox="0 -30 40 30"'));
+  assert.ok(result.stdout.includes('fill="red"'));
+  assert.ok(result.stdout.includes('stroke="none"'));
+});
+
 test("OpenSCAD forwards PDF settings through the lazy plugin", async context => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/profile.scad", new TextEncoder().encode("square([40,30]);"));

@@ -256,10 +256,21 @@ function* build(node: SceneNode, context: BuildContext, depth: number): Generato
       const child = yield* combine(node.children, "union", context, depth + 1);
       if (!child) return undefined;
       if (child.dimension !== 2) throw new TypeError("rotate_extrude requires 2D geometry");
-      let radius = 0;
-      for (const contour of child.contours) for (const point of contour) { if (budget.step()) yield; radius = Math.max(radius, Math.abs(point[0])); }
-      const angle = number(p.angle, 360);
-      return yield* rotateExtrude(child, angle, number(p.start, p.angle === undefined ? 180 : 0), Math.max(1, Math.ceil(fragments(radius, ...quality) * Math.min(360, Math.abs(angle)) / 360)), budget);
+      const angle = number(p.angle, 360), start = number(p.start, p.angle === undefined ? 180 : 0);
+      if (!Number.isFinite(angle) || !Number.isFinite(start) || angle === 0) return { dimension: 3, vertices: [], faces: [] };
+      let min = 0, max = 0;
+      for (const contour of child.contours) for (const point of contour) {
+        if (budget.step()) yield;
+        // Native polygon coordinates snap to a 2^-27 grid. Suppress tiny
+        // crossings at the axis without quantizing the rest of the profile.
+        if (Math.abs(point[0]) < 2 ** -28) point[0] = 0;
+        min = Math.min(min, point[0]); max = Math.max(max, point[0]);
+      }
+      if (min < 0 && max > 0) {
+        context.onDiagnostic?.({ severity: "error", message: `Children of rotate_extrude() may not lie across the Y axis (Range of X coords for all children [${min.toFixed(2)} : ${max.toFixed(2)}])`, location: node.location });
+        return { dimension: 3, vertices: [], faces: [] };
+      }
+      return yield* rotateExtrude(child, angle, start, Math.max(1, Math.ceil(fragments(Math.max(-min, max), ...quality) * Math.min(360, Math.abs(angle)) / 360)), budget);
     }
     case "polyhedron": {
       const mesh: Mesh = { dimension: 3, vertices: [], faces: [] };

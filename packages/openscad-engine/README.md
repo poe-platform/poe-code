@@ -72,7 +72,9 @@ region with polygon contours (`dimension: 2`). It accepts `signal`,
 two million vertices, one million faces and twenty million operations,
 including intermediate geometry. Unsupported modeling operations throw an
 explicit error. `meshBounds` and `meshVolume` inspect a generated solid.
-`onDiagnostic` receives source-located geometry warnings. A polygon without a
+`onDiagnostic` receives source-located geometry warnings and errors. A revolution
+whose profile crosses the rotation axis reports an error and contributes empty
+geometry, preserving the remaining model. A polygon without a
 points vector contributes empty geometry, so missing glyphs in older libraries
 do not discard the surrounding model.
 `fill()` removes holes from 2D regions while preserving separate outer shapes;

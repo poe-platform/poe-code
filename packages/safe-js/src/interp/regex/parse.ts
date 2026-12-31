@@ -1,4 +1,5 @@
 import { RegexCompileGuard, type RegexCompileProgress, type CompileScope } from "./compile-guard.js";
+import {isFatalSandboxError, resumableBudgetErrors} from "../budget.js";
 
 const groupNameStart = /^[$_\p{ID_Start}]$/u;
 const groupNamePart = /^[$\u200c\u200d\p{ID_Continue}]$/u;
@@ -108,8 +109,10 @@ export function parseRegex(
   flags = "",
   compilation?: CompileScope,
   valueUnits = 0,
-  state = createRegexParseState()
+  state?: RegexParseState
 ): RegexPattern {
+  const resumable = state !== undefined;
+  state ??= createRegexParseState();
   const guard = new RegexCompileGuard(compilation, state.progress);
   try {
     guard.checkLength(source.length);
@@ -118,13 +121,21 @@ export function parseRegex(
     const parser = new RegexParser(source, flags, guard, state, valueUnits);
     while (state.frames.length > 0) {
       guard.drain();
-      parser.advance(state.frames[state.frames.length - 1]);
+      const frame = state.frames[state.frames.length - 1];
+      // Retention can fail too; keep the completed root until its charge succeeds.
+      if (frame.kind === "pattern" && frame.step === 4) {state.value = frame.body; break;}
+      parser.advance(frame);
     }
     guard.drain();
     const pattern: RegexPattern = {source, flags: state.flags, captureCount: state.captureCount, body: state.value as RegexNode};
     if (Object.keys(state.namedGroups).length > 0) pattern.groups = state.namedGroups;
     guard.retain(pattern, valueUnits);
+    state.frames.length = 0;
     return pattern;
+  } catch (error) {
+    if (resumable && isFatalSandboxError(error) &&
+        (error.budget === "dataSize" || error.budget === "arrayLength" || error.budget === "stringLength")) resumableBudgetErrors.add(error);
+    throw error;
   } finally {
     guard.close();
   }
@@ -169,8 +180,7 @@ class RegexParser {
     switch (frame.kind) {
       case "pattern": {
         if (frame.step === 0) {
-          this.guard.allocate(5 + this.valueUnits);
-          this.guard.allocate(10); frame.step = 1; return;
+          this.guard.allocate(15 + this.valueUnits); frame.step = 1; return;
         }
         if (frame.step === 1) {
           if (frame.flagIndex < this.flagText.length) {
@@ -194,19 +204,21 @@ class RegexParser {
           if (this.unicode || Object.keys(this.state.namedGroups).length > 0) this.validate(frame.body);
           return;
         }
-        if (frame.step === 3) { this.guard.allocate(5 + this.source.length); frame.step = 4; return; }
-        this.finish(frame.body); return;
+        this.guard.allocate(5 + this.source.length); frame.step = 4; return;
       }
       case "alternation": {
         if (frame.step === 0) {
-          this.guard.allocate(1); this.guard.array(1); frame.step = 1; this.sequence(); return;
+          this.guard.array(1, 2); frame.step = 1; this.sequence(); return;
         }
-        frame.alternatives.push(this.state.value as RegexNode);
         if (this.peek() === "|") {
-          this.position++; this.guard.array(frame.alternatives.length + 1); this.sequence(); return;
+          this.guard.array(frame.alternatives.length + 2);
+          frame.alternatives.push(this.state.value as RegexNode);
+          this.position++; this.sequence(); return;
         }
+        if (frame.alternatives.length > 0) this.guard.allocate(3);
+        frame.alternatives.push(this.state.value as RegexNode);
         if (frame.alternatives.length === 1) this.finish(frame.alternatives[0]);
-        else { this.guard.allocate(3); this.finish({type: "alternation", alternatives: frame.alternatives}); }
+        else this.finish({type: "alternation", alternatives: frame.alternatives});
         return;
       }
       case "sequence": {
@@ -241,28 +253,26 @@ class RegexParser {
         if (body.type === "anchor" || body.type === "wordBoundary" || body.type === "lookbehind" ||
           (this.unicode && body.type === "lookahead")) this.fail("Invalid quantifier target", frame.start);
         const greedy = this.peek() !== "?";
-        if (!greedy) this.position++;
         this.guard.allocate(Object.hasOwn(quantifier, "max") ? 6 : 5);
+        if (!greedy) this.position++;
         this.finish({type: "quantifier", body, ...quantifier, greedy}); return;
       }
       case "atom": {
         if (frame.step === 1) { this.finish(this.state.value); return; }
-        const character = this.takeCharacter();
-        frame.step = 1;
+        const character = this.unicode && !this.atEnd() ? String.fromCodePoint(this.source.codePointAt(this.position)!) : this.peek();
         switch (character) {
-          case ".": this.guard.allocate(2); this.finish({type: "dot"}); return;
-          case "^": case "$": this.guard.allocate(3); this.finish({type: "anchor", kind: character === "^" ? "start" : "end"}); return;
-          case "(": this.push({kind: "group", step: 0, start: this.position - 1, capturing: true, lookbehind: false}); return;
-          case "[": this.push({kind: "class", step: 0, start: this.position - 1, negated: false, items: []}); return;
-          case "\\": this.escape(false, this.position - 1); return;
+          case ".": this.guard.allocate(2); this.position++; this.finish({type: "dot"}); return;
+          case "^": case "$": this.guard.allocate(3); this.position++; this.finish({type: "anchor", kind: character === "^" ? "start" : "end"}); return;
+          case "(": this.position++; frame.step = 1; this.push({kind: "group", step: 0, start: this.position - 1, capturing: true, lookbehind: false}); return;
+          case "[": this.position++; frame.step = 1; this.push({kind: "class", step: 0, start: this.position - 1, negated: false, items: []}); return;
+          case "\\": this.position++; frame.step = 1; this.escape(false, this.position - 1); return;
           default:
-            if (this.unicode && (character === "]" || character === "}")) this.fail("Invalid Unicode pattern character");
-            this.guard.allocate(3 + character.length); this.finish({type: "literal", value: character}); return;
+            if (this.unicode && (character === "]" || character === "}")) this.fail("Invalid Unicode pattern character", this.position + character.length);
+            this.guard.allocate(3 + character.length); this.position += character.length; this.finish({type: "literal", value: character}); return;
         }
       }
       case "group": {
         if (frame.step === 0) {
-          frame.step = 3;
           if (this.peek() === "?") {
             this.guard.allocate(Math.min(3, this.source.length - this.position));
             this.guard.work(Math.min(3, this.source.length - this.position));
@@ -279,27 +289,30 @@ class RegexParser {
               this.push({kind: "modifiers", step: 0, start: frame.start, enabled: true, modifiers: {}}); return;
             } else this.fail("Unsupported group construct", frame.start);
           }
+          frame.step = 3;
           return;
         }
         if (frame.step === 1) { frame.name = this.state.value as string; frame.step = 3; }
         if (frame.step === 2) { frame.modifiers = this.state.value as RegexModifiers; frame.step = 3; }
         if (frame.step === 3) {
-          if (frame.capturing) { this.guard.allocate(1); frame.index = ++this.state.captureCount; }
+          const units = (frame.capturing ? 1 : 0) + (frame.name === undefined ? 0 : frame.name.length + 3);
+          if (frame.name === undefined) this.guard.allocate(units);
+          else this.guard.array((this.state.namedGroups[frame.name]?.length ?? 0) + 1, units);
+          if (frame.capturing) frame.index = ++this.state.captureCount;
           if (frame.name !== undefined) {
-            this.guard.allocate(frame.name.length + 2);
             const indices = this.state.namedGroups[frame.name] ??= [];
-            this.guard.array(indices.length + 1); indices.push(frame.index!);
+            indices.push(frame.index!);
           }
           this.guard.enterGroup(); frame.step = 4; this.alternation(); return;
         }
-        this.guard.leaveGroup();
         const body = this.state.value as RegexNode;
         if (this.peek() !== ")") this.fail("Unterminated group", frame.start);
+        this.guard.allocate(frame.negated !== undefined ? 4 : 5);
+        this.guard.leaveGroup();
         this.position++;
         if (frame.negated !== undefined) {
-          this.guard.allocate(4); this.finish({type: frame.lookbehind ? "lookbehind" : "lookahead", negated: frame.negated, body});
+          this.finish({type: frame.lookbehind ? "lookbehind" : "lookahead", negated: frame.negated, body});
         } else {
-          this.guard.allocate(5);
           this.finish({type: "group", capturing: frame.capturing, index: frame.index, body,
             ...(frame.name === undefined ? {} : {name: frame.name}), ...(frame.modifiers === undefined ? {} : {modifiers: frame.modifiers})});
         }
@@ -308,11 +321,11 @@ class RegexParser {
       case "modifiers": {
         if (frame.step === 0) { this.guard.allocate(2); frame.step = 1; }
         if (!this.atEnd() && this.peek() !== ":") {
-          const flag = this.take();
-          if (flag === "-" && frame.enabled) { frame.enabled = false; return; }
+          const flag = this.peek();
+          if (flag === "-" && frame.enabled) { this.position++; frame.enabled = false; return; }
           const name = flag === "i" ? "ignoreCase" : flag === "m" ? "multiline" : flag === "s" ? "dotAll" : undefined;
           if (name === undefined || Object.hasOwn(frame.modifiers, name)) this.fail("Invalid regex modifiers", frame.start);
-          this.guard.allocate(1); frame.modifiers[name] = frame.enabled; return;
+          this.guard.allocate(1); this.position++; frame.modifiers[name] = frame.enabled; return;
         }
         if (this.take() !== ":" || Object.keys(frame.modifiers).length === 0) this.fail("Invalid regex modifiers", frame.start);
         this.finish(frame.modifiers as ParseValue); return;
@@ -321,14 +334,15 @@ class RegexParser {
         if (frame.step === 5) { this.finish({type: "characterClass", ...this.state.value as CharacterSet}); return; }
         if (frame.step === 0) {
           if (this.unicodeSets) { frame.step = 5; this.set(frame.start); return; }
+          this.guard.allocate(1);
           frame.negated = this.peek() === "^";
           if (frame.negated) this.position++;
-          this.guard.allocate(1); frame.step = 1;
+          frame.step = 1;
         }
         if (frame.step === 1) {
           if (this.atEnd()) this.fail("Unterminated character class", frame.start);
           if (this.peek() === "]") {
-            this.position++; this.guard.allocate(4); this.finish({type: "characterClass", negated: frame.negated, items: frame.items}); return;
+            this.guard.allocate(4); this.position++; this.finish({type: "characterClass", negated: frame.negated, items: frame.items}); return;
           }
           this.guard.array(frame.items.length + 1); frame.step = 2;
           this.push({kind: "classItem", step: 0, start: frame.start}); return;
@@ -344,7 +358,7 @@ class RegexParser {
         const left = frame.left!, right = this.state.value as CharacterClassItem;
         if (left.type !== "character" || right.type !== "character") {
           if (this.unicode) this.fail("Character class ranges require literal endpoints", frame.rangePosition);
-          this.guard.array(frame.items.length + 3); this.guard.allocate(4);
+          this.guard.array(frame.items.length + 3, 5);
           frame.items.push(left, {type: "character", value: "-"}, right);
         } else {
           if (left.value.codePointAt(0)! > right.value.codePointAt(0)!) this.fail("Character class range is out of order", frame.rangePosition);
@@ -368,9 +382,10 @@ class RegexParser {
       }
       case "set": {
         if (frame.step === 0) {
+          this.guard.allocate(5);
           this.guard.enterGroup(); frame.negated = this.peek() === "^";
           if (frame.negated) this.position++;
-          this.guard.allocate(5); frame.step = 1;
+          frame.step = 1;
         }
         if (frame.step === 1) {
           if (!this.atEnd() && this.peek() !== "]") {
@@ -398,17 +413,16 @@ class RegexParser {
         if (frame.step === 4) {
           const item = frame.item!;
           if (frame.operation !== undefined && item.type === "range") this.fail("Set operations require nested ranges", frame.start);
-          frame.items.push(item);
           const operator = this.source.slice(this.position, this.position + 2);
           if (operator === "&&" || operator === "--") {
             const next = operator === "&&" ? "intersection" : "subtraction";
-            if ((frame.operation === undefined && (frame.items.length !== 1 || item.type === "range")) ||
+            if ((frame.operation === undefined && (frame.items.length !== 0 || item.type === "range")) ||
               (frame.operation !== undefined && frame.operation !== next)) this.fail("Mixed set operations", frame.start);
             if (frame.operation === undefined) this.guard.allocate(1 + next.length);
             frame.operation = next; this.position += 2;
             if (this.peek() === "]" || this.atEnd()) this.fail("Missing set operand", frame.start);
           } else if (frame.operation !== undefined && this.peek() !== "]") this.fail("Missing set operator", frame.start);
-          frame.step = 1; return;
+          frame.items.push(item); frame.step = 1; return;
         }
         if (frame.index < frame.items.length && (frame.operation !== "subtraction" || frame.index === 0)) {
           const item = frame.items[frame.index];
@@ -432,8 +446,8 @@ class RegexParser {
       }
       case "setItem": {
         if (frame.step === 0) {
-          if (this.peek() === "[") { this.position++; this.guard.allocate(3); frame.step = 1; this.set(frame.start); return; }
-          if (this.source.startsWith("\\q{", this.position)) { this.position += 3; this.guard.allocate(4); frame.step = 4; return; }
+          if (this.peek() === "[") { this.guard.allocate(3); this.position++; frame.step = 1; this.set(frame.start); return; }
+          if (this.source.startsWith("\\q{", this.position)) { this.guard.allocate(4); this.position += 3; frame.step = 4; return; }
           if (this.peek() === "\\") { frame.step = 2; this.push({kind: "classItem", step: 0, start: frame.start}); return; }
           frame.step = 3; this.push({kind: "setCharacter", step: 0, start: frame.start}); return;
         }
@@ -449,7 +463,7 @@ class RegexParser {
         }
         if (this.atEnd()) this.fail("Unterminated class string", frame.start);
         if (this.peek() === "|" || this.peek() === "}") {
-          this.guard.array(frame.values.length + 1); this.guard.allocate(1);
+          this.guard.array(frame.values.length + 1, 2);
           frame.values.push(frame.value); frame.value = "";
           if (this.take() === "}") this.finish({type: "strings", values: frame.values});
           return;
@@ -504,7 +518,7 @@ class RegexParser {
         }
         if (frame.step === 4) {
           if (frame.index <= this.state.totalCaptureCount!) {
-            this.position = frame.end; this.guard.allocate(3); this.finish({type: "backreference", index: frame.index}); return;
+            this.guard.allocate(3); this.position = frame.end; this.finish({type: "backreference", index: frame.index}); return;
           }
           frame.step = 5;
         }
@@ -531,18 +545,16 @@ class RegexParser {
             if (this.unicode && this.peek() === "{") { this.position++; frame.begin = this.position; frame.step = 10; return; }
             frame.step = 12; this.hex(4, "Unicode", frame.start, this.unicode ? undefined : "u"); return;
           }
-          this.guard.allocate(25);
           const kind = characterKinds[escaped];
           if (kind !== undefined) {
-            this.guard.allocate(9); this.guard.array(1);
+            this.guard.array(1, 25 + 9 + 1);
             this.finish({type: "characterClass", negated: false, items: [{type: "kind", ...kind}]}); return;
           }
           if (!frame.inClass && (escaped === "b" || escaped === "B")) {
-            this.guard.allocate(3); this.finish({type: "wordBoundary", negated: escaped === "B"}); return;
+            this.guard.allocate(25 + 3); this.finish({type: "wordBoundary", negated: escaped === "B"}); return;
           }
-          this.guard.allocate(8);
           if (escaped === "c") {
-            const letter = this.peek(); this.guard.allocate(4);
+            const letter = this.peek(); this.guard.allocate(25 + 8 + 4);
             if ((letter >= "a" && letter <= "z") || (letter >= "A" && letter <= "Z") ||
               (!this.unicode && frame.inClass && (isDecimalDigit(letter) || letter === "_"))) {
               this.position++; this.finish({type: "literal", value: String.fromCharCode(letter.charCodeAt(0) % 32)}); return;
@@ -553,7 +565,7 @@ class RegexParser {
           if (this.unicode && controls[escaped] === undefined && !"^$\\.*+?()[]{}|/".includes(escaped) &&
             !(frame.inClass && (escaped === "-" || (this.unicodeSets && "!#$%&+,.:;<=>?@`~".includes(escaped)))))
             this.fail("Invalid identity escape", frame.start);
-          this.guard.allocate(4); this.finish({type: "literal", value: controls[escaped] ?? escaped}); return;
+          this.guard.allocate(25 + 8 + 4); this.finish({type: "literal", value: controls[escaped] ?? escaped}); return;
         }
         if (frame.step === 7) {
           if (!this.atEnd() && this.peek() !== "}") {
@@ -566,13 +578,13 @@ class RegexParser {
           this.guard.allocate(this.position - frame.begin + 9); frame.step = 8; return;
         }
         if (frame.step === 8) {
+          this.guard.array(1);
           const value = this.source.slice(frame.begin, this.position);
           if (this.take() !== "}") this.fail("Unterminated Unicode property escape", frame.start);
           try { new RegExp(`\\${escaped}{${value}}`, this.unicodeSets ? "v" : "u"); }
           catch { this.fail("Unknown Unicode property", frame.start); }
           let strings = false;
           if (this.unicodeSets) { try { new RegExp(`\\p{${value}}`, "u"); } catch { strings = true; } }
-          this.guard.array(1);
           this.finish({type: "characterClass", negated: false, items: [{type: "property", value, negated: escaped === "P", ...(strings ? {strings: true} : {})}]}); return;
         }
         if (frame.step === 9) { this.finish({type: "literal", value: this.state.value as string}); return; }
@@ -588,7 +600,7 @@ class RegexParser {
         const value = this.state.value as string;
         if (this.unicode && value.charCodeAt(0) >= 0xd800 && value.charCodeAt(0) <= 0xdbff && this.source.startsWith("\\u", this.position)) {
           const digits = this.source.slice(this.position + 2, this.position + 6), point = Number.parseInt(digits, 16);
-          this.guard.work(digits.length); this.guard.allocate(digits.length);
+          this.guard.allocate(digits.length); this.guard.work(digits.length);
           if (digits.length === 4 && allHexDigits(digits) && point >= 0xdc00 && point <= 0xdfff) {
             this.position += 6; this.finish({type: "literal", value: value + String.fromCharCode(point)}); return;
           }
@@ -663,7 +675,7 @@ class RegexParser {
       }
       case "validate": {
         if (frame.step === 0) {
-          this.guard.work(1); this.guard.allocate(1);
+          this.guard.allocate(1); this.guard.work(1);
           const node = frame.node;
           if (node.type === "namedBackreference" && !Object.hasOwn(this.state.namedGroups, node.name)) this.fail("Unknown named backreference");
           if (node.type === "group" && node.name !== undefined) { frame.names.push(node.name); frame.seen[node.name] = true; }
@@ -677,10 +689,10 @@ class RegexParser {
         }
         if (frame.step === 2) { frame.childNames = this.state.value as string[]; frame.nameIndex = 0; frame.step = 3; }
         if (frame.nameIndex < frame.childNames.length) {
-          const name = frame.childNames[frame.nameIndex++];
-          this.guard.work(1);
+          const name = frame.childNames[frame.nameIndex];
           if (frame.seen[name] && frame.node.type !== "alternation") this.fail("Duplicate capture group name");
           this.guard.allocate(1);
+          this.guard.work(1); frame.nameIndex++;
           if (!frame.seen[name]) { frame.seen[name] = true; frame.names.push(name); }
           return;
         }
@@ -690,7 +702,7 @@ class RegexParser {
         if (frame.step === 0) {
           const character = this.peek();
           if (character === "*" || character === "+" || character === "?") {
-            this.position++; this.guard.allocate(character === "?" ? 3 : 2);
+            this.guard.allocate(character === "?" ? 3 : 2); this.position++;
             this.finish(character === "?" ? {min: 0, max: 1} : {min: character === "*" ? 0 : 1}); return;
           }
           if (character !== "{") { this.finish(); return; }
@@ -700,8 +712,8 @@ class RegexParser {
           frame.min = this.state.value as number | bigint | undefined;
           if (frame.min === undefined) { this.position = frame.start; this.finish(); return; }
           if (this.peek() === "}") {
-            this.position++;
-            this.guard.allocate(3); this.finish({min: frame.min, max: frame.min}); return;
+            this.guard.allocate(3); this.position++;
+            this.finish({min: frame.min, max: frame.min}); return;
           }
           if (this.peek() !== ",") {
             if (!this.unicode) { this.position = frame.start; this.finish(); return; }
@@ -714,9 +726,8 @@ class RegexParser {
           if (!this.unicode) { this.position = frame.start; this.finish(); return; }
           this.fail("Unterminated quantifier", frame.start);
         }
-        this.position++;
         if (max !== undefined && min > max) this.fail("Quantifier range is out of order", frame.start);
-        this.guard.allocate(3); this.finish({min, max}); return;
+        this.guard.allocate(3); this.position++; this.finish({min, max}); return;
       }
       case "decimal": {
         if (frame.step === 0) {

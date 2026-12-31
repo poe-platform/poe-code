@@ -114,8 +114,11 @@ export class RegexCompileGuard {
   allocate(units: number): void {
     if (this.recording !== undefined) { this.recording.operations.push({kind: "allocate", units}); return; }
     this.checkAllocation(units);
-    this.work(units);
+    // Saved grammar frames advance only after admission; do not queue work for
+    // an allocation they will need to attempt again after recovery.
+    if (this.progress === undefined) this.work(units);
     this.admitAllocation(units);
+    if (this.progress !== undefined) this.work(units);
   }
 
   checkAllocation(units: number): void {
@@ -134,9 +137,9 @@ export class RegexCompileGuard {
     if (this.progress !== undefined) this.progress.allocations = next;
   }
 
-  array(length: number): void {
+  array(length: number, units = 1): void {
     this.scope?.owner?.budget.allocateArrayLength(length);
-    this.allocate(1);
+    this.allocate(units);
   }
 
   enterGroup(): void {

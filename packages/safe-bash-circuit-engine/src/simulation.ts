@@ -304,13 +304,19 @@ export class CircuitSimulation {
         widths.set(output, Math.max(widths.get(output) ?? 1, e.params[1]!));
       }
     }
+    for (const e of circuit.elements) if (e.kind === "digital-comparator" && e.params[1] === 2) {
+      const pins = elementPins(e, circuit.flags);
+      for (const pin of [0, e.params[0]!]) {
+        const net = root(key(pins[pin]!)); widths.set(net, Math.max(widths.get(net) ?? 1, e.params[0]!));
+      }
+    }
     const laneKey = (point: Point, bit: number): string => key(point) + (bit ? `:bit${bit}` : "");
     this.terminalKeys = circuit.elements.map(e => {
       const pins = elementPins(e, circuit.flags), width = widths.get(root(key(e.start))) ?? 1;
       if (e.kind === "wire") return [e.start, e.end].flatMap(point => Array.from({ length: width }, (_, bit) => laneKey(point, bit)));
       if (e.kind === "label") return Array.from({ length: width }, (_, bit) => laneKey(e.start, bit));
       if (e.kind === "switch" && pins.some(point => (widths.get(root(key(point))) ?? 1) > 1)) throw new Error("unsupported bus switch");
-      return pins.map((point, pin) => laneKey(point, e.kind === "bus-input" ? pin
+      return pins.map((point, pin) => laneKey(point, e.kind === "digital-comparator" && e.params[1] === 2 && pin < 2 * e.params[0]! ? pin % e.params[0]! : e.kind === "bus-input" ? pin
         : e.kind === "bus-splitter" ? pin < pins.length / 2 ? pin : (pin - pins.length / 2) % e.params[1]! : 0));
     });
     const connectorEdges: ConnectorEdge[] = [];
@@ -410,6 +416,10 @@ export class CircuitSimulation {
       }
       if (e.kind === "multiplexer" || e.kind === "demultiplexer") {
         pins.forEach((pin, index) => connect(pin, (e.kind === "multiplexer" ? index === pins.length - 1 : index < 2 ** e.params[0]!) ? ground : pin));
+        continue;
+      }
+      if (e.kind === "digital-comparator") {
+        pins.forEach((pin, index) => connect(pin, index >= 2 * e.params[0]! ? ground : pin));
         continue;
       }
       if (e.kind === "segment-decoder") {
@@ -535,7 +545,7 @@ export class CircuitSimulation {
     this.capacitorResistance = series;
     let size = this.nodeCount;
     this.sourceIndices = circuit.elements.map(e => {
-      const count = e.kind === "bus-input" ? e.params[0]! : e.kind === "shift-register" ? e.type === "PisoShift" ? 1 : e.params[0]! : e.kind === "dac" ? 1 : e.kind === "adc" ? e.params[0]! : e.kind === "multiplexer" ? 1 : e.kind === "demultiplexer" ? 2 ** e.params[0]! : e.kind === "segment-decoder" ? 7 : e.kind === "vco" ? 3 : e.kind === "flip-flop" ? 2 : (e.kind === "decade" || e.kind === "binary-counter" || e.kind === "latch") ? e.params[0]! : ["ammeter", "wattmeter", "voltage", "rail", "sweep", "am-source", "fm-source", "opamp", "comparator", "phase-comparator", "current-conveyor", "logic-input", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind) ? 1 : 0;
+      const count = e.kind === "digital-comparator" ? 3 : e.kind === "bus-input" ? e.params[0]! : e.kind === "shift-register" ? e.type === "PisoShift" ? 1 : e.params[0]! : e.kind === "dac" ? 1 : e.kind === "adc" ? e.params[0]! : e.kind === "multiplexer" ? 1 : e.kind === "demultiplexer" ? 2 ** e.params[0]! : e.kind === "segment-decoder" ? 7 : e.kind === "vco" ? 3 : e.kind === "flip-flop" ? 2 : (e.kind === "decade" || e.kind === "binary-counter" || e.kind === "latch") ? e.params[0]! : ["ammeter", "wattmeter", "voltage", "rail", "sweep", "am-source", "fm-source", "opamp", "comparator", "phase-comparator", "current-conveyor", "logic-input", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind) ? 1 : 0;
       const offset = size; size += count; return count ? offset : -1;
     });
     this.size = size;
@@ -1216,6 +1226,15 @@ export class CircuitSimulation {
           const on = this.steps === 1 && iteration === 0 ? false : mux || pin === selected ? input : Boolean(e.flags & 16);
           voltageSource(pins[mux ? pins.length - 1 : pin]!, -1, this.sourceIndices[i]! + pin, on ? 5 : 0);
         }
+      } else if (e.kind === "digital-comparator") {
+        const bits = e.params[0]!, pins = this.nodes[i]!;
+        // The comparator samples the completed interval once, even while PN
+        // junctions request additional solves. Saved outputs drive interval one.
+        const words = [0, 1].map(word => pins.slice(word * bits, (word + 1) * bits)
+          .reduce((value, node, bit) => value + (node >= 0 && this.solution[node]! > 2.5 ? 2 ** bit : 0), 0));
+        const selected = words[0]! < words[1]! ? 0 : words[0] === words[1] ? 1 : 2;
+        for (let pin = 0; pin < 3; pin++) voltageSource(pins[2 * bits + pin]!, -1, this.sourceIndices[i]! + pin,
+          this.steps === 1 ? e.params[pin + 2]! : pin === selected ? 5 : 0);
       } else if (e.kind === "segment-decoder") {
         const pins = this.nodes[i]!;
         const value = pins.slice(7).reduce((value, node) => 2 * value + (node >= 0 && sampled[node]! > 2.5 ? 1 : 0), 0);
@@ -1611,6 +1630,8 @@ export class CircuitSimulation {
         currents[currents.length - 1] = solution[this.sourceIndices[i]!]!;
       } else if (e.kind === "demultiplexer") {
         for (let pin = 0; pin < 2 ** e.params[0]!; pin++) currents[pin] = solution[this.sourceIndices[i]! + pin]!;
+      } else if (e.kind === "digital-comparator") {
+        for (let pin = 0; pin < 3; pin++) currents[2 * e.params[0]! + pin] = solution[this.sourceIndices[i]! + pin]!;
       } else if (e.kind === "segment-decoder") {
         for (let pin = 0; pin < 7; pin++) currents[pin] = solution[this.sourceIndices[i]! + pin]!;
       } else if (e.kind === "shift-register") {

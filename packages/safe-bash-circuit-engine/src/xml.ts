@@ -104,6 +104,9 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): { reco
       params = [];
       if (name === "g") get("sy");
       if (name === "O") get("sc");
+    } else if (name === "dcmp") {
+      const bits = get("bi", "4");
+      params = [bits, get("bo", "0"), ...Array.from({ length: 3 }, (_, pin) => get(`v${2 * Number(bits) + pin}`, "0"))];
     } else if (name === "bli") params = [get("bw", "4"), get("va", "0"), get("p", "0")];
     else if (name === "bs") params = [get("bi", "4"), get("bpo", "1")];
     else if (name === "WattmeterTrue") params = [get("w", "0"), get("meter", "0")];

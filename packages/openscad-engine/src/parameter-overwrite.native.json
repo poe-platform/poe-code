@@ -1,0 +1,194 @@
+{
+  "reference": "OpenSCAD 2026.11-RC1; ordinary identifiers also agree with 2021.01 apart from warning wording. Special-variable overwrites do not warn in 2021.01.",
+  "cases": [
+    {
+      "source": "x=9;module f(){x=12;echo(x);}f();",
+      "echoes": [
+        "ECHO: 12"
+      ],
+      "warnings": []
+    },
+    {
+      "source": "x=9;module f(){x=12;echo(x);}f(x=3);",
+      "echoes": [
+        "ECHO: 12"
+      ],
+      "warnings": [
+        "variable \"x\" not specified as parameter",
+        "Parameter \"x\" is overwritten with a literal"
+      ]
+    },
+    {
+      "source": "x=9;module f(){x=undef;echo(x);}f(x=3);",
+      "echoes": [
+        "ECHO: undef"
+      ],
+      "warnings": [
+        "variable \"x\" not specified as parameter",
+        "Parameter \"x\" is overwritten with a literal"
+      ]
+    },
+    {
+      "source": "x=9;module f(){x=[1,2];echo(x);}f(x=3);",
+      "echoes": [
+        "ECHO: [1, 2]"
+      ],
+      "warnings": [
+        "variable \"x\" not specified as parameter",
+        "Parameter \"x\" is overwritten with a literal"
+      ]
+    },
+    {
+      "source": "x=9;module f(){x=\"text\";echo(x);}f(x=3);",
+      "echoes": [
+        "ECHO: \"text\""
+      ],
+      "warnings": [
+        "variable \"x\" not specified as parameter",
+        "Parameter \"x\" is overwritten with a literal"
+      ]
+    },
+    {
+      "source": "x=9;module f(){x=9+3;echo(x);}f(x=3);",
+      "echoes": [
+        "ECHO: 12"
+      ],
+      "warnings": [
+        "variable \"x\" not specified as parameter"
+      ]
+    },
+    {
+      "source": "x=9;module f(){x=x;echo(x);}f(x=3);",
+      "echoes": [
+        "ECHO: 3"
+      ],
+      "warnings": [
+        "variable \"x\" not specified as parameter"
+      ]
+    },
+    {
+      "source": "x=9;module f(x=1){x=12;echo(x);}f();",
+      "echoes": [
+        "ECHO: 12"
+      ],
+      "warnings": [
+        "Parameter \"x\" is overwritten with a literal"
+      ]
+    },
+    {
+      "source": "x=9;module f(x=1){x=undef;echo(x);}f();",
+      "echoes": [
+        "ECHO: undef"
+      ],
+      "warnings": [
+        "Parameter \"x\" is overwritten with a literal"
+      ]
+    },
+    {
+      "source": "x=9;module f(x=1){x=[1,2];echo(x);}f();",
+      "echoes": [
+        "ECHO: [1, 2]"
+      ],
+      "warnings": [
+        "Parameter \"x\" is overwritten with a literal"
+      ]
+    },
+    {
+      "source": "x=9;module f(x=1){x=\"text\";echo(x);}f();",
+      "echoes": [
+        "ECHO: \"text\""
+      ],
+      "warnings": [
+        "Parameter \"x\" is overwritten with a literal"
+      ]
+    },
+    {
+      "source": "x=9;module f(x=1){x=9+3;echo(x);}f();",
+      "echoes": [
+        "ECHO: 12"
+      ],
+      "warnings": []
+    },
+    {
+      "source": "x=9;module f(x=1){x=x;echo(x);}f();",
+      "echoes": [
+        "ECHO: 1"
+      ],
+      "warnings": []
+    },
+    {
+      "source": "x=9;module f(x=1){x=12;echo(x);}f(x=3);",
+      "echoes": [
+        "ECHO: 12"
+      ],
+      "warnings": [
+        "Parameter \"x\" is overwritten with a literal"
+      ]
+    },
+    {
+      "source": "x=9;module f(x=1){x=9+3;echo(x);}f(x=3);",
+      "echoes": [
+        "ECHO: 12"
+      ],
+      "warnings": []
+    },
+    {
+      "source": "x=9;module f(x=1){x=x;echo(x);}f(x=3);",
+      "echoes": [
+        "ECHO: 3"
+      ],
+      "warnings": []
+    },
+    {
+      "source": "x=9;module f(x=1){x=12;echo(x);}f(3);",
+      "echoes": [
+        "ECHO: 12"
+      ],
+      "warnings": [
+        "Parameter \"x\" is overwritten with a literal"
+      ]
+    },
+    {
+      "source": "x=9;module f(x=1){x=9+3;echo(x);}f(3);",
+      "echoes": [
+        "ECHO: 12"
+      ],
+      "warnings": []
+    },
+    {
+      "source": "x=9;module f(x=1){x=x;echo(x);}f(3);",
+      "echoes": [
+        "ECHO: 3"
+      ],
+      "warnings": []
+    },
+    {
+      "source": "q=9;module f(){q=12;echo(q);}f(q=3);",
+      "echoes": [
+        "ECHO: 12"
+      ],
+      "warnings": [
+        "variable \"q\" not specified as parameter",
+        "Parameter \"q\" is overwritten with a literal"
+      ]
+    },
+    {
+      "source": "$x=9;module f($x=1){$x=12;echo($x);}f();",
+      "echoes": [
+        "ECHO: 12"
+      ],
+      "warnings": [
+        "Parameter \"$x\" is overwritten with a literal"
+      ]
+    },
+    {
+      "source": "$x=9;module f($x=1){$x=12;echo($x);}f($x=3);",
+      "echoes": [
+        "ECHO: 12"
+      ],
+      "warnings": [
+        "Parameter \"$x\" is overwritten with a literal"
+      ]
+    }
+  ]
+}

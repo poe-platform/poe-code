@@ -155,7 +155,21 @@ class Evaluator {
     return this.result;
   }
 
-  private *prepare(statements: readonly Statement[], scope: Scope, root = false): Generator<void, Statement[]> {
+  private *isLiteral(expression: Expression): Generator<void, boolean> {
+    if (this.tick(expression.location)) yield;
+    switch (expression.kind) {
+      case "literal": return true;
+      case "unary": return yield* this.isLiteral(expression.operand);
+      case "vector":
+        for (const element of expression.elements) if (!(yield* this.isLiteral(element))) return false;
+        return true;
+      case "range": return (yield* this.isLiteral(expression.start)) && (yield* this.isLiteral(expression.end))
+        && (!expression.step || (yield* this.isLiteral(expression.step)));
+      default: return false;
+    }
+  }
+
+  private *prepare(statements: readonly Statement[], scope: Scope, root = false, parameters?: ReadonlySet<string>): Generator<void, Statement[]> {
     const flat: Statement[] = [];
     for (const statement of flattened(statements, this.imports, this.diagnostic)) {
       if (this.tick(statement.location)) yield;
@@ -189,6 +203,8 @@ class Evaluator {
       else if (statement.kind === "module") scope.modules.set(statement.name, { parameters: statement.parameters, body: statement.body, scope });
     }
     for (const [name, statement] of assignments) {
+      if (parameters?.has(name) && (yield* this.isLiteral(statement.value)))
+        this.warn(`Parameter "${name}" is overwritten with a literal`, statement.location);
       const defined = root && !this.definitions.has(statement) && this.options.defines && Object.hasOwn(this.options.defines, name);
       scope.values.set(name, defined ? this.options.defines![name] : yield* this.expression(statement.value, scope));
     }
@@ -199,9 +215,9 @@ class Evaluator {
     return flat;
   }
 
-  private *scope(statements: readonly Statement[], parent: Scope, dynamic: Scope, root = false): Generator<void, SceneNode[]> {
+  private *scope(statements: readonly Statement[], parent: Scope, dynamic: Scope, root = false, parameters?: ReadonlySet<string>): Generator<void, SceneNode[]> {
     const scope = newScope(parent, dynamic);
-    const flat = yield* this.prepare(statements, scope, root);
+    const flat = yield* this.prepare(statements, scope, root, parameters);
     const result: SceneNode[] = [];
     for (const statement of flat) for (const node of yield* this.statement(statement, scope)) result.push(node);
     return result;
@@ -542,6 +558,7 @@ class Evaluator {
       this.moduleNames.push(statement.name);
       try {
         const local = yield* this.parameters(module.parameters, statement.arguments, scope, module.scope);
+        const parameters = new Set(local.values.keys());
         local.children = { statements: statement.children, scope };
         let count = 0;
         for (const child of flattened(statement.children, this.imports, this.diagnostic)) {
@@ -550,7 +567,7 @@ class Evaluator {
         }
         local.values.set("$children", count);
         local.values.set("$parent_modules", this.moduleNames.length);
-        const children = yield* this.scope([module.body], local, local);
+        const children = yield* this.scope([module.body], local, local, false, parameters);
         return children.length ? children : [this.scene("union", {}, [], statement)];
       } finally { this.moduleNames.pop(); this.callDepth--; }
     }

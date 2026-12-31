@@ -2287,10 +2287,11 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         const phase = String(progress.phase);
         if (createdPattern !== undefined) {
           fields(progress, ["phase", "property"], ["conversion", "source", "parser", "regex", "hook"]);
-          if (!["source", "compile", "hook", "call"].includes(phase)) throw new TypeError("Invalid string pattern construction phase.");
+          if (!["source", "source-admit", "compile", "hook", "call"].includes(phase)) throw new TypeError("Invalid string pattern construction phase.");
           reference(progress.property, ["object"]);
-          if (phase === "compile" ? typeof progress.source !== "string" : progress.source !== undefined)
+          if (phase === "source-admit" || phase === "compile" ? typeof progress.source !== "string" : progress.source !== undefined)
             throw new TypeError("Invalid string pattern source.");
+          if (phase === "source-admit" && node.call !== undefined) throw new TypeError("Unexpected string pattern conversion call.");
           if (phase === "hook" || phase === "call") reference(progress.regex, ["guest-regex", "regex-object"]);
           else if (progress.regex !== undefined) throw new TypeError("Unexpected compiled string pattern.");
           if (phase === "call") callable(progress.hook);

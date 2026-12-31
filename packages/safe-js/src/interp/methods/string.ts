@@ -155,7 +155,7 @@ export function validateStringMethodArguments(
 ): void {}
 
 type StringPatternDispatchState = {
-  phase: "match" | "flags" | "flags-string" | "hook" | "call" | "fallback";
+  phase: "match" | "flags" | "flags-string" | "flags-admit" | "hook" | "call" | "fallback" | "value-admit";
   property: PropertyOperationState; conversion?: PrimitiveConversionState; raw?: SandboxValue;
   hook?: SandboxValue; value?: string; coercePattern?: boolean; overriddenRegex?: boolean; created?: CreatedPatternState; split?: StringSplitState;
 };
@@ -201,8 +201,16 @@ export function callStringMethod(
     : frame?.state as unknown as StringPatternDispatchState | undefined ?? {phase: methodName === "matchAll" ? "match" : "hook", property: {phase: "init"}};
   if (frame !== undefined) frame.state = state as unknown as SandboxValue;
   const fallback = (coercePattern = false) => {
-    if (state !== undefined) {state.phase = "fallback"; state.coercePattern = coercePattern;}
+    if (state !== undefined) {if (state.phase !== "value-admit") state.phase = "fallback"; state.coercePattern = coercePattern;}
     const apply = (string: string) => {
+      if (state?.phase === "value-admit") {
+        try {budget.allocateString(string);}
+        catch (error) {
+          if (isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+          throw error;
+        }
+        state.phase = "fallback";
+      }
       if (state !== undefined) {if (typeof value !== "string") state.value = string; delete state.conversion;}
       if ((coercePattern || !isSandboxRegex(args[0])) && (methodName === "match" || methodName === "matchAll" || methodName === "search"))
         return callStringPattern(string, methodName, args[0], budget, parent, context,
@@ -212,14 +220,21 @@ export function callStringMethod(
         state === undefined ? undefined : state.split ??= {phase: "limit"});
       return callStringMethodBody(string, methodName, args, budget, parent, context);
     };
-    return typeof value === "string" ? apply(value) : state?.value !== undefined ? apply(state.value)
-      : Promise.resolve(sandboxString(value, budget, context, undefined,
-        state === undefined ? undefined : state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined})).then(apply);
+    if (typeof value === "string") return apply(value);
+    if (state?.value !== undefined) return apply(state.value);
+    if (state === undefined) return Promise.resolve(sandboxString(value, budget, context)).then(apply);
+    return Promise.resolve(value !== null && typeof value === "object"
+      ? objectToPrimitive(value, budget, context, new Set(), "string", false,
+        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}) : value).then(primitive => {
+      if (typeof primitive === "symbol") throw new TypeError("Cannot convert a Symbol value to a string");
+      state.value = String(primitive); delete state.conversion; state.phase = "value-admit";
+      return apply(state.value);
+    });
   };
   const pattern = args[0];
   if (symbol !== undefined && types.isRegExp(pattern))
     throw new TypeError(`String#${methodName} does not accept unbranded host RegExp values.`);
-  if (state?.phase === "fallback") return fallback(state.coercePattern);
+  if (state?.phase === "fallback" || state?.phase === "value-admit") return fallback(state.coercePattern);
   if (symbol === undefined || pattern === null || (typeof pattern !== "object" && typeof pattern !== "function")) return fallback();
   const readProperty = (key: PropertyKey) => {
     const result = context?.getProperty !== undefined ? context.getProperty(pattern, key, context.sourceReference, state!.property)
@@ -242,17 +257,29 @@ export function callStringMethod(
     const hook = readProperty(symbol);
     return hook instanceof Promise ? hook.then(applyHook) : applyHook(hook);
   };
-  if (methodName === "matchAll" && (state!.phase === "match" || state!.phase === "flags" || state!.phase === "flags-string")) {
+  if (methodName === "matchAll" && ["match", "flags", "flags-string", "flags-admit"].includes(state!.phase)) {
     const checkFlags = (flags: SandboxValue) => {
-      state!.raw = flags; state!.phase = "flags-string";
       const checkText = (text: string) => {
+        state!.raw = text; delete state!.conversion; state!.phase = "flags-admit";
+        try {budget.allocateString(text);}
+        catch (error) {
+          if (isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+          throw error;
+        }
         if (!text.includes("g")) throw new TypeError(`String#${methodName} requires a global regex.`);
         delete state!.raw; delete state!.conversion; state!.phase = "hook";
         return dispatch();
       };
-      const text = sandboxString(flags, budget, context, undefined,
-        state!.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
-      return typeof text === "string" ? checkText(text) : text.then(checkText);
+      if (state!.phase === "flags-admit") return checkText(state!.raw as string);
+      state!.raw = flags; state!.phase = "flags-string";
+      const convert = (primitive: SandboxValue) => {
+        if (typeof primitive === "symbol") throw new TypeError("Cannot convert a Symbol value to a string");
+        return checkText(String(primitive));
+      };
+      const primitive = flags !== null && typeof flags === "object"
+        ? objectToPrimitive(flags, budget, context, new Set(), "string", false,
+          state!.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}) : flags;
+      return primitive instanceof Promise ? primitive.then(convert) : convert(primitive);
     };
     const checkMatch = (match: SandboxValue) => {
       if (!(match === undefined ? isSandboxRegex(pattern) : Boolean(match))) return dispatch();
@@ -260,7 +287,7 @@ export function callStringMethod(
       const flags = readProperty("flags");
       return flags instanceof Promise ? flags.then(checkFlags) : checkFlags(flags);
     };
-    if (state!.phase === "flags-string") return checkFlags(state!.raw);
+    if (state!.phase === "flags-string" || state!.phase === "flags-admit") return checkFlags(state!.raw);
     if (state!.phase === "flags") return checkMatch(true);
     const match = readProperty(Symbol.match);
     return match instanceof Promise ? match.then(checkMatch) : checkMatch(match);
@@ -1068,7 +1095,7 @@ async function expandReplacement(
 }
 
 type StringSplitState = {
-  phase: "limit" | "separator"; limit?: number; separator?: string | SandboxRegex; conversion?: PrimitiveConversionState;
+  phase: "limit" | "separator" | "separator-admit" | "split"; limit?: number; separator?: string | SandboxRegex; conversion?: PrimitiveConversionState;
 };
 
 function callSplit(
@@ -1084,19 +1111,34 @@ function callSplit(
   const release = retainValues(budget, () => [value, ...args, state.separator, state.conversion?.hook]);
   const withLimit = (number: number): SandboxValue[] | Promise<SandboxValue[]> => {
     if (state.phase === "limit") {state.limit = number >>> 0; delete state.conversion; state.phase = "separator";}
-    const converted = useRegex || pattern === undefined ? pattern : sandboxString(pattern, budget, context, undefined,
-      state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
-    const split = (converted: string | SandboxRegex | undefined) => {
-      state.separator = converted; delete state.conversion;
-      const result = splitNormalized(value, converted, state.limit!, budget, parent);
+    const split = () => {
+      if (state.phase === "separator-admit") {
+        try {budget.allocateString(state.separator as string);}
+        catch (error) {
+          if (isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+          throw error;
+        }
+        state.phase = "split";
+      }
+      const result = splitNormalized(value, state.separator, state.limit!, budget, parent);
       const prototype = getSandboxPrototype(result, budget);
       if (prototype !== null) setSandboxPrototype(result, prototype, budget);
       return result;
     };
-    return converted instanceof Promise ? converted.then(split) : split(converted as string | SandboxRegex | undefined);
+    if (state.phase !== "separator") return split();
+    if (useRegex || pattern === undefined) {state.separator = pattern as SandboxRegex | undefined; state.phase = "split"; return split();}
+    const convert = (primitive: SandboxValue) => {
+      if (typeof primitive === "symbol") throw new TypeError("Cannot convert a Symbol value to a string");
+      state.separator = String(primitive); delete state.conversion; state.phase = "separator-admit";
+      return split();
+    };
+    const primitive = pattern !== null && typeof pattern === "object"
+      ? objectToPrimitive(pattern, budget, context, new Set(), "string", false,
+        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}) : pattern;
+    return primitive instanceof Promise ? primitive.then(convert) : convert(primitive);
   };
   try {
-    const limit = state.phase === "separator" ? state.limit! : args[1] === undefined ? 2 ** 32 - 1 : sandboxNumber(args[1], budget, context, false,
+    const limit = state.phase !== "limit" ? state.limit! : args[1] === undefined ? 2 ** 32 - 1 : sandboxNumber(args[1], budget, context, false,
       state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
     const result = limit instanceof Promise ? limit.then(withLimit) : withLimit(limit);
     if (result instanceof Promise) return result.finally(release);
@@ -1200,7 +1242,7 @@ function splitNormalized(
 }
 
 type CreatedPatternState = {
-  phase: "source" | "compile" | "hook" | "call"; property: PropertyOperationState; conversion?: PrimitiveConversionState;
+  phase: "source" | "source-admit" | "compile" | "hook" | "call"; property: PropertyOperationState; conversion?: PrimitiveConversionState;
   regex?: SandboxRegex; hook?: SandboxValue; source?: string; parser?: RegexParseState;
 };
 
@@ -1219,9 +1261,14 @@ async function callStringPattern(
   budget.setRetainedValues(retainedPattern, () => [value, pattern, state.regex, state.hook, state.source, state.parser, state.conversion?.hook]);
   try {
     if (state.phase === "source") {
-      const source = pattern === undefined ? "" : await sandboxString(pattern, budget, context, undefined,
-        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
-      state.source = source; delete state.conversion;
+      const primitive = pattern !== null && typeof pattern === "object"
+        ? await objectToPrimitive(pattern, budget, context, new Set(), "string", false,
+          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}) : pattern;
+      if (typeof primitive === "symbol") throw new TypeError("Cannot convert a Symbol value to a string");
+      state.source = pattern === undefined ? "" : String(primitive); delete state.conversion; state.phase = "source-admit";
+    }
+    if (state.phase === "source-admit") {
+      budget.allocateString(state.source!);
       state.parser = createRegexParseState(); state.phase = "compile";
     }
     if (state.phase === "compile") {
@@ -1242,6 +1289,9 @@ async function callStringPattern(
     }
     budget.setRetainedValues(retainedPattern, undefined);
     return await invokeBuiltinClosure(state.hook as SandboxClosure, [value], budget, context, state.regex);
+  } catch (error) {
+    if (state.phase === "source-admit" && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+    throw error;
   } finally {
     budget.setRetainedValues(retainedPattern, undefined);
     compilation.dispose();

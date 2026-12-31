@@ -74,6 +74,7 @@ import {
   type SandboxCallContext,
   type SandboxClosure,
   type SandboxObject,
+  type SandboxPrimitive,
   type SandboxValue
 } from "../values.js";
 
@@ -447,11 +448,29 @@ export function createObjectArrayGlobals(options: {
         call: (args, context) => {
           const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
           const frame = context?.reflectionFrame;
-          if (frame !== undefined) frame.state ??= {phase: "value"};
-          return typeof args[0] === "symbol"
-            ? budget.allocateString(String(args[0]))
-            : sandboxString(args.length === 0 ? "" : args[0], budget, context, new Set(),
-              frame === undefined ? undefined : frame.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+          const state = (frame?.state ?? {phase: "value"}) as {phase: "value" | "admit"; value?: string};
+          if (frame !== undefined) frame.state = state;
+          const admit = () => {
+            try {return budget.allocateString(state.value!);}
+            catch (error) {
+              if (frame?.state === state && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+              throw error;
+            }
+          };
+          if (state.phase === "admit") return admit();
+          const value = args.length === 0 ? "" : args[0];
+          const converted = (primitive: SandboxPrimitive) => {
+            if (typeof primitive === "symbol" && typeof value !== "symbol") throw new TypeError("Cannot convert a Symbol value to a string");
+            state.value = String(primitive);
+            if (frame !== undefined) delete frame.conversion;
+            state.phase = "admit";
+            return admit();
+          };
+          if (typeof value === "function") throw new TypeError("Expected a sandbox value.");
+          return value !== null && typeof value === "object"
+            ? objectToPrimitive(value, budget, context, new Set(), "string", false,
+              frame === undefined ? undefined : frame.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}).then(converted)
+            : converted(value);
         },
         name: "String",
         properties: {

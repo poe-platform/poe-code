@@ -6349,9 +6349,11 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     if (["String.create", "Number.create", "Boolean.create"].includes(String(node.operation))) {
       const progress = record(reference(node.state, ["object"]).entries);
-      fields(progress, ["phase"], progress.phase === "prototype" ? ["value"] : []);
-      if (progress.phase !== "value" && progress.phase !== "prototype") throw new TypeError("Invalid primitive constructor phase.");
-      if (progress.phase === "prototype" && (node.conversion !== undefined ||
+      fields(progress, ["phase"], progress.phase === "prototype" || progress.phase === "admit" ? ["value"] : []);
+      if (progress.phase !== "value" && progress.phase !== "prototype" && !(node.operation === "String.create" && progress.phase === "admit"))
+        throw new TypeError("Invalid primitive constructor phase.");
+      if ((progress.phase === "prototype" || progress.phase === "admit") && (node.conversion !== undefined ||
+          (progress.phase === "admit" && node.call !== undefined) ||
           (node.operation === "Number.create" ? typeof progress.value !== "number" && record(progress.value).kind !== "number"
             : typeof progress.value !== (node.operation === "String.create" ? "string" : "boolean"))))
         throw new TypeError("Invalid primitive constructor value.");

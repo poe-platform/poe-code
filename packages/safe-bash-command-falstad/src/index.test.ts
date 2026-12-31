@@ -1,13 +1,21 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { Shell } from "@poe-platform/safe-bash/shell";
 import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs";
 import { readFuseFile, writeFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import { createCommandArguments, toByteSource } from "@poe-platform/safe-bash/contracts";
+import { registerYieldCheckpoint } from "@poe-platform/safe-bash/contracts/yield";
 import { CircuitSimulation, parseCircuit, createFalstadCommand, falstadCommands, type FalstadCommandsOptions } from "./index.js";
 import motorRotation from "./dc-motor-rotation.native.json" with { type: "json" };
 import threePhase from "./three-phase-common-mode.native.json" with { type: "json" };
 
 const source = "R 0 0 -32 0 0 0 40 5 0\nr 0 0 100 0 0 1000\nr 100 0 100 80 0 1000\ng 100 80 100 96 0";
+const adaptive = `<cir f="65" ts="2e-6" mts="6e-7">
+  <R x="240 240 160 240" maxv="0.65"/>
+  <r x="240 240 320 240" r="490000"/>
+  <VCCS x="320 240 416 240" ic="1" ex="0"/>
+  <w x="416 240 320 240"/>
+  <g x="416 272 480 272"/>
+</cir>`;
 
 async function run(input = source, args: string[] = [], options: FalstadCommandsOptions = {}, signal = new AbortController().signal) {
   const fs = createMemoryFuseFileSystem();
@@ -26,6 +34,54 @@ test("renders stdin to SVG and virtual input files to JSON measurements", async 
   expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
   const data = JSON.parse(new TextDecoder().decode(await readFuseFile(result.fs, "/state.json")));
   expect(data.elements[1].current).toBeCloseTo(0.0025, 9);
+});
+
+test.each(["stdin", "file", "output file"])("completes adaptive and fixed durations through %s", async route => {
+  expect(new CircuitSimulation(parseCircuit(adaptive)).step().time).toBe(1e-6);
+  for (const input of [adaptive, adaptive.replace('f="65"', 'f="1"')]) {
+    for (const time of [0, 1e-22, 0.5e-6, 2e-6, 2.5e-6, 16e-6, 64e-6, 64e-6 + Number.EPSILON * 64e-6]) {
+      const simulation = new CircuitSimulation(parseCircuit(input));
+      const expected = time === 0 ? simulation.step() : simulation.advance(time);
+      const args = ["--format", "json", "--time", String(time)];
+      if (route !== "stdin") args.unshift("input.falstad");
+      if (route === "output file") args.push("-o", "state.json");
+      const result = await run(input, args);
+      expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+      const json = route === "output file"
+        ? new TextDecoder().decode(await readFuseFile(result.fs, "/state.json")) : result.stdout;
+      if (route === "output file") expect(result.stdout).toBe("");
+      const state = JSON.parse(json);
+      if (time > 0) expect(Math.abs(state.time - time)).toBeLessThanOrEqual(Number.EPSILON * time * 4);
+      expect(state).toEqual({ ...expected, time: expect.closeTo(expected.time, 18), elements: expected.elements.map(element => ({
+        ...element, voltage: expect.closeTo(element.voltage, 12), current: expect.closeTo(element.current, 15),
+        voltages: element.voltages.map(value => expect.closeTo(value, 12)),
+        currents: element.currents.map(value => expect.closeTo(value, 15)), charge: expect.closeTo(element.charge, 24)
+      })) });
+      expect(new TextDecoder().decode(await readFuseFile(result.fs, "/input.falstad"))).toBe(input);
+    }
+  }
+});
+
+test("charges the extra adaptive steps to the step budget", async () => {
+  const args = ["--format", "json", "--time", "2e-6"];
+  expect(await run(adaptive, args, { limits: { maxSteps: 1 } })).toMatchObject({
+    exitCode: 1, stdout: "", stderr: expect.stringContaining("step limit")
+  });
+  const result = await run(adaptive, args, { limits: { maxSteps: 2 } });
+  expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+  expect(JSON.parse(result.stdout).time).toBe(2e-6);
+});
+
+test("yields and preserves cancellation during the extra adaptive steps", async () => {
+  const controller = new AbortController(), reason = { stop: "adaptive simulation" };
+  const step = vi.spyOn(CircuitSimulation.prototype, "step");
+  let checkpoints = 0;
+  registerYieldCheckpoint(controller.signal, () => { if (++checkpoints === 3) controller.abort(reason); });
+  try {
+    await expect(run(adaptive, ["--time", "126e-6", "--format", "json"], {}, controller.signal)).rejects.toBe(reason);
+    expect(step).toHaveBeenCalledTimes(64);
+    expect(checkpoints).toBe(3);
+  } finally { step.mockRestore(); }
 });
 
 test.each(["stdin", "file", "output file"])("preserves native three-phase common-mode currents through %s", async route => {

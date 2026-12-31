@@ -49,11 +49,15 @@ export function createFalstadCommand(options: FalstadCommandsOptions = {}): Comm
           const simulation = new CircuitSimulation(circuit, limits);
           const steps = Math.max(1, Math.ceil(time / circuit.timeStep - 1e-10));
           if (steps > limits.maxSteps) throw new Error("circuit step limit exceeded");
-          for (let i = 0; i < steps; i++) {
+          let state = simulation.snapshot();
+          const roundoff = Number.EPSILON * Math.max(time, circuit.timeStep) * 4;
+          for (let i = 0; i === 0 || (state.time < time && (((circuit.flags ?? 0) & 64) || i < steps)); i++) {
+            const remaining = time - state.time;
+            if (i > 0 && remaining <= roundoff) break;
             if (i % 64 === 0) await yieldTurn(context.signal);
-            simulation.step(time === 0 ? circuit.timeStep : Math.min(circuit.timeStep, time - simulation.snapshot().time));
+            // Follow completed time after adaptive reductions, preserving full steps across subtraction roundoff.
+            state = simulation.step(time === 0 || remaining >= circuit.timeStep - roundoff ? circuit.timeStep : remaining);
           }
-          const state = simulation.snapshot();
           const rendered = format === "svg" ? renderCircuit(circuit, state, { theme, limits }) : JSON.stringify(state) + "\n";
           const result = new TextEncoder().encode(rendered);
           if (result.length > limits.maxOutputBytes) throw new Error("circuit output byte limit exceeded");

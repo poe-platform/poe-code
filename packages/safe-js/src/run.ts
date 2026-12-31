@@ -52,6 +52,7 @@ import {
 } from "./interp/promise-tracker.js";
 import {
   HostCallJournal,
+  UnresolvedReplayCapabilityError,
   isFatalHostError,
   type HostCallRecord,
   type HostCallReplay,
@@ -626,8 +627,14 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
               seen.add(value);
               const ref = value as {kind?: string; id?: number};
               const node = ref.kind === "ref" ? heap[String(ref.id)] : undefined;
-              if (node?.kind === "module-function") resolveModuleFunction(moduleEnvironment, {module: node.module, path: node.path});
-              else if (node === undefined) {
+              if (node?.kind === "module-function") {
+                try {resolveModuleFunction(moduleEnvironment, {module: node.module, path: node.path});}
+                catch (error) {
+                  // Heap restoration preserves missing operations and reports
+                  // recovery failure on use, including iterator cleanup.
+                  if (!(error instanceof UnresolvedReplayCapabilityError)) throw error;
+                }
+              } else if (node === undefined) {
                 for (const child of Object.values(value)) pending.push(child);
               } else if (node.kind !== "scope-frame" && node.kind !== "module-namespace" && node.kind !== "intrinsic") pending.push(node);
             }

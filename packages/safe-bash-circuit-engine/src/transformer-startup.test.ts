@@ -23,8 +23,8 @@ test.each([0, 1, 2, 3])("transformer terminal %s distinguishes ground from a zer
     for (let run = 0; run < 2; run++) {
       const currents = sim.step().elements[0]!.currents;
       const [a, b] = groundedCurrents[pin]!;
-      expect(currents[0]).toBeCloseTo(a + (kind === "zero-rail" ? .003 : 0), 12);
-      expect(currents[1]).toBeCloseTo(b - (kind === "zero-rail" ? .004 : 0), 12);
+      expect(currents[0]).toBeCloseTo(a + (kind === "zero-rail" && run === 0 ? .003 : 0), 12);
+      expect(currents[1]).toBeCloseTo(b - (kind === "zero-rail" && run === 0 ? .004 : 0), 12);
       expect(currents[2]).toBeCloseTo(-currents[0]!, 12);
       expect(currents[3]).toBeCloseTo(-currents[1]!, 12);
       sim.reset();

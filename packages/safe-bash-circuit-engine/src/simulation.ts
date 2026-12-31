@@ -746,7 +746,7 @@ export class CircuitSimulation {
       // shares the ground node. A zero-volt rail retains a separate node.
       currents: e.kind === "tapped-transformer" && !this.nodes[i]!.includes(-1)
         ? [e.params[2]!, -e.params[2]!, e.params[3]!, e.params[4]! - e.params[3]!, -e.params[4]!]
-        : e.kind === "transformer" && !this.nodes[i]!.includes(-1)
+        : e.kind === "transformer" && !this.state && !this.nodes[i]!.includes(-1)
         ? [e.params[2]!, e.params[3]!, -e.params[2]!, -e.params[3]!] : this.nodes[i]!.map(() => 0), charge: 0
     })) };
   }
@@ -909,9 +909,17 @@ export class CircuitSimulation {
     }));
     const transformers = new Map(this.solverCircuit.elements.flatMap((e, i) => {
       if (e.kind !== "transformer") return [];
-      const ratio = e.params[1]!, coupling = e.params[4]!, previous = this.state.elements[i]!, trapezoidal = !(e.flags & 2);
+      const ratio = e.params[1]!, previous = this.state.elements[i]!, trapezoidal = !(e.flags & 2);
+      let inductance = e.params[0]!, coupling = e.params[4]!;
+      if (e.params[6]! > 0) {
+        // Only shared core flux saturates; leakage inductance remains fixed.
+        const magnetizing = previous.currents[0]! + ratio * previous.currents[1]!;
+        const core = inductance * coupling / (1 + (magnetizing / e.params[6]!) ** 2);
+        inductance = inductance * (1 - coupling) + core;
+        coupling = core / inductance;
+      }
       // Invert the two-winding inductance matrix. Mutual inductance is k*sqrt(L1*L2).
-      const primary = timeStep / ((trapezoidal ? 2 : 1) * e.params[0]! * (1 - coupling * coupling));
+      const primary = timeStep / ((trapezoidal ? 2 : 1) * inductance * (1 - coupling * coupling));
       const mutual = -primary * coupling / ratio, secondary = primary / (ratio * ratio);
       const v1 = trapezoidal ? previous.voltages[0]! - previous.voltages[2]! : 0;
       const v2 = trapezoidal ? previous.voltages[1]! - previous.voltages[3]! : 0;

@@ -20,7 +20,7 @@ describe("genuine v6 checkpoint compatibility", () => {
       [false, true].map((nullPrototype) => ({ ...fixture, nullPrototype }))
     )
   )(
-    "retains $name/$kind replay with nullPrototype=$nullPrototype and unchanged history",
+    "restores $name/$kind replay with nullPrototype=$nullPrototype into a continuation",
     async ({ kind, source, snapshot, completed, nullPrototype }) => {
       const before = JSON.stringify(snapshot);
       const completedBefore = JSON.stringify(completed);
@@ -119,7 +119,15 @@ describe("genuine v6 checkpoint compatibility", () => {
           snapshot: { executionSemantics: "jobs-v6" }
         });
         expect(JSON.stringify(saved)).toBe(serialized);
-        expect(repeated.snapshot.replay).toStrictEqual(expectedReplay);
+        // Resuming the saved execution frame discards completed replay outcomes.
+        // The original legacy checkpoint and journal identities remain unchanged.
+        expect(repeated.snapshot.replay).toStrictEqual({
+          version: 3,
+          calls: expectedReplay.calls.map(({ outcome, ...call }) => {
+            void outcome;
+            return call;
+          })
+        });
         expect(repeated.snapshot.initialInputs).toStrictEqual(completed.initialInputs);
         expect(repeated.snapshot.promiseReplay).toStrictEqual(completed.promiseReplay);
         expect(repeated.snapshot.version).toBe(2);

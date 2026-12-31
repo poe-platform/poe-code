@@ -54,18 +54,21 @@ it("replays a fulfillment back-reference without the original host Promise", asy
   }
 });
 
-it("rejects an undeclared input Promise reference in a journal outcome", async () => {
+it("rejects an undeclared input Promise reference in a saved settlement", async () => {
   const sibling = Promise.resolve(3);
   const incoming = { original: Promise.resolve({ sibling }), sibling };
   const source = "return (await incoming.original).sibling === incoming.sibling";
   const first = await run(source, { bindings: { incoming } });
   const saved = JSON.parse(await dump(first));
-  const reference = `${saved.replay.calls[1].id}/promise`;
-  const serialized = JSON.stringify(saved);
-  expect(serialized.includes(reference)).toBe(true);
-  const tampered = JSON.parse(serialized.replace(reference, "missing/promise"));
-  await expect(run(source, { snapshot: restore(tampered, { source }) }))
-    .rejects.toThrow("Missing replay promise capability 'missing/promise'");
+  const original = Object.values(saved.heap).find((node) =>
+    typeof node === "object" && node !== null && "kind" in node && node.kind === "guest-promise" &&
+    "hostCallId" in node && node.hostCallId === saved.replay.calls[0].id) as {value: {id: number}};
+  const settlement = saved.heap[original.value.id];
+  expect(saved.heap[settlement.entries.sibling.id]).toMatchObject({
+    kind: "guest-promise", hostCallId: saved.replay.calls[1].id
+  });
+  settlement.entries.sibling.id = Math.max(...Object.keys(saved.heap).map(Number)) + 1;
+  expect(() => restore(saved, { source })).toThrow("unknown heap value");
 });
 
 it("replays mutual fulfillment references", async () => {

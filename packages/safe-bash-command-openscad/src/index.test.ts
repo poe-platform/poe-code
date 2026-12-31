@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, readFuseFile, writeFuseFile, toByteSource } from "safe-bash-contracts";
 import { createOpenScadCommand, createOpenScadCommands, openScadCommands, type OpenScadCommandsOptions } from "./index.js";
+import { buildGeometry, evaluateScad, meshVolume } from "openscad-engine";
 import overrides from "./overrides.native.json" with { type: "json" };
 
 async function run(args: string[], source = "cube([2,3,4]);", options: OpenScadCommandsOptions = {}, signal = new AbortController().signal) {
@@ -12,6 +13,21 @@ async function run(args: string[], source = "cube([2,3,4]);", options: OpenScadC
     stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
   return { ...result, fs, stdout: new Uint8Array(stdout.flatMap(x => [...x])), stderr: new TextDecoder().decode(new Uint8Array(stderr.flatMap(x => [...x]))) };
 }
+
+test.each([-90, 90])("exports the native twisted extrusion volume at twist %s", async twist => {
+  const source = `linear_extrude(height=7,twist=${twist},slices=4,segments=0)square([2,3]);`;
+  const result = await run(["model.scad", "-o", "out.off", "--quiet"], source);
+  expect(result.exitCode).toBe(0);
+  expect(result.stdout).toEqual(new Uint8Array());
+  expect(result.stderr).toBe("");
+  const imported = await buildGeometry((await evaluateScad('import("/out.off");')).scene, {
+    readFile: filename => readFuseFile(result.fs, filename)
+  });
+  if (imported?.dimension !== 3) throw new Error("Expected an exported solid");
+  // OpenSCAD 2021.01 and 2026.11-RC1, allowing for OFF decimal rounding.
+  expect(meshVolume(imported)).toBeCloseTo(46.7383415071, 4);
+  expect(new TextDecoder().decode(await readFuseFile(result.fs, "/model.scad"))).toBe(source);
+});
 
 // Exact .echo output recorded with OpenSCAD 2021.01 and 2026.11-RC1.
 // Both versions suppress echo records with --quiet, including file output.

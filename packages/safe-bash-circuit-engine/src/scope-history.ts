@@ -109,7 +109,8 @@ export class ScopeHistory {
     // references now, materializing the combined array only when it is read.
     return Object.freeze(this.histories.map(({ completed, pending }) => {
       let samples: readonly ScopeSample[] | undefined;
-      return Object.freeze({ get samples() { return samples ??= Object.freeze(pending ? [...completed.flat(), pending] : completed.flat()); } });
+      return Object.freeze({ ...(pending ? { pending: true } : {}),
+        get samples() { return samples ??= Object.freeze(pending ? [...completed.flat(), pending] : completed.flat()); } });
     }));
   }
 }

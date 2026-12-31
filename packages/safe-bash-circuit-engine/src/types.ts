@@ -152,4 +152,6 @@ export interface ScopeSample extends ScopeValues {
 export interface ScopeState {
   /** Up to 1024 time buckets, or 16384 XY vertices with nearly collinear intervals coalesced. */
   readonly samples: readonly ScopeSample[];
+  /** The last sample is an unfinished time bucket, retained for inspection. */
+  readonly pending?: boolean;
 }

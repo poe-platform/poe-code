@@ -1155,16 +1155,17 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     }
     const plotWidth = embedded ? panelWidth : panelWidth - 32, plotHeight = embedded ? panelHeight : 110, slots = Math.min(1024, Math.max(2, Math.floor(plotWidth)));
     const bufferSize = Math.max(256, 2 ** Math.ceil(Math.log2(slots)));
-    const samples = (state.scopes?.[index]?.samples ?? []).slice(-slots).map(sample =>
+    const history = state.scopes?.[index];
+    const samples = (history?.samples ?? []).slice(-slots - (history?.pending ? 1 : 0), history?.pending ? -1 : undefined).map(sample =>
       sample.coupled?.[bufferSize] ? { ...sample, ...sample.coupled[bufferSize] } : sample);
     const end = samples.at(-1)?.time ?? state.time, duration = slots * scope.speed * circuit.timeStep;
     emit(`<g data-scope="${index}">`);
     if (!embedded) emit(`<rect x="${f(x)}" y="${f(y)}" width="${f(panelWidth)}" height="${f(panelHeight)}" rx="8" fill="${palette.surface}" stroke="${palette.border}"/>`);
     if (!embedded) emit(text(x + 16, y + 22, scope.label || `${circuit.elements[scope.element]!.kind} · ${scope.element + 1}`, palette.text, 12, "start"));
     const primary = plots[0];
-    if (!embedded && primary && samples.length) {
-      const max = Math.max(...samples.map(sample => sample.maximum[primary.plotIndex]!));
-      const min = Math.min(...samples.map(sample => sample.minimum[primary.plotIndex]!));
+    if (!embedded && primary) {
+      const max = samples.length ? Math.max(...samples.map(sample => sample.maximum[primary.plotIndex]!)) : 0;
+      const min = samples.length ? Math.min(...samples.map(sample => sample.minimum[primary.plotIndex]!)) : 0;
       if (!(scope.flags & 4)) emit(text(x + 16, y + 40, `max ${formatQuantity(max, primary.unit)}`, palette.muted, 10, "start"));
       if (scope.flags & 16) emit(text(x + panelWidth - 16, y + 40, `min ${formatQuantity(min, primary.unit)}`, palette.muted, 10, "end"));
     }
@@ -1200,8 +1201,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       }
     }
     if (scope.flags & 1024 && scope.plots.length) {
-      const completed = (state.scopes?.[index]?.samples ?? [])
-        .filter(sample => sample.time - sample.start >= scope.speed * circuit.timeStep * (1 - 1e-8)).slice(-bufferSize);
+      const completed = (history?.samples ?? []).slice(-bufferSize - (history?.pending ? 1 : 0), history?.pending ? -1 : undefined);
       if (completed.length) {
         const values = Array<number>(bufferSize - completed.length).fill(0);
         for (const sample of completed) {
@@ -1218,8 +1218,8 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         emit(`<path data-scope-spectrum="0" d="${spectrumPath}" fill="none" stroke="${dark ? "#fb923c" : "#c2410c"}" stroke-width="1.25"/>`);
       }
     }
-    if (embedded && plotWidth >= 80 && plotHeight >= 16 && primary && samples.length && !(scope.flags & 4))
-      emit(text(1, 8, `max ${formatQuantity(Math.max(...samples.map(sample => sample.maximum[primary.plotIndex]!)), primary.unit)}`, palette.muted, 8, "start"));
+    if (embedded && plotWidth >= 80 && plotHeight >= 16 && primary && !(scope.flags & 4))
+      emit(text(1, 8, `max ${formatQuantity(samples.length ? Math.max(...samples.map(sample => sample.maximum[primary.plotIndex]!)) : 0, primary.unit)}`, palette.muted, 8, "start"));
     emit("</svg>");
     if (embedded) { emit("</g>"); continue; }
     if (scope.flags & 1024) {

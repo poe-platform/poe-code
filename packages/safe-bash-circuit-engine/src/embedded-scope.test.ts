@@ -37,12 +37,12 @@ test("embedded plots occupy their saved rectangle without adding a bottom panel"
   const plain = parseCircuit(base + '</cir>');
   const circuit = parseCircuit(base + '<Scope x="320 240 352 272"><o en="2" sp="16" f="x6" p="-1"><p v="0" sc="5"/></o></Scope></cir>');
   const before = parseXml(renderCircuit(plain, new CircuitSimulation(plain).step()));
-  const sim = new CircuitSimulation(circuit); const state = sim.step();
+  const sim = new CircuitSimulation(circuit); const state = sim.advance(16 * circuit.timeStep);
   const svg = parseXml(renderCircuit(circuit, state));
   expect(svg.attributes.find(a => a.name === "height")!.value).toBe(before.attributes.find(a => a.name === "height")!.value);
   expect(renderCircuit(circuit, state)).toContain('width="32" height="32"');
   expect(renderCircuit(circuit, state)).toContain('data-scope-trace="0"');
-  expect(state.elements.slice(0, 4)).toEqual(new CircuitSimulation(plain).step().elements);
+  expect(state.elements.slice(0, 4)).toEqual(new CircuitSimulation(plain).advance(16 * plain.timeStep).elements);
 });
 
 test.each([

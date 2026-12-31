@@ -232,7 +232,7 @@ export class CircuitSimulation {
   private readonly nodes: readonly (readonly number[])[];
   private readonly amplifierNodes: readonly (readonly number[])[];
   private readonly diacNodes: readonly (readonly number[])[];
-  private readonly scrNodes: readonly number[];
+  private readonly thyristorNodes: readonly number[];
   private scrResistances = new Map<number, number>();
   private readonly junctionNodes: readonly (readonly number[])[];
   private readonly initialCapacitorVoltages: readonly number[];
@@ -462,7 +462,7 @@ export class CircuitSimulation {
     this.junctionNodes = circuit.elements.map((e, i) => (e.type === "d" || e.kind === "led") && (e.params[6] ?? 0) > 0
       ? [nodeCount++, this.nodes[i]![1]!] : this.nodes[i]!);
     this.diacNodes = circuit.elements.map(e => e.kind === "diac" ? [nodeCount++, nodeCount++] : []);
-    this.scrNodes = circuit.elements.map(e => e.kind === "scr" ? nodeCount++ : -1);
+    this.thyristorNodes = circuit.elements.map(e => e.kind === "scr" || e.kind === "triac" ? nodeCount++ : -1);
     this.nodeCount = nodeCount;
     this.weakGroundNodes = weakGrounds.map(point => ids.get(root(point))!);
     if (this.nodeCount > this.limits.maxNodes) throw new Error("circuit node limit exceeded");
@@ -702,7 +702,7 @@ export class CircuitSimulation {
     // Gates and sampled switches do not request nonlinear iterations. A purely
     // linear circuit propagates one stage per step; analog devices can request
     // further solves that propagate those outputs within the same timestep.
-    const nonlinear = this.circuit.elements.some(e => ["diode", "led", "transistor", "mosfet", "jfet", "triode", "scr", "diac", "opamp", "comparator", "decade"].includes(e.kind));
+    const nonlinear = this.circuit.elements.some(e => ["diode", "led", "transistor", "mosfet", "jfet", "triode", "scr", "triac", "diac", "opamp", "comparator", "decade"].includes(e.kind));
     const hasLogic = this.circuit.elements.some(e => ["and", "nand", "or", "nor", "xor", "xnor", "flip-flop", "binary-counter", "latch", "shift-register", "phase-comparator", "segment-decoder", "rom", "adc", "dac", "multiplexer", "demultiplexer", "timer", "decade"].includes(e.kind));
     const junctionOnly = !hasLogic && !this.circuit.elements.some(e => e.kind === "opamp" || e.kind === "comparator");
     // Transistors and internal series junctions limit their own Newton steps.
@@ -737,6 +737,11 @@ export class CircuitSimulation {
       if (Math.abs(previous.current) < e.params[3]!) digital[i] = 0;
       if (Math.abs(previous.voltage) > e.params[2]!) digital[i] = 1;
     }
+    for (const [i, e] of this.circuit.elements.entries()) if (e.kind === "triac") {
+      const previous = this.state.elements[i]!;
+      if (Math.abs(previous.current) < e.params[1]!) digital[i] = 0;
+      if (Math.abs(previous.currents[2]!) > e.params[0]!) digital[i] = 1;
+    }
     const clockHigh = [...this.clockHigh];
     const parallelLoads = new Map(this.parallelLoads);
     const time = this.state.time + timeStep;
@@ -756,10 +761,11 @@ export class CircuitSimulation {
       return (pin < 0 ? 0 : solution[pin]!) - solution[node]!;
     }));
     const scrResistances = new Map(this.scrResistances);
-    const scrVoltages = this.scrNodes.map((node, i) => {
+    const thyristorVoltages = this.thyristorNodes.map((node, i) => {
       const a = this.nodes[i]![0] ?? -1;
       return (a < 0 ? 0 : solution[a]!) - (node < 0 ? 0 : solution[node]!);
     });
+    const triacVoltages = thyristorVoltages.map(voltage => [voltage, -voltage]);
     const diodeVoltages = this.junctionNodes.map(([a = -1, b = -1]) =>
       (a < 0 ? 0 : solution[a]!) - (b < 0 ? 0 : solution[b]!));
     for (let iteration = 0; iteration < (nonlinear ? this.limits.maxIterations : 1); iteration++) {
@@ -936,10 +942,28 @@ export class CircuitSimulation {
           const g = saturation * exponential / thermal + .01 * saturation;
           conductance(anode, node, g); current(anode, node, saturation * (exponential - 1) - g * voltage);
         }
+      } else if (e.kind === "triac") {
+        const node = this.thyristorNodes[i]!;
+        conductance(node, b, 1 / (digital[i] ? .01 : 1e6));
+        conductance(output, b, 1 / e.params[2]!);
+        for (const [branch, polarity] of [1, -1].entries()) {
+          let voltage = polarity * (at(a) - at(node));
+          const thermal = .05173, saturation = 1 / Math.expm1(.805904783 / thermal), previous = triacVoltages[i]![branch]!;
+          const critical = thermal * Math.log(thermal / (Math.SQRT2 * saturation));
+          if (voltage > critical && Math.abs(voltage - previous) > 2 * thermal) {
+            junctionLimited = true;
+            const ratio = 1 + (voltage - previous) / thermal;
+            voltage = previous > 0 ? ratio > 0 ? previous + thermal * Math.log(ratio) : critical : thermal * Math.log(voltage / thermal);
+          }
+          triacVoltages[i]![branch] = voltage;
+          const exponential = Math.exp(Math.min(80, voltage / thermal));
+          const g = saturation * exponential / thermal + .01 * saturation;
+          conductance(a, node, g); current(a, node, polarity * (saturation * (exponential - 1) - g * voltage));
+        }
       } else if (e.kind === "scr") {
         // The measured legacy device has a PN junction, a latching anode
         // resistor, and an independent gate-cathode resistor.
-        const node = this.scrNodes[i]!;
+        const node = this.thyristorNodes[i]!;
         const ia = (at(node) - at(b)) / scrResistances.get(i)!;
         const ig = (at(output) - at(b)) / e.params[2]!;
         const resistance = ia / e.params[1]! + ig / e.params[0]! > 1 ? .0105 : 1e6;
@@ -947,14 +971,14 @@ export class CircuitSimulation {
         conductance(node, b, 1 / resistance);
         conductance(output, b, 1 / e.params[2]!);
         let voltage = at(a) - at(node);
-        const thermal = .05173, saturation = 1 / Math.expm1(.805904783 / thermal), previous = scrVoltages[i]!;
+        const thermal = .05173, saturation = 1 / Math.expm1(.805904783 / thermal), previous = thyristorVoltages[i]!;
         const critical = thermal * Math.log(thermal / (Math.SQRT2 * saturation));
         if (voltage > critical && Math.abs(voltage - previous) > 2 * thermal) {
           junctionLimited = true;
           const ratio = 1 + (voltage - previous) / thermal;
           voltage = previous > 0 ? ratio > 0 ? previous + thermal * Math.log(ratio) : critical : thermal * Math.log(voltage / thermal);
         }
-        scrVoltages[i] = voltage;
+        thyristorVoltages[i] = voltage;
         const exponential = Math.exp(Math.min(80, voltage / thermal));
         const g = saturation * exponential / thermal + .01 * saturation;
         conductance(a, node, g); current(a, node, saturation * (exponential - 1) - g * voltage);
@@ -1295,10 +1319,15 @@ export class CircuitSimulation {
         const pin = this.nodes[i]![branch]!;
         return Math.abs((pin < 0 ? 0 : next[pin]!) - next[node]! - diacVoltages[i]![branch]!) < .01;
       });
+      if (e.kind === "triac") {
+        const pins = this.nodes[i]!, voltage = (node: number): number => node < 0 ? 0 : next[node]!;
+        return [1, 2].every(pin => Math.abs((voltage(pins[0]!) - voltage(pins[pin]!)) - (at(pins[0]!) - at(pins[pin]!))) < .01)
+          && [1, -1].every((polarity, branch) => Math.abs(polarity * (voltage(pins[0]!) - voltage(this.thyristorNodes[i]!)) - triacVoltages[i]![branch]!) < .01);
+      }
       if (e.kind === "scr") {
         const pins = this.nodes[i]!, voltage = (node: number): number => node < 0 ? 0 : next[node]!;
         return [1, 2].every(pin => Math.abs((voltage(pins[0]!) - voltage(pins[pin]!)) - (at(pins[0]!) - at(pins[pin]!))) < .01)
-          && Math.abs(voltage(pins[0]!) - voltage(this.scrNodes[i]!) - scrVoltages[i]!) < .01;
+          && Math.abs(voltage(pins[0]!) - voltage(this.thyristorNodes[i]!) - thyristorVoltages[i]!) < .01;
       }
       // Triodes use the full nodal tolerance, without PN-junction early exit.
       if (e.kind === "triode") return false;
@@ -1425,8 +1454,13 @@ export class CircuitSimulation {
       if (e.kind === "triode") amperes = -currents[2]!;
       else if (e.kind === "transistor") amperes = currents[1]!;
       else if (channel) amperes = channel.current;
+      else if (e.kind === "triac") {
+        amperes = (voltageAt(this.thyristorNodes[i]!) - voltages[1]!) / (digital[i] ? .01 : 1e6);
+        const gate = (voltages[2]! - voltages[1]!) / e.params[2]!;
+        currents[0] = amperes; currents[1] = -amperes - gate; currents[2] = gate;
+      }
       else if (e.kind === "scr") {
-        amperes = (voltageAt(this.scrNodes[i]!) - voltages[1]!) / scrResistances.get(i)!;
+        amperes = (voltageAt(this.thyristorNodes[i]!) - voltages[1]!) / scrResistances.get(i)!;
         const gate = (voltages[2]! - voltages[1]!) / e.params[2]!;
         currents[0] = amperes; currents[1] = -amperes - gate; currents[2] = gate;
       }
@@ -1577,8 +1611,8 @@ export class CircuitSimulation {
       const charge = this.state.elements[i]!.charge + elements[i]!.current * timeStep;
       if (!Number.isFinite(charge)) throw new Error("circuit numerical overflow");
       elements[i] = { ...elements[i]!, charge };
-      if (["gyrator", "scr"].includes(this.circuit.elements[i]!.kind)) {
-        const pin = this.circuit.elements[i]!.kind === "scr" ? 2 : 1;
+      if (["gyrator", "scr", "triac"].includes(this.circuit.elements[i]!.kind)) {
+        const pin = this.circuit.elements[i]!.kind === "gyrator" ? 1 : 2;
         const secondaryCharge = (this.state.elements[i]!.secondaryCharge ?? 0) + elements[i]!.currents[pin]! * timeStep;
         if (!Number.isFinite(secondaryCharge)) throw new Error("circuit numerical overflow");
         elements[i] = { ...elements[i]!, secondaryCharge };

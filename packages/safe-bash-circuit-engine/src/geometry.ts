@@ -10,7 +10,7 @@ export function elementPins(element: CircuitElement, circuitFlags = 0): readonly
     const ox = Math.round(-dy / length * offset), oy = Math.round(dx / length * offset);
     return [[ex + ox, ey + oy], [x + ox, y + oy], element.start, element.end];
   }
-  if (element.kind === "scr") {
+  if (element.kind === "scr" || element.kind === "triac") {
     const [x, y] = element.start, [ex, ey] = element.end, dx = ex - x, dy = ey - y;
     const horizontal = Math.abs(dx) > Math.abs(dy), distance = horizontal ? dx : dy, length = Math.abs(distance);
     const cathode: Point = horizontal ? [ex, y] : [x, ey], grid = circuitFlags & 2 ? 8 : 16;

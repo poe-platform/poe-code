@@ -794,6 +794,8 @@ export class CircuitSimulation {
       ...(e.kind === "fuse" ? { fuseHeat: e.params[2]!, fuseBlown: Boolean(e.params[3]) } : {}),
       ...(e.kind === "relay" ? { relayPosition: this.relays.get(i)!.position } : {}),
       ...(e.kind === "relay-coil" ? { relayPosition: this.relayCoils.get(i)!.position } : {}),
+      // Unlinked contacts import their saved position; Reset closes them.
+      ...(e.kind === "relay-contact" && !this.relayLinks.has(i) ? { relayPosition: this.resetBias || e.params[2] === 0 ? 1 : 0 } : {}),
       current: e.kind === "relay-coil" ? this.resetBias ? 0 : e.params[1]! : e.kind === "relay" ? e.params[2]! : e.kind === "inductor" ? this.initialCurrents[i]! : 0,
       voltages: this.nodes[i]!.map(() => 0),
       // Live analysis clears saved winding currents when any terminal
@@ -963,7 +965,7 @@ export class CircuitSimulation {
     const relayContacts = new Map(this.solverCircuit.elements.flatMap((e, i) => {
       if (e.kind !== "relay-contact") return [];
       const coil = relayCoils.get(this.relayLinks.get(i)!);
-      return [[i, coil ? Boolean(coil.position) !== Boolean(e.flags & 2) : e.params[2] === 0] as const];
+      return [[i, coil ? Boolean(coil.position) !== Boolean(e.flags & 2) : this.state.elements[i]!.relayPosition === 1] as const];
     }));
     const relays = new Map([...this.relays].map(([i, previous]) => {
       const e = this.solverCircuit.elements[i]!, coil = Math.abs(this.state.elements[i]!.current);

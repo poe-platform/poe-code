@@ -145,7 +145,7 @@ function parseRecords(parsed: XmlCircuitRecords, limits: CircuitLimits, xml: boo
         fail("gyrator requires distinct port columns and nonzero integer spacing");
       if (flags & ~3) fail("unsupported gyrator flags");
     } else if (type === "rw") {
-      if (flags & ~3) fail("unsupported routed wire flags");
+      if (flags & ~15) fail("unsupported routed wire flags");
       const route = words[6]?.trim();
       params = route ? route.split(";").flatMap(point => {
         const pair = point.split(",");

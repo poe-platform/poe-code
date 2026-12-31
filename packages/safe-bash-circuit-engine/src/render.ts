@@ -198,12 +198,20 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
           distance -= span;
         }
       }
-      let label = element.flags & 1 ? formatQuantity(Math.abs(measurement.current), "A") : "";
-      if (element.flags & 2) label += `${label ? " " : ""}${formatQuantity(measurement.voltages[0]!, "V")}`;
+      let label = "";
+      if (busWidth > 1) {
+        const value = measurement.voltages.slice(0, busWidth).reduce((word, v, bit) => word | (v > 2.5 ? 1 << bit : 0), 0);
+        if (element.flags & 4) label = String(value);
+        if (element.flags & 8) label += `${label ? " " : ""}0x${value.toString(16).toUpperCase()}`;
+      } else {
+        if (element.flags & 1) label = formatQuantity(Math.abs(measurement.current), "A");
+        if (element.flags & 2) label += `${label ? " " : ""}${formatQuantity(measurement.voltages[0]!, "V")}`;
+      }
       if (label) {
-        const px = (route[0]! + route[2]!) / 2, py = (route[1]! + route[3]!) / 2 - 12;
-        emit(text(px, py, label));
-        labelBoxes.push({ left: px - label.length * 4, right: px + label.length * 4, top: py - 12, bottom: py + 3 });
+        const vertical = route[0] === route[2];
+        const px = (route[0]! + route[2]!) / 2 + (vertical ? 8 : 0), py = (route[1]! + route[3]!) / 2 + (vertical ? 4 : -12);
+        emit(text(px, py, label, palette.muted, 12, vertical ? "start" : "middle"));
+        labelBoxes.push({ left: px - (vertical ? 0 : label.length * 4), right: px + label.length * (vertical ? 8 : 4), top: py - 12, bottom: py + 3 });
       }
       emit("</g>"); continue;
     }

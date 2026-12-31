@@ -138,17 +138,23 @@ it("writes a checkpoint after extension data exhaustion", async () => {
   expect(JSON.parse(await dump(execution, {onFailure: "checkpoint"}))).toHaveProperty("execution");
 });
 
-it("preserves a terminal data failure when restoring its extension checkpoint", async () => {
+it("resumes retained data after increasing the restored budget", async () => {
   const effect = vi.fn();
-  const source = 'effect(); const values=[]; for(let i=0;i<1000;i++)values.push("x".repeat(500));';
+  const source = 'effect(); const values=[]; for(let i=0;i<1000;i++)values.push("x".repeat(500));return [values.length,values[0]===values[999],values[999].length];';
   const bindings = {effect: declareHostOperation(effect, "re-issue")};
   const execution = run(source, {extensions: [noop], bindings, budget: new Budget({dataSize: 30000})});
   await expect(execution).rejects.toMatchObject({code: "budgetExceeded", budget: "dataSize"});
-  const snapshot = JSON.parse(await dump(execution, {onFailure: "checkpoint"}));
+  const checkpoint = await dump(execution, {onFailure: "checkpoint"});
+  const snapshot = JSON.parse(checkpoint);
+  expect(snapshot.execution).toBeDefined();
+  await expect(run(source, {extensions: [noop], snapshot, bindings, budget: new Budget({dataSize: 30000})}))
+    .rejects.toMatchObject({code: "budgetExceeded", budget: "dataSize"});
   for (let cycle=0;cycle<2;cycle++) {
-    await expect(run(source, {extensions: [noop], snapshot, bindings})).rejects.toMatchObject({code: "budgetExceeded", budget: "dataSize"});
+    expect(await run(source, {extensions: [noop], snapshot, bindings, budget: new Budget({dataSize: 2000000})}))
+      .toMatchObject({ok: true, returnValue: [1000, true, 500]});
   }
   expect(effect).toHaveBeenCalledOnce();
+  expect(await dump(execution, {onFailure: "checkpoint"})).toBe(checkpoint);
 });
 
 it("rejects an in-flight dump without the failure checkpoint policy", async () => {

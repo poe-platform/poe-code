@@ -13,6 +13,7 @@ import {
   restore,
   run,
   type HostCallRecord,
+  type HostCallResumeContext,
   type HostCallResumeRequest
 } from "./index.js";
 import { runCli } from "./cli.js";
@@ -265,6 +266,7 @@ function makeFixture(
   const gate = deferred<void>();
   const entered = deferred<void>();
   const calls: unknown[][] = [];
+  const completedOperations = new Map<string, number>();
   let held = false;
   const bindings = {
     payload: {
@@ -318,12 +320,15 @@ function makeFixture(
       }
       await Promise.resolve();
       if (id === "b" && attempt === 1) throw Error("transient:b");
-      return value * 10 + attempt;
+      const result = value * 10 + attempt;
+      completedOperations.set(JSON.stringify([id, attempt, value]), result);
+      return result;
     }, policy)
   };
   return {
     bindings,
     calls,
+    completedOperations,
     entered: entered.promise,
     isHeld: () => held,
     release: () => {
@@ -333,11 +338,14 @@ function makeFixture(
   };
 }
 
-function receiptsProvider(receipts: HostCallRecord[], requests: HostCallResumeRequest[]) {
-  return async (request: HostCallResumeRequest) => {
+function receiptsProvider(receipts: HostCallRecord[], completedOperations: Map<string, number>, requests: HostCallResumeRequest[]) {
+  return async (request: HostCallResumeRequest, context?: HostCallResumeContext) => {
     requests.push(request);
     const receipt = receipts.find((entry) => entry.id === request.callId);
-    if (receipt?.outcome === undefined) throw new Error("No completed observed receipt");
+    if (receipt === undefined) throw new Error("No observed call identity");
+    // Completed values belong to the host's receipt store, not the continuation journal.
+    const value = completedOperations.get(JSON.stringify(context?.arguments));
+    if (value === undefined) throw new Error("No completed host operation");
     for (const key of ["sourceHash", "moduleId", "operation", "argumentDigest"] as const) {
       expect(receipt[key]).toBe(request[key]);
     }
@@ -347,7 +355,7 @@ function receiptsProvider(receipts: HostCallRecord[], requests: HostCallResumeRe
       moduleId: receipt.moduleId,
       operation: receipt.operation,
       argumentDigest: receipt.argumentDigest,
-      outcome: receipt.outcome
+      outcome: {status: "fulfilled" as const, value}
     };
   };
 }
@@ -360,6 +368,7 @@ describe("independent AR-001 original workflows", () => {
     let prepared: {
       snapshots: Record<"public" | "signal" | "completed", string>;
       receipts: HostCallRecord[];
+      completedOperations: Map<string, number>;
     };
     beforeAll(async () => {
       const host = makeFixture(scenario.id, true, scenario.policy);
@@ -413,9 +422,12 @@ describe("independent AR-001 original workflows", () => {
       expect(JSON.parse(JSON.stringify(original.returnValue))).toEqual(scenario.expected);
       expect(host.calls).toEqual(scenario.calls);
       const completedSnapshot = await dump(execution);
+      if (scenario.policy === "read-side-effect")
+        expect(original.snapshot.hostCalls?.every(record => record.outcome === undefined)).toBe(true);
       prepared = {
         snapshots: { public: publicSnapshot, signal: signalSnapshot, completed: completedSnapshot },
-        receipts: original.snapshot.hostCalls ?? []
+        receipts: original.snapshot.hostCalls ?? [],
+        completedOperations: host.completedOperations
       };
     });
     it.each(["public", "signal", "completed"] as const)("restores the %s snapshot", async (phase) => {
@@ -427,17 +439,17 @@ describe("independent AR-001 original workflows", () => {
       const rebound = makeFixture(scenario.id, holdReplay, scenario.policy);
       const requests: HostCallResumeRequest[] = [];
       const receiptGate = deferred<void>();
-      const provideReceipt = receiptsProvider(prepared.receipts, requests);
+      const provideReceipt = receiptsProvider(prepared.receipts, prepared.completedOperations, requests);
       const resumedExecution = run(scenario.source, {
         bindings: rebound.bindings,
         snapshot: restored,
         budget: new Budget({ maxSteps: 150_000 }),
         hostCallResumeProvider:
           scenario.policy === "read-side-effect"
-            ? async (request) => {
+            ? async (request, context) => {
                 // Match the original host schedule: c completes after b's guest finally.
                 if (holdReplay) await receiptGate.promise;
-                return provideReceipt(request);
+                return provideReceipt(request, context);
               }
             : undefined
       });

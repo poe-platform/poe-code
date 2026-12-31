@@ -21,7 +21,7 @@ export function* hull2(points: Vec2[], budget: GeometryBudget): Generator<void, 
   return { dimension: 2, contours: contour.length >= 3 ? [contour] : [] };
 }
 
-interface Triangle { indices: [number, number, number]; normal: Vec3 }
+interface Triangle { indices: [number, number, number]; normal: Vec3; outside: number[] }
 
 export function* hull3(points: Vec3[], budget: GeometryBudget): Generator<void, Mesh> {
   const empty: Mesh = { dimension: 3, vertices: [], faces: [] };
@@ -54,21 +54,46 @@ export function* hull3(points: Vec3[], budget: GeometryBudget): Generator<void, 
     let normal = normalize(cross(subtract(points[b]!, points[a]!), subtract(points[c]!, points[a]!)));
     if (dot(normal, subtract(interior, points[a]!)) > 0) { [b, c] = [c, b]; normal = [-normal[0], -normal[1], -normal[2]]; }
     budget.allocate(0, 1);
-    return { indices: [a, b, c], normal };
+    return { indices: [a, b, c], normal, outside: [] };
   };
-  let faces = [triangle(first, second, third), triangle(first, fourth, second), triangle(first, third, fourth), triangle(second, fourth, third)];
-  for (let i = 0; i < points.length; i++) {
-    const horizon = new Map<string, [number, number]>(), retained: Triangle[] = [];
+  const faces = new Set([triangle(first, second, third), triangle(first, fourth, second), triangle(first, third, fourth), triangle(second, fourth, third)]);
+  const pending = new Set<Triangle>();
+  // Each exterior point belongs to one face it can see. Expanding the hull
+  // only revisits points owned by removed faces; interior points are finished.
+  const assign = function* (indices: Iterable<number>, candidates: Iterable<Triangle>): Generator<void> {
+    for (const i of indices) for (const face of candidates) {
+      if (budget.step()) yield;
+      if (dot(face.normal, subtract(points[i]!, points[face.indices[0]]!)) > epsilon) {
+        face.outside.push(i); pending.add(face); break;
+      }
+    }
+  };
+  yield* assign(points.keys(), faces);
+  while (pending.size) {
+    const selected = pending.values().next().value!;
+    let apex = selected.outside[0]!, maximum = -Infinity;
+    for (const i of selected.outside) {
+      if (budget.step()) yield;
+      const distance = dot(selected.normal, subtract(points[i]!, points[selected.indices[0]]!));
+      if (distance > maximum) { apex = i; maximum = distance; }
+    }
+    const horizon = new Map<string, [number, number]>(), orphaned: number[] = [];
     for (const face of faces) {
       if (budget.step()) yield;
-      if (dot(face.normal, subtract(points[i]!, points[face.indices[0]]!)) <= epsilon) { retained.push(face); continue; }
+      if (dot(face.normal, subtract(points[apex]!, points[face.indices[0]]!)) <= epsilon) continue;
+      faces.delete(face); pending.delete(face);
+      for (const i of face.outside) {
+        if (budget.step()) yield;
+        if (i !== apex) orphaned.push(i);
+      }
       for (let side = 0; side < 3; side++) {
         const a = face.indices[side]!, b = face.indices[(side + 1) % 3]!;
         if (!horizon.delete(`${b},${a}`)) horizon.set(`${a},${b}`, [a, b]);
       }
     }
-    for (const [a, b] of horizon.values()) retained.push(triangle(a, b, i));
-    faces = retained;
+    const added: Triangle[] = [];
+    for (const [a, b] of horizon.values()) { const face = triangle(a, b, apex); faces.add(face); added.push(face); }
+    yield* assign(orphaned, added);
   }
   const result: Mesh = { dimension: 3, convex: true, vertices: [], faces: [] }, indices = new Map<number, number>();
   for (const face of faces) {

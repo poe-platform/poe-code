@@ -381,6 +381,17 @@ test("triangulates polyhedron faces using native inward input winding", async ()
   expect(meshVolume(result)).toBeCloseTo(4, 9);
 });
 
+test("bounds convex hull work for dense Minkowski point clouds", async () => {
+  const scene = (await evaluateScad("minkowski(){sphere(3,$fn=24);sphere(2,$fn=24);}")).scene;
+  const result = await buildGeometry(scene, {maxOperations:2_000_000});
+  expect(result?.dimension).toBe(3);
+  if (result?.dimension !== 3) throw new Error("Expected a solid");
+  const expected = await mesh("sphere(5,$fn=24);");
+  expect(meshVolume(result)).toBeCloseTo(meshVolume(expected), 7);
+  expect(meshBounds(result)).toEqual(meshBounds(expected));
+  expectClosed(result);
+});
+
 test("builds convex hulls in both dimensions", async () => {
   const solid = await mesh("hull(){cube(1);translate([2,2,2])cube(1);}");
   expectClosed(solid);

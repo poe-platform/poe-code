@@ -311,14 +311,16 @@ function* build(node: SceneNode, context: BuildContext, depth: number): Generato
     case "minkowski": {
       let result: Geometry | undefined;
       let count = 0;
+      let mixed = false;
       for (const child of node.children) {
         const geometry = yield* build(child, context, depth + 1);
-        if (geometry && matchesDimension(geometry, result?.dimension, child, context)) {
+        if (!geometry) continue;
+        if (matchesDimension(geometry, result?.dimension, child, context)) {
           count++;
           result = result ? yield* minkowski(result, geometry, budget) : geometry;
-        }
+        } else mixed = true;
       }
-      return result?.dimension === 2 && count < 2 ? { dimension: 2, contours: [] } : result;
+      return mixed && result?.dimension === 2 && count < 2 ? { dimension: 2, contours: [] } : result;
     }
     case "color": {
       const child = yield* combine(node.children, "union", context, depth + 1);

@@ -42,7 +42,7 @@ const geometry = await buildGeometry(scene, { fonts });
 - Height-map surfaces from numeric grids and PNG images, including inversion,
   grayscale, palettes, 16-bit samples and interlaced images.
 - PNG images with model colors, depth testing and configurable cameras.
-- STL, OFF, OBJ, AMF, 3MF, SVG and DXF export, plus an interactive single-file HTML
+- STL, OFF, OBJ, AMF, 3MF, VRML, SVG and DXF export, plus an interactive single-file HTML
   viewer with orbit, zoom, projection controls and image download.
 - Evaluated CSG source export without building meshes or opening geometry assets.
 
@@ -169,6 +169,10 @@ and escapes strings for source syntax. Asset filenames and font names remain
 references; keep the corresponding files and fonts available when opening the
 result. Function-valued geometry parameters cannot be serialized. Use
 `maxOutputBytes`, `maxOperations` and `signal` to bound or cancel the export.
+
+VRML (`format: "wrl"`) exports triangulated solids with face colors. Like native
+OpenSCAD, it omits transparency and uses the Cornfield default material for
+uncolored faces. Planar models require SVG or DXF instead.
 
 Render or share the same geometry without installing a native renderer:
 

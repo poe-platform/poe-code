@@ -4,7 +4,7 @@ import { triangulateFace } from "./topology.js";
 import { export3mf } from "./3mf.js";
 
 export interface ExportOptions extends GeometryOptions {
-  format: "stl" | "asciistl" | "off" | "obj" | "svg" | "dxf" | "amf" | "3mf";
+  format: "stl" | "asciistl" | "off" | "obj" | "svg" | "dxf" | "amf" | "3mf" | "wrl";
   title?: string;
   maxOutputBytes?: number;
 }
@@ -85,6 +85,31 @@ function* encode(geometry: Geometry, options: ExportOptions, budget: GeometryBud
         write("  endloop\n endfacet\n");
       }
       write("endsolid OpenSCAD_Model\n");
+    } else if (options.format === "wrl") {
+      write("#VRML V2.0 utf8\n\nShape {\nappearance Appearance { material Material {\nambientIntensity 0.3\ndiffuseColor 0.97647 0.843137 0.172549\nspecularColor 0.2 0.2 0.2\nshininess 0.3\n} }\ngeometry IndexedFaceSet {\ncreaseAngle 0.5\ncoord Coordinate { point [\n");
+      for (const point of mesh.vertices) { if (budget.step()) yield; write(`${point.join(" ")},\n`); }
+      write("] }\ncoordIndex [\n");
+      const colors = new Map<string, number>(); let colored = false;
+      for (const face of mesh.faces) {
+        if (budget.step()) yield;
+        write(`${face.vertices.join(",")},-1\n`);
+        const color = face.color ? face.color.slice(0, 3).join(" ") : "0.976471 0.843137 0.172549";
+        colored ||= face.color !== undefined;
+        if (!colors.has(color)) colors.set(color, colors.size);
+      }
+      write("]\n");
+      if (colored) {
+        write("colorPerVertex FALSE\ncolor Color { color [\n");
+        for (const color of colors.keys()) { if (budget.step()) yield; write(`${color},\n`); }
+        write("] }\ncolorIndex [\n");
+        for (const face of mesh.faces) {
+          if (budget.step()) yield;
+          const color = face.color ? face.color.slice(0, 3).join(" ") : "0.976471 0.843137 0.172549";
+          write(`${colors.get(color)}\n`);
+        }
+        write("]\n");
+      }
+      write("}\n}\n");
     } else {
       write('<?xml version="1.0" encoding="UTF-8"?><amf unit="millimeter" version="1.1"><object id="0"><mesh><vertices>');
       for (const [x, y, z] of mesh.vertices) { if (budget.step()) yield; write(`<vertex><coordinates><x>${x}</x><y>${y}</y><z>${z}</z></coordinates></vertex>`); }

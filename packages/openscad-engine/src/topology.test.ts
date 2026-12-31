@@ -152,3 +152,31 @@ test("triangulates long collinear tails without repeatedly checking proven conve
     break;
   }
 });
+
+test.each(["circle", "subdivided triangle"])("triangulates a dense convex %s within a linear work budget", shape => {
+  const mesh: Mesh = { dimension: 3, vertices: [], faces: [] };
+  if (shape === "circle") for (let i = 0; i < 1000; i++) mesh.vertices.push([Math.cos(i * Math.PI / 500), Math.sin(i * Math.PI / 500), 0]);
+  else { mesh.vertices.push([0, 0, 0], [1, 0, 0]); for (let i = 0; i < 1000; i++) mesh.vertices.push([0, 1 - i / 1000, 0]); }
+  const indices = mesh.vertices.map((_, i) => i), execution = triangulateFace(mesh, { vertices: indices }, new GeometryBudget({ maxOperations: 15_000 }));
+  let result: Face[];
+  for (;;) { const step = execution.next(); if (step.done) { result = step.value; break; } }
+  expect(result).toHaveLength(indices.length - 2);
+  const balances = new Map<string, number>();
+  let area = 0;
+  for (const face of [...result, { vertices: [...indices].reverse() }]) for (let i = 0; i < face.vertices.length; i++) {
+    const a = face.vertices[i]!, b = face.vertices[(i + 1) % face.vertices.length]!, key = `${Math.min(a, b)},${Math.max(a, b)}`;
+    balances.set(key, (balances.get(key) ?? 0) + (a < b ? 1 : -1));
+  }
+  for (const face of result) {
+    const a = mesh.vertices[face.vertices[0]!]!, b = mesh.vertices[face.vertices[1]!]!, c = mesh.vertices[face.vertices[2]!]!;
+    area += ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2;
+  }
+  expect([...balances.values()].every(value => value === 0)).toBe(true);
+  expect(area).toBeCloseTo(shape === "circle" ? Math.sin(Math.PI / 500) * 500 : 0.5, 10);
+});
+
+test("does not mistake a multiply wound star for a convex face", () => {
+  const mesh: Mesh = { dimension: 3, vertices: [], faces: [] };
+  for (let i = 0; i < 5; i++) mesh.vertices.push([Math.cos(i * Math.PI * 4 / 5), Math.sin(i * Math.PI * 4 / 5), 0]);
+  expect(() => { for (const step of triangulateFace(mesh, { vertices: [0, 1, 2, 3, 4] }, new GeometryBudget({}))) void step; }).toThrow("self-intersecting");
+});

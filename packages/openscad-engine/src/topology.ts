@@ -94,7 +94,36 @@ export function* triangulateFace(mesh: Mesh, face: Face, budget: GeometryBudget)
     const edgeError = tolerance * (Math.abs(q[0]-p[0]) + Math.abs(q[1]-p[1]) + Math.abs(r[0]-p[0]) + Math.abs(r[1]-p[1]));
     return Math.abs(value) <= Math.max(error, edgeError) ? 0 : sign * value;
   };
-  let convex = true;
+  // Consistent turns through exactly one revolution prove convexity without
+  // comparing every edge with every vertex. Requiring the unrounded cross
+  // products to agree keeps nearly collinear, ambiguous faces on the existing
+  // tolerance-aware path below. Multiple revolutions identify stars.
+  const corners: number[] = [];
+  for (let i = 0; i < face.vertices.length; i++) {
+    if (budget.step()) yield;
+    const index = face.vertices[i]!, point = points.get(index)!, next = points.get(face.vertices[(i + 1) % face.vertices.length]!)!;
+    if (point[0] !== next[0] || point[1] !== next[1]) corners.push(index);
+  }
+  let convex = corners.length >= 3, rotation = 0;
+  for (let i = 0; i < corners.length && convex; i++) {
+    if (budget.step()) yield;
+    const a = points.get(corners[i]!)!, b = points.get(corners[(i + 1) % corners.length]!)!, c = points.get(corners[(i + 2) % corners.length]!)!;
+    const firstLength = Math.hypot(b[0] - a[0], b[1] - a[1]), secondLength = Math.hypot(c[0] - b[0], c[1] - b[1]);
+    const x = (b[0] - a[0]) / firstLength, y = (b[1] - a[1]) / firstLength, u = (c[0] - b[0]) / secondLength, v = (c[1] - b[1]) / secondLength;
+    const cross = sign * (x * v - y * u), dot = x * u + y * v;
+    if (cross < 0 || cross === 0 && dot < 0) { convex = false; break; }
+    rotation += Math.atan2(cross, dot);
+  }
+  if (convex) {
+    if (Math.abs(rotation - 2 * Math.PI) > 1e-7) throw new TypeError("Polyhedron face is self-intersecting or degenerate");
+    const result: Face[] = [];
+    for (let i = 1; i + 1 < face.vertices.length; i++) {
+      if (budget.step()) yield;
+      budget.allocate(0, 1); result.push({ ...face, vertices: [face.vertices[0]!, face.vertices[i]!, face.vertices[i + 1]!] });
+    }
+    return result;
+  }
+  convex = true;
   for (let i = 0; i < face.vertices.length && convex; i++) {
     const a = face.vertices[i]!, b = face.vertices[(i + 1) % face.vertices.length]!;
     for (const point of face.vertices) {

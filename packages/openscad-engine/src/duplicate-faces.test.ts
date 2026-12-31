@@ -1,7 +1,35 @@
 import { expect, test } from "vitest";
 import { buildGeometry, evaluateScad, meshVolume } from "./index.js";
-import { cross, subtract } from "./mesh.js";
+import { cross, subtract, type Mesh } from "./mesh.js";
+import { GeometryBudget } from "./geometry-budget.js";
+import { repairWinding } from "./topology.js";
 import native from "./duplicate-faces.native.json" with { type: "json" };
+
+test("does not search for repeated faces in an already closed boundary", () => {
+  const mesh: Mesh = {
+    dimension: 3,
+    vertices: [[0,0,0], [1,0,0], [0,1,0], [0,0,1]],
+    faces: [[0,2,1], [0,1,3], [0,3,2], [1,2,3]].map(vertices => ({ vertices })),
+  };
+  const execution = repairWinding(mesh, new GeometryBudget({ maxOperations: 20 }));
+  for (;;) {
+    const step = execution.next();
+    if (step.done) { expect(step.value).toBe(mesh); break; }
+  }
+});
+
+test("retains repeated faces when removing them would leave an open boundary", () => {
+  const mesh: Mesh = {
+    dimension: 3,
+    vertices: [[0,0,0], [1,0,0], [0,1,0], [0,0,1]],
+    faces: [[0,2,1], [0,2,1], [0,1,3], [0,3,2]].map(vertices => ({ vertices })),
+  };
+  const execution = repairWinding(mesh, new GeometryBudget({}));
+  for (;;) {
+    const step = execution.next();
+    if (step.done) { expect(step.value).toBe(mesh); break; }
+  }
+});
 
 test.each(native.cases)("matches native repeated faces: $source", async ({ source, volume, area }) => {
   const mesh = await buildGeometry((await evaluateScad(source)).scene);

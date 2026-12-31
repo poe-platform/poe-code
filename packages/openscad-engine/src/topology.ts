@@ -4,35 +4,41 @@ import type { GeometryBudget } from "./geometry-budget.js";
 /** Repair inconsistent winding only when every edge bounds two faces. Raw
  * polyhedra keep their supplied winding until used as solid operands. */
 export function* repairWinding(mesh: Mesh, budget: GeometryBudget): Generator<void, Mesh> {
-  // Repeated faces do not add material to a solid. Remove them before
-  // checking edge incidence, regardless of cyclic start or winding.
-  const unique = new Map<string, Face>();
-  for (const face of mesh.faces) {
-    if (budget.step(face.vertices.length)) yield;
-    const vertices = face.vertices;
-    let start = 0;
-    for (let i = 1; i < vertices.length; i++) if (vertices[i]! < vertices[start]!) start = i;
-    const direction = vertices[(start + 1) % vertices.length]! < vertices[(start + vertices.length - 1) % vertices.length]! ? 1 : -1;
-    const key = vertices.map((_, i) => vertices[(start + direction * i + vertices.length) % vertices.length]).join(",");
-    if (!unique.has(key)) unique.set(key, face);
-  }
-  if (unique.size !== mesh.faces.length) {
+  const original = mesh;
+  const edges = new Map<string, { face: number; forward: boolean }[]>();
+  for (let attempt = 0; ; attempt++) {
+    edges.clear();
+    let repeated = false;
+    boundary: for (const [face, polygon] of mesh.faces.entries()) for (let i = 0; i < polygon.vertices.length; i++) {
+      if (budget.step()) yield;
+      const a = polygon.vertices[i]!, b = polygon.vertices[(i + 1) % polygon.vertices.length]!;
+      if (a === b) continue;
+      const key = a < b ? `${a},${b}` : `${b},${a}`, incident = edges.get(key) ?? [];
+      incident.push({ face, forward: a < b }); edges.set(key, incident);
+      if (incident.length > 2) { repeated = true; break boundary; }
+    }
+    if (!repeated) break;
+    if (attempt) return original;
+    // Search for repeated faces only when edge incidence requires it. Keep
+    // the input intact unless removing them proves a closed solid boundary.
+    const unique = new Map<string, Face>();
+    for (const face of mesh.faces) {
+      if (budget.step(face.vertices.length)) yield;
+      const vertices = face.vertices;
+      let start = 0;
+      for (let i = 1; i < vertices.length; i++) if (vertices[i]! < vertices[start]!) start = i;
+      const direction = vertices[(start + 1) % vertices.length]! < vertices[(start + vertices.length - 1) % vertices.length]! ? 1 : -1;
+      const key = vertices.map((_, i) => vertices[(start + direction * i + vertices.length) % vertices.length]).join(",");
+      if (!unique.has(key)) unique.set(key, face);
+    }
+    if (unique.size === mesh.faces.length) return original;
     budget.allocate(0, unique.size);
     mesh = { ...mesh, faces: [...unique.values()] };
-  }
-  const edges = new Map<string, { face: number; forward: boolean }[]>();
-  for (const [face, polygon] of mesh.faces.entries()) for (let i = 0; i < polygon.vertices.length; i++) {
-    if (budget.step()) yield;
-    const a = polygon.vertices[i]!, b = polygon.vertices[(i + 1) % polygon.vertices.length]!;
-    if (a === b) continue;
-    const key = a < b ? `${a},${b}` : `${b},${a}`, incident = edges.get(key) ?? [];
-    incident.push({ face, forward: a < b }); edges.set(key, incident);
-    if (incident.length > 2) return mesh;
   }
   let inconsistent = false;
   for (const incident of edges.values()) {
     if (budget.step()) yield;
-    if (incident.length !== 2) return mesh;
+    if (incident.length !== 2) return original;
     inconsistent ||= incident[0]!.forward === incident[1]!.forward;
   }
   if (!inconsistent) return mesh;
@@ -57,7 +63,7 @@ export function* repairWinding(mesh: Mesh, budget: GeometryBudget): Generator<vo
       for (const edge of adjacent[index]!) {
         if (budget.step()) yield;
         const sign = signs[index]! * (edge.reverse ? -1 : 1);
-        if (signs[edge.face]) { if (signs[edge.face] !== sign) return mesh; }
+        if (signs[edge.face]) { if (signs[edge.face] !== sign) return original; }
         else { signs[edge.face] = sign; faces.push(edge.face); }
       }
       for (const vertex of face.vertices) {

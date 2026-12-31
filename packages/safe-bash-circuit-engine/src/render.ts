@@ -394,7 +394,13 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         if (element.flags & 1024) a = (rotated ? rows + 1 : columns + 1) - a;
         if (element.flags & 2048) b = (rotated ? columns - 1 : rows - 1) - b;
         const brightness = measurement.ledBrightness?.[row * columns + column] ?? 0;
-        emit(`<circle data-led-pixel="${row * columns + column}" cx="${x + a * spacing}" cy="${y + b * spacing}" r="${spacing / 4}" fill="${brightness ? palette.accent : palette.border}" fill-opacity="${f(brightness || 1)}" stroke="none"/>`);
+        // Fade toward the unlit pixel, so a previously lit LED never disappears.
+        const color = [1, 3, 5].map(offset => {
+          const off = parseInt(palette.border.slice(offset, offset + 2), 16);
+          const on = parseInt(palette.accent.slice(offset, offset + 2), 16);
+          return Math.round(off + brightness * (on - off));
+        });
+        emit(`<circle data-led-pixel="${row * columns + column}" cx="${x + a * spacing}" cy="${y + b * spacing}" r="${spacing / 4}" fill="rgb(${color.join(",")})" stroke="none"/>`);
       }
       elementPins(element, circuit.flags).forEach(([px, py], pin) => {
         const top = py < by, bottom = py > by + height, edgeX = top || bottom ? px : px < bx ? bx : bx + width;

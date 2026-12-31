@@ -3,7 +3,7 @@ export async function mountViewer(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>("canvas")!;
   const status = document.querySelector<HTMLElement>("#status")!;
   const data = JSON.parse(document.querySelector("#model")!.textContent!) as {
-    vertices: string[]; lineVertices: number; edgeVertices: number; ranges: { start: number; count: number; kind: string }[]; radius: number; flat: boolean; lighting: boolean; background: [number, number, number, number]; backgroundBottom: [number, number, number, number];
+    vertices: string[]; lineVertices: number; edgeVertices: number; ranges: { start: number; count: number; kind: string }[]; radius: number; bounds: { min: number[]; max: number[] }; flat: boolean; lighting: boolean; background: [number, number, number, number]; backgroundBottom: [number, number, number, number];
     view: { target: number[]; right: number[]; up: number[]; eye: number[]; distance: number; height?: number; fieldOfView: number; perspective: boolean; custom: boolean };
   };
   const gl = canvas.getContext("webgl", { antialias: true, alpha: true, stencil: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
@@ -107,12 +107,15 @@ export async function mountViewer(): Promise<void> {
     const { right, up, eye } = data.view;
     gl.uniform3fv(uniform("right"), right.map((value, i) => value * ca - eye[i]! * sa));
     gl.uniform3fv(uniform("up"), up.map((value, i) => value * ce - (eye[i]! * ca + right[i]! * sa) * se));
-    gl.uniform3fv(uniform("eye"), eye.map((value, i) => (value * ca + right[i]! * sa) * ce + up[i]! * se));
+    const viewEye = eye.map((value, i) => (value * ca + right[i]! * sa) * ce + up[i]! * se);
+    gl.uniform3fv(uniform("eye"), viewEye);
     const fit = Math.max(1, height / width);
     const distance = data.view.distance * zoom * (data.view.custom ? 1 : fit);
     gl.uniform1f(uniform("distance"), distance);
-    gl.uniform1f(uniform("near"), Math.max(distance * 0.001, data.radius * 1e-6));
-    gl.uniform1f(uniform("far"), distance + data.radius * 2 + Math.hypot(...data.view.target));
+    gl.uniform1f(uniform("near"), Math.max(distance * 0.001, Number.MIN_VALUE));
+    // Bound depth along the current view, so offscreen geometry does not erase nearby depth precision.
+    const back = viewEye.reduce((sum, value, axis) => sum - value * (value >= 0 ? data.bounds.min[axis]! : data.bounds.max[axis]!), 0);
+    gl.uniform1f(uniform("far"), Math.max(distance * 2, distance + back));
     gl.uniform1f(uniform("span"), (data.view.height === undefined ? data.radius * 1.125 * fit : data.view.height / 2) * zoom);
     gl.uniform1f(uniform("aspect"), width / height); gl.uniform1f(uniform("perspective"), perspective ? 1 : 0);
     projection.textContent = perspective ? "Perspective" : "Orthographic";

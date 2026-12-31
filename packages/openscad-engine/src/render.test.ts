@@ -153,3 +153,11 @@ test("bounds compressed exports and cancels their streaming work", async () => {
   queueMicrotask(() => controller.abort(reason));
   await expect(pending).rejects.toBe(reason);
 });
+
+
+test.each(["orthographic", "perspective"] as const)("keeps nearby objects visible with distant offscreen geometry in %s", async projection => {
+  const options = { width: 48, height: 48, camera: { eye: [0, 0, 10] as [number, number, number], target: [0, 0, 0] as [number, number, number], up: [0, 1, 0] as [number, number, number], height: 4, projection } };
+  const local = await renderImage(await geometry("cube(2,center=true);"), options);
+  const distant = await renderImage(await geometry("cube(2,center=true);translate([1e9,0,0])cube(2);"), options);
+  expect(distant.pixels).toEqual(local.pixels);
+});

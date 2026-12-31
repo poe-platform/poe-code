@@ -60,11 +60,11 @@ function* rasterize(geometry: Geometry, options: RenderOptions, budget: Geometry
   const radius = Math.hypot(...subtract(bounds.max, bounds.min)) / 2 || 1;
   const direction: Vec3 = geometry.dimension === 2 ? [0, 0, 1] : normalize([4, -6, 4]);
   const camera = options.camera ?? { eye: center.map((n, i) => n + direction[i]! * radius * 4) as Vec3, target: center, up: geometry.dimension === 2 ? [0, 1, 0] as Vec3 : [0, 0, 1] as Vec3 };
-  const { forward, right, up, fieldOfView } = cameraFrame(camera);
+  const { forward, right, up, fieldOfView, distance } = cameraFrame(camera);
   const viewHeight = camera.height ?? radius * 2.25 * Math.max(1, height / width);
   if (!Number.isFinite(viewHeight) || viewHeight <= 0) throw new RangeError("invalid camera height or field of view");
   const perspective = camera.projection === "perspective", focal = height / (2 * Math.tan(fieldOfView * Math.PI / 360));
-  const near = Math.max(radius * 1e-6, Number.MIN_VALUE), light = normalize(right.map((n, i) => -n + up[i]! - forward[i]!) as Vec3);
+  const near = Math.max(Math.min(radius, distance) * 1e-6, Number.MIN_VALUE), light = normalize(right.map((n, i) => -n + up[i]! - forward[i]!) as Vec3);
   const screen = (p: Vec3): Vec3 => {
     const scale = perspective ? focal / p[2] : height / viewHeight;
     return [width / 2 + p[0] * scale, height / 2 - p[1] * scale, perspective ? 1 / p[2] : p[2]];

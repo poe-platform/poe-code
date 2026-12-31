@@ -1,5 +1,5 @@
 const sharedPrototype = globalThis.SharedArrayBuffer?.prototype ?? Object.create(null);
-import type { Budget } from "../budget.js";
+import { isFatalSandboxError, resumableBudgetErrors, type Budget } from "../budget.js";
 import type {PropertyOperationState} from "../property-operation-state.js";
 import { accessorAdapter } from "../accessors.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
@@ -66,7 +66,12 @@ export function createSharedArrayBufferGlobal(realmBudget:Budget): SandboxClosur
           state.phase = "allocate";
         }
         if (state.phase === "allocate") {
-          state.result = createSharedArrayBufferStorage(state.length!, state.maximum, budget);
+          try {state.result = createSharedArrayBufferStorage(state.length!, state.maximum, budget);}
+          catch (error) {
+            if (frame !== undefined && isFatalSandboxError(error) &&
+                (error.budget === "arrayLength" || error.budget === "dataSize")) resumableBudgetErrors.add(error);
+            throw error;
+          }
           state.phase = "install";
         }
         setSandboxPrototype(state.result!, state.prototype as object, budget, true, state.lookup ??= {});

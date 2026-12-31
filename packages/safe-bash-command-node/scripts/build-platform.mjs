@@ -40,6 +40,26 @@ const result = await build({
   bundle: true, write: false, format: 'cjs', platform: 'browser', target: 'es2022',
   external: ['buffer', 'util'],
   plugins: [{
+    name: 'events-listener-count',
+    setup(build) {
+      build.onLoad({ filter: /\/events\/events\.js$/ }, async ({ path }) => {
+        const source = await readFile(path, 'utf8');
+        const method = /function listenerCount\(type\) \{[\s\S]*?\n\}/;
+        assert.match(source, method);
+        // events 3.3.0 predates the optional callback filter. Patch its shared
+        // implementation so streams and process use the same identity rules.
+        return { contents: source.replace(method, body => body
+          .replace('listenerCount(type)', 'listenerCount(type, listener)')
+          .replace('return 1;', `return typeof listener !== 'function' || evlistener === listener || evlistener.listener === listener ? 1 : 0;`)
+          .replace('return evlistener.length;', `if (typeof listener !== 'function') return evlistener.length;
+      var count = 0;
+      for (var i = 0; i < evlistener.length; i++) {
+        if (evlistener[i] === listener || evlistener[i].listener === listener) count++;
+      }
+      return count;`)), loader: 'js' };
+      });
+    },
+  }, {
     name: 'lazy-url-query',
     setup(build) {
       build.onLoad({ filter: /\/core-js\/modules\/web\.url\.constructor\.js$/ }, async ({ path }) => {

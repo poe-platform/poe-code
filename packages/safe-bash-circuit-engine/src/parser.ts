@@ -5,7 +5,7 @@ import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, t
 
 const kinds: Readonly<Record<string, ElementKind>> = {
   "212": "controlled-voltage", "213": "controlled-current", cv: "controlled-voltage", ci: "controlled-current",
-  "405": "led-matrix", LEDArray: "led-matrix", "208": "custom-logic", cl: "custom-logic", SeqGen: "sequence-generator", cc: "subcircuit", ins: "instruction-display", FullAdder: "adder", HalfAdder: "adder", bli: "bus-input", bs: "bus-splitter", dcmp: "digital-comparator",
+  "405": "led-matrix", LEDArray: "led-matrix", "208": "custom-logic", cl: "custom-logic", SeqGen: "sequence-generator", Optocoupler: "subcircuit", cc: "subcircuit", ins: "instruction-display", FullAdder: "adder", HalfAdder: "adder", bli: "bus-input", bs: "bus-splitter", dcmp: "digital-comparator",
   "206": "triac", "203": "diac", "177": "scr", "173": "triode", "169": "tapped-transformer",
   Fuse: "fuse", "181": "lamp", WattmeterTrue: "wattmeter",
   w: "wire", rw: "wire", g: "ground", r: "resistor", ThermistorNTC: "resistor", m: "memristor", c: "capacitor", pc: "capacitor", l: "inductor", T: "transformer", cr: "crystal", Gyrator: "gyrator",
@@ -135,6 +135,7 @@ function parseRecords(parsed: XmlCircuitRecords, limits: CircuitLimits, xml: boo
     let expression: CircuitExpression | undefined;
     const custom = parsed.subcircuits.get(elements.length);
     let customLogic: CircuitElement["customLogic"];
+    let optocoupler: CircuitElement["subcircuit"];
     if (kind === "custom-logic") {
       label = decode(words[6] ?? "");
       customLogic = logicModels.get(label);
@@ -145,6 +146,21 @@ function parseRecords(parsed: XmlCircuitRecords, limits: CircuitLimits, xml: boo
       const count = customLogic!.outputs.length;
       if (!xml && words.length !== 7 + count) fail("invalid custom logic saved output count");
       params = [high, ...Array.from({ length: count }, (_, pin) => xml ? 0 : number(7 + pin))];
+    } else if (type === "Optocoupler") {
+      if (!xml) fail("optocoupler requires XML");
+      if (flags & ~7171) fail("unsupported optocoupler flags");
+      params = [number(6, 1), number(7, 0), number(8, 0)];
+      if (params[0]! < 0) fail("optocoupler CTR must be nonnegative");
+      const internal = (kind: CircuitElement["kind"], type: string, params: number[], localNodes: number[]): CircuitElement =>
+        Object.freeze({ kind, type, params: Object.freeze(params), localNodes: Object.freeze(localNodes),
+          start: [0, 0] as const, end: [64, 0] as const, flags: 0, label: "", line: index + 1 });
+      optocoupler = Object.freeze({ width: 2, height: 2,
+        ports: Object.freeze([0, 1, 2, 3].map(pin => ({ label: "", node: pin + 1, side: pin < 2 ? 2 : 3, position: pin % 2 }))),
+        circuit: Object.freeze({ timeStep, elements: Object.freeze([
+          internal("diode", "Optocoupler", [.805904783], [1, 6]),
+          internal("photocurrent", "Optocoupler", [2, params[0]!], [6, 2, 5, 3]),
+          internal("transistor", "Optocoupler", [1, params[1]!, params[2]!, 700], [5, 3, 4])
+        ]) }) });
     } else if (kind === "subcircuit") {
       if (!custom) fail("subcircuit requires an XML model");
       if (flags & ~7171) fail("unsupported subcircuit flags");
@@ -569,6 +585,7 @@ function parseRecords(parsed: XmlCircuitRecords, limits: CircuitLimits, xml: boo
       ...(expression === undefined ? {} : { expression }),
       ...(customLogic === undefined ? {} : { customLogic }),
       ...(parsed.nodes.has(elements.length) ? { localNodes: Object.freeze(parsed.nodes.get(elements.length)!) } : {}),
+      ...(optocoupler ? { subcircuit: optocoupler } : {}),
       ...(custom ? { subcircuit: Object.freeze({ width: custom.width, height: custom.height, ports: Object.freeze(custom.ports), circuit: parseRecords(custom.content, limits, true) }) } : {}),
       ...(maxBrightnessCurrent === undefined ? {} : { maxBrightnessCurrent }), label, line: index + 1 }));
   }

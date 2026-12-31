@@ -39,7 +39,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
   const labelBoxes: { left: number; top: number; right: number; bottom: number }[] = [];
   const points = circuit.elements.flatMap((e, index) => {
     if (e.kind === "subcircuit") {
-      const spacing = e.flags & 2 ? 16 : 32, rotated = Boolean(e.flags & 4096), model = e.subcircuit!;
+      const spacing = e.type !== "Optocoupler" && e.flags & 2 ? 16 : 32, rotated = e.type !== "Optocoupler" && Boolean(e.flags & 4096), model = e.subcircuit!;
       const left = e.start[0] + spacing / 2, top = e.start[1] - spacing / 2;
       const right = left + spacing * (rotated ? model.height : model.width), bottom = top + spacing * (rotated ? model.width : model.height);
       labelBoxes.push({ left, top, right, bottom });
@@ -137,10 +137,25 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       const key = point.join(","), previous = connections.get(key);
       connections.set(key, { x: point[0], y: point[1], count: (previous?.count ?? 0) + 1 });
     }
-    const name = element.kind === "transistor" ? element.params[0] === 1 ? "NPN" : "PNP"
+    const name = element.type === "Optocoupler" ? "optocoupler" : element.kind === "transistor" ? element.params[0] === 1 ? "NPN" : "PNP"
       : element.kind === "mosfet" ? element.flags & 1 ? "P-MOSFET" : "N-MOSFET"
         : element.kind === "jfet" ? element.flags & 1 ? "P-JFET" : "N-JFET" : element.kind === "norton" ? "Norton" : element.kind;
     emit(`<g data-element="${index}" data-kind="${element.kind}" stroke="${color}"><title>${escape(`${name}: ${formatQuantity(measurement.voltage, "V")}, ${formatQuantity(measurement.current, "A")}`)}</title>`);
+    if (element.type === "Optocoupler") {
+      const point = (px: number, py: number): string => `${f(x + (element.flags & 1024 ? 96 - px : px))} ${f(y + (element.flags & 2048 ? 32 - py : py))}`;
+      emit(`<rect x="${f(x + 16)}" y="${f(y - 16)}" width="64" height="64" rx="6" fill="${palette.surface}" stroke="${palette.border}"/>`);
+      emit(`<path d="M${point(0, 0)}L${point(28, 0)}L${point(28, 9)}M${point(0, 32)}L${point(28, 32)}L${point(28, 23)}M${point(20, 23)}L${point(36, 23)}"/>`);
+      emit(`<polygon points="${point(20, 9)} ${point(36, 9)} ${point(28, 23)}" fill="${color}"/>`);
+      emit(`<path d="M${point(58, 6)}L${point(58, 26)}M${point(58, 12)}L${point(72, 0)}L${point(96, 0)}" stroke="${voltageColor(measurement.voltages[2]!)}"/>`);
+      emit(`<path d="M${point(58, 20)}L${point(72, 32)}L${point(96, 32)}" stroke="${voltageColor(measurement.voltages[3]!)}"/>`);
+      emit(`<polygon points="${point(72, 32)} ${point(64, 29)} ${point(69, 24)}" fill="${voltageColor(measurement.voltages[3]!)}"/>`);
+      for (const offset of [0, 12]) {
+        emit(`<path d="M${point(39, 15 + offset)}L${point(51, 7 + offset)}" stroke="${palette.accent}"/>`);
+        emit(`<polygon points="${point(51, 7 + offset)} ${point(45, 8 + offset)} ${point(48, 13 + offset)}" fill="${palette.accent}" stroke="none"/>`);
+      }
+      elementPins(element, circuit.flags).forEach(([px, py], pin) => emit(`<circle cx="${f(px)}" cy="${f(py)}" r="2.5" fill="${voltageColor(measurement.voltages[pin]!)}" stroke="none"/>`));
+      emit("</g>"); continue;
+    }
     if (element.kind === "subcircuit") {
       const model = element.subcircuit!, spacing = element.flags & 2 ? 16 : 32, rotated = Boolean(element.flags & 4096);
       const left = x + spacing / 2, top = y - spacing / 2;

@@ -123,7 +123,7 @@ function readRecords(root: XmlElement, limits: CircuitLimits, models: Map<string
     }
     if (name === "adj") continue;
     if (++budget.count > limits.maxElements || records.length > limits.maxElements) throw new Error("circuit element limit exceeded");
-    if ((element.children.length && name !== "cr" && name !== "Comparator" && name !== "nor" && name !== "Scope" && name !== "cc") || (element.text.trim() && name !== "rw" && name !== "ROM" && name !== "SRAM" && name !== "ins")) throw new Error(`unsupported nested content in <${name}>`);
+    if ((element.children.length && name !== "cr" && name !== "Comparator" && name !== "nor" && name !== "Scope" && name !== "cc" && name !== "Optocoupler") || (element.text.trim() && name !== "rw" && name !== "ROM" && name !== "SRAM" && name !== "ins")) throw new Error(`unsupported nested content in <${name}>`);
     const attributes = new Map(element.attributes.map(a => [a.name, a.value]));
     const get = (key: string, fallback = ""): string => {
       const value = attributes.get(key); attributes.delete(key); return value ?? fallback;
@@ -140,7 +140,20 @@ function readRecords(root: XmlElement, limits: CircuitLimits, models: Map<string
     const flagValue = Number(flags);
     if (!Number.isSafeInteger(flagValue) || flagValue < 0) throw new Error(`invalid flags on <${name}>`);
     let params: string[];
-    if (name === "LEDArray") params = [get("sx", "8"), get("sy", "8")];
+    if (name === "Optocoupler") {
+      budget.count += 3;
+      if (budget.count > limits.maxElements) throw new Error("circuit element limit exceeded");
+      if (get("dmo", "default") !== "default") throw new Error("unsupported optocoupler diode model");
+      let vbe = "0", vbc = "0";
+      if (element.children.length > 1) throw new Error("invalid optocoupler saved state");
+      for (const child of element.children) {
+        const fields = new Map(child.attributes.map(a => [a.name, a.value]));
+        if (child.name !== "t" || child.namespace || child.children.length || child.text.trim() || fields.get("ix") !== "2"
+          || [...fields.keys()].some(k => !["ix", "vBE", "vBC"].includes(k))) throw new Error("invalid optocoupler saved state");
+        vbe = fields.get("vBE") ?? "0"; vbc = fields.get("vBC") ?? "0";
+      }
+      params = [get("ctr", "1"), vbc, vbe];
+    } else if (name === "LEDArray") params = [get("sx", "8"), get("sy", "8")];
     else if (name === "cl") params = [get("mo"), get("hv", "5")];
     else if (name === "cc") {
       const modelName = get("mo"), model = models.get(modelName);

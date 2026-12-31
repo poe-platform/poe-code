@@ -5,7 +5,7 @@ export function elementPins(element: CircuitElement, circuitFlags = 0): readonly
   if (["text", "box", "line", "scope"].includes(element.kind)) return [];
   if (element.kind === "subcircuit") {
     const { width, height, ports } = element.subcircuit!;
-    const [x, y] = element.start, spacing = element.flags & 2 ? 16 : 32, rotated = Boolean(element.flags & 4096);
+    const [x, y] = element.start, spacing = element.type !== "Optocoupler" && element.flags & 2 ? 16 : 32, rotated = element.type !== "Optocoupler" && Boolean(element.flags & 4096);
     return ports.map(({ side, position }): Point => {
       const column = side < 2 ? position + 1 : side === 2 ? 0 : width + 1;
       const row = side < 2 ? side === 0 ? -1 : height : position;
@@ -279,7 +279,7 @@ export function elementPins(element: CircuitElement, circuitFlags = 0): readonly
     const [x, y] = element.start, right = element.end[0], bottom = y + element.params[5]!;
     return [[x, y], [right, element.flags & 4 ? bottom : y], [x, bottom], [right, element.flags & 4 ? y : bottom]];
   }
-  if ((element.kind === "controlled-voltage" || element.kind === "controlled-current") && element.params[0]) {
+  if ((element.kind === "controlled-voltage" || element.kind === "controlled-current" || element.kind === "photocurrent") && element.params[0]) {
     const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32;
     return [...Array.from({ length: element.params[0] }, (_, pin) => [x, y + pin * spacing] as Point),
       [x + 3 * spacing, y], [x + 3 * spacing, y + spacing]];

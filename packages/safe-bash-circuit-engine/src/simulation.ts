@@ -254,6 +254,7 @@ export class CircuitSimulation {
   private delaySamples = 0;
   private transmissionTime = 0;
   private steps = 0;
+  private resetBias = false;
   private work = 0;
 
   constructor(circuit: Circuit, options: Partial<CircuitLimits> = {}) {
@@ -445,9 +446,10 @@ export class CircuitSimulation {
         connect(pins[0]!, pins[0]!); connect(pins[1]!, pins[1]!); connect(pins[2]!, ground);
         continue;
       }
-      if (e.kind === "controlled-voltage" || e.kind === "controlled-current") {
+      if (e.kind === "controlled-voltage" || e.kind === "controlled-current" || e.kind === "photocurrent") {
         for (const pin of pins) connect(pin, pin);
         if (e.kind === "controlled-voltage") connect(pins.at(-2)!, pins.at(-1)!);
+        if (e.kind === "photocurrent") connect(pins[0]!, pins[1]!);
         continue;
       }
       if (e.kind === "current-conveyor") {
@@ -634,7 +636,7 @@ export class CircuitSimulation {
     this.capacitorResistance = series;
     let size = this.nodeCount;
     this.sourceIndices = circuit.elements.map(e => {
-      const count = e.kind === "custom-logic" ? e.customLogic!.triState ? 0 : e.customLogic!.outputs.length : e.kind === "loadable-counter" ? e.params[0]! + 1 : e.kind === "adder" ? e.params[0]! + 1 : e.kind === "digital-comparator" ? 3 : e.kind === "bus-input" ? e.params[0]! : e.kind === "shift-register" ? e.type === "PisoShift" ? 1 : e.params[0]! : e.kind === "dac" ? 1 : e.kind === "adc" ? e.params[0]! : e.kind === "multiplexer" ? e.params[1] === 2 ? e.params[2]! : 1 : e.kind === "demultiplexer" ? 2 ** e.params[0]! : e.kind === "segment-decoder" ? 7 : e.kind === "vco" ? 3 : e.kind === "flip-flop" ? 2 : (e.kind === "decade" || e.kind === "binary-counter" || e.kind === "latch") ? e.params[0]! : ["sequence-generator", "controlled-voltage", "ammeter", "wattmeter", "voltage", "rail", "sweep", "am-source", "fm-source", "opamp", "comparator", "norton", "phase-comparator", "current-conveyor", "logic-input", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind) ? 1 : 0;
+      const count = e.kind === "custom-logic" ? e.customLogic!.triState ? 0 : e.customLogic!.outputs.length : e.kind === "loadable-counter" ? e.params[0]! + 1 : e.kind === "adder" ? e.params[0]! + 1 : e.kind === "digital-comparator" ? 3 : e.kind === "bus-input" ? e.params[0]! : e.kind === "shift-register" ? e.type === "PisoShift" ? 1 : e.params[0]! : e.kind === "dac" ? 1 : e.kind === "adc" ? e.params[0]! : e.kind === "multiplexer" ? e.params[1] === 2 ? e.params[2]! : 1 : e.kind === "demultiplexer" ? 2 ** e.params[0]! : e.kind === "segment-decoder" ? 7 : e.kind === "vco" ? 3 : e.kind === "flip-flop" ? 2 : (e.kind === "decade" || e.kind === "binary-counter" || e.kind === "latch") ? e.params[0]! : ["sequence-generator", "controlled-voltage", "photocurrent", "ammeter", "wattmeter", "voltage", "rail", "sweep", "am-source", "fm-source", "opamp", "comparator", "norton", "phase-comparator", "current-conveyor", "logic-input", "inverter", "schmitt", "and", "nand", "or", "nor", "xor", "xnor"].includes(e.kind) ? 1 : 0;
       const offset = size; size += count; return count ? offset : -1;
     });
     for (const [i, e] of circuit.elements.entries()) if (!internalNodes.has(e) && e.label && ["label", "probe", "ammeter"].includes(e.kind)) {
@@ -678,6 +680,27 @@ export class CircuitSimulation {
       const node = this.nodes[index]![pin]!;
       inputs.set(String.fromCharCode(97 + pin), node < 0 ? 0 : solution[node]!);
     }
+    if (element.kind === "photocurrent") {
+      // Measured optical transfer: milliamps in, microamps of NPN base drive.
+      // The two measured fits have a real discontinuity at 3 mA.
+      const source = this.sourceIndices[index]!, current = solution[source]!;
+      inputs.clear(); inputs.set("current", current);
+      const transfer = (amperes: number): number => {
+        const x = amperes * 1000;
+        const coefficients = x <= 3 ? [-.52 / 7, 2.55112 / 7, 53.84288 / 7, -31.2 / 7, 8.32 / 7, -.832 / 7]
+          : [-10.53, 12.26286, -1.162782, .0569349, -.00134745255, .00001215];
+        let value = 0;
+        for (let i = coefficients.length - 1; i >= 0; i--) value = value * x + coefficients[i]!;
+        return Math.max(0, Math.min(100, value)) * element.params[1]! * 1e-6;
+      };
+      const value = transfer(current);
+      // Public CCCS feedback controls identify a backward 1 uA difference.
+      // Its finite tangent changes startup even when the final DC curve agrees.
+      const slope = (value - transfer(current - 1e-6)) / 1e-6;
+      const gradient = new Map([[source, Math.abs(slope) < 1e-6 ? slope > 0 ? 1e-6 : -1e-6 : slope]]);
+      return { value, gradient, inputs };
+    }
+
     const result = evaluateExpression(element.expression!, (name, reference) => {
       if (reference === undefined) {
         if (name === "t") return { value: this.state.time, gradient: new Map() };
@@ -761,8 +784,14 @@ export class CircuitSimulation {
   }
 
   reset(): void {
+    this.resetBias = true;
     this.initialCurrents = this.resetCurrents;
-    this.state = this.initialState(); this.solution.fill(0); this.steps = 0; this.work = 0;
+    // Reset clears optical junction bias but retains the current sensor's last
+    // sample. Loaded public controls start with the corresponding base drive.
+    const solution = new Float64Array(this.size);
+    for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "photocurrent")
+      solution[this.sourceIndices[i]!] = this.solution[this.sourceIndices[i]!]!;
+    this.state = this.initialState(); this.solution = solution; this.steps = 0; this.work = 0;
     for (const state of this.customLogic.values()) {
       state.ready = true; state.previous.fill(false); state.outputs.fill(false); state.disabled.fill(false);
     }
@@ -939,7 +968,7 @@ export class CircuitSimulation {
     // Gates and sampled switches do not request nonlinear iterations. A purely
     // linear circuit propagates one stage per step; analog devices can request
     // further solves that propagate those outputs within the same timestep.
-    const nonlinear = this.solverCircuit.elements.some(e => ["led-matrix", "controlled-voltage", "controlled-current", "diode", "led", "transistor", "mosfet", "jfet", "triode", "scr", "triac", "diac", "opamp", "comparator", "norton", "decade"].includes(e.kind) || e.kind === "segment-display" && e.params[2] === 1);
+    const nonlinear = this.solverCircuit.elements.some(e => ["led-matrix", "photocurrent", "controlled-voltage", "controlled-current", "diode", "led", "transistor", "mosfet", "jfet", "triode", "scr", "triac", "diac", "opamp", "comparator", "norton", "decade"].includes(e.kind) || e.kind === "segment-display" && e.params[2] === 1);
     const hasLogic = this.solverCircuit.elements.some(e => ["sequence-generator", "and", "nand", "or", "nor", "xor", "xnor", "flip-flop", "loadable-counter", "binary-counter", "latch", "shift-register", "phase-comparator", "segment-decoder", "rom", "sram", "adc", "dac", "multiplexer", "demultiplexer", "timer", "decade"].includes(e.kind));
     const junctionOnly = !hasLogic && !this.solverCircuit.elements.some(e => e.kind === "opamp" || e.kind === "comparator" || e.kind === "norton");
     // Transistors and internal series junctions limit their own Newton steps.
@@ -988,7 +1017,7 @@ export class CircuitSimulation {
       ? this.nodes[i]!.map((node, pin) => this.steps === 1 && e.kind === "mosfet" && !(e.flags & 32)
         ? e.params[4 + pin] ?? 0 : node < 0 ? 0 : this.solution[node]!) : []);
     const bipolarVoltages = this.solverCircuit.elements.map((e, i) => e.kind === "transistor"
-      ? [1, 2].map(pin => e.params[0]! * (this.steps === 1 ? e.params[pin]!
+      ? [1, 2].map(pin => e.params[0]! * (this.steps === 1 ? this.resetBias && e.type === "Optocoupler" ? 0 : e.params[pin]!
         : (this.solution[this.nodes[i]![0]!] ?? 0) - (this.solution[this.nodes[i]![pin]!] ?? 0))) : []);
     const fmCycles = new Map<number, number>();
     for (const [i, previous] of this.fmPhases) {
@@ -1079,10 +1108,11 @@ export class CircuitSimulation {
     let channelLimited = false, opampTransition = false, junctionLimited = false;
     for (const [i, e] of this.solverCircuit.elements.entries()) {
       const [a = -1, b = -1, output = -1] = this.nodes[i]!, previous = this.state.elements[i]!;
-      if (e.expression !== undefined) {
+      if (e.expression !== undefined || e.kind === "photocurrent") {
         const count = e.params[0]!, pins = this.nodes[i]!;
         const positive = count ? pins[count]! : b, negative = count ? pins[count + 1]! : a;
         const value = this.expressionValue(i, solution, timeStep);
+        if (e.kind === "photocurrent") voltageSource(a, b, this.sourceIndices[i]!, 0);
         const intercept = value.value - [...value.gradient].reduce((sum, [node, g]) => sum + g * solution[node]!, 0);
         if (e.kind === "controlled-voltage") {
           const k = this.sourceIndices[i]!;
@@ -1288,8 +1318,8 @@ export class CircuitSimulation {
         if (e.kind === "mosfet" && !(e.flags & 32) && this.steps === 1 && iteration === 0)
           for (let pin = 0; pin < 3; pin++) voltages[pin] = e.params[4 + pin] ?? 0;
         if (e.kind === "transistor" && this.steps === 1 && iteration === 0) {
-          voltages[1] = voltages[0]! - e.params[1]!;
-          voltages[2] = voltages[0]! - e.params[2]!;
+          voltages[1] = voltages[0]! - (this.resetBias && e.type === "Optocoupler" ? 0 : e.params[1]!);
+          voltages[2] = voltages[0]! - (this.resetBias && e.type === "Optocoupler" ? 0 : e.params[2]!);
         }
         // Limit each PN junction at its measured thermal slope, preserving
         // independent supply voltages and the saved first-step bias.
@@ -1320,6 +1350,12 @@ export class CircuitSimulation {
         // The measured off-grid shunt affects loaded voltage, but is not part
         // of the triode's reported grid current.
         if (e.kind === "triode" && voltages[1]! - voltages[2]! <= .01) conductance(pins[1]!, pins[2]!, 1e-8);
+        // Use junction differences directly. Subtracting a large reverse base
+        // voltage again loses precision in the limited forward junction.
+        if (e.kind === "transistor") {
+          voltages[0] = 0;
+          for (let pin = 1; pin < 3; pin++) voltages[pin] = -e.params[0]! * bipolarVoltages[i]![pin - 1]!;
+        }
         const model = e.kind === "triode" ? triode(voltages, e.params) : e.kind === "transistor" ? bipolar(voltages, e.params) : fieldEffect(voltages, e);
         for (let row = 0; row < pins.length; row++) {
           let offset = model.currents[row]!;
@@ -1794,8 +1830,9 @@ export class CircuitSimulation {
       this.memoryWords.get(i)!.set(address, value);
     }
     const controlledConverged = this.solverCircuit.elements.every((e, i) => {
-      if (e.expression === undefined) return true;
+      if (e.expression === undefined && e.kind !== "photocurrent") return true;
       const before = this.expressionValue(i, solution, timeStep), after = this.expressionValue(i, next, timeStep);
+      if (e.kind === "photocurrent") return Math.abs(after.inputs.get("current")! - before.inputs.get("current")!) < .0001;
       const linear = before.value + [...before.gradient].reduce((sum, [node, g]) => sum + g * (next[node]! - solution[node]!), 0);
       return [...before.inputs].every(([name, value]) => Math.abs(after.inputs.get(name)! - value) <= .001)
         && (Math.abs(after.value - linear) < 1e-10 || this.steps > 1);
@@ -1826,10 +1863,10 @@ export class CircuitSimulation {
         damping = Math.min(damping, (middle - before) / (after - before));
     }
     for (const [i, e] of this.solverCircuit.elements.entries()) {
-      // Standalone PN junctions limit their own stamp. With coupled transistor
-      // branches retain the shared forward bound so the other node guesses
-      // approach saturation together (including transformer-driven startup).
-      if (e.type === "175" || this.junctionNodes[i] !== this.nodes[i] || !hasBipolar && (e.type === "d" || e.kind === "led")) continue;
+      // The optocoupler input limits its own junction. Damping the isolated
+      // receiver as well changes its measured startup. Keep the shared bound
+      // for coupled transistor/diode branches, including transformer startup.
+      if (e.type === "175" || e.type === "Optocoupler" || this.junctionNodes[i] !== this.nodes[i] || !hasBipolar && (e.type === "d" || e.kind === "led")) continue;
       const pins = this.junctionNodes[i]!;
       const count = (e.kind === "mosfet" && e.flags & 32) ? 3 : e.kind === "jfet" || e.kind === "diode" || e.kind === "led" ? 2 : 0;
       const body = e.kind === "mosfet" ? pins.length === 4 ? 3 : e.flags & 1 ? 2 : 1 : 0;
@@ -1932,10 +1969,11 @@ export class CircuitSimulation {
         const gate = (voltages[2]! - voltages[1]!) / e.params[2]!;
         currents[0] = amperes; currents[1] = -amperes - gate; currents[2] = gate;
       }
-      else if (e.expression !== undefined) {
+      else if (e.expression !== undefined || e.kind === "photocurrent") {
         const count = e.params[0]!, positive = count ? count : 1, negative = count ? count + 1 : 0;
         const current = e.kind === "controlled-voltage" ? solution[this.sourceIndices[i]!]! : -this.expressionValue(i, solution, timeStep).value;
         currents[positive] = current; currents[negative] = -current;
+        if (e.kind === "photocurrent") { currents[0] = solution[this.sourceIndices[i]!]!; currents[1] = -currents[0]; }
         amperes = count ? 0 : -current;
       }
       else if (e.kind === "wattmeter") {

@@ -1394,78 +1394,39 @@ function createDefaultArray(length: number, budget: Budget): SandboxArray {
 }
 
 function budgetProducedValue(value: SandboxValue, budget: Budget): SandboxValue {
-  allocateProducedValue(value, budget, new WeakSet());
+  if (budget.limits.stringLength === undefined && budget.limits.arrayLength === undefined) return value;
+  const pending = [value];
+  const seen = new WeakSet<object>();
+  while (pending.length > 0) {
+    const current = pending.pop();
+    if (typeof current === "string") {
+      budget.allocateString(current);
+      continue;
+    }
+    if (current === null || typeof current !== "object" || isSandboxClosure(current) || isSandboxPromise(current)) continue;
+    if (Array.isArray(current)) budget.allocateArrayLength(current.length);
+    else if (isSandboxMap(current)) budget.allocateCollectionEntries(current.entries.size);
+    else if (isSandboxSet(current)) budget.allocateCollectionEntries(current.values.size);
+    if (seen.has(current)) continue;
+    seen.add(current);
+    const children: SandboxValue[] = [];
+    if (Array.isArray(current)) {
+      for (const key of Object.getOwnPropertyNames(current)) {
+        if (getArrayIndex(key) === undefined) continue;
+        const descriptor = Object.getOwnPropertyDescriptor(current, key);
+        if (descriptor !== undefined && "value" in descriptor) children.push(descriptor.value);
+      }
+    } else if (isSandboxMap(current)) {
+      for (const [key, entry] of current.entries) children.push(key, entry);
+    } else if (isSandboxSet(current)) {
+      for (const entry of current.values) children.push(entry);
+    } else {
+      for (const entry of Object.values(current)) children.push(entry);
+    }
+    // Preserve the previous depth-first admission order without native recursion.
+    for (let index = children.length - 1; index >= 0; index--) pending.push(children[index]);
+  }
   return value;
-}
-
-function allocateProducedValue(value: SandboxValue, budget: Budget, seen: WeakSet<object>): void {
-  if (typeof value === "string") {
-    budget.allocateString(value);
-    return;
-  }
-
-  if (Array.isArray(value)) {
-    budget.allocateArrayLength(value.length);
-
-    if (seen.has(value)) {
-      return;
-    }
-
-    seen.add(value);
-    for (const key of Object.getOwnPropertyNames(value)) {
-      if (getArrayIndex(key) === undefined) continue;
-      const descriptor = Object.getOwnPropertyDescriptor(value, key);
-      if (descriptor !== undefined && "value" in descriptor)
-        allocateProducedValue(descriptor.value, budget, seen);
-    }
-
-    return;
-  }
-
-  if (isSandboxMap(value)) {
-    budget.allocateCollectionEntries(value.entries.size);
-    if (seen.has(value)) {
-      return;
-    }
-    seen.add(value);
-    for (const [key, entry] of value.entries) {
-      allocateProducedValue(key, budget, seen);
-      allocateProducedValue(entry, budget, seen);
-    }
-    return;
-  }
-
-  if (isSandboxSet(value)) {
-    budget.allocateCollectionEntries(value.values.size);
-    if (seen.has(value)) {
-      return;
-    }
-    seen.add(value);
-    for (const entry of value.values) {
-      allocateProducedValue(entry, budget, seen);
-    }
-    return;
-  }
-
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    isSandboxClosure(value) ||
-    isSandboxMap(value) ||
-    isSandboxSet(value) ||
-    isSandboxPromise(value)
-  ) {
-    return;
-  }
-
-  if (seen.has(value)) {
-    return;
-  }
-
-  seen.add(value);
-  for (const entry of Object.values(value)) {
-    allocateProducedValue(entry, budget, seen);
-  }
 }
 
 function toIntegerOrInfinity(value: SandboxValue): number {

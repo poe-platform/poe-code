@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { Budget, SandboxError } from "../budget.js";
 import {
   createSandboxClosure,
+  createSandboxMap,
+  createSandboxSet,
   isSandboxClosure,
   isSandboxPromise,
   type SandboxClosure,
@@ -678,6 +680,37 @@ describe("array methods", () => {
       } satisfies Partial<SandboxError>)
     );
     expect(copied).toEqual([[2], [2]]);
+  });
+
+  it.each([{}, {arrayLength: 2}, {stringLength: 5}])("accepts deeply nested array elements with budget %j", async limits => {
+    let value: SandboxValue = "value";
+    for (let depth = 0; depth < 12_000; depth++) value = [value];
+    const values: SandboxValue[] = [];
+    await expect(callArrayMethod(values, "push", [value], createOptions(new Budget(limits)))).resolves.toBe(1);
+    expect(values[0]).toBe(value);
+  });
+
+  it("checks the deepest produced value without consuming the native call stack", async () => {
+    let value: SandboxValue = "oversized";
+    for (let depth = 0; depth < 12_000; depth++) value = [value];
+    await expect(callArrayMethod([], "push", [value], createOptions(new Budget({stringLength: 5})))).rejects.toMatchObject({
+      budget: "stringLength", current: 9, limit: 5
+    });
+  });
+
+  it("admits deep mixed collections and cyclic aliases", async () => {
+    const cycle: SandboxValue[] = [];
+    cycle.push(cycle);
+    let value: SandboxValue = cycle;
+    for (let depth = 0; depth < 4_000; depth++) value = {child: createSandboxMap([[0, createSandboxSet([value])]])};
+    await expect(callArrayMethod([], "push", [value, value], createOptions(new Budget({arrayLength: 2})))).resolves.toBe(2);
+  });
+
+  it("preserves depth-first admission errors across collection keys and values", async () => {
+    const value = createSandboxMap([[{nested: "first-long"}, createSandboxSet(["second-longer"])]]);
+    await expect(callArrayMethod([], "push", [value], createOptions(new Budget({stringLength: 5})))).rejects.toMatchObject({
+      budget: "stringLength", current: 10, limit: 5
+    });
   });
 
   it("throws for reduce and reduceRight without an initial value on empty arrays", async () => {

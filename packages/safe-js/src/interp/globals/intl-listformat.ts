@@ -8,7 +8,7 @@ import type { PropertyOperationState } from "../property-operation-state.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
 import { readPropertyDescriptor } from "../accessors.js";
 import { createDataCheckpoint } from "../data-checkpoint.js";
-import { createIntlSupportedLocalesOf, canonicalizeGuestLocales, convertIntlOption, intlOptionsObject, readIntlProperty, type LocaleListState, type IntlOptionState } from "../intl-options.js";
+import { createIntlResolvedOptions, createIntlSupportedLocalesOf, canonicalizeGuestLocales, convertIntlOption, intlOptionsObject, readIntlProperty, type LocaleListState, type IntlOptionState } from "../intl-options.js";
 import { createSandboxListFormat, formatList, listFormatState, listFormatOptions } from "../intl-listformat.js";
 import { acquireSandboxIterator, closeIterator, readIteratorResult, restoreSandboxIterator, type IteratorAcquisition, type IteratorSnapshot, type SandboxIterator } from "../iteration.js";
 import { createIntrinsicObject, getSandboxPropertyDescriptor, materializeFunctionProperties, setSandboxPrototype } from "../object-model.js";
@@ -80,13 +80,8 @@ export function createListFormatConstructor(realmBudget: Budget): SandboxClosure
   Object.defineProperties(prototype, {
     constructor: { value: constructor, writable: true, configurable: true },
     [Symbol.toStringTag]: { value: "Intl.ListFormat", configurable: true },
-    resolvedOptions: { value: createSandboxClosure({
-      guest: true, sandbox: true, name: "resolvedOptions", length: 0,
-      call: (_args, context) => {
-        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-        return allocateIntrinsicData({ ...listFormatState(context?.thisValue).options }, budget);
-      }
-    }), writable: true, configurable: true }
+    resolvedOptions: { value: createIntlResolvedOptions(realmBudget, "Intl.ListFormat.resolvedOptions",
+      receiver => ({...listFormatState(receiver).options})), writable: true, configurable: true }
   });
   for (const method of ["format", "formatToParts"] as const) {
     const closure = createSandboxClosure({

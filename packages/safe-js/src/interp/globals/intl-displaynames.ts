@@ -3,12 +3,12 @@ import {reflectionMethods} from "../reflection-frame.js";
 import {isFatalSandboxError, resumableBudgetErrors, type Budget} from "../budget.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
 import { readPropertyDescriptor } from "../accessors.js";
-import { createIntlSupportedLocalesOf, canonicalizeGuestLocales, type LocaleListState } from "../intl-options.js";
+import { createIntlResolvedOptions, createIntlSupportedLocalesOf, canonicalizeGuestLocales, type LocaleListState } from "../intl-options.js";
 import { createSandboxDisplayNames, displayName, displayNamesState, readDisplayNamesOptions, type DisplayNamesOptionsState } from "../intl-displaynames.js";
 import { objectToPrimitive } from "../string-coercion.js";
 import { createIntrinsicObject, getSandboxPropertyDescriptor, materializeFunctionProperties, setSandboxPrototype } from "../object-model.js";
 import { retainValues } from "../resources.js";
-import { allocateIntrinsicData, allocateProducedSandboxValue, createSandboxClosure, type SandboxClosure, type SandboxValue } from "../values.js";
+import { allocateProducedSandboxValue, createSandboxClosure, type SandboxClosure, type SandboxValue } from "../values.js";
 
 const supportedLocalesOf = Intl.DisplayNames.supportedLocalesOf;
 
@@ -62,13 +62,8 @@ export function createDisplayNamesConstructor(realmBudget: Budget): SandboxClosu
   Object.defineProperties(prototype, {
     constructor: { value: constructor, writable: true, configurable: true },
     [Symbol.toStringTag]: { value: "Intl.DisplayNames", configurable: true },
-    resolvedOptions: { value: createSandboxClosure({
-      guest: true, sandbox: true, name: "resolvedOptions", length: 0,
-      call: (_args, context) => {
-        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-        return allocateIntrinsicData({ ...displayNamesState(context?.thisValue).options }, budget);
-      }
-    }), writable: true, configurable: true }
+    resolvedOptions: { value: createIntlResolvedOptions(realmBudget, "Intl.DisplayNames.resolvedOptions",
+      receiver => ({...displayNamesState(receiver).options})), writable: true, configurable: true }
   });
   const of = createSandboxClosure({
       guest: true, sandbox: true, name: "of", length: 1,

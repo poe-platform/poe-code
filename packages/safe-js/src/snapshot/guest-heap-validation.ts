@@ -3956,6 +3956,14 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         else if (typeof progress.result !== "string") throw new TypeError("Invalid DateTimeFormat output.");
       }
     }
+    if (String(node.operation).startsWith("Intl.") && String(node.operation).endsWith(".resolvedOptions")) validateIntlResolvedOptions();
+    function validateIntlResolvedOptions(): void {
+      if (node.phase !== "key" || !absent(node.key) || node.call !== undefined || node.conversion !== undefined)
+        throw new TypeError("Invalid Intl resolved options frame.");
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, ["result"]);
+      reference(progress.result, ["object", "guest-object"]);
+    }
     if (["Intl.Locale.getCalendars", "Intl.Locale.getCollations", "Intl.Locale.getHourCycles", "Intl.Locale.getNumberingSystems",
       "Intl.Locale.getTimeZones", "Intl.Locale.getTextInfo", "Intl.Locale.getWeekInfo"].includes(String(node.operation))) validateLocaleQuery();
     function validateLocaleQuery(): void {

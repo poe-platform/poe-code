@@ -6,12 +6,12 @@ import { accessorAdapter, readPropertyDescriptor } from "../accessors.js";
 import { createBoundFunction } from "../bound-function.js";
 import { invokeBuiltinClosure } from "../builtin-call.js";
 import { collatorState, compareCollatorStrings, createSandboxCollator, readCollatorOptions, type CollatorOptionsState } from "../intl-collator.js";
-import { createIntlSupportedLocalesOf, canonicalizeGuestLocales, type LocaleListState } from "../intl-options.js";
+import { createIntlResolvedOptions, createIntlSupportedLocalesOf, canonicalizeGuestLocales, type LocaleListState } from "../intl-options.js";
 import { registerBuiltinIdentities } from "../intrinsics.js";
 import { createIntrinsicObject, getSandboxPropertyDescriptor, materializeFunctionProperties, registerIntrinsicFunction, setSandboxPrototype } from "../object-model.js";
 import { retainValues } from "../resources.js";
 import { objectToPrimitive } from "../string-coercion.js";
-import { allocateIntrinsicData, allocateProducedSandboxValue, createSandboxClosure, type SandboxCallContext, type SandboxClosure, type SandboxValue } from "../values.js";
+import { allocateProducedSandboxValue, createSandboxClosure, type SandboxCallContext, type SandboxClosure, type SandboxValue } from "../values.js";
 
 const supportedLocalesOf = Intl.Collator.supportedLocalesOf;
 
@@ -101,13 +101,8 @@ export function createCollatorConstructor(realmBudget: Budget): SandboxClosure {
   Object.defineProperties(prototype, {
     constructor: { value: constructor, writable: true, configurable: true },
     [Symbol.toStringTag]: { value: "Intl.Collator", configurable: true },
-    resolvedOptions: { value: createSandboxClosure({
-      guest: true, sandbox: true, name: "resolvedOptions", length: 0,
-      call: (_args, context) => {
-        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-        return allocateIntrinsicData({ ...collatorState(context?.thisValue).options }, budget);
-      }
-    }), writable: true, configurable: true },
+    resolvedOptions: { value: createIntlResolvedOptions(realmBudget, "Intl.Collator.resolvedOptions",
+      receiver => ({...collatorState(receiver).options})), writable: true, configurable: true },
     compare: { get: accessorAdapter(createSandboxClosure({
       guest: true, sandbox: true, name: "get compare", length: 0,
       call: (_args, context) => {

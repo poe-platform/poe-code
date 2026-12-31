@@ -1,7 +1,7 @@
 import {isFatalSandboxError, resumableBudgetErrors, type Budget} from "../budget.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
 import { readPropertyDescriptor } from "../accessors.js";
-import { createIntlSupportedLocalesOf, canonicalizeGuestLocales, convertIntlOption, intlOptionsObject, readIntlProperty, type LocaleListState, type IntlOptionState } from "../intl-options.js";
+import { createIntlResolvedOptions, createIntlSupportedLocalesOf, canonicalizeGuestLocales, convertIntlOption, intlOptionsObject, readIntlProperty, type LocaleListState, type IntlOptionState } from "../intl-options.js";
 import { containingSegment, createSandboxSegmenter, createSandboxSegments, segmenterState, segmentState, segmenterOptions } from "../intl-segmenter.js";
 import { registerBuiltinIdentities, resolveIntrinsicIdentity } from "../intrinsics.js";
 import { createIntrinsicObject, getSandboxPropertyDescriptor, materializeFunctionProperties, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype, storePrototype } from "../object-model.js";
@@ -79,13 +79,8 @@ export function createSegmenterConstructor(realmBudget: Budget): SandboxClosure 
   Object.defineProperties(prototype, {
     constructor: { value: constructor, writable: true, configurable: true },
     [Symbol.toStringTag]: { value: "Intl.Segmenter", configurable: true },
-    resolvedOptions: { value: createSandboxClosure({
-      guest: true, sandbox: true, name: "resolvedOptions", length: 0,
-      call: (_args, context) => {
-        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-        return allocateIntrinsicData({ ...segmenterState(context?.thisValue).options }, budget);
-      }
-    }), writable: true, configurable: true },
+    resolvedOptions: { value: createIntlResolvedOptions(realmBudget, "Intl.Segmenter.resolvedOptions",
+      receiver => ({...segmenterState(receiver).options})), writable: true, configurable: true },
     segment: { value: createSandboxClosure({
       guest: true, sandbox: true, name: "segment", length: 1,
       call: async ([input], context) => {

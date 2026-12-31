@@ -127,16 +127,24 @@ export function createTemporalZonedDateTimeConstructor(realmBudget: Budget, inst
   const compare = createSandboxClosure({ guest: true, sandbox: true, name: "compare", length: 2,
     call: async ([one, two], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-      let first: TemporalZonedDateTimeFields | undefined;
-      let second: TemporalZonedDateTimeFields | undefined;
-      const release = retainValues(budget, () => [one, two, first, second]);
+      const frame = context?.reflectionFrame;
+      const state = (frame?.state ?? {phase: "first", input: {phase: "init", index: 0, cursor: 0, normalized: Object.create(null)}}) as {
+        phase: "first" | "second"; input: TemporalInputState<TemporalZonedDateTimeFields>; first?: TemporalZonedDateTimeFields;
+      };
+      if (frame !== undefined) frame.state = state as unknown as SandboxValue;
+      const release = retainValues(budget, () => [one, two, state]);
       try {
-        first = temporalZonedDateTimeFields(await readTemporalZonedDateTime(one, undefined, budget, context));
-        second = temporalZonedDateTimeFields(await readTemporalZonedDateTime(two, undefined, budget, context));
-        return first.epochNanoseconds === second.epochNanoseconds ? 0 : first.epochNanoseconds < second.epochNanoseconds ? -1 : 1;
+        if (state.phase === "first") {
+          state.first = temporalZonedDateTimeFields(await readTemporalZonedDateTime(one, undefined, budget, context, undefined, state.input));
+          state.input = {phase: "init", index: 0, cursor: 0, normalized: Object.create(null)};
+          state.phase = "second";
+        }
+        const second = temporalZonedDateTimeFields(await readTemporalZonedDateTime(two, undefined, budget, context, undefined, state.input));
+        return state.first!.epochNanoseconds === second.epochNanoseconds ? 0 : state.first!.epochNanoseconds < second.epochNanoseconds ? -1 : 1;
       } finally { release(); }
     }
   });
+  reflectionMethods.set(compare, "Temporal.ZonedDateTime.compare");
   Object.defineProperty(materializeFunctionProperties(constructor), "compare", { value: compare, writable: true, configurable: true });
   methods.push(compare);
   const equals = createSandboxClosure({ guest: true, sandbox: true, name: "equals", length: 1,
@@ -152,6 +160,7 @@ export function createTemporalZonedDateTimeConstructor(realmBudget: Budget, inst
       } finally { release(); }
     }
   });
+  reflectionMethods.set(equals, "Temporal.ZonedDateTime.equals");
   Object.defineProperty(prototype, "equals", { value: equals, writable: true, configurable: true });
   methods.push(equals);
   const withTimeZone = createSandboxClosure({ guest: true, sandbox: true, name: "withTimeZone", length: 1,

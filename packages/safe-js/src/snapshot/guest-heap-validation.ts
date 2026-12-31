@@ -5064,7 +5064,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       }
       const dateTimeComparison = node.operation === "Temporal.PlainDateTime.compare";
       const dateComparison = node.operation === "Temporal.PlainDate.compare";
-      const comparison = dateComparison || dateTimeComparison || node.operation === "Temporal.PlainTime.compare";
+      const zonedComparison = node.operation === "Temporal.ZonedDateTime.compare";
+      const comparison = dateComparison || dateTimeComparison || zonedComparison || node.operation === "Temporal.PlainTime.compare";
       const timeDifference = node.operation === "Temporal.PlainTime.until" || node.operation === "Temporal.PlainTime.since";
       const difference = timeDifference || node.operation === "Temporal.PlainDate.until" || node.operation === "Temporal.PlainDate.since";
       const predicate = zonedConversion || node.operation === "Temporal.PlainTime.compare" || timeDifference || node.operation === "Temporal.PlainTime.equals";
@@ -5072,7 +5073,14 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         fields(outer, ["phase", "input"], ["first"]);
         if (outer.phase === "second") {
           const first = record(reference(outer.first, ["object"]).entries);
-          if (dateComparison || dateTimeComparison) {
+          if (zonedComparison) {
+            fields(first, ["epochNanoseconds", "timeZone", "calendar"]);
+            const epoch = record(first.epochNanoseconds);
+            if (epoch.kind !== "bigint" || typeof first.timeZone !== "string" || typeof first.calendar !== "string")
+              throw new TypeError("Invalid completed zoned comparison input.");
+            validateBigIntData(epoch.value);
+            createSandboxTemporalZonedDateTime({epochNanoseconds: BigInt(epoch.value as string), timeZone: first.timeZone, calendar: first.calendar});
+          } else if (dateComparison || dateTimeComparison) {
             fields(first, [...(dateTimeComparison ? temporalPlainDateTimeNumericFields : temporalPlainDateNumericFields), "calendar"]);
             if (dateTimeComparison) createSandboxTemporalPlainDateTime(first as TemporalPlainDateTimeFields);
             else createSandboxTemporalPlainDate(first as TemporalPlainDateFields);

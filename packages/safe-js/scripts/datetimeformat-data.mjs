@@ -1,0 +1,117 @@
+import {readFile, readdir, mkdir, writeFile, copyFile, stat} from "node:fs/promises";
+import {readFileSync} from "node:fs";
+import {createRequire} from "node:module";
+import {dirname, resolve} from "node:path";
+import {fileURLToPath, pathToFileURL} from "node:url";
+import {build} from "esbuild";
+import ts from "typescript";
+import {localeDataModule} from "./numberformat-data.mjs";
+
+export function extractDateTimeFormatData(source, filename) {
+  const parsed=ts.createSourceFile(filename,source,ts.ScriptTarget.Latest,true,ts.ScriptKind.JS);
+  const statement=parsed.statements[0];
+  if(parsed.parseDiagnostics.length || parsed.statements.length!==1 || !ts.isExpressionStatement(statement) ||
+      !ts.isCallExpression(statement.expression) || statement.expression.arguments.length!==1)
+    throw new TypeError(`Unexpected DateTimeFormat locale script: ${filename}`);
+  const argument=statement.expression.arguments[0];
+  if(!ts.isCallExpression(argument) || argument.expression.getText(parsed)!=="JSON.parse" ||
+      argument.arguments.length!==1 || !ts.isStringLiteral(argument.arguments[0]))
+    throw new TypeError(`Unexpected DateTimeFormat locale payload: ${filename}`);
+  const value=JSON.parse(argument.arguments[0].text);
+  if(value===null || typeof value!=="object" || typeof value.locale!=="string" ||
+      value.data===null || typeof value.data!=="object" || Array.isArray(value.data) ||
+      Intl.getCanonicalLocales(value.locale)[0]!==value.locale)
+    throw new TypeError(`Invalid DateTimeFormat locale data: ${filename}`);
+  return value;
+}
+
+export function isolateCalendarData(source) {
+  const parsed=ts.createSourceFile("calendar.js",source,ts.ScriptTarget.Latest,true,ts.ScriptKind.JS);
+  const registration=parsed.statements.filter(statement=>ts.isExpressionStatement(statement) &&
+    ts.isCallExpression(statement.expression) && ts.isIdentifier(statement.expression.expression) &&
+    statement.expression.expression.text==="registerCalendarData");
+  if(parsed.parseDiagnostics.length || registration.length!==1 || registration[0].expression.arguments.length!==1 ||
+      registration[0].expression.arguments[0].getText(parsed)!=="data")
+    throw new TypeError("Unexpected calendar registration.");
+  return source.slice(0,registration[0].getStart(parsed))+source.slice(registration[0].end);
+}
+
+async function generate() {
+  const root=fileURLToPath(new URL("../",import.meta.url));
+  const manifest=JSON.parse(await readFile(resolve(root,"package.json"),"utf8"));
+  const prefix="@formatjs/intl-datetimeformat-calendar-";
+  const calendars=Object.keys(manifest.devDependencies).filter(name=>name.startsWith(prefix)).map(name=>name.slice(prefix.length)).sort();
+  const output=resolve(root,"src/intl-data/dist");
+  const files=["datetimeformat.js","datetimeformat.d.ts","datetimeformat-engine.js","datetimeformat-engine.d.ts",
+    "datetimeformat-locales.js",...calendars.map(calendar=>`datetimeformat-${calendar}.js`)];
+  if(process.argv.includes("--copy")) {
+    const destination=resolve(root,"dist/intl-data/dist");
+    await mkdir(destination,{recursive:true});
+    for(const file of files)await copyFile(resolve(output,file),resolve(destination,file));
+    return;
+  }
+  if(!process.argv.includes("--force")) {
+    try {
+      const inputs=await Promise.all([stat(fileURLToPath(import.meta.url)),stat(resolve(root,"package.json")),stat(fileURLToPath(new URL("numberformat-data.mjs",import.meta.url)))]);
+      const outputs=await Promise.all(files.map(file=>stat(resolve(output,file))));
+      if(outputs.every(file=>file.size>0 && inputs.every(input=>file.mtimeMs>=input.mtimeMs)))return;
+    } catch { /* Generate missing or outdated data. */ }
+  }
+  const require=createRequire(import.meta.url);
+  await mkdir(output,{recursive:true});
+  const engineDirectory=dirname(require.resolve("@formatjs/intl-datetimeformat"));
+  const license=await readFile(resolve(engineDirectory,"LICENSE.md"),"utf8");
+  if(license.includes("*/"))throw new TypeError("Invalid DateTimeFormat license.");
+  await build({entryPoints:[require.resolve("@formatjs/intl-datetimeformat")],bundle:true,format:"esm",platform:"neutral",
+    outfile:resolve(output,"datetimeformat-engine.js"),define:{globalThis:"safeJsIntlGlobal",Intl:"safeJsIntlGlobal.Intl"},
+    banner:{js:`/*!\n${license}\n*/\nconst safeJsIntlGlobal = {Intl:Object.create(null,Object.getOwnPropertyDescriptors(Intl))};`},legalComments:"inline"});
+  await copyFile(resolve(engineDirectory,"index.d.ts"),resolve(output,"datetimeformat-engine.d.ts"));
+  const imports=['import {localeData} from "./datetimeformat-locales.js";'];
+  const entries=[];
+  const directories=new Map();
+  const licenses=new Set([license]);
+  for(const calendar of calendars) {
+    const directory=dirname(require.resolve(prefix+calendar));
+    directories.set(calendar,directory);
+    const ownerLicense=await readFile(resolve(directory,"LICENSE.md"),"utf8");
+    licenses.add(ownerLicense);
+    if(ownerLicense.includes("*/"))throw new TypeError("Invalid calendar license.");
+    const source=isolateCalendarData(await readFile(resolve(directory,"index.js"),"utf8"));
+    await build({stdin:{contents:source,resolveDir:directory,sourcefile:"calendar.js"},bundle:true,format:"esm",platform:"neutral",
+      outfile:resolve(output,`datetimeformat-${calendar}.js`),banner:{js:`/*!\n${ownerLicense}\n*/`},legalComments:"inline"});
+    const index=entries.length;
+    imports.push(`import engine${index} from "./datetimeformat-${calendar}.js";`);
+    entries.push(`${JSON.stringify(calendar)}: engine${index}`);
+  }
+  const names=(await readdir(resolve(engineDirectory,"locale-data"))).filter(name=>name.endsWith(".js")).sort();
+  if(!names.length)throw new TypeError("Missing DateTimeFormat locale data.");
+  function* values() {
+    for(const name of names) {
+      const base=extractDateTimeFormatData(readFileSync(resolve(engineDirectory,"locale-data",name),"utf8"),name);
+      yield [base.locale,base];
+      for(const [calendar,directory] of directories) {
+        const value=extractDateTimeFormatData(readFileSync(resolve(directory,"locale-data",name),"utf8"),name);
+        if(value.calendar!==calendar || value.locale!==base.locale)throw new TypeError(`Unexpected calendar in ${name}.`);
+        yield [`${calendar}/${base.locale}`,value];
+      }
+    }
+  }
+  const source=localeDataModule(values(),[...licenses].join("\n\n"));
+  await writeFile(resolve(output,"datetimeformat-locales.js"),source);
+  console.log(JSON.stringify({dateTimeFormatLocales:names.length,calendars:calendars.length,sourceBytes:Buffer.byteLength(source)}));
+  await writeFile(resolve(output,"datetimeformat.js"),imports.join("\n")+`
+export const base=Object.fromEntries(Object.entries(localeData).filter(([key])=>!key.includes("/")));
+export const calendars=Object.fromEntries(Object.entries({${entries.join(",")}}).map(([calendar,engine])=>[
+  calendar,{engine,locales:Object.fromEntries(Object.keys(base).map(locale=>[locale,localeData[calendar+"/"+locale]]))}
+]));
+`);
+  await writeFile(resolve(output,"datetimeformat.d.ts"),`import {DateTimeFormat} from "./datetimeformat-engine.js";
+export declare const base: Readonly<Record<string,()=>Parameters<typeof DateTimeFormat.__addLocaleData>[0]>>;
+export declare const calendars: Readonly<Record<string,{
+  engine:Parameters<typeof DateTimeFormat.__addCalendarData>[0];
+  locales:Readonly<Record<string,()=>Parameters<typeof DateTimeFormat.__addCalendarLocaleData>[0]>>;
+}>>;
+`);
+}
+
+if(process.argv[1]!==undefined && pathToFileURL(resolve(process.argv[1])).href===import.meta.url)await generate();

@@ -10,6 +10,7 @@ import { isSandboxTemporalZonedDateTime } from "./temporal-zoned-date-time.js";
 
 import { recoverMissingIsoMonth } from "./intl-iso-month.js";
 import {dateTimeFormatLocales} from "./intl-locale.js";
+import {createUnclippedDateTimeFormat, outsideDateRange} from "./datetimeformat-unclipped.js";
 
 const NativeDateTimeFormat = Intl.DateTimeFormat;
 const resolvedOptions = NativeDateTimeFormat.prototype.resolvedOptions;
@@ -74,28 +75,35 @@ export function formatDateTimeValue(receiver: unknown, method: "format" | keyof 
         throw new TypeError("PlainTime formatting requires time components.");
       for (const key of ["weekday", "era", "year", "month", "day", "dateStyle"]) delete options[key];
     }
-    const formatter = new BackendIntl.DateTimeFormat(state.options.locale as string, options as Intl.DateTimeFormatOptions);
+    let unclipped = false;
     const converted = values.map(value => {
       if (yearMonth) {
         const fields = temporalPlainYearMonthFields(value);
+        unclipped ||= outsideDateRange(fields);
         return new Backend.PlainYearMonth(fields.isoYear, fields.isoMonth, fields.calendar, fields.isoDay);
       }
       if (monthDay) {
         const fields = temporalPlainMonthDayFields(value);
+        unclipped ||= outsideDateRange(fields);
         return new Backend.PlainMonthDay(fields.isoMonth, fields.isoDay, fields.calendar, fields.isoYear);
       }
       if (date) {
         const fields = temporalPlainDateFields(value);
+        unclipped ||= outsideDateRange(fields);
         return new Backend.PlainDate(fields.isoYear, fields.isoMonth, fields.isoDay, fields.calendar);
       }
       if (dateTime) {
         const fields = temporalPlainDateTimeFields(value);
+        unclipped ||= outsideDateRange(fields);
         return new Backend.PlainDateTime(fields.isoYear, fields.isoMonth, fields.isoDay,
           fields.hour, fields.minute, fields.second, fields.millisecond, fields.microsecond, fields.nanosecond, fields.calendar);
       }
       return plain ? Backend.PlainTime.from(temporalPlainTimeFields(value)) : new Backend.Instant(temporalInstantEpoch(value));
     });
+    const formatter = unclipped ? createUnclippedDateTimeFormat(state.options.locale as string, options)
+      : new BackendIntl.DateTimeFormat(state.options.locale as string, options as Intl.DateTimeFormatOptions);
     const result = Reflect.apply(formatter[method], formatter, converted);
+    if (unclipped) return result;
     return recoverMissingIsoMonth(result, state.options.locale as string,
       { ...options, ...(!isSandboxTemporalInstant(values[0]) ? { timeZone: "UTC" } : {}) }, method, () => values.map(value => {
         if (isSandboxTemporalInstant(value)) return new Backend.Instant(temporalInstantEpoch(value)).epochMilliseconds;

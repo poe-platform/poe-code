@@ -1,3 +1,4 @@
+import {createUnclippedDateTimeFormat, outsideDateRange} from "../datetimeformat-unclipped.js";
 import { formatTemporalLocale } from "./temporal-locale.js";
 import { reflectionMethods } from "../reflection-frame.js";
 import type { TemporalInputState } from "./temporal-input-state.js";
@@ -106,7 +107,7 @@ export function createTemporalPlainMonthDayConstructor(realmBudget: Budget, plai
           // calendar date without shifting its month/day by that zone.
           delete options.timeZone;
           const value = new Backend.PlainMonthDay(fields.isoMonth, fields.isoDay, fields.calendar, fields.isoYear);
-          const result = value.toLocaleString(locales, options as Intl.DateTimeFormatOptions);
+          const result = (outsideDateRange(fields) ? createUnclippedDateTimeFormat(locales,options).format(value) : value.toLocaleString(locales, options as Intl.DateTimeFormatOptions));
           return recoverMissingIsoMonth(result, locales, { ...options, timeZone: "UTC" }, "format", () => [
             new Backend.PlainDate(fields.isoYear, fields.isoMonth, fields.isoDay).toZonedDateTime("UTC").epochMilliseconds
           ]);

@@ -1,0 +1,46 @@
+import {Temporal} from "temporal-polyfill/full/implementation";
+import {DateTimeFormat} from "../intl-data/dist/datetimeformat-engine.js";
+import {base, calendars} from "../intl-data/dist/datetimeformat.js";
+import type {DateTimeFormatOptions} from "./intl-datetimeformat.js";
+import {dateTimeFormatLocales} from "./intl-locale.js";
+
+const NativeDateTimeFormat=Intl.DateTimeFormat;
+const loadedCalendars=new Set<string>();
+DateTimeFormat.__addTemporalNamespace(Temporal);
+
+export function outsideDateRange(fields: {isoYear:number;isoMonth:number;isoDay:number;hour?:number;minute?:number;second?:number;millisecond?:number}): boolean {
+  // Plain dates and year/month records are formatted at noon, including the
+  // valid Temporal days beyond Date's endpoints. This tests only range, so
+  // Date.UTC's treatment of years 0..99 cannot affect the result.
+  return !Number.isFinite(Date.UTC(fields.isoYear,fields.isoMonth-1,fields.isoDay,
+    fields.hour??12,fields.minute??0,fields.second??0,fields.millisecond??0));
+}
+
+export function createUnclippedDateTimeFormat(locales:string|string[],options:DateTimeFormatOptions): InstanceType<typeof DateTimeFormat> {
+  options={...options};
+  if(typeof options.calendar==="string" && ["islamic","islamic-rgsa"].includes(options.calendar.toLowerCase()))delete options.calendar;
+  locales=dateTimeFormatLocales(locales);
+  const resolved=new NativeDateTimeFormat(locales,{...options,timeZone:"UTC"} as Intl.DateTimeFormatOptions).resolvedOptions();
+  const locale=new Intl.Locale(resolved.locale);
+  let selected=locale.baseName;
+  if(!Object.hasOwn(base,selected)) {
+    selected=locale.minimize().baseName;
+    if(!Object.hasOwn(base,selected))selected=locale.maximize().baseName;
+  }
+  while(!Object.hasOwn(base,selected) && selected.includes("-"))selected=selected.slice(0,selected.lastIndexOf("-"));
+  if(!Object.hasOwn(base,selected))throw new RangeError(`Missing DateTimeFormat locale data for ${resolved.locale}.`);
+  const calendar=calendars[resolved.calendar];
+  if(calendar!==undefined && !loadedCalendars.has(`${resolved.calendar}:${selected}`)) {
+    if(!Object.hasOwn(DateTimeFormat.calendarData,resolved.calendar))DateTimeFormat.__addCalendarData(calendar.engine);
+    const data=calendar.locales[selected];
+    if(data===undefined)throw new RangeError(`Missing ${resolved.calendar} locale data for ${selected}.`);
+    DateTimeFormat.__addCalendarLocaleData(data());
+    loadedCalendars.add(`${resolved.calendar}:${selected}`);
+  }
+  if(!DateTimeFormat.availableLocales.has(selected))DateTimeFormat.__addLocaleData(base[selected]!());
+  // The numeric formatter is the host's Intl.NumberFormat; permit every
+  // numbering system it selected, even if absent from the CLDR locale default.
+  const numbering=DateTimeFormat.localeData[selected]!.nu;
+  if(!numbering.includes(resolved.numberingSystem))numbering.push(resolved.numberingSystem);
+  return new DateTimeFormat(selected,{...options,timeZone:"UTC",calendar:resolved.calendar,numberingSystem:resolved.numberingSystem} as Intl.DateTimeFormatOptions);
+}

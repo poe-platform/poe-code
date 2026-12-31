@@ -86,14 +86,14 @@
     "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.115.tgz"
   },
   "scripts": {
-    "build": "node ../../scripts/guard-package-dist.mjs && node scripts/numberformat-data.mjs && rm -rf dist && tsc && node scripts/numberformat-data.mjs --copy && node ../../scripts/set-bin-executable.mjs",
+    "build": "node ../../scripts/guard-package-dist.mjs && node scripts/numberformat-data.mjs && node scripts/datetimeformat-data.mjs && rm -rf dist && tsc && node scripts/numberformat-data.mjs --copy && node scripts/datetimeformat-data.mjs --copy && node ../../scripts/set-bin-executable.mjs",
     "postbuild": "node --test scripts/built-imports.test.mjs",
     "example:experiment": "tsx src/cli.ts examples/experiment.md",
     "example:pipeline": "tsx src/cli.ts examples/pipeline.md",
     "example:superintendent": "tsx src/cli.ts examples/superintendent.md",
-    "pretest": "node scripts/numberformat-data.mjs && npm run typecheck:fs",
+    "pretest": "node scripts/numberformat-data.mjs && node scripts/datetimeformat-data.mjs && npm run typecheck:fs",
     "test": "cd ../.. && vitest run packages/safe-js/src packages/safe-js/test",
-    "pretest:unit": "node scripts/numberformat-data.mjs && npm run typecheck:fs && node scripts/run-sharded-unit-tests.mjs",
+    "pretest:unit": "node scripts/numberformat-data.mjs && node scripts/datetimeformat-data.mjs && npm run typecheck:fs && node scripts/run-sharded-unit-tests.mjs",
     "test:unit": "vitest run --config vitest.config.ts",
     "test:adversarial": "cd ../.. && vitest run packages/safe-js/test/adversarial",
     "test:adversarial:slow": "cd ../.. && SAFEJS_ADVERSARIAL_SLOW=1 SAFEJS_PARSE_FUZZ=1 vitest run packages/safe-js/test/adversarial packages/safe-js/src/parse/fuzz.test.ts",
@@ -102,7 +102,7 @@
     "typecheck:fs": "node scripts/fs-type-contract.mjs",
     "test:workerd": "node --test scripts/workerd.test.mjs",
     "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts",
-    "pretest:release": "node scripts/numberformat-data.mjs && npm run typecheck:fs",
+    "pretest:release": "node scripts/numberformat-data.mjs && node scripts/datetimeformat-data.mjs && npm run typecheck:fs",
     "test:release": "cd ../.. && vitest run packages/safe-js/src/portable-api.test.ts packages/safe-js/src/run.test.ts packages/safe-js/src/realm.test.ts packages/safe-js/src/realm.source-modules.test.ts packages/safe-js/src/run.snapshot.test.ts packages/safe-js/src/interp/cancel.test.ts packages/safe-js/test/integration/budgets.test.ts packages/safe-js/src/modules/source-authority.test.ts",
     "posttest:release": "cd ../.. && vitest run --config vitest.package-scripts.config.ts scripts/package-safe-js-portable.test.ts scripts/workerd-safe-js.test.ts",
     "lint": "eslint src scripts --ignore-pattern '**/*.test.ts' --ignore-pattern '**/*.test.mjs'"
@@ -116,7 +116,22 @@
     "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3",
     "miniflare": "4.20260708.1",
     "esbuild": "0.28.1",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.115.tgz"
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.115.tgz",
+    "@formatjs/intl-datetimeformat": "https://registry.npmjs.org/@formatjs/intl-datetimeformat/-/intl-datetimeformat-9.0.2.tgz",
+    "@formatjs/intl-datetimeformat-calendar-buddhist": "https://registry.npmjs.org/@formatjs/intl-datetimeformat-calendar-buddhist/-/intl-datetimeformat-calendar-buddhist-1.1.14.tgz",
+    "@formatjs/intl-datetimeformat-calendar-chinese": "https://registry.npmjs.org/@formatjs/intl-datetimeformat-calendar-chinese/-/intl-datetimeformat-calendar-chinese-1.1.14.tgz",
+    "@formatjs/intl-datetimeformat-calendar-coptic": "https://registry.npmjs.org/@formatjs/intl-datetimeformat-calendar-coptic/-/intl-datetimeformat-calendar-coptic-1.1.14.tgz",
+    "@formatjs/intl-datetimeformat-calendar-dangi": "https://registry.npmjs.org/@formatjs/intl-datetimeformat-calendar-dangi/-/intl-datetimeformat-calendar-dangi-1.1.14.tgz",
+    "@formatjs/intl-datetimeformat-calendar-ethioaa": "https://registry.npmjs.org/@formatjs/intl-datetimeformat-calendar-ethioaa/-/intl-datetimeformat-calendar-ethioaa-1.1.14.tgz",
+    "@formatjs/intl-datetimeformat-calendar-ethiopic": "https://registry.npmjs.org/@formatjs/intl-datetimeformat-calendar-ethiopic/-/intl-datetimeformat-calendar-ethiopic-1.1.14.tgz",
+    "@formatjs/intl-datetimeformat-calendar-hebrew": "https://registry.npmjs.org/@formatjs/intl-datetimeformat-calendar-hebrew/-/intl-datetimeformat-calendar-hebrew-1.1.14.tgz",
+    "@formatjs/intl-datetimeformat-calendar-indian": "https://registry.npmjs.org/@formatjs/intl-datetimeformat-calendar-indian/-/intl-datetimeformat-calendar-indian-1.1.14.tgz",
+    "@formatjs/intl-datetimeformat-calendar-islamic-civil": "https://registry.npmjs.org/@formatjs/intl-datetimeformat-calendar-islamic-civil/-/intl-datetimeformat-calendar-islamic-civil-1.1.14.tgz",
+    "@formatjs/intl-datetimeformat-calendar-islamic-tbla": "https://registry.npmjs.org/@formatjs/intl-datetimeformat-calendar-islamic-tbla/-/intl-datetimeformat-calendar-islamic-tbla-1.1.14.tgz",
+    "@formatjs/intl-datetimeformat-calendar-islamic-umalqura": "https://registry.npmjs.org/@formatjs/intl-datetimeformat-calendar-islamic-umalqura/-/intl-datetimeformat-calendar-islamic-umalqura-1.1.14.tgz",
+    "@formatjs/intl-datetimeformat-calendar-japanese": "https://registry.npmjs.org/@formatjs/intl-datetimeformat-calendar-japanese/-/intl-datetimeformat-calendar-japanese-1.1.14.tgz",
+    "@formatjs/intl-datetimeformat-calendar-persian": "https://registry.npmjs.org/@formatjs/intl-datetimeformat-calendar-persian/-/intl-datetimeformat-calendar-persian-1.1.14.tgz",
+    "@formatjs/intl-datetimeformat-calendar-roc": "https://registry.npmjs.org/@formatjs/intl-datetimeformat-calendar-roc/-/intl-datetimeformat-calendar-roc-1.1.14.tgz"
   },
   "poeCode": {
     "scriptTests": [

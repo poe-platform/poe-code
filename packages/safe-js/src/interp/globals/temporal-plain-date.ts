@@ -1,3 +1,4 @@
+import {createUnclippedDateTimeFormat, outsideDateRange} from "../datetimeformat-unclipped.js";
 import { formatTemporalLocale } from "./temporal-locale.js";
 import { reflectionMethods } from "../reflection-frame.js";
 import { readTemporalInputOption, type TemporalFieldState, type TemporalInputState } from "./temporal-input-state.js";
@@ -391,7 +392,7 @@ export function createTemporalPlainDateConstructor(realmBudget: Budget, duration
           // shifting it, including on hosts without fixed-offset zone support.
           delete options.timeZone;
           const value = new Backend.PlainDate(fields.isoYear, fields.isoMonth, fields.isoDay, fields.calendar);
-          return value.toLocaleString(locales, options as Intl.DateTimeFormatOptions);
+          return (outsideDateRange(fields) ? createUnclippedDateTimeFormat(locales,options).format(value) : value.toLocaleString(locales, options as Intl.DateTimeFormatOptions));
         });
       } finally { release(); }
     }

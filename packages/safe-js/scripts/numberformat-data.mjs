@@ -215,24 +215,29 @@ export function isolateNumberFormatEngine(source, license) {
   return `/*!\n${license}\n*/\nimport { numberFormatIntl as Intl } from "../../interp/numberformat-pluralrules.js";\n${source}`;
 }
 
-export function numberFormatDataModule(values, license = "") {
-  const sorted = [...values].sort((a, b) => a.locale < b.locale ? -1 : a.locale > b.locale ? 1 : 0);
-  if (new Set(sorted.map(value => value.locale)).size !== sorted.length) throw new TypeError("Duplicate NumberFormat locale.");
+export function localeDataModule(values, license = "") {
   if (license.includes("*/")) throw new TypeError("Invalid locale-data license comment.");
   const nodes = [];
   const ids = new Map();
   const encode = value => {
-    const key = JSON.stringify(value);
-    if (ids.has(key)) return ids.get(key);
     const node = value === null || typeof value !== "object" ? value
       : Array.isArray(value) ? [0, ...value.map(encode)]
       : [1, ...Object.entries(value).flatMap(([name, child]) => [encode(name), encode(child)])];
+    const key = JSON.stringify(node);
+    if (ids.has(key)) return ids.get(key);
     const id = nodes.length;
     nodes.push(node);
     ids.set(key, id);
     return id;
   };
-  const roots = sorted.map(value => [value.locale, encode(value)]);
+  const roots = [];
+  const locales = new Set();
+  for (const [locale, value] of values) {
+    if (locales.has(locale)) throw new TypeError("Duplicate locale.");
+    locales.add(locale);
+    roots.push([locale, encode(value)]);
+  }
+  roots.sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
   // Intern serialized data, not live objects: each factory expands a fresh tree.
   // Parsing and decompression are deferred until the first locale request, keeping
   // the static module payload as a compact 1-byte ASCII Base64 string in V8 heap.
@@ -327,7 +332,11 @@ function expand(id) {
     "  const entries = [];\n  for (let index = 1; index < node.length; index += 2) entries.push([expand(node[index]), expand(node[index + 1])]);\n" +
     "  return Object.fromEntries(entries);\n}\nexport const localeData = Object.freeze({\n" +
     roots.map(([locale, id]) => `${JSON.stringify(locale)}: () => (expand(${id}))`).join(",\n") +
-    "\n});\nexport const currencies = Object.freeze(" +
+    "\n});\n";
+}
+
+export function numberFormatDataModule(values, license = "") {
+  return localeDataModule(values.map(value => [value.locale, value]), license) + "export const currencies = Object.freeze(" +
     JSON.stringify([...new Set(values.flatMap(value => Object.keys(value.data.currencies ?? {})))].sort()) + ");\n";
 }
 

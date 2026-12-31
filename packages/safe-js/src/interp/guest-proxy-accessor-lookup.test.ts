@@ -4,7 +4,7 @@ import { interpret } from "./interpreter.js";
 import { Budget } from "./budget.js";
 import { createBuiltinBindings } from "./globals.js";
 import { createGuestProxy } from "./guest-proxy.js";
-import { createSandboxClosure, type SandboxCallContext, type SandboxClosure, type SandboxObject } from "./values.js";
+import { createSandboxClosure, measureSandboxData, type SandboxCallContext, type SandboxClosure, type SandboxObject } from "./values.js";
 import { createObjectArrayGlobals } from "./globals/object-array.js";
 
 for (const kind of ["Getter", "Setter"]) {
@@ -39,7 +39,9 @@ it.each(["__lookupGetter__", "__lookupSetter__"])("%s bounds cyclic prototype tr
 it("retains a virtual prototype across later descriptor traps", async () => {
   const budget = new Budget(), marker = new Error("descriptor failure");
   const virtual = createGuestProxy({}, { getOwnPropertyDescriptor: createSandboxClosure({ guest: true, call: () => {
-    expect([...budget.retainedValues()]).toContain(virtual);
+    const roots = [...budget.retainedValues()];
+    expect(measureSandboxData(roots, {excludedValues: new WeakSet([virtual])}))
+      .toBeLessThan(measureSandboxData(roots));
     throw marker;
   } }) });
   const proxy = createGuestProxy({}, { getPrototypeOf: createSandboxClosure({ guest: true, call: () => virtual }) });

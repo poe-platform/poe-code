@@ -4,7 +4,7 @@ import { interpret } from "./interpreter.js";
 import { Budget } from "./budget.js";
 import { createBuiltinBindings } from "./globals.js";
 import { createGuestProxy } from "./guest-proxy.js";
-import { createSandboxClosure, type SandboxCallContext, type SandboxClosure, type SandboxObject } from "./values.js";
+import { createSandboxClosure, measureSandboxData, type SandboxCallContext, type SandboxClosure, type SandboxObject } from "./values.js";
 import { createObjectArrayGlobals } from "./globals/object-array.js";
 
 it.each([
@@ -41,8 +41,10 @@ it("retains receiver and chain node during traps and releases on failure", async
   const budget = new Budget(), receiver = {}, marker = new Error("prototype failure");
   const proxy = createGuestProxy({}, {
     getPrototypeOf: createSandboxClosure({ guest: true, call: () => {
-      expect([...budget.retainedValues()]).toContain(receiver);
-      expect([...budget.retainedValues()]).toContain(proxy);
+      const roots = [...budget.retainedValues()];
+      const usage = measureSandboxData(roots);
+      for (const retained of [receiver, proxy])
+        expect(measureSandboxData(roots, {excludedValues: new WeakSet([retained])})).toBeLessThan(usage);
       throw marker;
     } })
   });

@@ -4113,6 +4113,16 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         throw new TypeError("Invalid Intl option primitive.");
     }
     const supportedLocales = String(node.operation).startsWith("Intl.") && String(node.operation).endsWith(".supportedLocalesOf");
+    const localeListResult = (node.operation === "Intl.getCanonicalLocales" || supportedLocales) &&
+      record(reference(node.state, ["object"]).entries).phase === "result";
+    if (localeListResult) validateIntlLocaleListResult();
+    function validateIntlLocaleListResult(): void {
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined || node.call !== undefined)
+        throw new TypeError("Invalid Intl locale list result frame.");
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, ["phase", "result"]);
+      reference(progress.result, ["array", "guest-array"]);
+    }
     const stringLocale = ["String.toLocaleLowerCase", "String.toLocaleUpperCase", "String.localeCompare"].includes(String(node.operation));
     const stringCompare = node.operation === "String.localeCompare";
     const collatorConstructor = node.operation === "Intl.Collator.create";
@@ -4131,7 +4141,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     const numericLocale = node.operation === "Number.toLocaleString" || node.operation === "BigInt.toLocaleString";
     validateIntlLocales();
     function validateIntlLocales(): void {
-      if (node.operation === "Intl.getCanonicalLocales" || (durationLocale || dateLocale || numericLocale || intlConstructor || supportedLocales || stringLocale) && record(reference(node.state, ["object"]).entries).phase === "locales") {
+      if (node.operation === "Intl.getCanonicalLocales" && !localeListResult || (durationLocale || dateLocale || numericLocale || intlConstructor || supportedLocales || stringLocale) && record(reference(node.state, ["object"]).entries).phase === "locales") {
         if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Intl locales frame.");
         const saved = record(reference(node.state, ["object"]).entries);
         const progress = durationLocale || dateLocale || numericLocale || intlConstructor || supportedLocales || stringLocale ? record(reference(saved.locales, ["object"]).entries) : saved, phase = String(progress.phase);
@@ -4172,7 +4182,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           throw new TypeError("Unexpected Intl locales child call.");
       }
     }
-    if (supportedLocales) {
+    if (supportedLocales && !localeListResult) {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid supported locales frame.");
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
       fields(progress, ["phase", "locales"], ["source", "current", "property", "option"]);

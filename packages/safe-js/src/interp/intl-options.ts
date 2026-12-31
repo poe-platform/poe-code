@@ -220,8 +220,8 @@ export function createIntlSupportedLocalesOf(realmBudget: Budget, operation: Ref
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const frame = context?.reflectionFrame;
       const state = (frame?.state ?? {phase: "locales", locales: {phase: "init", locales: [], length: 0, index: 0, cursor: 0}}) as {
-        phase: string; locales: LocaleListState; source?: SandboxValue; current?: SandboxValue;
-        property?: PropertyOperationState; option?: IntlOptionState;
+        phase: string; locales?: LocaleListState; source?: SandboxValue; current?: SandboxValue;
+        property?: PropertyOperationState; option?: IntlOptionState; result?: string[];
       };
       if (frame !== undefined) frame.state = state;
       const release = retainValues(budget, () => [state]);
@@ -240,9 +240,19 @@ export function createIntlSupportedLocalesOf(realmBudget: Budget, operation: Ref
           delete state.property;
           state.phase = "convert";
         }
-        const matcher = state.current === undefined ? undefined : await convertIntlOption(state.current, "localeMatcher", ["lookup", "best fit"], budget, context, undefined,
-          state.option ??= {cursor: 0});
-        return allocateIntrinsicData(state.locales.locales.filter(locale => native([locale], {localeMatcher: matcher as "lookup" | "best fit" | undefined}).length > 0), budget);
+        if (state.phase === "convert") {
+          const matcher = state.current === undefined ? undefined : await convertIntlOption(state.current, "localeMatcher", ["lookup", "best fit"], budget, context, undefined,
+            state.option ??= {cursor: 0});
+          state.result = state.locales!.locales.filter(locale => native([locale], {localeMatcher: matcher as "lookup" | "best fit" | undefined}).length > 0);
+          state.phase = "result";
+          delete state.locales; delete state.source; delete state.current; delete state.option;
+        }
+        try {return allocateIntrinsicData(state.result!, budget);}
+        catch (error) {
+          if (frame !== undefined && isFatalSandboxError(error) && (error.budget === "stringLength" || error.budget === "arrayLength"))
+            resumableBudgetErrors.add(error);
+          throw error;
+        }
       } finally { release(); }
     }
   });

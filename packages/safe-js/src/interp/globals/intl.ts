@@ -27,7 +27,17 @@ export function createIntlGlobal(budget: Budget, now: ReturnType<typeof createSa
       const executionBudget = budget.forExecution(context?.execution?.budget ?? budget);
       const frame = context?.reflectionFrame;
       const state = frame === undefined ? undefined : frame.state ??= {phase: "init", locales: [], length: 0, index: 0, cursor: 0};
-      return allocateIntrinsicData(await canonicalizeGuestLocales(locales, executionBudget, context, state as LocaleListState | undefined), executionBudget);
+      const completed = state as {phase: string; result?: string[]} | undefined;
+      const result = completed?.phase === "result" ? completed.result!
+        : await canonicalizeGuestLocales(locales, executionBudget, context, state as LocaleListState | undefined);
+      if (frame !== undefined) frame.state = {phase: "result", result};
+      const release = retainValues(executionBudget, () => [result]);
+      try {return allocateIntrinsicData(result, executionBudget);}
+      catch (error) {
+        if (frame !== undefined && isFatalSandboxError(error) && (error.budget === "stringLength" || error.budget === "arrayLength"))
+          resumableBudgetErrors.add(error);
+        throw error;
+      } finally {release();}
     },
     supportedValuesOf: async ([key], context) => {
       const executionBudget = budget.forExecution(context?.execution?.budget ?? budget);

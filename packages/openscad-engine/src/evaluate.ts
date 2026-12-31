@@ -320,7 +320,14 @@ class Evaluator {
     if (typeof value === "object" && value.kind === "object") { yield* value.members.keys(); return; }
     if (typeof value === "object" && value.kind === "range") {
       if (!Number.isFinite(value.start) || !Number.isFinite(value.end) || !Number.isFinite(value.step) || value.step === 0) return;
-      const count = Math.max(0, Math.floor((value.end - value.start) / value.step + 1e-12) + 1);
+      if (value.step > 0 ? value.start > value.end : value.start < value.end) return;
+      const intervals = (value.end - value.start) / value.step;
+      // Permit one representable rounding step at the endpoint. A fixed
+      // tolerance adds iterations to ranges whose endpoint is genuinely short.
+      const rounded = new DataView(new ArrayBuffer(8));
+      rounded.setFloat64(0, intervals === 0 ? 0 : intervals);
+      rounded.setBigUint64(0, rounded.getBigUint64(0) + 1n);
+      const count = intervals === Infinity ? Infinity : Math.floor(rounded.getFloat64(0)) + 1;
       for (let i = 0; i < count; i++) yield value.start + value.step * i;
       return;
     }

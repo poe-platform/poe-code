@@ -42,7 +42,7 @@ const geometry = await buildGeometry(scene, { fonts });
 - Height-map surfaces from numeric grids and PNG images, including inversion,
   grayscale, palettes, 16-bit samples and interlaced images.
 - PNG images with model colors, depth testing and configurable cameras.
-- STL, OFF, OBJ, AMF, 3MF, VRML, SVG and DXF export, plus an interactive single-file HTML
+- STL, OFF, OBJ, AMF, 3MF, VRML, PDF, SVG and DXF export, plus an interactive single-file HTML
   viewer with orbit, zoom, projection controls and image download.
 - Evaluated CSG source export without building meshes or opening geometry assets.
 
@@ -178,6 +178,16 @@ Function-valued geometry parameters cannot be serialized. Use
 VRML (`format: "wrl"`) exports triangulated solids with face colors. Like native
 OpenSCAD, it omits transparency and uses the Cornfield default material for
 uncolored faces. Planar models require SVG or DXF instead.
+
+PDF (`format: "pdf"`) prints planar geometry at true millimeter scale on A4
+paper. Oversized drawings are clipped by the page, preserving printed dimensions.
+Use `pdf.paperSize` and `pdf.orientation` for other paper sizes and orientation.
+The `pdf` options also select fill and stroke colors, line width, a grid, rulers,
+a filename label and Unicode document metadata. Rulers use fixed ten-millimeter
+ticks; `gridSize` changes the grid spacing. Defaults match native OpenSCAD's
+black 0.35 mm outlines and calibration rulers. The PDF contains vector paths
+and needs no external fonts or assets. Non-ASCII filename labels use the bundled
+font's outlines and supported glyphs. `PdfOptions` describes all settings.
 
 Render or share the same geometry without installing a native renderer:
 

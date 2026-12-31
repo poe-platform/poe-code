@@ -2,10 +2,12 @@ import { GeometryBudget, type GeometryOptions } from "./geometry-budget.js";
 import { cross, normalize, subtract, type Geometry, type Mesh } from "./mesh.js";
 import { triangulateFace } from "./topology.js";
 import { export3mf } from "./3mf.js";
+import { exportPdf, type PdfOptions } from "./pdf.js";
 
 export interface ExportOptions extends GeometryOptions {
-  format: "stl" | "asciistl" | "off" | "obj" | "svg" | "dxf" | "amf" | "3mf" | "wrl";
+  format: "stl" | "asciistl" | "off" | "obj" | "svg" | "dxf" | "amf" | "3mf" | "wrl" | "pdf";
   title?: string;
+  pdf?: PdfOptions;
   maxOutputBytes?: number;
 }
 
@@ -24,6 +26,7 @@ function* encode(geometry: Geometry, options: ExportOptions, budget: GeometryBud
     parts.push(bytes);
   };
   if (geometry.dimension === 2) {
+    if (options.format === "pdf") return yield* exportPdf(geometry, { ...(options.title !== undefined ? { title: options.title } : {}), ...options.pdf }, maximum, budget);
     if (options.format !== "svg" && options.format !== "dxf") throw new TypeError(`${options.format} export requires 3D geometry`);
     if (options.format === "svg") {
       let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -54,7 +57,7 @@ function* encode(geometry: Geometry, options: ExportOptions, budget: GeometryBud
       if (budget.step(face.vertices.length)) yield;
       write(options.format === "off" ? `${face.vertices.length} ${face.vertices.join(" ")}\n` : `f ${face.vertices.map(i => i + 1).join(" ")}\n`);
     }
-  } else if (options.format === "svg" || options.format === "dxf") throw new TypeError(`${options.format} export requires 2D geometry`);
+  } else if (options.format === "svg" || options.format === "dxf" || options.format === "pdf") throw new TypeError(`${options.format} export requires 2D geometry`);
   else {
     const mesh: Mesh = { ...geometry, faces: [] };
     for (const face of geometry.faces) for (const triangle of yield* triangulateFace(geometry, face, budget)) mesh.faces.push(triangle);

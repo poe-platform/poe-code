@@ -185,6 +185,21 @@ function bufferSearch(buffer, value, byteOffset, encoding, reverse) {
   return !stringValue && width === 2 && buffer.length % 2 ? length * 2 : -1;
 }
 Buffer.prototype.slice = Buffer.prototype.subarray;
+for (const width of [2, 4, 8]) {
+  Buffer.prototype["swap" + width * 8] = function() {
+    const length = bufferLength(this);
+    if (length % width !== 0) throw Object.assign(new RangeError("Buffer size must be a multiple of " + width * 8 + "-bits"), { code: "ERR_INVALID_BUFFER_SIZE" });
+    for (let offset = 0; offset < length; offset += width) {
+      for (let byte = 0; byte < width / 2; byte++) {
+        const left = offset + byte, right = offset + width - 1 - byte;
+        const value = this[left];
+        this[left] = this[right];
+        this[right] = value;
+      }
+    }
+    return this;
+  };
+}
 Buffer.alloc = function alloc(size, fill = 0, encoding) {
   if (typeof size !== "number") throw new TypeError("Buffer size must be a number");
   if (!Number.isFinite(size) || size < 0) throw new RangeError("Invalid Buffer size");

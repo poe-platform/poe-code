@@ -26,7 +26,7 @@ export function* triangulateRegion(region: Region, budget: GeometryBudget): Gene
     if (!ys.length || y - ys.at(-1)! > epsilon) ys.push(y);
     levelIndex.set(y, ys.length - 1);
   }
-  // Levels closer than the vertex weld tolerance must share a slab boundary;
+  // Levels closer than the geometry tolerance must share a slab boundary;
   // otherwise their collapsed triangles can overwrite real perimeter edges.
   const starts: number[][] = ys.map(() => []);
   for (let i = 0; i < edges.length; i++) {
@@ -74,7 +74,7 @@ export function* triangulateRegion(region: Region, budget: GeometryBudget): Gene
   const cuts = levels.map(level => [...level].sort((a, b) => a - b));
   const indices = new Map<string, number>();
   const vertex = (x: number, y: number): number => {
-    const key = `${Math.round((x - minX) / epsilon)},${Math.round((y - minY) / epsilon)}`;
+    const key = `${x},${y}`;
     let index = indices.get(key);
     if (index === undefined) { budget.allocate(1, 0); index = mesh.vertices.length; indices.set(key, index); mesh.vertices.push([x, y, 0]); }
     return index;
@@ -82,15 +82,17 @@ export function* triangulateRegion(region: Region, budget: GeometryBudget): Gene
   for (const slab of slabs) {
     const boundary: number[] = [];
     const lower = cuts[slab.lower]!, upper = cuts[slab.upper]!;
-    // Start at the first lower cut inside the inclusive epsilon interval.
+    // Every slab endpoint is already in the shared cut list. Use its exact
+    // interval and coordinates: expanding by epsilon can admit a neighboring
+    // slab's cuts and create overlapping fans at a narrow notch.
     let lo = 0, hi = lower.length;
     while (lo < hi) {
       if (budget.step()) yield;
       const mid = Math.floor((lo + hi) / 2);
-      if (lower[mid]! < slab.bottom[0] - epsilon) lo = mid + 1;
+      if (lower[mid]! < slab.bottom[0]) lo = mid + 1;
       else hi = mid;
     }
-    for (let i = lo; i < lower.length && lower[i]! <= slab.bottom[1] + epsilon; i++) {
+    for (let i = lo; i < lower.length && lower[i]! <= slab.bottom[1]; i++) {
       if (budget.step()) yield;
       boundary.push(vertex(lower[i]!, ys[slab.lower]!));
     }
@@ -99,10 +101,10 @@ export function* triangulateRegion(region: Region, budget: GeometryBudget): Gene
     while (lo < hi) {
       if (budget.step()) yield;
       const mid = Math.floor((lo + hi) / 2);
-      if (upper[mid]! <= slab.top[1] + epsilon) lo = mid + 1;
+      if (upper[mid]! <= slab.top[1]) lo = mid + 1;
       else hi = mid;
     }
-    for (let i = lo - 1; i >= 0 && upper[i]! >= slab.top[0] - epsilon; i--) {
+    for (let i = lo - 1; i >= 0 && upper[i]! >= slab.top[0]; i--) {
       if (budget.step()) yield;
       boundary.push(vertex(upper[i]!, ys[slab.upper]!));
     }

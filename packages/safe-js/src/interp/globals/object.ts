@@ -1,5 +1,5 @@
 import type {PropertyOperationState} from "../property-operation-state.js";
-import {reflectionMethods, reflectionPaths, type ReflectionOperation} from "../reflection-frame.js";
+import {reflectionKey, reflectionMethods, reflectionPaths, type ReflectionOperation} from "../reflection-frame.js";
 import {createNativeStringFrame, nativeStringMethods} from "../native-string-frame.js";
 import { assertSandboxDataDepth } from "../../graph-depth.js";
 import { getGeneratorProperties } from "../generator-properties.js";
@@ -193,10 +193,10 @@ export function createObjectGlobal(methods: SandboxObject, realmBudget: Budget):
       length: 1,
       call: async ([key], context) => {
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-        const property = await toPropertyKey(key, budget, context);
+        const property = await reflectionKey(key, budget, context);
         const receiver = context?.thisValue;
         if (typeof receiver === "object" && receiver !== null && guestProxyStates.has(receiver))
-          return (await sandboxGetOwnPropertyDescriptor(receiver, property, budget, context)) !== undefined;
+          return (await sandboxGetOwnPropertyDescriptor(receiver, property, budget, context, context?.reflectionFrame?.property as PropertyOperationState | undefined)) !== undefined;
         return hasOwnSandboxProperty(context?.thisValue, property, false);
       }
     }),
@@ -206,10 +206,10 @@ export function createObjectGlobal(methods: SandboxObject, realmBudget: Budget):
       length: 1,
       call: async ([key], context) => {
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-        const property = await toPropertyKey(key, budget, context);
+        const property = await reflectionKey(key, budget, context);
         const receiver = context?.thisValue;
         if (typeof receiver === "object" && receiver !== null && guestProxyStates.has(receiver))
-          return (await sandboxGetOwnPropertyDescriptor(receiver, property, budget, context))?.enumerable === true;
+          return (await sandboxGetOwnPropertyDescriptor(receiver, property, budget, context, context?.reflectionFrame?.property as PropertyOperationState | undefined))?.enumerable === true;
         return hasOwnSandboxProperty(context?.thisValue, property, true);
       }
     }),
@@ -281,6 +281,8 @@ export function createObjectGlobal(methods: SandboxObject, realmBudget: Budget):
   nativeStringMethods.set(Object.getOwnPropertyDescriptor(prototypeMethods, "toString")!.value, "object-to-string");
   for (const [name, method] of Object.entries(prototypeMethods)) {
     Object.defineProperty(prototype, name, { value: method, writable: true, configurable: true });
+    const operation = `Object.${name}`;
+    if (Object.hasOwn(reflectionPaths, operation) && isSandboxClosure(method)) reflectionMethods.set(method, operation as ReflectionOperation);
   }
   Object.defineProperty(prototype, "__proto__", {
     configurable: true,
@@ -315,7 +317,6 @@ export function createObjectGlobal(methods: SandboxObject, realmBudget: Budget):
       }
     }), "set")
   });
-  reflectionMethods.set(Object.getOwnPropertyDescriptor(prototypeMethods, "toLocaleString")!.value, "Object.toLocaleString");
   const legacyPrototype = Object.getOwnPropertyDescriptor(prototype, "__proto__")!;
   reflectionMethods.set(accessorClosure(legacyPrototype.get)!, "Object.__proto__.get");
   reflectionMethods.set(accessorClosure(legacyPrototype.set)!, "Object.__proto__.set");

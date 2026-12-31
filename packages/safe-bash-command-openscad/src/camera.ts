@@ -6,7 +6,8 @@ export function imageCamera(geometry: Geometry, args: Arguments): Camera {
   if (values?.length === 6) {
     const eye = values.slice(0, 3) as Vec3, target = values.slice(3) as Vec3;
     const up: Vec3 = eye[0] === target[0] && eye[1] === target[1] ? [0, eye[2] >= target[2] ? 1 : -1, 0] : [0, 0, 1];
-    return { eye, target, projection: args.projection ?? "orthographic", up };
+    const distance = Math.hypot(...eye.map((value, axis) => value - target[axis]!));
+    return { eye, target, projection: args.projection ?? "orthographic", up, fieldOfView: 22.5, height: distance * 2 * Math.tan(Math.PI / 16) };
   }
   if (values?.length === 7) {
     const target = values.slice(0, 3) as Vec3;
@@ -21,7 +22,7 @@ export function imageCamera(geometry: Geometry, args: Arguments): Camera {
       return [x, y, z];
     };
     const offset = rotate([0, 0, values[6]!]);
-    return { eye: target.map((n, i) => n + offset[i]!) as Vec3, target, up: rotate([0, 1, 0]), projection: args.projection ?? "orthographic", height: values[6]! * 0.75 };
+    return { eye: target.map((n, i) => n + offset[i]!) as Vec3, target, up: rotate([0, 1, 0]), projection: args.projection ?? "orthographic", fieldOfView: 22.5, height: values[6]! * 2 * Math.tan(Math.PI / 16) };
   }
   const bounds = geometry.dimension === 3 ? meshBounds(geometry) : { min: [Infinity, Infinity, 0], max: [-Infinity, -Infinity, 0] };
   if (geometry.dimension === 2) for (const contour of geometry.contours) for (const point of contour) for (const axis of [0, 1]) {

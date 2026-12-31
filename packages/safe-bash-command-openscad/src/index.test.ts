@@ -116,7 +116,7 @@ test.each([40, -40])("renders a six-value camera on the Z axis at %s", async z =
   const args = ["model.scad", "-o", "out.png", "-o", "out.html", "-o", "out.pov", "--imgsize=32,24", "--projection=p"];
   const source = "translate([2,3,1])cube([2,4,3]);";
   const cli = await run([...args, `--camera=2,3,${z},2,3,0`], source);
-  const sdk = await run(args, source, { camera: { eye: [2,3,z], target: [2,3,0], up: [0,z > 0 ? 1 : -1,0], projection: "perspective" } });
+  const sdk = await run(args, source, { camera: { eye: [2,3,z], target: [2,3,0], up: [0,z > 0 ? 1 : -1,0], projection: "perspective", fieldOfView: 22.5, height: Math.abs(z) * 2 * Math.tan(Math.PI / 16) } });
   expect(cli.stderr).toBe("");
   expect(cli.exitCode).toBe(0);
   expect(sdk.exitCode).toBe(0);

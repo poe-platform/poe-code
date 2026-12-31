@@ -4,6 +4,9 @@ import { createCommandArguments, readFuseFile, writeFuseFile, toByteSource } fro
 import { buildGeometry, evaluateScad, renderImage, encodePng, type Camera } from "openscad-engine";
 import { createOpenScadCommand, type OpenScadCommandsOptions } from "./index.js";
 
+import { imageCamera } from "./camera.js";
+import { parseArguments } from "./arguments.js";
+
 const source = "cube([2,4,6]);";
 async function run(args: string[], options: OpenScadCommandsOptions = {}) {
   const fs = createMemoryFuseFileSystem(), stderr: Uint8Array[] = [];
@@ -34,7 +37,8 @@ test("explicit CLI camera and projection override the SDK camera", async () => {
   const html = new TextDecoder().decode(await readFuseFile(result.fs, "/model.html")), marker = '<script id="model" type="application/json">', start = html.indexOf(marker) + marker.length;
   const data = JSON.parse(html.slice(start, html.indexOf("</script>", start)));
   expect(data.view).toMatchObject({ target: [-1,-2,-3], eye: [1,0,0], up: [0,0,1], distance: 10, perspective: false });
-  expect(data.view.height).toBeUndefined();
+  expect(data.view.height).toBeCloseTo(3.9782473476, 9);
+  expect(data.view.fieldOfView).toBe(22.5);
 });
 
 test("projection alone overrides the SDK projection while retaining its pose", async () => {
@@ -51,4 +55,22 @@ test("camera settings do not affect mesh exports", async () => {
   const result = await run(["model.scad", "-o", "model.off"], { camera: { eye: [0,0,0], target: [0,0,0] } });
   expect(result.exitCode, result.stderr).toBe(0);
   expect(new TextDecoder().decode(await readFuseFile(result.fs, "/model.off"))).toMatch(/^OFF\n8 6 0\n/);
+});
+
+// Pixel bounds recorded from OpenSCAD 2026.11-RC1, 400x300, cube(10,center=true).
+test.each([
+  { values: "0,0,100,0,0,0", projection: "o", bounds: [162,112,238,188] },
+  { values: "0,0,100,0,0,0", projection: "p", bounds: [160,110,240,190] },
+  { values: "0,0,0,0,0,0,100", projection: "o", bounds: [162,112,238,188] },
+  { values: "0,0,0,0,0,0,100", projection: "p", bounds: [160,110,240,190] }
+])("matches native camera scale: $values projection=$projection", async row => {
+  const model = await evaluateScad("cube(10,center=true);"), geometry = (await buildGeometry(model.scene))!;
+  const args = parseArguments(["model.scad", "-o", "model.png", "--camera=" + row.values, "--projection=" + row.projection]);
+  const image = await renderImage(geometry, { camera: imageCamera(geometry, args), width: 400, height: 300, background: [0,0,0,0] });
+  const bounds = [Infinity,Infinity,-Infinity,-Infinity];
+  for (let y = 0; y < image.height; y++) for (let x = 0; x < image.width; x++) if (image.pixels[(y * image.width + x) * 4 + 3]) {
+    bounds[0] = Math.min(bounds[0]!, x); bounds[1] = Math.min(bounds[1]!, y);
+    bounds[2] = Math.max(bounds[2]!, x + 1); bounds[3] = Math.max(bounds[3]!, y + 1);
+  }
+  for (let i = 0; i < 4; i++) expect(Math.abs(bounds[i]! - row.bounds[i]!)).toBeLessThanOrEqual(1);
 });

@@ -91,7 +91,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): { reco
     }
     if (name === "adj") continue;
     if (records.length > limits.maxElements) throw new Error("circuit element limit exceeded");
-    if ((element.children.length && name !== "cr" && name !== "Comparator" && name !== "nor" && name !== "Scope") || (element.text.trim() && name !== "rw" && name !== "ROM" && name !== "SRAM")) throw new Error(`unsupported nested content in <${name}>`);
+    if ((element.children.length && name !== "cr" && name !== "Comparator" && name !== "nor" && name !== "Scope") || (element.text.trim() && name !== "rw" && name !== "ROM" && name !== "SRAM" && name !== "ins")) throw new Error(`unsupported nested content in <${name}>`);
     const attributes = new Map(element.attributes.map(a => [a.name, a.value]));
     const get = (key: string, fallback = ""): string => {
       const value = attributes.get(key); attributes.delete(key); return value ?? fallback;
@@ -118,7 +118,8 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): { reco
     } else if (name === "dcmp") {
       const bits = get("bi", "4");
       params = [bits, get("bo", "0"), ...Array.from({ length: 3 }, (_, pin) => get(`v${2 * Number(bits) + pin}`, "0"))];
-    } else if (name === "bli") params = [get("bw", "4"), get("va", "0"), get("p", "0")];
+    } else if (name === "ins") params = [get("bw", "4"), get("si", "14"), element.text];
+    else if (name === "bli") params = [get("bw", "4"), get("va", "0"), get("p", "0")];
     else if (name === "bs") params = [get("bi", "4"), get("bpo", "1")];
     else if (name === "WattmeterTrue") params = [get("w", "0"), get("meter", "0")];
     else if (name === "Triac") params = [get("ti", ".01"), get("hi", ".0082"), get("cr", "100"), get("st", "false")];

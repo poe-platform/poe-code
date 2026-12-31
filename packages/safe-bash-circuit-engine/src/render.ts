@@ -1,4 +1,5 @@
 import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, type CircuitState, type Point } from "./types.js";
+import { instructionText } from "./instruction-display.js";
 import { elementPins } from "./geometry.js";
 import { scopeSpectrum } from "./scope-spectrum.js";
 import { scopeMeasurement } from "./scope-measurement.js";
@@ -36,7 +37,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
   if (state.elements.length !== circuit.elements.length) throw new Error("circuit state does not match element count");
   // Fixed source annotations reserve their space before automatic values are placed.
   const labelBoxes: { left: number; top: number; right: number; bottom: number }[] = [];
-  const points = circuit.elements.flatMap(e => {
+  const points = circuit.elements.flatMap((e, index) => {
     if (e.kind === "gyrator") return elementPins(e, circuit.flags);
     if (e.kind === "ground") return groundPoints(e);
     if (e.type === "rw") {
@@ -61,6 +62,13 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       return [e.start, e.end, ...elementPins(e, circuit.flags),
         [e.start[0] + spacing / 2 + width, e.start[1] - spacing / 2] as const,
         [e.start[0] + spacing / 2 + width, e.start[1] - spacing / 2 + height] as const];
+    }
+    if (e.kind === "instruction-display") {
+      const value = state.elements[index]!.voltages.reduce((word, v, bit) => word | (v > 2.5 ? 1 << bit : 0), 0);
+      const label = instructionText(e.label, value), size = e.params[1]!, width = Array.from(label).length * size * .65;
+      const dx = e.end[0] - e.start[0], dy = e.end[1] - e.start[1];
+      const x = e.end[0] + Math.sign(dx) * 8, y = e.end[1] + (dx ? size / 3 : dy > 0 ? size + 4 : -8);
+      labelBoxes.push({ left: x - (dx < 0 ? width : dx ? 0 : width / 2), right: x + (dx > 0 ? width : dx ? 0 : width / 2), top: y - size, bottom: y + size * .3 });
     }
     if (e.kind === "label" || e.kind === "audio-output" || e.kind === "bus-input") {
       const bus = e.kind === "bus-input", named = e.kind === "label";
@@ -102,7 +110,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     const measurement = state.elements[index]!;
     if (![measurement.voltage, measurement.current, ...measurement.voltages].every(Number.isFinite)) throw new Error("non-finite circuit measurement");
     const voltageColor = (voltage: number): string => Math.abs(voltage) < 0.01 ? palette.muted : voltage >= 0 ? palette.accent : "#d97706";
-    const busWidth = element.kind === "bus-input" || element.kind === "bus-splitter" ? element.params[0]! * (element.kind === "bus-splitter" ? element.params[1]! : 1)
+    const busWidth = element.kind === "bus-input" || element.kind === "instruction-display" || element.kind === "bus-splitter" ? element.params[0]! * (element.kind === "bus-splitter" ? element.params[1]! : 1)
       : element.kind === "wire" ? measurement.voltages.length / 2 : element.kind === "label" ? measurement.voltages.length : 1;
     const color = busWidth > 1 ? palette.muted : voltageColor(measurement.voltages[0] ?? 0);
     if (element.kind === "scope") continue;
@@ -429,7 +437,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     const left = Math.max(0, center - 18), right = Math.min(length, center + 18);
     let currentLead = left;
     const lead = (): void => emit(`<path d="M0 0H${f(left)}M${f(right)} 0H${f(length)}"/>`);
-    if (element.kind === "wire" || element.kind === "label" || element.kind === "bus-input") {
+    if (element.kind === "wire" || element.kind === "label" || element.kind === "bus-input" || element.kind === "instruction-display") {
       if (element.kind === "label") {
         const label = element.label.startsWith("/") ? element.label.slice(1) : element.label;
         currentLead = Math.max(0, length - (Math.abs(dx) * (Array.from(label).length * 3.9 + 4) + Math.abs(dy) * 17) / (length || 1));
@@ -710,6 +718,10 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     emit("</g>");
     if (element.kind === "label") emit(text(ex, ey + 4 - (dx ? 0 : Math.sign(dy) * 5), element.label.startsWith("/") ? element.label.slice(1) : element.label, palette.text, 12, "middle", element.label.startsWith("/")));
     if (element.kind === "bus-input") emit(text(ex + Math.sign(dx) * 10, ey + (dx ? 4 : dy > 0 ? 18 : -8), String(element.params[1]), palette.text, 12, dx > 0 ? "start" : dx < 0 ? "end" : "middle"));
+    if (element.kind === "instruction-display") {
+      const value = measurement.voltages.reduce((word, v, bit) => word | (v > 2.5 ? 1 << bit : 0), 0), size = element.params[1]!;
+      emit(text(ex + Math.sign(dx) * 8, ey + (dx ? size / 3 : dy > 0 ? size + 4 : -8), instructionText(element.label, value), palette.text, size, dx > 0 ? "start" : dx < 0 ? "end" : "middle"));
+    }
     if (element.kind === "audio-output") emit(text(ex + Math.sign(dx) * 8, ey + (dx ? 4 : dy > 0 ? 18 : -8), element.params[2] === 1 ? "Audio Out" : `Audio ${element.params[2]}`, palette.text, 12, dx > 0 ? "start" : dx < 0 ? "end" : "middle"));
     let label = "";
     if (element.kind === "wire") {

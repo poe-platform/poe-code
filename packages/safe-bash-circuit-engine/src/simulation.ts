@@ -272,7 +272,7 @@ export class CircuitSimulation {
     // Bus width follows ideal wires and named nets, while each bit retains a
     // separate electrical node. Ordinary components connect to bit zero.
     const widths = new Map<string, number>();
-    for (const e of circuit.elements) if (e.kind === "bus-input" || e.kind === "bus-splitter") {
+    for (const e of circuit.elements) if (e.kind === "bus-input" || e.kind === "instruction-display" || e.kind === "bus-splitter") {
       const pins = elementPins(e, circuit.flags), total = e.params[0]! * (e.kind === "bus-splitter" ? e.params[1]! : 1);
       const net = root(key(pins[0]!));
       widths.set(net, Math.max(widths.get(net) ?? 1, total));
@@ -331,7 +331,7 @@ export class CircuitSimulation {
         const lanes = e.params[2]!, inputs = (2 ** e.params[0]!) * lanes;
         return pins.map((point, pin) => laneKey(point, pin < inputs ? pin % lanes : pin < inputs + e.params[0]! ? 0 : pin - inputs - e.params[0]!));
       }
-      return pins.map((point, pin) => laneKey(point, e.kind === "binary-counter" && e.params[e.params[0]! + 3] === 2 && pin >= 2 && pin < e.params[0]! + 2 ? e.params[0]! + 1 - pin : ((e.kind === "digital-comparator" && e.params[1] === 2) || (e.kind === "latch" && e.params[e.params[0]! + 1] === 2)) && pin < 2 * e.params[0]! ? pin % e.params[0]! : e.kind === "bus-input" || (e.kind === "decimal-display" && e.params[2] === 2) ? pin
+      return pins.map((point, pin) => laneKey(point, e.kind === "binary-counter" && e.params[e.params[0]! + 3] === 2 && pin >= 2 && pin < e.params[0]! + 2 ? e.params[0]! + 1 - pin : ((e.kind === "digital-comparator" && e.params[1] === 2) || (e.kind === "latch" && e.params[e.params[0]! + 1] === 2)) && pin < 2 * e.params[0]! ? pin % e.params[0]! : e.kind === "bus-input" || e.kind === "instruction-display" || (e.kind === "decimal-display" && e.params[2] === 2) ? pin
         : e.kind === "bus-splitter" ? pin < pins.length / 2 ? pin : (pin - pins.length / 2) % e.params[1]! : 0));
     });
     const connectorEdges: ConnectorEdge[] = [];
@@ -486,7 +486,7 @@ export class CircuitSimulation {
         for (const pin of pins.slice(0, -1)) connect(pin, pins.at(-1)!);
         continue;
       }
-      if (e.kind === "timer" || e.kind === "transmission-line" || e.kind === "decimal-display" || e.kind === "segment-display") {
+      if (e.kind === "timer" || e.kind === "transmission-line" || e.kind === "instruction-display" || e.kind === "decimal-display" || e.kind === "segment-display") {
         // Live terminal probes show no connectivity through the IC when
         // selecting references, even though its divider is stamped below.
         for (const pin of pins) connect(pin, pin);

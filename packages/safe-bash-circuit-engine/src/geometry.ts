@@ -28,7 +28,7 @@ export function elementPins(element: CircuitElement, circuitFlags = 0): readonly
     return [...Array.from({ length: 2 * bits }, (_, pin) => point(0, bus ? Math.floor(pin / bits) : Math.floor(pin / bits) * bits + bits - 1 - pin % bits)),
       ...Array.from({ length: 3 }, (_, pin) => point(3, Math.floor((height - 3) / 2) + pin))];
   }
-  if (element.kind === "bus-input") return Array.from({ length: element.params[0]! }, () => element.start);
+  if (element.kind === "bus-input" || element.kind === "instruction-display") return Array.from({ length: element.params[0]! }, () => element.start);
   if (element.kind === "bus-splitter") {
     const [x, y] = element.start, count = element.params[0]!, spacing = element.flags & 1 ? 16 : 32, rotated = Boolean(element.flags & 4096);
     const point = (column: number, row: number): Point => {

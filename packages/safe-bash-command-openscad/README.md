@@ -10,6 +10,7 @@ openscad mount.scad -p sizes.json -P Large -o large.stl
 openscad mount.scad -o mount.png --imgsize=1200,900
 openscad mount.scad -o mount.html --title 'Mounting bracket'
 openscad mount.scad -o mount.csg
+openscad mount.scad -o mount.wrl
 openscad profile.scad -o profile.svg
 ```
 
@@ -20,7 +21,7 @@ openscad profile.scad -o profile.svg
   bundled Liberation Sans, Serif and Mono in regular, bold, italic and bold italic styles.
 - Height maps, STL/OFF/OBJ and SVG/DXF imports.
 - 3MF import and export with model colors and component transforms.
-- STL, OFF, OBJ, AMF, 3MF, SVG and DXF model exports, plus PNG and HTML.
+- STL, OFF, OBJ, AMF, 3MF, VRML, SVG and DXF model exports, plus PNG and HTML.
 - Multiple `-o` outputs share one model evaluation per preview/render mode.
 - Evaluated CSG source export without tessellating the model or opening its geometry assets.
 - Configurable input, output, geometry, evaluation and image limits; cancellation.
@@ -76,7 +77,7 @@ SCAD-compatible source syntax. It preserves references to asset filenames and
 font names, so keep those resources available when opening it. Empty scenes can
 be exported. Function-valued geometry parameters cannot be serialized.
 
-Solid exports (STL, OFF, OBJ, AMF, 3MF, SVG and DXF) ignore `--preview` and
+Solid exports (STL, OFF, OBJ, AMF, 3MF, VRML, SVG and DXF) ignore `--preview` and
 `--render`, including when combined with echo or image output. They evaluate
 with `$preview=false` unless the source, plugin `defines`, or `-D` overrides it.
 

@@ -156,7 +156,13 @@ export function formatValue(value: ScadValue, quoteStrings = true, consume?: (te
     if (typeof value === "number") {
       if (Number.isNaN(value)) emit("nan");
       else if (!Number.isFinite(value)) emit(value < 0 ? "-inf" : "inf");
-      else emit(String(Number(value.toPrecision(6))));
+      else {
+        const precise = value.toExponential(5), [mantissa, exponent] = precise.split("e");
+        // Native display keeps six significant digits and uses fixed notation
+        // only for rounded decimal exponents from -5 through 5.
+        emit(Number(exponent) <= -6 || Number(exponent) >= 6
+          ? String(Number(mantissa)) + "e" + exponent : String(Number(precise)));
+      }
       return;
     }
     if (typeof value === "string") { emit(quote ? escaped ? quoteString(value) : `"${value}"` : value); return; }

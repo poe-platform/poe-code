@@ -208,7 +208,7 @@ function* build(node: SceneNode, context: BuildContext, depth: number): Generato
       let radius = 0;
       for (const contour of child.contours) for (const point of contour) { if (budget.step()) yield; radius = Math.max(radius, Math.abs(point[0])); }
       const angle = number(p.angle, 360);
-      return yield* rotateExtrude(child, angle, number(p.start, 0), Math.max(1, Math.ceil(fragments(radius, ...quality) * Math.min(360, Math.abs(angle)) / 360)), budget);
+      return yield* rotateExtrude(child, angle, number(p.start, p.angle === undefined ? 180 : 0), Math.max(1, Math.ceil(fragments(radius, ...quality) * Math.min(360, Math.abs(angle)) / 360)), budget);
     }
     case "polyhedron": {
       const mesh: Mesh = { dimension: 3, vertices: [], faces: [] };

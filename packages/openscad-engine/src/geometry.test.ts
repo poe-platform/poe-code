@@ -362,6 +362,19 @@ test("revolves profiles with closed axis vertices and partial-angle caps", async
   expect(meshBounds(partial)).toEqual({min:[0,0,0],max:[2,2,3]});
 });
 
+test("uses the native legacy phase only when a revolution angle and start are unspecified", async () => {
+  for (const [parameters, start] of [["", 180], ["angle=undef,", 180], ["angle=360,", 0], ["angle=-360,", 0], ["start=0,", 0], ["start=45,", 45], ["angle=360,start=45,", 45]] as const) {
+    const result = await mesh(`rotate_extrude(${parameters}$fn=5)translate([3,0])square([1,2]);`);
+    const angles = Array.from({length:5}, (_, i) => (start + i * 72) * Math.PI / 180);
+    const bounds = meshBounds(result);
+    expect(bounds.min[0]).toBeCloseTo(Math.min(...angles.map(a => 4 * Math.cos(a))), 9);
+    expect(bounds.max[0]).toBeCloseTo(Math.max(...angles.map(a => 4 * Math.cos(a))), 9);
+    expect(bounds.min[1]).toBeCloseTo(Math.min(...angles.map(a => 4 * Math.sin(a))), 9);
+    expect(bounds.max[1]).toBeCloseTo(Math.max(...angles.map(a => 4 * Math.sin(a))), 9);
+    expectClosed(result);
+  }
+});
+
 test("triangulates polyhedron faces using native inward input winding", async () => {
   const result = await mesh("polyhedron(points=[[0,0,0],[2,0,0],[2,2,0],[0,2,0],[1,1,3]],faces=[[0,1,2,3],[4,1,0],[4,2,1],[4,3,2],[4,0,3]]);");
   expectClosed(result);

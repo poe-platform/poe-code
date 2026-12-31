@@ -1,7 +1,7 @@
 import { OpenTypeFont, type FontPoint } from "./opentype.js";
 import type { GeometryBudget } from "./geometry-budget.js";
 import type { Region, Vec2 } from "./mesh.js";
-import { booleanRegion, unionRegions } from "./regions.js";
+import { booleanRegion } from "./regions.js";
 import { fragments } from "./math.js";
 
 import { layoutText, selectTextFont, type TextParameters } from "./text-layout.js";
@@ -12,7 +12,7 @@ export function* textRegion(parameters: TextParameters & { quality: [number, num
   const outlineUnit = font.outlineUnit;
   const quantize = (value: number): number => Math.round(value * 100000) / 100000;
   const steps = Math.max(2, Math.ceil(fragments(parameters.size, ...parameters.quality) / 8));
-  const glyphs: Region[] = [];
+  const firstGlyph: Region = { dimension: 2, contours: [] }, followingGlyphs: Region = { dimension: 2, contours: [] };
   for (const placement of layout.glyphs) {
     const glyph = placement.id;
     const offsetX = placement.x + layout.offset[0], offsetY = placement.y + layout.offset[1];
@@ -54,7 +54,10 @@ export function* textRegion(parameters: TextParameters & { quality: [number, num
       if (contour.length > 1 && contour[0]![0] === contour.at(-1)![0] && contour[0]![1] === contour.at(-1)![1]) contour.pop();
       if (contour.length >= 3) contours.push(contour);
     }
-    glyphs.push(yield* booleanRegion("union", { dimension: 2, contours: [] }, { dimension: 2, contours }, budget, "nonzero"));
+    const destination = firstGlyph.contours.length ? followingGlyphs : firstGlyph;
+    for (const contour of contours) { if (budget.step()) yield; destination.contours.push(contour); }
   }
-  return yield* unionRegions(glyphs, budget);
+  // Native text uses its first nonempty glyph as the subject and the remaining
+  // outlines as one nonzero-winding operand. Preserve their original winding.
+  return yield* booleanRegion("union", firstGlyph, followingGlyphs, budget, "nonzero");
 }

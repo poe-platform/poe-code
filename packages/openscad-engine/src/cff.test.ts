@@ -3,6 +3,7 @@ import { CffFont } from "./cff.js";
 import { GeometryBudget } from "./geometry-budget.js";
 import { evaluateScad } from "./evaluate.js";
 import { buildGeometry, meshBounds, meshVolume } from "./index.js";
+import winding from "./cff-winding.native.json" with { type: "json" };
 import fixture from "./cff-fixture.json" with { type: "json" };
 
 const bytes = Uint8Array.from(atob(fixture.base64), character => character.charCodeAt(0));
@@ -147,4 +148,16 @@ test("rejects truncated or escaping INDEX ranges", () => {
   const invalid = valid.slice(); invalid[6] = 5;
   expect(() => new CffFont(invalid, 1, 1000)).toThrow("offset size");
   expect(() => new CffFont(valid, 2, 1000)).toThrow("glyph count");
+});
+
+test.each(winding)("preserves native glyph winding for $letters at spacing $spacing", async row => {
+  const evaluated = await evaluateScad(`use <fixture.otf> linear_extrude(2)text("${row.letters}",font="SCAD CFF Fixture",spacing=${row.spacing},$fn=32);`, { readFile: async () => bytes });
+  const solid = await buildGeometry(evaluated.scene, { fonts: evaluated.fonts });
+  if (solid?.dimension !== 3) throw new Error("Expected extruded text");
+  expect(Math.abs(meshVolume(solid) - row.volume) / row.volume).toBeLessThan(1e-5);
+  const bounds = meshBounds(solid);
+  for (let axis = 0; axis < 3; axis++) {
+    expect(bounds.min[axis]).toBeCloseTo(row.bounds.min[axis]!, 3);
+    expect(bounds.max[axis]).toBeCloseTo(row.bounds.max[axis]!, 3);
+  }
 });

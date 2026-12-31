@@ -1,0 +1,20 @@
+[
+  {"letters":"ABA","spacing":0,"volume":106.6575627496,"bounds":{"min":[0.6944,0,0],"max":[7.6389,9.7222,2]}},
+  {"letters":"ABA","spacing":0.5,"volume":202.38642338722005,"bounds":{"min":[0.6944,0,0],"max":[15.9722,9.7222,2]}},
+  {"letters":"ABA","spacing":1,"volume":225.87587580000002,"bounds":{"min":[0.6944,0,0],"max":[24.3055,9.7222,2]}},
+  {"letters":"BAB","spacing":0,"volume":106.65753210300002,"bounds":{"min":[0.6944,0,0],"max":[7.6389,9.7222,2]}},
+  {"letters":"BAB","spacing":0.5,"volume":207.7345666223,"bounds":{"min":[0.6944,0,0],"max":[15.0277,9.7222,2]}},
+  {"letters":"BAB","spacing":1,"volume":249.20503212060007,"bounds":{"min":[0.6944,0,0],"max":[23.361,9.7222,2]}},
+  {"letters":"ABBA","spacing":0,"volume":106.65753210300002,"bounds":{"min":[0.6944,0,0],"max":[7.6389,9.7222,2]}},
+  {"letters":"ABBA","spacing":0.5,"volume":274.57491992752,"bounds":{"min":[0.6944,0,0],"max":[20.1389,9.7222,2]}},
+  {"letters":"ABBA","spacing":1,"volume":316.72011580000014,"bounds":{"min":[0.6944,0,0],"max":[32.6388,9.7222,2]}},
+  {"letters":"BAAB","spacing":0,"volume":106.65753210300002,"bounds":{"min":[0.6944,0,0],"max":[7.6389,9.7222,2]}},
+  {"letters":"BAAB","spacing":0.5,"volume":264.44759088420005,"bounds":{"min":[0.6944,0,0],"max":[19.1944,9.7222,2]}},
+  {"letters":"BAAB","spacing":1,"volume":316.7208500206001,"bounds":{"min":[0.6944,0,0],"max":[31.6943,9.7222,2]}},
+  {"letters":"AABA","spacing":0,"volume":106.6575627496,"bounds":{"min":[0.6944,0,0],"max":[7.6389,9.7222,2]}},
+  {"letters":"AABA","spacing":0.5,"volume":239.28276586089999,"bounds":{"min":[0.6944,0,0],"max":[20.1389,9.7222,2]}},
+  {"letters":"AABA","spacing":1,"volume":293.39169370000013,"bounds":{"min":[0.6944,0,0],"max":[32.6388,9.7222,2]}},
+  {"letters":"BBAA","spacing":0,"volume":106.65753210300002,"bounds":{"min":[0.6944,0,0],"max":[7.6389,9.7222,2]}},
+  {"letters":"BBAA","spacing":0.5,"volume":283.5891720431,"bounds":{"min":[0.6944,0,0],"max":[20.1389,9.7222,2]}},
+  {"letters":"BBAA","spacing":1,"volume":316.72085002060015,"bounds":{"min":[0.6944,0,0],"max":[32.6388,9.7222,2]}}
+]

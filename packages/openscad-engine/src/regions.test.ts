@@ -173,3 +173,14 @@ test("bounds partitioning work and observes cancellation", () => {
   controller.abort(reason);
   expect(() => running.next()).toThrow(reason);
 });
+
+// Native OpenSCAD 2026.11-RC1 binary STL has unit-extrusion volume 281.24091763.
+test("closes shallow-angle intersections whose floating-point quotients disagree", () => {
+  const left: Region = { dimension: 2, contours: [[[9.062095837349379,14.832119738569117],[28.923333,5.499991999999999],[15.61817,27.426222]]] };
+  const right: Region = { dimension: 2, contours: [[[5.725978,8.423497],[26.812378199662447,48.93009490571278],[0.8474184175197834,10.963114372792688]]] };
+  for (const [a, b] of [[left, right], [right, left]] as const) {
+    const result = finish(booleanRegion("union", a, b, new GeometryBudget({})));
+    expect(result.contours).toHaveLength(1);
+    expect(area(result)).toBeCloseTo(281.2409, 4);
+  }
+});

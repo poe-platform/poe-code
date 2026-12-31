@@ -1,5 +1,6 @@
 import type { GeometryBudget } from "./geometry-budget.js";
 import type { Matrix, Region, Vec2 } from "./mesh.js";
+import { exactIntersection } from "./segment-intersection.js";
 
 interface Segment { a: Vec2; b: Vec2; cuts: number[] }
 const cross = (a: Vec2, b: Vec2): number => a[0] * b[1] - a[1] * b[0];
@@ -141,7 +142,17 @@ function* arrangeRegion(operation: "union" | "difference" | "intersection", left
     const a = segments[i]!, b = segments[j]!, u = subtract(a.b, a.a), v = subtract(b.b, b.a), w = subtract(b.a, a.a);
     const denominator = cross(u, v);
     if (Math.abs(denominator) > epsilon * Math.max(Math.hypot(...u), Math.hypot(...v))) {
-      const t = cross(w, v) / denominator, s = cross(w, u) / denominator;
+      const error = Number.EPSILON * 16 * (Math.abs(u[0] * v[1]) + Math.abs(u[1] * v[0]));
+      let parameters: [number, number];
+      if (Math.abs(denominator) * epsilon > error * Math.max(Math.hypot(...u), Math.hypot(...v))) {
+        parameters = [cross(w, v) / denominator, cross(w, u) / denominator];
+      } else {
+        if (budget.step(128)) yield;
+        const exact = exactIntersection(a.a, a.b, b.a, b.b);
+        if (!exact) continue;
+        parameters = exact;
+      }
+      const [t, s] = parameters;
       if (t >= 0 && t <= 1 && s >= 0 && s <= 1) { addCut(a, t); addCut(b, s); }
     } else if (Math.abs(cross(w, u)) <= epsilon * Math.hypot(...u)) {
       const axis = Math.abs(u[0]) > Math.abs(u[1]) ? 0 : 1;

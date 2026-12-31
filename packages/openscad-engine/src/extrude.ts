@@ -88,6 +88,30 @@ export function* linearExtrude(region: Region, height: number, direction: Vec3, 
       boundary.push([points.length, start + (i + 1) % contour.length, preferFirst]); points.push(point);
     }
   }
+  const capSplits: [number, number, number[]][] = [], sideSplits = new Map<string, number[]>();
+  if (twist === 0 && scale[0] === 1 && scale[1] === 1) {
+    // Walk the known cap boundary between original profile vertices. This
+    // recovers its edge splits without searching mesh coordinates globally.
+    const edges = yield* boundaryEdges(cap, budget), next = new Map(edges);
+    const profiles: (number | undefined)[] = [];
+    for (const [x, y] of cap.vertices) {
+      if (budget.step()) yield;
+      profiles.push(profileIndices.get(`${x},${y}`));
+    }
+    for (const [a, b] of edges) {
+      if (budget.step()) yield;
+      if (profiles[a] === undefined || profiles[b] !== undefined) continue;
+      const split: number[] = [];
+      let end = b;
+      while (profiles[end] === undefined && next.has(end)) {
+        if (budget.step()) yield;
+        split.push(end);
+        const following = next.get(end)!;
+        next.delete(end); end = following;
+      }
+      if (profiles[end] !== undefined) capSplits.push([profiles[a]!, profiles[end]!, split]);
+    }
+  }
   const count = points.length;
   budget.allocate(count * (slices + 1), cap.faces.length * 2 + boundary.length * slices * 2);
   for (let layer = 0; layer <= slices; layer++) {
@@ -117,15 +141,22 @@ export function* linearExtrude(region: Region, height: number, direction: Vec3, 
       const vertices = face.vertices.map(i => indices[i]!);
       result.faces.push({ vertices: layer === 0 ? vertices.reverse() : vertices });
     }
+    for (const [a, b, split] of capSplits) {
+      if (budget.step(split.length)) yield;
+      budget.allocate(split.length, 0);
+      const vertices = split.map(i => indices[i]!);
+      sideSplits.set(layer === 0 ? `${a},${b}` : `${b + layer * count},${a + layer * count}`, layer === 0 ? vertices : vertices.reverse());
+    }
   }
   for (let layer = 0; layer < slices; layer++) for (const [a, b, preferFirst] of boundary) {
     if (budget.step()) yield;
     const bottomA = a + layer * count, bottomB = b + layer * count, topA = bottomA + count, topB = bottomB + count;
+    const bottom = sideSplits.get(`${bottomA},${bottomB}`) ?? [], top = sideSplits.get(`${topB},${topA}`) ?? [];
     const first = Math.hypot(...subtract(result.vertices[bottomA]!, result.vertices[topB]!)), second = Math.hypot(...subtract(result.vertices[bottomB]!, result.vertices[topA]!));
     // Equal diagonals follow the twist direction, reversed for hole contours.
     if (Math.abs(first - second) <= Math.max(first, second) * 1e-12 ? preferFirst : first < second)
-      result.faces.push({ vertices: [bottomA, bottomB, topB] }, { vertices: [bottomA, topB, topA] });
-    else result.faces.push({ vertices: [bottomA, bottomB, topA] }, { vertices: [bottomB, topB, topA] });
+      result.faces.push({ vertices: [bottomA, ...bottom, bottomB, topB] }, { vertices: [bottomA, topB, ...top, topA] });
+    else result.faces.push({ vertices: [bottomA, ...bottom, bottomB, topA] }, { vertices: [bottomB, topB, ...top, topA] });
   }
   // Native diagonal selection precedes the oblique extrusion transform.
   if (direction[0] !== 0 || direction[1] !== 0 || direction[2] !== 1) for (const point of result.vertices) {

@@ -1,6 +1,6 @@
 declare module '#node-codecs' {
   class Codec {
-    constructor(options: {level: number; chunkSize: number; windowBits: number; dictionary?: Uint8Array; strategy?: number});
+    constructor(options: {level: number; chunkSize: number; windowBits: number; raw: boolean; dictionary?: Uint8Array; strategy?: number});
     onData: (bytes: Uint8Array) => void;
     push(bytes: Uint8Array, final: boolean): boolean;
     err: number;

@@ -70,6 +70,7 @@ export async function createNodeCodec(options: NodeCodecOptions, maximum: number
   }
   const bits = windowBits ?? 15;
   const codec = new (direction === 'encode' ? Deflate : Inflate)({
+    raw: format === 'raw',
     level, chunkSize:Math.min(chunkSize,65536), windowBits:format === 'raw' ? -Math.max(bits,9) : format === 'gzip' ? bits + 16 : format === 'zlib-or-gzip' ? bits + 32 : bits,
     ...(dictionary === undefined ? {} : {dictionary:Uint8Array.from(dictionary)}), ...(strategy === undefined ? {} : {strategy}),
   });

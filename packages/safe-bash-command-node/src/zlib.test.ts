@@ -49,6 +49,38 @@ test('zlib accepts strings, ArrayBuffers and byte views without including neighb
   assert.equal(result.stdout,'00ff802a\n00ff802a\n00ff802a\ncafé 😀\n0\n');
 });
 
+test('raw and zlib recorded inputs decode with dictionaries across buffer, callback and stream APIs',async()=>{
+  for(const [format,hex,options] of [
+    ['Raw','c3a112260c00','{dictionary}'],
+    ['','78bba6ff42a5c3a112260c00b3d30b1d','{dictionary}'],
+    ['Raw','4bcc29c84854484a2d4954484fcccd4d544849cd01b213a1c200','{}'],
+    ['Raw','4bcc29c84854484a2d4954484fcccd4d544849cd01b213a1c200','{windowBits:15}'],
+  ]){
+    const result=await run(`
+      const z=require('node:zlib'),a=require('assert/strict');
+      const dictionary=Buffer.from('alpha beta gamma delta shared words é界 '.repeat(4));
+      const originalDictionary=Buffer.from(dictionary),input=Buffer.from('${hex}','hex');
+      const options=${options},expected='alpha beta gamma delta alpha be';
+      a.equal(z.inflate${format}Sync(input,options).toString(),expected);
+      const decoded=await new Promise((resolve,reject)=>z.inflate${format}(input,options,(error,bytes)=>error?reject(error):resolve(bytes)));
+      a.equal(decoded.toString(),expected);
+      for(const size of [1,7,input.length]){
+        const decoder=z.createInflate${format}(options),chunks=[];
+        decoder.on('data',chunk=>chunks.push(chunk));
+        const done=new Promise((resolve,reject)=>{decoder.on('end',resolve);decoder.on('error',reject);});
+        for(let offset=0;offset<input.length;offset+=size)decoder.write(input.subarray(offset,offset+size));
+        decoder.end();await done;
+        a.equal(Buffer.concat(chunks).toString(),expected);
+      }
+      a.equal(input.toString('hex'),'${hex}');
+      a.deepEqual(dictionary,originalDictionary);
+      console.log('decoded');
+    `);
+    assert.equal(result.exitCode,0,`${format} ${options}: ${result.stderr}`);
+    assert.equal(result.stdout,'decoded\n');
+  }
+});
+
 test('gunzip reads concatenated members and unzip detects gzip versus zlib',async()=>{
   const first=gzipSync('café '),second=gzipSync('😀');
   const combined=Buffer.concat([first,second,Buffer.alloc(3)]).toString('base64');

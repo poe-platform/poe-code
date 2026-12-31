@@ -93,7 +93,7 @@ changing resistance and the doped portion of the device.
 D and JK flip-flops preserve saved outputs, clock polarity, asynchronous reset
 and D set inputs, including active-low controls and mirrored/small symbols.
 T flip-flops toggle on rising clocks when T is high, preserve saved outputs, and support active-high set/reset with reset taking priority.
-Full and half adders support loaded sum/carry outputs and mirrored, rotated, or small symbols. Full adders accept 1–32-bit inputs.
+Full and half adders support loaded sum/carry outputs and mirrored, rotated, or small symbols. Full adders accept 1–32-bit inputs through individual terminals or bundled buses (XML `bo="2"`).
 XML logic gates support propagation delay (`pd`, in seconds); pulses shorter than the delay are suppressed.
 Serial/parallel shift registers support 1–32 bits, saved words and output state, loaded outputs, small symbols, mirrors and rotation. Serial-in registers shift on rising clocks. Parallel-in registers support edge-triggered load, serial input, and active-low parallel load on a rising clock. Independent load and clock edges in the same interval load first, then shift.
 Loadable counters support individual or bundled input/output pins, active-low asynchronous clear, synchronous load, two count enables, and carry output. Saved outputs, modulus, and small/mirrored/rotated layouts are retained.

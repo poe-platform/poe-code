@@ -5,7 +5,7 @@ export function elementPins(element: CircuitElement, circuitFlags = 0): readonly
   if (["text", "box", "line", "scope"].includes(element.kind)) return [];
   if (element.kind === "adder") {
     const [x, y] = element.start, bits = element.params[0]!, half = element.type === "HalfAdder";
-    const spacing = element.flags & 1 ? 16 : 32, height = half ? 2 : 2 * bits + 1, rotated = Boolean(element.flags & 4096);
+    const spacing = element.flags & 1 ? 16 : 32, bus = element.params[1] === 2, height = half ? 2 : bus ? 3 : 2 * bits + 1, rotated = Boolean(element.flags & 4096);
     const point = (column: number, row: number): Point => {
       let a = rotated ? row + 1 : column, b = rotated ? column - 1 : row;
       if (element.flags & 1024) a = (rotated ? height + 1 : 3) - a;
@@ -13,8 +13,8 @@ export function elementPins(element: CircuitElement, circuitFlags = 0): readonly
       return [x + a * spacing, y + b * spacing];
     };
     return half ? [point(3, 0), point(3, 1), point(0, 0), point(0, 1)]
-      : [...Array.from({ length: 2 * bits }, (_, pin) => point(0, Math.floor(pin / bits) * bits + bits - 1 - pin % bits)),
-        ...Array.from({ length: bits }, (_, pin) => point(3, bits + 1 - pin)), point(0, 2 * bits), point(3, 0)];
+      : [...Array.from({ length: 2 * bits }, (_, pin) => point(0, bus ? Math.floor(pin / bits) : Math.floor(pin / bits) * bits + bits - 1 - pin % bits)),
+        ...Array.from({ length: bits }, (_, pin) => point(3, bus ? 2 : bits + 1 - pin)), point(0, bus ? 2 : 2 * bits), point(3, 0)];
   }
   if (element.kind === "digital-comparator") {
     const [x, y] = element.start, bits = element.params[0]!, bus = element.params[1] === 2;

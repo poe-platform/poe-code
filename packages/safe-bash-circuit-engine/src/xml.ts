@@ -114,7 +114,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): { reco
       scopes.push(readXmlScope(element.children[0]!, elementCount));
       params = [];
     } else if (name === "FullAdder" || name === "HalfAdder") {
-      params = [name === "FullAdder" ? get("bi", "4") : "1"];
+      params = [name === "FullAdder" ? get("bi", "4") : "1", name === "FullAdder" ? get("bo", "0") : "0"];
     } else if (name === "dcmp") {
       const bits = get("bi", "4");
       params = [bits, get("bo", "0"), ...Array.from({ length: 3 }, (_, pin) => get(`v${2 * Number(bits) + pin}`, "0"))];

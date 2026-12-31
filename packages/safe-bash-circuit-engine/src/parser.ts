@@ -108,6 +108,9 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
       params = [type === "HalfAdder" ? 1 : number(6, 4)];
       if (!Number.isInteger(params[0]) || params[0]! < 1 || params[0]! > 32) fail("adder bit count must be 1..32");
       if (flags & ~7171) fail("unsupported adder layout");
+      const bus = xml && type === "FullAdder" ? number(7, 0) : 0;
+      if (![0, 2].includes(bus)) fail("unsupported adder bus mode");
+      if (bus) params.push(bus);
     } else if (kind === "digital-comparator") {
       params = [number(6, 4), number(7, 0), number(8, 0), number(9, 0), number(10, 0)];
       if (!Number.isInteger(params[0]) || params[0]! < 1 || params[0]! > 32) fail("digital comparator bit count must be 1..32");

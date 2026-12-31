@@ -281,9 +281,9 @@ export class CircuitSimulation {
         widths.set(output, Math.max(widths.get(output) ?? 1, e.params[1]!));
       }
     }
-    for (const e of circuit.elements) if (e.kind === "digital-comparator" && e.params[1] === 2) {
+    for (const e of circuit.elements) if ((e.kind === "digital-comparator" || e.kind === "adder") && e.params[1] === 2) {
       const pins = elementPins(e, circuit.flags);
-      for (const pin of [0, e.params[0]!]) {
+      for (const pin of [0, e.params[0]!, ...(e.kind === "adder" ? [2 * e.params[0]!] : [])]) {
         const net = root(key(pins[pin]!)); widths.set(net, Math.max(widths.get(net) ?? 1, e.params[0]!));
       }
     }
@@ -319,6 +319,8 @@ export class CircuitSimulation {
       if (e.kind === "wire") return [e.start, e.end].flatMap(point => Array.from({ length: width }, (_, bit) => laneKey(point, bit)));
       if (e.kind === "label") return Array.from({ length: width }, (_, bit) => laneKey(e.start, bit));
       if (e.kind === "switch" && pins.some(point => (widths.get(root(key(point))) ?? 1) > 1)) throw new Error("unsupported bus switch");
+      if (e.kind === "adder" && e.params[1] === 2)
+        return pins.map((point, pin) => laneKey(point, pin < 3 * e.params[0]! ? pin % e.params[0]! : 0));
       if (e.kind === "loadable-counter" && e.params[2] === 2)
         return pins.map((point, pin) => laneKey(point, pin < 2 * e.params[0]! ? e.params[0]! - 1 - pin % e.params[0]! : 0));
       if (e.kind === "sram" && e.params[2] === 2) {

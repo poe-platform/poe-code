@@ -26,6 +26,7 @@ openscad profile.scad -o profile.pdf -O export-pdf/paper-size=letter
   bundled Liberation Sans, Serif and Mono in regular, bold, italic and bold italic styles.
 - Height maps, STL/OFF/OBJ and SVG/DXF imports.
 - 3MF import and export with model colors and component transforms.
+- Legacy AMF import from plain XML or ZIP-compressed files, matching OpenSCAD 2021.01 mesh semantics.
 - STL, OFF, OBJ, AMF, 3MF, VRML, POV-Ray, PDF, SVG and DXF model exports, plus PNG and HTML.
 - Customizer parameter schemas as JSON for labels, groups, ranges and dropdowns.
 - Multiple `-o` outputs share one model evaluation per preview/render mode.

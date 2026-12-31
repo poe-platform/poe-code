@@ -350,7 +350,7 @@ export function elementPins(element: CircuitElement, circuitFlags = 0): readonly
     if (!length) throw new Error(`line ${element.line}: switch requires a direction`);
     const count = element.params[1]!;
     return [element.start, ...Array.from({ length: count }, (_, i): Point => {
-      const offset = (2 * i - count + 1) * 16;
+      const offset = count === 2 ? (2 * i - 1) * 16 : (i - Math.floor((count - 1) / 2)) * 16;
       return [element.end[0] - dy / length * offset, element.end[1] + dx / length * offset];
     })];
   }

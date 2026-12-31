@@ -872,10 +872,10 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         const count = element.params[1]!, position = element.params[0]!;
         emit(`<path d="M0 0H${f(left)}"/><circle cx="${f(left)}" cy="0" r="2.5"/>`);
         for (let pin = 0; pin < count; pin++) {
-          const offset = (2 * pin - count + 1) * 16, terminalColor = voltageColor(measurement.voltages[pin + 1]!);
+          const offset = count === 2 ? (2 * pin - 1) * 16 : (pin - Math.floor((count - 1) / 2)) * 16, terminalColor = voltageColor(measurement.voltages[pin + 1]!);
           emit(`<path d="M${f(right)} ${offset}H${f(length)}" stroke="${terminalColor}"/><circle cx="${f(right)}" cy="${offset}" r="2.5" stroke="${terminalColor}"/>`);
         }
-        emit(`<path d="M${f(left)} 0L${f(position < count ? right : center)} ${position < count ? (2 * position - count + 1) * 16 : -14}"/>`);
+        emit(`<path d="M${f(left)} 0L${f(position < count ? right : center)} ${position < count ? (count === 2 ? (2 * position - 1) * 16 : (position - Math.floor((count - 1) / 2)) * 16) : -14}"/>`);
       } else {
         lead(); emit(`<circle cx="${f(left)}" cy="0" r="2.5"/><circle cx="${f(right)}" cy="0" r="2.5"/><path d="M${f(left)} 0L${f(right)} ${element.params[0] ? -14 : 0}"/>`);
       }

@@ -38,7 +38,7 @@ h 2 6 5`;
 
 test("XML changeover switches retain multiple throws and legacy boolean positions", () => {
   expect(elementPins(parseCircuit('<cir><S x="0 0 80 0" p="1" li="0" th="3"/></cir>').elements[0]!))
-    .toEqual([[0, 0], [80, -32], [80, 0], [80, 32]]);
+    .toEqual([[0, 0], [80, -16], [80, 0], [80, 16]]);
   expect(parseCircuit("S 0 0 80 0 0 false false 1").elements[0]!.params[0]).toBe(0);
   expect(parseCircuit("S 0 0 80 0 0 true false 1").elements[0]!.params[0]).toBe(1);
 });

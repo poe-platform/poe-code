@@ -221,14 +221,11 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
                 csg = await exportCsg(evaluation!.scene, { ...limits, filename, maxOutputBytes: limits.maxOutputBytes - outputBytes, signal: context.signal });
               if (outputs.some(output => output.preview === preview && output.format !== "echo" && output.format !== "csg" && output.format !== "param" && output.format !== "ast")) {
                 try {
-                  geometry = await buildGeometry(evaluation!.scene, { ...limits, maxAssetBytes: limits.maxInputBytes, maxAssetFiles: limits.maxFiles, fonts: evaluation!.fonts, readFile, signal: context.signal,
+                  geometry = await buildGeometry(evaluation!.scene, { ...limits, preview, maxAssetBytes: limits.maxInputBytes, maxAssetFiles: limits.maxFiles, fonts: evaluation!.fonts, readFile, signal: context.signal,
                     onDiagnostic
                   });
                 } finally { await flushDiagnostics(); }
-                if (!geometry || (geometry.dimension === 3 ? !geometry.faces.length : !geometry.contours.length)) {
-                  if (!args.quiet) await diagnostics("openscad: top level object is empty\n");
-                  return { exitCode: 1 };
-                }
+                geometry ??= { dimension: 3, vertices: [], faces: [] };
               }
               modes.set(preview, { geometry, echoes, csg, parameters });
             }
@@ -252,6 +249,11 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
             let bytes: Uint8Array;
             try {
               check();
+              if (geometry && output.format !== "png" && output.format !== "html" && output.format !== "echo" && output.format !== "csg" && output.format !== "param"
+                && (geometry.dimension === 3 ? !geometry.faces.length : !geometry.contours.length)) {
+                if (!args.quiet) await diagnostics("openscad: top level object is empty\n");
+                return { exitCode: 1 };
+              }
               const controls = { ...limits, maxOutputBytes: limits.maxOutputBytes - outputBytes, signal: context.signal };
               let camera: Camera | undefined;
               if (output.format === "png" || output.format === "pov" || output.format === "html" && (args.camera || args.projection || options.camera || args.viewAll || options.viewAll))

@@ -26,10 +26,18 @@ export function imageCamera(geometry: Geometry, args: Arguments, initial?: Camer
     camera = { eye: target.map((n, i) => n + offset[i]!) as Vec3, target, up: rotate([0, 1, 0]), projection: args.projection ?? "perspective", fieldOfView: 22.5, height: values[6]! * 2 * Math.tan(Math.PI / 16) };
   } else camera = initial!;
   if (automatic || args.viewAll) {
-    const bounds = geometry.dimension === 3 ? meshBounds(geometry) : { min: [Infinity, Infinity, 0], max: [-Infinity, -Infinity, 0] };
-    if (geometry.dimension === 2) for (const contour of geometry.contours) for (const point of contour) for (const axis of [0, 1]) {
-      bounds.min[axis] = Math.min(bounds.min[axis]!, point[axis]!); bounds.max[axis] = Math.max(bounds.max[axis]!, point[axis]!);
+    const bounds = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
+    for (const layer of [geometry.preview?.mesh ?? geometry, ...geometry.preview?.backgrounds ?? [], ...geometry.preview?.highlights ?? []]) {
+      const next = layer.dimension === 3 ? meshBounds(layer) : { min: [Infinity, Infinity, 0], max: [-Infinity, -Infinity, 0] };
+      if (layer.dimension === 2) for (const contour of layer.contours) for (const point of contour) for (const axis of [0, 1]) {
+        next.min[axis] = Math.min(next.min[axis]!, point[axis]!); next.max[axis] = Math.max(next.max[axis]!, point[axis]!);
+      }
+      if (!next.min.every(Number.isFinite) || !next.max.every(Number.isFinite)) continue;
+      for (const axis of [0, 1, 2]) {
+        bounds.min[axis] = Math.min(bounds.min[axis]!, next.min[axis]!); bounds.max[axis] = Math.max(bounds.max[axis]!, next.max[axis]!);
+      }
     }
+    if (!bounds.min.every(Number.isFinite)) return args.projection ? { ...camera, projection: args.projection } : camera;
     const center = bounds.min.map((n, i) => Number.isFinite(n) ? n + (bounds.max[i]! - n) / 2 : 0) as Vec3;
     const target = automatic || args.autoCenter ? center : camera.target;
     const extent = Math.hypot(...bounds.max.map((n, i) => n - bounds.min[i]!)) / 2;

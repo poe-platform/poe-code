@@ -97,16 +97,16 @@ test("the automatic HTML viewer retains responsive fitting", async () => {
   expect(JSON.parse(html.slice(start, html.indexOf("</script>", start))).view.custom).toBe(false);
 });
 
-// OpenSCAD 2021.01 and 2026.11-RC1 use rotation [55,0,25], distance
-// 11.461706323468636 and FOV 22.5 for this square, including automatic fitting.
-test.each([undefined, "o", "p"])("keeps the native tilted 2D camera for projection=%s", async projection => {
-  const distance = 11.461706323468636, x = 55 * Math.PI / 180, z = 25 * Math.PI / 180;
+// Native OpenSCAD uses rotation [55,0,25] and FOV 22.5; preview fitting
+// includes the unit display slab, while rendered 2D geometry remains planar.
+for (const preview of [false, true]) test.each([undefined, "o", "p"])(`keeps the native tilted 2D camera for preview=${preview}, projection=%s`, async projection => {
+  const distance = preview ? 11.744754039047091 : 11.461706323468636, x = 55 * Math.PI / 180, z = 25 * Math.PI / 180;
   const direction = [Math.sin(x) * Math.sin(z), -Math.sin(x) * Math.cos(z), Math.cos(x)];
   const up = [-Math.cos(x) * Math.sin(z), Math.cos(x) * Math.cos(z), Math.sin(x)];
-  const args = ["model.scad", "-o", "model.png", "--imgsize=120,90", ...(projection ? [`--projection=${projection}`] : [])];
+  const args = ["model.scad", "-o", "model.png", "--imgsize=120,90", preview ? "--preview" : "--render", ...(projection ? [`--projection=${projection}`] : [])];
   for (const target of [[0,0,0], [7,-3,0]]) {
     const model = `translate([${target}])square([4,2],center=true);`;
-    const geometry = (await buildGeometry((await evaluateScad(model)).scene))!;
+    const geometry = (await buildGeometry((await evaluateScad(model)).scene, { preview }))!;
     const control = await run([...args, `--camera=${target},55,0,25,${distance}`], {}, model);
     try {
       expect(control.exitCode, control.stderr).toBe(0);

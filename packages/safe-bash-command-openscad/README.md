@@ -41,7 +41,8 @@ Night, ClearSky, Nord Dark, Nord Light and Monotone. Quote names containing
 spaces. CLI selection overrides the SDK. ClearSky includes its vertical sky
 gradient. Presets select separate preview, solid, planar and subtraction-surface colors; explicit
 model colors are retained. Solid lighting follows the camera with two opposing lights, matching native
-OpenSCAD. Native preview highlights and planar outline overlays are not included. Geometry
+OpenSCAD. Preview images show `#` highlights and `%` background objects, including
+background-only models. Geometry
 exports retain their model colors. Omitting a scheme selects Cornfield for both PNG and HTML.
 
 `--render` draws planar outer boundaries and holes using the selected color

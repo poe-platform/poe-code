@@ -4,8 +4,8 @@ import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs";
 import { readFuseFile, writeFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import { createCommandArguments, toByteSource } from "@poe-platform/safe-bash/contracts";
 import { CircuitSimulation, parseCircuit, createFalstadCommand, falstadCommands, type FalstadCommandsOptions } from "./index.js";
-import motorRotation from "../../safe-bash-circuit-engine/src/dc-motor-rotation.native.json" with { type: "json" };
-import threePhase from "../../safe-bash-circuit-engine/src/three-phase-common-mode.native.json" with { type: "json" };
+import motorRotation from "./dc-motor-rotation.native.json" with { type: "json" };
+import threePhase from "./three-phase-common-mode.native.json" with { type: "json" };
 
 const source = "R 0 0 -32 0 0 0 40 5 0\nr 0 0 100 0 0 1000\nr 100 0 100 80 0 1000\ng 100 80 100 96 0";
 

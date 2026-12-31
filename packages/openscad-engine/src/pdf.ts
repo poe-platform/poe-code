@@ -81,7 +81,9 @@ export function* exportPdf(region: Region, options: PdfOptions, maximum: number,
     }
     if (contour.length) write("h\n");
   }
-  write(options.fill ? options.stroke !== false ? "B*\n" : "f*\n" : options.stroke !== false ? "S\n" : "n\n");
+  // PDF's zero-width stroke is a visible hairline; OpenSCAD suppresses it.
+  const stroke = options.stroke !== false && strokeWidth > 0;
+  write(options.fill ? stroke ? "B*\n" : "f*\n" : stroke ? "S\n" : "n\n");
   write("Q\n");
   const text = (value: string, x: number, y: number, fontSize: number): void => {
     const escaped = value.replaceAll("\\", "\\\\").replaceAll("(", "\\(").replaceAll(")", "\\)");

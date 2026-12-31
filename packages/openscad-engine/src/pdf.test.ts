@@ -2,11 +2,28 @@ import { expect, test } from "vitest";
 import { exportGeometry } from "./export.js";
 import type { Region } from "./mesh.js";
 import native from "./pdf.native.json" with { type: "json" };
+import paintNative from "./pdf-paint.native.json" with { type: "json" };
+import { evaluateScad } from "./evaluate.js";
+import { buildGeometry } from "./geometry.js";
 
 const profile: Region = { dimension: 2, contours: [
   [[0,0],[40,0],[40,30],[0,30]],
   [[10,10],[10,20],[30,20],[30,10]]
 ] };
+
+for (const model of paintNative.models) test.each(paintNative.cases)(`matches native PDF painting for ${model.name}: %j`, async ({ fillPaths, strokePaths, ...pdf }) => {
+  const region = await buildGeometry((await evaluateScad(model.source)).scene);
+  expect(region?.dimension).toBe(2);
+  if (region?.dimension !== 2) throw new Error("expected a region");
+  expect(region.contours).toHaveLength(2);
+  const output = new TextDecoder().decode(await exportGeometry(region, { format: "pdf", pdf: {
+    ...pdf, showScale: false, fillColor: "#35A1F0", strokeColor: "tomato"
+  } }));
+  expect(output).toContain("/Count 1");
+  expect(output.match(/\nh\n/g)).toHaveLength(2);
+  expect(output.match(/^(?:f\*|B\*)$/gm) ?? []).toHaveLength(fillPaths);
+  expect(output.match(/^(?:S|B\*)$/gm) ?? []).toHaveLength(strokePaths);
+});
 
 test.each(native.centers)("matches native fractional page centering at $center mm", async ({ center, originX }) => {
   const region: Region = { dimension: 2, contours: [[[center - 1,-1],[center + 1,-1],[center + 1,1],[center - 1,1]]] };

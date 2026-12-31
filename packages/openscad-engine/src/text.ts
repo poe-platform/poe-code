@@ -11,7 +11,7 @@ export function* textRegion(parameters: TextParameters & { quality: [number, num
   const layout = yield* layoutText(parameters, font, () => budget.step(), count => budget.allocate(count, 0));
   const outlineUnit = font.outlineUnit;
   const quantize = (value: number): number => Math.round(value * 100000) / 100000;
-  const steps = Math.max(2, Math.ceil(fragments(parameters.size, ...parameters.quality) / 8));
+  const steps = Math.max(2, Math.floor(fragments(parameters.size, ...parameters.quality) / 8) + 1);
   const firstGlyph: Region = { dimension: 2, contours: [] }, followingGlyphs: Region = { dimension: 2, contours: [] };
   for (const placement of layout.glyphs) {
     const glyph = placement.id;
@@ -34,9 +34,9 @@ export function* textRegion(parameters: TextParameters & { quality: [number, num
         else if (point.cubic) {
           const next = points[index + 1], end = points[index + 2];
           if (!next?.cubic || !end?.on) throw new TypeError("invalid cubic font contour");
-          for (let i = 1; i <= steps + 1; i++) {
+          for (let i = 1; i <= steps; i++) {
             if (budget.step()) yield;
-            const t = i / (steps + 1), u = 1 - t;
+            const t = i / steps, u = 1 - t;
             append(u ** 3 * current.x + 3 * u * u * t * point.x + 3 * u * t * t * next.x + t ** 3 * end.x,
               u ** 3 * current.y + 3 * u * u * t * point.y + 3 * u * t * t * next.y + t ** 3 * end.y);
           }

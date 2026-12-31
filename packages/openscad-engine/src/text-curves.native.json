@@ -1,0 +1,686 @@
+[
+  {
+    "kind": "quadratic",
+    "fn": 0,
+    "source": "text(\"B\",font=\"Liberation Sans\",size=10,$fn=0);",
+    "vertices": 65,
+    "bounds": {
+      "min": [
+        1.1393,
+        0,
+        0
+      ],
+      "max": [
+        8.5308,
+        9.5548,
+        2
+      ]
+    },
+    "area": 35.82211880791752
+  },
+  {
+    "kind": "quadratic",
+    "fn": 1,
+    "source": "text(\"B\",font=\"Liberation Sans\",size=10,$fn=1);",
+    "vertices": 37,
+    "bounds": {
+      "min": [
+        1.1393,
+        0,
+        0
+      ],
+      "max": [
+        8.5308,
+        9.5548,
+        2
+      ]
+    },
+    "area": 35.470694262499975
+  },
+  {
+    "kind": "quadratic",
+    "fn": 2,
+    "source": "text(\"B\",font=\"Liberation Sans\",size=10,$fn=2);",
+    "vertices": 37,
+    "bounds": {
+      "min": [
+        1.1393,
+        0,
+        0
+      ],
+      "max": [
+        8.5308,
+        9.5548,
+        2
+      ]
+    },
+    "area": 35.470694262499975
+  },
+  {
+    "kind": "quadratic",
+    "fn": 3,
+    "source": "text(\"B\",font=\"Liberation Sans\",size=10,$fn=3);",
+    "vertices": 37,
+    "bounds": {
+      "min": [
+        1.1393,
+        0,
+        0
+      ],
+      "max": [
+        8.5308,
+        9.5548,
+        2
+      ]
+    },
+    "area": 35.470694262499975
+  },
+  {
+    "kind": "quadratic",
+    "fn": 7,
+    "source": "text(\"B\",font=\"Liberation Sans\",size=10,$fn=7);",
+    "vertices": 37,
+    "bounds": {
+      "min": [
+        1.1393,
+        0,
+        0
+      ],
+      "max": [
+        8.5308,
+        9.5548,
+        2
+      ]
+    },
+    "area": 35.470694262499975
+  },
+  {
+    "kind": "quadratic",
+    "fn": 8,
+    "source": "text(\"B\",font=\"Liberation Sans\",size=10,$fn=8);",
+    "vertices": 37,
+    "bounds": {
+      "min": [
+        1.1393,
+        0,
+        0
+      ],
+      "max": [
+        8.5308,
+        9.5548,
+        2
+      ]
+    },
+    "area": 35.470694262499975
+  },
+  {
+    "kind": "quadratic",
+    "fn": 9,
+    "source": "text(\"B\",font=\"Liberation Sans\",size=10,$fn=9);",
+    "vertices": 37,
+    "bounds": {
+      "min": [
+        1.1393,
+        0,
+        0
+      ],
+      "max": [
+        8.5308,
+        9.5548,
+        2
+      ]
+    },
+    "area": 35.470694262499975
+  },
+  {
+    "kind": "quadratic",
+    "fn": 15,
+    "source": "text(\"B\",font=\"Liberation Sans\",size=10,$fn=15);",
+    "vertices": 37,
+    "bounds": {
+      "min": [
+        1.1393,
+        0,
+        0
+      ],
+      "max": [
+        8.5308,
+        9.5548,
+        2
+      ]
+    },
+    "area": 35.470694262499975
+  },
+  {
+    "kind": "quadratic",
+    "fn": 16,
+    "source": "text(\"B\",font=\"Liberation Sans\",size=10,$fn=16);",
+    "vertices": 51,
+    "bounds": {
+      "min": [
+        1.1393,
+        0,
+        0
+      ],
+      "max": [
+        8.5308,
+        9.5548,
+        2
+      ]
+    },
+    "area": 35.731016288795495
+  },
+  {
+    "kind": "quadratic",
+    "fn": 17,
+    "source": "text(\"B\",font=\"Liberation Sans\",size=10,$fn=17);",
+    "vertices": 51,
+    "bounds": {
+      "min": [
+        1.1393,
+        0,
+        0
+      ],
+      "max": [
+        8.5308,
+        9.5548,
+        2
+      ]
+    },
+    "area": 35.731016288795495
+  },
+  {
+    "kind": "quadratic",
+    "fn": 23,
+    "source": "text(\"B\",font=\"Liberation Sans\",size=10,$fn=23);",
+    "vertices": 51,
+    "bounds": {
+      "min": [
+        1.1393,
+        0,
+        0
+      ],
+      "max": [
+        8.5308,
+        9.5548,
+        2
+      ]
+    },
+    "area": 35.731016288795495
+  },
+  {
+    "kind": "quadratic",
+    "fn": 24,
+    "source": "text(\"B\",font=\"Liberation Sans\",size=10,$fn=24);",
+    "vertices": 65,
+    "bounds": {
+      "min": [
+        1.1393,
+        0,
+        0
+      ],
+      "max": [
+        8.5308,
+        9.5548,
+        2
+      ]
+    },
+    "area": 35.82211880791752
+  },
+  {
+    "kind": "quadratic",
+    "fn": 25,
+    "source": "text(\"B\",font=\"Liberation Sans\",size=10,$fn=25);",
+    "vertices": 65,
+    "bounds": {
+      "min": [
+        1.1393,
+        0,
+        0
+      ],
+      "max": [
+        8.5308,
+        9.5548,
+        2
+      ]
+    },
+    "area": 35.82211880791752
+  },
+  {
+    "kind": "quadratic",
+    "fn": 30,
+    "source": "text(\"B\",font=\"Liberation Sans\",size=10,$fn=30);",
+    "vertices": 65,
+    "bounds": {
+      "min": [
+        1.1393,
+        0,
+        0
+      ],
+      "max": [
+        8.5308,
+        9.5548,
+        2
+      ]
+    },
+    "area": 35.82211880791752
+  },
+  {
+    "kind": "quadratic",
+    "fn": 31,
+    "source": "text(\"B\",font=\"Liberation Sans\",size=10,$fn=31);",
+    "vertices": 65,
+    "bounds": {
+      "min": [
+        1.1393,
+        0,
+        0
+      ],
+      "max": [
+        8.5308,
+        9.5548,
+        2
+      ]
+    },
+    "area": 35.82211880791752
+  },
+  {
+    "kind": "quadratic",
+    "fn": 32,
+    "source": "text(\"B\",font=\"Liberation Sans\",size=10,$fn=32);",
+    "vertices": 79,
+    "bounds": {
+      "min": [
+        1.1393,
+        0,
+        0
+      ],
+      "max": [
+        8.5308,
+        9.5548,
+        2
+      ]
+    },
+    "area": 35.864302462000005
+  },
+  {
+    "kind": "quadratic",
+    "fn": 33,
+    "source": "text(\"B\",font=\"Liberation Sans\",size=10,$fn=33);",
+    "vertices": 79,
+    "bounds": {
+      "min": [
+        1.1393,
+        0,
+        0
+      ],
+      "max": [
+        8.5308,
+        9.5548,
+        2
+      ]
+    },
+    "area": 35.864302462000005
+  },
+  {
+    "kind": "quadratic",
+    "fn": 40,
+    "source": "text(\"B\",font=\"Liberation Sans\",size=10,$fn=40);",
+    "vertices": 93,
+    "bounds": {
+      "min": [
+        1.1393,
+        0,
+        0
+      ],
+      "max": [
+        8.5308,
+        9.5548,
+        2
+      ]
+    },
+    "area": 35.887189032180984
+  },
+  {
+    "kind": "cubic",
+    "fn": 0,
+    "source": "use <fixture.otf> text(\"B\",font=\"SCAD CFF Fixture\",size=10,$fn=0);",
+    "vertices": 5,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        6.94445,
+        9.7222,
+        2
+      ]
+    },
+    "area": 43.6743302945
+  },
+  {
+    "kind": "cubic",
+    "fn": 1,
+    "source": "use <fixture.otf> text(\"B\",font=\"SCAD CFF Fixture\",size=10,$fn=1);",
+    "vertices": 3,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        6.94445,
+        9.7222,
+        2
+      ]
+    },
+    "area": 30.382118055
+  },
+  {
+    "kind": "cubic",
+    "fn": 2,
+    "source": "use <fixture.otf> text(\"B\",font=\"SCAD CFF Fixture\",size=10,$fn=2);",
+    "vertices": 3,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        6.94445,
+        9.7222,
+        2
+      ]
+    },
+    "area": 30.382118055
+  },
+  {
+    "kind": "cubic",
+    "fn": 3,
+    "source": "use <fixture.otf> text(\"B\",font=\"SCAD CFF Fixture\",size=10,$fn=3);",
+    "vertices": 3,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        6.94445,
+        9.7222,
+        2
+      ]
+    },
+    "area": 30.382118055
+  },
+  {
+    "kind": "cubic",
+    "fn": 7,
+    "source": "use <fixture.otf> text(\"B\",font=\"SCAD CFF Fixture\",size=10,$fn=7);",
+    "vertices": 3,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        6.94445,
+        9.7222,
+        2
+      ]
+    },
+    "area": 30.382118055
+  },
+  {
+    "kind": "cubic",
+    "fn": 8,
+    "source": "use <fixture.otf> text(\"B\",font=\"SCAD CFF Fixture\",size=10,$fn=8);",
+    "vertices": 3,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        6.94445,
+        9.7222,
+        2
+      ]
+    },
+    "area": 30.382118055
+  },
+  {
+    "kind": "cubic",
+    "fn": 9,
+    "source": "use <fixture.otf> text(\"B\",font=\"SCAD CFF Fixture\",size=10,$fn=9);",
+    "vertices": 3,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        6.94445,
+        9.7222,
+        2
+      ]
+    },
+    "area": 30.382118055
+  },
+  {
+    "kind": "cubic",
+    "fn": 15,
+    "source": "use <fixture.otf> text(\"B\",font=\"SCAD CFF Fixture\",size=10,$fn=15);",
+    "vertices": 3,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        6.94445,
+        9.7222,
+        2
+      ]
+    },
+    "area": 30.382118055
+  },
+  {
+    "kind": "cubic",
+    "fn": 16,
+    "source": "use <fixture.otf> text(\"B\",font=\"SCAD CFF Fixture\",size=10,$fn=16);",
+    "vertices": 4,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        6.25,
+        9.7222,
+        2
+      ]
+    },
+    "area": 40.009375627999994
+  },
+  {
+    "kind": "cubic",
+    "fn": 17,
+    "source": "use <fixture.otf> text(\"B\",font=\"SCAD CFF Fixture\",size=10,$fn=17);",
+    "vertices": 4,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        6.25,
+        9.7222,
+        2
+      ]
+    },
+    "area": 40.009375627999994
+  },
+  {
+    "kind": "cubic",
+    "fn": 23,
+    "source": "use <fixture.otf> text(\"B\",font=\"SCAD CFF Fixture\",size=10,$fn=23);",
+    "vertices": 4,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        6.25,
+        9.7222,
+        2
+      ]
+    },
+    "area": 40.009375627999994
+  },
+  {
+    "kind": "cubic",
+    "fn": 24,
+    "source": "use <fixture.otf> text(\"B\",font=\"SCAD CFF Fixture\",size=10,$fn=24);",
+    "vertices": 5,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        6.94445,
+        9.7222,
+        2
+      ]
+    },
+    "area": 43.6743302945
+  },
+  {
+    "kind": "cubic",
+    "fn": 25,
+    "source": "use <fixture.otf> text(\"B\",font=\"SCAD CFF Fixture\",size=10,$fn=25);",
+    "vertices": 5,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        6.94445,
+        9.7222,
+        2
+      ]
+    },
+    "area": 43.6743302945
+  },
+  {
+    "kind": "cubic",
+    "fn": 30,
+    "source": "use <fixture.otf> text(\"B\",font=\"SCAD CFF Fixture\",size=10,$fn=30);",
+    "vertices": 5,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        6.94445,
+        9.7222,
+        2
+      ]
+    },
+    "area": 43.6743302945
+  },
+  {
+    "kind": "cubic",
+    "fn": 31,
+    "source": "use <fixture.otf> text(\"B\",font=\"SCAD CFF Fixture\",size=10,$fn=31);",
+    "vertices": 5,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        6.94445,
+        9.7222,
+        2
+      ]
+    },
+    "area": 43.6743302945
+  },
+  {
+    "kind": "cubic",
+    "fn": 32,
+    "source": "use <fixture.otf> text(\"B\",font=\"SCAD CFF Fixture\",size=10,$fn=32);",
+    "vertices": 6,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        6.69445,
+        9.7222,
+        2
+      ]
+    },
+    "area": 45.422487110300004
+  },
+  {
+    "kind": "cubic",
+    "fn": 33,
+    "source": "use <fixture.otf> text(\"B\",font=\"SCAD CFF Fixture\",size=10,$fn=33);",
+    "vertices": 6,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        6.69445,
+        9.7222,
+        2
+      ]
+    },
+    "area": 45.422487110300004
+  },
+  {
+    "kind": "cubic",
+    "fn": 40,
+    "source": "use <fixture.otf> text(\"B\",font=\"SCAD CFF Fixture\",size=10,$fn=40);",
+    "vertices": 7,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        6.94445,
+        9.7222,
+        2
+      ]
+    },
+    "area": 46.3858766396
+  }
+]

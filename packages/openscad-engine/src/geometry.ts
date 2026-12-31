@@ -76,8 +76,12 @@ function matrix(node: SceneNode, context: BuildContext): Matrix {
     return [[v[0], 0, 0], [0, v[1], 0], [0, 0, v[2]], [0, 0, 0]];
   }
   if (node.operation === "mirror") {
-    const [x, y, z] = normalize(transformVector(p.v, [1, 0, 0], 0));
-    return [[1 - 2 * x * x, -2 * x * y, -2 * x * z], [-2 * x * y, 1 - 2 * y * y, -2 * y * z], [-2 * x * z, -2 * y * z, 1 - 2 * z * z], [0, 0, 0]];
+    const normal = transformVector(p.v, [1, 0, 0], 0), scale = Math.max(...normal.map(Math.abs)) || 1;
+    const [x, y, z] = normal.map(n => n / scale) as Vec3;
+    // I - 2nnᵀ/(n·n), without square-root normalization: equal diagonal
+    // components then exchange axes exactly and preserve touching faces.
+    const factor = 2 / (x * x + y * y + z * z || 1);
+    return [[1 - factor * x * x, -factor * x * y, -factor * x * z], [-factor * x * y, 1 - factor * y * y, -factor * y * z], [-factor * x * z, -factor * y * z, 1 - factor * z * z], [0, 0, 0]];
   }
   if (node.operation === "rotate") {
     if (typeof p.a === "number" && !Number.isFinite(p.a) || Array.isArray(p.a) && p.a.some(value => typeof value === "number" && !Number.isFinite(value)))

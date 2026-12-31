@@ -35,6 +35,53 @@ test("warns about missing polygon points and preserves the surrounding model", a
 });
 
 test.each([
+  ["[[0,1,2,3,4]]", 5, 1], ["[[4,0,1,2,3]]", 5, 1],
+  ["[[0,1,-1,2,3]]", 5, 1], ["[[0,1.1,2.9,3]]", 5, 0],
+  ["[[0,-0.5,1,2,3]]", 5, 0], ['[[1,2,"bad",3]]', 3, 1],
+  ["[[1,2,0/0,3]]", 3, 1], ["[[0,1,2,3],[9,10,11]]", 5, 3],
+  ["[]", 5, 0], ["[[]]", 1, 0], ["[[99]]", 1, 1],
+  ["[0,1,2,3]", 5, 4], ["true", 5, 1], ["undef", 5, 0],
+  ["[true,[0,1,2]]", 3, 1], ["[[0,1,2],true]", 3, 1]
+] as const)("preserves polygon geometry with paths=%s", async (paths, volume, warnings) => {
+  const diagnostics: Diagnostic[] = [];
+  const evaluated = await evaluateScad(`linear_extrude(1){\npolygon([[0,0],[2,0],[2,2],[0,2]],paths=${paths});translate([4,0])square(1);}`, { filename: "/paths.scad" });
+  const result = await buildGeometry(evaluated.scene, { onDiagnostic: diagnostic => diagnostics.push(diagnostic) });
+  if (result?.dimension !== 3) throw new Error("Expected a solid");
+  // Recorded native OpenSCAD areas extruded by one unit.
+  expect(meshVolume(result)).toBeCloseTo(volume, 6);
+  expectClosed(result);
+  expect(diagnostics).toHaveLength(warnings);
+  for (const diagnostic of diagnostics) expect(diagnostic).toMatchObject({ severity: "warning", location: { file: "/paths.scad", line: 2 } });
+});
+
+test("bounds invalid polygon paths and preserves diagnostic cancellation", async () => {
+  const scene = (await evaluateScad("polygon([[0,0],[2,0],[2,2]],[[0,1,2,3]]);")).scene;
+  const reason = new Error("stop on invalid index");
+  await expect(buildGeometry(scene, { onDiagnostic: () => { throw reason; } })).rejects.toBe(reason);
+  await expect(buildGeometry(scene, { maxVertices: 4 })).rejects.toThrow("vertex limit");
+  const diagnostics: Diagnostic[] = [];
+  await buildGeometry((await evaluateScad("polygon([[0,0],[2,0],[2,2]],[true,[0,1,2,3]]);")).scene, { onDiagnostic: diagnostic => diagnostics.push(diagnostic) });
+  expect(diagnostics[1]?.message).toContain("paths[1][3]");
+});
+
+test.each([
+  ["[[0,0],[2,0],[2,2,9],[0,2]]", 1, 1],
+  ["[[0,0],[2,0],[2],[0,2]]", 1, 1],
+  ["[[0,0],[2,0],[2,0/0],[0,2]]", 1, 1],
+  ["[[0,0],[2,0],true,[0,2]]", 1, 1],
+  ["[true,[2,0],[2,2],[0,2]]", 5, 1],
+  ["[0,1,2]", 1, 3]
+] as const)("uses the native origin fallback for polygon points=%s", async (points, volume, warnings) => {
+  const diagnostics: Diagnostic[] = [];
+  const scene = (await evaluateScad(`linear_extrude(1){polygon(points=${points});translate([4,0])square(1);}`)).scene;
+  const result = await buildGeometry(scene, { onDiagnostic: diagnostic => diagnostics.push(diagnostic) });
+  if (result?.dimension !== 3) throw new Error("Expected a solid");
+  expect(meshVolume(result)).toBeCloseTo(volume, 6);
+  expect(diagnostics).toHaveLength(warnings);
+  for (const diagnostic of diagnostics) expect(diagnostic.message).toContain("to a vec2 of numbers");
+});
+
+test.each([
   ["$fa=0/0", 1], ["$fs=0/0", 13.4747015641], ["$fn=0/0", 6.1961523294],
   ["$fa=1/0", 10.5105653673], ["$fs=1/0", 10.5105653673], ["$fn=1/0", 6.1961523294],
   ['$fa="bad"', 11.9456406366], ['$fs="bad"', 13.4747015641], ["$fn=-1/0", 11.9456406366]

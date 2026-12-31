@@ -20,7 +20,7 @@ import { conformMesh, triangulateFace, weldMesh } from "./topology.js";
 import { cube, cylinder, sphere } from "./primitives.js";
 import { meshBounds, normalize, transformMesh, type Color, type Geometry, type Matrix, type Mesh, type Region, type Vec2, type Vec3 } from "./mesh.js";
 import type { SceneNode } from "./scene.js";
-import type { ScadValue } from "./values.js";
+import { formatValue, type ScadValue } from "./values.js";
 import type { Diagnostic } from "./ast.js";
 
 export type { GeometryOptions } from "./geometry-budget.js";
@@ -183,24 +183,46 @@ function* build(node: SceneNode, context: BuildContext, depth: number): Generato
       }
       const points: Vec2[] = [];
       budget.allocate(p.points.length, 0);
-      for (const point of p.points) {
+      for (const [index, point] of p.points.entries()) {
         if (budget.step()) yield;
-        if (!Array.isArray(point) || point.length < 2 || !point.slice(0, 2).every(n => typeof n === "number" && Number.isFinite(n))) throw new TypeError("polygon points must contain two finite coordinates");
-        points.push([point[0] as number, point[1] as number]);
+        if (!Array.isArray(point) || point.length !== 2 || !point.every(n => typeof n === "number" && Number.isFinite(n))) {
+          context.onDiagnostic?.({ severity: "warning", message: `Unable to convert points[${index}] = ${formatValue(point)} to a vec2 of numbers`, location: node.location });
+          points.push([0, 0]);
+        } else points.push([point[0] as number, point[1] as number]);
       }
-      const paths = p.paths === undefined ? [points.map((_, i) => i)] : p.paths;
-      if (!Array.isArray(paths)) throw new TypeError("polygon paths must be vectors of point indices");
+      if (p.paths !== undefined && !Array.isArray(p.paths)) {
+        context.onDiagnostic?.({ severity: "warning", message: `Unable to convert paths = ${formatValue(p.paths)} to a vector of vector of point indices`, location: node.location });
+      }
+      const paths = Array.isArray(p.paths) ? p.paths : [];
       const contours: Vec2[][] = [];
-      for (const path of paths) {
-        if (!Array.isArray(path)) throw new TypeError("polygon path must be a vector");
+      let hasPath = false;
+      for (const [pathIndex, path] of paths.entries()) {
+        if (budget.step()) yield;
+        if (!Array.isArray(path)) {
+          context.onDiagnostic?.({ severity: "warning", message: `Unable to convert paths[${pathIndex}] = ${formatValue(path)} to a vector of numbers`, location: node.location });
+          continue;
+        }
+        hasPath = true;
         budget.allocate(path.length, 0);
         const contour: Vec2[] = [];
-        for (const index of path) {
+        for (const [entry, value] of path.entries()) {
           if (budget.step()) yield;
-          if (typeof index !== "number" || !Number.isInteger(index) || !points[index]) throw new RangeError("polygon path index out of bounds");
+          if (typeof value !== "number") {
+            context.onDiagnostic?.({ severity: "warning", message: `Unable to convert paths[${pathIndex}][${entry}] = ${formatValue(value)} to a number`, location: node.location });
+            continue;
+          }
+          const index = Math.trunc(value);
+          if (!points[index]) {
+            context.onDiagnostic?.({ severity: "warning", message: `Point index ${index} is out of bounds (from paths[${pathIndex}][${entry}])`, location: node.location });
+            continue;
+          }
           contour.push(points[index]!);
         }
         if (contour.length >= 3) contours.push(contour);
+      }
+      if (!hasPath) {
+        budget.allocate(points.length, 0);
+        if (points.length >= 3) contours.push(points);
       }
       return yield* booleanRegion("union", { dimension: 2, contours }, { dimension: 2, contours: [] }, budget);
     }

@@ -815,7 +815,8 @@ export class CircuitSimulation {
       voltages: this.nodes[i]!.map(() => 0),
       // Live analysis clears saved winding currents when any terminal
       // shares the ground node. A zero-volt rail retains a separate node.
-      currents: e.kind === "tapped-transformer" && !this.nodes[i]!.includes(-1)
+      // Reset clears both transformer types instead of reusing saved currents.
+      currents: e.kind === "tapped-transformer" && !this.state && !this.nodes[i]!.includes(-1)
         ? [e.params[2]!, -e.params[2]!, e.params[3]!, e.params[4]! - e.params[3]!, -e.params[4]!]
         : e.kind === "transformer" && !this.state && !this.nodes[i]!.includes(-1)
         ? [e.params[2]!, e.params[3]!, -e.params[2]!, -e.params[3]!] : this.nodes[i]!.map(() => 0), charge: 0

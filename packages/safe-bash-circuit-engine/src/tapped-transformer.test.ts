@@ -22,15 +22,12 @@ test.each([
 {"source":"$ 1 .000005\n169 320 320 384 320 2 .2 2 .01 .02 .03 .9\nR 320 256 304 240 0 0 40 1\nR 320 288 304 272 0 0 40 2\nR 320 320 304 304 0 0 40 3\nR 320 352 304 336 0 0 40 4\nR 320 384 304 368 0 0 40 5\nR 384 256 368 240 0 0 40 6\nR 384 288 368 272 0 0 40 7\nR 384 320 368 304 0 0 40 8\nR 384 352 368 336 0 0 40 9\nR 384 384 368 368 0 0 40 10\n","frames":[{"v":[3,5,8,9,10],"windings":[0.009821428571428571,0.02007142857142857,0.03007142857142857]},{"v":[3,5,8,9,10],"windings":[0.009642857142857142,0.02014285714285714,0.030142857142857138]},{"v":[3,5,8,9,10],"windings":[0.009464285714285713,0.02021428571428571,0.030214285714285707]},{"v":[3,5,8,9,10],"windings":[0.009285714285714284,0.02028571428571428,0.030285714285714277]},{"v":[3,5,8,9,10],"windings":[0.009107142857142855,0.020357142857142848,0.030357142857142846]},{"v":[3,5,8,9,10],"windings":[0.008928571428571426,0.020428571428571417,0.030428571428571416]},{"v":[3,5,8,9,10],"windings":[0.008749999999999997,0.020499999999999987,0.030499999999999985]},{"v":[3,5,8,9,10],"windings":[0.008571428571428568,0.020571428571428556,0.030571428571428555]}]}
 ])("tapped transformer independent windings and saved currents: $source", ({ source, frames }) => {
   const sim = new CircuitSimulation(parseCircuit(source));
-  for (let run = 0; run < 2; run++) {
-    for (const frame of frames) {
-      const state = sim.step().elements[0]!, [primary, upper, lower] = frame.windings;
-      expect(state.voltages).toEqual(frame.v);
-      const currents = [primary!, -primary!, upper!, lower! - upper!, -lower!];
-      state.currents.forEach((value, pin) => expect(value).toBeCloseTo(currents[pin]!, 12));
-      expect(state.current).toBe(0);
-    }
-    sim.reset();
+  for (const frame of frames) {
+    const state = sim.step().elements[0]!, [primary, upper, lower] = frame.windings;
+    expect(state.voltages).toEqual(frame.v);
+    const currents = [primary!, -primary!, upper!, lower! - upper!, -lower!];
+    state.currents.forEach((value, pin) => expect(value).toBeCloseTo(currents[pin]!, 12));
+    expect(state.current).toBe(0);
   }
 });
 

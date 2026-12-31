@@ -620,28 +620,57 @@ export function createNumericTypedArrayPrototypes(realmBudget: Budget, bindings:
     Object.defineProperty(shared, key, { value: getTypedArrayMember(new Float32Array(0), key, realmBudget, bindings), writable: true, configurable: true });
   const arrayPrototype = resolveIntrinsicIdentity(realmBudget, '["Array","prototype"]') as SandboxObject;
   Object.defineProperty(shared, "toString", { value: getSandboxDataProperty(arrayPrototype, "toString", realmBudget), writable: true, configurable: true });
-  Object.defineProperty(shared, "join", { writable: true, configurable: true,
-    value: createSandboxClosure({ guest: true, sandbox: true, name: "join", length: 1,
-      call: async (args, context) => {
-        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-        if (!isNumericTypedArray(context?.thisValue)) throw new TypeError("TypedArray join requires a typed array receiver.");
-        const receiver = context.thisValue;
-        const length = typedArrayStorage(receiver, true).length;
-        let separator = ",";
-        let text = "";
-        const release = retainValues(budget, () => [receiver, separator, text, ...args]);
-        try {
-          if (args[0] !== undefined) separator = await sandboxString(args[0], budget, context);
-          for (let index = 0; index < length; index++) {
-            budget.visitNode();
-            const value = receiver[index];
-            text = budget.allocateString(text + (index === 0 ? "" : separator) + (value === undefined ? "" : String(value)));
+  const join = createSandboxClosure({ guest: true, sandbox: true, name: "join", length: 1,
+    call: async (args, context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
+      if (!isNumericTypedArray(context?.thisValue)) throw new TypeError("TypedArray join requires a typed array receiver.");
+      const receiver = context.thisValue;
+      const frame = context.reflectionFrame?.operation === "TypedArray.join" ? context.reflectionFrame : undefined;
+      const state = (frame?.state ?? {phase: "separator", length: typedArrayStorage(receiver, true).length,
+        index: 0, separator: ",", text: ""}) as {
+        phase: "separator" | "separator-admit" | "step" | "append";
+        length: number; index: number; separator: string; text: string; conversion?: PrimitiveConversionState;
+      };
+      if (frame !== undefined) frame.state = state as unknown as SandboxValue;
+      const release = retainValues(budget, () => [receiver, state as unknown as SandboxValue, ...args]);
+      try {
+        if (state.phase === "separator") {
+          const value = args[0];
+          if (value !== undefined) {
+            const primitive = value !== null && typeof value === "object"
+              ? await objectToPrimitive(value, budget, context, new Set(), "string", false,
+                state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}) : value;
+            if (typeof primitive === "symbol") throw new TypeError("Cannot convert a Symbol value to a string");
+            state.separator = String(primitive);
+            delete state.conversion;
           }
-          return text;
-        } finally { release(); }
-      }
-    })
+          state.phase = value === undefined ? "step" : "separator-admit";
+        }
+        if (state.phase === "separator-admit") {
+          budget.allocateString(state.separator);
+          state.phase = "step";
+        }
+        while (state.index < state.length) {
+          if (state.phase === "step") {
+            budget.visitNode();
+            const value = receiver[state.index];
+            state.text += (state.index === 0 ? "" : state.separator) + (value === undefined ? "" : String(value));
+            state.phase = "append";
+          }
+          budget.allocateString(state.text);
+          state.index++;
+          state.phase = "step";
+        }
+        return state.text;
+      } catch (error) {
+        if (frame !== undefined && (state.phase === "separator-admit" || state.phase === "append") &&
+            isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+        throw error;
+      } finally { release(); }
+    }
   });
+  reflectionMethods.set(join, "TypedArray.join");
+  Object.defineProperty(shared, "join", {value: join, writable: true, configurable: true});
   const tagGetter = createSandboxClosure({ guest: true, sandbox: true, name: "get [Symbol.toStringTag]", length: 0,
     call: (_args, context) => isNumericTypedArray(context?.thisValue) ? typedArrayStorage(context.thisValue).Native.name : undefined });
   getters.push(tagGetter);

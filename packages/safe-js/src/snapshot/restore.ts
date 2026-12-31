@@ -1537,29 +1537,33 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
   if (serialized.kind === "map") {
     const map = createSandboxMap();
     state.heapValueById.set(id, map);
-    if (serialized.privateElements !== undefined) state.initializeIterators.push(() => privateElements.set(map,
-      restorePrivateElements(serialized.privateElements!, entry => deserializeValue(entry, state) as SandboxValue)));
-    if (Object.hasOwn(serialized, "prototype")) setSandboxPrototype(map, deserializeValue(serialized.prototype!, state) as object | null, state.budget);
-    if (serialized.propertyState !== undefined) restorePropertyDescriptors(getCollectionProperties(map), serialized.propertyState, entry => deserializeValue(entry as SerializedSnapshotValue, state));
-    for (const [key, entry] of serialized.entries) {
-      map.entries.set(
-        deserializeValue(key, state) as SandboxValue,
-        deserializeValue(entry, state) as SandboxValue
-      );
-    }
+    state.initializeIterators.push(() => {
+      if (serialized.privateElements !== undefined) privateElements.set(map,
+        restorePrivateElements(serialized.privateElements, entry => deserializeValue(entry, state) as SandboxValue));
+      if (Object.hasOwn(serialized, "prototype")) setSandboxPrototype(map, deserializeValue(serialized.prototype!, state) as object | null, state.budget);
+      if (serialized.propertyState !== undefined) restorePropertyDescriptors(getCollectionProperties(map), serialized.propertyState, entry => deserializeValue(entry as SerializedSnapshotValue, state));
+      for (const [key, entry] of serialized.entries) {
+        map.entries.set(
+          deserializeValue(key, state) as SandboxValue,
+          deserializeValue(entry, state) as SandboxValue
+        );
+      }
+    });
     return map;
   }
 
   if (serialized.kind === "set") {
     const set = createSandboxSet();
     state.heapValueById.set(id, set);
-    if (serialized.privateElements !== undefined) state.initializeIterators.push(() => privateElements.set(set,
-      restorePrivateElements(serialized.privateElements!, entry => deserializeValue(entry, state) as SandboxValue)));
-    if (Object.hasOwn(serialized, "prototype")) setSandboxPrototype(set, deserializeValue(serialized.prototype!, state) as object | null, state.budget);
-    if (serialized.propertyState !== undefined) restorePropertyDescriptors(getCollectionProperties(set), serialized.propertyState, entry => deserializeValue(entry as SerializedSnapshotValue, state));
-    for (const entry of serialized.values) {
-      set.values.add(deserializeValue(entry, state) as SandboxValue);
-    }
+    state.initializeIterators.push(() => {
+      if (serialized.privateElements !== undefined) privateElements.set(set,
+        restorePrivateElements(serialized.privateElements, entry => deserializeValue(entry, state) as SandboxValue));
+      if (Object.hasOwn(serialized, "prototype")) setSandboxPrototype(set, deserializeValue(serialized.prototype!, state) as object | null, state.budget);
+      if (serialized.propertyState !== undefined) restorePropertyDescriptors(getCollectionProperties(set), serialized.propertyState, entry => deserializeValue(entry as SerializedSnapshotValue, state));
+      for (const entry of serialized.values) {
+        set.values.add(deserializeValue(entry, state) as SandboxValue);
+      }
+    });
     return set;
   }
 

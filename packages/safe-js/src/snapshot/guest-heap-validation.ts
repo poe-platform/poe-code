@@ -6027,11 +6027,11 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       const progress = record(reference(node.state, ["object"]).entries);
       fields(progress, ["phase", "index"], ["length", "observable", "iterable", "method", "result", "current", "nextResult", "lookup", "acquisition", "iterator", "property", "conversion", "growth", "failure", "closeMethod"]);
       const phase = String(progress.phase), index = integer(progress.index);
-      if (!["lookup", "method", "acquire", "length", "length-number", "construct", "step", "next", "done", "value", "element", "map", "charge", "define", "check", "length-set", "finish", "close-method", "close"].includes(phase))
+      if (!["lookup", "method", "acquire", "length", "length-number", "construct", "constructed", "step", "next", "done", "value", "element", "map", "charge", "define", "check", "length-set", "finish", "close-method", "close"].includes(phase))
         throw new TypeError("Invalid Array.from phase.");
       if (progress.observable !== undefined && typeof progress.observable !== "boolean" || progress.iterable !== undefined && typeof progress.iterable !== "boolean")
         throw new TypeError("Invalid Array.from input mode.");
-      if (["lookup", "method", "length", "length-number", "construct", "acquire"].includes(phase) && index !== 0)
+      if (["lookup", "method", "length", "length-number", "construct", "constructed", "acquire"].includes(phase) && index !== 0)
         throw new TypeError("Invalid Array.from initial position.");
       if (progress.length !== undefined) {
         if (progress.iterable !== false || index > integer(progress.length)) throw new TypeError("Invalid Array.from length.");
@@ -6050,7 +6050,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       } else if (progress.failure !== undefined) throw new TypeError("Unexpected Array.from abrupt completion.");
       if (phase === "close") callable(progress.closeMethod);
       else if (progress.closeMethod !== undefined) throw new TypeError("Unexpected Array.from close method.");
-      if (["lookup", "step", "charge", "check", "finish"].includes(phase) && node.call !== undefined)
+      if (["lookup", "constructed", "step", "charge", "check", "finish"].includes(phase) && node.call !== undefined)
         throw new TypeError("Unexpected Array.from child call.");
       if (progress.property !== undefined) reference(progress.property, ["object"]);
       if (progress.conversion !== undefined) {
@@ -6074,13 +6074,13 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (acquisition.lookup !== undefined) reference(acquisition.lookup, ["object"]);
       }
       if (progress.iterator !== undefined) {
-        if (progress.iterable !== true || !["construct", "step", "next", "done", "value", "map", "charge", "define", "check", "close-method", "close"].includes(phase))
+        if (progress.iterable !== true || !["construct", "constructed", "step", "next", "done", "value", "map", "charge", "define", "check", "close-method", "close"].includes(phase))
           throw new TypeError("Unexpected Array.from iterator.");
         const iterator = record(reference(progress.iterator, ["object"]).entries);
         if (iterator.kind === "guest") {
           fields(iterator, ["kind", "value", "next", "async"]);
           reference(iterator.value, objectKinds);
-          if (!["construct", "step", "next"].includes(phase)) callable(iterator.next);
+          if (!["construct", "constructed", "step", "next"].includes(phase)) callable(iterator.next);
           if (iterator.async !== false) throw new TypeError("Invalid Array.from async iterator.");
         } else if (iterator.kind === "builtin") {
           fields(iterator, ["kind", "value", "index"]);

@@ -35,8 +35,8 @@ function junction(voltage: number, element: CircuitElement, resistance = element
       conductance: forward / .026 + tunnel * (1 - voltage / .1) + excess
     };
   }
-  const thermal = element.params[4] ?? 2 * 0.025865;
-  const saturation = element.params[5] ?? 1 / Math.expm1(element.params[0]! / thermal);
+  const thermal = element.kind === "segment-display" ? 3.73 * .025865 : element.params[4] ?? 2 * 0.025865;
+  const saturation = element.kind === "segment-display" ? 9.32e-11 : element.params[5] ?? 1 / Math.expm1(element.params[0]! / thermal);
   if (element.type === "z") {
     // Live I/V measurements place the reverse knee at 5 mA, with a
     // single thermal-voltage slope independent of forward ideality.
@@ -460,6 +460,10 @@ export class CircuitSimulation {
         pins.forEach((pin, i) => connect(pin, i === output || i === output + 1 ? ground : pin));
         continue;
       }
+      if (e.kind === "segment-display" && e.params[2] === 1) {
+        for (const pin of pins.slice(0, -1)) connect(pin, pins.at(-1)!);
+        continue;
+      }
       if (e.kind === "timer" || e.kind === "transmission-line" || e.kind === "decimal-display" || e.kind === "segment-display") {
         // Live terminal probes show no connectivity through the IC when
         // selecting references, even though its divider is stamped below.
@@ -844,7 +848,7 @@ export class CircuitSimulation {
     // Gates and sampled switches do not request nonlinear iterations. A purely
     // linear circuit propagates one stage per step; analog devices can request
     // further solves that propagate those outputs within the same timestep.
-    const nonlinear = this.circuit.elements.some(e => ["controlled-voltage", "controlled-current", "diode", "led", "transistor", "mosfet", "jfet", "triode", "scr", "triac", "diac", "opamp", "comparator", "norton", "decade"].includes(e.kind));
+    const nonlinear = this.circuit.elements.some(e => ["controlled-voltage", "controlled-current", "diode", "led", "transistor", "mosfet", "jfet", "triode", "scr", "triac", "diac", "opamp", "comparator", "norton", "decade"].includes(e.kind) || e.kind === "segment-display" && e.params[2] === 1);
     const hasLogic = this.circuit.elements.some(e => ["and", "nand", "or", "nor", "xor", "xnor", "flip-flop", "binary-counter", "latch", "shift-register", "phase-comparator", "segment-decoder", "rom", "adc", "dac", "multiplexer", "demultiplexer", "timer", "decade"].includes(e.kind));
     const junctionOnly = !hasLogic && !this.circuit.elements.some(e => e.kind === "opamp" || e.kind === "comparator" || e.kind === "norton");
     // Transistors and internal series junctions limit their own Newton steps.
@@ -915,6 +919,8 @@ export class CircuitSimulation {
     ]);
     const diodeVoltages = this.junctionNodes.map(([a = -1, b = -1]) =>
       (a < 0 ? 0 : solution[a]!) - (b < 0 ? 0 : solution[b]!));
+    const segmentVoltages = this.circuit.elements.map((e, i) => e.kind === "segment-display" && e.params[2] === 1
+      ? this.nodes[i]!.slice(0, -1).map(pin => (pin < 0 ? 0 : solution[pin]!) - (this.nodes[i]!.at(-1)! < 0 ? 0 : solution[this.nodes[i]!.at(-1)!]!)) : []);
     for (let iteration = 0; iteration < (nonlinear ? this.limits.maxIterations : 1); iteration++) {
     // A tunnel junction loses its operating point at either hysteresis knee.
     // Newton can cycle there indefinitely. Try the farther conducting branch
@@ -1371,12 +1377,12 @@ export class CircuitSimulation {
       } else if (e.kind === "multiplexer" || e.kind === "demultiplexer") {
         const pins = this.nodes[i]!, count = 2 ** e.params[0]!, mux = e.kind === "multiplexer";
         const bus = mux && e.params[1] === 2, lanes = bus ? e.params[2]! : 1;
-        // Bus channels sample once per interval, even when analog loads iterate.
-        const high = (pin: number): boolean => pins[pin]! >= 0 && (bus ? this.solution : sampled)[pins[pin]!]! > 2.5;
+        // Digital channels sample once per interval, even when analog loads iterate.
+        const high = (pin: number): boolean => pins[pin]! >= 0 && this.solution[pins[pin]!]! > 2.5;
         const selected = pins.slice(count * lanes, -lanes).reduce((value, _, bit) => value + (high(count * lanes + bit) ? 2 ** bit : 0), 0);
         for (let pin = 0; pin < (mux ? lanes : count); pin++) {
           const input = high(mux ? selected * lanes + pin : pins.length - 1);
-          const on = this.steps === 1 && (bus || iteration === 0) ? false : mux || pin === selected ? input : Boolean(e.flags & 16);
+          const on = this.steps === 1 ? false : mux || pin === selected ? input : Boolean(e.flags & 16);
           voltageSource(pins[mux ? pins.length - lanes + pin : pin]!, -1, this.sourceIndices[i]! + pin, on ? 5 : 0);
         }
       } else if (e.kind === "adder") {
@@ -1398,10 +1404,24 @@ export class CircuitSimulation {
           this.steps === 1 ? e.params[pin + 2]! : pin === selected ? 5 : 0);
       } else if (e.kind === "segment-decoder") {
         const pins = this.nodes[i]!;
-        const value = pins.slice(7).reduce((value, node) => 2 * value + (node >= 0 && sampled[node]! > 2.5 ? 1 : 0), 0);
-        const mask = this.steps === 1 && iteration === 0 ? 0
+        const value = pins.slice(7).reduce((value, node) => 2 * value + (node >= 0 && this.solution[node]! > 2.5 ? 1 : 0), 0);
+        const mask = this.steps === 1 ? 0
           : [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f, 0x77, 0x7c, 0x39, 0x5e, 0x79, 0x71][value]!;
         for (let pin = 0; pin < 7; pin++) voltageSource(pins[pin]!, -1, this.sourceIndices[i]! + pin, mask & (1 << pin) ? 5 : 0);
+      } else if (e.kind === "segment-display" && e.params[2] === 1) {
+        const pins = this.nodes[i]!, common = pins.at(-1)!, thermal = 3.73 * .025865, saturation = 9.32e-11;
+        for (const [bit, pin] of pins.slice(0, -1).entries()) {
+          let voltage = at(pin) - at(common);
+          const previous = segmentVoltages[i]![bit]!, critical = thermal * Math.log(thermal / (Math.SQRT2 * saturation));
+          if (voltage > critical && Math.abs(voltage - previous) > 2 * thermal) {
+            junctionLimited = true;
+            const ratio = 1 + (voltage - previous) / thermal;
+            voltage = previous > 0 ? ratio > 0 ? previous + thermal * Math.log(ratio) : critical : thermal * Math.log(voltage / thermal);
+          }
+          segmentVoltages[i]![bit] = voltage;
+          const model = junction(voltage, e), g = model.conductance + .01 * saturation;
+          conductance(pin, common, g); current(pin, common, model.current - g * voltage);
+        }
       } else if (e.kind === "decimal-display" || e.kind === "segment-display") {
         digital[i] = e.kind === "segment-display" && this.steps === 1 && iteration === 0 ? 0
           : this.nodes[i]!.reduce((value, node, bit) => value + (node >= 0 && sampled[node]! > 2.5 ? 2 ** bit : 0), 0);
@@ -1563,6 +1583,10 @@ export class CircuitSimulation {
       }
       // Triodes use the full nodal tolerance, without PN-junction early exit.
       if (e.kind === "triode") return false;
+      if (e.kind === "segment-display" && e.params[2] === 1) {
+        const pins = this.nodes[i]!, common = pins.at(-1)!;
+        return pins.slice(0, -1).every((pin, bit) => Math.abs((pin < 0 ? 0 : next[pin]!) - (common < 0 ? 0 : next[common]!) - segmentVoltages[i]![bit]!) < .01);
+      }
       if (e.kind !== "diode" && e.kind !== "led") return true;
       if (e.type !== "z") {
         const [a = -1, b = -1] = this.junctionNodes[i]!;
@@ -1812,6 +1836,12 @@ export class CircuitSimulation {
           const target = enabled && Math.floor(value / 2 ** (dataBits - 1 - bit)) % 2 ? 5 : 0;
           currents[pin] = (voltages[pin]! - target) * (enabled ? 1 : 1e-8);
         }
+      } else if (e.kind === "segment-display" && e.params[2] === 1) {
+        for (let bit = 0; bit < voltages.length - 1; bit++) {
+          currents[bit] = junction(voltages[bit]! - voltages.at(-1)!, e).current;
+          currents[currents.length - 1] = currents.at(-1)! - currents[bit]!;
+        }
+        digital[i] = currents.slice(0, -1).reduce((mask, current, bit) => mask + (current > .01 * Math.exp(-5) ? 2 ** bit : 0), 0);
       } else if (e.kind === "bus-input") {
         for (let bit = 0; bit < e.params[0]!; bit++) currents[bit] = solution[this.sourceIndices[i]! + bit]!;
         amperes = -currents.reduce((sum, value) => sum + value, 0);

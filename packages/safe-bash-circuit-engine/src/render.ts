@@ -48,10 +48,11 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       return [[left, top] as const, [right, bottom] as const];
     }
     if (e.kind === "segment-display") {
-      const spacing = e.flags & 1 ? 16 : 32;
+      const spacing = e.flags & 1 ? 16 : 32, diode = e.params[2] === 1, rotated = Boolean(e.flags & 4096);
+      const columns = e.params[1] || diode ? 5 : 4, rows = e.params[1] && diode ? 5 : 4;
       return [e.start, e.end, ...elementPins(e, circuit.flags),
-        [e.start[0] + (e.params[1] ? 5.5 : 4.5) * spacing, e.start[1] - spacing / 2] as const,
-        [e.start[0] + (e.params[1] ? 5.5 : 4.5) * spacing, e.start[1] + 3.5 * spacing] as const];
+        [e.start[0] + (.5 + (rotated ? rows : columns)) * spacing, e.start[1] - spacing / 2] as const,
+        [e.start[0] + (.5 + (rotated ? rows : columns)) * spacing, e.start[1] + ((rotated ? columns : rows) - .5) * spacing] as const];
     }
     if (e.kind === "decimal-display") {
       const spacing = e.flags & 1 ? 16 : 32, rotated = Boolean(e.flags & 4096);
@@ -326,10 +327,13 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       emit("</g>"); continue;
     }
     if (element.kind === "segment-display") {
-      const spacing = element.flags & 1 ? 16 : 32, extra = element.params[1] === 1;
-      const bx = x + spacing / 2, by = y - spacing / 2, width = (extra ? 5 : 4) * spacing, height = 4 * spacing;
+      const spacing = element.flags & 1 ? 16 : 32, extra = element.params[1] === 1, diode = element.params[2] === 1;
+      const rotated = Boolean(element.flags & 4096), columns = extra || diode ? 5 : 4, rows = extra && diode ? 5 : 4;
+      const bx = x + spacing / 2, by = y - spacing / 2, width = (rotated ? rows : columns) * spacing, height = (rotated ? columns : rows) * spacing;
       emit(`<rect x="${bx}" y="${by}" width="${width}" height="${height}" rx="8" fill="${palette.surface}" stroke="${palette.border}"/>`);
       const names = "abcdefg", value = measurement.displayValue ?? 0;
+      const brightness = Array.from({ length: extra ? 8 : 7 }, (_, pin) => diode
+        ? Math.max(0, Math.min(1, 1 + .2 * Math.log(Math.max(0, measurement.currents[pin]!) / .01))) : value & (1 << pin) ? 1 : 0);
       const cx = bx + width / 2, cy = by + height / 2;
       const segments = [[-.55, -1, .55, -1], [.65, -.9, .65, -.1], [.65, .1, .65, .9], [-.55, 1, .55, 1], [-.65, .1, -.65, .9], [-.65, -.9, -.65, -.1], [-.55, 0, .55, 0]];
       segments.forEach(([ax, ay, ex, ey], pin) => {
@@ -337,14 +341,14 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         const length = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / length, uy = (y2 - y1) / length, t = spacing * .12;
         const vertices = [[x1, y1], [x1 + (ux - uy) * t, y1 + (uy + ux) * t], [x2 - (ux + uy) * t, y2 - (uy - ux) * t],
           [x2, y2], [x2 - (ux - uy) * t, y2 - (uy + ux) * t], [x1 + (ux + uy) * t, y1 + (uy - ux) * t]];
-        emit(`<polygon data-segment="${names[pin]}" points="${vertices.map(([px, py]) => `${f(px!)},${f(py!)}`).join(" ")}" fill="${value & (1 << pin) ? palette.accent : palette.border}" stroke="none"/>`);
+        emit(`<polygon data-segment="${names[pin]}" points="${vertices.map(([px, py]) => `${f(px!)},${f(py!)}`).join(" ")}" fill="${brightness[pin]! > 0 ? palette.accent : palette.border}" fill-opacity="${f(brightness[pin]! > 0 ? brightness[pin]! : 1)}" stroke="none"/>`);
       });
-      if (extra) emit(`<circle data-segment="dp" cx="${f(cx + spacing)}" cy="${f(cy + spacing)}" r="${f(spacing * .12)}" fill="${value & 128 ? palette.accent : palette.border}" stroke="none"/>`);
+      if (extra) emit(`<circle data-segment="dp" cx="${f(cx + spacing)}" cy="${f(cy + spacing)}" r="${f(spacing * .12)}" fill="${brightness[7]! > 0 ? palette.accent : palette.border}" fill-opacity="${f(brightness[7]! > 0 ? brightness[7]! : 1)}" stroke="none"/>`);
       elementPins(element, circuit.flags).forEach(([px, py], pin) => {
         const top = py < by, bottom = py > by + height, edgeX = top || bottom ? px : px < bx ? bx : bx + width;
         const edgeY = top ? by : bottom ? by + height : py;
         emit(`<path d="M${px} ${py}L${edgeX} ${edgeY}" stroke="${voltageColor(measurement.voltages[pin]!)}"/>`);
-        emit(text(top || bottom ? px : edgeX + (px < bx ? 1 : -1) * spacing / 3, top ? edgeY + 12 : bottom ? edgeY - 6 : py + 3, names[pin] ?? "dp", palette.muted, 9));
+        emit(text(top || bottom ? px : edgeX + (px < bx ? 1 : -1) * spacing / 2, top ? edgeY + 12 : bottom ? edgeY - 6 : py + 3, diode && pin === brightness.length ? "GND" : names[pin] ?? "dp", palette.muted, spacing === 16 ? 7 : 9));
         emit(`<circle cx="${px}" cy="${py}" r="2.5" fill="${measurement.voltages[pin]! > 2.5 ? palette.accent : palette.surface}"/>`);
       });
       emit("</g>"); continue;

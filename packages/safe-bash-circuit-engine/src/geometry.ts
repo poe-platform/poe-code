@@ -107,12 +107,18 @@ export function elementPins(element: CircuitElement, circuitFlags = 0): readonly
   if (element.kind === "segment-display" || element.kind === "segment-decoder") {
     const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32;
     const decoder = element.kind === "segment-decoder", extra = !decoder && element.params[1] === 1;
-    const width = decoder ? 4 : extra ? 6 : 5, height = decoder ? 6 : 3;
-    const point = (column: number, row: number): Point => [x + (element.flags & 1024 ? width - column : column) * spacing,
-      y + (element.flags & 2048 ? height - row : row) * spacing];
+    const diode = !decoder && element.params[2] === 1, rotated = !decoder && Boolean(element.flags & 4096);
+    const width = decoder ? 4 : extra || diode ? 6 : 5, height = decoder ? 6 : extra && diode ? 4 : 3;
+    const point = (column: number, row: number): Point => {
+      let a = rotated ? row + 1 : column, b = rotated ? column - 1 : row;
+      if (element.flags & 1024) a = (rotated ? height + 2 : width) - a;
+      if (element.flags & 2048) b = (rotated ? width - 2 : height) - b;
+      return [x + a * spacing, y + b * spacing];
+    };
     return decoder ? [...Array.from({ length: 7 }, (_, i) => point(4, i)), ...Array.from({ length: 4 }, (_, i) => point(0, i))]
-      : [...Array.from({ length: 4 }, (_, i) => point(0, i)), ...(extra
-        ? Array.from({ length: 4 }, (_, i) => point(6, i)) : [point(2, 4), point(3, 4), point(4, 4)])];
+      : [...Array.from({ length: 4 }, (_, i) => point(0, i)), ...(extra || diode
+        ? Array.from({ length: extra ? 4 : 3 }, (_, i) => point(6, i)) : [point(2, 4), point(3, 4), point(4, 4)]),
+        ...(diode ? [extra ? point(0, 4) : point(6, 3)] : [])];
   }
   if (element.kind === "decimal-display") {
     const [x, y] = element.start, spacing = element.flags & 1 ? 16 : 32, count = element.params[0]!;

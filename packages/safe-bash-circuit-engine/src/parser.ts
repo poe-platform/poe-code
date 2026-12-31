@@ -357,8 +357,8 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
         || flags & ~(bus ? 7169 : kind === "demultiplexer" ? 3089 : 3073)) fail("unsupported multiplexer mode");
     } else if (kind === "segment-display") {
       params = [number(6, 7), number(7, 0), number(8, 0)];
-      if (params[0] !== 7 || ![0, 1].includes(params[1]!) || params[2] !== 0) fail("unsupported segment display mode");
-      if (flags & ~3073) fail("unsupported segment display flags");
+      if (params[0] !== 7 || ![0, 1].includes(params[1]!) || ![0, 1].includes(params[2]!)) fail("unsupported segment display mode");
+      if (flags & ~7169) fail("unsupported segment display flags");
     } else if (kind === "segment-decoder") {
       params = [number(6, 4), number(7, 0)];
       if (params[0] !== 4 || params[1] !== 0) fail("unsupported segment decoder mode");

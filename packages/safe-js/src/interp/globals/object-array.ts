@@ -1386,10 +1386,13 @@ async function arrayFromSandboxValues(
             state.result = isSandboxClosure(constructor) && constructor.construct !== undefined
               ? await invokeBuiltinClosure(constructor, state.iterable ? [] : [state.length!], budget, bridge, undefined, true)
               : createArrayFromConstructorArgs([state.length ?? 0], budget);
-            state.phase = state.observable && state.iterable ? "acquire" : "step";
-            checkData(state.result, 0, true);
+            state.phase = "constructed";
             break;
           }
+          case "constructed":
+            checkData(state.result, 0, true);
+            state.phase = state.observable && state.iterable ? "acquire" : "step";
+            break;
           case "step":
             if (!state.iterable && state.index >= state.length!) {state.phase = "length-set"; break;}
             budget.visitNode();
@@ -1480,7 +1483,10 @@ async function arrayFromSandboxValues(
         }
       } catch (caught) {
         const error = isCapturedException(caught) && (isFatalSandboxError(caught.reason) || isFatalHostError(caught.reason)) ? caught.reason : caught;
-        if (state.phase === "throw" || frame !== undefined && isFatalSandboxError(error) && error.budget === "steps") throw error;
+        if (frame !== undefined && isFatalSandboxError(error) && error.budget === "dataSize" &&
+            ["constructed", "check", "finish"].includes(state.phase)) resumableBudgetErrors.add(error);
+        if (state.phase === "throw" || frame !== undefined && isFatalSandboxError(error) &&
+            (error.budget === "steps" || resumableBudgetErrors.has(error))) throw error;
         if (state.phase === "close-method" || state.phase === "close") {
           if (isFatalSandboxError(error) || isFatalHostError(error)) throw error;
           delete state.property; delete state.closeMethod;

@@ -82,6 +82,6 @@ test("decoder outputs count against the matrix budget", () => {
   expect(() => new CircuitSimulation(parseCircuit('<cir><SevenSegDecoder x="0 0 80 0"/></cir>'), { maxMatrixSize: 12 })).toThrow('matrix size');
 });
 
-test.each(['<ssd x="0 0 80 0" ba="14"/>', '<ssd x="0 0 80 0" di="1"/>', '<ssd x="0 0 80 0" ex="2"/>', '<SevenSegDecoder x="0 0 80 0" sgt="1"/>', '<SevenSegDecoder x="0 0 80 0" bi="8"/>'])("unsupported segment modes are explicit: %s", element => {
+test.each(['<ssd x="0 0 80 0" ba="14"/>', '<ssd x="0 0 80 0" di="2"/>', '<ssd x="0 0 80 0" ex="2"/>', '<SevenSegDecoder x="0 0 80 0" sgt="1"/>', '<SevenSegDecoder x="0 0 80 0" bi="8"/>'])("unsupported segment modes are explicit: %s", element => {
   expect(() => parseCircuit(`<cir>${element}</cir>`)).toThrow('segment');
 });

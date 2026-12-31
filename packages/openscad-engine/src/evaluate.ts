@@ -357,8 +357,9 @@ class Evaluator {
     if (Array.isArray(value) || typeof value === "string") { yield* value; return; }
     if (typeof value === "object" && value.kind === "object") { yield* value.members.keys(); return; }
     if (typeof value === "object" && value.kind === "range") {
-      if (!Number.isFinite(value.start) || !Number.isFinite(value.end) || !Number.isFinite(value.step) || value.step === 0) return;
+      if (!Number.isFinite(value.start) || !Number.isFinite(value.end) || Number.isNaN(value.step) || value.step === 0) return;
       if (value.step > 0 ? value.start > value.end : value.start < value.end) return;
+      if (!Number.isFinite(value.step)) { yield value.start; return; }
       const intervals = (value.end - value.start) / value.step;
       // Permit one representable rounding step at the endpoint. A fixed
       // tolerance adds iterations to ranges whose endpoint is genuinely short.

@@ -1,6 +1,9 @@
 import { expect, test } from "vitest";
 import { evaluateScad } from "./evaluate.js";
+import { buildGeometry } from "./geometry.js";
+import { meshVolume } from "./mesh.js";
 import native from "./range.native.json" with { type: "json" };
+import infinite from "./range-infinity.native.json" with { type: "json" };
 
 test.each(native)("matches native floating range $range", async ({ range, count }) => {
   const result = await evaluateScad(`echo(len([for (x = ${range}) x]));`);
@@ -23,4 +26,12 @@ test("keeps equal endpoints and bounds overflowing finite ranges", async () => {
   const reversed = await evaluateScad('echo([each [1e-300:1e300:0]], [each [0:-1e300:1e-300]]);');
   expect(reversed.echoes.map(echo => echo.text)).toEqual(["ECHO: [], []"]);
   await expect(evaluateScad('echo([for (x = [0:1e-300:1e300]) x]);', { maxSteps: 100 })).rejects.toThrow("step limit");
+});
+
+test.each(infinite)("matches native nonfinite range $range", async ({ range, values }) => {
+  const result = await evaluateScad(`echo([each ${range}], [for (x = ${range}) x]); for (x = ${range}) cube();`);
+  const expected = "[" + values.join(", ") + "]";
+  expect(result.echoes.map(echo => echo.text)).toEqual([`ECHO: ${expected}, ${expected}`]);
+  const mesh = await buildGeometry(result.scene);
+  expect(mesh?.dimension === 3 ? meshVolume(mesh) : 0).toBeCloseTo(values.length, 12);
 });

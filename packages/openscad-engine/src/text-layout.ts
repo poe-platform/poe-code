@@ -48,7 +48,7 @@ export function* layoutText(parameters: TextParameters, font: TrueTypeFont, step
   for (const character of characters) {
     if (step()) yield;
     const id = font.glyphId(character.codePointAt(0)!);
-    if (!vertical) advance += metric(font.kerning(previous, id));
+    if (!vertical) advance += metric(font.kerning(previous, id)) * parameters.spacing;
     const verticalMetrics = vertical ? font.verticalMetrics(id) : undefined;
     const x = vertical ? -metric(font.advance(id) / 2) : advance;
     const y = verticalMetrics ? -advance - metric(verticalMetrics.originY) : 0;

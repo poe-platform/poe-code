@@ -22,6 +22,19 @@ test("OpenSCAD retains the SDK camera in an offline viewer through the lazy plug
   assert.equal(data.view.perspective, true);
 });
 
+test("OpenSCAD forwards SDK animation frames through lazy loading", async context => {
+  const fs = createMemoryFuseFileSystem(), shell = new Shell({ fs });
+  context.after(() => shell.dispose());
+  await writeFuseFile(fs, "/model.scad", new TextEncoder().encode("cube(2+$t);"));
+  shell.use(core.openScadCommands({ animationFrames: 2 }));
+  const result = await shell.exec("openscad /model.scad -o /frame.csg");
+  assert.equal(result.exitCode, 0, result.stderr);
+  for (let frame = 0; frame < 2; frame++) {
+    const model = await evaluateScad(new TextDecoder().decode(await readFuseFile(fs, `/frame0000${frame}.csg`)));
+    assert.equal(model.scene[0]?.parameters.size, 2 + frame / 2);
+  }
+});
+
 test("OpenSCAD forwards SVG settings through the lazy plugin", async context => {
   const fs = createMemoryFuseFileSystem(), shell = new Shell({ fs });
   context.after(() => shell.dispose());

@@ -2,7 +2,6 @@ import {isFatalHostError} from "./host-call.js";
 import type {
   ArrayPattern,
   AssignmentPattern,
-  AssignmentProperty,
   Identifier,
   MemberExpression,
   ObjectPattern,
@@ -46,6 +45,7 @@ export type PatternContext = {
   unresolvableAssignmentTarget?: SandboxObject;
   restoredPatternState?(id: number): GeneratorExpressionState | undefined;
   withPatternState?(id: number, state: GeneratorExpressionState): PatternContext;
+  convertKey?(node: ObjectPattern, state: Extract<GeneratorExpressionState, {kind: "object-pattern"}>): Promise<string | symbol>;
   readProperty?(node: ObjectPattern, state: Extract<GeneratorExpressionState, {kind: "object-pattern"}>, value: SandboxValue, key: PropertyKey): Promise<SandboxValue>;
   copyRest?(node: RestElement, value: Exclude<SandboxValue, null | undefined>, excludedKeys: ReadonlySet<PropertyKey>): Promise<SandboxObject>;
   acquireIterator?(node: ArrayPattern, value: SandboxValue): Promise<import("./iteration.js").SandboxIterator | undefined>;
@@ -365,7 +365,7 @@ async function bindObjectPattern(
   const excludedKeyValues = [...excludedKeys] as SandboxValue[];
   let state: Extract<GeneratorExpressionState, { kind: "object-pattern" }> | undefined;
   const release = context.budget === undefined ? () => undefined : retainValues(context.budget,
-    () => [value, state?.property, state?.current, state?.key, state?.referenceObject, state?.referenceKey, state?.superReceiver, ...(state?.excludedKeys ?? []), ...(state?.referenceScope?.retainedDataRoots() ?? [])]);
+    () => [value, state?.property, state?.conversion?.hook, state?.conversion?.property, state?.current, state?.key, state?.referenceObject, state?.referenceKey, state?.superReceiver, ...(state?.excludedKeys ?? []), ...(state?.referenceScope?.retainedDataRoots() ?? [])]);
   try {
     for (let index = saved?.index ?? 0; index < pattern.properties.length; index++) {
       const property = pattern.properties[index];
@@ -375,13 +375,26 @@ async function bindObjectPattern(
       };
       const currentState = state;
       const propertyContext = pattern.nodeId === undefined ? context : context.withPatternState?.(pattern.nodeId, state) ?? context;
-      if (property.type !== "RestElement" && state.phase === "key") {
-        const key = await evaluatePatternKey(property, propertyContext);
-        if (!key.ok) return key;
-        state.key = typeof key.value === "symbol" ? key.value : String(key.value);
-        if (!excludedKeys.has(state.key)) excludedKeyValues.push(state.key);
-        excludedKeys.add(state.key);
-        state.phase = "reference";
+      if (property.type !== "RestElement") {
+        if (state.phase === "key") {
+          if (property.computed) {
+            const key = await propertyContext.evaluate(property.key);
+            if (key.kind !== "normal") return {ok: false, result: key};
+            state.key = key.value;
+            state.phase = "key-convert";
+          } else {
+            state.key = String(getStaticPropertyName(property.key));
+            state.phase = "reference";
+          }
+        }
+        if (state.phase === "key-convert" || state.phase === "key-admit") {
+          state.key = await (propertyContext.convertKey?.(pattern, state) ?? propertyContext.toPropertyKey(state.key));
+          state.phase = "reference";
+        }
+        if (state.phase === "reference") {
+          if (!excludedKeys.has(state.key as PropertyKey)) excludedKeyValues.push(state.key);
+          excludedKeys.add(state.key as PropertyKey);
+        }
       }
       const element = property.type === "RestElement" ? property : property.value;
       const binding = state.phase === "binding"
@@ -468,26 +481,6 @@ async function prepareMemberReference(
     ok: true,
     reference: { object: object.value, key: property.value }
   };
-}
-
-async function evaluatePatternKey(
-  property: AssignmentProperty,
-  context: PatternContext
-): Promise<{ ok: true; value: PropertyKey } | { ok: false; result: AsyncEvaluationResult }> {
-  return property.computed
-    ? evaluateProperty(property.key, context)
-    : { ok: true, value: getStaticPropertyName(property.key) };
-}
-
-async function evaluateProperty(
-  property: MemberExpression["property"],
-  context: PatternContext
-): Promise<{ ok: true; value: PropertyKey } | { ok: false; result: AsyncEvaluationResult }> {
-  const result = await context.evaluate(property);
-  if (result.kind !== "normal") {
-    return { ok: false, result };
-  }
-  return { ok: true, value: await context.toPropertyKey(result.value) };
 }
 
 function getStaticPropertyName(property: MemberExpression["property"]): string | number {

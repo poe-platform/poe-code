@@ -7003,8 +7003,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               throw new TypeError("Invalid unresolvable pattern reference.");
           }
         }
-        if (expression.kind === "update" && expression.frame === undefined || ["unary", "binary", "identifier-assignment", "member-assignment"].includes(String(expression.kind)) || expression.kind === "template" && expression.phase === "string") {
-          if (expression.kind !== "template" && expression.index !== undefined && expression.phase !== "compute") throw new TypeError("Unexpected BigInt operation progress.");
+        if (expression.kind === "update" && expression.frame === undefined || ["unary", "binary", "identifier-assignment", "member-assignment"].includes(String(expression.kind)) || expression.kind === "template" && expression.phase === "string" || expression.kind === "object-pattern" && expression.conversion !== undefined) {
+          if (expression.kind !== "template" && expression.kind !== "object-pattern" && expression.index !== undefined && expression.phase !== "compute") throw new TypeError("Unexpected BigInt operation progress.");
           if (expression.phase === "compute") {
             if (!["unary", "update", "binary", "identifier-assignment", "member-assignment"].includes(String(expression.kind)) ||
                 expression.frame !== undefined || expression.call !== undefined || expression.conversion !== undefined ||
@@ -7017,12 +7017,12 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             if (expression.call !== undefined || expression.conversion !== undefined || (expression.kind !== "binary" && expression.right !== undefined))
               throw new TypeError("Unexpected operand conversion state.");
           } else {
-            if (expression.kind !== "update" && expression.kind !== "unary" && expression.kind !== "template") {
+            if (expression.kind !== "update" && expression.kind !== "unary" && expression.kind !== "template" && expression.kind !== "object-pattern") {
               if (!Object.hasOwn(expression, "right")) throw new TypeError("Missing right operand.");
               if (!["left", "right"].includes(String(expression.phase)) || expression.frame !== undefined ||
                   Object.hasOwn(expression, "value") !== (expression.phase === "right")) throw new TypeError("Invalid binary conversion phase.");
             }
-            reference(expression.kind === "update" ? expression.current : expression.kind === "unary" || expression.kind === "template" ? expression.value : expression.phase === "left" ? (expression.kind === "binary" ? expression.left : expression.current) : expression.right, objectKinds);
+            reference(expression.kind === "object-pattern" ? expression.key : expression.kind === "update" ? expression.current : expression.kind === "unary" || expression.kind === "template" ? expression.value : expression.phase === "left" ? (expression.kind === "binary" ? expression.left : expression.current) : expression.right, objectKinds);
             if (expression.phase === "right" && expression.value !== null && typeof expression.value === "object" && !absent(expression.value) &&
                 !["number", "bigint"].includes(String(record(expression.value).kind))) reference(expression.value, ["symbol"]);
             const conversion = record(expression.conversion);
@@ -7201,20 +7201,33 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         } else if (expression.kind === "pattern-source") {
           fields(expression, ["kind", "value"]);
         } else if (expression.kind === "object-pattern") {
-          fields(expression, ["kind", "phase", "index", "excludedKeys", "key", "current"], ["referenceObject", "referenceKey", "privateName", "referenceScope", "referenceUnresolvable", "superReceiver", "property", "call"]);
+          fields(expression, ["kind", "phase", "index", "excludedKeys", "key", "current"], ["referenceObject", "referenceKey", "privateName", "referenceScope", "referenceUnresolvable", "superReceiver", "property", "call", "conversion"]);
           if (expression.privateName !== undefined && (typeof expression.privateName !== "string" || !Object.hasOwn(expression, "referenceObject"))) throw new TypeError("Invalid private pattern reference.");
           integer(expression.index);
-          if (!["key", "reference", "value", "binding"].includes(String(expression.phase)) ||
+          if (!["key", "key-convert", "key-admit", "reference", "value", "binding"].includes(String(expression.phase)) ||
               Object.hasOwn(expression, "referenceObject") !== Object.hasOwn(expression, "referenceKey")) throw new TypeError("Invalid object pattern state.");
           for (const key of array(expression.excludedKeys)) if (typeof key !== "string") reference(key, ["symbol"]);
-          if (!absent(expression.key) && typeof expression.key !== "string") reference(expression.key, ["symbol"]);
+          if (expression.phase === "key-convert" || expression.phase === "key-admit") {
+            if (node.yieldNodeId !== Number(id) || expression.property !== undefined || Object.hasOwn(expression, "referenceObject"))
+              throw new TypeError("Invalid pattern key conversion position.");
+            if (expression.conversion === undefined) {
+              if (expression.call !== undefined) throw new TypeError("Missing pattern key conversion.");
+              if (expression.key !== null && typeof expression.key === "object" && !absent(expression.key) &&
+                  !["number", "bigint"].includes(String(record(expression.key).kind))) reference(expression.key, ["symbol"]);
+              if (node.syncFrame === undefined && node.checkpoint !== true && record(node.executionRoot ?? {}).checkpoint !== true)
+                throw new TypeError("Missing pattern key checkpoint.");
+            } else if (expression.phase !== "key-convert") throw new TypeError("Unexpected completed pattern key conversion.");
+          } else {
+            if (expression.conversion !== undefined || expression.call !== undefined && expression.phase !== "value") throw new TypeError("Unexpected pattern key conversion.");
+            if (!absent(expression.key) && typeof expression.key !== "string") reference(expression.key, ["symbol"]);
+          }
           if (Object.hasOwn(expression, "referenceObject") && expression.phase !== "binding" && expression.phase !== "value") throw new TypeError("Invalid prepared object pattern reference.");
           if (expression.property !== undefined) {
             if (expression.phase !== "value" || node.yieldNodeId !== Number(id)) throw new TypeError("Invalid object pattern read state.");
             reference(expression.property, ["object"]);
           }
-          if (expression.call !== undefined) {
-            if (expression.phase !== "value" || expression.property === undefined) throw new TypeError("Invalid object pattern call position.");
+          if (expression.call !== undefined && expression.phase === "value") {
+            if (expression.property === undefined) throw new TypeError("Invalid object pattern call position.");
             const call = record(expression.call);
             fields(call, ["callee", "thisValue", "args"], ["enter", "frame", "consumer", "sourceReference", "tail", "getter", "property", "proxyTarget"]);
             if (call.enter !== undefined) validateCallEntry(call);

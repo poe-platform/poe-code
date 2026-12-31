@@ -127,7 +127,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     | { kind: "object-spread" }
     | { kind: "object-rest" }
     | { kind: "iterator-acquire"; async: boolean }
-    | { kind: "object-pattern"; index: number; key: boolean; privateName?: string; superReceiver?: boolean }
+    | { kind: "object-pattern"; index: number; key: boolean; conversion?: boolean; privateName?: string; superReceiver?: boolean }
     | { kind: "member-assignment"; conversion?: true; superReceiver: boolean; key: boolean; privateName?: string }
     | { kind: "array" | "call" | "new" | "template" | "tagged"; index: number; phase?: "admit"; conversion?: true; member?: boolean; superCall?: boolean; directEval?: boolean }
     | { kind: "object"; index: number; key: boolean; accessor?: number; prototype?: number };
@@ -276,11 +276,14 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       if (node.type === "ObjectPattern") {
         const progress = (record.expressionStates as Record<string, {index: number; phase: string; property?: unknown}>)[String(node.nodeId)];
         const properties = node.properties as Array<Record<string, unknown>>;
-        if (progress?.phase !== "value" || progress.property === undefined || !Number.isInteger(progress.index) ||
-            progress.index < 0 || progress.index >= properties.length || properties[progress.index].type === "RestElement")
-          throw new TypeError("Invalid object pattern read position.");
+        const converting = progress?.phase === "key-convert" || progress?.phase === "key-admit";
+        if (!Number.isInteger(progress?.index) || progress.index < 0 || progress.index >= properties.length ||
+            properties[progress.index].type === "RestElement" ||
+            (converting ? properties[progress.index].computed !== true : progress.phase !== "value" || progress.property === undefined))
+          throw new TypeError("Invalid object pattern operation position.");
         yieldExpressions = new Map([...frame.expressions, [node.nodeId as number,
-          {kind: "object-pattern", index: progress.index, key: false, ...assignmentReference(properties[progress.index].value)}]]);
+          {kind: "object-pattern", index: progress.index, key: false,
+            ...(converting ? {conversion: true} : assignmentReference(properties[progress.index].value))}]]);
       }
       const patternState = node.type === "ArrayPattern"
         ? (record.expressionStates as Record<string, {index: number; phase: string; values?: unknown; closeProperty?: unknown; readProperty?: unknown}>)[String(node.nodeId)] : undefined;

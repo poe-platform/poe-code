@@ -932,6 +932,8 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
               iterator: mapIteratorSnapshot("kind" in expression.iterator ? expression.iterator : expression.iterator.snapshot?.() ?? { kind: "unsupported" }, encode) }
             : expression.kind === "pattern-source" ? { kind: "pattern-source", value: encode(expression.value) }
             : expression.kind === "object-pattern" ? { kind: "object-pattern", phase: expression.phase, index: expression.index,
+              ...(expression.conversion === undefined ? {} : {conversion: {...expression.conversion, hook: encode(expression.conversion.hook),
+                property: expression.conversion.property === undefined ? undefined : encode(expression.conversion.property)}}),
               ...(expression.property === undefined ? {} : {property: encode(expression.property)}),
               ...(expression.call === undefined ? {} : {call: mapSavedCall(expression.call, encode)}),
               ...(expression.referenceScope === undefined ? {} : {referenceScope: encode(expression.referenceScope)}),

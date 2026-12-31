@@ -4276,6 +4276,34 @@ export function createPatternContext(
     restoredPatternState: id => context.generatorResume === undefined ? undefined : context.restoredGeneratorExpressionStates?.get(id),
     withPatternState: (id, state) => context.generatorYield === undefined ? createPatternContext(context, scope, evaluate)
       : createPatternContext({ ...context, generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [id, state]]) }, scope, evaluate),
+    convertKey: async (node, state) => {
+      const invocation = {...evaluationContext,
+        generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId!, state]])};
+      const callContext = {...createCoercionContext(invocation),
+        ...(context.checkpointRoot === undefined ? {} : createNativeCallContext(node, state, invocation, context.callStack))};
+      if (state.call === undefined && context.generatorResume?.checkpoint && !context.generatorResume.completed &&
+          context.generatorResume.yieldNodeId === node.nodeId && context.generatorYield !== undefined) {
+        context.captureGeneratorScope?.(scope, context.generatorBlockScopes, context.finallyCompletions,
+          invocation.generatorExpressionStates, context.statementCompletions);
+        const completion = await context.generatorYield(undefined, node.nodeId, executionCheckpoint);
+        context.generatorResume.completed = true;
+        if (completion.type === "throw") throw completion.value;
+      }
+      try {
+        if (state.phase === "key-convert" && state.key !== null && typeof state.key === "object") {
+          state.key = await objectToPrimitive(state.key, context.budget, callContext, new Set(), "string", false,
+            state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+          delete state.conversion;
+          state.phase = "key-admit";
+        }
+        return state.phase === "key-admit" && typeof state.key !== "symbol"
+          ? await sandboxString(state.key, context.budget, callContext)
+          : await toPropertyKey(state.key, context.budget, callContext);
+      } catch (error) {
+        if (state.conversion === undefined && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+        await suspendBudgetFailure(error, node, invocation);throw error;
+      }
+    },
     readProperty: async (node, state, value, key) => {
       state.property ??= {phase: "init"};
       const invocation = {...evaluationContext,

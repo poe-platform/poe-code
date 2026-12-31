@@ -36,7 +36,7 @@ export type GeneratorExpressionState<T = SandboxValue, S = Scope, I = SandboxIte
   | { kind: "pattern-source"; value: T }
   | { kind: "object-spread"; value: T; keys: T[]; index: number; phase: "keys" | "admit" | "step" | "descriptor" | "get"; property?: T; call?: SavedCall<T> }
   | { kind: "object-rest"; value: T; target: T; keys: T[]; index: number; phase: "keys" | "admit" | "step" | "descriptor" | "get"; property?: T; call?: SavedCall<T> }
-  | { kind: "object-pattern"; property?: T; call?: SavedCall<T>; phase: "key" | "reference" | "value" | "binding"; index: number; excludedKeys: T[]; key: T; current: T; referenceObject?: T; referenceKey?: T; superReceiver?: T; privateName?: string; referenceScope?: S; referenceUnresolvable?: true }
+  | { kind: "object-pattern"; property?: T; call?: SavedCall<T>; conversion?: PrimitiveConversionState<T>; phase: "key" | "key-convert" | "key-admit" | "reference" | "value" | "binding"; index: number; excludedKeys: T[]; key: T; current: T; referenceObject?: T; referenceKey?: T; superReceiver?: T; privateName?: string; referenceScope?: S; referenceUnresolvable?: true }
   | { kind: "array-pattern"; phase: "reference" | "value" | "binding" | "close"; index: number; done: boolean; current: T; iterator: I; values?: T;
       iteration?: T; read?: "done" | "value";
       call?: {callee: T; thisValue: T; args: T; enter?: true; sourceReference?: T; frame?: T; consumer?: T; tail?: true; getter?: true; property?: T; proxyTarget?: T};

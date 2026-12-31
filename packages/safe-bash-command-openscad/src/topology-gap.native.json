@@ -1,0 +1,35 @@
+{
+  "reference": "OpenSCAD 2026.11-RC1; closed directed edges at scales 0.1, 1 and 10",
+  "cases": [
+    {
+      "name": "cube gap 1e-9",
+      "source": "union(){cube([2,2,1]);translate([2.000000001,0,0])cube([2,2,1]);}",
+      "volume": 8.0
+    },
+    {
+      "name": "hole gap 1e-9",
+      "source": "union(){difference(){cube([2,2,1]);translate([.75,.625,0])cube([.5,.75,1]);}translate([2.000000001,0,0])difference(){cube([2,2,1]);translate([.75,.625,0])cube([.5,.75,1]);}}",
+      "volume": 7.25
+    },
+    {
+      "name": "stud gap 1e-9",
+      "source": "union(){union(){cube([2,2,1]);translate([.75,.625,0])cube([.5,.75,3]);}translate([2.000000001,0,0])union(){cube([2,2,1]);translate([.75,.625,0])cube([.5,.75,3]);}}",
+      "volume": 9.5
+    },
+    {
+      "name": "cube gap 1e-8",
+      "source": "union(){cube([2,2,1]);translate([2.00000001,0,0])cube([2,2,1]);}",
+      "volume": 8.0
+    },
+    {
+      "name": "hole gap 1e-8",
+      "source": "union(){difference(){cube([2,2,1]);translate([.75,.625,0])cube([.5,.75,1]);}translate([2.00000001,0,0])difference(){cube([2,2,1]);translate([.75,.625,0])cube([.5,.75,1]);}}",
+      "volume": 7.25
+    },
+    {
+      "name": "stud gap 1e-8",
+      "source": "union(){union(){cube([2,2,1]);translate([.75,.625,0])cube([.5,.75,3]);}translate([2.00000001,0,0])union(){cube([2,2,1]);translate([.75,.625,0])cube([.5,.75,3]);}}",
+      "volume": 9.5
+    }
+  ]
+}

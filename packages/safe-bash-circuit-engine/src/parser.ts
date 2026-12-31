@@ -41,6 +41,18 @@ function parseRecords(parsed: XmlCircuitRecords, limits: CircuitLimits, xml: boo
   const legacyScopes: { words: string[]; embeddedElement?: number }[] = [];
   const transistorModels = new Map<string, number[]>();
   const logicModels = new Map<string, NonNullable<CircuitElement["customLogic"]>>();
+  const decode = (value: string): string => {
+    if (xml) return value;
+    let result = "";
+    for (let i = 0; i < value.length; i++) {
+      if (value[i] !== "\\" || i + 1 === value.length) result += value[i];
+      else {
+        const c = value[++i]!;
+        result += c === "s" ? " " : c === "n" ? "\n" : c === "r" ? "\r" : c === "p" ? "+" : c === "q" ? "=" : c === "h" ? "#" : c === "a" ? "&" : c;
+      }
+    }
+    return result;
+  };
   for (const [index, words] of records.entries()) {
     let type = words[0];
     // Older dumps can encode component and adjustment names as decimal character codes.
@@ -57,18 +69,6 @@ function parseRecords(parsed: XmlCircuitRecords, limits: CircuitLimits, xml: boo
       return value;
     };
     if (type === "!") {
-      const decode = (value: string): string => {
-        if (xml) return value;
-        let result = "";
-        for (let i = 0; i < value.length; i++) {
-          if (value[i] !== "\\" || i + 1 === value.length) result += value[i];
-          else {
-            const c = value[++i]!;
-            result += c === "s" ? " " : c === "n" ? "\n" : c === "r" ? "\r" : c === "p" ? "+" : c === "q" ? "=" : c === "h" ? "#" : c === "a" ? "&" : c;
-          }
-        }
-        return result;
-      };
       const name = decode(words[1] ?? ""), inputs = decode(words[3] ?? "").split(","), outputs = decode(words[4] ?? "").split(",");
       if (!name || logicModels.has(name)) fail("missing or duplicate custom logic model name");
       if (logicModels.size >= limits.maxElements) fail("circuit model limit exceeded");
@@ -136,7 +136,7 @@ function parseRecords(parsed: XmlCircuitRecords, limits: CircuitLimits, xml: boo
     const custom = parsed.subcircuits.get(elements.length);
     let customLogic: CircuitElement["customLogic"];
     if (kind === "custom-logic") {
-      label = words[6] ?? "";
+      label = decode(words[6] ?? "");
       customLogic = logicModels.get(label);
       if (!customLogic) fail(`unknown custom logic model '${label}'`);
       if (flags & ~7171) fail("unsupported custom logic flags");

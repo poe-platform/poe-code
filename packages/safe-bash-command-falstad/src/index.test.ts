@@ -26,6 +26,21 @@ test("renders stdin to SVG and virtual input files to JSON measurements", async 
   expect(data.elements[1].current).toBeCloseTo(0.0025, 9);
 });
 
+test.each(["stdin", "file", "output file"])("imports escaped custom logic names through %s", async route => {
+  const input = String.raw`! two\swords 0 A Q probe A\qA
+208 320 240 352 240 0 two\swords 0`;
+  const args = ["--format", "json", "--time", ".00001"];
+  if (route !== "stdin") args.unshift("input.falstad");
+  if (route === "output file") args.push("-o", "state.json");
+  const result = await run(input, args);
+  expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+  const json = route === "output file"
+    ? new TextDecoder().decode(await readFuseFile(result.fs, "/state.json")) : result.stdout;
+  if (route === "output file") expect(result.stdout).toBe("");
+  expect(JSON.parse(json)).toMatchObject({ time: .00001, elements: [{ voltages: [0, 0] }] });
+  expect(new TextDecoder().decode(await readFuseFile(result.fs, "/input.falstad"))).toBe(input);
+});
+
 test.each([["--unknown"], ["--time"], ["--format", "exe"], ["--time", "NaN"], ["--theme", "pink"], ["one", "two"]])("rejects malformed arguments %j", async (...args) => {
   expect(await run(source, args)).toMatchObject({ exitCode: 1, stdout: "" });
 });

@@ -169,7 +169,7 @@ function* build(node: SceneNode, context: BuildContext, depth: number): Generato
     case "import": {
       const asset = context.assets.get(node);
       if (!asset) {
-        const filename = (p.file as string).toLowerCase();
+        const filename = typeof p.file === "string" ? p.file.toLowerCase() : "";
         return filename.endsWith(".svg") || filename.endsWith(".dxf") ? { dimension: 2, contours: [] } : { dimension: 3, vertices: [], faces: [] };
       }
       if (asset.filename.toLowerCase().endsWith(".3mf")) return yield* import3mf(asset, budget);

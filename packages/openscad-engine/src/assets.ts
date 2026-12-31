@@ -4,6 +4,7 @@ import type { GeometryBudget } from "./geometry-budget.js";
 import { isPng, readHeightImage, type HeightImage } from "./png-read.js";
 import { readZip } from "./zip.js";
 import type { Diagnostic } from "./ast.js";
+import { formatValue } from "./values.js";
 
 export interface AssetOptions {
   readFile?: (filename: string) => Promise<Uint8Array>;
@@ -32,10 +33,17 @@ export async function loadAssets(scene: readonly SceneNode[], options: AssetOpti
     if (node.modifiers.includes("*") || node.modifiers.includes("%")) continue;
     for (const child of node.children) pending.push(child);
     if (node.operation !== "import" && node.operation !== "surface") continue;
-    if (!options.readFile) throw new TypeError(`${node.operation} requires an explicit readFile callback`);
-    const filename = node.parameters.file;
-    if (typeof filename !== "string") throw new TypeError(`${node.operation} requires a filename`);
+    const value = node.parameters.file, filename = value === undefined ? "" : typeof value === "string" ? value : formatValue(value);
     const from = node.location.file, slash = from.lastIndexOf("/"), directory = slash < 0 ? "." : from.slice(0, slash) || "/";
+    if (node.operation === "import" && !["stl", "off", "obj", "svg", "dxf", "3mf"].includes(filename.slice(filename.lastIndexOf(".") + 1).toLowerCase())) {
+      onDiagnostic?.({ severity: "error", message: `Unsupported file format while trying to import file '${filename ? resolvePath(directory, filename) : ""}'`, location: node.location });
+      continue;
+    }
+    if (!filename) {
+      onDiagnostic?.({ severity: "warning", message: "The file '' couldn't be opened.", location: node.location });
+      continue;
+    }
+    if (!options.readFile) throw new TypeError(`${node.operation} requires an explicit readFile callback`);
     const candidates = [...new Set([resolvePath(directory, filename), ...(options.libraryPaths ?? []).map(path => resolvePath(path, filename))])];
     let found: GeometryAsset | undefined;
     for (const path of candidates) {

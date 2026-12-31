@@ -753,7 +753,7 @@ function readReplacementProperty(target: SandboxValue, key: string, budget: Budg
 }
 
 type RegexReplacementState = {
-  phase: "input" | "input-admit" | "replacement" | "replacement-admit" | "dispatch" | "fast" | "flags" | "flags-string" | "flags-admit" | "reset" | "exec" | "empty" | "empty-string" | "lastIndex" | "lastIndex-number" | "advance" | "count" | "count-number" | "match" | "match-string" | "position" | "position-number" | "captures" | "capture-string" | "groups" | "replace" | "callback" | "result" | "result-admit" | "append" | "output-admit" | "finish";
+  phase: "input" | "input-admit" | "replacement" | "replacement-admit" | "dispatch" | "fast" | "flags" | "flags-string" | "flags-admit" | "reset" | "exec" | "collect" | "empty" | "empty-string" | "empty-admit" | "lastIndex" | "lastIndex-number" | "advance" | "count" | "count-number" | "match" | "match-string" | "match-admit" | "position" | "position-number" | "captures-admit" | "captures" | "capture-string" | "capture-admit" | "groups" | "replace" | "callback" | "result" | "result-admit" | "append" | "output-admit" | "finish";
   property: PropertyOperationState; conversion?: PrimitiveConversionState; exec?: RegexExecState;
   value?: string; replacement?: string | SandboxClosure; fast?: FastRegexReplacementState;
   global?: boolean; unicode?: boolean; matches: SandboxValue[]; current?: SandboxValue; field?: SandboxValue;
@@ -782,8 +782,13 @@ export async function regexReplace(
     const value = await readReplacementProperty(target, key, budget, context, state.property);
     state.property = {phase: "init"}; return value;
   };
-  const string = (value: SandboxValue) => sandboxString(value, budget, context, undefined,
-    state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+  const string = async (value: SandboxValue) => {
+    const primitive = value !== null && typeof value === "object"
+      ? await objectToPrimitive(value, budget, context, new Set(), "string", false,
+        state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}) : value;
+    if (typeof primitive === "symbol") throw new TypeError("Cannot convert a Symbol value to a string");
+    return String(primitive);
+  };
   const number = (value: SandboxValue) => sandboxNumber(value, budget, context, false,
     state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
   try {
@@ -833,19 +838,25 @@ export async function regexReplace(
       if (state.global) await setSandboxProperty(regex, "lastIndex", 0, budget, true, context, true, state.property);
       state.property = {phase: "init"}; state.phase = "exec";
     }
-    while (["exec", "empty", "empty-string", "lastIndex", "lastIndex-number", "advance"].includes(state.phase)) {
+    while (["exec", "collect", "empty", "empty-string", "empty-admit", "lastIndex", "lastIndex-number", "advance"].includes(state.phase)) {
       if (state.phase === "exec") {
         if (state.exec === undefined) budget.visitNode();
         state.current = await regexExec(regex, value, budget, context, state.exec ??= {phase: "read", property: {phase: "init"}});
         delete state.exec;
         if (state.current === null) {state.phase = "count"; break;}
+        state.phase = "collect";
+      }
+      if (state.phase === "collect") {
         budget.allocateArrayLength(state.matches.length + 1); state.matches.push(state.current);
         state.phase = state.global ? "empty" : "count";
         if (!state.global) break;
       }
       if (state.phase === "empty") {state.field = await read(state.current, "0"); state.phase = "empty-string";}
       if (state.phase === "empty-string") {
-        const match = await string(state.field); delete state.field; delete state.conversion;
+        state.field = await string(state.field); delete state.conversion; state.phase = "empty-admit";
+      }
+      if (state.phase === "empty-admit") {
+        const match = budget.allocateString(state.field as string); delete state.field;
         state.phase = match.length === 0 ? "lastIndex" : "exec";
       }
       if (state.phase === "lastIndex") {state.field = await read(regex, "lastIndex"); state.phase = "lastIndex-number";}
@@ -868,18 +879,25 @@ export async function regexReplace(
       }
       if (state.phase === "match") {state.field = await read(state.current, "0"); state.phase = "match-string";}
       if (state.phase === "match-string") {
-        state.matched = await string(state.field); delete state.field; delete state.conversion; state.phase = "position";
+        state.matched = await string(state.field); delete state.field; delete state.conversion; state.phase = "match-admit";
       }
+      if (state.phase === "match-admit") {budget.allocateString(state.matched!); state.phase = "position";}
       if (state.phase === "position") {state.field = await read(state.current, "index"); state.phase = "position-number";}
       if (state.phase === "position-number") {
         const index = await number(state.field); state.position = Math.min(Math.max(Number.isNaN(index) ? 0 : Math.trunc(index), 0), value.length);
-        delete state.field; delete state.conversion; budget.allocateArrayLength(state.count!); state.phase = "captures";
+        delete state.field; delete state.conversion; state.phase = "captures-admit";
       }
+      if (state.phase === "captures-admit") {budget.allocateArrayLength(state.count!); state.phase = "captures";}
       while (state.captures.length < state.count!) {
         if (state.phase === "captures") {
           budget.visitNode(); state.field = await read(state.current, String(state.captures.length + 1)); state.phase = "capture-string";
         }
-        state.captures.push(state.field === undefined ? undefined : await string(state.field));
+        if (state.phase === "capture-string") {
+          if (state.field !== undefined) state.field = await string(state.field);
+          delete state.conversion; state.phase = "capture-admit";
+        }
+        if (state.field !== undefined) budget.allocateString(state.field as string);
+        state.captures.push(state.field as string | undefined);
         delete state.field; delete state.conversion; state.phase = "captures";
       }
       if (state.phase === "captures") state.phase = "groups";
@@ -922,13 +940,16 @@ export async function regexReplace(
     if (state.phase !== "finish") {state.output += value.slice(state.copiedThrough); state.phase = "finish";}
     return budget.allocateString(state.output);
   } catch (error) {
-    if (["input-admit", "flags-admit", "replacement-admit", "result-admit", "output-admit", "finish"].includes(state.phase) && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+    if (isFatalSandboxError(error) && (
+      ["input-admit", "flags-admit", "replacement-admit", "empty-admit", "match-admit", "capture-admit", "result-admit", "output-admit", "finish"].includes(state.phase) && error.budget === "stringLength" ||
+      ["collect", "captures-admit"].includes(state.phase) && error.budget === "arrayLength"
+    )) resumableBudgetErrors.add(error);
     throw error;
   } finally { release(); }
 }
 
 type SubstitutionState = {
-  phase: "scan" | "get" | "string"; index: number; output: string;
+  phase: "scan" | "get" | "string" | "string-admit"; index: number; output: string;
   property: PropertyOperationState; conversion?: PrimitiveConversionState; field?: SandboxValue;
 };
 
@@ -974,8 +995,18 @@ async function expandReplacement(
           state.field = await readReplacementProperty(groups, replacement.slice(state.index + 2, end), budget, context, state.property);
           state.property = {phase: "init"}; state.phase = "string";
         }
-        if (state.field !== undefined) state.output += await sandboxString(state.field, budget, context, undefined,
-          state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+        if (state.phase === "string") {
+          if (state.field !== undefined) {
+            const value = state.field;
+            const primitive = value !== null && typeof value === "object"
+              ? await objectToPrimitive(value, budget, context, new Set(), "string", false,
+                state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}) : value;
+            if (typeof primitive === "symbol") throw new TypeError("Cannot convert a Symbol value to a string");
+            state.field = String(primitive);
+          }
+          delete state.conversion; state.phase = "string-admit";
+        }
+        if (state.field !== undefined) state.output += budget.allocateString(state.field as string);
         delete state.field; delete state.conversion; state.phase = "scan";
         state.index = end;
         continue;
@@ -1001,6 +1032,10 @@ async function expandReplacement(
       state.index += 1;
     }
     return budget.allocateString(state.output);
+  } catch (error) {
+    if (isFatalSandboxError(error) && error.budget === "stringLength" &&
+      (state.phase === "scan" || state.phase === "string-admit")) resumableBudgetErrors.add(error);
+    throw error;
   } finally {
     release();
   }
@@ -1189,7 +1224,7 @@ async function callStringPattern(
 }
 
 type RegexMatchState = {
-  phase: "input" | "input-admit" | "dispatch" | "fast" | "global" | "flags" | "flags-string" | "flags-admit" | "reset" | "exec" | "match" | "match-string" | "cursor" | "cursor-number" | "advance";
+  phase: "input" | "input-admit" | "dispatch" | "fast" | "global" | "flags" | "flags-string" | "flags-admit" | "reset" | "exec" | "match" | "match-string" | "match-admit" | "collect" | "cursor" | "cursor-number" | "advance";
   property: PropertyOperationState; conversion?: PrimitiveConversionState; exec?: RegexExecState;
   value?: string; global?: boolean; unicode?: boolean; matches: SandboxValue[];
   result?: SandboxValue; field?: SandboxValue; position?: number; collection?: RegexCollectionState; fast?: NonNullable<RegexExecState["builtin"]>;
@@ -1216,8 +1251,6 @@ export async function regexMatch(
     const value = await readReplacementProperty(target, key, budget, context, state.property);
     state.property = {phase: "init"}; return value;
   };
-  const string = (value: SandboxValue) => sandboxString(value, budget, context, undefined,
-    state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
   try {
     if (state.phase === "input") {
       const primitive = input !== null && typeof input === "object"
@@ -1274,8 +1307,18 @@ export async function regexMatch(
       }
       if (state.phase === "match") {state.field = await read(state.result, "0"); state.phase = "match-string";}
       if (state.phase === "match-string") {
-        const text = await string(state.field); delete state.field; delete state.conversion; delete state.result;
+        const value = state.field;
+        const primitive = value !== null && typeof value === "object"
+          ? await objectToPrimitive(value, budget, context, new Set(), "string", false,
+            state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}) : value;
+        if (typeof primitive === "symbol") throw new TypeError("Cannot convert a Symbol value to a string");
+        state.field = String(primitive); delete state.conversion; delete state.result; state.phase = "match-admit";
+      }
+      if (state.phase === "match-admit") {budget.allocateString(state.field as string); state.phase = "collect";}
+      if (state.phase === "collect") {
+        const text = state.field as string;
         budget.allocateArrayLength(state.matches.length + 1); state.matches.push(text);
+        delete state.field;
         state.phase = text.length === 0 ? "cursor" : "exec";
       }
       if (state.phase === "cursor") {state.field = await read(regex, "lastIndex"); state.phase = "cursor-number";}
@@ -1291,7 +1334,10 @@ export async function regexMatch(
       }
     }
   } catch (error) {
-    if ((state.phase === "input-admit" || state.phase === "flags-admit") && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+    if (isFatalSandboxError(error) && (
+      ["input-admit", "flags-admit", "match-admit"].includes(state.phase) && error.budget === "stringLength" ||
+      state.phase === "collect" && error.budget === "arrayLength"
+    )) resumableBudgetErrors.add(error);
     throw error;
   } finally { release(); }
 }

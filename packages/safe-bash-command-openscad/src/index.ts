@@ -180,7 +180,7 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
             check();
             const controls = { ...limits, maxOutputBytes: limits.maxOutputBytes - outputBytes, signal: context.signal };
             let camera: Camera | undefined;
-            if ((output.format === "png" || output.format === "html") && (args.camera || args.projection || options.camera)) {
+            if ((output.format === "png" || output.format === "html" || output.format === "pov") && (args.camera || args.projection || options.camera)) {
               camera = args.camera || !options.camera ? imageCamera(geometry!, args) : options.camera;
               if (args.projection) camera = { ...camera, projection: args.projection };
             }
@@ -188,7 +188,7 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
             else if (output.format === "csg") bytes = new TextEncoder().encode(csg);
             else if (output.format === "png") bytes = encodePng(await renderImage(geometry!, { ...controls, width: args.width, height: args.height, ...(camera ? { camera } : {}) }), controls.maxOutputBytes);
             else if (output.format === "html") bytes = new TextEncoder().encode(await exportHtml(geometry!, { ...controls, ...(camera ? { camera } : {}), ...(args.title !== undefined ? { title: args.title } : {}) }));
-            else bytes = await exportGeometry(geometry!, { ...controls, format: output.format, ...(args.title !== undefined ? { title: args.title } : {}), pdf: {
+            else bytes = await exportGeometry(geometry!, { ...controls, format: output.format, ...(camera ? { camera } : {}), ...(args.title !== undefined ? { title: args.title } : {}), pdf: {
               filename: args.input === "-" ? "stdin.scad" : args.input.split("/").at(-1)!, ...options.pdf,
               ...(args.title !== undefined ? { title: args.title } : {}), ...args.pdf
             }, svg: { ...options.svg, ...args.svg } });

@@ -15,6 +15,42 @@ async function run(args: string[], source = "cube([2,3,4]);", options: OpenScadC
 }
 
 test.each([
+  { args: ["model.scad", "-o", "out.pov"] },
+  { args: ["-", "-o", "-", "--export-format=pov"] }
+])("exports a standalone POV-Ray scene through files and streams: $args", async ({ args }) => {
+  const result = await run(args, 'color([1,0,0,0.5]) cube(2);');
+  expect(result.exitCode).toBe(0);
+  const source = new TextDecoder().decode(args.includes("out.pov") ? await readFuseFile(result.fs, "/out.pov") : result.stdout);
+  expect(source).toContain("#version 3.7;");
+  expect(source).toContain("polygon { 4,");
+  expect(source).toContain("rgbf <1,0,0,0.5>");
+  expect(source).not.toContain("#include");
+});
+
+test("forwards SDK and overriding CLI cameras to POV-Ray", async () => {
+  const options: OpenScadCommandsOptions = { camera: { eye: [0,0,20], target: [0,0,0], up: [1,0,0], height: 10, projection: "perspective" } };
+  const sdk = await run(["model.scad", "-o", "-", "--export-format=pov"], "cube(2);", options);
+  expect(sdk.exitCode).toBe(0);
+  expect(new TextDecoder().decode(sdk.stdout)).toContain("location <0,0,20>");
+  expect(new TextDecoder().decode(sdk.stdout)).toContain("perspective");
+  const projection = await run(["model.scad", "-o", "-", "--export-format=pov", "--projection=o"], "cube(2);", options);
+  expect(projection.exitCode).toBe(0);
+  expect(new TextDecoder().decode(projection.stdout)).toContain("up <1,0,0> * (10)");
+  const cli = await run(["model.scad", "-o", "-", "--export-format=pov", "--camera=20,-30,10,0,0,0", "--projection=p"], "cube(2);", options);
+  expect(cli.exitCode).toBe(0);
+  expect(new TextDecoder().decode(cli.stdout)).toContain("location <20,-30,10>");
+});
+
+test("reports planar POV-Ray and output-budget failures", async () => {
+  const planar = await run(["model.scad", "-o", "out.pov"], "square(2);");
+  expect(planar.exitCode).toBe(1);
+  expect(planar.stderr).toContain("pov export requires 3D geometry");
+  const limited = await run(["model.scad", "-o", "out.pov"], "cube(2);", { limits: { maxOutputBytes: 40 } });
+  expect(limited.exitCode).toBe(1);
+  expect(limited.stderr).toContain("output byte limit");
+});
+
+test.each([
   { args: ["model.scad", "-o", "out.wrl"] },
   { args: ["-", "-o", "-", "--export-format=wrl"] }
 ])("exports VRML through files and standard streams: $args", async ({ args }) => {

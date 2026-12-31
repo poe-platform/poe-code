@@ -11,6 +11,7 @@ openscad mount.scad -o mount.png --imgsize=1200,900
 openscad mount.scad -o mount.html --title 'Mounting bracket'
 openscad mount.scad -o mount.csg
 openscad mount.scad -o mount.wrl
+openscad mount.scad -o mount.pov --camera=30,-40,25,0,0,0
 openscad profile.scad -o profile.svg
 openscad profile.scad -o profile.pdf -O export-pdf/paper-size=letter
 ```
@@ -22,7 +23,7 @@ openscad profile.scad -o profile.pdf -O export-pdf/paper-size=letter
   bundled Liberation Sans, Serif and Mono in regular, bold, italic and bold italic styles.
 - Height maps, STL/OFF/OBJ and SVG/DXF imports.
 - 3MF import and export with model colors and component transforms.
-- STL, OFF, OBJ, AMF, 3MF, VRML, PDF, SVG and DXF model exports, plus PNG and HTML.
+- STL, OFF, OBJ, AMF, 3MF, VRML, POV-Ray, PDF, SVG and DXF model exports, plus PNG and HTML.
 - Multiple `-o` outputs share one model evaluation per preview/render mode.
 - Evaluated CSG source export without tessellating the model or opening its geometry assets.
 - Configurable input, output, geometry, evaluation and image limits; cancellation.
@@ -67,6 +68,11 @@ dependency output.
 A `-` input reads stdin; `-o -` writes stdout and requires
 `--export-format`.
 
+POV-Ray output (`.pov`) is a standalone scene with geometry, materials, lights
+and a fitted camera, requiring no external include files. PNG, HTML and POV-Ray
+share `--camera`, `--projection` and the SDK's `camera` option. An explicit CLI
+camera replaces the SDK camera; a CLI projection alone retains its pose.
+
 Echo and CSG exports (`-o out.echo`, `-o out.csg`) default `$preview`
 to `true`. `--render` selects `false`, and `--preview` selects `true`; preview
 wins when both flags are supplied. Source assignments and plugin `defines`
@@ -95,7 +101,7 @@ explicit CLI settings override SDK values. Bounds include the stroke and round
 outward to whole millimeters. Colors accept CSS names and hex values; external
 paint-server URLs are not supported. Use `--help-export` for all settings.
 
-Solid exports (STL, OFF, OBJ, AMF, 3MF, VRML, PDF, SVG and DXF) ignore `--preview` and
+Solid exports (STL, OFF, OBJ, AMF, 3MF, VRML, POV-Ray, PDF, SVG and DXF) ignore `--preview` and
 `--render`, including when combined with echo or image output. They evaluate
 with `$preview=false` unless the source, plugin `defines`, or `-D` overrides it.
 

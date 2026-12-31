@@ -26,13 +26,13 @@ export interface Arguments {
 export const help = `Usage: openscad [options] input.scad
 
   -o FILE                  Export a model, image or standalone HTML viewer
-  --export-format FORMAT   stl, asciistl, off, obj, amf, 3mf, wrl, pdf, svg, dxf, png, html, echo, csg
+  --export-format FORMAT   stl, asciistl, off, obj, amf, 3mf, wrl, pov, pdf, svg, dxf, png, html, echo, csg
   -O SECTION/KEY=VALUE     PDF and SVG export settings; see --help-export
   -D NAME=EXPRESSION       Override a model parameter; may be repeated
   -p FILE -P SET           Load a saved customizer parameter set
   --imgsize WIDTH,HEIGHT   PNG dimensions (default 800,600)
-  --camera VALUES          PNG/HTML eye,target (6) or target,rotation,distance (7)
-  --projection o|p         Orthographic or perspective PNG/HTML view
+  --camera VALUES          PNG/HTML/POV eye,target (6) or target,rotation,distance (7)
+  --projection o|p         Orthographic or perspective PNG/HTML/POV view
   --viewall --autocenter   Fit the model in the image (the default)
   --title TEXT             Model or HTML title
   -d FILE                  Write Makefile dependencies
@@ -174,7 +174,7 @@ export function parseArguments(args: readonly string[]): Arguments {
   for (const filename of outputs) {
     let selected = (format ?? filename.slice(filename.lastIndexOf(".") + 1)).toLowerCase();
     if (selected === "binstl") selected = "stl";
-    if (!["stl", "asciistl", "off", "obj", "amf", "3mf", "wrl", "pdf", "svg", "dxf", "png", "html", "echo", "csg"].includes(selected)) throw new Error(`unsupported export format '${selected}'`);
+    if (!["stl", "asciistl", "off", "obj", "amf", "3mf", "wrl", "pov", "pdf", "svg", "dxf", "png", "html", "echo", "csg"].includes(selected)) throw new Error(`unsupported export format '${selected}'`);
     if (!filename) throw new Error("output filename must not be empty");
     result.outputs.push({ filename, format: selected as OutputFormat });
   }

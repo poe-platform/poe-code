@@ -1,22 +1,22 @@
 import type { AgentHost } from "./agents.js";
-import { isSandboxSharedArrayBuffer, receiveSharedArrayBufferStorage } from "../../src/interp/shared-array-buffer.js";
-import { sandboxNumber } from "../../src/interp/string-coercion.js";
-import { isSandboxClosure, isSandboxPromise } from "../../src/interp/values.js";
-import {SourceModuleGraph, type SourceResolver} from "../../src/modules/source-graph.js";
-import {createModuleEnvironment} from "../../src/modules/registry.js";
-import {parseSourceModule} from "../../src/parse/source-module.js";
-import { arrayBufferDetached, isSandboxArrayBuffer } from "../../src/interp/array-buffer.js";
-import { parseEvalScript } from "../../src/parse/parser.js";
-import { Budget, SandboxError, type BudgetOptions, type CompileOwner } from "../../src/interp/budget.js";
-import { createBuiltinBindings } from "../../src/interp/globals.js";
-import { interpret, Scope, type InterpreterValue } from "../../src/interp/interpreter.js";
-import { getRealmGlobalObject } from "../../src/interp/intrinsics.js";
-import { SandboxJobQueue } from "../../src/interp/jobs.js";
-import { createIntrinsicObject, getSandboxPrototype, registerIntrinsicFunction, releaseObjectPrototype, setSandboxPrototype } from "../../src/interp/object-model.js";
-import { createSandboxClosure, type SandboxClosure, type SandboxValue, type SandboxObject } from "../../src/interp/values.js";
-import { observedSandboxPromises, SandboxPromiseRejectionTracker, withSandboxPromiseRejectionTracker } from "../../src/interp/promise-tracker.js";
-import { sandboxString } from "../../src/interp/string-coercion.js";
-import { runResources, type RunResources } from "../../src/interp/resources.js";
+import { isSandboxSharedArrayBuffer, receiveSharedArrayBufferStorage } from "../../dist/interp/shared-array-buffer.js";
+import { sandboxNumber } from "../../dist/interp/string-coercion.js";
+import { isSandboxClosure, isSandboxPromise } from "../../dist/interp/values.js";
+import {SourceModuleGraph, type SourceResolver} from "../../dist/modules/source-graph.js";
+import {createModuleEnvironment} from "../../dist/modules/registry.js";
+import {parseSourceModule} from "../../dist/parse/source-module.js";
+import { arrayBufferDetached, isSandboxArrayBuffer } from "../../dist/interp/array-buffer.js";
+import { parseEvalScript } from "../../dist/parse/parser.js";
+import { Budget, SandboxError, type BudgetOptions, type CompileOwner } from "../../dist/interp/budget.js";
+import { createBuiltinBindings } from "../../dist/interp/globals.js";
+import { interpret, Scope, type InterpreterValue } from "../../dist/interp/interpreter.js";
+import { getRealmGlobalObject } from "../../dist/interp/intrinsics.js";
+import { SandboxJobQueue } from "../../dist/interp/jobs.js";
+import { createIntrinsicObject, getSandboxPrototype, registerIntrinsicFunction, releaseObjectPrototype, setSandboxPrototype } from "../../dist/interp/object-model.js";
+import { createSandboxClosure, type SandboxClosure, type SandboxValue, type SandboxObject } from "../../dist/interp/values.js";
+import { observedSandboxPromises, SandboxPromiseRejectionTracker, withSandboxPromiseRejectionTracker } from "../../dist/interp/promise-tracker.js";
+import { sandboxString } from "../../dist/interp/string-coercion.js";
+import { runResources, type RunResources } from "../../dist/interp/resources.js";
 
 export type ScriptOutcome =
   | { status: "normal"; value: InterpreterValue }

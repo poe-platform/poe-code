@@ -1,15 +1,15 @@
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 import { build } from "esbuild";
-import type { BudgetOptions } from "../../src/interp/budget.js";
+import type { BudgetOptions } from "../../dist/interp/budget.js";
 
-// Compile current source once, before any conformance execution deadline starts.
+// Bundle the harness and built runtime before any execution deadline starts.
 // Each agent still receives a fresh worker, realm, budget, and message queue.
 const bundled = await build({
   entryPoints: [fileURLToPath(new URL("./agent-worker.ts", import.meta.url))],
   alias: {
-    "#safe-js-platform": fileURLToPath(new URL("../../src/platform/node.ts", import.meta.url)),
-    "#safe-js-atomic-wait": fileURLToPath(new URL("../../src/platform/atomic-wait-node.ts", import.meta.url))
+    "#safe-js-platform": fileURLToPath(new URL("../../dist/platform/node.js", import.meta.url)),
+    "#safe-js-atomic-wait": fileURLToPath(new URL("../../dist/platform/atomic-wait-node.js", import.meta.url))
   },
   bundle: true, platform: "node", format: "esm", write: false, minify: true, keepNames: true
 });

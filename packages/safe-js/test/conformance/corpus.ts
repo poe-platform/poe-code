@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readFile, realpath, readdir } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
-import type { BudgetOptions } from "../../src/interp/budget.js";
+import type { BudgetOptions } from "../../dist/interp/budget.js";
 import { discoverTest262 } from "./discover.js";
 import type { executeTest262 } from "./execute.js";
 import { prepareTest262 } from "./metadata.js";

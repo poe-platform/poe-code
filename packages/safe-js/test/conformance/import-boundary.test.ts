@@ -1,9 +1,9 @@
 import { expect, it, vi } from "vitest";
 
-vi.mock("../../src/interp/object-model.js", () => {
+vi.mock("../../dist/interp/object-model.js", () => {
   throw new Error("Parent reporting must not import the guest runtime");
 });
-vi.mock("../../src/interp/values.js", () => {
+vi.mock("../../dist/interp/values.js", () => {
   throw new Error("Parent reporting must not import the guest runtime");
 });
 

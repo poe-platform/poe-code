@@ -1,7 +1,7 @@
 import { open, readFile } from "node:fs/promises";
 import { isDeepStrictEqual, parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
-import type { BudgetOptions } from "../../src/interp/budget.js";
+import type { BudgetOptions } from "../../dist/interp/budget.js";
 import { runTest262Corpus, enumerateTest262, type CorpusEntry } from "./corpus.js";
 import { aggregateReports, type SelectionReport } from "./report.js";
 

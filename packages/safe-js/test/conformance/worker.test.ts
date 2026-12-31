@@ -1,9 +1,9 @@
-import {createRootedSourceResolver} from "../../src/modules/source-files.js";
+import {createRootedSourceResolver} from "../../dist/modules/source-files.js";
 import { beforeEach, expect, it, vi } from "vitest";
 import { executeTest262 } from "./execute.js";
 import { executeWorkerRequest } from "./worker.js";
 
-vi.mock("../../src/modules/source-files.js", () => ({createRootedSourceResolver:vi.fn()}));
+vi.mock("../../dist/modules/source-files.js", () => ({createRootedSourceResolver:vi.fn()}));
 vi.mock("./execute.js", () => ({ executeTest262: vi.fn() }));
 beforeEach(() => vi.clearAllMocks());
 const request = { type: "execute", id: "variant-1", filename: "sample.js", source: "0", mode: "strict", harness: [["assert.js", "0"]], timeoutMs: 3000 };

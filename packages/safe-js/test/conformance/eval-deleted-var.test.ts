@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
 import { createTest262Realm } from "./realm.js";
-import { run } from "../../src/run.js";
-import { dump } from "../../src/dump.js";
-import { restore } from "../../src/restore.js";
+import { run } from "../../dist/run.js";
+import { dump } from "../../dist/dump.js";
+import { restore } from "../../dist/restore.js";
 
 // ECMA-262 2025 14.3.2.1: a var declaration without an initializer
 // returns empty; it neither resolves nor assigns its binding at evaluation.

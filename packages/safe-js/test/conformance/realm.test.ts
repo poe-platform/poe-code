@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { isSandboxPromise } from "../../src/interp/values.js";
+import { SandboxError } from "../../dist/interp/budget.js";
+import { isSandboxPromise } from "../../dist/interp/values.js";
 import { createTest262Realm } from "./realm.js";
 
 it("shares lexical state across scripts but isolates test realms", async () => {
@@ -25,11 +26,12 @@ it("distinguishes parse and runtime errors without losing the thrown value", asy
   } finally { await realm.dispose(); }
 });
 
-it("does not classify a resource limit as a guest negative-test error", async () => {
+it("uses the built runtime and does not classify its resource limit as a guest negative-test error", async () => {
   const realm = createTest262Realm({ maxSteps: 10 });
   try {
-    expect(await realm.evaluate("while(true){}"))
-      .toMatchObject({ status: "host-error" });
+    const result = await realm.evaluate("while(true){}");
+    expect(result).toMatchObject({ status: "host-error" });
+    expect(result.status === "host-error" && result.error).toBeInstanceOf(SandboxError);
   } finally { await realm.dispose(); }
 });
 

@@ -1,5 +1,5 @@
-import { getSandboxDataProperty } from "../../src/interp/object-model.js";
-import { isSandboxClosure, type SandboxValue } from "../../src/interp/values.js";
+import { getSandboxDataProperty } from "../../dist/interp/object-model.js";
+import { isSandboxClosure, type SandboxValue } from "../../dist/interp/values.js";
 import type { PreparedTest262 } from "./metadata.js";
 import type { ScriptOutcome } from "./realm.js";
 

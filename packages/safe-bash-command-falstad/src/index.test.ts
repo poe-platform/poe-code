@@ -4,6 +4,7 @@ import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs";
 import { readFuseFile, writeFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import { createCommandArguments, toByteSource } from "@poe-platform/safe-bash/contracts";
 import { createFalstadCommand, falstadCommands, type FalstadCommandsOptions } from "./index.js";
+import motorRotation from "../../safe-bash-circuit-engine/src/dc-motor-rotation.native.json" with { type: "json" };
 
 const source = "R 0 0 -32 0 0 0 40 5 0\nr 0 0 100 0 0 1000\nr 100 0 100 80 0 1000\ng 100 80 100 96 0";
 
@@ -24,6 +25,17 @@ test("renders stdin to SVG and virtual input files to JSON measurements", async 
   expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
   const data = JSON.parse(new TextDecoder().decode(await readFuseFile(result.fs, "/state.json")));
   expect(data.elements[1].current).toBeCloseTo(0.0025, 9);
+});
+
+test.each(motorRotation.cases)("renders native DC motor rotation through CLI SVG: $name", async entry => {
+  for (const frame of entry.frames) {
+    const result = await run(entry.source, ["input.falstad", "--format", "svg", "--time", String(frame.step * .001)]);
+    expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+    // Recorded native displacement, normalized to the product's rotation sign.
+    const rotation = (entry.initialAngle - frame.angle) * entry.gearRatio;
+    const degrees = Number(result.stdout.match(/data-motor-rotor="true" transform="rotate\(([-\d.]+)/)?.[1]);
+    expect(degrees).toBeCloseTo(rotation * 180 / Math.PI, 3);
+  }
 });
 
 test.each(["stdin", "file", "output file"])("imports escaped custom logic names through %s", async route => {

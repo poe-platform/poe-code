@@ -2060,7 +2060,8 @@ export class CircuitSimulation {
         const previous = this.state.elements[i]!, trial = motorTrials.get(i)!;
         amperes = trial.current;
         const angularVelocity = trial.angularVelocity;
-        const rotorAngle = (previous.rotorAngle! + previous.angularVelocity! * timeStep / e.params[6]!) % (2 * Math.PI);
+        // rotorAngle is the displayed angle; native drawing scales shaft motion by the gear ratio.
+        const rotorAngle = (previous.rotorAngle! + previous.angularVelocity! * timeStep * e.params[6]!) % (2 * Math.PI);
         if (![angularVelocity, rotorAngle].every(Number.isFinite)) throw new Error("circuit numerical overflow");
         motor = { angularVelocity, rotorAngle };
       }

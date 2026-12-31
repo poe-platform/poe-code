@@ -5,7 +5,7 @@ import { randomNumbers } from "./random.js";
 export interface Builtin {
   parameters: readonly string[];
   variadic?: boolean;
-  evaluate: (args: ScadValue[], allocate: (count: number) => void, names?: readonly (string | undefined)[]) => ScadValue | Generator<void, ScadValue>;
+  evaluate: (args: ScadValue[], allocate: (count: number) => void, warn: (message: string) => void, names?: readonly (string | undefined)[]) => ScadValue | Generator<void, ScadValue>;
 }
 
 const unaryMath: Readonly<Record<string, (value: number) => number>> = {
@@ -16,7 +16,7 @@ const unaryMath: Readonly<Record<string, (value: number) => number>> = {
 };
 
 export const builtins: Readonly<Record<string, Builtin>> = {
-  object: { parameters: [], variadic: true, evaluate: (args, allocate, names = []) => {
+  object: { parameters: [], variadic: true, evaluate: (args, allocate, _warn, names = []) => {
     const members = new Map<string, ScadValue>();
     for (let i = 0; i < args.length; i++) {
       const name = names[i], value = args[i];
@@ -50,7 +50,12 @@ export const builtins: Readonly<Record<string, Builtin>> = {
     return randomNumbers(Math.min(min, max), Math.max(min, max), count, typeof seed === "number" ? seed : Math.floor(Math.random() * 2147483647));
   } },
   ...Object.fromEntries(Object.entries(unaryMath).map(([name, operation]) => [name, {
-    parameters: [], variadic: true, evaluate: (args: ScadValue[]) => args.length === 1 && typeof args[0] === "number" ? operation(args[0]) : undefined
+    parameters: [], variadic: true, evaluate: (args: ScadValue[], _allocate: (count: number) => void, warn: (message: string) => void) => {
+      if (args.length !== 1) { warn(`${name}() number of parameters does not match: expected 1, found ${args.length}`); return undefined; }
+      const value = args[0];
+      if (typeof value !== "number") { warn(`${name}() parameter could not be converted: argument 0: expected number, found ${valueType(value)} (${formatValue(value)})`); return undefined; }
+      return operation(value);
+    }
   }])),
   pow: { parameters: [], variadic: true, evaluate: args => {
     const [x, y] = args;

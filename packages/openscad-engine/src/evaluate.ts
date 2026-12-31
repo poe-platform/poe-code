@@ -333,7 +333,8 @@ class Evaluator {
           const name = builtin.parameters[i]!;
           if (name.startsWith("$") && !(i in values)) values[i] = lookup(scope, name)?.value;
         }
-        const result = builtin.variadic ? builtin.evaluate(args.map(argument => argument.value), this.allocate, args.map(argument => argument.name)) : builtin.evaluate(values, this.allocate);
+        const warn = (message: string): void => this.warn(message, location);
+        const result = builtin.variadic ? builtin.evaluate(args.map(argument => argument.value), this.allocate, warn, args.map(argument => argument.name)) : builtin.evaluate(values, this.allocate, warn);
         return result && typeof result === "object" && "next" in result ? yield* result : result;
       }
     }

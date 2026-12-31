@@ -1,0 +1,29 @@
+{
+  "versions": ["OpenSCAD 2021.01", "OpenSCAD 2026.11-RC1"],
+  "invalidArguments": [
+    {"arguments": "\"x\"", "warning": "parameter could not be converted: argument 0: expected number, found string (\"x\")"},
+    {"arguments": "true", "warning": "parameter could not be converted: argument 0: expected number, found bool (true)"},
+    {"arguments": "undef", "warning": "parameter could not be converted: argument 0: expected number, found undefined (undef)"},
+    {"arguments": "[]", "warning": "parameter could not be converted: argument 0: expected number, found vector ([])"},
+    {"arguments": "[1]", "warning": "parameter could not be converted: argument 0: expected number, found vector ([1])"},
+    {"arguments": "", "warning": "number of parameters does not match: expected 1, found 0"},
+    {"arguments": "1,2", "warning": "number of parameters does not match: expected 1, found 2"}
+  ],
+  "numericArguments": [-1, 0, 1, 2],
+  "numericControls": [
+    {"function": "abs", "echoes": ["ECHO: 1", "ECHO: 0", "ECHO: 1", "ECHO: 2"]},
+    {"function": "sign", "echoes": ["ECHO: -1", "ECHO: 0", "ECHO: 1", "ECHO: 1"]},
+    {"function": "floor", "echoes": ["ECHO: -1", "ECHO: 0", "ECHO: 1", "ECHO: 2"]},
+    {"function": "ceil", "echoes": ["ECHO: -1", "ECHO: 0", "ECHO: 1", "ECHO: 2"]},
+    {"function": "round", "echoes": ["ECHO: -1", "ECHO: 0", "ECHO: 1", "ECHO: 2"]},
+    {"function": "sqrt", "echoes": ["ECHO: nan", "ECHO: 0", "ECHO: 1", "ECHO: 1.41421"]},
+    {"function": "exp", "echoes": ["ECHO: 0.367879", "ECHO: 1", "ECHO: 2.71828", "ECHO: 7.38906"]},
+    {"function": "ln", "echoes": ["ECHO: nan", "ECHO: -inf", "ECHO: 0", "ECHO: 0.693147"]},
+    {"function": "sin", "echoes": ["ECHO: -0.0174524", "ECHO: 0", "ECHO: 0.0174524", "ECHO: 0.0348995"]},
+    {"function": "cos", "echoes": ["ECHO: 0.999848", "ECHO: 1", "ECHO: 0.999848", "ECHO: 0.999391"]},
+    {"function": "tan", "echoes": ["ECHO: -0.0174551", "ECHO: 0", "ECHO: 0.0174551", "ECHO: 0.0349208"]},
+    {"function": "asin", "echoes": ["ECHO: -90", "ECHO: 0", "ECHO: 90", "ECHO: nan"]},
+    {"function": "acos", "echoes": ["ECHO: 180", "ECHO: 90", "ECHO: 0", "ECHO: nan"]},
+    {"function": "atan", "echoes": ["ECHO: -45", "ECHO: 0", "ECHO: 45", "ECHO: 63.4349"]}
+  ]
+}

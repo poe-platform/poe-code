@@ -1,4 +1,4 @@
-import { binary, compare, formatValue, valueType, type ScadValue } from "./values.js";
+import { binary, compare, formatValue, rangeValues, valueType, type ScadValue } from "./values.js";
 import { sinDegrees, cosDegrees, tanDegrees, inverseDegrees, fragments } from "./math.js";
 import { randomNumbers } from "./random.js";
 
@@ -79,16 +79,24 @@ export const builtins: Readonly<Record<string, Builtin>> = {
     allocate(args.length);
     const pending = args.slice().reverse(), result: string[] = [];
     let steps = 0;
+    const append = (value: number): void => {
+      const code = Math.trunc(value);
+      if (code < 1 || value > 0x10ffff || code >= 0xd800 && code <= 0xdfff || !Number.isFinite(code)) return;
+      const character = String.fromCodePoint(code);
+      allocate(character.length); result.push(character);
+    };
     while (pending.length) {
       if (++steps % 4096 === 0) yield;
       const value = pending.pop();
       if (Array.isArray(value)) {
         allocate(value.length);
         for (let i = value.length - 1; i >= 0; i--) pending.push(value[i]);
-      } else if (typeof value === "number" && value >= 1 && value <= 0x10ffff) {
-        const character = String.fromCodePoint(Math.trunc(value));
-        allocate(character.length); result.push(character);
-      }
+      } else if (value && typeof value === "object" && value.kind === "range") {
+        for (const code of rangeValues(value)) {
+          if (++steps % 4096 === 0) yield;
+          allocate(1); append(code);
+        }
+      } else if (typeof value === "number") append(value);
     }
     return result.join("");
   } },

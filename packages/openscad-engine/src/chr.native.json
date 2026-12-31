@@ -1,0 +1,55 @@
+{
+  "reference": "OpenSCAD 2026.11-RC1",
+  "cases": [
+    {
+      "name": "ascending",
+      "source": "s=chr([65:68]);echo(s);",
+      "output": "ECHO: \"ABCD\"\n"
+    },
+    {
+      "name": "descending",
+      "source": "s=chr([68:-1:65]);echo(s);",
+      "output": "ECHO: \"DCBA\"\n"
+    },
+    {
+      "name": "fractional",
+      "source": "s=chr([65.2:0.3:66.1]);echo(s);",
+      "output": "ECHO: \"AAA\"\n"
+    },
+    {
+      "name": "nested",
+      "source": "s=chr([64,[65:67]],[68:-1:65],69);echo(s);",
+      "output": "ECHO: \"@ABCDCBAE\"\n"
+    },
+    {
+      "name": "invalid-numbers",
+      "source": "s=chr([-1:1:2],0,0.5,1.5,55296,57343,1114111,1114112,1/0,0/0);echo(s);",
+      "output": "ECHO: \"\u0001\u0002\u0001􏿿\"\n"
+    },
+    {
+      "name": "infinite-step",
+      "source": "s=chr([65:1/0:70],[70:-1/0:65]);echo(s);",
+      "output": "ECHO: \"AF\"\n"
+    },
+    {
+      "name": "invalid-types",
+      "source": "s=chr(\"ABC\",true,undef,object(a=65),function()65);echo(s);",
+      "output": "ECHO: \"\"\n"
+    },
+    {
+      "name": "empty",
+      "source": "s=chr();echo(s);",
+      "output": "ECHO: \"\"\n"
+    },
+    {
+      "name": "endpoint",
+      "source": "s=chr([65:0.1:65.3]);echo(s);",
+      "output": "ECHO: \"AAA\"\n"
+    },
+    {
+      "name": "fractional-boundaries",
+      "source": "echo(chr(0.99,1.99,55295.99,55296.01,57343.99,57344.01,1114111.99));",
+      "output": "ECHO: \"\u0001퟿\"\n"
+    }
+  ]
+}

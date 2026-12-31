@@ -5,7 +5,7 @@ import { fontBuiltins } from "./font-builtins.js";
 import { OpenTypeFont } from "./opentype.js";
 import { geometryParameters, type SceneNode } from "./scene.js";
 import { loadSources, type SourceOptions } from "./sources.js";
-import { binary, formatValue, objectMember, truth, valueType, type ScadFunction, type ScadObject, type ScadValue, type Scope } from "./values.js";
+import { binary, formatValue, objectMember, rangeValues, truth, valueType, type ScadFunction, type ScadObject, type ScadValue, type Scope } from "./values.js";
 
 export interface EvaluateOptions extends SourceOptions {
   defines?: Readonly<Record<string, ScadValue>>;
@@ -359,18 +359,7 @@ class Evaluator {
     if (Array.isArray(value) || typeof value === "string") { yield* value; return; }
     if (typeof value === "object" && value.kind === "object") { yield* value.members.keys(); return; }
     if (typeof value === "object" && value.kind === "range") {
-      if (!Number.isFinite(value.start) || !Number.isFinite(value.end) || Number.isNaN(value.step) || value.step === 0) return;
-      if (value.step > 0 ? value.start > value.end : value.start < value.end) return;
-      if (!Number.isFinite(value.step)) { yield value.start; return; }
-      const intervals = (value.end - value.start) / value.step;
-      // Permit one representable rounding step at the endpoint. A fixed
-      // tolerance adds iterations to ranges whose endpoint is genuinely short.
-      const rounded = new DataView(new ArrayBuffer(8));
-      rounded.setFloat64(0, intervals === 0 ? 0 : intervals);
-      rounded.setBigUint64(0, rounded.getBigUint64(0) + 1n);
-      const count = intervals === Infinity ? Infinity : Math.floor(rounded.getFloat64(0)) + 1;
-      for (let i = 0; i < count; i++) yield value.start + value.step * i;
-      return;
+      yield* rangeValues(value); return;
     }
     yield value;
   }

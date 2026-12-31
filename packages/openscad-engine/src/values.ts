@@ -1,6 +1,20 @@
 import type { Expression, Parameter, Statement } from "./ast.js";
 
 export interface ScadRange { kind: "range"; start: number; step: number; end: number }
+export function *rangeValues(value: ScadRange): Generator<number> {
+  if (!Number.isFinite(value.start) || !Number.isFinite(value.end) || Number.isNaN(value.step) || value.step === 0) return;
+  if (value.step > 0 ? value.start > value.end : value.start < value.end) return;
+  if (!Number.isFinite(value.step)) { yield value.start; return; }
+  const intervals = (value.end - value.start) / value.step;
+  // Permit one representable rounding step at the endpoint. A fixed
+  // tolerance adds iterations to ranges whose endpoint is genuinely short.
+  const rounded = new DataView(new ArrayBuffer(8));
+  rounded.setFloat64(0, intervals === 0 ? 0 : intervals);
+  rounded.setBigUint64(0, rounded.getBigUint64(0) + 1n);
+  const count = intervals === Infinity ? Infinity : Math.floor(rounded.getFloat64(0)) + 1;
+  for (let i = 0; i < count; i++) yield value.start + value.step * i;
+}
+
 export interface ScadFunction { kind: "function"; parameters: Parameter[]; body: Expression; scope: Scope; receiver?: ScadObject }
 export interface ScadBuiltin { kind: "builtin"; name: string }
 export interface ScadObject { kind: "object"; members: Map<string, ScadValue> }

@@ -412,6 +412,16 @@ test("refines twisted extrusion edges without breaking equal-edge symmetry", asy
   expect(sideVertices(capped)).toBe(48);
 });
 
+test("keeps cap triangulation out of twisted extrusion side profiles", async () => {
+  for (const [profile, volume] of [["rotate(30)square([2,3]);",68.1538818],
+    ["polygon([[0,0],[4,1],[2,3]]);",63.6004257],
+    ["difference(){square(5);translate([1,1])square(3);}",194.5217391]] as const) {
+    const result = await mesh("linear_extrude(10,twist=90,slices=3,segments=0)" + profile);
+    expect(meshVolume(result), profile).toBeCloseTo(volume, 3);
+    expectClosed(result);
+  }
+});
+
 test("revolves profiles with closed axis vertices and partial-angle caps", async () => {
   const full = await mesh("rotate_extrude($fn=12) translate([2,0])square([1,3]);");
   expectClosed(full);

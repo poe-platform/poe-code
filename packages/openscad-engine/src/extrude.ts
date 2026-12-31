@@ -3,10 +3,12 @@ import { subtract, type Mesh, type Region, type Vec2, type Vec3 } from "./mesh.j
 import { cosDegrees, sinDegrees } from "./math.js";
 import { boundaryEdges, triangulateRegion } from "./triangulate.js";
 import { weldMesh } from "./topology.js";
+import { booleanRegion } from "./regions.js";
 
 export function* linearExtrude(region: Region, height: number, direction: Vec3, center: boolean, twist: number, slices: number | undefined, scale: Vec2, segments: number | undefined, quality: [number, number, number], budget: GeometryBudget): Generator<void, Mesh> {
   const result: Mesh = { dimension: 3, vertices: [], faces: [] };
   if (![height, twist, ...scale, ...direction].every(Number.isFinite) || height <= 0 || direction[2] <= 0 || scale.some(n => n < 0)) return result;
+  region = yield* booleanRegion("union", region, { dimension: 2, contours: [] }, budget);
   if (slices === undefined || !Number.isFinite(slices)) {
     let radius = 0;
     for (const contour of region.contours) for (const point of contour) { if (budget.step()) yield; radius = Math.max(radius, Math.hypot(...point)); }
@@ -55,25 +57,52 @@ export function* linearExtrude(region: Region, height: number, direction: Vec3, 
     }
     refined.contours.push(points);
   }
-  const cap = yield* triangulateRegion(refined, budget), boundary = yield* boundaryEdges(cap, budget);
-  const count = cap.vertices.length;
+  const cap = yield* triangulateRegion(refined, budget), points: Vec2[] = [], boundary: [number, number][] = [];
+  const profileIndices = new Map<string, number>();
+  for (const contour of refined.contours) {
+    const start = points.length;
+    for (let i = 0; i < contour.length; i++) {
+      if (budget.step()) yield;
+      const point = contour[i]!;
+      profileIndices.set(`${point[0]},${point[1]}`, points.length);
+      boundary.push([points.length, start + (i + 1) % contour.length]); points.push(point);
+    }
+  }
+  const count = points.length;
   budget.allocate(count * (slices + 1), cap.faces.length * 2 + boundary.length * slices * 2);
   for (let layer = 0; layer <= slices; layer++) {
     const t = layer / slices, c = cosDegrees(-twist * t), s = sinDegrees(-twist * t), distance = (t - (center ? 0.5 : 0)) * height;
-    for (const point of cap.vertices) {
+    for (const point of points) {
       if (budget.step()) yield;
       const [x, y] = point;
       result.vertices.push([(x * c - y * s) * (1 + (scale[0] - 1) * t), (x * s + y * c) * (1 + (scale[1] - 1) * t), distance]);
     }
   }
-  for (const face of cap.faces) {
-    if (budget.step()) yield;
-    result.faces.push({ vertices: [...face.vertices].reverse() }, { vertices: face.vertices.map(i => i + count * slices) });
+  // Cap decomposition may introduce points on the profile's edges. Keep
+  // those points at the two ends: propagating them through the intermediate
+  // rings changes the polygonal approximation of a twisted side surface.
+  for (const layer of [0, slices]) {
+    const indices: number[] = [], t = layer / slices, c = cosDegrees(-twist * t), s = sinDegrees(-twist * t);
+    for (const [x, y] of cap.vertices) {
+      if (budget.step()) yield;
+      const profile = profileIndices.get(`${x},${y}`);
+      if (profile !== undefined) indices.push(profile + layer * count);
+      else {
+        budget.allocate(1, 0); indices.push(result.vertices.length);
+        result.vertices.push([(x * c - y * s) * (1 + (scale[0] - 1) * t), (x * s + y * c) * (1 + (scale[1] - 1) * t), (t - (center ? 0.5 : 0)) * height]);
+      }
+    }
+    for (const face of cap.faces) {
+      if (budget.step()) yield;
+      const vertices = face.vertices.map(i => indices[i]!);
+      result.faces.push({ vertices: layer === 0 ? vertices.reverse() : vertices });
+    }
   }
   for (let layer = 0; layer < slices; layer++) for (const [a, b] of boundary) {
     if (budget.step()) yield;
     const bottomA = a + layer * count, bottomB = b + layer * count, topA = bottomA + count, topB = bottomB + count;
-    if (Math.hypot(...subtract(result.vertices[bottomA]!, result.vertices[topB]!)) <= Math.hypot(...subtract(result.vertices[bottomB]!, result.vertices[topA]!)))
+    const first = Math.hypot(...subtract(result.vertices[bottomA]!, result.vertices[topB]!)), second = Math.hypot(...subtract(result.vertices[bottomB]!, result.vertices[topA]!));
+    if (first <= second + Math.max(first, second) * 1e-12)
       result.faces.push({ vertices: [bottomA, bottomB, topB] }, { vertices: [bottomA, topB, topA] });
     else result.faces.push({ vertices: [bottomA, bottomB, topA] }, { vertices: [bottomB, topB, topA] });
   }

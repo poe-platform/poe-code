@@ -356,9 +356,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if (frames.length > 0 && node.index === names.length) throw new TypeError("Completed host inputs have pending copies.");
     for (const entry of frames) {
       const frame = record(entry);
-      fields(frame, ["input", "kind", "index", "descriptorUnits"], ["copy", "scalar", "phase", "diagnostics", "properties", "keys", "length", "regex", "name"]);
+      fields(frame, ["input", "kind", "index", "descriptorUnits"], ["copy", "scalar", "phase", "diagnostics", "properties", "keys", "length", "regex", "name", "cursor", "entry", "result"]);
       native(frame.input);
-      if (!["value", "object", "array", "boxed", "temporal", "error", "arraybuffer", "typed-array", "data-view", "regex", "function", "date", "host-promise", "guest-error"].includes(String(frame.kind))) throw new TypeError("Invalid host input copy.");
+      if (!["value", "object", "array", "boxed", "temporal", "error", "arraybuffer", "typed-array", "data-view", "regex", "function", "date", "host-promise", "guest-error", "map", "set"].includes(String(frame.kind))) throw new TypeError("Invalid host input copy.");
       if (frame.regex !== undefined) {
         const regex = record(frame.regex);
         fields(regex, ["source", "flags"], ["parser"]);
@@ -376,13 +376,27 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         for (const key of keys) if (typeof key !== "string") reference(key, ["symbol"]);
       }
       if (frame.length !== undefined) integer(frame.length);
-      if (frame.phase !== undefined && !["prototype", "properties", "metadata", "data", "buffer"].includes(String(frame.phase))) throw new TypeError("Invalid host input copy phase.");
+      if (frame.phase !== undefined && !["prototype", "properties", "metadata", "data", "buffer", "entries", "key", "value", "commit"].includes(String(frame.phase))) throw new TypeError("Invalid host input copy phase.");
+      if (frame.kind === "map" || frame.kind === "set") {
+        native(frame.cursor);
+        if (typeof record(frame.cursor).id !== "string") throw new TypeError("Missing collection cursor identity.");
+        integer(frame.length);
+        if (!["properties", "entries", "key", "value", "commit"].includes(String(frame.phase)) || frame.kind === "set" && frame.phase === "key")
+          throw new TypeError("Invalid collection input phase.");
+        if (frame.phase === "key" || frame.phase === "value" || frame.phase === "commit") {
+          const values = array(frame.entry);
+          if (values.length !== (frame.kind === "map" ? 2 : 1)) throw new TypeError("Invalid collection input entry.");
+          for (const value of values) native(value);
+        } else if (frame.entry !== undefined) throw new TypeError("Unexpected collection input entry.");
+      } else if (frame.cursor !== undefined || frame.entry !== undefined || frame.result !== undefined || ["entries", "key", "value", "commit"].includes(String(frame.phase)))
+        throw new TypeError("Unexpected collection input state.");
       if (frame.diagnostics !== undefined) {
         const diagnostics = record(frame.diagnostics);
         fields(diagnostics, ["name", "message"]);
         if (typeof diagnostics.name !== "string" || typeof diagnostics.message !== "string") throw new TypeError("Invalid host Error diagnostics.");
       }
       if (frame.copy !== undefined) reference(frame.copy, frame.kind === "array" ? ["array", "guest-array"]
+        : frame.kind === "map" ? ["map"] : frame.kind === "set" ? ["set"]
         : frame.kind === "host-promise" ? ["pending-promise", "guest-promise", "promise-reaction"] : frame.kind === "date" ? ["date", "guest-date"] : frame.kind === "function" ? ["host-function", "module-function"] : frame.kind === "regex" ? ["guest-regex", "regex-object"] : frame.kind === "boxed" ? ["boxed", "guest-boxed"] : frame.kind === "arraybuffer" ? ["arraybuffer"] : frame.kind === "typed-array" ? ["float32array", "typedarray"] : frame.kind === "data-view" ? ["dataview"] : frame.kind === "temporal" ? ["guest-temporal-instant", "guest-temporal-duration", "guest-temporal-plain-time", "guest-temporal-plain-date", "guest-temporal-plain-date-time", "guest-temporal-plain-month-day", "guest-temporal-plain-year-month", "guest-temporal-zoned-date-time"] : ["object", "guest-object"]);
       for (const value of properties) {
         const property = record(value);

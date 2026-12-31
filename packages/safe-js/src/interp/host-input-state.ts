@@ -1,6 +1,6 @@
 import type {SandboxValue} from "./values.js";
 
-/** Reconnect native identities within a partially copied host input. */
+/** Reconnect native inputs and active Map/Set iterators at their saved positions. */
 export type HostInputIdentity = {
   id(value: object): string;
   resolve(id: string): object;
@@ -10,12 +10,15 @@ export type HostInputReference<T> = {id: string} | {value: T};
 
 export type HostCopyProgress<T = SandboxValue, R = unknown> = {
   input: R;
-  kind: "value" | "array" | "object" | "boxed" | "temporal" | "error" | "arraybuffer" | "typed-array" | "data-view" | "regex" | "function" | "date" | "host-promise" | "guest-error" | "unsupported";
+  kind: "value" | "array" | "object" | "boxed" | "temporal" | "error" | "arraybuffer" | "typed-array" | "data-view" | "regex" | "function" | "date" | "host-promise" | "guest-error" | "map" | "set" | "unsupported";
+  cursor?: R;
+  entry?: R[];
+  result?: T;
   copy?: T;
   scalar?: T;
   name?: string;
   regex?: {source: string; flags: string; parser?: T};
-  phase?: "prototype" | "properties" | "metadata" | "data" | "buffer";
+  phase?: "prototype" | "properties" | "metadata" | "data" | "buffer" | "entries" | "key" | "value" | "commit";
   diagnostics?: {name: string; message: string};
   properties?: Array<{key: T; enumerable: boolean; writable?: boolean; configurable?: boolean; value?: R}>;
   keys?: T[];
@@ -54,8 +57,11 @@ export function mapHostInputProgress<T, U, R, S>(
     ...(entry === undefined ? {} : {entry: entry.map(raw)}),
     ...(modules === undefined ? {} : {modules: modules.map(([name, entries]) => [name, entries.map(([key, value]) => [key, raw(value)])])}),
     copied: map(progress.copied), copies: progress.copies.map(([native, guest]) => [raw(native), map(guest)]),
-    frames: progress.frames.map(({input, copy, scalar, regex, properties, keys, ...frame}) => ({...frame, input: raw(input),
+    frames: progress.frames.map(({input, copy, scalar, result, cursor, entry, regex, properties, keys, ...frame}) => ({...frame, input: raw(input),
       ...(copy === undefined ? {} : {copy: map(copy)}),
+      ...(result === undefined ? {} : {result: map(result)}),
+      ...(cursor === undefined ? {} : {cursor: raw(cursor)}),
+      ...(entry === undefined ? {} : {entry: entry.map(raw)}),
       ...(scalar === undefined ? {} : {scalar: map(scalar)}),
       ...(regex === undefined ? {} : {regex: {source: regex.source, flags: regex.flags, ...(regex.parser === undefined ? {} : {parser: map(regex.parser)})}}),
       ...(keys === undefined ? {} : {keys: keys.map(map)}),

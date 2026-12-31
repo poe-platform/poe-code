@@ -1420,6 +1420,7 @@ function initializeDataMeasurement(
           for (const frame of input.frames) {
             visit(frame.copy, depth + 1);
             visit(frame.scalar, depth + 1);
+            visit(frame.result, depth + 1);
             visit(frame.regex, depth + 1);
             visit(frame.keys, depth + 1);
             for (const property of frame.properties ?? []) visit(property.key, depth + 1);

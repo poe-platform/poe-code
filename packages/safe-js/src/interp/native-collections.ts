@@ -20,3 +20,6 @@ export function readNativeSet(value: Set<unknown>, allowSubclass = false) {
     entries: Reflect.apply(setValues, value, []) as SetIterator<unknown>
   };
 }
+
+export const nativeMapIteratorNext = Object.getPrototypeOf(new Map().entries()).next as MapIterator<[unknown, unknown]>["next"];
+export const nativeSetIteratorNext = Object.getPrototypeOf(new Set().values()).next as SetIterator<unknown>["next"];

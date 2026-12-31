@@ -12,8 +12,8 @@ import {getClosureOrigin} from "./closure-origin.js";
 import {classOrigins} from "./classes.js";
 import { captureJobContext, captureJobScheduler, SandboxJobQueue, suspendJob } from "./jobs.js";
 import { resolveSandboxValue, pendingPromiseFulfillers } from "./promise.js";
-import { readNativeMap, readNativeSet } from "./native-collections.js";
-import { copyCollectionPropertiesOperation, getCollectionProperties } from "./collection-properties.js";
+import { readNativeMap, readNativeSet, nativeMapIteratorNext, nativeSetIteratorNext } from "./native-collections.js";
+import { getCollectionProperties, collectionGuestProperties } from "./collection-properties.js";
 import { runDataCopy, type DataCopyOperation } from "./data-copy.js";
 import { runResources, type RunResources } from "./resources.js";
 import { nativeConstructorName } from "./native-constructor-name.js";
@@ -2285,96 +2285,93 @@ function* copyHostValueBody(
     return copy;
   }
 
-  if (isSandboxMap(value) || value instanceof Map) {
+  if (isSandboxMap(value) || value instanceof Map || isSandboxSet(value) || value instanceof Set) {
     const existing = state.seen.get(value);
-    if (existing !== undefined) {
-      return existing;
+    if (existing !== undefined && progress?.copy === undefined) return existing;
+    const map = isSandboxMap(value) || value instanceof Map;
+    const saved: HostCopyProgress = progress ?? {input: value, kind: map ? "map" : "set", index: 0, descriptorUnits: 0};
+    saved.kind = map ? "map" : "set";
+    if (saved.cursor === undefined) {
+      const native = isSandboxMap(value) ? {size: value.entries.size, entries: value.entries.entries()}
+        : isSandboxSet(value) ? {size: value.values.size, entries: value.values.values()}
+        : map ? readNativeMap(value as Map<unknown, unknown>) : readNativeSet(value as Set<unknown>);
+      saved.cursor = native.entries;
+      saved.length = native.size;
+      saved.phase = "properties";
     }
-
-    const native = isSandboxMap(value) ? undefined : readNativeMap(value);
-    const entries = isSandboxMap(value) ? value.entries : native!.entries;
-    const copy = createSandboxMap();
-    state.allocation!.stage(1);
-    state.seen.set(value, copy);
-    budget.allocateCollectionEntries(isSandboxMap(value) ? value.entries.size : native!.size);
-    if (runResources.getStore()?.hostDataMetadata !== false) {
-      let propertyIndex = 0;
-      yield copyCollectionPropertiesOperation(value, getCollectionProperties(copy), function* (entry, key): DataCopyOperation<SandboxValue> {
-        if (typeof key === "string") budget.allocateString(key);
-        else {
-          if (key.description !== undefined) budget.allocateString(key.description);
-          state.allocation!.stageSymbol(key);
+    let copy = saved.copy as import("./values.js").SandboxMap | import("./values.js").SandboxSet | undefined;
+    if (copy === undefined) {
+      state.allocation!.stage(1);
+      copy = map ? createSandboxMap() : createSandboxSet();
+      state.seen.set(value, copy);
+      saved.copy = copy;
+    }
+    budget.allocateCollectionEntries(saved.length!);
+    if (saved.phase === "properties") {
+      if (runResources.getStore()?.hostDataMetadata !== false) {
+        const properties = collectionGuestProperties.get(value) ?? value;
+        saved.keys ??= Reflect.ownKeys(properties);
+        saved.properties ??= [];
+        for (; saved.index < saved.keys.length; saved.index++) {
+          const key = saved.keys[saved.index] as string | symbol;
+          let descriptor = saved.properties[saved.index];
+          if (descriptor === undefined) {
+            const current = Object.getOwnPropertyDescriptor(properties, key)!;
+            if (!("value" in current)) throw new TypeError("Collection accessor properties cannot be copied as data.");
+            descriptor = saved.properties[saved.index] = {key, value: current.value, enumerable: current.enumerable === true,
+              configurable: current.configurable === true, writable: current.writable === true};
+          }
+          if (typeof key === "string") budget.allocateString(key);
+          else {
+            if (key.description !== undefined) budget.allocateString(key.description);
+            state.allocation!.stageSymbol(key);
+          }
+          const segment = JSON.stringify(["property", typeof key === "symbol" ? ["symbol", saved.descriptorUnits] : ["string", key]]);
+          state.allocation!.stage(1 + (typeof key === "string" ? key.length : 0));
+          const copied = yield copyHostValueNode(descriptor.value, stackFrames,
+            {...options, capabilityPath: [...(options.capabilityPath ?? []), segment]}, state, joinPath(path, segment));
+          const {key: ignoredKey, ...flags} = descriptor;
+          Object.defineProperty(getCollectionProperties(copy), key, {...flags, value: copied});
+          if (typeof key === "symbol") saved.descriptorUnits++;
         }
-        const segment = JSON.stringify(["property", typeof key === "symbol" ? ["symbol", propertyIndex++] : ["string", key]]);
-        state.allocation!.stage(1 + (typeof key === "string" ? key.length : 0));
-        const copied = yield copyHostValueNode(entry, stackFrames,
-          { ...options, capabilityPath: [...(options.capabilityPath ?? []), segment] }, state, joinPath(path, segment));
-        return copied;
-      });
+        if (!Object.isExtensible(properties)) Object.preventExtensions(getCollectionProperties(copy));
+      }
+      saved.phase = "entries";
     }
-    for (const [key, entry] of entries) {
-      const ordinal = copy.entries.size;
-      const copiedKey = yield copyHostValueNode(
-        key, stackFrames, { ...options, capabilityPath: [...(options.capabilityPath ?? []), `key:${ordinal}`] },
-        state, `${path}.<key>`
-      );
-      const previous = copy.entries.get(copiedKey);
-      if (!copy.entries.has(copiedKey)) state.allocation!.stage(1);
-      const copiedValue = yield copyHostValueNode(
-        entry, stackFrames, { ...options, capabilityPath: [...(options.capabilityPath ?? []), `value:${ordinal}`] },
-        state, `${path}.<value>`
-      );
-      copy.entries.set(copiedKey, copiedValue);
-      if (typeof previous === "string") state.allocation!.stage(-previous.length);
-      else if (typeof previous === "bigint") state.allocation!.stage(-previous.toString(16).length);
+    while (true) {
+      if (saved.phase === "entries") {
+        const next = Reflect.apply(map ? nativeMapIteratorNext : nativeSetIteratorNext, saved.cursor, []) as IteratorResult<unknown>;
+        if (next.done) return copy;
+        saved.entry = map ? next.value as unknown[] : [next.value];
+        saved.phase = map ? "key" : "value";
+      }
+      const ordinal = isSandboxMap(copy) ? copy.entries.size : copy.values.size;
+      if (saved.phase === "key") {
+        saved.scalar = yield copyHostValueNode(saved.entry![0], stackFrames,
+          {...options, capabilityPath: [...(options.capabilityPath ?? []), `key:${ordinal}`]}, state, `${path}.<key>`);
+        saved.phase = "value";
+      }
+      if (saved.phase === "value") {
+        if (isSandboxMap(copy) && !copy.entries.has(saved.scalar)) state.allocation!.stage(1);
+        saved.result = yield copyHostValueNode(saved.entry![map ? 1 : 0], stackFrames,
+          {...options, capabilityPath: [...(options.capabilityPath ?? []), map ? `value:${ordinal}` : String(ordinal)]}, state, `${path}.<value>`);
+        saved.phase = "commit";
+      }
+      if (isSandboxMap(copy)) {
+        const previous = copy.entries.get(saved.scalar);
+        copy.entries.set(saved.scalar, saved.result);
+        if (typeof previous === "string") state.allocation!.stage(-previous.length);
+        else if (typeof previous === "bigint") state.allocation!.stage(-previous.toString(16).length);
+      } else {
+        const size = copy.values.size;
+        copy.values.add(saved.result);
+        state.allocation!.stage(copy.values.size - size);
+      }
+      delete saved.entry;
+      delete saved.scalar;
+      delete saved.result;
+      saved.phase = "entries";
     }
-    return copy;
-  }
-
-  if (isSandboxSet(value) || value instanceof Set) {
-    const existing = state.seen.get(value);
-    if (existing !== undefined) {
-      return existing;
-    }
-
-    const native = isSandboxSet(value) ? undefined : readNativeSet(value);
-    const entries = isSandboxSet(value) ? value.values : native!.entries;
-    const copy = createSandboxSet();
-    state.allocation!.stage(1);
-    state.seen.set(value, copy);
-    budget.allocateCollectionEntries(isSandboxSet(value) ? value.values.size : native!.size);
-    if (runResources.getStore()?.hostDataMetadata !== false) {
-      let propertyIndex = 0;
-      yield copyCollectionPropertiesOperation(value, getCollectionProperties(copy), function* (entry, key): DataCopyOperation<SandboxValue> {
-        if (typeof key === "string") budget.allocateString(key);
-        else {
-          if (key.description !== undefined) budget.allocateString(key.description);
-          state.allocation!.stageSymbol(key);
-        }
-        const segment = JSON.stringify(["property", typeof key === "symbol" ? ["symbol", propertyIndex++] : ["string", key]]);
-        state.allocation!.stage(1 + (typeof key === "string" ? key.length : 0));
-        const copied = yield copyHostValueNode(entry, stackFrames,
-          { ...options, capabilityPath: [...(options.capabilityPath ?? []), segment] }, state, joinPath(path, segment));
-        return copied;
-      });
-    }
-    for (const entry of entries) {
-      const size = copy.values.size;
-      copy.values.add(
-        yield copyHostValueNode(
-          entry,
-          stackFrames,
-          {
-            ...options,
-            capabilityPath: [...(options.capabilityPath ?? []), String(copy.values.size)]
-          },
-          state,
-          `${path}.<value>`
-        )
-      );
-      state.allocation!.stage(copy.values.size - size);
-    }
-    return copy;
   }
 
   if (isSandboxArguments(value)) {

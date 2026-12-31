@@ -160,3 +160,15 @@ it("rejects an unknown selected dependency before querying or editing", async ()
   expect(metadata).not.toHaveBeenCalled();
   expect(vol.toJSON()).toEqual(before);
 });
+
+it.each(["engine", "@poe-code/engine", "@poe-platform/engine"])("updates a scoped engine installed by its directory alias, selected as %s", async selected => {
+  const manifest = { name: "@poe-code/engine", private: true, version: "0.0.1" };
+  write("/repo/packages/engine/package.json", manifest);
+  const file = "/repo/packages/safe-bash/package.json", before = read(file);
+  metadata.mockClear();
+  await updatePublishedPackages("/repo", metadata, vi.fn(), selected);
+  expect(metadata.mock.calls).toEqual([["@poe-platform/engine", "https://npm.pkg.github.com/"]]);
+  expect(read(file).dependencies).toEqual({ ...before.dependencies, engine: "npm:@poe-platform/engine@0.0.2" });
+  expect(read(file).poeCode.integration.privateWorkspaces.engine.version).toBe("0.0.2");
+  expect(read("/repo/packages/engine/package.json")).toEqual(manifest);
+});

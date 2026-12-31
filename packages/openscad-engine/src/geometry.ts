@@ -309,7 +309,7 @@ function* build(node: SceneNode, context: BuildContext, depth: number): Generato
       return yield* cylinder(number(p.h, 1), bottom, top, p.center === true, quality, budget);
     }
     case "union": case "difference": case "intersection": return yield* combine(node.children, node.operation, context, depth + 1);
-    case "render": return yield* combine(node.children, "union", context, depth + 1);
+    case "render": case "group": return yield* combine(node.children, "union", context, depth + 1);
     case "translate": case "rotate": case "scale": case "mirror": case "multmatrix": {
       const child = yield* combine(node.children, "union", context, depth + 1);
       if (!child) return undefined;

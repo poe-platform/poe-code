@@ -3,7 +3,7 @@ import { xmlCircuitRecords } from "./xml.js";
 import { circuitLimits, type Circuit, type CircuitElement, type CircuitLimits, type ElementKind } from "./types.js";
 
 const kinds: Readonly<Record<string, ElementKind>> = {
-  "173": "triode", "169": "tapped-transformer",
+  "177": "scr", "173": "triode", "169": "tapped-transformer",
   "181": "lamp", WattmeterTrue: "wattmeter",
   w: "wire", rw: "wire", g: "ground", r: "resistor", ThermistorNTC: "resistor", m: "memristor", c: "capacitor", pc: "capacitor", l: "inductor", T: "transformer", cr: "crystal", Gyrator: "gyrator",
   v: "voltage", R: "rail", A: "rail", n: "rail", "172": "rail", "170": "sweep", i: "current", s: "switch", S: "switch", O: "probe", p: "probe", "211": "audio-output", x: "text", b: "box", Line: "line", ln: "label", "207": "label",
@@ -230,6 +230,10 @@ export function parseCircuit(source: string, options: Partial<CircuitLimits> = {
     } else if (kind === "lamp") {
       params = [number(6, 300), number(7, 100), number(8, 120), number(9, .4), number(10, .4)];
       if (params.some(value => value <= 0)) fail("lamp parameters must be positive");
+    } else if (kind === "scr") {
+      params = [number(8, .01), number(9, .0082), number(10, 50)];
+      if (params.some(value => value <= 0)) fail("SCR coefficients must be positive");
+      if (flags & 2) fail("unsupported smoothed SCR model");
     } else if (kind === "triode") {
       params = [number(6, 93), number(7, 680)];
       if (params.some(value => value <= 0)) fail("triode coefficients must be positive");

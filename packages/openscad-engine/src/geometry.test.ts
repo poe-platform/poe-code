@@ -15,7 +15,7 @@ test("preserves implicit unions at module and control-flow boundaries", async ()
   const pair = "{cube(2);translate([3,0,0])cube(2);}";
   for (const child of ["pair();", "for(x=[0,3])translate([x,0,0])cube(2);", "if(true)" + pair,
     "let(x=1)" + pair, "assign(x=1)" + pair, "echo(1)" + pair, "assert(true)" + pair,
-    "forward()" + pair]) {
+    "forward()" + pair, "group()" + pair]) {
     const result = await mesh("module pair()" + pair + "module forward(){children();}difference(){" + child + "cube();}");
     expect(meshVolume(result), child).toBeCloseTo(15, 10);
     expect(meshBounds(result)).toEqual({ min: [0, 0, 0], max: [5, 2, 2] });
@@ -28,7 +28,7 @@ test("preserves implicit unions at module and control-flow boundaries", async ()
 test("distinguishes empty Boolean operands from absent or disabled children", async () => {
   // Recorded with OpenSCAD 2021.01 and 2026.12: empty groups absorb
   // intersections and cannot become the minuend's following sibling.
-  const empty = ["union();", "for(i=[])cube();", "let(x=1){}", "empty();",
+  const empty = ["union();", "group();", "for(i=[])cube();", "let(x=1){}", "empty();",
     "translate([1,0,0]){}", "if(true){}", "if(true)unknown();",
     "if(false)cube();else {}", "for(i=[1])if(false)cube();",
     "pass()%cube();", "if(true)%cube();", "echo(1)%cube();", "assert(true)%cube();"];

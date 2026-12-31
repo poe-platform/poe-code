@@ -13,7 +13,7 @@ openscad profile.scad -o profile.svg
 
 - SCAD modules, functions, includes and parameters.
 - Solid and planar Boolean operations, transforms, extrusion, hulls and offsets.
-- Text with TrueType and CFF OpenType fonts, kerning, Latin ligatures and
+- Text with TrueType and CFF OpenType fonts, kerning, Latin ligatures, combining marks and
   script/language selection;
   bundled Liberation Sans, Serif and Mono in regular, bold, italic and bold italic styles.
 - Height maps, STL/OFF/OBJ and SVG/DXF imports.
@@ -66,7 +66,8 @@ with `$preview=false` unless the source, plugin `defines`, or `-D` overrides it.
 
 This is an independent engine, with compatibility still being expanded.
 Text supports CFF2 default instances, contextual glyph substitution and
-contextual kerning. Complex-script shaping, selecting variable font axes,
+contextual kerning. Horizontal text supports stacked accents and marks on
+individual ligature components. Complex-script shaping, selecting variable font axes,
 3MF textures and some newer
 OpenSCAD language features are not supported yet. It does not launch a native
 OpenSCAD process or load OpenSCAD's WebAssembly runtime.

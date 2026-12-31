@@ -3,8 +3,8 @@ import { evaluateScad } from "./evaluate.js";
 import { buildGeometry } from "./geometry.js";
 import { cross, meshBounds, meshVolume, subtract, type Mesh, type Vec2 } from "./mesh.js";
 
-async function extrude(profile: Vec2[], segments: number): Promise<Mesh> {
-  const source = `linear_extrude(height=7,twist=90,slices=4,segments=${segments})polygon(${JSON.stringify(profile)});`;
+async function extrude(profile: Vec2[], parameters: string): Promise<Mesh> {
+  const source = `linear_extrude(height=7,twist=90,slices=4,${parameters})polygon(${JSON.stringify(profile)});`;
   const result = await buildGeometry((await evaluateScad(source)).scene);
   if (result?.dimension !== 3) throw new Error("Expected a solid");
   return result;
@@ -23,12 +23,15 @@ function expectMiddleRing(solid: Mesh, profile: Vec2[], counts: number[]): void 
   }
 }
 
-test("matches the native explicit segment layout, volume and surface area", async () => {
+test.each([
+  { parameters: "segments=13", counts: [2,4,2,4], volume: 42.8317806858, area: 85.7599567812 },
+  { parameters: "$fa=70", counts: [1,2,1,2], volume: 44.7292343874, area: 85.9958342780 }
+])("matches the native layout, volume and surface area for $parameters", async ({ parameters, counts, volume, area: expectedArea }) => {
   const profile: Vec2[] = [[0,0],[2,0],[2,3],[0,3]];
-  const solid = await extrude(profile, 13);
-  expectMiddleRing(solid, profile, [2,4,2,4]);
+  const solid = await extrude(profile, parameters);
+  expectMiddleRing(solid, profile, counts);
   // OpenSCAD 2026.11-RC1 OFF output is rounded to six significant digits.
-  expect(meshVolume(solid)).toBeCloseTo(42.8317806858, 4);
+  expect(meshVolume(solid)).toBeCloseTo(volume, 4);
   let area = 0;
   const edges = new Map<string, number>();
   for (const face of solid.faces) {
@@ -41,7 +44,7 @@ test("matches the native explicit segment layout, volume and surface area", asyn
       edges.set(key, (edges.get(key) ?? 0) + (a < b ? 1 : -1));
     }
   }
-  expect(area).toBeCloseTo(85.7599567812, 4);
+  expect(area).toBeCloseTo(expectedArea, 4);
   expect([...edges.values()].every(count => count === 0)).toBe(true);
   expect(meshBounds(solid).min).toEqual([0,-2,0]);
   expect(meshBounds(solid).max).toEqual([expect.closeTo(3.5370054622640397, 9),3,7]);
@@ -55,7 +58,7 @@ test.each([
   { segments: 14, counts: [3,4,3,4] }
 ])("preserves equal-edge groups within the $segments segment cap", async ({ segments, counts }) => {
   const profile: Vec2[] = [[0,0],[2,0],[2,3],[0,3]];
-  expectMiddleRing(await extrude(profile, segments), profile, counts);
+  expectMiddleRing(await extrude(profile, `segments=${segments}`), profile, counts);
 });
 
 test.each([
@@ -64,7 +67,7 @@ test.each([
   { segments: 8, counts: [3,2,3] }
 ])("allocates asymmetric triangle edges with a $segments segment cap", async ({ segments, counts }) => {
   const profile: Vec2[] = [[0,0],[4,0],[4,3]];
-  expectMiddleRing(await extrude(profile, segments), profile, counts);
+  expectMiddleRing(await extrude(profile, `segments=${segments}`), profile, counts);
 });
 
 test.each([
@@ -73,10 +76,33 @@ test.each([
   { height: 2.003, segments: 6, counts: [1,2,1,2] }
 ])("groups nearly equal scores at height $height with a $segments segment cap", async ({ height, segments, counts }) => {
   const profile: Vec2[] = [[0,0],[2,0],[2,height],[0,height]];
-  expectMiddleRing(await extrude(profile, segments), profile, counts);
+  expectMiddleRing(await extrude(profile, `segments=${segments}`), profile, counts);
 });
 
 test.each([7,8,9,10])("groups equal scores across different subdivision counts at cap %i", async segments => {
   const profile: Vec2[] = [[0,0],[3,0],[3,5],[0,5]];
-  expectMiddleRing(await extrude(profile, segments), profile, segments < 10 ? [1,2,1,2] : [2,3,2,3]);
+  expectMiddleRing(await extrude(profile, `segments=${segments}`), profile, segments < 10 ? [1,2,1,2] : [2,3,2,3]);
+});
+
+test.each([
+  { parameters: "$fa=70,$fs=0.5", counts: [1,2,1,2] },
+  { parameters: "$fa=70,$fs=2", counts: [1,2,1,2] },
+  { parameters: "$fa=70,$fs=10", counts: [1,1,1,1] },
+  { parameters: "$fa=40,$fs=2", counts: [1,2,1,2] },
+  { parameters: "$fa=60,$fs=0.5", counts: [1,2,1,2] },
+  { parameters: "$fa=90,$fs=0.5", counts: [1,1,1,1] },
+  { parameters: "$fa=100,$fs=0.5", counts: [1,1,1,1] },
+  { parameters: "$fa=130,$fs=0.5", counts: [1,1,1,1] },
+  { parameters: "$fa=70,segments=0", counts: [1,1,1,1] },
+  { parameters: "$fa=70,segments=5.9", counts: [1,1,1,1] },
+  { parameters: "$fa=70,$fn=5.9", counts: [1,1,1,1] },
+  { parameters: "$fa=70,$fn=8", counts: [2,2,2,2] }
+])("preserves angular, length and explicit limits for $parameters", async ({ parameters, counts }) => {
+  const profile: Vec2[] = [[0,0],[2,0],[2,3],[0,3]];
+  expectMiddleRing(await extrude(profile, parameters), profile, counts);
+});
+
+test.each([0.5, 2])("rounds a fractional angular cap up for triangle edges at $fs=%s", async fs => {
+  const profile: Vec2[] = [[0,0],[4,0],[4,3]];
+  expectMiddleRing(await extrude(profile, `$fa=100,$fs=${fs}`), profile, [1,1,2]);
 });

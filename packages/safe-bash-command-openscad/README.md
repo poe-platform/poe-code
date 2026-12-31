@@ -41,8 +41,9 @@ const plugin = openScadCommands({
 assignments override the plugin's `defines`. `OPENSCADPATH` adds library search
 paths within the virtual filesystem. Use `-d model.d` to export dependencies,
 `--hardwarnings` to reject evaluation and geometry warnings, and `--help` for camera and
-output options. Missing imports and height maps report diagnostics while the
-remaining model renders; `--hardwarnings` rejects these incomplete models.
+output options. Missing assets, invalid asset filenames and incompatible extrusion children
+report diagnostics while the remaining model renders; `--hardwarnings` rejects
+these incomplete models.
 A `-` input reads stdin; `-o -` writes stdout and requires
 `--export-format`.
 

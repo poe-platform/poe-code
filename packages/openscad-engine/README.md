@@ -35,7 +35,8 @@ const geometry = await buildGeometry(scene, { fonts });
   transformed block instances, including origin, scale and centering controls.
 - 3MF model packages with ZIP/ZIP64 containers, material colors, build items
   and nested component transforms; 3MF export retains model colors.
-- Text outlines with a bundled Liberation Sans Regular font, kerning,
+- Text outlines with bundled Liberation Sans, Serif and Mono fonts in regular,
+  bold, italic and bold italic styles, kerning,
   horizontal and vertical writing directions, alignment, `textmetrics()` and
   `fontmetrics()`, and extrusion of curved letters and counters.
 - Height-map surfaces from numeric grids and PNG images, including inversion,
@@ -83,8 +84,9 @@ it leaves 3D geometry unchanged, matching OpenSCAD. Legacy `assign()` bindings
 remain supported for older models, including files that newer native OpenSCAD
 versions no longer evaluate. Partial transform vectors and matrices use the
 native defaults for omitted or nonnumeric entries.
-Text selects supplied TrueType, CFF 1 or CFF2 OpenType fonts by family and `:style=...`, with bundled
-Liberation Sans Regular as its fallback. `evaluateScad` returns a `fonts` map
+Text selects supplied TrueType, CFF 1 or CFF2 OpenType fonts by family and `:style=...`,
+then the bundled Liberation families and styles. Liberation Sans Regular is the
+fallback for unavailable families. `evaluateScad` returns a `fonts` map
 for font-file `use` declarations; pass it to `buildGeometry(scene, { fonts })`.
 You can also provide your own map of font filenames to bytes. Font loading
 uses the same explicit filesystem callback and source limits as libraries;
@@ -97,7 +99,7 @@ including variation blends at the default axis coordinates. Selecting variable
 font axes and complex-script shaping are not supported yet. Latin and default-script OpenType
 kerning supports single adjustments, explicit pairs, class pairs, contextual
 and chained contextual lookups, extensions and GDEF mark filtering; placement
-and advance adjustments are shared with `textmetrics()`. The bundled font is distributed
+and advance adjustments are shared with `textmetrics()`. The bundled fonts are distributed
 under the SIL Open Font License in `OFL.txt`.
 For `import()` and `surface()`, pass `readFile` and optional `libraryPaths` to `buildGeometry`.
 3MF import supports core meshes and components with uniform face colors;

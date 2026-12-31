@@ -1,9 +1,9 @@
-import fontData from "./default-font.json" with { type: "json" };
+import fontData from "./fonts.json" with { type: "json" };
 import { OpenTypeFont } from "./opentype.js";
 import type { Vec2 } from "./mesh.js";
 import type { GlyphPosition } from "./gpos.js";
 
-let defaultFont: OpenTypeFont | undefined;
+const bundledFonts = new Map<(typeof fontData)[number], OpenTypeFont>();
 
 export interface TextParameters {
   text: string;
@@ -19,8 +19,16 @@ export function selectTextFont(name: string, fonts: readonly OpenTypeFont[]): Op
   const [family = "", ...attributes] = name.toLowerCase().split(":");
   const style = attributes.find(attribute => attribute.startsWith("style="))?.slice(6) ?? "regular";
   const matches = fonts.filter(font => font.family.toLowerCase() === family);
-  return matches.find(font => font.style.toLowerCase() === style) ?? matches[0]
-    ?? (defaultFont ??= new OpenTypeFont(Uint8Array.from(atob(fontData.base64), character => character.charCodeAt(0))));
+  const supplied = matches.find(font => font.style.toLowerCase() === style) ?? matches[0];
+  if (supplied) return supplied;
+  const bundled = fontData.filter(font => font.family.toLowerCase() === family);
+  const selected = bundled.find(font => font.style.toLowerCase() === style) ?? bundled[0] ?? fontData[0]!;
+  let font = bundledFonts.get(selected);
+  if (!font) {
+    font = new OpenTypeFont(Uint8Array.from(atob(selected.base64), character => character.charCodeAt(0)));
+    bundledFonts.set(selected, font);
+  }
+  return font;
 }
 
 export interface TextLayout {

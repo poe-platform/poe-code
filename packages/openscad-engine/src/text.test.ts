@@ -4,7 +4,7 @@ import { buildGeometry } from "./geometry.js";
 import { regionArea } from "./regions.js";
 import { meshVolume } from "./mesh.js";
 import { OpenTypeFont } from "./opentype.js";
-import fontData from "./default-font.json" with { type: "json" };
+import fontData from "./fonts.json" with { type: "json" };
 
 async function text(source:string) {
   const result=await buildGeometry((await evaluateScad(source)).scene);
@@ -60,7 +60,7 @@ test("extrudes curved text and counters to the recorded reference volume", async
 });
 
 test("rejects character maps whose declared size exceeds their font table", () => {
-  const bytes = Uint8Array.from(atob(fontData.base64), c => c.charCodeAt(0));
+  const bytes = Uint8Array.from(atob(fontData[0]!.base64), c => c.charCodeAt(0));
   const view = new DataView(bytes.buffer);
   for (let i = 0; i < view.getUint16(4); i++) {
     const record = 12 + i * 16;
@@ -75,7 +75,7 @@ test("rejects character maps whose declared size exceeds their font table", () =
 });
 
 test("loads font use declarations separately from SCAD and selects supplied font metrics", async () => {
-  const bytes = Uint8Array.from(atob(fontData.base64), c => c.charCodeAt(0));
+  const bytes = Uint8Array.from(atob(fontData[0]!.base64), c => c.charCodeAt(0));
   const view = new DataView(bytes.buffer);
   // Make the supplied face visibly distinct by doubling its horizontal advances.
   for (let i = 0; i < view.getUint16(4); i++) {
@@ -113,7 +113,7 @@ test("lays out separated glyphs without repeatedly intersecting the whole string
 });
 
 function withFontTables(extra: Record<string, Uint8Array>): Uint8Array {
-  const original = Uint8Array.from(atob(fontData.base64), c => c.charCodeAt(0)), originalView = new DataView(original.buffer);
+  const original = Uint8Array.from(atob(fontData[0]!.base64), c => c.charCodeAt(0)), originalView = new DataView(original.buffer);
   const tables = new Map<string, Uint8Array>();
   for (let i = 0; i < originalView.getUint16(4); i++) {
     const record = 12 + i * 16, name = String.fromCharCode(...original.subarray(record, record + 4));
@@ -135,7 +135,7 @@ function withFontTables(extra: Record<string, Uint8Array>): Uint8Array {
 }
 
 test("reads vertical advances and top bearings including shared trailing advances", () => {
-  const ordinary = new OpenTypeFont(Uint8Array.from(atob(fontData.base64), c => c.charCodeAt(0)));
+  const ordinary = new OpenTypeFont(Uint8Array.from(atob(fontData[0]!.base64), c => c.charCodeAt(0)));
   const vhea = new Uint8Array(36), vmtx = new Uint8Array(4 + (ordinary.glyphCount - 1) * 2);
   new DataView(vhea.buffer).setUint16(34, 1);
   const metrics = new DataView(vmtx.buffer);

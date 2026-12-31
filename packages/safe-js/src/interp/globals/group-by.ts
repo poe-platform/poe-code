@@ -1,16 +1,15 @@
 import {isFatalHostError} from "../host-call.js";
-import {isFatalSandboxError, type Budget} from "../budget.js";
+import {isFatalSandboxError, resumableBudgetErrors, type Budget} from "../budget.js";
 import {invokeBuiltinClosure} from "../builtin-call.js";
 import {createDataCheckpoint} from "../data-checkpoint.js";
 import {createCapturedException, createThrowCompletion, isCapturedException} from "../exceptions.js";
 import {acquireSandboxIterator, closeIterator, readIteratorResult, restoreSandboxIterator, type IteratorAcquisition, type IteratorSnapshot, type SandboxIterator} from "../iteration.js";
 import {getSandboxPrototype, setSandboxPrototype} from "../object-model.js";
 import {sandboxGetProperty} from "../guest-proxy-get.js";
-import {toPropertyKey} from "../property-key.js";
 import type {PropertyOperationState} from "../property-operation-state.js";
 import {reflectionMethods} from "../reflection-frame.js";
 import {retainValues} from "../resources.js";
-import type {PrimitiveConversionState} from "../string-coercion.js";
+import {objectToPrimitive, sandboxString, type PrimitiveConversionState} from "../string-coercion.js";
 import {allocateProducedSandboxValue, createSandboxClosure, createSandboxMap, defineOwnDataProperty, isSandboxClosure, measureSandboxData, type SandboxCallContext, type SandboxClosure, type SandboxMap, type SandboxObject, type SandboxValue} from "../values.js";
 
 export function createGroupBy(realmBudget: Budget, keyMode: "property" | "identity") {
@@ -99,8 +98,15 @@ export function createGroupBy(realmBudget: Budget, keyMode: "property" | "identi
                 state.phase = keyMode === "property" ? "convert" : "append";
                 break;
               case "convert":
-                state.key = await toPropertyKey(state.key, budget, bridge, state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+                if (typeof state.key === "string" || typeof state.key === "symbol") {state.phase = "append"; break;}
+                if (state.key !== null && typeof state.key === "object")
+                  state.key = await objectToPrimitive(state.key, budget, bridge, new Set(), "string", false,
+                    state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
                 delete state.conversion;
+                state.phase = "key-admit";
+                break;
+              case "key-admit":
+                state.key = typeof state.key === "symbol" ? state.key : await sandboxString(state.key, budget, bridge);
                 state.phase = "append";
                 break;
               case "append": {
@@ -156,6 +162,10 @@ export function createGroupBy(realmBudget: Budget, keyMode: "property" | "identi
             }
           } catch (caught) {
             const error = isCapturedException(caught) && (isFatalSandboxError(caught.reason) || isFatalHostError(caught.reason)) ? caught.reason : caught;
+            if (frame !== undefined && state.phase === "key-admit" && isFatalSandboxError(error) && error.budget === "stringLength") {
+              resumableBudgetErrors.add(error);
+              throw error;
+            }
             if (state.phase === "throw" || frame !== undefined && isFatalSandboxError(error) && error.budget === "steps") throw error;
             if (state.phase === "close-method" || state.phase === "close") {
               if (isFatalSandboxError(error) || isFatalHostError(error)) throw error;
@@ -163,7 +173,7 @@ export function createGroupBy(realmBudget: Budget, keyMode: "property" | "identi
               state.phase = "throw";
               continue;
             }
-            if (iterator === undefined || !["step", "call", "convert", "append", "check"].includes(state.phase)) throw error;
+            if (iterator === undefined || !["step", "call", "convert", "key-admit", "append", "check"].includes(state.phase)) throw error;
             if (isFatalSandboxError(error) || isFatalHostError(error)) {
               try {await closeIterator(iterator, true);} catch { /* Preserve the original fatal error. */ }
               throw error;

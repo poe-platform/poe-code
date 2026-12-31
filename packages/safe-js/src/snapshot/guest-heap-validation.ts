@@ -6082,19 +6082,19 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
       fields(progress, ["phase", "index"], ["groups", "result", "entry", "key", "value", "iterator", "acquisition", "property", "conversion", "growth", "failure", "closeMethod"]);
       integer(progress.index);
-      if (!["init", "acquire", "step", "next", "done", "value", "call", "convert", "append", "check", "finish", "close-method", "close"].includes(phase))
+      if (!["init", "acquire", "step", "next", "done", "value", "call", "convert", "key-admit", "append", "check", "finish", "close-method", "close"].includes(phase))
         throw new TypeError("Invalid groupBy phase.");
       if (phase === "init") {
         if (progress.groups !== undefined || progress.result !== undefined) throw new TypeError("Unexpected groupBy result.");
       } else {
         reference(progress.groups, ["map"]);
         if (node.operation === "Object.groupBy") reference(progress.result, ["object", "guest-object"]);
-        else if (progress.result !== undefined || phase === "convert") throw new TypeError("Unexpected Map.groupBy property conversion.");
+        else if (progress.result !== undefined || ["convert", "key-admit"].includes(phase)) throw new TypeError("Unexpected Map.groupBy property conversion.");
       }
       if (["done", "value"].includes(phase) !== Object.hasOwn(progress, "entry")) throw new TypeError("Invalid groupBy iterator result.");
       if (["done", "value"].includes(phase)) reference(progress.entry, objectKinds);
-      if (["convert", "append"].includes(phase) !== Object.hasOwn(progress, "key") ||
-          ["call", "convert", "append"].includes(phase) !== Object.hasOwn(progress, "value")) throw new TypeError("Invalid groupBy callback values.");
+      if (["convert", "key-admit", "append"].includes(phase) !== Object.hasOwn(progress, "key") ||
+          ["call", "convert", "key-admit", "append"].includes(phase) !== Object.hasOwn(progress, "value")) throw new TypeError("Invalid groupBy callback values.");
       if (node.operation === "Object.groupBy" && phase === "append" && typeof progress.key !== "string") reference(progress.key, ["symbol"]);
       if (phase === "check") integer(progress.growth);
       else if (progress.growth !== undefined) throw new TypeError("Unexpected groupBy growth.");
@@ -6103,8 +6103,13 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       } else if (progress.failure !== undefined) throw new TypeError("Unexpected groupBy abrupt completion.");
       if (phase === "close") callable(progress.closeMethod);
       else if (progress.closeMethod !== undefined) throw new TypeError("Unexpected groupBy close method.");
-      if (["init", "step", "append", "check", "finish"].includes(phase) && node.call !== undefined)
+      if (["init", "step", "key-admit", "append", "check", "finish"].includes(phase) && node.call !== undefined)
         throw new TypeError("Unexpected groupBy child call.");
+      if (phase === "key-admit") {
+        if (progress.property !== undefined) throw new TypeError("Unexpected property key admission lookup.");
+        if (progress.key !== null && typeof progress.key === "object" && !absent(progress.key) && !["number", "bigint"].includes(String(record(progress.key).kind)))
+          reference(progress.key, ["symbol"]);
+      }
       if (progress.property !== undefined) reference(progress.property, ["object"]);
       if (progress.conversion !== undefined) {
         if (phase !== "convert") throw new TypeError("Unexpected groupBy key conversion.");
@@ -6138,16 +6143,16 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid Object.fromEntries frame.");
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
       fields(progress, ["phase"], ["object", "entry", "key", "value", "iterator", "acquisition", "property", "conversion", "growth", "failure", "closeMethod"]);
-      if (!["init", "acquire", "step", "next", "done", "value", "key", "entry-value", "convert", "define", "check", "finish", "close-method", "close"].includes(phase))
+      if (!["init", "acquire", "step", "next", "done", "value", "key", "entry-value", "convert", "key-admit", "define", "check", "finish", "close-method", "close"].includes(phase))
         throw new TypeError("Invalid Object.fromEntries phase.");
       if (phase === "init") {
         if (progress.object !== undefined) throw new TypeError("Unexpected Object.fromEntries result.");
       } else reference(progress.object, ["object", "guest-object"]);
-      if (["done", "value", "key", "entry-value", "convert", "define"].includes(phase) !== Object.hasOwn(progress, "entry"))
+      if (["done", "value", "key", "entry-value", "convert", "key-admit", "define"].includes(phase) !== Object.hasOwn(progress, "entry"))
         throw new TypeError("Invalid Object.fromEntries entry.");
-      if (["done", "value", "entry-value", "convert", "define"].includes(phase)) reference(progress.entry, objectKinds);
-      if (["entry-value", "convert", "define"].includes(phase) !== Object.hasOwn(progress, "key") ||
-          ["convert", "define"].includes(phase) !== Object.hasOwn(progress, "value")) throw new TypeError("Invalid Object.fromEntries entry values.");
+      if (["done", "value", "entry-value", "convert", "key-admit", "define"].includes(phase)) reference(progress.entry, objectKinds);
+      if (["entry-value", "convert", "key-admit", "define"].includes(phase) !== Object.hasOwn(progress, "key") ||
+          ["convert", "key-admit", "define"].includes(phase) !== Object.hasOwn(progress, "value")) throw new TypeError("Invalid Object.fromEntries entry values.");
       if (phase === "define" && typeof progress.key !== "string") reference(progress.key, ["symbol"]);
       if (phase === "check") integer(progress.growth);
       else if (progress.growth !== undefined) throw new TypeError("Unexpected Object.fromEntries growth.");
@@ -6156,8 +6161,13 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       } else if (progress.failure !== undefined) throw new TypeError("Unexpected Object.fromEntries abrupt completion.");
       if (phase === "close") callable(progress.closeMethod);
       else if (progress.closeMethod !== undefined) throw new TypeError("Unexpected Object.fromEntries close method.");
-      if (["init", "step", "define", "check", "finish"].includes(phase) && node.call !== undefined)
+      if (["init", "step", "key-admit", "define", "check", "finish"].includes(phase) && node.call !== undefined)
         throw new TypeError("Unexpected Object.fromEntries child call.");
+      if (phase === "key-admit") {
+        if (progress.property !== undefined) throw new TypeError("Unexpected property key admission lookup.");
+        if (progress.key !== null && typeof progress.key === "object" && !absent(progress.key) && !["number", "bigint"].includes(String(record(progress.key).kind)))
+          reference(progress.key, ["symbol"]);
+      }
       if (progress.property !== undefined) reference(progress.property, ["object"]);
       if (progress.conversion !== undefined) {
         if (phase !== "convert") throw new TypeError("Unexpected Object.fromEntries key conversion.");

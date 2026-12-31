@@ -33,7 +33,6 @@ import { budgetedBigInt } from "./bigint.js";
 import { setSandboxProperty } from "../interpreter.js";
 import { acquireSandboxIterator, closeIterator, getSandboxIterator, getSandboxIteratorFromMethod, readIteratorResult, restoreSandboxIterator, type IteratorAcquisition, type IteratorSnapshot, type SandboxIterator } from "../iteration.js";
 import { objectToPrimitive, sandboxNumber, sandboxString, type PrimitiveConversionState } from "../string-coercion.js";
-import { toPropertyKey } from "../property-key.js";
 import { createGroupBy } from "./group-by.js";
 import { createNumericParsers } from "./numeric-parsers.js";
 import { createPrimitiveConstructor } from "./primitives.js";
@@ -892,8 +891,15 @@ async function objectFromSandboxEntries(
             state.phase = "convert";
             break;
           case "convert":
-            state.key = await toPropertyKey(state.key, budget, bridge, state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
+            if (typeof state.key === "string" || typeof state.key === "symbol") {state.phase = "define"; break;}
+            if (state.key !== null && typeof state.key === "object")
+              state.key = await objectToPrimitive(state.key, budget, bridge, new Set(), "string", false,
+                state.conversion ??= {phase: "exotic-get", index: 0, hook: undefined});
             delete state.conversion;
+            state.phase = "key-admit";
+            break;
+          case "key-admit":
+            state.key = typeof state.key === "symbol" ? state.key : await sandboxString(state.key, budget, bridge);
             state.phase = "define";
             break;
           case "define": {
@@ -936,6 +942,10 @@ async function objectFromSandboxEntries(
         }
       } catch (caught) {
         const error = isCapturedException(caught) && (isFatalSandboxError(caught.reason) || isFatalHostError(caught.reason)) ? caught.reason : caught;
+        if (frame !== undefined && state.phase === "key-admit" && isFatalSandboxError(error) && error.budget === "stringLength") {
+          resumableBudgetErrors.add(error);
+          throw error;
+        }
         if (state.phase === "throw" || frame !== undefined && isFatalSandboxError(error) && error.budget === "steps") throw error;
         if (state.phase === "close-method" || state.phase === "close") {
           if (isFatalSandboxError(error) || isFatalHostError(error)) throw error;
@@ -943,7 +953,7 @@ async function objectFromSandboxEntries(
           state.phase = "throw";
           continue;
         }
-        if (iterator === undefined || !["step", "key", "entry-value", "convert", "define", "check"].includes(state.phase)) throw error;
+        if (iterator === undefined || !["step", "key", "entry-value", "convert", "key-admit", "define", "check"].includes(state.phase)) throw error;
         if (isFatalSandboxError(error) || isFatalHostError(error)) {
           try {await closeIterator(iterator, true);} catch { /* Preserve the original fatal error. */ }
           throw error;

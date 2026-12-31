@@ -473,6 +473,25 @@ function formats(text: string): Format[] {
   return result;
 }
 
+function roundedExponential(value: number, precision: number): string {
+  const text = value.toExponential(precision - 1);
+  const [mantissa, power] = text.split("e");
+  const places = precision - Number(power) - 1;
+  // Scaling by a power of two is exact. Check integrality before introducing
+  // the factor of five, so a nearby value cannot be mistaken for a decimal tie.
+  const binary = Math.abs(value) * 2 ** (places + 1);
+  const divisor = places < 0 ? 5 ** -places : 1;
+  if (Number.isSafeInteger(binary) && binary % divisor === 0) {
+    // For fractional places, 5 ** places is 1 modulo 4; avoid multiplying
+    // beyond safe integer precision. One means the lower neighbor is even.
+    const remainder = (binary / divisor) % 4;
+    if (remainder === 1) {
+      return `${mantissa!.slice(0, -1)}${Number(mantissa!.at(-1)) - 1}e${power}`;
+    }
+  }
+  return text;
+}
+
 function floating(value: number, size: number, negative: boolean): string {
   if (Number.isNaN(value)) return negative ? "-nan" : "nan";
   if (!Number.isFinite(value)) return value < 0 ? "-inf" : "inf";
@@ -480,17 +499,24 @@ function floating(value: number, size: number, negative: boolean): string {
   const minimumNormal = size === 4 ? 2 ** -126 : 2 ** -1022;
   let precision = Math.abs(value) < minimumNormal ? 1 : size === 4 ? 6 : 15;
   const maximum = size === 4 ? 9 : 17;
-  while (precision < maximum) {
-    const parsed = Number(value.toPrecision(precision));
-    if (Object.is(size === 4 ? Math.fround(parsed) : parsed, value)) break;
+  let exponential: string;
+  while (true) {
+    exponential = roundedExponential(value, precision);
+    const parsed = Number(exponential);
+    if (precision === maximum || Object.is(size === 4 ? Math.fround(parsed) : parsed, value)) break;
     precision++;
   }
   // Keep the selected precision: a shortest conversion can change GNU %g's digits.
-  const [mantissa, power] = value.toExponential(precision - 1).split("e");
+  const [mantissa, power] = exponential.split("e");
   const exponent = Number(power);
-  let text = exponent < -4 || exponent >= precision
-    ? mantissa!
-    : value.toFixed(Math.max(0, precision - exponent - 1));
+  let text = mantissa!;
+  if (exponent >= -4 && exponent < precision) {
+    const digits = text.replace(/[-.]/g, "");
+    const point = exponent + 1;
+    text = (value < 0 ? "-" : "") + (point <= 0
+      ? `0.${"0".repeat(-point)}${digits}`
+      : digits.slice(0, point) + (point < digits.length ? `.${digits.slice(point)}` : ""));
+  }
   if (text.includes(".")) text = text.replace(/\.?0+$/, "");
   if (exponent < -4 || exponent >= precision) {
     return `${text}e${exponent < 0 ? "-" : "+"}${String(Math.abs(exponent)).padStart(2, "0")}`;

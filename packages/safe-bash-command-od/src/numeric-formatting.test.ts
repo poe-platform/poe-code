@@ -37,6 +37,27 @@ for (const [size, endian, hex, expected] of [
   }
 }
 
+for (const endian of ["little", "big"]) {
+  test(`od f4 preserves ${endian} signed zeros and subnormal boundaries`, async () => {
+    const bytes = Buffer.from("00000000800000000000000180000001007fffff807fffff0080000080800000", "hex");
+    if (endian === "little") bytes.swap32();
+    const original = bytes.slice();
+    let stdout = "";
+    const result = await createOdCommand().execute({
+      command: "od", args: createCommandArguments(["-An", "-tf4", `--endian=${endian}`]).args,
+      cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
+      stdin: (async function* () { yield bytes; })(),
+      stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
+      stderr: { async write() { assert.fail("unexpected diagnostic"); } },
+      signal: new AbortController().signal,
+    });
+    assert.equal(result.exitCode, 0);
+    assert.equal(stdout, "               0              -0           1e-45          -1e-45\n" +
+      "   1.1754942e-38  -1.1754942e-38   1.1754944e-38  -1.1754944e-38\n");
+    assert.deepEqual(bytes, original);
+  });
+}
+
 test("od formats narrow integers without constructing a BigInt for each byte", async context => {
   const bigint = context.mock.method(globalThis, "BigInt");
   let stdout = "";

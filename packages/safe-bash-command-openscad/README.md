@@ -9,6 +9,7 @@ openscad mount.scad -D 'diameter=24' -o mount.stl
 openscad mount.scad -p sizes.json -P Large -o large.stl
 openscad mount.scad -o mount.png --imgsize=1200,900
 openscad mount.scad -o mount.html --title 'Mounting bracket'
+openscad mount.scad -o mount.csg
 openscad profile.scad -o profile.svg
 ```
 
@@ -21,6 +22,7 @@ openscad profile.scad -o profile.svg
 - 3MF import and export with model colors and component transforms.
 - STL, OFF, OBJ, AMF, 3MF, SVG and DXF model exports, plus PNG and HTML.
 - Multiple `-o` outputs share one model evaluation per preview/render mode.
+- Evaluated CSG source export without tessellating the model or opening its geometry assets.
 - Configurable input, output, geometry, evaluation and image limits; cancellation.
 
 The HTML viewer includes its model and works offline in a browser with WebGL.
@@ -59,7 +61,7 @@ dependency output.
 A `-` input reads stdin; `-o -` writes stdout and requires
 `--export-format`.
 
-Echo exports (`-o out.echo` or `--export-format=echo`) default `$preview`
+Echo and CSG exports (`-o out.echo`, `-o out.csg`) default `$preview`
 to `true`. `--render` selects `false`, and `--preview` selects `true`; preview
 wins when both flags are supplied. Source assignments and plugin `defines`
 override the mode default, and `-D` assignments take precedence over both.
@@ -68,6 +70,11 @@ For example, `echo($preview); cube($preview ? 2 : 3);` exported to both `.echo`
 and `.off` produces `ECHO: true` and a cube with side length 3, in either output
 order. Input reads and the output byte budget are shared across modes; each
 evaluation and geometry build applies the configured resource limits.
+
+CSG output contains evaluated parameters, transforms and Boolean operations in
+SCAD-compatible source syntax. It preserves references to asset filenames and
+font names, so keep those resources available when opening it. Empty scenes can
+be exported. Function-valued geometry parameters cannot be serialized.
 
 Solid exports (STL, OFF, OBJ, AMF, 3MF, SVG and DXF) ignore `--preview` and
 `--render`, including when combined with echo or image output. They evaluate

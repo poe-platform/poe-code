@@ -14,6 +14,48 @@ async function run(args: string[], source = "cube([2,3,4]);", options: OpenScadC
   return { ...result, fs, stdout: new Uint8Array(stdout.flatMap(x => [...x])), stderr: new TextDecoder().decode(new Uint8Array(stderr.flatMap(x => [...x]))) };
 }
 
+// Native OpenSCAD 2026.11-RC1 CSG mode follows echo export's $preview rules.
+test.each([
+  { flags: [], size: 2 },
+  { flags: ["--render"], size: 3 },
+  { flags: ["--preview"], size: 2 },
+  { flags: ["--render", "--preview"], size: 2 },
+  { flags: ["--preview", "--render"], size: 2 }
+])("exports CSG in the native preview mode: $flags", async ({ flags, size }) => {
+  const result = await run(["model.scad", "-o", "out.csg", ...flags], "cube($preview?2:3);");
+  expect(result.exitCode).toBe(0);
+  const exported = await evaluateScad(new TextDecoder().decode(await readFuseFile(result.fs, "/out.csg")));
+  expect(exported.scene[0]?.parameters.size).toBe(size);
+});
+
+test("exports CSG on standard streams without building geometry or reading referenced assets", async () => {
+  const result = await run(["-", "--export-format=csg", "-o", "-"], 'import("missing.stl");', { limits: { maxVertices: 0, maxFaces: 0, maxFiles: 1 } });
+  expect(result.exitCode).toBe(0);
+  expect(result.stderr).toBe("");
+  const exported = await evaluateScad(new TextDecoder().decode(result.stdout));
+  expect(exported.scene[0]?.parameters.file).toBe("missing.stl");
+});
+
+test("exports empty CSG and applies a shared output byte budget", async () => {
+  const empty = await run(["model.scad", "-o", "out.csg"], "");
+  expect(empty.exitCode).toBe(0);
+  expect(new TextDecoder().decode(await readFuseFile(empty.fs, "/out.csg"))).toBe("\n");
+  const first = await run(["model.scad", "-o", "out.csg"], "cube(2);");
+  const bytes = (await readFuseFile(first.fs, "/out.csg")).length;
+  const result = await run(["model.scad", "-o", "a.csg", "-o", "b.csg"], "cube(2);", { limits: { maxOutputBytes: bytes * 2 - 1 } });
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain("output byte limit");
+});
+
+test.each([false, true])("keeps CSG and solid evaluation modes separate, reverse=%s", async reverse => {
+  const outputs = reverse ? ["out.off", "out.csg"] : ["out.csg", "out.off"];
+  const result = await run(["model.scad", ...outputs.flatMap(output => ["-o", output])], "cube($preview?2:3);");
+  expect(result.exitCode).toBe(0);
+  const csg = await evaluateScad(new TextDecoder().decode(await readFuseFile(result.fs, "/out.csg")));
+  expect(csg.scene[0]?.parameters.size).toBe(2);
+  expect(offBounds(new TextDecoder().decode(await readFuseFile(result.fs, "/out.off")))).toEqual([[0, 3], [0, 3], [0, 3]]);
+});
+
 test("exports geometry controlled by an undeclared module argument", async () => {
   const result = await run(["model.scad", "-o", "out.off"], "module part(){cube(size);}part(size=3);");
   expect(result.exitCode).toBe(0);

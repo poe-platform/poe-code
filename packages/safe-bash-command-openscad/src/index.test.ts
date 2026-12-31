@@ -241,3 +241,21 @@ test("exports a cross section whose endpoints straddle a spatial cell", async ()
   expect(bounds[1]![0]).toBeCloseTo(-0.40296775, 8);
   expect(bounds[2]).toEqual([0,1]);
 });
+
+test("exports a diameter cylinder despite an invalid positional radius", async () => {
+  const result = await run(["model.scad", "-o", "out.off", "--hardwarnings"], 'cylinder(10,d=8,false,$fn=8);');
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(result.stderr).toBe("");
+  expect(offBounds(new TextDecoder().decode(await readFuseFile(result.fs, "/out.off")))).toEqual([[-4,4],[-4,4],[0,10]]);
+});
+
+test("uses string search to distinguish numeric dimensions from unit suffixes", async () => {
+  const result = await run(["model.scad", "-o", "out.off", "--hardwarnings"], `
+    function digit(c)=len(search(c,"0123456789"))>0;
+    function number(s,i=0,n=0)=i==len(s)||!digit(s[i])?n:number(s,i+1,n*10+search(s[i],"0123456789")[0]);
+    cube([number("25mm"),number("10mm"),2]);
+  `);
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(result.stderr).toBe("");
+  expect(offBounds(new TextDecoder().decode(await readFuseFile(result.fs, "/out.off")))).toEqual([[0,25],[0,10],[0,2]]);
+});

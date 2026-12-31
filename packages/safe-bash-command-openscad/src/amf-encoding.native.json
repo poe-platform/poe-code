@@ -1,0 +1,59 @@
+{
+  "reference": "OpenSCAD 2021.01: recorded tetrahedron inputs (UTF-8, BOM-marked UTF-16LE and UTF-16BE; plain, stored ZIP and deflated ZIP). Native OFF exports agree with the transformed bounds and volume.",
+  "cases": [
+    {
+      "name": "tetra-decimal-plain-deflated",
+      "source": "translate([0.25,-0.5,1.25]) scale([1.5,2,0.5]) import(\"part.amf\");",
+      "bytes": "UEsDBBQAAAAIAFisn12ai+kK0QAAAGoCAAAIAAAAcGFydC5hbWatks0OgjAMx1+F7K5j4MFDqTefQB8AoerMPhKYBHl6uxD8SBQvXtb/mv7+a5fCprcm6ahptXeFUMtUJOQqX2t3KsR+t12sxQahtMfk6nQohNXGaEuBGoHgDxeqQqLrQqR8tdSeEdgs6IraUVGPUHnfsGEZYrLHFCQnbzHeEIYYBwT5ViUn9otH9gePqY/8Dx5TH6s5D/nyNd5cLSGERpfuZFh1KprwCV0Wx+MTuhwVq5zRZ+EXRD2QfB5RH175gWQPJJ1B5DSUHBdBjuvBgtcH71BLAQIUAxQAAAAIAFisn12ai+kK0QAAAGoCAAAIAAAAAAAAAAAAAACAAQAAAABwYXJ0LmFtZlBLBQYAAAAAAQABADYAAAD3AAAAAAA=",
+      "bounds": {
+        "min": [
+          0.25,
+          -0.5,
+          1.25
+        ],
+        "max": [
+          3.25,
+          5.5,
+          3.25
+        ]
+      },
+      "volume": 6.0
+    },
+    {
+      "name": "tetra-decimal-utf16le-deflated",
+      "source": "translate([0.25,-0.5,1.25]) scale([1.5,2,0.5]) import(\"part.amf\");",
+      "bytes": "UEsDBBQAAAAIAFisn13yi0p7CwEAANgEAAAIAAAAcGFydC5hbWbNVMtuwjAQnE+JuFPnUfUUyI0vgA+gIaVBIZFIQMDH086u3YhHWhW4RDl4Z3bkGTsrf51iJNhjjQIedsiwQY0cFUqMMECAF/hcPXZKpOQX7JZYaneGKSYYUvVGlGCMGHPu9UH9lqocjerWrAp+OauMnLgMVF3hHSvilKzH/kL1vuuKusan1jZbQ02q7DmX8QSCJV9Fxmaca8cqpe9zNU55aPFB8bHFR8Xmj73Mje99OcKe5Li+j6gnOa7v4/XhHOaXqak4i1udLsENFTl3kqkuHLfjTP8ksbVwYfv3bC1cxDVwXORcu3a8zyXocImecgn+eZbnXMIOF/9BF3Pzp8zFi2AuXg/L2NdnjG9QSwECFAMUAAAACABYrJ9d8otKewsBAADYBAAACAAAAAAAAAAAAAAAgAEAAAAAcGFydC5hbWZQSwUGAAAAAAEAAQA2AAAAMQEAAAAA",
+      "bounds": {
+        "min": [
+          0.25,
+          -0.5,
+          1.25
+        ],
+        "max": [
+          3.25,
+          5.5,
+          3.25
+        ]
+      },
+      "volume": 6.0
+    },
+    {
+      "name": "tetra-decimal-utf16be-deflated",
+      "source": "translate([0.25,-0.5,1.25]) scale([1.5,2,0.5]) import(\"part.amf\");",
+      "bytes": "UEsDBBQAAAAIAFisn13ztEnfCgEAANgEAAAIAAAAcGFydC5hbWbNVMuOgkAQrE8h3nV4GE+u3vYL9ANcZJUNQrKiET5et7pnlvhA4+NiOExXdaWrgM7sDxhijB1WyOBhiwS/WCNFgRwf6CBADz5Pj50cMfk5uzkW2p1igk90qRoQjTHitBlnfVO/oSpFqboVq4xPyiohJy4dVRf4wg9xTNZjf65633VFvcZSa5utpCZW9phL+AaCJV9Bxmacaccqpe/zNE5ZNbhSXDe4VmxuzDIXvo/lCN8kx/n3iN4kx/n36D+dw1zZmoK7uNHtElxSkXKSbHXmuC13+j+JrYULm79na+EinoHjIufaNvExl6DFJXrJJbjzXV5zCVtc/CddzMWfMic3gjm5PSxjb5/RH1BLAQIUAxQAAAAIAFisn13ztEnfCgEAANgEAAAIAAAAAAAAAAAAAACAAQAAAABwYXJ0LmFtZlBLBQYAAAAAAQABADYAAAAwAQAAAAA=",
+      "bounds": {
+        "min": [
+          0.25,
+          -0.5,
+          1.25
+        ],
+        "max": [
+          3.25,
+          5.5,
+          3.25
+        ]
+      },
+      "volume": 6.0
+    }
+  ]
+}

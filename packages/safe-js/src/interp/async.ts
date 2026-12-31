@@ -428,7 +428,7 @@ export async function prepareAsyncFunctionReturn(value: SandboxValue, body: Pars
     if (restored === undefined || "value" in restored) {
       const inspection = restored ?? {value};
       origin.returnResolution = inspection;
-      if (!requiresPromiseResolution(value, context.budget, inspection.lookup ??= {})) return allocateProducedSandboxValue(value, context.budget);
+      if (!requiresPromiseResolution(value, context.budget, inspection.lookup ??= {})) return value;
     }
     const resolution = restored !== undefined && "resolve" in restored ? restored : {
       resolve: promiseReplayContext.exit(() => createPendingPromiseCapability(context.budget, createCoercionContext(context))).resolve,
@@ -757,9 +757,6 @@ export async function suspendAsyncFunctionValue(value: SandboxValue, node: Parse
       observeSandboxPromise(awaited, true);
       await awaitWithSignal(awaited.promise, context.signal);
     }
-    if (!(completion.type === "throw" && (isFatalSandboxError(completion.value) || isFatalHostError(completion.value) ||
-        (context.signal?.aborted && completion.value === context.signal.reason))))
-      allocateProducedSandboxValue(completion.value as SandboxValue, context.budget);
     if (completion.type === "throw") throw completion.value;
     return completion.value as SandboxValue;
   } finally {releaseScope(); if (origin !== undefined) origin.awaitPhase = undefined; leaveAwait();}

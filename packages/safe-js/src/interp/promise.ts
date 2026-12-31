@@ -113,7 +113,7 @@ export function createPendingPromiseCapability(budget: Budget, context?: Sandbox
         continuation.resolution = {status, value, frame};
         let prefix: Promise<undefined> | undefined;
         try {
-          if (status === "rejected") reject(allocateProducedSandboxValue(value, budget));
+          if (status === "rejected") reject(budgetIfNeeded(value, {budget, context: callContext}));
           else if (value === promise)
             reject(createSubsetErrorValue("TypeError", "Promise cannot resolve to itself.", context?.stack ?? [], budget));
           else {
@@ -381,7 +381,7 @@ export function createPromiseGlobals(options: { budget: Budget }): PromiseGlobal
         call: ([reason], context) => {
           const constructor = context === undefined ? promiseConstructor : context.thisValue;
           return constructor === promiseConstructor
-            ? createRejectedSandboxPromise(reason, options.budget, context?.span)
+            ? createRejectedSandboxPromise(reason, options.budget, context)
             : settleConstructedPromise(constructor, reason, "rejected", options.budget, context);
         },
         guest: true, name: "reject", length: 1
@@ -1001,8 +1001,8 @@ async function completePromiseAggregate(aggregate: PromiseAggregateState, budget
     if (method === "any") {
       const error = createSubsetErrorValue("AggregateError", "All promises were rejected", [], budget);
       Object.defineProperty(error, "errors", {value: values, writable: true, configurable: true});
-      value = allocateProducedSandboxValue(error, budget);
-    } else value = allocateProducedSandboxValue(values, budget);
+      value = budgetIfNeeded(error, {budget, context});
+    } else value = budgetIfNeeded(values, {budget, context});
     if (frame !== undefined) Object.assign(frame.state ??= {}, {value});
   }
   await invokeBuiltinClosure(method === "any" ? capability.reject : capability.resolve, [value], budget, context, undefined);
@@ -1019,8 +1019,9 @@ export function createPromiseAggregateHandler(entry: PromiseAggregateEntry, acti
       if (entry.called && frame?.state === undefined) return undefined;
       const executionBudget = budget.forExecution(invocation?.execution?.budget ?? budget);
       if (!entry.called) {
-        entry.called = true;
         const {method, values} = aggregate;
+        if (method === "allSettled") executionBudget.allocateString(action);
+        entry.called = true;
         if (method === "allSettled") {
           const result = action === "fulfilled" ? {status: action, value: settlement} : {status: action, reason: settlement};
           const prototype = getSandboxPrototype(result, executionBudget);
@@ -1039,11 +1040,11 @@ export function createPromiseAggregateHandler(entry: PromiseAggregateEntry, acti
   return handler;
 }
 
-function schedulePromise(promise: Promise<SandboxValue>, budget: Budget): Promise<SandboxValue> {
+function schedulePromise(promise: Promise<SandboxValue>, budget: Budget, context?: SandboxCallContext): Promise<SandboxValue> {
   return Promise.resolve().then(() =>
     promise.then(
-      (value) => resolveSandboxValue(value, { budget }),
-      (reason: SandboxValue) => Promise.reject(allocateProducedSandboxValue(reason, budget))
+      (value) => resolveSandboxValue(value, { budget, context }),
+      (reason: SandboxValue) => Promise.reject(budgetIfNeeded(reason, {budget, context}))
     )
   );
 }
@@ -1051,13 +1052,13 @@ function schedulePromise(promise: Promise<SandboxValue>, budget: Budget): Promis
 function createRejectedSandboxPromise(
   reason: SandboxValue,
   budget: Budget,
-  span?: SandboxPromise["span"]
+  context?: SandboxCallContext
 ): ReturnType<typeof createSandboxPromise> {
-  const promise = schedulePromise(Promise.reject(reason), budget);
+  const promise = schedulePromise(Promise.reject(reason), budget, context);
 
   // Mark the host promise as handled immediately while preserving its rejected state for sandbox await.
   promise.catch(() => undefined);
-  const result = createSandboxPromise(promise, { span });
+  const result = createSandboxPromise(promise, { span: context?.span });
   const prototype = getSandboxPrototype(result, budget);
   if (prototype !== null) setSandboxPrototype(result, prototype, budget);
   return result;
@@ -1118,7 +1119,7 @@ function resolveSandboxValueNow(
     if (options.self !== undefined) unrepresentedPromiseContinuations.add(options.self);
     return Promise.resolve(value).then(
       (resolved) => resolveSandboxValueNow(resolved, options),
-      (reason: SandboxValue) => Promise.reject(budgetIfNeeded(reason, options.budget))
+      (reason: SandboxValue) => Promise.reject(budgetIfNeeded(reason, options))
     );
   }
 
@@ -1148,7 +1149,7 @@ function resolveSandboxValueNow(
       },
       (reason: SandboxValue) => {
         consumeSettledHostCall(value);
-        return Promise.reject(budgetIfNeeded(reason, options.budget));
+        return Promise.reject(budgetIfNeeded(reason, options));
       }
     );
   }
@@ -1160,7 +1161,7 @@ function resolveSandboxValueNow(
     const resolved = new Promise<SandboxValue>((resolve, fail) => { fulfill = resolve; reject = fail; });
     const prefix = then.then(method => {
       try {
-        fulfill(method === undefined ? budgetIfNeeded(value, options.budget) : resolveThenable(value, method, options));
+        fulfill(method === undefined ? budgetIfNeeded(value, options) : resolveThenable(value, method, options));
       } catch (error) { reject(error); }
       return undefined;
     }, error => {
@@ -1177,7 +1178,7 @@ function resolveSandboxValueNow(
     return resolveThenable(value, then, options);
   }
 
-  return Promise.resolve(budgetIfNeeded(value, options.budget));
+  return Promise.resolve(budgetIfNeeded(value, options));
 }
 
 function resolveThenable(
@@ -1186,7 +1187,7 @@ function resolveThenable(
   options: { budget?: Budget; self?: SandboxPromise; resolutionTarget?: SandboxPromise; context?: SandboxCallContext }
 ): Promise<SandboxValue> {
   if (typeof value !== "object" || value === null) {
-    return Promise.resolve(budgetIfNeeded(value, options.budget));
+    return Promise.resolve(budgetIfNeeded(value, options));
   }
 
   const state: ThenableContinuation = {source: value, owner: options.self, resolutionTarget: options.resolutionTarget,
@@ -1259,7 +1260,7 @@ export function createThenableBridge(
           let prefix: Promise<undefined> | undefined;
           const completed = () => { state.completed = true; delete state.resolution; return undefined; };
           try {
-            if (action === "rejected") reject(budgetIfNeeded(value, options.budget));
+            if (action === "rejected") reject(budgetIfNeeded(value, {...options, context}));
             else {
               const resolved = resolveSandboxValue(value, {...options, context, self: state.owner,
                 resolutionTarget: state.resolutionTarget, onSynchronousPrefix: pending => { prefix = pending; }});
@@ -1569,8 +1570,10 @@ function getThenable(
   return isSandboxClosure(then) ? then : undefined;
 }
 
-function budgetIfNeeded(value: SandboxValue, budget: Budget | undefined): SandboxValue {
-  return budget === undefined ? value : allocateProducedSandboxValue(value, budget);
+function budgetIfNeeded(value: SandboxValue, {budget, context}: Pick<PromiseResolutionOptions, "budget" | "context">): SandboxValue {
+  // Guest execution and host bridges admit values before passing them to a resolver.
+  // Standalone native resolution still checks newly supplied data.
+  return budget === undefined || context !== undefined ? value : allocateProducedSandboxValue(value, budget);
 }
 
 function isPromiseLike(

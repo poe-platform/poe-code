@@ -175,7 +175,7 @@ export function awaitSandboxValue(
           consumeSettledHostCall(value);
           const preserveRejection = state === "rejected" &&
             (result instanceof SandboxError || (signal?.aborted === true && result === signal.reason));
-          if (budget !== undefined && !preserveRejection)
+          if (budget !== undefined && context === undefined && !preserveRejection)
             allocateProducedSandboxValue(result as SandboxValue, budget);
           if (state === "fulfilled") resolve(result as SandboxValue);
           else reject(result);

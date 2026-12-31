@@ -2,10 +2,10 @@ import { binary, compare, equal, formatValue, valueType, type ScadValue } from "
 import { sinDegrees, cosDegrees, tanDegrees, inverseDegrees, fragments } from "./math.js";
 import { randomNumbers } from "./random.js";
 
-interface Builtin {
+export interface Builtin {
   parameters: readonly string[];
   variadic?: boolean;
-  evaluate: (args: ScadValue[], allocate: (count: number) => void, names?: readonly (string | undefined)[]) => ScadValue;
+  evaluate: (args: ScadValue[], allocate: (count: number) => void, names?: readonly (string | undefined)[]) => ScadValue | Generator<void, ScadValue>;
 }
 
 const unaryMath: Readonly<Record<string, (value: number) => number>> = {

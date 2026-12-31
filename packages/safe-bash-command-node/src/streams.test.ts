@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import { createMemoryFuseFileSystem, toByteSource } from '@poe-code/safe-fs/core';
 import { createNodeCommand } from './index.js';
@@ -115,4 +116,46 @@ test('an unhandled stream error fails the invocation', async () => {
   `);
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /unhandled stream failure/);
+});
+
+test('StringDecoder streams base64url groups and preserves other encodings', async () => {
+  const source = `
+    import {StringDecoder} from 'node:string_decoder';
+    const assert = require('assert/strict');
+    assert.equal(StringDecoder, require('string_decoder').StringDecoder);
+    assert.equal(StringDecoder, require('node:string_decoder').StringDecoder);
+    const observations = [];
+    for (const encoding of ['base64url', 'BASE64URL', 'BaSe64UrL', 'base64', 'utf8', 'utf-8', 'utf16le', 'ucs2', 'latin1', 'binary', 'ascii', 'hex']) {
+      assert.ok(Buffer.isEncoding(encoding));
+      for (const hex of ['', 'fb', 'fbff', 'fbffff', 'fbfffffb', 'fbfffffbff', 'fbfffffbffff', 'e282acf09f9880', '3dd800de']) {
+        const bytes = Buffer.from(hex, 'hex');
+        for (let split = 0; split <= bytes.length; split++) {
+          for (const endWithBytes of [false, true]) {
+            const decoder = new StringDecoder(encoding);
+            const outputs = [decoder.write(Buffer.alloc(0)), decoder.write(bytes.subarray(0, split)), decoder.write(Buffer.alloc(0))];
+            if (endWithBytes) outputs.push(decoder.end(bytes.subarray(split)));
+            else outputs.push(decoder.write(bytes.subarray(split)), decoder.write(Buffer.alloc(0)), decoder.end());
+            observations.push([encoding, hex, split, endWithBytes, decoder.encoding, outputs]);
+          }
+        }
+      }
+    }
+    for (const encoding of ['base64url', 'BASE64URL']) {
+      const decoder = new StringDecoder(encoding);
+      assert.deepEqual([decoder.write(Buffer.from([0xfb])), decoder.write(Buffer.from([0xff])), decoder.end()], ['', '', '-_8']);
+      const complete = new StringDecoder(encoding);
+      assert.deepEqual([complete.write(Buffer.from([0xfb])), complete.write(Buffer.from([0xff])), complete.write(Buffer.from([0xff])), complete.end()], ['', '', '-___', '']);
+    }
+    assert.throws(() => new StringDecoder('unknown-encoding'), /Unknown encoding/);
+    console.log(JSON.stringify(observations));
+  `;
+  const expected = execFileSync(process.execPath, ['--input-type=module', '-e', `
+    import {createRequire} from 'node:module';
+    const require = createRequire(import.meta.url);
+    ${source}
+  `], { encoding: 'utf8' });
+  const result = await run(source);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stderr, '');
+  assert.equal(result.stdout, expected);
 });

@@ -39,6 +39,18 @@ const result = await build({
   },
   bundle: true, write: false, format: 'cjs', platform: 'browser', target: 'es2022',
   external: ['buffer', 'util'],
+  plugins: [{
+    name: 'string-decoder-base64url',
+    setup(build) {
+      build.onLoad({ filter: /\/string_decoder\/lib\/string_decoder\.js$/ }, async ({ path }) => ({
+        // Share the existing three-byte buffering and use the guest Buffer codec.
+        contents: (await readFile(path, 'utf8'))
+          .replaceAll("case 'base64':", "case 'base64url': case 'base64':")
+          .replaceAll(".toString('base64',", '.toString(this.encoding,'),
+        loader: 'js',
+      }));
+    },
+  }],
   minify: true, legalComments: 'external', metafile: true, outfile: 'platform.js',
 });
 await writeFile(new URL('index.js', directory), `export default ${JSON.stringify(result.outputFiles.find(file => file.path.endsWith('/platform.js')).text)};\n`);

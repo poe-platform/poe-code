@@ -1,6 +1,7 @@
 import { cross, dot, meshBounds, normalize, subtract, transformMesh, type Color, type Matrix, type Mesh, type Vec3 } from "./mesh.js";
 import type { GeometryBudget } from "./geometry-budget.js";
 import { cube } from "./primitives.js";
+import { repairWinding } from "./topology.js";
 
 interface Plane { normal: Vec3; distance: number }
 interface Polygon { points: Vec3[]; plane: Plane; color?: Color }
@@ -322,8 +323,9 @@ function invert(tree: BspNode): void {
 }
 
 function* orientSolid(mesh: Mesh, budget: GeometryBudget): Generator<void, Mesh> {
-  // Only primitives and constructed hulls carry this proven orientation.
-  if (mesh.convex) return mesh;
+  // Constructed solids retain their proven orientation and classification.
+  if (mesh.convex || classifiers.has(mesh) || separatedUnions.has(mesh)) return mesh;
+  mesh = yield* repairWinding(mesh, budget);
   const origin = mesh.vertices[0];
   let volume = 0;
   for (const face of mesh.faces) {

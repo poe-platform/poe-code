@@ -1,6 +1,96 @@
 import { cross, dot, meshBounds, normalize, subtract, type Face, type Mesh, type Vec2, type Vec3 } from "./mesh.js";
 import type { GeometryBudget } from "./geometry-budget.js";
 
+/** Repair inconsistent winding only when every edge bounds two faces. Raw
+ * polyhedra keep their supplied winding until used as solid operands. */
+export function* repairWinding(mesh: Mesh, budget: GeometryBudget): Generator<void, Mesh> {
+  const edges = new Map<string, { face: number; forward: boolean }[]>();
+  for (const [face, polygon] of mesh.faces.entries()) for (let i = 0; i < polygon.vertices.length; i++) {
+    if (budget.step()) yield;
+    const a = polygon.vertices[i]!, b = polygon.vertices[(i + 1) % polygon.vertices.length]!;
+    if (a === b) continue;
+    const key = a < b ? `${a},${b}` : `${b},${a}`, incident = edges.get(key) ?? [];
+    incident.push({ face, forward: a < b }); edges.set(key, incident);
+    if (incident.length > 2) return mesh;
+  }
+  let inconsistent = false;
+  for (const incident of edges.values()) {
+    if (budget.step()) yield;
+    if (incident.length !== 2) return mesh;
+    inconsistent ||= incident[0]!.forward === incident[1]!.forward;
+  }
+  if (!inconsistent) return mesh;
+  const adjacent: { face: number; reverse: boolean }[][] = Array.from({ length: mesh.faces.length }, () => []);
+  for (const incident of edges.values()) {
+    if (budget.step()) yield;
+    const a = incident[0]!, b = incident[1]!, reverse = a.forward === b.forward;
+    adjacent[a.face]!.push({ face: b.face, reverse }); adjacent[b.face]!.push({ face: a.face, reverse });
+  }
+
+  const signs = new Int8Array(mesh.faces.length);
+  const components: { faces: number[]; min: Vec3; max: Vec3; volume: number }[] = [];
+  for (let seed = 0; seed < mesh.faces.length; seed++) {
+    if (budget.step()) yield;
+    if (signs[seed]) continue;
+    const faces = [seed], min: Vec3 = [Infinity, Infinity, Infinity], max: Vec3 = [-Infinity, -Infinity, -Infinity];
+    const origin = mesh.vertices[mesh.faces[seed]!.vertices[0]!]!;
+    signs[seed] = 1;
+    let volume = 0;
+    for (let cursor = 0; cursor < faces.length; cursor++) {
+      const index = faces[cursor]!, face = mesh.faces[index]!;
+      for (const edge of adjacent[index]!) {
+        if (budget.step()) yield;
+        const sign = signs[index]! * (edge.reverse ? -1 : 1);
+        if (signs[edge.face]) { if (signs[edge.face] !== sign) return mesh; }
+        else { signs[edge.face] = sign; faces.push(edge.face); }
+      }
+      for (const vertex of face.vertices) {
+        if (budget.step()) yield;
+        const point = mesh.vertices[vertex]!;
+        for (const axis of [0, 1, 2] as const) { min[axis] = Math.min(min[axis], point[axis]); max[axis] = Math.max(max[axis], point[axis]); }
+      }
+      const a = subtract(mesh.vertices[face.vertices[0]!]!, origin);
+      for (let i = 1; i + 1 < face.vertices.length; i++) {
+        if (budget.step()) yield;
+        volume += signs[index]! * dot(a, cross(subtract(mesh.vertices[face.vertices[i]!]!, origin), subtract(mesh.vertices[face.vertices[i + 1]!]!, origin)));
+      }
+    }
+    components.push({ faces, min, max, volume });
+  }
+
+  // Repair can reverse an entire connected shell. Determine its material
+  // side by nesting: outward for exterior shells, inward for enclosed voids.
+  // Solid angles avoid ambiguous ray hits on shared triangle edges.
+  const reversals: boolean[] = [];
+  for (const component of components) {
+    const point = mesh.vertices[mesh.faces[component.faces[0]!]!.vertices[0]!]!;
+    let depth = 0;
+    for (const outer of components) {
+      if (budget.step()) yield;
+      if (outer === component || outer.min.some((n, axis) => n > component.min[axis]!) || outer.max.some((n, axis) => n < component.max[axis]!)) continue;
+      let angle = 0;
+      for (const index of outer.faces) {
+        const face = mesh.faces[index]!, a = normalize(subtract(mesh.vertices[face.vertices[0]!]!, point));
+        for (let i = 1; i + 1 < face.vertices.length; i++) {
+          if (budget.step()) yield;
+          const b = normalize(subtract(mesh.vertices[face.vertices[i]!]!, point)), c = normalize(subtract(mesh.vertices[face.vertices[i + 1]!]!, point));
+          angle += signs[index]! * 2 * Math.atan2(dot(a, cross(b, c)), 1 + dot(a, b) + dot(b, c) + dot(c, a));
+        }
+      }
+      if (Math.abs(angle) > 2 * Math.PI) depth++;
+    }
+    reversals.push((component.volume < 0) !== (depth % 2 === 1));
+  }
+  const result: Mesh = { ...mesh, faces: [...mesh.faces] };
+  budget.allocate(0, mesh.faces.length);
+  for (const [i, component] of components.entries()) for (const index of component.faces) {
+    const face = mesh.faces[index]!;
+    if (budget.step(face.vertices.length)) yield;
+    if ((signs[index]! < 0) !== reversals[i]) result.faces[index] = { ...face, vertices: [...face.vertices].reverse() };
+  }
+  return result;
+}
+
 /** Merge coincident vertices, including extrusion axes and collapsed tips. */
 export function* weldMesh(mesh: Mesh, budget: GeometryBudget): Generator<void, Mesh> {
   if (!mesh.vertices.length) return mesh;

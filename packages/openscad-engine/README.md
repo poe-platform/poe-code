@@ -76,7 +76,9 @@ including intermediate geometry. Unsupported modeling operations throw an
 explicit error. `meshBounds` and `meshVolume` inspect a generated solid.
 `onDiagnostic` receives source-located geometry warnings and errors. A revolution
 whose profile crosses the rotation axis reports an error and contributes empty
-geometry, preserving the remaining model. A polygon without a
+geometry, preserving the remaining model. Solid Boolean operations repair
+inconsistent face winding in closed meshes, preserving enclosed cavities.
+Standalone mesh exports keep the supplied winding. A polygon without a
 points vector contributes empty geometry, so missing glyphs in older libraries
 do not discard the surrounding model.
 `fill()` removes holes from 2D regions while preserving separate outer shapes;

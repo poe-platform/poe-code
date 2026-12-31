@@ -2,7 +2,7 @@ import type { Color } from "openscad-engine";
 
 // Named OpenSCAD palette colors. Lighting remains the independent renderer's.
 const schemes: Record<string, { background: string; preview: string; solid: string; planar: string; bottom?: string; cut: string; previewCut?: string }> = {
-  Cornfield: { background: "ffffe5", preview: "f9d72c", solid: "ffec5e", planar: "00bf99", cut: "9dcb51" },
+  Cornfield: { background: "ffffe5", preview: "f9d72c", solid: "f9d72c", planar: "00bf99", cut: "9dcb51" },
   Metallic: { background: "aaaaff", preview: "ddddff", solid: "ddddff", planar: "00bf99", cut: "dd22dd" },
   Sunset: { background: "aa4444", preview: "ffaaaa", solid: "ffaaaa", planar: "00bf99", cut: "882233" },
   Starnight: { background: "000000", preview: "ffffe0", solid: "ffffe0", planar: "9370db", cut: "00ffff" },

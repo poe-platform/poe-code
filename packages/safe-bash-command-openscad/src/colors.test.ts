@@ -75,3 +75,10 @@ test("preview cut colors differ from rendered colors when selected by the palett
   expect(result.exitCode, result.stderr).toBe(0);
   expect(await colors(model(await readFuseFile(result.fs, "/model.html")))).toContainEqual([245,135,31,255].map(n => Math.fround(n / 255)));
 });
+
+test("Cornfield and Monotone use the same uncolored solid material, as in native rendered cubes", async () => {
+  const cornfield = await run(["-o", "model.html", "--colorscheme=Cornfield"], {}, "cube();");
+  const monotone = await run(["-o", "model.html", "--colorscheme=Monotone"], {}, "cube();");
+  expect(cornfield.exitCode).toBe(0); expect(monotone.exitCode).toBe(0);
+  expect(await colors(model(await readFuseFile(cornfield.fs, "/model.html")))).toEqual(await colors(model(await readFuseFile(monotone.fs, "/model.html"))));
+});

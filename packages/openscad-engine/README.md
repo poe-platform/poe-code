@@ -267,6 +267,10 @@ Pass the same `camera` to `exportHtml` to retain the image's viewpoint in the
 offline viewer. Reset view restores that camera, including its projection.
 Set `contourColor` to draw two-pixel outer and hole outlines on 2D regions
 in both PNG and HTML, independently of face lighting.
+Set `edges: true` to show visible mesh edges in PNG and HTML. Preview geometry
+shows facet boundaries; rendered solids also show their triangulation. Edges
+use a lighter version of each face's material. Triangle layouts reflect the
+independent engine's mesh and can differ from native OpenSCAD's triangulation.
 PNG and HTML accept RGBA `color` for uncolored faces and `background`, which
 can be transparent. Set `backgroundBottom` to blend vertically from the top
 background to a second color; both renderers interpolate at pixel centers.

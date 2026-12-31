@@ -3,7 +3,7 @@ export async function mountViewer(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>("canvas")!;
   const status = document.querySelector<HTMLElement>("#status")!;
   const data = JSON.parse(document.querySelector("#model")!.textContent!) as {
-    vertices: string[]; lineVertices: number; ranges: { start: number; count: number; kind: string }[]; radius: number; flat: boolean; lighting: boolean; background: [number, number, number, number]; backgroundBottom: [number, number, number, number];
+    vertices: string[]; lineVertices: number; edgeVertices: number; ranges: { start: number; count: number; kind: string }[]; radius: number; flat: boolean; lighting: boolean; background: [number, number, number, number]; backgroundBottom: [number, number, number, number];
     view: { target: number[]; right: number[]; up: number[]; eye: number[]; distance: number; height?: number; fieldOfView: number; perspective: boolean; custom: boolean };
   };
   const gl = canvas.getContext("webgl", { antialias: true, alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
@@ -18,7 +18,7 @@ export async function mountViewer(): Promise<void> {
     attribute vec3 position; attribute vec3 normal; attribute vec4 color; attribute vec2 offset;
     uniform vec3 right; uniform vec3 up; uniform vec3 eye; uniform vec3 target;
     uniform float distance; uniform float span; uniform float aspect; uniform float perspective; uniform float lighting;
-    uniform float near; uniform float far; uniform float focal; uniform float contours; uniform vec2 viewport;
+    uniform float near; uniform float far; uniform float focal; uniform float contours; uniform float edgeBias; uniform vec2 viewport;
     varying vec4 tint;
     vec4 project(vec3 point){
       vec3 relative=point-target;
@@ -39,6 +39,7 @@ export async function mountViewer(): Promise<void> {
         vec2 perpendicular=length(delta)>0.0?normalize(vec2(-delta.y,delta.x)):vec2(0.0);
         gl_Position=mix(gl_Position,end,offset.x);
         gl_Position.xy+=perpendicular*offset.y*2.0/viewport*gl_Position.w;
+        gl_Position.z-=edgeBias*(perspective>0.5?4.0*far*near/(focal*viewport.y*(far-near)):4.0*span/(viewport.y*(far-near)));
         tint=color;return;
       }
       float shade=lighting<0.5?1.0:0.2+abs(dot(normal,normalize(-right+up+eye)));
@@ -124,12 +125,15 @@ export async function mountViewer(): Promise<void> {
       }
     }
     if (data.lineVertices) {
-      gl.disable(gl.DEPTH_TEST); gl.uniform1f(uniform("contours"), 1); gl.uniform2f(uniform("viewport"), width, height);
+      gl.uniform1f(uniform("contours"), 1); gl.uniform2f(uniform("viewport"), width, height);
       gl.bindBuffer(gl.ARRAY_BUFFER, lineBuffer);
       for (const [name, size, offset] of [["position",3,0],["normal",3,12],["color",4,24],["offset",2,40]] as const) {
         const attribute = gl.getAttribLocation(program, name); gl.enableVertexAttribArray(attribute); gl.vertexAttribPointer(attribute, size, gl.FLOAT, false, 48, offset);
       }
-      gl.drawArrays(gl.TRIANGLES, 0, lines.length / 12);
+      gl.uniform1f(uniform("edgeBias"), 1);
+      gl.drawArrays(gl.TRIANGLES, 0, data.edgeVertices * 3);
+      gl.disable(gl.DEPTH_TEST); gl.uniform1f(uniform("edgeBias"), 0);
+      gl.drawArrays(gl.TRIANGLES, data.edgeVertices * 3, (data.lineVertices - data.edgeVertices) * 3);
       gl.enable(gl.DEPTH_TEST);
     }
     canvas.dataset.rendered = "true";

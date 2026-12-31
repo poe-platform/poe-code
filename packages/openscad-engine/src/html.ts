@@ -2,14 +2,15 @@ import { GeometryBudget, type GeometryOptions } from "./geometry-budget.js";
 import { cross, normalize, subtract, type Color, type Geometry, type Vec3 } from "./mesh.js";
 import { escapeXml } from "./export.js";
 import { displayMeshes, displayBounds, type DisplayMesh } from "./display.js";
+import { displayLines } from "./display-lines.js";
 import { triangulateFace } from "./topology.js";
 import { mountViewer } from "./viewer.js";
 import { cameraFrame, type Camera } from "./camera.js";
 
-export interface HtmlOptions extends GeometryOptions { title?: string; maxOutputBytes?: number; camera?: Camera; lighting?: boolean; color?: Color; cutColor?: Color; contourColor?: Color; highlightColor?: Color; backgroundObjectColor?: Color; background?: Color; backgroundBottom?: Color }
+export interface HtmlOptions extends GeometryOptions { title?: string; maxOutputBytes?: number; camera?: Camera; lighting?: boolean; edges?: boolean; color?: Color; cutColor?: Color; contourColor?: Color; highlightColor?: Color; backgroundObjectColor?: Color; background?: Color; backgroundBottom?: Color }
 
-function* vertexData(models: DisplayMesh[], geometry: Geometry, center: Vec3, budget: GeometryBudget, options: HtmlOptions): Generator<void | Uint8Array<ArrayBuffer>, { lineVertices: number; ranges: { start: number; count: number; kind: DisplayMesh["kind"] }[] }> {
-  const color = options.color ?? [1, 0.67, 0.17, 1], cutColor = options.cutColor, contourColor = options.contourColor;
+function* vertexData(models: DisplayMesh[], geometry: Geometry, center: Vec3, budget: GeometryBudget, options: HtmlOptions): Generator<void | Uint8Array<ArrayBuffer>, { lineVertices: number; edgeVertices: number; ranges: { start: number; count: number; kind: DisplayMesh["kind"] }[] }> {
+  const color = options.color ?? [1, 0.67, 0.17, 1], cutColor = options.cutColor;
   const ranges: { start: number; count: number; kind: DisplayMesh["kind"] }[] = [];
   let vertices = 0;
   let buffer = new Uint8Array(120 * 512), view = new DataView(buffer.buffer), offset = 0;
@@ -32,12 +33,12 @@ function* vertexData(models: DisplayMesh[], geometry: Geometry, center: Vec3, bu
     }
     ranges.push({ start, count: vertices - start, kind });
   }
-  let lineVertices = 0;
-  if (geometry.dimension === 2 && contourColor) for (const contour of geometry.contours) for (let index = 0; index < contour.length; index++) {
-    if (budget.step()) yield;
-    budget.allocate(2, 0);
-    for (const point of [contour[index]!, contour[(index + 1) % contour.length]!]) {
-      for (const value of [point[0] - center[0], point[1] - center[1], -center[2], 0, 0, 1, ...contourColor]) {
+  let lineVertices = 0, edgeVertices = 0;
+  for (const line of displayLines(geometry, models, options, budget)) {
+    if (!line) { yield; continue; }
+    if (!line.overlay) edgeVertices += 2;
+    for (const point of [line.a, line.b]) {
+      for (const value of [...point.map((value, axis) => value - center[axis]!), 0, 0, 1, ...line.color]) {
         view.setFloat32(offset, value, true); offset += 4;
       }
       lineVertices++;
@@ -48,12 +49,13 @@ function* vertexData(models: DisplayMesh[], geometry: Geometry, center: Vec3, bu
     }
   }
   if (offset) yield buffer.subarray(0, offset);
-  return { lineVertices, ranges };
+  return { lineVertices, edgeVertices, ranges };
 }
 
 export async function exportHtml(geometry: Geometry, options: HtmlOptions = {}): Promise<string> {
   const budget = new GeometryBudget(options);
   if (options.lighting !== undefined && typeof options.lighting !== "boolean") throw new TypeError("lighting must be a boolean");
+  if (options.edges !== undefined && typeof options.edges !== "boolean") throw new TypeError("edges must be a boolean");
   const color: Color = options.color ?? [1, 0.67, 0.17, 1];
   const background: Color = options.background ?? [0.956, 0.964, 0.977, 1], bottom = options.backgroundBottom ?? background;
   for (const [key, value] of Object.entries({ color, cutColor: options.cutColor, contourColor: options.contourColor, highlightColor: options.highlightColor, backgroundObjectColor: options.backgroundObjectColor, background, backgroundBottom: bottom }))
@@ -91,7 +93,7 @@ export async function exportHtml(geometry: Geometry, options: HtmlOptions = {}):
     *{box-sizing:border-box}body{margin:0;background:#f4f6fa;color:#1b2736;font:14px/1.5 system-ui,sans-serif}main{height:100dvh;min-height:420px;display:flex;flex-direction:column}header{padding:22px 28px;background:#fff;border-bottom:1px solid #dce1e9;display:flex;align-items:center;gap:14px}.mark{width:34px;height:34px;background:#ffab2b;border-radius:9px;display:grid;place-items:center;font-size:23px}h1{font-size:18px;margin:0;font-weight:650;overflow-wrap:anywhere}.label{font-size:11px;font-weight:650;letter-spacing:1.3px;color:#667386;text-transform:uppercase}header .badge{margin-left:auto;background:#eef1f6;padding:5px 10px;border-radius:20px;white-space:nowrap;color:#526071}section{flex:1;position:relative;min-height:220px}canvas{width:100%;height:100%;display:block;touch-action:none;outline-offset:-4px}.controls{position:absolute;left:24px;bottom:22px;right:24px;display:flex;gap:6px;flex-wrap:wrap;pointer-events:none}button{pointer-events:auto;border:1px solid #d0d8e3;border-radius:7px;background:#fff;color:#26364a;padding:9px 13px;font:inherit;cursor:pointer;box-shadow:0 2px 4px #192b4408}button:hover{background:#edf1f6}button:focus-visible,canvas:focus-visible{outline:2px solid #2263c4}footer{padding:12px 28px;background:#fff;border-top:1px solid #dce1e9;color:#657286;display:flex;gap:12px;justify-content:space-between;font-size:12px}@media(max-width:540px){header{padding:16px}h1{font-size:16px}.badge{display:none}.controls{left:12px;right:12px;bottom:12px}button{padding:8px 10px;font-size:12px}footer{padding:10px 16px;display:block}footer span:last-child{display:none}}
   </style></head><body><main><header><div class="mark" aria-hidden="true">◇</div><div><div class="label">Model viewer</div><h1>${title}</h1></div><span class="badge">${geometry.dimension}D model · Offline</span></header><section aria-label="Model"><canvas tabindex="0" aria-label="Interactive model. Drag to orbit, scroll to zoom, press R to reset."></canvas><div class="controls"><button id="reset">Reset view</button><button id="projection" aria-pressed="false">Orthographic</button><button id="zoom-in" aria-label="Zoom in">+</button><button id="zoom-out" aria-label="Zoom out">−</button><button id="save-image">Save image</button></div></section><footer><span id="status" role="status">Opening model…</span><span>Single-file OpenSCAD viewer</span></footer></main><script id="model" type="application/json">{"radius":${radius},"flat":${geometry.dimension === 2},"lighting":${options.lighting ?? (geometry.preview !== undefined || geometry.dimension === 3)},"view":${JSON.stringify(view)},"background":${JSON.stringify(background.map(n => Math.max(0, Math.min(1, n))))},"backgroundBottom":${JSON.stringify(bottom.map(n => Math.max(0, Math.min(1, n))))},"vertices":[`);
   const execution = vertexData(models, geometry, center, budget, options);
-  let counts = { lineVertices: 0, ranges: [] as { start: number; count: number; kind: DisplayMesh["kind"] }[] };
+  let counts = { lineVertices: 0, edgeVertices: 0, ranges: [] as { start: number; count: number; kind: DisplayMesh["kind"] }[] };
   const stream = new ReadableStream<BufferSource>({
     async pull(controller) {
       for (;;) {
@@ -120,6 +122,6 @@ export async function exportHtml(geometry: Geometry, options: HtmlOptions = {}):
     await reader.cancel().catch(() => {});
     execution.return(counts);
   }
-  write(`],"lineVertices":${counts.lineVertices},"ranges":${JSON.stringify(counts.ranges)}}</script><script>(${mountViewer.toString()})().catch(() => { document.querySelector("#status").textContent = "Could not open this model."; });</script></body></html>`);
+  write(`],"lineVertices":${counts.lineVertices},"edgeVertices":${counts.edgeVertices},"ranges":${JSON.stringify(counts.ranges)}}</script><script>(${mountViewer.toString()})().catch(() => { document.querySelector("#status").textContent = "Could not open this model."; });</script></body></html>`);
   return parts.join("");
 }

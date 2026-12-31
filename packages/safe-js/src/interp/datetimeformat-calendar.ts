@@ -16,11 +16,11 @@ export function outsideDateRange(fields: {isoYear:number;isoMonth:number;isoDay:
     fields.hour??12,fields.minute??0,fields.second??0,fields.millisecond??0));
 }
 
-export function createUnclippedDateTimeFormat(locales:string|string[],options:DateTimeFormatOptions): InstanceType<typeof DateTimeFormat> {
+export function createCalendarDateTimeFormat(locales:string|string[],options:DateTimeFormatOptions): InstanceType<typeof DateTimeFormat> {
   options={...options};
   if(typeof options.calendar==="string" && ["islamic","islamic-rgsa"].includes(options.calendar.toLowerCase()))delete options.calendar;
   locales=dateTimeFormatLocales(locales);
-  const resolved=new NativeDateTimeFormat(locales,{...options,timeZone:"UTC"} as Intl.DateTimeFormatOptions).resolvedOptions();
+  const resolved=new NativeDateTimeFormat(locales,options as Intl.DateTimeFormatOptions).resolvedOptions();
   const locale=new Intl.Locale(resolved.locale);
   let selected=locale.baseName;
   if(!Object.hasOwn(base,selected)) {
@@ -42,5 +42,23 @@ export function createUnclippedDateTimeFormat(locales:string|string[],options:Da
   // numbering system it selected, even if absent from the CLDR locale default.
   const numbering=DateTimeFormat.localeData[selected]!.nu;
   if(!numbering.includes(resolved.numberingSystem))numbering.push(resolved.numberingSystem);
-  return new DateTimeFormat(selected,{...options,timeZone:"UTC",calendar:resolved.calendar,numberingSystem:resolved.numberingSystem} as Intl.DateTimeFormatOptions);
+  if(resolved.hourCycle!==undefined) {delete options.hour12;options.hourCycle=resolved.hourCycle;}
+  return new DateTimeFormat(new Intl.Locale(selected,{hourCycle:locale.hourCycle}).toString(),
+    {...options,timeZone:resolved.timeZone,calendar:resolved.calendar,numberingSystem:resolved.numberingSystem} as Intl.DateTimeFormatOptions);
+}
+
+export function needsCalendarEraFormat(calendar:string,fields:{isoYear:number;isoMonth:number;isoDay:number}):boolean {
+  if(!["coptic","islamic-civil","islamic-tbla","islamic-umalqura","japanese"].includes(calendar))return false;
+  if(outsideDateRange(fields))return true;
+  const date=new Date(0);
+  date.setUTCFullYear(fields.isoYear,fields.isoMonth-1,fields.isoDay);
+  const value=calendars[calendar]!.engine.dateFromTime(date.getTime());
+  return calendar==="coptic" ? value.year<=0 : calendar==="japanese" ? value.era==="AD" || value.era==="BC" : value.era==="1";
+}
+
+export function needsCalendarEraFormatAtTime(options:DateTimeFormatOptions,milliseconds:number):boolean {
+  const calendar=options.calendar as string;
+  if(!["coptic","islamic-civil","islamic-tbla","islamic-umalqura","japanese"].includes(calendar) || !Number.isFinite(milliseconds))return false;
+  const date=Temporal.Instant.fromEpochMilliseconds(Math.trunc(milliseconds)).toZonedDateTimeISO(options.timeZone as string);
+  return needsCalendarEraFormat(calendar,{isoYear:date.year,isoMonth:date.month,isoDay:date.day});
 }

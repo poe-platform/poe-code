@@ -36,6 +36,30 @@ export function isolateCalendarData(source) {
   return source.slice(0,registration[0].getStart(parsed))+source.slice(registration[0].end);
 }
 
+function useHostTimeZones(source) {
+  const parsed=ts.createSourceFile("datetimeformat.js",source,ts.ScriptTarget.Latest,true,ts.ScriptKind.JS);
+  const edits=[];
+  for(const statement of parsed.statements) {
+    if(!ts.isFunctionDeclaration(statement) || !statement.body)continue;
+    if(statement.name?.text==="getApplicableZoneData") edits.push([statement.body.getStart(parsed),statement.body.end,
+      "{const offset=UTCOffsetNanoseconds(timeZone);return [offset??hostTimeZoneOffset(t,timeZone),false];}"]);
+    if(statement.name?.text==="IsValidTimeZoneName") edits.push([statement.body.getStart(parsed),statement.body.end,
+      '{try {new Intl.DateTimeFormat("en",{timeZone:tz});return true;}catch{return false;}}']);
+    if(statement.name?.text==="FormatDateTimePattern") {
+      const visit=node=>{
+        if(ts.isIfStatement(node) && node.expression.getText(parsed)==='p === "timeZoneName"') {
+          edits.push([node.thenStatement.getStart(parsed),node.thenStatement.end,
+            '{setDataProperty(result, `${result.length}`, {type:p,value:hostTimeZoneName(internalSlots.locale,internalSlots.numberingSystem,internalSlots.timeZone,ownField(format,"timeZoneName")??internalSlots.timeZoneName,numberFrom(floorToMilliseconds(epochNanoseconds)))});}']);
+        } else ts.forEachChild(node,visit);
+      };
+      visit(statement.body);
+    }
+  }
+  if(parsed.parseDiagnostics.length || edits.length!==3)throw new TypeError("Unexpected DateTimeFormat time-zone implementation.");
+  for(const [start,end,replacement] of edits.sort((a,b)=>b[0]-a[0]))source=source.slice(0,start)+replacement+source.slice(end);
+  return source;
+}
+
 async function generate() {
   const root=fileURLToPath(new URL("../",import.meta.url));
   const manifest=JSON.parse(await readFile(resolve(root,"package.json"),"utf8"));
@@ -62,9 +86,10 @@ async function generate() {
   const engineDirectory=dirname(require.resolve("@formatjs/intl-datetimeformat"));
   const license=await readFile(resolve(engineDirectory,"LICENSE.md"),"utf8");
   if(license.includes("*/"))throw new TypeError("Invalid DateTimeFormat license.");
-  await build({entryPoints:[require.resolve("@formatjs/intl-datetimeformat")],bundle:true,format:"esm",platform:"neutral",
+  await build({stdin:{contents:useHostTimeZones(await readFile(require.resolve("@formatjs/intl-datetimeformat"),"utf8")),
+    resolveDir:engineDirectory,sourcefile:"datetimeformat.js"},bundle:true,format:"esm",platform:"neutral",
     outfile:resolve(output,"datetimeformat-engine.js"),define:{globalThis:"safeJsIntlGlobal",Intl:"safeJsIntlGlobal.Intl"},
-    banner:{js:`/*!\n${license}\n*/\nconst safeJsIntlGlobal = {Intl:Object.create(null,Object.getOwnPropertyDescriptors(Intl))};`},legalComments:"inline"});
+    banner:{js:`/*!\n${license}\n*/\nimport {hostTimeZoneOffset,hostTimeZoneName} from "../../interp/datetimeformat-time-zone.js";\nconst safeJsIntlGlobal = {Intl:Object.create(null,Object.getOwnPropertyDescriptors(Intl))};`},legalComments:"inline"});
   await copyFile(resolve(engineDirectory,"index.d.ts"),resolve(output,"datetimeformat-engine.d.ts"));
   const imports=['import {localeData} from "./datetimeformat-locales.js";'];
   const entries=[];

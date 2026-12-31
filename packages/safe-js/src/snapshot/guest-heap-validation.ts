@@ -4030,13 +4030,16 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if (node.operation === "Intl.DisplayNames.of") {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid DisplayNames input frame.");
       const progress = record(reference(node.state, ["object"]).entries), index = integer(progress.index);
-      fields(progress, ["index"], ["code", "admit"]);
+      fields(progress, ["index"], ["code", "admit", "result"]);
       if (progress.admit !== undefined && (progress.admit !== true || index !== 0 || typeof progress.code !== "string"))
         throw new TypeError("Invalid DisplayNames input admission.");
       if (progress.code === undefined) {
         if (index !== 0 || node.conversion === undefined) throw new TypeError("Invalid DisplayNames conversion.");
       } else if (typeof progress.code !== "string" || index > progress.code.length || node.conversion !== undefined || node.call !== undefined)
         throw new TypeError("Invalid DisplayNames cursor.");
+      if (progress.result !== undefined && (typeof progress.result !== "string" || typeof progress.code !== "string" ||
+          progress.admit !== undefined || index !== progress.code.length))
+        throw new TypeError("Invalid DisplayNames output.");
     }
     if (node.operation === "Intl.supportedValuesOf") {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid supported values frame.");

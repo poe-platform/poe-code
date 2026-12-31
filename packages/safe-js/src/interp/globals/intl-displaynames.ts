@@ -77,7 +77,7 @@ export function createDisplayNamesConstructor(realmBudget: Budget): SandboxClosu
         const receiver = context?.thisValue;
         displayNamesState(receiver);
         const frame = context?.reflectionFrame;
-        const state = (frame?.state ?? {index: 0}) as {index: number; code?: string; admit?: true};
+        const state = (frame?.state ?? {index: 0}) as {index: number; code?: string; admit?: true; result?: string};
         if (frame !== undefined) frame.state = state;
         const release = retainValues(budget, () => [receiver, input, state]);
         try {
@@ -100,7 +100,16 @@ export function createDisplayNamesConstructor(realmBudget: Budget): SandboxClosu
             delete state.admit;
           }
           while (state.index < state.code.length) {budget.visitNode(); state.index++;}
-          return allocateProducedSandboxValue(displayName(receiver, state.code), budget);
+          if (state.result === undefined) {
+            const result = displayName(receiver, state.code);
+            if (result === undefined) return undefined;
+            state.result = result;
+          }
+          try {return budget.allocateString(state.result);}
+          catch (error) {
+            if (frame !== undefined && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+            throw error;
+          }
         } finally { release(); }
       }
     });

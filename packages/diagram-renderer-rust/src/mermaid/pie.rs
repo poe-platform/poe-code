@@ -141,17 +141,24 @@ impl Pie {
         for (i, ((_, v), label)) in self.slices.iter().zip(labels).enumerate() {
             let (fill, color) = colors[i % colors.len()];
             let sweep = std::f64::consts::TAU * (v / self.total);
-            let steps = ((sweep * 60.).ceil() as usize).max(1);
-            let mut points = format!("{cx},{cy}");
-            for j in 0..=steps {
-                let t = angle + sweep * j as f64 / steps as f64;
-                let (sin, cos) = sector_sin_cos(t);
-                write!(points, " {},{}", cx + 120. * cos, cy + 120. * sin).unwrap();
+            let (sin, cos) = angle.sin_cos();
+            let (x, y) = (cx + 120. * cos, cy + 120. * sin);
+            let mut path = format!("M {cx} {cy} L {x} {y}");
+            if sweep == std::f64::consts::TAU {
+                // Coincident endpoints need two arcs to describe a full circle.
+                write!(path, " A 120 120 0 0 1 {} {} A 120 120 0 0 1 {x} {y}",
+                    cx - 120. * cos, cy - 120. * sin).unwrap();
+            } else if sweep > 0. {
+                let (sin, cos) = (angle + sweep).sin_cos();
+                let large = u8::from(sweep > std::f64::consts::PI);
+                write!(path, " A 120 120 0 {large} 1 {} {}",
+                    cx + 120. * cos, cy + 120. * sin).unwrap();
             }
+            path.push_str(" Z");
             angle += sweep;
             ends.push((angle, parse_color(fill).unwrap()));
             elements.push(format!(
-                r#"<polygon class="mmdc-pie-slice" points="{points}" fill="{fill}" />"#
+                r#"<path class="mmdc-pie-slice" d="{path}" fill="{fill}" />"#
             ));
             let y = padding + title_h + (i * 48) as f64;
             paint.push(Paint::Box {
@@ -204,54 +211,5 @@ impl Pie {
             elements,
             paint,
         })
-    }
-}
-
-// SVG serializes every sector point at full double precision. Use the fdlibm
-// kernel order used by V8, including the low part of the reduced angle. Pie
-// angles only range from -pi/2 through 3pi/2.
-//
-// Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
-// Developed at SunSoft, a Sun Microsystems, Inc. business.
-// Permission to use, copy, modify, and distribute this software is freely
-// granted, provided that this notice is preserved.
-fn sector_sin_cos(angle: f64) -> (f64, f64) {
-    let n = (angle / std::f64::consts::FRAC_PI_2).round();
-    let head = angle - n * 1.570_796_326_734_125_6;
-    let tail = n * 6.077_100_506_506_192e-11;
-    let x = head - tail;
-    let y = (head - x) - tail;
-    let z = x * x;
-    let v = z * x;
-    let r = 8.333_333_333_322_49e-3
-        + z * (-1.984_126_982_985_795e-4
-            + z * (2.755_731_370_707_006_8e-6
-                + z * (-2.505_076_025_340_686_3e-8 + z * 1.589_690_995_211_55e-10)));
-    let s1 = -1.666_666_666_666_663_2e-1;
-    let sin = if n == 0. {
-        x + v * (s1 + z * r)
-    } else {
-        x - ((z * (0.5 * y - v * r) - y) - v * s1)
-    };
-    let r = z
-        * (4.166_666_666_666_66e-2
-            + z * (-1.388_888_888_887_411e-3
-                + z * (2.480_158_728_947_673e-5
-                    + z * (-2.755_731_435_139_066_3e-7
-                        + z * (2.087_572_321_298_175e-9 - z * 1.135_964_755_778_819_5e-11)))));
-    let correction = z * r - x * y;
-    let q = if x.abs() < 0.3 {
-        0.
-    } else if x.abs() > 0.78125 {
-        0.28125
-    } else {
-        f64::from_bits((x.abs() / 4.).to_bits() & 0xffff_ffff_0000_0000)
-    };
-    let cos = (1. - q) - ((0.5 * z - q) - correction);
-    match (n as i32).rem_euclid(4) {
-        0 => (sin, cos),
-        1 => (cos, -sin),
-        2 => (-sin, -cos),
-        _ => (-cos, sin),
     }
 }

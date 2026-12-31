@@ -178,19 +178,33 @@ function invert(tree: BspNode): void {
   }
 }
 
-function polygons(mesh: Mesh): Polygon[] {
+function* polygons(mesh: Mesh, budget: GeometryBudget): Generator<void, Polygon[]> {
   const result: Polygon[] = [];
+  const origin = mesh.vertices[0];
+  let volume = 0;
   for (const face of mesh.faces) {
+    if (budget.step(face.vertices.length)) yield;
     const points = face.vertices.map(index => mesh.vertices[index]!);
     const plane = polygonPlane(points);
     if (plane) result.push({ points, plane, ...(face.color ? { color: face.color } : {}) });
+    if (origin && points.length >= 3) {
+      const first = subtract(points[0]!, origin);
+      for (let i = 1; i + 1 < points.length; i++) volume += dot(first, cross(subtract(points[i]!, origin), subtract(points[i + 1]!, origin)));
+    }
+  }
+  // Raw polyhedra retain their supplied winding. Solid operations interpret
+  // a globally reversed closed boundary as the same bounded volume.
+  if (volume < 0) for (const polygon of result) {
+    if (budget.step(polygon.points.length)) yield;
+    polygon.points.reverse();
+    polygon.plane = { normal: [-polygon.plane.normal[0], -polygon.plane.normal[1], -polygon.plane.normal[2]], distance: -polygon.plane.distance };
   }
   return result;
 }
 
 function* meshTree(mesh: Mesh, epsilon: number, budget: GeometryBudget): Generator<void, BspNode> {
   const root: BspNode = { polygons: [] };
-  const faces = polygons(mesh);
+  const faces = yield* polygons(mesh, budget);
   if (!mesh.convex) { yield* build(root, faces, epsilon, budget); return root; }
   // A convex solid is the intersection of the back half-spaces of its faces.
   // Its BSP has no front branches, so no polygon partitioning is necessary.
@@ -261,7 +275,7 @@ export function* convexCells(mesh: Mesh, budget: GeometryBudget): Generator<void
   if (mesh.convex) return [mesh.vertices];
   const bounds = meshBounds(mesh), span = subtract(bounds.max, bounds.min);
   const epsilon = Math.max(...span.map(n => n * 1e-9), ...bounds.min.map(n => Math.abs(n) * Number.EPSILON * 16), ...bounds.max.map(n => Math.abs(n) * Number.EPSILON * 16));
-  const boundary = polygons(mesh);
+  const boundary = yield* polygons(mesh, budget);
   let convex = true;
   for (const polygon of boundary) {
     for (const point of mesh.vertices) {
@@ -275,7 +289,7 @@ export function* convexCells(mesh: Mesh, budget: GeometryBudget): Generator<void
   yield* build(tree, boundary, epsilon, budget);
   const box = cube(span, false, budget);
   for (const point of box.vertices) for (const axis of [0, 1, 2] as const) point[axis] += bounds.min[axis];
-  const pending: { tree: BspNode; cell: Polygon[] }[] = [{ tree, cell: polygons(box) }], result: Vec3[][] = [];
+  const pending: { tree: BspNode; cell: Polygon[] }[] = [{ tree, cell: yield* polygons(box, budget) }], result: Vec3[][] = [];
   const points = (cell: Polygon[]): Vec3[] => {
     const unique = new Map<string, Vec3>();
     for (const polygon of cell) for (const point of polygon.points) unique.set(point.map((n, axis) => Math.round((n - bounds.min[axis]!) / epsilon)).join(","), point);

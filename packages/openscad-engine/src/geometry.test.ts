@@ -278,6 +278,24 @@ test("subtracts enclosed solids and handles identical and disjoint operands", as
   expect(meshVolume(await mesh("intersection(){cube(2);translate([3,0,0])cube(2);} "))).toBeCloseTo(0,9);
 });
 
+test("normalizes reversed closed polyhedra when building solid Boolean operands", async () => {
+  const points = "[[0,0,0],[2,0,0],[0,2,0],[0,0,2]]";
+  const faces = [[0,2,1],[0,1,3],[0,3,2],[1,2,3]];
+  for (const winding of [faces, faces.map(face => [...face].reverse())]) {
+    const solid = `polyhedron(points=${points},faces=${JSON.stringify(winding)});`;
+    // Both windings subtract the same tetrahedron in native OpenSCAD.
+    const difference = await mesh(`difference(){cube(4);${solid}}`);
+    expect(meshVolume(difference)).toBeCloseTo(64 - 4 / 3, 10);
+    expectClosed(difference);
+    const intersection = await mesh(`intersection(){cube(4);${solid}}`);
+    expect(meshVolume(intersection)).toBeCloseTo(4 / 3, 10);
+    expectClosed(intersection);
+    const sum = await mesh(`minkowski(){${solid}cube();}`);
+    expect(meshVolume(sum)).toBeCloseTo(43 / 3, 9);
+    expectClosed(sum);
+  }
+});
+
 test("bounds tessellation before allocating geometry and preserves cancellation", async () => {
   const scene = (await evaluateScad("sphere($fn=100000);")).scene;
   await expect(buildGeometry(scene,{maxVertices:100})).rejects.toThrow("vertex limit");

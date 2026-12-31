@@ -6,7 +6,7 @@ export async function mountViewer(): Promise<void> {
     vertices: string[]; lineVertices: number; edgeVertices: number; ranges: { start: number; count: number; kind: string }[]; radius: number; flat: boolean; lighting: boolean; background: [number, number, number, number]; backgroundBottom: [number, number, number, number];
     view: { target: number[]; right: number[]; up: number[]; eye: number[]; distance: number; height?: number; fieldOfView: number; perspective: boolean; custom: boolean };
   };
-  const gl = canvas.getContext("webgl", { antialias: true, alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
+  const gl = canvas.getContext("webgl", { antialias: true, alpha: true, stencil: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
   if (!gl) { status.textContent = "This browser could not start the 3D viewer. Enable WebGL and reopen this file."; return; }
   const shader = (type: number, source: string): WebGLShader => {
     const shader = gl.createShader(type)!; gl.shaderSource(shader, source); gl.compileShader(shader);
@@ -90,14 +90,15 @@ export async function mountViewer(): Promise<void> {
     const ratio = Math.min(window.devicePixelRatio || 1, 2), bounds = canvas.getBoundingClientRect();
     const width = Math.max(1, Math.round(bounds.width * ratio)), height = Math.max(1, Math.round(bounds.height * ratio));
     if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
-    gl.viewport(0, 0, width, height); gl.clear(gl.DEPTH_BUFFER_BIT);
-    gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.useProgram(backgroundProgram);
+    gl.viewport(0, 0, width, height); gl.stencilMask(255); gl.clear(gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+    gl.disable(gl.STENCIL_TEST); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.useProgram(backgroundProgram);
     for (const name of ["position", "normal", "color", "offset"]) gl.disableVertexAttribArray(gl.getAttribLocation(program, name));
     gl.bindBuffer(gl.ARRAY_BUFFER, backgroundBuffer); gl.enableVertexAttribArray(backgroundPosition); gl.vertexAttribPointer(backgroundPosition, 2, gl.FLOAT, false, 0, 0);
     gl.uniform4fv(gl.getUniformLocation(backgroundProgram, "topColor"), data.background);
     gl.uniform4fv(gl.getUniformLocation(backgroundProgram, "bottomColor"), data.backgroundBottom);
     gl.uniform1f(gl.getUniformLocation(backgroundProgram, "height"), height); gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.disableVertexAttribArray(backgroundPosition); gl.useProgram(program); gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND);
+    gl.enable(gl.STENCIL_TEST); gl.stencilFunc(gl.ALWAYS, 1, 255); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
     gl.bindBuffer(gl.ARRAY_BUFFER, modelBuffer);
     for (const [name, size, offset] of [["position", 3, 0], ["normal", 3, 12], ["color", 4, 24]] as const) {
       const attribute = gl.getAttribLocation(program, name); gl.enableVertexAttribArray(attribute); gl.vertexAttribPointer(attribute, size, gl.FLOAT, false, 40, offset);
@@ -131,8 +132,9 @@ export async function mountViewer(): Promise<void> {
         const attribute = gl.getAttribLocation(program, name); gl.enableVertexAttribArray(attribute); gl.vertexAttribPointer(attribute, size, gl.FLOAT, false, 48, offset);
       }
       gl.uniform1f(uniform("edgeBias"), 1);
+      gl.stencilFunc(gl.EQUAL, 1, 255); gl.stencilMask(0);
       gl.drawArrays(gl.TRIANGLES, 0, data.edgeVertices * 3);
-      gl.disable(gl.DEPTH_TEST); gl.uniform1f(uniform("edgeBias"), 0);
+      gl.disable(gl.STENCIL_TEST); gl.disable(gl.DEPTH_TEST); gl.uniform1f(uniform("edgeBias"), 0);
       gl.drawArrays(gl.TRIANGLES, data.edgeVertices * 3, (data.lineVertices - data.edgeVertices) * 3);
       gl.enable(gl.DEPTH_TEST);
     }

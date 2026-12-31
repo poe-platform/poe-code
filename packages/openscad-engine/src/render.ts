@@ -152,6 +152,7 @@ function* rasterize(geometry: Geometry, options: RenderOptions, budget: Geometry
           const x = major === 0 ? along : across, y = major === 0 ? across : along;
           if (along + 0.5 < Math.min(a[major]!, b[major]!) || along + 0.5 >= Math.max(a[major]!, b[major]!) || Math.abs(across + 0.5 - middle) >= 1) continue;
           const pixel = y * width + x, z = a[2] + (b[2] - a[2]) * t, distance = line.overlay ? -Infinity : perspective ? 1 / z : z;
+          if (!line.overlay && depth[pixel] === Infinity) continue;
           // A pixel-wide bias keeps the edge on its own sloping surface.
           const bias = line.overlay ? 0 : perspective ? distance / focal : viewHeight / height;
           if (distance > depth[pixel]! + bias || distance > (covered.get(pixel)?.distance ?? Infinity) + bias) continue;

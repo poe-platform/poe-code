@@ -64,3 +64,13 @@ test("preview Boolean cuts do not expose coplanar partition seams", async () => 
     expect(Math.abs(Math.abs(middle[0]!)-5)<1e-6 || Math.abs(Math.abs(middle[1]!)-5)<1e-6 || Math.hypot(middle[0]!,middle[1]!)<=3.000001, String(middle)).toBe(true);
   }
 });
+
+// Native --view=edges shades inside the visible faces; it does not expand the silhouette.
+test.each([false,true])("mesh edges stay inside surface coverage in preview=%s", async preview => {
+  const geometry = await cube(preview);
+  const style: RenderOptions = { ...options, width: 64, height: 48, camera: { eye: [4,-6,4], target: [0,0,0], up: [0,0,1], height: 4 } };
+  const plain = await renderImage(geometry,style), edged = await renderImage(geometry,{...style,edges:true});
+  const alpha = (pixels: Uint8Array) => Array.from(pixels).filter((_,index)=>index%4===3);
+  expect(alpha(edged.pixels)).toEqual(alpha(plain.pixels));
+  expect(edged.pixels).not.toEqual(plain.pixels);
+});

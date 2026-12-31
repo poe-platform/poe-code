@@ -33,17 +33,19 @@ function* contains(region: Region, point: Vec2, direction: Vec2, budget: Geometr
 
 /** Merge nearby regions in a balanced tree so early unions stay small. */
 export function* unionRegions(regions: Region[], budget: GeometryBudget): Generator<void, Region> {
-  const items: { region: Region; min: number; max: number }[] = [];
+  const items: { region: Region; min: Vec2; max: Vec2 }[] = [];
   for (const region of regions) {
-    let min = Infinity, max = -Infinity;
+    const min: Vec2 = [Infinity, Infinity], max: Vec2 = [-Infinity, -Infinity];
     for (const contour of region.contours) for (const point of contour) {
       if (budget.step()) yield;
-      min = Math.min(min, point[0]); max = Math.max(max, point[0]);
+      for (const axis of [0, 1] as const) {
+        min[axis] = Math.min(min[axis], point[axis]); max[axis] = Math.max(max[axis], point[axis]);
+      }
     }
-    if (min <= max) items.push({ region, min, max });
+    if (min[0] <= max[0]) items.push({ region, min, max });
   }
   if (budget.step(items.length * Math.ceil(Math.log2(items.length + 1)))) yield;
-  items.sort((a, b) => a.min + a.max - b.min - b.max);
+  items.sort((a, b) => a.min[0] + a.max[0] - b.min[0] - b.max[0]);
   let level = items;
   while (level.length > 1) {
     const next: typeof items = [];
@@ -51,10 +53,15 @@ export function* unionRegions(regions: Region[], budget: GeometryBudget): Genera
       const a = level[i]!, b = level[i + 1];
       if (!b) { next.push(a); continue; }
       if (budget.step()) yield;
-      const region: Region = a.max < b.min || b.max < a.min
+      // Already normalized regions can be joined across a strict gap on either
+      // axis. Touching and nested bounds still need the boolean operation.
+      const region: Region = a.max[0] < b.min[0] || b.max[0] < a.min[0] || a.max[1] < b.min[1] || b.max[1] < a.min[1]
         ? { ...a.region, contours: [...a.region.contours, ...b.region.contours] }
         : yield* booleanRegion("union", a.region, b.region, budget);
-      next.push({ region, min: Math.min(a.min, b.min), max: Math.max(a.max, b.max) });
+      next.push({ region,
+        min: [Math.min(a.min[0], b.min[0]), Math.min(a.min[1], b.min[1])],
+        max: [Math.max(a.max[0], b.max[0]), Math.max(a.max[1], b.max[1])]
+      });
     }
     level = next;
   }

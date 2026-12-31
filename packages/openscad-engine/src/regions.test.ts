@@ -3,7 +3,7 @@ import { evaluateScad } from "./evaluate.js";
 import { buildGeometry } from "./geometry.js";
 import { GeometryBudget } from "./geometry-budget.js";
 import type { Region, Vec2 } from "./mesh.js";
-import { booleanRegion, regionArea } from "./regions.js";
+import { booleanRegion, regionArea, unionRegions } from "./regions.js";
 
 const empty: Region = { dimension: 2, contours: [] };
 const square = (x: number, y: number, size = 1): Vec2[] => [[x, y], [x + size, y], [x + size, y + size], [x, y + size]];
@@ -25,6 +25,82 @@ function canonical(region: Region): string[] {
     return JSON.stringify([...contour.slice(start), ...contour.slice(0, start)]);
   }).sort();
 }
+
+test.each([8, 32, 128])("unions %i normalized squares on either axis within the same work allowance", count => {
+  for (const axis of [0, 1] as const) for (const reverse of [false, true]) {
+    const regions: Region[] = Array.from({ length: count }, (_, i) => ({
+      dimension: 2, contours: [square(axis === 0 ? 20 * i : 0, axis === 1 ? 20 * i : 0)]
+    }));
+    if (reverse) regions.reverse();
+    const saved = structuredClone(regions);
+    const result = finish(unionRegions(regions, new GeometryBudget({ maxOperations: 13 * count })));
+    expect(canonical(result)).toEqual(canonical({ dimension: 2, contours: regions.flatMap(region => region.contours) }));
+    expect(area(result)).toBe(count);
+    expect(regions).toEqual(saved);
+  }
+});
+
+test.each([8, 32, 128])("unions %i normalized glyphs on either axis within the same work allowance", async count => {
+  const glyph = await buildGeometry((await evaluateScad('text("M",size=10,font="Liberation Sans:style=Regular");')).scene);
+  if (glyph?.dimension !== 2) throw new Error("Expected text contours");
+  for (const axis of [0, 1] as const) {
+    const regions: Region[] = Array.from({ length: count }, (_, i) => ({
+      dimension: 2, contours: glyph.contours.map(contour => contour.map(([x, y]): Vec2 => [
+        x + (axis === 0 ? 20 * i : 0), y + (axis === 1 ? 20 * i : 0)
+      ]))
+    }));
+    const saved = structuredClone(regions);
+    const result = finish(unionRegions(regions, new GeometryBudget({ maxOperations: 50 * count })));
+    expect(canonical(result)).toEqual(canonical({ dimension: 2, contours: regions.flatMap(region => region.contours) }));
+    expect(area(result)).toBeCloseTo(area(glyph) * count, 6);
+    expect(regions).toEqual(saved);
+  }
+});
+
+test("unions preserve separated holes, islands and the existing color order", () => {
+  const regions: Region[] = [20, -20, 0].map(y => ({
+    dimension: 2,
+    contours: [square(0, y, 10), square(1, y + 1, 8).reverse(), square(3, y + 3, 4)],
+    color: [1, y === 20 ? 0 : 1, 0, 1]
+  }));
+  const saved = structuredClone(regions);
+  const result = finish(unionRegions(regions, new GeometryBudget({})));
+  expect(canonical(result)).toEqual(canonical({ dimension: 2, contours: regions.flatMap(region => region.contours) }));
+  expect(area(result)).toBe(156);
+  expect(result.color).toEqual(regions[0]!.color);
+  expect(regions).toEqual(saved);
+});
+
+test.each([
+  { name: "overlapping", x: 1, y: 1, size: 2, expectedArea: 7, contours: 1 },
+  { name: "edge-touching", x: 2, y: 0, size: 2, expectedArea: 8, contours: 1 },
+  { name: "corner-touching", x: 2, y: 2, size: 2, expectedArea: 8, contours: 2 },
+  { name: "nested", x: 0.5, y: 0.5, size: 1, expectedArea: 4, contours: 1 }
+])("unions $name regions through the boolean operation", ({ x, y, size, expectedArea, contours }) => {
+  for (const swap of [false, true]) for (const reverse of [false, true]) {
+    const regions: Region[] = [
+      { dimension: 2, contours: [square(-10, -20, 2)] },
+      { dimension: 2, contours: [square(-10 + (swap ? y : x), -20 + (swap ? x : y), size)] }
+    ];
+    if (reverse) regions.reverse();
+    const saved = structuredClone(regions);
+    const result = finish(unionRegions(regions, new GeometryBudget({})));
+    expect(area(result)).toBe(expectedArea);
+    expect(result.contours).toHaveLength(contours);
+    expect(result.contours.every(contour => regionArea(contour) > 0)).toBe(true);
+    expect(regions).toEqual(saved);
+  }
+});
+
+test("separated unions retain work limits, yielding and cancellation", () => {
+  const regions: Region[] = Array.from({ length: 512 }, (_, i) => ({ dimension: 2, contours: [square(0, i * 3)] }));
+  expect(() => finish(unionRegions(regions, new GeometryBudget({ maxOperations: 100 })))).toThrow("operation limit");
+  const controller = new AbortController(), reason = new Error("stop union");
+  const running = unionRegions(regions, new GeometryBudget({ signal: controller.signal }));
+  expect(running.next().done).toBe(false);
+  controller.abort(reason);
+  expect(() => running.next()).toThrow(reason);
+});
 
 test.each([8, 32, 128])("normalizes %i separated squares within a linear work allowance", count => {
   for (const layout of ["horizontal", "vertical", "grid"]) {

@@ -94,7 +94,7 @@ test("default agent renders a virtual SCAD model to mesh, PNG and offline HTML",
   const shell = new Shell({ fs });
   context.after(() => shell.dispose());
   shell.use(agentCommands());
-  const result = await shell.exec("openscad /model.scad -o /model.stl -o /model.wrl -o /model.pov -o /model.png -o /model.html --imgsize=64,48");
+  const result = await shell.exec("openscad /model.scad -o /model.stl -o /model.wrl -o /model.pov -o /model.png -o /model.html --imgsize=64,48 --camera=0,0,40,0,0,0");
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal((await readFuseFile(fs, "/model.stl")).length, 84 + 12 * 50);
   assert.ok(new TextDecoder().decode(await readFuseFile(fs, "/model.wrl")).startsWith("#VRML V2.0 utf8\n"));
@@ -118,9 +118,11 @@ test("OpenSCAD forwards SDK customizer presets through lazy loading", async cont
   const shell = new Shell({ fs });
   context.after(() => shell.dispose());
   shell.use(core.openScadCommands({ parameterFile: "/sizes.json", parameterSet: "Large" }));
-  const result = await shell.exec("openscad /model.scad -o /model.echo -o /model.param");
+  const result = await shell.exec("openscad /model.scad -o /model.echo -o /model.param -o /model.ast");
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/model.echo")), "ECHO: 24\n");
+  const ast = await evaluateScad(new TextDecoder().decode(await readFuseFile(fs, "/model.ast")));
+  assert.equal(ast.echoes[0]?.text, "ECHO: 24");
   const parameters = JSON.parse(new TextDecoder().decode(await readFuseFile(fs, "/model.param")));
   assert.deepEqual(parameters, { title: "model", parameters: [{ name: "diameter", group: "Parameters", type: "number", initial: 24, step: 1 }] });
 });

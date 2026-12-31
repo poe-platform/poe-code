@@ -1,7 +1,7 @@
 import { type Argument, type Diagnostic, type Expression, type Parameter, type SourceLocation, type Statement } from "./ast.js";
 import { builtins } from "./builtins.js";
 import { fontBuiltins } from "./font-builtins.js";
-import { TrueTypeFont } from "./truetype.js";
+import { OpenTypeFont } from "./opentype.js";
 import { geometryParameters, type SceneNode } from "./scene.js";
 import { loadSources, type SourceOptions } from "./sources.js";
 import { binary, formatValue, objectMember, truth, valueType, type ScadFunction, type ScadObject, type ScadValue, type Scope } from "./values.js";
@@ -80,8 +80,8 @@ class Evaluator {
   definitions = new Set<Statement>();
   private globals = newScope();
   private readonly libraries = new Map<Statement[], Scope>();
-  private textFonts?: TrueTypeFont[];
-  private readonly builtins = { ...builtins, ...fontBuiltins(() => this.textFonts ??= [...this.result.fonts.values()].map(bytes => new TrueTypeFont(bytes)), () => this.tick(this.location)) };
+  private textFonts?: OpenTypeFont[];
+  private readonly builtins = { ...builtins, ...fontBuiltins(() => this.textFonts ??= [...this.result.fonts.values()].map(bytes => new OpenTypeFont(bytes)), () => this.tick(this.location)) };
 
   constructor(private readonly options: EvaluateOptions) {
     this.location = { file: options.filename ?? "<input>", offset: 0, line: 1, column: 1 };

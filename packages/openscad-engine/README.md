@@ -80,13 +80,14 @@ it leaves 3D geometry unchanged, matching OpenSCAD. Legacy `assign()` bindings
 remain supported for older models, including files that newer native OpenSCAD
 versions no longer evaluate. Partial transform vectors and matrices use the
 native defaults for omitted or nonnumeric entries.
-Text selects supplied TrueType fonts by family and `:style=...`, with bundled
+Text selects supplied TrueType or CFF 1 OpenType fonts by family and `:style=...`, with bundled
 Liberation Sans Regular as its fallback. `evaluateScad` returns a `fonts` map
 for font-file `use` declarations; pass it to `buildGeometry(scene, { fonts })`.
 You can also provide your own map of font filenames to bytes. Font loading
 uses the same explicit filesystem callback and source limits as libraries;
 supplied fonts also count toward geometry's asset limits. Complex-script
-shaping and CFF outlines are not supported yet. The bundled font is distributed
+shaping, GPOS positioning, CFF2 variable outlines and legacy CFF composite
+endchar outlines are not supported yet. The bundled font is distributed
 under the SIL Open Font License in `OFL.txt`.
 For `import()` and `surface()`, pass `readFile` and optional `libraryPaths` to `buildGeometry`.
 3MF import supports core meshes and components with uniform face colors;

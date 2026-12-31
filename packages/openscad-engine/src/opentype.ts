@@ -1,9 +1,10 @@
 import type { GeometryBudget } from "./geometry-budget.js";
+import { CffFont } from "./cff.js";
 
-export interface FontPoint { x: number; y: number; on: boolean }
+export interface FontPoint { x: number; y: number; on: boolean; cubic?: boolean }
 
 /** Read SFNT tables directly. Glyph instructions are skipped, never executed. */
-export class TrueTypeFont {
+export class OpenTypeFont {
   private readonly view: DataView;
   private readonly tables = new Map<string, { offset: number; length: number }>();
   readonly unitsPerEm: number;
@@ -17,10 +18,12 @@ export class TrueTypeFont {
   private readonly cmap: number;
   private readonly cmapFormat: number;
   private readonly cmapEnd: number;
+  private readonly cff?: CffFont;
+  readonly outlineUnit: number;
 
   constructor(readonly bytes: Uint8Array) {
     this.view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    if (bytes.length < 12 || this.view.getUint32(0) !== 0x00010000) throw new TypeError("font must contain TrueType outlines");
+    if (bytes.length < 12 || ![0x00010000, 0x4f54544f].includes(this.view.getUint32(0))) throw new TypeError("font must contain TrueType or CFF outlines");
     const count = this.view.getUint16(4);
     if (12 + count * 16 > bytes.length) throw new TypeError("truncated font directory");
     for (let i = 0; i < count; i++) {
@@ -36,7 +39,11 @@ export class TrueTypeFont {
     this.metricsCount = this.view.getUint16(hhea + 34);
     this.glyphCount = this.view.getUint16(this.table("maxp", 6) + 4);
     if (!this.metricsCount || this.metricsCount > this.glyphCount) throw new TypeError("invalid font metric count");
-    this.table("hmtx", this.metricsCount * 4 + (this.glyphCount - this.metricsCount) * 2); this.table("loca", (this.glyphCount + 1) * (this.longLocations ? 4 : 2)); this.table("glyf", 0);
+    this.table("hmtx", this.metricsCount * 4 + (this.glyphCount - this.metricsCount) * 2);
+    const cff = this.tables.get("CFF ");
+    if (cff) this.cff = new CffFont(bytes.subarray(cff.offset, cff.offset + cff.length), this.glyphCount, this.unitsPerEm);
+    else { this.table("loca", (this.glyphCount + 1) * (this.longLocations ? 4 : 2)); this.table("glyf", 0); }
+    this.outlineUnit = (cff ? 100 / 72 : 1.3888) / this.unitsPerEm;
     this.verticalMetricsCount = this.tables.has("vhea") ? this.view.getUint16(this.table("vhea", 36) + 34) : 0;
     if (this.tables.has("vhea")) {
       if (!this.verticalMetricsCount || this.verticalMetricsCount > this.glyphCount) throw new TypeError("invalid vertical font metric count");
@@ -134,7 +141,16 @@ export class TrueTypeFont {
     return this.view.getUint16(this.table("hmtx", 4) + Math.min(glyph, this.metricsCount - 1) * 4);
   }
 
-  bounds(glyph: number): [number, number, number, number] | undefined {
+  *bounds(glyph: number, step: () => boolean, allocate: (count: number) => void): Generator<void, [number, number, number, number] | undefined> {
+    if (this.cff) {
+      let left = Infinity, bottom = Infinity, right = -Infinity, top = -Infinity;
+      for (const contour of yield* this.cff.outline(glyph, { step, allocate })) for (const point of contour) {
+        if (step()) yield;
+        left = Math.min(left, point.x); bottom = Math.min(bottom, point.y);
+        right = Math.max(right, point.x); top = Math.max(top, point.y);
+      }
+      return left === Infinity ? undefined : [left, bottom, right, top];
+    }
     const data = this.glyphData(glyph);
     return data ? [data.getInt16(2), data.getInt16(4), data.getInt16(6), data.getInt16(8)] : undefined;
   }
@@ -145,8 +161,8 @@ export class TrueTypeFont {
     return { ascent, descent, maxAscent: this.view.getInt16(head + 42), maxDescent: this.view.getInt16(head + 38), interline: ascent - descent + this.view.getInt16(hhea + 8) };
   }
 
-  verticalMetrics(glyph: number): { advance: number; originY: number; minX: number; maxX: number } {
-    const [minX, minY, maxX, maxY] = this.bounds(glyph) ?? [0, 0, 0, 0];
+  verticalMetrics(glyph: number, bounds: [number, number, number, number] | undefined): { advance: number; originY: number; minX: number; maxX: number } {
+    const [minX, minY, maxX, maxY] = bounds ?? [0, 0, 0, 0];
     if (this.verticalMetricsCount && glyph < this.glyphCount) {
       const base = this.table("vmtx", 0), count = this.verticalMetricsCount;
       const advance = this.view.getUint16(base + Math.min(glyph, count - 1) * 4);
@@ -190,6 +206,7 @@ export class TrueTypeFont {
   }
 
   *outline(glyph: number, budget: GeometryBudget, depth = 0): Generator<void, FontPoint[][]> {
+    if (this.cff) return yield* this.cff.outline(glyph, budget);
     if (depth > 32) throw new RangeError("composite font glyph depth limit exceeded");
     const view = this.glyphData(glyph);
     if (!view) return [];

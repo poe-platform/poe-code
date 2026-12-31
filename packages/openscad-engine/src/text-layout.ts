@@ -1,8 +1,8 @@
 import fontData from "./default-font.json" with { type: "json" };
-import { TrueTypeFont } from "./truetype.js";
+import { OpenTypeFont } from "./opentype.js";
 import type { Vec2 } from "./mesh.js";
 
-let defaultFont: TrueTypeFont | undefined;
+let defaultFont: OpenTypeFont | undefined;
 
 export interface TextParameters {
   text: string;
@@ -14,12 +14,12 @@ export interface TextParameters {
   font: string;
 }
 
-export function selectTextFont(name: string, fonts: readonly TrueTypeFont[]): TrueTypeFont {
+export function selectTextFont(name: string, fonts: readonly OpenTypeFont[]): OpenTypeFont {
   const [family = "", ...attributes] = name.toLowerCase().split(":");
   const style = attributes.find(attribute => attribute.startsWith("style="))?.slice(6) ?? "regular";
   const matches = fonts.filter(font => font.family.toLowerCase() === family);
   return matches.find(font => font.style.toLowerCase() === style) ?? matches[0]
-    ?? (defaultFont ??= new TrueTypeFont(Uint8Array.from(atob(fontData.base64), character => character.charCodeAt(0))));
+    ?? (defaultFont ??= new OpenTypeFont(Uint8Array.from(atob(fontData.base64), character => character.charCodeAt(0))));
 }
 
 export interface TextLayout {
@@ -33,7 +33,7 @@ export interface TextLayout {
 }
 
 /** Metrics and outlines share placement, but retain their distinct coordinate grids. */
-export function* layoutText(parameters: TextParameters, font: TrueTypeFont, step: () => boolean, allocate: (count: number) => void): Generator<void, TextLayout> {
+export function* layoutText(parameters: TextParameters, font: OpenTypeFont, step: () => boolean, allocate: (count: number) => void): Generator<void, TextLayout> {
   const result: TextLayout = { glyphs: [], position: [0, 0], size: [0, 0], offset: [0, 0], advance: [0, 0], ascent: 0, descent: 0 };
   const scale = parameters.size;
   if (!parameters.text || !Number.isFinite(scale) || scale === 0) return result;
@@ -41,7 +41,7 @@ export function* layoutText(parameters: TextParameters, font: TrueTypeFont, step
   const characters = [...parameters.text.normalize("NFC")];
   const vertical = parameters.direction === "ttb" || parameters.direction === "btt";
   if (parameters.direction === "rtl" || parameters.direction === "btt") characters.reverse();
-  const outlineUnit = 1.3888 / font.unitsPerEm, metricUnit = 100 / 72 / font.unitsPerEm;
+  const outlineUnit = font.outlineUnit, metricUnit = 100 / 72 / font.unitsPerEm;
   const metric = (value: number): number => Math.round(value * metricUnit * 100000) / 100000;
   let advance = 0, previous = 0, minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   let ascent = -Infinity, descent = Infinity;
@@ -49,11 +49,11 @@ export function* layoutText(parameters: TextParameters, font: TrueTypeFont, step
     if (step()) yield;
     const id = font.glyphId(character.codePointAt(0)!);
     if (!vertical) advance += metric(font.kerning(previous, id)) * parameters.spacing;
-    const verticalMetrics = vertical ? font.verticalMetrics(id) : undefined;
+    const bounds = yield* font.bounds(id, step, allocate);
+    const verticalMetrics = vertical ? font.verticalMetrics(id, bounds) : undefined;
     const x = vertical ? -metric(font.advance(id) / 2) : advance;
     const y = verticalMetrics ? -advance - metric(verticalMetrics.originY) : 0;
     result.glyphs.push({ id, x, y });
-    const bounds = font.bounds(id);
     if (bounds) {
       const [left, bottom, right, top] = bounds.map((value, i) => (i < 2 ? Math.floor : Math.ceil)(value * outlineUnit / 0.00064) * 0.00064) as [number, number, number, number];
       minX = Math.min(minX, x + left); minY = Math.min(minY, y + bottom);

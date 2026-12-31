@@ -3,7 +3,7 @@ import { evaluateScad } from "./evaluate.js";
 import { buildGeometry } from "./geometry.js";
 import { regionArea } from "./regions.js";
 import { meshVolume } from "./mesh.js";
-import { TrueTypeFont } from "./truetype.js";
+import { OpenTypeFont } from "./opentype.js";
 import fontData from "./default-font.json" with { type: "json" };
 
 async function text(source:string) {
@@ -71,7 +71,7 @@ test("rejects character maps whose declared size exceeds their font table", () =
       if (view.getUint16(offset) === 4) view.setUint16(offset + 2, 65535);
     }
   }
-  expect(() => new TrueTypeFont(bytes)).toThrow("character map");
+  expect(() => new OpenTypeFont(bytes)).toThrow("character map");
 });
 
 test("loads font use declarations separately from SCAD and selects supplied font metrics", async () => {
@@ -135,23 +135,23 @@ function withFontTables(extra: Record<string, Uint8Array>): Uint8Array {
 }
 
 test("reads vertical advances and top bearings including shared trailing advances", () => {
-  const ordinary = new TrueTypeFont(Uint8Array.from(atob(fontData.base64), c => c.charCodeAt(0)));
+  const ordinary = new OpenTypeFont(Uint8Array.from(atob(fontData.base64), c => c.charCodeAt(0)));
   const vhea = new Uint8Array(36), vmtx = new Uint8Array(4 + (ordinary.glyphCount - 1) * 2);
   new DataView(vhea.buffer).setUint16(34, 1);
   const metrics = new DataView(vmtx.buffer);
   metrics.setUint16(0, 3000); metrics.setInt16(2, 200);
   for (let glyph = 1; glyph < ordinary.glyphCount; glyph++) metrics.setInt16(4 + (glyph - 1) * 2, 200);
-  const font = new TrueTypeFont(withFontTables({ vhea, vmtx }));
-  expect(font.verticalMetrics(font.glyphId(65))).toEqual({ advance: 3000, originY: 1609, minX: 4, maxX: 1362 });
-  expect(font.verticalMetrics(font.glyphId(103))).toEqual({ advance: 3000, originY: 1299, minX: 86, maxX: 1007 });
-  expect(() => new TrueTypeFont(withFontTables({ vhea, vmtx: vmtx.subarray(0, 4) }))).toThrow("vmtx");
+  const font = new OpenTypeFont(withFontTables({ vhea, vmtx }));
+  expect(font.verticalMetrics(font.glyphId(65), font.bounds(font.glyphId(65), () => false, () => {}).next().value ?? undefined)).toEqual({ advance: 3000, originY: 1609, minX: 4, maxX: 1362 });
+  expect(font.verticalMetrics(font.glyphId(103), font.bounds(font.glyphId(103), () => false, () => {}).next().value ?? undefined)).toEqual({ advance: 3000, originY: 1299, minX: 86, maxX: 1007 });
+  expect(() => new OpenTypeFont(withFontTables({ vhea, vmtx: vmtx.subarray(0, 4) }))).toThrow("vmtx");
   new DataView(vhea.buffer).setUint16(34, ordinary.glyphCount + 1);
-  expect(() => new TrueTypeFont(withFontTables({ vhea, vmtx }))).toThrow("vertical font metric count");
+  expect(() => new OpenTypeFont(withFontTables({ vhea, vmtx }))).toThrow("vertical font metric count");
 });
 
 test("falls back to horizontal font ascent and descent without typographic metrics", () => {
-  const font = new TrueTypeFont(withFontTables({ "OS/2": new Uint8Array(0) }));
-  expect(font.verticalMetrics(font.glyphId(65))).toEqual({ advance: 2288, originY: 1848, minX: 4, maxX: 1362 });
+  const font = new OpenTypeFont(withFontTables({ "OS/2": new Uint8Array(0) }));
+  expect(font.verticalMetrics(font.glyphId(65), font.bounds(font.glyphId(65), () => false, () => {}).next().value ?? undefined)).toEqual({ advance: 2288, originY: 1848, minX: 4, maxX: 1362 });
 });
 
 test.each([

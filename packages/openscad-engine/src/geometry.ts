@@ -4,7 +4,7 @@ import { importSvg } from "./svg.js";
 import { importDxf } from "./dxf.js";
 import { import3mf } from "./3mf.js";
 import { textRegion } from "./text.js";
-import { TrueTypeFont } from "./truetype.js";
+import { OpenTypeFont } from "./opentype.js";
 import { surfaceMesh } from "./surface.js";
 import { booleanMesh } from "./csg.js";
 import { GeometryBudget, type GeometryOptions } from "./geometry-budget.js";
@@ -27,7 +27,7 @@ export type { GeometryOptions } from "./geometry-budget.js";
 export interface BuildGeometryOptions extends GeometryOptions, AssetOptions {
   onDiagnostic?: (diagnostic: Diagnostic) => void;
 }
-interface BuildContext { budget: GeometryBudget; assets: Map<SceneNode, GeometryAsset>; fonts: TrueTypeFont[]; onDiagnostic: BuildGeometryOptions["onDiagnostic"] }
+interface BuildContext { budget: GeometryBudget; assets: Map<SceneNode, GeometryAsset>; fonts: OpenTypeFont[]; onDiagnostic: BuildGeometryOptions["onDiagnostic"] }
 export type { Geometry, Mesh, Region, Face, Vec2, Vec3, Color } from "./mesh.js";
 
 function number(value: ScadValue, fallback: number): number {
@@ -409,10 +409,10 @@ export async function buildGeometry(scene: readonly SceneNode[], options: BuildG
     for (let i = node.children.length - 1; i >= 0; i--) pending.push(node.children[i]!);
   }
   const assets = await loadAssets(scene, options, budget);
-  const fonts: TrueTypeFont[] = [];
+  const fonts: OpenTypeFont[] = [];
   for (const bytes of options.fonts?.values() ?? []) {
     if (budget.step(bytes.length)) await new Promise<void>(resolve => setTimeout(resolve, 0));
-    fonts.push(new TrueTypeFont(bytes));
+    fonts.push(new OpenTypeFont(bytes));
   }
   const execution = (function* (): Generator<void, Geometry | undefined> {
     const result = yield* combine(scene, "union", { budget, assets, fonts, onDiagnostic: options.onDiagnostic }, 0);

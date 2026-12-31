@@ -1,4 +1,4 @@
-import { TrueTypeFont, type FontPoint } from "./truetype.js";
+import { OpenTypeFont, type FontPoint } from "./opentype.js";
 import type { GeometryBudget } from "./geometry-budget.js";
 import type { Region, Vec2 } from "./mesh.js";
 import { booleanRegion, unionRegions } from "./regions.js";
@@ -6,10 +6,10 @@ import { fragments } from "./math.js";
 
 import { layoutText, selectTextFont, type TextParameters } from "./text-layout.js";
 
-export function* textRegion(parameters: TextParameters & { quality: [number, number, number] }, fonts: readonly TrueTypeFont[], budget: GeometryBudget): Generator<void, Region> {
+export function* textRegion(parameters: TextParameters & { quality: [number, number, number] }, fonts: readonly OpenTypeFont[], budget: GeometryBudget): Generator<void, Region> {
   const font = selectTextFont(parameters.font, fonts), scale = parameters.size;
   const layout = yield* layoutText(parameters, font, () => budget.step(), count => budget.allocate(count, 0));
-  const outlineUnit = 1.3888 / font.unitsPerEm;
+  const outlineUnit = font.outlineUnit;
   const quantize = (value: number): number => Math.round(value * 100000) / 100000;
   const steps = Math.max(2, Math.ceil(fragments(parameters.size, ...parameters.quality) / 8));
   const glyphs: Region[] = [];
@@ -31,7 +31,17 @@ export function* textRegion(parameters: TextParameters & { quality: [number, num
         if (budget.step()) yield;
         const point = points[index % points.length]!;
         if (point.on) { append(point.x, point.y); current = point; index++; }
-        else {
+        else if (point.cubic) {
+          const next = points[index + 1], end = points[index + 2];
+          if (!next?.cubic || !end?.on) throw new TypeError("invalid cubic font contour");
+          for (let i = 1; i <= steps + 1; i++) {
+            if (budget.step()) yield;
+            const t = i / (steps + 1), u = 1 - t;
+            append(u ** 3 * current.x + 3 * u * u * t * point.x + 3 * u * t * t * next.x + t ** 3 * end.x,
+              u ** 3 * current.y + 3 * u * u * t * point.y + 3 * u * t * t * next.y + t ** 3 * end.y);
+          }
+          current = end; index += 3;
+        } else {
           const next = points[(index + 1) % points.length]!, end = next.on ? next : midpoint(point, next);
           for (let i = 1; i <= steps; i++) {
             if (budget.step()) yield;

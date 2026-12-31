@@ -1,12 +1,12 @@
 import type { Builtin } from "./builtins.js";
-import type { TrueTypeFont } from "./truetype.js";
+import type { OpenTypeFont } from "./opentype.js";
 import { layoutText, selectTextFont } from "./text-layout.js";
 import type { ScadObject, ScadValue } from "./values.js";
 import { geometryParameters } from "./scene.js";
 
 const object = (members: Record<string, ScadValue>): ScadObject => ({ kind: "object", members: new Map(Object.entries(members)) });
 
-export function fontBuiltins(fonts: () => readonly TrueTypeFont[], step: () => boolean): Readonly<Record<string, Builtin>> {
+export function fontBuiltins(fonts: () => readonly OpenTypeFont[], step: () => boolean): Readonly<Record<string, Builtin>> {
   return {
     textmetrics: {
       parameters: geometryParameters.text!,

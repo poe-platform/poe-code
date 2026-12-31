@@ -1,0 +1,941 @@
+{
+  "source": "OpenSCAD 2026.11-RC1 native recordings, DejaVu 2.37. Text: AVéj, size=12, spacing=1.1; solids: linear_extrude(1), $fn=12.",
+  "metrics": [
+    {
+      "font": "DejaVu Sans",
+      "family": "DejaVu Sans",
+      "style": "Book",
+      "metrics": [
+        [
+          0.12288,
+          -3.46368
+        ],
+        [
+          36.7152,
+          16.7962
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          38.8597,
+          0
+        ],
+        13.3325,
+        -3.46368
+      ]
+    },
+    {
+      "font": "DejaVu Sans:style=Book",
+      "family": "DejaVu Sans",
+      "style": "Book",
+      "metrics": [
+        [
+          0.12288,
+          -3.46368
+        ],
+        [
+          36.7152,
+          16.7962
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          38.8597,
+          0
+        ],
+        13.3325,
+        -3.46368
+      ]
+    },
+    {
+      "font": "DejaVu Sans:style=Bold",
+      "family": "DejaVu Sans",
+      "style": "Bold",
+      "metrics": [
+        [
+          0.0768,
+          -3.59424
+        ],
+        [
+          42.804,
+          16.9267
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          44.8487,
+          0
+        ],
+        13.3325,
+        -3.59424
+      ]
+    },
+    {
+      "font": "DejaVu Sans:style=Oblique",
+      "family": "DejaVu Sans",
+      "style": "Oblique",
+      "metrics": [
+        [
+          -0.89088,
+          -3.46368
+        ],
+        [
+          39.8815,
+          16.7962
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          39.4685,
+          0
+        ],
+        13.3325,
+        -3.46368
+      ]
+    },
+    {
+      "font": "DejaVu Sans:style=Bold Oblique",
+      "family": "DejaVu Sans",
+      "style": "Bold Oblique",
+      "metrics": [
+        [
+          -1.08288,
+          -3.59424
+        ],
+        [
+          45.2221,
+          16.9267
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          44.5174,
+          0
+        ],
+        13.3325,
+        -3.59424
+      ]
+    },
+    {
+      "font": "DejaVu Sans:weight=bold",
+      "family": "DejaVu Sans",
+      "style": "Bold",
+      "metrics": [
+        [
+          0.0768,
+          -3.59424
+        ],
+        [
+          42.804,
+          16.9267
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          44.8487,
+          0
+        ],
+        13.3325,
+        -3.59424
+      ]
+    },
+    {
+      "font": "DejaVu Sans:slant=oblique",
+      "family": "DejaVu Sans",
+      "style": "Oblique",
+      "metrics": [
+        [
+          -0.89088,
+          -3.46368
+        ],
+        [
+          39.8815,
+          16.7962
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          39.4685,
+          0
+        ],
+        13.3325,
+        -3.46368
+      ]
+    },
+    {
+      "font": "DejaVu Sans:weight=bold:slant=oblique",
+      "family": "DejaVu Sans",
+      "style": "Bold Oblique",
+      "metrics": [
+        [
+          -1.08288,
+          -3.59424
+        ],
+        [
+          45.2221,
+          16.9267
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          44.5174,
+          0
+        ],
+        13.3325,
+        -3.59424
+      ]
+    },
+    {
+      "font": "DejaVu Sans:bold",
+      "family": "DejaVu Sans",
+      "style": "Bold",
+      "metrics": [
+        [
+          0.0768,
+          -3.59424
+        ],
+        [
+          42.804,
+          16.9267
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          44.8487,
+          0
+        ],
+        13.3325,
+        -3.59424
+      ]
+    },
+    {
+      "font": "DejaVu Sans:oblique",
+      "family": "DejaVu Sans",
+      "style": "Oblique",
+      "metrics": [
+        [
+          -0.89088,
+          -3.46368
+        ],
+        [
+          39.8815,
+          16.7962
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          39.4685,
+          0
+        ],
+        13.3325,
+        -3.46368
+      ]
+    },
+    {
+      "font": "DejaVu Sans:bold:oblique",
+      "family": "DejaVu Sans",
+      "style": "Bold Oblique",
+      "metrics": [
+        [
+          -1.08288,
+          -3.59424
+        ],
+        [
+          45.2221,
+          16.9267
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          44.5174,
+          0
+        ],
+        13.3325,
+        -3.59424
+      ]
+    },
+    {
+      "font": "DejaVu Sans:weight=200:slant=110",
+      "family": "DejaVu Sans",
+      "style": "Bold Oblique",
+      "metrics": [
+        [
+          -1.08288,
+          -3.59424
+        ],
+        [
+          45.2221,
+          16.9267
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          44.5174,
+          0
+        ],
+        13.3325,
+        -3.59424
+      ]
+    },
+    {
+      "font": "DejaVu Sans:weight=80:slant=0",
+      "family": "DejaVu Sans",
+      "style": "Book",
+      "metrics": [
+        [
+          0.12288,
+          -3.46368
+        ],
+        [
+          36.7152,
+          16.7962
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          38.8597,
+          0
+        ],
+        13.3325,
+        -3.46368
+      ]
+    },
+    {
+      "font": "DejaVu Sans:weight=demibold",
+      "family": "DejaVu Sans",
+      "style": "Bold",
+      "metrics": [
+        [
+          0.0768,
+          -3.59424
+        ],
+        [
+          42.804,
+          16.9267
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          44.8487,
+          0
+        ],
+        13.3325,
+        -3.59424
+      ]
+    },
+    {
+      "font": "DejaVu Sans:slant=italic",
+      "family": "DejaVu Sans",
+      "style": "Oblique",
+      "metrics": [
+        [
+          -0.89088,
+          -3.46368
+        ],
+        [
+          39.8815,
+          16.7962
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          39.4685,
+          0
+        ],
+        13.3325,
+        -3.46368
+      ]
+    },
+    {
+      "font": "DejaVu Sans:weight=bold:slant=italic",
+      "family": "DejaVu Sans",
+      "style": "Bold Oblique",
+      "metrics": [
+        [
+          -1.08288,
+          -3.59424
+        ],
+        [
+          45.2221,
+          16.9267
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          44.5174,
+          0
+        ],
+        13.3325,
+        -3.59424
+      ]
+    },
+    {
+      "font": "DejaVu Sans:style=Bold:slant=oblique",
+      "family": "DejaVu Sans",
+      "style": "Bold",
+      "metrics": [
+        [
+          0.0768,
+          -3.59424
+        ],
+        [
+          42.804,
+          16.9267
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          44.8487,
+          0
+        ],
+        13.3325,
+        -3.59424
+      ]
+    },
+    {
+      "font": "DejaVu Sans:style=Oblique:weight=bold",
+      "family": "DejaVu Sans",
+      "style": "Oblique",
+      "metrics": [
+        [
+          -0.89088,
+          -3.46368
+        ],
+        [
+          39.8815,
+          16.7962
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          39.4685,
+          0
+        ],
+        13.3325,
+        -3.46368
+      ]
+    },
+    {
+      "font": "DejaVu Sans Mono",
+      "family": "DejaVu Sans Mono",
+      "style": "Book",
+      "metrics": [
+        [
+          0.29952,
+          -3.46368
+        ],
+        [
+          39.1953,
+          16.7962
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          44.1503,
+          0
+        ],
+        13.3325,
+        -3.46368
+      ]
+    },
+    {
+      "font": "DejaVu Sans Mono:style=Book",
+      "family": "DejaVu Sans Mono",
+      "style": "Book",
+      "metrics": [
+        [
+          0.29952,
+          -3.46368
+        ],
+        [
+          39.1953,
+          16.7962
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          44.1503,
+          0
+        ],
+        13.3325,
+        -3.46368
+      ]
+    },
+    {
+      "font": "DejaVu Sans Mono:style=Bold",
+      "family": "DejaVu Sans Mono",
+      "style": "Bold",
+      "metrics": [
+        [
+          0.26112,
+          -3.44832
+        ],
+        [
+          39.7713,
+          16.9958
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          44.1503,
+          0
+        ],
+        13.5475,
+        -3.44832
+      ]
+    },
+    {
+      "font": "DejaVu Sans Mono:style=Oblique",
+      "family": "DejaVu Sans Mono",
+      "style": "Oblique",
+      "metrics": [
+        [
+          -0.86784,
+          -3.46368
+        ],
+        [
+          42.0138,
+          16.7962
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          44.1503,
+          0
+        ],
+        13.3325,
+        -3.46368
+      ]
+    },
+    {
+      "font": "DejaVu Sans Mono:style=Bold Oblique",
+      "family": "DejaVu Sans Mono",
+      "style": "Bold Oblique",
+      "metrics": [
+        [
+          -0.9216,
+          -3.44832
+        ],
+        [
+          42.5745,
+          16.9958
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          44.1503,
+          0
+        ],
+        13.5475,
+        -3.44832
+      ]
+    },
+    {
+      "font": "DejaVu Sans Mono:weight=bold",
+      "family": "DejaVu Sans Mono",
+      "style": "Bold",
+      "metrics": [
+        [
+          0.26112,
+          -3.44832
+        ],
+        [
+          39.7713,
+          16.9958
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          44.1503,
+          0
+        ],
+        13.5475,
+        -3.44832
+      ]
+    },
+    {
+      "font": "DejaVu Sans Mono:slant=oblique",
+      "family": "DejaVu Sans Mono",
+      "style": "Oblique",
+      "metrics": [
+        [
+          -0.86784,
+          -3.46368
+        ],
+        [
+          42.0138,
+          16.7962
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          44.1503,
+          0
+        ],
+        13.3325,
+        -3.46368
+      ]
+    },
+    {
+      "font": "DejaVu Sans Mono:weight=bold:slant=oblique",
+      "family": "DejaVu Sans Mono",
+      "style": "Bold Oblique",
+      "metrics": [
+        [
+          -0.9216,
+          -3.44832
+        ],
+        [
+          42.5745,
+          16.9958
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          44.1503,
+          0
+        ],
+        13.5475,
+        -3.44832
+      ]
+    },
+    {
+      "font": "DejaVu Sans Mono:bold",
+      "family": "DejaVu Sans Mono",
+      "style": "Bold",
+      "metrics": [
+        [
+          0.26112,
+          -3.44832
+        ],
+        [
+          39.7713,
+          16.9958
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          44.1503,
+          0
+        ],
+        13.5475,
+        -3.44832
+      ]
+    },
+    {
+      "font": "DejaVu Sans Mono:oblique",
+      "family": "DejaVu Sans Mono",
+      "style": "Oblique",
+      "metrics": [
+        [
+          -0.86784,
+          -3.46368
+        ],
+        [
+          42.0138,
+          16.7962
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          44.1503,
+          0
+        ],
+        13.3325,
+        -3.46368
+      ]
+    },
+    {
+      "font": "DejaVu Sans Mono:bold:oblique",
+      "family": "DejaVu Sans Mono",
+      "style": "Bold Oblique",
+      "metrics": [
+        [
+          -0.9216,
+          -3.44832
+        ],
+        [
+          42.5745,
+          16.9958
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          44.1503,
+          0
+        ],
+        13.5475,
+        -3.44832
+      ]
+    },
+    {
+      "font": "DejaVu Sans Mono:weight=200:slant=110",
+      "family": "DejaVu Sans Mono",
+      "style": "Bold Oblique",
+      "metrics": [
+        [
+          -0.9216,
+          -3.44832
+        ],
+        [
+          42.5745,
+          16.9958
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          44.1503,
+          0
+        ],
+        13.5475,
+        -3.44832
+      ]
+    },
+    {
+      "font": "DejaVu Sans Mono:weight=80:slant=0",
+      "family": "DejaVu Sans Mono",
+      "style": "Book",
+      "metrics": [
+        [
+          0.29952,
+          -3.46368
+        ],
+        [
+          39.1953,
+          16.7962
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          44.1503,
+          0
+        ],
+        13.3325,
+        -3.46368
+      ]
+    },
+    {
+      "font": "DejaVu Sans Mono:weight=demibold",
+      "family": "DejaVu Sans Mono",
+      "style": "Bold",
+      "metrics": [
+        [
+          0.26112,
+          -3.44832
+        ],
+        [
+          39.7713,
+          16.9958
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          44.1503,
+          0
+        ],
+        13.5475,
+        -3.44832
+      ]
+    },
+    {
+      "font": "DejaVu Sans Mono:slant=italic",
+      "family": "DejaVu Sans Mono",
+      "style": "Oblique",
+      "metrics": [
+        [
+          -0.86784,
+          -3.46368
+        ],
+        [
+          42.0138,
+          16.7962
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          44.1503,
+          0
+        ],
+        13.3325,
+        -3.46368
+      ]
+    },
+    {
+      "font": "DejaVu Sans Mono:weight=bold:slant=italic",
+      "family": "DejaVu Sans Mono",
+      "style": "Bold Oblique",
+      "metrics": [
+        [
+          -0.9216,
+          -3.44832
+        ],
+        [
+          42.5745,
+          16.9958
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          44.1503,
+          0
+        ],
+        13.5475,
+        -3.44832
+      ]
+    },
+    {
+      "font": "DejaVu Sans Mono:style=Bold:slant=oblique",
+      "family": "DejaVu Sans Mono",
+      "style": "Bold",
+      "metrics": [
+        [
+          0.26112,
+          -3.44832
+        ],
+        [
+          39.7713,
+          16.9958
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          44.1503,
+          0
+        ],
+        13.5475,
+        -3.44832
+      ]
+    },
+    {
+      "font": "DejaVu Sans Mono:style=Oblique:weight=bold",
+      "family": "DejaVu Sans Mono",
+      "style": "Oblique",
+      "metrics": [
+        [
+          -0.86784,
+          -3.46368
+        ],
+        [
+          42.0138,
+          16.7962
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          44.1503,
+          0
+        ],
+        13.3325,
+        -3.46368
+      ]
+    }
+  ],
+  "solids": [
+    {
+      "font": "DejaVu Sans:weight=bold:slant=oblique",
+      "family": "DejaVu Sans",
+      "volume": 261.51277840560016,
+      "bounds": {
+        "min": [
+          -1.08228,
+          -3.59424,
+          0.0
+        ],
+        "max": [
+          44.133,
+          13.3325,
+          1.0
+        ]
+      }
+    },
+    {
+      "font": "DejaVu Sans Mono:weight=bold:slant=oblique",
+      "family": "DejaVu Sans Mono",
+      "volume": 215.44327664000014,
+      "bounds": {
+        "min": [
+          -0.91956,
+          -3.44832,
+          0.0
+        ],
+        "max": [
+          41.6489,
+          13.5475,
+          1.0
+        ]
+      }
+    }
+  ]
+}

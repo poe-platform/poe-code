@@ -40,14 +40,18 @@ export function selectTextFont(name: string, fonts: readonly OpenTypeFont[]): Op
   const bold = ["demibold", "semibold", "bold", "extrabold", "ultrabold", "black", "heavy"].includes(weight ?? "") || Number(weight) >= 140;
   const italic = slant === "italic" || slant === "oblique" || Number(slant) >= 50;
   const fallbackStyle = bold ? italic ? "bold italic" : "bold" : italic ? "italic" : "regular";
+  // Book and Oblique are conventional names for regular and italic faces.
+  const alternateStyle = fallbackStyle.replace("regular", "book").replace("italic", "oblique");
   const matches = fonts.filter(font => font.family.toLowerCase() === family);
   const supplied = matches.find(font => font.style.toLowerCase() === style)
-    ?? matches.find(font => font.style.toLowerCase() === fallbackStyle) ?? matches[0];
+    ?? matches.find(font => font.style.toLowerCase() === fallbackStyle)
+    ?? matches.find(font => font.style.toLowerCase() === alternateStyle) ?? matches[0];
   if (supplied) return supplied;
   const substitute = fontAliases[family] ?? family;
   const substitutes = fonts.filter(font => font.family.toLowerCase() === substitute);
   const replacement = substitutes.find(font => font.style.toLowerCase() === style)
-    ?? substitutes.find(font => font.style.toLowerCase() === fallbackStyle) ?? substitutes[0];
+    ?? substitutes.find(font => font.style.toLowerCase() === fallbackStyle)
+    ?? substitutes.find(font => font.style.toLowerCase() === alternateStyle) ?? substitutes[0];
   if (replacement) return replacement;
   let bundled = fontData.filter(font => font.family.toLowerCase() === substitute);
   if (!bundled.length) bundled = fontData.filter(font => font.family === "Liberation Sans");

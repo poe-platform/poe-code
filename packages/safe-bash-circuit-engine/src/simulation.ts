@@ -215,6 +215,7 @@ export class CircuitSimulation {
   readonly limits: CircuitLimits;
   private readonly expressionReferences = new Map<string, number>();
   private readonly expressionOutputs = new Map<number, number>();
+  private readonly expressionGuesses = new Map<number, readonly number[]>();
   private readonly nodes: readonly (readonly number[])[];
   private readonly terminalKeys: readonly (readonly string[])[];
   private readonly connectorEdges: readonly ConnectorEdge[];
@@ -692,7 +693,8 @@ export class CircuitSimulation {
 
   private expressionValue(index: number, solution: Float64Array, timeStep: number): ExpressionValue & { inputs: ReadonlyMap<string, number> } {
     const element = this.solverCircuit.elements[index]!;
-    this.work += element.label.length * Math.max(1, this.size);
+    const sampledInputs = element.kind === "controlled-current" ? element.params[0]! : 0;
+    this.work += (element.label.length + sampledInputs) * Math.max(1, this.size);
     if (this.work > this.limits.maxWork) throw new Error("circuit work limit exceeded");
     const inputs = new Map<string, number>();
     for (let pin = 0; pin < element.params[0]!; pin++) {
@@ -720,7 +722,7 @@ export class CircuitSimulation {
       return { value, gradient, inputs };
     }
 
-    const result = evaluateExpression(element.expression!, (name, reference) => {
+    const evaluate = (shiftedPin = -1, shift = 0): ExpressionValue => evaluateExpression(element.expression!, (name, reference) => {
       if (reference === undefined) {
         if (name === "t") return { value: this.state.time, gradient: new Map() };
         if (name === "timestep") return { value: timeStep, gradient: new Map() };
@@ -728,8 +730,8 @@ export class CircuitSimulation {
         const pin = name.charCodeAt(0) - 97;
         if (pin >= element.params[0]!) throw new Error(`unavailable controlled input '${name}'`);
         const node = this.nodes[index]![pin]!;
-        inputs.set(name, node < 0 ? 0 : solution[node]!);
-        return { value: node < 0 ? 0 : solution[node]!, gradient: new Map(node < 0 ? [] : [[node, 1]]) };
+        const value = (node < 0 ? 0 : solution[node]!) - (pin === shiftedPin ? shift : 0);
+        return { value, gradient: new Map(node < 0 || sampledInputs ? [] : [[node, 1]]) };
       }
       const current = name === "i" || name === "didt", derivative = name === "dvdt" || name === "didt";
       const other = this.expressionReferences.get(`${current ? "i" : "v"}:${reference}`);
@@ -748,7 +750,20 @@ export class CircuitSimulation {
       if (derivative) value -= this.state.elements[other]![current ? "current" : "voltage"];
       return { value: value * scale, gradient };
     });
-    return { ...result, inputs };
+    const result = evaluate();
+    if (!sampledInputs) return { ...result, inputs };
+    const gradient = new Map(result.gradient), previous = this.expressionGuesses.get(index);
+    // Public feedback controls use the preceding Newton input as the other
+    // end of each secant, with a 1 uV difference when the input barely moves.
+    // Perturb pins separately: tied inputs still have distinct derivatives.
+    for (let pin = 0; pin < sampledInputs; pin++) {
+      const node = this.nodes[index]![pin]!, value = node < 0 ? 0 : solution[node]!;
+      const delta = value - (previous?.[pin] ?? 0), difference = Math.abs(delta) < 1e-6 ? 1e-6 : delta;
+      const slope = (result.value - evaluate(pin, difference).value) / difference;
+      const conductance = Math.abs(slope) < 1e-6 ? slope >= 0 ? 1e-6 : -1e-6 : slope;
+      if (node >= 0) gradient.set(node, (gradient.get(node) ?? 0) + conductance);
+    }
+    return { value: result.value, gradient, inputs };
   }
 
   private initialState(): CircuitState {
@@ -762,6 +777,7 @@ export class CircuitSimulation {
       this.batteries.set(i, { voltage: 0, current: 0 });
     this.gateDelays.clear();
     this.expressionOutputs.clear();
+    this.expressionGuesses.clear();
     this.scrResistances.clear();
     for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "scr") this.scrResistances.set(i, 1e6);
     this.wattmeters.clear();
@@ -1237,6 +1253,8 @@ export class CircuitSimulation {
         const count = e.params[0]!, pins = this.nodes[i]!;
         const positive = count ? pins[count]! : b, negative = count ? pins[count + 1]! : a;
         const value = this.expressionValue(i, solution, timeStep);
+        if (e.kind === "controlled-current" && count)
+          this.expressionGuesses.set(i, pins.slice(0, count).map(node => node < 0 ? 0 : solution[node]!));
         if (e.kind === "photocurrent") voltageSource(a, b, this.sourceIndices[i]!, 0);
         const intercept = value.value - [...value.gradient].reduce((sum, [node, g]) => sum + g * solution[node]!, 0);
         if (e.kind === "controlled-voltage") {
@@ -2025,11 +2043,18 @@ export class CircuitSimulation {
       if (e.expression === undefined && e.kind !== "photocurrent") return true;
       const before = this.expressionValue(i, solution, timeStep), after = this.expressionValue(i, next, timeStep);
       if (e.kind === "photocurrent") return Math.abs(after.inputs.get("current")! - before.inputs.get("current")!) < .0001;
+      if (e.kind === "controlled-current" && e.params[0])
+        return [...before.inputs].every(([name, value]) => Math.abs(after.inputs.get(name)! - value) <= .001);
       const linear = before.value + [...before.gradient].reduce((sum, [node, g]) => sum + g * (next[node]! - solution[node]!), 0);
       return [...before.inputs].every(([name, value]) => Math.abs(after.inputs.get(name)! - value) <= .001)
         && (Math.abs(after.value - linear) < 1e-10 || this.steps > 1);
     });
-    if (controlledConverged && (!nonlinear || (!channelLimited && !opampTransition && ((!junctionLimited && delta < 1e-8) || devicesConverged)))) { solution = next; converged = true; break; }
+    if (controlledConverged && (!nonlinear || (!channelLimited && !opampTransition && ((!junctionLimited && delta < 1e-8) || devicesConverged)))) {
+      solution = next; converged = true;
+      for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "controlled-current" && e.params[0])
+        this.expressionGuesses.set(i, this.nodes[i]!.slice(0, e.params[0]).map(node => node < 0 ? 0 : next[node]!));
+      break;
+    }
     // Gates sample the last solved terminals, before numerical damping changes
     // the analog guess. Damping must not delay a fixed logic input crossing.
     sampled = next;

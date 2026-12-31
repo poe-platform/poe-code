@@ -1,6 +1,6 @@
 import {
   buildGeometry, decodeScadSource, encodePng, evaluateScad, exportCsg, exportGeometry, exportHtml, renderImage,
-  type Geometry, type ScadValue
+  type Diagnostic, type Geometry, type ScadValue
 } from "openscad-engine";
 import {
   collectBytes, commandRuntimeIdentity, getCommandArguments, InputByteBudget, pathOf,
@@ -87,6 +87,7 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
         const outputs = args.outputs.map(output => ({ ...output, preview: ["echo", "csg", "png", "html"].includes(output.format)
           ? args.preview ?? (output.format === "echo" || output.format === "csg") : false }));
         const modes = new Map<boolean, { geometry: Geometry | undefined; echoes: string; csg: string }>();
+        const hardWarning = new Error("stopped because --hardwarnings is enabled");
         try {
           if (args.outputs.length > limits.maxFiles) throw new RangeError("output file limit exceeded");
           const bytes = args.input === "-" ? await collectBytes(context.stdin, { signal: context.signal, maxBytes: limits.maxInputBytes }) : await readFile(args.input);
@@ -118,39 +119,45 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
           }
           // Evaluate at most once per mode, sharing input reads and output accounting.
           for (const preview of new Set(outputs.map(output => output.preview))) {
-            const evaluation = await evaluateScad(source, { ...limits, maxSourceBytes: limits.maxInputBytes, filename, readFile, libraryPaths,
-              defines: options.defines ?? {}, preview, definitions, signal: context.signal });
-            check();
             let geometry: Geometry | undefined, echoes = "", csg = "";
-            if (!args.quiet) {
-              echoes = evaluation.echoes.map(echo => `${echo.text}\n`).join("");
-              if (echoes && !args.outputs.some(output => output.format === "echo")) await diagnostics(echoes);
-              for (const diagnostic of evaluation.diagnostics) await diagnostics(`${diagnostic.severity.toUpperCase()}: ${diagnostic.message} in file ${diagnostic.location.file}, line ${diagnostic.location.line}\n`);
-            }
-            if (args.hardwarnings && evaluation.diagnostics.length) {
-              if (!args.quiet) await diagnostics("openscad: stopped because --hardwarnings is enabled\n");
-              return { exitCode: 1 };
-            }
+            const pendingDiagnostics: Uint8Array[] = [];
+            let diagnosticBytes = 0;
+            const queueDiagnostic = (text: string): void => {
+              const bytes = new TextEncoder().encode(text);
+              if (bytes.length > limits.maxOutputBytes - outputBytes - diagnosticBytes) throw new RangeError("output byte limit exceeded");
+              diagnosticBytes += bytes.length;
+              pendingDiagnostics.push(bytes);
+            };
+            const onDiagnostic = (diagnostic: Diagnostic): void => {
+              if (!args.quiet) queueDiagnostic(`${diagnostic.severity.toUpperCase()}: ${diagnostic.message} in file ${diagnostic.location.file}, line ${diagnostic.location.line}\n`);
+              if (args.hardwarnings) throw hardWarning;
+            };
+            const flushDiagnostics = async (): Promise<void> => {
+              for (const bytes of pendingDiagnostics) await write(bytes, "-", context.stderr);
+              pendingDiagnostics.length = 0;
+              diagnosticBytes = 0;
+            };
+            let evaluation;
+            try {
+              evaluation = await evaluateScad(source, { ...limits, maxSourceBytes: limits.maxInputBytes, filename, readFile, libraryPaths,
+                defines: options.defines ?? {}, preview, definitions, signal: context.signal, onDiagnostic,
+                onEcho(echo) {
+                  if (!args.quiet) {
+                    echoes += `${echo.text}\n`;
+                    if (!args.outputs.some(output => output.format === "echo")) queueDiagnostic(`${echo.text}\n`);
+                  }
+                }
+              });
+            } finally { await flushDiagnostics(); }
+            check();
             if (outputs.some(output => output.preview === preview && output.format === "csg"))
               csg = await exportCsg(evaluation.scene, { ...limits, filename, maxOutputBytes: limits.maxOutputBytes - outputBytes, signal: context.signal });
             if (outputs.some(output => output.preview === preview && output.format !== "echo" && output.format !== "csg")) {
-              const pendingDiagnostics: Uint8Array[] = [];
-              let diagnosticBytes = 0;
               try {
                 geometry = await buildGeometry(evaluation.scene, { ...limits, maxAssetBytes: limits.maxInputBytes, maxAssetFiles: limits.maxFiles, fonts: evaluation.fonts, readFile, signal: context.signal,
-                  onDiagnostic(diagnostic) {
-                    if (!args.quiet) {
-                      const bytes = new TextEncoder().encode(`${diagnostic.severity.toUpperCase()}: ${diagnostic.message} in file ${diagnostic.location.file}, line ${diagnostic.location.line}\n`);
-                      diagnosticBytes += bytes.length;
-                      if (diagnosticBytes > limits.maxOutputBytes - outputBytes) throw new RangeError("output byte limit exceeded");
-                      pendingDiagnostics.push(bytes);
-                    }
-                    if (args.hardwarnings) throw new Error("stopped because --hardwarnings is enabled");
-                  }
+                  onDiagnostic
                 });
-              } finally {
-                for (const bytes of pendingDiagnostics) await write(bytes, "-", context.stderr);
-              }
+              } finally { await flushDiagnostics(); }
               if (!geometry || (geometry.dimension === 3 ? !geometry.faces.length : !geometry.contours.length)) {
                 if (!args.quiet) await diagnostics("openscad: top level object is empty\n");
                 return { exitCode: 1 };
@@ -160,7 +167,7 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
           }
         } catch (error) {
           context.signal.throwIfAborted(); if (hostFailure) throw hostFailure.reason;
-          await writeBytes(context.stderr, new TextEncoder().encode(`openscad: ${error instanceof Error ? error.message : String(error)}\n`), context.signal);
+          if (!args.quiet || error !== hardWarning) await writeBytes(context.stderr, new TextEncoder().encode(`openscad: ${error instanceof Error ? error.message : String(error)}\n`), context.signal);
           return { exitCode: 1 };
         }
         for (const output of outputs) {

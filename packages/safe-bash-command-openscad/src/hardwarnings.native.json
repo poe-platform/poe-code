@@ -1,0 +1,205 @@
+{
+  "versions": [
+    "OpenSCAD 2021.01",
+    "OpenSCAD 2026.11-RC1"
+  ],
+  "cases": [
+    {
+      "id": "variable/False/1/off/True",
+      "source": "echo(missing_value);for(i=[1:1])echo(\"AFTER\",i);cube(1);",
+      "hard": true,
+      "echoes": [],
+      "exitCode": 1,
+      "outputExists": false
+    },
+    {
+      "id": "variable/True/1/off/False",
+      "source": "echo(\"BEFORE\");echo(missing_value);for(i=[1:1])echo(\"AFTER\",i);cube(1);",
+      "hard": false,
+      "echoes": [
+        "ECHO: \"BEFORE\"",
+        "ECHO: undef",
+        "ECHO: \"AFTER\", 1"
+      ],
+      "exitCode": 0,
+      "outputExists": true
+    },
+    {
+      "id": "variable/True/8/off/True",
+      "source": "echo(\"BEFORE\");echo(missing_value);for(i=[1:8])echo(\"AFTER\",i);cube(1);",
+      "hard": true,
+      "echoes": [
+        "ECHO: \"BEFORE\""
+      ],
+      "exitCode": 1,
+      "outputExists": false
+    },
+    {
+      "id": "function/False/1/off/True",
+      "source": "echo(missing_function());for(i=[1:1])echo(\"AFTER\",i);cube(1);",
+      "hard": true,
+      "echoes": [],
+      "exitCode": 1,
+      "outputExists": false
+    },
+    {
+      "id": "function/True/1/off/False",
+      "source": "echo(\"BEFORE\");echo(missing_function());for(i=[1:1])echo(\"AFTER\",i);cube(1);",
+      "hard": false,
+      "echoes": [
+        "ECHO: \"BEFORE\"",
+        "ECHO: undef",
+        "ECHO: \"AFTER\", 1"
+      ],
+      "exitCode": 0,
+      "outputExists": true
+    },
+    {
+      "id": "function/True/8/off/True",
+      "source": "echo(\"BEFORE\");echo(missing_function());for(i=[1:8])echo(\"AFTER\",i);cube(1);",
+      "hard": true,
+      "echoes": [
+        "ECHO: \"BEFORE\""
+      ],
+      "exitCode": 1,
+      "outputExists": false
+    },
+    {
+      "id": "positive-range/False/1/off/True",
+      "source": "echo(len([for(x=[3:1:1])x]));for(i=[1:1])echo(\"AFTER\",i);cube(1);",
+      "hard": true,
+      "echoes": [],
+      "exitCode": 1,
+      "outputExists": false
+    },
+    {
+      "id": "positive-range/True/1/off/False",
+      "source": "echo(\"BEFORE\");echo(len([for(x=[3:1:1])x]));for(i=[1:1])echo(\"AFTER\",i);cube(1);",
+      "hard": false,
+      "echoes": [
+        "ECHO: \"BEFORE\"",
+        "ECHO: 0",
+        "ECHO: \"AFTER\", 1"
+      ],
+      "exitCode": 0,
+      "outputExists": true
+    },
+    {
+      "id": "positive-range/True/8/off/True",
+      "source": "echo(\"BEFORE\");echo(len([for(x=[3:1:1])x]));for(i=[1:8])echo(\"AFTER\",i);cube(1);",
+      "hard": true,
+      "echoes": [
+        "ECHO: \"BEFORE\""
+      ],
+      "exitCode": 1,
+      "outputExists": false
+    },
+    {
+      "id": "negative-range/False/1/off/True",
+      "source": "echo(len([for(x=[1:-1:3])x]));for(i=[1:1])echo(\"AFTER\",i);cube(1);",
+      "hard": true,
+      "echoes": [],
+      "exitCode": 1,
+      "outputExists": false
+    },
+    {
+      "id": "negative-range/True/1/off/False",
+      "source": "echo(\"BEFORE\");echo(len([for(x=[1:-1:3])x]));for(i=[1:1])echo(\"AFTER\",i);cube(1);",
+      "hard": false,
+      "echoes": [
+        "ECHO: \"BEFORE\"",
+        "ECHO: 0",
+        "ECHO: \"AFTER\", 1"
+      ],
+      "exitCode": 0,
+      "outputExists": true
+    },
+    {
+      "id": "negative-range/True/8/off/True",
+      "source": "echo(\"BEFORE\");echo(len([for(x=[1:-1:3])x]));for(i=[1:8])echo(\"AFTER\",i);cube(1);",
+      "hard": true,
+      "echoes": [
+        "ECHO: \"BEFORE\""
+      ],
+      "exitCode": 1,
+      "outputExists": false
+    },
+    {
+      "id": "module/False/1/off/True",
+      "source": "missing_module();for(i=[1:1])echo(\"AFTER\",i);cube(1);",
+      "hard": true,
+      "echoes": [],
+      "exitCode": 1,
+      "outputExists": false
+    },
+    {
+      "id": "module/True/1/off/False",
+      "source": "echo(\"BEFORE\");missing_module();for(i=[1:1])echo(\"AFTER\",i);cube(1);",
+      "hard": false,
+      "echoes": [
+        "ECHO: \"BEFORE\"",
+        "ECHO: \"AFTER\", 1"
+      ],
+      "exitCode": 0,
+      "outputExists": true
+    },
+    {
+      "id": "module/True/8/off/True",
+      "source": "echo(\"BEFORE\");missing_module();for(i=[1:8])echo(\"AFTER\",i);cube(1);",
+      "hard": true,
+      "echoes": [
+        "ECHO: \"BEFORE\""
+      ],
+      "exitCode": 1,
+      "outputExists": false
+    },
+    {
+      "id": "sqrt-control/True/1/off/False",
+      "source": "echo(\"BEFORE\");echo(sqrt(-1));for(i=[1:1])echo(\"AFTER\",i);cube(1);",
+      "hard": false,
+      "echoes": [
+        "ECHO: \"BEFORE\"",
+        "ECHO: nan",
+        "ECHO: \"AFTER\", 1"
+      ],
+      "exitCode": 0,
+      "outputExists": true
+    },
+    {
+      "id": "sqrt-control/True/1/off/True",
+      "source": "echo(\"BEFORE\");echo(sqrt(-1));for(i=[1:1])echo(\"AFTER\",i);cube(1);",
+      "hard": true,
+      "echoes": [
+        "ECHO: \"BEFORE\"",
+        "ECHO: nan",
+        "ECHO: \"AFTER\", 1"
+      ],
+      "exitCode": 0,
+      "outputExists": true
+    },
+    {
+      "id": "division-control/True/1/off/False",
+      "source": "echo(\"BEFORE\");echo(1/0);for(i=[1:1])echo(\"AFTER\",i);cube(1);",
+      "hard": false,
+      "echoes": [
+        "ECHO: \"BEFORE\"",
+        "ECHO: inf",
+        "ECHO: \"AFTER\", 1"
+      ],
+      "exitCode": 0,
+      "outputExists": true
+    },
+    {
+      "id": "division-control/True/1/off/True",
+      "source": "echo(\"BEFORE\");echo(1/0);for(i=[1:1])echo(\"AFTER\",i);cube(1);",
+      "hard": true,
+      "echoes": [
+        "ECHO: \"BEFORE\"",
+        "ECHO: inf",
+        "ECHO: \"AFTER\", 1"
+      ],
+      "exitCode": 0,
+      "outputExists": true
+    }
+  ]
+}

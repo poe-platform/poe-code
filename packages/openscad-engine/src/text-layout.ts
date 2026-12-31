@@ -8,7 +8,8 @@ import { normalizeText } from "./text-normalization.js";
 
 const bundledFonts = new Map<(typeof fontData)[number], OpenTypeFont>();
 const fontAliases: Readonly<Record<string, string>> = {
-  arial: "liberation sans", "times new roman": "liberation serif", "courier new": "liberation mono"
+  arial: "liberation sans", "times new roman": "liberation serif", "courier new": "liberation mono",
+  "sans-serif": "liberation sans", sans: "liberation sans", serif: "liberation serif", monospace: "liberation mono"
 };
 const markCharacter = /^\p{Mark}$/u;
 const graphemes = new Intl.Segmenter("und", { granularity: "grapheme" });
@@ -26,17 +27,32 @@ export interface TextParameters {
 }
 
 export function selectTextFont(name: string, fonts: readonly OpenTypeFont[]): OpenTypeFont {
-  const [family = "", ...attributes] = name.toLowerCase().split(":");
-  const style = attributes.find(attribute => attribute.startsWith("style="))?.slice(6) ?? "regular";
+  const [family = "", ...attributes] = name.toLowerCase().split(":").map(part => part.trim());
+  let style: string | undefined, weight: string | undefined, slant: string | undefined;
+  for (const attribute of attributes) {
+    const [key = "", value] = attribute.split("=").map(part => part.trim());
+    if (key === "style") style ??= value?.split(",")[0]?.trim();
+    else if (key === "weight") weight ??= value;
+    else if (key === "slant") slant ??= value;
+    else if (["thin", "extralight", "ultralight", "light", "book", "regular", "normal", "medium", "demibold", "semibold", "bold", "extrabold", "ultrabold", "black", "heavy"].includes(key)) weight ??= key;
+    else if (["roman", "italic", "oblique"].includes(key)) slant ??= key;
+  }
+  const bold = ["demibold", "semibold", "bold", "extrabold", "ultrabold", "black", "heavy"].includes(weight ?? "") || Number(weight) >= 140;
+  const italic = slant === "italic" || slant === "oblique" || Number(slant) >= 50;
+  const fallbackStyle = bold ? italic ? "bold italic" : "bold" : italic ? "italic" : "regular";
   const matches = fonts.filter(font => font.family.toLowerCase() === family);
-  const supplied = matches.find(font => font.style.toLowerCase() === style) ?? matches[0];
+  const supplied = matches.find(font => font.style.toLowerCase() === style)
+    ?? matches.find(font => font.style.toLowerCase() === fallbackStyle) ?? matches[0];
   if (supplied) return supplied;
   const substitute = fontAliases[family] ?? family;
   const substitutes = fonts.filter(font => font.family.toLowerCase() === substitute);
-  const replacement = substitutes.find(font => font.style.toLowerCase() === style) ?? substitutes[0];
+  const replacement = substitutes.find(font => font.style.toLowerCase() === style)
+    ?? substitutes.find(font => font.style.toLowerCase() === fallbackStyle) ?? substitutes[0];
   if (replacement) return replacement;
-  const bundled = fontData.filter(font => font.family.toLowerCase() === substitute);
-  const selected = bundled.find(font => font.style.toLowerCase() === style) ?? bundled[0] ?? fontData[0]!;
+  let bundled = fontData.filter(font => font.family.toLowerCase() === substitute);
+  if (!bundled.length) bundled = fontData.filter(font => font.family === "Liberation Sans");
+  const selected = bundled.find(font => font.style.toLowerCase() === style)
+    ?? bundled.find(font => font.style.toLowerCase() === fallbackStyle) ?? bundled[0]!;
   let font = bundledFonts.get(selected);
   if (!font) {
     font = new OpenTypeFont(Uint8Array.from(atob(selected.base64), character => character.charCodeAt(0)));

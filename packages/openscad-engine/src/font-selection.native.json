@@ -934,5 +934,1253 @@
         1
       ]
     }
+  },
+  {
+    "font": "Liberation Sans:bold",
+    "parameters": "\"AVéj\",size=12,spacing=1.1,halign=\"center\",font=\"Liberation Sans:bold\"",
+    "family": "Liberation Sans",
+    "style": "Bold",
+    "metrics": [
+      [
+        -19.2838,
+        -3.46368
+      ],
+      [
+        37.3523,
+        15.6902
+      ],
+      [
+        -19.6985,
+        0
+      ],
+      [
+        39.397,
+        0
+      ],
+      12.2266,
+      -3.46368
+    ],
+    "volume": 187.70024509373488,
+    "bounds": {
+      "min": [
+        -19.2835,
+        -3.4584,
+        0
+      ],
+      "max": [
+        18.0633,
+        12.2225,
+        1
+      ]
+    }
+  },
+  {
+    "font": "Liberation Sans:italic",
+    "parameters": "\"AVéj\",size=12,spacing=1.1,halign=\"center\",font=\"Liberation Sans:italic\"",
+    "family": "Liberation Sans",
+    "style": "Italic",
+    "metrics": [
+      [
+        -19.6865,
+        -3.46368
+      ],
+      [
+        38.5562,
+        15.7363
+      ],
+      [
+        -18.8571,
+        0
+      ],
+      [
+        37.7141,
+        0
+      ],
+      12.2726,
+      -3.46368
+    ],
+    "volume": 131.4628539782849,
+    "bounds": {
+      "min": [
+        -19.6789,
+        -3.4584,
+        0
+      ],
+      "max": [
+        18.869,
+        12.2713,
+        1
+      ]
+    }
+  },
+  {
+    "font": "Liberation Sans:bold:italic",
+    "parameters": "\"AVéj\",size=12,spacing=1.1,halign=\"center\",font=\"Liberation Sans:bold:italic\"",
+    "family": "Liberation Sans",
+    "style": "Bold Italic",
+    "metrics": [
+      [
+        -20.0441,
+        -3.46368
+      ],
+      [
+        39.5642,
+        15.6902
+      ],
+      [
+        -19.6985,
+        0
+      ],
+      [
+        39.397,
+        0
+      ],
+      12.2266,
+      -3.46368
+    ],
+    "volume": 191.22311902739006,
+    "bounds": {
+      "min": [
+        -20.0403,
+        -3.4584,
+        0
+      ],
+      "max": [
+        19.52,
+        12.2225,
+        1
+      ]
+    }
+  },
+  {
+    "font": "Liberation Sans:weight=bold",
+    "parameters": "\"AVéj\",size=12,spacing=1.1,halign=\"center\",font=\"Liberation Sans:weight=bold\"",
+    "family": "Liberation Sans",
+    "style": "Bold",
+    "metrics": [
+      [
+        -19.2838,
+        -3.46368
+      ],
+      [
+        37.3523,
+        15.6902
+      ],
+      [
+        -19.6985,
+        0
+      ],
+      [
+        39.397,
+        0
+      ],
+      12.2266,
+      -3.46368
+    ],
+    "volume": 187.70024509373488,
+    "bounds": {
+      "min": [
+        -19.2835,
+        -3.4584,
+        0
+      ],
+      "max": [
+        18.0633,
+        12.2225,
+        1
+      ]
+    }
+  },
+  {
+    "font": "Liberation Sans:slant=italic",
+    "parameters": "\"AVéj\",size=12,spacing=1.1,halign=\"center\",font=\"Liberation Sans:slant=italic\"",
+    "family": "Liberation Sans",
+    "style": "Italic",
+    "metrics": [
+      [
+        -19.6865,
+        -3.46368
+      ],
+      [
+        38.5562,
+        15.7363
+      ],
+      [
+        -18.8571,
+        0
+      ],
+      [
+        37.7141,
+        0
+      ],
+      12.2726,
+      -3.46368
+    ],
+    "volume": 131.4628539782849,
+    "bounds": {
+      "min": [
+        -19.6789,
+        -3.4584,
+        0
+      ],
+      "max": [
+        18.869,
+        12.2713,
+        1
+      ]
+    }
+  },
+  {
+    "font": "Liberation Sans:slant=oblique",
+    "parameters": "\"AVéj\",size=12,spacing=1.1,halign=\"center\",font=\"Liberation Sans:slant=oblique\"",
+    "family": "Liberation Sans",
+    "style": "Italic",
+    "metrics": [
+      [
+        -19.6865,
+        -3.46368
+      ],
+      [
+        38.5562,
+        15.7363
+      ],
+      [
+        -18.8571,
+        0
+      ],
+      [
+        37.7141,
+        0
+      ],
+      12.2726,
+      -3.46368
+    ],
+    "volume": 131.4628539782849,
+    "bounds": {
+      "min": [
+        -19.6789,
+        -3.4584,
+        0
+      ],
+      "max": [
+        18.869,
+        12.2713,
+        1
+      ]
+    }
+  },
+  {
+    "font": "Liberation Sans:weight=200:slant=100",
+    "parameters": "\"AVéj\",size=12,spacing=1.1,halign=\"center\",font=\"Liberation Sans:weight=200:slant=100\"",
+    "family": "Liberation Sans",
+    "style": "Bold Italic",
+    "metrics": [
+      [
+        -20.0441,
+        -3.46368
+      ],
+      [
+        39.5642,
+        15.6902
+      ],
+      [
+        -19.6985,
+        0
+      ],
+      [
+        39.397,
+        0
+      ],
+      12.2266,
+      -3.46368
+    ],
+    "volume": 191.22311902739006,
+    "bounds": {
+      "min": [
+        -20.0403,
+        -3.4584,
+        0
+      ],
+      "max": [
+        19.52,
+        12.2225,
+        1
+      ]
+    }
+  },
+  {
+    "font": "Liberation Sans:style=Bold Italic",
+    "parameters": "\"AVéj\",size=12,spacing=1.1,halign=\"center\",font=\"Liberation Sans:style=Bold Italic\"",
+    "family": "Liberation Sans",
+    "style": "Bold Italic",
+    "metrics": [
+      [
+        -20.0441,
+        -3.46368
+      ],
+      [
+        39.5642,
+        15.6902
+      ],
+      [
+        -19.6985,
+        0
+      ],
+      [
+        39.397,
+        0
+      ],
+      12.2266,
+      -3.46368
+    ],
+    "volume": 191.22311902739006,
+    "bounds": {
+      "min": [
+        -20.0403,
+        -3.4584,
+        0
+      ],
+      "max": [
+        19.52,
+        12.2225,
+        1
+      ]
+    }
+  },
+  {
+    "font": "Liberation Sans: style=Bold",
+    "parameters": "\"AVéj\",size=12,spacing=1.1,halign=\"center\",font=\"Liberation Sans: style=Bold\"",
+    "family": "Liberation Sans",
+    "style": "Bold",
+    "metrics": [
+      [
+        -19.2838,
+        -3.46368
+      ],
+      [
+        37.3523,
+        15.6902
+      ],
+      [
+        -19.6985,
+        0
+      ],
+      [
+        39.397,
+        0
+      ],
+      12.2266,
+      -3.46368
+    ],
+    "volume": 187.70024509373488,
+    "bounds": {
+      "min": [
+        -19.2835,
+        -3.4584,
+        0
+      ],
+      "max": [
+        18.0633,
+        12.2225,
+        1
+      ]
+    }
+  },
+  {
+    "font": "Liberation Sans: bold: ",
+    "parameters": "\"AVéj\",size=12,spacing=1.1,halign=\"center\",font=\"Liberation Sans: bold: \"",
+    "family": "Liberation Sans",
+    "style": "Bold",
+    "metrics": [
+      [
+        -19.2838,
+        -3.46368
+      ],
+      [
+        37.3523,
+        15.6902
+      ],
+      [
+        -19.6985,
+        0
+      ],
+      [
+        39.397,
+        0
+      ],
+      12.2266,
+      -3.46368
+    ],
+    "volume": 187.70024509373488,
+    "bounds": {
+      "min": [
+        -19.2835,
+        -3.4584,
+        0
+      ],
+      "max": [
+        18.0633,
+        12.2225,
+        1
+      ]
+    }
+  },
+  {
+    "font": "arile: bold: ",
+    "parameters": "\"AVéj\",size=12,spacing=1.1,halign=\"center\",font=\"arile: bold: \"",
+    "family": "Liberation Sans",
+    "style": "Bold",
+    "metrics": [
+      [
+        -19.2838,
+        -3.46368
+      ],
+      [
+        37.3523,
+        15.6902
+      ],
+      [
+        -19.6985,
+        0
+      ],
+      [
+        39.397,
+        0
+      ],
+      12.2266,
+      -3.46368
+    ],
+    "volume": 187.70024509373488,
+    "bounds": {
+      "min": [
+        -19.2835,
+        -3.4584,
+        0
+      ],
+      "max": [
+        18.0633,
+        12.2225,
+        1
+      ]
+    }
+  },
+  {
+    "font": "Unavailable Font:style=Bold",
+    "parameters": "\"AVéj\",size=12,spacing=1.1,halign=\"center\",font=\"Unavailable Font:style=Bold\"",
+    "family": "Liberation Sans",
+    "style": "Bold",
+    "metrics": [
+      [
+        -19.2838,
+        -3.46368
+      ],
+      [
+        37.3523,
+        15.6902
+      ],
+      [
+        -19.6985,
+        0
+      ],
+      [
+        39.397,
+        0
+      ],
+      12.2266,
+      -3.46368
+    ],
+    "volume": 187.70024509373488,
+    "bounds": {
+      "min": [
+        -19.2835,
+        -3.4584,
+        0
+      ],
+      "max": [
+        18.0633,
+        12.2225,
+        1
+      ]
+    }
+  },
+  {
+    "font": "Arial Black:style=Bold",
+    "parameters": "\"AVéj\",size=12,spacing=1.1,halign=\"center\",font=\"Arial Black:style=Bold\"",
+    "family": "Liberation Sans",
+    "style": "Bold",
+    "metrics": [
+      [
+        -19.2838,
+        -3.46368
+      ],
+      [
+        37.3523,
+        15.6902
+      ],
+      [
+        -19.6985,
+        0
+      ],
+      [
+        39.397,
+        0
+      ],
+      12.2266,
+      -3.46368
+    ],
+    "volume": 187.70024509373488,
+    "bounds": {
+      "min": [
+        -19.2835,
+        -3.4584,
+        0
+      ],
+      "max": [
+        18.0633,
+        12.2225,
+        1
+      ]
+    }
+  },
+  {
+    "font": "Arial:bold",
+    "parameters": "\"AVéj\",size=12,spacing=1.1,halign=\"center\",font=\"Arial:bold\"",
+    "family": "Liberation Sans",
+    "style": "Bold",
+    "metrics": [
+      [
+        -19.2838,
+        -3.46368
+      ],
+      [
+        37.3523,
+        15.6902
+      ],
+      [
+        -19.6985,
+        0
+      ],
+      [
+        39.397,
+        0
+      ],
+      12.2266,
+      -3.46368
+    ],
+    "volume": 187.70024509373488,
+    "bounds": {
+      "min": [
+        -19.2835,
+        -3.4584,
+        0
+      ],
+      "max": [
+        18.0633,
+        12.2225,
+        1
+      ]
+    }
+  },
+  {
+    "font": "sans-serif:bold",
+    "parameters": "\"AVéj\",size=12,spacing=1.1,halign=\"center\",font=\"sans-serif:bold\"",
+    "family": "Liberation Sans",
+    "style": "Bold",
+    "metrics": [
+      [
+        -19.2838,
+        -3.46368
+      ],
+      [
+        37.3523,
+        15.6902
+      ],
+      [
+        -19.6985,
+        0
+      ],
+      [
+        39.397,
+        0
+      ],
+      12.2266,
+      -3.46368
+    ],
+    "volume": 187.70024509373488,
+    "bounds": {
+      "min": [
+        -19.2835,
+        -3.4584,
+        0
+      ],
+      "max": [
+        18.0633,
+        12.2225,
+        1
+      ]
+    }
+  },
+  {
+    "font": "serif:italic",
+    "parameters": "\"AVéj\",size=12,spacing=1.1,halign=\"center\",font=\"serif:italic\"",
+    "family": "Liberation Serif",
+    "style": "Italic",
+    "metrics": [
+      [
+        -18.2716,
+        -3.54816
+      ],
+      [
+        34.7596,
+        15.1296
+      ],
+      [
+        -17.3577,
+        0
+      ],
+      [
+        34.7153,
+        0
+      ],
+      11.5814,
+      -3.54816
+    ],
+    "volume": 102.99957916916512,
+    "bounds": {
+      "min": [
+        -18.2691,
+        -3.54792,
+        0
+      ],
+      "max": [
+        16.4875,
+        11.5796,
+        1
+      ]
+    }
+  },
+  {
+    "font": "monospace:bold",
+    "parameters": "\"AVéj\",size=12,spacing=1.1,halign=\"center\",font=\"monospace:bold\"",
+    "family": "Liberation Mono",
+    "style": "Bold",
+    "metrics": [
+      [
+        -22.0036,
+        -3.46368
+      ],
+      [
+        40.0403,
+        15.5443
+      ],
+      [
+        -22.0036,
+        0
+      ],
+      [
+        44.0072,
+        0
+      ],
+      12.0806,
+      -3.46368
+    ],
+    "volume": 189.5276519107501,
+    "bounds": {
+      "min": [
+        -22.0036,
+        -3.4584,
+        0
+      ],
+      "max": [
+        18.0326,
+        12.0761,
+        1
+      ]
+    }
+  },
+  {
+    "font": "Liberation Serif:style=Oblique",
+    "parameters": "\"AVéj\",size=12,spacing=1.1,halign=\"center\",font=\"Liberation Serif:style=Oblique\"",
+    "family": "Liberation Serif",
+    "style": "Regular",
+    "metrics": [
+      [
+        -18.5122,
+        -3.54816
+      ],
+      [
+        35.2947,
+        15.1373
+      ],
+      [
+        -18.6735,
+        0
+      ],
+      [
+        37.347,
+        0
+      ],
+      11.5891,
+      -3.54816
+    ],
+    "volume": 105.65489755236014,
+    "bounds": {
+      "min": [
+        -18.5108,
+        -3.54792,
+        0
+      ],
+      "max": [
+        16.7779,
+        11.5878,
+        1
+      ]
+    }
+  },
+  {
+    "font": "Liberation Sans:style=Bold:weight=regular",
+    "parameters": "\"AVéj\",size=12,spacing=1.1,halign=\"center\",font=\"Liberation Sans:style=Bold:weight=regular\"",
+    "family": "Liberation Sans",
+    "style": "Bold",
+    "metrics": [
+      [
+        -19.2838,
+        -3.46368
+      ],
+      [
+        37.3523,
+        15.6902
+      ],
+      [
+        -19.6985,
+        0
+      ],
+      [
+        39.397,
+        0
+      ],
+      12.2266,
+      -3.46368
+    ],
+    "volume": 187.70024509373488,
+    "bounds": {
+      "min": [
+        -19.2835,
+        -3.4584,
+        0
+      ],
+      "max": [
+        18.0633,
+        12.2225,
+        1
+      ]
+    }
+  },
+  {
+    "font": "Liberation Sans:weight=regular:bold",
+    "parameters": "\"AVéj\",size=12,spacing=1.1,halign=\"center\",font=\"Liberation Sans:weight=regular:bold\"",
+    "family": "Liberation Sans",
+    "style": "Regular",
+    "metrics": [
+      [
+        -18.6518,
+        -3.46368
+      ],
+      [
+        35.8416,
+        15.7363
+      ],
+      [
+        -18.6825,
+        0
+      ],
+      [
+        37.365,
+        0
+      ],
+      12.2726,
+      -3.46368
+    ],
+    "volume": 131.54419540841508,
+    "bounds": {
+      "min": [
+        -18.65,
+        -3.4584,
+        0
+      ],
+      "max": [
+        17.189,
+        12.2713,
+        1
+      ]
+    }
+  },
+  {
+    "font": "Liberation Sans:weight=bold:regular",
+    "parameters": "\"AVéj\",size=12,spacing=1.1,halign=\"center\",font=\"Liberation Sans:weight=bold:regular\"",
+    "family": "Liberation Sans",
+    "style": "Bold",
+    "metrics": [
+      [
+        -19.2838,
+        -3.46368
+      ],
+      [
+        37.3523,
+        15.6902
+      ],
+      [
+        -19.6985,
+        0
+      ],
+      [
+        39.397,
+        0
+      ],
+      12.2266,
+      -3.46368
+    ],
+    "volume": 187.70024509373488,
+    "bounds": {
+      "min": [
+        -19.2835,
+        -3.4584,
+        0
+      ],
+      "max": [
+        18.0633,
+        12.2225,
+        1
+      ]
+    }
+  },
+  {
+    "font": "Liberation Sans:style=Unknown",
+    "parameters": "\"AVéj\",size=12,spacing=1.1,halign=\"center\",font=\"Liberation Sans:style=Unknown\"",
+    "family": "Liberation Sans",
+    "style": "Regular",
+    "metrics": [
+      [
+        -18.6518,
+        -3.46368
+      ],
+      [
+        35.8416,
+        15.7363
+      ],
+      [
+        -18.6825,
+        0
+      ],
+      [
+        37.365,
+        0
+      ],
+      12.2726,
+      -3.46368
+    ],
+    "volume": 131.54419540841508,
+    "bounds": {
+      "min": [
+        -18.65,
+        -3.4584,
+        0
+      ],
+      "max": [
+        17.189,
+        12.2713,
+        1
+      ]
+    }
+  },
+  {
+    "font": "Liberation Sans:style=Unknown:weight=bold",
+    "parameters": "\"AVéj\",size=12,spacing=1.1,halign=\"center\",font=\"Liberation Sans:style=Unknown:weight=bold\"",
+    "family": "Liberation Sans",
+    "style": "Bold",
+    "metrics": [
+      [
+        -19.2838,
+        -3.46368
+      ],
+      [
+        37.3523,
+        15.6902
+      ],
+      [
+        -19.6985,
+        0
+      ],
+      [
+        39.397,
+        0
+      ],
+      12.2266,
+      -3.46368
+    ],
+    "volume": 187.70024509373488,
+    "bounds": {
+      "min": [
+        -19.2835,
+        -3.4584,
+        0
+      ],
+      "max": [
+        18.0633,
+        12.2225,
+        1
+      ]
+    }
+  },
+  {
+    "font": "Liberation Sans:style=italic bold",
+    "parameters": "\"AVéj\",size=12,spacing=1.1,halign=\"center\",font=\"Liberation Sans:style=italic bold\"",
+    "family": "Liberation Sans",
+    "style": "Regular",
+    "metrics": [
+      [
+        -18.6518,
+        -3.46368
+      ],
+      [
+        35.8416,
+        15.7363
+      ],
+      [
+        -18.6825,
+        0
+      ],
+      [
+        37.365,
+        0
+      ],
+      12.2726,
+      -3.46368
+    ],
+    "volume": 131.54419540841508,
+    "bounds": {
+      "min": [
+        -18.65,
+        -3.4584,
+        0
+      ],
+      "max": [
+        17.189,
+        12.2713,
+        1
+      ]
+    }
+  },
+  {
+    "font": "Liberation Sans:weight=demibold",
+    "parameters": "\"AVéj\",size=12,spacing=1.1,halign=\"center\",font=\"Liberation Sans:weight=demibold\"",
+    "family": "Liberation Sans",
+    "style": "Bold",
+    "metrics": [
+      [
+        -19.2838,
+        -3.46368
+      ],
+      [
+        37.3523,
+        15.6902
+      ],
+      [
+        -19.6985,
+        0
+      ],
+      [
+        39.397,
+        0
+      ],
+      12.2266,
+      -3.46368
+    ],
+    "volume": 187.70024509373488,
+    "bounds": {
+      "min": [
+        -19.2835,
+        -3.4584,
+        0
+      ],
+      "max": [
+        18.0633,
+        12.2225,
+        1
+      ]
+    }
+  },
+  {
+    "font": "Liberation Sans:weight=black",
+    "parameters": "\"AVéj\",size=12,spacing=1.1,halign=\"center\",font=\"Liberation Sans:weight=black\"",
+    "family": "Liberation Sans",
+    "style": "Bold",
+    "metrics": [
+      [
+        -19.2838,
+        -3.46368
+      ],
+      [
+        37.3523,
+        15.6902
+      ],
+      [
+        -19.6985,
+        0
+      ],
+      [
+        39.397,
+        0
+      ],
+      12.2266,
+      -3.46368
+    ],
+    "volume": 187.70024509373488,
+    "bounds": {
+      "min": [
+        -19.2835,
+        -3.4584,
+        0
+      ],
+      "max": [
+        18.0633,
+        12.2225,
+        1
+      ]
+    }
+  },
+  {
+    "font": "Liberation Sans:weight=100",
+    "parameters": "\"AVéj\",size=12,spacing=1.1,halign=\"center\",font=\"Liberation Sans:weight=100\"",
+    "family": "Liberation Sans",
+    "style": "Regular",
+    "metrics": [
+      [
+        -18.6518,
+        -3.46368
+      ],
+      [
+        35.8416,
+        15.7363
+      ],
+      [
+        -18.6825,
+        0
+      ],
+      [
+        37.365,
+        0
+      ],
+      12.2726,
+      -3.46368
+    ],
+    "volume": 131.54419540841508,
+    "bounds": {
+      "min": [
+        -18.65,
+        -3.4584,
+        0
+      ],
+      "max": [
+        17.189,
+        12.2713,
+        1
+      ]
+    }
+  },
+  {
+    "font": "Liberation Sans:weight=180",
+    "parameters": "\"AVéj\",size=12,spacing=1.1,halign=\"center\",font=\"Liberation Sans:weight=180\"",
+    "family": "Liberation Sans",
+    "style": "Bold",
+    "metrics": [
+      [
+        -19.2838,
+        -3.46368
+      ],
+      [
+        37.3523,
+        15.6902
+      ],
+      [
+        -19.6985,
+        0
+      ],
+      [
+        39.397,
+        0
+      ],
+      12.2266,
+      -3.46368
+    ],
+    "volume": 187.70024509373488,
+    "bounds": {
+      "min": [
+        -19.2835,
+        -3.4584,
+        0
+      ],
+      "max": [
+        18.0633,
+        12.2225,
+        1
+      ]
+    }
+  },
+  {
+    "font": "Liberation Sans:slant=roman",
+    "parameters": "\"AVéj\",size=12,spacing=1.1,halign=\"center\",font=\"Liberation Sans:slant=roman\"",
+    "family": "Liberation Sans",
+    "style": "Regular",
+    "metrics": [
+      [
+        -18.6518,
+        -3.46368
+      ],
+      [
+        35.8416,
+        15.7363
+      ],
+      [
+        -18.6825,
+        0
+      ],
+      [
+        37.365,
+        0
+      ],
+      12.2726,
+      -3.46368
+    ],
+    "volume": 131.54419540841508,
+    "bounds": {
+      "min": [
+        -18.65,
+        -3.4584,
+        0
+      ],
+      "max": [
+        17.189,
+        12.2713,
+        1
+      ]
+    }
+  },
+  {
+    "font": "Liberation Sans:oblique",
+    "parameters": "\"AVéj\",size=12,spacing=1.1,halign=\"center\",font=\"Liberation Sans:oblique\"",
+    "family": "Liberation Sans",
+    "style": "Italic",
+    "metrics": [
+      [
+        -19.6865,
+        -3.46368
+      ],
+      [
+        38.5562,
+        15.7363
+      ],
+      [
+        -18.8571,
+        0
+      ],
+      [
+        37.7141,
+        0
+      ],
+      12.2726,
+      -3.46368
+    ],
+    "volume": 131.4628539782849,
+    "bounds": {
+      "min": [
+        -19.6789,
+        -3.4584,
+        0
+      ],
+      "max": [
+        18.869,
+        12.2713,
+        1
+      ]
+    }
+  },
+  {
+    "font": "Liberation Sans:light",
+    "parameters": "\"AVéj\",size=12,spacing=1.1,halign=\"center\",font=\"Liberation Sans:light\"",
+    "family": "Liberation Sans",
+    "style": "Regular",
+    "metrics": [
+      [
+        -18.6518,
+        -3.46368
+      ],
+      [
+        35.8416,
+        15.7363
+      ],
+      [
+        -18.6825,
+        0
+      ],
+      [
+        37.365,
+        0
+      ],
+      12.2726,
+      -3.46368
+    ],
+    "volume": 131.54419540841508,
+    "bounds": {
+      "min": [
+        -18.65,
+        -3.4584,
+        0
+      ],
+      "max": [
+        17.189,
+        12.2713,
+        1
+      ]
+    }
+  },
+  {
+    "font": "Liberation Sans:medium",
+    "parameters": "\"AVéj\",size=12,spacing=1.1,halign=\"center\",font=\"Liberation Sans:medium\"",
+    "family": "Liberation Sans",
+    "style": "Regular",
+    "metrics": [
+      [
+        -18.6518,
+        -3.46368
+      ],
+      [
+        35.8416,
+        15.7363
+      ],
+      [
+        -18.6825,
+        0
+      ],
+      [
+        37.365,
+        0
+      ],
+      12.2726,
+      -3.46368
+    ],
+    "volume": 131.54419540841508,
+    "bounds": {
+      "min": [
+        -18.65,
+        -3.4584,
+        0
+      ],
+      "max": [
+        17.189,
+        12.2713,
+        1
+      ]
+    }
   }
 ]

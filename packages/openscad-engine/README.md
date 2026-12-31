@@ -90,8 +90,13 @@ Text selects supplied TrueType, CFF 1 or CFF2 OpenType fonts by family and `:sty
 then the bundled Liberation families and styles. Liberation Sans Regular is the
 fallback for unavailable families. Arial, Times New Roman and Courier New use
 the corresponding Liberation Sans, Serif and Mono faces when the requested
-family is unavailable, preserving the style. `evaluateScad` returns a `fonts` map
-for font-file `use` declarations; pass it to `buildGeometry(scene, { fonts })`.
+family is unavailable, preserving the style.
+Font patterns accept `:bold`, `:italic`, `:weight=...` and `:slant=...` as well
+as `:style=...`. Generic sans-serif, serif and monospace families select their
+bundled Liberation counterparts. Unavailable families retain the requested
+style when falling back to Liberation Sans.
+`evaluateScad` returns a `fonts` map for font-file `use` declarations; pass it to
+`buildGeometry(scene, { fonts })`.
 You can also provide your own map of font filenames to bytes. Font loading
 uses the same explicit filesystem callback and source limits as libraries;
 supplied fonts also count toward geometry's asset limits. OpenType glyph

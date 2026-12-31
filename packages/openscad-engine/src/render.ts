@@ -50,7 +50,7 @@ function* rasterize(geometry: Geometry, options: RenderOptions, budget: Geometry
   const viewHeight = camera.height ?? radius * 2.25 * Math.max(1, height / width);
   if (!Number.isFinite(viewHeight) || viewHeight <= 0) throw new RangeError("invalid camera height or field of view");
   const perspective = camera.projection === "perspective", focal = height / (2 * Math.tan(fieldOfView * Math.PI / 360));
-  const near = Math.max(radius * 1e-6, Number.MIN_VALUE), light = normalize([-0.4, -0.6, 1]);
+  const near = Math.max(radius * 1e-6, Number.MIN_VALUE), light = normalize(right.map((n, i) => -n + up[i]! - forward[i]!) as Vec3);
   const view: Vec3[] = [];
   for (const point of mesh.vertices) {
     if (budget.step()) yield;
@@ -67,7 +67,7 @@ function* rasterize(geometry: Geometry, options: RenderOptions, budget: Geometry
     for (const triangle of triangles) {
       if (budget.step()) yield;
       const indices = triangle.vertices, normal = normalize(cross(subtract(mesh.vertices[indices[1]!]!, mesh.vertices[indices[0]!]!), subtract(mesh.vertices[indices[2]!]!, mesh.vertices[indices[0]!]!)));
-      const shade = geometry.dimension === 2 ? 1 : 0.3 + 0.7 * Math.max(0, dot(normal, light));
+      const shade = geometry.dimension === 2 ? 1 : 0.2 + Math.abs(dot(normal, light));
       const color = face.color ?? (face.cut ? options.cutColor : undefined) ?? options.color ?? [1, 0.67, 0.17, 1];
       if (color.length !== 4 || !color.every(Number.isFinite)) throw new TypeError("color must be finite RGBA");
       const clipped: Vec3[] = [];

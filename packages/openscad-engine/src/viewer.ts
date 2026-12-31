@@ -25,7 +25,7 @@ export async function mountViewer(): Promise<void> {
       float x=dot(relative,right), y=dot(relative,up), z=distance-dot(relative,eye);
       if(perspective>0.5) gl_Position=vec4(x*focal/aspect,y*focal,((far+near)*z-2.0*far*near)/(far-near),z);
       else gl_Position=vec4(x/(span*aspect),y/span,(2.0*z-far-near)/(far-near),1.0);
-      float shade=isFlat>0.5?1.0:0.3+0.7*max(0.0,dot(normal,normalize(vec3(-0.4,-0.6,1.0))));
+      float shade=isFlat>0.5?1.0:0.2+abs(dot(normal,normalize(-right+up+eye)));
       tint=vec4(color.rgb*shade,color.a);
     }`));
   gl.attachShader(program, shader(gl.FRAGMENT_SHADER, "precision mediump float; varying vec4 tint; void main(){vec4 c=clamp(tint,0.0,1.0);gl_FragColor=vec4(c.rgb*c.a,c.a);}"));

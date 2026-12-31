@@ -67,7 +67,7 @@ test.each([0, 33, 2.5])('rejects unsupported latch width %s', bits => {
 
 test('unknown latch flags and bus attributes fail explicitly', () => {
   expect(() => parseCircuit('<cir><Latch x="0 0 64 0" f="16"/></cir>')).toThrow('latch flags');
-  expect(() => parseCircuit('<cir><Latch x="0 0 64 0" bo="1"/></cir>')).toThrow('bo');
+  expect(() => parseCircuit('<cir><Latch x="0 0 64 0" bo="1"/></cir>')).toThrow('latch bus mode');
 });
 
 test.each([0, 4, 8, 12])('latch mode %s renders all pins and its load/reset labels', flags => {

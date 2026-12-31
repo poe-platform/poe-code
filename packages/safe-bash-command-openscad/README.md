@@ -13,7 +13,8 @@ openscad profile.scad -o profile.svg
 
 - SCAD modules, functions, includes and parameters.
 - Solid and planar Boolean operations, transforms, extrusion, hulls and offsets.
-- Text with TrueType and CFF OpenType fonts, kerning and Latin ligatures;
+- Text with TrueType and CFF OpenType fonts, kerning, Latin ligatures and
+  script/language selection;
   bundled Liberation Sans, Serif and Mono in regular, bold, italic and bold italic styles.
 - Height maps, STL/OFF/OBJ and SVG/DXF imports.
 - 3MF import and export with model colors and component transforms.
@@ -40,7 +41,8 @@ const plugin = openScadCommands({
 `createOpenScadCommand`, `createOpenScadCommands`, `openScadCommands`,
 `OpenScadCommandsOptions` and `OpenScadLimits` are public exports. CLI `-D`
 assignments override the plugin's `defines`. `OPENSCADPATH` adds library search
-paths within the virtual filesystem. Use `-d model.d` to export dependencies,
+paths for `include` and `use` within the virtual filesystem. Geometry assets
+resolve from the SCAD file that imports them. Use `-d model.d` to export dependencies,
 `--hardwarnings` to reject evaluation and geometry warnings, and `--help` for camera and
 output options. Missing assets, invalid asset filenames and incompatible extrusion children
 report diagnostics while the remaining model renders; `--hardwarnings` rejects

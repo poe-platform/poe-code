@@ -14,6 +14,13 @@ async function run(args: string[], source = "cube([2,3,4]);", options: OpenScadC
   return { ...result, fs, stdout: new Uint8Array(stdout.flatMap(x => [...x])), stderr: new TextDecoder().decode(new Uint8Array(stderr.flatMap(x => [...x]))) };
 }
 
+test("exports geometry controlled by an undeclared module argument", async () => {
+  const result = await run(["model.scad", "-o", "out.off"], "module part(){cube(size);}part(size=3);");
+  expect(result.exitCode).toBe(0);
+  expect(result.stderr).toContain('variable "size" not specified as parameter');
+  expect(offBounds(new TextDecoder().decode(await readFuseFile(result.fs, "/out.off")))).toEqual([[0, 3], [0, 3], [0, 3]]);
+});
+
 // OpenSCAD 2021.01 and 2026.11-RC1 agree on status, warnings and cube bounds.
 test.each(["2", "1+1", "x"])("honors module overwrite warnings for x=%s", async expression => {
   const source = `module f(x=1){x=${expression};cube(x);}f(x=3);`;

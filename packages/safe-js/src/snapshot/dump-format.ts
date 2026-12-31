@@ -85,7 +85,7 @@ type DumpState = {
   source?: string;
   moduleSources: Map<string, number>;
   intrinsicRealms: Map<object, number>;
-  pendingGuests: Array<{ value: object; path: string; id: number }>;
+  pendingHeap: Array<{ value: object; path: string; id: number }>;
 };
 
 type ContainerStat = {
@@ -168,7 +168,7 @@ function createDumpFile(snapshot: DumpableSnapshot): Record<string, DumpValue> {
     source: inMemoryRunSnapshots.get(snapshot),
     moduleSources: new Map(),
     intrinsicRealms: new Map(),
-    pendingGuests: []
+    pendingHeap: []
   };
   const dumped: Record<string, DumpValue> = {
     version: DUMP_FORMAT_VERSION,
@@ -188,8 +188,12 @@ function createDumpFile(snapshot: DumpableSnapshot): Record<string, DumpValue> {
 
   // Allocate references before capturing their nodes; target chains and cycles
   // extend this worklist instead of nesting encoder calls.
-  while (state.pendingGuests.length > 0) {
-    const { value, path, id } = state.pendingGuests.pop()!;
+  while (state.pendingHeap.length > 0) {
+    const { value, path, id } = state.pendingHeap.pop()!;
+    if (!state.guestValues.has(value)) {
+      captureNativeHeapNode(value as Record<string, unknown>, path, state, id);
+      continue;
+    }
     const node = captureGuestHeapNode(value, entry => {
       if (entry === undefined) return { kind: "undefined" };
       const serialized = serializeDumpValue(entry, `${path}.<guest>`, state);
@@ -247,7 +251,7 @@ function serializeDumpValue(
     const id = state.heapIds.get(value)!;
     if (!state.serializedHeapIds.has(id)) {
       state.serializedHeapIds.add(id);
-      state.pendingGuests.push({ value, path, id });
+      state.pendingHeap.push({ value, path, id });
     }
     return { kind: "ref", id };
   }
@@ -293,127 +297,128 @@ function serializeHeapReference(
     }
   | undefined {
   const id = state.heapIds.get(value);
-  if (id === undefined) {
-    return undefined;
-  }
-
+  if (id === undefined) return undefined;
   if (!state.serializedHeapIds.has(id)) {
     state.serializedHeapIds.add(id);
-
-    if (isSandboxRegExpIterator(value)) {
-      const snapshot = regexpIteratorState(value);
-      const matcher = snapshot.matcher;
-      const serializedMatcher: DumpValue | typeof SKIP_VALUE = serializeDumpValue(matcher, `${path}.<matcher>`, state);
-      if (serializedMatcher === SKIP_VALUE) throw new TypeError("Unsupported RegExp iterator matcher in public dump.");
-      const entries: Record<string, DumpValue> = Object.create(null);
-      state.heap[String(id)] = {
-        kind: "regexp-iterator", exhausted: snapshot.exhausted,
-        matcher: serializedMatcher,
-        ...(snapshot.global === undefined ? {} : { global: snapshot.global, unicode: snapshot.unicode }),
-        input: snapshot.input ?? { kind: "undefined" }, entries,
-        symbolEntries: serializeSymbolProperties(value, entry => {
-          const serialized = serializeDumpValue(entry, `${path}.[symbol]`, state);
-          if (serialized === SKIP_VALUE) throw new TypeError("Unsupported RegExp iterator symbol property in public dump.");
-          return serialized;
-        })
-      };
-      for (const [key, entry] of getEnumerableDataEntries(value)) {
-        const serialized = serializeDumpValue(entry, `${path}.${key}`, state);
-        if (serialized === SKIP_VALUE) throw new TypeError("Unsupported RegExp iterator property in public dump.");
-        entries[key] = serialized;
-      }
-    } else if (isSandboxRegex(value)) {
-      const encode = (entry: unknown): DumpValue => {
-        if (entry === undefined) return { kind: "undefined" };
-        const serialized = serializeDumpValue(entry, `${path}.<regex-property>`, state);
-        if (serialized === SKIP_VALUE) throw new TypeError("Unsupported RegExp property in public dump.");
-        return serialized;
-      };
-      state.heap[String(id)] = { kind: "regex-object", source: value.source, flags: value.flags, pattern: encode(getSandboxRegexPattern(value)),
-        lastIndex: encode(value.lastIndex), ...serializeRegexProperties(value, encode) };
-    } else if (isSandboxBox(value)) {
-      state.heap[String(id)] = encodeBoxedData(value, (entry, key) => {
-        if (Object.is(entry, -0)) return { kind: "number", value: "-0" };
-        const serialized = serializeDumpValue(entry, `${path}.${key}`, state);
-        return serialized === SKIP_VALUE ? { kind: "undefined" } : serialized;
-      });
-    } else if (isSandboxDate(value)) {
-      state.heap[String(id)] = serializeDate(value, entry => {
-        const serialized = serializeDumpValue(entry, `${path}.<date-property>`, state);
-        return serialized === SKIP_VALUE ? { kind: "undefined" } : serialized;
-      });
-    } else if (isSandboxDataView(value)) {
-      state.heap[String(id)] = { ...encodeDataViewLayout(value),
-        buffer: serializeHeapReference(dataViewBuffer(value), `${path}.buffer`, state)!,
-        state: captureDataViewState(value, entry => {
-          if (entry === undefined) return { kind: "undefined" };
-          if (Object.is(entry, -0)) return { kind: "number", value: "-0" };
-          const serialized = serializeDumpValue(entry, `${path}.<view>`, state);
-          if (serialized === SKIP_VALUE) throw new TypeError("Unsupported DataView property in public dump.");
-          return serialized;
-        }) };
-    } else if (isSandboxSharedArrayBuffer(value)) {
-      state.sharedBlocks??=new WeakMap();
-      state.heap[String(id)]={...encodeSharedArrayBufferStorage(value,id,state.sharedBlocks,id=>({kind:"ref",id})),
-        state:captureArrayBufferState(value,entry=>{
-          const serialized=serializeDumpValue(entry,`${path}.<buffer>`,state);
-          return serialized===SKIP_VALUE?{kind:"undefined"}:serialized;
-        })};
-    } else if (isSandboxArrayBuffer(value)) {
-      state.heap[String(id)] = { ...encodeArrayBufferStorage(value, id, state.float32Buffers, id => ({ kind: "ref", id })),
-        state: captureArrayBufferState(value, entry => {
-          const serialized = serializeDumpValue(entry, `${path}.<buffer>`, state);
-          return serialized === SKIP_VALUE ? { kind: "undefined" } : serialized;
-        }) };
-    } else if (isNumericTypedArray(value)) {
-      const backing = typedArrayStorage(value);
-      const storage: TypedArrayData<DumpValue> = { ...encodeTypedArrayLayout(value),
-        buffer: serializeHeapReference(backing.buffer, `${path}.buffer`, state)! };
-      state.heap[String(id)] = { ...storage, entries: {},
-        state: captureTypedArrayState(value, entry => {
-          if (entry === undefined) return { kind: "undefined" };
-          if (Object.is(entry, -0)) return { kind: "number", value: "-0" };
-          const serialized = serializeDumpValue(entry, `${path}.<typed-array>`, state);
-          if (serialized === SKIP_VALUE) throw new TypeError("Unsupported typed array property in public dump.");
-          return serialized;
-        }) };
-    } else if (isSandboxArguments(value)) {
-      state.heap[String(id)] = serializeArguments(value, (entry, key) => {
-        const serialized = serializeDumpValue(entry, `${path}.${key}`, state);
-        return serialized === SKIP_VALUE ? { kind: "undefined" } : serialized;
-      });
-    } else if (Array.isArray(value)) {
-      const array = serializeArray(value, (entry, key) => {
-        const serialized = serializeDumpValue(entry, `${path}[${key}]`, state);
-        return serialized === SKIP_VALUE ? { kind: "undefined" } : serialized;
-      });
-      state.heap[String(id)] = array;
-      const symbols = serializeSymbolProperties(value, entry => {
-        const serialized = serializeDumpValue(entry, `${path}.[symbol]`, state);
-        return serialized === SKIP_VALUE ? { kind: "undefined" } : serialized;
-      });
-      if (symbols.length > 0) array.symbolEntries = symbols;
-    } else {
-      const errorType = sandboxErrorTypes.get(value);
-      const symbolEntries = serializeSymbolProperties(value, entry => {
-        const serialized = serializeDumpValue(entry, `${path}.[symbol]`, state);
-        return serialized === SKIP_VALUE ? { kind: "undefined" } : serialized;
-      });
-      state.heap[String(id)] = {
-        kind: "object",
-        ...(Object.getPrototypeOf(value) === Object.prototype ? { nullPrototype: false as const } : {}),
-        ...(hasNullObjectPrototype(value) ? { sandboxNullPrototype: true as const } : {}),
-        entries: serializeObjectEntries(value, path, state),
-        ...(symbolEntries.length === 0 ? {} : { symbolEntries }),
-        ...(errorType === undefined ? {} : { errorType })
-      };
-    }
+    state.pendingHeap.push({value, path, id});
   }
+  return {kind: "ref", id};
+}
 
-  return {
-    kind: "ref",
-    id
-  };
+function captureNativeHeapNode(
+  value: Parameters<typeof serializeHeapReference>[0],
+  path: string,
+  state: DumpState,
+  id: number
+): void {
+  if (isSandboxRegExpIterator(value)) {
+    const snapshot = regexpIteratorState(value);
+    const matcher = snapshot.matcher;
+    const serializedMatcher: DumpValue | typeof SKIP_VALUE = serializeDumpValue(matcher, `${path}.<matcher>`, state);
+    if (serializedMatcher === SKIP_VALUE) throw new TypeError("Unsupported RegExp iterator matcher in public dump.");
+    const entries: Record<string, DumpValue> = Object.create(null);
+    state.heap[String(id)] = {
+      kind: "regexp-iterator", exhausted: snapshot.exhausted,
+      matcher: serializedMatcher,
+      ...(snapshot.global === undefined ? {} : { global: snapshot.global, unicode: snapshot.unicode }),
+      input: snapshot.input ?? { kind: "undefined" }, entries,
+      symbolEntries: serializeSymbolProperties(value, entry => {
+        const serialized = serializeDumpValue(entry, `${path}.[symbol]`, state);
+        if (serialized === SKIP_VALUE) throw new TypeError("Unsupported RegExp iterator symbol property in public dump.");
+        return serialized;
+      })
+    };
+    for (const [key, entry] of getEnumerableDataEntries(value)) {
+      const serialized = serializeDumpValue(entry, `${path}.${key}`, state);
+      if (serialized === SKIP_VALUE) throw new TypeError("Unsupported RegExp iterator property in public dump.");
+      entries[key] = serialized;
+    }
+  } else if (isSandboxRegex(value)) {
+    const encode = (entry: unknown): DumpValue => {
+      if (entry === undefined) return { kind: "undefined" };
+      const serialized = serializeDumpValue(entry, `${path}.<regex-property>`, state);
+      if (serialized === SKIP_VALUE) throw new TypeError("Unsupported RegExp property in public dump.");
+      return serialized;
+    };
+    state.heap[String(id)] = { kind: "regex-object", source: value.source, flags: value.flags, pattern: encode(getSandboxRegexPattern(value)),
+      lastIndex: encode(value.lastIndex), ...serializeRegexProperties(value, encode) };
+  } else if (isSandboxBox(value)) {
+    state.heap[String(id)] = encodeBoxedData(value, (entry, key) => {
+      if (Object.is(entry, -0)) return { kind: "number", value: "-0" };
+      const serialized = serializeDumpValue(entry, `${path}.${key}`, state);
+      return serialized === SKIP_VALUE ? { kind: "undefined" } : serialized;
+    });
+  } else if (isSandboxDate(value)) {
+    state.heap[String(id)] = serializeDate(value, entry => {
+      const serialized = serializeDumpValue(entry, `${path}.<date-property>`, state);
+      return serialized === SKIP_VALUE ? { kind: "undefined" } : serialized;
+    });
+  } else if (isSandboxDataView(value)) {
+    state.heap[String(id)] = { ...encodeDataViewLayout(value),
+      buffer: serializeHeapReference(dataViewBuffer(value), `${path}.buffer`, state)!,
+      state: captureDataViewState(value, entry => {
+        if (entry === undefined) return { kind: "undefined" };
+        if (Object.is(entry, -0)) return { kind: "number", value: "-0" };
+        const serialized = serializeDumpValue(entry, `${path}.<view>`, state);
+        if (serialized === SKIP_VALUE) throw new TypeError("Unsupported DataView property in public dump.");
+        return serialized;
+      }) };
+  } else if (isSandboxSharedArrayBuffer(value)) {
+    state.sharedBlocks??=new WeakMap();
+    state.heap[String(id)]={...encodeSharedArrayBufferStorage(value,id,state.sharedBlocks,id=>({kind:"ref",id})),
+      state:captureArrayBufferState(value,entry=>{
+        const serialized=serializeDumpValue(entry,`${path}.<buffer>`,state);
+        return serialized===SKIP_VALUE?{kind:"undefined"}:serialized;
+      })};
+  } else if (isSandboxArrayBuffer(value)) {
+    state.heap[String(id)] = { ...encodeArrayBufferStorage(value, id, state.float32Buffers, id => ({ kind: "ref", id })),
+      state: captureArrayBufferState(value, entry => {
+        const serialized = serializeDumpValue(entry, `${path}.<buffer>`, state);
+        return serialized === SKIP_VALUE ? { kind: "undefined" } : serialized;
+      }) };
+  } else if (isNumericTypedArray(value)) {
+    const backing = typedArrayStorage(value);
+    const storage: TypedArrayData<DumpValue> = { ...encodeTypedArrayLayout(value),
+      buffer: serializeHeapReference(backing.buffer, `${path}.buffer`, state)! };
+    state.heap[String(id)] = { ...storage, entries: {},
+      state: captureTypedArrayState(value, entry => {
+        if (entry === undefined) return { kind: "undefined" };
+        if (Object.is(entry, -0)) return { kind: "number", value: "-0" };
+        const serialized = serializeDumpValue(entry, `${path}.<typed-array>`, state);
+        if (serialized === SKIP_VALUE) throw new TypeError("Unsupported typed array property in public dump.");
+        return serialized;
+      }) };
+  } else if (isSandboxArguments(value)) {
+    state.heap[String(id)] = serializeArguments(value, (entry, key) => {
+      const serialized = serializeDumpValue(entry, `${path}.${key}`, state);
+      return serialized === SKIP_VALUE ? { kind: "undefined" } : serialized;
+    });
+  } else if (Array.isArray(value)) {
+    const array = serializeArray(value, (entry, key) => {
+      const serialized = serializeDumpValue(entry, `${path}[${key}]`, state);
+      return serialized === SKIP_VALUE ? { kind: "undefined" } : serialized;
+    });
+    state.heap[String(id)] = array;
+    const symbols = serializeSymbolProperties(value, entry => {
+      const serialized = serializeDumpValue(entry, `${path}.[symbol]`, state);
+      return serialized === SKIP_VALUE ? { kind: "undefined" } : serialized;
+    });
+    if (symbols.length > 0) array.symbolEntries = symbols;
+  } else {
+    const errorType = sandboxErrorTypes.get(value);
+    const symbolEntries = serializeSymbolProperties(value, entry => {
+      const serialized = serializeDumpValue(entry, `${path}.[symbol]`, state);
+      return serialized === SKIP_VALUE ? { kind: "undefined" } : serialized;
+    });
+    state.heap[String(id)] = {
+      kind: "object",
+      ...(Object.getPrototypeOf(value) === Object.prototype ? { nullPrototype: false as const } : {}),
+      ...(hasNullObjectPrototype(value) ? { sandboxNullPrototype: true as const } : {}),
+      entries: serializeObjectEntries(value, path, state),
+      ...(symbolEntries.length === 0 ? {} : { symbolEntries }),
+      ...(errorType === undefined ? {} : { errorType })
+    };
+  }
 }
 
 function serializeObjectEntries(

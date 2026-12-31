@@ -1408,19 +1408,21 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
     );
     state.heapValueById.set(id, array);
 
-    const entries =
-      "items" in serialized ? Object.entries(serialized.items) : Object.entries(serialized.entries);
-    for (const [key, entry] of entries) {
-      Object.defineProperty(array, key, {
-        value: deserializeValue(entry, state),
-        configurable: true,
-        enumerable: true,
-        writable: true
-      });
-      if (!isArrayIndexKey(key)) markDescriptorObject(array);
-    }
+    state.initializeIterators.push(() => {
+      const entries =
+        "items" in serialized ? Object.entries(serialized.items) : Object.entries(serialized.entries);
+      for (const [key, entry] of entries) {
+        Object.defineProperty(array, key, {
+          value: deserializeValue(entry, state),
+          configurable: true,
+          enumerable: true,
+          writable: true
+        });
+        if (!isArrayIndexKey(key)) markDescriptorObject(array);
+      }
 
-    restoreSymbolProperties(array, serialized.symbolEntries, entry => deserializeValue(entry, state));
+      restoreSymbolProperties(array, serialized.symbolEntries, entry => deserializeValue(entry, state));
+    });
     return array;
   }
 

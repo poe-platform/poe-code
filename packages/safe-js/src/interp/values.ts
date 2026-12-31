@@ -1462,6 +1462,79 @@ function initializeDataMeasurement(
     }
   };
 
+  const captureObjectReferences = (value: object): readonly unknown[] | undefined => {
+    // The caller owns `captures` until these references have been visited.
+    // Capture values before any retained callback can mutate later properties.
+    // Plain transport records do not charge hidden fields. Preserve proxy trap
+    // ordering, including managed-state changes during descriptor capture.
+    const tracked = trackedPropertySymbols(value) !== undefined;
+    const proxyKeys = !tracked && nodeTypes.isProxy(value) ? Object.getOwnPropertyNames(value) : undefined;
+    // Native map/species hooks must not expose or replace proxy snapshots.
+    const proxyDescriptors: Array<PropertyDescriptor | undefined> | undefined = proxyKeys === undefined
+      ? undefined : nativeDataArraySetPrototype([], null);
+    if (proxyKeys !== undefined) {
+      const length = proxyKeys.length;
+      for (let index = 0; index < length; index++)
+        nativeDataArrayAppend(proxyDescriptors!, index in proxyKeys
+          ? Object.getOwnPropertyDescriptor(value, proxyKeys[index]!) : undefined);
+    }
+    const includeNonEnumerable = isSandboxDate(value) || isSandboxArrayBuffer(value) || isSandboxSharedArrayBuffer(value) || isSandboxDataView(value) || sandboxErrorTypes.has(value) || hasManagedDescriptors(value);
+    const metadata = hostFunctionMetadata.get(value);
+    if (tracked && metadata === undefined) {
+      const projection = trackedPropertyStringData(value, includeNonEnumerable);
+      if (projection !== undefined) {
+        usage += projection.units;
+        return projection.references;
+      }
+    }
+    const trackedDescriptors = tracked ? trackedPropertyDataDescriptors(value) : undefined;
+    const keys = trackedDescriptors === undefined ? proxyKeys ?? (includeNonEnumerable ? Object.getOwnPropertyNames(value) : Object.keys(value)) : undefined;
+    try {
+      for (let index = 0; index < (trackedDescriptors?.length ?? keys!.length); index++) {
+        const key = trackedDescriptors === undefined ? keys![index]! : trackedDescriptors[index]![0];
+        // Metadata providers may edit later fields. Keep the captured key order,
+        // but refresh descriptors when a provider invalidates the owned table.
+        const descriptor = trackedDescriptors === undefined ||
+          (metadata !== undefined && trackedPropertyDataDescriptors(value) !== trackedDescriptors) ? (proxyDescriptors === undefined
+          ? Object.getOwnPropertyDescriptor(value,key) : proxyDescriptors[index]) : trackedDescriptors[index]![1];
+        if (descriptor === undefined) continue;
+        if (!descriptor.enumerable && !includeNonEnumerable) continue;
+        const initial = metadata?.get(key);
+        if (initial !== undefined && "value" in descriptor && Object.is(initial.value, descriptor.value) &&
+            initial.enumerable === descriptor.enumerable && initial.configurable === descriptor.configurable &&
+            initial.writable === descriptor.writable) continue;
+        usage += 1 + key.length;
+        if ("value" in descriptor) {
+          const data = descriptor.value;
+          // String leaves can be charged during capture. Inert primitives retain
+          // no graph edges; only references and observable primitives need a visit.
+          if (typeof data === "string") usage += data.length;
+          else if (typeof data === "bigint" || typeof data === "symbol" ||
+              (typeof data === "object" && data !== null)) appendNativeCapture(data);
+        }
+        else for (const closure of retainedAccessorClosures(descriptor)) appendNativeCapture(closure);
+      }
+      return captures?.values;
+    } catch (error) {
+      if (captures !== undefined) releaseCaptures(captures);
+      captures = undefined;
+      throw error;
+    }
+  };
+
+  function* dataViewReferences(value: DataView): Generator<unknown, void> {
+    // Buffer descendants can change the view's properties before capture.
+    yield dataViewBuffer(value);
+    const references = captureObjectReferences(value);
+    const roots = captures;
+    captures = undefined;
+    try {
+      for (let index = 0; index < (roots?.length ?? references?.length ?? 0); index++) yield references![index];
+    } finally {
+      if (roots !== undefined) releaseCaptures(roots);
+    }
+  }
+
   const visit = (value: unknown, depth = 0): void => {
     // Keep ordered record/array descendants off the native call stack.
     const floor = pendingCount;
@@ -1945,7 +2018,12 @@ function initializeDataMeasurement(
           }
         }
         if (isSandboxDataView(value)) {
-          visit(dataViewBuffer(value), depth + 1);
+          const references = dataViewReferences(value);
+          const first = nextDataCollection(references);
+          appendContinuation(undefined, depth + 1, undefined, undefined, undefined, undefined, references);
+          value = first.value;
+          depth++;
+          continue walk;
         }
         if (isNumericTypedArray(value)) {
           const storage = typedArrayStorage(value);
@@ -2310,75 +2388,16 @@ function initializeDataMeasurement(
           break entry;
         }
 
-        // Capture values before any retained callback can mutate later properties.
-        // Plain transport records do not charge hidden fields. Preserve proxy trap
-        // ordering, including managed-state changes during descriptor capture.
-        const tracked = trackedPropertySymbols(value) !== undefined;
-        const proxyKeys = !tracked && nodeTypes.isProxy(value) ? Object.getOwnPropertyNames(value) : undefined;
-        // Native map/species hooks must not expose or replace proxy snapshots.
-        const proxyDescriptors: Array<PropertyDescriptor | undefined> | undefined = proxyKeys === undefined
-          ? undefined : nativeDataArraySetPrototype([], null);
-        if (proxyKeys !== undefined) {
-          const length = proxyKeys.length;
-          for (let index = 0; index < length; index++)
-            nativeDataArrayAppend(proxyDescriptors!, index in proxyKeys
-              ? Object.getOwnPropertyDescriptor(value, proxyKeys[index]!) : undefined);
-        }
-        const includeNonEnumerable = isSandboxDate(value) || isSandboxArrayBuffer(value) || isSandboxSharedArrayBuffer(value) || isSandboxDataView(value) || sandboxErrorTypes.has(value) || hasManagedDescriptors(value);
-        const metadata = hostFunctionMetadata.get(value);
-        if (tracked && metadata === undefined) {
-          const projection = trackedPropertyStringData(value, includeNonEnumerable);
-          if (projection !== undefined) {
-            usage += projection.units;
-            const references = projection.references;
-            if (references.length === 0) break entry;
-            if (references.length > 1)
-              appendContinuation(references, depth + 1);
-            value = references[0];
-            depth++;
-            continue walk;
-          }
-        }
-        const trackedDescriptors = tracked ? trackedPropertyDataDescriptors(value) : undefined;
-        const keys = trackedDescriptors === undefined ? proxyKeys ?? (includeNonEnumerable ? Object.getOwnPropertyNames(value) : Object.keys(value)) : undefined;
-        let roots: CaptureBuffer | undefined;
-        try {
-          for (let index = 0; index < (trackedDescriptors?.length ?? keys!.length); index++) {
-            const key = trackedDescriptors === undefined ? keys![index]! : trackedDescriptors[index]![0];
-            // Metadata providers may edit later fields. Keep the captured key order,
-            // but refresh descriptors when a provider invalidates the owned table.
-            const descriptor = trackedDescriptors === undefined ||
-              (metadata !== undefined && trackedPropertyDataDescriptors(value) !== trackedDescriptors) ? (proxyDescriptors === undefined
-              ? Object.getOwnPropertyDescriptor(value,key) : proxyDescriptors[index]) : trackedDescriptors[index]![1];
-            if (descriptor === undefined) continue;
-            if (!descriptor.enumerable && !includeNonEnumerable) continue;
-            const initial = metadata?.get(key);
-            if (initial !== undefined && "value" in descriptor && Object.is(initial.value, descriptor.value) &&
-                initial.enumerable === descriptor.enumerable && initial.configurable === descriptor.configurable &&
-                initial.writable === descriptor.writable) continue;
-            usage += 1 + key.length;
-            if ("value" in descriptor) {
-              const data = descriptor.value;
-              // String leaves can be charged during capture. Inert primitives retain
-              // no graph edges; only references and observable primitives need a visit.
-              if (typeof data === "string") usage += data.length;
-              else if (typeof data === "bigint" || typeof data === "symbol" ||
-                  (typeof data === "object" && data !== null)) appendNativeCapture(data);
-            }
-            else for (const closure of retainedAccessorClosures(descriptor)) appendNativeCapture(closure);
-          }
-          roots = captures;
-        } finally {
-          if (roots === undefined && captures !== undefined) releaseCaptures(captures);
-          captures = undefined;
-        }
+        const references = captureObjectReferences(value);
+        const roots = captures;
+        captures = undefined;
         // Capture all descriptors before callbacks; pending frames own their
         // private snapshots until every remaining record reference is visited.
-        if (roots !== undefined && roots.length > 0) {
-          value = roots.values[0];
-          if (roots.length > 1)
-            appendContinuation(roots.values, depth + 1, roots);
-          else releaseCaptures(roots);
+        if (references !== undefined && (roots?.length ?? references.length) > 0) {
+          value = references[0];
+          if ((roots?.length ?? references.length) > 1)
+            appendContinuation(references, depth + 1, roots);
+          else if (roots !== undefined) releaseCaptures(roots);
           depth++;
           continue walk;
         }

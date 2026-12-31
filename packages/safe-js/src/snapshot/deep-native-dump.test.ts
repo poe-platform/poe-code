@@ -1,0 +1,33 @@
+import {expect, it} from "vitest";
+import {serializeSafeJSSnapshot} from "./dump-format.js";
+import {restore as restoreDump} from "../restore.js";
+import {restore} from "./restore.js";
+import {serialize} from "./serialize.js";
+
+it.each(["array", "object", "buffer"])("round-trips deep native %s heap nodes with aliases and cycles", kind => {
+  const leaf: {root?: unknown} = {};
+  let value: unknown = leaf;
+  for (let depth = 0; depth < 4_096; depth++) {
+    if (kind === "array") value = [value];
+    else if (kind === "object") value = {next: value};
+    else {
+      const buffer = new ArrayBuffer(0);
+      Object.defineProperty(buffer, "next", {value, enumerable: true});
+      value = new DataView(buffer);
+    }
+  }
+  leaf.root = value;
+  const source = "return 0";
+  const empty = serialize({source, currentAstNodeId: 1, scopeChain: [], callStack: [], pendingPromises: [], moduleBindings: {}});
+  const dumped = restoreDump(JSON.parse(serializeSafeJSSnapshot({sourceHash: empty.sourceHash, bindings: {value, alias: value}})), {source});
+  const scope = restore({...empty, heap: dumped.heap, scopeChain: [{id: "module", bindings: dumped.bindings}]}, {source}).currentScope;
+  const root = scope.lookup("value").value;
+  expect(scope.lookup("alias").value).toBe(root);
+  let current: unknown = root;
+  for (let depth = 0; depth < 4_096; depth++) {
+    current = kind === "array" ? (current as unknown[])[0]
+      : kind === "object" ? (current as {next: unknown}).next
+      : ((current as DataView).buffer as ArrayBuffer & {next: unknown}).next;
+  }
+  expect((current as {root: unknown}).root).toBe(root);
+});

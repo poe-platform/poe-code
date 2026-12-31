@@ -24,10 +24,25 @@ export function* normalizeText(text: string, font: OpenTypeFont, step: () => boo
     if (step()) yield;
     let parts = [...character.normalize("NFD")];
     allocate(parts.length);
-    // A lone supported character keeps its original glyph. With following
-    // marks, decompose it only when the font supplies all component glyphs.
+    // Decomposition must not replace a missing letter with partial ink.
+    // A lone supported character keeps its original glyph.
     const followedByMark = i + 1 < characters.length && combiningClass(characters[i + 1]!) !== 0;
-    if (font.glyphId(character.codePointAt(0)!) && (!followedByMark || parts.some(part => !font.glyphId(part.codePointAt(0)!)))) parts = [character];
+    const supported = font.glyphId(character.codePointAt(0)!);
+    if (supported && !followedByMark) parts = [character];
+    else if (parts.some(part => !font.glyphId(part.codePointAt(0)!))) {
+      // Retain supported intermediate compositions, such as Å → Å or Ǻ → Å + acute.
+      const decomposedParts = parts;
+      parts = [character];
+      if (!supported) for (let length = decomposedParts.length; length > 0; length--) {
+        if (step()) yield;
+        const composed = [...decomposedParts.slice(0, length).join("").normalize("NFC")];
+        if (composed.length === 1 && font.glyphId(composed[0]!.codePointAt(0)!)
+          && decomposedParts.slice(length).every(part => font.glyphId(part.codePointAt(0)!))) {
+          parts = [...composed, ...decomposedParts.slice(length)];
+          break;
+        }
+      }
+    }
     for (const part of parts) {
       if (step()) yield;
       const order = combiningClass(part);

@@ -161,3 +161,57 @@ test.each(winding)("preserves native glyph winding for $letters at spacing $spac
     expect(bounds.max[axis]).toBeCloseTo(row.bounds.max[axis]!, 3);
   }
 });
+
+function compositeTable(programs: number[][], charset: number | number[], matrix?: number[]): Uint8Array {
+  const header = [1, 0, 4, 4, ...index([[65]])];
+  const top = (chars: number, names: number): number[] => index([[
+    ...integer(chars), 17, ...integer(names), 15,
+    ...(matrix ? [...matrix.flatMap(integer), 12, 7] : [])
+  ]]);
+  const chars = index(programs), charOffset = header.length + top(0, 0).length + 4;
+  return Uint8Array.from([...header, ...top(charOffset, typeof charset === "number" ? charset : charOffset + chars.length), 0, 0, 0, 0, ...chars, ...(typeof charset === "number" ? [] : charset)]);
+}
+const compositeBase = program(0, 0, [21], 10, 0, 0, 10, -10, 0, [5, 14]);
+const compositeAccent = program(0, 0, [21], 2, 0, 0, 2, [5, 14]);
+const compositePoints = [
+  [[0,0],[10,0],[10,10],[0,10]],
+  [[5,20],[7,20],[7,22]]
+];
+
+test.each([0, 1, 2])("resolves composite glyph names through CFF charset format %s", format => {
+  const charset = format === 0 ? [0, 0, 34, 0, 35, 0, 36] : format === 1 ? [1, 0, 34, 2] : [2, 0, 34, 0, 2];
+  const font = new CffFont(compositeTable([[14], compositeBase, compositeAccent, program(5, 20, 65, 66, [14])], charset), 4, 1000);
+  expect(finish(font.outline(3, new GeometryBudget({}))).map(c => c.map(p => [p.x,p.y]))).toEqual(compositePoints);
+});
+
+test.each([
+  [0, 34, 35, 65, 66],
+  [1, 12, 13, 44, 45],
+  [2, 8, 9, 44, 45]
+])("resolves StandardEncoding composites in predefined charset %s", (charset, base, accent, baseCode, accentCode) => {
+  const programs = Array.from({ length: accent! + 2 }, () => [14]);
+  programs[base!] = compositeBase; programs[accent!] = compositeAccent;
+  programs[accent! + 1] = program(5, 20, baseCode!, accentCode!, [14]);
+  const font = new CffFont(compositeTable(programs, charset!), programs.length, 1000);
+  expect(finish(font.outline(accent! + 1, new GeometryBudget({}))).map(c => c.map(p => [p.x,p.y]))).toEqual(compositePoints);
+});
+
+test("transforms composite offsets and outlines through the font matrix once", () => {
+  const bytes = compositeTable([[14], compositeBase, compositeAccent, program(5, 20, 65, 66, [14])], [1,0,34,2], [2,0,0,3,5,7]);
+  const points = finish(new CffFont(bytes, 4, 1).outline(3, new GeometryBudget({}))).map(c => c.map(p => [p.x,p.y]));
+  expect(points).toEqual(compositePoints.map(c => c.map(([x,y]) => [2*x!+5,3*y!+7])));
+});
+
+test("bounds recursive composites, validates character references and charges output", () => {
+  const cyclic = new CffFont(compositeTable([[14], program(0,0,65,66,[14]), compositeAccent], [1,0,34,1]), 3, 1000);
+  expect(() => finish(cyclic.outline(1, new GeometryBudget({})))).toThrow("composite depth limit");
+  for (const [code,error] of [[256,"character code"],[97,"missing from charset"]] as const) {
+    const font = new CffFont(compositeTable([[14],compositeBase,compositeAccent,program(5,20,code,66,[14])], [1,0,34,2]), 4, 1000);
+    expect(() => finish(font.outline(3, new GeometryBudget({})))).toThrow(error);
+  }
+  const font = new CffFont(compositeTable([[14],compositeBase,compositeAccent,program(5,20,65,66,[14])], [1,0,34,2]), 4, 1000);
+  expect(() => finish(font.outline(3,new GeometryBudget({maxVertices:5})))).toThrow("vertex limit");
+  expect(() => finish(font.outline(3,new GeometryBudget({maxOperations:20})))).toThrow("operation limit");
+  const reason = new Error("stop composite"); let steps = 0;
+  expect(() => finish(font.outline(3, { step: () => { if (++steps === 20) throw reason; return true; }, allocate: () => {} }))).toThrow(reason);
+});

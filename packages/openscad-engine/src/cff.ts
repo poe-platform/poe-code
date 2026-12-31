@@ -1,3 +1,4 @@
+import encodings from "./cff-encodings.json" with { type: "json" };
 import type { GeometryBudget } from "./geometry-budget.js";
 import type { FontPoint } from "./opentype.js";
 
@@ -13,6 +14,8 @@ export class CffFont {
   private readonly globals: Uint8Array[];
   private readonly dictionaries: FontDictionary[];
   private readonly selection: Uint8Array;
+  private readonly charset: number;
+  private readonly cid: boolean;
 
   constructor(private readonly bytes: Uint8Array, glyphCount: number, unitsPerEm: number) {
     this.view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -21,6 +24,8 @@ export class CffFont {
     if (names.items.length !== 1 || top.items.length !== 1) throw new TypeError("OpenType CFF requires one font dictionary");
     this.globals = globals.items;
     const dict = this.dictionary(top.items[0]!);
+    this.charset = dict.get(15)?.[0] ?? 0;
+    this.cid = dict.has(1230);
     const charStrings = dict.get(17)?.[0];
     if (charStrings === undefined) throw new TypeError("CFF has no charstrings");
     this.programs = this.index(charStrings).items;
@@ -126,11 +131,55 @@ export class CffFont {
     return values;
   }
 
+  private *standardGlyph(code: number, budget: FontBudget): Generator<void, number> {
+    if (!Number.isInteger(code) || code < 0 || code > 255) throw new TypeError("invalid CFF composite character code");
+    // Type 2 endchar codes always use StandardEncoding, independently of the
+    // font's cmap/Encoding. CFF charset entries map the resulting SID to a GID.
+    // Tables: Adobe Technical Notes 5176 (CFF) and 5177 (Type 2 Charstrings).
+    const sid = encodings.standardEncoding[code]!;
+    if (sid === 0) return 0;
+    if (this.charset === 0) {
+      if (sid < this.programs.length && sid <= 228) return sid;
+    } else if (this.charset === 1 || this.charset === 2) {
+      const charset = this.charset === 1 ? encodings.expertCharset : encodings.expertSubsetCharset;
+      for (let glyph = 1; glyph < Math.min(charset.length, this.programs.length); glyph++) {
+        if (budget.step()) yield;
+        if (charset[glyph] === sid) return glyph;
+      }
+    } else {
+      const format = this.range(this.charset, 1)[0]; let cursor = this.charset + 1;
+      if (format !== 0 && format !== 1 && format !== 2) throw new TypeError("invalid CFF charset format");
+      for (let glyph = 1; glyph < this.programs.length;) {
+        if (budget.step()) yield;
+        this.range(cursor, format === 0 ? 2 : format === 1 ? 3 : 4);
+        const first = this.view.getUint16(cursor), count = format === 0 ? 1 : 1 + (format === 1 ? this.view.getUint8(cursor + 2) : this.view.getUint16(cursor + 2));
+        if (glyph + count > this.programs.length || first + count > 65536) throw new TypeError("invalid CFF charset range");
+        if (sid >= first && sid < first + count) return glyph + sid - first;
+        glyph += count; cursor += format === 0 ? 2 : format === 1 ? 3 : 4;
+      }
+    }
+    throw new TypeError("CFF composite character is missing from charset");
+  }
+
   *outline(glyph: number, budget: FontBudget): Generator<void, FontPoint[][]> {
+    if (!this.programs[glyph]) return [];
+    const contours = yield* this.charString(glyph, budget, 0);
+    const [a, b, c, d, tx, ty] = this.dictionaries[this.selection[glyph]!]!.matrix;
+    for (const contour of contours) for (const point of contour) {
+      if (budget.step()) yield;
+      const { x, y } = point; point.x = a * x + c * y + tx; point.y = b * x + d * y + ty;
+      if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) throw new TypeError("non-finite CFF font matrix result");
+    }
+    return contours;
+  }
+
+  private *charString(glyph: number, budget: FontBudget, depth: number): Generator<void, FontPoint[][]> {
+    if (depth > 32) throw new RangeError("CFF composite depth limit exceeded");
     const program = this.programs[glyph];
     if (!program) return [];
     const dictionary = this.dictionaries[this.selection[glyph]!]!, contours: FontPoint[][] = [], stack: number[] = [], transient = new Array<number>(32).fill(0);
     let points: FontPoint[] = [], x = 0, y = 0, hints = 0, widthSeen = false;
+    let composite: number[] | undefined;
     const point = (dx: number, dy: number, on: boolean, cubic = false): void => {
       x += dx; y += dy;
       if (!Number.isFinite(x) || !Number.isFinite(y)) throw new TypeError("non-finite CFF glyph coordinate");
@@ -180,7 +229,8 @@ export class CffFont {
             point(operator === 4 ? 0 : stack[0]!, operator === 22 ? 0 : stack.at(-1)!, true); stack.length = 0;
           } else if (operator === 14) {
             width(stack.length === 4 || stack.length === 5 ? 4 : 0);
-            if (stack.length) throw new TypeError("CFF composite endchar is not supported");
+            if (stack.length === 4) composite = stack.splice(0);
+            else exact(0);
             close(); return true;
           } else if (operator >= 1200 && operator < 1234) {
             let a: number, b: number;
@@ -256,11 +306,21 @@ export class CffFont {
       throw new TypeError("unterminated CFF charstring");
     };
     yield* execute(program, 0); close();
-    const [a, b, c, d, tx, ty] = dictionary.matrix;
-    for (const contour of contours) for (const point of contour) {
-      if (budget.step()) yield;
-      const { x, y } = point; point.x = a * x + c * y + tx; point.y = b * x + d * y + ty;
-      if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) throw new TypeError("non-finite CFF font matrix result");
+    if (composite) {
+      if (this.cid) throw new TypeError("CFF composite endchar requires a non-CID font");
+      const [dx, dy, base, accent] = composite as [number, number, number, number];
+      const baseGlyph = yield* this.standardGlyph(base, budget), accentGlyph = yield* this.standardGlyph(accent, budget);
+      const baseContours = yield* this.charString(baseGlyph, budget, depth + 1);
+      const accentContours = yield* this.charString(accentGlyph, budget, depth + 1);
+      for (const contour of baseContours) { if (budget.step()) yield; budget.allocate(1, 0); contours.push(contour); }
+      for (const contour of accentContours) {
+        if (budget.step()) yield; budget.allocate(1, 0); contours.push(contour);
+        for (const point of contour) {
+          if (budget.step()) yield;
+          point.x += dx; point.y += dy;
+          if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) throw new TypeError("non-finite CFF composite coordinate");
+        }
+      }
     }
     return contours;
   }

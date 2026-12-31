@@ -1,0 +1,218 @@
+[
+  {
+    "name": "composite",
+    "letters": "C",
+    "direction": "ltr",
+    "volume": 76.167358044,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        7.6389,
+        14.5833,
+        2
+      ]
+    }
+  },
+  {
+    "name": "composite",
+    "letters": "C",
+    "direction": "rtl",
+    "volume": 76.167358044,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        7.6389,
+        14.5833,
+        2
+      ]
+    }
+  },
+  {
+    "name": "composite",
+    "letters": "AC",
+    "direction": "ltr",
+    "volume": 143.68303728000004,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.9722,
+        14.5833,
+        2
+      ]
+    }
+  },
+  {
+    "name": "composite",
+    "letters": "AC",
+    "direction": "rtl",
+    "volume": 143.68317594400003,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.9722,
+        14.5833,
+        2
+      ]
+    }
+  },
+  {
+    "name": "composite",
+    "letters": "CB",
+    "direction": "ltr",
+    "volume": 84.81921352479998,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        11.0277,
+        14.5833,
+        2
+      ]
+    }
+  },
+  {
+    "name": "composite",
+    "letters": "CB",
+    "direction": "rtl",
+    "volume": 84.8192135287,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.9722,
+        14.5833,
+        2
+      ]
+    }
+  },
+  {
+    "name": "composite-width",
+    "letters": "C",
+    "direction": "ltr",
+    "volume": 76.16717689960001,
+    "bounds": {
+      "min": [
+        -0.6944,
+        0,
+        0
+      ],
+      "max": [
+        7.6389,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "composite-width",
+    "letters": "C",
+    "direction": "rtl",
+    "volume": 76.16717689960001,
+    "bounds": {
+      "min": [
+        -0.6944,
+        0,
+        0
+      ],
+      "max": [
+        7.6389,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "composite-width",
+    "letters": "AC",
+    "direction": "ltr",
+    "volume": 143.68300262160002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.9722,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "composite-width",
+    "letters": "AC",
+    "direction": "rtl",
+    "volume": 143.68299479960004,
+    "bounds": {
+      "min": [
+        -0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.9722,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "composite-width",
+    "letters": "CB",
+    "direction": "ltr",
+    "volume": 84.81903238040005,
+    "bounds": {
+      "min": [
+        -0.6944,
+        0,
+        0
+      ],
+      "max": [
+        11.0277,
+        9.7222,
+        2
+      ]
+    }
+  },
+  {
+    "name": "composite-width",
+    "letters": "CB",
+    "direction": "rtl",
+    "volume": 84.81917887030002,
+    "bounds": {
+      "min": [
+        0.6944,
+        0,
+        0
+      ],
+      "max": [
+        15.9722,
+        9.7222,
+        2
+      ]
+    }
+  }
+]

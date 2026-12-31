@@ -20,13 +20,10 @@ async function completedRegexReplay() {
   const fresh = await run(source, { budget: freshBudget, bindings });
   expect(fresh).toMatchObject({ ok: true, returnValue: [true, "a", 2] });
   expect(fresh.snapshot.replay?.calls).toHaveLength(1);
-  expect(fresh.snapshot.replay?.calls[0]).toMatchObject({
-    lifecycle: "consumed",
-    outcome: { status: "fulfilled" }
-  });
-  const encoded = fresh.snapshot.replay?.calls[0].outcome?.data;
-  expect(encoded?.nodes.some((node) => node.kind === "regex")).toBe(true);
-  expect(encoded?.nodes.every((node) => node.kind === "object" || node.kind === "regex")).toBe(true);
+  expect(fresh.snapshot.replay).toMatchObject({version: 3});
+  expect(fresh.snapshot.replay?.calls[0]).toMatchObject({lifecycle: "consumed"});
+  expect(fresh.snapshot.replay?.calls[0].outcome).toBeUndefined();
+  expect(fresh.snapshot.execution).toBeDefined();
   expect(provider).toHaveBeenCalledTimes(1);
   const snapshotBytes = JSON.stringify(fresh.snapshot);
   const replayBudget = new Budget();
@@ -121,7 +118,7 @@ describe("compile preimage ownership", () => {
     await run("return 2", { budget });
     await expect(callback!()).rejects.toMatchObject({ code: "reentry" });
   });
-  it("CONTROL completed host-regex journal graph and zero provider reissues", async () => {
+  it("restores completed host-regex results without retaining journal outcome data or reissuing the provider", async () => {
     await completedRegexReplay();
   });
   it("RED genuine guest regex journal reconstruction charges 40 then 80 physical steps", async () => {

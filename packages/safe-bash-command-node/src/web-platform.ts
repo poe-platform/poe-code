@@ -51,7 +51,7 @@ globalThis.AbortSignal = class AbortSignal {
   #onabortListener = event => this.#onabort?.call(this, event);
   constructor(token) {
     if (token !== abortToken) throw new TypeError('Illegal constructor');
-    abortStates.set(this, { aborted: false, reason: undefined, listeners: new Map() });
+    abortStates.set(this, { aborted: false, reason: undefined, listeners: new Set(), capturing: new Map(), bubbling: new Map() });
   }
   get aborted() { return abortStates.get(this).aborted; }
   get reason() { return abortStates.get(this).reason; }
@@ -64,11 +64,24 @@ globalThis.AbortSignal = class AbortSignal {
   throwIfAborted() { if (this.aborted) throw this.reason; }
   addEventListener(type, listener, options = {}) {
     if (type !== 'abort' || listener == null || options?.signal?.aborted) return;
-    const listeners = abortStates.get(this).listeners;
-    if (!listeners.has(listener)) listeners.set(listener, { once: !!options?.once });
-    options?.signal?.addEventListener('abort', () => this.removeEventListener(type, listener), { once: true });
+    const capture = typeof options === 'boolean' ? options : !!options?.capture;
+    const state = abortStates.get(this);
+    const listeners = capture ? state.capturing : state.bubbling;
+    if (!listeners.has(listener)) {
+      const registration = { listener, once: !!options?.once, listeners };
+      listeners.set(listener, registration);
+      state.listeners.add(registration);
+    }
+    options?.signal?.addEventListener('abort', () => this.removeEventListener(type, listener, { capture }), { once: true });
   }
-  removeEventListener(type, listener) { if (type === 'abort') abortStates.get(this).listeners.delete(listener); }
+  removeEventListener(type, listener, options = {}) {
+    if (type !== 'abort') return;
+    const capture = typeof options === 'boolean' ? options : !!options?.capture;
+    const state = abortStates.get(this);
+    const listeners = capture ? state.capturing : state.bubbling;
+    state.listeners.delete(listeners.get(listener));
+    listeners.delete(listener);
+  }
   static abort(reason) { const controller = new AbortController(); controller.abort(reason); return controller.signal; }
 };
 globalThis.AbortController = class AbortController {
@@ -79,8 +92,9 @@ globalThis.AbortController = class AbortController {
     if (state.aborted) return;
     state.aborted = true; state.reason = reason;
     const event = { type: 'abort', target: this.#signal, currentTarget: this.#signal };
-    for (const [listener, options] of state.listeners) {
-      if (options.once) state.listeners.delete(listener);
+    for (const registration of state.listeners) {
+      const { listener, once, listeners } = registration;
+      if (once) { state.listeners.delete(registration); listeners.delete(listener); }
       runCallback(() => typeof listener === 'function' ? listener.call(this.#signal, event) : listener.handleEvent(event), []);
     }
   }

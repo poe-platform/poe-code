@@ -154,11 +154,11 @@ export class GlyphSubstitution extends OpenTypeLayout {
         node.removed = true;
       } else {
         current.id = v.getUint16(sequence + 2);
-        allocate((length - 1) * 8);
+        allocate((length - 1) * (current.indic ? 15 : 8));
         let previous = node;
         for (let i = 1; i < length; i++) {
           if (step()) yield;
-          const inserted: GlyphNode = { glyph: { ...current, id: v.getUint16(sequence + 2 + i * 2) }, previous, next };
+          const inserted: GlyphNode = { glyph: { ...current, ...(current.indic ? { indic: { ...current.indic } } : {}), id: v.getUint16(sequence + 2 + i * 2) }, previous, next };
           previous.next = inserted; previous = inserted;
         }
         if (next) next.previous = previous;
@@ -188,7 +188,9 @@ export class GlyphSubstitution extends OpenTypeLayout {
             cursor.glyph!.markLigature = { glyph: current, component: association?.glyph === owner ? component + association.component : total - 1 };
           }
         } else {
-          owner = cursor.glyph!; component = total; total += owner.ligatureComponents ?? 1;
+          owner = cursor.glyph!;
+          if (current.indic && owner.indic?.base) { current.indic.base = true; current.indic.half = !!owner.indic.half; }
+          component = total; total += owner.ligatureComponents ?? 1;
           cursor.previous!.next = cursor.next;
           if (cursor.next) cursor.next.previous = cursor.previous;
           cursor.removed = true;
@@ -202,6 +204,7 @@ export class GlyphSubstitution extends OpenTypeLayout {
         allocate(2);
         trailing.glyph.markLigature = { glyph: current, component: association?.glyph === owner ? component + association.component : total - 1 };
       }
+      if (current.indic) current.indic.ligated = true;
       current.ligatureComponents = total;
       current.id = v.getUint16(ligature);
       return node.next;
@@ -226,14 +229,14 @@ export class GlyphSubstitution extends OpenTypeLayout {
     return null;
   }
 
-  *apply(glyphs: GlyphPosition[], vertical: boolean, step: () => boolean, allocate: (count: number) => void, script = 0x6c61746e, language = 0): Generator<void> {
+  *apply(glyphs: GlyphPosition[], vertical: boolean, step: () => boolean, allocate: (count: number) => void, script = 0x6c61746e, language = 0, features?: readonly number[], accept?: (glyph: GlyphPosition) => boolean): Generator<void> {
     // Common composition and localization apply in both writing orientations.
     const tags = [0x63636d70, 0x6c6f636c, 0x726c6967]; // ccmp, locl, rlig
     if (vertical) tags.push(0x76657274, 0x76727432); // vert, vrt2
     else tags.push(0x6c696761, 0x636c6967); // liga, clig
     // Arabic form masks and contextual alternates run after composition,
     // with required ligatures applied to the selected joining forms.
-    const stages = !vertical && script === 0x61726162
+    const stages = features ? [features] : !vertical && script === 0x61726162
       ? [[0x63636d70, 0x6c6f636c], [0x69736f6c], [0x66696e61], [0x6d656469], [0x696e6974], [0x726c6967], [0x63616c74], [0x6c696761, 0x636c6967]]
       : [tags];
     // A linked buffer makes nested insertions/deletions proportional to the
@@ -243,7 +246,7 @@ export class GlyphSubstitution extends OpenTypeLayout {
     for (const glyph of glyphs) { if (step()) yield; const node: GlyphNode = { glyph, previous: tail }; tail.next = node; tail = node; }
     const v = this.view, list = v.getUint16(8), lookupCount = v.getUint16(list);
     for (let stage = 0; stage < stages.length; stage++) {
-      const selected = yield* this.lookups(stages[stage]!, step, allocate, script, language, stage === 0);
+      const selected = yield* this.lookups(stages[stage]!, step, allocate, script, language, stage === 0 && (!features || features.includes(0x63636d70)));
       if (!selected) continue;
       // Stages 1–4 select isol, fina, medi and init on individual glyphs.
       const form = stages.length > 1 && stage >= 1 && stage <= 4 ? stages[stage]![0] : undefined;
@@ -256,7 +259,7 @@ export class GlyphSubstitution extends OpenTypeLayout {
         if (reverse) while (node?.next) { if (step()) yield; node = node.next; }
         while (node?.glyph) {
           if (step()) yield;
-          const next = form && node.glyph.form !== form ? null : yield* this.lookup(index, node, 0, step, allocate);
+          const next = form && node.glyph.form !== form || accept && !accept(node.glyph) ? null : yield* this.lookup(index, node, 0, step, allocate);
           node = reverse ? node.previous : next === null ? node.next : next;
         }
       }

@@ -1,3 +1,4 @@
+import { shapeDevanagari } from "./text-devanagari.js";
 import type { GeometryBudget } from "./geometry-budget.js";
 import { CffFont } from "./cff.js";
 import { GlyphPositioning, type GlyphPosition } from "./gpos.js";
@@ -221,14 +222,15 @@ export class OpenTypeFont {
   }
 
   *position(glyphs: GlyphPosition[], step: () => boolean, allocate: (count: number) => void, vertical = false, script = 0x6c61746e, language = 0, rightToLeft = false): Generator<void> {
-    if (this.substitution) yield* this.substitution.apply(glyphs, vertical, step, allocate, script, language);
+    if (script === 0x64657661) yield* shapeDevanagari(glyphs, this.substitution, code => this.glyphId(code), vertical, language, step, allocate);
+    else if (this.substitution) yield* this.substitution.apply(glyphs, vertical, step, allocate, script, language);
     const layout = this.substitution ?? this.positioning;
     const glyphClasses = this.tables.has("GDEF") && this.view.getUint16(this.table("GDEF", 12) + 4);
     for (const glyph of glyphs) {
       if (step()) yield;
       glyph.advance = this.advance(glyph.id);
       // Unicode mark classes are a fallback only when GDEF supplies none.
-      glyph.mark = !!(layout?.isMark(glyph.id) || !glyphClasses && glyph.mark);
+      glyph.mark = !!(layout?.isMark(glyph.id) || !glyphClasses && glyph.mark) && !glyph.indic?.spacing;
       if (glyph.mark && !vertical) glyph.advanceX -= this.advance(glyph.id);
     }
     for (const glyph of glyphs) if (glyph.joinControl) {
@@ -275,15 +277,15 @@ export class OpenTypeFont {
         const unit = this.unitsPerEm / 138889;
         origins[i] = metrics ? [x - metrics.originX * unit, y - metrics.originY * unit] : [x, y];
         x += (vertical ? 0 : glyph.advance!) + glyph.advanceX;
-        y += (metrics && !glyph.mark ? -metrics.advance * unit : 0) + glyph.advanceY;
+        y += (metrics && !glyph.joinControl && (!glyph.mark || script === 0x64657661) ? -metrics.advance * unit : 0) + glyph.advanceY;
       }
       for (let i = 0; i < glyphs.length; i++) {
         if (step()) yield;
         const glyph = glyphs[i]!, attachment = glyph.attachment;
         if (!attachment) continue;
         const parent = glyphs[attachment.parent]!, origin = origins[attachment.parent]!, current = origins[i]!;
-        glyph.x = parent.x + attachment.x + origin[0] - current[0];
-        glyph.y = parent.y + attachment.y + origin[1] - current[1];
+        glyph.x += parent.x + attachment.x + origin[0] - current[0];
+        glyph.y += parent.y + attachment.y + origin[1] - current[1];
       }
     }
     // Arabic substitutions and attachments use logical order. The completed

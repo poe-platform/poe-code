@@ -1,0 +1,3445 @@
+{
+  "reference": "OpenSCAD 2026.11-RC1, Manifold backend; binary STL coordinates",
+  "cases": [
+    {
+      "text": "क",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"क\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"क\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          0
+        ],
+        [
+          12.9562,
+          10.368
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.7,
+          0
+        ]
+      ],
+      "volume": 52.91146994867612,
+      "bounds": {
+        "min": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          12.950039863586426,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "कि",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"कि\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"कि\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          0
+        ],
+        [
+          17.2728,
+          14.9376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          17.0166,
+          0
+        ]
+      ],
+      "volume": 87.90509626069327,
+      "bounds": {
+        "min": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          17.266679763793945,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "text": "की",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"की\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"की\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          0
+        ],
+        [
+          17.2542,
+          14.9376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          17.0166,
+          0
+        ]
+      ],
+      "volume": 87.28027854350718,
+      "bounds": {
+        "min": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          17.25,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "text": "कु",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"कु\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"कु\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          -4.46976
+        ],
+        [
+          12.9562,
+          14.8378
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.7,
+          0
+        ]
+      ],
+      "volume": 68.55649293377878,
+      "bounds": {
+        "min": [
+          0,
+          -4.466639995574951,
+          0
+        ],
+        "max": [
+          12.950039863586426,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "कू",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"कू\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"कू\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          -4.46976
+        ],
+        [
+          12.9562,
+          14.8378
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.7,
+          0
+        ]
+      ],
+      "volume": 68.89776160135854,
+      "bounds": {
+        "min": [
+          0,
+          -4.466639995574951,
+          0
+        ],
+        "max": [
+          12.950039863586426,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "के",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"के\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"के\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          0
+        ],
+        [
+          12.9562,
+          14.9376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.7,
+          0
+        ]
+      ],
+      "volume": 61.02573151394588,
+      "bounds": {
+        "min": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          12.950039863586426,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "text": "कै",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"कै\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"कै\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          0
+        ],
+        [
+          12.9562,
+          14.9376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.7,
+          0
+        ]
+      ],
+      "volume": 65.09834025778608,
+      "bounds": {
+        "min": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          12.950039863586426,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "text": "को",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"को\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"को\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          0
+        ],
+        [
+          17.2542,
+          14.9376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          17.0166,
+          0
+        ]
+      ],
+      "volume": 78.51147863129366,
+      "bounds": {
+        "min": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          17.25,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "text": "कौ",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"कौ\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"कौ\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          0
+        ],
+        [
+          17.2542,
+          14.9376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          17.0166,
+          0
+        ]
+      ],
+      "volume": 82.58402709598684,
+      "bounds": {
+        "min": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          17.25,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "text": "कृ",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"कृ\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"कृ\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          -4.46976
+        ],
+        [
+          12.9562,
+          14.8378
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.7,
+          0
+        ]
+      ],
+      "volume": 62.694141394480255,
+      "bounds": {
+        "min": [
+          0,
+          -4.466639995574951,
+          0
+        ],
+        "max": [
+          12.950039863586426,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "क्र",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"क्र\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"क्र\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          -0.20736
+        ],
+        [
+          12.9562,
+          10.5754
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.7,
+          0
+        ]
+      ],
+      "volume": 56.79249822778001,
+      "bounds": {
+        "min": [
+          0,
+          -0.20003999769687653,
+          0
+        ],
+        "max": [
+          12.950039863586426,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "क्रि",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"क्रि\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"क्रि\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          -0.20736
+        ],
+        [
+          17.2728,
+          15.145
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          17.0166,
+          0
+        ]
+      ],
+      "volume": 91.7861235307553,
+      "bounds": {
+        "min": [
+          0,
+          -0.20003999769687653,
+          0
+        ],
+        "max": [
+          17.266679763793945,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "text": "र्क",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"र्क\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"र्क\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          0
+        ],
+        [
+          12.9562,
+          14.9376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.7,
+          0
+        ]
+      ],
+      "volume": 61.44577144733264,
+      "bounds": {
+        "min": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          12.950039863586426,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "text": "र्कि",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"र्कि\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"र्कि\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          0
+        ],
+        [
+          17.2728,
+          14.9376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          17.0166,
+          0
+        ]
+      ],
+      "volume": 94.41306898944532,
+      "bounds": {
+        "min": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          17.266679763793945,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "text": "कर्म",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"कर्म\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"कर्म\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          0
+        ],
+        [
+          23.02,
+          14.9376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          22.6667,
+          0
+        ]
+      ],
+      "volume": 101.57926646722517,
+      "bounds": {
+        "min": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          23.016719818115234,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "text": "कर्मि",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"कर्मि\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"कर्मि\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          0
+        ],
+        [
+          27.4686,
+          14.9376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          26.9833,
+          0
+        ]
+      ],
+      "volume": 135.65360589157237,
+      "bounds": {
+        "min": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          27.4666805267334,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "text": "क्ष",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"क्ष\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"क्ष\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0.76032,
+          -1.09056
+        ],
+        [
+          11.3587,
+          11.6275
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          11.8667,
+          0
+        ]
+      ],
+      "volume": 54.26341469538563,
+      "bounds": {
+        "min": [
+          0.7666800022125244,
+          -1.083359956741333,
+          0
+        ],
+        "max": [
+          12.116640090942383,
+          10.53335952758789,
+          1
+        ]
+      }
+    },
+    {
+      "text": "क्षि",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"क्षि\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"क्षि\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          -1.09056
+        ],
+        [
+          16.4357,
+          16.0282
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          16.1833,
+          0
+        ]
+      ],
+      "volume": 91.85086369900999,
+      "bounds": {
+        "min": [
+          0,
+          -1.083359956741333,
+          0
+        ],
+        "max": [
+          16.43328094482422,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "text": "क्‌ष",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"क्‌ष\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"क्‌ष\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          -4.46976
+        ],
+        [
+          22.5841,
+          14.8378
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          22.3333,
+          0
+        ]
+      ],
+      "volume": 103.0302836191251,
+      "bounds": {
+        "min": [
+          0,
+          -4.466639995574951,
+          0
+        ],
+        "max": [
+          22.583280563354492,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "क्‍ष",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"क्‍ष\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"क्‍ष\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          0
+        ],
+        [
+          19.9342,
+          10.368
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          19.6834,
+          0
+        ]
+      ],
+      "volume": 85.64373813478382,
+      "bounds": {
+        "min": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          19.933319091796875,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "र्‍क",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"र्‍क\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"र्‍क\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          0
+        ],
+        [
+          19.6062,
+          10.368
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          19.35,
+          0
+        ]
+      ],
+      "volume": 69.23727153144303,
+      "bounds": {
+        "min": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          19.600080490112305,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "र्‌क",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"र्‌क\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"र्‌क\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          -4.46976
+        ],
+        [
+          19.7729,
+          14.8378
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          19.5167,
+          0
+        ]
+      ],
+      "volume": 86.35426584012937,
+      "bounds": {
+        "min": [
+          0,
+          -4.466639995574951,
+          0
+        ],
+        "max": [
+          19.766759872436523,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "हिन्दी",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"हिन्दी\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"हिन्दी\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          -2.37312
+        ],
+        [
+          31.5374,
+          17.3107
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          31.2998,
+          0
+        ]
+      ],
+      "volume": 160.08954821103202,
+      "bounds": {
+        "min": [
+          0,
+          -2.366640090942383,
+          0
+        ],
+        "max": [
+          31.533239364624023,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "text": "देवनागरी",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"देवनागरी\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"देवनागरी\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          -0.96768
+        ],
+        [
+          52.2542,
+          15.9053
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          52.0166,
+          0
+        ]
+      ],
+      "volume": 225.24687939723376,
+      "bounds": {
+        "min": [
+          0,
+          -0.9667199850082397,
+          0
+        ],
+        "max": [
+          52.250038146972656,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "text": "शक्ति",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"शक्ति\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"शक्ति\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0.66048,
+          -0.20736
+        ],
+        [
+          33.5611,
+          15.145
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          33.9834,
+          0
+        ]
+      ],
+      "volume": 165.57342897707207,
+      "bounds": {
+        "min": [
+          0.6667200326919556,
+          -0.20003999769687653,
+          0
+        ],
+        "max": [
+          34.216678619384766,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "text": "प्रार्थना",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"प्रार्थना\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"प्रार्थना\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          -0.22272
+        ],
+        [
+          38.2876,
+          15.1603
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          38.05,
+          0
+        ]
+      ],
+      "volume": 160.11371025409687,
+      "bounds": {
+        "min": [
+          0,
+          -0.21671999990940094,
+          0
+        ],
+        "max": [
+          38.28335952758789,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "text": "स्त्री",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"स्त्री\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"स्त्री\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          -0.20736
+        ],
+        [
+          20.2376,
+          15.145
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          20,
+          0
+        ]
+      ],
+      "volume": 98.71442429710811,
+      "bounds": {
+        "min": [
+          0,
+          -0.20003999769687653,
+          0
+        ],
+        "max": [
+          20.233440399169922,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "text": "मित्र",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"मित्र\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"मित्र\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          0
+        ],
+        [
+          23.7221,
+          14.9376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          23.4834,
+          0
+        ]
+      ],
+      "volume": 114.40640211641818,
+      "bounds": {
+        "min": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          23.7166805267334,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "text": "क्षेत्र",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"क्षेत्र\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"क्षेत्र\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0.76032,
+          -1.09056
+        ],
+        [
+          20.5451,
+          16.0282
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          21.0667,
+          0
+        ]
+      ],
+      "volume": 100.16859401826373,
+      "bounds": {
+        "min": [
+          0.7666800022125244,
+          -1.083359956741333,
+          0
+        ],
+        "max": [
+          21.299999237060547,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "text": "अर्थ",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"अर्थ\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"अर्थ\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0.47616,
+          0
+        ],
+        [
+          23.3105,
+          14.9376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          23.4334,
+          0
+        ]
+      ],
+      "volume": 95.93543957790418,
+      "bounds": {
+        "min": [
+          0.4833599925041199,
+          0,
+          0
+        ],
+        "max": [
+          23.78339958190918,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "text": "ऋषि",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"ऋषि\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ऋषि\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          -0.56832
+        ],
+        [
+          28.4174,
+          15.5059
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          28.1666,
+          0
+        ]
+      ],
+      "volume": 140.5092843969475,
+      "bounds": {
+        "min": [
+          0,
+          -0.5666400194168091,
+          0
+        ],
+        "max": [
+          28.41659927368164,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "text": "फ़",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"फ़\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"फ़\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          -0.768
+        ],
+        [
+          13.1021,
+          11.136
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.85,
+          0
+        ]
+      ],
+      "volume": 53.75519282255299,
+      "bounds": {
+        "min": [
+          0,
+          -0.7666800022125244,
+          0
+        ],
+        "max": [
+          13.100040435791016,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "क़",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"क़\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"क़\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          -0.768
+        ],
+        [
+          12.9562,
+          11.136
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.7,
+          0
+        ]
+      ],
+      "volume": 55.635653173563114,
+      "bounds": {
+        "min": [
+          0,
+          -0.7666800022125244,
+          0
+        ],
+        "max": [
+          12.950039863586426,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "क़ि",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"क़ि\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"क़ि\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          -0.768
+        ],
+        [
+          17.2728,
+          15.7056
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          17.0166,
+          0
+        ]
+      ],
+      "volume": 90.62927948620437,
+      "bounds": {
+        "min": [
+          0,
+          -0.7666800022125244,
+          0
+        ],
+        "max": [
+          17.266679763793945,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "text": "ि",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"ि\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ि\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          0
+        ],
+        [
+          11.9506,
+          14.9376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.8166,
+          0
+        ]
+      ],
+      "volume": 40.96913194808627,
+      "bounds": {
+        "min": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          11.949959754943848,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "text": "्",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"्\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"्\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0.86016,
+          -4.46976
+        ],
+        [
+          10.1588,
+          13.0406
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.49996,
+          0
+        ]
+      ],
+      "volume": 12.7602024790947,
+      "bounds": {
+        "min": [
+          0.8666399717330933,
+          -4.466639995574951,
+          0
+        ],
+        "max": [
+          11.016599655151367,
+          8.566679954528809,
+          1
+        ]
+      }
+    },
+    {
+      "text": "ँ",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"ँ\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ँ\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0.86016,
+          1.79712
+        ],
+        [
+          8.7918,
+          13.1405
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          8.49996,
+          0
+        ]
+      ],
+      "volume": 17.830248039096656,
+      "bounds": {
+        "min": [
+          0.8666399717330933,
+          1.7999999523162842,
+          0
+        ],
+        "max": [
+          9.649920463562012,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "text": "क क",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"क क\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"क क\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          0
+        ],
+        [
+          29.9894,
+          10.368
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          29.7332,
+          0
+        ]
+      ],
+      "volume": 105.8229451254972,
+      "bounds": {
+        "min": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          29.983320236206055,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "कि की",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"कि की\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"कि की\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          0
+        ],
+        [
+          38.6041,
+          14.9376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          38.3665,
+          0
+        ]
+      ],
+      "volume": 175.18539086355483,
+      "bounds": {
+        "min": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          38.599918365478516,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "text": "कः",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"कः\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"कः\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          0
+        ],
+        [
+          16.0408,
+          10.368
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          17.2333,
+          0
+        ]
+      ],
+      "volume": 59.54344051893221,
+      "bounds": {
+        "min": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          16.0333194732666,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "कु॒",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"कु॒\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"कु॒\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          -6.37296
+        ],
+        [
+          12.9562,
+          16.741
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.7,
+          0
+        ]
+      ],
+      "volume": 75.04562717513629,
+      "bounds": {
+        "min": [
+          0,
+          -6.366720199584961,
+          0
+        ],
+        "max": [
+          12.950039863586426,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "के॑",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"के॑\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"के॑\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          0
+        ],
+        [
+          12.9562,
+          14.9376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.7,
+          0
+        ]
+      ],
+      "volume": 64.98975772614611,
+      "bounds": {
+        "min": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          12.950039863586426,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "text": "कि॑",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"कि॑\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"कि॑\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          0
+        ],
+        [
+          17.2728,
+          14.9376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          17.0166,
+          0
+        ]
+      ],
+      "volume": 91.86912407025999,
+      "bounds": {
+        "min": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          17.266679763793945,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "text": "क़्‌क",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"क़्‌क\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"क़्‌क\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          -4.46976
+        ],
+        [
+          25.6561,
+          14.8378
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          25.3999,
+          0
+        ]
+      ],
+      "volume": 115.47725054925637,
+      "bounds": {
+        "min": [
+          0,
+          -4.466639995574951,
+          0
+        ],
+        "max": [
+          25.649999618530273,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "क्‌र्क",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"क्‌र्क\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"क्‌र्क\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          -4.46976
+        ],
+        [
+          25.6561,
+          19.4074
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          25.3999,
+          0
+        ]
+      ],
+      "volume": 121.28736965747906,
+      "bounds": {
+        "min": [
+          0,
+          -4.466639995574951,
+          0
+        ],
+        "max": [
+          25.649999618530273,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "text": "क्र्‌क",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"क्र्‌क\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"क्र्‌क\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          -4.46976
+        ],
+        [
+          25.6561,
+          14.8378
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          25.3999,
+          0
+        ]
+      ],
+      "volume": 116.63409560347323,
+      "bounds": {
+        "min": [
+          0,
+          -4.466639995574951,
+          0
+        ],
+        "max": [
+          25.649999618530273,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "र्क्‍",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"र्क्‍\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"र्क्‍\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          -4.46976
+        ],
+        [
+          19.7729,
+          14.8378
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          19.5167,
+          0
+        ]
+      ],
+      "volume": 93.5803144793435,
+      "bounds": {
+        "min": [
+          0,
+          -4.466639995574951,
+          0
+        ],
+        "max": [
+          19.766759872436523,
+          10.366680145263672,
+          1
+        ]
+      }
+    },
+    {
+      "text": "र्ि",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"र्ि\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"र्ि\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          -4.46976
+        ],
+        [
+          21.769,
+          19.4074
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          19.6333,
+          0
+        ]
+      ],
+      "volume": 74.70771470144942,
+      "bounds": {
+        "min": [
+          0,
+          -4.466639995574951,
+          0
+        ],
+        "max": [
+          21.766559600830078,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "text": "र्‍ि",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"र्‍ि\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"र्‍ि\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          0
+        ],
+        [
+          20.2508,
+          14.9376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          19.4666,
+          0
+        ]
+      ],
+      "volume": 57.591349758246764,
+      "bounds": {
+        "min": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          20.249879837036133,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "text": "र्‌ि",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"र्‌ि\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"र्‌ि\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          -4.46976
+        ],
+        [
+          21.769,
+          19.4074
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          19.6333,
+          0
+        ]
+      ],
+      "volume": 74.70771470144942,
+      "bounds": {
+        "min": [
+          0,
+          -4.466639995574951,
+          0
+        ],
+        "max": [
+          21.766559600830078,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "text": "कंि",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"कंि\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"कंि\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          0
+        ],
+        [
+          24.6505,
+          14.9376
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          25.5166,
+          0
+        ]
+      ],
+      "volume": 96.30049620628338,
+      "bounds": {
+        "min": [
+          0,
+          0,
+          0
+        ],
+        "max": [
+          24.649919509887695,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "text": "र्ि्",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"र्ि्\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"र्ि्\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          -4.46976
+        ],
+        [
+          21.769,
+          19.4074
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          19.6333,
+          0
+        ]
+      ],
+      "volume": 74.70771470144942,
+      "bounds": {
+        "min": [
+          0,
+          -4.466639995574951,
+          0
+        ],
+        "max": [
+          21.766559600830078,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "text": "कि कर्म",
+      "direction": "rtl",
+      "spacing": 0.7,
+      "halign": "center",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"कि कर्म\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"rtl\",spacing=0.7,halign=\"center\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"कि कर्म\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"rtl\",spacing=0.7,halign=\"center\",$fn=12);",
+      "metrics": [
+        [
+          -15.4058,
+          0
+        ],
+        [
+          34.8778,
+          14.9376
+        ],
+        [
+          -15.4058,
+          0
+        ],
+        [
+          30.8116,
+          0
+        ]
+      ],
+      "volume": 181.2905009683286,
+      "bounds": {
+        "min": [
+          -15.405810356140137,
+          0,
+          0
+        ],
+        "max": [
+          19.465877532958984,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "text": "क्षि",
+      "direction": "rtl",
+      "spacing": 0.7,
+      "halign": "center",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"क्षि\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"rtl\",spacing=0.7,halign=\"center\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"क्षि\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"rtl\",spacing=0.7,halign=\"center\",$fn=12);",
+      "metrics": [
+        [
+          -9.32749,
+          -4.46976
+        ],
+        [
+          22.7212,
+          19.4074
+        ],
+        [
+          -9.32749,
+          0
+        ],
+        [
+          18.655,
+          0
+        ]
+      ],
+      "volume": 131.5156594423077,
+      "bounds": {
+        "min": [
+          -9.327486038208008,
+          -4.466639995574951,
+          0
+        ],
+        "max": [
+          13.387554168701172,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "text": "कि कर्म",
+      "direction": "ttb",
+      "spacing": 0.7,
+      "halign": "center",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"कि कर्म\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ttb\",spacing=0.7,halign=\"center\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"कि कर्म\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ttb\",spacing=0.7,halign=\"center\",$fn=12);",
+      "metrics": [
+        [
+          -6.34992,
+          -89.2715
+        ],
+        [
+          15.9266,
+          85.8758
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -91.2799
+        ]
+      ],
+      "volume": 190.38041566897883,
+      "bounds": {
+        "min": [
+          -6.34991979598999,
+          -89.26661682128906,
+          0
+        ],
+        "max": [
+          9.575039863586426,
+          -3.3999600410461426,
+          1
+        ]
+      }
+    },
+    {
+      "text": "क्षि",
+      "direction": "ttb",
+      "spacing": 0.7,
+      "halign": "center",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"क्षि\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ttb\",spacing=0.7,halign=\"center\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"क्षि\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ttb\",spacing=0.7,halign=\"center\",$fn=12);",
+      "metrics": [
+        [
+          -5.17296,
+          -31.8872
+        ],
+        [
+          17.3686,
+          28.4914
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -30.4266
+        ]
+      ],
+      "volume": 92.02565393821298,
+      "bounds": {
+        "min": [
+          -5.166600227355957,
+          -31.8800048828125,
+          0
+        ],
+        "max": [
+          12.19163990020752,
+          -3.3999600410461426,
+          1
+        ]
+      }
+    },
+    {
+      "text": "कि कर्म",
+      "direction": "btt",
+      "spacing": 0.7,
+      "halign": "center",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"कि कर्म\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"btt\",spacing=0.7,halign=\"center\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"कि कर्म\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"btt\",spacing=0.7,halign=\"center\",$fn=12);",
+      "metrics": [
+        [
+          -6.34992,
+          -92.1166
+        ],
+        [
+          15.9266,
+          86.4346
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -91.2799
+        ]
+      ],
+      "volume": 187.20829692271437,
+      "bounds": {
+        "min": [
+          -6.34991979598999,
+          -92.11662292480469,
+          0
+        ],
+        "max": [
+          9.575039863586426,
+          -5.683320045471191,
+          1
+        ]
+      }
+    },
+    {
+      "text": "क्षि",
+      "direction": "btt",
+      "spacing": 0.7,
+      "halign": "center",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"क्षि\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"btt\",spacing=0.7,halign=\"center\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"क्षि\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"btt\",spacing=0.7,halign=\"center\",$fn=12);",
+      "metrics": [
+        [
+          -6.34992,
+          -46.4766
+        ],
+        [
+          15.9266,
+          43.0809
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -60.8533
+        ]
+      ],
+      "volume": 134.9935400501337,
+      "bounds": {
+        "min": [
+          -6.34991979598999,
+          -46.476646423339844,
+          0
+        ],
+        "max": [
+          9.575039863586426,
+          -3.3999600410461426,
+          1
+        ]
+      }
+    },
+    {
+      "text": "प्‍षै॑",
+      "family": "SCAD Devanagari Serif Fixture",
+      "file": "indic-Serif.ttf",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "source": "use <indic-Serif.ttf> m=textmetrics(\"प्‍षै॑\",size=12,font=\"SCAD Devanagari Serif Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"प्‍षै॑\",size=12,font=\"SCAD Devanagari Serif Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          -0.66816,
+          -0.10752
+        ],
+        [
+          15.0017,
+          15.0605
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          13.6667,
+          0
+        ]
+      ],
+      "volume": 67.07550281061702,
+      "bounds": {
+        "min": [
+          -0.6667200326919556,
+          -0.09995999932289124,
+          0
+        ],
+        "max": [
+          14.333399772644043,
+          14.949959754943848,
+          1
+        ]
+      }
+    },
+    {
+      "text": "न्‌ऩ्‍जू॑",
+      "family": "SCAD Devanagari Serif Fixture",
+      "file": "indic-Serif.ttf",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "source": "use <indic-Serif.ttf> m=textmetrics(\"न्‌ऩ्‍जू॑\",size=12,font=\"SCAD Devanagari Serif Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"न्‌ऩ्‍जू॑\",size=12,font=\"SCAD Devanagari Serif Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          -0.66816,
+          -4.63872
+        ],
+        [
+          28.2518,
+          19.2461
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          24.5834,
+          0
+        ]
+      ],
+      "volume": 111.83728873986571,
+      "bounds": {
+        "min": [
+          -0.6667200326919556,
+          -4.633319854736328,
+          0
+        ],
+        "max": [
+          27.58344078063965,
+          14.600040435791016,
+          1
+        ]
+      }
+    },
+    {
+      "text": "ब्‍ड्‌ढ्धॉ",
+      "family": "SCAD Devanagari Serif Fixture",
+      "file": "indic-Serif.ttf",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "source": "use <indic-Serif.ttf> m=textmetrics(\"ब्‍ड्‌ढ्धॉ\",size=12,font=\"SCAD Devanagari Serif Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ब्‍ड्‌ढ्धॉ\",size=12,font=\"SCAD Devanagari Serif Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          -0.66816,
+          -4.56732
+        ],
+        [
+          38.0208,
+          19.1516
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          36.6834,
+          0
+        ]
+      ],
+      "volume": 168.12461001434315,
+      "bounds": {
+        "min": [
+          -0.6667200326919556,
+          -4.566720008850098,
+          0
+        ],
+        "max": [
+          37.349998474121094,
+          14.583359718322754,
+          1
+        ]
+      }
+    },
+    {
+      "text": "कर्मि",
+      "family": "SCAD Devanagari Serif Fixture",
+      "file": "indic-Serif.ttf",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "source": "use <indic-Serif.ttf> m=textmetrics(\"कर्मि\",size=12,font=\"SCAD Devanagari Serif Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"कर्मि\",size=12,font=\"SCAD Devanagari Serif Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          -0.66816,
+          -0.10752
+        ],
+        [
+          26.5561,
+          15.0605
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          25.2167,
+          0
+        ]
+      ],
+      "volume": 118.06265546907592,
+      "bounds": {
+        "min": [
+          -0.6667200326919556,
+          -0.09995999932289124,
+          0
+        ],
+        "max": [
+          25.883399963378906,
+          14.949959754943848,
+          1
+        ]
+      }
+    },
+    {
+      "text": "क्षेत्र",
+      "family": "SCAD Devanagari Serif Fixture",
+      "file": "indic-Serif.ttf",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "source": "use <indic-Serif.ttf> m=textmetrics(\"क्षेत्र\",size=12,font=\"SCAD Devanagari Serif Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"क्षेत्र\",size=12,font=\"SCAD Devanagari Serif Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          1.1136,
+          -2.23488
+        ],
+        [
+          20.7226,
+          17.0573
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          21.1667,
+          0
+        ]
+      ],
+      "volume": 93.54320241907065,
+      "bounds": {
+        "min": [
+          1.1167199611663818,
+          -2.2333199977874756,
+          0
+        ],
+        "max": [
+          21.83340072631836,
+          14.81663990020752,
+          1
+        ]
+      }
+    },
+    {
+      "text": "कि॑",
+      "family": "SCAD Devanagari Serif Fixture",
+      "file": "indic-Serif.ttf",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "source": "use <indic-Serif.ttf> m=textmetrics(\"कि॑\",size=12,font=\"SCAD Devanagari Serif Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"कि॑\",size=12,font=\"SCAD Devanagari Serif Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          -0.66816,
+          -0.10752
+        ],
+        [
+          17.2866,
+          15.0451
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          15.95,
+          0
+        ]
+      ],
+      "volume": 79.88198456790893,
+      "bounds": {
+        "min": [
+          -0.6667200326919556,
+          -0.09995999932289124,
+          0
+        ],
+        "max": [
+          16.61676025390625,
+          14.93340015411377,
+          1
+        ]
+      }
+    },
+    {
+      "text": "द्ब्‍रा",
+      "family": "SCAD Devanagari Hind Fixture",
+      "file": "indic-Hind.ttf",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "source": "use <indic-Hind.ttf> m=textmetrics(\"द्ब्‍रा\",size=12,font=\"SCAD Devanagari Hind Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"द्ब्‍रा\",size=12,font=\"SCAD Devanagari Hind Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          -0.36864,
+          -4.05504
+        ],
+        [
+          26.9186,
+          14.761
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          26.1833,
+          0
+        ]
+      ],
+      "volume": 108.1839852973915,
+      "bounds": {
+        "min": [
+          -0.36660000681877136,
+          -4.049759864807129,
+          0
+        ],
+        "max": [
+          26.549640655517578,
+          10.699319839477539,
+          1
+        ]
+      }
+    },
+    {
+      "text": "ग्‍स्‍रूः",
+      "family": "SCAD Devanagari Hind Fixture",
+      "file": "indic-Hind.ttf",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "source": "use <indic-Hind.ttf> m=textmetrics(\"ग्‍स्‍रूः\",size=12,font=\"SCAD Devanagari Hind Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ग्‍स्‍रूः\",size=12,font=\"SCAD Devanagari Hind Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          -0.36864,
+          0
+        ],
+        [
+          25.4052,
+          10.7059
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          27.2,
+          0
+        ]
+      ],
+      "volume": 92.05637272339584,
+      "bounds": {
+        "min": [
+          -0.36660000681877136,
+          0,
+          0
+        ],
+        "max": [
+          25.033199310302734,
+          10.699319839477539,
+          1
+        ]
+      }
+    },
+    {
+      "text": "ब्ढ्‍र्‌तूः",
+      "family": "SCAD Devanagari Hind Fixture",
+      "file": "indic-Hind.ttf",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "source": "use <indic-Hind.ttf> m=textmetrics(\"ब्ढ्‍र्‌तूः\",size=12,font=\"SCAD Devanagari Hind Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ब्ढ्‍र्‌तूः\",size=12,font=\"SCAD Devanagari Hind Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          -0.36864,
+          -4.75392
+        ],
+        [
+          34.8052,
+          15.4598
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          36.6,
+          0
+        ]
+      ],
+      "volume": 154.02374717474197,
+      "bounds": {
+        "min": [
+          -0.36660000681877136,
+          -4.749720096588135,
+          0
+        ],
+        "max": [
+          34.43315887451172,
+          10.699319839477539,
+          1
+        ]
+      }
+    },
+    {
+      "text": "थ्‍ज्‍ख्‍रूँ",
+      "family": "SCAD Devanagari Hind Fixture",
+      "file": "indic-Hind.ttf",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "source": "use <indic-Hind.ttf> m=textmetrics(\"थ्‍ज्‍ख्‍रूँ\",size=12,font=\"SCAD Devanagari Hind Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"थ्‍ज्‍ख्‍रूँ\",size=12,font=\"SCAD Devanagari Hind Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0.4608,
+          0
+        ],
+        [
+          34.5086,
+          16.7194
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          34.6,
+          0
+        ]
+      ],
+      "volume": 151.64892165271692,
+      "bounds": {
+        "min": [
+          0.46667999029159546,
+          0,
+          0
+        ],
+        "max": [
+          34.96596145629883,
+          16.715639114379883,
+          1
+        ]
+      }
+    },
+    {
+      "text": "र्क्‌",
+      "family": "SCAD Devanagari Hind Fixture",
+      "file": "indic-Hind.ttf",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "source": "use <indic-Hind.ttf> m=textmetrics(\"र्क्‌\",size=12,font=\"SCAD Devanagari Hind Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"र्क्‌\",size=12,font=\"SCAD Devanagari Hind Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          -0.36864,
+          -3.88608
+        ],
+        [
+          13.5859,
+          18.4704
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          12.85,
+          0
+        ]
+      ],
+      "volume": 63.581164578224445,
+      "bounds": {
+        "min": [
+          -0.36660000681877136,
+          -3.883080005645752,
+          0
+        ],
+        "max": [
+          13.215840339660645,
+          14.58240032196045,
+          1
+        ]
+      }
+    },
+    {
+      "text": "कि",
+      "family": "SCAD Devanagari Hind Fixture",
+      "file": "indic-Hind.ttf",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "source": "use <indic-Hind.ttf> m=textmetrics(\"कि\",size=12,font=\"SCAD Devanagari Hind Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"कि\",size=12,font=\"SCAD Devanagari Hind Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          -0.36864,
+          0
+        ],
+        [
+          18.0026,
+          14.953
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          17.2667,
+          0
+        ]
+      ],
+      "volume": 84.50538941708027,
+      "bounds": {
+        "min": [
+          -0.36660000681877136,
+          0,
+          0
+        ],
+        "max": [
+          17.63256072998047,
+          14.949000358581543,
+          1
+        ]
+      }
+    },
+    {
+      "text": "कर्म",
+      "family": "SCAD Devanagari Hind Fixture",
+      "file": "indic-Hind.ttf",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "source": "use <indic-Hind.ttf> m=textmetrics(\"कर्म\",size=12,font=\"SCAD Devanagari Hind Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"कर्म\",size=12,font=\"SCAD Devanagari Hind Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          -0.36864,
+          0
+        ],
+        [
+          23.1181,
+          14.5843
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          22.3834,
+          0
+        ]
+      ],
+      "volume": 97.06784504990445,
+      "bounds": {
+        "min": [
+          -0.36660000681877136,
+          0,
+          0
+        ],
+        "max": [
+          22.749359130859375,
+          14.58240032196045,
+          1
+        ]
+      }
+    },
+    {
+      "text": "क्षि",
+      "family": "SCAD Devanagari Hind Fixture",
+      "file": "indic-Hind.ttf",
+      "direction": "ltr",
+      "spacing": 1,
+      "halign": "left",
+      "source": "use <indic-Hind.ttf> m=textmetrics(\"क्षि\",size=12,font=\"SCAD Devanagari Hind Fixture\",direction=\"ltr\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"क्षि\",size=12,font=\"SCAD Devanagari Hind Fixture\",direction=\"ltr\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          -0.36864,
+          0
+        ],
+        [
+          17.7185,
+          14.953
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          16.9334,
+          0
+        ]
+      ],
+      "volume": 90.0205682708777,
+      "bounds": {
+        "min": [
+          -0.36660000681877136,
+          0,
+          0
+        ],
+        "max": [
+          17.349239349365234,
+          14.949000358581543,
+          1
+        ]
+      }
+    },
+    {
+      "text": "हिन्दी",
+      "direction": "ttb",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"हिन्दी\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ttb\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"हिन्दी\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ttb\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          -105.267
+        ],
+        [
+          16.2893,
+          101.871
+        ],
+        [
+          6.71256,
+          0
+        ],
+        [
+          0,
+          -108.667
+        ]
+      ],
+      "volume": 162.8738250496838,
+      "bounds": {
+        "min": [
+          0.004199996590614319,
+          -105.26663970947266,
+          0
+        ],
+        "max": [
+          16.287599563598633,
+          -3.3999600410461426,
+          1
+        ]
+      }
+    },
+    {
+      "text": "हिन्दी",
+      "direction": "btt",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"हिन्दी\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"btt\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"हिन्दी\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"btt\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          -104.173
+        ],
+        [
+          20.6592,
+          98.9744
+        ],
+        [
+          6.71256,
+          0
+        ],
+        [
+          0,
+          -108.667
+        ]
+      ],
+      "volume": 167.45387348552336,
+      "bounds": {
+        "min": [
+          0.004199996590614319,
+          -104.1666030883789,
+          0
+        ],
+        "max": [
+          20.654279708862305,
+          -5.199960231781006,
+          1
+        ]
+      }
+    },
+    {
+      "text": "शक्ति",
+      "direction": "ttb",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"शक्ति\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ttb\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"शक्ति\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ttb\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          -81.3574
+        ],
+        [
+          22.4891,
+          75.7776
+        ],
+        [
+          5.025,
+          0
+        ],
+        [
+          0,
+          -86.9333
+        ]
+      ],
+      "volume": 168.53044696316763,
+      "bounds": {
+        "min": [
+          0,
+          -81.35003662109375,
+          0
+        ],
+        "max": [
+          22.483320236206055,
+          -5.583360195159912,
+          1
+        ]
+      }
+    },
+    {
+      "text": "स्त्री",
+      "direction": "btt",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"स्त्री\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"btt\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"स्त्री\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"btt\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          -99.703
+        ],
+        [
+          11.7161,
+          94.1209
+        ],
+        [
+          5.82936,
+          0
+        ],
+        [
+          0,
+          -108.667
+        ]
+      ],
+      "volume": 134.19461927585584,
+      "bounds": {
+        "min": [
+          0.004320003092288971,
+          -99.69983673095703,
+          0
+        ],
+        "max": [
+          11.712719917297363,
+          -5.583360195159912,
+          1
+        ]
+      }
+    },
+    {
+      "text": "मित्र",
+      "direction": "btt",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"मित्र\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"btt\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"मित्र\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"btt\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          -81.25
+        ],
+        [
+          20.6964,
+          75.6679
+        ],
+        [
+          4.98336,
+          0
+        ],
+        [
+          0,
+          -86.9333
+        ]
+      ],
+      "volume": 128.92874917194948,
+      "bounds": {
+        "min": [
+          0,
+          -81.24996185302734,
+          0
+        ],
+        "max": [
+          20.69171905517578,
+          -5.583360195159912,
+          1
+        ]
+      }
+    },
+    {
+      "text": "कु॒",
+      "direction": "ttb",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"कु॒\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ttb\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"कु॒\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"ttb\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          -20.5198
+        ],
+        [
+          12.9562,
+          14.8378
+        ],
+        [
+          6.34992,
+          0
+        ],
+        [
+          0,
+          -65.2
+        ]
+      ],
+      "volume": 73.55308337718863,
+      "bounds": {
+        "min": [
+          0,
+          -20.516639709472656,
+          0
+        ],
+        "max": [
+          12.950039863586426,
+          -5.683320045471191,
+          1
+        ]
+      }
+    },
+    {
+      "text": "कु॒",
+      "direction": "btt",
+      "spacing": 1,
+      "halign": "left",
+      "family": "SCAD Devanagari Fixture",
+      "file": "indic.ttf",
+      "source": "use <indic.ttf> m=textmetrics(\"कु॒\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"btt\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"कु॒\",size=12,font=\"SCAD Devanagari Fixture\",direction=\"btt\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          -20.5198
+        ],
+        [
+          12.9562,
+          14.8378
+        ],
+        [
+          6.34992,
+          0
+        ],
+        [
+          0,
+          -65.2
+        ]
+      ],
+      "volume": 73.55308337718863,
+      "bounds": {
+        "min": [
+          0,
+          -20.516639709472656,
+          0
+        ],
+        "max": [
+          12.950039863586426,
+          -5.683320045471191,
+          1
+        ]
+      }
+    },
+    {
+      "text": "ब्‍ड्‌ढ्धॉ",
+      "family": "SCAD Devanagari Serif Fixture",
+      "file": "indic-Serif.ttf",
+      "direction": "rtl",
+      "spacing": 1,
+      "halign": "left",
+      "source": "use <indic-Serif.ttf> m=textmetrics(\"ब्‍ड्‌ढ्धॉ\",size=12,font=\"SCAD Devanagari Serif Fixture\",direction=\"rtl\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ब्‍ड्‌ढ्धॉ\",size=12,font=\"SCAD Devanagari Serif Fixture\",direction=\"rtl\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0.59904,
+          -4.56732
+        ],
+        [
+          37.0912,
+          19.1516
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          37.0168,
+          0
+        ]
+      ],
+      "volume": 167.77237994982636,
+      "bounds": {
+        "min": [
+          0.6000000238418579,
+          -4.566720008850098,
+          0
+        ],
+        "max": [
+          37.68347930908203,
+          14.583359718322754,
+          1
+        ]
+      }
+    },
+    {
+      "text": "ब्‍ड्‌ढ्धॉ",
+      "family": "SCAD Devanagari Serif Fixture",
+      "file": "indic-Serif.ttf",
+      "direction": "btt",
+      "spacing": 1,
+      "halign": "left",
+      "source": "use <indic-Serif.ttf> m=textmetrics(\"ब्‍ड्‌ढ्धॉ\",size=12,font=\"SCAD Devanagari Serif Fixture\",direction=\"btt\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ब्‍ड्‌ढ्धॉ\",size=12,font=\"SCAD Devanagari Serif Fixture\",direction=\"btt\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          -172.739
+        ],
+        [
+          10.4501,
+          165.129
+        ],
+        [
+          5.05284,
+          0
+        ],
+        [
+          0,
+          -181.416
+        ]
+      ],
+      "volume": 171.23635144619118,
+      "bounds": {
+        "min": [
+          0.002879999577999115,
+          -172.733154296875,
+          0
+        ],
+        "max": [
+          10.444560050964355,
+          -7.616640090942383,
+          1
+        ]
+      }
+    },
+    {
+      "text": "ग्‍स्‍रूः",
+      "family": "SCAD Devanagari Hind Fixture",
+      "file": "indic-Hind.ttf",
+      "direction": "rtl",
+      "spacing": 1,
+      "halign": "left",
+      "source": "use <indic-Hind.ttf> m=textmetrics(\"ग्‍स्‍रूः\",size=12,font=\"SCAD Devanagari Hind Fixture\",direction=\"rtl\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ग्‍स्‍रूः\",size=12,font=\"SCAD Devanagari Hind Fixture\",direction=\"rtl\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          -0.36864,
+          0
+        ],
+        [
+          27.9395,
+          10.7059
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          27.2,
+          0
+        ]
+      ],
+      "volume": 93.4211761068502,
+      "bounds": {
+        "min": [
+          -0.36660000681877136,
+          0,
+          0
+        ],
+        "max": [
+          27.5664005279541,
+          10.699319839477539,
+          1
+        ]
+      }
+    },
+    {
+      "text": "ग्‍स्‍रूः",
+      "family": "SCAD Devanagari Hind Fixture",
+      "file": "indic-Hind.ttf",
+      "direction": "btt",
+      "spacing": 1,
+      "halign": "left",
+      "source": "use <indic-Hind.ttf> m=textmetrics(\"ग्‍स्‍रूः\",size=12,font=\"SCAD Devanagari Hind Fixture\",direction=\"btt\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"ग्‍स्‍रूः\",size=12,font=\"SCAD Devanagari Hind Fixture\",direction=\"btt\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          -97.0043
+        ],
+        [
+          11.4048,
+          89.0268
+        ],
+        [
+          5.70192,
+          0
+        ],
+        [
+          0,
+          -106.733
+        ]
+      ],
+      "volume": 94.57864531221303,
+      "bounds": {
+        "min": [
+          0.002039998769760132,
+          -97.00019836425781,
+          0
+        ],
+        "max": [
+          11.401320457458496,
+          -7.984079837799072,
+          1
+        ]
+      }
+    },
+    {
+      "text": "थ्‍ज्‍ख्‍रूँ",
+      "family": "SCAD Devanagari Hind Fixture",
+      "file": "indic-Hind.ttf",
+      "direction": "rtl",
+      "spacing": 1,
+      "halign": "left",
+      "source": "use <indic-Hind.ttf> m=textmetrics(\"थ्‍ज्‍ख्‍रूँ\",size=12,font=\"SCAD Devanagari Hind Fixture\",direction=\"rtl\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"थ्‍ज्‍ख्‍रूँ\",size=12,font=\"SCAD Devanagari Hind Fixture\",direction=\"rtl\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          -0.36864,
+          0
+        ],
+        [
+          36.9398,
+          16.7194
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          34.6,
+          0
+        ]
+      ],
+      "volume": 152.7577301405451,
+      "bounds": {
+        "min": [
+          -0.36660000681877136,
+          0,
+          0
+        ],
+        "max": [
+          36.5660400390625,
+          16.715639114379883,
+          1
+        ]
+      }
+    },
+    {
+      "text": "थ्‍ज्‍ख्‍रूँ",
+      "family": "SCAD Devanagari Hind Fixture",
+      "file": "indic-Hind.ttf",
+      "direction": "btt",
+      "spacing": 1,
+      "halign": "left",
+      "source": "use <indic-Hind.ttf> m=textmetrics(\"थ्‍ज्‍ख्‍रूँ\",size=12,font=\"SCAD Devanagari Hind Fixture\",direction=\"btt\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"थ्‍ज्‍ख्‍रूँ\",size=12,font=\"SCAD Devanagari Hind Fixture\",direction=\"btt\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          -124.569
+        ],
+        [
+          12.3482,
+          122.605
+        ],
+        [
+          5.70192,
+          0
+        ],
+        [
+          0,
+          -133.417
+        ]
+      ],
+      "volume": 154.50165962301193,
+      "bounds": {
+        "min": [
+          0.002039998769760132,
+          -124.56671905517578,
+          0
+        ],
+        "max": [
+          12.342840194702148,
+          -1.9677599668502808,
+          1
+        ]
+      }
+    },
+    {
+      "text": "र्क्‌",
+      "family": "SCAD Devanagari Hind Fixture",
+      "file": "indic-Hind.ttf",
+      "direction": "ttb",
+      "spacing": 1,
+      "halign": "left",
+      "source": "use <indic-Hind.ttf> m=textmetrics(\"र्क्‌\",size=12,font=\"SCAD Devanagari Hind Fixture\",direction=\"ttb\",spacing=1,halign=\"left\");echo(m.position,m.size,m.offset,m.advance);linear_extrude(1)text(\"र्क्‌\",size=12,font=\"SCAD Devanagari Hind Fixture\",direction=\"ttb\",spacing=1,halign=\"left\",$fn=12);",
+      "metrics": [
+        [
+          0,
+          -22.5695
+        ],
+        [
+          13.5859,
+          18.4704
+        ],
+        [
+          6.79356,
+          0
+        ],
+        [
+          0,
+          -80.05
+        ]
+      ],
+      "volume": 63.58117193870008,
+      "bounds": {
+        "min": [
+          0.002039998769760132,
+          -22.56648063659668,
+          0
+        ],
+        "max": [
+          13.584480285644531,
+          -4.10099983215332,
+          1
+        ]
+      }
+    }
+  ]
+}

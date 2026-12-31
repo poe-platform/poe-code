@@ -709,7 +709,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
             const cy = terminal ? other.end[1] : (other.start[1] + other.end[1]) / 2;
             if (intersects(cx - 20, cy - 20, cx + 20, cy + 20)) penalty += 4;
           }
-          if ((other === element && !["mosfet", "jfet", "potentiometer"].includes(element.kind)) || ["text", "box", "line"].includes(other.kind)) continue;
+          if ((other === element && !["mosfet", "jfet", "potentiometer", "resistor"].includes(element.kind)) || ["text", "box", "line"].includes(other.kind)) continue;
           if (other.kind === "ground" || other.type === "w" || other.kind === "rail" && other.params[0] === 0) {
             const segments: [Point, Point][] = [[other.start, other.end]];
             if (other.kind === "ground") {

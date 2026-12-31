@@ -232,3 +232,14 @@ L 192 240 96 240 1 1 false 5.0 0.0`);
     }
   }
 });
+
+test("stacked resistor values stay outside all resistor bodies", () => {
+  const c = parseCircuit(`<cir>${[240, 272, 304, 336].map(y => `<r x="416 ${y} 480 ${y}" r="1000"/><g x="480 ${y} 496 ${y}"/>`).join("")}</cir>`);
+  const root = parseXml(renderCircuit(c, new CircuitSimulation(c).snapshot()));
+  const labels = root.children.find(e => e.name === "g")!.children.flatMap(e => e.children).filter(e => e.name === "text");
+  expect(labels).toHaveLength(4);
+  for (const label of labels) {
+    const x = Number(label.attributes.find(a => a.name === "x")!.value), y = Number(label.attributes.find(a => a.name === "y")!.value);
+    for (const row of [240, 272, 304, 336]) expect(x + 18 <= 430 || x - 18 >= 466 || y + 3 <= row - 6 || y - 12 >= row + 6).toBe(true);
+  }
+});

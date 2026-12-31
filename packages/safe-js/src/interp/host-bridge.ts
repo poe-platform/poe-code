@@ -242,7 +242,8 @@ export function wrapCallerInjectedBindings(
     if (progress !== undefined) allocation.inputSymbols = hostInputStates.get(progress)!.symbols ??= new Set();
     const state: HostCopyState = { seen: progress === undefined ? new WeakMap<object, SandboxValue>() : hostInputStates.get(progress)!.seen, allocation, progress };
     if (state.seen instanceof Map) for (const [native, copied] of state.seen) {
-      if (isSandboxArrayBuffer(native) && isSandboxArrayBuffer(copied))
+      if (isSandboxArrayBuffer(native) && isSandboxArrayBuffer(copied) ||
+          isSandboxSharedArrayBuffer(native) && isSandboxSharedArrayBuffer(copied))
         (state.float32Buffers ??= new WeakMap()).set(native, copied);
       else if (isNumericTypedArray(native) && isNumericTypedArray(copied))
         (state.float32Buffers ??= new WeakMap()).set(typedArrayStorage(native).buffer, typedArrayStorage(copied).buffer);
@@ -2049,7 +2050,7 @@ function* copyHostValueBody(
   if (isSandboxArrayBuffer(value) || isSandboxSharedArrayBuffer(value)) {
     const existing = state.seen.get(value);
     if (existing !== undefined && progress?.copy === undefined) return existing;
-    if (progress !== undefined && !isSandboxSharedArrayBuffer(value)) progress.kind = "arraybuffer";
+    if (progress !== undefined) progress.kind = "arraybuffer";
     let copy = progress?.copy as ArrayBufferLike | undefined;
     if (copy === undefined) {
       checkHostBufferAllocation(value, undefined, budget, state);

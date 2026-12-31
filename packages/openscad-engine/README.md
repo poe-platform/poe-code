@@ -47,6 +47,7 @@ const geometry = await buildGeometry(scene, { fonts });
 - STL, OFF, OBJ, AMF, 3MF, VRML, POV-Ray, PDF, SVG and DXF export, plus an interactive single-file HTML
   viewer with orbit, zoom, projection controls and image download.
 - Evaluated CSG source export without building meshes or opening geometry assets.
+- Parsed AST source export that preserves declarations and unevaluated expressions.
 
 `parseScad` returns `Statement[]` and preserves include/use declarations for the
 caller. It does not open files, evaluate expressions or create geometry.
@@ -54,6 +55,15 @@ The default limits are 16 MiB of UTF-8 source, one million syntax nodes and 256
 nested parser calls. Set `maxSourceBytes`, `maxNodes` and `maxDepth` to lower
 limits for untrusted input. Invalid syntax throws `ScadSyntaxError` with its
 source location. Undefined string escapes are reported through `onDiagnostic`.
+
+`exportAst(parseScad(source))` writes parsed syntax as SCAD source, preserving
+numeric precision, expression precedence, declaration order and display modifiers.
+It does not evaluate expressions or load libraries and assets. Include/use paths
+remain references; save the result beside the original source to preserve relative
+paths. Comments, including customizer annotations, are not part of the parsed AST.
+Unlike native OpenSCAD's debug AST dump, this export retains duplicate declarations
+and display modifiers instead of normalizing them away. Set `maxOutputBytes`,
+`maxOperations` and `signal` to bound output or cancel serialization.
 
 `evaluateScad` returns the evaluated scene, echo messages and diagnostics.
 Scene nodes contain operation names, evaluated parameters and child nodes;

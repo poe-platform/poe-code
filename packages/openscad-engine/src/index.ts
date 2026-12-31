@@ -12,4 +12,5 @@ export { exportGeometry, type ExportOptions, type SvgOptions } from "./export.js
 export { type PdfOptions } from "./pdf.js";
 export { exportHtml, type HtmlOptions } from "./html.js";
 export { exportCsg, type CsgOptions } from "./scene-export.js";
+export { exportAst, type AstOptions } from "./ast-export.js";
 export { extractParameters, type CustomizerParameter, type ParameterSchema, type ParameterOptions } from "./parameters.js";

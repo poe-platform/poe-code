@@ -55,15 +55,17 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     }
     if (e.kind === "decimal-display") {
       const spacing = e.flags & 1 ? 16 : 32, rotated = Boolean(e.flags & 4096);
-      const width = (rotated ? e.params[0]! : 3) * spacing, height = (rotated ? 3 : e.params[0]!) * spacing;
+      const rows = e.params[2] === 2 ? 2 : e.params[0]!;
+      const width = (rotated ? rows : 3) * spacing, height = (rotated ? 3 : rows) * spacing;
       return [e.start, e.end, ...elementPins(e, circuit.flags),
         [e.start[0] + spacing / 2 + width, e.start[1] - spacing / 2] as const,
         [e.start[0] + spacing / 2 + width, e.start[1] - spacing / 2 + height] as const];
     }
-    if (e.kind === "label" || e.kind === "audio-output") {
-      const label = e.kind === "label" ? e.label : e.params[2] === 1 ? "Audio Out" : `Audio ${e.params[2]}`;
+    if (e.kind === "label" || e.kind === "audio-output" || e.kind === "bus-input") {
+      const bus = e.kind === "bus-input";
+      const label = bus ? String(e.params[1]) : e.kind === "label" ? e.label : e.params[2] === 1 ? "Audio Out" : `Audio ${e.params[2]}`;
       const dx = e.end[0] - e.start[0], dy = e.end[1] - e.start[1], width = Array.from(label.startsWith("/") ? label.slice(1) : label).length * 7.8;
-      const x = e.end[0] + Math.sign(dx) * 8, y = e.end[1] + (dx ? 4 : dy > 0 ? 18 : -8);
+      const x = e.end[0] + Math.sign(dx) * (bus ? 10 : 8), y = e.end[1] + (dx ? 4 : dy > 0 ? 18 : -8);
       labelBoxes.push({ left: x - (dx < 0 ? width : dx ? 0 : width / 2), right: x + (dx > 0 ? width : dx ? 0 : width / 2), top: y - 12, bottom: y + 3 });
     }
     if (e.kind !== "text") return [e.start, e.end, ...elementPins(e, circuit.flags)];
@@ -348,18 +350,20 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     if (element.kind === "decimal-display") {
       const spacing = element.flags & 1 ? 16 : 32, mirrored = Boolean(element.flags & 1024), rotated = Boolean(element.flags & 4096);
       const bodyX = x + spacing / 2, bodyY = y - spacing / 2;
-      const width = (rotated ? element.params[0]! : 3) * spacing, height = (rotated ? 3 : element.params[0]!) * spacing;
+      const bus = element.params[2] === 2, rows = bus ? 2 : element.params[0]!;
+      const width = (rotated ? rows : 3) * spacing, height = (rotated ? 3 : rows) * spacing;
       emit(`<rect x="${bodyX}" y="${bodyY}" width="${width}" height="${height}" rx="8" fill="${palette.surface}" stroke="${palette.border}"/>`);
       const value = (measurement.displayValue ?? 0).toString(element.params[1] === 1 ? 16 : element.params[1] === 2 ? 8 : 10).toUpperCase();
       const size = Math.min(24, (rotated ? width - spacing / 2 : spacing * 1.6) / (value.length * .65));
       emit(text(bodyX + (rotated ? width / 2 : (mirrored ? 1 : 2) * spacing),
         bodyY + (rotated ? (element.flags & 2048 ? 1 : 2) * spacing : height / 2) + size / 3, value, palette.text, size));
       elementPins(element, circuit.flags).forEach(([px, py], bit) => {
+        if (bus && bit > 0) return;
         const bx = rotated ? px : mirrored ? bodyX + width : bodyX;
         const by = rotated ? element.flags & 2048 ? bodyY + height : bodyY : py;
-        emit(`<path d="M${px} ${py}L${bx} ${by}" stroke="${voltageColor(measurement.voltages[bit]!)}"/>`);
+        emit(`<path d="M${px} ${py}L${bx} ${by}" stroke="${bus ? palette.muted : voltageColor(measurement.voltages[bit]!)}"${bus ? ` stroke-width="4" data-bus-width="${element.params[0]}"` : ""}/>`);
         emit(text(rotated ? px : bx + (mirrored ? -1 : 1) * spacing / 2,
-          rotated ? by + (element.flags & 2048 ? -6 : 12) : py + 3, `I${bit}`, palette.muted, 9));
+          rotated ? by + (element.flags & 2048 ? -6 : 12) : py + 3, bus ? `I/${element.params[0]}` : `I${bit}`, palette.muted, 9));
         emit(`<circle cx="${px}" cy="${py}" r="2.5" fill="${measurement.voltages[bit]! > 2.5 ? palette.accent : palette.surface}"/>`);
       });
       emit("</g>"); continue;

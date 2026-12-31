@@ -158,7 +158,7 @@ export function xmlCircuitRecords(source: string, limits: CircuitLimits): { reco
     else if (name === "pt") {
       params = [get("ma", "1000"), get("po", "0.5")]; get("sl");
     } else if (name === "M") params = [get("th", "2.5")];
-    else if (name === "dd") { params = [get("bc", "4"), get("dm", "0")]; get("bi"); }
+    else if (name === "dd") { params = [get("bc", "4"), get("dm", "0"), get("bo", "0")]; get("bi"); }
     else if (name === "ROM") {
       const empty = get("em", "0");
       if (!["0", "1"].includes(empty)) throw new Error("invalid ROM empty-memory flag");

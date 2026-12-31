@@ -104,6 +104,7 @@ describe("HostCallJournal", () => {
         outcome: { status: "fulfilled", value: "done" }
       }));
       const outcome = await journal.reconcile(record, {
+        arguments: [],
         callbacks: new Map([[1, async () => undefined]]),
         replayed: [],
         waitForCallbacks

@@ -2,7 +2,7 @@
 export function mountViewer(): void {
   const canvas = document.querySelector<HTMLCanvasElement>("canvas")!;
   const status = document.querySelector<HTMLElement>("#status")!;
-  const data = JSON.parse(document.querySelector("#model")!.textContent!) as { vertices: number[]; center: number[]; radius: number; flat: boolean };
+  const data = JSON.parse(document.querySelector("#model")!.textContent!) as { vertices: number[]; radius: number; flat: boolean };
   const gl = canvas.getContext("webgl", { antialias: true, alpha: false, preserveDrawingBuffer: true });
   if (!gl) { status.textContent = "This browser could not start the 3D viewer. Enable WebGL and reopen this file."; return; }
   const shader = (type: number, source: string): WebGLShader => {
@@ -13,12 +13,11 @@ export function mountViewer(): void {
   const program = gl.createProgram()!;
   gl.attachShader(program, shader(gl.VERTEX_SHADER, `
     attribute vec3 position; attribute vec3 normal; attribute vec4 color;
-    uniform vec3 center; uniform vec3 right; uniform vec3 up; uniform vec3 eye;
+    uniform vec3 right; uniform vec3 up; uniform vec3 eye;
     uniform float distance; uniform float span; uniform float aspect; uniform float perspective; uniform float isFlat;
     varying vec4 tint;
     void main(){
-      vec3 p=position-center;
-      float x=dot(p,right), y=dot(p,up), z=distance-dot(p,eye);
+      float x=dot(position,right), y=dot(position,up), z=distance-dot(position,eye);
       float near=distance*0.001, far=distance+span*20.0;
       if(perspective>0.5) gl_Position=vec4(x*2.41421356/aspect,y*2.41421356,((far+near)*z-2.0*far*near)/(far-near),z);
       else gl_Position=vec4(x/(span*aspect),y/span,(2.0*z-far-near)/(far-near),1.0);
@@ -34,7 +33,7 @@ export function mountViewer(): void {
     const attribute = gl.getAttribLocation(program, name); gl.enableVertexAttribArray(attribute); gl.vertexAttribPointer(attribute, size, gl.FLOAT, false, 40, offset);
   }
   const uniform = (name: string): WebGLUniformLocation | null => gl.getUniformLocation(program, name);
-  gl.uniform3fv(uniform("center"), data.center); gl.uniform1f(uniform("isFlat"), data.flat ? 1 : 0);
+  gl.uniform1f(uniform("isFlat"), data.flat ? 1 : 0);
   gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
   gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
   let azimuth = -0.98, elevation = 0.51, zoom = 1, perspective = false, frame = 0;

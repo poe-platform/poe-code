@@ -670,6 +670,7 @@ function wrapCallerInjectedFunction(
         const result = executeHostCall(
           issued.record,
           context?.restoredHostCall === undefined ? issued.restored : "continuation",
+          hostArgs,
           () => invokeHostCallback(callOperation, options),
           stackFrames,
           options,
@@ -772,6 +773,7 @@ function invokeHostCallback(invoke: () => unknown, options: HostBridgeOptions): 
 function executeHostCall(
   record: HostCallRecord,
   restored: boolean | "continuation",
+  hostArgs: readonly unknown[],
   invoke: () => unknown,
   stackFrames: readonly string[],
   options: HostBridgeOptions,
@@ -841,6 +843,7 @@ function executeHostCall(
       callbacks === undefined
         ? undefined
         : {
+            arguments: hostArgs,
             callbacks: new Map(callbacks.hostFunctions),
             replayed: callbacks.restored.map((invocation) => ({
               callbackId: invocation.id,

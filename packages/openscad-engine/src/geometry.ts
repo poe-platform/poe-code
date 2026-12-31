@@ -104,13 +104,17 @@ function matchesDimension(geometry: Geometry, dimension: 2 | 3 | undefined, node
   return false;
 }
 
-function* combine(nodes: readonly SceneNode[], operation: "union" | "difference" | "intersection", context: BuildContext, depth: number): Generator<void, Geometry | undefined> {
+function* combine(nodes: readonly SceneNode[], operation: "union" | "difference" | "intersection", context: BuildContext, depth: number, dimension?: 2 | 3): Generator<void, Geometry | undefined> {
   const { budget } = context;
   if (operation === "union") {
     const geometries: Geometry[] = [];
     for (const node of nodes) {
       const geometry = yield* build(node, context, depth);
       if (!geometry) continue;
+      if (dimension !== undefined && geometry.dimension !== dimension) {
+        context.onDiagnostic?.({ severity: "warning", message: `Ignoring ${geometry.dimension}D child object for ${dimension}D operation`, location: node.location });
+        continue;
+      }
       if (!matchesDimension(geometry, geometries[0]?.dimension, node, context)) continue;
       geometries.push(geometry);
     }
@@ -245,17 +249,15 @@ function* build(node: SceneNode, context: BuildContext, depth: number): Generato
       return yield* booleanRegion("union", { dimension: 2, contours }, { dimension: 2, contours: [] }, budget);
     }
     case "linear_extrude": {
-      const child = yield* combine(node.children, "union", context, depth + 1);
-      if (!child) return undefined;
-      if (child.dimension !== 2) throw new TypeError("linear_extrude requires 2D geometry");
+      const child = yield* combine(node.children, "union", context, depth + 1, 2);
+      if (child?.dimension !== 2) return undefined;
       const scale = vector(p.scale, [1, 1, 1], true), twist = number(p.twist, 0);
       const direction = normalize(Array.isArray(p.v) && p.v.length === 3 ? transformVector(p.v, [0, 0, 1], 1) : [0, 0, 1]);
       return yield* linearExtrude(child, number(p.height, 100), direction, p.center === true, twist, p.slices === undefined ? undefined : number(p.slices, 1), [scale[0], scale[1]], p.segments === undefined ? undefined : number(p.segments, 0), quality, budget);
     }
     case "rotate_extrude": {
-      const child = yield* combine(node.children, "union", context, depth + 1);
-      if (!child) return undefined;
-      if (child.dimension !== 2) throw new TypeError("rotate_extrude requires 2D geometry");
+      const child = yield* combine(node.children, "union", context, depth + 1, 2);
+      if (child?.dimension !== 2) return undefined;
       const angle = number(p.angle, 360), start = number(p.start, p.angle === undefined ? 180 : 0);
       if (!Number.isFinite(angle) || !Number.isFinite(start) || angle === 0) return { dimension: 3, vertices: [], faces: [] };
       let min = 0, max = 0;
@@ -372,15 +374,13 @@ function* build(node: SceneNode, context: BuildContext, depth: number): Generato
       return yield* unionRegions(regions, budget);
     }
     case "offset": {
-      const child = yield* combine(node.children, "union", context, depth + 1);
-      if (!child) return undefined;
-      if (child.dimension !== 2) throw new TypeError("offset requires 2D geometry");
+      const child = yield* combine(node.children, "union", context, depth + 1, 2);
+      if (child?.dimension !== 2) return undefined;
       return yield* offsetRegion(child, p.r === undefined ? number(p.delta, 1) : number(p.r, 1), p.r !== undefined || p.delta === undefined, p.chamfer === true, quality, budget);
     }
     case "projection": {
-      const child = yield* combine(node.children, "union", context, depth + 1);
-      if (!child) return undefined;
-      if (child.dimension !== 3) throw new TypeError("projection requires 3D geometry");
+      const child = yield* combine(node.children, "union", context, depth + 1, 3);
+      if (child?.dimension !== 3) return undefined;
       return yield* projectMesh(child, p.cut === true, budget);
     }
     case "resize": {

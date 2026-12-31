@@ -12,6 +12,7 @@ it("stops waiting for joined callbacks when the journal is disposed", async () =
   const record = journal.issue({ moduleId: "host", operation: "read", argumentDigest: "args", policy: "read-side-effect" }).record;
   record.lifecycle = "running";
   const pending = journal.reconcile(record, {
+    arguments: [],
     callbacks: new Map([[1, async () => undefined]]), replayed: [],
     waitForCallbacks: () => { reached(); return callbacks; },
     toSandboxValue: () => { throw new Error("Unexpected conversion"); }

@@ -64,10 +64,14 @@ export function createDateGlobal(
     length: 7,
     call: async (_args, context) => {
       const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
-      if (context?.reflectionFrame !== undefined) context.reflectionFrame.state ??= {phase: "clock"};
-      return budget.allocateString(
-        dateString(createSandboxDate(Number(await clock.call([], context))))
-      );
+      const frame = context?.reflectionFrame;
+      const state = (frame === undefined ? {phase: "clock"} : frame.state ??= {phase: "clock"}) as {phase: string; text?: string};
+      state.text ??= dateString(createSandboxDate(Number(await clock.call([], context))));
+      try {return budget.allocateString(state.text);}
+      catch (error) {
+        if (frame !== undefined && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+        throw error;
+      }
     },
     construct: async (args, context) => {
       const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);

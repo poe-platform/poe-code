@@ -4632,8 +4632,10 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if (node.operation === "Date.create") {
       if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid Date construction frame.");
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
-      fields(progress, ["phase"], phase === "clock" ? [] : ["index", "time", "value", "parts", "prototype", "result", "property", "lookup"]);
+      fields(progress, ["phase"], phase === "clock" ? ["text"] : ["index", "time", "value", "parts", "prototype", "result", "property", "lookup"]);
       if (!["clock", "time", "parse", "prototype", "install"].includes(phase)) throw new TypeError("Invalid Date construction phase.");
+      if (phase === "clock" && Object.hasOwn(progress, "text") && typeof progress.text !== "string")
+        throw new TypeError("Invalid Date call output.");
       if (phase !== "clock") {
         const index = integer(progress.index);
         if (phase === "parse" ? typeof progress.value !== "string" || index > progress.value.length : index !== 0 || progress.value !== undefined)

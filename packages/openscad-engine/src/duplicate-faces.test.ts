@@ -18,7 +18,7 @@ test("does not search for repeated faces in an already closed boundary", () => {
   }
 });
 
-test("retains repeated faces when removing them would leave an open boundary", () => {
+test("rejects solid conversion when removing repeated faces leaves an open boundary", () => {
   const mesh: Mesh = {
     dimension: 3,
     vertices: [[0,0,0], [1,0,0], [0,1,0], [0,0,1]],
@@ -27,7 +27,7 @@ test("retains repeated faces when removing them would leave an open boundary", (
   const execution = repairWinding(mesh, new GeometryBudget({}));
   for (;;) {
     const step = execution.next();
-    if (step.done) { expect(step.value).toBe(mesh); break; }
+    if (step.done) { expect(step.value).toBeUndefined(); break; }
   }
 });
 

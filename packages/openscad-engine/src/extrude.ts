@@ -176,6 +176,7 @@ export function* linearExtrude(region: Region, height: number, direction: Vec3, 
     if (budget.step()) yield;
     point[0] += point[2] * direction[0]; point[1] += point[2] * direction[1]; point[2] *= direction[2];
   }
+  if (result.faces.length) result.closed = true;
   return scale.includes(0) ? yield* weldMesh(result, budget) : result;
 }
 
@@ -205,5 +206,6 @@ export function* rotateExtrude(region: Region, angle: number, start: number, seg
     result.faces.push(face, { vertices: face.vertices.map(i => i + segments * count).reverse() });
   }
   if ((angle < 0) !== negative) for (const face of result.faces) face.vertices.reverse();
+  if (result.faces.length) result.closed = true;
   return yield* weldMesh(result, budget);
 }

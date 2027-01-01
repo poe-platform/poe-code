@@ -38,3 +38,17 @@ test("locates an invalid operand after a valid sibling",async()=>{
   const error=diagnostics.find(d=>d.message.includes("not closed"));
   expect(error?.location.file).toBe("/parts.scad");expect(error?.location.line).toBe(2);
 });
+
+test("validates closed Boolean operands within the existing operation budget",async()=>{
+  const source="union(){polyhedron(points=[[0,0,0],[10,0,0],[0,10,0],[0,0,10]],faces=[[0,1,2],[0,3,1],[0,2,3],[1,3,2]]);translate([20,0,0])cube(1);}";
+  const mesh=await buildGeometry((await evaluateScad(source)).scene,{maxOperations:240});
+  if(mesh?.dimension!==3)throw new Error("Expected a mesh");
+  expect(meshVolume(mesh)).toBeCloseTo(1+1000/6,8);
+});
+
+test("keeps closed extruded text within its original operation budget",async()=>{
+  const source='union(){linear_extrude(2)union(){text("A");translate([0,-8])text("B");}translate([100,0,0])cube(1);}';
+  const mesh=await buildGeometry((await evaluateScad(source)).scene,{maxOperations:60000});
+  if(mesh?.dimension!==3)throw new Error("Expected a mesh");
+  expect(meshVolume(mesh)).toBeGreaterThan(100);
+});

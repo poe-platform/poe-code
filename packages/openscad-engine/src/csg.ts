@@ -1,7 +1,7 @@
 import { cross, dot, meshBounds, normalize, subtract, transformMesh, type Color, type Matrix, type Mesh, type Vec3 } from "./mesh.js";
 import type { GeometryBudget } from "./geometry-budget.js";
 import { cube } from "./primitives.js";
-import { conformMesh, hasOpenBoundary, repairWinding } from "./topology.js";
+import { conformMesh, repairWinding } from "./topology.js";
 
 interface Plane { normal: Vec3; distance: number }
 interface Polygon { points: Vec3[]; plane: Plane; color?: Color; cut?: boolean }
@@ -349,12 +349,11 @@ function invert(tree: BspNode): void {
 function* orientSolid(mesh: Mesh, budget: GeometryBudget): Generator<void, Mesh | undefined> {
   // Constructed solids retain their proven orientation and classification.
   if (mesh.convex || classifiers.has(mesh) || separatedUnions.has(mesh)) return mesh;
-  mesh = yield* repairWinding(mesh, budget);
-  if (yield* hasOpenBoundary(mesh, budget)) {
-    // Split T-junctions before deciding that the geometric surface is open.
-    mesh = yield* conformMesh(mesh, budget);
-    if (yield* hasOpenBoundary(mesh, budget)) return undefined;
-  }
+  let repaired = mesh.closed ? mesh : yield* repairWinding(mesh, budget);
+  // Split T-junctions before deciding that the geometric surface is open.
+  if (!repaired) repaired = yield* repairWinding(yield* conformMesh(mesh, budget), budget);
+  if (!repaired) return undefined;
+  mesh = repaired;
   const origin = mesh.vertices[0];
   let volume = 0;
   for (const face of mesh.faces) {
@@ -577,7 +576,7 @@ export function* booleanMesh(operation: "union" | "difference" | "intersection",
   if (separatingAxis !== undefined && operation !== "union") return operation === "difference" ? left : { dimension: 3, vertices: [], faces: [] };
   if (separatingAxis !== undefined) {
     budget.allocate(left.vertices.length + right.vertices.length, left.faces.length + right.faces.length);
-    const result: Mesh = { dimension: 3, vertices: [...left.vertices, ...right.vertices], faces: [...left.faces] };
+    const result: Mesh = { dimension: 3, vertices: [...left.vertices, ...right.vertices], faces: [...left.faces], closed: true };
     for (const face of right.faces) {
       if (budget.step(face.vertices.length)) yield;
       result.faces.push({ ...face, vertices: face.vertices.map(i => i + left.vertices.length) });
@@ -637,6 +636,7 @@ export function* booleanMesh(operation: "union" | "difference" | "intersection",
         ...(polygon.cut || operation === "difference" && tree === b ? { cut: true } : {}) });
     }
   }
+  if (result.faces.length) result.closed = true;
   if (!result.convex) {
     classifier.bounds = meshBounds(result);
     classifiers.set(result, classifier);

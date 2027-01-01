@@ -1,41 +1,24 @@
 import { cross, dot, meshBounds, normalize, subtract, type Face, type Mesh, type Vec2, type Vec3 } from "./mesh.js";
 import type { GeometryBudget } from "./geometry-budget.js";
 
-/** An edge incident to only one face cannot bound a solid. */
-export function* hasOpenBoundary(mesh: Mesh, budget: GeometryBudget): Generator<void, boolean> {
-  const edges = new Map<string, number>();
-  for (const face of mesh.faces) for (let i = 0; i < face.vertices.length; i++) {
-    if (budget.step()) yield;
-    const a = face.vertices[i]!, b = face.vertices[(i + 1) % face.vertices.length]!;
-    if (a === b) continue;
-    const key = a < b ? `${a},${b}` : `${b},${a}`;
-    edges.set(key, (edges.get(key) ?? 0) + 1);
-  }
-  for (const count of edges.values()) {
-    if (budget.step()) yield;
-    if (count === 1) return true;
-  }
-  return false;
-}
-
 /** Repair inconsistent winding only when every edge bounds two faces. Raw
- * polyhedra keep their supplied winding until used as solid operands. */
-export function* repairWinding(mesh: Mesh, budget: GeometryBudget): Generator<void, Mesh> {
+ * polyhedra keep their supplied winding until used as solid operands.
+ * An open boundary cannot be repaired into a solid and returns undefined. */
+export function* repairWinding(mesh: Mesh, budget: GeometryBudget): Generator<void, Mesh | undefined> {
   const original = mesh;
   const edges = new Map<string, { face: number; forward: boolean }[]>();
   for (let attempt = 0; ; attempt++) {
     edges.clear();
     let repeated = false;
-    boundary: for (const [face, polygon] of mesh.faces.entries()) for (let i = 0; i < polygon.vertices.length; i++) {
+    for (const [face, polygon] of mesh.faces.entries()) for (let i = 0; i < polygon.vertices.length; i++) {
       if (budget.step()) yield;
       const a = polygon.vertices[i]!, b = polygon.vertices[(i + 1) % polygon.vertices.length]!;
       if (a === b) continue;
       const key = a < b ? `${a},${b}` : `${b},${a}`, incident = edges.get(key) ?? [];
       incident.push({ face, forward: a < b }); edges.set(key, incident);
-      if (incident.length > 2) { repeated = true; break boundary; }
+      if (incident.length > 2) repeated = true;
     }
-    if (!repeated) break;
-    if (attempt) return original;
+    if (!repeated || attempt) break;
     // Search for repeated faces only when edge incidence requires it. Keep
     // the input intact unless removing them proves a closed solid boundary.
     const unique = new Map<string, Face>();
@@ -48,16 +31,18 @@ export function* repairWinding(mesh: Mesh, budget: GeometryBudget): Generator<vo
       const key = vertices.map((_, i) => vertices[(start + direction * i + vertices.length) % vertices.length]).join(",");
       if (!unique.has(key)) unique.set(key, face);
     }
-    if (unique.size === mesh.faces.length) return original;
+    if (unique.size === mesh.faces.length) break;
     budget.allocate(0, unique.size);
     mesh = { ...mesh, faces: [...unique.values()] };
   }
-  let inconsistent = false;
+  let inconsistent = false, nonManifold = false;
   for (const incident of edges.values()) {
     if (budget.step()) yield;
-    if (incident.length !== 2) return original;
-    inconsistent ||= incident[0]!.forward === incident[1]!.forward;
+    if (incident.length === 1) return undefined;
+    if (incident.length !== 2) nonManifold = true;
+    else inconsistent ||= incident[0]!.forward === incident[1]!.forward;
   }
+  if (nonManifold) return original;
   if (!inconsistent) return mesh;
   const adjacent: { face: number; reverse: boolean }[][] = Array.from({ length: mesh.faces.length }, () => []);
   for (const incident of edges.values()) {

@@ -1066,7 +1066,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         const sides = [...candidates];
         for (const shift of [-20, 20, -40, 40]) for (const side of sides) {
           candidates.push([side[0]!, side[1]! + shift]);
-          if (element.kind === "mosfet" || element.kind === "jfet" || element.kind === "potentiometer" || element.kind === "resistor" || element.kind === "capacitor" || element.kind === "diode" || element.kind === "led" || element.kind === "rail" && element.params[0] === 0) candidates.push([side[0]! + shift, side[1]!]);
+          if (element.kind === "mosfet" || element.kind === "jfet" || element.kind === "potentiometer" || element.kind === "resistor" || element.kind === "capacitor" || element.kind === "crystal" || element.kind === "diode" || element.kind === "led" || element.kind === "rail" && element.params[0] === 0) candidates.push([side[0]! + shift, side[1]!]);
         }
         for (const candidate of candidates) {
           const box = { left: candidate[0]! - halfWidth, right: candidate[0]! + halfWidth, top: candidate[1]! - (element.kind === "capacitor" && fontSize < 12 ? fontSize * .8 : fontSize), bottom: candidate[1]! + (element.kind === "capacitor" ? fontSize / 4 : 3) };
@@ -1087,6 +1087,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
           let penalty = (12 - fontSize) / 2 + labelBoxes.filter(b => intersects(b.left, b.top, b.right, b.bottom)).length * 10000;
           if (element.kind === "rail" && element.params[0] === 0 && hitsSegment(element.start, element.end)) penalty += 100;
           if (element.kind === "capacitor" || element.kind === "resistor") penalty += Math.hypot(candidate[0]! - mx, candidate[1]! - my) / 10;
+          if (element.kind === "crystal") penalty += Math.hypot(Math.max(box.left - mx, mx - box.right, 0), Math.max(box.top - my, my - box.bottom, 0)) / 10;
           if (penalty >= best) continue;
           for (const other of circuit.elements) {
             // Remaining collision costs are nonnegative; this candidate cannot recover.
@@ -1133,11 +1134,13 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
                   if (hitsSegment(platePoint(4 + 4 * (height / 13) ** 2, height), platePoint(4 + 4 * ((height + 1) / 13) ** 2, height + 1), 1)) penalty += 1000;
               } else if (hitsSegment(platePoint(4, -13), platePoint(4, 13), 1)) penalty += 1000;
             }
-            if (other.kind === "diode" || other.kind === "led" || other.kind === "resistor") {
+            if (other.kind === "diode" || other.kind === "led" || other.kind === "resistor" || other.kind === "crystal") {
               const dx = other.end[0] - other.start[0], dy = other.end[1] - other.start[1], length = Math.hypot(dx, dy) || 1;
               const cx = (other.start[0] + other.end[0]) / 2, cy = (other.start[1] + other.end[1]) / 2;
               const half = Math.min(18, length / 2);
-              const corners = other.kind === "resistor" ? [[-half, -6], [half, 6]] : [[-10, other.kind === "led" ? -25 : -12], [other.kind === "led" ? 20 : 10, 12]];
+              const corners = other.kind === "resistor" ? [[-half, -6], [half, 6]]
+                : other.kind === "crystal" ? [[-12, -16], [12, 16]]
+                : [[-10, other.kind === "led" ? -25 : -12], [other.kind === "led" ? 20 : 10, 12]];
               const points = corners.flatMap(([x]) => corners.map(([, y]) => [cx + x! * dx / length - y! * dy / length, cy + x! * dy / length + y! * dx / length]));
               if (intersects(Math.min(...points.map(p => p[0]!)) - 2, Math.min(...points.map(p => p[1]!)) - 2,
                 Math.max(...points.map(p => p[0]!)) + 2, Math.max(...points.map(p => p[1]!)) + 2)) penalty += 100;
@@ -1152,8 +1155,8 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
               const cy = terminal ? other.end[1] : (other.start[1] + other.end[1]) / 2;
               if (intersects(cx - 20, cy - 20, cx + 20, cy + 20)) penalty += 4;
             }
-            if ((other === element && !["mosfet", "jfet", "potentiometer", "resistor", "capacitor", "diode", "led"].includes(element.kind)) || ["text", "box", "line"].includes(other.kind)) continue;
-            if (other.kind === "capacitor" || other.kind === "ground" || other.kind === "wire" || other.kind === "rail" && other.params[0] === 0) {
+            if ((other === element && !["mosfet", "jfet", "potentiometer", "resistor", "capacitor", "crystal", "diode", "led"].includes(element.kind)) || ["text", "box", "line"].includes(other.kind)) continue;
+            if (other.kind === "capacitor" || other.kind === "crystal" || other.kind === "ground" || other.kind === "wire" || other.kind === "rail" && other.params[0] === 0) {
               const segments: [Point, Point][] = [[other.start, other.end]];
               if (other.type === "rw") {
                 // Routed wires reserve their actual segments, not the empty rectangle

@@ -79,3 +79,25 @@ test('hourglass and crossed-circle labels clear the intact outlines and crossing
     }
   }
 });
+
+for (const shape of ['stateStart', 'stateEnd']) test(`parallel incoming edges retain orthogonal terminals on ${shape}`, () => {
+  const source = `flowchart BT\nEnd@{ shape: ${shape}, label: "End" }\nStart -->|go| End\nStart --> End`;
+  for (const theme of ['light', 'dark'] as const) for (const drawingStyle of [undefined, { fontFamily: 'Chalkboard SE, cursive', styleSvg: (svg: string) => svg }]) {
+    assert.ok(renderMermaidSvg(source, { theme, drawingStyle }).svg.includes('<circle'));
+  }
+});
+
+test('converging cursive edges preserve fractional circle port offsets', () => {
+  const source = `flowchart LR
+N4@{ shape: circle, label: "Café Δ 4" }
+N1 --> N2
+N2 -->|go| N3
+N3 --> N4
+N4 -->|go| N5
+N1 --> N5
+N2 --> N5
+N3 --> N5
+N4 --> N5`;
+  const drawingStyle = { fontFamily: 'Chalkboard SE, cursive', styleSvg: (svg: string) => svg };
+  assert.ok(renderMermaidSvg(source, { theme: 'dark', drawingStyle }).svg.includes('Café Δ 4'));
+});

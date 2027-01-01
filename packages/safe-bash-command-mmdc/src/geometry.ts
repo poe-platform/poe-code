@@ -240,9 +240,10 @@ export function buildRoundedOrthogonalPath(
   // Deduplicate consecutive identical points
   const pts: Point[] = [];
   for (const p of rawPoints) {
+    const point = { x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100 };
     const prev = pts[pts.length - 1];
-    if (!prev || Math.hypot(p.x - prev.x, p.y - prev.y) > 0.25) {
-      pts.push({ x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100 });
+    if (!prev || point.x !== prev.x || point.y !== prev.y) {
+      pts.push(point);
     }
   }
   if (pts.length < 2) {

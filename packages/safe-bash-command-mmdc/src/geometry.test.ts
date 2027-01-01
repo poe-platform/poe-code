@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { verifySceneGeometry } from "./geometry.js";
+import { buildRoundedOrthogonalPath, verifySceneGeometry } from "./geometry.js";
 import { layoutMermaid } from "./layout.js";
 import { parseMermaid } from "./parser.js";
 
@@ -171,5 +171,15 @@ describe("geometry invariants and flowchart layout/routing", () => {
       assert.ok(scene.width > 100 && scene.height > 80);
       assert.equal(scene.padding, 32);
     });
+  }
+});
+
+it('preserves subpixel orthogonal turns while deduplicating serialized points', () => {
+  for (const offset of [0.01, 0.2]) {
+    const points = [{ x: 0, y: 0 }, { x: 0, y: 20 }, { x: offset, y: 20 }, { x: offset, y: 50 }];
+    const path = buildRoundedOrthogonalPath([...points, { x: offset + 0.001, y: 50 }], 8, 'none', 'arrow');
+    assert.deepEqual(path.points, points);
+    const [before, end] = path.points.slice(-2);
+    assert.equal(before!.x, end!.x);
   }
 });

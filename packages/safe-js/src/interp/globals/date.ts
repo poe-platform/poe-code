@@ -223,12 +223,23 @@ export function createDateGlobal(
       const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
       const receiver = context?.thisValue;
       if (!isSandboxDate(receiver)) throw new TypeError("Date#toTemporalInstant requires a Date receiver.");
-      const result = createSandboxTemporalInstant(BigInt(dateTime(receiver)) * 1000000n);
-      setSandboxPrototype(result, getFunctionRealmPrototype(toTemporalInstant, "Temporal.Instant", null), budget);
-      createDataCheckpoint(budget, context)(result, 0, true);
-      return result;
+      const frame = context?.reflectionFrame;
+      const state = (frame?.state ?? {}) as {result?: SandboxValue; lookup?: {value?: SandboxValue; depth?: number}};
+      if (frame !== undefined) frame.state = state;
+      const release = retainValues(budget, () => [state]);
+      try {
+        state.result ??= createSandboxTemporalInstant(BigInt(dateTime(receiver)) * 1000000n);
+        setSandboxPrototype(state.result as object, getFunctionRealmPrototype(toTemporalInstant, "Temporal.Instant", null), budget, true, state.lookup ??= {});
+        createDataCheckpoint(budget, context)(state.result, 0, true);
+        return state.result;
+      } catch (error) {
+        if (frame?.state === state && state.result !== undefined && isFatalSandboxError(error) && error.budget === "dataSize")
+          resumableBudgetErrors.add(error);
+        throw error;
+      } finally {release();}
     }
   });
+  reflectionMethods.set(toTemporalInstant, "Date.toTemporalInstant");
   methods.set("toTemporalInstant", toTemporalInstant);
   methods.set(Symbol.toPrimitive, createSandboxClosure({
     guest: true,

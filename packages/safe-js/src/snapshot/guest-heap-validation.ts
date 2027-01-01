@@ -5553,14 +5553,14 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     const zonedProjection = ["Temporal.ZonedDateTime.startOfDay", "Temporal.ZonedDateTime.toInstant",
       "Temporal.ZonedDateTime.toPlainDate", "Temporal.ZonedDateTime.toPlainTime", "Temporal.ZonedDateTime.toPlainDateTime"].includes(String(node.operation));
-    if (zonedProjection) validateZonedProjection();
-    function validateZonedProjection(): void {
+    if (zonedProjection || node.operation === "Date.toTemporalInstant") validateTemporalProjection();
+    function validateTemporalProjection(): void {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined || node.call !== undefined)
-        throw new TypeError("Invalid ZonedDateTime conversion frame.");
+        throw new TypeError("Invalid Temporal conversion frame.");
       const progress = record(reference(node.state, ["object"]).entries);
       fields(progress, ["result"], ["lookup"]);
       reference(progress.result, [node.operation === "Temporal.ZonedDateTime.startOfDay" ? "guest-temporal-zoned-date-time"
-        : node.operation === "Temporal.ZonedDateTime.toInstant" ? "guest-temporal-instant"
+        : node.operation === "Temporal.ZonedDateTime.toInstant" || node.operation === "Date.toTemporalInstant" ? "guest-temporal-instant"
         : node.operation === "Temporal.ZonedDateTime.toPlainDate" ? "guest-temporal-plain-date"
         : node.operation === "Temporal.ZonedDateTime.toPlainTime" ? "guest-temporal-plain-time" : "guest-temporal-plain-date-time"]);
       if (progress.lookup !== undefined) {

@@ -451,6 +451,22 @@ function* retainClassifier(tree: BspNode, budget: GeometryBudget): Generator<voi
   return { tree: root };
 }
 
+/** Face colors leave solid membership and component partitions unchanged. */
+export function* colorSolid(mesh: Mesh, color: Color, budget: GeometryBudget): Generator<void, Mesh> {
+  const result: Mesh = { ...mesh, faces: [] };
+  budget.allocate(0, mesh.faces.length);
+  for (const face of mesh.faces) {
+    if (budget.step()) yield;
+    result.faces.push({ ...face, color: face.color ?? color });
+  }
+  const classifier = classifiers.get(mesh);
+  if (classifier) classifiers.set(result, classifier);
+  const separated = separatedUnions.get(mesh);
+  if (separated) separatedUnions.set(result, { ...separated,
+    front: yield* colorSolid(separated.front, color, budget), back: yield* colorSolid(separated.back, color, budget) });
+  return result;
+}
+
 /** Affine transforms preserve solid membership when their inverse exists. */
 export function* transformSolid(mesh: Mesh, matrix: Matrix, budget: GeometryBudget): Generator<void, Mesh> {
   const result = yield* transformMesh(mesh, matrix, budget);

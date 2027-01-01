@@ -8,7 +8,7 @@ import { importAmf } from "./amf.js";
 import { textRegion } from "./text.js";
 import { OpenTypeFont } from "./opentype.js";
 import { surfaceMesh } from "./surface.js";
-import { booleanMesh, transformSolid } from "./csg.js";
+import { booleanMesh, colorSolid, transformSolid } from "./csg.js";
 import { GeometryBudget, type GeometryOptions } from "./geometry-budget.js";
 import { sinDegrees, cosDegrees, fragments } from "./math.js";
 import { booleanRegion, regionArea, transformRegion, unionRegions } from "./regions.js";
@@ -424,10 +424,7 @@ function* build(node: SceneNode, context: BuildContext, depth: number, hullInput
       }
       if (!color) return child;
       if (child.dimension === 2) return { ...child, color: child.color ?? color };
-      budget.allocate(0, child.faces.length);
-      const faces = [];
-      for (const face of child.faces) { if (budget.step()) yield; faces.push({ ...face, color: face.color ?? color }); }
-      return { ...child, faces };
+      return yield* colorSolid(child, color, budget);
     }
     case "fill": {
       const child = yield* combine(node.children, "union", context, depth + 1);

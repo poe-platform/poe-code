@@ -44,7 +44,9 @@ export function* triangulateRegion(region: Region, budget: GeometryBudget): Gene
     return edge.a[0] + (y - edge.a[1]) * (edge.b[0] - edge.a[0]) / (edge.b[1] - edge.a[1]);
   };
   const crossing = new Set<number>();
+  let previous = new Map<string, Slab>();
   for (let i = 0; i + 1 < ys.length; i++) {
+    const next = new Map<string, Slab>();
     for (const index of starts[i]!) {
       if (budget.step()) yield;
       crossing.add(index);
@@ -65,11 +67,24 @@ export function* triangulateRegion(region: Region, budget: GeometryBudget): Gene
       const bottom: [number, number] = [xAt(a, ys[i]!), xAt(b, ys[i]!)];
       const top: [number, number] = [xAt(a, ys[i + 1]!), xAt(b, ys[i + 1]!)];
       if (bottom[1] - bottom[0] <= epsilon && top[1] - top[0] <= epsilon) continue;
-      budget.allocate(4, 0);
-      slabs.push({ lower: i, upper: i + 1, bottom, top });
-      for (const x of bottom) levels[i]!.add(x);
-      for (const x of top) levels[i + 1]!.add(x);
+      // An event elsewhere in the region does not change this trapezoid.
+      // Extend it while both boundary edges remain the same, instead of
+      // propagating every glyph or hole's heights across the whole profile.
+      const key = `${active[j]},${active[j + 1]}`;
+      let slab = previous.get(key);
+      if (slab) { slab.upper = i + 1; slab.top = top; }
+      else {
+        budget.allocate(4, 0);
+        slab = { lower: i, upper: i + 1, bottom, top }; slabs.push(slab);
+      }
+      next.set(key, slab);
     }
+    previous = next;
+  }
+  for (const slab of slabs) {
+    if (budget.step()) yield;
+    for (const x of slab.bottom) levels[slab.lower]!.add(x);
+    for (const x of slab.top) levels[slab.upper]!.add(x);
   }
   const cuts = levels.map(level => [...level].sort((a, b) => a - b));
   const indices = new Map<string, number>();

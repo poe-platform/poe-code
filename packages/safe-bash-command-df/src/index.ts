@@ -313,6 +313,16 @@ function available(total: number | null, used: number | null, supplied: number |
 
 function formatPct(used: number | null, available: number | null): string {
   if (used === null || available === null || used + available === 0) return "-";
+  if (Number.isInteger(used) && Number.isInteger(available)) {
+    let numerator = BigInt(used) * 100n;
+    let denominator = BigInt(used) + BigInt(available);
+    if (denominator < 0n) {
+      numerator = -numerator;
+      denominator = -denominator;
+    }
+    const pct = numerator / denominator + (numerator % denominator > 0n ? 1n : 0n);
+    return pct < 0n ? "-" : `${pct}%`;
+  }
   const pct = Math.ceil(used * 100 / (used + available));
   return pct < 0 ? "-" : `${pct}%`;
 }

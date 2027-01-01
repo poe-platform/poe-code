@@ -283,8 +283,10 @@ export function* triangulateFace(mesh: Mesh, face: Face, budget: GeometryBudget)
         const p = points.get(a)!, q = points.get(b)!;
         return p[0] - q[0] || p[1] - q[1];
       };
+      // Cocircular projections have two valid diagonals. Native tessellation
+      // breaks that tie in the face's directed plane, including its winding.
       const alternate = determinant > error || Math.abs(determinant) <= error
-        && compare(compare(a, c) < 0 ? a : c, compare(b, d) < 0 ? b : d) < 0;
+        && sign * compare(compare(a, c) < 0 ? a : c, compare(b, d) < 0 ? b : d) < 0;
       budget.allocate(0, 2);
       return alternate
         ? [{ ...face, vertices: [a, b, d] }, { ...face, vertices: [b, c, d] }]

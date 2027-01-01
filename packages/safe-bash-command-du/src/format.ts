@@ -12,8 +12,8 @@ export interface Format {
 export function blockSize(value: string, allowZero = false): Format {
   const grouping = value.startsWith("'");
   if (grouping) value = value.slice(1);
-  if (value === "human-readable") return { unit: 1n, suffix: "", human: 1024, grouping };
-  if (value === "si") return { unit: 1n, suffix: "", human: 1000, grouping };
+  if (value && "human-readable".startsWith(value)) return { unit: 1n, suffix: "", human: 1024, grouping };
+  if (value && "si".startsWith(value)) return { unit: 1n, suffix: "", human: 1000, grouping };
   const match = /^(0[xX][0-9a-fA-F]+|0[0-7]*|[1-9][0-9]*)?([kKmMGTPEZYRQ]?)(iB|B)?$/u.exec(value);
   if (!match || (!match[1] && !match[2]) || (match[3] && !match[2])) throw new UsageError(`invalid block size '${value}'`);
   const number = match[1] ?? "1";

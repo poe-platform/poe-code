@@ -11954,6 +11954,14 @@ export class Runtime {
           const assignVisibleElement = !compound && globalBindings?.has(targetName)
             && (indexed || indexedLocal && !associativeDeclaration);
           if (indexedLocal && (!locals || existingLocal || inheritLocal) && current && current.associative !== associativeDeclaration) {
+            // Inheritance establishes the local even when its requested type is
+            // rejected. Retaining the caller makes subsequent writes copy-on-write.
+            if (localDeclaration && !existingLocal) {
+              const saved = assignments.get(targetName) ?? saveVariable(state, targetName);
+              if (!typedSavedVariables.has(saved)) await this.prepareVariable(state, targetName, saved);
+              locals!.set(targetName, saved);
+              assignments.delete(targetName);
+            }
             await this.diagnostic(context, `${context.command}: ${targetName}: indexed array: cannot convert array kind`);
             status = 1;
             continue;

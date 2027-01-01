@@ -32,7 +32,7 @@ for (const [name, initialize, declaration, assignment, before, after] of [
 
 for (const [declaration, stdout] of [
   ["local -a x; local -Ai x", 'status=1\ndeclare -a x=([0]="2+3")\ndeclare -a x=([0]="first" [1]="last")\n'],
-  ["local -IAi x", 'status=1\ndeclare -a x=([0]="2+3" [1]="last")\ndeclare -a x=([0]="2+3" [1]="last")\n'],
+  ["local -IAi x", 'status=1\ndeclare -a x=([0]="2+3" [1]="last")\ndeclare -a x=([0]="first" [1]="last")\n'],
 ] as const) {
   test(`rejected local array kind preserves inherited attributes: ${declaration}`, async context => {
     const { shell } = setup();

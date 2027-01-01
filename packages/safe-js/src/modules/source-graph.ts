@@ -11,7 +11,7 @@ import {createModuleNamespace, moduleNamespaceBindings, moduleNamespaceScopes} f
 import {setSandboxPrototype} from "../interp/object-model.js";
 import type {SandboxObject, SandboxValue, SandboxPromise} from "../interp/values.js";
 import {awaitWithSignal} from "../interp/cancel.js";
-import {SandboxJobQueue, suspendJob} from "../interp/jobs.js";
+import {SandboxJobQueue, captureJobContext, suspendJob} from "../interp/jobs.js";
 import {runResources} from "../interp/resources.js";
 import {SnapshotNotReadyError} from "../snapshot/not-ready.js";
 import {invokeBuiltinClosure} from "../interp/builtin-call.js";
@@ -437,6 +437,7 @@ export class SourceModuleGraph {
   }
 
   import(specifier: string, referrer: string, capability?: SourceImportCapability, attributes: Array<[string, string]> = []): Promise<SandboxObject> {
+    const withJob = captureJobContext();
     const group = importGroupContext.getStore();
     const pendingGroup = group === undefined ? undefined : this.importGroups.get(group);
     const continuation = capability === undefined ? undefined : {specifier, referrer, capability, group, ...(attributes.length === 0 ? {} : {attributes})};
@@ -455,7 +456,7 @@ export class SourceModuleGraph {
         else await this.link(entry);
       }
       this.resume();
-      await this.evaluate(entry);
+      await withJob(() => this.evaluate(entry));
       await this.jobs.drain();
       return this.namespace(entry);
     })();
@@ -527,6 +528,7 @@ export class SourceModuleGraph {
   }
 
   async evaluateSource(source: SourceModule, beforeEvaluation?: (module: Module) => void): Promise<SandboxObject> {
+    const withJob = captureJobContext();
     this.entry = source.id;
     this.entryGroup = importGroupContext.getStore();
     const restored = this.restored;
@@ -542,7 +544,7 @@ export class SourceModuleGraph {
       else await this.link(entry);
     }
     if (entry.parsed !== undefined) beforeEvaluation?.(entry.parsed.module);
-    await this.evaluate(entry);
+    await withJob(() => this.evaluate(entry));
     await this.jobs.drain();
     return this.namespace(entry);
   }
@@ -1024,6 +1026,7 @@ export class SourceModuleGraph {
   private start(record: RecordEntry, ancestors = new Set<RecordEntry>()): Promise<void> {
     if (ancestors.has(record)) return Promise.resolve();
     if (record.traversal !== undefined) return record.traversal;
+    const withJob = captureJobContext();
     record.group = importGroupContext.getStore();
     let fulfilled!: () => void;
     let rejected!: (reason: unknown) => void;
@@ -1053,7 +1056,7 @@ export class SourceModuleGraph {
         const request = requests[record.dependencyIndex]!;
         const dependency = record.dependencies.get(request)!;
         if (!isRecord(dependency)) continue;
-        if (!next.has(dependency)) await this.start(dependency,next);
+        if (!next.has(dependency)) await withJob(() => this.start(dependency,next));
         if (dependency.onStack) record.dfsAncestor=Math.min(record.dfsAncestor!,dependency.dfsAncestor!);
         const required=dependency.onStack ? dependency : dependency.cycleRoot ?? dependency;
         if (required.failure !== undefined) throw required.failure.reason;
@@ -1064,12 +1067,12 @@ export class SourceModuleGraph {
       const dependencies = record.waitingOn.map(dependency => dependency.evaluation!);
       record.async = (record.parsed?.hasTLA === true) || dependencies.length > 0;
       if (dependencies.length > 0) {
-        void Promise.all(dependencies).then(() => this.execute(record,"evaluate")).then(complete,fail);
+        void Promise.all(dependencies).then(() => withJob(() => this.execute(record,"evaluate"))).then(complete,fail);
       } else if (record.parsed?.hasTLA === true) {
         let suspend!: () => void, rejectPrefix!: (reason: unknown) => void;
         const prefix = new Promise<void>((resolve, reject) => {suspend=resolve; rejectPrefix=reject;});
         const execution = record.execution;
-        void this.execute(record,"evaluate",suspend).then(complete, reason => {
+        void withJob(() => this.execute(record,"evaluate",suspend)).then(complete, reason => {
           fail(reason);
           if (isFatalSandboxError(reason) && reason.code === "budgetExceeded" || this.options.signal?.aborted) rejectPrefix(reason);
         }).then(suspend);
@@ -1077,7 +1080,7 @@ export class SourceModuleGraph {
         // token while waiting for that frame to reach its first actual await.
         await (execution === undefined ? prefix : suspendJob(prefix));
       } else {
-        await this.execute(record,"evaluate");
+        await withJob(() => this.execute(record,"evaluate"));
         complete();
       }
       if (record.dfsIndex === record.dfsAncestor) {

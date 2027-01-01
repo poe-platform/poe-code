@@ -489,7 +489,8 @@ const dispatchTable: DispatchTable = {
         const specifier = state.specifier!;
         const environment = context.scope.lookupModuleEnvironment();
         if (environment === undefined) throw new Error(`Unknown module '${specifier}'. No modules are registered.`);
-        namespace = importModuleNamespace(environment,specifier,context.sourceReference?.referrer ?? context.scope.lookupModuleId(),capability,importAttributes);
+        const load = () => importModuleNamespace(environment,specifier,context.sourceReference?.referrer ?? context.scope.lookupModuleId(),capability,importAttributes);
+        namespace = context.withJob === undefined ? load() : context.withJob(load);
       } catch (error) {await suspendBudgetFailure(error, node, context);}
       if (namespace instanceof Promise) {
         void namespace.then(

@@ -1293,12 +1293,13 @@ export class CircuitSimulation {
         diodeVoltages[i] = target;
       }
     }
-    const recoverBipolar = !hasFet && iteration >= Math.floor(Math.min(100, this.limits.maxIterations) / 2)
+    const recoverBipolar = !hasFet && iteration >= Math.floor(maxIterations / 2)
       && bipolarVoltages.some(voltages => voltages.length > 0);
     // At a hysteresis knee the previous operating point can trap Newton's
-    // method. Try the opposite transistor bias within the remaining budget;
-    // the guess must still solve the original circuit equations.
-    if (!hasFet && iteration > 0 && iteration === Math.floor(Math.min(100, this.limits.maxIterations) / 2)) {
+    // method. Reserve half the actual attempt budget for that recovery, rather
+    // than interrupting saved-bias startup that still settles after 50 solves.
+    // The new guess must still solve the original circuit equations.
+    if (!hasFet && iteration > 0 && iteration === Math.floor(maxIterations / 2)) {
       for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "transistor") {
         const [base = -1, , emitter = -1] = this.nodes[i]!, previous = this.state.elements[i]!.voltages;
         // Before the first completed step, the junction bias comes from the
@@ -1309,7 +1310,7 @@ export class CircuitSimulation {
     }
     // A coupled winding can drive a transistor straight into saturation.
     // If changing only the base bias still stalls, seed both junctions there.
-    if (!hasFet && iteration === Math.floor(Math.min(100, this.limits.maxIterations) * .75)) {
+    if (!hasFet && iteration === Math.floor(maxIterations * .75)) {
       for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "transistor") {
         const [base = -1, collector = -1, emitter = -1] = this.nodes[i]!;
         const reference = emitter < 0 ? 0 : solution[emitter]!;

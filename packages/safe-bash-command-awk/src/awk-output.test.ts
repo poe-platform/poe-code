@@ -57,6 +57,72 @@ function fixture(source: string, options: TextProgramOptions = {}, outputLimit?:
   };
 }
 
+for (const stop of ["EOF", "exit", "close", "abort", "read failure", "retention limit", "buffer limit", "file limit"] as const) {
+  test(`redirected getline releases its handle and retained bytes after ${stop}`, async () => {
+    const tail = stop === "EOF" ? 'while ((getline x < "out") > 0) {}'
+      : stop === "close" ? 'close("out")' : stop === "file limit" ? 'getline x < "other"' : 'exit';
+    const host = fixture(`BEGIN { getline x < "out"; ${tail} }`,
+      { maxRetainedBytes: stop === "retention limit" ? 256 : 4096, maxBufferBytes: stop === "buffer limit" ? 64 : 4096, maxGetlineFiles: 1 });
+    await writeFuseFile(host.backing, "/out", Buffer.from(stop === "retention limit" || stop === "buffer limit" ? "x".repeat(1024) : "a\nb\n"));
+    const read = host.backing.read.bind(host.backing);
+    const reason = new Error("stop getline");
+    host.backing.read = async (...args) => {
+      if (stop === "read failure") throw reason;
+      const bytes = await read(...args);
+      if (stop === "abort") host.controller.abort(reason);
+      return bytes;
+    };
+    try {
+      if (stop === "abort" || stop === "read failure") {
+        await assert.rejects(async () => await host.instance.runSyncOrAsync(), error => error === reason);
+      } else if (stop === "retention limit") {
+        await assert.rejects(async () => await host.instance.runSyncOrAsync(), /retained text limit exceeded/);
+      } else if (stop === "buffer limit") {
+        await assert.rejects(async () => await host.instance.runSyncOrAsync(), /text buffer limit exceeded/);
+      } else if (stop === "file limit") {
+        await assert.rejects(async () => await host.instance.runSyncOrAsync(), /getline open-file limit exceeded/);
+      } else assert.equal(await host.instance.runSyncOrAsync(), 0);
+      assert.equal(host.counts.get("open"), 1);
+      assert.equal(host.counts.get("release"), 1);
+      assert.equal(host.live(), 0);
+      assert.equal(host.retention.retainedBytes, 0);
+    } finally { host.backing.destroy(); }
+  });
+}
+
+test("growing getline retains one reader and releases consumed records within its budget", async () => {
+  const host = fixture('BEGIN { for (i=0; i<100; i++) { print "record" > "out"; fflush(); if ((getline x < "out") != 1 || x != "record") exit 1 } }',
+    { maxGetlineFiles: 1, maxBufferBytes: 64, maxRetainedBytes: 1024 });
+  const read = host.backing.read.bind(host.backing);
+  const positions: bigint[] = [];
+  host.backing.read = async (...args) => { positions.push(args[2]); return read(...args); };
+  try {
+    assert.equal(await host.instance.runSyncOrAsync(), 0);
+    assert.deepEqual(positions, Array.from({ length: 100 }, (_, index) => BigInt(index * 7)));
+    assert.equal(host.counts.get("open"), 1);
+    assert.equal(host.counts.get("release"), 2);
+    assert.equal(host.live(), 0);
+    assert.equal(host.retention.retainedBytes, 0);
+  } finally { host.backing.destroy(); }
+});
+
+test("redirected getline follows the open inode when its path is replaced", async () => {
+  const host = fixture('BEGIN { print (getline x < "out"),x; system("replace"); print (getline x < "out"),x; print (getline x < "out"),x; close("out"); print (getline x < "out"),x }');
+  await writeFuseFile(host.backing, "/out", Buffer.from("a\n"));
+  Object.assign(host.context, { invoke: async () => {
+    await renameFusePath(host.backing, "/out", "/old");
+    await writeFuseFile(host.backing, "/old", Buffer.from("b\n"), { flag: "a" });
+    await writeFuseFile(host.backing, "/out", Buffer.from("replacement\n"));
+    return { exitCode: 0 };
+  } });
+  try {
+    assert.equal(await host.instance.runSyncOrAsync(), 0);
+    assert.equal(host.stdout(), "1 a\n1 b\n0 b\n1 replacement\n");
+    assert.equal(host.live(), 0);
+    assert.equal(host.retention.retainedBytes, 0);
+  } finally { host.backing.destroy(); }
+});
+
 // Recorded with GNU Awk 5.2.1, LC_ALL=C, and out containing first\nsecond\n.
 const flushCases = JSON.parse(readFileSync(new URL("../tests/fflush.json", import.meta.url), "utf8")) as {
   name: string; source: string; stdout: string; warnings: string[]; out: string; other: string | null;

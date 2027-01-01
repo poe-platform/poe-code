@@ -1,4 +1,4 @@
-import { readFuseFileStream } from "safe-bash-contracts/filesystem";
+import { openFuseFile } from "safe-bash-contracts/filesystem";
 import type { AwkInspection } from "./awk-inspection.js";
 import { Reader } from "./awk-reader.js";
 import { AwkRetention } from "./awk-retention.js";
@@ -1407,7 +1407,24 @@ export class AwkRuntime {
         else {
           budget.step();
           await budget.checkpointSync();
-          yield* readFuseFileStream(context.fs, name, { signal: context.signal });
+          const handle = await openFuseFile(context.fs, name, { flag: "r", signal: context.signal });
+          try {
+            let position = 0n;
+            // Read the retained inode at its current size. A short read is not
+            // EOF: a later getline can see writes flushed between records.
+            while (true) {
+              budget.step();
+              await budget.checkpointSync();
+              context.signal.throwIfAborted();
+              const size = Math.min(4096, budget.maxBufferBytes + 1);
+              const chunk = await context.fs.read(handle.ino, handle.fh, position, size, { signal: context.signal });
+              context.signal.throwIfAborted();
+              if (!(chunk instanceof Uint8Array) || chunk.length > size) throw new FsError("EIO", { syscall: "read", path: name });
+              if (chunk.length === 0) return;
+              position += BigInt(chunk.length);
+              yield chunk;
+            }
+          } finally { await handle.release(); }
         }
       })();
       try {

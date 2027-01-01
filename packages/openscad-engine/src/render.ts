@@ -113,17 +113,35 @@ function* rasterize(geometry: Geometry, options: RenderOptions, budget: Geometry
           if (!Number.isFinite(area) || area === 0) continue;
           const x0 = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0]))), x1 = Math.min(width - 1, Math.ceil(Math.max(a[0], b[0], c[0])));
           const y0 = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1]))), y1 = Math.min(height - 1, Math.ceil(Math.max(a[1], b[1], c[1])));
-          for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-            if (budget.step()) yield;
-            const u = edge(b, c, x + 0.5, y + 0.5) / area, v = edge(c, a, x + 0.5, y + 0.5) / area, w = 1 - u - v;
-            if (u < 0 || v < 0 || w < 0) continue;
-            const z = u * a[2] + v * b[2] + w * c[2], distance = perspective ? 1 / z : z;
-            const pixel = y * width + x;
-            if (pass.startsWith("highlight") ? distance > depth[pixel]! + radius * 1e-9 : distance >= depth[pixel]!) continue;
-            depth[pixel] = distance;
-            const alpha = Math.max(0, Math.min(1, color[3])), oldAlpha = base[pixel * 4 + 3]! / 255, outAlpha = alpha + oldAlpha * (1 - alpha);
-            for (let component = 0; component < 3; component++) pixels[pixel * 4 + component] = outAlpha === 0 ? 0 : Math.round((Math.max(0, Math.min(1, color[component]! * shade)) * 255 * alpha + base[pixel * 4 + component]! * oldAlpha * (1 - alpha)) / outAlpha);
-            pixels[pixel * 4 + 3] = Math.round(outAlpha * 255);
+          const sides: [Vec3, Vec3][] = [[a,b], [b,c], [c,a]];
+          for (let y = y0; y <= y1; y++) {
+            if (budget.step(3)) yield;
+            let left = Infinity, right = -Infinity;
+            const row = y + 0.5;
+            for (const [p, q] of sides) {
+              if (row < Math.min(p[1], q[1]) || row > Math.max(p[1], q[1])) continue;
+              if (p[1] === q[1]) {
+                left = Math.min(left, p[0], q[0]); right = Math.max(right, p[0], q[0]);
+              } else {
+                const x = p[0] + (row - p[1]) / (q[1] - p[1]) * (q[0] - p[0]);
+                left = Math.min(left, x); right = Math.max(right, x);
+              }
+            }
+            // Keep a one-pixel margin for rounded intersections. The original
+            // barycentric test still decides coverage and interpolates depth.
+            const start = Math.max(x0, Math.floor(left) - 1), end = Math.min(x1, Math.ceil(right) + 1);
+            for (let x = start; x <= end; x++) {
+              if (budget.step()) yield;
+              const u = edge(b, c, x + 0.5, y + 0.5) / area, v = edge(c, a, x + 0.5, y + 0.5) / area, w = 1 - u - v;
+              if (u < 0 || v < 0 || w < 0) continue;
+              const z = u * a[2] + v * b[2] + w * c[2], distance = perspective ? 1 / z : z;
+              const pixel = y * width + x;
+              if (pass.startsWith("highlight") ? distance > depth[pixel]! + radius * 1e-9 : distance >= depth[pixel]!) continue;
+              depth[pixel] = distance;
+              const alpha = Math.max(0, Math.min(1, color[3])), oldAlpha = base[pixel * 4 + 3]! / 255, outAlpha = alpha + oldAlpha * (1 - alpha);
+              for (let component = 0; component < 3; component++) pixels[pixel * 4 + component] = outAlpha === 0 ? 0 : Math.round((Math.max(0, Math.min(1, color[component]! * shade)) * 255 * alpha + base[pixel * 4 + component]! * oldAlpha * (1 - alpha)) / outAlpha);
+              pixels[pixel * 4 + 3] = Math.round(outAlpha * 255);
+            }
           }
         }
       }

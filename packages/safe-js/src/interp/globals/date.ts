@@ -289,8 +289,10 @@ async function coerceDateSetter(name: string, receiver: Date, args: readonly San
         frame === undefined ? undefined : frame.conversion ??= {phase: "exotic-get", index: 0, hook: undefined}));
       if (frame !== undefined) delete frame.conversion;
     }
+    // setTime replaces the entire epoch; component setters need the saved time.
+    if (name === "setTime") return method.invoke(receiver, state.parts) as number;
     // Invalid component setters return without overwriting coercion side effects.
-    if (Number.isNaN(state.time) && name !== "setTime" && name !== "setYear" && !name.endsWith("FullYear")) return NaN;
+    if (Number.isNaN(state.time) && name !== "setYear" && !name.endsWith("FullYear")) return NaN;
     const result = method.invoke(createSandboxDate(state.time!), state.parts) as number;
     return dateMethods.get("setTime")!.invoke(receiver, [result]) as number;
   } finally {release();}

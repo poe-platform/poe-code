@@ -1,4 +1,5 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import * as dates from "../date.js";
 import { run } from "../../run.js";
 import { Budget } from "../budget.js";
 import { dump } from "../../dump.js";
@@ -9,6 +10,25 @@ const setters = [
   "setMinutes", "setUTCMinutes", "setHours", "setUTCHours", "setDate", "setUTCDate",
   "setMonth", "setUTCMonth", "setFullYear", "setUTCFullYear"
 ] as const;
+
+it("updates Date epochs without allocating temporary Date objects", async () => {
+  const allocations = vi.spyOn(dates, "createSandboxDate");
+  let before = 0, during = -1;
+  try {
+    const result = await run(`
+      const date = new Date(NaN);
+      start();
+      for (let i = 0; i < 32; i++) date.setTime(i);
+      finish();
+      return date.getTime();
+    `, {bindings: {
+      start: () => {before = allocations.mock.calls.length;},
+      finish: () => {during = allocations.mock.calls.length - before;}
+    }});
+    expect(result).toMatchObject({ok: true, returnValue: 31});
+    expect(during).toBe(0);
+  } finally {allocations.mockRestore();}
+});
 
 it.each(setters)("coerces object arguments for Date.%s", async method => {
   const source = `const date=new Date(0);const events=[];const value=date.${method}({[Symbol.toPrimitive](hint){events.push(hint);return 7}});return [value,date.getTime(),events];`;

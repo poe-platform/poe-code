@@ -16,6 +16,7 @@ export function* textRegion(parameters: TextParameters & { quality: [number, num
   for (const placement of layout.glyphs) {
     const glyph = placement.id;
     const offsetX = placement.x + layout.offset[0], offsetY = placement.y + layout.offset[1];
+    if (!Number.isFinite(offsetX) || !Number.isFinite(offsetY)) continue;
     const contours: Vec2[][] = [];
     for (const points of yield* font.outline(glyph, budget)) {
       if (!points.length) continue;

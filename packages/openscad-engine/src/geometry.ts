@@ -22,7 +22,7 @@ import { conformMesh, triangulateFace, weldMesh } from "./topology.js";
 import { cube, cylinder, sphere } from "./primitives.js";
 import { meshBounds, normalize, type Color, type Geometry, type Matrix, type Mesh, type Region, type Vec2, type Vec3 } from "./mesh.js";
 import type { SceneNode } from "./scene.js";
-import { formatValue, type ScadValue } from "./values.js";
+import { formatValue, valueType, type ScadValue } from "./values.js";
 import type { Diagnostic } from "./ast.js";
 
 export type { GeometryOptions } from "./geometry-budget.js";
@@ -208,7 +208,13 @@ function* build(node: SceneNode, context: BuildContext, depth: number, hullInput
     const value = p[name]; quality[index] = typeof value === "number" ? value : 0;
   }
   switch (node.operation) {
-    case "text": return yield* textRegion({ text: typeof p.text === "string" ? p.text : "", size: number(p.size, 10), spacing: number(p.spacing, 1), halign: typeof p.halign === "string" ? p.halign : "", valign: typeof p.valign === "string" ? p.valign : "baseline", direction: typeof p.direction === "string" ? p.direction : "ltr", font: typeof p.font === "string" ? p.font : "Liberation Sans", language: typeof p.language === "string" ? p.language : "en", script: typeof p.script === "string" ? p.script : "", quality }, context.fonts, budget);
+    case "text": {
+      for (const name of ["size", "spacing"]) {
+        const value = p[name];
+        if (value !== undefined && typeof value !== "number") context.onDiagnostic?.({ severity: "warning", message: `text(..., ${name}=${formatValue(value)}) Invalid type: expected number, found ${valueType(value)}`, location: node.location });
+      }
+      return yield* textRegion({ text: typeof p.text === "string" ? p.text : "", size: typeof p.size === "number" ? p.size : 10, spacing: typeof p.spacing === "number" ? p.spacing : 1, halign: typeof p.halign === "string" ? p.halign : "", valign: typeof p.valign === "string" ? p.valign : "baseline", direction: typeof p.direction === "string" ? p.direction : "ltr", font: typeof p.font === "string" ? p.font : "Liberation Sans", language: typeof p.language === "string" ? p.language : "en", script: typeof p.script === "string" ? p.script : "", quality }, context.fonts, budget);
+    }
     case "import": {
       const asset = context.assets.get(node);
       if (!asset) {

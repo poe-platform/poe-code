@@ -318,9 +318,13 @@ class RealmState {
       reportError: reason => this.poison(reason)
     };
     try {
+      if (options.snapshot === undefined)
+        this.hostCalls = new HostCallJournal(hashSource(this.source ?? "", undefined, true, this.sourceType), [],
+          options.hostCallResumeProvider, undefined, this.budget, this.lease.owner);
       this.builtinBindings = options.snapshot === undefined ? createBuiltinBindings({
         budget: this.budget,
         compileOwner: this.lease.owner,
+        hostCalls: this.hostCalls,
         sink: options.sink,
         clock: options.clock,
         random: this.random.next
@@ -365,6 +369,7 @@ class RealmState {
       this.budget.setRetainedValues(this, this.retainedRoots);
       this.tracker.onFatalRejection((error) => this.poison(error));
     } catch (error) {
+      this.hostCalls?.dispose();
       releaseObjectPrototype(this.budget);
       this.compilation.dispose();
       this.lease.release();
@@ -1161,7 +1166,7 @@ class RealmState {
       this.initialInput = input.value as unknown as HostInputProgress;
       hostInputStates.get(this.initialInput)!.objects = new Map([...hostInputStates.get(this.initialInput)!.objects ?? [], ...objects]);
       this.builtinBindings = restored.builtinBindings ?? createBuiltinBindings({budget: this.budget,
-        compileOwner: this.lease.owner, sink: this.options.sink, clock: this.options.clock, random: this.random.next});
+        compileOwner: this.lease.owner, hostCalls: this.hostCalls, sink: this.options.sink, clock: this.options.clock, random: this.random.next});
       snapshot = undefined;
       this.restoringSnapshot = false;
     }
@@ -1485,6 +1490,8 @@ class RealmState {
     const unobservedPromises = this.tracker.snapshot();
     const hostBindings = this.hostCalls!.records.flatMap(record => {
       if (record.lifecycle !== "settled" && record.lifecycle !== "consumed") return [];
+      // The provider snapshot restores the clock once, after heap restoration.
+      if (context.clock !== undefined && record.moduleId === "<Date>" && record.operation === "now") return [];
       const invocation = this.hostCalls!.reconnectableCalls.get(record.id);
       if (invocation?.callbacks.includes(undefined)) throw new SnapshotNotReadyError("Cannot snapshot an active host callback.");
       return invocation === undefined ? [] : [invocation];
@@ -1853,8 +1860,8 @@ class RealmState {
     const scheduler = this.snapshotScheduler;
     this.snapshotScheduler = undefined;
     scheduler?.pause();
-    await this.pendingCheckpoint;
-    try {await scheduler?.finish();}
+    if (this.pendingCheckpoint !== undefined) await this.pendingCheckpoint;
+    try {if (scheduler !== undefined) await scheduler.finish();}
     catch (error) {console.warn("Failed to finish scheduled snapshots.", error);}
     // Revoke immediately; retain ownership until extension cleanup can release its handles.
     for (const callback of this.callbacks.keys()) revokeGuestCallback(callback, this);

@@ -375,7 +375,7 @@ export function restore(
     };
     const state: RestoreState = {
       assertActive: options.realm?.assertActive.bind(options.realm),
-      globals: {...options.globals, hostCalls: options.realm === undefined ? options.hostCalls : undefined},
+      globals: {...options.globals, hostCalls: options.hostCalls ?? options.realm?.hostCalls},
       onYield: options.onYield === undefined ? undefined : point => {
         if (point.kind === "await" || point.kind === "checkpoint") pendingYields.push(point);
         else options.onYield!(point);

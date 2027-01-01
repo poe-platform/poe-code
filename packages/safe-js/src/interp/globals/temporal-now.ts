@@ -1,5 +1,6 @@
 import { Temporal as Backend } from "../../intl-data/dist/temporal-engine.js";
 import {isFatalSandboxError, resumableBudgetErrors, type Budget} from "../budget.js";
+import {invokeBuiltinClosure} from "../builtin-call.js";
 import {reflectionMethods} from "../reflection-frame.js";
 import { createDataCheckpoint } from "../data-checkpoint.js";
 import { createIntrinsicObject, getSandboxPrototype, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype } from "../object-model.js";
@@ -27,11 +28,6 @@ export function createTemporalNowNamespace(
       retainedValues: () => [clock, defaultTimeZone],
       call: async ([input], context) => {
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-        if (name === "timeZoneId") {
-          const zone = await defaultTimeZone.call([], context);
-          if (typeof zone !== "string") throw new TypeError("Default time zone must be a string.");
-          return budget.allocateString(zone);
-        }
         const frame = context?.reflectionFrame;
         const state = (frame?.state ?? {phase: name === "instant" ? "clock" : "zone", index: 0}) as {
           phase: string; index: number; zone?: string; result?: SandboxValue;
@@ -41,8 +37,13 @@ export function createTemporalNowNamespace(
         const release = retainValues(budget, () => [input, state]);
         try {
           if (state.phase === "zone") {
-            const zone = input === undefined ? await defaultTimeZone.call([], context) : input;
-            if (isSandboxTemporalZonedDateTime(zone)) {
+            const zone = name === "timeZoneId" || input === undefined
+              ? await invokeBuiltinClosure(defaultTimeZone, [], budget, context, undefined) : input;
+            if (name === "timeZoneId") {
+              if (typeof zone !== "string") throw new TypeError("Default time zone must be a string.");
+              state.zone = zone;
+              state.phase = "admit";
+            } else if (isSandboxTemporalZonedDateTime(zone)) {
               state.zone = temporalZonedDateTimeFields(zone).timeZone;
               state.phase = "resolve";
             } else {
@@ -62,6 +63,7 @@ export function createTemporalNowNamespace(
           }
           if (state.phase === "admit") {
             budget.allocateString(state.zone!);
+            if (name === "timeZoneId") return state.zone!;
             state.phase = "resolve";
           }
           if (state.phase === "resolve") {
@@ -93,13 +95,13 @@ export function createTemporalNowNamespace(
           return state.result!;
         } catch (error) {
           if (frame !== undefined && isFatalSandboxError(error) &&
-              (state.phase === "admit" && error.budget === "stringLength" || state.phase === "install" && error.budget === "dataSize"))
+              (state.phase === "admit" && (error.budget === "stringLength" || error.budget === "dataSize") || state.phase === "install" && error.budget === "dataSize"))
             resumableBudgetErrors.add(error);
           throw error;
         } finally { release(); }
       }
     });
-    if (name !== "timeZoneId") reflectionMethods.set(method, `Temporal.Now.${name}`);
+    reflectionMethods.set(method, `Temporal.Now.${name}`);
     Object.defineProperty(namespace, name, { value: method, writable: true, configurable: true });
     registerIntrinsicFunction(realmBudget, method);
   }

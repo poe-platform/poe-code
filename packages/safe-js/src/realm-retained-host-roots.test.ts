@@ -76,6 +76,8 @@ it.each([false, true])(
 
 it("keeps private root buffers away from later native append and prototype hooks", async () => {
   const { budget, realm, roots } = await fixture();
+  const expected = [...budget.retainedValues()];
+  expect(expected).toEqual(expect.arrayContaining(roots));
   const push = Array.prototype.push;
   const setPrototype = Object.setPrototypeOf;
   let exposed = false;
@@ -96,13 +98,15 @@ it("keeps private root buffers away from later native append and prototype hooks
     await realm.close();
   }
   expect(exposed).toBe(false);
-  expect(retained).toEqual(roots);
+  expect(retained).toEqual(expected);
 });
 
 it("keeps roots ordered and live across native writes, aliasing, deletion and cleanup", async () => {
   const { budget, realm, roots } = await fixture();
   try {
-    expect([...budget.retainedValues()]).toEqual(roots);
+    const retained = [...budget.retainedValues()];
+    expect(retained).toEqual(expect.arrayContaining(roots));
+    const initial = measureSandboxData(retained);
     const payload = { text: "small" };
     roots[0]!.payload = payload;
     roots[1]!.alias = payload;
@@ -110,9 +114,9 @@ it("keeps roots ordered and live across native writes, aliasing, deletion and cl
     payload.text = "longer";
     expect(measureSandboxData(budget.retainedValues())).toBe(before + 1);
     roots[0]!.payload = "replacement";
-    expect([...budget.retainedValues()]).toEqual(roots);
+    expect([...budget.retainedValues()]).toEqual(retained);
     delete roots[1]!.alias;
-    expect(measureSandboxData(budget.retainedValues())).toBe(21);
+    expect(measureSandboxData(budget.retainedValues())).toBe(initial + 19);
   } finally {
     await realm.close();
   }

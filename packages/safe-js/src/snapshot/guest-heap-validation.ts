@@ -4465,13 +4465,14 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     if (String(node.operation).startsWith("Temporal.Now.")) validateTemporalNow();
     function validateTemporalNow(): void {
-      if (node.phase !== "key" || !absent(node.key) || node.call !== undefined || node.conversion !== undefined)
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined)
         throw new TypeError("Invalid Temporal.Now frame.");
       const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
       fields(progress, ["phase", "index"], ["zone", "result", "lookup"]);
-      const instant = node.operation === "Temporal.Now.instant";
-      if (!(instant ? ["clock", "install"] : ["zone", "cost", "admit", "resolve", "clock", "install"]).includes(phase))
+      const instant = node.operation === "Temporal.Now.instant", zoneId = node.operation === "Temporal.Now.timeZoneId";
+      if (!(zoneId ? ["zone", "admit"] : instant ? ["clock", "install"] : ["zone", "cost", "admit", "resolve", "clock", "install"]).includes(phase))
         throw new TypeError("Invalid Temporal.Now phase.");
+      if (node.call !== undefined && phase !== "zone") throw new TypeError("Unexpected Temporal.Now call.");
       const index = integer(progress.index);
       if (phase !== "cost" && index !== 0 || phase === "cost" && (typeof progress.zone !== "string" || index > progress.zone.length))
         throw new TypeError("Invalid Temporal.Now scan position.");

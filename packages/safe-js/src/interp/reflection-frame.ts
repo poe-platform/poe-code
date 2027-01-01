@@ -297,6 +297,7 @@ export const reflectionPaths = {
   "Date.toString": ["Date", "prototype", "toString"],
   "Date.now": ["Date", "now"],
   // Temporal.Now methods keep their original intrinsic installation identities.
+  "Temporal.Now.timeZoneId": ["timeZoneId"],
   "Temporal.Now.instant": ["instant"],
   "Temporal.Now.plainDateTimeISO": ["plainDateTimeISO"],
   "Temporal.Now.zonedDateTimeISO": ["zonedDateTimeISO"],
@@ -600,7 +601,7 @@ export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
   "TextEncoder.create", "TextEncoder.encode", "TextEncoder.encodeInto",
   "structuredClone",
   "Host.output", "Host.await", "Promise.aggregate",
-  "Temporal.Now.instant", "Temporal.Now.plainDateTimeISO",
+  "Temporal.Now.timeZoneId", "Temporal.Now.instant", "Temporal.Now.plainDateTimeISO",
   "Temporal.Now.zonedDateTimeISO", "Temporal.Now.plainDateISO", "Temporal.Now.plainTimeISO",
   "Temporal.PlainTime.create", "Temporal.Duration.create", "Temporal.Duration.toLocaleString", "Intl.DurationFormat.create", "Intl.DurationFormat.format", "Intl.DurationFormat.formatToParts",
   "Temporal.PlainTime.toLocaleString",

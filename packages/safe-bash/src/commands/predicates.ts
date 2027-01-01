@@ -203,7 +203,7 @@ export function predicateCommands(identity: { readonly effectiveUid?: number; re
       } else break;
     }
     if (offset !== args.length) throw new UsageError(`unexpected argument '${args[offset]}'`);
-    type Evaluation = { expression: Expression; group: number; term: number };
+    type Evaluation = { expression: Expression; group: number; term: number; conjunction?: boolean; disjunction?: boolean };
     const pending: Evaluation[] = [{ expression: { kind: "or", groups: frames[0]!.groups }, group: 0, term: 0 }];
     let result = false;
     while (pending.length) {
@@ -216,9 +216,16 @@ export function predicateCommands(identity: { readonly effectiveUid?: number; re
         else pending.push({ expression: expression.inner, group: 0, term: 0 });
       } else {
         const group = expression.groups[current.group]!;
-        if (current.term > 0 && !result) { current.group++; current.term = 0; }
-        else if (current.term === group.length) { result = true; pending.pop(); continue; }
-        if (current.group === expression.groups.length) { result = false; pending.pop(); }
+        // Unlike [[, test/[ evaluate every term once, in source order.
+        // Keep the Boolean accumulators separate so -v selector effects survive.
+        if (current.term > 0) current.conjunction = (current.conjunction ?? true) && result;
+        if (current.term === group.length) {
+          current.disjunction = (current.disjunction ?? false) || current.conjunction!;
+          current.group++;
+          current.term = 0;
+          current.conjunction = true;
+        }
+        if (current.group === expression.groups.length) { result = current.disjunction!; pending.pop(); }
         else pending.push({ expression: expression.groups[current.group]![current.term++]!, group: 0, term: 0 });
       }
     }

@@ -53,7 +53,7 @@ for (const command of ["test", "["]) {
     assert.match(result.stderr, /missing '\)'/u);
   });
 
-  test(`${command} preserves bounded filesystem predicates, negation and short circuiting`, async () => {
+  test(`${command} evaluates bounded filesystem predicates and negation in every logical term`, async () => {
     const fs = await fixture({ file: "data" });
     let probes = 0;
     const core = fs;
@@ -72,13 +72,14 @@ for (const command of ["test", "["]) {
       assert.equal(result.stderr, "");
     }
     assert.equal(probes, 3);
-    const skipped = await run(command, ["value", "-o", ...parentheses(256, ["-f", "file"]), ...suffix], { fs });
-    assert.equal(skipped.exitCode, 0);
-    assert.equal(skipped.stderr, "");
+    const disjunction = await run(command, ["value", "-o", ...parentheses(256, ["-f", "file"]), ...suffix], { fs });
+    assert.equal(disjunction.exitCode, 0);
+    assert.equal(disjunction.stderr, "");
+    assert.equal(probes, 4);
     const deeper = await run(command, [...parentheses(257, ["-f", "file"]), ...suffix], { fs });
     assert.equal(deeper.exitCode, 0);
     assert.equal(deeper.stderr, "");
-    assert.equal(probes, 4);
+    assert.equal(probes, 5);
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/file")), "data");
   });
 

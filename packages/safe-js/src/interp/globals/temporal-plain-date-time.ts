@@ -21,7 +21,7 @@ import { readTemporalPlainDateTime } from "./temporal-plain-date-time-input.js";
 import { readTemporalCalendarIdentifier } from "./temporal-calendar-identifier.js";
 import { readTemporalRoundingOptions } from "./temporal-rounding-options.js";
 import { addTemporalPlainDateTime } from "./temporal-plain-date-time-arithmetic.js";
-import { readTemporalDifferenceOptions } from "./temporal-difference-options.js";
+import { readTemporalDifferenceOptions, type TemporalDifferenceOptionsState } from "./temporal-difference-options.js";
 import { createSandboxTemporalDuration, temporalDurationFieldNames } from "../temporal-duration.js";
 import { createSandboxTemporalPlainDate } from "../temporal-plain-date.js";
 import { createSandboxTemporalZonedDateTime, isSandboxTemporalZonedDateTime, temporalZonedDateTimeFields } from "../temporal-zoned-date-time.js";
@@ -128,25 +128,37 @@ export function createTemporalPlainDateTimeConstructor(realmBudget: Budget, plai
       call: async ([other, options], context) => {
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const fields = temporalPlainDateTimeFields(context?.thisValue);
-        let otherFields: TemporalPlainDateTimeFields | undefined;
-        let result: SandboxValue;
-        const release = retainValues(budget, () => [fields, other, options, otherFields, result]);
+        const frame = context?.reflectionFrame;
+        const state = (frame?.state ?? {phase: "input", input: {phase: "init", index: 0, cursor: 0, normalized: Object.create(null)}, index: 0, normalized: Object.create(null)}) as TemporalDifferenceOptionsState & {
+          phase: "input" | "options" | "install"; input: TemporalInputState<TemporalPlainDateTimeFields>;
+          result?: SandboxValue; lookup?: {value?: SandboxValue; depth?: number};
+        };
+        if (frame !== undefined) frame.state = state as unknown as SandboxValue;
+        const release = retainValues(budget, () => [fields, other, options, state]);
         try {
-          otherFields = temporalPlainDateTimeFields(await readTemporalPlainDateTime(other, undefined, budget, context));
-          if (fields.calendar !== otherFields.calendar) throw new RangeError("PlainDateTime difference requires matching calendars.");
-          const normalized = await readTemporalDifferenceOptions(options, budget, context);
-          const value = new Backend.PlainDateTime(fields.isoYear, fields.isoMonth, fields.isoDay,
-            fields.hour, fields.minute, fields.second, fields.millisecond, fields.microsecond, fields.nanosecond, fields.calendar);
-          const otherValue = new Backend.PlainDateTime(otherFields.isoYear, otherFields.isoMonth, otherFields.isoDay,
-            otherFields.hour, otherFields.minute, otherFields.second, otherFields.millisecond, otherFields.microsecond, otherFields.nanosecond, otherFields.calendar);
-          const duration = value[name](otherValue, normalized);
-          result = createSandboxTemporalDuration(Object.fromEntries(temporalDurationFieldNames.map(field => [field, duration[field]])));
-          setSandboxPrototype(result, durationPrototype, budget);
-          createDataCheckpoint(budget, context)(result, 0, true);
-          return result;
+          if (state.phase === "input") {
+            const otherFields = temporalPlainDateTimeFields(await readTemporalPlainDateTime(other, undefined, budget, context, undefined, state.input));
+            if (fields.calendar !== otherFields.calendar) throw new RangeError("PlainDateTime difference requires matching calendars.");
+            state.phase = "options";
+          }
+          if (state.phase === "options") {
+            const normalized = await readTemporalDifferenceOptions(options, budget, context, state);
+            const otherFields = temporalPlainDateTimeFields(state.input.result);
+            const value = new Backend.PlainDateTime(fields.isoYear, fields.isoMonth, fields.isoDay,
+              fields.hour, fields.minute, fields.second, fields.millisecond, fields.microsecond, fields.nanosecond, fields.calendar);
+            const otherValue = new Backend.PlainDateTime(otherFields.isoYear, otherFields.isoMonth, otherFields.isoDay,
+              otherFields.hour, otherFields.minute, otherFields.second, otherFields.millisecond, otherFields.microsecond, otherFields.nanosecond, otherFields.calendar);
+            const duration = value[name](otherValue, normalized);
+            state.result = createSandboxTemporalDuration(Object.fromEntries(temporalDurationFieldNames.map(field => [field, duration[field]])));
+            state.phase = "install";
+          }
+          setSandboxPrototype(state.result as object, durationPrototype, budget, true, state.lookup ??= {});
+          createDataCheckpoint(budget, context)(state.result!, 0, true);
+          return state.result!;
         } finally { release(); }
       }
     });
+    reflectionMethods.set(method, `Temporal.PlainDateTime.${name}`);
     Object.defineProperty(prototype, name, { value: method, writable: true, configurable: true });
     arithmetic.push(method);
   }

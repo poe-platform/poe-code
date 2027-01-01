@@ -4922,7 +4922,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if(difference && progress.phase!=="input" && phase!=="done")throw new TypeError("Incomplete Instant difference input.");
       if(node.call!==undefined && (!difference || progress.phase==="input") && (phase!=="value" || input.conversion===undefined))throw new TypeError("Unexpected Instant comparison child call.");
     }
-    if(["Temporal.Instant.until", "Temporal.Instant.since", "Temporal.PlainTime.until", "Temporal.PlainTime.since", "Temporal.PlainDate.until", "Temporal.PlainDate.since", "Temporal.PlainYearMonth.until", "Temporal.PlainYearMonth.since"].includes(String(node.operation)))validateTemporalDifference();
+    if(["Temporal.Instant.until", "Temporal.Instant.since", "Temporal.PlainTime.until", "Temporal.PlainTime.since", "Temporal.PlainDate.until", "Temporal.PlainDate.since", "Temporal.PlainYearMonth.until", "Temporal.PlainYearMonth.since", "Temporal.PlainDateTime.until", "Temporal.PlainDateTime.since"].includes(String(node.operation)))validateTemporalDifference();
     function validateTemporalDifference():void {
       const resolve=(value:unknown)=>record(reference(value,["object"]).entries),progress=resolve(node.state);
       fields(progress,["phase","input","index","normalized"],["field","result","lookup"]);
@@ -5793,7 +5793,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       const zonedComparison = node.operation === "Temporal.ZonedDateTime.compare";
       const comparison = yearMonthComparison || dateComparison || dateTimeComparison || zonedComparison || node.operation === "Temporal.PlainTime.compare";
       const timeDifference = node.operation === "Temporal.PlainTime.until" || node.operation === "Temporal.PlainTime.since";
-      const difference = timeDifference || node.operation === "Temporal.PlainDate.until" || node.operation === "Temporal.PlainDate.since" || node.operation === "Temporal.PlainYearMonth.until" || node.operation === "Temporal.PlainYearMonth.since";
+      const difference = timeDifference || node.operation === "Temporal.PlainDateTime.until" || node.operation === "Temporal.PlainDateTime.since" || node.operation === "Temporal.PlainDate.until" || node.operation === "Temporal.PlainDate.since" || node.operation === "Temporal.PlainYearMonth.until" || node.operation === "Temporal.PlainYearMonth.since";
       const predicate = zonedConversion || node.operation === "Temporal.PlainTime.compare" || timeDifference || node.operation === "Temporal.PlainTime.equals";
       if (comparison) {
         fields(outer, ["phase", "input"], ["first"]);

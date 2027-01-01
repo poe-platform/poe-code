@@ -104,3 +104,16 @@ describe('drawing styles', () => {
     expect(sketchStyle.styleSvg('<svg><rect width="oops')).toBe('<svg><rect width="oops');
   });
 });
+
+it('preserves routed edges without shifting the shared node seed', () => {
+  const result = sketchStyle.styleSvg('<svg><g class="mmdc-edge"><path d="M 20 10 L 50 10" fill="none" stroke="#64748b" stroke-width="1.25"/></g><rect width="100" height="20" fill="#edf5ff" stroke="#7495b8"/></svg>');
+  expect(result).toContain('d="M 20 10 L 50 10"');
+  expect(result).toContain('stroke-width="1.25"');
+  expect(result).toContain('d="M 0 0 Q 50 -0.94 100 0');
+});
+
+it('keeps injected circuit paper and ink across a dark theme redraw', () => {
+  const result = sketchStyle.styleSvg('<svg aria-label="Circuit simulation"><rect width="100%" height="100%" fill="#0b1120"/><text fill="#f8fafc">Circuit</text></svg>');
+  expect(result).toContain('<rect width="100%" height="100%" fill="#fffdf7"/>');
+  expect(result).toContain('fill="#20232b"');
+});

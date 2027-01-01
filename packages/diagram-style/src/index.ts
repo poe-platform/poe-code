@@ -101,6 +101,7 @@ function applyStyle(svg: string, style: DrawingStyleOptions): string {
   const roughness = style.roughness ?? 0;
   const frames: Frame[] = [];
   const output: string[] = [];
+  let circuit = false;
   let cursor = 0;
   const bowed = (points: number[][], close: boolean): string => {
     let d = `M ${format(points[0][0])} ${format(points[0][1])}`;
@@ -156,6 +157,7 @@ function applyStyle(svg: string, style: DrawingStyleOptions): string {
     const attrs = attributes(tag, nameEnd);
     if (!attrs) return svg;
     const values = new Map(attrs.map(a => [a.name, a.value]));
+    if (!frames.length) circuit = values.get("aria-label") === "Circuit simulation";
     const parent = frames[frames.length - 1];
     const protectedTag = !!parent?.protected || values.has('pointer-events') || values.get('fill') === 'transparent' || values.get('stroke') === 'transparent' || ['title', 'desc', 'defs', 'style', 'script', 'metadata', 'clipPath', 'mask', 'symbol', 'foreignObject', 'marker', 'pattern'].includes(name);
     const selfClosing = tag[tag.length - 2] === '/';
@@ -163,7 +165,7 @@ function applyStyle(svg: string, style: DrawingStyleOptions): string {
     const inheritedStroke = values.get('stroke') ?? parent?.stroke;
     const edge = !!parent?.edge || ['edge', 'mmdc-edge'].includes(values.get('class') ?? '');
     const canvas = name === 'rect' && (parent?.name === 'svg' || parent?.className === 'graph')
-      && ['white', '#fff', '#ffffff', '#f8fafc'].includes((values.get('fill') ?? '').toLowerCase())
+      && (['white', '#fff', '#ffffff', '#f8fafc'].includes((values.get('fill') ?? '').toLowerCase()) || (circuit && values.get('fill') === '#0b1120'))
       && !['id', 'data-id', 'stroke', 'class', 'style'].some(key => values.has(key))
       && (!values.has('x') || Number(values.get('x')) === 0) && (!values.has('y') || Number(values.get('y')) === 0);
     let outputName = name;
@@ -185,7 +187,7 @@ function applyStyle(svg: string, style: DrawingStyleOptions): string {
         if (stroke && inkColors.has(stroke.toLowerCase())) changes.set('stroke', style.ink);
         const fill = values.get('fill');
         if (name === 'text' || name === 'tspan') {
-          if (!inheritedFill || inkColors.has(inheritedFill.toLowerCase())) changes.set('fill', style.ink);
+          if (!inheritedFill || inkColors.has(inheritedFill.toLowerCase()) || (circuit && ['#f8fafc', '#94a3b8'].includes(inheritedFill))) changes.set('fill', style.ink);
           add('stroke', 'none');
         } else if (fill && inkColors.has(fill.toLowerCase()) && name === 'path') changes.set('fill', style.ink);
       }
@@ -194,7 +196,7 @@ function applyStyle(svg: string, style: DrawingStyleOptions): string {
         if (fill && fillColors.has(fill.toLowerCase())) changes.set('fill', style.fill);
       }
       if (style.strokeWidth !== undefined && name === 'svg') add('stroke-width', String(style.strokeWidth));
-      if (style.strokeWidth !== undefined && ['0.938', '1.25'].includes(values.get('stroke-width') ?? '') && inkColors.has((inheritedStroke ?? '').toLowerCase())) changes.set('stroke-width', String(style.strokeWidth));
+      if (name === 'rect' && style.strokeWidth !== undefined && ['0.938', '1.25'].includes(values.get('stroke-width') ?? '') && inkColors.has((inheritedStroke ?? '').toLowerCase())) changes.set('stroke-width', String(style.strokeWidth));
       if (canvas && style.paper) changes.set('fill', style.paper);
       if (roughness > 0 && !canvas && !values.has('class') && !values.has('style')) {
         if (name === 'svg') {
@@ -256,9 +258,9 @@ function applyStyle(svg: string, style: DrawingStyleOptions): string {
           if (name === 'line') changes.set('fill', 'none');
         }
       }
-      if (roughness > 0 && name === 'path' && !values.has('class') && !values.has('style')) {
+      if (roughness > 0 && !edge && name === 'path' && !values.has('class') && !values.has('style')) {
         const subpaths = straightPaths(values.get('d') ?? '');
-        if (subpaths && !(edge && subpaths.some(path => path.close))) changes.set('d', subpaths.map(path => bowed(path.points, path.close)).join(' '));
+        if (subpaths) changes.set('d', subpaths.map(path => bowed(path.points, path.close)).join(' '));
       }
       let rendered = '<' + outputName;
       let previous = nameEnd;

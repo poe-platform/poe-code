@@ -22,6 +22,7 @@
     "packages/cached-resource",
     "packages/config-extends-rust",
     "packages/config-mutations-rust",
+    "packages/diagram-style",
     "packages/experiment-loop",
     "packages/frontmatter-rust",
     "packages/github-review",

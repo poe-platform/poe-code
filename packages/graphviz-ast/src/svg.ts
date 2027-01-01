@@ -211,6 +211,8 @@ function record(node: LayoutNode, horizontal: boolean): string {
     horizontal
   );
 }
+const identityDrawingStyle = Object.freeze({ styleSvg: (svg: string) => svg });
+
 export interface SvgRenderOptions {
   readonly drawingStyle?: { readonly styleSvg: (svg: string) => string };
 }
@@ -367,10 +369,11 @@ export function renderSvg(
     );
   append("</g></svg>");
   const svg = content.join("");
-  if (!options.drawingStyle) return svg;
+  const drawingStyle = options.drawingStyle ?? identityDrawingStyle;
   checkBudget?.();
-  const styled = options.drawingStyle.styleSvg(svg);
+  const styled = drawingStyle.styleSvg(svg);
   checkBudget?.();
+  if (styled === svg) return svg;
   if (styled.length > maxOutputBytes || encoder.encode(styled).length > maxOutputBytes)
     throw new RangeError("output byte limit exceeded");
   return styled;

@@ -88,7 +88,7 @@ export function dxfBuiltins(readFile: LoadedSources["readFile"], location: () =>
             case 2: {
               allocate(4);
               const c = point(entity, 10), d = point(entity, 15);
-              return Math.abs(Math.atan2(a[1] - b[1], a[0] - b[0]) - Math.atan2(d[1] - c[1], d[0] - c[0])) * 180 / Math.PI;
+              return Math.abs(Math.atan2(b[0] - a[0], b[1] - a[1]) - Math.atan2(c[0] - d[0], c[1] - d[1])) * 180 / Math.PI;
             }
             case 3: case 4: { allocate(4); const c = point(entity, 10), d = point(entity, 15); return Math.hypot(c[0] - d[0], c[1] - d[1]); }
             case 6: return a[type & 64 ? 0 : 1];

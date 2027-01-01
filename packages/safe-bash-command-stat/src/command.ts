@@ -360,7 +360,7 @@ async function render(context: CommandContext, path: string, name: string, stat:
         text = value === undefined ? "?" : value.toString(hexadecimal ? 16 : 10);
         numeric = value !== undefined;
       }
-      append(formatField(text, hexadecimal ? "D" : "", flags, width, precision, numeric, false, !hexadecimal));
+      append(formatField(text, hexadecimal ? "D" : "", flags, width, precision, numeric, false, ["a", "b", "d", "f"].includes(code)));
       continue;
     }
     let text: string;

@@ -813,6 +813,16 @@ test("offsets polygon boundaries and removes eroded-away regions", async () => {
   expect(meshVolume(rounded)).toBeCloseTo(24+4*Math.SQRT2,8);
 });
 
+test("offsets separated profiles within a bounded operation budget", async () => {
+  const { scene } = await evaluateScad("linear_extrude(1) offset(delta=0.5) for(i=[0:19])translate([i*4,0])circle(1,$fn=12);");
+  const result = await buildGeometry(scene, { maxOperations: 500_000 });
+  if (result?.dimension !== 3) throw new Error("Expected solid");
+  // A miter offset increases each regular polygon's apothem by the distance.
+  const apothem = Math.cos(Math.PI / 12) + 0.5;
+  expect(meshVolume(result)).toBeCloseTo(20 * 12 * Math.tan(Math.PI / 12) * apothem * apothem, 7);
+  expectClosed(result);
+});
+
 test("computes Minkowski sums for convex solids and concave regions", async () => {
   const solid = await mesh("minkowski(){cube(2);cube(1);}");
   expectClosed(solid);

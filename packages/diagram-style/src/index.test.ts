@@ -117,3 +117,14 @@ it('keeps injected circuit paper and ink across a dark theme redraw', () => {
   expect(result).toContain('<rect width="100%" height="100%" fill="#fffdf7"/>');
   expect(result).toContain('fill="#20232b"');
 });
+
+it('maps dark circuit surfaces without changing signal colors', () => {
+  const result = sketchStyle.styleSvg('<svg aria-label="Circuit simulation"><circle fill="#1e293b" stroke="#94a3b8"/><line x2="10" stroke="#ef4444"/></svg>');
+  expect(result).toContain('fill="#e2edff" stroke="#20232b"');
+  expect(result).toContain('stroke="#ef4444"');
+});
+
+it('uses the native zero seed when only roughness is injected', () => {
+  const svg = '<svg><line x2="100"/></svg>';
+  expect(createDrawingStyle({ roughness: 1 }).styleSvg(svg)).toEqual(createDrawingStyle({ roughness: 1, seed: 0 }).styleSvg(svg));
+});

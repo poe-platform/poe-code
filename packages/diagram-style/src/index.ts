@@ -97,7 +97,7 @@ function straightPaths(source: string): { points: number[][]; close: boolean }[]
 }
 
 function applyStyle(svg: string, style: DrawingStyleOptions): string {
-  let state = (style.seed ?? 7) >>> 0;
+  let state = (style.seed ?? 0) >>> 0;
   const roughness = style.roughness ?? 0;
   const frames: Frame[] = [];
   const output: string[] = [];
@@ -184,7 +184,7 @@ function applyStyle(svg: string, style: DrawingStyleOptions): string {
       if (style.fontFamily && (font.startsWith('inter, -apple-system, blinkmacsystemfont,') || ['system-ui, sans-serif', 'times,serif', 'helvetica', 'arial', 'sans-serif', 'serif', 'ui-sans-serif', 'trebuchet ms', 'times', 'times new roman'].includes(font))) changes.set('font-family', style.fontFamily);
       if (style.ink) {
         const stroke = values.get('stroke');
-        if (stroke && inkColors.has(stroke.toLowerCase())) changes.set('stroke', style.ink);
+        if (stroke && (inkColors.has(stroke.toLowerCase()) || (circuit && ['#94a3b8', '#334155'].includes(stroke)))) changes.set('stroke', style.ink);
         const fill = values.get('fill');
         if (name === 'text' || name === 'tspan') {
           if (!inheritedFill || inkColors.has(inheritedFill.toLowerCase()) || (circuit && ['#f8fafc', '#94a3b8'].includes(inheritedFill))) changes.set('fill', style.ink);
@@ -193,7 +193,7 @@ function applyStyle(svg: string, style: DrawingStyleOptions): string {
       }
       if (style.fill && name !== 'text' && name !== 'tspan') {
         const fill = values.get('fill');
-        if (fill && fillColors.has(fill.toLowerCase())) changes.set('fill', style.fill);
+        if (fill && (fillColors.has(fill.toLowerCase()) || (circuit && ['#1e293b', '#172554'].includes(fill)))) changes.set('fill', style.fill);
       }
       if (style.strokeWidth !== undefined && name === 'svg') add('stroke-width', String(style.strokeWidth));
       if (name === 'rect' && style.strokeWidth !== undefined && ['0.938', '1.25'].includes(values.get('stroke-width') ?? '') && inkColors.has((inheritedStroke ?? '').toLowerCase())) changes.set('stroke-width', String(style.strokeWidth));

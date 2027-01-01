@@ -131,9 +131,15 @@ export function createTemporalPlainTimeConstructor(realmBudget: Budget, duration
       const state = frame?.state as unknown as TemporalInputState | undefined;
       const result = (state?.result ?? createSandboxTemporalPlainTime(updated)) as ReturnType<typeof createSandboxTemporalPlainTime>;
       if (state !== undefined) state.result = result;
-      setSandboxPrototype(result, prototype, budget, true, state === undefined ? undefined : state.lookup ??= {});
-      createDataCheckpoint(budget, context)(result, 0, true);
-      return result;
+      try {
+        setSandboxPrototype(result, prototype, budget, true, state === undefined ? undefined : state.lookup ??= {});
+        createDataCheckpoint(budget, context)(result, 0, true);
+        return result;
+      } catch (error) {
+        if (state?.result === result && isFatalSandboxError(error) && error.budget === "dataSize")
+          resumableBudgetErrors.add(error);
+        throw error;
+      }
     }
   });
   reflectionMethods.set(withMethod, "Temporal.PlainTime.with");

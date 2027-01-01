@@ -122,9 +122,15 @@ export function createTemporalZonedDateTimeConstructor(realmBudget: Budget, inst
       const result = await readTemporalZonedDateTime(input, options, budget, context, fields);
       const frame = context?.reflectionFrame?.operation === "Temporal.ZonedDateTime.with" ? context.reflectionFrame : undefined;
       const state = frame?.state as unknown as TemporalInputState | undefined;
-      setSandboxPrototype(result, prototype, budget, true, state === undefined ? undefined : state.lookup ??= {});
-      createDataCheckpoint(budget, context)(result, 0, true);
-      return result;
+      try {
+        setSandboxPrototype(result, prototype, budget, true, state === undefined ? undefined : state.lookup ??= {});
+        createDataCheckpoint(budget, context)(result, 0, true);
+        return result;
+      } catch (error) {
+        if (state?.result === result && isFatalSandboxError(error) && error.budget === "dataSize")
+          resumableBudgetErrors.add(error);
+        throw error;
+      }
     }
   });
   reflectionMethods.set(withFields, "Temporal.ZonedDateTime.with");

@@ -1,4 +1,4 @@
-import { constructionTolerance, vertexTolerance, cross, dot, meshBounds, normalize, subtract, transformMesh, type Color, type Matrix, type Mesh, type Vec3 } from "./mesh.js";
+import { constructionTolerance, vertexTolerance, cross, dot, meshBounds, normalize, subtract, transformMesh, triangleCross, type Color, type Matrix, type Mesh, type Vec3 } from "./mesh.js";
 import type { GeometryBudget } from "./geometry-budget.js";
 import { cube } from "./primitives.js";
 import { conformMesh, repairWinding, triangulateFace } from "./topology.js";
@@ -51,7 +51,7 @@ function polygonPlane(points: Vec3[]): Plane | undefined {
   if (!origin) return undefined;
   let largest = 0, selected: Vec3 | undefined;
   for (let i = 1; i + 1 < points.length; i++) {
-    const normal = cross(subtract(points[i]!, origin), subtract(points[i + 1]!, origin));
+    const normal = triangleCross(origin, points[i]!, points[i + 1]!);
     const area = Math.hypot(...normal);
     if (area > largest) { largest = area; selected = normal; }
   }

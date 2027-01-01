@@ -26,6 +26,14 @@ export const vertexTolerance = new WeakMap<Vec3, number>();
 export function subtract(a: Vec3, b: Vec3): Vec3 { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
 export function dot(a: Vec3, b: Vec3): number { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
 export function cross(a: Vec3, b: Vec3): Vec3 { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+/** The shortest edge avoids subtracting nearly equal products in thin facets.
+ * Cyclic endpoint order preserves the triangle's orientation and area. */
+export function triangleCross(a: Vec3, b: Vec3, c: Vec3): Vec3 {
+  const ab = subtract(b, a), bc = subtract(c, b), ca = subtract(a, c);
+  const first = dot(ab, ab), second = dot(bc, bc), third = dot(ca, ca);
+  return first <= second && first <= third ? cross(ab, subtract(c, a))
+    : second <= third ? cross(bc, subtract(a, b)) : cross(ca, subtract(b, c));
+}
 export function normalize(vector: Vec3): Vec3 {
   const length = Math.hypot(...vector);
   return length === 0 ? [0, 0, 0] : [vector[0] / length, vector[1] / length, vector[2] / length];

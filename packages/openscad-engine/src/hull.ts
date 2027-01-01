@@ -1,5 +1,5 @@
 import type { GeometryBudget } from "./geometry-budget.js";
-import { constructionTolerance, cross, dot, normalize, subtract, type Geometry, type Mesh, type Region, type Vec2, type Vec3 } from "./mesh.js";
+import { constructionTolerance, cross, dot, normalize, subtract, triangleCross, type Geometry, type Mesh, type Region, type Vec2, type Vec3 } from "./mesh.js";
 
 export function* hull2(points: Vec2[], budget: GeometryBudget): Generator<void, Region> {
   points.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
@@ -77,7 +77,7 @@ export function* hull3(points: Vec3[], budget: GeometryBudget): Generator<void, 
   for (const i of [first, second, third, fourth]) for (const axis of [0, 1, 2] as const) interior[axis] += points[i]![axis] / 4;
   const adjacency = new Map<string, Triangle>();
   const triangle = (a: number, b: number, c: number): Triangle => {
-    let normal = normalize(cross(subtract(points[b]!, points[a]!), subtract(points[c]!, points[a]!)));
+    let normal = normalize(triangleCross(points[a]!, points[b]!, points[c]!));
     // Point assignment needs an exterior half-space even when a skinny
     // triangle's rounded normal disagrees with the horizon's edge winding.
     if (dot(normal, subtract(interior, points[a]!)) > 0) normal = [-normal[0], -normal[1], -normal[2]];

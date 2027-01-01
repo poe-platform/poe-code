@@ -48,3 +48,31 @@ test.each([["R", -32, -32], ["R", 32, 32], ["R", -32, 32], ["R", 32, -32], ["v",
   const nearestY = Math.max(y - 12, Math.min(y + 3, cy));
   expect(Math.hypot(cx - nearestX, cy - nearestY)).toBeGreaterThanOrEqual(20);
 });
+
+// Live canvas/API controls show the configured DC voltage, including bias,
+// before the first solve and after it. Captions are not terminal measurements.
+test.each(["R", "v"].flatMap(type => [-5, 0, 5].flatMap(value => [0, 2].map(offset => ({ type, value, offset }))))) (
+  "$type DC caption retains $value V plus $offset V before simulation", ({ type, value, offset }) => {
+    const source = type === "R"
+      ? `<cir><R x="160 96 128 96" wf="0" maxv="${value}" bias="${offset}"/><r x="160 96 256 96" r="1000"/><g x="256 96 256 128"/></cir>`
+      : `<cir><v x="160 192 160 96" wf="0" maxv="${value}" bias="${offset}"/><r x="160 96 256 96" r="1000"/><w x="256 96 256 192"/><w x="256 192 160 192"/><g x="160 192 160 224"/></cir>`;
+    const circuit = parseCircuit(source), simulation = new CircuitSimulation(circuit);
+    for (const state of [simulation.snapshot(), simulation.step()])
+      expect(renderCircuit(circuit, state)).toContain(`>${value + offset} V</text>`);
+  }
+);
+
+test("zero DC caption ignores terminal roundoff in amplifier feedback", () => {
+  const circuit = parseCircuit('<cir ts="1e-6"><a x="100 100 200 100" vd="0" ga="100000" ma="5" mi="0"/><R x="100 84 68 84" maxv="0"/><r x="100 116 200 100" r="1000"/><r x="100 116 100 160" r="1000"/><g x="100 160 100 192"/></cir>');
+  const state = new CircuitSimulation(circuit).step();
+  expect(state.elements[1]!.voltage).not.toBe(0);
+  expect(renderCircuit(circuit, state)).toContain('>0 V</text>');
+  expect(renderCircuit(circuit, state)).not.toContain('e-21 V</text>');
+});
+
+test("an explicitly tiny DC supply remains visible", () => {
+  const circuit = parseCircuit('<cir><R x="0 0 -32 0" maxv="1e-15"/><r x="0 0 0 80" r="1000"/><g x="0 80 0 112"/></cir>');
+  const simulation = new CircuitSimulation(circuit);
+  for (const state of [simulation.snapshot(), simulation.step()])
+    expect(renderCircuit(circuit, state)).toContain('>1.00e-15 V</text>');
+});

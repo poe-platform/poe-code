@@ -25,7 +25,7 @@ import { createBuiltinBindings } from "./interp/globals.js";
 import { getRealmGlobalObject } from "./interp/intrinsics.js";
 import { releaseObjectPrototype } from "./interp/object-model.js";
 import { interpret, Scope, type InterpreterResult } from "./interp/interpreter.js";
-import { attachExecutionControl, SandboxJobQueue, runAsyncPrefix, suspendJob, type ExecutionControl } from "./interp/jobs.js";
+import { attachExecutionControl, captureJobContext, SandboxJobQueue, runAsyncPrefix, suspendJob, type ExecutionControl } from "./interp/jobs.js";
 import { withCancellationSignal, awaitSandboxValue, awaitWithSignal } from "./interp/cancel.js";
 import { enterRunningState } from "./interp/running-state.js";
 import { retainValues, runResources, type RunResources } from "./interp/resources.js";
@@ -919,6 +919,7 @@ class RealmState {
     if (scheduled) this.releaseReconciliation ??= this.budget.deferReconciliation();
     const rejectionOwner = scheduled ? this.tracker.startOperation() : undefined;
     const invoke = async () => {
+      const withJob = captureJobContext();
       if (this.queuedCallbacks.has(callback as Callback)) {
         this.options.signal?.throwIfAborted();
         this.controller.signal.throwIfAborted();
@@ -972,7 +973,7 @@ class RealmState {
             this.assertOpen();
             record.prefixComplete = true;
             completeSynchronous?.();
-            settled = await suspendJob(settlement);
+            settled = await withJob(() => suspendJob(settlement));
           } catch (error) {
             if (error instanceof SandboxError || this.controller.signal.aborted && error === this.controller.signal.reason) throw error;
             status = "rejected";

@@ -395,8 +395,8 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         if (across) coil += `a4 5 0 0 1 8 0`;
         else coil += `a5 2 0 0 1 0 4`;
       }
-      coil += across ? `H${f(length)}` : "H0";
       emit(`<path d="${coil}" stroke="${coilColor}"/>`);
+      emit(`<path d="${across ? `M${f(right)} 32H${f(length)}` : `M${f(center)} 48H0`}" stroke="${voltageColor(measurement.voltages.at(-1)!)}"/>`);
       if (across && Math.abs(measurement.current) > 1e-8) {
         const phase = ((measurement.charge * 50_000) % 1 + 1) % 1;
         for (let dot = 0; dot < 3; dot++) emit(`<circle cx="${f((dot + phase) / 3 * length)}" cy="32" r="2" fill="${palette.accent}" stroke="none"/>`);
@@ -777,7 +777,8 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         }
       }
     } else if (element.kind === "spark-gap") {
-      emit(`<path d="M0 0H${f(center - 10)}M${f(center + 10)} 0H${f(length)}"/>`);
+      emit(`<path d="M0 0H${f(center - 10)}"/>`);
+      emit(`<path d="M${f(center + 10)} 0H${f(length)}" stroke="${voltageColor(measurement.voltages[1]!)}"/>`);
       emit(`<path d="M${f(center - 10)} -6L${f(center - 4)} 0L${f(center - 10)} 6Z" fill="${voltageColor(measurement.voltages[0]!)}"/>`);
       emit(`<path d="M${f(center + 10)} -6L${f(center + 4)} 0L${f(center + 10)} 6Z" fill="${voltageColor(measurement.voltages[1]!)}" stroke="${voltageColor(measurement.voltages[1]!)}"/>`);
     } else if (element.kind === "memristor") {
@@ -792,7 +793,8 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         .map(([start, span]) => Math.floor(Math.max(0, Math.min(255, (temperature - start!) * 255 / span!)))).join(",")})` : palette.surface;
       if (lit) emit(`<circle cx="${f(center)}" cy="-24" r="26" fill="${bulb}" opacity="0.15" stroke="none"/>`);
       emit(`<circle data-lamp-bulb="true" cx="${f(center)}" cy="-24" r="20" fill="${bulb}" stroke="${palette.muted}"/>`);
-      emit(`<path d="M0 0H${f(center - 8)}V-24H${f(center + 8)}V0H${f(length)}"/>`);
+      emit(`<path d="M0 0H${f(center - 8)}V-24H${f(center + 8)}"/>`);
+      emit(`<path d="M${f(center + 8)} -24V0H${f(length)}" stroke="${voltageColor(measurement.voltages[1]!)}"/>`);
     } else if (element.kind === "capacitor") {
       emit(`<path d="M0 0H${f(center - 4)}M${f(center - 4)} -13V13"/>`);
       emit(`<path d="M${f(center + 4)} 0H${f(length)}" stroke="${voltageColor(measurement.voltages[1]!)}"/>`);

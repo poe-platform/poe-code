@@ -209,7 +209,7 @@ export function createTemporalZonedDateTimeConstructor(realmBudget: Budget, inst
       const fields = temporalZonedDateTimeFields(context?.thisValue);
       const frame = context?.reflectionFrame;
       const state = (frame?.state ?? {phase: "input", cursor: 0}) as {
-        phase: "input" | "install"; cursor: number; result?: SandboxValue; lookup?: {value?: SandboxValue; depth?: number};
+        phase: "input" | "install"; cursor: number; identifier?: string; result?: SandboxValue; lookup?: {value?: SandboxValue; depth?: number};
       };
       if (frame !== undefined) frame.state = state;
       const release = retainValues(budget, () => [fields, input, state]);

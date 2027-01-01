@@ -1,5 +1,5 @@
 import { Temporal as Backend } from "../../intl-data/dist/temporal-engine.js";
-import type { Budget } from "../budget.js";
+import { isFatalSandboxError, resumableBudgetErrors, type Budget } from "../budget.js";
 import { isSandboxTemporalPlainDateTime, temporalPlainDateTimeFields } from "../temporal-plain-date-time.js";
 import { isSandboxTemporalPlainDate, temporalPlainDateFields } from "../temporal-plain-date.js";
 import { isSandboxTemporalPlainMonthDay, temporalPlainMonthDayFields } from "../temporal-plain-month-day.js";
@@ -14,6 +14,7 @@ import type { PropertyOperationState } from "../property-operation-state.js";
 export type TemporalCalendarState = {
   phase: "get" | "identifier";
   cursor: number;
+  identifier?: string;
   current?: SandboxValue;
   property?: PropertyOperationState;
 };
@@ -41,18 +42,26 @@ export async function readTemporalCalendarWithISODefault(value: SandboxValue, bu
       state.phase = "identifier";
     }
     return state.current === undefined ? "iso8601" : readTemporalCalendarIdentifier(state.current, budget, state);
+  } catch (error) {
+    const owner = context?.reflectionFrame?.state as unknown as {calendar?: TemporalCalendarState; input?: {calendar?: TemporalCalendarState}} | undefined;
+    if (state.identifier !== undefined && (owner?.calendar === state || owner?.input?.calendar === state) &&
+        isFatalSandboxError(error) && error.budget === "stringLength")
+      resumableBudgetErrors.add(error);
+    throw error;
   } finally { release(); }
 }
 
-export function readTemporalCalendarIdentifier(value: SandboxValue, budget: Budget, progress?: {cursor: number}): string {
+export function readTemporalCalendarIdentifier(value: SandboxValue, budget: Budget, progress?: {cursor: number; identifier?: string}): string {
   if (isSandboxTemporalPlainYearMonth(value)) return temporalPlainYearMonthFields(value).calendar;
   if (isSandboxTemporalPlainMonthDay(value)) return temporalPlainMonthDayFields(value).calendar;
   if (isSandboxTemporalZonedDateTime(value)) return temporalZonedDateTimeFields(value).calendar;
   if (isSandboxTemporalPlainDateTime(value)) return temporalPlainDateTimeFields(value).calendar;
   if (isSandboxTemporalPlainDate(value)) return temporalPlainDateFields(value).calendar;
   if (typeof value !== "string") throw new TypeError("Calendar must be a string or calendar-bearing Temporal value.");
+  if (progress?.identifier !== undefined) return budget.allocateString(progress.identifier);
   if (progress === undefined) budget.visitNode(value.length);
   else while (progress.cursor < value.length) { budget.visitNode(); progress.cursor++; }
-  const identifier = parseTemporalCalendarString(value);
-  return budget.allocateString(new Backend.PlainDate(2000, 1, 1, identifier).calendarId);
+  const identifier = new Backend.PlainDate(2000, 1, 1, parseTemporalCalendarString(value)).calendarId;
+  if (progress !== undefined) progress.identifier = identifier;
+  return budget.allocateString(identifier);
 }

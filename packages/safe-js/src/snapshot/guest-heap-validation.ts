@@ -2763,7 +2763,10 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (input.calendar !== undefined) {
         if (inputPhase !== "calendar") throw new TypeError("Unexpected relativeTo calendar progress.");
         const calendar = record(reference(input.calendar, ["object"]).entries);
-        fields(calendar, ["phase", "cursor"], ["current", "property"]);
+        fields(calendar, ["phase", "cursor"], ["current", "property", "identifier"]);
+        if (calendar.identifier !== undefined && (typeof calendar.identifier !== "string" || calendar.identifier.length === 0 ||
+            calendar.phase !== "identifier" || typeof calendar.current !== "string" || calendar.cursor !== calendar.current.length))
+          throw new TypeError("Invalid saved calendar identifier.");
         if (!["get", "identifier"].includes(String(calendar.phase))) throw new TypeError("Invalid relativeTo calendar phase.");
         integer(calendar.cursor);
         if (calendar.phase === "identifier" && (typeof calendar.current === "string" ? Number(calendar.cursor) > calendar.current.length : calendar.cursor !== 0))
@@ -5483,7 +5486,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined || node.call !== undefined)
         throw new TypeError("Invalid Temporal calendar frame.");
       const progress = record(reference(node.state, ["object"]).entries);
-      fields(progress, ["phase", "cursor"], ["result", "lookup"]);
+      fields(progress, ["phase", "cursor"], ["result", "lookup", "identifier"]);
+      if (progress.identifier !== undefined && (typeof progress.identifier !== "string" || progress.identifier.length === 0 || progress.cursor === 0))
+        throw new TypeError("Invalid saved calendar identifier.");
       integer(progress.cursor);
       if (progress.phase === "install") {
         reference(progress.result, [node.operation === "Temporal.ZonedDateTime.withCalendar" ? "guest-temporal-zoned-date-time" : node.operation === "Temporal.PlainDateTime.withCalendar" ? "guest-temporal-plain-date-time" : "guest-temporal-plain-date"]);
@@ -5923,7 +5928,10 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (progress.calendar !== undefined) {
         if (phase !== "calendar") throw new TypeError("Unexpected Temporal calendar read.");
         const calendar = record(reference(progress.calendar, ["object"]).entries);
-        fields(calendar, ["phase", "cursor"], ["current", "property"]);
+        fields(calendar, ["phase", "cursor"], ["current", "property", "identifier"]);
+        if (calendar.identifier !== undefined && (typeof calendar.identifier !== "string" || calendar.identifier.length === 0 ||
+            calendar.phase !== "identifier" || typeof calendar.current !== "string" || calendar.cursor !== calendar.current.length))
+          throw new TypeError("Invalid saved calendar identifier.");
         if (!["get", "identifier"].includes(String(calendar.phase))) throw new TypeError("Invalid Temporal calendar phase.");
         integer(calendar.cursor);
         if (calendar.phase === "identifier") {

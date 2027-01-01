@@ -147,6 +147,8 @@ Bitstream Vera Sans selects supplied DejaVu Sans. Arial Narrow selects supplied
 Liberation Sans Narrow, and Century selects C059. Without those fonts, these
 names use the corresponding bundled Liberation Mono, Serif or Sans family.
 An explicitly supplied font with the requested family name takes precedence.
+Supplying Liberation Sans also replaces the default face for omitted or
+unavailable font families, in both text metrics and rendered text.
 Supplied fonts can be selected by their typographic or legacy family name.
 Font patterns accept `:bold`, `:italic`, `:weight=...` and `:slant=...` as well
 as `:style=...`. Generic sans-serif, serif and monospace families select their

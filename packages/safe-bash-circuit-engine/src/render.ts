@@ -654,7 +654,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
             emit(text(top || bottom ? px : bx + (px < bodyX ? 3 : -3), top ? by + 14 : bottom ? by - 6 : by + 4, names[pin]!, palette.muted, 6, top || bottom ? "middle" : px < bodyX ? "start" : "end"));
           else emit(text(top || bottom ? px : bx + (px < bodyX ? 1 : -1) * (custom || sequence || loadable || adder || comparison || shift || rom || sram || converter || multiplexer || decoder || phase || vco || flip || counter || latch ? Math.min(16, spacing / 2) : 16), top ? by + 14 : bottom ? by - 6 : by + 4, (custom && overline ? names[pin]!.slice(1) : names[pin]!), palette.muted, custom || busRom || busAdder || loadable || sram ? Math.min(spacing === 16 ? 7 : 9, (spacing - 2) / (names[pin]!.length * .65)) : busMux && busPin ? Math.min(9, (spacing - 2) / (names[pin]!.length * .65)) : busLatch && busPin && spacing === 16 ? Math.min(7, 14 / (names[pin]!.length * .65)) : comparison && spacing === 16 ? 7 : 9, "middle", overline));
         }
-        emit(`<circle cx="${px}" cy="${py}" r="2.5" fill="${active ? palette.accent : palette.surface}"/>`);
+        emit(`<circle cx="${px}" cy="${py}" r="2.5" fill="${active ? palette.accent : palette.surface}" stroke="${pinColor}"/>`);
       });
       emit("</g>"); continue;
     }

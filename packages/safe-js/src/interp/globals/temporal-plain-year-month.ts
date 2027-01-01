@@ -1,7 +1,7 @@
 import {createCalendarDateTimeFormat, needsCalendarFormat, outsideDateRange} from "../datetimeformat-calendar.js";
 import { formatTemporalLocale } from "./temporal-locale.js";
 import { reflectionMethods } from "../reflection-frame.js";
-import { readTemporalInputOption, type TemporalFieldState, type TemporalInputState } from "./temporal-input-state.js";
+import { readTemporalInputField, readTemporalInputOption, type TemporalFieldState, type TemporalInputState } from "./temporal-input-state.js";
 import { recoverMissingIsoMonth } from "../intl-iso-month.js";
 import { Temporal as Backend } from "../../intl-data/dist/temporal-engine.js";
 import {isFatalSandboxError,resumableBudgetErrors,type Budget} from "../budget.js";
@@ -199,24 +199,30 @@ export function createTemporalPlainYearMonthConstructor(realmBudget: Budget, pro
   const toPlainDate = createSandboxClosure({ guest: true, sandbox: true, name: "toPlainDate", length: 1,
     call: async ([input], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-      const fields = temporalPlainYearMonthFields(context?.thisValue);
+      const fields = temporalPlainYearMonthFields(context?.thisValue), frame = context?.reflectionFrame;
       if (input === null || typeof input !== "object") throw new TypeError("PlainYearMonth toPlainDate requires a day object.");
-      let current: SandboxValue;
-      let result: SandboxValue;
-      const release = retainValues(budget, () => [fields, input, current, result]);
+      const state = (frame?.state ?? {phase: "input"}) as {
+        phase: "input" | "install"; field?: TemporalFieldState; result?: SandboxValue;
+        lookup?: {value?: SandboxValue; depth?: number};
+      };
+      if (frame !== undefined) frame.state = state;
+      const release = retainValues(budget, () => [fields, input, state]);
       try {
-        current = await sandboxGetProperty(input, "day", input, budget, context);
-        if (current === undefined) throw new TypeError("PlainYearMonth toPlainDate requires day.");
-        const day = Math.trunc(await sandboxNumber(current, budget, context));
-        if (!Number.isFinite(day) || day <= 0) throw new RangeError("Invalid PlainYearMonth day.");
-        const value = new Backend.PlainYearMonth(fields.isoYear, fields.isoMonth, fields.calendar, fields.isoDay).toPlainDate({ day });
-        result = createSandboxTemporalPlainDate(hostTemporalPlainDateFields(value)!);
-        setSandboxPrototype(result, plainDatePrototype, budget);
-        createDataCheckpoint(budget, context)(result, 0, true);
-        return result;
+        if (state.phase === "input") {
+          const day = await readTemporalInputField(input, "day", budget, context, state.field ??= {phase: "get", cursor: 0});
+          if (day === undefined) throw new TypeError("PlainYearMonth toPlainDate requires day.");
+          const value = new Backend.PlainYearMonth(fields.isoYear, fields.isoMonth, fields.calendar, fields.isoDay).toPlainDate({day: day as number});
+          state.result = createSandboxTemporalPlainDate(hostTemporalPlainDateFields(value)!);
+          delete state.field;
+          state.phase = "install";
+        }
+        setSandboxPrototype(state.result as object, plainDatePrototype, budget, true, state.lookup ??= {});
+        createDataCheckpoint(budget, context)(state.result, 0, true);
+        return state.result;
       } finally { release(); }
     }
   });
+  reflectionMethods.set(toPlainDate, "Temporal.PlainYearMonth.toPlainDate");
   Object.defineProperty(prototype, "toPlainDate", { value: toPlainDate, writable: true, configurable: true });
   methods.push(toPlainDate);
   const withFields = createSandboxClosure({ guest: true, sandbox: true, name: "with", length: 1,

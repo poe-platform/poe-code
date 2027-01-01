@@ -35,12 +35,22 @@ export function createTouchCommand(configuration: TouchCommandsOptions = {}): Co
       if (base.atimeNs === undefined || base.mtimeNs === undefined) throw new FsError("ENOTSUP", { syscall: "touch", message: "reference timestamps are unavailable" });
       const times = date === undefined && timestamp === undefined ? base
         : touchTimes(date, timestamp, context.env.TZ ?? "UTC", { atimeNs: base.atimeNs, mtimeNs: base.mtimeNs });
+      const accessOnly = parsed.flags.has("a") && !parsed.flags.has("m");
+      const modifyOnly = parsed.flags.has("m") && !parsed.flags.has("a");
+      const changes = {
+        ...modifyOnly ? {} : { atimeNs: times.atimeNs! },
+        ...accessOnly ? {} : { mtimeNs: times.mtimeNs! },
+      };
       const operandPath = (operand: string) => {
         if (operand !== "-") return pathOf(context, operand);
         if (!context.stdoutFile) throw new FsError("ENOTSUP", { syscall: "touch", message: "standard output has no filesystem target" });
         return context.stdoutFile.path;
       };
       await preflightOperands(context, parsed.operands, async operand => {
+        if (operand === "-" && context.stdoutFile?.setattr) {
+          await admitFilesystemModes(context, "touch", ["existing"]);
+          return;
+        }
         const path = operandPath(operand);
         const existing = await maybeStat(context, path, follow);
         if (operand === "-" && !existing) throw new FsError("ENOENT", { syscall: "touch", path });
@@ -51,6 +61,11 @@ export function createTouchCommand(configuration: TouchCommandsOptions = {}): Co
         await admitFilesystemModes(context, "touch", modes);
       });
       return eachOperand(context, parsed.operands, async operand => {
+        if (operand === "-" && context.stdoutFile?.setattr) {
+          await admitFilesystemModes(context, "touch", ["existing"]);
+          await context.stdoutFile.setattr(changes, { signal: context.signal });
+          return;
+        }
         let path = operandPath(operand);
         let existing = await maybeStat(context, path, follow);
         if (operand === "-" && !existing) throw new FsError("ENOENT", { syscall: "touch", path });
@@ -66,14 +81,9 @@ export function createTouchCommand(configuration: TouchCommandsOptions = {}): Co
         }
         if (!context.fs.setattr) throw new FsError("ENOTSUP", { syscall: "touch", path });
         await admitFilesystemModes(context, "touch", ["existing"]);
-        const accessOnly = parsed.flags.has("a") && !parsed.flags.has("m");
-        const modifyOnly = parsed.flags.has("m") && !parsed.flags.has("a");
         const entry = await resolveFusePath(context.fs, path, { followFinal: follow, signal: context.signal });
         try {
-          await context.fs.setattr(entry.ino, {
-            ...modifyOnly ? {} : { atimeNs: times.atimeNs! },
-            ...accessOnly ? {} : { mtimeNs: times.mtimeNs! },
-          }, undefined, { signal: context.signal });
+          await context.fs.setattr(entry.ino, changes, undefined, { signal: context.signal });
         } finally { await entry.forget(); }
       });
     }, 1, 1);

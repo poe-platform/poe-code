@@ -45,6 +45,8 @@ try {
   // Start the installed WASM runtimes and native OCR engine with its bundled model.
   for (const [script, stdout] of [
     ["cat /message | wc -c", "10\n"],
+    ["LC_ALL=C TZ=AAA0BBB,J1/0,J365/25 date --date @1718452800 '+%F %T|%z|%Z'", "2024-06-15 13:00:00|+0100|BBB\n"],
+    ["LC_ALL=C TZ=AAA0BBB-0:30,J1/0,J365/24:30 date --date @1735687800 '+%F %T|%z|%Z'", "2025-01-01 00:00:00|+0030|BBB\n"],
     ["python3 -c 'import json; print(json.dumps(42))'", "42\n"],
     ["ruby -e 'puts 42'", "42\n"],
     ["ffmpeg -v error -f lavfi -i sine=d=0.01:r=8000 -f wav pipe:1 | ffprobe -show_entries stream=codec_name -of csv=p=0 pipe:0", "pcm_s16le\n"],

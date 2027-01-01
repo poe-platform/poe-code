@@ -13,7 +13,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "LICENSE"
   ],
   "scripts": {
     "build": "node ../../scripts/guard-package-dist.mjs && tsc",
@@ -21,5 +22,10 @@
     "test": "vitest run src/index.test.ts",
     "test:unit": "cd ../.. && vitest run packages/diagram-style",
     "lint": "eslint src && npm run typecheck"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/poe-platform/poe-code.git",
+    "directory": "packages/diagram-style"
   }
 }

@@ -1008,7 +1008,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     if (element.kind === "am-source" || element.kind === "fm-source") label = formatQuantity(element.params[0]!, "Hz");
     if (element.kind === "sweep") label = `${formatQuantity(element.params[0]!, "Hz")}–${formatQuantity(element.params[1]!, "Hz")}`;
     if (element.kind === "ammeter") label = `${element.label ? `${element.label} ` : ""}${formatQuantity(measurement.current, "A")}`;
-    if (element.kind === "current") label = formatQuantity(measurement.current, "A");
+    if (element.kind === "current" && measurement.current !== 0) label = formatQuantity(measurement.current, "A");
     if (element.kind === "diode") label = element.type === "175" ? "Tunnel diode" : element.type === "176" ? `${formatQuantity(element.params[2]!, "F")} Varactor` : element.type === "z" ? `${formatQuantity(element.params[1]!, "V")} Zener` : "Diode";
     if (element.kind === "led") label = "LED";
     if ((element.kind === "mosfet" || element.kind === "jfet") && element.flags & 2) label = formatQuantity(element.params[0]! * (element.flags & 1 ? -1 : 1), "V");

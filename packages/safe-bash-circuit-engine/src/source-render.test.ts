@@ -37,8 +37,8 @@ test.each(["R", "v"])("hidden values still hide %s AC frequency labels", type =>
 
 
 test.each([["R", -32, -32], ["R", 32, 32], ["R", -32, 32], ["R", 32, -32], ["v", 64, 0], ["i", 64, 0]] as const)("%s source at offset %s,%s keeps its label outside its circular symbol", (type, dx, dy) => {
-  const circuit = parseCircuit(`${type} 240 240 ${240 + dx} ${240 + dy} 0 ${type === "i" ? ".01" : "2 1 5 0"}`);
-  const svg = parseXml(renderCircuit(circuit, new CircuitSimulation(circuit).snapshot()));
+  const circuit = parseCircuit(`${type} 240 240 ${240 + dx} ${240 + dy} 0 ${type === "i" ? ".01" : "2 1 5 0"}\nr 240 240 ${240 + dx} ${240 + dy} 0 1000`);
+  const svg = parseXml(renderCircuit(circuit, new CircuitSimulation(circuit).step()));
   const component = svg.children.flatMap(node => node.children).find(node => node.attributes.some(a => a.name === "data-element" && a.value === "0"))!;
   const label = component.children.find(node => node.name === "text")!;
   const x = Number(label.attributes.find(a => a.name === "x")!.value), y = Number(label.attributes.find(a => a.name === "y")!.value);

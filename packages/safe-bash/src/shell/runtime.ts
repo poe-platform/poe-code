@@ -12348,6 +12348,7 @@ export class Runtime {
             continue;
           }
           const binding = arrayStore(state)?.get(base);
+          const scalar = !binding && (state.variables[base] !== undefined || state.variableAttributes?.has(base));
           if (binding?.associative) {
             const original = getCommandArguments(context).values[argument]!;
             const index = typeof original === "string"
@@ -12356,7 +12357,7 @@ export class Runtime {
             if (index !== undefined) await this.unsetIndexed(state, base, index);
             continue;
           } else if (selector === "@" || selector === "*") {
-            if (!binding && state.variables[base] !== undefined) {
+            if (scalar) {
               await this.diagnostic(context, `unset: ${base}: not an array variable`);
               status = 1;
               continue;
@@ -12365,7 +12366,6 @@ export class Runtime {
             continue;
           }
           else {
-            const scalar = !binding && state.variables[base] !== undefined;
             if (!binding && !scalar) continue;
             let index: ArrayIndex | undefined;
             try { index = await this.arrayIndex(binding, { decimal: selector, source: selector }, state, context, requireArrays(state).owner); }

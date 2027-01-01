@@ -4190,6 +4190,11 @@ export class Runtime {
       if (number > maximum) throw new ArrayFailure(`index outside 0..${maximum}`);
       return arrayIndexValue(number);
     }
+    const key = await this.associativeKey(index, state, io, create);
+    return key === undefined ? undefined : binding.keyIndex(key, owner, this.signal, create !== false);
+  }
+
+  private async associativeKey(index: { decimal: string; source?: string; word?: Word }, state: State, io: IO, create: boolean | "builtin"): Promise<ShellValue | undefined> {
     const word = index.word ?? parseArraySubscript(index.source ?? index.decimal, this.budget.parsing, byteLocale(state.variables), state.depth, false, state.extensions?.syntax, !!state.extglob);
     const fast = this.fastValueWord(word, state, io, false, false, false, false);
     const resolvedValue = fast !== undefined ? fast : await (async () => {
@@ -4202,7 +4207,7 @@ export class Runtime {
       if (create) throw completedExit(1);
       return undefined;
     }
-    return binding.keyIndex(resolvedValue, owner, this.signal, create !== false);
+    return resolvedValue;
   }
 
   private async writeDirectoryStackEntry(state: State, io: IO, index: ArrayIndex, path: string, origin: "assignment" | "declaration" | "dynamic"): Promise<void> {
@@ -4383,17 +4388,7 @@ export class Runtime {
         current = store.get(name);
         if (!(associative ?? current?.associative)) selectedIndex = await this.arrayIndex(current, assignment.index, state, io, operation, true, current?.maximum ?? (state.variables[name] === undefined ? -1 : 0));
         else {
-          const word = assignment.index.word ?? parseArraySubscript(assignment.index.source ?? assignment.index.decimal, this.budget.parsing, byteLocale(state.variables), state.depth, false, state.extensions?.syntax, !!state.extglob);
-          const fastKey = this.fastValueWord(word, state, io, false, false, false, false);
-          selectedKey = fastKey !== undefined ? fastKey : await (async () => {
-            const keyFields = await this.valueWord(word, state, io, false);
-            return keyFields.length === 1 ? keyFields[0]! : concatShellValues(keyFields, io[valueScope]);
-          })();
-          if (shellValueByteLength(selectedKey) === 0) {
-            if (builtin) throw new ArrayFailure("empty associative subscript");
-            await this.diagnostic(io, "associative array: bad array subscript");
-            throw completedExit(1);
-          }
+          selectedKey = await this.associativeKey(assignment.index, state, io, builtin ? "builtin" : true);
         }
         if ((selectedIndex !== undefined || selectedKey !== undefined) && state.variableAttributes?.get(name)?.includes("i")) {
           // Key expansion and integer conversion can change this table. Resolve
@@ -4477,11 +4472,12 @@ export class Runtime {
       const preserve = assignment.kind === "element" || assignment.append;
       // Stage only changed cells when observers leave the binding unshared.
       // Plain indexed suffixes have already expanded against the original array.
-      // Keep copying compound writes with indices or side-effecting attributes.
+      // Associative appends reach here one entry at a time; stage its key too.
       const canReviseInPlace = current?.references === 1 && !controlNames.has(name)
         && (assignment.kind === "compound"
-          ? assignment.append && !current.associative && !state.variableAttributes?.get(name)
-            && expandedEntries.every(({ entry }) => !entry.index)
+          ? assignment.append && !state.variableAttributes?.get(name)
+            && (current.associative ? expandedEntries.length === 1 && !!expandedEntries[0]!.entry.index
+              : expandedEntries.every(({ entry }) => !entry.index))
           : current.associative ? selectedKey !== undefined && (!state.variableAttributes?.get(name) || attributedElement !== undefined)
             : selectedIndex !== undefined && attributedElement !== undefined);
       const pendingInPlace: Array<{ index: ArrayIndex; token: import("./arrays/bindings.js").OwnedText; slot: Admission }> = [];
@@ -4550,7 +4546,15 @@ export class Runtime {
           }
           await insert(index, value, assignment.append);
         } else for (const { entry, fields } of expandedEntries) {
-          const index = entry.index ? (await this.arrayIndex(targetBinding, entry.index, state, io, operation, true))! : undefined;
+          let index: ArrayIndex | undefined;
+          if (entry.index) {
+            if (canReviseInPlace && targetBinding.associative) {
+              const key = (await this.associativeKey(entry.index, state, io, true))!;
+              const stagedKey = await targetBinding.stageKeyIndex(key, operation, this.signal);
+              if (stagedKey.pendingKey) pendingKeys.push(stagedKey.pendingKey);
+              index = stagedKey.index;
+            } else index = await this.arrayIndex(targetBinding, entry.index, state, io, operation, true);
+          }
           if (index !== undefined) {
             const value = await join(fields);
             await insert(index, value, entry.append);

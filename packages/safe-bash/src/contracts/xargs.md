@@ -54,6 +54,11 @@ the affected argument’s prefix before NUL. Parsing still honors quotes and esc
 to find the next argument (or replacement line); no NUL reaches child arguments.
 `-0` continues to treat NUL as the argument delimiter without this warning.
 An unmatched final backslash is discarded at EOF; unmatched quotes remain errors.
+In ordinary whitespace mode, an empty quoted word at EOF is omitted unless a
+space, tab or newline terminates it. Earlier empty words and nonempty EOF words
+remain arguments. With `-r`, input
+consisting only of undelimited empty quotes does not invoke a child; without `-r`,
+it invokes the child with no input arguments.
 With `-0` or `-d`, backslashes are literal.
 With `-0` or `-d`, each delimited item counts as a line. Line batching implies
 failure when a batch exceeds the command size bound. Child cwd/environment

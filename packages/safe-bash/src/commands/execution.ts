@@ -75,7 +75,8 @@ async function* argumentsFrom(source: ByteSource, signal: AbortSignal, stderr: B
     }
   }
   if (quote) throw new UnmatchedQuoteError("unmatched quote in input");
-  if (active) yield Uint8Array.from(current);
+  // GNU xargs omits an empty quoted word at EOF, but retains NUL-truncated input.
+  if (current.length || truncated) yield Uint8Array.from(current);
 }
 
 export function executionCommands(execute: CommandHandler, configuration: ExecutionCommandsOptions = {}): CommandDefinition[] {
@@ -734,7 +735,7 @@ export function evalSyncXargs(
         lineHasToken = true;
       }
       if (quote || escaped) return undefined;
-      if (active) {
+      if (cur.length) {
         if (eofStr === undefined || cur !== eofStr) items.push(cur);
       }
     }

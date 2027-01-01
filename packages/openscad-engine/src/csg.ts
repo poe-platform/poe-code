@@ -94,7 +94,8 @@ function partition(polygon: Polygon, plane: Plane, epsilon: number, budget: Geom
         // The ratio becomes ill-conditioned when an edge barely crosses a
         // plane. Estimate the dot-product roundoff before dividing by that
         // small distance change; a fixed spatial weld radius cannot cover it.
-        const error = (p: Vec3): number => Number.EPSILON * 8 * (Math.abs(plane.distance) + p.reduce((sum, value, axis) => sum + Math.abs(value * plane.normal[axis]!), 0));
+        const error = (p: Vec3): number => Number.EPSILON * 8 * (Math.abs(plane.distance) + p.reduce((sum, value, axis) => sum + Math.abs(value * plane.normal[axis]!), 0))
+          + (vertexTolerance.get(p) ?? 0);
         // Later cuts also inherit the uncertainty of the edge's endpoints.
         const precision = Math.hypot(...subtract(endpoint, point)) * (error(point) + error(endpoint)) / Math.abs(distances[i]! - distances[next]!)
           + (1 - ratio) * (vertexTolerance.get(point) ?? 0) + ratio * (vertexTolerance.get(endpoint) ?? 0);
@@ -693,7 +694,9 @@ export function* booleanMesh(operation: "union" | "difference" | "intersection",
   // the smaller solid's extent, retaining the coordinate precision floor.
   const scale = Math.min(Math.max(...subtract(aBounds.max, aBounds.min)), Math.max(...subtract(bBounds.max, bBounds.min)));
   const construction = Math.max(constructionTolerance.get(left.vertices) ?? 0, constructionTolerance.get(right.vertices) ?? 0);
-  const epsilon = Math.max(construction, scale * 1e-12, ...min.map(value => Math.abs(value) * Number.EPSILON * 16), ...max.map(value => Math.abs(value) * Number.EPSILON * 16));
+  // A coarse spatial tolerance can discard part of nearly coplanar faces.
+  // Classify against arithmetic error and known construction accuracy.
+  const epsilon = Math.max(construction, scale * Number.EPSILON * 16, ...min.map(value => Math.abs(value) * Number.EPSILON * 16), ...max.map(value => Math.abs(value) * Number.EPSILON * 16));
   let separated = separatedUnions.get(left);
   const other = separatedUnions.get(right);
   // Route an incoming connected solid through the existing partition. Rejoining

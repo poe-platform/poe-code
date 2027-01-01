@@ -72,8 +72,11 @@ export function* transformMesh(mesh: Mesh, matrix: Matrix, budget: GeometryBudge
     const transformed: Vec3 = [0, 0, 0];
     for (const axis of [0, 1, 2] as const) transformed[axis] = matrix[0][axis] * point[0] + matrix[1][axis] * point[1] + matrix[2][axis] * point[2] + matrix[3][axis];
     if (!transformed.every(Number.isFinite)) throw new RangeError("non-finite transformed geometry");
-    const precision = vertexTolerance.get(point);
-    if (precision !== undefined) vertexTolerance.set(transformed, precision * amplification);
+    // Cancellation in a rotation can leave a tiny coordinate even when its
+    // source terms are large. A later shallow cut amplifies that rounding.
+    const precision = (vertexTolerance.get(point) ?? 0) * amplification + Number.EPSILON * 8 * Math.hypot(...[0, 1, 2].map(axis =>
+      Math.abs(matrix[0][axis]! * point[0]) + Math.abs(matrix[1][axis]! * point[1]) + Math.abs(matrix[2][axis]! * point[2]) + Math.abs(matrix[3][axis]!)));
+    if (precision) vertexTolerance.set(transformed, precision);
     vertices.push(transformed);
   }
   const reflected = dot(matrix[0], cross(matrix[1], matrix[2])) < 0;

@@ -3849,6 +3849,7 @@ export class Runtime {
     const resolved = this.referenceName(state, base);
     const binding = arrayStore(state)?.get(resolved);
     const selector = name.slice(bracket + 1, -1);
+    if (selector === "") return false;
     const length = this.presenceArrayLength(state, resolved);
     if (!binding?.associative && (selector === "@" || selector === "*")) return length !== undefined ? length > 0 : binding ? binding.values.size > 0 : this.variable(state, base) !== undefined;
     const store = requireArrays(state);

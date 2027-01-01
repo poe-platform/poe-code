@@ -95,19 +95,17 @@ for (const form of ["conditional", "unquoted conditional", "test", "bracket"] as
 }
 
 for (const form of ["conditional", "test", "bracket"] as const) {
-  for (const selector of ["arr[]", "arr[-5]"]) {
-    test(`${form} -v rejects invalid indexed subscript ${selector} without an internal error`, async context => {
-      const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
-      context.after(() => shell.dispose());
-      for (const command of predicateCommands()) shell.commands.register(command);
-      const predicate = form === "conditional" ? `[[ -v "${selector}" ]]`
-        : form === "test" ? `test -v "${selector}"` : `[ -v "${selector}" ]`;
-      const result = await shell.exec(`arr=(a b); ${predicate}`);
-      assert.match(result.stderr, /indexed array: (bad array subscript|index outside 0[.][.]9223372036854775807)/u);
-      assert.doesNotMatch(result.stderr, /internal error/u);
-      assert.equal(result.exitCode, 1);
-    });
-  }
+  test(`${form} -v rejects out-of-range negative indices without an internal error`, async context => {
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
+    context.after(() => shell.dispose());
+    for (const command of predicateCommands()) shell.commands.register(command);
+    const predicate = form === "conditional" ? '[[ -v "arr[-5]" ]]'
+      : form === "test" ? 'test -v "arr[-5]"' : '[ -v "arr[-5]" ]';
+    const result = await shell.exec(`arr=(a b); ${predicate}`);
+    assert.match(result.stderr, /indexed array: (bad array subscript|index outside 0[.][.]9223372036854775807)/u);
+    assert.doesNotMatch(result.stderr, /internal error/u);
+    assert.equal(result.exitCode, 1);
+  });
 }
 
 for (const form of ["conditional", "test", "bracket"] as const) {

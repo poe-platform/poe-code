@@ -334,6 +334,14 @@ export interface CommandContext {
   readonly memoryBudget?: { reserve(bytes: number): () => void };
   readonly invoke?: CommandInvoker;
   readonly registerCleanup?: (cleanup: InvocationCleanup) => void;
+  /** Settle already-started work and release owned files after cancellation.
+   * Acquire this callback before starting cancellable work.
+   * Retains filesystem authority, creation mask, pathname and operation limits.
+   * The filesystem and signal expire when the callback settles. The invocation
+   * drains admitted callbacks and rejects new finalization after it closes.
+   * Pass the current context filesystem so forwarded narrower views cannot
+   * recover the original authority. Replaced filesystems are rejected. */
+  readonly finalizeFileSystem?: <T>(fs: FuseFileSystem, operation: (fs: FuseFileSystem, signal: AbortSignal) => Promise<T>) => Promise<T>;
 }
 
 export interface CommandResult {

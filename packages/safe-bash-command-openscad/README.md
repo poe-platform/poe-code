@@ -22,10 +22,11 @@ openscad profile.scad -o profile.pdf -O export-pdf/paper-size=letter
 
 - SCAD modules, functions, includes and parameters.
 - Solid and planar Boolean operations, transforms, extrusion, hulls and offsets.
-- Text with TrueType and CFF OpenType fonts, kerning, Latin ligatures, combining marks and
+- Text with TrueType and CFF OpenType fonts, kerning, Latin ligatures, Arabic and Devanagari shaping, combining marks and
   script/language selection;
   bundled Liberation Sans, Serif and Mono in regular, bold, italic and bold italic styles.
 - Height maps, STL/OFF/OBJ and SVG/DXF imports.
+- DXF dimensions and line intersections through `dxf_dim()` and `dxf_cross()`.
 - 3MF import and export with model colors and component transforms.
 - Legacy AMF import from plain XML or ZIP-compressed files, matching OpenSCAD 2021.01 mesh semantics.
 - STL, OFF, OBJ, AMF, 3MF, VRML, POV-Ray, PDF, SVG and DXF model exports, plus PNG and HTML.
@@ -181,7 +182,8 @@ This is an independent engine, with compatibility still being expanded.
 Text supports CFF2 default instances, contextual glyph substitution and
 contextual kerning. Horizontal and vertical text support combining-mark anchors; horizontal
 ligatures retain accents on their individual components. Unicode normalization
-uses the selected font’s available glyphs. Complex-script shaping, selecting variable font axes,
+uses the selected font’s available glyphs. Shaping for complex scripts other than Arabic
+and Devanagari, selecting variable font axes,
 3MF textures and some newer
 OpenSCAD language features are not supported yet. It does not launch a native
 OpenSCAD process or load OpenSCAD's WebAssembly runtime.

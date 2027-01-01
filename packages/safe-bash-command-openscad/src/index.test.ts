@@ -47,6 +47,14 @@ test("bounds SDK declarations and rejects function values in AST exports", async
   expect(functions.stderr).toContain("cannot serialize SDK function values");
 });
 
+test("exports legacy polyhedra with the current CSG face parameter", async () => {
+  const result = await run(["model.scad", "-o", "out.csg"], "polyhedron(points=[[0,0,0],[2,0,0],[0,2,0],[0,0,3]],triangles=[[0,2,1],[0,1,3],[1,2,3],[2,0,3]]);");
+  expect(result.exitCode).toBe(0);
+  const source = new TextDecoder().decode(await readFuseFile(result.fs, "/out.csg"));
+  expect(source).toContain("faces =");
+  expect(source).not.toContain("triangles =");
+});
+
 test("preserves sparse SDK vectors as undefined elements in AST output", async () => {
   const vector: number[] = []; vector[2] = 3;
   const result = await run(["model.scad", "-o", "out.ast"], "echo(vector);", { defines: { vector } });
@@ -230,6 +238,8 @@ test.each(["2", "1+1", "x"])("honors module overwrite warnings for x=%s", async 
 
 test.each([
   ['import("missing.stl");cube(2);', "Can't open import file '/missing.stl'"],
+  ['linear_extrude(2)text("12",size="5");', 'text(..., size="5") Invalid type: expected number, found string'],
+  ['linear_extrude(2)text("12",spacing=true);', 'text(..., spacing=true) Invalid type: expected number, found bool'],
   ['surface("missing.dat");cube(2);', "The file '/missing.dat' couldn't be opened."],
   ['surface();cube(2);', "The file '' couldn't be opened."],
   ['linear_extrude()cube();cube(2);', "Ignoring 3D child object for 2D operation"],

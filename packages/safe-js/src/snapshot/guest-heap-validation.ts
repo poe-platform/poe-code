@@ -5703,8 +5703,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       }
       const dateTimeComparison = node.operation === "Temporal.PlainDateTime.compare";
       const dateComparison = node.operation === "Temporal.PlainDate.compare";
+      const yearMonthComparison = node.operation === "Temporal.PlainYearMonth.compare";
       const zonedComparison = node.operation === "Temporal.ZonedDateTime.compare";
-      const comparison = dateComparison || dateTimeComparison || zonedComparison || node.operation === "Temporal.PlainTime.compare";
+      const comparison = yearMonthComparison || dateComparison || dateTimeComparison || zonedComparison || node.operation === "Temporal.PlainTime.compare";
       const timeDifference = node.operation === "Temporal.PlainTime.until" || node.operation === "Temporal.PlainTime.since";
       const difference = timeDifference || node.operation === "Temporal.PlainDate.until" || node.operation === "Temporal.PlainDate.since" || node.operation === "Temporal.PlainYearMonth.until" || node.operation === "Temporal.PlainYearMonth.since";
       const predicate = zonedConversion || node.operation === "Temporal.PlainTime.compare" || timeDifference || node.operation === "Temporal.PlainTime.equals";
@@ -5719,9 +5720,10 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               throw new TypeError("Invalid completed zoned comparison input.");
             validateBigIntData(epoch.value);
             createSandboxTemporalZonedDateTime({epochNanoseconds: BigInt(epoch.value as string), timeZone: first.timeZone, calendar: first.calendar});
-          } else if (dateComparison || dateTimeComparison) {
+          } else if (yearMonthComparison || dateComparison || dateTimeComparison) {
             fields(first, [...(dateTimeComparison ? temporalPlainDateTimeNumericFields : temporalPlainDateNumericFields), "calendar"]);
             if (dateTimeComparison) createSandboxTemporalPlainDateTime(first as TemporalPlainDateTimeFields);
+            else if (yearMonthComparison) createSandboxTemporalPlainYearMonth(first as TemporalPlainYearMonthFields);
             else createSandboxTemporalPlainDate(first as TemporalPlainDateFields);
           } else {
             fields(first, [...temporalPlainTimeFieldNames]);

@@ -251,20 +251,27 @@ export function createTemporalPlainYearMonthConstructor(realmBudget: Budget, pro
   const compare = createSandboxClosure({ guest: true, sandbox: true, name: "compare", length: 2,
     call: async ([one, two], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-      let first: SandboxValue;
-      let second: SandboxValue;
-      const release = retainValues(budget, () => [one, two, first, second]);
+      const frame = context?.reflectionFrame;
+      const state = (frame?.state ?? {phase: "first", input: {phase: "init", index: 0, cursor: 0, normalized: Object.create(null)}}) as {
+        phase: "first" | "second"; input: TemporalInputState<TemporalPlainYearMonthFields>; first?: TemporalPlainYearMonthFields;
+      };
+      if (frame !== undefined) frame.state = state as unknown as SandboxValue;
+      const release = retainValues(budget, () => [one, two, state]);
       try {
-        first = await readTemporalPlainYearMonth(one, undefined, budget, context);
-        second = await readTemporalPlainYearMonth(two, undefined, budget, context);
-        const a = temporalPlainYearMonthFields(first), b = temporalPlainYearMonthFields(second);
-        for (const key of ["isoYear", "isoMonth", "isoDay"] as const) {
-          if (a[key] !== b[key]) return a[key] < b[key] ? -1 : 1;
+        if (state.phase === "first") {
+          state.first = temporalPlainYearMonthFields(await readTemporalPlainYearMonth(one, undefined, budget, context, undefined, state.input));
+          state.input = {phase: "init", index: 0, cursor: 0, normalized: Object.create(null)};
+          state.phase = "second";
+        }
+        const second = temporalPlainYearMonthFields(await readTemporalPlainYearMonth(two, undefined, budget, context, undefined, state.input));
+        for (const name of ["isoYear", "isoMonth", "isoDay"] as const) {
+          if (state.first![name] !== second[name]) return state.first![name] < second[name] ? -1 : 1;
         }
         return 0;
       } finally { release(); }
     }
   });
+  reflectionMethods.set(compare, "Temporal.PlainYearMonth.compare");
   Object.defineProperty(materializeFunctionProperties(constructor), "compare", { value: compare, writable: true, configurable: true });
   const equals = createSandboxClosure({ guest: true, sandbox: true, name: "equals", length: 1,
     call: async ([input], context) => {
@@ -277,6 +284,7 @@ export function createTemporalPlainYearMonthConstructor(realmBudget: Budget, pro
       } finally { release(); }
     }
   });
+  reflectionMethods.set(equals, "Temporal.PlainYearMonth.equals");
   Object.defineProperty(prototype, "equals", { value: equals, writable: true, configurable: true });
   methods.push(compare, equals);
   for (const name of ["toString", "toJSON"] as const) {

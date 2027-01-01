@@ -178,7 +178,10 @@ export function parse(budget: Budget): Arguments | { readonly information: strin
       let start = 0;
       while (style.startsWith("posix-", start)) start += 6;
       budget.step(start);
-      timeStyle = new TextEncoder().encode(style.slice(start));
+      // GNU only selects the first line when the environment starts with '+'.
+      const newline = style.startsWith("+") ? style.indexOf("\n") : -1;
+      if (newline >= 0) budget.step(style.length - newline);
+      timeStyle = new TextEncoder().encode(style.slice(start, newline < 0 ? undefined : newline));
     }
     budget.step(timeStyle.length + 1);
     if (timeStyle[0] === 43) timeFormat = timeStyle.subarray(1);

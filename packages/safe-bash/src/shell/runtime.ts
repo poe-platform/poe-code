@@ -11809,22 +11809,38 @@ export class Runtime {
           builtinFrame.delete(name);
           await restoreVariable(state, name, saved);
         }
-        // A global hidden by locals or call assignments lives in the oldest saved binding.
-        // Temporarily expose it so declarations use the same attributes, array
-        // ownership and assignment rules as an unshadowed global.
-        const globalFrame = command === "declare" && enabled.has("g") ? stateMonitor(state)!.globalVariableFrame(name) : undefined;
-        let visibleLocal: SavedVariable | undefined;
+        const globalBindings = command === "declare" && enabled.has("g")
+          ? new Map<string, { frame: Map<string, SavedVariable>; visible: SavedVariable }>() : undefined;
         let visibleAssignment: ShellValue | undefined;
-        if (globalFrame) {
-          visibleLocal = saveVariable(state, name);
-          await this.prepareVariable(state, name, visibleLocal);
-          const global = globalFrame.get(name)!;
-          await restoreVariable(state, name, global);
-          if (global.readOnly) { state.readonlyVariables ??= new Set(); state.readonlyVariables.add(name); }
-        }
+        let visibleAssignmentName = name;
         const declarationName = name;
         const append = indexed?.append ?? arg[name.length] === "+";
         try {
+        if (globalBindings) {
+          // Expose the oldest saved binding at every step of a global nameref
+          // chain, then restore the visible locals after the declaration.
+          const seen = new Set<string>();
+          let globalName = declarationName;
+          while (!seen.has(globalName)) {
+            this.signal.throwIfAborted();
+            seen.add(globalName);
+            const frame = stateMonitor(state)!.globalVariableFrame(globalName);
+            if (frame) {
+              const visible = saveVariable(state, globalName);
+              await this.prepareVariable(state, globalName, visible);
+              globalBindings.set(globalName, { frame, visible });
+              const global = frame.get(globalName)!;
+              await restoreVariable(state, globalName, global);
+              if (global.readOnly) { state.readonlyVariables ??= new Set(); state.readonlyVariables.add(globalName); }
+            }
+            // Element and compound assignments retain Bash's visible-target rules.
+            if (namerefDeclaration || context[declarationArrays]?.has(declarationOffset + declarationIndex)
+              || !state.variableAttributes?.get(globalName)?.includes("n")) break;
+            const target = variableTarget(state.variables[globalName] ?? "");
+            if (!target || target.subscript !== undefined) break;
+            globalName = target.name;
+          }
+        }
         let name = declarationName;
         let removedReference: string | undefined;
         if (localDeclaration && disabled.has("n") && !namerefDeclaration && state.variableAttributes?.get(name)?.includes("n")) {
@@ -11929,6 +11945,8 @@ export class Runtime {
           if (controlNames.has(targetName) && targetName !== "IFS" && targetName !== "OPTIND") throw new ArrayFailure("control binding cannot be indexed");
           const existingLocal = locals?.get(targetName);
           const current = arrayStore(state)?.get(targetName);
+          const assignVisibleElement = !compound && globalBindings?.has(targetName)
+            && (indexed || indexedLocal && !associativeDeclaration);
           if (indexedLocal && (!locals || existingLocal || inheritLocal) && current && current.associative !== associativeDeclaration) {
             await this.diagnostic(context, `${context.command}: ${targetName}: indexed array: cannot convert array kind`);
             status = 1;
@@ -11996,7 +12014,7 @@ export class Runtime {
               const prepared = await store.prepareName(targetName, operation, this.signal);
               const associative = indexedLocal ? associativeDeclaration : (!saved || inheritLocal) && current?.associative === true;
               // Indexed global declarations promote the global, then write the visible local.
-              const assignElement = assignedText !== undefined && !(globalFrame && indexed);
+              const assignElement = assignedText !== undefined && !assignVisibleElement;
               // Reasserting the type or attributes does not change existing elements.
               // BASH_SOURCE remains owned by call frames; an empty declaration must not hide it.
               if (saved || !current && targetName !== "BASH_SOURCE" || assignElement) {
@@ -12073,7 +12091,10 @@ export class Runtime {
           if (primaryPresent) throw primary;
           // Initializers read the caller; only the published local loses the live stack.
           if (localDeclaration && targetName === "DIRSTACK") state.dirstackDisabled = true;
-          if (globalFrame && indexed && !compound && assignedText !== undefined) visibleAssignment = assignedValue();
+          if (assignVisibleElement && assignedText !== undefined) {
+            visibleAssignment = assignedValue();
+            visibleAssignmentName = targetName;
+          }
           if (targetName === "OPTIND") this.syncGetopts(state);
           if (enabled.has("x")) state.exported.add(targetName);
           if (disabled.has("x")) state.exported.delete(targetName);
@@ -12170,8 +12191,10 @@ export class Runtime {
         } else if (assignedText !== undefined && arrayStore(state)?.get(name)) {
           // Bash applies global attributes here, but scalar-form assignment to a
           // hidden indexed array writes element zero of the visible local.
-          if (visibleLocal && !arrayStore(state)!.get(name)!.associative) visibleAssignment = assignedValue();
-          else await this.arrayZero(state, name, context, async () => assignedValue(), append, command === "readonly");
+          if (globalBindings?.has(name) && !arrayStore(state)!.get(name)!.associative) {
+            visibleAssignment = assignedValue();
+            visibleAssignmentName = name;
+          } else await this.arrayZero(state, name, context, async () => assignedValue(), append, command === "readonly");
         } else if (assignedText !== undefined) {
           if ((command === "declare" || command === "local") && enabled.has("n")) {
             let value = assignedValue();
@@ -12183,7 +12206,10 @@ export class Runtime {
             const target = this.referenceName(state, name);
             const element = state.variableAttributes?.has(target) ? { name: target } : variableTarget(target)!;
             if (element.subscript === undefined && arrayStore(state)?.get(target)) {
-              await this.arrayZero(state, target, context, async () => value, append, command === "readonly");
+              if (globalBindings?.has(target) && !arrayStore(state)!.get(target)!.associative) {
+                visibleAssignment = value;
+                visibleAssignmentName = target;
+              } else await this.arrayZero(state, target, context, async () => value, append, command === "readonly");
             } else if (element.subscript !== undefined && append) {
               await this.arrayAssignment({ kind: "element", name: element.name, append: true, index: stringIndex(element.subscript, this.budget.parsing, parseArraySubscript(element.subscript, this.budget.parsing, byteLocale(state.variables), state.depth, false, state.extensions?.syntax, !!state.extglob)), value: { offset: 0, parts: [{ kind: "text", value: shellValueText(value), quoted: true, ...(typeof value === "string" ? {} : { byteValue: value }) }] } }, state, context);
             } else {
@@ -12243,18 +12269,18 @@ export class Runtime {
           }
         }
         } finally {
-          if (globalFrame && visibleLocal) {
+          if (globalBindings) for (const [globalName, { frame, visible }] of [...globalBindings].reverse()) {
             try {
-              const global = saveVariable(state, name);
-              await this.prepareVariable(state, name, global);
-              globalFrame.set(name, global);
+              const global = saveVariable(state, globalName);
+              await this.prepareVariable(state, globalName, global);
+              frame.set(globalName, global);
             } finally {
-              await restoreVariable(state, name, visibleLocal);
-              if (visibleLocal.readOnly) { state.readonlyVariables ??= new Set(); state.readonlyVariables.add(name); }
+              await restoreVariable(state, globalName, visible);
+              if (visible.readOnly) { state.readonlyVariables ??= new Set(); state.readonlyVariables.add(globalName); }
             }
           }
           if (visibleAssignment !== undefined) {
-            await this.arrayAssignment({ kind: "element", name, append, index: indexed?.index ?? { decimal: "0" }, value: {
+            await this.arrayAssignment({ kind: "element", name: visibleAssignmentName, append, index: indexed?.index ?? { decimal: "0" }, value: {
               offset: 0, parts: [{ kind: "text", value: shellValueText(visibleAssignment), quoted: true,
                 ...(typeof visibleAssignment === "string" ? {} : { byteValue: visibleAssignment }) }],
             } }, state, context, undefined, "declaration");

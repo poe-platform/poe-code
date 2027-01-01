@@ -203,6 +203,7 @@ class RealmState {
   readonly queuedCallbacks = new WeakSet<Callback>();
   readonly hostObjects = new Set<HostObject>();
   readonly guestReferences = new Map<GuestReference, [SandboxValue]>();
+  readonly liveBuffers = new WeakMap<ArrayBuffer, GuestReference>();
   readonly guestReferenceJournals = new WeakMap<GuestReference, HostCallbacks>();
   readonly retainedOperations = new WeakMap<
     HostOperation,
@@ -317,6 +318,14 @@ class RealmState {
     this.resources = {
       signal: this.controller.signal,
       referenceReleases: this.referenceReleases,
+      identifyHostBuffer: buffer => {
+        const reference = this.liveBuffers.get(buffer);
+        if (reference === undefined) return undefined;
+        const identity = this.options.hostInputIdentity?.id(reference);
+        if (typeof identity !== "string" || identity.length === 0)
+          throw new TypeError("Live buffer references require a nonempty hostInputIdentity.");
+        return identity;
+      },
       add: this.onCleanup,
       reportError: reason => this.poison(reason)
     };
@@ -481,7 +490,9 @@ class RealmState {
       );
     try {
       this.budget.allocateArrayLength(arrayBufferLength(buffer));
-      return this.retainGuestValue(buffer);
+      const reference = this.retainGuestValue(buffer);
+      if (!this.liveBuffers.has(buffer)) this.liveBuffers.set(buffer, reference);
+      return reference;
     } catch (error) {
       if (error instanceof SandboxError) this.poison(error);
       throw error;
@@ -1459,7 +1470,7 @@ class RealmState {
   captureFailureSnapshot = (): void => {
     if (this.failureSnapshot !== undefined || this.closed) return;
     try {
-      this.failureSnapshot = JSON.parse(serializeSafeJSSnapshot(this.captureSnapshot())) as SafeJSSnapshot;
+      this.failureSnapshot = runResources.run(this.resources, () => JSON.parse(serializeSafeJSSnapshot(this.captureSnapshot())) as SafeJSSnapshot);
       this.failureSnapshotError = undefined;
     } catch (reason) {this.failureSnapshotError = {reason};}
   };
@@ -1488,6 +1499,8 @@ class RealmState {
       const record = this.callbackJournals.get(callback)?.callbacks.record;
       return record === undefined || !this.hostCalls!.pendingPromises.has(record.id);
     }) || [...this.guestReferences.keys()].some(reference => {
+      const value = this.guestReferences.get(reference)![0];
+      if (isSandboxArrayBuffer(value) && this.liveBuffers.has(value)) return false;
       const record = this.guestReferenceJournals.get(reference)?.record;
       return record === undefined || !this.hostCalls!.pendingPromises.has(record.id);
     }) || (this.hostObjects.size > 0 && this.options.hostInputIdentity === undefined))
@@ -1509,9 +1522,12 @@ class RealmState {
       if (invocation?.callbacks.includes(undefined)) throw new SnapshotNotReadyError("Cannot snapshot an active host callback.");
       return invocation === undefined ? [] : [invocation];
     });
+    const hostObjects: SandboxValue[] = [...this.hostObjects].map(object => importHostCapability(object, this));
+    for (const [value] of this.guestReferences.values())
+      if (isSandboxArrayBuffer(value) && this.liveBuffers.has(value)) hostObjects.push(value);
     return {...context,
       bindings: {}, rootScope: this.scope,
-      ...(this.hostObjects.size === 0 ? {} : {hostObjects: [...this.hostObjects].map(object => importHostCapability(object, this))}),
+      ...(hostObjects.length === 0 ? {} : {hostObjects}),
       replay: this.hostCalls!.snapshotReplay(),
       ...(hostBindings.length === 0 ? {} : {hostBindings}),
       ...(this.hostCalls!.exposedSharedStorage.size === 0 ? {} : {sharedStorage: [...this.hostCalls!.exposedSharedStorage.values()]}),

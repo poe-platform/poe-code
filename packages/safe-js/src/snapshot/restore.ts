@@ -1,3 +1,4 @@
+import {arrayBufferLength, arrayBufferDetached, arrayBufferOptions, isSandboxArrayBuffer} from "../interp/array-buffer.js";
 import {projectHeapModuleInputs} from "./replay-inputs.js";
 import { restrictedArgumentsAccessors } from "../interp/accessors.js";
 import {dynamicCompilations, type DynamicCompilationProgress} from "../parse/dynamic-compilation.js";
@@ -49,7 +50,7 @@ import type { DynamicSource } from "../parse/dynamic-source.js";
 import { functionStrictness } from "../parse/function-source.js";
 import { createModuleEnvironment, resolveModuleFunction, type ModuleEnvironment } from "../modules/registry.js";
 import { moduleFunctionOrigins } from "../interp/module-function-origin.js";
-import {importHostCapability, isGuestHostObject, hostObjectMethod, hostObjectMethods, restoreHostObject} from "../interp/host-capabilities.js";
+import {readGuestReference, importHostCapability, isGuestHostObject, hostObjectMethod, hostObjectMethods, restoreHostObject} from "../interp/host-capabilities.js";
 import { hostFunctionMetadata } from "../interp/host-function-metadata.js";
 import { assertResourceScopeState } from "../interp/resource-management.js";
 import { asyncFunctionResultOwners, asyncFunctionSuspensionNotifications, asyncFunctionHandlers, asyncFunctionDrivers, bindAsyncFunctionSignal, createAsyncFunctionHandler, type AsyncFunctionDriver } from "../interp/async-function-driver.js";
@@ -260,6 +261,9 @@ export type RestoredSnapshot = {
 };
 
 type RestoreState = {
+  realm?: RealmBridge;
+  hostInputIdentity?: import("../interp/host-input-state.js").HostInputIdentity;
+  hostBuffers: WeakSet<ArrayBuffer>;
   builtinBindings?: ReturnType<typeof createBuiltinBindings>;
   assertActive?: () => void;
   globals?: RestoreOptions["globals"] & {hostCalls?: HostCallJournal};
@@ -375,6 +379,8 @@ export function restore(
       for (const point of pendingYields.splice(0)) options.onYield!(point);
     };
     const state: RestoreState = {
+      realm: options.realm, hostInputIdentity: options.moduleOptions?.hostInputIdentity,
+      hostBuffers: new WeakSet(),
       assertActive: options.realm?.assertActive.bind(options.realm),
       globals: {...options.globals, hostCalls: options.hostCalls ?? options.realm?.hostCalls},
       onYield: options.onYield === undefined ? undefined : point => {
@@ -1382,7 +1388,25 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
       try { return deserializeValue(reference as SerializedSnapshotValue, state); }
       finally { state.resolvingStorage.delete(id); }
     };
-    const value = serialized.kind === "dataview" ? decodeDataViewStorage(serialized, resolve, state.budget)
+    let value;
+    if (serialized.kind === "arraybuffer" && "identity" in serialized) {
+      if (state.realm === undefined) throw new TypeError("Live buffer restoration requires a realm.");
+      const reference = resolveHostInputIdentity(serialized.identity, state.hostInputIdentity, state.inputObjects);
+      value = readGuestReference(reference, state.realm.owner);
+      if (!isSandboxArrayBuffer(value) || arrayBufferOptions(value) !== undefined ||
+          arrayBufferLength(value) !== serialized.byteLength || arrayBufferDetached(value))
+        throw new TypeError("Changed restored live buffer storage.");
+      if (state.hostBuffers.has(value)) throw new TypeError("Distinct live buffer identities require distinct storage.");
+      state.hostBuffers.add(value);
+      if (serialized.detached === true) {
+        const buffer = value;
+        state.detachBuffers.push(() => {
+          state.budget.visitNode();
+          structuredClone(buffer, {transfer: [buffer]});
+          if (!arrayBufferDetached(buffer)) throw new TypeError("Restored live buffer could not be detached.");
+        });
+      }
+    } else value = serialized.kind === "dataview" ? decodeDataViewStorage(serialized, resolve, state.budget)
       : serialized.kind === "sharedarraybuffer" ? decodeSharedArrayBufferStorage(serialized,resolve,state.budget!)
       : decodeArrayBufferStorage(serialized, resolve, state.budget, state.detachBuffers);
     state.heapValueById.set(id, value);

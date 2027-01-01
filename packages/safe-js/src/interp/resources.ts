@@ -5,6 +5,7 @@ export type RunResources = {
   signal: AbortSignal;
   functionSourceText?: boolean;
   hostDataMetadata?: boolean;
+  identifyHostBuffer?: (buffer: ArrayBuffer) => string | undefined;
   // Ordinary run() data must remain directly cloneable by native structuredClone.
   nativeDataResults?: boolean;
   sourceLocation?: (position: { line: number; column: number }) => { filename: string; line: number; column: number } | undefined;

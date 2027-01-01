@@ -1,3 +1,4 @@
+import {runResources} from "../interp/resources.js";
 import { arrayBufferDetached, arrayBufferLength, arrayBufferOptions, isSandboxArrayBuffer } from "../interp/array-buffer.js";
 import { typedArrayStorage, isNumericTypedArray } from "../interp/typed-array.js";
 import { getSandboxPrototype, hasExplicitSandboxPrototype } from "../interp/object-model.js";
@@ -6,7 +7,7 @@ import { capturePrivateElements, type GuestObjectState } from "./guest-heap.js";
 import { privateElements } from "../interp/private-state.js";
 import type { Budget } from "../interp/budget.js";
 
-export type ArrayBufferData<TReference> = { kind: "arraybuffer" } & ({ bytes: number[]; maxByteLength?: number; detached?: true } | { buffer: TReference });
+export type ArrayBufferData<TReference> = { kind: "arraybuffer" } & ({ bytes: number[]; maxByteLength?: number; detached?: true } | { buffer: TReference } | {identity: string; byteLength: number; detached?: true});
 
 export function captureArrayBufferState<T>(value: ArrayBufferLike, encode: (value: unknown) => T): GuestObjectState<T> {
   return { properties: serializePropertyDescriptors(value, encode),
@@ -15,7 +16,10 @@ export function captureArrayBufferState<T>(value: ArrayBufferLike, encode: (valu
 }
 
 export function encodeArrayBufferStorage<T>(value: ArrayBuffer, id: number, buffers: WeakMap<ArrayBuffer, number>, reference: (id: number) => T): ArrayBufferData<T> {
-  arrayBufferLength(value);
+  const byteLength = arrayBufferLength(value);
+  const identity = runResources.getStore()?.identifyHostBuffer?.(value);
+  if (identity !== undefined) return {kind: "arraybuffer", identity, byteLength,
+    ...(arrayBufferDetached(value) ? {detached: true} : {})};
   const existing = buffers.get(value);
   if (existing === undefined) buffers.set(value, id);
   const detached = arrayBufferDetached(value);
@@ -26,6 +30,13 @@ export function encodeArrayBufferStorage<T>(value: ArrayBuffer, id: number, buff
 }
 
 export function validateArrayBufferStorage(value: Record<string, unknown>): void {
+  if (Object.hasOwn(value, "identity")) {
+    if (typeof value.identity !== "string" || value.identity.length === 0 || !Number.isSafeInteger(value.byteLength) ||
+        Number(value.byteLength) < 0 || Object.keys(value).some(key => !["kind", "identity", "byteLength", "detached", "state"].includes(key)) ||
+        Object.hasOwn(value, "detached") && (value.detached !== true || value.byteLength !== 0))
+      throw new TypeError("Invalid live ArrayBuffer storage.");
+    return;
+  }
   if (Object.hasOwn(value, "detached") && (value.detached !== true || !Array.isArray(value.bytes) ||
       value.bytes.length !== 0 || (Object.hasOwn(value, "maxByteLength") && value.maxByteLength !== 0)))
     throw new TypeError("Invalid detached ArrayBuffer storage.");

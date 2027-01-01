@@ -277,7 +277,9 @@ function* arrangeRegion(operation: "union" | "difference" | "intersection", left
     const simplified: Vec2[] = [];
     for (let i = 0; i < contour.length; i++) {
       if (budget.step()) yield;
-      const a = contour[(i + contour.length - 1) % contour.length]!, b = contour[i]!, c = contour[(i + 1) % contour.length]!;
+      // Use the retained neighbours: removing several almost-collinear points
+      // against their old neighbours can erase a corner between short edges.
+      const a = simplified.at(-1) ?? contour[contour.length - 1]!, b = contour[i]!, c = contour[i + 1] ?? simplified[0] ?? contour[0]!;
       const u = subtract(b, a), v = subtract(c, b);
       if (u[0] * v[0] + u[1] * v[1] >= 0 && Math.abs(cross(u, v)) <= epsilon * Math.hypot(c[0] - a[0], c[1] - a[1])) continue;
       simplified.push(b);

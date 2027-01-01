@@ -90,7 +90,7 @@ describe("RegExp cursor boundaries", () => {
     const budget = new Budget({ maxSteps: 1 });
     const globals = createMiscGlobals({ budget });
     const context = unowned ? { compilation: new CompileScope(), stack: [], thisValue: undefined } : undefined;
-    expect(() => globals.structuredClone.call([createSandboxRegex("abc")], context)).toThrow(expect.objectContaining({ code: "budgetExceeded", budget: "steps" }));
+    await expect(globals.structuredClone.call([createSandboxRegex("abc")], context)).rejects.toMatchObject({ code: "budgetExceeded", budget: "steps" });
     expect(budget.currentDataSize).toBe(0);
     expect(() => budget.reset()).not.toThrow();
   });

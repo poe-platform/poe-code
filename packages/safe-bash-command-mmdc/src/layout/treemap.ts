@@ -23,6 +23,7 @@ export function* layoutTreemap(document: MermaidDocument, options?: MermaidLayou
   const width = 640 + 2 * padding, height = 400 + 2 * padding;
   const bounds: Rect[] = new Array(data.length);
   const nodes: SceneNode[] = [];
+  const description = document.description ? [document.description] : [];
   const pending = [{ index: data.length, box: { x: padding, y: padding, width: 640, height: 400 } }];
   while (pending.length) {
     yield;
@@ -58,11 +59,12 @@ export function* layoutTreemap(document: MermaidDocument, options?: MermaidLayou
     const room = Math.max(0, rect.width - 8);
     const textWidth = branch ? measureLineWidth(label, 1, 'ui', 400) + measureLineWidth(value, 1, 'ui', 400) + 1 : Math.max(measureLineWidth(label, 1, 'ui', 400), measureLineWidth(value, 1, 'ui', 400));
     const fontSize = Math.min(14, Math.max(0, rect.height - 12) / (branch ? 3 : 4), room / Math.max(1, textWidth));
+    if (fontSize < 8) description.push(`${label}: ${value}`);
     nodes.push({ id: document.nodes[i]!.id, ...rect, shape: 'rect', rx: 0, fill: branch ? theme.groupSurface : theme.accentSurface,
-      stroke: theme.borderStrong, strokeWidth: 1, shadow: false, dividers: [], badges: [], lines: [
+      stroke: theme.borderStrong, strokeWidth: 1, shadow: false, dividers: [], badges: [], lines: fontSize < 8 ? [] : [
         { text: label, width: measureLineWidth(label, fontSize, 'ui', 400), x: rect.x + 4, y: rect.y + fontSize + 2, color: theme.text, fontSize, fontWeight: 400, fontFamily: 'ui', align: 'left' },
         { text: value, width: measureLineWidth(value, fontSize, 'ui', 400), x: branch ? rect.x + rect.width - 4 : rect.x + 4, y: rect.y + (branch ? fontSize : fontSize * 2) + 2, color: theme.text, fontSize, fontWeight: 400, fontFamily: 'ui', align: branch ? 'right' : 'left' }
       ] });
   }
-  return { family: 'treemap', direction: 'TD', width, height, viewBox: { x: 0, y: 0, width, height }, naturalBounds: { width, height }, padding, theme, backgroundColor, title: document.title, nodes, groups: [], edges: [], notes: [], lifelines: [], activations: [] };
+  return { family: 'treemap', direction: 'TD', width, height, viewBox: { x: 0, y: 0, width, height }, naturalBounds: { width, height }, padding, theme, backgroundColor, title: document.title, description: description.length ? description.join('\n') : undefined, nodes, groups: [], edges: [], notes: [], lifelines: [], activations: [] };
 }

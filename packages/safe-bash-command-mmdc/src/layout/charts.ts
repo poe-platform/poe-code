@@ -7,8 +7,14 @@ export function* layoutChart(document: MermaidDocument, options?: MermaidLayoutO
   const { tokens: theme, backgroundColor } = resolveMermaidTheme(options);
   const padding = options?.padding ?? theme.padding;
   const chart = document.chart!;
-  const left = padding + 80, top = padding + 40, size = 480;
-  const width = left + size + padding + 80, height = top + size + padding + 80;
+  let labelWidth = 0;
+  for (const label of chart.xLabels) {
+    yield; budget.chargeWork(label.length);
+    labelWidth = Math.max(labelWidth, measureLineWidth(label, 13, 'ui', 400));
+  }
+  const left = padding + Math.max(80, chart.horizontal ? labelWidth + 12 : 0), top = padding + 40;
+  const size = document.family === 'xy' && !chart.horizontal ? Math.max(480, chart.xLabels.length * (labelWidth + 12)) : 480;
+  let width = left + size + padding + 80, height = top + size + padding + 80;
   const nodes: SceneNode[] = [], edges: SceneEdge[] = [];
   const rectangle = (id: string, x: number, y: number, w: number, h: number, fill: string): SceneNode => {
     const node: SceneNode = { id, shape: 'rect', x, y, width: w, height: h, rx: 0, fill, stroke: 'transparent', strokeWidth: 0, shadow: false, lines: [], badges: [], dividers: [] };
@@ -42,7 +48,32 @@ export function* layoutChart(document: MermaidDocument, options?: MermaidLayoutO
       const x = left + point.x * size, y = top + (1 - point.y) * size;
       const node = rectangle(`point_${i}`, x - 4, y - 4, 8, 8, theme.accent);
       nodes[nodes.length - 1] = { ...node, shape: 'circle' };
-      text(`point_label_${i}`, point.label, x, y - 10);
+    }
+    for (const [i, point] of chart.points.entries()) {
+      yield; budget.chargeWork(point.label.length);
+      const x = left + point.x * size, y = top + (1 - point.y) * size;
+      const textWidth = measureLineWidth(point.label, 13, 'ui', 400);
+      width = Math.max(width, textWidth + padding * 2);
+      const labelX = Math.max(padding + textWidth / 2, Math.min(width - padding - textWidth / 2, x));
+      let labelY = y - 10, placed = false;
+      // Keep data coordinates fixed; search nearby rows for a clear label.
+      for (let row = 0; row <= Math.ceil(size / 26); row++) {
+        for (const candidate of [y - 10 - row * 26, y + 28 + row * 26]) {
+          yield; budget.chargeWork();
+          if (candidate - 16 < padding || candidate + 8 > height - padding) continue;
+          let blocked = false;
+          for (const node of nodes) {
+            yield; budget.chargeWork();
+            if (!node.lines.length && node.shape !== 'circle') continue;
+            if (labelX - textWidth / 2 < node.x + node.width + 3 && labelX + textWidth / 2 > node.x - 3 && candidate - 16 < node.y + node.height + 3 && candidate + 8 > node.y - 3) { blocked = true; break; }
+          }
+          if (!blocked) { labelY = candidate; placed = true; break; }
+        }
+        if (placed) break;
+      }
+      if (!placed) { labelY = height - padding + 18; height += 26; }
+      text(`point_label_${i}`, point.label, labelX, labelY);
+      if (Math.abs(labelY - y) > 30 || labelX !== x) line(`point_leader_${i}`, x, y, labelX, labelY < y ? labelY + 4 : labelY - 16);
     }
   } else {
     const [min, max] = chart.yRange!;

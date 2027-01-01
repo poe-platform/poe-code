@@ -403,8 +403,23 @@ export function* conformMesh(mesh: Mesh, budget: GeometryBudget): Generator<void
   const precision = Math.max(...bounds.min.map(n => Math.abs(n) * Number.EPSILON * 32), ...bounds.max.map(n => Math.abs(n) * Number.EPSILON * 32));
   const tolerance = Math.max(constructionTolerance.get(mesh.vertices) ?? 0, span * 1e-12, precision);
   const junctionTolerance = Math.max(span * 1e-9, precision);
-  budget.allocate(mesh.vertices.length, 0);
-  const indices = mesh.vertices.map((_, i) => i);
+  let indices: number[];
+  if (mesh.closed) {
+    // Only endpoints of unmatched edges can close a solid's T-junction.
+    // Vertices belonging entirely to intact faces cannot balance that seam.
+    const boundaryVertices = new Set<number>();
+    for (const { a, b } of balances.values()) {
+      if (budget.step()) yield;
+      for (const index of [a, b]) if (!boundaryVertices.has(index)) {
+        budget.allocate(1, 0); boundaryVertices.add(index);
+      }
+    }
+    indices = [...boundaryVertices];
+  } else {
+    // Raw surfaces may deliberately supply extra points along their edges.
+    budget.allocate(mesh.vertices.length, 0);
+    indices = mesh.vertices.map((_, i) => i);
+  }
   interface PointGroup { min: Vec3; max: Vec3; first: number; last: number; children?: [PointGroup, PointGroup] }
   const root: PointGroup = { ...bounds, first: 0, last: indices.length }, pending = [root];
   while (pending.length) {

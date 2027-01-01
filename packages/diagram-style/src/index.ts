@@ -159,7 +159,11 @@ function applyStyle(svg: string, style: DrawingStyleOptions): string {
     const values = new Map(attrs.map(a => [a.name, a.value]));
     if (!frames.length) circuit = values.get("aria-label") === "Circuit simulation";
     const parent = frames[frames.length - 1];
-    const protectedTag = !!parent?.protected || values.has('pointer-events') || values.get('fill') === 'transparent' || values.get('stroke') === 'transparent' || ['title', 'desc', 'defs', 'style', 'script', 'metadata', 'clipPath', 'mask', 'symbol', 'foreignObject', 'marker', 'pattern'].includes(name);
+    // Plot geometry and its paint encode data, including neutral-colored series and grids.
+    const plot = attrs.some(attr => attr.name.startsWith('data-scope-'))
+      || ((values.get('class') ?? '').split(/\s+/).includes('mmdc-edge')
+        && /^(radar_(grid|axis|curve|swatch)_\d+|grid_\d+|line_\d+_\d+|[xy]_middle)$/.test(values.get('data-id') ?? ''));
+    const protectedTag = !!parent?.protected || plot || values.has('pointer-events') || values.get('fill') === 'transparent' || values.get('stroke') === 'transparent' || ['title', 'desc', 'defs', 'style', 'script', 'metadata', 'clipPath', 'mask', 'symbol', 'foreignObject', 'marker', 'pattern'].includes(name);
     const selfClosing = tag[tag.length - 2] === '/';
     const inheritedFill = values.get('fill') ?? parent?.fill;
     const inheritedStroke = values.get('stroke') ?? parent?.stroke;
@@ -179,7 +183,7 @@ function applyStyle(svg: string, style: DrawingStyleOptions): string {
         add('fill', style.fill);
         if (!circuit && style.paper && !values.has('style')) add('style', 'background-color:' + style.paper);
       }
-      if (!canvas && !inheritedStroke && !values.has('class') && !values.has('style') && ['rect', 'line', 'polygon', 'polyline', 'circle', 'ellipse', 'path'].includes(name)) add('stroke', style.ink);
+      if (!canvas && !inheritedStroke && (!inheritedFill || inheritedFill === 'none') && !values.has('class') && !values.has('style') && ['rect', 'line', 'polygon', 'polyline', 'circle', 'ellipse', 'path'].includes(name)) add('stroke', style.ink);
       const font = (values.get('font-family') ?? '').toLowerCase();
       if (style.fontFamily && (font.startsWith('inter, -apple-system, blinkmacsystemfont,') || ['system-ui, sans-serif', 'times,serif', 'helvetica', 'arial', 'sans-serif', 'serif', 'ui-sans-serif', 'trebuchet ms', 'times', 'times new roman'].includes(font))) changes.set('font-family', style.fontFamily);
       if (style.ink) {

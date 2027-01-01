@@ -146,3 +146,27 @@ it('respects routed edges with multiple classes and keeps their arrows attached'
 it('reduces bow on tiny segments while preserving the terminals', () => {
   expect(sketchStyle.styleSvg('<svg><line x2="8"/></svg>')).toContain('M 0 0 Q 4 -0.067 8 0');
 });
+
+it('preserves chart grid hierarchy, series colors and dark radar contrast', () => {
+  for (const [id, color] of [['radar_grid_1', '#cbd5e1'], ['radar_axis_0', '#64748b'], ['radar_curve_1', '#64748b'], ['radar_swatch_1', '#64748b'], ['grid_0', '#cbd5e1'], ['line_1_1', '#64748b'], ['x_middle', '#cbd5e1']]) {
+    const group = `<g class="mmdc-edge" data-id="${id}"><path d="M0 0L100 0" fill="none" stroke="${color}"/></g>`;
+    expect(sketchStyle.styleSvg(`<svg>${group}</svg>`)).toContain(group);
+    expect(sketchStyle.styleSvg(`<svg><rect width="100" height="100" fill="#0b1120"/>${group}</svg>`)).toContain(group);
+  }
+});
+
+it('does not invent outlines on fill-only headers or inherited fills', () => {
+  for (const shape of ['<rect width="100" height="30" fill="#e2e8f080"/>', '<g fill="gold"><rect width="100" height="30"/></g>']) {
+    const result = sketchStyle.styleSvg(`<svg>${shape}</svg>`);
+    expect(result).not.toContain('stroke="#20232b"');
+  }
+});
+
+it('preserves scope signal samples exactly, including nested scope geometry', () => {
+  for (const attr of ['data-scope-trace', 'data-scope-xy', 'data-scope-spectrum']) {
+    const path = `<path ${attr}="0" d="M0 0L2 8L4 0" fill="none" stroke="#00ff00"/>`;
+    expect(sketchStyle.styleSvg(`<svg>${path}</svg>`)).toContain(path);
+    const group = `<g ${attr}="0"><path d="M0 0L2 8L4 0" fill="none" stroke="#00ff00"/></g>`;
+    expect(sketchStyle.styleSvg(`<svg>${group}</svg>`)).toContain(group);
+  }
+});

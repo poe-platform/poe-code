@@ -3,6 +3,8 @@ import { expect, it, vi } from "vitest";
 import { Budget } from "./budget.js";
 import {
   createLiveHostObject,
+  captureHostObject,
+  hostObjectMethods,
   getHostObjectKeys,
   getHostObjectMember,
   importHostCapability,
@@ -292,3 +294,23 @@ it("keeps method roots private from later native map traversal hooks", () => {
   finally {next.mockRestore(); keys.mockRestore();}
   expect(after!).toBe(before);
 });
+
+
+it.each(["create", "capture"].flatMap(phase => ["iterator", "next"].map(hook => ({phase, hook}))))(
+  "keeps host method identities intact during $phase with a replaced native $hook", ({phase, hook}) => {
+    let result = phase === "capture" ? fixture({methods: {operate: () => 1}}) : undefined;
+    if (result !== undefined) result.controller.identity = {id: () => "port", resolve: () => result!.host};
+    const prototype = hook === "iterator" ? Map.prototype : Object.getPrototypeOf(new Map().keys());
+    const intercepted = vi.spyOn(prototype, hook === "iterator" ? Symbol.iterator : "next");
+    intercepted.mockImplementation(() => hook === "iterator" ? [][Symbol.iterator]() : {done: true});
+    let saved: ReturnType<typeof captureHostObject> | undefined;
+    try {
+      if (phase === "create") result = fixture({methods: {operate: () => 1}});
+      else saved = captureHostObject(result!.guest);
+    } finally {intercepted.mockRestore();}
+    const method = getHostObjectMember(result!.guest, "operate");
+    expect(hostObjectMethods.get(method as object)).toEqual({object: result!.guest, name: "operate"});
+    if (phase === "capture") expect(saved!.methods).toEqual([["operate", method]]);
+    revokeHostObject(result!.host, result!.controller.owner);
+  }
+);

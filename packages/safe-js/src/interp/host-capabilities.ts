@@ -290,7 +290,9 @@ export function createLiveHostObject(
   };
   writeHostObject(host, state);
   writeGuestObject(guest, state);
-  for (const [name, method] of methods) hostObjectMethods.set(method, {object: guest, name});
+  const methodKeys = nativeMemberMap.keys(methods);
+  for (let key = nativeMemberMap.next(methodKeys); !key.done; key = nativeMemberMap.next(methodKeys))
+    hostObjectMethods.set(nativeMemberMap.get(methods, key.value)!, {object: guest, name: key.value});
   return host;
 }
 
@@ -300,7 +302,11 @@ export function captureHostObject(value: SandboxObject) {
   const identity = state.controller.identity?.id(state.host);
   if (typeof identity !== "string" || identity.length === 0)
     throw new TypeError("Live host objects require a nonempty hostInputIdentity.");
-  return {identity, prototype: state.prototype, expandos: state.expandos?.values, methods: [...state.methods]};
+  const methods: Array<[string, SandboxClosure]> = [];
+  const keys = nativeMemberMap.keys(state.methods);
+  for (let key = nativeMemberMap.next(keys); !key.done; key = nativeMemberMap.next(keys))
+    methods.push([key.value, nativeMemberMap.get(state.methods, key.value)!]);
+  return {identity, prototype: state.prototype, expandos: state.expandos?.values, methods};
 }
 
 export function hostObjectMethod(value: SandboxObject, name: string): SandboxClosure {

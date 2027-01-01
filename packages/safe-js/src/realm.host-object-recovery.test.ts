@@ -287,3 +287,36 @@ it("does not readmit previously saved expando keys under a smaller string limit"
     } finally {await realm.close();}
   }
 });
+
+
+it.each(["create", "capture"])("restores detached methods when native Map iteration changes during %s", async phase => {
+  let port!: HostObject;
+  const extension = defineExtension({manifest: {version: 1, name: "method-map", globals: ["port"]}, setup(context) {
+    port = context.createHostObject({methods: {operate: () => 7}}); return {globals: {port}};
+  }});
+  const options = {extensions: [extension], hostInputIdentity: {id: () => "port", resolve: () => port}};
+  const original = createRealm(options);
+  const iterate = Map.prototype[Symbol.iterator], has = Map.prototype.has;
+  let exposed = false;
+  const intercept = () => vi.spyOn(Map.prototype, Symbol.iterator).mockImplementation(function(this: Map<unknown, unknown>) {
+    if (has.call(this, "operate")) {exposed = true; return iterate.call(new Map());}
+    return iterate.call(this);
+  });
+  let hook: ReturnType<typeof intercept> | undefined;
+  try {
+    if (phase === "create") hook = intercept();
+    expect(await original.evaluate("var saved = port.operate; saved.owner = port; return saved();"))
+      .toMatchObject({ok: true, returnValue: 7});
+    hook?.mockRestore(); hook = undefined;
+    if (phase === "capture") hook = intercept();
+    const snapshot = JSON.parse(await dump(original));
+    hook?.mockRestore(); hook = undefined;
+    const restored = createRealm({...options, snapshot});
+    try {
+      expect(await restored.evaluate("return saved === port.operate && saved.owner === port ? saved() : -1;"))
+        .toMatchObject({ok: true, returnValue: 7});
+      expect(exposed).toBe(false);
+      await dump(restored);
+    } finally {await restored.close();}
+  } finally {hook?.mockRestore(); await original.close();}
+});

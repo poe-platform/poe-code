@@ -24,7 +24,7 @@ import { readTemporalStringOptions } from "./temporal-string-options.js";
 import { readTemporalPlainTime } from "./temporal-plain-time-input.js";
 import { readTemporalDuration, type TemporalDurationInputState } from "./temporal-duration-input.js";
 import { createSandboxTemporalDuration, temporalDurationFieldNames } from "../temporal-duration.js";
-import { readTemporalRoundingOptions } from "./temporal-rounding-options.js";
+import { readTemporalRoundingOptions, type TemporalRoundingState } from "./temporal-rounding-options.js";
 import { readTemporalDifferenceOptions, type TemporalDifferenceOptionsState } from "./temporal-difference-options.js";
 import { createSandboxTemporalInstant } from "../temporal-instant.js";
 import { createSandboxTemporalPlainDate, hostTemporalPlainDateFields } from "../temporal-plain-date.js";
@@ -275,19 +275,27 @@ export function createTemporalZonedDateTimeConstructor(realmBudget: Budget, inst
   const round = createSandboxClosure({ guest: true, sandbox: true, name: "round", length: 1,
     call: async ([options], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-      const fields = temporalZonedDateTimeFields(context?.thisValue);
-      let result: SandboxValue;
-      const release = retainValues(budget, () => [fields, options, result]);
+      const fields = temporalZonedDateTimeFields(context?.thisValue), frame = context?.reflectionFrame;
+      const state = (frame?.state ?? {phase: "options", index: 0, normalized: Object.create(null)}) as TemporalRoundingState<Backend.TimeUnit | "day"> & {
+        phase: "options" | "install"; result?: SandboxValue; lookup?: {value?: SandboxValue; depth?: number};
+      };
+      if (frame !== undefined) frame.state = state;
+      const release = retainValues(budget, () => [fields, options, state]);
       try {
-        const normalized = await readTemporalRoundingOptions(options, ["day", "hour", "minute", "second", "millisecond", "microsecond", "nanosecond"], budget, context);
-        const value = new Backend.ZonedDateTime(fields.epochNanoseconds, fields.timeZone, fields.calendar).round(normalized);
-        result = createSandboxTemporalZonedDateTime({ ...fields, epochNanoseconds: value.epochNanoseconds });
-        setSandboxPrototype(result, prototype, budget);
-        createDataCheckpoint(budget, context)(result, 0, true);
-        return result;
+        if (state.phase === "options") {
+          const normalized = await readTemporalRoundingOptions(options,
+            ["day", "hour", "minute", "second", "millisecond", "microsecond", "nanosecond"], budget, context, state);
+          const value = new Backend.ZonedDateTime(fields.epochNanoseconds, fields.timeZone, fields.calendar).round(normalized);
+          state.result = createSandboxTemporalZonedDateTime({ ...fields, epochNanoseconds: value.epochNanoseconds });
+          state.phase = "install";
+        }
+        setSandboxPrototype(state.result as object, prototype, budget, true, state.lookup ??= {});
+        createDataCheckpoint(budget, context)(state.result!, 0, true);
+        return state.result!;
       } finally { release(); }
     }
   });
+  reflectionMethods.set(round, "Temporal.ZonedDateTime.round");
   Object.defineProperty(prototype, "round", { value: round, writable: true, configurable: true });
   methods.push(round);
   for (const name of ["until", "since"] as const) {

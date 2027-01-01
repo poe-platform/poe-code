@@ -4220,7 +4220,7 @@ fn cmd_stat(
                             (mapped, 1)
                         }
                     } else {
-                        if !ch.is_ascii_graphic() || ".*-+#0123456789".contains(ch) {
+                        if !ch.is_ascii_graphic() {
                             break Some("invalid stat format directive".into());
                         }
                         (single, 1usize)

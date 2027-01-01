@@ -19,11 +19,39 @@ fn stat_unknown_conversions_emit_unpadded_placeholders() {
             ..Default::default()
         },
     );
-    for format in ["%Q", "%_", "%5Q", "%.0Q", "%#8.2_", "%!"] {
+    for (format, placeholder) in [
+        ("%Q", "?"),
+        ("%_", "?"),
+        ("%5Q", "?"),
+        ("%.0Q", "?"),
+        ("%#8.2_", "?"),
+        ("%!", "?"),
+        ("%*", "?"),
+        ("%.*", "?"),
+        ("%..", "?"),
+        ("%1*", "?"),
+        ("%.2*", "?"),
+        ("%08.3*", "?"),
+        ("L%*R", "L?R"),
+        ("%1.2.3s", "?3s"),
+        ("%1.2+s", "?s"),
+        ("%1.2-s", "?s"),
+        ("%1.2#s", "?s"),
+    ] {
         for (args, expected) in [
-            (format!("--printf='{format}'"), "?"),
-            (format!("-c '{format}|%s|%%'"), "?|3|%\n"),
-            (format!("--file-system --printf='{format}'"), "?"),
+            (format!("--printf='{format}'"), placeholder.to_string()),
+            (
+                format!("-c '{format}|%s|%%'"),
+                format!("{placeholder}|3|%\n"),
+            ),
+            (
+                format!("--file-system --printf='{format}'"),
+                placeholder.to_string(),
+            ),
+            (
+                format!("--file-system -c '{format}'"),
+                format!("{placeholder}\n"),
+            ),
         ] {
             let result = shell.exec(&format!("stat {args} /file")).unwrap();
             assert_eq!(result.exit_code, 0, "{args}: {result:?}");
@@ -55,7 +83,7 @@ fn stat_unknown_conversions_preserve_format_refusals() {
         ("%+", "invalid stat format directive"),
         ("%5", "invalid stat format directive"),
         ("%.2", "invalid stat format directive"),
-        ("%1.2.3s", "invalid stat format directive"),
+        ("%1%", "invalid stat format directive"),
         ("%5%", "invalid stat format directive"),
         ("%999999999999999999999Q", "width limit"),
         ("%.999999999999999999999_", "precision limit"),
@@ -105,7 +133,14 @@ fn stat_unknown_conversions_preserve_output_limits() {
         assert_eq!(result.stdout, expected);
         assert_eq!(result.stderr, "");
     }
-    for format in ["%Q".repeat(129), "%129Q".into(), "%.129_".into()] {
+    for format in [
+        "%Q".repeat(129),
+        "%129Q".into(),
+        "%.129_".into(),
+        "%*".repeat(129),
+        "%129*".into(),
+        "%.129.".into(),
+    ] {
         let result = shell
             .exec(&format!("stat --printf='{format}' /file"))
             .unwrap();

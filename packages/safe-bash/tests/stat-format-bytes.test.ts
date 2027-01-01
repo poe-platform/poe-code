@@ -14,6 +14,10 @@ test("the bundled stat command preserves shell format bytes", async t => {
     [String.raw`stat --printf=$'A\xff%s\xfeZ' file`, "41ff33fe5a"],
     [String.raw`stat --printf='A\377%sZ' file`, "41ff335a"],
     ["stat -c 'Aé%sZ' file", "41c3a9335a0a"],
+    ["stat --printf='L%*%.*%..R|%s' file", "4c3f3f3f527c33"],
+    ["stat -c 'L%1*%.2*%08.3*R|%s' file", "4c3f3f3f527c330a"],
+    ["stat --file-system --printf='L%*%.*%..R' file", "4c3f3f3f52"],
+    ["stat --file-system -c 'L%1*%.2*%08.3*R' file", "4c3f3f3f520a"],
   ]) {
     const result = await shell.exec(source!);
     assert.equal(result.exitCode, 0, result.stderr);

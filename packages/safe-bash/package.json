@@ -5139,7 +5139,7 @@
     "safe-bash-command-pptx": "npm:@poe-platform/safe-bash-command-pptx@0.0.39",
     "safe-bash-command-llm": "npm:@poe-platform/safe-bash-command-llm@0.0.51",
     "@noble/ciphers": "2.4.0",
-    "safe-bash-command-awk": "npm:@poe-platform/safe-bash-command-awk@0.0.74",
+    "safe-bash-command-awk": "npm:@poe-platform/safe-bash-command-awk@0.0.75",
     "safe-bash-command-sed": "npm:@poe-platform/safe-bash-command-sed@0.0.76",
     "safe-bash-command-diff": "npm:@poe-platform/safe-bash-command-diff@0.0.67",
     "safe-bash-command-patch": "npm:@poe-platform/safe-bash-command-patch@0.0.71",

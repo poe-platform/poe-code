@@ -52,7 +52,9 @@ Preview mode shows facet boundaries; `--render` also shows the independent
 engine's triangulation, which can differ from native OpenSCAD's triangle layout.
 Use `--view=axes`, or the SDK's `axes: true`, to show world coordinate axes and
 a corner orientation indicator. Negative axes are dashed, and solid surfaces
-hide axes behind them. Combine both with `--view=axes,edges`.
+hide axes behind them. Add scale ticks and numeric labels with
+`--view=axes,scales`, or `axes: true, scales: true` in the SDK. Combine all three
+with `--view=axes,scales,edges`. Scales alone do not enable axes.
 An explicit `--view` replaces SDK view settings; `--view=none` or `--view=`
 disables them. These settings apply to PNG and HTML, including empty images.
 

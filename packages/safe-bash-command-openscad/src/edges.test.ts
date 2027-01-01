@@ -60,3 +60,25 @@ test.each([
 test("rejects invalid SDK axis selection", () => {
   expect(()=>createOpenScadCommand({axes:"true" as unknown as boolean})).toThrow("axes must be a boolean");
 });
+
+test.each([
+  { flags:["--view=axes,scales"], options:{}, axes:true, scales:true },
+  { flags:[], options:{axes:true,scales:true}, axes:true, scales:true },
+  { flags:["--view=axes"], options:{scales:true}, axes:true, scales:false },
+  { flags:["--view=none"], options:{axes:true,scales:true}, axes:false, scales:false },
+  { flags:["--view=scales"], options:{axes:true}, axes:false, scales:true }
+])("shares scale selection across CLI and SDK: $flags $options",async({flags,options,axes,scales})=>{
+  const result=await run(flags,options), plain=await run(axes?["--view=axes"]:[]);
+  try {
+    expect(result.exitCode,result.stderr).toBe(0);
+    const html=new TextDecoder().decode(await readFuseFile(result.fs,"/model.html")),marker='<script id="model" type="application/json">',start=html.indexOf(marker)+marker.length;
+    const data=JSON.parse(html.slice(start,html.indexOf("</script>",start)));
+    expect(data.axes).toBe(axes);expect(data.scales).toBe(scales);
+    const a=await readFuseFile(result.fs,"/model.png"),b=await readFuseFile(plain.fs,"/model.png");
+    expect(a.every((value,index)=>value===b[index])).toBe(!(axes&&scales));
+  }finally{await result.fs.destroy();await plain.fs.destroy()}
+});
+
+test("rejects invalid SDK scale selection",()=>{
+  expect(()=>createOpenScadCommand({scales:"yes" as unknown as boolean})).toThrow("scales must be a boolean");
+});

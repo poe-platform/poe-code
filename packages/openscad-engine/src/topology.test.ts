@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { GeometryBudget } from "./geometry-budget.js";
 import { conformMesh, triangulateFace, weldMesh } from "./topology.js";
-import type { Face, Mesh } from "./mesh.js";
+import { faceTolerance, type Face, type Mesh } from "./mesh.js";
 
 test.each([4e-10, -4e-10, 4e-7])("conforms an existing boundary path with roundoff %s", offset => {
   const mesh: Mesh = {
@@ -292,4 +292,43 @@ test.each([false, true])("triangulates a concave corner with consecutive near-co
     edges.delete(key);
   }
   expect([...edges.values()].every(balance => balance === 0)).toBe(true);
+});
+
+test.each([false, true])("retains a thin loop joined to a retraced boundary at one vertex (reverse %s)", reverse => {
+  const mesh: Mesh = { dimension: 3, vertices: [[0,0,0], [1,1,0], [2,2,0], [2+1e-9,2,0], [.5,.5,0]], faces: [] };
+  const face: Face = { vertices: [0,1,2,3,1,4] };
+  if (reverse) face.vertices.reverse();
+  faceTolerance.set(face, 1.2e-10);
+  const execution = triangulateFace(mesh, face, new GeometryBudget({}));
+  let triangles: Face[];
+  for (;;) { const step = execution.next(); if (step.done) { triangles = step.value; break; } }
+  let area = 0;
+  const balance = new Map<string, number>();
+  for (const triangle of triangles) {
+    const [a,b,c] = triangle.vertices.map(i => mesh.vertices[i]!);
+    area += ((b![0]-a![0])*(c![1]-a![1])-(b![1]-a![1])*(c![0]-a![0]))/2;
+  }
+  for (const [faces, sign] of [[triangles, 1], [[face], -1]] as const) for (const polygon of faces) for (let i = 0; i < polygon.vertices.length; i++) {
+    const a=polygon.vertices[i]!, b=polygon.vertices[(i+1)%polygon.vertices.length]!, key=[Math.min(a,b),Math.max(a,b)].join(",");
+    balance.set(key,(balance.get(key)??0)+sign*(a<b?1:-1));
+  }
+  expect(Math.abs(area-(reverse?5e-10:-5e-10))).toBeLessThan(1e-15);
+  expect([...balance.values()].every(value=>value===0)).toBe(true);
+});
+
+test.each([false, true])("keeps a hole joined by a repeated bridge vertex (reverse %s)", reverse => {
+  const vertices: Mesh["vertices"] = [[0,0,0],[4,0,0],[4,4,0],[0,4,0],[1,1,0],[1,3,0],[3,3,0],[3,1,0]];
+  const face: Face = { vertices: [0,1,2,3,0,4,5,6,7,4] };
+  if (reverse) face.vertices.reverse();
+  const execution = triangulateFace({ dimension: 3, vertices, faces: [] }, face, new GeometryBudget({}));
+  let triangles: Face[];
+  for (;;) { const step = execution.next(); if (step.done) { triangles = step.value; break; } }
+  let area = 0;
+  for (const triangle of triangles) {
+    const [a,b,c] = triangle.vertices.map(i=>vertices[i]!);
+    const signed=((b![0]-a![0])*(c![1]-a![1])-(b![1]-a![1])*(c![0]-a![0]))/2;
+    expect(signed*(reverse?-1:1)).toBeGreaterThanOrEqual(0);
+    area+=Math.abs(signed);
+  }
+  expect(area).toBe(12);
 });

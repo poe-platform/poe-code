@@ -197,6 +197,47 @@ export function* triangulateFace(mesh: Mesh, face: Face, budget: GeometryBudget)
   }
   normal = normalize(normal);
   if (dot(normal, normal) === 0) return [];
+  if (budget.step(face.vertices.length)) yield;
+  if (new Set(face.vertices).size !== face.vertices.length) {
+    // Clipped boundaries can touch themselves at an existing vertex. Split
+    // those closed walks before testing ears, preserving each directed edge.
+    // Every extracted loop has unique vertices, so recursion is one level.
+    const positions = new Map<number, number>(), path: number[] = [], loops: number[][] = [];
+    for (const index of face.vertices) {
+      if (budget.step()) yield;
+      const start = positions.get(index);
+      if (start === undefined) { positions.set(index, path.length); path.push(index); }
+      else {
+        budget.allocate(0, 1); loops.push(path.slice(start));
+        for (let i = start + 1; i < path.length; i++) { if (budget.step()) yield; positions.delete(path[i]!); }
+        path.length = start + 1;
+      }
+    }
+    budget.allocate(0, 1); loops.push(path);
+    // Oppositely wound loops can be holes connected by retraced bridges.
+    // Keep those together for ear clipping; filling them separately would
+    // cover the holes. Ignore area signs below the boundary's precision.
+    let hole = false;
+    for (const vertices of loops) {
+      let area = 0, perimeter = 0;
+      for (let i = 0; i < vertices.length; i++) {
+        if (budget.step()) yield;
+        const a = mesh.vertices[vertices[i]!]!, b = mesh.vertices[vertices[(i + 1) % vertices.length]!]!;
+        area += dot(normal, cross(subtract(a, origin), subtract(b, origin)));
+        perimeter += Math.hypot(...subtract(b, a));
+      }
+      hole ||= area < -Math.max(boundaryPrecision, constructionTolerance.get(mesh.vertices) ?? 0) * perimeter;
+    }
+    if (!hole) {
+      const result: Face[] = [];
+      for (const vertices of loops) {
+        const loop = { ...face, vertices };
+        if (boundaryPrecision) faceTolerance.set(loop, boundaryPrecision);
+        for (const triangle of yield* triangulateFace(mesh, loop, budget)) result.push(triangle);
+      }
+      return result;
+    }
+  }
   let projectionNormal = normal, warpedQuad = false;
   if (face.vertices.length === 4) {
     const vertices = face.vertices.map(index => mesh.vertices[index]!);

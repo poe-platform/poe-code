@@ -1,8 +1,8 @@
 import { Temporal as Backend } from "../../intl-data/dist/temporal-engine.js";
-import type { Budget } from "../budget.js";
+import { isFatalSandboxError, resumableBudgetErrors, type Budget } from "../budget.js";
 import { sandboxGetProperty } from "../guest-proxy-get.js";
 import { retainValues } from "../resources.js";
-import { sandboxString } from "../string-coercion.js";
+import { readTemporalInputOption, type TemporalFieldState, type TemporalInputState } from "./temporal-input-state.js";
 import type { TemporalDurationFields } from "../temporal-duration.js";
 import { totalTimeDuration } from "../time-duration-total.js";
 import type { SandboxCallContext, SandboxValue } from "../values.js";
@@ -13,17 +13,32 @@ export async function totalTemporalDuration(
 ): Promise<number> {
   if (typeof options !== "string" && (options === null || typeof options !== "object"))
     throw new TypeError("Duration total requires a unit string or options object.");
-  let current: SandboxValue;
-  let relative: Backend.PlainDate | Backend.ZonedDateTime | undefined;
-  const release = retainValues(budget, () => [options, fields, current]);
+  const frame = context?.reflectionFrame;
+  const state = (frame === undefined ? {phase: "relative-get"} : frame.state ??= {phase: "relative-get"}) as {
+    phase: string; current?: SandboxValue; input?: TemporalInputState; field?: TemporalFieldState; text?: string;
+  };
+  const release = retainValues(budget, () => [options, fields, state as unknown as SandboxValue]);
   try {
-    if (typeof options !== "string") {
-      current = await sandboxGetProperty(options, "relativeTo", options, budget, context);
-      relative = await readTemporalRelativeTo(current, budget, context);
+    if (state.phase === "relative-get") {
+      const field = state.field ??= {phase: "get", cursor: 0};
+      state.current = typeof options === "string" ? undefined
+        : await sandboxGetProperty(options, "relativeTo", options, budget, context, undefined, field.property ??= {phase: "init"});
+      delete state.field;
+      state.phase = "relative";
     }
-    current = typeof options === "string" ? options : await sandboxGetProperty(options, "unit", options, budget, context);
-    if (current === undefined) throw new RangeError("Duration total requires a unit.");
-    const text = await sandboxString(current, budget, context);
+    if (state.phase === "relative") {
+      await readTemporalRelativeTo(state.current, budget, context, state.input ??= {phase: "input", index: 0, cursor: 0, normalized: Object.create(null)});
+      state.phase = "unit";
+    }
+    if (state.phase === "unit") {
+      state.text = typeof options === "string" ? budget.allocateString(options)
+        : await readTemporalInputOption(options, "unit", budget, context, state.field ??= {phase: "get", cursor: 0});
+      if (state.text === undefined) throw new RangeError("Duration total requires a unit.");
+      delete state.field;
+      state.phase = "compute";
+    }
+    const relative = await readTemporalRelativeTo(state.input?.result, budget);
+    const text = state.text!;
     const unit = (["year", "month", "week", "day", "hour", "minute", "second", "millisecond", "microsecond", "nanosecond"] as const)
       .find(unit => text === unit || text === `${unit}s`);
     if (unit === undefined) throw new RangeError("Invalid Duration total unit.");
@@ -45,6 +60,9 @@ export async function totalTemporalDuration(
     } else if (fields.years !== 0 || fields.months !== 0 || fields.weeks !== 0)
       throw new RangeError("Calendar durations require relativeTo.");
     return totalTimeDuration(timeDurationNanoseconds(time), unit);
+  } catch (error) {
+    if (frame !== undefined && isFatalSandboxError(error)) resumableBudgetErrors.add(error);
+    throw error;
   } finally { release(); }
 }
 

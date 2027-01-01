@@ -2640,6 +2640,89 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (node.phase !== "key" || !absent(node.key) || !absent(node.state) || node.conversion !== undefined)
         throw new TypeError("Invalid prototype construction frame.");
     }
+    validateDurationTotal();
+    function validateDurationTotal(): void {
+      if (node.operation !== "Temporal.Duration.total") return;
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Duration total frame.");
+      const progress = record(reference(node.state, ["object"]).entries), phase = String(progress.phase);
+      fields(progress, ["phase"], ["current", "input", "field", "text"]);
+      if (!["relative-get", "relative", "unit", "compute"].includes(phase)) throw new TypeError("Invalid Duration total phase.");
+      if (progress.field !== undefined) {
+        if (phase !== "relative-get" && phase !== "unit") throw new TypeError("Unexpected Duration total field.");
+        field(progress.field, phase === "relative-get" ? "relativeTo" : "unit");
+      }
+      if (progress.text !== undefined && typeof progress.text !== "string" || phase === "compute" && (typeof progress.text !== "string" || node.call !== undefined))
+        throw new TypeError("Invalid Duration total unit.");
+      if (progress.input === undefined) {
+        if (phase !== "relative-get" && phase !== "relative") throw new TypeError("Missing Duration relative input.");
+        return;
+      }
+      if (phase === "relative-get") throw new TypeError("Unexpected Duration relative input.");
+      const input = record(reference(progress.input, ["object"]).entries), inputPhase = String(input.phase);
+      fields(input, ["phase", "index", "cursor", "normalized"], ["source", "hasEra", "calendar", "field", "result"]);
+      const keys = ["day", ...(input.hasEra === true ? ["era", "eraYear"] : []), "hour", "microsecond", "millisecond", "minute", "month", "monthCode", "nanosecond", "offset", "second", "timeZone", "year"];
+      const index = integer(input.index);
+      integer(input.cursor);
+      if (!["input", "calendar", "fields", "compute", "done"].includes(inputPhase) || index > keys.length ||
+          input.hasEra !== undefined && typeof input.hasEra !== "boolean" || input.source !== undefined && typeof input.source !== "string" ||
+          (phase === "unit" || phase === "compute") && inputPhase !== "done") throw new TypeError("Invalid relativeTo input progress.");
+      const normalized = record(reference(input.normalized, ["object"]).entries);
+      fields(normalized, [], ["calendar", ...keys]);
+      for (const [key, value] of Object.entries(normalized)) {
+        if (["calendar", "era", "monthCode", "offset", "timeZone"].includes(key) ? typeof value !== "string"
+          : typeof value !== "number" || !Number.isInteger(value) || (key === "day" || key === "month") && value <= 0)
+          throw new TypeError("Invalid normalized relativeTo field.");
+      }
+      if (input.calendar !== undefined) {
+        if (inputPhase !== "calendar") throw new TypeError("Unexpected relativeTo calendar progress.");
+        const calendar = record(reference(input.calendar, ["object"]).entries);
+        fields(calendar, ["phase", "cursor"], ["current", "property"]);
+        if (!["get", "identifier"].includes(String(calendar.phase))) throw new TypeError("Invalid relativeTo calendar phase.");
+        integer(calendar.cursor);
+        if (calendar.phase === "identifier" && (typeof calendar.current === "string" ? Number(calendar.cursor) > calendar.current.length : calendar.cursor !== 0))
+          throw new TypeError("Invalid relativeTo calendar cursor.");
+        if (calendar.property !== undefined) {
+          if (calendar.phase !== "get") throw new TypeError("Unexpected relativeTo calendar lookup.");
+          reference(calendar.property, ["object"]);
+        }
+      }
+      if (input.field !== undefined) {
+        if (inputPhase !== "fields" || index === keys.length) throw new TypeError("Unexpected relativeTo field.");
+        field(input.field, keys[index]);
+      }
+      if (inputPhase === "done") {
+        if (!absent(input.result)) reference(input.result, ["guest-temporal-plain-date", "guest-temporal-zoned-date-time"]);
+      } else if (input.result !== undefined) throw new TypeError("Unexpected relativeTo result.");
+      function field(raw: unknown, key: string): void {
+        const value = record(reference(raw, ["object"]).entries), fieldPhase = String(value.phase);
+        fields(value, ["phase", "cursor"], ["current", "property", "conversion"]);
+        const cursor = integer(value.cursor);
+        if (!["get", "convert", "string", "text", "done"].includes(fieldPhase) || key === "relativeTo" && fieldPhase !== "get")
+          throw new TypeError("Invalid Duration total field phase.");
+        if (fieldPhase === "text" && (!["monthCode", "offset", "timeZone"].includes(key) || typeof value.current !== "string" || cursor > value.current.length) ||
+            fieldPhase === "string" && (key !== "unit" && key !== "era" || cursor !== 0 || !Object.hasOwn(value, "current") ||
+              value.current !== null && typeof value.current === "object" && !["undefined", "bigint", "number"].includes(String(record(value.current).kind))))
+          throw new TypeError("Invalid Duration total string progress.");
+        if (fieldPhase === "done" && !absent(value.current)) {
+          if (["unit", "era", "monthCode", "offset", "timeZone"].includes(key) ? typeof value.current !== "string"
+            : typeof value.current !== "number" || !Number.isInteger(value.current) || (key === "day" || key === "month") && value.current <= 0)
+            throw new TypeError("Invalid completed Duration total field.");
+        }
+        if (value.property !== undefined) {
+          if (fieldPhase !== "get") throw new TypeError("Unexpected Duration total property lookup.");
+          reference(value.property, ["object"]);
+        }
+        if (value.conversion !== undefined) {
+          if (fieldPhase !== "convert") throw new TypeError("Unexpected Duration total conversion.");
+          const conversion = record(reference(value.conversion, ["object"]).entries);
+          fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+          if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+              conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value" ||
+              conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid Duration total conversion.");
+          if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+        }
+      }
+    }
     validateUint8Base64();
     function validateUint8Base64(): void {
       if (!["Uint8Array.fromBase64", "Uint8Array.toBase64", "Uint8Array.setFromBase64"].includes(String(node.operation))) return;
@@ -5529,7 +5612,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (lookup.value !== undefined) reference(lookup.value, objectKinds);
         if (lookup.depth !== undefined) integer(lookup.depth);
       }
-    } else if (String(node.operation).startsWith("Temporal.") && !String(node.operation).startsWith("Temporal.Now.") && !String(node.operation).startsWith("Temporal.Instant.from") && node.operation!=="Temporal.Instant.until" && node.operation!=="Temporal.Instant.since" && node.operation!=="Temporal.Instant.round" && node.operation!=="Temporal.PlainTime.round" && node.operation!=="Temporal.Instant.toString" && node.operation!=="Temporal.Instant.toJSON" && node.operation!=="Temporal.PlainTime.toString" && node.operation!=="Temporal.PlainTime.toJSON" && node.operation!=="Temporal.PlainDate.toString" && node.operation!=="Temporal.PlainDate.toJSON" && node.operation!=="Temporal.Instant.toZonedDateTimeISO" && node.operation!=="Temporal.PlainDate.withCalendar" && node.operation!=="Temporal.PlainDateTime.withCalendar" && node.operation!=="Temporal.Instant.compare" && node.operation!=="Temporal.Instant.equals" && !dateLocale && !durationLocale && node.operation!=="Temporal.Duration.create" && node.operation!=="Temporal.PlainTime.create" && node.operation!=="Temporal.PlainDate.create" && node.operation!=="Temporal.PlainDateTime.create" && node.operation!=="Temporal.PlainYearMonth.create" && node.operation!=="Temporal.PlainMonthDay.create" && node.operation!=="Temporal.Instant.create" && node.operation!=="Temporal.ZonedDateTime.create") {
+    } else if (node.operation !== "Temporal.Duration.total" && String(node.operation).startsWith("Temporal.") && !String(node.operation).startsWith("Temporal.Now.") && !String(node.operation).startsWith("Temporal.Instant.from") && node.operation!=="Temporal.Instant.until" && node.operation!=="Temporal.Instant.since" && node.operation!=="Temporal.Instant.round" && node.operation!=="Temporal.PlainTime.round" && node.operation!=="Temporal.Instant.toString" && node.operation!=="Temporal.Instant.toJSON" && node.operation!=="Temporal.PlainTime.toString" && node.operation!=="Temporal.PlainTime.toJSON" && node.operation!=="Temporal.PlainDate.toString" && node.operation!=="Temporal.PlainDate.toJSON" && node.operation!=="Temporal.Instant.toZonedDateTimeISO" && node.operation!=="Temporal.PlainDate.withCalendar" && node.operation!=="Temporal.PlainDateTime.withCalendar" && node.operation!=="Temporal.Instant.compare" && node.operation!=="Temporal.Instant.equals" && !dateLocale && !durationLocale && node.operation!=="Temporal.Duration.create" && node.operation!=="Temporal.PlainTime.create" && node.operation!=="Temporal.PlainDate.create" && node.operation!=="Temporal.PlainDateTime.create" && node.operation!=="Temporal.PlainYearMonth.create" && node.operation!=="Temporal.PlainMonthDay.create" && node.operation!=="Temporal.Instant.create" && node.operation!=="Temporal.ZonedDateTime.create") {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Temporal input frame.");
       const outer = record(reference(node.state, ["object"]).entries);
       const dateTimeConversion = node.operation === "Temporal.PlainDate.toPlainDateTime";

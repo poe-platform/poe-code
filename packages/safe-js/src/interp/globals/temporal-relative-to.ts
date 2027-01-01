@@ -1,89 +1,82 @@
 import { Temporal as Backend } from "../../intl-data/dist/temporal-engine.js";
 import type { Budget } from "../budget.js";
-import { validateTemporalOffset, prepareTemporalString } from "../temporal-offset-validation.js";
+import { prepareTemporalString } from "../temporal-offset-validation.js";
 import { parseTemporalTimeZoneString } from "../temporal-time-zone-string.js";
 import { isSandboxTemporalPlainDateTime, temporalPlainDateTimeFields } from "../temporal-plain-date-time.js";
-import { isSandboxTemporalPlainDate, temporalPlainDateFields } from "../temporal-plain-date.js";
-import { isSandboxTemporalZonedDateTime, temporalZonedDateTimeFields } from "../temporal-zoned-date-time.js";
-import { sandboxGetProperty } from "../guest-proxy-get.js";
+import { createSandboxTemporalPlainDate, hostTemporalPlainDateFields, isSandboxTemporalPlainDate, temporalPlainDateFields } from "../temporal-plain-date.js";
+import { createSandboxTemporalZonedDateTime, hostTemporalZonedDateTimeFields, isSandboxTemporalZonedDateTime, temporalZonedDateTimeFields } from "../temporal-zoned-date-time.js";
 import { retainValues } from "../resources.js";
-import { objectToPrimitive, sandboxNumber, sandboxString } from "../string-coercion.js";
 import type { SandboxCallContext, SandboxValue } from "../values.js";
 import { readTemporalCalendarWithISODefault, validateTemporalEra } from "./temporal-calendar-identifier.js";
+import { readTemporalInputField, type TemporalInputState } from "./temporal-input-state.js";
 
-export async function readTemporalRelativeTo(value: SandboxValue, budget: Budget, context?: SandboxCallContext): Promise<Backend.PlainDate | Backend.ZonedDateTime | undefined> {
-  if (value === undefined) return undefined;
-  if (isSandboxTemporalZonedDateTime(value)) {
-    const fields = temporalZonedDateTimeFields(value);
-    return new Backend.ZonedDateTime(fields.epochNanoseconds, fields.timeZone, fields.calendar);
-  }
-  if (isSandboxTemporalPlainDateTime(value) || isSandboxTemporalPlainDate(value)) {
-    const fields = isSandboxTemporalPlainDateTime(value) ? temporalPlainDateTimeFields(value) : temporalPlainDateFields(value);
-    return new Backend.PlainDate(fields.isoYear, fields.isoMonth, fields.isoDay, fields.calendar);
-  }
-  let current: SandboxValue = value;
-  const normalized: Record<string, string | number> = Object.create(null);
-  let relative: Backend.PlainDate | Backend.ZonedDateTime;
-  const release = retainValues(budget, () => [value, current, normalized]);
+export async function readTemporalRelativeTo(value: SandboxValue, budget: Budget, context?: SandboxCallContext,
+  state: TemporalInputState = {phase: "input", index: 0, cursor: 0, normalized: Object.create(null)}): Promise<Backend.PlainDate | Backend.ZonedDateTime | undefined> {
+  const normalized = state.normalized;
+  const release = retainValues(budget, () => [value, state as unknown as SandboxValue]);
   try {
-    let input: string | Backend.ZonedDateTimeLikeObject;
-    if (typeof current === "string") {
-      budget.visitNode(current.length);
-      current = budget.allocateString(prepareTemporalString(current));
-      input = current;
-    } else {
-      if (current === null || typeof current !== "object") throw new TypeError("Invalid relativeTo value.");
-      const bag = current;
-      const releaseBag = retainValues(budget, () => [bag]);
-      try {
-        const calendarId = await readTemporalCalendarWithISODefault(bag, budget, context);
-        const calendar = new Backend.PlainDate(2000, 1, 1, calendarId);
-        normalized.calendar = calendar.calendarId;
-        const keys = ["day", ...(calendar.era === undefined ? [] : ["era", "eraYear"]), "hour", "microsecond", "millisecond", "minute", "month", "monthCode", "nanosecond", "offset", "second", "timeZone", "year"];
-        for (const key of keys) {
-          current = await sandboxGetProperty(bag, key, bag, budget, context);
-          if (current === undefined) continue;
-          if (key === "era") normalized[key] = await sandboxString(current, budget, context);
-          else if (key === "monthCode" || key === "timeZone" || key === "offset") {
-            if (key === "timeZone" && isSandboxTemporalZonedDateTime(current))
-              current = temporalZonedDateTimeFields(current).timeZone;
-            if (key !== "timeZone" && current !== null && typeof current === "object")
-              current = await objectToPrimitive(current, budget, context, new Set(), "string");
-            if (typeof current !== "string") throw new TypeError(`${key} must be a string.`);
-            budget.visitNode(current.length);
-            if (key === "monthCode") {
-              const digits = current.slice(1, 3);
-              if ((current.length !== 3 && !(current.length === 4 && current[3] === "L")) || current[0] !== "M"
-                || [...digits].some(char => char < "0" || char > "9") || (digits === "00" && current.length === 3))
-                throw new RangeError("Invalid month code.");
-            } else if (key === "timeZone") {
-              current = budget.allocateString(new Backend.ZonedDateTime(0n, parseTemporalTimeZoneString(current)).timeZoneId);
-            } else validateTemporalOffset(current);
-            normalized[key] = current;
-          } else {
-            const number = Math.trunc(await sandboxNumber(current, budget, context));
-            if (!Number.isFinite(number) || ((key === "day" || key === "month") && number <= 0))
-              throw new RangeError(`Invalid relativeTo ${key}.`);
-            normalized[key] = number === 0 ? 0 : number;
-          }
-        }
-        // The backend performs required-field validation next; keep missing
-        // fields missing instead of synthesizing values to satisfy its types.
-        input = normalized as Backend.ZonedDateTimeLikeObject & Record<string, string | number>;
-      } finally { releaseBag(); }
-    }
-    // Validate the complete relative input before the caller reads further guest options.
-    // All properties here are normalized primitives, never guest accessors.
-    new Backend.Duration().total({ relativeTo: input, unit: "nanosecond" });
-    validateTemporalEra(normalized.era);
-    if (typeof input === "string") {
-      try { relative = Backend.ZonedDateTime.from(input); }
-      catch (error) {
-        if (!(error instanceof RangeError)) throw error;
-        relative = Backend.PlainDate.from(input);
+    if (state.phase === "input") {
+      if (value === undefined || isSandboxTemporalZonedDateTime(value) || isSandboxTemporalPlainDate(value)) {
+        state.result = value;
+        state.phase = "done";
+      } else if (isSandboxTemporalPlainDateTime(value)) {
+        const fields = temporalPlainDateTimeFields(value);
+        state.result = createSandboxTemporalPlainDate(fields);
+        state.phase = "done";
+      } else if (typeof value === "string") {
+        while (state.cursor < value.length) {budget.visitNode(); state.cursor++;}
+        state.source = budget.allocateString(prepareTemporalString(value));
+        state.phase = "compute";
+      } else {
+        if (value === null || typeof value !== "object") throw new TypeError("Invalid relativeTo value.");
+        state.phase = "calendar";
       }
-    } else relative = input.timeZone === undefined ? Backend.PlainDate.from(input) : Backend.ZonedDateTime.from(input);
-    if (typeof input === "string" && relative instanceof Backend.ZonedDateTime) parseTemporalTimeZoneString(input);
-    return relative;
-  } finally { release(); }
+    }
+    if (state.phase === "calendar") {
+      const calendarId = await readTemporalCalendarWithISODefault(value, budget, context, state.calendar ??= {phase: "get", cursor: 0});
+      const calendar = new Backend.PlainDate(2000, 1, 1, calendarId);
+      normalized.calendar = calendar.calendarId;
+      state.hasEra = calendar.era !== undefined;
+      delete state.calendar;
+      state.phase = "fields";
+    }
+    if (state.phase === "fields") {
+      const keys = ["day", ...(state.hasEra ? ["era", "eraYear"] : []), "hour", "microsecond", "millisecond", "minute", "month", "monthCode", "nanosecond", "offset", "second", "timeZone", "year"];
+      while (state.index < keys.length) {
+        const key = keys[state.index]!;
+        const current = await readTemporalInputField(value, key, budget, context, state.field ??= {phase: "get", cursor: 0});
+        if (current !== undefined) normalized[key] = current;
+        delete state.field;
+        state.index++;
+      }
+      state.phase = "compute";
+    }
+    if (state.phase === "compute") {
+      const input = state.source ?? normalized as Backend.ZonedDateTimeLikeObject & Record<string, string | number>;
+      // Validate the complete relative input before the caller reads further guest options.
+      // These are normalized primitives, never guest accessors.
+      new Backend.Duration().total({relativeTo: input, unit: "nanosecond"});
+      validateTemporalEra(normalized.era);
+      let relative: Backend.PlainDate | Backend.ZonedDateTime;
+      if (typeof input === "string") {
+        try {relative = Backend.ZonedDateTime.from(input);}
+        catch (error) {
+          if (!(error instanceof RangeError)) throw error;
+          relative = Backend.PlainDate.from(input);
+        }
+        if (relative instanceof Backend.ZonedDateTime) parseTemporalTimeZoneString(input);
+      } else relative = input.timeZone === undefined ? Backend.PlainDate.from(input) : Backend.ZonedDateTime.from(input);
+      state.result = relative instanceof Backend.ZonedDateTime
+        ? createSandboxTemporalZonedDateTime(hostTemporalZonedDateTimeFields(relative)!)
+        : createSandboxTemporalPlainDate(hostTemporalPlainDateFields(relative)!);
+      state.phase = "done";
+    }
+    if (state.result === undefined) return undefined;
+    if (isSandboxTemporalZonedDateTime(state.result)) {
+      const fields = temporalZonedDateTimeFields(state.result);
+      return new Backend.ZonedDateTime(fields.epochNanoseconds, fields.timeZone, fields.calendar);
+    }
+    const fields = temporalPlainDateFields(state.result);
+    return new Backend.PlainDate(fields.isoYear, fields.isoMonth, fields.isoDay, fields.calendar);
+  } finally {release();}
 }

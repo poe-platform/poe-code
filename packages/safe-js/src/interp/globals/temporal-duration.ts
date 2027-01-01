@@ -93,6 +93,7 @@ export function createTemporalDurationConstructor(realmBudget: Budget): SandboxC
       return totalTemporalDuration(temporalDurationFields(context?.thisValue), options, budget, context);
     }
   });
+  reflectionMethods.set(total, "Temporal.Duration.total");
   Object.defineProperty(prototype, "total", { value: total, writable: true, configurable: true });
   methods.push(total);
   const round = createSandboxClosure({ guest: true, sandbox: true, name: "round", length: 1,

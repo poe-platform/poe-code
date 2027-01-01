@@ -149,7 +149,7 @@ export function* hull3(points: Vec3[], budget: GeometryBudget): Generator<void, 
     yield* assign(orphaned, added);
   }
   const result: Mesh = { dimension: 3, convex: true, vertices: [], faces: [] }, indices = new Map<number, number>();
-  constructionTolerance.set(result.vertices, epsilon);
+  let construction = 0;
   // A flat hull facet can contain many skinny triangles. Reuse one plane for
   // their entire convex boundary instead of clipping against independently
   // rounded triangle normals. Start from the largest triangle in each facet.
@@ -185,7 +185,16 @@ export function* hull3(points: Vec3[], budget: GeometryBudget): Generator<void, 
       loop.push(current);
       const following = next.get(current); next.delete(current); current = following;
     }
-    if (current === start && loop.length === boundary.size && loop.length >= 3) boundaries.push(loop);
+    if (current === start && loop.length === boundary.size && loop.length >= 3) {
+      boundaries.push(loop);
+      // The hull's admission radius can exceed a later operand's real
+      // features. Only retained nonplanarity needs that extra tolerance;
+      // omitted input points do not make the resulting boundary uncertain.
+      for (const index of loop) {
+        if (budget.step()) yield;
+        construction = Math.max(construction, Math.abs(dot(seed.normal, subtract(points[index]!, points[seed.indices[0]]!))));
+      }
+    }
     else for (const face of group) boundaries.push(face.indices);
   }
   for (const boundary of boundaries) {
@@ -198,6 +207,7 @@ export function* hull3(points: Vec3[], budget: GeometryBudget): Generator<void, 
     }
     result.faces.push({ vertices });
   }
+  if (construction) constructionTolerance.set(result.vertices, construction);
   return result;
 }
 

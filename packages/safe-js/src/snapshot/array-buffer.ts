@@ -17,7 +17,7 @@ export function captureArrayBufferState<T>(value: ArrayBufferLike, encode: (valu
 
 export function encodeArrayBufferStorage<T>(value: ArrayBuffer, id: number, buffers: WeakMap<ArrayBuffer, number>, reference: (id: number) => T): ArrayBufferData<T> {
   const byteLength = arrayBufferLength(value);
-  const identity = runResources.getStore()?.identifyHostBuffer?.(value);
+  const identity = runResources.getStore()?.identifyHostReference?.(value);
   if (identity !== undefined) return {kind: "arraybuffer", identity, byteLength,
     ...(arrayBufferDetached(value) ? {detached: true} : {})};
   const existing = buffers.get(value);

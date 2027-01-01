@@ -1,3 +1,4 @@
+import {hostConstructors, hostConstructorChecks} from "../interp/host-capabilities.js";
 import {SandboxError, type BudgetName} from "../interp/budget.js";
 import {hostInputStates, captureHostInput, type HostInputProgress, type HostInputReference} from "../interp/host-input-state.js";
 import {dynamicCompilations, type DynamicCompilationProgress} from "../parse/dynamic-compilation.js";
@@ -107,6 +108,8 @@ export type PrivateElementData<T> = { name: T } & (
 type AsyncGeneratorRequestData<T> = {method:"next"|"return"|"throw";value:T;resultPrototype?:T;capability:{promise:T;resolve:T;reject:T}};
 
 export type GuestHeapNode<T> =
+  | {kind: "host-constructor"; identity: string; check?: T; state: GuestObjectState<T>}
+  | {kind: "host-constructor-check"; constructor: T; state: GuestObjectState<T>}
   | {kind: "host-object"; identity: string; prototype?: T; expandos?: T; methods: Array<[string, T]>}
   | {kind: "host-method"; object: T; method: string; name?: string; state: GuestObjectState<T>}
   | ({kind: "host-input"} & HostInputProgress<T, HostInputReference<T>>)
@@ -298,6 +301,14 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
       ...(object.expandos === undefined ? {} : {expandos: encode(object.expandos)}),
       methods: object.methods.map(([name, method]) => [name, encode(method)])};
   }
+  if (isSandboxClosure(value) && hostConstructors.has(value)) {
+    const identity = runResources.getStore()?.identifyHostReference?.(value);
+    if (identity === undefined) throw new TypeError("Host constructors require a stable hostInputIdentity.");
+    const {check} = hostConstructors.get(value)!;
+    return {kind: "host-constructor", identity, ...(check === undefined ? {} : {check: encode(check)}), state: captureObjectState(value, encode)!};
+  }
+  const constructor = isSandboxClosure(value) ? hostConstructorChecks.get(value) : undefined;
+  if (constructor !== undefined) return {kind: "host-constructor-check", constructor: encode(constructor), state: captureObjectState(value, encode)!};
   const registry = symbolRegistryMaps.get(value);
   if (hostInputStates.has(value)) return {kind: "host-input", ...captureHostInput(value as HostInputProgress, encode)};
   if (registry !== undefined) return {kind: "symbol-registry", entries: [...registry].map(([key, symbol]) => [key, encode(symbol)])};

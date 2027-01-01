@@ -43,7 +43,7 @@ import { createSandboxTemporalPlainYearMonth, temporalPlainYearMonthFields, type
 
 let intrinsicKinds: Map<string, { callable: boolean; constructible: boolean; restrictedArguments: boolean }> | undefined;
 
-const objectKinds = ["host-object", "object", "array", "map", "set", "float32array", "typedarray", "arraybuffer", "sharedarraybuffer", "dataview",
+const objectKinds = ["host-constructor", "host-constructor-check", "host-object", "object", "array", "map", "set", "float32array", "typedarray", "arraybuffer", "sharedarraybuffer", "dataview",
   "arguments", "guest-arguments", "boxed", "date", "regex-object", "module-namespace", "raw-json", "guest-proxy", "guest-proxy-revoker",
   "host-function", "host-method", "module-function", "async-generator-handler", "async-function-handler", "async-cleanup-handler", "thenable-resolver",
   "aggregate-handler", "finally-handler", "adoption-resolver", "capability-executor", "intrinsic", "bound-function", "promise-resolver",
@@ -77,7 +77,8 @@ function targetFlags(node: Record<string, unknown>): { callable: boolean; constr
   if (node.kind === "guest-proxy") return { callable: node.callable === true, constructible: node.constructible === true };
   if (node.kind === "intrinsic") return intrinsicCatalogue().get(String(node.id));
   if (node.kind === "guest-function" || node.kind === "host-function" || node.kind === "host-method" || node.kind === "module-function") return { callable: true };
-  if (node.kind === "guest-class") return { callable: true, constructible: true };
+  if (node.kind === "guest-class" || node.kind === "host-constructor") return { callable: true, constructible: true };
+  if (node.kind === "host-constructor-check") return {callable: true, constructible: false};
   return { callable: ["guest-proxy-revoker", "async-generator-handler", "async-function-handler",
     "async-cleanup-handler", "thenable-resolver", "aggregate-handler", "finally-handler", "adoption-resolver", "capability-executor",
     "promise-resolver"].includes(String(node.kind)), constructible: false };
@@ -324,7 +325,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     createRawJson(node.text);
     return true;
   }
-  if (node.kind !== "guest-temporal-plain-year-month" && node.kind !== "guest-temporal-plain-month-day" && node.kind !== "guest-temporal-zoned-date-time" && node.kind !== "guest-temporal-plain-date" && node.kind !== "guest-temporal-plain-date-time" && node.kind !== "guest-temporal-plain-time" && node.kind !== "guest-temporal-duration" && node.kind !== "guest-temporal-instant" && node.kind !== "guest-proxy" && node.kind !== "guest-proxy-revoker" && !["host-object", "host-input", "dynamic-compilation", "source-module-graph", "guest-finalization-registry", "guest-weakref", "guest-weakcollection", "guest-durationformat", "guest-segmenter", "guest-segments", "host-function", "host-method", "module-function", "async-generator-driver", "async-generator-handler", "async-function-driver", "async-function-handler", "thenable-state", "thenable-resolver", "construction-environment", "iterator-consumer", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame", "capability-executor", "promise-aggregate", "aggregate-entry", "aggregate-handler", "finally-handler", "intrinsic", "symbol-registry", "bound-function", "promise-resolver", "pending-promise", "promise-reaction", "promise-adoption", "adoption-resolver", "guest-function", "guest-class", "guest-generator", "scope-frame", "guest-object", "guest-array", "guest-boxed", "guest-date", "guest-locale", "guest-listformat", "guest-pluralrules", "guest-displaynames", "guest-relativetimeformat", "guest-datetimeformat", "guest-numberformat", "guest-collator", "guest-regex", "guest-promise", "array-iterator", "string-iterator", "async-disposable-stack", "async-cleanup", "async-cleanup-handler", "disposable-stack", "iterator-wrapper", "iterator-helper", "guest-collection-iterator", "guest-regexp-iterator", "map", "set"].includes(String(node.kind))) return false;
+  if (node.kind !== "guest-temporal-plain-year-month" && node.kind !== "guest-temporal-plain-month-day" && node.kind !== "guest-temporal-zoned-date-time" && node.kind !== "guest-temporal-plain-date" && node.kind !== "guest-temporal-plain-date-time" && node.kind !== "guest-temporal-plain-time" && node.kind !== "guest-temporal-duration" && node.kind !== "guest-temporal-instant" && node.kind !== "guest-proxy" && node.kind !== "guest-proxy-revoker" && !["host-constructor", "host-constructor-check", "host-object", "host-input", "dynamic-compilation", "source-module-graph", "guest-finalization-registry", "guest-weakref", "guest-weakcollection", "guest-durationformat", "guest-segmenter", "guest-segments", "host-function", "host-method", "module-function", "async-generator-driver", "async-generator-handler", "async-function-driver", "async-function-handler", "thenable-state", "thenable-resolver", "construction-environment", "iterator-consumer", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame", "capability-executor", "promise-aggregate", "aggregate-entry", "aggregate-handler", "finally-handler", "intrinsic", "symbol-registry", "bound-function", "promise-resolver", "pending-promise", "promise-reaction", "promise-adoption", "adoption-resolver", "guest-function", "guest-class", "guest-generator", "scope-frame", "guest-object", "guest-array", "guest-boxed", "guest-date", "guest-locale", "guest-listformat", "guest-pluralrules", "guest-displaynames", "guest-relativetimeformat", "guest-datetimeformat", "guest-numberformat", "guest-collator", "guest-regex", "guest-promise", "array-iterator", "string-iterator", "async-disposable-stack", "async-cleanup", "async-cleanup-handler", "disposable-stack", "iterator-wrapper", "iterator-helper", "guest-collection-iterator", "guest-regexp-iterator", "map", "set"].includes(String(node.kind))) return false;
   const reference = (value: unknown, kinds?: string[]) => {
     const ref = record(value);
     fields(ref, ["kind", "id"]);
@@ -886,7 +887,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
   }
   const callable = (value: unknown) => {
     if (absent(value)) return;
-    const target = reference(value, ["guest-proxy", "guest-proxy-revoker", "host-function", "host-method", "module-function", "async-generator-handler", "async-function-handler", "async-cleanup-handler", "thenable-resolver", "aggregate-handler", "finally-handler", "capability-executor", "intrinsic", "bound-function", "promise-resolver", "guest-function", "guest-class"]);
+    const target = reference(value, ["host-constructor", "host-constructor-check", "guest-proxy", "guest-proxy-revoker", "host-function", "host-method", "module-function", "async-generator-handler", "async-function-handler", "async-cleanup-handler", "thenable-resolver", "aggregate-handler", "finally-handler", "capability-executor", "intrinsic", "bound-function", "promise-resolver", "guest-function", "guest-class"]);
     if (target.kind === "guest-proxy" && target.callable !== true)
       throw new TypeError("Guest accessor Proxy is not callable.");
     if (target.kind === "intrinsic" && intrinsicCatalogue().get(String(target.id))?.callable !== true)
@@ -2036,6 +2037,20 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     const cleanup = reference(node.cleanup, ["async-cleanup"]);
     if ((node.action !== "fulfilled" && node.action !== "rejected") || integer(node.generation) > integer(cleanup.generation))
       throw new TypeError("Invalid async cleanup handler.");
+    state(node.state);
+  } else if (node.kind === "host-constructor") {
+    fields(node, ["kind", "identity", "state"], ["check"]);
+    if (typeof node.identity !== "string" || node.identity.length === 0) throw new TypeError("Invalid host constructor identity.");
+    if (node.check !== undefined) {
+      const check = reference(node.check, ["host-constructor-check"]);
+      if (reference(check.constructor, ["host-constructor"]) !== node) throw new TypeError("Invalid host constructor check.");
+    }
+    state(node.state);
+  } else if (node.kind === "host-constructor-check") {
+    fields(node, ["kind", "constructor", "state"]);
+    const owner = reference(node.constructor, ["host-constructor"]);
+    if (owner.check === undefined || reference(owner.check, ["host-constructor-check"]) !== node)
+      throw new TypeError("Invalid host constructor check identity.");
     state(node.state);
   } else if (node.kind === "host-object") {
     fields(node, ["kind", "identity", "methods"], ["prototype", "expandos"]);
@@ -8727,7 +8742,7 @@ export function validateGuestHeapGraphs(
   const hostIds = new Set<string>();
   for (const [, raw] of entries) {
     const node = record(raw);
-    if (node.kind !== "host-object" && !(node.kind === "arraybuffer" && node.identity !== undefined)) continue;
+    if (node.kind !== "host-object" && node.kind !== "host-constructor" && !(node.kind === "arraybuffer" && node.identity !== undefined)) continue;
     if (hostIds.has(node.identity as string)) throw new TypeError("Duplicate live host object identity.");
     hostIds.add(node.identity as string);
   }

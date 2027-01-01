@@ -203,7 +203,7 @@ class RealmState {
   readonly queuedCallbacks = new WeakSet<Callback>();
   readonly hostObjects = new Set<HostObject>();
   readonly guestReferences = new Map<GuestReference, [SandboxValue]>();
-  readonly liveBuffers = new WeakMap<ArrayBuffer, GuestReference>();
+  readonly liveReferences = new WeakMap<object, GuestReference>();
   readonly guestReferenceJournals = new WeakMap<GuestReference, HostCallbacks>();
   readonly retainedOperations = new WeakMap<
     HostOperation,
@@ -318,12 +318,12 @@ class RealmState {
     this.resources = {
       signal: this.controller.signal,
       referenceReleases: this.referenceReleases,
-      identifyHostBuffer: buffer => {
-        const reference = this.liveBuffers.get(buffer);
+      identifyHostReference: value => {
+        const reference = this.liveReferences.get(value);
         if (reference === undefined) return undefined;
         const identity = this.options.hostInputIdentity?.id(reference);
         if (typeof identity !== "string" || identity.length === 0)
-          throw new TypeError("Live buffer references require a nonempty hostInputIdentity.");
+          throw new TypeError("Live references require a nonempty hostInputIdentity.");
         return identity;
       },
       add: this.onCleanup,
@@ -491,7 +491,7 @@ class RealmState {
     try {
       this.budget.allocateArrayLength(arrayBufferLength(buffer));
       const reference = this.retainGuestValue(buffer);
-      if (!this.liveBuffers.has(buffer)) this.liveBuffers.set(buffer, reference);
+      if (!this.liveReferences.has(buffer)) this.liveReferences.set(buffer, reference);
       return reference;
     } catch (error) {
       if (error instanceof SandboxError) this.poison(error);
@@ -522,11 +522,14 @@ class RealmState {
     try {
       this.budget.allocateString(name);
       for (const key of Object.keys(constants)) this.budget.allocateString(key);
-      return this.retainGuestValue(wrapHostConstructor(name, construct, {...this.bridgeOptions(), hostCalls: undefined}, {
+      const constructor = wrapHostConstructor(name, construct, {...this.bridgeOptions(), hostCalls: undefined}, {
         parent,
         hasInstance: hasInstance as HostOperation | undefined,
         constants: constants as Record<string, number>
-      }));
+      });
+      const reference = this.retainGuestValue(constructor);
+      this.liveReferences.set(constructor, reference);
+      return reference;
     } catch (error) {
       if (error instanceof SandboxError) this.poison(error);
       throw error;
@@ -1500,7 +1503,7 @@ class RealmState {
       return record === undefined || !this.hostCalls!.pendingPromises.has(record.id);
     }) || [...this.guestReferences.keys()].some(reference => {
       const value = this.guestReferences.get(reference)![0];
-      if (isSandboxArrayBuffer(value) && this.liveBuffers.has(value)) return false;
+      if ((isSandboxArrayBuffer(value) || isSandboxClosure(value)) && this.liveReferences.has(value)) return false;
       const record = this.guestReferenceJournals.get(reference)?.record;
       return record === undefined || !this.hostCalls!.pendingPromises.has(record.id);
     }) || (this.hostObjects.size > 0 && this.options.hostInputIdentity === undefined))
@@ -1524,7 +1527,7 @@ class RealmState {
     });
     const hostObjects: SandboxValue[] = [...this.hostObjects].map(object => importHostCapability(object, this));
     for (const [value] of this.guestReferences.values())
-      if (isSandboxArrayBuffer(value) && this.liveBuffers.has(value)) hostObjects.push(value);
+      if ((isSandboxArrayBuffer(value) || isSandboxClosure(value)) && this.liveReferences.has(value)) hostObjects.push(value);
     return {...context,
       bindings: {}, rootScope: this.scope,
       ...(hostObjects.length === 0 ? {} : {hostObjects}),

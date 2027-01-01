@@ -50,7 +50,7 @@ import type { DynamicSource } from "../parse/dynamic-source.js";
 import { functionStrictness } from "../parse/function-source.js";
 import { createModuleEnvironment, resolveModuleFunction, type ModuleEnvironment } from "../modules/registry.js";
 import { moduleFunctionOrigins } from "../interp/module-function-origin.js";
-import {readGuestReference, importHostCapability, isGuestHostObject, hostObjectMethod, hostObjectMethods, restoreHostObject} from "../interp/host-capabilities.js";
+import {hostConstructors, readGuestReference, importHostCapability, isGuestHostObject, hostObjectMethod, hostObjectMethods, restoreHostObject} from "../interp/host-capabilities.js";
 import { hostFunctionMetadata } from "../interp/host-function-metadata.js";
 import { assertResourceScopeState } from "../interp/resource-management.js";
 import { asyncFunctionResultOwners, asyncFunctionSuspensionNotifications, asyncFunctionHandlers, asyncFunctionDrivers, bindAsyncFunctionSignal, createAsyncFunctionHandler, type AsyncFunctionDriver } from "../interp/async-function-driver.js";
@@ -453,6 +453,33 @@ export function restore(
       const guest = importHostCapability(native, options.realm.owner);
       if (!isGuestHostObject(guest)) throw new TypeError("Resolver did not return a live host object.");
       state.heapValueById.set(Number(id), guest);
+    }
+
+    const constructors = new Set<SandboxClosure>();
+    for (const [id, node] of Object.entries(state.heap)) {
+      if (node.kind !== "host-constructor") continue;
+      if (options.realm === undefined) throw new TypeError("Host constructor restoration requires a realm.");
+      const reference = resolveHostInputIdentity(node.identity, options.moduleOptions?.hostInputIdentity, inputObjects);
+      const constructor = readGuestReference(reference, options.realm.owner);
+      if (!isSandboxClosure(constructor) || !hostConstructors.has(constructor)) throw new TypeError("Resolver did not return a host constructor.");
+      if (constructors.has(constructor)) throw new TypeError("Distinct host constructor identities require distinct constructors.");
+      constructors.add(constructor);
+      const {check} = hostConstructors.get(constructor)!;
+      if ((node.check === undefined) !== (check === undefined)) throw new TypeError("Changed host constructor instance check.");
+      state.heapValueById.set(Number(id), constructor);
+      if (node.check !== undefined) state.heapValueById.set((node.check as SerializedReferenceValue).id, check!);
+    }
+    for (const [id, node] of Object.entries(state.heap)) {
+      if (node.kind !== "host-constructor" && node.kind !== "host-constructor-check") continue;
+      const value = state.heapValueById.get(Number(id)) as SandboxClosure;
+      state.initializeIterators.push(() => {
+        if (node.state.prototype !== undefined)
+          setSandboxPrototype(value, deserializeValue(node.state.prototype, state) as object | null, budget);
+        restorePropertyDescriptors(materializeFunctionProperties(value), node.state.properties,
+          entry => deserializeValue(entry as SerializedSnapshotValue, state));
+        if (node.state.privateElements !== undefined) privateElements.set(value,
+          restorePrivateElements(node.state.privateElements, entry => deserializeValue(entry, state) as SandboxValue));
+      });
     }
 
     const guestFrames = new Map<number, Extract<SerializedHeapValue, { kind: "scope-frame" }>>();
@@ -2477,7 +2504,8 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
     return value;
   }
 
-  if (serialized.kind === "host-object") throw new TypeError("Live host object was not reconnected.");
+  if (serialized.kind === "host-object" || serialized.kind === "host-constructor" || serialized.kind === "host-constructor-check")
+    throw new TypeError("Live host capability was not reconnected.");
   const object = Object.create(serialized.nullPrototype === false ? Object.prototype : null) as Record<string, RuntimeSnapshotValue>;
   state.heapValueById.set(id, object);
   if (Object.hasOwn(serialized, "sandboxNullPrototype")) {

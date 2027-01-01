@@ -41,7 +41,7 @@ import { createSandboxTemporalZonedDateTime, hostTemporalZonedDateTimeFields } f
 import { createIntrinsicObject, getArrayValuesIntrinsic, getSandboxPrototype, hasExplicitSandboxPrototype, hasNullObjectPrototype, hasManagedDescriptors, markDescriptorObject, materializeFunctionProperties, setSandboxPrototype } from "./object-model.js";
 import { copySandboxArgumentPropertiesOperation, createSandboxArguments, isSandboxArguments, unrestrictedArgumentObjects } from "./arguments.js";
 import { createSandboxBox, nativeBoxedValue } from "./boxed.js";
-import { hostObjectMethods, hostObjectMethod, exportHostCapability, importHostCapability, isGuestHostObject, isLiveCapability } from "./host-capabilities.js";
+import { hostConstructors, hostConstructorChecks, hostObjectMethods, hostObjectMethod, exportHostCapability, importHostCapability, isGuestHostObject, isLiveCapability } from "./host-capabilities.js";
 import { activeCancellation, awaitSandboxValue } from "./cancel.js";
 import { ordinaryHasInstance } from "./instanceof.js";
 import { attachErrorSpan, replaceErrorStack, type ErrorSourceSpan } from "../error/shape.js";
@@ -111,7 +111,6 @@ import type { RunLifecycle } from "../snapshot/dump.js";
 
 const AsyncFunction = (async () => undefined).constructor;
 const constructorPromiseThen = Promise.prototype.then;
-const nativeHostConstructors = new WeakSet<SandboxClosure>();
 
 const hostErrorMetadata = {
   code: "string",
@@ -319,7 +318,7 @@ export function wrapHostConstructor(
   if (options.realm === undefined || options.hostCalls !== undefined)
     throw new TypeError("Host constructors require a persistent realm without replay.");
   const parent = definition.parent;
-  if (parent !== undefined && (!isSandboxClosure(parent) || !nativeHostConstructors.has(parent)))
+  if (parent !== undefined && (!isSandboxClosure(parent) || !hostConstructors.has(parent)))
     throw new TypeError("Host constructor parent must be a native constructor from this realm.");
   const invocation = wrapCallerInjectedFunction(name, construct, options, { seen: new WeakMap() }, result => {
     if (types.isPromise(result)) {
@@ -391,7 +390,9 @@ export function wrapHostConstructor(
     }) });
     Object.defineProperty(prototype, Symbol.toStringTag, { value: name, configurable: true });
   }
-  nativeHostConstructors.add(constructor);
+  const check = Object.getOwnPropertyDescriptor(properties, Symbol.hasInstance)?.value as SandboxClosure | undefined;
+  hostConstructors.set(constructor, {check});
+  if (check !== undefined) hostConstructorChecks.set(check, constructor);
   return constructor;
 }
 

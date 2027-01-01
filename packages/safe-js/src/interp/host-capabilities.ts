@@ -61,6 +61,8 @@ type HostObjectState = {
   expandos?: { values: SandboxObject; maxKeys: number; maxKeyCodeUnits: number; assertActive?: () => void };
 };
 type GuestCallbackState = { owner: object; closure?: SandboxClosure; assertActive(): void };
+export const hostConstructors = new WeakMap<SandboxClosure, {check?: SandboxClosure}>();
+export const hostConstructorChecks = new WeakMap<SandboxClosure, SandboxClosure>();
 export const hostObjectMethods = new WeakMap<SandboxClosure, {object: SandboxObject; name: string}>();
 const hostObjects = new WeakMap<object, HostObjectState>();
 const guestObjects = new WeakMap<object, HostObjectState>();

@@ -1,4 +1,5 @@
 import { graphvizColor } from "./colors.js";
+import type { LayoutNode } from "./layout.js";
 import type { Attributes } from "./dot.js";
 import { decodeEntities, numeric, textWidth } from "./metrics.js";
 import { finite } from "./numbers.js";
@@ -19,7 +20,7 @@ interface Font {
 }
 
 /** Measure and draw the same HTML label tree so padding, styles and cells survive layout. */
-export function htmlLabel(label: string, attributes: Attributes): Box {
+export function htmlLabel(label: string, attributes: Attributes, ports?: LayoutNode["ports"]): Box {
   const root = parseXml(`<label>${label.slice(1, -1)}</label>`);
   const font: Font = {
     size: numeric(attributes.fontsize, 14, 1),
@@ -45,7 +46,7 @@ export function htmlLabel(label: string, attributes: Attributes): Box {
         lines.at(-1)!.push({
           width,
           height: finite(current.size * 1.2),
-          render: (x, y) =>
+          render: (x, y) => ports ? "" :
             `<text xml:space="preserve" text-anchor="middle" x="${finite(x + width / 2)}" y="${finite(y + current.size * 0.95)}" textLength="${width}" lengthAdjust="spacingAndGlyphs" font-family="${escapeXml(current.face)}" font-size="${current.size}" fill="${escapeXml(graphvizColor(current.color, attributes.colorscheme))}"${current.bold ? ' font-weight="bold"' : ""}${current.italic ? ' font-style="italic"' : ""}${current.decoration ? ` text-decoration="${current.decoration}"` : ""}>${escapeXml(value)}</text>`
         });
         return;
@@ -178,13 +179,15 @@ export function htmlLabel(label: string, attributes: Attributes): Box {
       width: finite(width),
       height: finite(height),
       render: (left, top) =>
-        hyperlink(rect(left, top, width, height, border, a), a) +
+        (ports ? "" : hyperlink(rect(left, top, width, height, border, a), a)) +
         measured
           .map(({ ca, r, c, columns, rowSpan, box, padding, cellBorder }) => {
             const x = left + xs[c]!;
             const y = top + ys[r]!;
             const w = xs[c + columns]! - xs[c]! - spacing;
             const h = ys[r + rowSpan]! - ys[r]! - spacing;
+            if (ports && ca.port !== undefined)
+              ports[ca.port] = { x: x + w / 2, y: y + h / 2, width: w, height: h, inset: border + spacing };
             const dx =
               ca.align?.toLowerCase() === "left"
                 ? padding + cellBorder
@@ -197,6 +200,7 @@ export function htmlLabel(label: string, attributes: Attributes): Box {
                 : ca.valign?.toLowerCase() === "bottom"
                   ? h - box.height - padding - cellBorder
                   : (h - box.height) / 2;
+            if (ports) return box.render(x + dx, y + dy);
             return (
               hyperlink(rect(x, y, w, h, cellBorder, ca), ca) +
               hyperlink(box.render(x + dx, y + dy), ca)

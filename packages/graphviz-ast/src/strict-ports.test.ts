@@ -19,8 +19,12 @@ test.each([
   const layout = layoutGraph(graph);
   expect(layout.edges).toHaveLength(1);
   const [a, b] = layout.nodes;
-  expect(layout.edges[0]!.points[0]).toEqual({ x: a!.ports.r!.x, y: a!.ports.r!.y });
-  expect(layout.edges[0]!.points.at(-1)).toEqual({ x: b!.ports.t!.x, y: b!.ports.t!.y });
+  expect(layout.edges[0]!.points[0]).toEqual({
+    x: a!.ports.r!.x, y: expect.closeTo(a!.ports.r!.y + a!.ports.r!.height / 2)
+  });
+  expect(layout.edges[0]!.points.at(-1)).toEqual({
+    x: b!.ports.t!.x, y: expect.closeTo(b!.ports.t!.y - b!.ports.t!.height / 2)
+  });
 });
 
 test("retains omitted ports and merges explicit attributes without reapplying defaults", () => {

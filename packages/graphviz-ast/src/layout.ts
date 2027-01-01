@@ -35,7 +35,7 @@ export interface LayoutNode extends Point {
   height: number;
   rank: number;
   attributes: Attributes;
-  ports: Record<string, Point & { width: number; height: number }>;
+  ports: Record<string, Point & { width: number; height: number; inset?: number }>;
   xlabel?: ExternalLabel;
 }
 export interface LayoutEdge {
@@ -108,7 +108,8 @@ function splinePath(points: Point[], horizontal: boolean): string {
   return result;
 }
 function boundary(node: LayoutNode, toward: Point, ref: NodeRef, clip: string | undefined): Point {
-  const center = ref.port !== undefined && node.ports[ref.port] ? node.ports[ref.port]! : node;
+  const field = ref.port === undefined ? undefined : node.ports[ref.port];
+  const center = field ?? node;
   let dx = toward.x - center.x;
   let dy = toward.y - center.y;
   const directions: Record<string, [number, number]> = {
@@ -127,6 +128,27 @@ function boundary(node: LayoutNode, toward: Point, ref: NodeRef, clip: string | 
   if (!dx && !dy) dy = 1;
   const rx = center.width / 2;
   const ry = center.height / 2;
+  if (field && (!ref.compass || ref.compass === "_")) {
+    // Prefer the exposed face toward the next waypoint. A neighboring field
+    // can block that face, in which case approach from above or below.
+    const inset = (field.inset ?? 0) + 1e-6;
+    const sides = [
+      { x: -1, y: 0, gap: field.x - rx - node.x + node.width / 2 },
+      { x: 1, y: 0, gap: node.x + node.width / 2 - field.x - rx },
+      { x: 0, y: -1, gap: field.y - ry - node.y + node.height / 2 },
+      { x: 0, y: 1, gap: node.y + node.height / 2 - field.y - ry }
+    ];
+    const score = (side: Point) => dx * side.x + dy * side.y;
+    const side = sides.filter(s => s.gap <= inset).sort((a, b) => score(b) - score(a))[0];
+    if (side) {
+      const offset = (delta: number, radius: number) =>
+        Math.max(-radius / 2, Math.min(radius / 2, delta * radius / Math.max(1, score(side))));
+      return {
+        x: field.x + (side.x ? side.x * rx : field.width === node.width ? offset(dx, rx) : 0),
+        y: field.y + (side.y ? side.y * ry : field.height === node.height ? offset(dy, ry) : 0)
+      };
+    }
+  }
   const shape = center === node ? (node.attributes.shape ?? "ellipse") : "box";
   let scale: number;
   if (["ellipse", "oval", "circle", "doublecircle"].includes(shape))
@@ -149,10 +171,15 @@ function boundary(node: LayoutNode, toward: Point, ref: NodeRef, clip: string | 
       }
     }
   }
-  if (ref.port && !ref.compass) return { x: center.x, y: center.y };
   return { x: finite(center.x + dx * scale), y: finite(center.y + dy * scale) };
 }
 function ports(node: LayoutNode, horizontal: boolean): void {
+  const label = node.attributes.label;
+  if (label && isHtmlId(node.attributes, "label", label) && /\bport\s*=/i.test(label)) {
+    const box = htmlLabel(label, node.attributes, node.ports);
+    box.render(node.x - box.width / 2, node.y - box.height / 2);
+    return;
+  }
   if (!["record", "Mrecord"].includes(node.attributes.shape ?? "")) return;
   const walk = (
     fields: RecordField[],
@@ -196,7 +223,7 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
     checkBudget?.();
     const attrs = n.attributes;
     const [width, height] = nodeSize(n.id, attrs, !horizontal);
-    return { id: n.id, attributes: attrs, width, height, x: 0, y: 0, rank: 0, ports: {} };
+    return { id: n.id, attributes: attrs, width, height, x: 0, y: 0, rank: 0, ports: Object.create(null) };
   });
   const index = new Map(nodes.map((n, i) => [n.id, i]));
   const parent = nodes.map((_, i) => i);
@@ -437,6 +464,13 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
     }
     const tail = nodes[index.get(e.tail.id)!]!;
     const head = nodes[index.get(e.head.id)!]!;
+    // A field named "c" (or any compass name) takes precedence over the compass.
+    for (const [ref, node] of [[e.tail, tail], [e.head, head]] as const) {
+      if (ref.port === undefined && ref.compass && node.ports[ref.compass]) {
+        ref.port = ref.compass;
+        delete ref.compass;
+      }
+    }
     const labelVertex = labelVertices.get(i);
     let points: Point[] = positioned
       ? [tail, head]
@@ -465,6 +499,13 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
       const arrival = { x: head.x, y: head.y };
       departure[axis] += direction * ((horizontal ? tail.width : tail.height) / 2 + 6);
       arrival[axis] -= direction * ((horizontal ? head.width : head.height) / 2 + 6);
+      // Separate labeled lanes on opposite sides of the same box face.
+      const cross = horizontal ? "y" : "x";
+      for (const [node, point, ref] of [[tail, departure, e.tail], [head, arrival, e.head]] as const) {
+        if (ref.port || ref.compass || !["box", "rect", "rectangle"].includes(node.attributes.shape ?? "")) continue;
+        const offset = (horizontal ? node.height : node.width) / 4;
+        point[cross] += Math.max(-offset, Math.min(offset, center[cross] - node[cross]));
+      }
       points.splice(1, 0, departure, departure);
       points.splice(points.length - 1, 0, arrival, arrival);
     }
@@ -521,6 +562,21 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
         });
       points[0] = boundary(tail, points[1]!, e.tail, e.attributes.tailclip);
       points[points.length - 1] = boundary(head, points.at(-2)!, e.head, e.attributes.headclip);
+    }
+    for (const [ref, node, start] of [[e.tail, tail, true], [e.head, head, false]] as const) {
+      if (!ref.port || (ref.compass && ref.compass !== "_")) continue;
+      const field = node.ports[ref.port];
+      if (!field) continue;
+      const tip: Point = start ? points[0]! : points.at(-1)!;
+      const next: Point = start ? points[1]! : points.at(-2)!;
+      const axis = Math.abs(tip.x - field.x) >= field.width / 2 - 1e-6 ? "x" : "y";
+      const sign = Math.sign(tip[axis] - field[axis]);
+      if (!sign || sign * (next[axis] - tip[axis]) > 0) continue;
+      const bend = { ...tip };
+      bend[axis] += sign * 18;
+      const corner = { x: next.x, y: next.y };
+      corner[axis] = bend[axis];
+      points.splice(start ? 1 : points.length - 1, 0, ...(start ? [bend, corner] : [corner, bend]));
     }
     if (tail !== head && (splines === "line" || splines === "false"))
       points = [points[0]!, points.at(-1)!];

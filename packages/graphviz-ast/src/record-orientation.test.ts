@@ -26,8 +26,15 @@ for (const shape of ["record", "Mrecord"]) {
         expect(Number(texts[i]![1])).toBeCloseTo(port.x, 1);
         // SVG text uses a baseline below the field center.
         expect(Number(texts[i]![2]) - port.y).toBeCloseTo(4.9, 1);
-        expect(layout.edges[i]!.points[0]!.x).toBeCloseTo(port.x);
-        expect(layout.edges[i]!.points[0]!.y).toBeCloseTo(port.y);
+        const tip = layout.edges[i]!.points[0]!;
+        expect(Math.max(
+          Math.abs(tip.x - port.x) / port.width,
+          Math.abs(tip.y - port.y) / port.height
+        )).toBeCloseTo(0.5);
+        expect(Math.max(
+          Math.abs(tip.x - node.x) / node.width,
+          Math.abs(tip.y - node.y) / node.height
+        )).toBeCloseTo(0.5);
       }
       const dividers = [...svg.matchAll(/<path[^>]* d="M([^,]+),([^L]+)L([^,]+),([^"]+)"/g)];
       expect(dividers).toHaveLength(2);

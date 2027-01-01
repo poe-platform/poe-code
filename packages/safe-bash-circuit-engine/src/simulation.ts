@@ -163,14 +163,9 @@ interface ConnectorEdge { readonly index: number; readonly from: string; readonl
 
 /** Recover each ideal connector lane by KCL on a spanning forest. Circulating
  * current in an ideal wire loop is indeterminate; unused loop edges carry zero. */
-function connectorCurrents(circuit: Circuit, elements: ElementState[], terminals: readonly (readonly string[])[], edges: readonly ConnectorEdge[]): void {
-  const balances = new Map<string, number>();
+function connectorForest(edges: readonly ConnectorEdge[]) {
+  const branches: { vertex: string; parent: string; edge: ConnectorEdge; forward: boolean }[] = [];
   const adjacency = new Map<string, { to: string; edge: ConnectorEdge; forward: boolean }[]>();
-  const charge = (point: string, value: number): void => {
-    const total = (balances.get(point) ?? 0) + value;
-    if (!Number.isFinite(total)) throw new Error("circuit numerical overflow");
-    balances.set(point, total);
-  };
   const connectors = new Set(edges.map(edge => edge.index));
   for (const edge of edges) {
     if (!adjacency.has(edge.from)) adjacency.set(edge.from, []);
@@ -178,34 +173,47 @@ function connectorCurrents(circuit: Circuit, elements: ElementState[], terminals
     adjacency.get(edge.from)!.push({ to: edge.to, edge, forward: true });
     adjacency.get(edge.to)!.push({ to: edge.from, edge, forward: false });
   }
-  for (const [index, state] of elements.entries()) if (!connectors.has(index)) {
-    for (const [pin, point] of terminals[index]!.entries()) charge(point, state.currents[pin] ?? 0);
-    charge("ground", -state.currents.reduce((sum, value) => sum + value, 0));
-  }
   const visited = new Set<string>();
   for (const start of adjacency.keys()) {
     if (visited.has(start)) continue;
     visited.add(start);
-    const order: { vertex: string; parent?: string; edge?: ConnectorEdge; forward?: boolean }[] = [{ vertex: start }];
+    const order = [start], tree: typeof branches = [];
     for (let i = 0; i < order.length; i++) {
       const entry = order[i]!;
-      for (const next of adjacency.get(entry.vertex) ?? []) {
+      for (const next of adjacency.get(entry) ?? []) {
         if (visited.has(next.to)) continue;
         visited.add(next.to);
-        order.push({ vertex: next.to, parent: entry.vertex, edge: next.edge, forward: next.forward });
+        order.push(next.to);
+        tree.push({ vertex: next.to, parent: entry, edge: next.edge, forward: next.forward });
       }
     }
-    for (let i = order.length - 1; i > 0; i--) {
-      const entry = order[i]!, value = balances.get(entry.vertex) ?? 0, edge = entry.edge!;
-      const amperes = entry.forward ? value : -value, state = elements[edge.index]!, currents = [...state.currents];
-      currents[edge.a] = currents[edge.a]! + amperes;
-      if (edge.b >= 0) currents[edge.b] = currents[edge.b]! - amperes;
-      const kind = circuit.elements[edge.index]!.kind;
-      const bus = kind === "bus-splitter" || kind === "wire" && currents.length > 2 || kind === "label" && currents.length > 1;
-      elements[edge.index] = { ...state, currents, current: circuit.elements[edge.index]!.type === "IGBT" ? currents[1]! : kind === "bus-splitter" || kind === "subcircuit" ? 0
-        : bus ? currents.slice(0, kind === "wire" ? currents.length / 2 : currents.length).reduce((sum, value) => sum + value, 0) : currents[0]! };
-      charge(entry.parent!, value);
-    }
+    // Keep the original leaf-to-root accumulation order within each tree.
+    for (let i = tree.length - 1; i >= 0; i--) branches.push(tree[i]!);
+  }
+  return { connectors, branches };
+}
+
+function connectorCurrents(circuit: Circuit, elements: ElementState[], terminals: readonly (readonly string[])[], { connectors, branches }: ReturnType<typeof connectorForest>): void {
+  const balances = new Map<string, number>();
+  const charge = (point: string, value: number): void => {
+    const total = (balances.get(point) ?? 0) + value;
+    if (!Number.isFinite(total)) throw new Error("circuit numerical overflow");
+    balances.set(point, total);
+  };
+  for (const [index, state] of elements.entries()) if (!connectors.has(index)) {
+    for (const [pin, point] of terminals[index]!.entries()) charge(point, state.currents[pin] ?? 0);
+    charge("ground", -state.currents.reduce((sum, value) => sum + value, 0));
+  }
+  for (const { vertex, parent, edge, forward } of branches) {
+    const value = balances.get(vertex) ?? 0;
+    const amperes = forward ? value : -value, state = elements[edge.index]!, currents = [...state.currents];
+    currents[edge.a] = currents[edge.a]! + amperes;
+    if (edge.b >= 0) currents[edge.b] = currents[edge.b]! - amperes;
+    const kind = circuit.elements[edge.index]!.kind;
+    const bus = kind === "bus-splitter" || kind === "wire" && currents.length > 2 || kind === "label" && currents.length > 1;
+    elements[edge.index] = { ...state, currents, current: circuit.elements[edge.index]!.type === "IGBT" ? currents[1]! : kind === "bus-splitter" || kind === "subcircuit" ? 0
+      : bus ? currents.slice(0, kind === "wire" ? currents.length / 2 : currents.length).reduce((sum, value) => sum + value, 0) : currents[0]! };
+    charge(parent, value);
   }
 }
 
@@ -218,7 +226,7 @@ export class CircuitSimulation {
   private expressionGuesses = new Map<number, ReadonlyMap<string, number>>();
   private readonly nodes: readonly (readonly number[])[];
   private readonly terminalKeys: readonly (readonly string[])[];
-  private readonly connectorEdges: readonly ConnectorEdge[];
+  private readonly forest: ReturnType<typeof connectorForest>;
   private readonly amplifierNodes: readonly (readonly number[])[];
   private readonly diacNodes: readonly (readonly number[])[];
   private readonly thyristorNodes: readonly number[];
@@ -232,6 +240,8 @@ export class CircuitSimulation {
   private readonly capacitorResistance: readonly number[];
   private initialCurrents: readonly number[];
   private readonly resetCurrents: readonly number[];
+  private readonly byKind = new Map<CircuitElement["kind"], number[]>();
+  private matrix?: Float64Array[];
   private readonly size: number;
   private state: CircuitState;
   private readonly scopeHistory: ScopeHistory;
@@ -297,6 +307,11 @@ export class CircuitSimulation {
     circuit = { ...circuit, elements };
     this.solverCircuit = circuit;
     if (circuit.elements.length > this.limits.maxElements) throw new Error("circuit element limit exceeded");
+    for (const [i, e] of circuit.elements.entries()) {
+      const indices = this.byKind.get(e.kind);
+      if (indices) indices.push(i);
+      else this.byKind.set(e.kind, [i]);
+    }
     const parent = new Map<string, string>();
     const key = (point: Point): string => point.join(",");
     const root = (value: string): string => {
@@ -396,7 +411,7 @@ export class CircuitSimulation {
       else if (e.kind === "label" && !internalNodes.has(e)) pins.forEach((from, bit) => connectorEdges.push({ index, from, to: `label:${e.label}` + (bit ? `:bit${bit}` : ""), a: bit, b: -1 }));
       else if (selected >= 0) connectorEdges.push({ index, from: pins[0]!, to: pins[selected]!, a: 0, b: selected });
     }
-    this.connectorEdges = connectorEdges;
+    this.forest = connectorForest(connectorEdges);
     for (const edge of connectorEdges) union(edge.from, edge.to);
     // Coordinate unions above represent ideal conductors. This separate graph
     // finds electrical islands without shorting their component branches.
@@ -1003,16 +1018,16 @@ export class CircuitSimulation {
     }
     if (this.delaySamples + this.transmissionLines.size > this.limits.maxDelaySamples)
       throw new Error("circuit delay history limit exceeded");
-    const fuses = new Map(this.solverCircuit.elements.flatMap((e, i) => {
-      if (e.kind !== "fuse") return [];
+    const fuses = new Map(this.byKind.get("fuse")?.map(i => {
+      const e = this.solverCircuit.elements[i]!;
       const previous = this.state.elements[i]!;
       const fuseHeat = Math.max(0, previous.fuseHeat! + timeStep * (previous.current ** 2 - e.params[1]! / 3));
       if (!Number.isFinite(fuseHeat)) throw new Error("fuse heat numerical overflow");
       const fuseBlown = previous.fuseBlown! || fuseHeat > e.params[1]!;
-      return [[i, { fuseHeat, fuseBlown, resistance: fuseBlown ? 1e9 : e.params[0]! }] as const];
+      return [i, { fuseHeat, fuseBlown, resistance: fuseBlown ? 1e9 : e.params[0]! }] as const;
     }));
-    const lamps = new Map(this.solverCircuit.elements.flatMap((e, i) => {
-      if (e.kind !== "lamp") return [];
+    const lamps = new Map(this.byKind.get("lamp")?.map(i => {
+      const e = this.solverCircuit.elements[i]!;
       const previous = this.state.elements[i]!, resistance = lampResistance(previous.temperature!, e.params);
       const capacity = .000157 * e.params[1]!;
       // Resistance precedes heating; the previous electrical interval supplies
@@ -1021,7 +1036,7 @@ export class CircuitSimulation {
       temperature -= (temperature - 300) * timeStep / (capacity * e.params[4]! / .4 * 2600 / e.params[1]!);
       if (!Number.isFinite(resistance) || !Number.isFinite(temperature) || temperature <= 0)
         throw new Error("invalid lamp temperature or resistance");
-      return [[i, { temperature, resistance }] as const];
+      return [i, { temperature, resistance }] as const;
     }));
     // Junction capacitance uses the previous completed voltage and retains
     // its own trapezoidal current, independently of the parallel diode.
@@ -1046,8 +1061,8 @@ export class CircuitSimulation {
         - inductorResistance * history.seriesCurrent - history.inductorVoltage);
       return [i, { parallelConductance, parallelSource, seriesConductance, seriesSource, seriesResistance, inductorResistance }] as const;
     }));
-    const memristors = new Map(this.solverCircuit.elements.flatMap((e, i) => {
-      if (e.kind !== "memristor") return [];
+    const memristors = new Map(this.byKind.get("memristor")?.map(i => {
+      const e = this.solverCircuit.elements[i]!;
       const previous = this.state.elements[i]!, fraction = previous.dopedWidth! / e.params[3]!;
       // The measured model samples resistance before advancing the doped
       // boundary with the previous step's current: dw/dt = mobility*Ron*I/D.
@@ -1055,7 +1070,7 @@ export class CircuitSimulation {
       const change = e.params[4]! * e.params[0]! * previous.current / e.params[3]! * timeStep;
       if (!Number.isFinite(change)) throw new Error("circuit numerical overflow");
       const dopedWidth = Math.max(0, Math.min(e.params[3]!, previous.dopedWidth! + change));
-      return [[i, { resistance, dopedWidth }] as const];
+      return [i, { resistance, dopedWidth }] as const;
     }));
     const relayCoils = new Map([...this.relayCoils].map(([i, previous]) => {
       const e = this.solverCircuit.elements[i]!, decay = Math.exp(-timeStep / .001);
@@ -1073,10 +1088,10 @@ export class CircuitSimulation {
       this.work += 32;
       return [i, coil] as const;
     }));
-    const relayContacts = new Map(this.solverCircuit.elements.flatMap((e, i) => {
-      if (e.kind !== "relay-contact") return [];
+    const relayContacts = new Map(this.byKind.get("relay-contact")?.map(i => {
+      const e = this.solverCircuit.elements[i]!;
       const coil = relayCoils.get(this.relayLinks.get(i)!);
-      return [[i, coil ? Boolean(coil.position) !== Boolean(e.flags & 2) : this.state.elements[i]!.relayPosition === 1] as const];
+      return [i, coil ? Boolean(coil.position) !== Boolean(e.flags & 2) : this.state.elements[i]!.relayPosition === 1] as const;
     }));
     const relays = new Map([...this.relays].map(([i, previous]) => {
       const e = this.solverCircuit.elements[i]!, coil = Math.abs(this.state.elements[i]!.current);
@@ -1089,8 +1104,8 @@ export class CircuitSimulation {
       const inductive = e.params[1]! / timeStep, conductance = 1 / (inductive + e.params[6]!);
       return [i, { position, target, contact, conductance, source: this.state.elements[i]!.current * inductive * conductance }] as const;
     }));
-    const threePhaseMotors = new Map(this.solverCircuit.elements.flatMap((e, i) => {
-      if (e.kind !== "three-phase-motor") return [];
+    const threePhaseMotors = new Map(this.byKind.get("three-phase-motor")?.map(i => {
+      const e = this.solverCircuit.elements[i]!;
       const previous = this.state.elements[i]!, rotor = this.threePhaseMotors.get(i) ?? { d: 0, q: 0, speed: 0 };
       const ia = previous.currents[0]!, ib = previous.currents[2]!, ic = previous.currents[4]!;
       const sd = (2 * ia - ib - ic) / 3, sq = (ib - ic) / Math.sqrt(3), zero = (ia + ib + ic) / 3;
@@ -1106,11 +1121,11 @@ export class CircuitSimulation {
       const hd = (c * (ls * sd + lm * rotor.d) / timeStep - m * rd) / determinant;
       const hq = (c * (ls * sq + lm * rotor.q) / timeStep - m * rq) / determinant;
       const h0 = ls / timeStep * zero / a, conductance = c / determinant, common = (1 / a - conductance) / 3;
-      return [[i, { conductance, common, sources: [hd + h0, -.5 * hd + Math.sqrt(3) / 2 * hq + h0,
-        -.5 * hd - Math.sqrt(3) / 2 * hq + h0], rd, rq, c, m, speed }] as const];
+      return [i, { conductance, common, sources: [hd + h0, -.5 * hd + Math.sqrt(3) / 2 * hq + h0,
+        -.5 * hd - Math.sqrt(3) / 2 * hq + h0], rd, rq, c, m, speed }] as const;
     }));
-    const tappedTransformers = new Map(this.solverCircuit.elements.flatMap((e, i) => {
-      if (e.kind !== "tapped-transformer") return [];
+    const tappedTransformers = new Map(this.byKind.get("tapped-transformer")?.map(i => {
+      const e = this.solverCircuit.elements[i]!;
       const coupling = e.params[5]!, previous = this.state.elements[i]!, trapezoidal = !(e.flags & 2);
       const turns = [1, e.params[1]! / 2, e.params[1]! / 2];
       // Invert L = D * ((1-k)I + kJ) * D, with D containing each winding's
@@ -1120,10 +1135,10 @@ export class CircuitSimulation {
       const history = [previous.currents[0]!, previous.currents[2]!, -previous.currents[4]!];
       const sources = conductances.map((row, winding) => history[winding]! + (trapezoidal
         ? row.reduce((sum, g, port) => sum + g * (previous.voltages[tappedWindings[port]![0]]! - previous.voltages[tappedWindings[port]![1]]!), 0) : 0));
-      return [[i, { conductances, sources }] as const];
+      return [i, { conductances, sources }] as const;
     }));
-    const transformers = new Map(this.solverCircuit.elements.flatMap((e, i) => {
-      if (e.kind !== "transformer") return [];
+    const transformers = new Map(this.byKind.get("transformer")?.map(i => {
+      const e = this.solverCircuit.elements[i]!;
       const ratio = e.params[1]!, previous = this.state.elements[i]!, trapezoidal = !(e.flags & 2);
       let inductance = e.params[0]!, coupling = e.params[4]!;
       if (e.params[6]! > 0) {
@@ -1138,9 +1153,9 @@ export class CircuitSimulation {
       const mutual = -primary * coupling / ratio, secondary = primary / (ratio * ratio);
       const v1 = trapezoidal ? previous.voltages[0]! - previous.voltages[2]! : 0;
       const v2 = trapezoidal ? previous.voltages[1]! - previous.voltages[3]! : 0;
-      return [[i, { primary, mutual, secondary,
+      return [i, { primary, mutual, secondary,
         source1: previous.currents[0]! + primary * v1 + mutual * v2,
-        source2: previous.currents[1]! + mutual * v1 + secondary * v2 }] as const];
+        source2: previous.currents[1]! + mutual * v1 + secondary * v2 }] as const;
     }));
     // Gates and sampled switches do not request nonlinear iterations. A purely
     // linear circuit propagates one stage per step; analog devices can request
@@ -1151,8 +1166,8 @@ export class CircuitSimulation {
     // A global voltage bound changes the measured diode and 555 startup.
     const hasJunction = this.solverCircuit.elements.some((e, i) => ["diode", "led"].includes(e.kind) && e.type !== "z"
       && this.junctionNodes[i] === this.nodes[i]);
-    const hasFet = this.solverCircuit.elements.some(e => e.kind === "mosfet" || e.kind === "jfet");
-    const hasBipolar = this.solverCircuit.elements.some(e => e.kind === "transistor");
+    const hasFet = this.byKind.has("mosfet") || this.byKind.has("jfet");
+    const hasBipolar = this.byKind.has("transistor");
     let solution: Float64Array<ArrayBufferLike> = this.solution.slice(), converged = !nonlinear, iterations = 1;
     if (this.steps === 1) {
       // Saved gate outputs break the symmetric, unstable solution of latches.
@@ -1167,7 +1182,7 @@ export class CircuitSimulation {
       }
     }
     let sampled = solution;
-    const opampInputs = this.amplifierNodes.map(([minus = -1, plus = -1]) =>
+    const opampInputs = junctionOnly ? [] : this.amplifierNodes.map(([minus = -1, plus = -1]) =>
       (plus < 0 ? 0 : solution[plus]!) - (minus < 0 ? 0 : solution[minus]!));
     const batteries = new Map<number, { resistance: number; capacitorResistance: number; history: number; voltage: number }>();
     for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "battery") {
@@ -1198,10 +1213,10 @@ export class CircuitSimulation {
     const parallelLoads = new Map(this.parallelLoads);
     const gateDelays = new Map(this.gateDelays);
     const time = this.state.time + timeStep;
-    const channelVoltages = this.solverCircuit.elements.map((e, i) => (e.kind === "mosfet" || e.kind === "jfet")
+    const channelVoltages = !hasFet ? [] : this.solverCircuit.elements.map((e, i) => (e.kind === "mosfet" || e.kind === "jfet")
       ? this.nodes[i]!.map((node, pin) => this.steps === 1 && e.kind === "mosfet"
         ? this.resetBias && (e.flags & 32 || e.type === "IGBT") ? 0 : e.params[4 + pin] ?? 0 : node < 0 ? 0 : this.solution[node]!) : []);
-    const bipolarVoltages = this.solverCircuit.elements.map((e, i) => e.kind === "transistor"
+    const bipolarVoltages = !hasBipolar ? [] : this.solverCircuit.elements.map((e, i) => e.kind === "transistor"
       ? [1, 2].map(pin => e.params[0]! * (this.steps === 1 ? e.type === "IGBT" ? 0 : this.resetBias && (e.type === "Optocoupler" || e.type === "IGBT" || e.type === "dar" || e.type === "402") ? 0 : e.params[pin]!
         : (this.solution[this.nodes[i]![0]!] ?? 0) - (this.solution[this.nodes[i]![pin]!] ?? 0))) : []);
     const fmCycles = new Map<number, number>();
@@ -1210,28 +1225,28 @@ export class CircuitSimulation {
       fmCycles.set(i, previous.cycles + (this.state.time - previous.time)
         * (e.params[0]! + e.params[3]! * Math.sin(2 * Math.PI * e.params[1]! * this.state.time)));
     }
-    const diacVoltages = this.diacNodes.map((nodes, i) => nodes.map((node, branch) => {
+    const diacVoltages = !this.byKind.has("diac") ? [] : this.diacNodes.map((nodes, i) => nodes.map((node, branch) => {
       const pin = this.nodes[i]![branch]!;
       return (pin < 0 ? 0 : solution[pin]!) - solution[node]!;
     }));
     const scrResistances = new Map(this.scrResistances);
-    const thyristorVoltages = this.thyristorNodes.map((node, i) => {
+    const thyristorVoltages = !this.byKind.has("scr") && !this.byKind.has("triac") ? [] : this.thyristorNodes.map((node, i) => {
       const a = this.nodes[i]![0] ?? -1;
       return (a < 0 ? 0 : solution[a]!) - (node < 0 ? 0 : solution[node]!);
     });
     const triacVoltages = thyristorVoltages.map(voltage => [voltage, -voltage]);
-    const nortonVoltages = this.nodes.map(([a = -1, b = -1]) => [
+    const nortonVoltages = !this.byKind.has("norton") ? [] : this.nodes.map(([a = -1, b = -1]) => [
       a < 0 ? 0 : solution[a]!, b < 0 ? 0 : solution[b]!, b < 0 ? 0 : -solution[b]!
     ]);
-    const bodyVoltages = this.solverCircuit.elements.map((e, i) => {
+    const bodyVoltages = !hasFet ? [] : this.solverCircuit.elements.map((e, i) => {
       if (e.kind !== "mosfet" || !(e.flags & 32)) return [];
       const pins = this.nodes[i]!, body = pins.length === 4 ? 3 : e.flags & 1 ? 2 : 1;
       const at = (pin: number): number => pins[pin]! < 0 ? 0 : solution[pins[pin]!]!;
       return [1, 2].map(pin => (e.flags & 1 ? -1 : 1) * (at(body) - at(pin)));
     });
-    const diodeVoltages = this.junctionNodes.map(([a = -1, b = -1]) =>
+    const diodeVoltages = !nonlinear ? [] : this.junctionNodes.map(([a = -1, b = -1]) =>
       (a < 0 ? 0 : solution[a]!) - (b < 0 ? 0 : solution[b]!));
-    const displayJunctions = this.solverCircuit.elements.map((e, i) => {
+    const displayJunctions = !this.byKind.has("segment-display") && !this.byKind.has("led-matrix") ? [] : this.solverCircuit.elements.map((e, i) => {
       const pins = this.nodes[i]!;
       return e.kind === "led-matrix" ? Array.from({ length: e.params[0]! * e.params[1]! }, (_, pixel) =>
         [pins[e.params[0]! + Math.floor(pixel / e.params[0]!)]!, pins[pixel % e.params[0]!]!] as const)
@@ -1283,7 +1298,9 @@ export class CircuitSimulation {
     }
     this.work += Math.max(1, this.size ** 2) + this.solverCircuit.elements.length * 8 + this.scopeHistory.workPerStep;
     if (this.work > this.limits.maxWork) throw new Error("circuit work limit exceeded");
-    const matrix = Array.from({ length: this.size }, () => new Float64Array(this.size));
+    // Elimination swaps entire rows. Clear every row before stamping the next system.
+    const matrix = this.matrix ??= Array.from({ length: this.size }, () => new Float64Array(this.size));
+    for (const row of matrix) row.fill(0);
     const rhs = new Float64Array(this.size);
     const add = (row: number, col: number, value: number): void => {
       if (!Number.isFinite(value)) throw new Error("circuit numerical overflow");
@@ -2559,7 +2576,7 @@ export class CircuitSimulation {
         ...(ledBrightness ? { ledBrightness } : {}),
         ...(e.kind === "relay" ? { relayPosition: relays.get(i)!.position } : {}) };
     });
-    connectorCurrents(this.solverCircuit, elements, this.terminalKeys, this.connectorEdges);
+    connectorCurrents(this.solverCircuit, elements, this.terminalKeys, this.forest);
     for (let i = 0; i < elements.length; i++) {
       const unijunction = this.solverCircuit.elements[i]!.type === "Unijunction";
       const charge = this.state.elements[i]!.charge + (unijunction ? elements[i]!.currents[0]! : this.solverCircuit.elements[i]!.kind === "subcircuit" && ["dar", "402"].includes(this.solverCircuit.elements[i]!.type)

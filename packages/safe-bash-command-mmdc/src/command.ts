@@ -358,7 +358,9 @@ export function* renderMermaidSvgSteps(
   const { scene, budget } = yield* prepareSceneSteps(source, options);
   // XML escaping plus retained fragments and the joined output text.
   budget.chargeMemoryBytes(source.length * 32);
-  const svg = yield* serializeSceneToSvgSteps(scene, budget, options?.svgId);
+  const svg = yield* serializeSceneToSvgSteps(
+    scene, budget, options?.svgId, options?.drawingStyle ?? options?.settings?.drawingStyle
+  );
 
   return {
     svg,

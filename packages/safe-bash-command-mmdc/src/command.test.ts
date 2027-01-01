@@ -9,6 +9,7 @@ import {
 } from "safe-bash-contracts/command";
 import {
   createMmdcCommand,
+  createMmdcCommands,
   decodePngToRgba,
   mmdcCommands,
   MermaidError,
@@ -103,6 +104,74 @@ function createMockContext(
     stderrText: () => new TextDecoder().decode(concatBytes(stderrChunks))
   };
 }
+
+it("injects host drawing styles once through command factories and typed or literal run options", async () => {
+  const source = "flowchart LR\nA --> B";
+  const plain = renderMermaidSvg(source).svg;
+  const vfs = await createTestVfs();
+  let calls = 0;
+  const drawingStyle = Object.freeze({ styleSvg(svg: string) {
+    assert.equal(svg, plain);
+    calls++;
+    return svg + "<!-- styled 😀 -->";
+  } });
+  const settings = { drawingStyle };
+  const commands = [createMmdcCommand(settings), ...createMmdcCommands(settings), ...mmdcCommands(settings)];
+  settings.drawingStyle = { styleSvg: () => { throw new Error("settings were not captured"); } };
+  try {
+    for (const execute of [
+      ...commands.map(command => (context: CommandContext) => command.execute(context)),
+      (context: CommandContext) => runMmdc(context, { drawingStyle, input: "-", output: "-" }),
+      (context: CommandContext) => runMmdc(context, { drawingStyle, argv: ["-i", "-", "-o", "-"] })
+    ]) {
+      const run = createMockContext(["-i", "-", "-o", "-"], vfs, source);
+      const before = calls;
+      assert.equal((await execute(run.context)).exitCode, 0, run.stderrText());
+      assert.equal(calls, before + 1);
+      assert.equal(run.stdoutText(), plain + "<!-- styled 😀 -->");
+    }
+  } finally {
+    await vfs.fs.destroy();
+  }
+});
+
+it("rejects oversized styled SVG before publishing files or stdout", async () => {
+  const source = "flowchart LR\nA --> B";
+  const maxOutputBytes = new TextEncoder().encode(renderMermaidSvg(source).svg).byteLength;
+  const vfs = await createTestVfs({ "/vfs/output.svg": "existing" });
+  try {
+    for (const output of ["output.svg", "-"]) {
+      const run = createMockContext([], vfs, source);
+      const result = await runMmdc(run.context, {
+        input: "-", output, quiet: true, limits: { maxOutputBytes },
+        drawingStyle: { styleSvg: svg => svg + "<!-- 😀 -->" }
+      });
+      assert.equal(result.exitCode, 1);
+      assert.ok(result.error instanceof MermaidError && result.error.limit === "maxOutputBytes");
+      assert.equal(run.stdoutText(), "");
+      assert.equal(new TextDecoder().decode(await readFuseFile(vfs.fs, "/vfs/output.svg")), "existing");
+    }
+  } finally {
+    await vfs.fs.destroy();
+  }
+});
+
+it("does not apply SVG drawing styles to PNG or PDF output", async () => {
+  const vfs = await createTestVfs();
+  try {
+    for (const outputFormat of ["png", "pdf"] as const) {
+      const run = createMockContext([], vfs, "flowchart LR\nA --> B");
+      const result = await runMmdc(run.context, {
+        input: "-", output: "-", outputFormat, width: 80, height: 60,
+        drawingStyle: { styleSvg: () => { throw new Error("SVG style invoked"); } }
+      });
+      assert.equal(result.exitCode, 0, run.stderrText());
+      assert.ok(run.stdoutBytes().length > 0);
+    }
+  } finally {
+    await vfs.fs.destroy();
+  }
+});
 
 it("publishes authored node and link opacity through the mmdc command", async () => {
   const source = "flowchart LR\nA --> B\nstyle A opacity:0.25\nlinkStyle 0 opacity:0.5";

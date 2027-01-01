@@ -15,6 +15,7 @@ export function snapshotMmdcSettings(settings?: MmdcSettings): MmdcSettings {
     : undefined;
   if (theme) resolveMermaidTheme({ settings: { theme } });
   return Object.freeze({
+    drawingStyle: settings.drawingStyle,
     theme,
     limits,
     replace: settings.replace

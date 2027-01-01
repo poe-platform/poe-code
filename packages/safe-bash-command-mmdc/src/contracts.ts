@@ -108,6 +108,8 @@ export interface MermaidAccounting {
 }
 
 export interface MmdcSettings {
+  /** Host-provided styling applied once to completed SVG output. */
+  readonly drawingStyle?: { readonly styleSvg: (svg: string) => string } | undefined;
   readonly theme?: {
     readonly mode?: MermaidThemeMode | undefined;
     readonly light?: Partial<MermaidThemeTokens> | undefined;
@@ -704,6 +706,7 @@ export interface MermaidLayoutOptions extends MermaidParseOptions {
 }
 
 export interface MermaidRenderOptions extends MermaidLayoutOptions {
+  readonly drawingStyle?: MmdcSettings["drawingStyle"];
   readonly mermaidConfig?: Readonly<Record<string, unknown>> | undefined;
   readonly svgId?: string | undefined;
   readonly title?: string | undefined;

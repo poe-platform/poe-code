@@ -2,6 +2,7 @@ import { flowchartContours } from "./flowchart-shapes.js";
 import type {
   MermaidBudget,
   MermaidScene,
+  MmdcSettings,
   SceneLabelPill,
   SceneMarker,
   SceneNode,
@@ -10,6 +11,7 @@ import type {
 import { parseCssColor } from "./theme.js";
 
 const encoder = new TextEncoder();
+const identityDrawingStyle = Object.freeze({ styleSvg: (svg: string) => svg });
 
 export function escapeXml(raw: string): string {
   let out = "";
@@ -208,7 +210,8 @@ function renderNode(
 export function* serializeSceneToSvgSteps(
   scene: MermaidScene,
   budget?: MermaidBudget,
-  svgId?: string
+  svgId?: string,
+  drawingStyle: MmdcSettings["drawingStyle"] = identityDrawingStyle
 ): Generator<void, string> {
   // Admit the retained fragments and joined SVG before serialization. XML escaping
   // expands source text; each scene record also emits markup and numeric geometry.
@@ -377,7 +380,11 @@ export function* serializeSceneToSvgSteps(
   }
 
   parts.push(`</svg>`);
-  const svg = parts.join("\n");
+  const serialized = parts.join("\n");
+  budget?.check();
+  const svg = drawingStyle.styleSvg(serialized);
+  // Retain the styled string and its UTF-8 encoding in addition to serialization.
+  if (svg !== serialized) budget?.chargeMemoryBytes(svg.length * 5);
   budget?.chargeOutputBytes(encoder.encode(svg).byteLength);
   return svg;
 }

@@ -1,0 +1,591 @@
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_is_identity_and_budgeted() {
+        let svg = "<svg><rect width='20' height='10'/></svg>".to_string();
+        assert_eq!(
+            DrawingStyle::default()
+                .apply(svg.clone(), svg.len())
+                .unwrap(),
+            svg
+        );
+        assert!(DrawingStyle::default()
+            .apply(svg.clone(), svg.len() - 1)
+            .is_err());
+    }
+
+    #[test]
+    fn sketch_is_deterministic_and_preserves_metadata_and_protected_shapes() {
+        let svg = "<svg viewBox='0 0 100 100'><title>A &amp; B</title><defs><marker id='arrow'><polygon points='0,0 5,2 0,4'/></marker></defs><line data-id='a&gt;b' x1='0' y1='10' x2='100' y2='10' marker-end='url(#arrow)'/><rect id='n' x='5' y='20' width='40' height='30' fill='gold'/></svg>";
+        let style = DrawingStyle::sketch();
+        let result = style.apply(svg.into(), 10000).unwrap();
+        assert_eq!(style.apply(svg.into(), 10000).unwrap(), result);
+        assert!(result
+            .contains("<defs><marker id='arrow'><polygon points='0,0 5,2 0,4'/></marker></defs>"));
+        for kept in [
+            "viewBox='0 0 100 100'",
+            "<title>A &amp; B</title>",
+            "data-id='a&gt;b'",
+            "marker-end='url(#arrow)'",
+            "id='n'",
+            "fill='gold'",
+        ] {
+            assert!(result.contains(kept), "{result}");
+        }
+        assert!(result.contains("M 0 10 Q "));
+        assert!(result.contains(" 100 10"));
+        assert!(result.contains("stroke-linejoin=\"round\""));
+        assert!(style.apply(svg.into(), svg.len()).is_err());
+    }
+
+    #[test]
+    fn styles_defaults_without_replacing_authored_colors_or_hit_targets() {
+        let svg = "<svg><text fill='#333' font-family='Arial'>Hello</text><rect width='10' height='20' fill='transparent' pointer-events='all'/><rect width='10' height='20' fill='#ECECFF' stroke='#9370DB'/><path d='M0 0' stroke='gold'/></svg>";
+        let result = DrawingStyle::sketch().apply(svg.into(), 10000).unwrap();
+        assert!(result.contains("fill=\"#20232b\""));
+        assert!(result.contains("fill=\"#e2edff\""));
+        assert!(result.contains("stroke='gold'"));
+        assert!(result
+            .contains("<rect width='10' height='20' fill='transparent' pointer-events='all'/>"));
+        assert!(result.contains("Chalkboard SE"));
+    }
+
+    #[test]
+    fn rejects_unsafe_values_and_preserves_quote_aware_content() {
+        let mut style = DrawingStyle::sketch();
+        style.ink = Some("url(https://invalid)".into());
+        assert!(style.apply("<svg/>".into(), 1000).is_err());
+        style.ink = None;
+        style.font_family = Some("A & \"B\"".into());
+        let result = style
+            .apply(
+                "<svg data-note='x > y'><text>✓</text><!-- <rect/> --></svg>".into(),
+                10000,
+            )
+            .unwrap();
+        assert!(result.contains("data-note='x > y'"));
+        assert!(result.contains("A &amp; &quot;B&quot;"));
+        assert!(result.contains("<!-- <rect/> -->"));
+    }
+
+    #[test]
+    fn matches_shared_curve_and_preserves_canvas_geometry() {
+        let style = DrawingStyle::sketch();
+        let result = style.apply("<svg><rect width='100' height='100' fill='white'/><line x1='0' y1='0' x2='100' y2='0'/></svg>".into(), 10000).unwrap();
+        assert!(result.contains("M 0 0 Q 50 -0.94 100 0"), "{result}");
+        assert!(
+            result.contains("<rect width='100' height='100' fill=\"#fffdf7\"/>"),
+            "{result}"
+        );
+    }
+
+    #[test]
+    fn adds_inherited_defaults_and_retains_authored_stroke_width() {
+        let result = DrawingStyle::sketch().apply("<svg><line stroke-width='1' x2='10'/><text>Hi</text><g fill='gold'><text>Gold</text></g></svg>".into(), 10000).unwrap();
+        assert!(result.contains("stroke-width=\"2\""), "{result}");
+        assert!(result.contains("stroke-width='1'"));
+        assert!(
+            result.contains("<text fill=\"#20232b\" stroke=\"none\">Hi</text>"),
+            "{result}"
+        );
+        assert!(
+            result.contains("<g fill='gold'><text stroke=\"none\">Gold</text></g>"),
+            "{result}"
+        );
+    }
+}
+
+/// Presentation applied only to trusted SVG emitted by the diagram renderers.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct DrawingStyle {
+    pub font_family: Option<String>,
+    pub ink: Option<String>,
+    pub fill: Option<String>,
+    pub paper: Option<String>,
+    pub stroke_width: Option<f64>,
+    pub roughness: f64,
+    pub seed: u32,
+}
+
+impl DrawingStyle {
+    pub fn sketch() -> Self {
+        Self {
+            font_family: Some(
+                "Chalkboard SE, Bradley Hand, Segoe Print, Comic Sans MS, cursive".into(),
+            ),
+            ink: Some("#20232b".into()),
+            fill: Some("#e2edff".into()),
+            paper: Some("#fffdf7".into()),
+            stroke_width: Some(2.),
+            roughness: 1.2,
+            seed: 7,
+        }
+    }
+
+    pub fn apply(&self, svg: String, limit: usize) -> Result<String, String> {
+        let limit = limit.min(16_777_216);
+        if svg.len() > limit {
+            return Err("Diagram output byte limit exceeded".into());
+        }
+        if self == &Self::default() {
+            return Ok(svg);
+        }
+        if !self.roughness.is_finite()
+            || self.roughness < 0.
+            || self.stroke_width.is_some_and(|n| !n.is_finite() || n < 0.)
+        {
+            return Err("Invalid drawing style number".into());
+        }
+        for color in [&self.ink, &self.fill, &self.paper].into_iter().flatten() {
+            if color.len() != 7
+                || !color.starts_with('#')
+                || !color.as_bytes()[1..].iter().all(u8::is_ascii_hexdigit)
+            {
+                return Err("Drawing style colors must be #RRGGBB".into());
+            }
+        }
+        let mut out = String::with_capacity(svg.len());
+        let mut cursor = 0;
+        let mut state = self.seed;
+        let mut stack: Vec<(&str, bool, bool, Option<&str>)> = Vec::new();
+        while let Some(relative) = svg[cursor..].find('<') {
+            let start = cursor + relative;
+            append(&mut out, &svg[cursor..start], limit)?;
+            let end = tag_end(&svg, start).ok_or("Invalid renderer SVG tag")?;
+            let tag = &svg[start..end];
+            if tag.starts_with("<!") || tag.starts_with("<?") {
+                append(&mut out, tag, limit)?;
+                cursor = end;
+                continue;
+            }
+            let closing = tag.starts_with("</");
+            let name_start = if closing { 2 } else { 1 };
+            let name_end = tag[name_start..]
+                .find(|c: char| c.is_ascii_whitespace() || c == '/' || c == '>')
+                .map_or(tag.len(), |n| name_start + n);
+            let name = &tag[name_start..name_end];
+            if closing {
+                let converted = stack.pop().is_some_and(|(_, _, converted, _)| converted);
+                append(&mut out, if converted { "</path>" } else { tag }, limit)?;
+            } else {
+                let protected = stack.last().is_some_and(|(_, p, _, _)| *p)
+                    || matches!(
+                        name,
+                        "title"
+                            | "desc"
+                            | "metadata"
+                            | "defs"
+                            | "marker"
+                            | "clipPath"
+                            | "mask"
+                            | "pattern"
+                            | "symbol"
+                            | "style"
+                            | "script"
+                            | "foreignObject"
+                    );
+                let attrs = attributes(tag, name_end)?;
+                let hit = attrs.iter().any(|a| {
+                    a.name == "pointer-events"
+                        || (a.name == "fill" && a.value == "transparent")
+                        || (matches!(a.name, "opacity" | "stroke-opacity" | "fill-opacity")
+                            && a.value == "0")
+                });
+                let canvas = name == "rect"
+                    && stack.len() == 1
+                    && stack[0].0 == "svg"
+                    && attrs.iter().any(|a| {
+                        a.name == "fill"
+                            && matches!(
+                                a.value.to_ascii_lowercase().as_str(),
+                                "white" | "#fff" | "#ffffff" | "#f8fafc"
+                            )
+                    })
+                    && !attrs.iter().any(|a| {
+                        matches!(
+                            a.name,
+                            "x" | "y" | "id" | "data-id" | "stroke" | "class" | "style"
+                        )
+                    });
+                let inherited_fill = attrs
+                    .iter()
+                    .find(|a| a.name == "fill")
+                    .map(|a| a.value)
+                    .or_else(|| stack.last().and_then(|f| f.3));
+                let (changed, converted) = if protected || hit {
+                    (tag.to_string(), false)
+                } else {
+                    self.tag(
+                        tag,
+                        name,
+                        name_end,
+                        &attrs,
+                        &mut state,
+                        canvas,
+                        inherited_fill,
+                    )
+                };
+                append(&mut out, &changed, limit)?;
+                if !tag.trim_end_matches('>').trim_end().ends_with('/') {
+                    stack.push((name, protected, converted, inherited_fill));
+                }
+            }
+            cursor = end;
+        }
+        append(&mut out, &svg[cursor..], limit)?;
+        Ok(out)
+    }
+
+    fn tag(
+        &self,
+        tag: &str,
+        name: &str,
+        name_end: usize,
+        attrs: &[Attribute<'_>],
+        state: &mut u32,
+        canvas: bool,
+        inherited_fill: Option<&str>,
+    ) -> (String, bool) {
+        let get = |key: &str| attrs.iter().find(|a| a.name == key).map(|a| a.value);
+        // CSS and rounded rectangles can carry geometry that a path cannot reproduce.
+        let path = if !canvas
+            && self.roughness > 0.
+            && get("style").is_none()
+            && get("class").is_none()
+            && get("rx").is_none()
+            && get("ry").is_none()
+        {
+            shape_path(name, attrs, self.roughness, state)
+        } else {
+            None
+        };
+        let converted = path.is_some();
+        let mut out = String::from("<");
+        out.push_str(if converted { "path" } else { name });
+        let mut cursor = name_end;
+        for attr in attrs {
+            out.push_str(&tag[cursor..attr.start]);
+            let geometry = converted
+                && match name {
+                    "rect" => matches!(attr.name, "x" | "y" | "width" | "height"),
+                    "line" => matches!(attr.name, "x1" | "y1" | "x2" | "y2"),
+                    "polygon" => attr.name == "points",
+                    _ => false,
+                };
+            if !geometry {
+                let color = attr.value.to_ascii_lowercase();
+                let replacement = match attr.name {
+                    "fill"
+                        if canvas
+                            && matches!(
+                                color.as_str(),
+                                "white" | "#fff" | "#ffffff" | "#f8fafc"
+                            ) =>
+                    {
+                        self.paper.as_deref()
+                    }
+                    "stroke" if default_ink(&color) => self.ink.as_deref(),
+                    "fill" if matches!(name, "text" | "tspan") && default_ink(&color) => {
+                        self.ink.as_deref()
+                    }
+                    "fill" if default_fill(&color) => self.fill.as_deref(),
+                    "font-family" if default_font(attr.value) => self.font_family.as_deref(),
+                    _ => None,
+                };
+                if let Some(value) = replacement {
+                    attribute(&mut out, attr.name, value);
+                } else {
+                    out.push_str(&tag[attr.start..attr.end]);
+                }
+            }
+            cursor = attr.end;
+        }
+        if name == "svg" {
+            for (key, value) in [
+                ("font-family", self.font_family.as_deref()),
+                ("fill", self.fill.as_deref()),
+                ("stroke", self.ink.as_deref()),
+            ] {
+                if get(key).is_none() {
+                    if let Some(value) = value {
+                        out.push(' ');
+                        attribute(&mut out, key, value);
+                    }
+                }
+            }
+            if get("style").is_none() {
+                if let Some(paper) = &self.paper {
+                    out.push(' ');
+                    attribute(&mut out, "style", &format!("background-color:{paper}"));
+                }
+            }
+            if get("stroke-width").is_none() {
+                if let Some(width) = self.stroke_width {
+                    out.push(' ');
+                    attribute(&mut out, "stroke-width", &number(width));
+                }
+            }
+        }
+        if matches!(name, "text" | "tspan") {
+            if get("fill").is_none()
+                && inherited_fill.is_none_or(|fill| default_ink(&fill.to_ascii_lowercase()))
+            {
+                if let Some(ink) = &self.ink {
+                    out.push(' ');
+                    attribute(&mut out, "fill", ink);
+                }
+            }
+            if self.ink.is_some() && get("stroke").is_none() {
+                out.push_str(" stroke=\"none\"");
+            }
+        }
+        if let Some(path) = path {
+            out.push(' ');
+            attribute(&mut out, "d", &path);
+            if name == "line" && get("fill").is_none() {
+                out.push_str(" fill=\"none\"");
+            }
+            if get("stroke-linejoin").is_none() {
+                out.push_str(" stroke-linejoin=\"round\"");
+            }
+            if get("stroke-linecap").is_none() {
+                out.push_str(" stroke-linecap=\"round\"");
+            }
+        }
+        out.push_str(&tag[cursor..]);
+        (out, converted)
+    }
+}
+
+fn append(out: &mut String, value: &str, limit: usize) -> Result<(), String> {
+    if value.len() > limit.saturating_sub(out.len()) {
+        return Err("Diagram output byte limit exceeded".into());
+    }
+    out.push_str(value);
+    Ok(())
+}
+
+fn tag_end(svg: &str, start: usize) -> Option<usize> {
+    for (prefix, suffix) in [("<!--", "-->"), ("<![CDATA[", "]]>"), ("<?", "?>")] {
+        if svg[start..].starts_with(prefix) {
+            return svg[start + prefix.len()..]
+                .find(suffix)
+                .map(|n| start + prefix.len() + n + suffix.len());
+        }
+    }
+    let mut quote = 0;
+    for (offset, byte) in svg.as_bytes()[start + 1..].iter().copied().enumerate() {
+        if quote != 0 {
+            if byte == quote {
+                quote = 0;
+            }
+        } else if byte == b'\'' || byte == b'"' {
+            quote = byte;
+        } else if byte == b'>' {
+            return Some(start + offset + 2);
+        }
+    }
+    None
+}
+
+struct Attribute<'a> {
+    name: &'a str,
+    value: &'a str,
+    start: usize,
+    end: usize,
+}
+fn attributes(tag: &str, mut cursor: usize) -> Result<Vec<Attribute<'_>>, String> {
+    let bytes = tag.as_bytes();
+    let mut attrs = Vec::new();
+    while cursor < bytes.len() {
+        while bytes.get(cursor).is_some_and(u8::is_ascii_whitespace) {
+            cursor += 1;
+        }
+        if matches!(bytes.get(cursor), None | Some(b'/' | b'>')) {
+            break;
+        }
+        let start = cursor;
+        while bytes
+            .get(cursor)
+            .is_some_and(|b| !b.is_ascii_whitespace() && *b != b'=')
+        {
+            cursor += 1;
+        }
+        let name = &tag[start..cursor];
+        while bytes.get(cursor).is_some_and(u8::is_ascii_whitespace) {
+            cursor += 1;
+        }
+        if bytes.get(cursor) != Some(&b'=') {
+            return Err("Invalid renderer SVG attribute".into());
+        }
+        cursor += 1;
+        while bytes.get(cursor).is_some_and(u8::is_ascii_whitespace) {
+            cursor += 1;
+        }
+        let quote = *bytes.get(cursor).ok_or("Invalid renderer SVG quote")?;
+        if quote != b'\'' && quote != b'"' {
+            return Err("Invalid renderer SVG quote".into());
+        }
+        cursor += 1;
+        let value_start = cursor;
+        while bytes.get(cursor).is_some_and(|b| *b != quote) {
+            cursor += 1;
+        }
+        let value = &tag[value_start..cursor];
+        if cursor == bytes.len() {
+            return Err("Unclosed renderer SVG attribute".into());
+        }
+        cursor += 1;
+        attrs.push(Attribute {
+            name,
+            value,
+            start,
+            end: cursor,
+        });
+    }
+    Ok(attrs)
+}
+fn attribute(out: &mut String, name: &str, value: &str) {
+    out.push_str(name);
+    out.push_str("=\"");
+    for ch in value.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '"' => out.push_str("&quot;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            _ => out.push(ch),
+        }
+    }
+    out.push('"');
+}
+fn default_ink(color: &str) -> bool {
+    matches!(
+        color,
+        "black"
+            | "#000"
+            | "#000000"
+            | "#333"
+            | "#333333"
+            | "#9370db"
+            | "#0f172a"
+            | "#64748b"
+            | "#cbd5e1"
+            | "#475569"
+            | "#7495b8"
+            | "#203c58"
+            | "#637f96"
+    )
+}
+fn default_fill(color: &str) -> bool {
+    matches!(
+        color,
+        "white" | "#fff" | "#ffffff" | "#ececff" | "#e8e8ff" | "#eff6ff" | "#edf5ff"
+    )
+}
+fn default_font(font: &str) -> bool {
+    let font = font.to_ascii_lowercase();
+    font == "arial"
+        || font == "sans-serif"
+        || font == "serif"
+        || font.contains("arial,")
+        || font.contains("ui-sans-serif")
+        || font.contains("trebuchet")
+}
+fn number(n: f64) -> String {
+    let n = if n.abs() < 0.0005 { 0. } else { n };
+    format!("{n:.3}")
+        .trim_end_matches('0')
+        .trim_end_matches('.')
+        .to_string()
+}
+fn shape_path(
+    name: &str,
+    attrs: &[Attribute<'_>],
+    roughness: f64,
+    state: &mut u32,
+) -> Option<String> {
+    let get = |key: &str, default: Option<f64>| -> Option<f64> {
+        attrs
+            .iter()
+            .find(|a| a.name == key)
+            .map_or(default, |a| a.value.parse().ok())
+            .filter(|n: &f64| n.is_finite() && n.abs() <= 1e9)
+    };
+    let (points, closed) = match name {
+        "line" => (
+            vec![
+                (get("x1", Some(0.))?, get("y1", Some(0.))?),
+                (get("x2", Some(0.))?, get("y2", Some(0.))?),
+            ],
+            false,
+        ),
+        "rect" => {
+            let (x, y, w, h) = (
+                get("x", Some(0.))?,
+                get("y", Some(0.))?,
+                get("width", None)?,
+                get("height", None)?,
+            );
+            if w <= 0. || h <= 0. {
+                return None;
+            }
+            (vec![(x, y), (x + w, y), (x + w, y + h), (x, y + h)], true)
+        }
+        "polygon" => {
+            let value = attrs.iter().find(|a| a.name == "points")?.value;
+            let coordinates = value
+                .split(|c: char| c == ',' || c.is_ascii_whitespace())
+                .filter(|s| !s.is_empty())
+                .map(str::parse::<f64>)
+                .collect::<Result<Vec<_>, _>>()
+                .ok()?;
+            if coordinates.len() < 6
+                || coordinates.len() % 2 != 0
+                || coordinates.iter().any(|n| !n.is_finite() || n.abs() > 1e9)
+            {
+                return None;
+            }
+            (
+                coordinates.chunks_exact(2).map(|p| (p[0], p[1])).collect(),
+                true,
+            )
+        }
+        _ => return None,
+    };
+    let mut d = format!("M {} {}", number(points[0].0), number(points[0].1));
+    let count = if closed {
+        points.len()
+    } else {
+        points.len() - 1
+    };
+    for i in 0..count {
+        let (a, b) = (points[i], points[(i + 1) % points.len()]);
+        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+        let length = dx.hypot(dy);
+        *state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+        let offset =
+            (*state as f64 / 4294967296. - 0.5) * 2. * (length * 0.04).min(roughness * 1.5);
+        let (cx, cy) = if length == 0. {
+            a
+        } else {
+            (
+                (a.0 + b.0) / 2. - dy / length * offset,
+                (a.1 + b.1) / 2. + dx / length * offset,
+            )
+        };
+        d.push_str(&format!(
+            " Q {} {} {} {}",
+            number(cx),
+            number(cy),
+            number(b.0),
+            number(b.1)
+        ));
+    }
+    if closed {
+        d.push_str(" Z");
+    }
+    Some(d)
+}

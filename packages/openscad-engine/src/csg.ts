@@ -18,6 +18,9 @@ const separatedUnions = new WeakMap<Mesh, { plane: Plane; clearance: number; fro
 // Rebuilding a BSP from a curved cavity otherwise compares its many parallel
 // nested surfaces quadratically. These immutable trees retain planes only.
 const classifiers = new WeakMap<Mesh, Classifier>();
+// Derive planes before affine rounding can tilt very thin triangles. Keep
+// this provenance lazy: rendering a transformed mesh needs no boundary BSP.
+const transformedBoundaries = new WeakMap<Mesh, { source: Mesh; matrix: Matrix }>();
 // Singular affine transforms retain their points for hulls and raw exports,
 // but enclose no solid. Color changes share the same vertex buffer.
 const collapsedVertices = new WeakSet<Vec3[]>();
@@ -57,6 +60,13 @@ function polygonPlane(points: Vec3[]): Plane | undefined {
   if (!selected) return undefined;
   const normal = normalize(selected);
   return { normal, distance: dot(normal, origin) };
+}
+
+function mapPlane(source: Plane, inverse: Vec3[], translation: Vec3): Plane | undefined {
+  const normal = [0, 1, 2].map(axis => inverse[0]![axis]! * source.normal[0] + inverse[1]![axis]! * source.normal[1] + inverse[2]![axis]! * source.normal[2]) as Vec3;
+  const length = Math.hypot(...normal), distance = (source.distance + dot(normal, translation)) / length;
+  if (!Number.isFinite(length) || !length || !Number.isFinite(distance)) return undefined;
+  return { normal: normal.map(value => value / length) as Vec3, distance };
 }
 
 function partition(polygon: Polygon, plane: Plane, epsilon: number, budget: GeometryBudget): Partition {
@@ -399,10 +409,27 @@ function* orientSolid(mesh: Mesh, budget: GeometryBudget): Generator<void, Mesh 
 
 function* polygons(mesh: Mesh, budget: GeometryBudget): Generator<void, Polygon[]> {
   const result: Polygon[] = [];
-  for (const face of mesh.faces) {
+  const boundary = transformedBoundaries.get(mesh);
+  let inverse: Vec3[] | undefined;
+  if (boundary) {
+    if (budget.step(36)) yield;
+    const matrix = boundary.matrix, determinant = dot(matrix[0], cross(matrix[1], matrix[2]));
+    if (Number.isFinite(determinant) && determinant !== 0) {
+      inverse = [cross(matrix[1], matrix[2]), cross(matrix[2], matrix[0]), cross(matrix[0], matrix[1])];
+      for (const column of inverse) for (const axis of [0, 1, 2] as const) column[axis] /= determinant;
+    }
+  }
+  for (const [index, face] of mesh.faces.entries()) {
     if (budget.step(face.vertices.length)) yield;
     const points = face.vertices.map(index => mesh.vertices[index]!);
-    const plane = polygonPlane(points);
+    let plane: Plane | undefined;
+    if (boundary && inverse) {
+      const original = boundary.source.faces[index]!;
+      if (budget.step(original.vertices.length)) yield;
+      const source = polygonPlane(original.vertices.map(vertex => boundary.source.vertices[vertex]!));
+      if (source) plane = mapPlane(source, inverse, boundary.matrix[3]);
+    }
+    plane ??= polygonPlane(points);
     if (plane) result.push({ points, plane, ...(face.color ? { color: face.color } : {}), ...(face.cut ? { cut: true } : {}) });
   }
   return result;
@@ -483,6 +510,8 @@ export function* colorSolid(mesh: Mesh, color: Color, budget: GeometryBudget): G
   }
   const classifier = classifiers.get(mesh);
   if (classifier) classifiers.set(result, classifier);
+  const boundary = transformedBoundaries.get(mesh);
+  if (boundary) transformedBoundaries.set(result, boundary);
   const separated = separatedUnions.get(mesh);
   if (separated) separatedUnions.set(result, { ...separated,
     front: yield* colorSolid(separated.front, color, budget), back: yield* colorSolid(separated.back, color, budget) });
@@ -497,9 +526,17 @@ export function* transformSolid(mesh: Mesh, matrix: Matrix, budget: GeometryBudg
     collapsedVertices.add(result.vertices);
     return result;
   }
-  if (!classifiers.has(mesh) && !separatedUnions.has(mesh)) return result;
   const determinant = dot(matrix[0], cross(matrix[1], matrix[2]));
   if (!Number.isFinite(determinant) || determinant === 0) return result;
+  const boundary = transformedBoundaries.get(mesh);
+  let combined = matrix;
+  if (boundary) {
+    if (budget.step(48)) yield;
+    combined = boundary.matrix.map((column, i) => [0, 1, 2].map(axis =>
+      matrix[0][axis]! * column[0] + matrix[1][axis]! * column[1] + matrix[2][axis]! * column[2] + (i === 3 ? matrix[3][axis]! : 0)) as Vec3) as Matrix;
+  }
+  transformedBoundaries.set(result, { source: boundary?.source ?? mesh, matrix: combined });
+  if (!classifiers.has(mesh) && !separatedUnions.has(mesh)) return result;
   const inverse = [cross(matrix[1], matrix[2]), cross(matrix[2], matrix[0]), cross(matrix[0], matrix[1])];
   for (const column of inverse) for (const axis of [0, 1, 2] as const) column[axis] /= determinant;
   const point = (p: Vec3): Vec3 => [0, 1, 2].map(axis => matrix[0][axis]! * p[0] + matrix[1][axis]! * p[1] + matrix[2][axis]! * p[2] + matrix[3][axis]!) as Vec3;
@@ -513,15 +550,9 @@ export function* transformSolid(mesh: Mesh, matrix: Matrix, budget: GeometryBudg
     }
     return { min, max };
   }
-  const plane = (source: Plane): Plane | undefined => {
-    const normal = [0, 1, 2].map(axis => inverse[0]![axis]! * source.normal[0] + inverse[1]![axis]! * source.normal[1] + inverse[2]![axis]! * source.normal[2]) as Vec3;
-    const length = Math.hypot(...normal), distance = (source.distance + dot(normal, matrix[3])) / length;
-    if (!Number.isFinite(length) || !length || !Number.isFinite(distance)) return undefined;
-    return { normal: normal.map(value => value / length) as Vec3, distance };
-  };
   const classifier = classifiers.get(mesh);
   if (!classifier) {
-    const separated = separatedUnions.get(mesh)!, separator = plane(separated.plane);
+    const separated = separatedUnions.get(mesh)!, separator = mapPlane(separated.plane, inverse, matrix[3]);
     if (!separator) return result;
     // Preserve the known partition without constructing either child's BSP.
     // A final transform needs only the boundary, not a new solid classifier.
@@ -572,7 +603,7 @@ export function* transformSolid(mesh: Mesh, matrix: Matrix, budget: GeometryBudg
           if (group.children) groups.push(...group.children);
           if (group.planes) for (const original of group.planes) {
             if (budget.step()) yield;
-            const transformed = plane(original);
+            const transformed = mapPlane(original, inverse, matrix[3]);
             if (!transformed) return result;
             planes.push(transformed);
           }
@@ -580,7 +611,7 @@ export function* transformSolid(mesh: Mesh, matrix: Matrix, budget: GeometryBudg
         target.convex = { origin, group: yield* groupPlanes(planes, origin, budget) }; continue;
       }
       if (source.plane) {
-        const transformed = plane(source.plane);
+        const transformed = mapPlane(source.plane, inverse, matrix[3]);
         if (!transformed) return result;
         target.plane = transformed;
       }

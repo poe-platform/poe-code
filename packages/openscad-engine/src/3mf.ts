@@ -38,7 +38,7 @@ export function* import3mf(asset: GeometryAsset, budget: GeometryBudget): Genera
   if (localName(document) !== "model") throw new TypeError("invalid 3MF model");
   const resources = document.children.find(item => localName(item) === "resources"), build = document.children.find(item => localName(item) === "build");
   if (!resources || !build) throw new TypeError("3MF model requires resources and build items");
-  const objects = new Map<number, XmlElement>(), materials = new Map<number, Color[]>(), ids = new Set<number>();
+  const objects = new Map<number, XmlElement>(), materials = new Map<number, { kind: "basematerials" | "colorgroup"; colors: Color[] }>(), ids = new Set<number>();
   for (const resource of resources.children) {
     if (budget.step()) yield;
     const id = index(resource.attributes.id);
@@ -49,17 +49,27 @@ export function* import3mf(asset: GeometryAsset, budget: GeometryBudget): Genera
     else if (kind === "basematerials" || kind === "colorgroup") {
       const colors: Color[] = [];
       for (const entry of resource.children) { if (budget.step()) yield; colors.push(color(entry.attributes.displaycolor ?? entry.attributes.color)); }
-      budget.allocate(colors.length, 0); materials.set(id, colors);
+      budget.allocate(colors.length, 0); materials.set(id, { kind, colors });
     }
   }
   const active = new Set<number>(), cache = new Map<number, Mesh>();
-  const paint = (pid: string | undefined, selected: string | undefined): Color | undefined => {
+  const paint = (pid: string | undefined, selected: string | undefined, p2: string | undefined, p3: string | undefined): Color | undefined => {
     if (pid === undefined) return undefined;
-    const colors = materials.get(index(pid));
-    if (!colors) throw new TypeError("unsupported 3MF material resource");
-    const result = colors[index(selected)];
+    const material = materials.get(index(pid));
+    if (!material) throw new TypeError("unsupported 3MF material resource");
+    const result = material.colors[index(selected)];
     if (!result) throw new TypeError("3MF material index out of bounds");
-    return result;
+    if (material.kind === "basematerials") return result;
+    const second = material.colors[index(p2 ?? selected)], third = material.colors[index(p3 ?? selected)];
+    if (!second || !third) throw new TypeError("3MF material index out of bounds");
+    // Native import treats transparent black as an unset vertex color and
+    // averages the remaining valid triples into one quantized face color.
+    if ([result, second, third].some(tint => tint.every(value => value === 0))) return undefined;
+    const average: Color = [0, 0, 0, 0];
+    for (let channel = 0; channel < 4; channel++) {
+      average[channel] = Math.floor((Math.round(result[channel]! * 255) + Math.round(second[channel]! * 255) + Math.round(third[channel]! * 255)) / 3) / 255;
+    }
+    return average;
   };
   function* assemble(items: XmlElement[]): Generator<void, Mesh> {
     const result: Mesh = { dimension: 3, vertices: [], faces: [] };
@@ -109,8 +119,7 @@ export function* import3mf(asset: GeometryAsset, budget: GeometryBudget): Genera
         const p = triangle.attributes, vertices = [index(p.v1), index(p.v2), index(p.v3)];
         if (vertices.some(i => i >= result.vertices.length)) throw new TypeError("3MF triangle index out of bounds");
         const selected = p.p1 ?? resource.attributes.pindex;
-        if ((p.p2 !== undefined && index(p.p2) !== index(selected)) || (p.p3 !== undefined && index(p.p3) !== index(selected))) throw new TypeError("3MF per-vertex color interpolation is not implemented");
-        const tint = paint(p.pid ?? resource.attributes.pid, selected);
+        const tint = paint(p.pid ?? resource.attributes.pid, selected, p.p2, p.p3);
         budget.allocate(0, 1); result.faces.push({ vertices, ...(tint ? { color: tint } : {}) });
       }
     }

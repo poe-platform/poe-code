@@ -20,9 +20,9 @@ test.each(propertyFixtures.cases)("imports native uniform 3MF properties: $name"
 test.each([
   { properties: 'p1="1" p2="01" p3="001"', color: [0, 1, 0, 1] },
   { properties: 'pid="6" p2="0"', color: [0, 0, 1, 1] },
-  { properties: 'p2="1"', color: undefined },
-  { properties: 'p1="0" p3="1"', color: undefined }
-])("preserves 3MF material selection and rejects gradients: $properties", async ({ properties, color }) => {
+  { properties: 'p2="1"', color: [1, 0, 0, 1] },
+  { properties: 'p1="0" p3="1"', color: [1, 0, 0, 1] }
+])("preserves 3MF base-material selection: $properties", async ({ properties, color }) => {
   const encoder = new TextEncoder(), files = new Map([
     ["_rels/.rels", encoder.encode('<Relationships><Relationship Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel" Target="/3D/part.model"/></Relationships>')],
     ["3D/part.model", encoder.encode(`<model><resources>
@@ -36,12 +36,8 @@ test.each([
   const archive = writeZip(files, 10000, new GeometryBudget({})); let bytes: Uint8Array;
   for (;;) { const step = archive.next(); if (step.done) { bytes = step.value; break; } }
   const scene = (await evaluateScad('import("model.3mf");')).scene;
-  const model = buildGeometry(scene, { readFile: async () => bytes });
-  if (!color) await expect(model).rejects.toThrow("3MF per-vertex color interpolation is not implemented");
-  else {
-    const mesh = await model;
-    if (mesh?.dimension !== 3) throw new Error("Expected a solid");
-    expect(mesh.faces.map(face => face.color)).toEqual([color]);
-  }
+  const mesh = await buildGeometry(scene, { readFile: async () => bytes });
+  if (mesh?.dimension !== 3) throw new Error("Expected a solid");
+  expect(mesh.faces.map(face => face.color)).toEqual([color]);
 });
 

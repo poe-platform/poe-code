@@ -46,3 +46,44 @@ for (const posix of [false, true]) {
     }
   }
 }
+
+// Recorded GNU Bash 5.2.21/5.3.15: an explicit selector on an element
+// nameref evaluates only that selector, even for an associative target.
+for (const form of ["[[", "test", "["]) {
+  for (const [declaration, target] of [
+    ["record=(zero one)", "record[0]"],
+    ["record=(zero one)", "record[j++]"],
+    ["declare -A record=([key]=zero [0]=one)", "record[key]"],
+    ["declare -A record=([key]=zero [0]=one)", "record[$((j++))]"],
+  ] as const) {
+    for (const empty of [false, true]) {
+      test(`${form} explicit element nameref selector: ${target}, empty=${empty}`, async context => {
+        const { shell, commands, fs } = setup();
+        context.after(async () => { await shell.dispose(); await fs.destroy(); });
+        commands.register(createPrintfCommand());
+        for (const command of predicateCommands()) commands.register(command);
+        const selectors = ["0", "1", "i++", "$((i++))", "@", "*"];
+        const checks = selectors.map(selector => {
+          const predicate = `${form} -v 'ref[${selector}]'${form === "[[" ? " ]]" : form === "[" ? " ]" : ""}`;
+          return `i=0; j=0; ${predicate}; printf '%s,%s,%s,%s\\n' "$?" "$i" "$j" "\${#record[@]}";`;
+        }).join(" ");
+        const result = await shell.exec(`${declaration}; ${empty ? "record=();" : ""} declare -n ref='${target}'; ${checks}`);
+        assert.equal(result.stdout, selectors.map(selector => `1,${selector.includes("i++") ? 1 : 0},0,${empty ? 0 : 2}\n`).join(""));
+        assert.equal(result.stderr, "");
+        assert.equal(result.exitCode, 0);
+      });
+    }
+  }
+
+  test(`${form} chained element nameref evaluates the caller selector once per loop`, async context => {
+    const { shell, commands, fs } = setup();
+    context.after(async () => { await shell.dispose(); await fs.destroy(); });
+    commands.register(createPrintfCommand());
+    for (const command of predicateCommands()) commands.register(command);
+    const predicate = `${form} -v 'ref[i++]'${form === "[[" ? " ]]" : form === "[" ? " ]" : ""}`;
+    const result = await shell.exec(`record=(zero one); i=0; j=0; declare -n inner='record[j++]' ref=inner; for iteration in 1 2; do ${predicate}; printf '%s,%s,%s\\n' "$?" "$i" "$j"; done`);
+    assert.equal(result.stdout, "1,1,0\n1,2,0\n");
+    assert.equal(result.stderr, "");
+    assert.equal(result.exitCode, 0);
+  });
+}

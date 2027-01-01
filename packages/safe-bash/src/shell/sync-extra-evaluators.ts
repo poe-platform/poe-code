@@ -1,4 +1,5 @@
 import { bytesToHex } from "../byte-encoding.js";
+import { variableTarget } from "./variable-target.js";
 import { dynamicVariableNames, initializeIdentityVariables } from "./dynamic-variables.js";
 import { shellOptionEnabled } from "./options.js";
 import { createScalarVariables } from "./scalar-variables.js";
@@ -3719,11 +3720,15 @@ const syncExtraRuntimeMethods = {
   },
   tryVariablePresentSync(this: any, state: State, name: string, operand?: Word): boolean | undefined {
     const suppliedSubscript = name.includes("[") && !operand?.parts.every(part => part.kind === "text");
-    const reference = this.findReferenceName(state, name);
+    const supplied = variableTarget(name);
+    const reference = this.findReferenceName(state, supplied?.name ?? name);
     if (reference === undefined) return false;
-    // A bare element nameref is not present; its selector must not run.
-    if (!name.includes("[") && reference.includes("[")) return false;
-    name = reference;
+    // Defer caller arithmetic without evaluating the element nameref's selector.
+    if (supplied && reference.includes("[")) {
+      const selector = supplied.subscript;
+      return selector === undefined || selector === "@" || selector === "*" ? false : undefined;
+    }
+    name = reference + (supplied?.subscript === undefined ? "" : `[${supplied.subscript}]`);
     const bracket = name.indexOf("[");
     const base = bracket < 0 ? name : name.slice(0, bracket);
     if (!isShellIdentifier(base) || bracket >= 0 && !name.endsWith("]")) return false;

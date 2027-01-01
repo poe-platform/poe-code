@@ -3832,11 +3832,18 @@ export class Runtime {
     const simple = this.tryVariablePresentSync(state, name, operand);
     if (simple !== undefined) return simple;
     const suppliedSubscript = name.includes("[") && !operand?.parts.every(part => part.kind === "text");
-    const reference = this.findReferenceName(state, name);
+    const supplied = variableTarget(name);
+    const reference = this.findReferenceName(state, supplied?.name ?? name);
     if (reference === undefined) return false;
-    // A bare element nameref is not present; its selector must not run.
-    if (!name.includes("[") && reference.includes("[")) return false;
-    name = reference;
+    // An element nameref is not an array name. Only the caller's selector runs.
+    if (supplied && reference.includes("[")) {
+      const selector = supplied.subscript;
+      if (selector !== undefined && selector !== "@" && selector !== "*") {
+        await this.arrayIndex(undefined, { decimal: selector, source: selector }, state, io, requireArrays(state).owner);
+      }
+      return false;
+    }
+    name = reference + (supplied?.subscript === undefined ? "" : `[${supplied.subscript}]`);
     const bracket = name.indexOf("[");
     const base = bracket < 0 ? name : name.slice(0, bracket);
     const resolved = this.referenceName(state, base);

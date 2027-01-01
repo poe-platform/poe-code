@@ -849,6 +849,17 @@ function* separatedMesh(first: Mesh, second: Mesh, plane: Plane, clearance: numb
 export function* convexCells(mesh: Mesh, budget: GeometryBudget): Generator<void, Vec3[][]> {
   if (!mesh.faces.length) return [];
   if (mesh.convex) return [mesh.vertices];
+  if (separatedUnions.has(mesh)) {
+    // A proven gap lets each component keep its own convex partition.
+    const pending: Mesh[] = [mesh], result: Vec3[][] = [];
+    while (pending.length) {
+      if (budget.step()) yield;
+      const part = pending.pop()!, split = separatedUnions.get(part);
+      if (split) pending.push(split.front, split.back);
+      else for (const cell of yield* convexCells(part, budget)) result.push(cell);
+    }
+    return result;
+  }
   const solid = yield* orientSolid(mesh, budget);
   if (!solid) return [];
   mesh = solid;

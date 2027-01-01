@@ -3537,7 +3537,7 @@
           "portable": true
         },
         "diagram-style": {
-          "version": "0.0.6",
+          "version": "0.0.7",
           "dependencies": {},
           "devDependencies": {},
           "portable": true
@@ -5232,7 +5232,7 @@
     "@poe-code/document-fonts": "npm:@poe-platform/document-fonts@0.0.5",
     "safe-bash-command-openscad": "npm:@poe-platform/safe-bash-command-openscad@0.0.146",
     "openscad-engine": "npm:@poe-platform/openscad-engine@0.0.230",
-    "diagram-style": "npm:@poe-platform/diagram-style@0.0.6",
+    "diagram-style": "npm:@poe-platform/diagram-style@0.0.7",
     "safe-bash-command-falstad": "npm:@poe-platform/safe-bash-command-falstad@0.0.1",
     "safe-bash-circuit-engine": "npm:@poe-platform/safe-bash-circuit-engine@0.0.1"
   },

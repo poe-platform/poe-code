@@ -25,6 +25,8 @@ export interface ShellBindingTransaction {
 }
 
 export interface ShellIndexedWriter {
+  /** Returns false without assigning when asynchronous preparation is needed. */
+  trySetSync?(index: number, value: ShellValue): boolean;
   set(index: number, value: ShellValue): Promise<void>;
   close(): Promise<void>;
 }
@@ -52,6 +54,8 @@ export interface ShellInputBorrow {
   readonly stdinIsDefault?: boolean;
   read(raw: boolean, options?: Pick<ReadLineOptions, "count" | "delimiter" | "exact" | "timeoutMs">): Promise<ReadLine>;
   record(options?: RawRecordOptions): Promise<RawRecord>;
+  /** Returns undefined without consuming a record when a read or yield is needed. */
+  tryRecordSync?(options?: RawRecordOptions): RawRecord | undefined;
   readiness(): InputReadiness;
   release(): Promise<void>;
 }

@@ -75,6 +75,26 @@ test("bounded reads, byte-valued lines, and raw records share one consumed posit
   } finally { await input.close(); budget.close(); budget.values.close(); }
 });
 
+test("synchronous raw record release cannot retire a reused allocation scope", async () => {
+  const budget = new Budget(defaultLimits);
+  const input = new ShellInput(toByteSource("first\nsecond\n"), budget, budget.signal);
+  try {
+    const first = input.tryRecordSync()!;
+    first.releaseSync!();
+    const second = input.tryRecordSync()!;
+    const retained = budget.values.usage;
+    first.releaseSync!();
+    await first.release();
+    assert.deepEqual(budget.values.usage, retained);
+    assert.deepEqual(shellValueBytes(second.shellValue), new TextEncoder().encode("second\n"));
+    await input.close();
+    assert.deepEqual(budget.values.usage, { bytes: 0, slots: 0 });
+    second.releaseSync!();
+    await second.release();
+    assert.deepEqual(budget.values.usage, { bytes: 0, slots: 0 });
+  } finally { await input.close(); budget.close(); budget.values.close(); }
+});
+
 test("prepared canonical files expose truthful metadata and bounded chunks with seek", async () => {
   const memory = createMemoryFuseFileSystem();
   await writeFuseFile(memory, "/input", new Uint8Array([1, 2, 3]));

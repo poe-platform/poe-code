@@ -4948,6 +4948,7 @@ export class Runtime {
     return Object.freeze({
       trySetSync: (index: number, value: ShellValue): boolean => {
         validate();
+        if (!Number.isSafeInteger(index) || index < 0 || index > 4294967295) throw new ArrayFailure("index outside 0..4294967295");
         if (active || state.variableAttributes?.get(name)) return false;
         return insertSync(index, value);
       },
@@ -5076,6 +5077,14 @@ export class Runtime {
           if (closed) throw new Error("Input borrow is closed");
           if (delimiter !== undefined && (!Number.isInteger(delimiter) || delimiter < 0 || delimiter > 255)) throw new TypeError("Invalid input record options");
           return scope.run(() => input.record(delimiter === undefined ? {} : { delimiter }));
+        }, tryRecordSync: (options: { readonly delimiter?: number } = {}) => {
+          assertOpen();
+          if (closed) throw new Error("Input borrow is closed");
+          const { delimiter } = options;
+          assertOpen();
+          if (closed) throw new Error("Input borrow is closed");
+          if (delimiter !== undefined && (!Number.isInteger(delimiter) || delimiter < 0 || delimiter > 255)) throw new TypeError("Invalid input record options");
+          return input.tryRecordSync(delimiter === undefined ? {} : { delimiter });
         }, readiness: () => {
           assertOpen();
           if (closed) throw new Error("Input borrow is closed");

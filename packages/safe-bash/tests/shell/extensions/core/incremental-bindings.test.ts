@@ -251,6 +251,7 @@ test("writer accepts uint32 cells without widening one-shot transactions or allo
       await writer.set(0, "two");
       await writer.set(2147483648, "middle");
       for (const index of [-1, 0.5, 4294967296, Number.MAX_SAFE_INTEGER]) await assert.rejects(writer.set(index, "bad"), /index/u);
+      for (const index of [-1, 0.5, 4294967296, Number.MAX_SAFE_INTEGER]) assert.throws(() => writer.trySetSync!(index, "bad"), /index/u);
       const strict = await command.bindings.prepare("b", { kind: "indexed" });
       try { await assert.rejects(strict.set(2147483648, "bad"), /index/u); }
       finally { await strict.close(); }

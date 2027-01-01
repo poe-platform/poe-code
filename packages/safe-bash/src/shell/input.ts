@@ -914,6 +914,8 @@ export interface RawRecordOptions {
 export interface RawRecord {
   readonly shellValue: ShellValue;
   readonly reason: "delimiter" | "eof";
+  /** Available when the record has no pending read to drain. */
+  releaseSync?(): void;
   release(): Promise<void>;
 }
 
@@ -1236,6 +1238,40 @@ export class ShellInput implements ByteSource, CommandInput {
       for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
       return bytes;
     });
+  }
+
+  tryRecordSync({ delimiter = 10 }: RawRecordOptions = {}): RawRecord | undefined {
+    this.signal.throwIfAborted();
+    if (!Number.isInteger(delimiter) || delimiter < 0 || delimiter > 255) throw new RangeError("Invalid raw record delimiter");
+    if (this._viewClosed || this._reads?.size) return undefined;
+    const cursor = this._cursor;
+    if (!cursor.canTakeRemainderSync()) return undefined;
+    if (!cursor.remainder) {
+      const ready = cursor.tryTakeReadySync();
+      if (ready && !ready.done) cursor.remainder = ready.value;
+    }
+    const bytes = cursor.remainder;
+    if (!bytes?.length) return undefined;
+    // Bound both scanning and copying; longer or split records use record().
+    const end = bytes.subarray(0, 1024).indexOf(delimiter) + 1;
+    if (!end || end > this.budget.limits.maxOutputBytes) return undefined;
+    const scope = this.budget.values.scope();
+    let released = false;
+    const releaseSync = (): void => {
+      if (released) return;
+      released = true;
+      this._reads?.delete(release);
+      scope.close();
+    };
+    const release = (): Promise<void> => { releaseSync(); return resolvedVoid; };
+    try {
+      scope.reserve(128, 2);
+      (this._reads ??= new Set()).add(release);
+      const shellValue = shellValueFromBytes(bytes.subarray(0, end), scope);
+      cursor.position += end;
+      cursor.remainder = end < bytes.length ? bytes.subarray(end) : undefined;
+      return Object.freeze({ shellValue, reason: "delimiter", releaseSync, release });
+    } catch (error) { releaseSync(); throw error; }
   }
 
   async record(options: RawRecordOptions = {}): Promise<RawRecord> {

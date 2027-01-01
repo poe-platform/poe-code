@@ -271,6 +271,9 @@ Each awaited `set` publishes its cell before the next callback or operation;
 `close` drains admitted work without rolling back already published cells.
 Sequential writes do not clone the entire array per record. Retained snapshots
 use copy-on-write and keep their prior contents and ownership accounting.
+The optional `trySetSync(index, value)` publishes immediately and returns true,
+or returns false without assignment when asynchronous preparation is required.
+It uses the same index validation and writer lifetime as `set`.
 
 The writer preserves canonical bytes, local restoration and scalar command-prefix
 restoration. A readonly attribute added after successful admission does not revoke
@@ -528,6 +531,14 @@ LF, or EOF. The returned owned `shellValue` preserves every byte, including the
 delimiter, embedded NUL and invalid UTF-8. `reason` distinguishes `delimiter` from
 `eof`; an EOF record can be empty or contain an unterminated suffix. Callers must
 release each result with its idempotent `release()` operation.
+
+`tryRecordSync({ delimiter? })`, also optional on extension borrows, reads a
+complete buffered record of at most 1024 bytes without allocating promises.
+It returns undefined without advancing the consumed position when a read or
+longer scan is needed. A synchronous result offers idempotent `releaseSync()`
+as well as `release()`; both retire the same owned bytes. Closing its input also
+releases the result. Callers processing buffered records must yield in bounded
+batches; mapfile yields every 128 records, including skipped records.
 
 Record reads share the existing cursor, serialization, cancellation and retained
 byte accounting with line reads and descriptor aliases. They do not implement

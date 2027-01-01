@@ -177,27 +177,32 @@ async function execute(context: ShellExtensionContext): Promise<number> {
       }
       check();
       let reads = 0;
-      const read = async (): Promise<boolean> => {
+      let skipped = 0;
+      let index = options.origin;
+      let count = 1;
+      const release = (): void | Promise<void> => {
+        if (record?.releaseSync) { record.releaseSync(); record = undefined; }
+        else return record?.release().then(() => { record = undefined; });
+      };
+      while (true) {
         if (++reads % 128 === 0) await yieldTurn(context.signal);
         check();
         let incoming: RawRecord;
         try {
           inputOwner.input ??= context.input.borrow(options.descriptor);
-          incoming = await inputOwner.input.record({ delimiter: options.delimiter });
+          incoming = inputOwner.input.tryRecordSync?.({ delimiter: options.delimiter })
+            ?? await inputOwner.input.record({ delimiter: options.delimiter });
         }
-        catch (error) { context.signal.throwIfAborted(); if (error instanceof FsError) return false; throw error; }
+        catch (error) { context.signal.throwIfAborted(); if (error instanceof FsError) break; throw error; }
         record = incoming;
         check();
-        return incoming.reason !== "eof" || shellValueByteLength(incoming.shellValue) !== 0;
-      };
-      const release = async (): Promise<void> => { await record?.release(); record = undefined; };
-      for (let skipped = 0; skipped < options.skip; skipped++) {
-        if (!await read()) return 0;
-        await release();
-      }
-      let index = options.origin;
-      let count = 1;
-      while (await read()) {
+        if (incoming.reason === "eof" && shellValueByteLength(incoming.shellValue) === 0) break;
+        if (skipped < options.skip) {
+          skipped++;
+          const pending = release();
+          if (pending) await pending;
+          continue;
+        }
         const bytes = shellValueBytes(record!.shellValue);
         const nul = bytes.indexOf(0);
         let length = nul < 0 ? bytes.length : nul;
@@ -224,9 +229,10 @@ async function execute(context: ShellExtensionContext): Promise<number> {
         } else {
           lineValue = shellValueFromBytes(line);
         }
-        await writer.set(index, lineValue);
+        if (!writer.trySetSync?.(index, lineValue)) await writer.set(index, lineValue);
         check();
-        await release();
+        const pending = release();
+        if (pending) await pending;
         if (options.callback !== undefined && count !== 0 && count % options.quantum === 0) {
           await inputOwner.input?.release();
           delete inputOwner.input;

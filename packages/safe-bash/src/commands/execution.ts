@@ -2,7 +2,7 @@ import { equalBytes } from "../byte-encoding.js";
 import { createEnvCommand } from "./env/index.js";
 import { getCommandArguments, readBytes, type ByteSink, type ByteSource, type CommandDefinition, type CommandHandler } from "../contracts/index.js";
 import { writeDiagnostic } from "../escaping.js";
-import { shellValueByteLength } from "../contracts/value.js";
+import { getEnvironmentValue, setEnvironmentValue, shellValueByteLength } from "../contracts/value.js";
 import { builtInDirectContextExecutors, define, emptyInput, encoder, escapeBytes, integer, input as fileInput, options, pathOf, syncCommandEvaluators, UsageError, value } from "./internal.js";
 import type { EnvSplitLimits } from "./env-split.js";
 import { delimitedArguments, replaceXargsArguments, xargsDisplay } from "./xargs-bytes.js";
@@ -233,7 +233,12 @@ export function executionCommands(execute: CommandHandler, configuration: Execut
         slots.add(slot);
         const pending = Promise.resolve().then(() => {
           childSignal.throwIfAborted();
-          const env = slotVariable === undefined ? context.env : { ...context.env, [slotVariable]: String(slot) };
+          let env = context.env;
+          if (slotVariable !== undefined) {
+            env = {};
+            for (const name of Object.keys(context.env)) setEnvironmentValue(env, name, getEnvironmentValue(context.env, name)!);
+            setEnvironmentValue(env, slotVariable, String(slot));
+          }
           if (context.invoke) return context.invoke(command, args, {
             argumentValues: childArguments, externalInvocation: true, stdin: childInput, ...(childInputIsDefault === undefined ? {} : { stdinIsDefault: childInputIsDefault }),
             cwd: context.cwd, env, stdout: context.stdout, stderr: context.stderr, signal: childSignal,

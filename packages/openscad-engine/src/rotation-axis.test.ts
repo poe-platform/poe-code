@@ -3,10 +3,15 @@ import { buildGeometry, evaluateScad, meshBounds, meshVolume } from "./index.js"
 import type { Diagnostic } from "./ast.js";
 
 // Recorded with native OpenSCAD 2026.11-RC1: an invalid revolution is empty,
-// while a crossing smaller than half the native 2^-27 polygon grid snaps to zero.
+// while raw polygon coordinates snap to the 2^-27 grid before transforms.
 test.each([
   "square(2,center=true);",
-  "union(){translate([-3,0])square();translate([2,0])square();}"
+  "union(){translate([-3,0])square();translate([2,0])square();}",
+  "translate([-1e-15,0])square([2,3]);",
+  "translate([-1e-9,0])square([2,3]);",
+  "mirror([1,0])translate([-1e-9,0])square([2,3]);",
+  "translate([-1e-9,0])polygon([[0,0],[2,0],[2,3],[0,3]]);",
+  "mirror([1,0])translate([-1e-9,0])polygon([[0,0],[2,0],[2,3],[0,3]]);"
 ])("recovers an axis-crossing revolution of %s", async profile => {
   const diagnostics: Diagnostic[] = [];
   const scene = (await evaluateScad(`rotate_extrude()${profile}translate([10,0,0])cube();`, { filename: "axis.scad" })).scene;

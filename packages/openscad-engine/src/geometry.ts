@@ -332,9 +332,6 @@ function* build(node: SceneNode, context: BuildContext, depth: number, hullInput
       let min = 0, max = 0;
       for (const contour of child.contours) for (const point of contour) {
         if (budget.step()) yield;
-        // Native polygon coordinates snap to a 2^-27 grid. Suppress tiny
-        // crossings at the axis without quantizing the rest of the profile.
-        if (Math.abs(point[0]) < 2 ** -28) point[0] = 0;
         min = Math.min(min, point[0]); max = Math.max(max, point[0]);
       }
       if (min < 0 && max > 0) {

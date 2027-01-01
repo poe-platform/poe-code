@@ -15540,13 +15540,30 @@ test("rg visits UTF-8 byte offsets for empty matches and preserves split replace
 });
 
 
-test("rg null-data keeps record delimiters independent of count and filename output", async () => {
+test("native rg count summaries preserve NUL record terminators", async () => {
+  const rs = new RustWasmBash({cwd:"/",forceNative:true});
+  try {
+    // Recorded ripgrep 11.0.2 and 16.0.0 output. Counts use the record terminator;
+    // --null controls filename separators independently of --null-data.
+    for (const [args,stdout,exitCode] of [
+      ["-Hc a","f:2\0",0], ["-0Hc a","f\0"+"2\0",0],
+      ["-H --count-matches a","f:3\0",0],
+      ["-UHc a","f:2\0",0], ["-0Hc --include-zero missing","f\0"+"0\0",1],
+    ]) {
+      const cmd = "printf 'aa\\0b\\nc\\0a\\0' >f; rg --null-data " + args + " f";
+      const r=await rs.exec(cmd);
+      assert.deepEqual([r.exitCode,r.stdout,r.stderr],[exitCode,stdout,""],cmd);
+    }
+  } finally { await rs.dispose(); }
+});
+
+test("rg null-data keeps record delimiters independent of filename output", async () => {
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
   const js = new Shell({cwd:"/",fs:createMemoryFuseFileSystem()}).use(agentCommands());
   const rs = new RustWasmBash({cwd:"/"});
   try {
     for (const [args,expected] of [
-      ["-n a","1:aa\0"+"3:a\0"], ["-nv a","2:b\nc\0"], ["-0Hc a","f\0"+"2\n"],
+      ["-n a","1:aa\0"+"3:a\0"], ["-nv a","2:b\nc\0"],
       ["-nob .","1:0:a\0"+"1:1:a\0"+"2:3:b\0"+"2:5:c\0"+"3:7:a\0"],
       [String.raw`-Unbo --column 'b\nc'`,"2:4:3:b\nc\0"], [String.raw`-Unom1 '\S'`,"1:a\0"+"1:a\0"+"2:b\0"],
       ["-Unob --multiline-dotall 'a.b'","1:1:a\0"+"2:1:b\0"],

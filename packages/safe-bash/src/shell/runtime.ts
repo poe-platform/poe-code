@@ -4506,7 +4506,8 @@ export class Runtime {
       const prepared = await store.prepareName(name, operation, this.signal);
       const preserve = assignment.kind === "element" || assignment.append;
       // Stage only changed cells when observers leave the binding unshared.
-      // Plain indexed suffixes have already expanded against the original array.
+      // Indexed values have already expanded against the original array;
+      // dynamic subscripts use element publication above.
       // Associative appends reach here one entry at a time; stage its key too.
       // Case conversion can run while staging; only integer conversion can
       // evaluate shell expressions and must finish before choosing the binding.
@@ -4514,10 +4515,10 @@ export class Runtime {
         && (assignment.kind === "compound"
           ? assignment.append && (current.associative
             ? !state.variableAttributes?.get(name)?.includes("i") && expandedEntries.length === 1 && !!expandedEntries[0]!.entry.index
-            : !state.variableAttributes?.get(name) && expandedEntries.every(({ entry }) => !entry.index))
+            : !state.variableAttributes?.get(name)?.includes("i") && expandedEntries.every(({ entry }) => !entry.index || numericIndex(entry.index) !== undefined))
           : (current.associative ? selectedKey !== undefined : selectedIndex !== undefined)
             && (!state.variableAttributes?.get(name)?.includes("i") || attributedElement !== undefined));
-      const pendingInPlace: Array<{ index: ArrayIndex; token: import("./arrays/bindings.js").OwnedText; slot: Admission }> = [];
+      const pendingInPlace = new Map<ArrayIndex, { token: import("./arrays/bindings.js").OwnedText; slot: Admission }>();
       const pendingKeys: Array<{
         identity: string;
         index: ArrayIndex;
@@ -4541,7 +4542,7 @@ export class Runtime {
           const previousBinding = replacingAssociative ? current : targetBinding;
           const previousIndex = replacingAssociative
             ? current?.keys.get(targetBinding.keyByIndex.get(index)!)?.index : index;
-          const previous = append ? previousBinding?.getValue(previousIndex ?? -1) ?? "" : undefined;
+          const previous = append ? pendingInPlace.get(index)?.token.shellValue ?? previousBinding?.getValue(previousIndex ?? -1) ?? "" : undefined;
           if (append && !state.variableAttributes?.get(name)?.includes("i")) value = await join([previous!, value]);
           if (attributedElement !== undefined) value = attributedElement;
           else if (state.variableAttributes?.get(name)) value = await this.attributeValue(state, name, value, io, "assignment", previous); else if (shellValueByteLength(value) > this.budget.limits.maxExpansionBytes) this.budget.fail("maxExpansionBytes");
@@ -4551,7 +4552,10 @@ export class Runtime {
             try {
               slot = targetBinding.owner.reserve({ slots: 1, metadata: 32, work: 5 });
               targetBinding.owner.share(token.admission);
-              pendingInPlace.push({ index, token, slot });
+              const previous = pendingInPlace.get(index);
+              pendingInPlace.set(index, { token, slot });
+              previous?.slot.release();
+              previous?.token.release();
             } catch (error) {
               slot?.release();
               token.release();
@@ -4623,10 +4627,10 @@ export class Runtime {
               current!.commitStagedKey(keyItem);
             }
             pendingKeys.length = 0;
-            for (const item of pendingInPlace) {
-              current!.insert(item.index, item.token, item.slot);
+            for (const [index, item] of pendingInPlace) {
+              current!.insert(index, item.token, item.slot);
             }
-            pendingInPlace.length = 0;
+            pendingInPlace.clear();
             current!.assigned = true;
             store.revise(name, current!, tickets);
             if (declaration) { state.readonlyVariables ??= frozenAttributes!; state.readonlyVariables.add(name); }});
@@ -4650,7 +4654,7 @@ export class Runtime {
           keyItem.admission.release();
           keyItem.text.release();
         }
-        for (const item of pendingInPlace) {
+        for (const item of pendingInPlace.values()) {
           item.slot.release();
           item.token.release();
         }

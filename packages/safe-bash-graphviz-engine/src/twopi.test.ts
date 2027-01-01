@@ -109,3 +109,28 @@ test("twopi command selectors agree and failures preserve output files", async (
     expect(new TextDecoder().decode(await readFuseFile(fs, "/out.json"))).toBe("original");
   }
 });
+
+test.each(["false", "0"])("twopi overlap=%s separates wide nodes without changing ring angles", async (overlap) => {
+  const source = `graph { ranksep=.1; node[shape=box,width=2,height=1]; a--b; a--c; a--d; e--f; }`;
+  const baseline = (await render(source)).objects!.filter(n => n.pos);
+  const nodes = (await render(source.replace('ranksep=.1;', `ranksep=.1; overlap=${overlap};`))).objects!.filter(n => n.pos);
+  const positions = nodes.map(n => n.pos.split(',').map(Number));
+  for (let i = 0; i < nodes.length; i++) for (let j = 0; j < i; j++) {
+    expect(Math.abs(positions[i]![0]! - positions[j]![0]!) >= (Number(nodes[i]!.width) + Number(nodes[j]!.width)) * 36 ||
+      Math.abs(positions[i]![1]! - positions[j]![1]!) >= (Number(nodes[i]!.height) + Number(nodes[j]!.height)) * 36).toBe(true);
+  }
+  const before = baseline.map(n => n.pos.split(',').map(Number));
+  for (let i = 1; i < 4; i++) {
+    const a = [before[i]![0]! - before[0]![0]!, before[i]![1]! - before[0]![1]!];
+    const b = [positions[i]![0]! - positions[0]![0]!, positions[i]![1]! - positions[0]![1]!];
+    expect(Math.atan2(b[1]!, b[0]!)).toBeCloseTo(Math.atan2(a[1]!, a[0]!), 3);
+  }
+  expect((await render(source.replace('ranksep=.1;', 'ranksep=.1; overlap=true;'))).objects).toEqual(baseline);
+});
+
+test("twopi overlap=false separates nodes even with zero rank spacing", async () => {
+  const nodes = (await render('graph {ranksep=0;overlap=false;a--b}')).objects!.filter(n => n.pos);
+  const [a, b] = nodes.map(n => n.pos.split(',').map(Number));
+  expect(Math.abs(a![0]! - b![0]!) >= (Number(nodes[0]!.width) + Number(nodes[1]!.width)) * 36 ||
+    Math.abs(a![1]! - b![1]!) >= (Number(nodes[0]!.height) + Number(nodes[1]!.height)) * 36).toBe(true);
+});

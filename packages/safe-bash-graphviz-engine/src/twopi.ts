@@ -35,6 +35,7 @@ export function twopiPositions(graph: GraphLayout, checkBudget?: () => void): Po
     checkBudget?.();
     const next = ranksep[i - 1];
     if (next !== undefined && next > 0 && Number.isFinite(next)) step = Math.max(0.02, next);
+    if (step === 0 && ["false", "0"].includes(attributes.overlap ?? "true")) step = 0.02;
     radii.push(radii[i - 1]! + step * 72);
   }
   const scale = attributes.scale?.split(",").map(Number) ?? [1];
@@ -113,6 +114,25 @@ export function twopiPositions(graph: GraphLayout, checkBudget?: () => void): Po
       };
       if (!Number.isFinite(positions[node]!.x) || !Number.isFinite(positions[node]!.y))
         throw new UsageError("non-finite twopi layout");
+    }
+    // Explicit overlap removal expands each component without changing ring angles.
+    if (["false", "0"].includes(attributes.overlap ?? "true")) {
+      let expansion = 1;
+      for (let i = 0; i < component.length; i++)
+        for (let j = 0; j < i; j++) {
+          checkBudget?.();
+          const a = component[i]!, b = component[j]!;
+          const dx = Math.abs(positions[a]!.x - positions[b]!.x);
+          const dy = Math.abs(positions[a]!.y - positions[b]!.y);
+          expansion = Math.max(expansion, Math.min(
+            dx ? ((nodes[a]!.width + nodes[b]!.width) / 2 + 8) / dx : Infinity,
+            dy ? ((nodes[a]!.height + nodes[b]!.height) / 2 + 8) / dy : Infinity
+          ));
+        }
+      for (const node of component) {
+        positions[node]!.x *= expansion;
+        positions[node]!.y *= expansion;
+      }
     }
     // Pack disconnected components without changing their radial geometry.
     let left = Infinity, top = Infinity, width = -Infinity;

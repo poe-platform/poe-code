@@ -169,3 +169,12 @@ test.each(["canon", "dot_json", "xdot_json"])(
     ).resolves.toBeInstanceOf(Uint8Array);
   }
 );
+
+test.each(["false", "0"])("sfdp overlap=%s separates mixed sizes and disconnected components", async (overlap) => {
+  const source = `graph { K=.01; overlap=${overlap}; a[shape=box,width=3,height=1]; b[shape=record,label="left|right"]; c[shape=circle]; a--b--c--a; d--e; f; }`;
+  const nodes = (await render(source)).objects as {pos: string; width: string; height: string}[];
+  const positions = nodes.map(n => n.pos.split(',').map(Number));
+  for (let i = 0; i < nodes.length; i++) for (let j = 0; j < i; j++)
+    expect(Math.abs(positions[i]![0]! - positions[j]![0]!) >= (Number(nodes[i]!.width) + Number(nodes[j]!.width)) * 36 ||
+      Math.abs(positions[i]![1]! - positions[j]![1]!) >= (Number(nodes[i]!.height) + Number(nodes[j]!.height)) * 36).toBe(true);
+});

@@ -588,8 +588,10 @@ export function* booleanMesh(operation: "union" | "difference" | "intersection",
   const epsilon = Math.max(scale * 1e-9, ...min.map(value => Math.abs(value) * Number.EPSILON * 16), ...max.map(value => Math.abs(value) * Number.EPSILON * 16));
   const separated = separatedUnions.get(left);
   const other = separatedUnions.get(right);
-  if (!separated && operation === "union" && other && other.clearance <= epsilon) return yield* booleanMesh("union",
-    yield* booleanMesh("union", left, other.back, budget, onInvalid), other.front, budget, onInvalid);
+  // Route an incoming connected solid through the existing partition. Rejoining
+  // the children from rounded bounds can erase the original positive gap.
+  if (!separated && operation === "union" && other && other.clearance <= epsilon)
+    return yield* booleanMesh("union", right, left, budget, onInvalid);
   if (separated) {
     // Partition only along already proven gaps; no new boundary faces are
     // introduced. Each side can then be clipped at its own coordinate scale.

@@ -201,3 +201,25 @@ test("retains an internal gap when a separated group joins a connected solid", a
   }
   expect([...balances.values()].filter(balance => balance !== 0)).toEqual([]);
 });
+
+test("preserves the caps across a narrow gap in stacked polygonal cylinders", async () => {
+  const source = `$fn=25;
+    for(p=[[18.22222222222222,13.025],[17.77777777777778,12.5],[17.333333333333336,12.025],[16.88888888888889,11.6]])
+      translate([0,0,p[0]])cylinder(h=.4444444444444445,r=p[1]);`;
+  const result = await buildGeometry((await evaluateScad(source)).scene);
+  if (result?.dimension !== 3) throw new Error("Expected a solid");
+  let area = 0;
+  for (const face of result.faces) {
+    const a = result.vertices[face.vertices[0]!]!;
+    for (let i = 1; i + 1 < face.vertices.length; i++) {
+      const b = result.vertices[face.vertices[i]!]!.map((n, j) => n - a[j]!);
+      const c = result.vertices[face.vertices[i + 1]!]!.map((n, j) => n - a[j]!);
+      area += Math.hypot(b[1]! * c[2]! - b[2]! * c[1]!, b[2]! * c[0]! - b[0]! * c[2]!, b[0]! * c[1]! - b[1]! * c[0]!) / 2;
+    }
+  }
+  // Three touching layers form one stepped solid; the fourth has two caps
+  // separated from it by a positive gap. The exposed cap area is analytic.
+  const caps = 25 * (13.025 ** 2 + 11.6 ** 2) * Math.sin(2 * Math.PI / 25);
+  const sides = 50 * (13.025 + 12.5 + 12.025 + 11.6) * Math.sin(Math.PI / 25) * .4444444444444445;
+  expect(area).toBeCloseTo(caps + sides, 8);
+});

@@ -524,8 +524,8 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
           const startY = py + segment * turn;
           path += `C${f(coilX + bulge)} ${f(startY)} ${f(coilX + bulge)} ${f(startY + segment)} ${f(coilX)} ${f(startY + segment)}`;
         }
-        path += `H${f(qx)}`;
         emit(`<path d="${path}" stroke="${voltageColor(measurement.voltages[winding]!)}"/>`);
+        emit(`<path d="M${f(coilX)} ${f(qy)}H${f(qx)}" stroke="${voltageColor(measurement.voltages[winding + 2]!)}"/>`);
         emit(`<circle cx="${f(coilX + (winding ? 7 : -7))}" cy="${f(py + Math.sign(qy - py) * 5)}" r="2" fill="${palette.muted}" stroke="none"/>`);
       }
       emit(`<path d="M${f(middle - 2)} ${f(y)}v${f(span)}M${f(middle + 2)} ${f(y)}v${f(span)}" stroke="${palette.muted}"/>`);

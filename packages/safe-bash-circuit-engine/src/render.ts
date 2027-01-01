@@ -1021,86 +1021,157 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       && !(element.kind === "rail" && element.params[0] === 0)) label = "";
     if (label) {
       const vertical = Math.abs(dy) > Math.abs(dx);
-      const halfWidth = Array.from(label).length * 3.5 + 3;
       // A one-terminal probe names its open endpoint. Centering its caption
       // on a long lead can make it appear to label a neighboring device.
       const pointProbe = element.kind === "probe" && element.type !== "p";
       const mx = pointProbe ? ex : (x + ex) / 2, my = pointProbe ? ey : (y + ey) / 2;
       const relayTimer = element.kind === "relay-contact" && Boolean(element.flags & 4)
         && circuit.elements.some(e => e.kind === "relay-coil" && e.label === element.label && (e.params[6] === 1 || e.params[6] === 2));
-      const clearance = element.kind === "relay-coil" || relayTimer ? 40 : element.kind === "led" || element.kind === "am-source" || element.kind === "fm-source" || ((element.kind === "voltage" || element.kind === "rail") && element.params[0]! > 0) ? 32 : 18;
-      const candidates = element.type === "A" ? [[ex, ey - 10], [ex, ey + 20]] : element.kind === "mosfet" || element.kind === "jfet"
-        ? [[ex + halfWidth + (vertical ? 24 : 12), ey + 4], [ex - halfWidth - (vertical ? 24 : 12), ey + 4]]
-        : vertical
-        ? [[mx + halfWidth + clearance, my + 4], [mx - halfWidth - clearance, my + 4]]
-        : [[mx, my - (element.kind === "relay-coil" || relayTimer ? 42 : element.kind === "led" ? 38 : 24)], [mx, my + 30]];
-      if (!vertical && (element.kind === "ammeter" || element.kind === "probe" && element.flags & 2))
-        candidates.push([mx + halfWidth + 24, my + 4], [mx - halfWidth - 24, my + 4]);
-      if (pointProbe) candidates.push([ex, ey - 12], [ex, ey + 30], [ex + halfWidth + 24, ey + 4], [ex - halfWidth - 24, ey + 4]);
-      else candidates.push([mx, Math.min(y, ey) - 12], [mx, Math.max(y, ey) + 30], [Math.min(x, ex) - halfWidth - 24, my + 4], [Math.max(x, ex) + halfWidth + 24, my + 4]);
-      const sides = [...candidates];
-      for (const shift of [-20, 20, -40, 40]) for (const side of sides) {
-        candidates.push([side[0]!, side[1]! + shift]);
-        if (element.kind === "mosfet" || element.kind === "jfet" || element.kind === "potentiometer" || element.kind === "resistor" || element.kind === "diode" || element.kind === "led") candidates.push([side[0]! + shift, side[1]!]);
-      }
-      let position = candidates[0]!, best = Infinity;
-      for (const candidate of candidates) {
-        const box = { left: candidate[0]! - halfWidth, right: candidate[0]! + halfWidth, top: candidate[1]! - 12, bottom: candidate[1]! + 3 };
-        const intersects = (left: number, top: number, right: number, bottom: number): boolean => box.left < right && box.right > left && box.top < bottom && box.bottom > top;
-        let penalty = labelBoxes.filter(b => intersects(b.left, b.top, b.right, b.bottom)).length * 10;
-        for (const other of circuit.elements) {
-          if (other.kind === "diode" || other.kind === "led" || other.kind === "resistor") {
-            const dx = other.end[0] - other.start[0], dy = other.end[1] - other.start[1], length = Math.hypot(dx, dy) || 1;
-            const cx = (other.start[0] + other.end[0]) / 2, cy = (other.start[1] + other.end[1]) / 2;
-            const half = Math.min(18, length / 2);
-            const corners = other.kind === "resistor" ? [[-half, -6], [half, 6]] : [[-10, other.kind === "led" ? -25 : -12], [other.kind === "led" ? 20 : 10, 12]];
-            const points = corners.flatMap(([x]) => corners.map(([, y]) => [cx + x! * dx / length - y! * dy / length, cy + x! * dy / length + y! * dx / length]));
-            if (intersects(Math.min(...points.map(p => p[0]!)) - 3, Math.min(...points.map(p => p[1]!)) - 3,
-              Math.max(...points.map(p => p[0]!)) + 3, Math.max(...points.map(p => p[1]!)) + 3)) penalty += 4;
-          }
-          if ((other.kind === "ammeter" || other.kind === "probe") && other.flags & 2) {
-            const cx = (other.start[0] + other.end[0]) / 2, cy = (other.start[1] + other.end[1]) / 2;
-            if (intersects(cx - 16, cy - 16, cx + 16, cy + 16)) penalty += 4;
-          }
-          if (["voltage", "current", "sweep", "am-source", "fm-source"].includes(other.kind) || (other.kind === "rail" && other.type !== "A" && other.params[0]! > 0)) {
-            const terminal = other.kind === "rail" || other.kind === "sweep" || other.kind === "am-source" || other.kind === "fm-source";
-            const cx = terminal ? other.end[0] : (other.start[0] + other.end[0]) / 2;
-            const cy = terminal ? other.end[1] : (other.start[1] + other.end[1]) / 2;
-            if (intersects(cx - 20, cy - 20, cx + 20, cy + 20)) penalty += 4;
-          }
-          if ((other === element && !["mosfet", "jfet", "potentiometer", "resistor", "diode", "led"].includes(element.kind)) || ["text", "box", "line"].includes(other.kind)) continue;
-          if (other.kind === "ground" || other.type === "w" || other.kind === "rail" && other.params[0] === 0) {
-            const segments: [Point, Point][] = [[other.start, other.end]];
-            if (other.kind === "ground") {
-              const points = groundPoints(other);
-              for (let i = 1; i < points.length; i += 2) segments.push([points[i]!, points[i + 1]!]);
-            }
-            // A diagonal lead occupies its line, not its entire bounding box.
-            // Clip the segment against the label rectangle with stroke clearance.
-            const hit = segments.some(([start, end]) => {
-              let low = 0, high = 1;
-              for (const [axis, min, max] of [[0, box.left - 3, box.right + 3], [1, box.top - 3, box.bottom + 3]] as const) {
-                const delta = end[axis] - start[axis];
-                if (delta === 0) { if (start[axis] < min || start[axis] > max) return false; }
-                else {
-                  const a = (min - start[axis]) / delta, b = (max - start[axis]) / delta;
-                  low = Math.max(low, Math.min(a, b)); high = Math.min(high, Math.max(a, b));
-                  if (low > high) return false;
-                }
-              }
-              return true;
-            });
-            if (hit) penalty += other.kind === "wire" ? 1 : 4;
-            continue;
-          }
-          const pins = [other.start, other.end, ...elementPins(other, circuit.flags)];
-          const xs = pins.map(p => p[0]), ys = pins.map(p => p[1]);
-          if (intersects(Math.min(...xs) - 3, Math.min(...ys) - 3, Math.max(...xs) + 3, Math.max(...ys) + 3)) penalty += other.kind === "wire" ? 1 : 4;
+      let position = [mx, my - 24], best = Infinity, size = 12, width = 0;
+      // Dense passive networks need compact captions when the normal size cannot
+      // clear adjacent plates and leads. Prefer readable, nearby placements.
+      for (const fontSize of element.kind === "capacitor" || element.kind === "resistor" ? [12, 10, 9, 8] : [12]) {
+        const halfWidth = Array.from(label).length * fontSize * 7 / 24 + (fontSize < 12 ? 1 : 3);
+        const clearance = element.kind === "relay-coil" || relayTimer ? 40 : element.kind === "led" || element.kind === "am-source" || element.kind === "fm-source" || ((element.kind === "voltage" || element.kind === "rail") && element.params[0]! > 0) ? 32 : 18;
+        const candidates = element.type === "A" ? [[ex, ey - 10], [ex, ey + 20]] : element.kind === "mosfet" || element.kind === "jfet"
+          ? [[ex + halfWidth + (vertical ? 24 : 12), ey + 4], [ex - halfWidth - (vertical ? 24 : 12), ey + 4]]
+          : vertical
+          ? [[mx + halfWidth + clearance, my + 4], [mx - halfWidth - clearance, my + 4]]
+          : [[mx, my - (element.kind === "relay-coil" || relayTimer ? 42 : element.kind === "led" ? 38 : 24)], [mx, my + 30]];
+        if (!vertical && (element.kind === "ammeter" || element.kind === "probe" && element.flags & 2))
+          candidates.push([mx + halfWidth + 24, my + 4], [mx - halfWidth - 24, my + 4]);
+        if (pointProbe) candidates.push([ex, ey - 12], [ex, ey + 30], [ex + halfWidth + 24, ey + 4], [ex - halfWidth - 24, ey + 4]);
+        else candidates.push([mx, Math.min(y, ey) - 12], [mx, Math.max(y, ey) + 30], [Math.min(x, ex) - halfWidth - 24, my + 4], [Math.max(x, ex) + halfWidth + 24, my + 4]);
+        if (element.kind === "rail" && element.params[0] === 0)
+          candidates.push([ex, ey - 12], [ex, ey + 20], [ex + halfWidth + 12, ey + 4], [ex - halfWidth - 12, ey + 4]);
+        if (element.kind === "capacitor" || element.kind === "resistor")
+          for (const side of [-1, 1]) for (const rise of [element.kind === "capacitor" ? -8 : -12, 6, 16]) candidates.push([mx + side * (halfWidth + 16), my + rise]);
+        if (element.kind === "capacitor") {
+          const halfHeight = (4 * Math.abs(dy) + 13 * Math.abs(dx)) / (length || 1);
+          candidates.push([mx, my - halfHeight - 1 - fontSize / 4], [mx, my + halfHeight + 1 + fontSize * .8]);
         }
-        if (penalty < best) { best = penalty; position = candidate; }
+        if (element.kind === "resistor") {
+          const halfHeight = (Math.min(18, length / 2) * Math.abs(dy) + 6 * Math.abs(dx)) / (length || 1);
+          for (const side of [-1, 0, 1]) {
+            const px = mx + side * (halfWidth + 12);
+            candidates.push([px, my - halfHeight - 5], [px, my + halfHeight + 2 + fontSize]);
+          }
+          for (const side of [-1, 1]) {
+            const px = mx + side * (halfWidth + 20);
+            candidates.push([px, my - 6], [px, my + 3 + fontSize]);
+          }
+        }
+        const sides = [...candidates];
+        for (const shift of [-20, 20, -40, 40]) for (const side of sides) {
+          candidates.push([side[0]!, side[1]! + shift]);
+          if (element.kind === "mosfet" || element.kind === "jfet" || element.kind === "potentiometer" || element.kind === "resistor" || element.kind === "capacitor" || element.kind === "diode" || element.kind === "led" || element.kind === "rail" && element.params[0] === 0) candidates.push([side[0]! + shift, side[1]!]);
+        }
+        for (const candidate of candidates) {
+          const box = { left: candidate[0]! - halfWidth, right: candidate[0]! + halfWidth, top: candidate[1]! - (element.kind === "capacitor" && fontSize < 12 ? fontSize * .8 : fontSize), bottom: candidate[1]! + (element.kind === "capacitor" ? fontSize / 4 : 3) };
+          const intersects = (left: number, top: number, right: number, bottom: number): boolean => box.left < right && box.right > left && box.top < bottom && box.bottom > top;
+          const hitsSegment = (start: Point, end: Point, clearance = fontSize < 12 ? 1 : 3): boolean => {
+            let low = 0, high = 1;
+            for (const [axis, min, max] of [[0, box.left - clearance, box.right + clearance], [1, box.top - clearance, box.bottom + clearance]] as const) {
+              const delta = end[axis] - start[axis];
+              if (delta === 0) { if (start[axis] < min || start[axis] > max) return false; }
+              else {
+                const a = (min - start[axis]) / delta, b = (max - start[axis]) / delta;
+                low = Math.max(low, Math.min(a, b)); high = Math.min(high, Math.max(a, b));
+                if (low > high) return false;
+              }
+            }
+            return true;
+          };
+          let penalty = (12 - fontSize) / 2 + labelBoxes.filter(b => intersects(b.left, b.top, b.right, b.bottom)).length * 10000;
+          if (element.kind === "rail" && element.params[0] === 0 && hitsSegment(element.start, element.end)) penalty += 100;
+          if (element.kind === "capacitor" || element.kind === "resistor") penalty += Math.hypot(candidate[0]! - mx, candidate[1]! - my) / 10;
+          if (penalty >= best) continue;
+          for (const other of circuit.elements) {
+            // Remaining collision costs are nonnegative; this candidate cannot recover.
+            if (penalty >= best) break;
+            // A value beside another resistor can be mistaken for that device's value.
+            if (element.kind === "resistor" && other !== element && other.kind === "resistor"
+              && Math.hypot(candidate[0]! - (other.start[0] + other.end[0]) / 2, candidate[1]! - (other.start[1] + other.end[1]) / 2)
+                < Math.hypot(candidate[0]! - mx, candidate[1]! - my)) penalty += 100;
+            if (other.kind === "triode") {
+              const nearestX = Math.max(box.left, Math.min(other.end[0], box.right));
+              const nearestY = Math.max(candidate[1]! - fontSize, Math.min(other.end[1], box.bottom));
+              // The tube envelope extends beyond its pins. Leave room for its stroke.
+              if (Math.hypot(nearestX - other.end[0], nearestY - other.end[1]) < 27) penalty += 100;
+            }
+            if (other.kind === "opamp" || other.kind === "comparator" || other.kind === "norton") {
+              const dx = other.end[0] - other.start[0], dy = other.end[1] - other.start[1], length = Math.hypot(dx, dy) || 1;
+              const left = Math.max(0, length / 2 - 18), right = Math.min(length, length / 2 + 18);
+              const height = other.kind !== "comparator" && other.flags & 2 ? 16 : 32;
+              // The triangle extends beyond the input pins' bounding box.
+              const corners = [[left, -height], [right, 0], [left, height]].map(([along, across]): Point =>
+                [other.start[0] + (along! * dx - across! * dy) / length, other.start[1] + (along! * dy + across! * dx) / length]);
+              if (corners.some((point, i) => hitsSegment(point, corners[(i + 1) % 3]!))) penalty += 100;
+            }
+            if (other.kind === "analog-switch" && other.type !== "160") {
+              const dx = other.end[0] - other.start[0], dy = other.end[1] - other.start[1], length = Math.hypot(dx, dy) || 1;
+              const left = Math.max(0, length / 2 - 18), right = Math.min(length, length / 2 + 18), height = other.flags & 4 ? 12 : -12;
+              // Reserve the open arm even when closed so captions stay put while switching.
+              const start: Point = [other.start[0] + left * dx / length, other.start[1] + left * dy / length];
+              const end: Point = [other.start[0] + (right * dx - height * dy) / length, other.start[1] + (right * dy + height * dx) / length];
+              if (hitsSegment(start, end)) penalty += 100;
+            }
+            if (other.kind === "capacitor") {
+              const dx = other.end[0] - other.start[0], dy = other.end[1] - other.start[1], length = Math.hypot(dx, dy) || 1;
+              const cx = (other.start[0] + other.end[0]) / 2, cy = (other.start[1] + other.end[1]) / 2;
+              const platePoint = (along: number, across: number): Point => [cx + (along * dx - across * dy) / length, cy + (along * dy + across * dx) / length];
+              if (hitsSegment(platePoint(-4, -13), platePoint(-4, 13), 1)) penalty += 1000;
+              if (other.type === "pc") {
+                for (let height = -13; height < 13; height++)
+                  if (hitsSegment(platePoint(4 + 4 * (height / 13) ** 2, height), platePoint(4 + 4 * ((height + 1) / 13) ** 2, height + 1), 1)) penalty += 1000;
+              } else if (hitsSegment(platePoint(4, -13), platePoint(4, 13), 1)) penalty += 1000;
+            }
+            if (other.kind === "diode" || other.kind === "led" || other.kind === "resistor") {
+              const dx = other.end[0] - other.start[0], dy = other.end[1] - other.start[1], length = Math.hypot(dx, dy) || 1;
+              const cx = (other.start[0] + other.end[0]) / 2, cy = (other.start[1] + other.end[1]) / 2;
+              const half = Math.min(18, length / 2);
+              const corners = other.kind === "resistor" ? [[-half, -6], [half, 6]] : [[-10, other.kind === "led" ? -25 : -12], [other.kind === "led" ? 20 : 10, 12]];
+              const points = corners.flatMap(([x]) => corners.map(([, y]) => [cx + x! * dx / length - y! * dy / length, cy + x! * dy / length + y! * dx / length]));
+              if (intersects(Math.min(...points.map(p => p[0]!)) - 2, Math.min(...points.map(p => p[1]!)) - 2,
+                Math.max(...points.map(p => p[0]!)) + 2, Math.max(...points.map(p => p[1]!)) + 2)) penalty += 100;
+            }
+            if ((other.kind === "ammeter" || other.kind === "probe") && other.flags & 2) {
+              const cx = (other.start[0] + other.end[0]) / 2, cy = (other.start[1] + other.end[1]) / 2;
+              if (intersects(cx - 16, cy - 16, cx + 16, cy + 16)) penalty += 4;
+            }
+            if (["voltage", "current", "sweep", "am-source", "fm-source"].includes(other.kind) || (other.kind === "rail" && other.type !== "A" && other.params[0]! > 0)) {
+              const terminal = other.kind === "rail" || other.kind === "sweep" || other.kind === "am-source" || other.kind === "fm-source";
+              const cx = terminal ? other.end[0] : (other.start[0] + other.end[0]) / 2;
+              const cy = terminal ? other.end[1] : (other.start[1] + other.end[1]) / 2;
+              if (intersects(cx - 20, cy - 20, cx + 20, cy + 20)) penalty += 4;
+            }
+            if ((other === element && !["mosfet", "jfet", "potentiometer", "resistor", "capacitor", "diode", "led"].includes(element.kind)) || ["text", "box", "line"].includes(other.kind)) continue;
+            if (other.kind === "capacitor" || other.kind === "ground" || other.kind === "wire" || other.kind === "rail" && other.params[0] === 0) {
+              const segments: [Point, Point][] = [[other.start, other.end]];
+              if (other.type === "rw") {
+                // Routed wires reserve their actual segments, not the empty rectangle
+                // between endpoints, which can displace nearby component captions.
+                segments.length = 0;
+                for (let i = 2; i < other.params.length; i += 2)
+                  segments.push([[other.params[i - 2]!, other.params[i - 1]!], [other.params[i]!, other.params[i + 1]!]]);
+              }
+              if (other.kind === "ground") {
+                const points = groundPoints(other);
+                for (let i = 1; i < points.length; i += 2) segments.push([points[i]!, points[i + 1]!]);
+              }
+              const hit = segments.some(([start, end]) => hitsSegment(start, end));
+              if (hit) penalty += other.kind === "capacitor" ? 1000 : 100;
+              continue;
+            }
+            const pins = [other.start, other.end, ...elementPins(other, circuit.flags)];
+            const xs = pins.map(p => p[0]), ys = pins.map(p => p[1]);
+            if (intersects(Math.min(...xs) - 3, Math.min(...ys) - 3, Math.max(...xs) + 3, Math.max(...ys) + 3)) penalty += 100;
+          }
+          if (penalty < best) { best = penalty; position = candidate; size = fontSize; width = halfWidth; }
+        }
       }
-      labelBoxes.push({ left: position[0]! - halfWidth, right: position[0]! + halfWidth, top: position[1]! - 12, bottom: position[1]! + 3 });
-      emit(text(position[0]!, position[1]!, label));
+      labelBoxes.push({ left: position[0]! - width, right: position[0]! + width, top: position[1]! - (element.kind === "capacitor" && size < 12 ? size * .8 : size), bottom: position[1]! + (element.kind === "capacitor" ? size / 4 : 3) });
+      emit(text(position[0]!, position[1]!, label, palette.muted, size));
     }
     emit("</g>");
   }

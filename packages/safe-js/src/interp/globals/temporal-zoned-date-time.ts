@@ -6,7 +6,7 @@ import { reflectionMethods } from "../reflection-frame.js";
 import { readTemporalInputOption, type TemporalFieldState, type TemporalInputState } from "./temporal-input-state.js";
 import { rejectNonIanaTimeZone } from "../time-zone-identifier.js";
 import { Temporal as Backend } from "../../intl-data/dist/temporal-engine.js";
-import type { Budget } from "../budget.js";
+import {isFatalSandboxError, resumableBudgetErrors, type Budget} from "../budget.js";
 import { accessorAdapter } from "../accessors.js";
 import { createDataCheckpoint } from "../data-checkpoint.js";
 import { getFunctionRealmPrototype, registerRealmPrototype } from "../function-realm.js";
@@ -20,7 +20,7 @@ import { createSandboxClosure, type SandboxClosure, type SandboxValue } from "..
 import { budgetedBigInt } from "./bigint.js";
 import { readTemporalZonedDateTime } from "./temporal-zoned-date-time-input.js";
 import { readTemporalCalendarIdentifier } from "./temporal-calendar-identifier.js";
-import { readTemporalStringOptions } from "./temporal-string-options.js";
+import { readTemporalStringOptions, type TemporalStringOptionsState } from "./temporal-string-options.js";
 import { readTemporalPlainTime } from "./temporal-plain-time-input.js";
 import { readTemporalDuration, type TemporalDurationInputState } from "./temporal-duration-input.js";
 import { createSandboxTemporalDuration, temporalDurationFieldNames } from "../temporal-duration.js";
@@ -409,15 +409,30 @@ export function createTemporalZonedDateTimeConstructor(realmBudget: Budget, inst
     const method = createSandboxClosure({ guest: true, sandbox: true, name, length: 0,
       call: async ([options], context) => {
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-        const fields = temporalZonedDateTimeFields(context?.thisValue);
-        const release = retainValues(budget, () => [fields, options]);
+        const fields = temporalZonedDateTimeFields(context?.thisValue), frame = context?.reflectionFrame;
+        const state = (frame?.state ?? {phase: "options", index: 0, normalized: Object.create(null)}) as TemporalStringOptionsState & {
+          phase: "options" | "format" | "result"; result?: string;
+        };
+        if (frame !== undefined) frame.state = state;
+        const release = retainValues(budget, () => [fields, options, state]);
         try {
-          const normalized = name === "toJSON" ? undefined : await readTemporalStringOptions(options, budget, context, true, true);
-          const value = new Backend.ZonedDateTime(fields.epochNanoseconds, fields.timeZone, fields.calendar);
-          return budget.allocateString(value.toString(normalized));
+          if (state.phase === "options") {
+            await readTemporalStringOptions(name === "toJSON" ? undefined : options, budget, context, true, true, state);
+            state.phase = "format";
+          }
+          if (state.phase === "format") {
+            const value = new Backend.ZonedDateTime(fields.epochNanoseconds, fields.timeZone, fields.calendar);
+            state.result = value.toString(state.normalized);
+            state.phase = "result";
+          }
+          return budget.allocateString(state.result!);
+        } catch (error) {
+          if (frame?.state === state && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+          throw error;
         } finally { release(); }
       }
     });
+    reflectionMethods.set(method, `Temporal.ZonedDateTime.${name}`);
     Object.defineProperty(prototype, name, { value: method, writable: true, configurable: true });
     methods.push(method);
   }

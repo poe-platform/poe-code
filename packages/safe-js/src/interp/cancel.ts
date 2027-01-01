@@ -51,6 +51,7 @@ export function invokeCancelableClosure(
   const active = activeCancellation.getStore();
   if (active === undefined) return operation(args, context);
   if (closure.sandbox === true) {
+    if (!active.host) return operation(args, context);
     return activeCancellation.run({ signal: active.signal, host: false }, () =>
       operation(args, context)
     );

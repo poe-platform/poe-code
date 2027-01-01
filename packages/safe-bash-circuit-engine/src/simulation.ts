@@ -1294,7 +1294,9 @@ export class CircuitSimulation {
     if (!hasFet && iteration > 0 && iteration === Math.floor(Math.min(100, this.limits.maxIterations) / 2)) {
       for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "transistor") {
         const [base = -1, , emitter = -1] = this.nodes[i]!, previous = this.state.elements[i]!.voltages;
-        const conducting = e.params[0]! * (previous[0]! - previous[2]!) > .6;
+        // Before the first completed step, the junction bias comes from the
+        // imported record; the public terminal snapshot still contains zeros.
+        const conducting = e.params[0]! * (this.steps === 1 ? e.params[2]! : previous[0]! - previous[2]!) > .6;
         if (base >= 0) solution[base] = (emitter < 0 ? 0 : solution[emitter]!) + (conducting ? 0 : e.params[0]! * .7);
       }
     }
@@ -2278,9 +2280,9 @@ export class CircuitSimulation {
         // Reverse-biased junctions can move freely. Bound forward excursions
         // before their exponential current overwhelms the Newton linearization.
         const ceiling = Math.max(0.5, oldVoltage + 0.1);
-        // In amplifier feedback, let the local PN limits converge first;
-        // retain the shared bound for recovery and junction-only circuits.
-        if ((junctionOnly || iteration >= Math.floor(Math.min(100, this.limits.maxIterations) / 2)) && newVoltage > ceiling)
+        // Let local PN limits converge first. A shared bound would change a
+        // transistor merely because a separate diode branch was added.
+        if (iteration >= Math.floor(Math.min(100, this.limits.maxIterations) / 2) && newVoltage > ceiling)
           damping = Math.min(damping, (ceiling - oldVoltage) / (newVoltage - oldVoltage));
       }
     }

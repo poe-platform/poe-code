@@ -1,4 +1,4 @@
-import { cross, dot, meshBounds, normalize, subtract, type Face, type Mesh, type Vec2, type Vec3 } from "./mesh.js";
+import { constructionTolerance, cross, dot, meshBounds, normalize, subtract, type Face, type Mesh, type Vec2, type Vec3 } from "./mesh.js";
 import type { GeometryBudget } from "./geometry-budget.js";
 
 /** Repair inconsistent winding only when every edge bounds two faces. Raw
@@ -119,9 +119,11 @@ export function* repairWinding(mesh: Mesh, budget: GeometryBudget): Generator<vo
 export function* weldMesh(mesh: Mesh, budget: GeometryBudget): Generator<void, Mesh> {
   if (!mesh.vertices.length) return mesh;
   const bounds = meshBounds(mesh);
-  const epsilon = Math.max(...subtract(bounds.max, bounds.min).map(n => n * 1e-12), ...bounds.min.map(n => Math.abs(n) * Number.EPSILON * 8), ...bounds.max.map(n => Math.abs(n) * Number.EPSILON * 8));
+  const epsilon = Math.max(constructionTolerance.get(mesh.vertices) ?? 0, ...subtract(bounds.max, bounds.min).map(n => n * 1e-12), ...bounds.min.map(n => Math.abs(n) * Number.EPSILON * 8), ...bounds.max.map(n => Math.abs(n) * Number.EPSILON * 8));
   if (epsilon === 0) return { dimension: 3, vertices: [], faces: [] };
   const result: Mesh = { ...mesh, vertices: [], faces: [] }, indices: number[] = [], keys = new Map<string, number[]>();
+  const construction = constructionTolerance.get(mesh.vertices);
+  if (construction !== undefined) constructionTolerance.set(result.vertices, construction);
   for (const point of mesh.vertices) {
     if (budget.step(8)) yield;
     // A cell two tolerances wide needs only its nearer neighbor on each
@@ -229,7 +231,8 @@ export function* triangulateFace(mesh: Mesh, face: Face, budget: GeometryBudget)
   }
   // Use the same relative precision as vertex welding. Shared edge points
   // introduced by earlier intersections may differ from their line by a few ulps.
-  const tolerance = Math.max(maximum[0]-minimum[0], maximum[1]-minimum[1]) * 1e-12;
+  const tolerance = Math.max(constructionTolerance.get(mesh.vertices) ?? 0,
+    Math.max(maximum[0]-minimum[0], maximum[1]-minimum[1]) * 1e-12);
   const sign = Math.sign(normal[drop]);
   const turn = (a: number, b: number, c: number): number => {
     const p = points.get(a)!, q = points.get(b)!, r = points.get(c)!;
@@ -376,7 +379,7 @@ export function* conformMesh(mesh: Mesh, budget: GeometryBudget): Generator<void
   // positive gap that welding deliberately kept as separate boundaries.
   const span = Math.max(...subtract(bounds.max, bounds.min));
   const precision = Math.max(...bounds.min.map(n => Math.abs(n) * Number.EPSILON * 32), ...bounds.max.map(n => Math.abs(n) * Number.EPSILON * 32));
-  const tolerance = Math.max(span * 1e-12, precision);
+  const tolerance = Math.max(constructionTolerance.get(mesh.vertices) ?? 0, span * 1e-12, precision);
   const junctionTolerance = Math.max(span * 1e-9, precision);
   budget.allocate(mesh.vertices.length, 0);
   const indices = mesh.vertices.map((_, i) => i);

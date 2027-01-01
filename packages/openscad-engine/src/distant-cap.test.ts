@@ -31,7 +31,9 @@ test.each([
   expect(evaluation.diagnostics).toEqual([]);
   const solid = await buildGeometry(evaluation.scene);
   if (solid?.dimension !== 3) throw new Error("Expected a solid");
-  expect(meshVolume(solid)).toBeCloseTo(volume, 7);
+  // Expected area uses the unrounded coordinates; polygon input rounds to
+  // a 2^-27 grid before the union, changing the area by less than 1e-7.
+  expect(meshVolume(solid)).toBeCloseTo(volume, 6);
   for (const directions of incidents(solid).values()) expect(directions.sort()).toEqual([-1, 1]);
 });
 

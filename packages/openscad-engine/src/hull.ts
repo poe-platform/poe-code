@@ -1,5 +1,5 @@
 import type { GeometryBudget } from "./geometry-budget.js";
-import { cross, dot, normalize, subtract, type Geometry, type Mesh, type Region, type Vec2, type Vec3 } from "./mesh.js";
+import { constructionTolerance, cross, dot, normalize, subtract, type Geometry, type Mesh, type Region, type Vec2, type Vec3 } from "./mesh.js";
 
 export function* hull2(points: Vec2[], budget: GeometryBudget): Generator<void, Region> {
   points.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
@@ -53,13 +53,19 @@ export function* hull3(points: Vec3[], budget: GeometryBudget): Generator<void, 
   const adjacency = new Map<string, Triangle>();
   const triangle = (a: number, b: number, c: number): Triangle => {
     let normal = normalize(cross(subtract(points[b]!, points[a]!), subtract(points[c]!, points[a]!)));
-    if (dot(normal, subtract(interior, points[a]!)) > 0) { [b, c] = [c, b]; normal = [-normal[0], -normal[1], -normal[2]]; }
+    // Point assignment needs an exterior half-space even when a skinny
+    // triangle's rounded normal disagrees with the horizon's edge winding.
+    if (dot(normal, subtract(interior, points[a]!)) > 0) normal = [-normal[0], -normal[1], -normal[2]];
     budget.allocate(0, 1);
     const face: Triangle = { indices: [a, b, c], normal, outside: [] };
     adjacency.set(`${a},${b}`, face); adjacency.set(`${b},${c}`, face); adjacency.set(`${c},${a}`, face);
     return face;
   };
-  const faces = new Set([triangle(first, second, third), triangle(first, fourth, second), triangle(first, third, fourth), triangle(second, fourth, third)]);
+  const faces = new Set<Triangle>();
+  for (const [a, b, c] of [[first, second, third], [first, fourth, second], [first, third, fourth], [second, fourth, third]] as [number, number, number][]) {
+    const normal = cross(subtract(points[b]!, points[a]!), subtract(points[c]!, points[a]!));
+    faces.add(dot(normal, subtract(interior, points[a]!)) > 0 ? triangle(a, c, b) : triangle(a, b, c));
+  }
   const pending = new Set<Triangle>();
   // Each exterior point belongs to one face it can see. Expanding the hull
   // only revisits points owned by removed faces; interior points are finished.
@@ -110,14 +116,55 @@ export function* hull3(points: Vec3[], budget: GeometryBudget): Generator<void, 
       }
     }
     const added: Triangle[] = [];
+    // Horizon edges already carry the exterior winding. Rechecking against
+    // an interior point can reverse a nearly coplanar face through roundoff.
     for (const [a, b] of horizon.values()) { const face = triangle(a, b, apex); faces.add(face); added.push(face); }
     yield* assign(orphaned, added);
   }
   const result: Mesh = { dimension: 3, convex: true, vertices: [], faces: [] }, indices = new Map<number, number>();
-  for (const face of faces) {
+  constructionTolerance.set(result.vertices, epsilon);
+  // A flat hull facet can contain many skinny triangles. Reuse one plane for
+  // their entire convex boundary instead of clipping against independently
+  // rounded triangle normals. Start from the largest triangle in each facet.
+  const ordered = [...faces].map(face => ({ face, area: Math.hypot(...cross(
+    subtract(points[face.indices[1]]!, points[face.indices[0]]!),
+    subtract(points[face.indices[2]]!, points[face.indices[0]]!))) }));
+  if (budget.step(ordered.length * Math.ceil(Math.log2(ordered.length + 1)))) yield;
+  ordered.sort((a, b) => b.area - a.area);
+  const visited = new Set<Triangle>(), boundaries: number[][] = [];
+  for (const { face: seed } of ordered) {
+    if (visited.has(seed)) continue;
+    const group = [seed], boundary = new Map<string, [number, number]>();
+    visited.add(seed);
+    for (let cursor = 0; cursor < group.length; cursor++) {
+      const face = group[cursor]!;
+      for (let side = 0; side < 3; side++) {
+        if (budget.step(4)) yield;
+        const a = face.indices[side]!, b = face.indices[(side + 1) % 3]!;
+        if (!boundary.delete(`${b},${a}`)) boundary.set(`${a},${b}`, [a, b]);
+        const neighbor = adjacency.get(`${b},${a}`);
+        if (!neighbor || visited.has(neighbor) || dot(seed.normal, neighbor.normal) <= 0) continue;
+        if (neighbor.indices.every(i => Math.abs(dot(seed.normal, subtract(points[i]!, points[seed.indices[0]]!))) <= epsilon)) {
+          visited.add(neighbor); group.push(neighbor);
+        }
+      }
+    }
+    const next = new Map<number, number>();
+    for (const [a, b] of boundary.values()) { if (budget.step()) yield; next.set(a, b); }
+    const loop: number[] = [], start = next.keys().next().value;
+    let current = start;
+    while (current !== undefined && next.has(current)) {
+      if (budget.step()) yield;
+      loop.push(current);
+      const following = next.get(current); next.delete(current); current = following;
+    }
+    if (current === start && loop.length === boundary.size && loop.length >= 3) boundaries.push(loop);
+    else for (const face of group) boundaries.push(face.indices);
+  }
+  for (const boundary of boundaries) {
     if (budget.step()) yield;
     const vertices: number[] = [];
-    for (const i of face.indices) {
+    for (const i of boundary) {
       let index = indices.get(i);
       if (index === undefined) { budget.allocate(1, 0); index = result.vertices.length; result.vertices.push(points[i]!); indices.set(i, index); }
       vertices.push(index);

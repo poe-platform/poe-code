@@ -1,4 +1,4 @@
-import { cross, dot, meshBounds, normalize, subtract, transformMesh, type Color, type Matrix, type Mesh, type Vec3 } from "./mesh.js";
+import { constructionTolerance, cross, dot, meshBounds, normalize, subtract, transformMesh, type Color, type Matrix, type Mesh, type Vec3 } from "./mesh.js";
 import type { GeometryBudget } from "./geometry-budget.js";
 import { cube } from "./primitives.js";
 import { conformMesh, repairWinding } from "./topology.js";
@@ -183,8 +183,13 @@ function* build(tree: BspNode, polygons: Polygon[], epsilon: number, budget: Geo
           const normal: Vec3 = [0, 0, 0]; normal[axis] = 1;
           candidates.push({ normal, distance: (minimum[axis] + maximum[axis]) / 2 });
         }
+        const tested = new Set<string>();
         for (let candidate = 0; candidate < candidates.length; candidate++) {
           const plane = candidates[candidate]!;
+          if (budget.step()) yield;
+          const key = `${plane.normal.join(",")},${plane.distance}`;
+          if (tested.has(key)) continue;
+          tested.add(key);
           let front = 0, back = 0, spanning = 0;
           for (let sample = 0; sample < sampleCount; sample++) {
             const polygon = task.polygons[Math.floor(sample * task.polygons.length / sampleCount)]!;
@@ -198,25 +203,33 @@ function* build(tree: BspNode, polygons: Polygon[], epsilon: number, budget: Geo
             if (negative) back++;
             if (positive && negative) spanning++;
           }
-          const score = Math.abs(front - back) + spanning * 3;
+          let score = Math.abs(front - back) + spanning * 3;
           if (score >= best) continue;
           if (candidate >= 8) {
             // A spatial separator has no boundary of its own. Both children
-            // must contain boundary faces, and no face may lie on or cross
-            // the cut. This avoids new fragments; every solid/empty leaf is
-            // still classified by an oriented boundary face.
+            // must contain boundary faces, and no face may lie on the cut.
+            // Crossing faces can be split: both children still reach oriented
+            // boundary planes that distinguish solid and empty leaves.
             let positive = 0, negative = 0, invalid = false;
+            const axis = candidate - 8;
             for (const polygon of task.polygons) {
-              if (budget.step(polygon.points.length)) yield;
-              let p = false, n = false;
-              for (const point of polygon.points) {
-                const distance = dot(plane.normal, point) - plane.distance;
-                p ||= distance > epsilon; n ||= distance < -epsilon;
-              }
-              if ((!p && !n) || (p && n)) { invalid = true; break; }
+              if (budget.step()) yield;
+              // These candidates are coordinate planes. The cached extrema
+              // give the same classification without rescanning every point.
+              const extent = bounds.get(polygon)!;
+              const p = extent.max[axis]! - plane.distance > epsilon;
+              const n = extent.min[axis]! - plane.distance < -epsilon;
+              if (!p && !n) { invalid = true; break; }
               if (p) positive++; if (n) negative++;
             }
             if (invalid || !positive || !negative || Math.max(positive, negative) >= task.polygons.length * 0.9) continue;
+            // Bound new faces so repeated balanced cuts cannot fragment
+            // whole surfaces at every level of the tree.
+            if (positive + negative - task.polygons.length > 2 * Math.sqrt(task.polygons.length)) continue;
+            // The complete scan knows the real fragment count. Do not accept
+            // a cut whose sample underestimated its splitting cost.
+            score = (Math.abs(positive - negative) + (positive + negative - task.polygons.length) * 3) * sampleCount / task.polygons.length;
+            if (score >= best) continue;
           }
           best = score; task.tree.plane = plane;
         }
@@ -601,7 +614,8 @@ export function* booleanMesh(operation: "union" | "difference" | "intersection",
   // An oversized cutter must not erase the smaller operand's features. Use
   // the smaller solid's extent, retaining the coordinate precision floor.
   const scale = Math.min(Math.max(...subtract(aBounds.max, aBounds.min)), Math.max(...subtract(bBounds.max, bBounds.min)));
-  const epsilon = Math.max(scale * 1e-9, ...min.map(value => Math.abs(value) * Number.EPSILON * 16), ...max.map(value => Math.abs(value) * Number.EPSILON * 16));
+  const construction = Math.max(constructionTolerance.get(left.vertices) ?? 0, constructionTolerance.get(right.vertices) ?? 0);
+  const epsilon = Math.max(construction, scale * 1e-12, ...min.map(value => Math.abs(value) * Number.EPSILON * 16), ...max.map(value => Math.abs(value) * Number.EPSILON * 16));
   let separated = separatedUnions.get(left);
   const other = separatedUnions.get(right);
   // Route an incoming connected solid through the existing partition. Rejoining
@@ -680,6 +694,7 @@ export function* booleanMesh(operation: "union" | "difference" | "intersection",
   // only subdivides those surviving faces; no further classification uses it.
   if (operation !== "union") { invert(a); invert(b); }
   const result: Mesh = { dimension: 3, vertices: [], faces: [] };
+  if (construction) constructionTolerance.set(result.vertices, construction);
   // An intersection of convex solids remains convex. Keep that proof for
   // later Boolean operations instead of rebuilding a general boundary BSP.
   if (operation === "intersection" && left.convex && right.convex) result.convex = true;
@@ -738,6 +753,8 @@ function* partitionSeparated(mesh: Mesh, plane: Plane, budget: GeometryBudget): 
 function* separatedMesh(first: Mesh, second: Mesh, plane: Plane, clearance: number, firstIsFront: boolean, budget: GeometryBudget): Generator<void, Mesh> {
   budget.allocate(first.vertices.length + second.vertices.length, first.faces.length + second.faces.length);
   const result: Mesh = { dimension: 3, vertices: [...first.vertices, ...second.vertices], faces: [...first.faces], closed: true };
+  const construction = Math.max(constructionTolerance.get(first.vertices) ?? 0, constructionTolerance.get(second.vertices) ?? 0);
+  if (construction) constructionTolerance.set(result.vertices, construction);
   for (const face of second.faces) {
     if (budget.step(face.vertices.length)) yield;
     result.faces.push({ ...face, vertices: face.vertices.map(i => i + first.vertices.length) });

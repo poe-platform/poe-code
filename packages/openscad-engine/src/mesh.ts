@@ -13,6 +13,10 @@ export interface Region { preview?: PreviewLayers; dimension: 2; contours: Vec2[
 export type Geometry = Mesh | Region;
 export type Matrix = [Vec3, Vec3, Vec3, Vec3];
 
+// Some constructors approximate their input boundary. Later clipping must
+// respect that accuracy; color changes retain the same vertex buffer.
+export const constructionTolerance = new WeakMap<Vec3[], number>();
+
 export function subtract(a: Vec3, b: Vec3): Vec3 { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
 export function dot(a: Vec3, b: Vec3): number { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
 export function cross(a: Vec3, b: Vec3): Vec3 { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
@@ -54,5 +58,11 @@ export function* transformMesh(mesh: Mesh, matrix: Matrix, budget: GeometryBudge
     vertices.push(transformed);
   }
   const reflected = dot(matrix[0], cross(matrix[1], matrix[2])) < 0;
+  const tolerance = constructionTolerance.get(mesh.vertices);
+  if (tolerance !== undefined) {
+    const rows = Math.max(...[0, 1, 2].map(axis => Math.abs(matrix[0][axis]!) + Math.abs(matrix[1][axis]!) + Math.abs(matrix[2][axis]!)));
+    const columns = Math.max(...matrix.slice(0, 3).map(column => column.reduce((sum, value) => sum + Math.abs(value), 0)));
+    constructionTolerance.set(vertices, tolerance * Math.sqrt(rows * columns));
+  }
   return { ...mesh, vertices, faces: reflected ? mesh.faces.map(face => ({ ...face, vertices: [...face.vertices].reverse() })) : mesh.faces };
 }

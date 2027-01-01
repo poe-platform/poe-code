@@ -12,6 +12,81 @@ async function mesh(source: string): Promise<Mesh> {
   return result;
 }
 
+test.each([
+  [1.0000000029802323, 1],
+  [1.0000000037252903, 1.0000000074505806],
+  [1.0000000044703483, 1.0000000074505806],
+  [-0.9999999970197677, -1],
+  [-0.9999999962747097, -1],
+  [-0.9999999955296517, -0.9999999925494194],
+  [-1.0000000037252903, -1.0000000074505806]
+])("rounds polygon coordinates before transforms: %s", async (input, rounded) => {
+  // Recorded OpenSCAD 2026.11-RC1 coordinates, including half-grid ties.
+  const result = await mesh(`linear_extrude(1)translate([.125,0])polygon([[${input},0],[3,0],[3,1],[${input},1]]);`);
+  expect(meshBounds(result).min[0]).toBe(rounded + .125);
+  expectClosed(result);
+});
+
+test("preserves the separate sides of adjacent rounded polygon extrusions", async () => {
+  const result = await mesh(`for(t=[[79.375,59.266666666666666,0],[84.66666666666667,63.5,0]])
+    translate(t)linear_extrude(.79375)polygon([[0,0],[0,8.466666666666667],
+      [5.291666666666667,8.466666666666667],[5.291666666666667,4.233362376299336]]);`);
+  // Native output has two closed shells: rounding the profile leaves a gap.
+  // Check their surfaces, since volume alone cannot detect a welded seam.
+  const neighbors = new Map<number, Set<number>>();
+  for (const face of result.faces) for (const vertex of face.vertices) {
+    const linked = neighbors.get(vertex) ?? new Set<number>();
+    for (const other of face.vertices) linked.add(other);
+    neighbors.set(vertex, linked);
+  }
+  let components = 0;
+  while (neighbors.size) {
+    components++;
+    const pending = [neighbors.keys().next().value!];
+    while (pending.length) {
+      const vertex = pending.pop()!;
+      for (const other of neighbors.get(vertex) ?? []) if (other !== vertex) pending.push(other);
+      neighbors.delete(vertex);
+    }
+  }
+  expect(components).toBe(2);
+  expect(meshVolume(result)).toBeCloseTo(53.3431853, 6);
+  expectClosed(result);
+});
+
+test("closes a rounded extruded profile where it extends past its supporting wall", async () => {
+  const result = await mesh(`$fn=32;translate([-44.97704999999999,-38.099999999999994,0]){
+    translate([0,0,18.25625])translate([84.66666666666667,63.5,0])
+      linear_extrude(.79375)polygon([[0,0],[0,8.466666666666667],
+        [5.291666666666667,8.466666666666667],[5.291666666666667,4.233362376299336]]);
+    translate([84.66666666666667,71.96666666666667,0])
+      translate([-.26458333333333334,-.5291666666666667,0])cube([5.55625,.5291666666666667,19.05]);
+  }`);
+  expectClosed(result);
+});
+
+test("bounds spatial partitioning of a repeated twisted extrusion", async () => {
+  const source = `rotate([-45,0,0])rotate([0,-atan(1/sqrt(2)),0])difference(){
+    rotate([45,atan(1/sqrt(2)),0])cube(35,center=true);
+    linear_extrude(height=35*sqrt(3),twist=240,center=true,slices=100){
+      for(a=[0,120,240])rotate(a+60)translate([-.2,0])square([.4,3500]);
+      for(a=[0,120])rotate(a)polygon([[0,0],[0,-3500],3500*[sin(60),cos(60)]]);
+    }
+  }`;
+  const result = await buildGeometry((await evaluateScad(source)).scene, { maxOperations: 1_450_000 });
+  if (result?.dimension !== 3) throw new Error("Expected a solid");
+  expect(meshVolume(result)).toBeCloseTo(13603.842983642176, 5);
+  expectClosed(result);
+});
+
+test("closes nearly parallel intersections between a rounded profile and a rotated beam", async () => {
+  const result = await mesh(`$fn=100;
+    translate([0,0,-.01])linear_extrude(10.02)polygon([[0,0],[45.8257569495584,20],[45.8257569495584,-20]]);
+    rotate(-23.57817847820185)translate([0,-3,0])cube([50,3,10]);
+  `);
+  expectClosed(result);
+});
+
 test("closes a subdivided seam where a sloped support meets an extruded plate", async () => {
   const result = await mesh(`
     translate([29,91.5,4.5])hull(){cube([10,20,.001]);translate([30,0,30])cube([10,20,.001]);}

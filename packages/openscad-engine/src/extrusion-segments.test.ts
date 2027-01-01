@@ -17,8 +17,9 @@ function expectMiddleRing(solid: Mesh, profile: Vec2[], counts: number[]): void 
   for (const [i, count] of counts.entries()) {
     const a = profile[i]!, b = profile[(i + 1) % profile.length]!;
     for (let j = 0; j < count; j++) expect(ring).toContainEqual([
-      expect.closeTo(a[0] + (b[0] - a[0]) * j / count, 9),
-      expect.closeTo(a[1] + (b[1] - a[1]) * j / count, 9)
+      // Polygon coordinates round to a 2^-27 grid before extrusion.
+      expect.closeTo(a[0] + (b[0] - a[0]) * j / count, 8),
+      expect.closeTo(a[1] + (b[1] - a[1]) * j / count, 8)
     ]);
   }
 }

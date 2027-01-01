@@ -34,7 +34,10 @@ export function* linearExtrude(region: Region, height: number, direction: Vec3, 
   const refined: Region = { dimension: 2, contours: [] };
   for (const contour of region.contours) {
     const automatic = segments === undefined && quality[0] <= 0 && (twist !== 0 || scale[0] !== scale[1]);
-    const target = segments ?? (quality[0] > 0 ? quality[0] : automatic ? Math.ceil(360 / Math.max(0.01, quality[1])) : contour.length);
+    // Subdividing straight, uniformly scaled sides does not change their
+    // shape, but rounded intermediate points can leave the original plane.
+    const target = segments ?? (twist === 0 && scale[0] === scale[1] ? contour.length
+      : quality[0] > 0 ? quality[0] : automatic ? Math.ceil(360 / Math.max(0.01, quality[1])) : contour.length);
     if (!Number.isFinite(target) || target < 0) throw new RangeError("extrusion segments must be finite and nonnegative");
     const lengths: number[] = [];
     for (let i = 0; i < contour.length; i++) {

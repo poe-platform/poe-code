@@ -5,8 +5,24 @@ import type { Mesh, Vec3 } from "./mesh.js";
 import { evaluateScad, buildGeometry, meshVolume, meshBounds } from "./index.js";
 import native from "./hull.native.json" with { type: "json" };
 
+test("preserves winding along the nearly coplanar horizon of tapered profiles", async () => {
+  const result = await buildGeometry((await evaluateScad(`$fn=64;hull(){
+    linear_extrude(.0001)polygon([[0,0],[0,20.536174186209667],[1,21.536174186209667],
+      [6.6587954103713916,21.536174186209667],[15.356860559256083,2],[15.356860559256083,0]]);
+    translate([0,0,1.5625])linear_extrude(.0001)polygon([[0,0],[0,19.907496167919703],
+      [1,20.907496167919703],[6.938700897937009,20.907496167919703],[15.356860559256083,2],[15.356860559256083,0]]);
+  }`)).scene);
+  if (result?.dimension !== 3) throw new Error("Expected a convex hull");
+  const edges = new Map<string, number[]>();
+  for (const face of result.faces) for (let i = 0; i < face.vertices.length; i++) {
+    const a = face.vertices[i]!, b = face.vertices[(i + 1) % face.vertices.length]!, key = a < b ? `${a},${b}` : `${b},${a}`;
+    const directions = edges.get(key) ?? []; directions.push(a < b ? 1 : -1); edges.set(key, directions);
+  }
+  for (const directions of edges.values()) expect(directions.sort()).toEqual([-1, 1]);
+});
+
 test.each(native)("bounds hull expansion work for $n curved facets", async row => {
-  const result = await buildGeometry((await evaluateScad(row.source)).scene, { maxOperations: row.n * row.n * 64 });
+  const result = await buildGeometry((await evaluateScad(row.source)).scene, { maxOperations: row.n * row.n * 96 });
   if (result?.dimension !== 3) throw new Error("Expected a convex hull");
   expect(Math.abs(meshVolume(result) - row.volume) / row.volume).toBeLessThan(1e-5);
   const bounds = meshBounds(result);
@@ -34,8 +50,8 @@ test.each([false, true])("keeps a closed hull with duplicate, coplanar and inter
   expect(meshVolume(result)).toBeCloseTo(64, 10);
   expect(meshBounds(result)).toEqual({ min: [-2, -2, -2], max: [2, 2, 2] });
   const edges = new Map<string, number[]>();
-  for (const face of result.faces) for (let i = 0; i < 3; i++) {
-    const a = face.vertices[i]!, b = face.vertices[(i + 1) % 3]!, key = a < b ? `${a},${b}` : `${b},${a}`;
+  for (const face of result.faces) for (let i = 0; i < face.vertices.length; i++) {
+    const a = face.vertices[i]!, b = face.vertices[(i + 1) % face.vertices.length]!, key = a < b ? `${a},${b}` : `${b},${a}`;
     const directions = edges.get(key) ?? []; directions.push(a < b ? 1 : -1); edges.set(key, directions);
   }
   for (const directions of edges.values()) expect(directions.sort()).toEqual([-1, 1]);

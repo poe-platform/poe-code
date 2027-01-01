@@ -263,7 +263,14 @@ function* build(node: SceneNode, context: BuildContext, depth: number, hullInput
         if (!Array.isArray(point) || point.length !== 2 || !point.every(n => typeof n === "number" && Number.isFinite(n))) {
           context.onDiagnostic?.({ severity: "warning", message: `Unable to convert points[${index}] = ${formatValue(point)} to a vec2 of numbers`, location: node.location });
           points.push([0, 0]);
-        } else points.push([point[0] as number, point[1] as number]);
+        } else {
+          // Polygon input uses a 2^-27 grid, with ties away from zero.
+          // Round before transforms: adjacent extrusions can depend on the
+          // small gap this creates. Larger doubles already lie on the grid.
+          points.push(point.map(value => Math.abs(value as number) < 2 ** 26
+            ? Math.sign(value as number) * Math.round(Math.abs(value as number) * 2 ** 27) / 2 ** 27
+            : value) as Vec2);
+        }
       }
       if (p.paths !== undefined && !Array.isArray(p.paths)) {
         context.onDiagnostic?.({ severity: "warning", message: `Unable to convert paths = ${formatValue(p.paths)} to a vector of vector of point indices`, location: node.location });

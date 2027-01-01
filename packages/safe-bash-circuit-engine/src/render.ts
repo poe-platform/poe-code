@@ -921,7 +921,8 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     } else if (element.kind === "rail" || element.kind === "logic-input" || element.kind === "logic-output") {
       emit(`<path d="M0 0H${f(length)}"/><circle cx="${f(length)}" cy="0" r="4" fill="${palette.accentSurface}"/>`);
     } else if (element.kind === "analog-switch") {
-      const closed = (measurement.voltages.at(-1)! >= element.params[2]!) !== !!(element.flags & 1);
+      // Imported switches show the first contact until their initial solve.
+      const closed = state.time === 0 || (measurement.voltages.at(-1)! >= element.params[2]!) !== !!(element.flags & 1);
       const pins = elementPins(element, circuit.flags), side = element.flags & 4 ? -1 : 1;
       const control = pins.at(-1)!, cx = ((control[0] - x) * dx + (control[1] - y) * dy) / length;
       const cy = (-(control[0] - x) * dy + (control[1] - y) * dx) / length;

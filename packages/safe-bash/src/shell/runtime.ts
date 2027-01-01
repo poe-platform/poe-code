@@ -3073,6 +3073,7 @@ export class Runtime {
   }>();
   private static readonly printfSubscripts = new WeakMap<ParseBudget, {
     index: LiteralIndex;
+    byteSource: boolean;
     byteLocale: boolean;
     depth: number;
     syntax: NonNullable<State["extensions"]>["syntax"] | undefined;
@@ -10937,22 +10938,27 @@ export class Runtime {
       }
       index = undefined;
       if (bracket >= 0) {
-        const source = target.slice(bracket + 1, -1);
+        const original = incoming.values[offset - 1]!;
+        const byteSource = typeof original !== "string";
+        // The validated name is ASCII, so the bracket offset also indexes the original bytes.
+        const source = byteSource
+          ? latin1Text(shellValueBytes(original, context[valueScope]).subarray(bracket + 1 + (option.length > 2 ? 2 : 0), shellValueByteLength(original) - 1))
+          : target.slice(bracket + 1, -1);
         try {
           const locale = byteLocale(state.variables);
           const syntax = state.extensions?.syntax;
           const extglob = !!state.extglob;
           const cached = Runtime.printfSubscripts.get(this.budget.parsing);
-          if (cached && cached.index.source === source && cached.byteLocale === locale && cached.depth === state.depth
+          if (cached && cached.index.source === source && cached.byteSource === byteSource && cached.byteLocale === locale && cached.depth === state.depth
             && cached.syntax === syntax && cached.extglob === extglob) {
             this.budget.parsing.admit(cached.unitsCharged);
             index = cached.index;
           } else {
             const before = this.budget.parsing.admittedUnits;
             index = stringIndex(source, this.budget.parsing,
-              parseArraySubscript(source, this.budget.parsing, locale, state.depth, false, syntax, extglob));
+              parseArraySubscript(source, this.budget.parsing, locale, state.depth, byteSource, syntax, extglob));
             // Command runtimes share one entry per parse budget, never an evaluated key.
-            Runtime.printfSubscripts.set(this.budget.parsing, { index, byteLocale: locale, depth: state.depth, syntax, extglob,
+            Runtime.printfSubscripts.set(this.budget.parsing, { index, byteSource, byteLocale: locale, depth: state.depth, syntax, extglob,
               unitsCharged: this.budget.parsing.admittedUnits - before });
           }
         }

@@ -1,6 +1,6 @@
 export interface AxisView {
   width: number; height: number; right: number[]; up: number[]; eye: number[]; target: number[];
-  color?: number[]; distance: number; span: number; near: number; far: number; perspective: boolean; fieldOfView: number;
+  color?: number[] | undefined; distance: number; span: number; near: number; far: number; perspective: boolean; fieldOfView: number;
 }
 export type AxisPixel = [x: number, y: number, depth: number, red: number, green: number, blue: number, alpha: number];
 

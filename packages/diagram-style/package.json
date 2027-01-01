@@ -6,7 +6,20 @@
   "sideEffects": false,
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
-  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
-  "files": ["dist"],
-  "scripts": { "build": "tsc", "typecheck": "tsc --noEmit", "test": "vitest run src/index.test.ts" }
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/guard-package-dist.mjs && tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run src/index.test.ts",
+    "test:unit": "cd ../.. && vitest run packages/diagram-style",
+    "lint": "eslint src && npm run typecheck"
+  }
 }

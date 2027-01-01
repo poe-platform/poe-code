@@ -40,14 +40,14 @@ describe("createMiscGlobals", () => {
     expect(call(globals.isFinite, false)).toBe(true);
   });
 
-  it("deep clones structured sandbox values and preserves cycles", () => {
+  it("deep clones structured sandbox values and preserves cycles", async () => {
     const globals = createMiscGlobals({ budget: new Budget() });
     const source: Record<string, SandboxValue> = {
       nested: ["value"]
     };
     source.self = source;
 
-    const clone = call(globals.structuredClone, source) as Record<string, SandboxValue>;
+    const clone = await call(globals.structuredClone, source) as Record<string, SandboxValue>;
 
     expect(clone).not.toBe(source);
     expect(clone.nested).toEqual(["value"]);
@@ -55,16 +55,16 @@ describe("createMiscGlobals", () => {
     expect(clone.self).toBe(clone);
   });
 
-  it("clones deeply nested graphs without a default depth ceiling", () => {
+  it("clones deeply nested graphs without a default depth ceiling", async () => {
     const globals = createMiscGlobals({ budget: new Budget() });
     const allowed = nestedArrays(STRESS_DEPTH);
     const deeper = nestedArrays(1_100);
 
-    expect(call(globals.structuredClone, allowed)).toEqual(allowed);
-    expect(() => call(globals.structuredClone, deeper)).not.toThrow();
+    expect(await call(globals.structuredClone, allowed)).toEqual(allowed);
+    expect(await call(globals.structuredClone, deeper)).toEqual(deeper);
   });
 
-  it("allows a cycle that closes at the data-depth limit", () => {
+  it("allows a cycle that closes at the data-depth limit", async () => {
     const globals = createMiscGlobals({ budget: new Budget() });
     const source = nestedArrays(STRESS_DEPTH) as SandboxValue[];
     let leaf = source;
@@ -73,7 +73,7 @@ describe("createMiscGlobals", () => {
     }
     leaf[0] = source;
 
-    const clone = call(globals.structuredClone, source) as SandboxValue[];
+    const clone = await call(globals.structuredClone, source) as SandboxValue[];
     let clonedLeaf = clone;
     for (let index = 0; index < STRESS_DEPTH - 1; index += 1) {
       clonedLeaf = clonedLeaf[0] as SandboxValue[];
@@ -82,7 +82,7 @@ describe("createMiscGlobals", () => {
     expect(clonedLeaf[0]).toBe(clone);
   });
 
-  it("preserves shared references and normalizes null prototypes like native structuredClone", () => {
+  it("preserves shared references and normalizes null prototypes like native structuredClone", async () => {
     const globals = createMiscGlobals({ budget: new Budget() });
     const shared = ["value"];
     const source = Object.assign(Object.create(null) as Record<string, SandboxValue>, {
@@ -90,21 +90,21 @@ describe("createMiscGlobals", () => {
       second: shared
     });
 
-    const clone = call(globals.structuredClone, source) as Record<string, SandboxValue>;
+    const clone = await call(globals.structuredClone, source) as Record<string, SandboxValue>;
 
     expect(Object.getPrototypeOf(clone)).toBe(Object.getPrototypeOf(structuredClone(source)));
     expect(clone.first).toBe(clone.second);
     expect(clone.first).not.toBe(shared);
   });
 
-  it("deep clones Map and Set graphs while preserving shared identity and cycles", () => {
+  it("deep clones Map and Set graphs while preserving shared identity and cycles", async () => {
     const globals = createMiscGlobals({ budget: new Budget() });
     const shared = { id: "shared" };
     const set = createSandboxSet([shared]);
     const source = createSandboxMap([[shared, set]]);
     source.entries.set("self", source);
 
-    const clone = call(globals.structuredClone, source);
+    const clone = await call(globals.structuredClone, source);
 
     expect(isSandboxMap(clone)).toBe(true);
     if (!isSandboxMap(clone)) return;
@@ -119,19 +119,19 @@ describe("createMiscGlobals", () => {
     }
   });
 
-  it("rejects closures and promises anywhere in the cloned value", () => {
+  it("rejects closures and promises anywhere in the cloned value", async () => {
     const globals = createMiscGlobals({ budget: new Budget() });
     const closure = createSandboxClosure({ call: () => undefined, name: "callback" });
     const promise = createSandboxPromise(Promise.resolve("done"));
 
     for (const value of [closure, { nested: closure }, promise, [promise]]) {
-      expect(() => call(globals.structuredClone, value)).toThrowError(
+      await expect(call(globals.structuredClone, value)).rejects.toThrowError(
         expect.objectContaining({ name: "DataCloneError", code: 25 })
       );
     }
   });
 
-  it("charges budgets for cloned strings and arrays", () => {
+  it("charges budgets for cloned strings and arrays", async () => {
     const stringGlobals = createMiscGlobals({
       budget: new Budget({ stringLength: 3 })
     });
@@ -139,14 +139,14 @@ describe("createMiscGlobals", () => {
       budget: new Budget({ arrayLength: 1 })
     });
 
-    expect(() => call(stringGlobals.structuredClone, { value: "toolong" })).toThrowError(
+    await expect(call(stringGlobals.structuredClone, { value: "toolong" })).rejects.toThrowError(
       expect.objectContaining({
         budget: "stringLength",
         current: 7,
         limit: 3
       } satisfies Partial<SandboxError>)
     );
-    expect(() => call(arrayGlobals.structuredClone, { value: [1, 2] })).toThrowError(
+    await expect(call(arrayGlobals.structuredClone, { value: [1, 2] })).rejects.toThrowError(
       expect.objectContaining({
         budget: "arrayLength",
         current: 2,
@@ -155,16 +155,16 @@ describe("createMiscGlobals", () => {
     );
   });
 
-  it("clones a setter-only property synchronously without invoking it", () => {
+  it("clones a setter-only property without invoking it", async () => {
     const globals = createMiscGlobals({ budget: new Budget() });
     const source = {} as Record<string, SandboxValue>;
     let writes = 0;
     Object.defineProperty(source, "value", {enumerable:true, set() {writes++;}});
-    expect(call(globals.structuredClone, source)).toEqual({value:undefined});
+    expect(await call(globals.structuredClone, source)).toEqual({value:undefined});
     expect(writes).toBe(0);
   });
 
-  it.each(["object", "array", "map"])("does not invoke accessors while validating cloneability (%s)", kind => {
+  it.each(["object", "array", "map"])("does not invoke accessors while validating cloneability (%s)", async kind => {
     const globals = createMiscGlobals({ budget: new Budget() });
     const source = {} as Record<string, SandboxValue>;
     let reads = 0;
@@ -177,7 +177,7 @@ describe("createMiscGlobals", () => {
     });
 
     const input = kind === "array" ? [source] : kind === "map" ? createSandboxMap([[1, source]]) : source;
-    expect(() => call(globals.structuredClone, input)).toThrowError(
+    await expect(call(globals.structuredClone, input)).rejects.toThrowError(
       "Unsupported sandbox value at <root>.value: accessor property"
     );
     expect(reads).toBe(0);
@@ -190,6 +190,6 @@ function nestedArrays(depth: number): SandboxValue {
   return value;
 }
 
-function call(closure: SandboxClosure, ...args: SandboxValue[]): SandboxValue {
-  return closure.call(args) as SandboxValue;
+function call(closure: SandboxClosure, ...args: SandboxValue[]): SandboxValue | Promise<SandboxValue> {
+  return closure.call(args);
 }

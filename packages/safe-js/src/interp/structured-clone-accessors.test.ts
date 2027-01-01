@@ -55,3 +55,21 @@ it("preserves the existing error brand when a getter returns an error", async ()
   const source = 'const copy=structuredClone({get value(){return new TypeError("message")}});return [copy.value instanceof Error,copy.value.name]';
   expect(await run(source)).toMatchObject({ok:true,returnValue:Function(source)()});
 });
+
+it("returns values and throws errors before the next guest promise job", async () => {
+  const source = `
+    const events = [];
+    Promise.resolve().then(() => events.push("job"));
+    const copy = structuredClone({get value() {events.push("getter"); return 7;}});
+    events.push("value:" + copy.value);
+    try {structuredClone(() => {}); events.push("missed");}
+    catch (error) {events.push(error.name);}
+    events.push("after");
+    await 0;
+    return [events, copy instanceof Promise];
+  `;
+  expect(await run(source)).toMatchObject({
+    ok: true,
+    returnValue: [["getter", "value:7", "DataCloneError", "after", "job"], false]
+  });
+});

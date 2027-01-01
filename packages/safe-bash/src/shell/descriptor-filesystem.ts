@@ -1,4 +1,4 @@
-import { FsError, type FuseAttributes, type FuseFileSystem, type FsOptions } from "../contracts/index.js";
+import { createOutputOperation, FsError, type FuseAttributes, type FuseFileSystem, type FsOptions } from "../contracts/index.js";
 import { readBytes, writeBytes } from "../contracts/io.js";
 import { compareFuseInodes, createDeviceFuseFileSystem, resolveFusePath, type FuseDescriptorSource } from "@poe-code/safe-fs/runtime-core";
 import type { Descriptor, IO } from "./runtime.js";
@@ -96,6 +96,8 @@ export function descriptorFileSystem(fs: FuseFileSystem, io: Pick<IO, "stdin" | 
         if (!entry.file && options.special !== "character") throw new FsError("ENOTSUP");
         const controller = new AbortController();
         const signal = options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal;
+        // A borrowed output reports failure to its command without cancelling sibling outputs.
+        const output = access !== "read" && entry.output ? createOutputOperation({ signal }, entry.output) : undefined;
         let iterator: ReturnType<typeof readBytes> | undefined;
         let pendingBytes = new Uint8Array();
         let position = 0n;
@@ -168,10 +170,10 @@ export function descriptorFileSystem(fs: FuseFileSystem, io: Pick<IO, "stdin" | 
             const writing = turn.then(async () => {
               check(writeOptions);
               signal.throwIfAborted();
-              if (closing || !entry.output) throw new FsError("EBADF");
+              if (closing || !output) throw new FsError("EBADF");
               if (offset !== position) throw new FsError("ESPIPE");
               const combined = writeOptions.signal ? AbortSignal.any([signal, writeOptions.signal]) : signal;
-              await writeBytes(entry.output, bytes, combined);
+              await writeBytes(output.output, bytes, combined);
               position += BigInt(bytes.byteLength);
               return bytes.byteLength;
             });
@@ -182,14 +184,14 @@ export function descriptorFileSystem(fs: FuseFileSystem, io: Pick<IO, "stdin" | 
             const writing = turn.then(async () => {
               check(writeOptions);
               signal.throwIfAborted();
-              if (closing || !entry.output) throw new FsError("EBADF");
+              if (closing || !output) throw new FsError("EBADF");
               const combined = writeOptions.signal ? AbortSignal.any([signal, writeOptions.signal]) : signal;
               if (entry.file) {
                 const receipt = await entry.file.append(bytes, { signal: combined });
                 position = receipt.position ?? position + BigInt(receipt.count);
                 return receipt;
               }
-              await writeBytes(entry.output, bytes, combined);
+              await writeBytes(output.output, bytes, combined);
               position += BigInt(bytes.byteLength);
               return { count: bytes.byteLength };
             });
@@ -201,7 +203,8 @@ export function descriptorFileSystem(fs: FuseFileSystem, io: Pick<IO, "stdin" | 
               controller.abort(new FsError("EBADF"));
               await turn;
               pendingBytes = new Uint8Array();
-              await iterator?.return(undefined);
+              try { await iterator?.return(undefined); }
+              finally { await output?.close(); }
             })();
           },
         };

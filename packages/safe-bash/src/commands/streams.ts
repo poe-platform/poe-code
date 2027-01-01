@@ -768,9 +768,13 @@ export function streamCommands(maxTeeTargets = Infinity, maxTailFollowHandles = 
               context.signal.throwIfAborted();
               await target.abort(error);
               targets.delete(target);
-              exitCode = 1;
-              await diagnostic(context, error);
-              if (exitOnError) return { exitCode };
+              const brokenPipe = error instanceof FsError && error.code === "EPIPE";
+              if (brokenPipe && errorMode === undefined) throw error;
+              if (!brokenPipe || errorMode === "warn" || errorMode === "exit") {
+                await diagnostic(context, error);
+                exitCode = 1;
+                if (exitOnError) return { exitCode };
+              }
             }
           }
           if (!stdoutActive && targets.size === 0) break;

@@ -412,7 +412,10 @@ class RealmState {
   captureArguments: RealmBridge["captureArguments"] = (operation, args, copy, journal) => {
     const queued = schedulesHostCallbacks(operation);
     const from = this.retainedOperations.get(operation)?.from ?? args.length;
-    const owned = this.callbackOperations.has(operation) ? new Map<SandboxClosure, Callback>() : undefined;
+    // Completed-call reconnection never exposes these temporary wrappers to the host.
+    const owned = this.callbackOperations.has(operation) || journal?.record !== undefined &&
+      (journal.record.lifecycle === "settled" || journal.record.lifecycle === "consumed")
+      ? new Map<SandboxClosure, Callback>() : undefined;
     const captured: GuestReference[] = [];
     const rollback = () => {
       for (const reference of captured) {

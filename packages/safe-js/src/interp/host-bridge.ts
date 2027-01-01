@@ -476,6 +476,8 @@ function wrapCallerInjectedFunction(
             "Restored host operation requires its recovery declaration.");
         const stackFrames = context?.stack ?? [];
         const callbacks: HostCallbacks = {
+          record: context?.restoredHostCall === undefined ? undefined
+            : hostCalls?.records.find(record => record.id === context?.restoredHostCall?.id),
           ...(schedulesHostCallbacks(callable) ? { schedule: captureJobScheduler() } : {}),
           journal: hostCalls,
           entries: new Map(),
@@ -926,7 +928,7 @@ function executeHostCall(
               );
             }
           };
-    if (record.retainedCount !== undefined) transferArguments?.();
+    transferArguments?.();
     const outcome = hostCalls.reconcile(record, context).finally(() => {
       active = false;
     });

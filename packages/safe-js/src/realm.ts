@@ -319,6 +319,7 @@ class RealmState {
     };
     this.resources = {
       signal: this.controller.signal,
+      promiseTracker: this.tracker,
       referenceReleases: this.referenceReleases,
       identifyHostReference: value => {
         const shared = this.sharedReferences.get(value);

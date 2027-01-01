@@ -1024,9 +1024,10 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
       }
     }
   };
-  const result = withRunResources(options.signal, () =>
-    withSandboxPromiseRejectionTracker(promiseTracker, execute)
-  ).catch(async (error: unknown) => {
+  const result = withRunResources(options.signal, () => {
+    runResources.getStore()!.promiseTracker = promiseTracker;
+    return withSandboxPromiseRejectionTracker(promiseTracker, execute);
+  }).catch(async (error: unknown) => {
     if (completedSnapshot !== undefined) {
       try {
         await createSnapshotScheduler<RunSnapshot>(options).write(completedSnapshot);

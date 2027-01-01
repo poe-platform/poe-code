@@ -7,6 +7,7 @@ import type { ErrorSourceSpan } from "../error/shape.js";
 import { isFatalSandboxError } from "./budget.js";
 import { getJobAttribution, withJobAttribution } from "./jobs.js";
 import { promiseStates } from "./promise-state.js";
+import { runResources } from "./resources.js";
 import type { SandboxPromise, SandboxValue } from "./values.js";
 
 type TrackedPromise = {
@@ -144,7 +145,7 @@ export class SandboxPromiseRejectionTracker {
 
     for (const record of this.records) {
       if (
-        record.rejected && !record.observed &&
+        record.rejected && !record.observed && !observedSandboxPromises.has(record.promise) &&
         (owner === undefined || record.owner === undefined || record.owner === owner ||
           !this.activeOperations.has(record.owner))
       ) {
@@ -194,14 +195,14 @@ export const observedSandboxPromises = new WeakSet<SandboxPromise>();
 export function observeSandboxPromise(promise: SandboxPromise, represented = false): void {
   observedSandboxPromises.add(promise);
   if (!represented) unrepresentedPromiseContinuations.add(promise);
-  activePromiseTracker.getStore()?.observe(promise);
+  (activePromiseTracker.getStore() ?? runResources.getStore()?.promiseTracker)?.observe(promise);
 }
 
 export function trackSandboxPromise(
   promise: SandboxPromise,
   outcome?: Promise<SandboxValue>
 ): void {
-  activePromiseTracker.getStore()?.track(promise, outcome);
+  (activePromiseTracker.getStore() ?? runResources.getStore()?.promiseTracker)?.track(promise, outcome);
 }
 
 export function withSandboxPromiseRejectionTracker<TResult>(

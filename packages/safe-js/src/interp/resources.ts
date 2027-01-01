@@ -14,6 +14,7 @@ export type RunResources = {
   // Cancellation is catchable; suspended references survive until disposal.
   referenceReleases: Set<() => void>;
   queuedPromiseJobs?: Set<import("./values.js").SandboxPromise | import("./values.js").SandboxClosure>;
+  promiseTracker?: import("./promise-tracker.js").SandboxPromiseRejectionTracker;
   reportError?: (reason: unknown) => void;
   add(close: () => Promise<void>): void | (() => void);
 };

@@ -82,6 +82,7 @@ export function createPendingPromiseCapability(budget: Budget, context?: Sandbox
     fulfill = resolve;
     reject = rejectPromise;
   }), {span: context?.span, synchronousPrefix, ...hostCall});
+  context?.execution?.resources?.promiseTracker?.track(promise);
   const prototype = getSandboxPrototype(promise, budget);
   if (prototype !== null) setSandboxPrototype(promise, prototype, budget);
   const resolverState = {promise, settled: false};
@@ -1084,6 +1085,7 @@ function createRejectedSandboxPromise(
   // Mark the host promise as handled immediately while preserving its rejected state for sandbox await.
   promise.catch(() => undefined);
   const result = createSandboxPromise(promise, { span: context?.span });
+  context?.execution?.resources?.promiseTracker?.track(result);
   const prototype = getSandboxPrototype(result, budget);
   if (prototype !== null) setSandboxPrototype(result, prototype, budget);
   return result;

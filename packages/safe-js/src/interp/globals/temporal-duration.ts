@@ -20,6 +20,7 @@ import type { DurationSettings } from "../intl-durationformat.js";
 import { totalTemporalDuration } from "./temporal-duration-total.js";
 import { readTemporalRelativeTo } from "./temporal-relative-to.js";
 import { roundTemporalDuration } from "./temporal-duration-round.js";
+import type { TemporalFieldState, TemporalInputState } from "./temporal-input-state.js";
 
 export function createTemporalDurationConstructor(realmBudget: Budget): SandboxClosure {
   const prototype = createIntrinsicObject();
@@ -70,21 +71,39 @@ export function createTemporalDurationConstructor(realmBudget: Budget): SandboxC
   const compare = createSandboxClosure({ guest: true, sandbox: true, name: "compare", length: 2,
     call: async ([one, two, options], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-      let first: TemporalBackend.Duration | undefined;
-      let second: TemporalBackend.Duration | undefined;
-      let current: SandboxValue;
-      const release = retainValues(budget, () => [one, two, options, first, second, current]);
+      const frame = context?.reflectionFrame;
+      const state = (frame === undefined ? {phase: "first"} : frame.state ??= {phase: "first"}) as {
+        phase: string; first?: SandboxValue; second?: SandboxValue; duration?: TemporalDurationInputState;
+        current?: SandboxValue; field?: TemporalFieldState; input?: TemporalInputState;
+      };
+      const release = retainValues(budget, () => [one, two, options, state as unknown as SandboxValue]);
       try {
-        first = await readTemporalDuration(one, budget, context);
-        second = await readTemporalDuration(two, budget, context);
-        if (options !== undefined && (options === null || typeof options !== "object"))
-          throw new TypeError("Duration compare options must be an object.");
-        current = options === undefined ? undefined : await sandboxGetProperty(options, "relativeTo", options, budget, context);
-        const relativeTo = await readTemporalRelativeTo(current, budget, context);
-        return TemporalBackend.Duration.compare(first, second, { relativeTo });
+        while (state.phase === "first" || state.phase === "second") {
+          const duration = await readTemporalDuration(state.phase === "first" ? one : two, budget, context,
+            state.duration ??= {phase: "input", index: 0, cursor: 0, fields: Object.create(null)});
+          state[state.phase] = createSandboxTemporalDuration(Object.fromEntries(temporalDurationFieldNames.map(name => [name, duration[name]])));
+          delete state.duration;
+          state.phase = state.phase === "first" ? "second" : "relative-get";
+        }
+        if (state.phase === "relative-get") {
+          if (options !== undefined && (options === null || typeof options !== "object"))
+            throw new TypeError("Duration compare options must be an object.");
+          const field = state.field ??= {phase: "get", cursor: 0};
+          state.current = options === undefined ? undefined
+            : await sandboxGetProperty(options, "relativeTo", options, budget, context, undefined, field.property ??= {phase: "init"});
+          delete state.field;
+          state.phase = "relative";
+        }
+        const relativeTo = await readTemporalRelativeTo(state.current, budget, context,
+          state.input ??= {phase: "input", index: 0, cursor: 0, normalized: Object.create(null)});
+        return TemporalBackend.Duration.compare(temporalDurationFields(state.first), temporalDurationFields(state.second), { relativeTo });
+      } catch (error) {
+        if (frame !== undefined && isFatalSandboxError(error)) resumableBudgetErrors.add(error);
+        throw error;
       } finally { release(); }
     }
   });
+  reflectionMethods.set(compare, "Temporal.Duration.compare");
   Object.defineProperty(materializeFunctionProperties(constructor), "compare", { value: compare, writable: true, configurable: true });
   methods.push(compare);
   const total = createSandboxClosure({ guest: true, sandbox: true, name: "total", length: 1,

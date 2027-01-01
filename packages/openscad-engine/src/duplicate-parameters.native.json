@@ -1,0 +1,300 @@
+[
+  {
+    "source": "module m(a=10,a=20,b=30)echo(a,b);m();",
+    "echoes": [
+      "ECHO: 10, 30"
+    ],
+    "warnings": []
+  },
+  {
+    "source": "module m(a=10,a=20,b=30)echo(a,b);m(1);",
+    "echoes": [
+      "ECHO: 1, 30"
+    ],
+    "warnings": []
+  },
+  {
+    "source": "module m(a=10,a=20,b=30)echo(a,b);m(1,2);",
+    "echoes": [
+      "ECHO: 2, 30"
+    ],
+    "warnings": []
+  },
+  {
+    "source": "module m(a=10,a=20,b=30)echo(a,b);m(1,2,3);",
+    "echoes": [
+      "ECHO: 2, 3"
+    ],
+    "warnings": []
+  },
+  {
+    "source": "module m(a=10,a=20,b=30)echo(a,b);m(a=4);",
+    "echoes": [
+      "ECHO: 4, 30"
+    ],
+    "warnings": []
+  },
+  {
+    "source": "module m(a=10,a=20,b=30)echo(a,b);m(1,a=4);",
+    "echoes": [
+      "ECHO: 4, 30"
+    ],
+    "warnings": [
+      "argument \"a\" overrides positional argument"
+    ]
+  },
+  {
+    "source": "module m(a=10,a=20,b=30)echo(a,b);m(a=4,1);",
+    "echoes": [
+      "ECHO: 4, 1"
+    ],
+    "warnings": []
+  },
+  {
+    "source": "module m(a=10,a=20,b=30)echo(a,b);m(a=4,1,2);",
+    "echoes": [
+      "ECHO: 4, 1"
+    ],
+    "warnings": [
+      "Too many unnamed arguments supplied"
+    ]
+  },
+  {
+    "source": "module m(a=10,a=20,b=30)echo(a,b);m(b=9,1,2);",
+    "echoes": [
+      "ECHO: 2, 9"
+    ],
+    "warnings": []
+  },
+  {
+    "source": "module m(a=10,a=20,b=30)echo(a,b);m(1,b=9,2);",
+    "echoes": [
+      "ECHO: 2, 9"
+    ],
+    "warnings": []
+  },
+  {
+    "source": "module m(a=10,a=20,b=30)echo(a,b);m(a=4,a=5,1);",
+    "echoes": [
+      "ECHO: 5, 1"
+    ],
+    "warnings": [
+      "argument \"a\" supplied more than once"
+    ]
+  },
+  {
+    "source": "module m(a=10,a=20,b=30)echo(a,b);m(1,2,a=4,b=9);",
+    "echoes": [
+      "ECHO: 4, 9"
+    ],
+    "warnings": [
+      "argument \"a\" overrides positional argument"
+    ]
+  },
+  {
+    "source": "function f(a=10,a=20,b=30)=[a,b];echo(f());",
+    "echoes": [
+      "ECHO: [10, 30]"
+    ],
+    "warnings": []
+  },
+  {
+    "source": "function f(a=10,a=20,b=30)=[a,b];echo(f(1));",
+    "echoes": [
+      "ECHO: [1, 30]"
+    ],
+    "warnings": []
+  },
+  {
+    "source": "function f(a=10,a=20,b=30)=[a,b];echo(f(1,2));",
+    "echoes": [
+      "ECHO: [2, 30]"
+    ],
+    "warnings": []
+  },
+  {
+    "source": "function f(a=10,a=20,b=30)=[a,b];echo(f(1,2,3));",
+    "echoes": [
+      "ECHO: [2, 3]"
+    ],
+    "warnings": []
+  },
+  {
+    "source": "function f(a=10,a=20,b=30)=[a,b];echo(f(a=4));",
+    "echoes": [
+      "ECHO: [4, 30]"
+    ],
+    "warnings": []
+  },
+  {
+    "source": "function f(a=10,a=20,b=30)=[a,b];echo(f(1,a=4));",
+    "echoes": [
+      "ECHO: [4, 30]"
+    ],
+    "warnings": [
+      "argument \"a\" overrides positional argument"
+    ]
+  },
+  {
+    "source": "function f(a=10,a=20,b=30)=[a,b];echo(f(a=4,1));",
+    "echoes": [
+      "ECHO: [4, 1]"
+    ],
+    "warnings": []
+  },
+  {
+    "source": "function f(a=10,a=20,b=30)=[a,b];echo(f(a=4,1,2));",
+    "echoes": [
+      "ECHO: [4, 1]"
+    ],
+    "warnings": [
+      "Too many unnamed arguments supplied"
+    ]
+  },
+  {
+    "source": "function f(a=10,a=20,b=30)=[a,b];echo(f(b=9,1,2));",
+    "echoes": [
+      "ECHO: [2, 9]"
+    ],
+    "warnings": []
+  },
+  {
+    "source": "function f(a=10,a=20,b=30)=[a,b];echo(f(1,b=9,2));",
+    "echoes": [
+      "ECHO: [2, 9]"
+    ],
+    "warnings": []
+  },
+  {
+    "source": "function f(a=10,a=20,b=30)=[a,b];echo(f(a=4,a=5,1));",
+    "echoes": [
+      "ECHO: [5, 1]"
+    ],
+    "warnings": [
+      "argument \"a\" supplied more than once"
+    ]
+  },
+  {
+    "source": "function f(a=10,a=20,b=30)=[a,b];echo(f(1,2,a=4,b=9));",
+    "echoes": [
+      "ECHO: [4, 9]"
+    ],
+    "warnings": [
+      "argument \"a\" overrides positional argument"
+    ]
+  },
+  {
+    "source": "f=function(a=10,a=20,b=30)[a,b];echo(f());",
+    "echoes": [
+      "ECHO: [10, 30]"
+    ],
+    "warnings": []
+  },
+  {
+    "source": "f=function(a=10,a=20,b=30)[a,b];echo(f(1));",
+    "echoes": [
+      "ECHO: [1, 30]"
+    ],
+    "warnings": []
+  },
+  {
+    "source": "f=function(a=10,a=20,b=30)[a,b];echo(f(1,2));",
+    "echoes": [
+      "ECHO: [2, 30]"
+    ],
+    "warnings": []
+  },
+  {
+    "source": "f=function(a=10,a=20,b=30)[a,b];echo(f(1,2,3));",
+    "echoes": [
+      "ECHO: [2, 3]"
+    ],
+    "warnings": []
+  },
+  {
+    "source": "f=function(a=10,a=20,b=30)[a,b];echo(f(a=4));",
+    "echoes": [
+      "ECHO: [4, 30]"
+    ],
+    "warnings": []
+  },
+  {
+    "source": "f=function(a=10,a=20,b=30)[a,b];echo(f(1,a=4));",
+    "echoes": [
+      "ECHO: [4, 30]"
+    ],
+    "warnings": [
+      "argument \"a\" overrides positional argument"
+    ]
+  },
+  {
+    "source": "f=function(a=10,a=20,b=30)[a,b];echo(f(a=4,1));",
+    "echoes": [
+      "ECHO: [4, 1]"
+    ],
+    "warnings": []
+  },
+  {
+    "source": "f=function(a=10,a=20,b=30)[a,b];echo(f(a=4,1,2));",
+    "echoes": [
+      "ECHO: [4, 1]"
+    ],
+    "warnings": [
+      "Too many unnamed arguments supplied"
+    ]
+  },
+  {
+    "source": "f=function(a=10,a=20,b=30)[a,b];echo(f(b=9,1,2));",
+    "echoes": [
+      "ECHO: [2, 9]"
+    ],
+    "warnings": []
+  },
+  {
+    "source": "f=function(a=10,a=20,b=30)[a,b];echo(f(1,b=9,2));",
+    "echoes": [
+      "ECHO: [2, 9]"
+    ],
+    "warnings": []
+  },
+  {
+    "source": "f=function(a=10,a=20,b=30)[a,b];echo(f(a=4,a=5,1));",
+    "echoes": [
+      "ECHO: [5, 1]"
+    ],
+    "warnings": [
+      "argument \"a\" supplied more than once"
+    ]
+  },
+  {
+    "source": "f=function(a=10,a=20,b=30)[a,b];echo(f(1,2,a=4,b=9));",
+    "echoes": [
+      "ECHO: [4, 9]"
+    ],
+    "warnings": [
+      "argument \"a\" overrides positional argument"
+    ]
+  },
+  {
+    "source": "module m(a=echo(\"first\")1,a=echo(\"second\")2,b=3)echo(a,b);\nm();m(9);m(a=8);\nmodule n(a,a=4,b=7)echo(a,b);n();n(9);n(9,8);\nmodule p(a=1,b=2,a=3)echo(a,b);p();p(10,20,30);p(10,a=40,20);p(a=40,10,20);\nfunction f(a=echo(\"first f\")1,a=echo(\"second f\")2) = a;\necho(f());\n",
+    "echoes": [
+      "ECHO: \"first\"",
+      "ECHO: 1, 3",
+      "ECHO: 9, 3",
+      "ECHO: 8, 3",
+      "ECHO: undef, 7",
+      "ECHO: 9, 7",
+      "ECHO: 8, 7",
+      "ECHO: 1, 2",
+      "ECHO: 30, 20",
+      "ECHO: 40, 20",
+      "ECHO: 40, 10",
+      "ECHO: \"first f\"",
+      "ECHO: 1"
+    ],
+    "warnings": [
+      "argument \"a\" overrides positional argument",
+      "Too many unnamed arguments supplied"
+    ]
+  }
+]

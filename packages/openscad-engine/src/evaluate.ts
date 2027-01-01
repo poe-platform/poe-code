@@ -243,19 +243,25 @@ class Evaluator {
     const scope = newScope(definition, caller);
     const values = yield* this.arguments(args, caller);
     const supplied = new Map<string, ScadValue>();
+    const named = new Set<string>();
     const declared = new Set(parameters.map(parameter => parameter.name));
     let position = 0;
     const positional = receiver ? parameters.filter(parameter => parameter.name !== "this") : parameters;
     for (const argument of values) {
-      while (position < positional.length && supplied.has(positional[position]!.name)) position++;
+      while (position < positional.length && named.has(positional[position]!.name)) position++;
       const name = argument.name ?? positional[position++]?.name;
-      if (name === undefined) { this.warn("Too many positional arguments"); continue; }
-      if (supplied.has(name)) this.warn(`argument "${name}" supplied more than once`);
-      else if (!name.startsWith("$") && !declared.has(name)) this.warn(`variable "${name}" not specified as parameter`);
+      if (name === undefined) { this.warn("Too many unnamed arguments supplied"); continue; }
+      if (argument.name !== undefined) {
+        if (named.has(name)) this.warn(`argument "${name}" supplied more than once`);
+        else if (supplied.has(name)) this.warn(`argument "${name}" overrides positional argument`);
+        else if (!name.startsWith("$") && !declared.has(name)) this.warn(`variable "${name}" not specified as parameter`);
+        named.add(name);
+      }
       supplied.set(name, argument.value);
     }
     for (const parameter of parameters) {
       if (receiver && parameter.name === "this") { scope.values.set("this",receiver); continue; }
+      if (scope.values.has(parameter.name)) continue;
       scope.values.set(parameter.name, supplied.has(parameter.name) ? supplied.get(parameter.name)
         : parameter.value ? yield* this.expression(parameter.value, newScope(definition, caller)) : undefined);
     }

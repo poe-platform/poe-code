@@ -6,6 +6,8 @@ import {objectToPrimitive,sandboxString,type PrimitiveConversionState} from "./s
 import type {SandboxCallContext,SandboxClosure,SandboxValue} from "./values.js";
 
 export const reflectionPaths = {
+  "Temporal.PlainYearMonth.until": ["PlainYearMonth", "prototype", "until"],
+  "Temporal.PlainYearMonth.since": ["PlainYearMonth", "prototype", "since"],
   "Temporal.PlainYearMonth.add": ["PlainYearMonth", "prototype", "add"],
   "Temporal.PlainYearMonth.subtract": ["PlainYearMonth", "prototype", "subtract"],
   "Temporal.ZonedDateTime.add": ["ZonedDateTime", "prototype", "add"],
@@ -538,6 +540,8 @@ export const reflectionPaths = {
 export type ReflectionOperation=keyof typeof reflectionPaths | "Host.output" | "Host.await" | "Proxy.apply" | "Proxy.construct" | "Bound.construct" | "Class.construct" | "Function.construct" | "Import" | "Promise.fulfill" | "Promise.aggregate" | "Promise.finally" | "AsyncCleanup" | "Scope.dispose" | "Class.heritage" | "Class.key" | "AsyncGenerator.resume";
 // These operations retain their own progress when a step limit interrupts native work.
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
+  "Temporal.PlainYearMonth.until",
+  "Temporal.PlainYearMonth.since",
   "Temporal.PlainYearMonth.add",
   "Temporal.PlainYearMonth.subtract",
   "Temporal.ZonedDateTime.add",

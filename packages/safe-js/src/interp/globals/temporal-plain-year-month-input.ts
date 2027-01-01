@@ -13,10 +13,10 @@ import type { SandboxCallContext, SandboxValue } from "../values.js";
 import { readTemporalCalendarWithISODefault, validateTemporalEra } from "./temporal-calendar-identifier.js";
 import { readTemporalInputField, readTemporalInputOption, type TemporalInputState } from "./temporal-input-state.js";
 
-export async function readTemporalPlainYearMonth(input: SandboxValue, options: SandboxValue, budget: Budget, context?: SandboxCallContext, baseFields?: TemporalPlainYearMonthFields) {
+export async function readTemporalPlainYearMonth(input: SandboxValue, options: SandboxValue, budget: Budget, context?: SandboxCallContext, baseFields?: TemporalPlainYearMonthFields, progress?: TemporalInputState<TemporalPlainYearMonthFields>) {
   const frame = context?.reflectionFrame;
   const saved = frame?.operation === "Temporal.PlainYearMonth.from" || frame?.operation === "Temporal.PlainYearMonth.with" ? frame : undefined;
-  const state = (saved?.state ?? {phase: "init", index: 0, cursor: 0, normalized: Object.create(null)}) as TemporalInputState<TemporalPlainYearMonthFields>;
+  const state = (progress ?? saved?.state ?? {phase: "init", index: 0, cursor: 0, normalized: Object.create(null)}) as TemporalInputState<TemporalPlainYearMonthFields>;
   if (saved !== undefined) saved.state = state as unknown as SandboxValue;
   const normalized = state.normalized;
   const release = retainValues(budget, () => [input, options, state, baseFields]);

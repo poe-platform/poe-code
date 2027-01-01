@@ -19,7 +19,7 @@ import { readTemporalPlainYearMonth } from "./temporal-plain-year-month-input.js
 import { createSandboxTemporalPlainDate, hostTemporalPlainDateFields } from "../temporal-plain-date.js";
 import { readTemporalDuration, type TemporalDurationInputState } from "./temporal-duration-input.js";
 import { createSandboxTemporalDuration, temporalDurationFieldNames } from "../temporal-duration.js";
-import { readTemporalDifferenceOptions } from "./temporal-difference-options.js";
+import { readTemporalDifferenceOptions, type TemporalDifferenceOptionsState } from "./temporal-difference-options.js";
 
 export function createTemporalPlainYearMonthConstructor(realmBudget: Budget, prototype: SandboxObject, plainDatePrototype: object, durationPrototype: object): SandboxClosure {
   const constructor: SandboxClosure = createSandboxClosure({
@@ -125,23 +125,35 @@ export function createTemporalPlainYearMonthConstructor(realmBudget: Budget, pro
       call: async ([other, options], context) => {
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const fields = temporalPlainYearMonthFields(context?.thisValue);
-        let otherFields: TemporalPlainYearMonthFields | undefined;
-        let result: SandboxValue;
-        const release = retainValues(budget, () => [fields, other, options, otherFields, result]);
+        const frame = context?.reflectionFrame;
+        const state = (frame?.state ?? {phase: "input", input: {phase: "init", index: 0, cursor: 0, normalized: Object.create(null)}, index: 0, normalized: Object.create(null)}) as TemporalDifferenceOptionsState & {
+          phase: "input" | "options" | "install"; input: TemporalInputState<TemporalPlainYearMonthFields>;
+          result?: SandboxValue; lookup?: {value?: SandboxValue; depth?: number};
+        };
+        if (frame !== undefined) frame.state = state as unknown as SandboxValue;
+        const release = retainValues(budget, () => [fields, other, options, state]);
         try {
-          otherFields = temporalPlainYearMonthFields(await readTemporalPlainYearMonth(other, undefined, budget, context));
-          if (fields.calendar !== otherFields.calendar) throw new RangeError("PlainYearMonth difference requires matching calendars.");
-          const normalized = await readTemporalDifferenceOptions(options, budget, context);
-          const value = new Backend.PlainYearMonth(fields.isoYear, fields.isoMonth, fields.calendar, fields.isoDay);
-          const otherValue = new Backend.PlainYearMonth(otherFields.isoYear, otherFields.isoMonth, otherFields.calendar, otherFields.isoDay);
-          const duration = value[name](otherValue, normalized);
-          result = createSandboxTemporalDuration(Object.fromEntries(temporalDurationFieldNames.map(field => [field, duration[field]])));
-          setSandboxPrototype(result, durationPrototype, budget);
-          createDataCheckpoint(budget, context)(result, 0, true);
-          return result;
+          if (state.phase === "input") {
+            const otherFields = temporalPlainYearMonthFields(await readTemporalPlainYearMonth(other, undefined, budget, context, undefined, state.input));
+            if (fields.calendar !== otherFields.calendar) throw new RangeError("PlainYearMonth difference requires matching calendars.");
+            state.phase = "options";
+          }
+          if (state.phase === "options") {
+            const normalized = await readTemporalDifferenceOptions(options, budget, context, state);
+            const otherFields = temporalPlainYearMonthFields(state.input.result);
+            const value = new Backend.PlainYearMonth(fields.isoYear, fields.isoMonth, fields.calendar, fields.isoDay);
+            const otherValue = new Backend.PlainYearMonth(otherFields.isoYear, otherFields.isoMonth, otherFields.calendar, otherFields.isoDay);
+            const duration = value[name](otherValue, normalized);
+            state.result = createSandboxTemporalDuration(Object.fromEntries(temporalDurationFieldNames.map(field => [field, duration[field]])));
+            state.phase = "install";
+          }
+          setSandboxPrototype(state.result as object, durationPrototype, budget, true, state.lookup ??= {});
+          createDataCheckpoint(budget, context)(state.result!, 0, true);
+          return state.result!;
         } finally { release(); }
       }
     });
+    reflectionMethods.set(method, `Temporal.PlainYearMonth.${name}`);
     Object.defineProperty(prototype, name, { value: method, writable: true, configurable: true });
     methods.push(method);
   }

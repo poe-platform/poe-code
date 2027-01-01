@@ -3,6 +3,32 @@ mod tests {
     use super::*;
 
     #[test]
+    fn dark_circuit_keeps_its_canvas_and_mono_readout() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="300" height="60" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"><rect width="100%" height="100%" rx="12" fill="#0b1120"/><text x="24" y="32" fill="#f8fafc">Circuit</text><text x="210" y="32" fill="#94a3b8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">10 ms</text></svg>"##;
+        let result = DrawingStyle::sketch().apply(svg.into(), 65536).unwrap();
+        assert!(result.contains("background-color:#0b1120"));
+        assert!(result.contains("ui-monospace, SFMono-Regular, Menlo, monospace"));
+        assert!(result.contains("#f8fafc") && result.contains("#94a3b8"));
+        assert_eq!(result.matches("@font-face").count(), 1);
+    }
+
+    #[test]
+    fn reapplying_sketch_reuses_the_embedded_face() {
+        let style = DrawingStyle::sketch();
+        let svg = style
+            .apply("<svg><text>Hi</text></svg>".into(), 65536)
+            .unwrap();
+        assert_eq!(
+            style
+                .apply(svg, 65536)
+                .unwrap()
+                .matches("@font-face")
+                .count(),
+            1
+        );
+    }
+
+    #[test]
     fn gallery_ink_is_embedded_once_and_counts_toward_the_byte_limit() {
         let style = DrawingStyle::sketch();
         assert_eq!(
@@ -32,6 +58,9 @@ mod tests {
     fn embeds_only_for_text_using_gallery_ink() {
         for svg in [
             "<svg/>",
+            "<svg><text font-family='My Hand, Arial, sans-serif'>Hi</text></svg>",
+            "<svg><text><tspan font-family='monospace'>42</tspan></text></svg>",
+            "<svg><text> </text><text/></svg>",
             "<svg><rect width='20' height='10'/></svg>",
             "<svg><!-- <text>Hello</text> --><defs><text>Hidden</text></defs></svg>",
             "<svg><text font-family='Custom Hand'>Hello</text></svg>",
@@ -255,6 +284,27 @@ impl DrawingStyle {
                 return Err("Drawing style colors must be #RRGGBB".into());
             }
         }
+        // Both the circuit and Mermaid renderers paint their canvas first.
+        let mut dark;
+        let style = if self.paper.as_deref() == Some("#ffffff")
+            && svg
+                .split_once("<rect ")
+                .and_then(|(_, rest)| rest.split_once('>'))
+                .is_some_and(|(rect, _)| {
+                    rect.contains("fill=\"#0b1120\"") || rect.contains("fill='#0b1120'")
+                }) {
+            dark = self.clone();
+            dark.paper = Some("#0b1120".into());
+            if dark.ink.as_deref() == Some("#20232b") {
+                dark.ink = Some("#f8fafc".into());
+            }
+            if dark.fill.as_deref() == Some("#e2edff") {
+                dark.fill = Some("#1e293b".into());
+            }
+            &dark
+        } else {
+            self
+        };
         let mut out = String::with_capacity(svg.len());
         let mut cursor = 0;
         let mut state = self.seed;
@@ -263,7 +313,11 @@ impl DrawingStyle {
         let mut embed_font = false;
         while let Some(relative) = svg[cursor..].find('<') {
             let start = cursor + relative;
-            append(&mut out, &svg[cursor..start], limit)?;
+            let content = &svg[cursor..start];
+            embed_font |= stack.last().is_some_and(|f| {
+                f.gallery_ink && matches!(f.name, "text" | "tspan") && !content.trim().is_empty()
+            });
+            append(&mut out, content, limit)?;
             let end = tag_end(&svg, start).ok_or("Invalid renderer SVG tag")?;
             let tag = &svg[start..end];
             if tag.starts_with("<!") || tag.starts_with("<?") {
@@ -340,7 +394,7 @@ impl DrawingStyle {
                 let (changed, converted) = if protected || hit {
                     (tag.to_string(), false)
                 } else {
-                    self.tag(
+                    style.tag(
                         tag,
                         name,
                         name_end,
@@ -366,18 +420,8 @@ impl DrawingStyle {
                             .then_some(self.font_family.as_deref())
                             .flatten()
                     });
-                let gallery_ink = font.map_or_else(
-                    || stack.last().is_some_and(|f| f.gallery_ink),
-                    |font| {
-                        font.split(',').any(|family| {
-                            family
-                                .trim()
-                                .trim_matches(['\'', '"'])
-                                .eq_ignore_ascii_case("Gallery Ink")
-                        })
-                    },
-                );
-                embed_font |= !protected && !hit && gallery_ink && matches!(name, "text" | "tspan");
+                let gallery_ink =
+                    font.map_or_else(|| stack.last().is_some_and(|f| f.gallery_ink), gallery_ink);
                 append(&mut out, &changed, limit)?;
                 if !tag.trim_end_matches('>').trim_end().ends_with('/') {
                     if name == "svg" && stack.is_empty() && root_end.is_none() {
@@ -390,7 +434,7 @@ impl DrawingStyle {
                         fill: inherited_fill,
                         edge,
                         graph,
-                        gallery_ink,
+                        gallery_ink: !protected && !hit && gallery_ink,
                     });
                 }
             }
@@ -403,6 +447,9 @@ impl DrawingStyle {
                 include_str!("../assets/GalleryInk-Regular.css"),
                 "</style></defs>"
             );
+            if out.contains(include_str!("../assets/GalleryInk-Regular.css")) {
+                return Ok(out);
+            }
             if FONT.len() > limit.saturating_sub(out.len()) {
                 return Err("Diagram output byte limit exceeded".into());
             }
@@ -678,15 +725,25 @@ fn default_fill(color: &str) -> bool {
         "white" | "#fff" | "#ffffff" | "#ececff" | "#e8e8ff" | "#eff6ff" | "#edf5ff"
     )
 }
-fn default_font(font: &str) -> bool {
-    let font = font.to_ascii_lowercase();
-    font == "arial"
-        || font == "helvetica"
-        || font == "sans-serif"
-        || font == "serif"
-        || font.contains("arial,")
-        || font.contains("ui-sans-serif")
-        || font.contains("trebuchet")
+fn primary_font(font: &str) -> &str {
+    font.split(',')
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .trim_matches(['\'', '"'])
+        .trim_start_matches("&quot;")
+        .trim_end_matches("&quot;")
+        .trim_start_matches("&#39;")
+        .trim_end_matches("&#39;")
+}
+pub(crate) fn gallery_ink(font: &str) -> bool {
+    primary_font(font).eq_ignore_ascii_case("Gallery Ink")
+}
+pub(crate) fn default_font(font: &str) -> bool {
+    matches!(
+        primary_font(font).to_ascii_lowercase().as_str(),
+        "arial" | "helvetica" | "sans-serif" | "serif" | "inter" | "ui-sans-serif" | "trebuchet ms"
+    )
 }
 fn number(n: f64) -> String {
     let n = if n.abs() < 0.0005 { 0. } else { n };

@@ -972,6 +972,10 @@ fn gv_resolve_graph(graph: &GvDotGraph, options: &GvLayoutOptions) -> GvGraphMod
 }
 
 fn gv_text_width(text: &str, size: f64, font: Option<&str>) -> f64 {
+    if font.is_some_and(crate::style::gallery_ink) {
+        let units: u64 = text.chars().map(|c| u64::from(crate::mermaid::gallery_advance(c, false))).sum();
+        return units as f64 / 1000. * size;
+    }
     let font_lc = font.unwrap_or("Times-Roman").to_ascii_lowercase();
     let mono = font_lc.contains("mono") || font_lc.contains("courier");
     let sans = font_lc.contains("arial") || font_lc.contains("helvetica") || font_lc.contains("sans");
@@ -3789,6 +3793,9 @@ pub fn render_dot_svg_with_style(
     }
     let mut options = GvLayoutOptions::default();
     for (attrs, values) in [(&mut options.graph, graph), (&mut options.node, node), (&mut options.edge, edge)] {
+        if let Some(font) = style.font_family.as_deref().filter(|font| crate::style::gallery_ink(font)) {
+            attrs.insert("fontname", font);
+        }
         for &(name, value) in values {
             attrs.insert(name, value);
         }
@@ -3803,6 +3810,12 @@ pub fn render_dot_svg_with_style(
 
 #[cfg(test)]
 mod graphviz_unit_tests {
+    #[test]
+    fn gallery_ink_width_does_not_change_classic_dot_metrics() {
+        assert_eq!(super::gv_text_width("AAAA", 15., Some("Gallery Ink")), 47.04);
+        assert_eq!(super::gv_text_width("AAAA", 15., None), 40.02);
+    }
+
     use super::*;
 
     #[test]

@@ -180,6 +180,7 @@ pub struct Theme<'a> {
     pub numbers: BTreeMap<&'a str, f64>,
     colors: BTreeMap<&'a str, (String, [u8; 4])>,
     pub font: String,
+    pub(crate) gallery_ink: bool,
     pub mono_font: String,
 }
 
@@ -293,6 +294,7 @@ pub fn theme_tokens<'a>(
         mode,
         colors: BTreeMap::new(),
         numbers: BTreeMap::new(),
+        gallery_ink: false,
         font: "Inter, -apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, Roboto, Helvetica, Arial, sans-serif".into(),
         mono_font: "&#39;JetBrains Mono&#39;, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace".into(),
     };

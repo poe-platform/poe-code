@@ -62,3 +62,22 @@ fn short_segments_keep_their_terminals() {
         .unwrap();
     assert!(svg.contains("M 0 0 Q 4 -0.067 8 0"));
 }
+
+#[test]
+fn dark_flow_uses_gallery_advances_only_for_gallery_labels() {
+    let source = "---\nconfig:\n  theme: dark\n---\nflowchart LR\nA[AAAA] --> B[Done]";
+    let mut style = DrawingStyle::sketch();
+    let svg = render_mermaid_svg_with_style(source, 65536, &style).unwrap();
+    assert!(svg.contains("background-color:#0b1120"));
+    assert!(svg.contains("textLength=\"47.04\""));
+    assert_eq!(svg.matches("@font-face").count(), 1);
+
+    style.font_family = Some("Custom Hand, Arial, cursive".into());
+    let custom = render_mermaid_svg_with_style(source, 65536, &style).unwrap();
+    assert!(!custom.contains("textLength=\"47.04\""));
+    assert!(!custom.contains("@font-face"));
+    assert!(custom.contains("Custom Hand, Arial, cursive"));
+    let classic = render_mermaid_svg(source, 65536).unwrap();
+    assert!(!classic.contains("Gallery Ink"));
+    assert!(!classic.contains("textLength=\"47.04\""));
+}

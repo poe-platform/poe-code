@@ -184,7 +184,25 @@ fn nonnegative_number(value: f64) -> String {
         value.abs().to_string()
     }
 }
+// GalleryInk-Regular.woff2 advances in thousandths of an em, U+0020..U+007E.
+pub(crate) fn gallery_advance(c: char, bold: bool) -> u32 {
+    const WIDTHS: [u16; 95] = [
+        300, 280, 400, 710, 610, 750, 740, 230, 360, 360, 530, 620, 260, 460, 260, 500,
+        590, 365, 570, 560, 590, 570, 590, 550, 590, 590, 280, 280, 570, 620, 570, 570,
+        870, 784, 549, 670, 630, 557, 492, 692, 567, 310, 461, 555, 506, 784, 615, 766,
+        526, 781, 553, 550, 647, 645, 626, 931, 587, 565, 707, 360, 500, 360, 600, 600,
+        300, 573, 506, 511, 511, 523, 449, 449, 473, 196, 393, 489, 180, 823, 573, 580,
+        503, 521, 419, 447, 393, 552, 529, 837, 544, 525, 603, 440, 260, 440, 660,
+    ];
+    match c {
+        ' '..='~' => u32::from(WIDTHS[c as usize - 32]),
+        _ => advance(c, bold),
+    }
+}
 fn measure(s: &str, size: f64, bold: bool) -> f64 {
+    measure_with(s, size, bold, advance)
+}
+fn measure_with(s: &str, size: f64, bold: bool, advance: fn(char, bool) -> u32) -> f64 {
     let units = s.chars().map(|c| u64::from(advance(c, bold))).sum::<u64>() as f64;
     (units / 1000. * size * 100.).ceil() / 100.
 }
@@ -193,6 +211,16 @@ fn snap(v: f64) -> i32 {
 }
 #[cfg(test)]
 mod quote_tests {
+    #[test]
+    fn gallery_ink_wraps_at_real_advances() {
+        let classic = super::measure("AAAA", 15., false);
+        let (lines, width) = super::text_block_with("AAAA", 15., false, 45., 2, super::gallery_advance).unwrap();
+        assert_eq!(lines, ["AAA", "A"]);
+        assert_eq!(width, 35.28);
+        assert!(classic < 45.);
+        assert_eq!(super::measure_with("AAAA", 15., true, super::gallery_advance), 47.04);
+        assert_eq!(super::gallery_advance('漢', false), super::advance('漢', false));
+    }
     #[test]
     fn quote_escapes_are_decoded_before_wrapping() {
         assert_eq!(
@@ -214,6 +242,16 @@ fn text_block(
     bold: bool,
     wrapping_width: f64,
     max_lines: usize,
+) -> Option<(Vec<String>, f64)> {
+    text_block_with(text, size, bold, wrapping_width, max_lines, advance)
+}
+fn text_block_with(
+    text: &str,
+    size: f64,
+    bold: bool,
+    wrapping_width: f64,
+    max_lines: usize,
+    advance: fn(char, bool) -> u32,
 ) -> Option<(Vec<String>, f64)> {
     let mut normalized = String::with_capacity(text.len());
     let mut tail = text;
@@ -300,18 +338,20 @@ fn dimensions(
     line_height: f64,
     corner: f64,
     font_weight: Option<f64>,
+    advance: fn(char, bool) -> u32,
 ) -> Option<()> {
     if matches!(n.shape, Shape::StateStart | Shape::StateEnd) {
         (n.w, n.h, n.radius) = (28, 28, 14.);
         return Some(());
     }
     let tallest;
-    (n.lines, tallest) = text_block(
+    (n.lines, tallest) = text_block_with(
         &n.label,
         font_size,
         font_weight.map_or(matches!(n.shape, Shape::Entity | Shape::Class), |w| w >= 600.),
         wrapping_width,
         *remaining_lines,
+        advance,
     )?;
     *remaining_lines -= n.lines.len();
     let text_height = n.lines.len() as f64 * line_height;
@@ -977,6 +1017,8 @@ pub fn layout(
             }
         }
     }
+    let glyph: fn(char, bool) -> u32 = if theme.gallery_ink { gallery_advance } else { advance };
+    let measure = |text: &str, size, bold| measure_with(text, size, bold, glyph);
     let horizontal = matches!(dir, "LR" | "RL");
     let reversed = matches!(dir, "BT" | "RL");
     let font_size = theme.numbers.get("fontSize").copied().unwrap_or(13.);
@@ -992,7 +1034,7 @@ pub fn layout(
     for (index, (_, _, _, pill)) in edges.iter_mut().enumerate() {
         let styled = styles.edge(index);
         if let Some(pill) = pill
-            && (styled.font_size.is_some() || styled.font_weight.is_some())
+            && (theme.gallery_ink || styled.font_size.is_some() || styled.font_weight.is_some())
         {
             let size = styled.font_size.unwrap_or(pill.size);
             if let Some(weight) = styled.font_weight {
@@ -1000,7 +1042,7 @@ pub fn layout(
             }
             let line_height = styled.font_size.map_or(pill.line_height, |size| size * 16. / 13.);
             remaining_lines += pill.lines.len();
-            let Some((lines, width)) = text_block(&pill.text, size, pill.weight >= 600, wrapping_width, remaining_lines) else {
+            let Some((lines, width)) = text_block_with(&pill.text, size, pill.weight >= 600, wrapping_width, remaining_lines, glyph) else {
                 return Err("mmdc: E_LIMIT: Render work budget exceeded\n".into());
             };
             let height = lines.len() as f64 * line_height;
@@ -1028,6 +1070,7 @@ pub fn layout(
             size.map_or(line_height, |size| size * line_height / font_size),
             corner,
             styled.font_weight,
+            glyph,
         )
         .is_none()
         {
@@ -1712,7 +1755,7 @@ impl Scene {
     fn add_title(&mut self, t: &str, padding: f64, theme: &config::Theme) {
         use self::raster::Paint;
         let height = self.height;
-        let text_width = measure(t, 16., true);
+        let text_width = measure_with(t, 16., true, if theme.gallery_ink { gallery_advance } else { advance });
         let width = self.width.max(text_width + 2. * padding);
         let (color, text_rgba) = theme.color("text");
         let font = &theme.font;
@@ -1726,7 +1769,6 @@ impl Scene {
             color: text_rgba,
             text: t.into(),
         });
-        let text_width = measure(t, 16., true);
         self.elements.push(format!(r#"<g class="mmdc-node" data-id="mmdc_title"><text xml:space="preserve" x="{}" y="{}" fill="{color}" font-family="{font}" font-size="16" font-weight="700" textLength="{text_width}" lengthAdjust="spacingAndGlyphs" text-anchor="middle">{}</text></g>"#, width/2.,height+18.,esc(t)));
         self.width = width;
         self.height += 24. + padding;

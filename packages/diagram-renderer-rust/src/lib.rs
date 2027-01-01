@@ -91,8 +91,11 @@ fn with_mermaid_layout<T>(
     let cfg = config?;
     let mut theme = theme::theme_tokens(host, &cfg, cfg.theme.as_deref().or(host.theme.as_deref()).unwrap_or("light"))?;
     // Measure handwritten flow labels before wrapping, sizing boxes and routing.
-    if style.font_family.as_deref().is_some_and(|s| s.split(',').any(|f| f.trim().eq_ignore_ascii_case("cursive")))
-        && scanned.first().is_some_and(|line| matches!(line.text.split_ascii_whitespace().next(), Some("flowchart" | "graph"))) {
+    if style::default_font(&theme.font)
+        && scanned.first().is_some_and(|line| matches!(line.text.split_ascii_whitespace().next(), Some("flowchart" | "graph")))
+        && let Some(font) = style.font_family.as_deref()
+        && (style::gallery_ink(font) || font.split(',').any(|f| f.trim().eq_ignore_ascii_case("cursive"))) {
+        theme.gallery_ink = style::gallery_ink(font);
         theme.numbers.entry("fontSize").or_insert(15.);
         theme.numbers.entry("lineHeight").or_insert(22.);
     }

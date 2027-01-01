@@ -15,6 +15,7 @@ export interface RenderOptions extends GeometryOptions {
   lighting?: boolean;
   edges?: boolean;
   axes?: boolean;
+  axesColor?: Color;
   background?: Color;
   backgroundBottom?: Color;
   color?: Color;
@@ -41,7 +42,7 @@ function* rasterize(geometry: Geometry, options: RenderOptions, budget: Geometry
   depth.fill(Infinity);
   const background = options.background ?? [0.97, 0.975, 0.985, 1];
   const bottom = options.backgroundBottom ?? background;
-  for (const [key, value] of Object.entries({ background, backgroundBottom: bottom, color: options.color, cutColor: options.cutColor, contourColor: options.contourColor, highlightColor: options.highlightColor, backgroundObjectColor: options.backgroundObjectColor }))
+  for (const [key, value] of Object.entries({ background, backgroundBottom: bottom, axesColor: options.axesColor, color: options.color, cutColor: options.cutColor, contourColor: options.contourColor, highlightColor: options.highlightColor, backgroundObjectColor: options.backgroundObjectColor }))
     if (value && (value.length !== 4 || !value.every(Number.isFinite))) throw new TypeError(`${key} must be finite RGBA`);
   for (let i = 0; i < width * height; i++) {
     if (budget.step()) yield;
@@ -171,11 +172,14 @@ function* rasterize(geometry: Geometry, options: RenderOptions, budget: Geometry
       pixels[pixel * 4 + 3] = Math.round(outAlpha * 255);
     }
   }
-  if (options.axes) for (const [x,y,z,r,g,b] of axisPixels({width,height,right,up,eye:forward.map(n=>-n),target:camera.target,distance,span:viewHeight/2,near,far:distance*100,perspective,fieldOfView})) {
+  if (options.axes) for (const [x,y,z,r,g,b,alpha] of axisPixels({color:options.axesColor,width,height,right,up,eye:forward.map(n=>-n),target:camera.target,distance,span:viewHeight/2,near,far:distance*100,perspective,fieldOfView})) {
     if (budget.step()) yield;
     const pixel = y*width+x;
     if (z !== 0 && z > depth[pixel]!) continue;
-    pixels.set([r*255,g*255,b*255,255],pixel*4);
+    const a = Math.max(0,Math.min(1,alpha)), oldAlpha = pixels[pixel*4+3]!/255, outAlpha = a+oldAlpha*(1-a);
+    for (const [component,value] of [r,g,b].entries()) pixels[pixel*4+component] = outAlpha === 0 ? 0
+      : Math.round((Math.max(0,Math.min(1,value))*255*a + pixels[pixel*4+component]!*oldAlpha*(1-a))/outAlpha);
+    pixels[pixel*4+3] = Math.round(outAlpha*255);
   }
   return { width, height, pixels };
 }

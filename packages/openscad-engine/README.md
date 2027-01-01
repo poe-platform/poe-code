@@ -274,7 +274,8 @@ independent engine's mesh and can differ from native OpenSCAD's triangulation.
 Set `axes: true` in PNG or HTML options to show world coordinate axes and a
 corner orientation indicator. Negative axes are dashed; model surfaces hide
 axes behind them. The guides follow camera movement and remain available for
-empty models.
+empty models. Set `axesColor` to an RGBA color for the axes and their labels;
+the corner indicator retains its red, green and blue directions.
 PNG and HTML accept RGBA `color` for uncolored faces and `background`, which
 can be transparent. Set `backgroundBottom` to blend vertically from the top
 background to a second color; both renderers interpolate at pixel centers.

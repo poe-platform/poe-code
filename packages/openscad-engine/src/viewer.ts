@@ -5,7 +5,7 @@ export async function mountViewer(guides: typeof axisPixels): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>("canvas")!;
   const status = document.querySelector<HTMLElement>("#status")!;
   const data = JSON.parse(document.querySelector("#model")!.textContent!) as {
-    axes: boolean; origin: number[]; vertices: string[]; lineVertices: number; edgeVertices: number; ranges: { start: number; count: number; kind: string }[]; radius: number; bounds: { min: number[]; max: number[] }; flat: boolean; lighting: boolean; background: [number, number, number, number]; backgroundBottom: [number, number, number, number];
+    axes: boolean; axesColor: number[]; origin: number[]; vertices: string[]; lineVertices: number; edgeVertices: number; ranges: { start: number; count: number; kind: string }[]; radius: number; bounds: { min: number[]; max: number[] }; flat: boolean; lighting: boolean; background: [number, number, number, number]; backgroundBottom: [number, number, number, number];
     view: { target: number[]; right: number[]; up: number[]; eye: number[]; distance: number; height?: number; fieldOfView: number; perspective: boolean; custom: boolean };
   };
   const gl = canvas.getContext("webgl", { antialias: true, alpha: true, stencil: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
@@ -19,8 +19,8 @@ export async function mountViewer(guides: typeof axisPixels): Promise<void> {
   const guideBuffer = data.axes ? gl.createBuffer() : null;
   if (data.axes) {
     guideProgram = gl.createProgram()!;
-    gl.attachShader(guideProgram, shader(gl.VERTEX_SHADER, "attribute vec3 position; attribute vec3 color; varying vec3 tint; void main(){gl_Position=vec4(position,1.0);gl_PointSize=1.0;tint=color;}"));
-    gl.attachShader(guideProgram, shader(gl.FRAGMENT_SHADER, "precision mediump float; varying vec3 tint; void main(){gl_FragColor=vec4(tint,1.0);}"));
+    gl.attachShader(guideProgram, shader(gl.VERTEX_SHADER, "attribute vec3 position; attribute vec4 color; varying vec4 tint; void main(){gl_Position=vec4(position,1.0);gl_PointSize=1.0;tint=color;}"));
+    gl.attachShader(guideProgram, shader(gl.FRAGMENT_SHADER, "precision mediump float; varying vec4 tint; void main(){vec4 c=clamp(tint,0.0,1.0);gl_FragColor=vec4(c.rgb*c.a,c.a);}"));
     gl.linkProgram(guideProgram);
     if (!gl.getProgramParameter(guideProgram, gl.LINK_STATUS)) throw new Error("Could not link axis shader");
   }
@@ -158,17 +158,17 @@ export async function mountViewer(guides: typeof axisPixels): Promise<void> {
     }
     if (guideProgram) {
       const points: number[] = [];
-      for (const [x,y,z,r,g,b] of guides({width,height,right:viewRight,up:viewUp,eye:viewEye,target:data.origin,distance,span,near,far,perspective,fieldOfView:data.view.fieldOfView})) {
+      for (const [x,y,z,r,g,b,a] of guides({color:data.axesColor,width,height,right:viewRight,up:viewUp,eye:viewEye,target:data.origin,distance,span,near,far,perspective,fieldOfView:data.view.fieldOfView})) {
         const depth = z === 0 ? -1 : perspective ? ((far+near)-2*far*near/z)/(far-near) : (2*z-far-near)/(far-near);
-        points.push((x+0.5)*2/width-1,1-(y+0.5)*2/height,depth,r,g,b);
+        points.push((x+0.5)*2/width-1,1-(y+0.5)*2/height,depth,r,g,b,a);
       }
       gl.disable(gl.STENCIL_TEST); gl.useProgram(guideProgram);
       for (let index=0; index<gl.getParameter(gl.MAX_VERTEX_ATTRIBS); index++) gl.disableVertexAttribArray(index);
       gl.bindBuffer(gl.ARRAY_BUFFER,guideBuffer); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(points),gl.DYNAMIC_DRAW);
-      for (const [name,offset] of [["position",0],["color",12]] as const) {
-        const attribute = gl.getAttribLocation(guideProgram,name); gl.enableVertexAttribArray(attribute); gl.vertexAttribPointer(attribute,3,gl.FLOAT,false,24,offset);
+      for (const [name,size,offset] of [["position",3,0],["color",4,12]] as const) {
+        const attribute = gl.getAttribLocation(guideProgram,name); gl.enableVertexAttribArray(attribute); gl.vertexAttribPointer(attribute,size,gl.FLOAT,false,28,offset);
       }
-      gl.drawArrays(gl.POINTS,0,points.length/6);
+      gl.drawArrays(gl.POINTS,0,points.length/7);
     }
     canvas.dataset.rendered = "true";
   };

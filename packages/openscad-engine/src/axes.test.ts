@@ -38,3 +38,12 @@ test("distinguishes negative dashed axes from positive solid axes", async () => 
   expect(black(20,150)).toBeGreaterThan(20);
   expect(black(20,150)).toBeLessThan(80);
 });
+
+test("supports translucent axis colors on dark backgrounds", async () => {
+  const image = await renderImage(empty,{...options,axes:true,background:[0,0,0,1],axesColor:[1,1,1,0.5]});
+  expect([...image.pixels.slice((30*80+65)*4,(30*80+65)*4+4)]).toEqual([128,128,128,255]);
+});
+
+test.each([renderImage,exportHtml])("rejects invalid axis colors", async render => {
+  await expect(render(empty,{axes:true,axesColor:[NaN,0,0,1]})).rejects.toThrow("axesColor must be finite RGBA");
+});

@@ -1,8 +1,8 @@
 export interface AxisView {
   width: number; height: number; right: number[]; up: number[]; eye: number[]; target: number[];
-  distance: number; span: number; near: number; far: number; perspective: boolean; fieldOfView: number;
+  color?: number[]; distance: number; span: number; near: number; far: number; perspective: boolean; fieldOfView: number;
 }
-export type AxisPixel = [x: number, y: number, depth: number, red: number, green: number, blue: number];
+export type AxisPixel = [x: number, y: number, depth: number, red: number, green: number, blue: number, alpha: number];
 
 /** Self-contained so the offline viewer and software renderer share axis placement and stippling. */
 export function* axisPixels(view: AxisView): Generator<AxisPixel> {
@@ -11,7 +11,7 @@ export function* axisPixels(view: AxisView): Generator<AxisPixel> {
   const x0 = -target.reduce((sum, value, axis) => sum + value * right[axis]!, 0);
   const y0 = -target.reduce((sum, value, axis) => sum + value * up[axis]!, 0);
   const z0 = distance + target.reduce((sum, value, axis) => sum + value * eye[axis]!, 0);
-  function* line(a: number[], b: number[], dashed = false, color = [0,0,0]): Generator<AxisPixel> {
+  function* line(a: number[], b: number[], dashed = false, color = view.color ?? [0,0,0,1]): Generator<AxisPixel> {
     const dx = b[0]! - a[0]!, dy = b[1]! - a[1]!, length = Math.hypot(dx, dy);
     if (!Number.isFinite(length) || length < 1e-9 || length > Math.hypot(width, height) + 32) return;
     const steps = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)));
@@ -19,7 +19,7 @@ export function* axisPixels(view: AxisView): Generator<AxisPixel> {
       const t = step / steps, x = Math.floor(a[0]! + dx*t), y = Math.floor(a[1]! + dy*t);
       if (x < 0 || x >= width || y < 0 || y >= height || dashed && Math.floor(length * t) % 5 >= 2) continue;
       const z = a[2] === 0 ? 0 : perspective ? 1 / ((1-t)/a[2]! + t/b[2]!) : a[2]! * (1-t) + b[2]! * t;
-      yield [x,y,z,color[0]!,color[1]!,color[2]!];
+      yield [x,y,z,color[0]!,color[1]!,color[2]!,color[3]!];
     }
   }
   for (let axis = 0; axis < 3; axis++) {
@@ -50,7 +50,7 @@ export function* axisPixels(view: AxisView): Generator<AxisPixel> {
   ];
   for (let axis = 0; axis < 3; axis++) {
     const end = [origin[0]!+right[axis]!*16,origin[1]!-up[axis]!*16,0];
-    yield* line(origin,end,false,[axis===0?1:0,axis===1?1:0,axis===2?1:0]);
+    yield* line(origin,end,false,[axis===0?1:0,axis===1?1:0,axis===2?1:0,1]);
     for (const stroke of strokes[axis]!) yield* line([end[0]!+stroke[0]!,end[1]!-7+stroke[1]!,0],[end[0]!+stroke[2]!,end[1]!-7+stroke[3]!,0]);
   }
 }

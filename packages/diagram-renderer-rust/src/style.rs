@@ -50,6 +50,7 @@ mod tests {
         assert!(result
             .contains("<rect width='10' height='20' fill='transparent' pointer-events='all'/>"));
         assert!(result.contains("Chalkboard SE"));
+        assert!(!result.split('>').next().unwrap().contains(" stroke="));
     }
 
     #[test]
@@ -306,7 +307,6 @@ impl DrawingStyle {
             for (key, value) in [
                 ("font-family", self.font_family.as_deref()),
                 ("fill", self.fill.as_deref()),
-                ("stroke", self.ink.as_deref()),
             ] {
                 if get(key).is_none() {
                     if let Some(value) = value {

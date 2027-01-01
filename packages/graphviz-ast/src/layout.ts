@@ -556,17 +556,32 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
   });
   // Labels occupy real space: try the middle of each route segment, on either
   // side, and move out only when a node or an earlier label blocks that space.
+  const clusterFrames = clusters.flatMap(c => [
+    { x: c.x + c.width / 2, y: c.y, width: c.width, height: 0 },
+    { x: c.x + c.width / 2, y: c.y + c.height, width: c.width, height: 0 },
+    { x: c.x, y: c.y + c.height / 2, width: 0, height: c.height },
+    { x: c.x + c.width, y: c.y + c.height / 2, width: 0, height: c.height }
+  ]);
+  const compoundLabels = new Set(edges.flatMap((edge, i) =>
+    (attributes.compound === "true" || attributes.compound === "1") &&
+    (edge.attributes.lhead || edge.attributes.ltail) && edge.attributes.label &&
+    clusterFrames.some(box =>
+      Math.abs(box.x - edge.label.x) < (box.width + labelSizes[i]!.width) / 2 + 6 &&
+      Math.abs(box.y - edge.label.y) < (box.height + labelSizes[i]!.height) / 2 + 6
+    ) ? [i] : []
+  ));
   const occupied = nodes.map((n) => ({ x: n.x, y: n.y, width: n.width, height: n.height }));
   for (const [i, edge] of edges.entries()) {
-    if (labelVertices.has(i) && splines !== "line" && splines !== "false")
+    if (labelVertices.has(i) && splines !== "line" && splines !== "false" && !compoundLabels.has(i))
       occupied.push({ ...edge.label, ...labelSizes[i]! });
   }
   edges.forEach((edge, i) => {
     if (!edge.attributes.label || edge.attributes.style?.includes("invis")) return;
     const size = labelSizes[i]!;
-    if (labelVertices.has(i) && splines !== "line" && splines !== "false") {
+    if (labelVertices.has(i) && splines !== "line" && splines !== "false" && !compoundLabels.has(i)) {
       return;
     }
+    const obstacles = compoundLabels.has(i) ? [...occupied, ...clusterFrames] : occupied;
     const segments = edge.points
       .slice(1)
       .map((b, j) => {
@@ -575,7 +590,7 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
       })
       .sort((a, b) => b.length - a.length);
     let placed = false;
-    for (let step = 0; step <= occupied.length && !placed; step++) {
+    for (let step = 0; step <= obstacles.length && !placed; step++) {
       checkBudget?.();
       for (const { a, b } of segments) {
         const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
@@ -591,7 +606,7 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
             ...size
           };
           if (
-            occupied.some(
+            obstacles.some(
               (box) =>
                 Math.abs(box.x - candidate.x) < (box.width + size.width) / 2 + 6 &&
                 Math.abs(box.y - candidate.y) < (box.height + size.height) / 2 + 6

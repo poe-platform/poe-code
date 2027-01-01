@@ -19,7 +19,7 @@ import { readTemporalPlainTime } from "./temporal-plain-time-input.js";
 import { createSandboxTemporalPlainTime } from "../temporal-plain-time.js";
 import { readTemporalPlainDateTime } from "./temporal-plain-date-time-input.js";
 import { readTemporalCalendarIdentifier } from "./temporal-calendar-identifier.js";
-import { readTemporalRoundingOptions } from "./temporal-rounding-options.js";
+import { readTemporalRoundingOptions, type TemporalRoundingState } from "./temporal-rounding-options.js";
 import { addTemporalPlainDateTime } from "./temporal-plain-date-time-arithmetic.js";
 import { readTemporalDifferenceOptions, type TemporalDifferenceOptionsState } from "./temporal-difference-options.js";
 import { createSandboxTemporalDuration, temporalDurationFieldNames } from "../temporal-duration.js";
@@ -316,26 +316,33 @@ export function createTemporalPlainDateTimeConstructor(realmBudget: Budget, plai
   const round = createSandboxClosure({ guest: true, sandbox: true, name: "round", length: 1,
     call: async ([options], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-      const fields = temporalPlainDateTimeFields(context?.thisValue);
-      let result: SandboxValue;
-      const release = retainValues(budget, () => [fields, options, result]);
+      const fields = temporalPlainDateTimeFields(context?.thisValue), frame = context?.reflectionFrame;
+      const state = (frame?.state ?? {phase: "options", index: 0, normalized: Object.create(null)}) as TemporalRoundingState<Backend.TimeUnit | "day"> & {
+        phase: "options" | "install"; result?: SandboxValue; lookup?: {value?: SandboxValue; depth?: number};
+      };
+      if (frame !== undefined) frame.state = state;
+      const release = retainValues(budget, () => [fields, options, state]);
       try {
-        const normalized = await readTemporalRoundingOptions(options,
-          ["day", "hour", "minute", "second", "millisecond", "microsecond", "nanosecond"], budget, context);
-        const rounded = new Backend.PlainDateTime(fields.isoYear, fields.isoMonth, fields.isoDay,
-          fields.hour, fields.minute, fields.second, fields.millisecond, fields.microsecond, fields.nanosecond).round(normalized);
-        result = createSandboxTemporalPlainDateTime({
-          isoYear: rounded.year, isoMonth: rounded.month, isoDay: rounded.day,
-          hour: rounded.hour, minute: rounded.minute, second: rounded.second,
-          millisecond: rounded.millisecond, microsecond: rounded.microsecond, nanosecond: rounded.nanosecond,
-          calendar: fields.calendar
-        });
-        setSandboxPrototype(result, prototype, budget);
-        createDataCheckpoint(budget, context)(result, 0, true);
-        return result;
+        if (state.phase === "options") {
+          const normalized = await readTemporalRoundingOptions(options,
+            ["day", "hour", "minute", "second", "millisecond", "microsecond", "nanosecond"], budget, context, state);
+          const rounded = new Backend.PlainDateTime(fields.isoYear, fields.isoMonth, fields.isoDay,
+            fields.hour, fields.minute, fields.second, fields.millisecond, fields.microsecond, fields.nanosecond).round(normalized);
+          state.result = createSandboxTemporalPlainDateTime({
+            isoYear: rounded.year, isoMonth: rounded.month, isoDay: rounded.day,
+            hour: rounded.hour, minute: rounded.minute, second: rounded.second,
+            millisecond: rounded.millisecond, microsecond: rounded.microsecond, nanosecond: rounded.nanosecond,
+            calendar: fields.calendar
+          });
+          state.phase = "install";
+        }
+        setSandboxPrototype(state.result as object, prototype, budget, true, state.lookup ??= {});
+        createDataCheckpoint(budget, context)(state.result!, 0, true);
+        return state.result!;
       } finally { release(); }
     }
   });
+  reflectionMethods.set(round, "Temporal.PlainDateTime.round");
   Object.defineProperty(prototype, "round", { value: round, writable: true, configurable: true });
   const formatting: SandboxClosure[] = [];
   const toLocaleString = createSandboxClosure({ guest: true, sandbox: true, name: "toLocaleString", length: 0,

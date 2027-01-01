@@ -5,12 +5,36 @@ import { regionArea } from "./regions.js";
 import { meshVolume } from "./mesh.js";
 import { OpenTypeFont } from "./opentype.js";
 import fontData from "./fonts.json" with { type: "json" };
+import type { Diagnostic } from "./ast.js";
 
 async function text(source:string) {
   const result=await buildGeometry((await evaluateScad(source)).scene);
   if(result?.dimension!==2)throw new Error("Expected text contours");
   return result;
 }
+
+test.each(["size", "spacing"])("warns and uses the native text default for nonnumeric %s", async name => {
+  const expected = await text('text("12");');
+  for (const value of ['"5"', "true", "[3]", "object(a=1)", "function() 2"]) {
+    const diagnostics: Diagnostic[] = [];
+    const { scene } = await evaluateScad(`text("12",${name}=${value});`, { filename: "/label.scad" });
+    expect(await buildGeometry(scene, { onDiagnostic: diagnostic => diagnostics.push(diagnostic) })).toEqual(expected);
+    expect(diagnostics).toMatchObject([{ severity: "warning", message: expect.stringContaining(`${name}=`), location: { file: "/label.scad", line: 1 } }]);
+    const reason = new Error("reject text warning");
+    await expect(buildGeometry(scene, { onDiagnostic: () => { throw reason; } })).rejects.toBe(reason);
+  }
+  const diagnostics: Diagnostic[] = [];
+  const { scene } = await evaluateScad(`text("12",${name}=undef);`);
+  expect(await buildGeometry(scene, { onDiagnostic: diagnostic => diagnostics.push(diagnostic) })).toEqual(expected);
+  expect(diagnostics).toEqual([]);
+});
+
+test.each(["0/0", "1/0", "-1/0"])("retains only finite glyph placements for nonfinite spacing %s", async spacing => {
+  // Native OpenSCAD retains the first glyph at the origin; subsequent
+  // placements are nonfinite. Center/right alignment makes all placements invalid.
+  expect(await text(`text("12",spacing=${spacing});`)).toEqual(await text('text("1");'));
+  for (const halign of ["center", "right"]) expect((await text(`text("12",spacing=${spacing},halign="${halign}");`)).contours).toEqual([]);
+});
 
 test("builds default-font glyph outlines with counters and finite coordinates", async()=>{
   const result=await text('text("ABO",size=10,font="Liberation Sans");');

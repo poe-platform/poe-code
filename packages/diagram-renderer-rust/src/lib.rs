@@ -3,11 +3,13 @@ mod calendar;
 mod geometry;
 pub mod graphviz;
 pub mod mermaid;
+mod style;
+pub use style::DrawingStyle;
 pub mod svg;
 pub mod theme;
 
 use document_ast_rust::vector;
-pub use graphviz::render_dot_svg;
+pub use graphviz::{render_dot_svg, render_dot_svg_with_style};
 
 #[derive(Debug)]
 pub struct RenderedDiagram {
@@ -64,12 +66,13 @@ pub fn render_mermaid_with_config(source: &str, limit: usize, host: &theme::Conf
 /// Render native mmdc SVG with semantic nodes, edges, labels and accessibility metadata.
 /// Input and output are bounded by `limit`, capped at 1 MiB and 16 MiB respectively.
 pub fn render_mermaid_svg(source: &str, limit: usize) -> Result<String, String> {
+    render_mermaid_svg_with_style(source, limit, &DrawingStyle::default())
+}
+
+pub fn render_mermaid_svg_with_style(source: &str, limit: usize, style: &DrawingStyle) -> Result<String, String> {
     with_mermaid_layout(source, limit, &theme::Config::default(), |scene, theme, background, _, width, height, title, description| {
         let svg = scene.to_svg(theme, background, width, height, title, description, "", "");
-        if svg.len() > limit.min(16_777_216) {
-            return Err("Diagram output byte limit exceeded".into());
-        }
-        Ok(svg)
+        style.apply(svg, limit)
     })
 }
 

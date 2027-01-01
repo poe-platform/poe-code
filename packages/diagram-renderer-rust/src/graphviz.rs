@@ -3774,6 +3774,16 @@ pub fn render_dot_svg(
     node: &[(&str, &str)],
     edge: &[(&str, &str)],
 ) -> Result<Vec<u8>, String> {
+    render_dot_svg_with_style(source, graph, node, edge, &crate::DrawingStyle::default())
+}
+
+pub fn render_dot_svg_with_style(
+    source: &str,
+    graph: &[(&str, &str)],
+    node: &[(&str, &str)],
+    edge: &[(&str, &str)],
+    style: &crate::DrawingStyle,
+) -> Result<Vec<u8>, String> {
     if source.len() > 1_048_576 {
         return Err("input byte limit exceeded".into());
     }
@@ -3787,7 +3797,8 @@ pub fn render_dot_svg(
     if svg.len() > 16_777_216 {
         return Err("output byte limit exceeded".into());
     }
-    Ok(svg)
+    let svg = String::from_utf8(svg).map_err(|e| e.to_string())?;
+    style.apply(svg, 16_777_216).map(String::into_bytes)
 }
 
 #[cfg(test)]

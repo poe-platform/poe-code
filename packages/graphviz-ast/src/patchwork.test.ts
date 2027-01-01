@@ -3,6 +3,17 @@ import { layoutGraph, parseDot, renderSvg } from "./index.js";
 import fixtures from "./fixtures/patchwork-16.1.3.json";
 import { labelSize } from "./metrics.js";
 
+test("patchwork SVG reserves output padding without changing tile areas", () => {
+  const graph = layoutGraph(parseDot('graph { pad="0.15,0.2"; a; b }'), { graph: { layout: "patchwork" } });
+  const svg = renderSvg(graph);
+  const bounds = svg.match(/viewBox="([^"]+)"/)![1]!.split(" ").map(Number);
+  expect(bounds[0]).toBe(-10.8);
+  expect(bounds[1]).toBe(-14.4);
+  expect(bounds[2]).toBeCloseTo(graph.width + 21.6, 2);
+  expect(bounds[3]).toBeCloseTo(graph.height + 28.8, 2);
+  expect(graph.nodes[0]!.width * graph.nodes[0]!.height).toBeCloseTo(1000, 4);
+});
+
 test.each([
   '"a long label that crosses neighbouring tiles"',
   '<<TABLE BORDER="1"><TR><TD>Wide HTML label</TD></TR><TR><TD>second row</TD></TR></TABLE>>',

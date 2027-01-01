@@ -10,7 +10,7 @@ import { polygonVertices } from "./polygons.js";
 import { wedges } from "./wedges.js";
 import { escapeXml as escape, hyperlink } from "./xml.js";
 import type { GraphLayout, LayoutNode, Point } from "./layout.js";
-import { labelSize, labelTextLines, nodePeripheries, numeric, recordFields, textWidth, type RecordField } from "./metrics.js";
+import { labelSize, labelTextLines, nodePeripheries, numeric, pair, recordFields, textWidth, type RecordField } from "./metrics.js";
 function style(a: Attributes, filled = false): string {
   const parts = [
     `fill="${escape(filled || a.style?.split(",").some(style => ["filled", "radial"].includes(style.trim())) ? graphvizColor(a.fillcolor ?? "lightgrey", a.colorscheme) : "none")}"`,
@@ -225,7 +225,9 @@ export function renderSvg(
   options: SvgRenderOptions = {}
 ): string {
   checkBudget?.();
-  const output = graphOutputSize(layout);
+  const [px, py] = layout.attributes.layout === "patchwork" ? pair(layout.attributes.pad, 0.0555) : [0, 0];
+  const width = layout.width + px! * 144, height = layout.height + py! * 144;
+  const output = graphOutputSize({ ...layout, width, height });
   const content: string[] = [];
   let bytes = 0;
   const encoder = new TextEncoder();
@@ -257,12 +259,12 @@ export function renderSvg(
     content.push(fragment);
   };
   append(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${f(output.width)}pt" height="${f(output.height)}pt" viewBox="0 0 ${f(layout.width)} ${f(layout.height)}"><g class="graph"><title>${escape(layout.id ?? "G")}</title>`
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${f(output.width)}pt" height="${f(output.height)}pt" viewBox="${f(-px! * 72)} ${f(-py! * 72)} ${f(width)} ${f(height)}"><g class="graph"><title>${escape(layout.id ?? "G")}</title>`
   );
   if (layout.attributes.bgcolor)
     append(
       hyperlink(
-        `<rect x="0" y="0" width="${f(layout.width)}" height="${f(layout.height)}" fill="${escape(graphvizColor(layout.attributes.bgcolor, layout.attributes.colorscheme))}"/>`,
+        `<rect x="0" y="0"${px || py ? ` transform="translate(${f(-px! * 72)} ${f(-py! * 72)})"` : ""} width="${f(width)}" height="${f(height)}" fill="${escape(graphvizColor(layout.attributes.bgcolor, layout.attributes.colorscheme))}"/>`,
         layout.attributes,
         graphLinks
       )

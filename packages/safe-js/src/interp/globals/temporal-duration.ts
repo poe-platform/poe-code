@@ -1,5 +1,5 @@
 import {formatDurationValue,type DurationFormattingState} from "../intl-duration-format-call.js";
-import type { Budget } from "../budget.js";
+import {isFatalSandboxError, resumableBudgetErrors, type Budget} from "../budget.js";
 import {reflectionMethods} from "../reflection-frame.js";
 import { Temporal as TemporalBackend } from "../../intl-data/dist/temporal-engine.js";
 import { accessorAdapter } from "../accessors.js";
@@ -99,13 +99,21 @@ export function createTemporalDurationConstructor(realmBudget: Budget): SandboxC
   const round = createSandboxClosure({ guest: true, sandbox: true, name: "round", length: 1,
     call: async ([options], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-      const fields = temporalDurationFields(context?.thisValue);
-      const result = await roundTemporalDuration(fields, options, budget, context);
-      setSandboxPrototype(result, prototype, budget);
-      createDataCheckpoint(budget, context)(result, 0, true);
-      return result;
+      const fields = temporalDurationFields(context?.thisValue), frame = context?.reflectionFrame;
+      try {
+        const result = await roundTemporalDuration(fields, options, budget, context);
+        const progress = frame?.state as {lookup?: {value?: SandboxValue; depth?: number}} | undefined;
+        setSandboxPrototype(result, prototype, budget, true, progress === undefined ? undefined : progress.lookup ??= {});
+        if (progress !== undefined) delete progress.lookup;
+        createDataCheckpoint(budget, context)(result, 0, true);
+        return result;
+      } catch (error) {
+        if (frame !== undefined && isFatalSandboxError(error)) resumableBudgetErrors.add(error);
+        throw error;
+      }
     }
   });
+  reflectionMethods.set(round, "Temporal.Duration.round");
   Object.defineProperty(prototype, "round", { value: round, writable: true, configurable: true });
   methods.push(round);
   const toLocaleString = createSandboxClosure({ guest: true, sandbox: true, name: "toLocaleString", length: 0,

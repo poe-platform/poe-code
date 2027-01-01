@@ -98,15 +98,16 @@ it.each([
 ])("charges guest mutations of the intrinsic prototype: %s", async prototype => {
   const budget = new Budget();
   const realm = createRealm({budget});
+  const baseline = measureSandboxData(budget.retainedValues());
   try {
-    expect(measureSandboxData(budget.retainedValues())).toBe(0);
     expect(await realm.evaluate(`${prototype}.payload='x'.repeat(1000);return 7`))
       .toMatchObject({ok: true, returnValue: 7});
-    expect(measureSandboxData(budget.retainedValues())).toBeGreaterThanOrEqual(1000);
+    expect(measureSandboxData(budget.retainedValues())).toBeGreaterThanOrEqual(baseline + 1000);
     expect(await realm.evaluate(`delete ${prototype}.payload;return 7`))
       .toMatchObject({ok: true, returnValue: 7});
-    expect(measureSandboxData(budget.retainedValues())).toBe(0);
+    expect(measureSandboxData(budget.retainedValues())).toBe(baseline);
   } finally {await realm.close();}
+  expect([...budget.retainedValues()]).toEqual([]);
 });
 
 it.each([

@@ -695,44 +695,48 @@ function wrapCallerInjectedFunction(
         if (retainedArguments !== undefined) invocationArgs.push(...retainedArguments);
         let invocation: HostCallInvocation | undefined;
         let output = context?.restoredHostCall?.output;
-        const result = executeHostCall(
-          issued.record,
-          context?.restoredHostCall === undefined ? issued.restored : "continuation",
-          hostArgs,
-          () => invokeHostCallback(callOperation, options),
-          stackFrames,
-          options,
-          context?.span,
-          callbacks,
-          hostOperationReplayHandlers.get(value)?.bind(undefined, hostArgs),
-          awaitResult && waiting === undefined,
-          output,
-          progress => {
-            output = progress;
-            if (invocation !== undefined) invocation.output = progress;
-            const frame = outputFrame ?? (issued.record.asynchronous === false ? waiting : undefined);
-            if (frame !== undefined) {frame.operation = "Host.output"; frame.key = issued.record.id; frame.state = progress as unknown as SandboxValue;}
-          },
-          () => { captured = undefined; }
-        );
-        // The restored promise owns this internal reissue before the async bridge returns it.
-        if (context?.restoredHostCall !== undefined && isSandboxPromise(result)) observeSandboxPromise(result, true);
-        const closure = state.seen.get(value);
-        const identity = isSandboxClosure(closure) ? hostCapabilityIdentities.get(closure) : undefined;
-        const method = isSandboxClosure(closure) ? hostObjectMethods.get(closure) : undefined;
-        const capability = method !== undefined ? hostObjectMethod(method.object, method.name)
-          : identity === undefined ? undefined : hostCalls.resolveCapability(identity);
-        if (capability !== undefined) {
-          invocation = {id: issued.record.id, capability, args: invocationArgs,
-            ...(hostOperationReplayHandlers.has(value) && (retainedFrom !== undefined || callbacks.sourceFunctions.size > 0) ? {retainedRecovery: true as const} : {}), ...(retainedFrom === undefined ? {} : {retainedFrom}), callbacks: callbacks.outcomes, ...(!isSandboxPromise(result) || output === undefined ? {} : {output}), ...(nested === undefined ? {} : {nested})};
-          if (isSandboxPromise(result)) {
-            hostCallInvocations.set(result, invocation);
-            if (context?.restoredHostCall === undefined) hostCalls.pendingPromises.set(issued.record.id, result);
+        let result: SandboxValue = undefined;
+        try {
+          result = executeHostCall(
+            issued.record,
+            context?.restoredHostCall === undefined ? issued.restored : "continuation",
+            hostArgs,
+            () => invokeHostCallback(callOperation, options),
+            stackFrames,
+            options,
+            context?.span,
+            callbacks,
+            hostOperationReplayHandlers.get(value)?.bind(undefined, hostArgs),
+            awaitResult && waiting === undefined,
+            output,
+            progress => {
+              output = progress;
+              if (invocation !== undefined) invocation.output = progress;
+              const frame = outputFrame ?? (issued.record.asynchronous === false ? waiting : undefined);
+              if (frame !== undefined) {frame.operation = "Host.output"; frame.key = issued.record.id; frame.state = progress as unknown as SandboxValue;}
+            },
+            () => { captured = undefined; }
+          );
+        } finally {
+          // The restored promise owns this internal reissue before the async bridge returns it.
+          if (context?.restoredHostCall !== undefined && isSandboxPromise(result)) observeSandboxPromise(result, true);
+          const closure = state.seen.get(value);
+          const identity = isSandboxClosure(closure) ? hostCapabilityIdentities.get(closure) : undefined;
+          const method = isSandboxClosure(closure) ? hostObjectMethods.get(closure) : undefined;
+          const capability = method !== undefined ? hostObjectMethod(method.object, method.name)
+            : identity === undefined ? undefined : hostCalls.resolveCapability(identity);
+          if (capability !== undefined) {
+            invocation = {id: issued.record.id, capability, args: invocationArgs,
+              ...(hostOperationReplayHandlers.has(value) && (retainedFrom !== undefined || callbacks.sourceFunctions.size > 0) ? {retainedRecovery: true as const} : {}), ...(retainedFrom === undefined ? {} : {retainedFrom}), callbacks: callbacks.outcomes, ...(!isSandboxPromise(result) || output === undefined ? {} : {output}), ...(nested === undefined ? {} : {nested})};
+            if (isSandboxPromise(result)) {
+              hostCallInvocations.set(result, invocation);
+              if (context?.restoredHostCall === undefined) hostCalls.pendingPromises.set(issued.record.id, result);
+            }
+            if (callbacks.sourceFunctions.size > 0 || hostOperationReplayHandlers.has(value))
+              hostCalls.reconnectableCalls.set(issued.record.id, invocation);
           }
-          if (callbacks.sourceFunctions.size > 0 || hostOperationReplayHandlers.has(value))
-            hostCalls.reconnectableCalls.set(issued.record.id, invocation);
+          hostCalls.releaseCompletedOutcome(issued.record);
         }
-        hostCalls.releaseCompletedOutcome(issued.record);
         if (waiting !== undefined && isSandboxPromise(result)) {
           waiting.state = result; return result;
         }
@@ -882,8 +886,9 @@ function executeHostCall(
     restoreReplayedHostState(record, replayed, onReplay);
     if (onReplay !== undefined) transferArguments?.();
     if (record.asynchronous) return createReplayedHostCallResult(replayed, record, hostCalls);
-    if (replayed.status === "rejected") throw replayed.reason;
-    return replayed.value;
+    // Synchronous continuation calls only reconnect completed host bindings.
+    if (replayed.status === "rejected" && restored !== "continuation") throw replayed.reason;
+    return replayed.status === "fulfilled" ? replayed.value : undefined;
   }
   if (
     restored &&
@@ -958,7 +963,6 @@ function executeHostCall(
 
     const reason = createHostErrorValue(error, stackFrames, options, span);
     hostCalls.settle(record, { status: "rejected", reason });
-    hostCalls.releaseCompletedOutcome(record);
     throw error;
   }
 

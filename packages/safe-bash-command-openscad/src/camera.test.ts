@@ -125,7 +125,9 @@ for (const preview of [false, true]) test.each([undefined, "o", "p"])(`keeps the
         for (const result of [await run([...args, ...flags], {}, model), await run(args, options, model)]) {
           try {
             expect(result.exitCode, result.stderr).toBe(0);
-            expect(await readFuseFile(result.fs, "/model.png")).toEqual(png);
+            const actual = await readFuseFile(result.fs, "/model.png");
+            expect(actual.length).toBe(png.length);
+            expect(actual.every((byte, index) => byte === png[index])).toBe(true);
           } finally { await result.fs.destroy(); }
         }
       }

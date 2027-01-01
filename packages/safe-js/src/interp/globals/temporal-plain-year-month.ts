@@ -12,7 +12,7 @@ import { sandboxGetProperty } from "../guest-proxy-get.js";
 import { getSandboxPrototype, materializeFunctionProperties, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype } from "../object-model.js";
 import { retainValues } from "../resources.js";
 import type {PropertyOperationState} from "../property-operation-state.js";
-import { sandboxNumber, sandboxString, type PrimitiveConversionState } from "../string-coercion.js";
+import { sandboxNumber, type PrimitiveConversionState } from "../string-coercion.js";
 import { createSandboxTemporalPlainYearMonth, hostTemporalPlainYearMonthFields, temporalPlainYearMonthFields, type TemporalPlainYearMonthFields } from "../temporal-plain-year-month.js";
 import { createSandboxClosure, type SandboxClosure, type SandboxObject, type SandboxValue } from "../values.js";
 import { readTemporalPlainYearMonth } from "./temporal-plain-year-month-input.js";
@@ -291,22 +291,33 @@ export function createTemporalPlainYearMonthConstructor(realmBudget: Budget, pro
     const method = createSandboxClosure({ guest: true, sandbox: true, name, length: 0,
       call: async ([options], context) => {
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-        const fields = temporalPlainYearMonthFields(context?.thisValue);
-        let current: SandboxValue;
-        const release = retainValues(budget, () => [fields, options, current]);
+        const fields = temporalPlainYearMonthFields(context?.thisValue), frame = context?.reflectionFrame;
+        const state = (frame?.state ?? {phase: "options"}) as {
+          phase: "options" | "result"; field?: TemporalFieldState; result?: string;
+        };
+        if (frame !== undefined) frame.state = state;
+        const release = retainValues(budget, () => [fields, options, state]);
         try {
-          if (name === "toString" && options !== undefined) {
-            if (options === null || typeof options !== "object") throw new TypeError("PlainYearMonth formatting options must be an object.");
-            current = await sandboxGetProperty(options, "calendarName", options, budget, context);
+          if (state.phase === "options") {
+            if (name === "toString" && options !== undefined && (options === null || typeof options !== "object"))
+              throw new TypeError("PlainYearMonth formatting options must be an object.");
+            const calendarName = await readTemporalInputOption(name === "toJSON" ? undefined : options, "calendarName", budget, context,
+              state.field ??= {phase: "get", cursor: 0}) ?? "auto";
+            if (calendarName !== "auto" && calendarName !== "always" && calendarName !== "never" && calendarName !== "critical")
+              throw new RangeError("Invalid Temporal calendarName option.");
+            const value = new Backend.PlainYearMonth(fields.isoYear, fields.isoMonth, fields.calendar, fields.isoDay);
+            state.result = value.toString({ calendarName });
+            delete state.field;
+            state.phase = "result";
           }
-          const calendarName = current === undefined ? "auto" : await sandboxString(current, budget, context);
-          if (calendarName !== "auto" && calendarName !== "always" && calendarName !== "never" && calendarName !== "critical")
-            throw new RangeError("Invalid Temporal calendarName option.");
-          const value = new Backend.PlainYearMonth(fields.isoYear, fields.isoMonth, fields.calendar, fields.isoDay);
-          return budget.allocateString(value.toString({ calendarName }));
+          return budget.allocateString(state.result!);
+        } catch (error) {
+          if (frame?.state === state && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+          throw error;
         } finally { release(); }
       }
     });
+    reflectionMethods.set(method, `Temporal.PlainYearMonth.${name}`);
     Object.defineProperty(prototype, name, { value: method, writable: true, configurable: true });
     methods.push(method);
   }

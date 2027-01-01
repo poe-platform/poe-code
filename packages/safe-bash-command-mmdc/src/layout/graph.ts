@@ -119,6 +119,14 @@ function measureNodeBox(node: DocumentNode, theme: MermaidThemeTokens): SizedNod
   if (node.shape === "hourglass" && node.label) {
     return { doc: node, width: Math.max(120, snapTo8(measured.width * 2 + 48)), height: Math.max(80, snapTo8((measured.height + 12) * 4)), rx: 0 };
   }
+  if (node.shape === "bolt" && node.label) {
+    // The centered label fits inside the bolt's middle 60% width and 20% height.
+    return { doc: node, width: Math.max(120, snapTo8((measured.width + 24) / 0.6)), height: Math.max(80, snapTo8((measured.height + 12) / 0.2)), rx: 0 };
+  }
+  if (["lean-l", "lean-r", "trap-b", "trap-t", "bow-rect", "odd"].includes(node.shape)) {
+    // Reserve 18% on each side for slanted and inward-curving contours.
+    return { doc: node, width: Math.max(88, snapTo8((measured.width + 24) / 0.64)), height: Math.max(40, snapTo8(measured.height + 22)), rx: 0 };
+  }
   if (["tri", "flip-tri", "hourglass", "bolt"].includes(node.shape)) {
     return { doc: node, width: Math.max(120, snapTo8(measured.width * 2 + 48)), height: Math.max(80, snapTo8(measured.height * 2 + 48)), rx: 0 };
   }
@@ -282,7 +290,7 @@ function buildSceneNode(
               fontSize: 9.5,
               fontWeight: 600,
               fontFamily: "mono",
-              color: theme.accent,
+              color: doc.shape === "erEntity" && theme.accent === "#2563eb" ? "#1d4ed8" : theme.accent,
               align: "center"
             }
           });
@@ -377,12 +385,13 @@ function buildSceneNode(
     fontWeight
   });
   const totalTextHeight = measured.lines.length * lineHeight;
-  const cylinderOffset = doc.shape === "lin-cyl" ? height * 0.22 : doc.shape === "cylinder" ? 8 : 0;
+  const labelOffset = doc.shape === "tri" ? height / 4 : doc.shape === "flip-tri" ? -height / 4
+    : doc.shape === "lin-cyl" ? height * 0.22 : doc.shape === "cylinder" ? 8 : 0;
   const startY = doc.shape === "hourglass"
     ? y + 12 + fontSize + 1
     : doc.shape === "cross-circ"
       ? y + height / 2 - measured.width / 2 - 8 - totalTextHeight + fontSize + 1
-      : y + (height - totalTextHeight) / 2 + fontSize + 1 + cylinderOffset;
+      : y + (height - totalTextHeight) / 2 + fontSize + 1 + labelOffset;
 
   const lines: SceneTextLine[] = (["fork", "f-circ"].includes(doc.shape) ? [] : measured.lines).map((line, idx) => ({
     text: line.text,

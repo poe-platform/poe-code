@@ -455,10 +455,9 @@ export function* conformMesh(mesh: Mesh, budget: GeometryBudget): Generator<void
     }
     budget.allocate(0, 1); faces.push({ ...face, vertices });
   }
-  // Splitting exact junctions can expose a three-edge boundary loop. If its
-  // middle vertex only departed from the opposite edge by Boolean roundoff,
-  // the existing directed path identifies the join without crossing a gap
-  // to unrelated vertices or adding a new face.
+  // Boolean roundoff can leave different subdivisions along the two sides
+  // of a seam. A closed, nearly collinear boundary loop identifies its own
+  // vertices without crossing to unrelated points or adding a new face.
   const successors = new Map<number, number | undefined>();
   for (const edge of balances.values()) {
     if (budget.step()) yield;
@@ -466,22 +465,69 @@ export function* conformMesh(mesh: Mesh, budget: GeometryBudget): Generator<void
     if (Math.abs(edge.balance) !== 1 || (successors.has(a) && successors.get(a) !== b)) successors.set(a, undefined);
     else successors.set(a, b);
   }
-  const junctions = new Map<string, number>();
-  for (const [a, b] of successors) {
+  const junctions = new Map<string, number[]>(), visited = new Set<number>();
+  for (const seed of successors.keys()) {
     if (budget.step()) yield;
-    if (b === undefined) continue;
-    const middle = successors.get(b);
-    if (middle === undefined || successors.get(middle) !== a) continue;
-    const start = mesh.vertices[a]!, direction = subtract(mesh.vertices[b]!, start);
-    const relative = subtract(mesh.vertices[middle]!, start), t = dot(relative, direction) / dot(direction, direction);
-    if (t <= 0 || t >= 1) continue;
-    if (Math.hypot(relative[0] - t * direction[0], relative[1] - t * direction[1], relative[2] - t * direction[2]) <= junctionTolerance)
-      junctions.set(`${a},${b}`, middle);
+    if (visited.has(seed)) continue;
+    const loop: number[] = [];
+    let next: number | undefined = seed;
+    while (next !== undefined && !visited.has(next)) {
+      if (budget.step()) yield;
+      visited.add(next); loop.push(next); next = successors.get(next);
+    }
+    // Raw open surfaces retain their boundaries. The existing three-edge
+    // junction repair also serves imported meshes before solid validation.
+    if (next !== seed || loop.length < 3 || (loop.length > 3 && !mesh.closed)) continue;
+    // Two farthest-point scans find the ends of a nearly straight seam.
+    // Axis extrema can pick the shorter edge when end coordinates tie.
+    let first = seed, last = seed;
+    for (let pass = 0; pass < 2; pass++) {
+      first = last;
+      let farthest = -1;
+      for (const index of loop) {
+        if (budget.step()) yield;
+        const delta = subtract(mesh.vertices[index]!, mesh.vertices[first]!), distance = dot(delta, delta);
+        if (distance > farthest) { farthest = distance; last = index; }
+      }
+    }
+    const start = mesh.vertices[first]!, direction = subtract(mesh.vertices[last]!, start), length2 = dot(direction, direction);
+    if (!length2) continue;
+    const positions = new Map<number, number>();
+    for (const index of loop) {
+      if (budget.step()) yield;
+      const relative = subtract(mesh.vertices[index]!, start), t = dot(relative, direction) / length2;
+      if (t < 0 || t > 1 || Math.hypot(relative[0] - t * direction[0], relative[1] - t * direction[1], relative[2] - t * direction[2]) > junctionTolerance) break;
+      positions.set(index, t);
+    }
+    if (positions.size !== loop.length) continue;
+    if (budget.step(loop.length * Math.ceil(Math.log2(loop.length)))) yield;
+    const ordered = [...loop].sort((a, b) => positions.get(a)! - positions.get(b)!);
+    const ranks = new Map(ordered.map((index, rank) => [index, rank]));
+    for (const a of loop) {
+      if (budget.step()) yield;
+      const b = successors.get(a)!, from = ranks.get(a)!, to = ranks.get(b)!, inserted: number[] = [];
+      const step = from < to ? 1 : -1;
+      for (let rank = from + step; rank !== to; rank += step) {
+        if (budget.step()) yield;
+        const index = ordered[rank]!;
+        if (positions.get(index)! > Math.min(positions.get(a)!, positions.get(b)!) && positions.get(index)! < Math.max(positions.get(a)!, positions.get(b)!)) inserted.push(index);
+      }
+      if (inserted.length) {
+        budget.allocate(inserted.length * 2, 0);
+        junctions.set(`${a},${b}`, inserted);
+        junctions.set(`${b},${a}`, [...inserted].reverse());
+      }
+    }
   }
   if (junctions.size) for (const face of faces) for (let i = face.vertices.length - 1; i >= 0; i--) {
     if (budget.step()) yield;
-    const middle = junctions.get(`${face.vertices[i]},${face.vertices[(i + 1) % face.vertices.length]}`);
-    if (middle !== undefined) { budget.allocate(1, 0); face.vertices.splice(i + 1, 0, middle); }
+    const inserted = junctions.get(`${face.vertices[i]},${face.vertices[(i + 1) % face.vertices.length]}`);
+    if (inserted) {
+      if (budget.step(face.vertices.length + inserted.length)) yield;
+      budget.allocate(inserted.length, 0);
+      // Avoid spreading a potentially large boundary into function arguments.
+      face.vertices = face.vertices.slice(0, i + 1).concat(inserted, face.vertices.slice(i + 1));
+    }
   }
   return { ...mesh, faces };
 }

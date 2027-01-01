@@ -12,6 +12,19 @@ async function mesh(source: string): Promise<Mesh> {
   return result;
 }
 
+test("closes a subdivided seam where a sloped support meets an extruded plate", async () => {
+  const result = await mesh(`
+    translate([29,91.5,4.5])hull(){cube([10,20,.001]);translate([30,0,30])cube([10,20,.001]);}
+    translate([0,91.5,4.5])cube([10,20,.001]);
+    translate([30,0,34.5])linear_extrude(4.5)hull(){
+      translate([35,126.5])circle(5,$fn=3);translate([5,5])circle(5,$fn=3);
+    }
+  `);
+  // Recorded OpenSCAD 2026.11-RC1 Manifold OFF output (six-digit coordinates).
+  expect(meshVolume(result)).toBeCloseTo(10832.225, 0);
+  expectClosed(result);
+});
+
 test.each([
   ["difference", "[50,10,10]", "[x,0,0]", 4835.120343],
   ["intersection", "[50,10,10]", "[x,0,0]", 164.879657],

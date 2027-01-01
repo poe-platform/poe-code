@@ -19,6 +19,54 @@ test.each([4e-10, -4e-10, 4e-7])("conforms an existing boundary path with roundo
   expect(result.faces.slice(1)).toEqual(mesh.faces.slice(1));
 });
 
+test.each([[4e-10, true], [-4e-10, true], [4e-7, true], [4e-10, false]] as const)("conforms both subdivided sides of a seam with roundoff %s (solid %s)", (offset, closed) => {
+  const mesh: Mesh = {
+    dimension: 3, closed,
+    vertices: [[0,0,0], [1,0,0], [0,1,0], [0,0,1], [0.25,offset,0], [0.75,-offset,0], [0.5,0,0]],
+    faces: [[0,2,1,5], [0,4,1,3], [0,3,2], [1,2,3]].map(vertices => ({ vertices })),
+  };
+  const execution = conformMesh(mesh, new GeometryBudget({}));
+  let result: Mesh;
+  for (;;) { const step = execution.next(); if (step.done) { result = step.value; break; } }
+  expect(result.vertices).toEqual(mesh.vertices);
+  // Only vertices already on this boundary loop can enter the opposite face.
+  expect(result.faces.map(face => face.vertices)).toEqual(closed && Math.abs(offset) < 1e-9
+    ? [[0,2,1,5,4], [0,4,5,1,3], [0,3,2], [1,2,3]]
+    : mesh.faces.map(face => face.vertices));
+});
+
+test("keeps cancelling faces balanced when a shared seam is subdivided", () => {
+  const mesh: Mesh = {
+    dimension: 3, closed: true,
+    vertices: [[0,0,0], [1,0,0], [0,1,0], [0,0,1], [0.25,4e-10,0], [0.75,-4e-10,0]],
+    faces: [[0,2,1,5], [0,4,1,3], [0,3,2], [1,2,3], [0,2,1,5], [5,1,2,0]].map(vertices => ({ vertices })),
+  };
+  const execution = conformMesh(mesh, new GeometryBudget({}));
+  for (;;) {
+    const step = execution.next();
+    if (!step.done) continue;
+    expect(step.value.faces.map(face => face.vertices)).toEqual([
+      [0,2,1,5,4], [0,4,5,1,3], [0,3,2], [1,2,3], [0,2,1,5,4], [5,1,2,0,4]
+    ]);
+    break;
+  }
+});
+
+test("selects the longest seam direction when endpoints share an axis coordinate", () => {
+  const mesh: Mesh = {
+    dimension: 3,
+    vertices: [[0,0,0], [1e-6,0,0], [0,200,0], [0,0,200], [0,0,1e-7]],
+    faces: [[0,2,1], [0,4,1,3], [0,3,2], [1,2,3]].map(vertices => ({ vertices })),
+  };
+  const execution = conformMesh(mesh, new GeometryBudget({}));
+  for (;;) {
+    const step = execution.next();
+    if (!step.done) continue;
+    expect(step.value.faces[1]!.vertices).toEqual([0,4,0,1,3]);
+    break;
+  }
+});
+
 test("welds repeated facet vertices within a bounded work budget", () => {
   const mesh: Mesh = { dimension: 3, vertices: [], faces: [] };
   for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {

@@ -1,4 +1,4 @@
-import type { CommandDefinition } from "safe-bash-contracts";
+import { getCommandArguments, type CommandDefinition } from "safe-bash-contracts";
 import { concatShellValues, getEnvironmentValue, shellValueByteLength, shellValueBytes, type ShellValue } from "safe-bash-contracts/value";
 import { checkSize, command, CommandFailure, emit, timeEnvExecutorSettings, type Settings } from "safe-bash-calendar-engine/time-env/shared";
 
@@ -22,7 +22,7 @@ export function createPrintenvWithSettings(configuration: Settings): CommandDefi
       if (argument.startsWith("-") && argument !== "-") throw new CommandFailure(`invalid option: ${argument}`, 2);
       break;
     }
-    const names = context.args.slice(offset);
+    const arguments_ = getCommandArguments(context);
     const lines: ShellValue[] = [];
     let total = 0;
     let missing = false;
@@ -31,10 +31,21 @@ export function createPrintenvWithSettings(configuration: Settings): CommandDefi
       checkSize(total, configuration.limits.maxOutputBytes, "output");
       lines.push(prefix, value, separator);
     };
-    if (names.length) {
-      for (const name of names) {
+    if (offset < context.args.length) {
+      for (let index = offset; index < context.args.length; index++) {
         context.signal.throwIfAborted();
         context.checkBudget?.();
+        const name = context.args[index]!;
+        const operand = arguments_.values[index]!;
+        if (typeof operand !== "string") {
+          const bytes = shellValueBytes(operand);
+          const encodedName = shellValueBytes(name);
+          // A replacement character introduced by decoding is not a literal key.
+          if (bytes.length !== encodedName.length || !bytes.every((byte, index) => byte === encodedName[index])) {
+            missing = true;
+            continue;
+          }
+        }
         const value = Object.hasOwn(context.env, name) ? getEnvironmentValue(context.env, name) : undefined;
         if (name === "" || name.includes("=") || value === undefined) missing = true;
         else append(value);
@@ -55,11 +66,12 @@ export function createPrintenvWithSettings(configuration: Settings): CommandDefi
 }
 
 export function evalSyncPrintenv(
-  args: readonly string[],
+  args: readonly ShellValue[],
   exportedNames: ReadonlySet<string>,
   variables: Readonly<Record<string, string | undefined>>,
   execFn?: unknown,
 ): string | undefined {
+  if (!args.every((argument): argument is string => typeof argument === "string")) return undefined;
   const cfg = execFn ? timeEnvExecutorSettings.get(execFn as never) : undefined;
   if (execFn && !cfg) return undefined;
   let separator = "\n";

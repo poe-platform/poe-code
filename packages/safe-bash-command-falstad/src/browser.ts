@@ -43,7 +43,7 @@ export function mountCircuit(container: HTMLElement, source: string, options: Ci
   let renderOptions: CircuitRenderOptions = { theme: options.theme ?? "light", ...(options.drawingStyle && { drawingStyle: options.drawingStyle }) };
   const drawing = document.createElement("div");
   drawing.setAttribute("data-circuit-preview", "");
-  drawing.style.cssText = "display:flex;align-items:center;justify-content:center;width:100%;height:100%;min-height:0;overflow:auto";
+  drawing.style.cssText = "display:flex;width:100%;height:100%;min-height:0;overflow:auto";
   const staging = document.createElement("div");
   const draw = (state = simulation.snapshot()): void => {
     const target = drawing.firstChild ? staging : drawing;
@@ -64,6 +64,8 @@ export function mountCircuit(container: HTMLElement, source: string, options: Ci
       }
     }
     svg.style.display = "block";
+    svg.style.margin = "auto";
+    svg.style.flexShrink = "0";
     svg.style.maxWidth = "100%";
     svg.style.maxHeight = "100%";
     svg.style.height = "auto";

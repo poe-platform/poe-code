@@ -102,3 +102,15 @@ test("hidden frames stop, resume without catch-up, and disposal discards a pendi
     expect(h.frames.size).toBe(0);
   } finally { advance.mockRestore(); }
 });
+
+test("scrollable previews center with auto margins without shrinking actual-size SVGs", () => {
+  const h = host(), preview = mountCircuit(h.container, source, { paused: true });
+  const drawing = h.append.mock.calls[0]![0] as unknown as HTMLElement;
+  const svg = drawing.firstElementChild as SVGSVGElement;
+  expect(drawing.style.cssText).not.toContain("align-items:center");
+  expect(drawing.style.cssText).not.toContain("justify-content:center");
+  expect(svg.style.margin).toBe("auto");
+  expect(svg.style.flexShrink).toBe("0");
+  preview.dispose();
+});
+

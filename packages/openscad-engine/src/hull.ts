@@ -23,6 +23,31 @@ export function* hull2(points: Vec2[], budget: GeometryBudget): Generator<void, 
 
 interface Triangle { indices: [number, number, number]; normal: Vec3; outside: number[] }
 
+function orientation(a: Vec3, b: Vec3, c: Vec3, d: Vec3): number {
+  const u = subtract(b, a), v = subtract(c, a), w = subtract(d, a);
+  const terms = [u[0] * v[1] * w[2], u[1] * v[2] * w[0], u[2] * v[0] * w[1],
+    -u[2] * v[1] * w[0], -u[1] * v[0] * w[2], -u[0] * v[2] * w[1]];
+  const determinant = terms.reduce((sum, value) => sum + value, 0);
+  if (Number.isFinite(determinant) && Math.abs(determinant) > Number.EPSILON * 32 * terms.reduce((sum, value) => sum + Math.abs(value), 0)) return determinant;
+  // Near coplanarity, decide visibility from the original binary coordinates.
+  // A rounded normal can put the apex on the opposite side of a thin face.
+  const view = new DataView(new ArrayBuffer(8));
+  const values = [...a, ...b, ...c, ...d].map(value => {
+    view.setFloat64(0, value);
+    const bits = view.getBigUint64(0), field = Number((bits >> 52n) & 2047n);
+    const mantissa = (bits & ((1n << 52n) - 1n)) | (field ? 1n << 52n : 0n);
+    return { mantissa: bits >> 63n ? -mantissa : mantissa, exponent: field ? field - 1075 : -1074 };
+  });
+  const exponent = Math.min(...values.filter(value => value.mantissa !== 0n).map(value => value.exponent));
+  if (!Number.isFinite(exponent)) return 0;
+  const exact = values.map(value => value.mantissa ? value.mantissa << BigInt(value.exponent - exponent) : 0n);
+  const x = exact.slice(3, 6).map((value, axis) => value - exact[axis]!);
+  const y = exact.slice(6, 9).map((value, axis) => value - exact[axis]!);
+  const z = exact.slice(9, 12).map((value, axis) => value - exact[axis]!);
+  const sign = x[0]! * (y[1]! * z[2]! - y[2]! * z[1]!) + x[1]! * (y[2]! * z[0]! - y[0]! * z[2]!) + x[2]! * (y[0]! * z[1]! - y[1]! * z[0]!);
+  return sign > 0n ? 1 : sign < 0n ? -1 : 0;
+}
+
 export function* hull3(points: Vec3[], budget: GeometryBudget): Generator<void, Mesh> {
   const empty: Mesh = { dimension: 3, vertices: [], faces: [] };
   if (points.length < 4) return empty;
@@ -95,7 +120,9 @@ export function* hull3(points: Vec3[], budget: GeometryBudget): Generator<void, 
       if (visited.has(face)) continue;
       visited.add(face);
       if (budget.step()) yield;
-      if (dot(face.normal, subtract(points[apex]!, points[face.indices[0]]!)) <= epsilon) continue;
+      // Admission uses epsilon, but expansion must remove every visible face.
+      // Keeping a slightly visible neighbor can fold the new horizon inward.
+      if (orientation(points[face.indices[0]]!, points[face.indices[1]]!, points[face.indices[2]]!, points[apex]!) <= 0) continue;
       visible.push(face);
       for (let side = 0; side < 3; side++) {
         const a = face.indices[side]!, b = face.indices[(side + 1) % 3]!, neighbor = adjacency.get(`${b},${a}`);

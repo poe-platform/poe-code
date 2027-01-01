@@ -276,16 +276,34 @@ function numericFormat(env: Readonly<Record<string, string | undefined>>, groupi
   } catch { return undefined; }
 }
 
-function formatBlocks(bytes: number | null, size: bigint, numeric: Intl.NumberFormat | undefined): string {
+function formatBlocks(bytes: number | bigint | null, size: bigint, numeric: Intl.NumberFormat | undefined): string {
   if (bytes === null) return "-";
-  const magnitude = BigInt(Math.ceil(Math.abs(bytes)));
+  const magnitude = typeof bytes === "bigint" ? (bytes < 0n ? -bytes : bytes) : BigInt(Math.ceil(Math.abs(bytes)));
   const count = (magnitude + size - 1n) / size * (bytes < 0 ? -1n : 1n);
   return numeric ? numeric.format(count) : String(count);
 }
 
-function formatHuman(bytes: number, base: 1000 | 1024, numeric: Intl.NumberFormat | undefined): string {
+function formatHuman(bytes: number | bigint, base: 1000 | 1024, numeric: Intl.NumberFormat | undefined): string {
   if (bytes < 0) return `-${formatHuman(-bytes, base, numeric)}`;
   const units = base === 1024 ? " KMGTPEZYRQ" : " kMGTPEZYRQ";
+  if (typeof bytes === "bigint") {
+    let unit = 1n, exponent = 0;
+    while (bytes >= unit * BigInt(base) && exponent < units.length - 1) {
+      unit *= BigInt(base);
+      exponent++;
+    }
+    if ((bytes + unit - 1n) / unit >= BigInt(base) && exponent < units.length - 1) {
+      unit *= BigInt(base);
+      exponent++;
+    }
+    const tenths = (bytes * 10n + unit - 1n) / unit;
+    if (exponent > 0 && tenths < 100n) {
+      const decimal = numeric?.formatToParts(1.1).find(part => part.type === "decimal")?.value ?? ".";
+      return `${tenths / 10n}${decimal}${tenths % 10n}${units[exponent]}`;
+    }
+    const count = (bytes + unit - 1n) / unit;
+    return `${numeric ? numeric.format(count) : count}${exponent ? units[exponent] : ""}`;
+  }
   let unit = 1;
   let exponent = 0;
   while (bytes >= unit * base && exponent < units.length - 1) {
@@ -311,11 +329,12 @@ function available(total: number | null, used: number | null, supplied: number |
   return total === null || used === null ? null : total - used;
 }
 
-function formatPct(used: number | null, available: number | null): string {
-  if (used === null || available === null || used + available === 0) return "-";
-  if (Number.isInteger(used) && Number.isInteger(available)) {
+function formatPct(used: number | bigint | null, available: number | bigint | null): string {
+  if (used === null || available === null) return "-";
+  if ((typeof used === "bigint" || Number.isInteger(used)) && (typeof available === "bigint" || Number.isInteger(available))) {
     let numerator = BigInt(used) * 100n;
     let denominator = BigInt(used) + BigInt(available);
+    if (denominator === 0n) return "-";
     if (denominator < 0n) {
       numerator = -numerator;
       denominator = -denominator;
@@ -323,8 +342,16 @@ function formatPct(used: number | null, available: number | null): string {
     const pct = numerator / denominator + (numerator % denominator > 0n ? 1n : 0n);
     return pct < 0n ? "-" : `${pct}%`;
   }
-  const pct = Math.ceil(used * 100 / (used + available));
+  const denominator = Number(used) + Number(available);
+  if (denominator === 0) return "-";
+  const pct = Math.ceil(Number(used) * 100 / denominator);
   return pct < 0 ? "-" : `${pct}%`;
+}
+
+function addCounter(sum: number | bigint, value: number | null): number | bigint {
+  if (value === null) return sum;
+  // Only safe integers carry exact units; retain Number behavior for other providers.
+  return typeof sum === "bigint" && Number.isSafeInteger(value) ? sum + BigInt(value) : Number(sum) + value;
 }
 
 async function computeVfsUsage(
@@ -557,7 +584,7 @@ export function evalSyncDf(
   if (filtered.length === 0) return undefined;
 
   const numeric = numericFormat(env, grouping);
-  const formatSizeVal = (bytes: number | null): string => {
+  const formatSizeVal = (bytes: number | bigint | null): string => {
     if (bytes === null) return "-";
     if (scaleMode === "human-1024") return formatHuman(bytes, 1024, numeric);
     if (scaleMode === "human-1000") return formatHuman(bytes, 1000, numeric);
@@ -575,14 +602,17 @@ export function evalSyncDf(
     return FIELD_HEADERS[f] ?? f;
   });
   const dataRows: string[][] = [];
-  let sumTotalBytes = 0, sumUsedBytes = 0, sumAvailBytes = 0, sumTotalInodes = 0, sumUsedInodes = 0, sumAvailInodes = 0;
+  let sumTotalBytes: number | bigint = 0n, sumUsedBytes: number | bigint = 0n, sumAvailBytes: number | bigint = 0n;
+  let sumTotalInodes: number | bigint = 0n, sumUsedInodes: number | bigint = 0n, sumAvailInodes: number | bigint = 0n;
   for (const { mount, fileOperand } of filtered) {
     const usedB = mount.usedBytes === undefined ? 0 : mount.usedBytes;
     const availB = available(mount.totalBytes, usedB, mount.availableBytes);
     const usedI = mount.usedInodes === undefined ? 0 : mount.usedInodes;
     const availI = available(mount.totalInodes, usedI, mount.availableInodes);
-    sumTotalBytes += mount.totalBytes ?? 0; sumUsedBytes += usedB ?? 0; sumAvailBytes += availB ?? 0;
-    sumTotalInodes += mount.totalInodes ?? 0; sumUsedInodes += usedI ?? 0; sumAvailInodes += availI ?? 0;
+    if (showTotal) {
+      sumTotalBytes = addCounter(sumTotalBytes, mount.totalBytes); sumUsedBytes = addCounter(sumUsedBytes, usedB); sumAvailBytes = addCounter(sumAvailBytes, availB);
+      sumTotalInodes = addCounter(sumTotalInodes, mount.totalInodes); sumUsedInodes = addCounter(sumUsedInodes, usedI); sumAvailInodes = addCounter(sumAvailInodes, availI);
+    }
     dataRows.push(activeFields.map(f => {
       switch (f) {
         case "source": return mount.source;
@@ -1064,7 +1094,7 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
         }
 
         const numeric = numericFormat(context.env, grouping);
-        const formatSize = (bytes: number | null): string => {
+        const formatSize = (bytes: number | bigint | null): string => {
           if (bytes === null) return "-";
           if (scaleMode === "human-1024") return formatHuman(bytes, 1024, numeric);
           if (scaleMode === "human-1000") return formatHuman(bytes, 1000, numeric);
@@ -1085,12 +1115,12 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
         });
 
         const dataRows: string[][] = [];
-        let sumTotalBytes = 0;
-        let sumUsedBytes = 0;
-        let sumAvailBytes = 0;
-        let sumTotalInodes = 0;
-        let sumUsedInodes = 0;
-        let sumAvailInodes = 0;
+        let sumTotalBytes: number | bigint = 0n;
+        let sumUsedBytes: number | bigint = 0n;
+        let sumAvailBytes: number | bigint = 0n;
+        let sumTotalInodes: number | bigint = 0n;
+        let sumUsedInodes: number | bigint = 0n;
+        let sumAvailInodes: number | bigint = 0n;
 
         for (const { mount, fileOperand } of filtered) {
           context.checkBudget?.();
@@ -1099,12 +1129,14 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
           const usedI = mount.usedInodes === undefined ? 0 : mount.usedInodes;
           const availI = available(mount.totalInodes, usedI, mount.availableInodes);
 
-          sumTotalBytes += mount.totalBytes ?? 0;
-          sumUsedBytes += usedB ?? 0;
-          sumAvailBytes += availB ?? 0;
-          sumTotalInodes += mount.totalInodes ?? 0;
-          sumUsedInodes += usedI ?? 0;
-          sumAvailInodes += availI ?? 0;
+          if (showTotal) {
+            sumTotalBytes = addCounter(sumTotalBytes, mount.totalBytes);
+            sumUsedBytes = addCounter(sumUsedBytes, usedB);
+            sumAvailBytes = addCounter(sumAvailBytes, availB);
+            sumTotalInodes = addCounter(sumTotalInodes, mount.totalInodes);
+            sumUsedInodes = addCounter(sumUsedInodes, usedI);
+            sumAvailInodes = addCounter(sumAvailInodes, availI);
+          }
 
           const row = activeFields.map(f => {
             switch (f) {

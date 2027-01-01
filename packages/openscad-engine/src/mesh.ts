@@ -22,6 +22,9 @@ export const faceTolerance = new WeakMap<Face, number>();
 // A shallow plane crossing amplifies arithmetic error along its edge. Keep
 // that local uncertainty for seam repair without widening unrelated surfaces.
 export const vertexTolerance = new WeakMap<Vec3, number>();
+// Affine arithmetic error is an input to a later plane crossing. Keep it
+// separate from the already-conditioned allowance used to repair seams.
+export const transformRoundoff = new WeakMap<Vec3, number>();
 
 export function subtract(a: Vec3, b: Vec3): Vec3 { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
 export function dot(a: Vec3, b: Vec3): number { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
@@ -74,8 +77,11 @@ export function* transformMesh(mesh: Mesh, matrix: Matrix, budget: GeometryBudge
     if (!transformed.every(Number.isFinite)) throw new RangeError("non-finite transformed geometry");
     // Cancellation in a rotation can leave a tiny coordinate even when its
     // source terms are large. A later shallow cut amplifies that rounding.
-    const precision = (vertexTolerance.get(point) ?? 0) * amplification + Number.EPSILON * 8 * Math.hypot(...[0, 1, 2].map(axis =>
+    const roundoff = Number.EPSILON * 8 * Math.hypot(...[0, 1, 2].map(axis =>
       Math.abs(matrix[0][axis]! * point[0]) + Math.abs(matrix[1][axis]! * point[1]) + Math.abs(matrix[2][axis]! * point[2]) + Math.abs(matrix[3][axis]!)));
+    const inherited = (transformRoundoff.get(point) ?? 0) * amplification + roundoff;
+    if (inherited) transformRoundoff.set(transformed, inherited);
+    const precision = (vertexTolerance.get(point) ?? 0) * amplification + roundoff;
     if (precision) vertexTolerance.set(transformed, precision);
     vertices.push(transformed);
   }

@@ -1,4 +1,4 @@
-import { constructionTolerance, vertexTolerance, cross, dot, meshBounds, normalize, subtract, transformMesh, triangleCross, type Color, type Matrix, type Mesh, type Vec3 } from "./mesh.js";
+import { constructionTolerance, vertexTolerance, transformRoundoff, cross, dot, meshBounds, normalize, subtract, transformMesh, triangleCross, type Color, type Matrix, type Mesh, type Vec3 } from "./mesh.js";
 import type { GeometryBudget } from "./geometry-budget.js";
 import { cube } from "./primitives.js";
 import { conformMesh, repairWinding, triangulateFace } from "./topology.js";
@@ -95,11 +95,14 @@ function partition(polygon: Polygon, plane: Plane, epsilon: number, budget: Geom
         // plane. Estimate the dot-product roundoff before dividing by that
         // small distance change; a fixed spatial weld radius cannot cover it.
         const error = (p: Vec3): number => Number.EPSILON * 8 * (Math.abs(plane.distance) + p.reduce((sum, value, axis) => sum + Math.abs(value * plane.normal[axis]!), 0))
-          + (vertexTolerance.get(p) ?? 0);
-        // Later cuts also inherit the uncertainty of the edge's endpoints.
+          + (transformRoundoff.get(p) ?? 0);
+        // Interpolate earlier seam allowances without conditioning them again:
+        // repeated cuts otherwise turn a repair radius into unbounded error.
         const precision = Math.hypot(...subtract(endpoint, point)) * (error(point) + error(endpoint)) / Math.abs(distances[i]! - distances[next]!)
           + (1 - ratio) * (vertexTolerance.get(point) ?? 0) + ratio * (vertexTolerance.get(endpoint) ?? 0);
         if (precision > epsilon) vertexTolerance.set(intersection, precision);
+        const roundoff = (1 - ratio) * (transformRoundoff.get(point) ?? 0) + ratio * (transformRoundoff.get(endpoint) ?? 0);
+        if (roundoff) transformRoundoff.set(intersection, roundoff);
         budget.allocate(1, 0); frontPoints.push(intersection); backPoints.push(intersection);
       }
     }

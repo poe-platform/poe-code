@@ -192,8 +192,11 @@ export function* hull3(points: Vec3[], budget: GeometryBudget): Generator<void, 
     }
     if (current === start && loop.length === boundary.size && loop.length >= 3) {
       boundaries.push(loop);
+      // Merged facets use an approximate common plane. Retain its comparison
+      // accuracy even when the seed's rounded residual happens to cancel.
+      if (group.length > 1) construction = Math.max(construction, coplanarTolerance);
       // The hull's admission radius can exceed a later operand's real
-      // features. Only retained nonplanarity needs that extra tolerance;
+      // features. Only the retained facets need construction tolerance;
       // omitted input points do not make the resulting boundary uncertain.
       for (const index of loop) {
         if (budget.step()) yield;

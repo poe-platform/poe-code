@@ -698,8 +698,8 @@ export function* booleanMesh(operation: "union" | "difference" | "intersection",
   const scale = Math.min(Math.max(...subtract(aBounds.max, aBounds.min)), Math.max(...subtract(bBounds.max, bBounds.min)));
   const construction = Math.max(constructionTolerance.get(left.vertices) ?? 0, constructionTolerance.get(right.vertices) ?? 0);
   // A coarse spatial tolerance can discard part of nearly coplanar faces.
-  // Classify against arithmetic error and known construction accuracy.
-  const epsilon = Math.max(construction, scale * Number.EPSILON * 16, ...min.map(value => Math.abs(value) * Number.EPSILON * 16), ...max.map(value => Math.abs(value) * Number.EPSILON * 16));
+  // Construction error and the later distance calculation's rounding add.
+  const epsilon = construction + Math.max(scale * Number.EPSILON * 16, ...min.map(value => Math.abs(value) * Number.EPSILON * 16), ...max.map(value => Math.abs(value) * Number.EPSILON * 16));
   let separated = separatedUnions.get(left);
   const other = separatedUnions.get(right);
   // Route an incoming connected solid through the existing partition. Rejoining

@@ -11994,8 +11994,10 @@ export class Runtime {
             status = 1;
             continue;
           }
-          if (!compound && state.readonlyVariables?.has(targetName) && !shadowReadonly) {
-            await this.diagnostic(context, `${context.command}: ${targetName}: indexed array: readonly binding`);
+          if (state.readonlyVariables?.has(targetName) && !shadowReadonly) {
+            await this.diagnostic(context, compound
+              ? `${context.command}: ${name}: readonly variable`
+              : `${context.command}: ${targetName}: indexed array: readonly binding`);
             status = 1;
             continue;
           }

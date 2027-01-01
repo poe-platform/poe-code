@@ -1230,7 +1230,7 @@ export function enqueueThenableInvocation(
   bridge.state.invocationPending = true;
   if (bridge.state.invocation === undefined)
     bridge.state.queued = {then, order: nextReactionOrder++, importGroup: importGroupContext.getStore()};
-  const job = runPromiseJob(async () => {
+  const invoke = async () => {
     const queued=bridge.state.queued;
     const invocation=bridge.state.invocation ??= {phase:"running",order:queued!.order,importGroup:queued!.importGroup,
       call:{callee:then,thisValue:bridge.state.source,args:[...bridge.resolvers]}};
@@ -1246,17 +1246,28 @@ export function enqueueThenableInvocation(
       bridge.invocation.rejected(createThrowCompletion(error,budget,options.context?.stack ?? []).value);
       return {value:undefined};
     } finally {delete bridge.state.invocation;}
-  });
+  };
+  const resources = runResources.getStore() ?? options.context?.execution?.resources;
+  const enqueue = () => options.context?.execution?.jobs?.run(invoke) ?? runPromiseJob(invoke);
+  const job = resources === undefined ? enqueue() : runResources.run(resources, enqueue);
   // Resolving a thenable does not end its job. A fatal failure in the rest of
   // that job must still interrupt the run even after its promise has settled.
-  if (bridge.state.owner !== undefined) trackSandboxPromise(bridge.state.owner, job.then(() => undefined));
-  if (options.budget !== undefined) retainQueuedPromiseJob(bridge.resolvers[0], options.budget, job);
+  if (bridge.state.owner !== undefined) {
+    const outcome = job.then(() => undefined);
+    trackSandboxPromise(bridge.state.owner, outcome);
+    void outcome.catch(() => undefined);
+  }
+  if (options.budget !== undefined) retainQueuedPromiseJob(bridge.resolvers[0], options.budget, job, resources);
+  const reject = (error: unknown) => {
+    bridge.rejectNative(error);
+    if (isFatalSandboxError(error) || isFatalHostError(error)) resources?.reportError?.(error);
+  };
   void job.then(({value}) => {
     if (isSandboxPromise(value)) void value.promise.catch(error => {
       if (isFatalSandboxError(error) || isFatalHostError(error))
-        bridge.rejectNative(error);
+        reject(error);
     });
-  }, bridge.rejectNative);
+  }, reject);
 }
 
 export function createThenableBridge(
@@ -1332,8 +1343,7 @@ function queuePromiseReaction(
   retainQueuedPromiseJob(promise, budget, promise.promise);
 }
 
-function retainQueuedPromiseJob(promise: SandboxPromise | SandboxClosure, budget: Budget, completion: Promise<unknown>): void {
-  const resources = runResources.getStore();
+function retainQueuedPromiseJob(promise: SandboxPromise | SandboxClosure, budget: Budget, completion: Promise<unknown>, resources = runResources.getStore()): void {
   if (resources === undefined) return;
   const jobs = resources.queuedPromiseJobs ??= new Set();
   jobs.add(promise);

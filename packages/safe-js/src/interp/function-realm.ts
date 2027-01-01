@@ -8,8 +8,12 @@ export const intrinsicRealmContexts = new WeakMap<object, AsyncEvaluationContext
 export const realmScopeIntrinsics = new Set(["eval", "Function", "AsyncFunction", "GeneratorFunction", "AsyncGeneratorFunction"].map(name => JSON.stringify([name])));
 
 export function inheritExecution(context: AsyncEvaluationContext, caller: AsyncEvaluationContext | undefined): AsyncEvaluationContext {
-  return caller === undefined ? context : {...context,
-    resources: caller.resources, jobs: caller.jobs,
+  // Standalone calls can reuse lexical state after its creating run has ended.
+  if (caller === undefined) return context.jobs?.executionState === "finished"
+    ? {...context, resources: undefined, jobs: undefined} : context;
+  const finished = caller.jobs?.executionState === "finished";
+  return {...context,
+    resources: finished ? undefined : caller.resources, jobs: finished ? undefined : caller.jobs,
     budget: context.budget.forExecution(caller.budget),
     compilation: caller.compilation, signal: caller.signal, assertActive: caller.assertActive,
     stats: caller.stats, onYield: caller.onYield, onSuspend: caller.onSuspend,

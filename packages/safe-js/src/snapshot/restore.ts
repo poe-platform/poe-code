@@ -117,7 +117,7 @@ import { createThenableBridge } from "../interp/promise.js";
 import { thenableContinuations } from "../interp/promise-continuations.js";
 import type { PromiseCapabilityExecutorState, PromiseFinallyHandler } from "../interp/promise-continuations.js";
 import { promiseAdoptionBridges, promiseContinuations, trackPromiseContinuation, type PromiseContinuation } from "../interp/promise-continuations.js";
-import { SandboxJobQueue, runPromiseJob } from "../interp/jobs.js";
+import { SandboxJobQueue, captureJobContext, runPromiseJob } from "../interp/jobs.js";
 import { symbolRegistries, symbolRegistryOrigins } from "../interp/symbol-registry.js";
 import { isSandboxPromise, isSandboxGenerator, getPromiseProperties } from "../interp/values.js";
 import type { PrivateElementData } from "./guest-heap.js";
@@ -602,6 +602,7 @@ export function restore(
     const resumeExecution = () => {
       resumeStepCounting();
       state.jobs.bind(() => {
+        const withJob = captureJobContext();
         const callerFrames = new Set<object>();
         for (const reaction of reactions) {
           const frame = reaction.call?.frame;
@@ -657,8 +658,8 @@ export function restore(
           if (pending===undefined) return [];
           const then=bridge.state.invocation?.call.callee ?? bridge.state.queued!.then;
           if (!isSandboxClosure(then)) throw new TypeError("Invalid thenable invocation.");
-          return [{order:pending.order,run:()=>queueMicrotask(()=>importGroupContext.run(pending.importGroup,
-            ()=>enqueueThenableInvocation(then,bridge,{budget,signal:state.signal,context:{stack:[],thisValue:undefined,compilation:state.compilation}})))}];
+          return [{order:pending.order,run:()=>queueMicrotask(()=>withJob(()=>importGroupContext.run(pending.importGroup,
+            ()=>enqueueThenableInvocation(then,bridge,{budget,signal:state.signal,context:{stack:[],thisValue:undefined,compilation:state.compilation}}))))}];
         });
         for (const record of reactions) jobs.push({order: record.queuedOrder ?? Infinity, run: () => {
           const handler = isSandboxClosure(record.onRejected) ? asyncFunctionHandlers.get(record.onRejected) : undefined;

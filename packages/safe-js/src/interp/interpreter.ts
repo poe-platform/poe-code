@@ -5989,9 +5989,12 @@ export async function invokeJobCall(
   budget=budget.forExecution(caller?.execution?.budget ?? budget);
   const realm=getFunctionRealm(call.callee);
   const defining=realm===undefined ? undefined : intrinsicRealmContexts.get(realm);
+  const execution=caller?.execution ?? defining;
+  const owner=execution?.jobs?.executionState === "finished" ? undefined : execution;
   const resumed=invocation.phase==="checkpoint";
   let entering=resumed;
   const context:EvaluationContext={budget,scope:defining?.scope ?? new Scope(),stats:{nodeVisits:0,currentDataSize:0,peakDataSize:0},
+    resources:owner?.resources ?? runResources.getStore(), jobs:owner?.jobs,
     activeLoopIterations:new Map(),restoredLoopIterations:new Map(),callStack:[...(caller?.stack??[])],
     signal,assertActive:caller?.execution?.assertActive ?? defining?.assertActive,
     shouldCheckpoint:caller?.shouldCheckpoint ?? caller?.execution?.shouldCheckpoint ?? defining?.shouldCheckpoint,

@@ -251,11 +251,21 @@ class Walker {
       const fragments: Uint8Array[] = [];
       let patternBytes = 0, fileBytes = 0, firstPattern = true;
       const finishPattern = (): void => {
-        this.memory.reserve(64);
         let pattern = concatBytes(fragments);
         // Preserve the input decoder's existing leading UTF-8 BOM handling.
         if (firstPattern && pattern[0] === 0xef && pattern[1] === 0xbb && pattern[2] === 0xbf) pattern = pattern.subarray(3);
-        this.exclusions.push(pattern);
+        // GNU exclusion files trim trailing ASCII whitespace, without decoding bytes.
+        let end = pattern.length;
+        while (end > 0) {
+          const byte = pattern[end - 1]!;
+          if (byte !== 32 && (byte < 9 || byte > 13)) break;
+          this.budget.step();
+          end--;
+        }
+        if (end > 0) {
+          this.memory.reserve(64);
+          this.exclusions.push(pattern.subarray(0, end));
+        }
         firstPattern = false;
         fragments.length = 0;
         patternBytes = 0;

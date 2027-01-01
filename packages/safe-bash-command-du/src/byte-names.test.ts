@@ -53,19 +53,19 @@ for (const locale of ["C", "C.UTF-8"]) {
       }
       assert.equal((await statFusePath(fs, "/d")).size, 0n);
       for (const [hex, expected] of exclusionFixtures) {
-        for (const source of ["attached", "separate", "file", "stdin", "unterminated"]) {
+        for (const source of ["attached", "separate", "file", "stdin", "unterminated", "file-whitespace", "stdin-whitespace"]) {
           await t.test(`${source}/${hex}`, async () => {
             const pattern = Buffer.from(hex, "hex");
-            const input = Buffer.concat([pattern, Buffer.from(source === "unterminated" ? "" : "\n")]);
+            const input = Buffer.concat([pattern, Buffer.from(source.endsWith("-whitespace") ? " \t\r\n" : source === "unterminated" ? "" : "\n")]);
             await writeFuseFile(fs, "/exclude", input);
             const flags = source === "attached"
               ? [shellValueFromBytes(Buffer.concat([Buffer.from("--exclude="), pattern]))]
               : source === "separate" ? ["--exclude", shellValueFromBytes(pattern)]
-                : ["-X", source === "file" ? "exclude" : "-"];
+                : ["-X", source.startsWith("file") ? "exclude" : "-"];
             const values = createCommandArguments(["-0", "-ab", ...flags, "d"]);
             const stdout: Uint8Array[] = [];
             const stdin = { async *[Symbol.asyncIterator]() {
-              assert.ok(source === "stdin" || source === "unterminated", "only -X - may read stdin");
+              assert.ok(source.startsWith("stdin") || source === "unterminated", "only -X - may read stdin");
               for (const byte of input) yield Uint8Array.of(byte);
             } };
             const result = await run(values.args, {}, { fs, stdin, argumentValues: values, env: { LC_ALL: locale },

@@ -1604,6 +1604,7 @@ class RealmState {
       ? createImmutableEmptyModuleEnvironment(moduleOptions)
       : createModuleEnvironment(this.modules, moduleOptions));
     return (this.sourceGraph ??= new SourceModuleGraph({
+      resources: this.resources,
       resolver: this.options.sourceResolver ?? (() => undefined),
       scope: this.scope!,
       modules,
@@ -1699,6 +1700,7 @@ class RealmState {
       const result = await interpret(
         savedOrigin?.node ?? sourceRecord!.nodes.get(0)!,
         {
+          resources: this.resources,
           ...(savedOrigin?.executionRoot?.script ? {script: {strict: savedOrigin.executionRoot.strict ?? false}} : script ? { script: { strict: script.strict } } : {}),
           sourceReference,
           onExecution: nestedFrame !== undefined ? execution => {nestedFrame.execution = execution;}

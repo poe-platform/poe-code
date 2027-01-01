@@ -9,6 +9,7 @@ export const realmScopeIntrinsics = new Set(["eval", "Function", "AsyncFunction"
 
 export function inheritExecution(context: AsyncEvaluationContext, caller: AsyncEvaluationContext | undefined): AsyncEvaluationContext {
   return caller === undefined ? context : {...context,
+    resources: caller.resources, jobs: caller.jobs,
     budget: context.budget.forExecution(caller.budget),
     compilation: caller.compilation, signal: caller.signal, assertActive: caller.assertActive,
     stats: caller.stats, onYield: caller.onYield, onSuspend: caller.onSuspend,

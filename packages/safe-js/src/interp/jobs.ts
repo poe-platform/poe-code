@@ -218,16 +218,17 @@ export class SandboxJobQueue {
 
   run<T>(task: () => T | Promise<T>): Promise<T> {
     if (this.finished) return Promise.reject(this.interruption?.reason ?? new Error("Execution is finished."));
+    const context = AsyncLocalStorage.snapshot();
     return this.track((async () => {
       const job = { queue: this, ownsExecution: false, attribution: currentJobAttribution() };
       await this.acquire(job);
-      return (activeJob ??= new AsyncLocalStorage<ExecutionJob>()).run(job, async () => {
+      return context(() => (activeJob ??= new AsyncLocalStorage<ExecutionJob>()).run(job, async () => {
         try {
           return await task();
         } finally {
           this.release(job);
         }
-      });
+      }));
     })());
   }
 

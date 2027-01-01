@@ -12,6 +12,7 @@ import {setSandboxPrototype} from "../interp/object-model.js";
 import type {SandboxObject, SandboxValue, SandboxPromise} from "../interp/values.js";
 import {awaitWithSignal} from "../interp/cancel.js";
 import {SandboxJobQueue, suspendJob} from "../interp/jobs.js";
+import {runResources} from "../interp/resources.js";
 import {SnapshotNotReadyError} from "../snapshot/not-ready.js";
 import {invokeBuiltinClosure} from "../interp/builtin-call.js";
 import {coerceThrownValue} from "../interp/exceptions.js";
@@ -167,6 +168,7 @@ export class SourceModuleGraph {
     onCheckpointReady?: () => void;
     importDeadline?: {timeoutMs: number; abort(reason: unknown): void};
   }) {
+    this.options = {...options, resources: options.resources ?? runResources.getStore()};
     this.jobs = options.jobs ?? new SandboxJobQueue();
     attachSourceLoader(options.modules, this.import.bind(this), { preserveImmutableNamespaces: true });
     options.scope.globalScope().moduleEnvironment = options.modules;

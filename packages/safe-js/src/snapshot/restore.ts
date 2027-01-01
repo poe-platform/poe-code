@@ -261,6 +261,8 @@ export type RestoredSnapshot = {
 };
 
 type RestoreState = {
+  resources?: import("../interp/resources.js").RunResources;
+  jobs: SandboxJobQueue;
   realm?: RealmBridge;
   hostInputIdentity?: import("../interp/host-input-state.js").HostInputIdentity;
   hostBuffers: WeakSet<ArrayBufferLike>;
@@ -379,6 +381,7 @@ export function restore(
       for (const point of pendingYields.splice(0)) options.onYield!(point);
     };
     const state: RestoreState = {
+      resources: runResources.getStore(), jobs: options.jobs ?? new SandboxJobQueue(),
       realm: options.realm, hostInputIdentity: options.moduleOptions?.hostInputIdentity,
       hostBuffers: new WeakSet(),
       assertActive: options.realm?.assertActive.bind(options.realm),
@@ -598,7 +601,7 @@ export function restore(
     }
     const resumeExecution = () => {
       resumeStepCounting();
-      (options.jobs ?? new SandboxJobQueue()).bind(() => {
+      state.jobs.bind(() => {
         const callerFrames = new Set<object>();
         for (const reaction of reactions) {
           const frame = reaction.call?.frame;
@@ -2325,6 +2328,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
         const current = intrinsicRealmContexts.get(realm);
         if (current !== undefined && current.scope !== scope) throw new TypeError("Conflicting intrinsic global scopes.");
         intrinsicRealmContexts.set(realm, {
+          resources: state.resources, jobs: state.jobs,
           scope, budget: valueBudget, compilation: state.compilation, rootNode: state.rootNode, assertActive: state.assertActive,
           onYield: state.onYield, onAwaitReady: state.onAwaitReady, shouldCheckpoint: state.shouldCheckpoint, signal: state.signal,
           callStack: [], activeLoopIterations: new Map(), restoredLoopIterations: new Map(),
@@ -2358,6 +2362,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
       if (scope === undefined) throw new TypeError("Missing class scope.");
       const fields: Field[] = [];
       const constructor = createClassConstructor(node, {
+        resources: state.resources, jobs: state.jobs,
         scope, budget: valueBudget, compilation: state.compilation, rootNode: state.rootNode, assertActive: state.assertActive,
         sourceReference: restoreSourceReference(serialized.sourceReference, state),
         onYield: state.onYield, onAwaitReady: state.onAwaitReady,
@@ -2400,6 +2405,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
         serialized.state.properties.properties.some(([key, descriptor]) =>
           key === "prototype" && descriptor.kind === "data" && !descriptor.configurable);
       value = createInterpretedClosure(node, {
+        resources: state.resources, jobs: state.jobs,
         scope, budget: valueBudget, compilation: state.compilation, rootNode: state.rootNode, assertActive: state.assertActive,
         sourceReference: restoreSourceReference(serialized.sourceReference, state),
         onYield: state.onYield, onAwaitReady: state.onAwaitReady,
@@ -2561,6 +2567,7 @@ function restoreGuestGenerator(
     : state.guestScopes.get((serialized.suspendedScope as SerializedReferenceValue).id);
   if (scope === undefined || closureScope === undefined) throw new TypeError("Missing generator scope.");
   const context: AsyncEvaluationContext = {
+    resources: state.resources, jobs: state.jobs,
     scope: closureScope, budget: serialized.realm === undefined ? state.budget : initializeIntrinsicRealm(state, serialized.realm), compilation: state.compilation,
     assertActive: state.assertActive,
     sourceReference: restoreSourceReference(serialized.sourceReference, state),

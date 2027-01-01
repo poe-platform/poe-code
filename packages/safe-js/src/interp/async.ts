@@ -87,6 +87,8 @@ export type AsyncInterpreterError = InterpreterError;
 export type AsyncEvaluationResult = EvaluationResult<AsyncInterpreterError>;
 
 export type AsyncEvaluationContext = {
+  resources?: import("./resources.js").RunResources;
+  jobs?: import("./jobs.js").SandboxJobQueue;
   tailCalls?: ReadonlySet<import("../parse.js").CallExpression | import("../parse.js").TaggedTemplateExpression>;
   sourceReference?: Readonly<{ referrer: string }>;
   scriptScope?: Scope;

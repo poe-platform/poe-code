@@ -10,10 +10,11 @@ export type FinalizationActivation = {phase:"pending" | "active" | "cancelled"; 
 
 export function createOwnedFinalizationRegistryState(callback: SandboxClosure, budget: Budget, context?: SandboxCallContext,
   activation?: FinalizationActivation): FinalizationRegistryState {
-  const owner = runResources.getStore();
+  const owner = runResources.getStore() ?? context?.execution?.resources;
   if (owner?.reportError === undefined) throw new TypeError("Finalization requires an execution owner with error reporting.");
   const reportError = owner.reportError;
-  const schedule = captureJobScheduler();
+  const jobs = owner === context?.execution?.resources ? context.execution.jobs : undefined;
+  const schedule = runResources.run(owner, () => jobs === undefined ? captureJobScheduler() : jobs.bind(captureJobScheduler));
   const state = new FinalizationRegistryState(async heldValue => {
     const keep = retainValues(budget, () => [callback,heldValue]);
     try { await invokeBuiltinClosure(callback,[heldValue],budget,context,undefined); }

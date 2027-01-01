@@ -286,6 +286,7 @@ export type InterpreterResult =
     };
 
 export type InterpretOptions = {
+  resources?: import("./resources.js").RunResources;
   shouldCheckpoint?: () => boolean;
   entryPointArgs?: number;
   sourceReference?: AsyncEvaluationContext["sourceReference"];
@@ -605,6 +606,7 @@ export async function interpret(
     const reportYield = (point: InterpreterYieldPoint) => options.onYield?.({...point,
       snapshot: () => ({...point.snapshot(), ...(execution === undefined ? {} : {execution})})});
     const context: EvaluationContext = {
+      resources: options.resources ?? runResources.getStore(), jobs,
       shouldCheckpoint: options.shouldCheckpoint,
       sourceReference: options.sourceReference,
       strict: options.script?.strict,

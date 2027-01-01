@@ -192,17 +192,28 @@ export function createTemporalZonedDateTimeConstructor(realmBudget: Budget, inst
     call: ([input], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const fields = temporalZonedDateTimeFields(context?.thisValue);
-      let result: SandboxValue;
-      const release = retainValues(budget, () => [fields, input, result]);
+      const frame = context?.reflectionFrame;
+      const state = (frame?.state ?? {phase: "input", cursor: 0}) as {
+        phase: "input" | "install"; cursor: number; result?: SandboxValue; lookup?: {value?: SandboxValue; depth?: number};
+      };
+      if (frame !== undefined) frame.state = state;
+      const release = retainValues(budget, () => [fields, input, state]);
       try {
-        const calendar = readTemporalCalendarIdentifier(input, budget);
-        result = createSandboxTemporalZonedDateTime({ ...fields, calendar });
-        setSandboxPrototype(result, prototype, budget);
-        createDataCheckpoint(budget, context)(result, 0, true);
-        return result;
+        if (state.phase === "input") {
+          const calendar = readTemporalCalendarIdentifier(input, budget, state);
+          state.result = createSandboxTemporalZonedDateTime({ ...fields, calendar });
+          state.phase = "install";
+        }
+        setSandboxPrototype(state.result as object, prototype, budget, true, state.lookup ??= {});
+        createDataCheckpoint(budget, context)(state.result!, 0, true);
+        return state.result!;
+      } catch (error) {
+        if (frame?.state === state && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+        throw error;
       } finally { release(); }
     }
   });
+  reflectionMethods.set(withCalendar, "Temporal.ZonedDateTime.withCalendar");
   Object.defineProperty(prototype, "withCalendar", { value: withCalendar, writable: true, configurable: true });
   methods.push(withCalendar);
   const startOfDay = createSandboxClosure({ guest: true, sandbox: true, name: "startOfDay", length: 0,

@@ -8,7 +8,10 @@ test.each([
   ["Times", "Liberation Serif", "Regular"],
   ["Times:style=Italic", "Liberation Serif", "Italic"],
   ["Helvetica:weight=bold", "Liberation Sans", "Bold"],
-  ["Courier", "Liberation Mono", "Regular"]
+  ["Courier", "Liberation Mono", "Regular"],
+  ["Nimbus Roman No9 L", "Liberation Serif", "Regular"],
+  ["Nimbus Sans L:bold", "Liberation Sans", "Bold"],
+  ["Nimbus Mono L", "Liberation Mono", "Regular"]
 ])("uses the bundled fallback for %s", async (name, family, style) => {
   const evaluated = await evaluateScad(`f=fontmetrics(font=${JSON.stringify(name)});echo([f.font.family,f.font.style]);`);
   expect(JSON.parse(evaluated.echoes[0]!.text.slice(6))).toEqual([family, style]);
@@ -17,7 +20,10 @@ test.each([
 test.each([
   ["Times", "Nimbus Roman"],
   ["Helvetica", "Nimbus Sans"],
-  ["Courier", "Nimbus Mono PS"]
+  ["Courier", "Nimbus Mono PS"],
+  ["Nimbus Roman No9 L", "Nimbus Roman"],
+  ["Nimbus Sans L", "Nimbus Sans"],
+  ["Nimbus Mono L", "Nimbus Mono PS"]
 ])("selects supplied PostScript substitute %s for metrics and geometry", async (name, family) => {
   const registration = [...fonts.keys()].filter(name => name !== "Courier.ttf").map(name => `use <${name}>`).join("\n");
   const options = { readFile: async (path: string): Promise<Uint8Array> => fonts.get(path.split("/").at(-1)!)! };

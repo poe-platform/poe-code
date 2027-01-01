@@ -140,6 +140,8 @@ the corresponding Liberation Sans, Serif and Mono faces when the requested
 family is unavailable, preserving the style.
 Times, Helvetica and Courier select supplied Nimbus Roman, Nimbus Sans and
 Nimbus Mono PS fonts, then the corresponding bundled Liberation family.
+The older Nimbus Roman No9 L, Nimbus Sans L and Nimbus Mono L names use the
+same substitutes.
 An explicitly supplied font with the requested family name takes precedence.
 Supplied fonts can be selected by their typographic or legacy family name.
 Font patterns accept `:bold`, `:italic`, `:weight=...` and `:slant=...` as well

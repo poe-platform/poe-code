@@ -10,6 +10,7 @@ const bundledFonts = new Map<(typeof fontData)[number], OpenTypeFont>();
 const fontAliases: Readonly<Record<string, readonly string[]>> = {
   arial: ["liberationsans"], timesnewroman: ["liberationserif"], couriernew: ["liberationmono"],
   times: ["nimbusroman", "liberationserif"], helvetica: ["nimbussans", "liberationsans"], courier: ["nimbusmonops", "liberationmono"],
+  nimbusromanno9l: ["nimbusroman", "liberationserif"], nimbussansl: ["nimbussans", "liberationsans"], nimbusmonol: ["nimbusmonops", "liberationmono"],
   "sans-serif": ["liberationsans"], sans: ["liberationsans"], serif: ["liberationserif"], monospace: ["liberationmono"]
 };
 const spacingMarkCharacter = /^\p{Spacing_Mark}$/u;

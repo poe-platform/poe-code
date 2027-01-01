@@ -254,6 +254,7 @@ export class CircuitSimulation {
   private parallelLoads = new Map<number, { high: boolean; output: number }>();
   private gateDelays = new Map<number, { target: number; deadline: number; output: number }>();
   private noiseRandom = 0x6d2b79f5;
+  private amplifierRandom = 1;
   private readonly noise = new Map<number, number>();
   private memoryWords = new Map<number, Map<number, number>>();
   private readonly fmPhases = new Map<number, { cycles: number; time: number }>();
@@ -821,6 +822,7 @@ export class CircuitSimulation {
     this.antennaPhases.clear();
     for (const [i, e] of this.solverCircuit.elements.entries()) if (e.type === "A" && e.params[0]) this.antennaPhases.set(i, 0);
     this.noise.clear(); this.noiseRandom = 0x6d2b79f5;
+    this.amplifierRandom = 1;
     for (const [i, e] of this.solverCircuit.elements.entries()) if ((e.kind === "rail" || e.kind === "voltage") && e.type !== "A" && e.params[0] === 6)
       this.noise.set(i, 0);
     for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "relay")
@@ -1194,6 +1196,11 @@ export class CircuitSimulation {
         voltage: batteryVoltage(this.state.elements[i]!.stateOfCharge!, e.params) });
     }
     const startupRails = new Map<number, number>();
+    const previousRails = new Set<number>();
+    if (this.steps > 1) for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "opamp") {
+      const [minus = 0, plus = 0] = this.state.elements[i]!.voltages;
+      if (Math.abs(plus - minus) > (e.params[0]! - e.params[1]!) / (2 * e.params[2]!)) previousRails.add(i);
+    }
     // A tolerated linear output just outside a rail must leave that unstable
     // root on the next interval. Distinguish it from the saturated segment's
     // small output slope using the previous terminals and both device equations.
@@ -2059,7 +2066,7 @@ export class CircuitSimulation {
     // recovery from a tolerated linear output outside its rails. Other later
     // switched-feedback controls deliberately retain their linear roots.
     let startupMatrix: Float64Array[] | undefined;
-    if (this.solverCircuit.elements.some((e, i) => e.kind === "opamp" && (this.steps === 1 || recoverRails.has(i)))) {
+    if (this.solverCircuit.elements.some((e, i) => e.kind === "opamp" && (this.steps === 1 || recoverRails.has(i) || previousRails.has(i)))) {
       this.work += this.size ** 2;
       if (this.work > this.limits.maxWork) throw new Error("circuit work limit exceeded");
       startupMatrix = matrix.map(row => row.slice());
@@ -2102,6 +2109,33 @@ export class CircuitSimulation {
         // Loaded amplifier controls retain a linear output up to 0.1 V past
         // either rail for one interval, then stamp the saturated segment.
         const railTolerance = .1;
+        // Public seeded controls sometimes revisit a small saturated reversal.
+        // Always retaining the old segment accumulates oscillator phase error.
+        // Keep the stream deterministic, separate from electrical noise, and
+        // restart it on Reset. Linear-band crossings do not consume a draw.
+        const knee = (e.params[0]! - e.params[1]!) / (2 * e.params[2]!);
+        if (e.kind === "opamp" && !opampLinear[i] && Math.abs(afterInput) > knee
+          && afterInput * sampledInput < 0 && Math.abs(afterInput - sampledInput) <= .1) {
+          for (let draw = 0; draw < 2; draw++) {
+            this.work += 8;
+            if (this.work > this.limits.maxWork) throw new Error("circuit work limit exceeded");
+            this.amplifierRandom = (Math.imul(this.amplifierRandom, 1664525) + 1013904223) >>> 0;
+            if (Math.floor(this.amplifierRandom / 4294967296 * 2147483647) % 4 === 1) break;
+            if (draw === 0 && startupMatrix) {
+              const output = this.amplifierNodes[i]![2]!;
+              if (output < 0) break;
+              this.work += this.size ** 2;
+              if (this.work > this.limits.maxWork) throw new Error("circuit work limit exceeded");
+              const unit = new Float64Array(this.size);
+              unit[this.sourceIndices[i]!] = 1;
+              const response = this.solve(startupMatrix.map(row => row.slice()), unit);
+              // Open-loop and stable feedback controls retain their interval.
+              // Only unstable positive feedback can revisit the opposite rail.
+              if (e.params[2]! * (1 - 1 / response[output]!) <= 1e-4) break;
+            }
+            if (draw === 1) return false;
+          }
+        }
         return Math.abs(afterInput - sampledInput) <= .1
           && (!opampLinear[i] || (after >= e.params[1]! - railTolerance && after <= e.params[0]! + railTolerance));
       }
@@ -2203,7 +2237,7 @@ export class CircuitSimulation {
           }
         }
         let unstable = false;
-        for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "opamp" && (this.steps === 1 || recoverRails.has(i))) {
+        for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "opamp" && (this.steps === 1 || recoverRails.has(i) || previousRails.has(i))) {
           const output = this.amplifierNodes[i]![2]!;
           if (output < 0) continue;
           this.work += this.size ** 2;
@@ -2220,8 +2254,9 @@ export class CircuitSimulation {
           // unstable positive feedback needs another solve after crossing back
           // through a rail. Stable followers retain their measured tolerance.
           if (!opampLinear[i] && e.params[2]! * (1 - 1 / response[output]!) > 1e-4
-            && (before < e.params[1]! ? after > e.params[1]! : after < e.params[0]!)) {
-            if (this.steps === 1) startupRails.set(i, before < e.params[1]! ? e.params[0]! : e.params[1]!);
+            && (previousRails.has(i) && !recoverRails.has(i) ? after > e.params[1]! && after < e.params[0]!
+              : before < e.params[1]! ? after > e.params[1]! : after < e.params[0]!)) {
+            if (this.steps === 1 || previousRails.has(i)) startupRails.set(i, before < e.params[1]! ? e.params[0]! : e.params[1]!);
             unstable = true;
           }
           const inside = next[output]! >= e.params[1]! && next[output]! <= e.params[0]!;

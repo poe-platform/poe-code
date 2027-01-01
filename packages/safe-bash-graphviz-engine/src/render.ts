@@ -20,6 +20,7 @@ import { sfdpPositions } from "./sfdp.js";
 import { neatoPositions } from "./neato.js";
 import { fdpPositions } from "./fdp.js";
 import { osageGraph } from "./osage.js";
+import { routeObstacles } from "./obstacle-routing.js";
 import { twopiPositions } from "./twopi.js";
 import { clusterPositions } from "./cluster-positions.js";
 import { postscript, imageMap, pic } from "./vector-output.js";
@@ -314,7 +315,13 @@ export async function renderGraph(
   let plainHeight: number | undefined;
   if (layout === "circo")
     graph = layoutGraph(ast, { ...layoutOptions, positions: circoPositions(graph, checkBudget) });
-  if (layout === "osage") graph = osageGraph(ast, graph, layoutOptions, reserve);
+  if (layout === "osage") {
+    // Keep the upstream packing bounds in geometry output. Painted frames need
+    // the usual Graphviz canvas padding on both sides of their strokes.
+    if (graph.clusters.length && ["svg", "svg_inline", "pdf", "png", "jpg", "jpeg", "webp"].includes(format))
+      graph.attributes.pad ??= "0.0555";
+    graph = osageGraph(ast, graph, layoutOptions, reserve);
+  }
   if (layout === "fdp") {
     graph = layoutGraph(ast, { ...layoutOptions, positions: fdpPositions(graph, inputScale, checkBudget) });
     if (!graph.nodes.length) { graph.width = 54; graph.height = 36; }
@@ -372,6 +379,8 @@ export async function renderGraph(
       }
     }
   }
+  if (layout === "dot" || layout === "osage" || (layout === "neato" && !noLayout))
+    routeObstacles(graph, layout, checkBudget);
   if (
     format === "json" ||
     format === "json0" ||

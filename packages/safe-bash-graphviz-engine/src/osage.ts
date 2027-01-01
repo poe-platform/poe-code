@@ -50,7 +50,10 @@ export function osageGraph(
         attributes: node.attributes, node: i });
     }
     const parsed = Number.parseInt(attributes.pack ?? "", 10);
-    const gap = Number.isFinite(parsed) && parsed >= 0 ? parsed : 4;
+    // Leave a routing channel between titled groups unless pack sets the spacing.
+    const channel = !cluster && graph.edges.length > 0 &&
+      children.some(child => child.cluster?.attributes.label);
+    const gap = Number.isFinite(parsed) && parsed >= 0 ? parsed : channel ? 18 : 4;
     if (!Number.isSafeInteger(gap)) throw new UsageError("invalid osage pack spacing");
     const mode = attributes.packmode ?? "array";
     if (["node", "cluster", "graph"].includes(mode)) packGraph(children, gap, tick);
@@ -109,8 +112,8 @@ export function osageGraph(
   for (const cluster of clusters) { cluster.x += dx; cluster.y += dy; }
   routed.clusters = graph.clusters.map(cluster => clusters.find(item => item.id === cluster.id)!);
   routed.attributes = { ...graph.attributes, splines: graph.attributes.splines ?? "line" };
-  routed.width = Math.max(routed.width, root.width + dx);
-  routed.height = Math.max(routed.height, root.height + dy);
+  routed.width = Math.max(routed.width, root.width + 2 * dx);
+  routed.height = Math.max(routed.height, root.height + 2 * dy);
   // Routing ran without clusters. Keep its labels clear of the restored titles.
   for (const edge of routed.edges) {
     if (!edge.attributes.label || edge.attributes.style?.includes("invis")) continue;

@@ -1095,6 +1095,11 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
             if (element.kind === "resistor" && other !== element && other.kind === "resistor"
               && Math.hypot(candidate[0]! - (other.start[0] + other.end[0]) / 2, candidate[1]! - (other.start[1] + other.end[1]) / 2)
                 < Math.hypot(candidate[0]! - mx, candidate[1]! - my)) penalty += 100;
+            if (other.kind === "box") {
+              // An annotation encloses usable space; reserve only its outline.
+              const corners: Point[] = [other.start, [other.end[0], other.start[1]], other.end, [other.start[0], other.end[1]]];
+              if (corners.some((point, i) => hitsSegment(point, corners[(i + 1) % 4]!))) penalty += 100;
+            }
             if (other.kind === "triode") {
               const nearestX = Math.max(box.left, Math.min(other.end[0], box.right));
               const nearestY = Math.max(candidate[1]! - fontSize, Math.min(other.end[1], box.bottom));

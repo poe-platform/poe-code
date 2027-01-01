@@ -2,7 +2,9 @@ import { accessFusePath } from "@poe-code/safe-fs/runtime-core";
 import { compareByteArrays } from "../byte-encoding.js";
 import { FsError, getCommandArguments, type CommandDefinition, type CommandHandler } from "../contracts/index.js";
 import { shellValueByteLength } from "../contracts/value.js";
-import { codeOf, define, UsageError } from "./internal.js";
+import { builtInDirectContextExecutors, codeOf, diagnostic, UsageError } from "./internal.js";
+import { PublicDiagnostic } from "../diagnostics.js";
+import { gnuInformation } from "./gnu-information.js";
 import { streamPath } from "./stream-input.js";
 import { assertCommandRequirements } from "../contracts/command-requirements.js";
 import { predicateRequirements } from "./portable-requirements.js";
@@ -22,7 +24,7 @@ export function predicateCommands(identity: { readonly effectiveUid?: number; re
     if (id !== undefined && (!Number.isSafeInteger(id) || id < 0)) throw new TypeError("caller identity must be a nonnegative safe integer");
   }
   identity = { ...identity };
-  return ["test", "["].map(name => define(name, async context => {
+  return ["test", "["].map((name): CommandDefinition => ({ name, async execute(context) {
     const argumentValues = getCommandArguments(context);
     const args = [...argumentValues.args];
     // argc normalization removes leading syntax; retain original operand indices.
@@ -230,8 +232,24 @@ export function predicateCommands(identity: { readonly effectiveUid?: number; re
       }
     }
     return { exitCode: result !== negate ? 0 : 1 };
-  })).map(command => {
-    defaultPredicateExecutors.add(command.execute);
-    return { ...command, filesystemRequirements: predicateRequirements };
+  } })).map(command => {
+    const execute: CommandHandler = async context => {
+      try {
+        context.signal.throwIfAborted();
+        return await gnuInformation(command.name, context) ?? await command.execute(context);
+      }
+      catch (error) {
+        context.signal.throwIfAborted();
+        // Variable-presence evaluation can throw shell control failures. Only
+        // command diagnostics become statuses; the shell must handle the rest.
+        if (!(error instanceof PublicDiagnostic || error instanceof FsError)) throw error;
+        if (error instanceof FsError && error.code === "EPIPE") return { exitCode: 141 };
+        await diagnostic(context, error);
+        return { exitCode: error instanceof UsageError ? 2 : 1 };
+      }
+    };
+    builtInDirectContextExecutors.add(execute);
+    defaultPredicateExecutors.add(execute);
+    return { ...command, execute, filesystemRequirements: predicateRequirements };
   });
 }

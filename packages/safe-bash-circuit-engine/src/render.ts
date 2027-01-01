@@ -554,7 +554,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         const top = py < by, bottom = py > by + height, edgeX = top || bottom ? px : px < bx ? bx : bx + width;
         const edgeY = top ? by : bottom ? by + height : py;
         emit(`<path d="M${px} ${py}L${edgeX} ${edgeY}" stroke="${voltageColor(measurement.voltages[pin]!)}"/>`);
-        emit(`<circle cx="${px}" cy="${py}" r="2.5" fill="${palette.surface}"/>`);
+        emit(`<circle cx="${px}" cy="${py}" r="2.5" fill="${palette.surface}" stroke="${voltageColor(measurement.voltages[pin]!)}"/>`);
       });
       emit("</g>"); continue;
     }
@@ -581,7 +581,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         const edgeY = top ? by : bottom ? by + height : py;
         emit(`<path d="M${px} ${py}L${edgeX} ${edgeY}" stroke="${voltageColor(measurement.voltages[pin]!)}"/>`);
         emit(text(top || bottom ? px : edgeX + (px < bx ? 1 : -1) * spacing / 2, top ? edgeY + 12 : bottom ? edgeY - 6 : py + 3, diode && pin === brightness.length ? "GND" : names[pin] ?? "dp", palette.muted, spacing === 16 ? 7 : 9));
-        emit(`<circle cx="${px}" cy="${py}" r="2.5" fill="${measurement.voltages[pin]! > 2.5 ? palette.accent : palette.surface}"/>`);
+        emit(`<circle cx="${px}" cy="${py}" r="2.5" fill="${measurement.voltages[pin]! > 2.5 ? palette.accent : palette.surface}" stroke="${voltageColor(measurement.voltages[pin]!)}"/>`);
       });
       emit("</g>"); continue;
     }
@@ -602,7 +602,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         emit(`<path d="M${px} ${py}L${bx} ${by}" stroke="${bus ? palette.muted : voltageColor(measurement.voltages[bit]!)}"${bus ? ` stroke-width="4" data-bus-width="${element.params[0]}"` : ""}/>`);
         emit(text(rotated ? px : bx + (mirrored ? -1 : 1) * spacing / 2,
           rotated ? by + (element.flags & 2048 ? -6 : 12) : py + 3, bus ? `I/${element.params[0]}` : `I${bit}`, palette.muted, 9));
-        emit(`<circle cx="${px}" cy="${py}" r="2.5" fill="${measurement.voltages[bit]! > 2.5 ? palette.accent : palette.surface}"/>`);
+        emit(`<circle cx="${px}" cy="${py}" r="2.5" fill="${measurement.voltages[bit]! > 2.5 ? palette.accent : palette.surface}" stroke="${bus ? palette.muted : voltageColor(measurement.voltages[bit]!)}"/>`);
       });
       emit("</g>"); continue;
     }

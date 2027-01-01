@@ -631,7 +631,12 @@ export function* conformMesh(mesh: Mesh, budget: GeometryBudget): Generator<void
     for (const index of loop) {
       if (budget.step()) yield;
       const relative = subtract(mesh.vertices[index]!, start), t = dot(relative, direction) / length2;
-      if (t < 0 || t > 1 || Math.hypot(relative[0] - t * direction[0], relative[1] - t * direction[1], relative[2] - t * direction[2]) > junctionTolerance) break;
+      // A shallow cut can amplify rounding far beyond the global seam radius.
+      // Only this connected solid boundary may use its recorded crossing error.
+      const error = mesh.closed ? (vertexTolerance.get(mesh.vertices[index]!) ?? 0)
+        + (1 - t) * (vertexTolerance.get(mesh.vertices[first]!) ?? 0)
+        + t * (vertexTolerance.get(mesh.vertices[last]!) ?? 0) : 0;
+      if (t < 0 || t > 1 || Math.hypot(relative[0] - t * direction[0], relative[1] - t * direction[1], relative[2] - t * direction[2]) > Math.max(junctionTolerance, error)) break;
       positions.set(index, t);
     }
     if (positions.size !== loop.length) continue;
@@ -658,11 +663,18 @@ export function* conformMesh(mesh: Mesh, budget: GeometryBudget): Generator<void
     if (budget.step()) yield;
     const inserted = junctions.get(`${face.vertices[i]},${face.vertices[(i + 1) % face.vertices.length]}`);
     if (inserted) {
-      if (budget.step(face.vertices.length + inserted.length)) yield;
+      if (budget.step(face.vertices.length + 2 * inserted.length)) yield;
       budget.allocate(inserted.length, 0);
+      const start = mesh.vertices[face.vertices[i]!]!, direction = subtract(mesh.vertices[face.vertices[(i + 1) % face.vertices.length]!]!, start);
+      const length2 = dot(direction, direction);
+      let precision = Math.max(faceTolerance.get(face) ?? 0, junctionTolerance);
+      for (const index of inserted) {
+        const relative = subtract(mesh.vertices[index]!, start), t = dot(relative, direction) / length2;
+        precision = Math.max(precision, Math.hypot(relative[0] - t * direction[0], relative[1] - t * direction[1], relative[2] - t * direction[2]));
+      }
       // Avoid spreading a potentially large boundary into function arguments.
       face.vertices = face.vertices.slice(0, i + 1).concat(inserted, face.vertices.slice(i + 1));
-      faceTolerance.set(face, Math.max(faceTolerance.get(face) ?? 0, junctionTolerance));
+      faceTolerance.set(face, precision);
     }
   }
   return { ...mesh, faces };

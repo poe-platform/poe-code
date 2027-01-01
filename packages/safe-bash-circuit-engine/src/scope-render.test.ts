@@ -31,10 +31,11 @@ test("scope labels and manual scales are escaped and bounded like the schematic"
   expect(() => renderCircuit(circuit, state, { limits: { maxOutputBytes: 2000 } })).toThrow('output byte');
 });
 
-test("an unsampled saved scope shows its empty grid without invented waveforms", () => {
+test("an unsampled saved scope shows zero voltage and current history", () => {
   const circuit = parseCircuit(source()), svg = renderCircuit(circuit, new CircuitSimulation(circuit).snapshot());
   expect(svg).toContain('data-scope="0"');
-  expect(svg).not.toContain('data-scope-trace');
+  expect(svg).toContain('data-scope-trace="0" d="M0 55H336"');
+  expect(svg).toContain('data-scope-trace="1" d="M0 55H336"');
 });
 
 test("three saved scope columns have readable width without making the schematic a tall thumbnail", () => {

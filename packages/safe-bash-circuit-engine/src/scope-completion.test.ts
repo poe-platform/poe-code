@@ -13,12 +13,11 @@ for (const [steps, maximum] of [[1, "0 V"], [3, "0 V"], [4, "471 mV"], [5, "471 
   });
 }
 
-test("scope traces wait for completed buckets while snapshots retain partial measurements", () => {
+test("scope traces stay at zero until completed buckets while snapshots retain partial measurements", () => {
   const circuit = parseCircuit(source), simulation = new CircuitSimulation(circuit);
   for (let i = 0; i < 3; i++) simulation.step();
   const partial = simulation.snapshot();
   expect(partial.scopes![0]!.samples[0]!.values[0]).toBeCloseTo(.31395259764656686, 12);
-  expect(renderCircuit(circuit, partial)).not.toContain('data-scope-trace');
   const trace = (svg: string): string | undefined => {
     const queue = [parseXml(svg)];
     while (queue.length) {
@@ -27,15 +26,19 @@ test("scope traces wait for completed buckets while snapshots retain partial mea
       queue.push(...node.children);
     }
   };
+  expect(trace(renderCircuit(circuit, partial))).toBe("M0 55H362");
   const completed = trace(renderCircuit(circuit, simulation.step()));
   expect(completed).toBeDefined();
+  expect(completed).not.toBe("M0 55H362");
   expect(trace(renderCircuit(circuit, simulation.step()))).toBe(completed);
-  expect(renderCircuit(circuit, partial)).not.toContain('data-scope-trace');
+  expect(trace(renderCircuit(circuit, partial))).toBe("M0 55H362");
 });
 
 test.each([[.0001, 41], [.0005, 8]])("short intervals %s complete the nominal time bucket at step %s", (timeStep, steps) => {
   const circuit = parseCircuit(source), simulation = new CircuitSimulation(circuit);
   for (let i = 1; i < steps; i++) simulation.step(timeStep);
-  expect(renderCircuit(circuit, simulation.snapshot())).not.toContain('data-scope-trace');
-  expect(renderCircuit(circuit, simulation.step(timeStep))).toContain('data-scope-trace');
+  expect(renderCircuit(circuit, simulation.snapshot())).toContain('data-scope-trace="0" d="M0 55H362"');
+  const completed = renderCircuit(circuit, simulation.step(timeStep));
+  expect(completed).toContain('data-scope-trace');
+  expect(completed).not.toContain('data-scope-trace="0" d="M0 55H362"');
 });

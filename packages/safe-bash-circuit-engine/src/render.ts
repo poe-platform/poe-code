@@ -1298,16 +1298,22 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     const plotWidth = embedded ? panelWidth : panelWidth - 32, plotHeight = embedded ? panelHeight : 110, slots = Math.min(1024, Math.max(2, Math.floor(plotWidth)));
     const bufferSize = Math.max(256, 2 ** Math.ceil(Math.log2(slots)));
     const history = state.scopes?.[index];
-    const samples = (history?.samples ?? []).slice(-slots - (history?.pending ? 1 : 0), history?.pending ? -1 : undefined).map(sample =>
-      sample.coupled?.[bufferSize] ? { ...sample, ...sample.coupled[bufferSize] } : sample);
+    const samples = (history?.samples ?? []).slice(-slots - (history?.pending ? 1 : 0), history?.pending ? -1 : undefined).map(sample => {
+      const values = sample.coupled?.[bufferSize] ?? sample;
+      // The displayed first bucket spans the initial zero and its measurements.
+      // Keep this display baseline out of the recorded electrical samples.
+      return { ...sample, ...values,
+        minimum: sample.start === 0 ? values.minimum.map(value => Math.min(0, value)) : values.minimum,
+        maximum: sample.start === 0 ? values.maximum.map(value => Math.max(0, value)) : values.maximum };
+    });
     const end = samples.at(-1)?.time ?? state.time, duration = slots * scope.speed * circuit.timeStep;
     emit(`<g data-scope="${index}">`);
     if (!embedded) emit(`<rect x="${f(x)}" y="${f(y)}" width="${f(panelWidth)}" height="${f(panelHeight)}" rx="8" fill="${palette.surface}" stroke="${palette.border}"/>`);
     if (!embedded) emit(text(x + 16, y + 22, scope.label || `${circuit.elements[scope.element]!.kind} · ${scope.element + 1}`, palette.text, 12, "start"));
     const primary = plots[0];
+    const max = primary ? Math.max(samples.length < slots ? 0 : -Infinity, ...samples.map(sample => sample.maximum[primary.plotIndex]!)) : 0;
+    const min = primary ? Math.min(samples.length < slots ? 0 : Infinity, ...samples.map(sample => sample.minimum[primary.plotIndex]!)) : 0;
     if (!embedded && primary) {
-      const max = samples.length ? Math.max(...samples.map(sample => sample.maximum[primary.plotIndex]!)) : 0;
-      const min = samples.length ? Math.min(...samples.map(sample => sample.minimum[primary.plotIndex]!)) : 0;
       if (!(scope.flags & 4)) emit(text(x + 16, y + 40, `max ${formatQuantity(max, primary.unit)}`, palette.muted, 10, "start"));
       if (scope.flags & 256) emit(text(x + panelWidth - 16, y + 40, `min ${formatQuantity(min, primary.unit)}`, palette.muted, 10, "end"));
     }
@@ -1334,13 +1340,14 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       const color = plots.length === 1 && unit === "A" ? colors[1]! : colors[trace % colors.length]!;
       if (samples.length) {
         let path = "", envelope = "";
+        if (samples.length < slots) path = `M0 ${f(py(0))}H${f(plotWidth * (1 - (end - samples[0]!.time) / duration))}`;
         for (const [i, sample] of samples.entries()) {
           const px = plotWidth * (1 - (end - sample.time) / duration);
           path += `${i ? "L" : "M"}${f(px)} ${f(py(sample.values[plotIndex]!))}`;
           envelope += `M${f(px)} ${f(py(sample.minimum[plotIndex]!))}V${f(py(sample.maximum[plotIndex]!))}`;
         }
         emit(`<path data-scope-trace="${plotIndex}" d="${path}${envelope}" fill="none" stroke="${color}" stroke-width="1.25"/>`);
-      }
+      } else emit(`<path data-scope-trace="${plotIndex}" d="M0 ${f(py(0))}H${f(plotWidth)}" fill="none" stroke="${color}" stroke-width="1.25"/>`);
     }
     if (scope.flags & 1024 && scope.plots.length) {
       const completed = (history?.samples ?? []).slice(-bufferSize - (history?.pending ? 1 : 0), history?.pending ? -1 : undefined);
@@ -1361,9 +1368,9 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       }
     }
     if (embedded && plotWidth >= 80 && plotHeight >= 16 && primary && !(scope.flags & 4))
-      emit(text(1, 8, `max ${formatQuantity(samples.length ? Math.max(...samples.map(sample => sample.maximum[primary.plotIndex]!)) : 0, primary.unit)}`, palette.muted, 8, "start"));
+      emit(text(1, 8, `max ${formatQuantity(max, primary.unit)}`, palette.muted, 8, "start"));
     if (embedded && plotWidth >= 80 && plotHeight >= 16 && primary && scope.flags & 256)
-      emit(text(1, plotHeight - 2, `min ${formatQuantity(samples.length ? Math.min(...samples.map(sample => sample.minimum[primary.plotIndex]!)) : 0, primary.unit)}`, palette.muted, 8, "start"));
+      emit(text(1, plotHeight - 2, `min ${formatQuantity(min, primary.unit)}`, palette.muted, 8, "start"));
     emit("</svg>");
     if (embedded) { emit("</g>"); continue; }
     if (scope.flags & 1024) {

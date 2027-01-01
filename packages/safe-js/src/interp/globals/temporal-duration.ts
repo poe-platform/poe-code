@@ -178,14 +178,26 @@ export function createTemporalDurationConstructor(realmBudget: Budget): SandboxC
       call: async ([input], context) => {
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const fields = temporalDurationFields(context?.thisValue);
-        const other = await readTemporalDuration(input, budget, context);
-        const duration = TemporalBackend.Duration.from(fields)[name](other);
-        const result = createSandboxTemporalDuration(Object.fromEntries(temporalDurationFieldNames.map(field => [field, duration[field]])));
-        setSandboxPrototype(result, prototype, budget);
-        createDataCheckpoint(budget, context)(result, 0, true);
-        return result;
+        const frame = context?.reflectionFrame;
+        const state = (frame?.state ?? {phase: "duration", input: {phase: "input", index: 0, cursor: 0, fields: Object.create(null)}}) as {
+          phase: "duration" | "install"; input: TemporalDurationInputState; result?: SandboxValue; lookup?: {value?: SandboxValue; depth?: number};
+        };
+        if (frame !== undefined) frame.state = state as unknown as SandboxValue;
+        const release = retainValues(budget, () => [fields, input, state]);
+        try {
+          if (state.phase === "duration") {
+            const other = await readTemporalDuration(input, budget, context, state.input);
+            const duration = TemporalBackend.Duration.from(fields)[name](other);
+            state.result = createSandboxTemporalDuration(Object.fromEntries(temporalDurationFieldNames.map(field => [field, duration[field]])));
+            state.phase = "install";
+          }
+          setSandboxPrototype(state.result as object, prototype, budget, true, state.lookup ??= {});
+          createDataCheckpoint(budget, context)(state.result!, 0, true);
+          return state.result!;
+        } finally { release(); }
       }
     });
+    reflectionMethods.set(method, `Temporal.Duration.${name}`);
     Object.defineProperty(prototype, name, { value: method, writable: true, configurable: true });
     methods.push(method);
   }

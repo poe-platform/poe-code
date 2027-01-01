@@ -5642,7 +5642,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       }
       if(node.call!==undefined && (phase==="get" ? field.property===undefined : field.conversion===undefined))throw new TypeError("Missing date arithmetic child operation.");
     }
-    if (["Temporal.Duration.from", "Temporal.Duration.with", "Temporal.Instant.add", "Temporal.Instant.subtract", "Temporal.PlainTime.add", "Temporal.PlainTime.subtract", "Temporal.PlainDate.add", "Temporal.PlainDate.subtract"].includes(String(node.operation))) {
+    if (["Temporal.Duration.from", "Temporal.Duration.with", "Temporal.Duration.add", "Temporal.Duration.subtract", "Temporal.Instant.add", "Temporal.Instant.subtract", "Temporal.PlainTime.add", "Temporal.PlainTime.subtract", "Temporal.PlainDate.add", "Temporal.PlainDate.subtract"].includes(String(node.operation))) {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Duration input frame.");
       const arithmetic=node.operation!=="Temporal.Duration.from" && node.operation!=="Temporal.Duration.with";
       const dateArithmetic=node.operation==="Temporal.PlainDate.add" || node.operation==="Temporal.PlainDate.subtract";
@@ -5652,7 +5652,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         fields(outer,["phase","input"],["result","lookup",...(dateArithmetic?["duration","field"]:[])]);
         if(outer.phase==="install") {
           if(phase!=="done" || node.call!==undefined)throw new TypeError("Incomplete Temporal duration input.");
-          reference(outer.result,[dateArithmetic ? "guest-temporal-plain-date" : String(node.operation).startsWith("Temporal.PlainTime.") ? "guest-temporal-plain-time" : "guest-temporal-instant"]);
+          reference(outer.result,[String(node.operation).startsWith("Temporal.Duration.") ? "guest-temporal-duration" : dateArithmetic ? "guest-temporal-plain-date" : String(node.operation).startsWith("Temporal.PlainTime.") ? "guest-temporal-plain-time" : "guest-temporal-instant"]);
           if(outer.lookup!==undefined) {
             const lookup=record(reference(outer.lookup,["object"]).entries);fields(lookup,[],["value","depth"]);
             if(lookup.value!==undefined)reference(lookup.value,objectKinds);

@@ -38,12 +38,14 @@ return { first, final };`;
       const gate = deferred<number>();
       const paused = deferred<void>();
       let released = false;
+      let observedOutcome: number | undefined;
       const execution = run(source, {
         bindings: {
           lookup: declareHostOperation(async (value: number) => value * 10, "re-issue"),
           checkpoint: declareHostOperation(async () => {
             paused.resolve();
-            return gate.promise;
+            observedOutcome = await gate.promise;
+            return observedOutcome;
           }, policy)
         }
       });
@@ -64,22 +66,20 @@ return { first, final };`;
 
         released = true;
         gate.resolve(13);
-        const original = await execution;
+        await execution;
 
         const lookup = vi.fn(async (value: number) => value * 10);
         const checkpoint = vi.fn(async () => 13);
         const reconcile = vi.fn(async (request: HostCallResumeRequest) => {
-          const completedCall = original.snapshot.hostCalls?.find(
-            (call) => call.id === request.callId
-          );
-          if (completedCall?.outcome === undefined) throw new Error("Missing observed outcome");
+          const pendingCall = snapshot.hostCalls?.find(call => call.id === request.callId);
+          if (pendingCall?.operation !== "checkpoint" || observedOutcome === undefined) throw new Error("Missing observed outcome");
           return {
             callId: request.callId,
             sourceHash: request.sourceHash,
             moduleId: request.moduleId,
             operation: request.operation,
             argumentDigest: request.argumentDigest,
-            outcome: completedCall.outcome
+            outcome: {status: "fulfilled" as const, value: observedOutcome}
           };
         });
         const resumed = await run(source, {

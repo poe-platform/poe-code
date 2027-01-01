@@ -1,5 +1,5 @@
 import {expect, it, vi} from "vitest";
-import {Budget, dump, run} from "./index.js";
+import {Budget, createRealm, dump, run} from "./index.js";
 
 const cases = [
   {"type": "Instant", "args": "0n", "operation": "add", "expression": "value.add({hours:1})", "field": "epochNanoseconds"},
@@ -57,5 +57,39 @@ it.each(cases.flatMap(entry => ["run", "extension", "module"].map(mode => ({...e
       expect(mode === "module" ? restored.returnValue.answer : restored.returnValue).toEqual(expected);
     }
     expect(mark).toHaveBeenCalledOnce();
+  }
+);
+
+it.each(cases.flatMap(entry => [false, true].map(classicScripts => ({...entry, classicScripts}))))(
+  "retains $type $operation arithmetic result in a persistent realm (classicScripts: $classicScripts)",
+  async ({type, args, operation, expression, field, classicScripts}) => {
+    const output = operation === "until" || operation === "since" ? "Duration" : type;
+    const source = `const value=new Temporal.${type}(${args});mark();globalThis.answer=${expression};`;
+    const read = `${classicScripts ? "" : "return "}[answer.${field},Object.getPrototypeOf(answer)===Temporal.${output}.prototype];`;
+    let budget = new Budget({dataSize: 1000000}), limit = 0;
+    const mark = vi.fn(() => {limit = budget.peakDataSize;});
+    let realm = createRealm({classicScripts, budget, bindings: {mark}});
+    try {
+      expect(await realm.evaluate(source)).toMatchObject({ok: true});
+      const baseline = await realm.evaluate(read);
+      expect(baseline).toMatchObject({ok: true});
+      expect(baseline.returnValue[1]).toBe(true);
+      await realm.close();
+      budget = new Budget({dataSize: limit});
+      mark.mockClear();
+      realm = createRealm({classicScripts, budget, bindings: {mark}});
+      await expect(realm.evaluate(source)).rejects.toMatchObject({budget: "dataSize"});
+      expect(mark).toHaveBeenCalledOnce();
+      const snapshot = JSON.parse(await dump(realm, {onFailure: "checkpoint"}));
+      expect(snapshot.execution).toBeDefined();
+      await realm.close();
+      mark.mockImplementation(() => {throw new Error("Repeated completed prefix");});
+      for (let fork = 0; fork < 2; fork++) {
+        realm = createRealm({snapshot: structuredClone(snapshot), bindings: {mark}});
+        expect(await realm.evaluate(read)).toMatchObject({ok: true, returnValue: baseline.returnValue});
+        await realm.close();
+      }
+      expect(mark).toHaveBeenCalledOnce();
+    } finally {await realm.close();}
   }
 );

@@ -460,6 +460,70 @@ export function* conformMesh(mesh: Mesh, budget: GeometryBudget): Generator<void
     }
     budget.allocate(0, 1); faces.push({ ...face, vertices });
   }
+  // A constructed solid can contain a branching seam whose two paths differ
+  // only by clipping roundoff. Weld within each connected boundary component;
+  // unrelated nearby surfaces, including positive gaps, keep their identities.
+  if (mesh.closed && balances.size) {
+    const adjacent = new Map<number, number[]>();
+    for (const { a, b } of balances.values()) {
+      if (budget.step()) yield;
+      budget.allocate(2, 0);
+      const first = adjacent.get(a) ?? [], second = adjacent.get(b) ?? [];
+      first.push(b); second.push(a); adjacent.set(a, first); adjacent.set(b, second);
+    }
+    const visited = new Set<number>(), remap = new Map<number, number>();
+    for (const seed of adjacent.keys()) {
+      if (visited.has(seed)) continue;
+      const component = [seed]; visited.add(seed);
+      for (let cursor = 0; cursor < component.length; cursor++) for (const next of adjacent.get(component[cursor]!)!) {
+        if (budget.step()) yield;
+        if (!visited.has(next)) { visited.add(next); component.push(next); }
+      }
+      if (budget.step(component.length * Math.ceil(Math.log2(component.length + 1)))) yield;
+      component.sort((a, b) => a - b);
+      const cells = new Map<string, number[]>();
+      for (const index of component) {
+        if (budget.step(8)) yield;
+        const point = mesh.vertices[index]!;
+        const coordinates = point.map((n, axis) => (n - bounds.min[axis]!) / (2 * junctionTolerance));
+        const cell = coordinates.map(Math.floor), neighbor = coordinates.map((n, axis) => n - cell[axis]! < 0.5 ? -1 : 1);
+        let selected: number | undefined, nearest = junctionTolerance;
+        for (let x = 0; x <= 1; x++) for (let y = 0; y <= 1; y++) for (let z = 0; z <= 1; z++) {
+          for (const candidate of cells.get(`${cell[0]! + x * neighbor[0]!},${cell[1]! + y * neighbor[1]!},${cell[2]! + z * neighbor[2]!}`) ?? []) {
+            if (budget.step()) yield;
+            const distance = Math.hypot(...subtract(point, mesh.vertices[candidate]!));
+            if (distance <= nearest) { nearest = distance; selected = candidate; }
+          }
+        }
+        if (selected !== undefined) remap.set(index, selected);
+        else {
+          const key = cell.join(","), bucket = cells.get(key) ?? [];
+          bucket.push(index); cells.set(key, bucket);
+        }
+      }
+    }
+    if (remap.size) {
+      balances.clear();
+      let retained = 0;
+      for (const face of faces) {
+        const vertices: number[] = [];
+        for (const old of face.vertices) {
+          if (budget.step()) yield;
+          const index = remap.get(old) ?? old;
+          if (vertices.at(-1) !== index) vertices.push(index);
+        }
+        if (vertices[0] === vertices.at(-1)) vertices.pop();
+        if (vertices.length < 3) continue;
+        face.vertices = vertices;
+        faces[retained++] = face;
+      }
+      faces.length = retained;
+      for (let i = faces.length - 1; i >= 0; i--) {
+        const vertices = faces[i]!.vertices;
+        for (let j = 0; j < vertices.length; j++) change(vertices[j]!, vertices[(j + 1) % vertices.length]!, 1);
+      }
+    }
+  }
   // Boolean roundoff can leave different subdivisions along the two sides
   // of a seam. A closed, nearly collinear boundary loop identifies its own
   // vertices without crossing to unrelated points or adding a new face.

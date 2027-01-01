@@ -1,4 +1,4 @@
-import type { Budget } from "../budget.js";
+import {isFatalSandboxError, resumableBudgetErrors, type Budget} from "../budget.js";
 import {reflectionMethods} from "../reflection-frame.js";
 import type {TemporalInputState} from "./temporal-input-state.js";
 import { Temporal as Backend } from "../../intl-data/dist/temporal-engine.js";
@@ -109,6 +109,10 @@ export function createTemporalPlainTimeConstructor(realmBudget: Budget, duration
         setSandboxPrototype(state.result as object, prototype, budget, true, state.lookup ??= {});
         createDataCheckpoint(budget, context)(state.result!, 0, true);
         return state.result!;
+      } catch (error) {
+        if (frame?.state === state && state.phase === "install" && isFatalSandboxError(error) && error.budget === "dataSize")
+          resumableBudgetErrors.add(error);
+        throw error;
       } finally {release();}
     }
   });
@@ -157,6 +161,10 @@ export function createTemporalPlainTimeConstructor(realmBudget: Budget, duration
           setSandboxPrototype(state.result as object, durationPrototype, budget, true, state.lookup ??= {});
           createDataCheckpoint(budget, context)(state.result!, 0, true);
           return state.result!;
+        } catch (error) {
+          if (frame?.state === state && state.phase === "install" && isFatalSandboxError(error) && error.budget === "dataSize")
+            resumableBudgetErrors.add(error);
+          throw error;
         } finally { release(); }
       }
     });
@@ -185,6 +193,10 @@ export function createTemporalPlainTimeConstructor(realmBudget: Budget, duration
           setSandboxPrototype(state.result as object, prototype, budget, true, state.lookup ??= {});
           createDataCheckpoint(budget, context)(state.result!, 0, true);
           return state.result!;
+        } catch (error) {
+          if (frame?.state === state && state.phase === "install" && isFatalSandboxError(error) && error.budget === "dataSize")
+            resumableBudgetErrors.add(error);
+          throw error;
         } finally { release(); }
       }
     });

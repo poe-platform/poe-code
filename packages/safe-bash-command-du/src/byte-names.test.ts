@@ -53,10 +53,10 @@ for (const locale of ["C", "C.UTF-8"]) {
       }
       assert.equal((await statFusePath(fs, "/d")).size, 0n);
       for (const [hex, expected] of exclusionFixtures) {
-        for (const source of ["attached", "separate", "file", "stdin", "unterminated", "file-whitespace", "stdin-whitespace"]) {
+        for (const source of ["attached", "separate", "file", "stdin", "unterminated", "file-whitespace", "stdin-whitespace", "file-nul", "stdin-nul"]) {
           await t.test(`${source}/${hex}`, async () => {
             const pattern = Buffer.from(hex, "hex");
-            const input = Buffer.concat([pattern, Buffer.from(source.endsWith("-whitespace") ? " \t\r\n" : source === "unterminated" ? "" : "\n")]);
+            const input = Buffer.concat([pattern, Buffer.from(source.endsWith("-nul") ? "\0ignored\n" : source.endsWith("-whitespace") ? " \t\r\n" : source === "unterminated" ? "" : "\n")]);
             await writeFuseFile(fs, "/exclude", input);
             const flags = source === "attached"
               ? [shellValueFromBytes(Buffer.concat([Buffer.from("--exclude="), pattern]))]

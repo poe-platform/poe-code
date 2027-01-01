@@ -264,7 +264,9 @@ class Walker {
         }
         if (end > 0) {
           this.memory.reserve(64);
-          this.exclusions.push(pattern.subarray(0, end));
+          // GNU patterns end at the first NUL within each newline record.
+          const nul = pattern.indexOf(0);
+          this.exclusions.push(pattern.subarray(0, nul < 0 ? end : Math.min(nul, end)));
         }
         firstPattern = false;
         fragments.length = 0;

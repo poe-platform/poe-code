@@ -128,3 +128,9 @@ it('uses the native zero seed when only roughness is injected', () => {
   const svg = '<svg><line x2="100"/></svg>';
   expect(createDrawingStyle({ roughness: 1 }).styleSvg(svg)).toEqual(createDrawingStyle({ roughness: 1, seed: 0 }).styleSvg(svg));
 });
+
+it('uses the circuit canvas for paper under strict style-src', () => {
+  const svg = sketchStyle.styleSvg('<svg aria-label="Circuit simulation"><rect width="100%" height="100%" fill="#f8fafc"/></svg>');
+  expect(svg).not.toContain('style="');
+  expect(svg).toContain('fill="#fffdf7"');
+});

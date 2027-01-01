@@ -177,7 +177,7 @@ function applyStyle(svg: string, style: DrawingStyleOptions): string {
       if (name === 'svg') {
         add('font-family', style.fontFamily);
         add('fill', style.fill);
-        if (style.paper && !values.has('style')) add('style', 'background-color:' + style.paper);
+        if (!circuit && style.paper && !values.has('style')) add('style', 'background-color:' + style.paper);
       }
       if (!canvas && !inheritedStroke && !values.has('class') && !values.has('style') && ['rect', 'line', 'polygon', 'polyline', 'circle', 'ellipse', 'path'].includes(name)) add('stroke', style.ink);
       const font = (values.get('font-family') ?? '').toLowerCase();

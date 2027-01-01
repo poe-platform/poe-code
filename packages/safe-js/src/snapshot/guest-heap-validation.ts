@@ -333,6 +333,14 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if (kinds !== undefined && !kinds.includes(String(target.kind))) throw new TypeError("Wrong guest heap reference kind.");
     return target;
   };
+  const builtinIterator = (iterator: Record<string, unknown>, kinds: string[]) => {
+    fields(iterator, ["kind", "value", "index"], ["exhausted"]);
+    integer(iterator.index);
+    const target = typeof iterator.value === "string" ? undefined : reference(iterator.value, ["host-object", ...kinds]);
+    if (target?.kind === "host-object" ? typeof iterator.exhausted !== "boolean" : Object.hasOwn(iterator, "exhausted"))
+      throw new TypeError("Invalid host iterator exhaustion state.");
+    return target;
+  };
   if (node.kind === "host-input") {
     fields(node, ["kind", "index", "copied", "frames", "copies"], ["names", "section", "previous", "moduleName", "modules", "entry"]);
     if (node.section !== undefined) {
@@ -1175,10 +1183,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (close.async !== false) throw new TypeError("Invalid synchronous iterator source.");
           reference(close.value); callable(close.next);
         } else if (close.kind === "builtin") {
-          fields(close, ["kind", "value", "index"]);
-          integer(close.index);
-          if (typeof close.value !== "string") reference(close.value,
-            ["array", "guest-array", "arguments", "guest-arguments", "mapped-arguments", "map", "set", "guest-generator", "collection-iterator", "regexp-iterator"]);
+          builtinIterator(close, ["array", "guest-array", "arguments", "guest-arguments", "mapped-arguments", "map", "set", "guest-generator", "collection-iterator", "regexp-iterator"]);
         } else throw new TypeError("Invalid iterator close continuation.");
       }
       if (iterator.lookup !== undefined) {
@@ -3054,8 +3059,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (phase !== "step" && phase !== "next") callable(iterator.next);
           if (iterator.async !== false) throw new TypeError("Invalid structured clone async iterator.");
         } else if (iterator.kind === "builtin") {
-          fields(iterator, ["kind", "value", "index"]); integer(iterator.index);
-          if (typeof iterator.value !== "string") reference(iterator.value, ["array", "guest-array", "arguments", "guest-arguments", "mapped-arguments", "map", "set", "float32array", "typedarray", "guest-generator", "collection-iterator", "regexp-iterator"]);
+          builtinIterator(iterator, ["array", "guest-array", "arguments", "guest-arguments", "mapped-arguments", "map", "set", "float32array", "typedarray", "guest-generator", "collection-iterator", "regexp-iterator"]);
         } else throw new TypeError("Invalid structured clone iterator.");
       } else if (["step", "next", "done", "value", "append"].includes(phase)) throw new TypeError("Missing structured clone iterator.");
       if (["done", "value"].includes(phase)) reference(progress.entry, objectKinds);
@@ -3228,10 +3232,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           reference(iterator.value, objectKinds); callable(iterator.next);
           if (iterator.async !== false) throw new TypeError("Invalid aggregate async iterator.");
         } else if (iterator.kind === "builtin") {
-          fields(iterator, ["kind", "value", "index"]);
-          integer(iterator.index);
-          if (typeof iterator.value !== "string") reference(iterator.value,
-            ["array", "guest-array", "arguments", "guest-arguments", "mapped-arguments", "map", "set", "guest-generator", "collection-iterator", "regexp-iterator"]);
+          builtinIterator(iterator, ["array", "guest-array", "arguments", "guest-arguments", "mapped-arguments", "map", "set", "guest-generator", "collection-iterator", "regexp-iterator"]);
         } else throw new TypeError("Invalid aggregate iterator.");
       }
       if (progress.result !== undefined) reference(progress.result, objectKinds);
@@ -3534,9 +3535,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (phase !== "step" && phase !== "next") callable(iterator.next);
           if (iterator.async !== false) throw new TypeError("Invalid typed array async iterator.");
         } else if (iterator.kind === "builtin") {
-          fields(iterator, ["kind", "value", "index"]);
-          integer(iterator.index);
-          if (typeof iterator.value !== "string") reference(iterator.value, ["array", "guest-array", "arguments", "guest-arguments", "mapped-arguments", "map", "set", "float32array", "typedarray", "guest-generator", "collection-iterator", "regexp-iterator"]);
+          builtinIterator(iterator, ["array", "guest-array", "arguments", "guest-arguments", "mapped-arguments", "map", "set", "float32array", "typedarray", "guest-generator", "collection-iterator", "regexp-iterator"]);
         } else throw new TypeError("Invalid typed array iterator snapshot.");
       } else if (progress.iterator !== undefined) throw new TypeError("Unexpected typed array iterator.");
     }
@@ -3772,8 +3771,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (phase !== "step" && phase !== "next") callable(iterator.next);
           if (iterator.async !== false) throw new TypeError("Invalid Error async iterator.");
         } else if (iterator.kind === "builtin") {
-          fields(iterator, ["kind", "value", "index"]); integer(iterator.index);
-          if (typeof iterator.value !== "string") reference(iterator.value, ["array", "guest-array", "arguments", "guest-arguments", "mapped-arguments", "map", "set", "float32array", "typedarray", "guest-generator", "collection-iterator", "regexp-iterator"]);
+          builtinIterator(iterator, ["array", "guest-array", "arguments", "guest-arguments", "mapped-arguments", "map", "set", "float32array", "typedarray", "guest-generator", "collection-iterator", "regexp-iterator"]);
         } else throw new TypeError("Invalid Error iterator snapshot.");
       }
       if (["create", "errors", "step", "append", "finish"].includes(phase) && node.call !== undefined) throw new TypeError("Unexpected Error child call.");
@@ -4286,9 +4284,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           reference(iterator.value, objectKinds); callable(iterator.next);
           if (iterator.async !== false) throw new TypeError("Invalid collection async iterator.");
         } else if (iterator.kind === "builtin") {
-          fields(iterator, ["kind", "value", "index"]);
-          integer(iterator.index);
-          if (typeof iterator.value !== "string") reference(iterator.value, ["array", "guest-array", "guest-arguments", "map", "set", "typed-array", "guest-generator", "collection-iterator", "regexp-iterator"]);
+          builtinIterator(iterator, ["array", "guest-array", "guest-arguments", "map", "set", "typed-array", "guest-generator", "collection-iterator", "regexp-iterator"]);
         } else throw new TypeError("Invalid collection iterator snapshot.");
       }
       const child = node.call === undefined ? undefined : record(node.call);
@@ -6203,9 +6199,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (!["step", "next"].includes(phase)) callable(iterator.next);
           if (iterator.async !== false) throw new TypeError("Invalid ListFormat async iterator.");
         } else if (iterator.kind === "builtin") {
-          fields(iterator, ["kind", "value", "index"]);
-          integer(iterator.index);
-          if (typeof iterator.value !== "string") reference(iterator.value, ["array", "guest-array", "arguments", "guest-arguments", "mapped-arguments", "map", "set", "float32array", "typedarray", "guest-generator", "collection-iterator", "regexp-iterator"]);
+          builtinIterator(iterator, ["array", "guest-array", "arguments", "guest-arguments", "mapped-arguments", "map", "set", "float32array", "typedarray", "guest-generator", "collection-iterator", "regexp-iterator"]);
         } else throw new TypeError("Invalid ListFormat iterator snapshot.");
       } else if (phase !== "acquire" && phase !== "finish") throw new TypeError("Missing ListFormat iterator.");
     }
@@ -6266,9 +6260,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (["done", "value", "apply", "iterator-add", "iterator-check", "close-method", "close"].includes(phase)) callable(iterator.next);
           if (iterator.async !== false) throw new TypeError("Invalid Set async iterator.");
         } else if (iterator.kind === "builtin") {
-          fields(iterator, ["kind", "value", "index"]);
-          integer(iterator.index);
-          if (typeof iterator.value !== "string") reference(iterator.value, ["array", "guest-array", "arguments", "guest-arguments", "mapped-arguments", "map", "set", "float32array", "typedarray", "guest-generator", "collection-iterator", "regexp-iterator"]);
+          builtinIterator(iterator, ["array", "guest-array", "arguments", "guest-arguments", "mapped-arguments", "map", "set", "float32array", "typedarray", "guest-generator", "collection-iterator", "regexp-iterator"]);
         } else throw new TypeError("Invalid Set iterator snapshot.");
       } else if (["step", "next", "done", "value", "apply", "iterator-add", "iterator-check", "close-method", "close"].includes(phase)) throw new TypeError("Missing Set iterator.");
       if (["choose", "copy-init", "copy-next", "copy-add", "copy-check", "cursor-init", "cursor-next", "has-apply", "cursor-add", "cursor-check", "step", "apply", "iterator-add", "iterator-check", "finish"].includes(phase) && node.call !== undefined)
@@ -6839,9 +6831,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (!["step", "next"].includes(phase)) callable(iterator.next);
           if (iterator.async !== false) throw new TypeError("Invalid groupBy async iterator.");
         } else if (iterator.kind === "builtin") {
-          fields(iterator, ["kind", "value", "index"]);
-          integer(iterator.index);
-          if (typeof iterator.value !== "string") reference(iterator.value, ["array", "guest-array", "arguments", "guest-arguments", "mapped-arguments", "map", "set", "float32array", "typedarray", "guest-generator", "collection-iterator", "regexp-iterator"]);
+          builtinIterator(iterator, ["array", "guest-array", "arguments", "guest-arguments", "mapped-arguments", "map", "set", "float32array", "typedarray", "guest-generator", "collection-iterator", "regexp-iterator"]);
         } else throw new TypeError("Invalid groupBy iterator snapshot.");
       } else if (!["init", "acquire", "finish"].includes(phase)) throw new TypeError("Missing groupBy iterator.");
     }
@@ -6897,9 +6887,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (!["step", "next"].includes(phase)) callable(iterator.next);
           if (iterator.async !== false) throw new TypeError("Invalid Object.fromEntries async iterator.");
         } else if (iterator.kind === "builtin") {
-          fields(iterator, ["kind", "value", "index"]);
-          integer(iterator.index);
-          if (typeof iterator.value !== "string") reference(iterator.value, ["array", "guest-array", "arguments", "guest-arguments", "mapped-arguments", "map", "set", "float32array", "typedarray", "guest-generator", "collection-iterator", "regexp-iterator"]);
+          builtinIterator(iterator, ["array", "guest-array", "arguments", "guest-arguments", "mapped-arguments", "map", "set", "float32array", "typedarray", "guest-generator", "collection-iterator", "regexp-iterator"]);
         } else throw new TypeError("Invalid Object.fromEntries iterator snapshot.");
       } else if (!["init", "acquire", "finish"].includes(phase)) throw new TypeError("Missing Object.fromEntries iterator.");
     }
@@ -6986,9 +6974,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (!["construct", "constructed", "step", "next"].includes(phase)) callable(iterator.next);
           if (iterator.async !== false) throw new TypeError("Invalid Array.from async iterator.");
         } else if (iterator.kind === "builtin") {
-          fields(iterator, ["kind", "value", "index"]);
-          integer(iterator.index);
-          if (typeof iterator.value !== "string") reference(iterator.value, ["array", "guest-array", "arguments", "guest-arguments", "mapped-arguments", "map", "set", "float32array", "typedarray", "guest-generator", "collection-iterator", "regexp-iterator"]);
+          builtinIterator(iterator, ["array", "guest-array", "arguments", "guest-arguments", "mapped-arguments", "map", "set", "float32array", "typedarray", "guest-generator", "collection-iterator", "regexp-iterator"]);
         } else throw new TypeError("Invalid Array.from iterator snapshot.");
       } else if (progress.iterable === true && ["step", "next", "done", "value", "map", "charge", "define", "check", "close-method", "close"].includes(phase))
         throw new TypeError("Missing Array.from iterator.");
@@ -7133,9 +7119,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (phase !== "step" && phase !== "next") callable(iterator.next);
           if (iterator.async !== false) throw new TypeError("Invalid typed array from async iterator.");
         } else if (iterator.kind === "builtin") {
-          fields(iterator, ["kind", "value", "index"]);
-          integer(iterator.index);
-          if (typeof iterator.value !== "string") reference(iterator.value, ["array", "guest-array", "arguments", "guest-arguments", "mapped-arguments", "map", "set", "float32array", "typedarray", "guest-generator", "collection-iterator", "regexp-iterator"]);
+          builtinIterator(iterator, ["array", "guest-array", "arguments", "guest-arguments", "mapped-arguments", "map", "set", "float32array", "typedarray", "guest-generator", "collection-iterator", "regexp-iterator"]);
         } else throw new TypeError("Invalid typed array from iterator snapshot.");
       } else if (progress.iterator !== undefined) throw new TypeError("Unexpected typed array from iterator.");
     }
@@ -8361,12 +8345,10 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               reference(iterator.value);
               callable(iterator.next);
             } else if (iterator.kind === "builtin") {
-              fields(iterator, ["kind", "value", "index"]);
-              integer(iterator.index);
+              const target = builtinIterator(iterator, ["array", "guest-array", "arguments", "guest-arguments", "mapped-arguments", "map", "set", "guest-generator", "collection-iterator", "regexp-iterator"]);
               if (typeof iterator.value === "string" && (iterator.index as number) > iterator.value.length)
                 throw new TypeError("Invalid string iterator cursor.");
-              if (typeof iterator.value !== "string") {
-                const target = reference(iterator.value, ["array", "guest-array", "arguments", "guest-arguments", "mapped-arguments", "map", "set", "guest-generator", "collection-iterator", "regexp-iterator"]);
+              if (target !== undefined) {
                 if (["guest-generator", "collection-iterator", "regexp-iterator"].includes(String(target.kind)) && iterator.index !== 0)
                   throw new TypeError("Invalid stateful iterator cursor.");
                 if ((target.kind === "map" && (iterator.index as number) > array(target.entries).length) ||

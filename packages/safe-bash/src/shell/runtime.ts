@@ -3505,7 +3505,7 @@ export class Runtime {
   async writeVariable(state: State, name: string, value: ShellValue, io: IO, origin: "assignment" | "arithmetic" | "getopts" | "read" = "assignment", dereference = true): Promise<void> {
     const suppliedName = name;
     if (dereference) name = this.referenceName(state, name);
-    const target = name.includes("[") ? variableTarget(name) : undefined;
+    const target = name.includes("[") && !state.variableAttributes?.has(name) ? variableTarget(name) : undefined;
     if (target?.subscript !== undefined) {
       await this.arrayAssignment({ kind: "element", name: target.name, append: false, index: stringIndex(target.subscript, this.budget.parsing, parseArraySubscript(target.subscript, this.budget.parsing, byteLocale(state.variables), state.depth, false, state.extensions?.syntax, !!state.extglob)), value: { offset: 0, parts: [{ kind: "text", value: shellValueText(value), quoted: true, ...(typeof value === "string" ? {} : { byteValue: value }) }] } }, state, io, undefined, origin === "read" ? "read" : "assignment");
       return;
@@ -7665,7 +7665,8 @@ export class Runtime {
         // A command's scalar prefix shadows the supplied name, including namerefs.
         const refName = words.length && !original.kind ? original.name : this.referenceName(state, original.name);
         const assignment = refName === original.name ? original : { ...original, name: refName };
-        const target = !assignment.kind && !assignment.name.includes("[") ? { name: assignment.name } : variableTarget(assignment.name)!;
+        const target = !assignment.kind && (!assignment.name.includes("[") || state.variableAttributes?.has(assignment.name))
+          ? { name: assignment.name } : variableTarget(assignment.name)!;
         if (assignment.kind && target.subscript !== undefined) throw new ExpansionFailure(`\`${assignment.name}': not a valid identifier`);
         if (!assignment.kind && target.subscript !== undefined) {
           try {
@@ -11826,6 +11827,18 @@ export class Runtime {
         try {
         let name = declarationName;
         let removedReference: string | undefined;
+        if (localDeclaration && disabled.has("n") && !namerefDeclaration && state.variableAttributes?.get(name)?.includes("n")) {
+          const reference = this.referenceName(state, name);
+          if (variableTarget(reference)?.subscript !== undefined && !state.variableAttributes?.has(reference)) {
+            let lastReference = name;
+            while (state.variableAttributes?.get(state.variables[lastReference] ?? "")?.includes("n")) {
+              lastReference = state.variables[lastReference]!;
+            }
+            // Bash keeps a current-function element nameref and declares a scalar
+            // with the literal target spelling, leaving the array entry untouched.
+            if (locals!.has(lastReference)) name = reference;
+          }
+        }
         if (command === "declare" && !localDeclaration && disabled.has("n") && !namerefDeclaration
           && state.variableAttributes?.get(name)?.includes("n") && state.variables[name]) {
           const target = variableTarget(this.referenceName(state, name))!;
@@ -12142,7 +12155,7 @@ export class Runtime {
           continue;
         }
         const attributeTarget = namerefDeclaration || disabled.has("n") && !removedReference ? name : this.referenceName(state, name);
-        const attributeName = variableTarget(attributeTarget)!.name;
+        const attributeName = localDeclaration && name !== declarationName ? name : variableTarget(attributeTarget)!.name;
         const integerReference = namerefDeclaration && enabled.has("i") && assignedText !== undefined;
         const declared = Object.hasOwn(state.variables, name) || state.variableAttributes?.has(name);
         if (command === "declare" || command === "local") this.declareAttributes(state, attributeName,
@@ -12168,7 +12181,7 @@ export class Runtime {
           } else {
             let value = assignedValue();
             const target = this.referenceName(state, name);
-            const element = variableTarget(target)!;
+            const element = state.variableAttributes?.has(target) ? { name: target } : variableTarget(target)!;
             if (element.subscript === undefined && arrayStore(state)?.get(target)) {
               await this.arrayZero(state, target, context, async () => value, append, command === "readonly");
             } else if (element.subscript !== undefined && append) {
@@ -12803,7 +12816,7 @@ export class Runtime {
     }
     if (part.kind === "variable" && !part.indirect && !part.prefixNames && !part.specialParameter && state.variableAttributes?.get(part.name)?.includes("n")) {
       const reference = this.referenceName(state, part.name);
-      const target = variableTarget(reference)!;
+      const target = state.variableAttributes?.has(reference) ? { name: reference } : variableTarget(reference)!;
       const selector = getArraySelector(part);
       // A further subscript looks up the element reference as an unset array name.
       const resolved = target.subscript !== undefined && selector

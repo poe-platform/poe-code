@@ -700,6 +700,35 @@ export function* booleanMesh(operation: "union" | "difference" | "intersection",
   // A coarse spatial tolerance can discard part of nearly coplanar faces.
   // Construction error and the later distance calculation's rounding add.
   const epsilon = construction + Math.max(scale * Number.EPSILON * 16, ...min.map(value => Math.abs(value) * Number.EPSILON * 16), ...max.map(value => Math.abs(value) * Number.EPSILON * 16));
+  let a: BspNode | undefined, b: BspNode | undefined;
+  for (const entry of [
+    { container: left, inner: right, outerBounds: aBounds, innerBounds: bBounds },
+    { container: right, inner: left, outerBounds: bBounds, innerBounds: aBounds }
+  ]) {
+    if (!entry.container.convex || operation === "difference" && entry.container === left) continue;
+    if (![0, 1, 2].every(axis => entry.innerBounds.min[axis]! > entry.outerBounds.min[axis]! + epsilon
+      && entry.innerBounds.max[axis]! < entry.outerBounds.max[axis]! - epsilon)) continue;
+    const tree = entry.container === left ? a ??= yield* meshTree(left, epsilon, budget) : b ??= yield* meshTree(right, epsilon, budget);
+    let inside = true, planes = 0;
+    for (const node of nodes(tree)) {
+      for (const { plane } of node.polygons) {
+        if (budget.step()) yield;
+        planes++;
+        // A convex solid contains the entire box only if its farthest corner
+        // lies strictly behind every supporting plane. Include arithmetic
+        // error; contact and uncertain comparisons retain ordinary clipping.
+        let distance = -plane.distance, magnitude = Math.abs(plane.distance);
+        for (const axis of [0, 1, 2] as const) {
+          const coordinate = plane.normal[axis] >= 0 ? entry.innerBounds.max[axis] : entry.innerBounds.min[axis];
+          const term = plane.normal[axis] * coordinate;
+          distance += term; magnitude += Math.abs(term);
+        }
+        if (!(distance < -epsilon - Number.EPSILON * 16 * magnitude)) { inside = false; break; }
+      }
+      if (!inside) break;
+    }
+    if (inside && planes) return operation === "union" ? entry.container : operation === "intersection" ? entry.inner : { dimension: 3, vertices: [], faces: [] };
+  }
   let separated = separatedUnions.get(left);
   const other = separatedUnions.get(right);
   // Route an incoming connected solid through the existing partition. Rejoining
@@ -756,7 +785,7 @@ export function* booleanMesh(operation: "union" | "difference" | "intersection",
       return yield* separatedMesh(front, back, separated.plane, Math.min(separated.clearance, parts.clearance), true, budget);
     }
   }
-  const a = yield* meshTree(left, epsilon, budget), b = yield* meshTree(right, epsilon, budget);
+  a ??= yield* meshTree(left, epsilon, budget); b ??= yield* meshTree(right, epsilon, budget);
   // Clipping changes stored boundary faces, but retains the classification
   // planes. These original bounds remain valid through clipping and inversion.
   a.bounds = aBounds; b.bounds = bBounds;

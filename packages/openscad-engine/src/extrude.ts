@@ -193,9 +193,31 @@ export function* linearExtrude(region: Region, height: number, direction: Vec3, 
 export function* rotateExtrude(region: Region, angle: number, start: number, segments: number, budget: GeometryBudget): Generator<void, Mesh> {
   const result: Mesh = { dimension: 3, vertices: [], faces: [] };
   angle = Math.max(-360, Math.min(360, angle));
-  const cap = yield* triangulateRegion(region, budget), boundary = yield* boundaryEdges(cap, budget);
+  const closed = Math.abs(angle) === 360;
+  let cap: Mesh;
+  let boundary: [number, number][];
+  if (closed) {
+    region = yield* booleanRegion("union", region, { dimension: 2, contours: [] }, budget);
+    // A full revolution has no end caps. Sweep the normalized contours
+    // directly instead of copying a cap's unused interior vertices into every ring.
+    cap = { dimension: 3, vertices: [], faces: [] };
+    boundary = [];
+    for (const contour of region.contours) {
+      const start = cap.vertices.length;
+      budget.allocate(contour.length, 0);
+      for (let i = 0; i < contour.length; i++) {
+        if (budget.step()) yield;
+        const point = contour[i]!;
+        cap.vertices.push([point[0], point[1], 0]);
+        boundary.push([start + i, start + (i + 1) % contour.length]);
+      }
+    }
+  } else {
+    cap = yield* triangulateRegion(region, budget);
+    boundary = yield* boundaryEdges(cap, budget);
+  }
   const negative = cap.vertices.some(p => p[0] < 0);
-  const count = cap.vertices.length, closed = Math.abs(angle) === 360, rings = closed ? segments : segments + 1;
+  const count = cap.vertices.length, rings = closed ? segments : segments + 1;
   budget.allocate(count * rings, boundary.length * segments + (closed ? 0 : cap.faces.length * 2));
   for (let ring = 0; ring < rings; ring++) {
     const c = cosDegrees(start + angle * ring / segments), s = sinDegrees(start + angle * ring / segments);

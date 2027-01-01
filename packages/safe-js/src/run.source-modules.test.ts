@@ -44,7 +44,7 @@ it("propagates and caches an async cycle's failure through every member",async()
 });
 it("denies unsupported import types before invoking the source resolver",async()=>{
   const calls:string[]=[];
-  expect(await run("let name;try{await import('dep',{with:{type:'text'}})}catch(e){name=e.name}export {name}",{
+  expect(await run("let name;try{await import('dep',{with:{type:'unsupported'}})}catch(e){name=e.name}export {name}",{
     sourceType:"module",sourceResolver:specifier=>{calls.push(specifier);return {id:specifier,source:"export const x=1"};}}))
     .toMatchObject({ok:true,returnValue:{name:"TypeError"}});
   expect(calls).toEqual([]);

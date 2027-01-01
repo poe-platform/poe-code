@@ -423,8 +423,13 @@ function* build(node: SceneNode, context: BuildContext, depth: number, hullInput
         color = [p.c[0] as number, p.c[1] as number, p.c[2] as number, number(p.alpha, number(p.c[3], 1))];
       if (typeof p.c === "string") {
         const name = p.c.toLowerCase();
-        const hex = Object.hasOwn(namedColors, name) ? namedColors[name] : undefined;
-        if (hex) color = [parseInt(hex.slice(1, 3), 16) / 255, parseInt(hex.slice(3, 5), 16) / 255, parseInt(hex.slice(5, 7), 16) / 255, number(p.alpha, 1)];
+        let hex = Object.hasOwn(namedColors, name) ? namedColors[name]! : name === "transparent" ? "#00000000" : name;
+        if (hex.startsWith("#") && [4, 5, 7, 9].includes(hex.length)
+          && [...hex.slice(1)].every(character => "0123456789abcdef".includes(character))) {
+          if (hex.length < 6) hex = "#" + [...hex.slice(1)].map(character => character + character).join("");
+          color = [parseInt(hex.slice(1, 3), 16) / 255, parseInt(hex.slice(3, 5), 16) / 255,
+            parseInt(hex.slice(5, 7), 16) / 255, number(p.alpha, hex.length === 9 ? parseInt(hex.slice(7, 9), 16) / 255 : 1)];
+        } else context.onDiagnostic?.({ severity: "warning", message: `Unable to parse color ${formatValue(p.c)}`, location: node.location });
       }
       if (!color) return child;
       if (child.dimension === 2) return { ...child, color: child.color ?? color };

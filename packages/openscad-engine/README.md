@@ -44,7 +44,7 @@ const geometry = await buildGeometry(scene, { fonts });
   `fontmetrics()`, and extrusion of curved letters and counters.
 - Height-map surfaces from numeric grids and PNG images, including inversion,
   grayscale, palettes, 16-bit samples and interlaced images.
-- PNG images with model colors, depth testing and configurable cameras.
+- PNG images with named and hexadecimal model colors, depth testing and configurable cameras.
 - STL, OFF, OBJ, AMF, 3MF, VRML, POV-Ray, PDF, SVG and DXF export, plus an interactive single-file HTML
   viewer with orbit, zoom, projection controls and image download.
 - Evaluated CSG source export without building meshes or opening geometry assets.

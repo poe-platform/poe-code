@@ -3,6 +3,25 @@ import { readFile, readdir, writeFile } from "node:fs/promises";
 import { rewriteModuleSpecifiers } from "./module-specifiers.mjs";
 import { selectConditionalTarget } from "./package-export-target.mjs";
 
+// Source aliases can reach local packages even when a consumer's compiler uses
+// a separately installed version. Their public declarations still belong to
+// the workspace implementation selected by the root bundle.
+export function resolveBundleWorkspaceBuilds(rootDir, workspaces, metafiles) {
+  const owners = new Map(workspaces.map(({ dir, pkg }) => [dir, pkg.name]));
+  const reached = new Set();
+  const packages = path.join(rootDir, "packages");
+  for (const metafile of metafiles) {
+    for (const input of Object.keys(metafile.inputs)) {
+      const relative = path.relative(packages, path.resolve(rootDir, input));
+      const parts = relative.split(path.sep);
+      if (path.isAbsolute(relative) || parts.includes("..") || parts.includes("node_modules")) continue;
+      const owner = owners.get(parts[0]);
+      if (owner) reached.add(owner);
+    }
+  }
+  return [...reached].sort();
+}
+
 // Bundled workspace consumers resolve installed packages from the root just as
 // the published CLI does, rather than pulling in their older development pins.
 export function pinInstalledDependencies(rootDir, names) {

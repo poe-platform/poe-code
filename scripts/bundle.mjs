@@ -7,7 +7,8 @@ import { copyFile, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs
 import { resolveGithubWorkflowAssetCopies } from "./bundle-assets.mjs";
 import { versionGateSnippet } from "./node-version-gate.mjs";
 import { assertSafeBundleOutputs, assertSafeOutputDirectory } from "./guard-package-dist.mjs";
-import { resolveBundleGraph, resolveConsumerGraph, resolveSharedRuntimeBuilds, pinInstalledDependencies } from "./bundle-graph.mjs";
+import { resolveBundleGraph, resolveConsumerGraph, resolveSharedRuntimeBuilds, resolveBundleWorkspaceBuilds, pinInstalledDependencies } from "./bundle-graph.mjs";
+import { buildWorkspaces, createWorkspaceBuildPlan, selectBuildStages } from "./build-workspaces.mjs";
 import { publishBundleOutputs } from "./publish-bundle.mjs";
 import { collectPackageFiles, findBundleIssues, canonicalFs, collectCanonicalDeclarations } from "../packages/package-lint/dist/bundle-policy.js";
 import { publishDeclarations } from "./publish-declarations.mjs";
@@ -244,6 +245,14 @@ await publishBundleOutputs(browserBuild, {
   workingDirectory: rootDir
 });
 consumerBuilds.push(browserBuild);
+
+const buildPlan = createWorkspaceBuildPlan(rootDir);
+const prepared = new Set(selectBuildStages(buildPlan, buildPlan.rootDependencies).stages.map(stage => stage.name));
+for (const name of resolveBundleWorkspaceBuilds(rootDir, packageJsons, consumerBuilds.map(build => build.metafile))) {
+  if (prepared.has(name)) continue;
+  await buildWorkspaces(rootDir, { workspace: name });
+  for (const stage of selectBuildStages(buildPlan, [name]).stages) prepared.add(stage.name);
+}
 
 for (const [filename, contents] of forwarders) {
   if (filename.endsWith(".d.ts")) continue;

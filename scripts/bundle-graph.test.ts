@@ -11,8 +11,24 @@ import {
   findUnreachableBundleOutputs,
   pinInstalledDependencies,
   resolveBundleGraph,
+  resolveBundleWorkspaceBuilds,
   resolveConsumerGraph
 } from "./bundle-graph.mjs";
+
+it("discovers only admitted workspace builds reached by actual bundle inputs", () => {
+  const workspaces = [
+    { dir: "consumer", pkg: { name: "consumer", scripts: { build: "tsc" } } },
+    { dir: "engine", pkg: { name: "engine", scripts: { build: "tsc" } } },
+    { dir: "unused", pkg: { name: "unused", scripts: { build: "tsc" } } },
+  ];
+  const inputs = [
+    { inputs: { "packages/consumer/src/index.ts": {}, "packages/engine/src/index.ts": {},
+      "packages/consumer/node_modules/unused/dist/index.js": {}, "node_modules/unused/dist/index.js": {},
+      "packages/engine-other/src/index.ts": {}, "packages/excluded/src/index.ts": {} } },
+    { inputs: { "/repo/packages/engine/src/browser.ts": {}, "virtual:packages/unused/src/index.ts": {} } },
+  ];
+  expect(resolveBundleWorkspaceBuilds("/repo", workspaces, inputs)).toEqual(["consumer", "engine"]);
+});
 
 it.each(["selected", "@private/selected"])("shares the selected installed %s runtime across workspace imports", async name => {
   const modules = {

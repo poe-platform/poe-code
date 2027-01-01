@@ -143,7 +143,7 @@ for (const argument of ['"out"', '""', ""]) test(`fflush(${argument}) flushes th
   assert.equal(host.counts.get("release"), 1);
 });
 
-test("eager writes remain visible to system and getline without explicit flushing", async () => {
+test("system publishes writes before getline without explicit fflush", async () => {
   const host = fixture('BEGIN { print "first" > "out"; system("observe"); print (getline line < "out"), line; close("out"); print "second" > "out"; print (getline line < "out"), line }');
   Object.assign(host.context, { invoke: async () => {
     assert.equal(await host.read("/out"), "first\n");
@@ -445,7 +445,7 @@ test("explicit per-record fflush prevents batching", async () => {
   assert.equal(host.live(), 0);
 });
 
-for (const boundary of ['system("observe")', 'getline line < "out"', '"observe" | getline line', 'print "pipe" | "observe"; close("observe")', 'close("out")']) {
+for (const boundary of ['system("observe")', '"observe" | getline line', 'print "pipe" | "observe"; close("observe")', 'close("out")']) {
   test(`buffered files publish at ${boundary}`, async () => {
     const host = fixture(`BEGIN { print "first" >> "out"; ${boundary}; print "second" >> "out" }`, {}, Infinity);
     Object.assign(host.context, { invoke: async (_command: string, _args: readonly string[], options: Parameters<NonNullable<CommandContext["invoke"]>>[2]) => {

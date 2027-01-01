@@ -1394,14 +1394,14 @@ export class AwkRuntime {
       this.set("ERRNO", string(byteString(error.message)));
       return numeric(-1);
     }
-    await this.flushNamedOutput();
+    const useStdin = file === "-" || file === "/dev/stdin";
+    if (useStdin) await this.flushNamedOutput();
     const inputs = this.inputs ??= new Map<string, Reader>();
     let reader = inputs.get(path);
     if (!reader) {
       if (inputs.size >= (this.budget.options.maxGetlineFiles ?? Infinity)) throw new ProgramError("getline open-file limit exceeded");
       const { context, budget } = this;
       const name = this.retainName(path);
-      const useStdin = file === "-" || file === "/dev/stdin";
       const source = (async function* () {
         if (useStdin) yield* context.stdin;
         else {
@@ -1411,7 +1411,9 @@ export class AwkRuntime {
         }
       })();
       try {
-        reader = new Reader(source, budget, this.retention, this.flushStdout);
+        // Regular-file reads must not publish buffered named output. Keep
+        // upstream stdin and stdout publication separate from file visibility.
+        reader = new Reader(source, budget, this.retention, useStdin ? this.flushStdout : () => this.flushStdoutBuffer());
         inputs.set(name, reader);
         const output = this.outputs?.get(path);
         if (output) output.readerOpenedLater = true;

@@ -288,6 +288,9 @@ the corner indicator retains its red, green and blue directions.
 PNG and HTML accept RGBA `color` for uncolored faces and `background`, which
 can be transparent. Set `backgroundBottom` to blend vertically from the top
 background to a second color; both renderers interpolate at pixel centers.
+The PNG renderer composites translucent surfaces in depth order at each pixel.
+Retained transparency samples count against `maxVertices`, and sorting counts
+against `maxOperations`.
 `cutColor` selects a separate fallback for surfaces created by subtraction.
 Explicit model colors take precedence over both fallback colors. `maxPixels` defaults to 16,777,216;
 model and HTML exports accept `maxOutputBytes` (128 MiB by default), as does

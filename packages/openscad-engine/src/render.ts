@@ -80,6 +80,7 @@ function* rasterize(geometry: Geometry, options: RenderOptions, budget: Geometry
   for (const { mesh, pass } of models) {
     if (pass !== "main" && budget.step(width * height)) yield;
     const base = pass === "main" ? pixels : pixels.slice();
+    const translucent = new Map<number, { distance: number; color: Color }[]>();
     const view: Vec3[] = [];
     for (const point of mesh.vertices) {
       if (budget.step()) yield;
@@ -98,6 +99,9 @@ function* rasterize(geometry: Geometry, options: RenderOptions, budget: Geometry
           : face.color ?? (pass.startsWith("background") ? options.backgroundObjectColor ?? [180/255, 180/255, 180/255, 0.5]
             : (face.cut ? options.cutColor : undefined) ?? options.color ?? [1, 0.67, 0.17, 1]);
         if (color.length !== 4 || !color.every(Number.isFinite)) throw new TypeError("color must be finite RGBA");
+        const opacity = Math.max(0, Math.min(1, color[3]));
+        if (!opacity) continue;
+        const shaded = [...[0, 1, 2].map(i => Math.max(0, Math.min(1, color[i]! * shade))), opacity] as Color;
         const clipped: Vec3[] = [];
         for (let i = 0; i < 3; i++) {
           const a = view[indices[i]!]!, b = view[indices[(i + 1) % 3]!]!;
@@ -137,6 +141,13 @@ function* rasterize(geometry: Geometry, options: RenderOptions, budget: Geometry
               const z = u * a[2] + v * b[2] + w * c[2], distance = perspective ? 1 / z : z;
               const pixel = y * width + x;
               if (pass.startsWith("highlight") ? distance > depth[pixel]! + radius * 1e-9 : distance >= depth[pixel]!) continue;
+              if (pass === "main" && opacity < 1) {
+                budget.allocate(1, 0);
+                let samples = translucent.get(pixel);
+                if (!samples) translucent.set(pixel, samples = []);
+                samples.push({ distance, color: shaded });
+                continue;
+              }
               depth[pixel] = distance;
               const alpha = Math.max(0, Math.min(1, color[3])), oldAlpha = base[pixel * 4 + 3]! / 255, outAlpha = alpha + oldAlpha * (1 - alpha);
               for (let component = 0; component < 3; component++) pixels[pixel * 4 + component] = outAlpha === 0 ? 0 : Math.round((Math.max(0, Math.min(1, color[component]! * shade)) * 255 * alpha + base[pixel * 4 + component]! * oldAlpha * (1 - alpha)) / outAlpha);
@@ -145,6 +156,29 @@ function* rasterize(geometry: Geometry, options: RenderOptions, budget: Geometry
           }
         }
       }
+    }
+    // Resolve main-model transparency only after its opaque depth is known.
+    // Per-pixel depth ordering also handles overlapping and interleaved shells.
+    for (const [pixel, samples] of translucent) {
+      if (budget.step(samples.length * Math.max(1, Math.ceil(Math.log2(samples.length))))) yield;
+      samples.sort((a, b) => b.distance - a.distance);
+      let alpha = pixels[pixel * 4 + 3]! / 255;
+      const rgb = [0, 1, 2].map(i => pixels[pixel * 4 + i]! / 255 * alpha);
+      let previous = Infinity;
+      for (const sample of samples) {
+        if (budget.step()) yield;
+        if (sample.distance >= depth[pixel]!) continue;
+        // Adjacent triangles can both cover a shared edge after projection.
+        if (Math.abs(sample.distance - previous) <= Number.EPSILON * Math.max(1, Math.abs(sample.distance)) * 16) continue;
+        previous = sample.distance;
+        const a = sample.color[3];
+        for (const i of [0, 1, 2]) rgb[i] = sample.color[i]! * a + rgb[i]! * (1 - a);
+        alpha = a + alpha * (1 - a);
+      }
+      if (previous === Infinity) continue;
+      depth[pixel] = previous;
+      for (const i of [0, 1, 2]) pixels[pixel * 4 + i] = Math.round(rgb[i]! / alpha * 255);
+      pixels[pixel * 4 + 3] = Math.round(alpha * 255);
     }
   }
   if (options.edges || geometry.dimension === 2 && options.contourColor) {

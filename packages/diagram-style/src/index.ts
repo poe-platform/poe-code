@@ -161,6 +161,8 @@ function applyStyle(svg: string, style: DrawingStyleOptions): string {
     const parent = frames[frames.length - 1];
     // Plot geometry and its paint encode data, including neutral-colored series and grids.
     const plot = attrs.some(attr => attr.name === 'data-scope' || attr.name.startsWith('data-scope-'))
+      || ((values.get('class') ?? '').split(/\s+/).includes('mmdc-node')
+        && /^point_leader_\d+$/.test(values.get('data-id') ?? ''))
       || ((values.get('class') ?? '').split(/\s+/).includes('mmdc-edge')
         && /^(radar_(grid|axis|curve|swatch)_\d+|grid_\d+|line_\d+_\d+|[xy]_middle)$/.test(values.get('data-id') ?? ''));
     const protectedTag = !!parent?.protected || plot || values.has('pointer-events') || values.get('fill') === 'transparent' || values.get('stroke') === 'transparent' || ['title', 'desc', 'defs', 'style', 'script', 'metadata', 'clipPath', 'mask', 'symbol', 'foreignObject', 'marker', 'pattern'].includes(name);

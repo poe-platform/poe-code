@@ -178,3 +178,8 @@ it('preserves dark scope backgrounds with their signal colors while sketching th
   expect(result).toContain('fill="#fffdf7"');
   expect(result).toContain('fill="#e2edff" stroke="#20232b"');
 });
+
+it('preserves quadrant label connector geometry and dark-theme paint', () => {
+  const group = '<g class="mmdc-node" data-id="point_leader_7"><rect x="20" y="20" width="40" height="40" fill="transparent" stroke="transparent"/><line x1="20" y1="20" x2="60" y2="60" stroke="#64748b" stroke-width="1"/></g>';
+  expect(sketchStyle.styleSvg(`<svg><rect width="100" height="100" fill="#0b1120"/>${group}</svg>`)).toContain(group);
+});

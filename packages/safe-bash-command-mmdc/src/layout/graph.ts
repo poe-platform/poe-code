@@ -113,6 +113,9 @@ function measureNodeBox(node: DocumentNode, theme: MermaidThemeTokens): SizedNod
   if (["tri", "flip-tri", "hourglass", "bolt"].includes(node.shape)) {
     return { doc: node, width: Math.max(120, snapTo8(measured.width * 2 + 48)), height: Math.max(80, snapTo8(measured.height * 2 + 48)), rx: 0 };
   }
+  if (node.shape === "lin-cyl") {
+    return { doc: node, width: Math.max(88, snapTo8(measured.width + 36)), height: Math.max(64, snapTo8((measured.height + 14) / 0.56)), rx: 0 };
+  }
   const extraW =
     node.shape === "subroutine" || node.shape === "hexagon"
       ? 48
@@ -365,7 +368,7 @@ function buildSceneNode(
     fontWeight
   });
   const totalTextHeight = measured.lines.length * lineHeight;
-  const cylinderOffset = doc.shape === "cylinder" ? 8 : 0;
+  const cylinderOffset = doc.shape === "lin-cyl" ? height * 0.22 : doc.shape === "cylinder" ? 8 : 0;
   const startY = y + (height - totalTextHeight) / 2 + fontSize + 1 + cylinderOffset;
 
   const lines: SceneTextLine[] = (["fork", "f-circ"].includes(doc.shape) ? [] : measured.lines).map((line, idx) => ({
@@ -1437,7 +1440,7 @@ export function* layoutGraphDocumentSteps(
     lines: n.lines.map((l) => {
       const style = stylesById.get(n.id);
       const fill = n.headerHeight && l.y < n.y + n.headerHeight ? n.headerFill! : style?.fill;
-      const color = style?.color ?? (style?.fill && fill ? readableTextColor(l.color, fill, theme.canvas) : l.color);
+      const color = style?.color ?? (style?.fill && fill ? readableTextColor(l.color, fill, theme.canvas, style.fillOpacity) : l.color);
       return { ...l, color, fontStyle: style?.fontStyle ?? l.fontStyle, x: l.x + shiftX, y: l.y + shiftY };
     }),
     dividers: n.dividers.map((d) => ({

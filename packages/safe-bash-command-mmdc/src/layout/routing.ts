@@ -518,7 +518,13 @@ function detourAroundBlockingNodes(
       const bottomEdge = Math.max(obs.y + obs.height, ...cluster.map((c) => c.y + c.height)) + 24 + laneOffset;
       const topEdge = Math.min(obs.y, ...cluster.map((c) => c.y)) - 24 - laneOffset;
       const goDown = Math.abs(bottomEdge - a.y) <= Math.abs(a.y - topEdge);
-      const detourY = Math.round(goDown ? bottomEdge : topEdge);
+      const candidates = goDown ? [bottomEdge, topEdge] : [topEdge, bottomEdge];
+      // Wide lane offsets can put the connecting legs through nearby ranks.
+      // Try the obstacle's immediate clearance before accepting that collision.
+      candidates.push(obs.y - 18, obs.y + obs.height + 18);
+      const detourY = Math.round(candidates.find(y => !firstBlockingNode(
+        [a, { x: a.x, y }, { x: b.x, y }, b], src.id, dst.id, nodes
+      )) ?? candidates[0]!);
 
       if (pts.length === 4 && hit.segIndex === 1) {
         pts = [

@@ -324,13 +324,13 @@ export function resolveMermaidTheme(options?: MermaidLayoutOptions): ResolvedMer
   return Object.freeze({ mode, tokens, backgroundColor });
 }
 
-export function readableTextColor(text: string, fill: string, canvas: string): string {
+export function readableTextColor(text: string, fill: string, canvas: string, fillOpacity = 1): string {
   const background = parseCssColor(fill), page = parseCssColor(canvas);
   const luminance = (r: number, g: number, b: number): number => [r, g, b].reduce((sum, value, i) => {
     const c = value / 255;
     return sum + (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4) * [0.2126, 0.7152, 0.0722][i]!;
   }, 0);
-  const a = background.a / 255;
+  const a = background.a / 255 * fillOpacity;
   const bg = luminance(background.r * a + page.r * (1 - a), background.g * a + page.g * (1 - a), background.b * a + page.b * (1 - a));
   const contrast = (color: string): number => {
     const c = parseCssColor(color), fg = luminance(c.r, c.g, c.b);

@@ -11,9 +11,11 @@ mod tests {
                 .unwrap(),
             svg
         );
-        assert!(DrawingStyle::default()
-            .apply(svg.clone(), svg.len() - 1)
-            .is_err());
+        assert!(
+            DrawingStyle::default()
+                .apply(svg.clone(), svg.len() - 1)
+                .is_err()
+        );
     }
 
     #[test]
@@ -22,8 +24,11 @@ mod tests {
         let style = DrawingStyle::sketch();
         let result = style.apply(svg.into(), 10000).unwrap();
         assert_eq!(style.apply(svg.into(), 10000).unwrap(), result);
-        assert!(result
-            .contains("<defs><marker id='arrow'><polygon points='0,0 5,2 0,4'/></marker></defs>"));
+        assert!(
+            result.contains(
+                "<defs><marker id='arrow'><polygon points='0,0 5,2 0,4'/></marker></defs>"
+            )
+        );
         for kept in [
             "viewBox='0 0 100 100'",
             "<title>A &amp; B</title>",
@@ -47,8 +52,10 @@ mod tests {
         assert!(result.contains("fill=\"#20232b\""));
         assert!(result.contains("fill=\"#e2edff\""));
         assert!(result.contains("stroke='gold'"));
-        assert!(result
-            .contains("<rect width='10' height='20' fill='transparent' pointer-events='all'/>"));
+        assert!(
+            result
+                .contains("<rect width='10' height='20' fill='transparent' pointer-events='all'/>")
+        );
         assert!(result.contains("Chalkboard SE"));
         assert!(!result.split('>').next().unwrap().contains(" stroke="));
     }
@@ -357,6 +364,7 @@ impl DrawingStyle {
                 } else if name == "rect"
                     && !canvas
                     && attr.name == "stroke-width"
+                    && get("stroke").is_some_and(|s| default_ink(&s.to_ascii_lowercase()))
                     && matches!(attr.value, "0.938" | "1.25")
                     && self.stroke_width.is_some()
                 {
@@ -688,7 +696,10 @@ fn bow(d: &mut String, a: (f64, f64), b: (f64, f64), roughness: f64, state: &mut
     let (dx, dy) = (b.0 - a.0, b.1 - a.1);
     let length = dx.hypot(dy);
     *state = state.wrapping_mul(1664525).wrapping_add(1013904223);
-    let offset = (*state as f64 / 4294967296. - 0.5) * 2. * (length * 0.04).min(roughness * 1.5);
+    // Short segments need less displacement near terminals and corners.
+    let scale = (length / 20.).clamp(0.25, 1.);
+    let offset =
+        scale * (*state as f64 / 4294967296. - 0.5) * 2. * (length * 0.04).min(roughness * 1.5);
     let (cx, cy) = if length == 0. {
         a
     } else {

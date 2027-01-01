@@ -109,7 +109,7 @@ export interface MermaidAccounting {
 
 export interface MmdcSettings {
   /** Host-provided styling applied once to completed SVG output. */
-  readonly drawingStyle?: { readonly styleSvg: (svg: string) => string } | undefined;
+  readonly drawingStyle?: { readonly fontFamily?: string; readonly styleSvg: (svg: string) => string } | undefined;
   readonly theme?: {
     readonly mode?: MermaidThemeMode | undefined;
     readonly light?: Partial<MermaidThemeTokens> | undefined;

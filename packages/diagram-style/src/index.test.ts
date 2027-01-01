@@ -134,3 +134,15 @@ it('uses the circuit canvas for paper under strict style-src', () => {
   expect(svg).not.toContain('style="');
   expect(svg).toContain('fill="#fffdf7"');
 });
+
+it('respects routed edges with multiple classes and keeps their arrows attached', () => {
+  for (const name of ['edge selected', 'selected mmdc-edge']) {
+    const svg = sketchStyle.styleSvg(`<svg><g class="${name}"><path d="M0 0L100 0"/><polygon points="100,0 96,3 96,-3" fill="black"/></g></svg>`);
+    expect(svg).toContain('d="M0 0L100 0"');
+    expect(svg).toContain('points="100,0 96,3 96,-3" fill="#20232b"');
+  }
+});
+
+it('reduces bow on tiny segments while preserving the terminals', () => {
+  expect(sketchStyle.styleSvg('<svg><line x2="8"/></svg>')).toContain('M 0 0 Q 4 -0.067 8 0');
+});

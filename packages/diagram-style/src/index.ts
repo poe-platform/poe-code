@@ -112,7 +112,7 @@ function applyStyle(svg: string, style: DrawingStyleOptions): string {
       const dx = b[0] - a[0], dy = b[1] - a[1];
       const length = Math.hypot(dx, dy);
       state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-      const bend = (state / 4294967296 - 0.5) * 2 * Math.min(length * 0.04, roughness * 1.5);
+      const bend = Math.min(1, Math.max(0.25, length / 20)) * (state / 4294967296 - 0.5) * 2 * Math.min(length * 0.04, roughness * 1.5);
       const x = (a[0] + b[0]) / 2 - (length ? dy / length * bend : 0);
       const y = (a[1] + b[1]) / 2 + (length ? dx / length * bend : 0);
       d += ` Q ${format(x)} ${format(y)} ${format(b[0])} ${format(b[1])}`;
@@ -163,7 +163,7 @@ function applyStyle(svg: string, style: DrawingStyleOptions): string {
     const selfClosing = tag[tag.length - 2] === '/';
     const inheritedFill = values.get('fill') ?? parent?.fill;
     const inheritedStroke = values.get('stroke') ?? parent?.stroke;
-    const edge = !!parent?.edge || ['edge', 'mmdc-edge'].includes(values.get('class') ?? '');
+    const edge = !!parent?.edge || (values.get('class') ?? '').split(/\s+/).some(token => token === 'edge' || token === 'mmdc-edge');
     const canvas = name === 'rect' && (parent?.name === 'svg' || parent?.className === 'graph')
       && (['white', '#fff', '#ffffff', '#f8fafc'].includes((values.get('fill') ?? '').toLowerCase()) || (circuit && values.get('fill') === '#0b1120'))
       && !['id', 'data-id', 'stroke', 'class', 'style'].some(key => values.has(key))
@@ -189,7 +189,7 @@ function applyStyle(svg: string, style: DrawingStyleOptions): string {
         if (name === 'text' || name === 'tspan') {
           if (!inheritedFill || inkColors.has(inheritedFill.toLowerCase()) || (circuit && ['#f8fafc', '#94a3b8'].includes(inheritedFill))) changes.set('fill', style.ink);
           add('stroke', 'none');
-        } else if (fill && inkColors.has(fill.toLowerCase()) && name === 'path') changes.set('fill', style.ink);
+        } else if (fill && inkColors.has(fill.toLowerCase()) && (name === 'path' || name === 'polygon')) changes.set('fill', style.ink);
       }
       if (style.fill && name !== 'text' && name !== 'tspan') {
         const fill = values.get('fill');

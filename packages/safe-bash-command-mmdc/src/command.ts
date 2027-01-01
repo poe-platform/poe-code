@@ -331,6 +331,15 @@ export function* prepareSceneSteps(source: string, options?: MermaidPngRenderOpt
   budget.chargeMemoryBytes(source.length * 8);
   const doc = (yield* parseMermaidSteps(source, { budget, limits, signal: options?.signal }));
   options = resolveRenderOptions(options, doc.config);
+  const style = options?.drawingStyle ?? options?.settings?.drawingStyle;
+  if (doc.family === "flowchart" && style?.fontFamily?.split(",").some(f => f.trim().toLowerCase() === "cursive")) {
+    // Reserve room for handwriting before wrapping labels and routing edges.
+    const theme = options?.settings?.theme;
+    const defaults = { fontSize: 15, lineHeight: 22, ...(typeof options?.theme === "object" ? options.theme : {}) };
+    options = { ...options, settings: { ...options?.settings, theme: {
+      ...theme, light: { ...defaults, ...theme?.light }, dark: { ...defaults, ...theme?.dark }
+    } } };
+  }
   const mergedDoc =
     options?.title !== undefined || options?.description !== undefined
       ? {

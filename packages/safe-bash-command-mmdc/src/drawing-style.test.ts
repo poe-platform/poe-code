@@ -55,3 +55,12 @@ for (const render of [renderMermaidSvg, renderMermaidSvgAsync]) {
     })).accounting.outputBytes, compact.length);
   });
 }
+
+it("measures cursive flow labels before routing, honoring explicit sizes", () => {
+  const drawingStyle = { fontFamily: "Bradley Hand, cursive", styleSvg: (s:string) => s };
+  const flow = "flowchart LR\nA[Server request validation] --> B[Done]";
+  const result = renderMermaidSvg(flow, {drawingStyle});
+  assert.match(result.svg, /font-size="15"/);
+  assert.match(renderMermaidSvg(flow, {drawingStyle, theme:{fontSize:17}}).svg, /font-size="17"/);
+  assert.match(renderMermaidSvg(flow).svg, /font-size="13"/);
+});

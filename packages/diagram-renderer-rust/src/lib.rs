@@ -58,7 +58,7 @@ pub fn render_mermaid(source: &str, limit: usize) -> Result<RenderedDiagram, Str
 
 /// Host configuration supplies defaults; authored Mermaid configuration takes precedence.
 pub fn render_mermaid_with_config(source: &str, limit: usize, host: &theme::Config) -> Result<RenderedDiagram, String> {
-    with_mermaid_layout(source, limit, host, |scene, theme, _, rgba, width, height, _, _| {
+    with_mermaid_layout(source, limit, host, &DrawingStyle::default(), |scene, theme, _, rgba, width, height, _, _| {
         finish(scene.to_vector(theme, rgba, width, height)?, limit)
     })
 }
@@ -70,7 +70,7 @@ pub fn render_mermaid_svg(source: &str, limit: usize) -> Result<String, String> 
 }
 
 pub fn render_mermaid_svg_with_style(source: &str, limit: usize, style: &DrawingStyle) -> Result<String, String> {
-    with_mermaid_layout(source, limit, &theme::Config::default(), |scene, theme, background, _, width, height, title, description| {
+    with_mermaid_layout(source, limit, &theme::Config::default(), style, |scene, theme, background, _, width, height, title, description| {
         let svg = scene.to_svg(theme, background, width, height, title, description, "", "");
         style.apply(svg, limit)
     })
@@ -80,6 +80,7 @@ fn with_mermaid_layout<T>(
     source: &str,
     limit: usize,
     host: &theme::Config,
+    style: &DrawingStyle,
     render: impl FnOnce(mermaid::Scene, &theme::Theme, &str, [u8; 4], f64, f64, Option<&str>, Option<&str>) -> Result<T, String>,
 ) -> Result<T, String> {
     admit(source, limit)?;
@@ -88,7 +89,13 @@ fn with_mermaid_layout<T>(
     let scanned = mermaid::scanner::scan(&source, &mut metadata, limit)?;
     let (mut title, config) = metadata.finish();
     let cfg = config?;
-    let theme = theme::theme_tokens(host, &cfg, cfg.theme.as_deref().or(host.theme.as_deref()).unwrap_or("light"))?;
+    let mut theme = theme::theme_tokens(host, &cfg, cfg.theme.as_deref().or(host.theme.as_deref()).unwrap_or("light"))?;
+    // Measure handwritten flow labels before wrapping, sizing boxes and routing.
+    if style.font_family.as_deref().is_some_and(|s| s.split(',').any(|f| f.trim().eq_ignore_ascii_case("cursive")))
+        && scanned.first().is_some_and(|line| matches!(line.text.split_ascii_whitespace().next(), Some("flowchart" | "graph"))) {
+        theme.numbers.entry("fontSize").or_insert(15.);
+        theme.numbers.entry("lineHeight").or_insert(22.);
+    }
     let number = |key: &str| theme.numbers.get(key).copied();
     let padding = cfg.padding.or(host.padding).or_else(|| number("padding")).unwrap_or(32.);
     let first = scanned

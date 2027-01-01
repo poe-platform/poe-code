@@ -271,6 +271,10 @@ Set `edges: true` to show visible mesh edges in PNG and HTML. Preview geometry
 shows facet boundaries; rendered solids also show their triangulation. Edges
 use a lighter version of each face's material. Triangle layouts reflect the
 independent engine's mesh and can differ from native OpenSCAD's triangulation.
+Set `axes: true` in PNG or HTML options to show world coordinate axes and a
+corner orientation indicator. Negative axes are dashed; model surfaces hide
+axes behind them. The guides follow camera movement and remain available for
+empty models.
 PNG and HTML accept RGBA `color` for uncolored faces and `background`, which
 can be transparent. Set `backgroundBottom` to blend vertically from the top
 background to a second color; both renderers interpolate at pixel centers.

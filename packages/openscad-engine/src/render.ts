@@ -1,3 +1,4 @@
+import { axisPixels } from "./axes.js";
 import { GeometryBudget, type GeometryOptions } from "./geometry-budget.js";
 import { cross, dot, normalize, subtract, type Color, type Geometry, type Mesh, type Vec3 } from "./mesh.js";
 import { displayMeshes, displayBounds } from "./display.js";
@@ -13,6 +14,7 @@ export interface RenderOptions extends GeometryOptions {
   camera?: Camera;
   lighting?: boolean;
   edges?: boolean;
+  axes?: boolean;
   background?: Color;
   backgroundBottom?: Color;
   color?: Color;
@@ -34,6 +36,7 @@ function* rasterize(geometry: Geometry, options: RenderOptions, budget: Geometry
   const [width, height] = imageDimensions(options);
   if (options.lighting !== undefined && typeof options.lighting !== "boolean") throw new TypeError("lighting must be a boolean");
   if (options.edges !== undefined && typeof options.edges !== "boolean") throw new TypeError("edges must be a boolean");
+  if (options.axes !== undefined && typeof options.axes !== "boolean") throw new TypeError("axes must be a boolean");
   const pixels = new Uint8Array(width * height * 4), depth = new Float64Array(width * height);
   depth.fill(Infinity);
   const background = options.background ?? [0.97, 0.975, 0.985, 1];
@@ -55,9 +58,10 @@ function* rasterize(geometry: Geometry, options: RenderOptions, budget: Geometry
     else if (kind === "background") models.push({ mesh, pass: "background-back" }, { mesh, pass: "background-front" });
     else models.push({ mesh, pass: "highlight-back" }, { mesh, pass: "highlight-front" });
   }
-  if (models.every(model => !model.mesh.faces.length)) return { width, height, pixels };
-  const center: Vec3 = [(bounds.min[0] + bounds.max[0]) / 2, (bounds.min[1] + bounds.max[1]) / 2, (bounds.min[2] + bounds.max[2]) / 2];
-  const radius = Math.hypot(...subtract(bounds.max, bounds.min)) / 2 || 1;
+  const empty = models.every(model => !model.mesh.faces.length);
+  if (empty && !options.axes) return { width, height, pixels };
+  const center: Vec3 = empty ? [0,0,0] : [(bounds.min[0] + bounds.max[0]) / 2, (bounds.min[1] + bounds.max[1]) / 2, (bounds.min[2] + bounds.max[2]) / 2];
+  const radius = empty ? 1 : Math.hypot(...subtract(bounds.max, bounds.min)) / 2 || 1;
   const direction: Vec3 = geometry.dimension === 2 ? [0, 0, 1] : normalize([4, -6, 4]);
   const camera = options.camera ?? { eye: center.map((n, i) => n + direction[i]! * radius * 4) as Vec3, target: center, up: geometry.dimension === 2 ? [0, 1, 0] as Vec3 : [0, 0, 1] as Vec3 };
   const { forward, right, up, fieldOfView, distance } = cameraFrame(camera);
@@ -166,6 +170,12 @@ function* rasterize(geometry: Geometry, options: RenderOptions, budget: Geometry
       for (let component = 0; component < 3; component++) pixels[pixel * 4 + component] = outAlpha === 0 ? 0 : Math.round((Math.max(0, Math.min(1, color[component]!)) * 255 * alpha + pixels[pixel * 4 + component]! * oldAlpha * (1 - alpha)) / outAlpha);
       pixels[pixel * 4 + 3] = Math.round(outAlpha * 255);
     }
+  }
+  if (options.axes) for (const [x,y,z,r,g,b] of axisPixels({width,height,right,up,eye:forward.map(n=>-n),target:camera.target,distance,span:viewHeight/2,near,far:distance*100,perspective,fieldOfView})) {
+    if (budget.step()) yield;
+    const pixel = y*width+x;
+    if (z !== 0 && z > depth[pixel]!) continue;
+    pixels.set([r*255,g*255,b*255,255],pixel*4);
   }
   return { width, height, pixels };
 }

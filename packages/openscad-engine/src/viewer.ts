@@ -1,9 +1,11 @@
+import type { axisPixels } from "./axes.js";
+
 /** Embedded verbatim in exported HTML. Keep this function self-contained. */
-export async function mountViewer(): Promise<void> {
+export async function mountViewer(guides: typeof axisPixels): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>("canvas")!;
   const status = document.querySelector<HTMLElement>("#status")!;
   const data = JSON.parse(document.querySelector("#model")!.textContent!) as {
-    vertices: string[]; lineVertices: number; edgeVertices: number; ranges: { start: number; count: number; kind: string }[]; radius: number; bounds: { min: number[]; max: number[] }; flat: boolean; lighting: boolean; background: [number, number, number, number]; backgroundBottom: [number, number, number, number];
+    axes: boolean; origin: number[]; vertices: string[]; lineVertices: number; edgeVertices: number; ranges: { start: number; count: number; kind: string }[]; radius: number; bounds: { min: number[]; max: number[] }; flat: boolean; lighting: boolean; background: [number, number, number, number]; backgroundBottom: [number, number, number, number];
     view: { target: number[]; right: number[]; up: number[]; eye: number[]; distance: number; height?: number; fieldOfView: number; perspective: boolean; custom: boolean };
   };
   const gl = canvas.getContext("webgl", { antialias: true, alpha: true, stencil: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
@@ -13,6 +15,15 @@ export async function mountViewer(): Promise<void> {
     if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader) ?? "Could not compile viewer shader");
     return shader;
   };
+  let guideProgram: WebGLProgram | undefined;
+  const guideBuffer = data.axes ? gl.createBuffer() : null;
+  if (data.axes) {
+    guideProgram = gl.createProgram()!;
+    gl.attachShader(guideProgram, shader(gl.VERTEX_SHADER, "attribute vec3 position; attribute vec3 color; varying vec3 tint; void main(){gl_Position=vec4(position,1.0);gl_PointSize=1.0;tint=color;}"));
+    gl.attachShader(guideProgram, shader(gl.FRAGMENT_SHADER, "precision mediump float; varying vec3 tint; void main(){gl_FragColor=vec4(tint,1.0);}"));
+    gl.linkProgram(guideProgram);
+    if (!gl.getProgramParameter(guideProgram, gl.LINK_STATUS)) throw new Error("Could not link axis shader");
+  }
   const program = gl.createProgram()!;
   gl.attachShader(program, shader(gl.VERTEX_SHADER, `
     attribute vec3 position; attribute vec3 normal; attribute vec4 color; attribute vec2 offset;
@@ -105,18 +116,22 @@ export async function mountViewer(): Promise<void> {
     }
     const ca = Math.cos(azimuth), sa = Math.sin(azimuth), ce = Math.cos(elevation), se = Math.sin(elevation);
     const { right, up, eye } = data.view;
-    gl.uniform3fv(uniform("right"), right.map((value, i) => value * ca - eye[i]! * sa));
-    gl.uniform3fv(uniform("up"), up.map((value, i) => value * ce - (eye[i]! * ca + right[i]! * sa) * se));
+    const viewRight = right.map((value, i) => value * ca - eye[i]! * sa);
+    const viewUp = up.map((value, i) => value * ce - (eye[i]! * ca + right[i]! * sa) * se);
+    gl.uniform3fv(uniform("right"), viewRight);
+    gl.uniform3fv(uniform("up"), viewUp);
     const viewEye = eye.map((value, i) => (value * ca + right[i]! * sa) * ce + up[i]! * se);
     gl.uniform3fv(uniform("eye"), viewEye);
     const fit = Math.max(1, height / width);
     const distance = data.view.distance * zoom * (data.view.custom ? 1 : fit);
     gl.uniform1f(uniform("distance"), distance);
-    gl.uniform1f(uniform("near"), Math.max(distance * 0.001, Number.MIN_VALUE));
+    const near = Math.max(distance * 0.001, Number.MIN_VALUE);
+    gl.uniform1f(uniform("near"), near);
     // Bound depth along the current view, so offscreen geometry does not erase nearby depth precision.
     const back = viewEye.reduce((sum, value, axis) => sum - value * (value >= 0 ? data.bounds.min[axis]! : data.bounds.max[axis]!), 0);
-    gl.uniform1f(uniform("far"), Math.max(distance * 2, distance + back));
-    gl.uniform1f(uniform("span"), (data.view.height === undefined ? data.radius * 1.125 * fit : data.view.height / 2) * zoom);
+    const far = Math.max(distance * 2, distance + back), span = (data.view.height === undefined ? data.radius * 1.125 * fit : data.view.height / 2) * zoom;
+    gl.uniform1f(uniform("far"), far);
+    gl.uniform1f(uniform("span"), span);
     gl.uniform1f(uniform("aspect"), width / height); gl.uniform1f(uniform("perspective"), perspective ? 1 : 0);
     projection.textContent = perspective ? "Perspective" : "Orthographic";
     projection.setAttribute("aria-pressed", String(perspective));
@@ -140,6 +155,20 @@ export async function mountViewer(): Promise<void> {
       gl.disable(gl.STENCIL_TEST); gl.disable(gl.DEPTH_TEST); gl.uniform1f(uniform("edgeBias"), 0);
       gl.drawArrays(gl.TRIANGLES, data.edgeVertices * 3, (data.lineVertices - data.edgeVertices) * 3);
       gl.enable(gl.DEPTH_TEST);
+    }
+    if (guideProgram) {
+      const points: number[] = [];
+      for (const [x,y,z,r,g,b] of guides({width,height,right:viewRight,up:viewUp,eye:viewEye,target:data.origin,distance,span,near,far,perspective,fieldOfView:data.view.fieldOfView})) {
+        const depth = z === 0 ? -1 : perspective ? ((far+near)-2*far*near/z)/(far-near) : (2*z-far-near)/(far-near);
+        points.push((x+0.5)*2/width-1,1-(y+0.5)*2/height,depth,r,g,b);
+      }
+      gl.disable(gl.STENCIL_TEST); gl.useProgram(guideProgram);
+      for (let index=0; index<gl.getParameter(gl.MAX_VERTEX_ATTRIBS); index++) gl.disableVertexAttribArray(index);
+      gl.bindBuffer(gl.ARRAY_BUFFER,guideBuffer); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(points),gl.DYNAMIC_DRAW);
+      for (const [name,offset] of [["position",0],["color",12]] as const) {
+        const attribute = gl.getAttribLocation(guideProgram,name); gl.enableVertexAttribArray(attribute); gl.vertexAttribPointer(attribute,3,gl.FLOAT,false,24,offset);
+      }
+      gl.drawArrays(gl.POINTS,0,points.length/6);
     }
     canvas.dataset.rendered = "true";
   };

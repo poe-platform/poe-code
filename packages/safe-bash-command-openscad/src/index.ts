@@ -7,7 +7,7 @@ import {
   readFuseFileStream, writeBytes, writeFileOutput, writeFuseFile,
   type CommandDefinition, type VirtualShellPlugin
 } from "safe-bash-contracts";
-import { help, exportHelp, parseArguments, type Arguments } from "./arguments.js";
+import { help, exportHelp, parseArguments, parseAnimationSharding, type Arguments } from "./arguments.js";
 import { imageColors } from "./colors.js";
 import { imageCamera } from "./camera.js";
 import { customizerDefinitions } from "./customizer.js";
@@ -45,6 +45,7 @@ export interface OpenScadCommandsOptions {
   readonly autoCenter?: boolean;
   readonly edges?: boolean;
   readonly animationFrames?: number;
+  readonly animationSharding?: string;
 }
 
 export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): CommandDefinition {
@@ -52,6 +53,7 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
   if (options.preview !== undefined && typeof options.preview !== "boolean") throw new TypeError("preview must be a boolean");
   if (options.edges !== undefined && typeof options.edges !== "boolean") throw new TypeError("edges must be a boolean");
   if (options.animationFrames !== undefined && (!Number.isSafeInteger(options.animationFrames) || options.animationFrames < 0)) throw new RangeError("animationFrames must be a nonnegative safe integer");
+  const animationSharding = options.animationSharding === undefined ? undefined : parseAnimationSharding(options.animationSharding);
   const limits: OpenScadLimits = {
     maxInputBytes: 16 * 1024 * 1024, maxOutputBytes: 128 * 1024 * 1024,
     maxNodes: 1_000_000, maxDepth: 256, maxFiles: 1024, maxIncludeDepth: 64,
@@ -100,10 +102,14 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
         };
         const diagnostics = async (text: string): Promise<void> => write(new TextEncoder().encode(text), "-", context.stderr);
         const animationFrames = args.animationFrames ?? options.animationFrames ?? 0, frameCount = Math.max(1, animationFrames);
+        const [shard, shardCount] = args.animationSharding ?? animationSharding ?? [1, 1];
+        const firstFrame = animationFrames ? Number(BigInt(frameCount) * BigInt(shard - 1) / BigInt(shardCount)) : 0;
+        const endFrame = animationFrames ? Number(BigInt(frameCount) * BigInt(shard) / BigInt(shardCount)) : 1;
+        if (firstFrame === endFrame) return { exitCode: 0 };
         const targetFiles = new Set<string>();
         let source: string | undefined;
-        for (let frame = 0; frame < frameCount; frame++) {
-          if (frame) await new Promise<void>(resolve => setTimeout(resolve, 0));
+        for (let frame = firstFrame; frame < endFrame; frame++) {
+          if (frame > firstFrame) await new Promise<void>(resolve => setTimeout(resolve, 0));
           const outputs = args.outputs.map(output => {
             let filename = output.filename;
             if (animationFrames && output.format !== "echo") {
@@ -117,7 +123,7 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
           let ast = "";
           const hardWarning = new Error("stopped because --hardwarnings is enabled");
           try {
-            if (args.outputs.length > Math.floor(limits.maxFiles / frameCount)) throw new RangeError("output file limit exceeded");
+            if (args.outputs.length > Math.floor(limits.maxFiles / (endFrame - firstFrame))) throw new RangeError("output file limit exceeded");
             if (animationFrames && args.outputs.some(output => output.filename === "-")) throw new Error("--animate is not supported when exporting to stdout");
             if (source === undefined) {
               const bytes = args.input === "-" ? await collectBytes(context.stdin, { signal: context.signal, maxBytes: limits.maxInputBytes }) : await readFile(args.input);
@@ -275,7 +281,7 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
               await writeBytes(context.stderr, new TextEncoder().encode(`openscad: ${error instanceof Error ? error.message : String(error)}\n`), context.signal);
               return { exitCode: 1 };
             }
-            await write(bytes, output.filename, context.stdout, output.format === "echo" && frame > 0);
+            await write(bytes, output.filename, context.stdout, output.format === "echo" && frame > firstFrame);
           }
         }
         if (args.dependencies) {

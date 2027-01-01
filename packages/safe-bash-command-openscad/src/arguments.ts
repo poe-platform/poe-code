@@ -18,6 +18,7 @@ export interface Arguments {
   parameterFile?: string;
   parameterSet?: string;
   animationFrames?: number;
+  animationSharding?: readonly [number, number];
   quiet: boolean;
   hardwarnings: boolean;
   preview?: boolean;
@@ -37,6 +38,7 @@ export const help = `Usage: openscad [options] input.scad
   -p FILE -P SET           Load a saved customizer parameter set
   --imgsize WIDTH,HEIGHT   PNG dimensions (default 800,600)
   --animate FRAMES         Export numbered frames with $t from 0 to (FRAMES-1)/FRAMES
+  --animate-sharding I/N   Export shard I of N, retaining global frame numbers
   --camera VALUES          PNG/HTML/POV eye,target (6) or target,rotation,distance (7)
   --projection o|p         Orthographic or perspective view (default p)
   --viewall                Fit the model while retaining camera direction
@@ -129,6 +131,17 @@ function exportSetting(setting: string, pdf: PdfOptions, svg: SvgOptions): void 
   } else throw new Error(`unsupported export setting '${key}'`);
 }
 
+export function parseAnimationSharding(value: string): readonly [number, number] {
+  if (typeof value !== "string") throw new TypeError("animation sharding requires a shard/count string");
+  const parts = value.split("/");
+  if (parts.length !== 2 || parts.some(part => !part || [...part].some(character => character < "0" || character > "9")))
+    throw new Error("animation sharding requires two positive integers: shard/count");
+  const shard = Number(parts[0]), count = Number(parts[1]);
+  if (!Number.isSafeInteger(shard) || !Number.isSafeInteger(count) || shard < 1 || shard > count)
+    throw new RangeError("animation sharding requires safe integers with 1 <= shard <= count");
+  return [shard, count];
+}
+
 export function parseArguments(args: readonly string[]): Arguments {
   const result: Arguments = { input: "-", outputs: [], defines: [], width: 800, height: 600, quiet: false, hardwarnings: false, help: false, version: false, helpExport: false, pdf: {}, svg: {} };
   const outputs: string[] = []; let format: string | undefined, input = false, end = false;
@@ -161,6 +174,8 @@ export function parseArguments(args: readonly string[]): Arguments {
       const text = value(), count = Number(text);
       if (!text.trim() || !Number.isSafeInteger(count) || count < 0) throw new Error("--animate requires a nonnegative safe integer");
       result.animationFrames = count;
+    } else if (!end && name === "--animate-sharding") {
+      result.animationSharding = parseAnimationSharding(value());
     } else if (!end && name === "--camera") {
       const camera = value().split(",").map(Number);
       if (![6, 7].includes(camera.length) || !camera.every(Number.isFinite) || camera.length === 7 && camera[6]! <= 0) throw new Error("--camera requires six finite coordinates or seven camera values with a positive distance");

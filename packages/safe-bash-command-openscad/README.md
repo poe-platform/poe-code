@@ -96,7 +96,15 @@ all frames in its original filename. Zero disables animation, and CLI selection
 overrides the SDK setting. Animated output requires filenames rather than stdout.
 Source assignments and explicit definitions can override `$t`. Input files and
 stdin are read once; all frames share the input and output byte budgets. The
-frame count multiplied by the number of outputs must fit `maxFiles`.
+selected frame count multiplied by the number of outputs must fit `maxFiles`.
+Use `--animate-sharding I/N`, or the SDK's `animationSharding: "I/N"`, to
+produce shard I of N. Shards start at 1. Each gets frames from
+`floor(frames*(I-1)/N)` up to, but excluding, `floor(frames*I/N)`, retaining
+the original frame numbers and `$t` values. For 10 frames, shard `2/3` writes
+frames 3, 4 and 5. Empty shards do not evaluate the source or create outputs.
+CLI sharding overrides the SDK selection; disabled animation ignores valid
+sharding. Each run replaces its echo file and combines only its selected frames,
+so use separate echo and dependency filenames for separate shards.
 
 Use `-p FILE -P SET`, or the SDK's `parameterFile` and `parameterSet`, to load
 saved OpenSCAD customizer presets from the virtual filesystem. A preset file

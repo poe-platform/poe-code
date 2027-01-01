@@ -195,7 +195,9 @@ function getPackageAliases(): Record<string, string> {
   if (!workspaces.includes("packages/*") && !workspaces.includes("packages/safe-fs")
       && rootManifest.dependencies?.["@poe-platform/safe-fs"]) {
     aliases["@poe-code/safe-fs"] = "@poe-platform/safe-fs";
+    aliases["poe-code/safe-fs"] = "@poe-platform/safe-fs";
   }
+  aliases["poe-code/config"] = path.resolve(__dirname, "src/config.ts");
   return aliases;
 }
 

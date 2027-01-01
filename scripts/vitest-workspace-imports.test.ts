@@ -58,3 +58,21 @@ it("resolves renamed exports from their declared runtime target", () => {
   expect(result["@poe-code/pkg/legacy/codec"]).toBe(result["pkg/legacy/codec"]);
   expect(Object.keys(result).indexOf("pkg/legacy/codec")).toBeLessThan(Object.keys(result).indexOf("pkg"));
 });
+
+it("resolves root consumer facades without a root bundle or excluded SafeFS workspace", () => {
+  const aliases = syntax.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === "getPackageAliases");
+  if (!aliases) throw new Error("Missing workspace aliases");
+  const source = ts.transpileModule(runtime.getText(syntax) + "\n" + aliases.getText(syntax), {
+    compilerOptions: { target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  const fs = createFsFromVolume(Volume.fromJSON({
+    "/repo/package.json": JSON.stringify({ workspaces: ["packages/pkg"], dependencies: { "@poe-platform/safe-fs": "1.0.0" } }),
+    "/repo/packages/pkg/package.json": JSON.stringify({ name: "pkg" }),
+    "/repo/packages/pkg/src/index.ts": "export {};",
+    "/repo/src/config.ts": "export * from '@poe-code/poe-code-config-rust';"
+  }));
+  const result = runInNewContext(`${source}\ngetPackageAliases()`, { path, fs, __dirname: "/repo" });
+  expect(result["poe-code/safe-fs"]).toBe("@poe-platform/safe-fs");
+  expect(result["poe-code/config"]).toBe("/repo/src/config.ts");
+  expect(result["@poe-code/safe-fs"]).toBe(result["poe-code/safe-fs"]);
+});

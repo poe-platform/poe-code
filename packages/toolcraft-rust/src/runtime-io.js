@@ -32,7 +32,8 @@ export function validateServices(services) {
 // Node realm. Injected capabilities pass through with their identity intact.
 export function createFs(fs) {
   if (fs !== undefined) return fs;
-  return {
+  const adapter = {
+    async finalize(operation) { return operation(adapter); },
     readFile: async (path, encoding = "utf8") => readFile(path, { encoding }),
     readBytes: path => readFile(path),
     mkdir: async (path, options) => { await mkdir(path, options); },
@@ -46,6 +47,7 @@ export function createFs(fs) {
     rename: async (fromPath, toPath) => rename(fromPath, toPath),
     unlink: async path => unlink(path)
   };
+  return adapter;
 }
 
 export function createEnv(values = process.env) {

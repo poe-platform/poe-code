@@ -8,6 +8,25 @@ import * as reference from "../../toolcraft/src/runtime/io.js";
 
 beforeEach(() => { vol.reset(); });
 
+it("default filesystem finalization preserves its adapter, results and callback failures", async () => {
+  for (const lib of [native, reference]) {
+    const fs = lib.createFs();
+    const value = {};
+    await expect(fs.finalize!(async finalizing => {
+      expect(finalizing).toBe(fs);
+      return value;
+    })).resolves.toBe(value);
+    await expect(fs.finalize!(async finalizing => {
+      expect(finalizing).toBe(fs);
+      await finalizing.writeFile("/finalized", "saved");
+      return finalizing.readFile("/finalized");
+    })).resolves.toBe("saved");
+    const failure = new Error("journal write failed");
+    await expect(fs.finalize!(() => { throw failure; })).rejects.toBe(failure);
+    await expect(fs.finalize!(async () => { throw failure; })).rejects.toBe(failure);
+  }
+});
+
 it("default filesystem supports binary files and recursive directory removal", async () => {
   for (const lib of [native, reference]) {
     vol.reset();

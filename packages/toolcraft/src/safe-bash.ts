@@ -10,6 +10,7 @@ import { validateServices } from "./runtime/io.js";
 export interface ToolcraftInvocation<TServices extends object = Record<string, never>> {
   regex?: ShellCapabilities["regex"];
   registerCleanup?: CommandContext["registerCleanup"];
+  finalizeFileSystem?: CommandContext["finalizeFileSystem"];
   invoke?: CommandContext["invoke"];
   inputBudget?: CommandContext["inputBudget"];
   cwd: string;
@@ -112,6 +113,11 @@ function handlerFileSystem(invocation: ToolcraftInvocation<object>): HandlerFs {
     return path.posix.resolve(cwd, value);
   };
   return {
+    ...(invocation.finalizeFileSystem ? {
+      finalize: <T>(operation: (fs: HandlerFs) => Promise<T>) => invocation.finalizeFileSystem!(invocation.fs,
+        (fs, signal) => operation(handlerFileSystem({ ...invocation, fs, signal, finalizeFileSystem: undefined }))
+      )
+    } : {}),
     readBytes: (value) => readFuseFile(fs, resolve(value), { signal }),
     async mkdir(value, options) { await mkdirFusePath(fs, resolve(value), { ...options, signal }); },
     rm: (value, options) => removeFusePath(fs, resolve(value), { ...options, signal }),
@@ -268,7 +274,11 @@ export function toolcraftCommands<TServices extends object>(
             description: root.description,
             execute(context: CommandContext) {
               const capabilities = context.capabilities as ToolcraftCapabilities<TServices> | undefined;
-              return executor.execute(Array.isArray(library) ? [root.name, ...context.args] : context.args, {
+              // Cancellation must not retire filesystem finalization while a started
+              // handler is still settling its receipt or releasing owned resources.
+              let pending: Promise<{ exitCode: number }> | undefined;
+              context.registerCleanup?.(async () => { try { await pending; } catch { /* The invocation reports its failure. */ } });
+              return pending = executor.execute(Array.isArray(library) ? [root.name, ...context.args] : context.args, {
                 ...context,
                 services: capabilities?.services as TServices | undefined,
                 fetch: capabilities?.fetch,

@@ -72,6 +72,10 @@ export type InferSecrets<TSecrets extends SecretDeclarations | undefined> =
     : Record<string, never>;
 
 export interface HandlerFs {
+  /** Settle already-started work and release owned resources after cancellation.
+   * The callback keeps this filesystem's authority and budgets. Its filesystem
+   * must not escape the callback. Hosts without this capability may omit it. */
+  finalize?<T>(operation: (fs: HandlerFs) => Promise<T>): Promise<T>;
   readFile(path: string, encoding?: BufferEncoding): Promise<string>;
   /** Binary and directory capabilities supplied by the disk and Safe Bash adapters. */
   readBytes?(path: string): Promise<Uint8Array>;

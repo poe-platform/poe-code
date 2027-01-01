@@ -10,6 +10,14 @@ describe("createFs", () => {
     expect(createFs(injectedFs)).toBe(injectedFs);
   });
 
+  it("finalizes through the default filesystem and preserves callback failures", async () => {
+    const fs = createFs();
+    const packageJsonPath = fileURLToPath(new URL("../../package.json", import.meta.url));
+    await expect(fs.finalize!(finalizing => finalizing.readFile(packageJsonPath))).resolves.toContain('"name": "toolcraft"');
+    const failure = new Error("journal write failed");
+    await expect(fs.finalize!(async () => { throw failure; })).rejects.toBe(failure);
+  });
+
   it("defaults to the real Node filesystem", async () => {
     const fs = createFs();
     const packageJsonPath = fileURLToPath(new URL("../../package.json", import.meta.url));

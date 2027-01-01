@@ -30,7 +30,8 @@ export function createFs(fs?: HandlerFs): HandlerFs {
     return fs;
   }
 
-  return {
+  const adapter: HandlerFs = {
+    async finalize(operation) { return operation(adapter); },
     readFile: async (path: string, encoding = "utf8") => readFile(path, { encoding }),
     readBytes: (path) => readFile(path),
     mkdir: async (path, options) => { await mkdir(path, options); },
@@ -54,6 +55,7 @@ export function createFs(fs?: HandlerFs): HandlerFs {
     rename: async (fromPath: string, toPath: string) => rename(fromPath, toPath),
     unlink: async (path: string) => unlink(path)
   };
+  return adapter;
 }
 
 export function createEnv(values: Record<string, string | undefined> = process.env): HandlerEnv {

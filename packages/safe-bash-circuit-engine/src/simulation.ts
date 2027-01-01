@@ -1146,10 +1146,9 @@ export class CircuitSimulation {
     // linear circuit propagates one stage per step; analog devices can request
     // further solves that propagate those outputs within the same timestep.
     const nonlinear = this.solverCircuit.elements.some(e => ["led-matrix", "photocurrent", "controlled-voltage", "controlled-current", "diode", "led", "transistor", "mosfet", "jfet", "triode", "scr", "triac", "diac", "opamp", "comparator", "norton", "decade"].includes(e.kind) || e.kind === "segment-display" && e.params[2] === 1);
-    const hasLogic = this.solverCircuit.elements.some(e => ["sequence-generator", "and", "nand", "or", "nor", "xor", "xnor", "flip-flop", "loadable-counter", "binary-counter", "latch", "shift-register", "phase-comparator", "segment-decoder", "rom", "sram", "adc", "dac", "multiplexer", "demultiplexer", "timer", "decade"].includes(e.kind));
-    const junctionOnly = !hasLogic && !this.solverCircuit.elements.some(e => e.kind === "opamp" || e.kind === "comparator" || e.kind === "norton");
-    // Transistors and internal series junctions limit their own Newton steps.
-    // Global damping as well changes their startup when logic is present.
+    const junctionOnly = !this.solverCircuit.elements.some(e => e.kind === "opamp" || e.kind === "comparator" || e.kind === "norton");
+    // Junctions limit their own Newton steps even beside digital elements.
+    // A global voltage bound changes the measured diode and 555 startup.
     const hasJunction = this.solverCircuit.elements.some((e, i) => ["diode", "led"].includes(e.kind) && e.type !== "z"
       && this.junctionNodes[i] === this.nodes[i]);
     const hasFet = this.solverCircuit.elements.some(e => e.kind === "mosfet" || e.kind === "jfet");

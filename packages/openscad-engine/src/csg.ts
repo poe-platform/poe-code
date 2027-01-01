@@ -275,25 +275,25 @@ function* classify(polygons: Polygon[], classifier: Classifier, inside: boolean,
 
 function* clip(polygons: Polygon[], tree: BspNode, epsilon: number, budget: GeometryBudget, complement = false, rejected?: Polygon[]): Generator<void, Polygon[]> {
   const result: Polygon[] = [];
-  if (tree.bounds) {
-    const bounds = tree.bounds;
-    const candidates: Polygon[] = [];
-    for (const polygon of polygons) {
-      if (budget.step(polygon.points.length)) yield;
-      let separated = false;
-      for (const axis of [0, 1, 2] as const) {
-        if (polygon.points.every(point => point[axis] < bounds.min[axis] - epsilon)
-          || polygon.points.every(point => point[axis] > bounds.max[axis] + epsilon)) { separated = true; break; }
-      }
-      if (!separated) candidates.push(polygon);
-      else (!!tree.inverted === complement ? result : rejected)?.push(polygon);
-    }
-    polygons = candidates;
-  }
   const pending = [{ polygons, tree }];
   while (pending.length) {
     const task = pending.pop()!;
     if (!task.polygons.length) continue;
+    if (task.tree.bounds) {
+      const bounds = task.tree.bounds, candidates: Polygon[] = [];
+      // Bounds prove separation more tightly than clipping planes. Preserve
+      // small positive gaps while allowing coordinate rounding at their edges.
+      const precision = Math.max(...bounds.min.map(value => Math.abs(value) * Number.EPSILON * 16), ...bounds.max.map(value => Math.abs(value) * Number.EPSILON * 16));
+      for (const polygon of task.polygons) {
+        if (budget.step(polygon.points.length)) yield;
+        const separated = ([0, 1, 2] as const).some(axis => polygon.points.every(point => point[axis] < bounds.min[axis] - precision)
+          || polygon.points.every(point => point[axis] > bounds.max[axis] + precision));
+        if (!separated) candidates.push(polygon);
+        else (!!tree.inverted === complement ? result : rejected)?.push(polygon);
+      }
+      task.polygons = candidates;
+      if (!candidates.length) continue;
+    }
     if (task.tree.classifier) {
       for (const polygon of yield* classify(task.polygons, task.tree.classifier, !!tree.inverted !== complement, epsilon, budget, rejected)) result.push(polygon);
       continue;
@@ -392,9 +392,9 @@ function* meshTree(mesh: Mesh, epsilon: number, budget: GeometryBudget): Generat
   const separated = separatedUnions.get(mesh);
   if (separated && separated.clearance > epsilon) {
     if (budget.step()) yield;
-    return { polygons: [], plane: separated.plane,
-      front: yield* meshTree(separated.front, epsilon, budget),
-      back: yield* meshTree(separated.back, epsilon, budget) };
+    const front = yield* meshTree(separated.front, epsilon, budget), back = yield* meshTree(separated.back, epsilon, budget);
+    front.bounds = meshBounds(separated.front); back.bounds = meshBounds(separated.back);
+    return { polygons: [], plane: separated.plane, front, back };
   }
   if (separated) {
     // A later operation can have a tolerance larger than the original gap.
@@ -402,6 +402,7 @@ function* meshTree(mesh: Mesh, epsilon: number, budget: GeometryBudget): Generat
     // that would treat the nearly coincident faces as one partition.
     const front = yield* meshTree(separated.front, epsilon, budget);
     const back = yield* meshTree(separated.back, epsilon, budget);
+    front.bounds = meshBounds(separated.front); back.bounds = meshBounds(separated.back);
     return { polygons: yield* polygons(mesh, budget), classifier: {
       operation: "union", left: yield* retainClassifier(front, budget), right: yield* retainClassifier(back, budget)
     } };
@@ -583,23 +584,17 @@ export function* booleanMesh(operation: "union" | "difference" | "intersection",
   }
   const separated = separatedUnions.get(left);
   if (separated) {
-    // A solid wholly on one side cannot change the other component. Routing
-    // it there preserves positive gaps narrower than the clipping tolerance.
-    let front = true, back = true, clearance = separated.clearance;
-    for (const point of right.vertices) {
-      if (budget.step()) yield;
-      const distance = dot(separated.plane.normal, point) - separated.plane.distance;
-      front &&= distance >= 0;
-      back &&= distance <= 0;
-      clearance = Math.min(clearance, Math.abs(distance));
-      if (!front && !back) break;
-    }
-    if (front || back) {
-      const changed = yield* booleanMesh(operation, front ? separated.front : separated.back, right, budget, onInvalid);
-      if (operation === "intersection") return changed;
-      const unchanged = front ? separated.back : separated.front;
-      if (!changed.faces.length) return unchanged;
-      return yield* separatedMesh(front ? changed : unchanged, front ? unchanged : changed, separated.plane, clearance, true, budget);
+    // Partition only along already proven gaps; no new boundary faces are
+    // introduced. Each side can then be clipped at its own coordinate scale.
+    const parts = yield* partitionSeparated(right, separated.plane, budget);
+    if (parts) {
+      const front = parts.front ? yield* booleanMesh(operation, separated.front, parts.front, budget, onInvalid)
+        : operation === "intersection" ? undefined : separated.front;
+      const back = parts.back ? yield* booleanMesh(operation, separated.back, parts.back, budget, onInvalid)
+        : operation === "intersection" ? undefined : separated.back;
+      if (!front?.faces.length) return back ?? { dimension: 3, vertices: [], faces: [] };
+      if (!back?.faces.length) return front;
+      return yield* separatedMesh(front, back, separated.plane, Math.min(separated.clearance, parts.clearance), true, budget);
     }
   }
   // An oversized cutter must not erase the smaller operand's features. Use
@@ -656,6 +651,31 @@ export function* booleanMesh(operation: "union" | "difference" | "intersection",
     classifiers.set(result, classifier);
   }
   return result;
+}
+
+function* partitionSeparated(mesh: Mesh, plane: Plane, budget: GeometryBudget): Generator<void, { front: Mesh | undefined; back: Mesh | undefined; clearance: number } | undefined> {
+  let front = true, back = true, clearance = Infinity;
+  for (const point of mesh.vertices) {
+    if (budget.step()) yield;
+    const distance = dot(plane.normal, point) - plane.distance;
+    front &&= distance >= 0;
+    back &&= distance <= 0;
+    clearance = Math.min(clearance, Math.abs(distance));
+    if (!front && !back) break;
+  }
+  if (front || back) return { front: front ? mesh : undefined, back: front ? undefined : mesh, clearance };
+  const separated = separatedUnions.get(mesh);
+  if (!separated) return undefined;
+  const a = yield* partitionSeparated(separated.front, plane, budget);
+  if (!a) return undefined;
+  const b = yield* partitionSeparated(separated.back, plane, budget);
+  if (!b) return undefined;
+  const parts = { front: a.front, back: a.back, clearance: Math.min(a.clearance, b.clearance) };
+  for (const side of ["front", "back"] as const) {
+    const first = a[side], second = b[side];
+    parts[side] = first && second ? yield* separatedMesh(first, second, separated.plane, separated.clearance, true, budget) : first ?? second;
+  }
+  return parts;
 }
 
 function* separatedMesh(first: Mesh, second: Mesh, plane: Plane, clearance: number, firstIsFront: boolean, budget: GeometryBudget): Generator<void, Mesh> {

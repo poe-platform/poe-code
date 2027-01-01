@@ -100,3 +100,39 @@ test.each([
   if (result?.dimension !== 3) throw new Error("Expected a solid");
   expect(meshVolume(result)).toBeCloseTo(volume, 9);
 });
+
+test.each([Number.EPSILON, 1e-10].flatMap(gap => [
+  { gap, operation: "union", volume: 2.7 - .2 * gap },
+  { gap, operation: "difference", volume: 1.7 - .2 * gap },
+  { gap, operation: "intersection", volume: .3 + .2 * gap },
+]))("partitions separate operands for $operation across a $gap gap", async ({ gap, operation, volume }) => {
+  const source = `${operation}(){union(){cube(1);translate([${1 + gap},0,0])cube(1);}union(){translate([-.5,.8,0])cube([1.5,.2,2]);translate([1.5,.8,0])cube([1,.2,2]);}}`;
+  const result = await buildGeometry((await evaluateScad(source)).scene);
+  if (result?.dimension !== 3) throw new Error("Expected a solid");
+  expect(meshVolume(result)).toBeCloseTo(volume, 9);
+  const balances = new Map<string, number>();
+  for (const face of result.faces) for (let i = 0; i < face.vertices.length; i++) {
+    const a = face.vertices[i]!, b = face.vertices[(i + 1) % face.vertices.length]!;
+    const key = `${Math.min(a, b)},${Math.max(a, b)}`;
+    balances.set(key, (balances.get(key) ?? 0) + (a < b ? 1 : -1));
+  }
+  expect([...balances.values()].filter(balance => balance !== 0)).toEqual([]);
+});
+
+test.each([
+  { operation: "union", volume: 2.64 },
+  { operation: "difference", volume: 1.64 },
+  { operation: "intersection", volume: .36 },
+])("clips staggered separated groups with $operation", async ({ operation, volume }) => {
+  const source = `${operation}(){union(){cube(1);translate([1.0000000001,.5,0])cube(1);}union(){translate([-.5,.8,0])cube([1.5,.2,2]);translate([.8,1.3,0])cube([1,.2,2]);}}`;
+  const result = await buildGeometry((await evaluateScad(source)).scene);
+  if (result?.dimension !== 3) throw new Error("Expected a solid");
+  expect(meshVolume(result)).toBeCloseTo(volume, 8);
+  const balances = new Map<string, number>();
+  for (const face of result.faces) for (let i = 0; i < face.vertices.length; i++) {
+    const a = face.vertices[i]!, b = face.vertices[(i + 1) % face.vertices.length]!;
+    const key = `${Math.min(a, b)},${Math.max(a, b)}`;
+    balances.set(key, (balances.get(key) ?? 0) + (a < b ? 1 : -1));
+  }
+  expect([...balances.values()].filter(balance => balance !== 0)).toEqual([]);
+});

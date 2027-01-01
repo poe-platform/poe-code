@@ -1878,8 +1878,11 @@ export class CircuitSimulation {
           conductance(pin, common, g); current(pin, common, model.current - g * voltage);
         }
       } else if (e.kind === "decimal-display" || e.kind === "segment-display") {
+        // Numeric displays sample the completed interval, not analog iterations
+        // or the imported gate outputs used to seed the first solve.
+        const inputs = e.kind === "decimal-display" ? this.solution : sampled;
         digital[i] = e.kind === "segment-display" && this.steps === 1 && iteration === 0 ? 0
-          : this.nodes[i]!.reduce((value, node, bit) => value + (node >= 0 && sampled[node]! > 2.5 ? 2 ** bit : 0), 0);
+          : this.nodes[i]!.reduce((value, node, bit) => value + (node >= 0 && inputs[node]! > 2.5 ? 2 ** bit : 0), 0);
       } else if (e.kind === "custom-logic") {
         const model = e.customLogic!, state = customLogic.get(i)!, pins = this.nodes[i]!, inputs = model.inputs.length;
         if (iteration === 0) {

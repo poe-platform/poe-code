@@ -120,7 +120,7 @@ test.each([Number.EPSILON, 1e-10].flatMap(gap => [
 });
 
 test.each([
-  { gap: 1e-10, operation: "union", volume: 2.64 },
+  ...[Number.EPSILON, 1e-14, 1e-10].map(gap => ({ gap, operation: "union", volume: 2.64 })),
   ...[Number.EPSILON, 1e-14, 1e-10].flatMap(gap => [
     { gap, operation: "difference", volume: 1.64 },
     { gap, operation: "intersection", volume: .36 },
@@ -153,6 +153,46 @@ test("keeps staggered slabs closed when the connecting wall nearly shares an end
   const result = await buildGeometry((await evaluateScad(source)).scene);
   if (result?.dimension !== 3) throw new Error("Expected a solid");
   expect(meshVolume(result)).toBeCloseTo(5986.936, 8);
+  const balances = new Map<string, number>();
+  for (const face of result.faces) for (let i = 0; i < face.vertices.length; i++) {
+    const a = face.vertices[i]!, b = face.vertices[(i + 1) % face.vertices.length]!;
+    const key = `${Math.min(a, b)},${Math.max(a, b)}`;
+    balances.set(key, (balances.get(key) ?? 0) + (a < b ? 1 : -1));
+  }
+  expect([...balances.values()].filter(balance => balance !== 0)).toEqual([]);
+});
+
+test.each([false, true])("retains facing surfaces in a narrow-gap union with reversed operands: %s", async reversed => {
+  const groups = [
+    "union(){cube(1);translate([1.0000000000000002,.5,0])cube(1);}",
+    "union(){translate([-.5,.8,0])cube([1.5,.2,2]);translate([.8,1.3,0])cube([1,.2,2]);}",
+  ];
+  if (reversed) groups.reverse();
+  const result = await buildGeometry((await evaluateScad(`union(){${groups.join("")}}`)).scene);
+  if (result?.dimension !== 3) throw new Error("Expected a solid");
+  // OpenSCAD 2026.11-RC1: the gap keeps a pair of facing surfaces even
+  // though their separation is smaller than the usual clipping tolerance.
+  expect(meshVolume(result)).toBeCloseTo(2.64, 10);
+  let area = 0;
+  for (const face of result.faces) {
+    const a = result.vertices[face.vertices[0]!]!;
+    for (let i = 1; i + 1 < face.vertices.length; i++) {
+      const b = result.vertices[face.vertices[i]!]!.map((n, j) => n - a[j]!);
+      const c = result.vertices[face.vertices[i + 1]!]!.map((n, j) => n - a[j]!);
+      area += Math.hypot(b[1]! * c[2]! - b[2]! * c[1]!, b[2]! * c[0]! - b[0]! * c[2]!, b[0]! * c[1]! - b[1]! * c[0]!) / 2;
+    }
+  }
+  expect(area).toBeCloseTo(19.48, 10);
+});
+
+test("retains an internal gap when a separated group joins a connected solid", async () => {
+  const source = `union(){
+    union(){cube(1);translate([1,.5,0])cube(1);translate([2,1,0])cube(1);translate([3.0000000000000004,1.5,0])cube(1);}
+    translate([1.5,1.8,0])cube([1.5,.2,2]);
+  }`;
+  const result = await buildGeometry((await evaluateScad(source)).scene);
+  if (result?.dimension !== 3) throw new Error("Expected a solid");
+  expect(meshVolume(result)).toBeCloseTo(4.4, 10);
   const balances = new Map<string, number>();
   for (const face of result.faces) for (let i = 0; i < face.vertices.length; i++) {
     const a = face.vertices[i]!, b = face.vertices[(i + 1) % face.vertices.length]!;

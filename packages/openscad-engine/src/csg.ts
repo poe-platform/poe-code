@@ -587,6 +587,9 @@ export function* booleanMesh(operation: "union" | "difference" | "intersection",
   const scale = Math.min(Math.max(...subtract(aBounds.max, aBounds.min)), Math.max(...subtract(bBounds.max, bBounds.min)));
   const epsilon = Math.max(scale * 1e-9, ...min.map(value => Math.abs(value) * Number.EPSILON * 16), ...max.map(value => Math.abs(value) * Number.EPSILON * 16));
   const separated = separatedUnions.get(left);
+  const other = separatedUnions.get(right);
+  if (!separated && operation === "union" && other && other.clearance <= epsilon) return yield* booleanMesh("union",
+    yield* booleanMesh("union", left, other.back, budget, onInvalid), other.front, budget, onInvalid);
   if (separated) {
     // Partition only along already proven gaps; no new boundary faces are
     // introduced. Each side can then be clipped at its own coordinate scale.
@@ -595,6 +598,13 @@ export function* booleanMesh(operation: "union" | "difference" | "intersection",
     // so the nearby faces never enter the same boundary classifier.
     const parts = (yield* partitionSeparated(right, separated.plane, budget))
       ?? (operation === "union" || separated.clearance > epsilon ? undefined : { front: right, back: right, clearance: separated.clearance });
+    if (!parts && operation === "union") {
+      // Process the separated cutter components in turn. A narrow gap then
+      // stays with the component it belongs to during each boundary clip.
+      if (other && separated.clearance <= epsilon) return yield* booleanMesh("union",
+        yield* booleanMesh("union", left, other.back, budget, onInvalid), other.front, budget, onInvalid);
+      if (other && other.clearance <= epsilon) return yield* booleanMesh("union", right, left, budget, onInvalid);
+    }
     if (parts) {
       const front = parts.front ? yield* booleanMesh(operation, separated.front, parts.front, budget, onInvalid)
         : operation === "intersection" ? undefined : separated.front;

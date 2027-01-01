@@ -5642,18 +5642,19 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       }
       if(node.call!==undefined && (phase==="get" ? field.property===undefined : field.conversion===undefined))throw new TypeError("Missing date arithmetic child operation.");
     }
-    if (["Temporal.Duration.from", "Temporal.Duration.with", "Temporal.Duration.add", "Temporal.Duration.subtract", "Temporal.Instant.add", "Temporal.Instant.subtract", "Temporal.PlainTime.add", "Temporal.PlainTime.subtract", "Temporal.PlainDate.add", "Temporal.PlainDate.subtract", "Temporal.PlainDateTime.add", "Temporal.PlainDateTime.subtract"].includes(String(node.operation))) {
+    if (["Temporal.Duration.from", "Temporal.Duration.with", "Temporal.Duration.add", "Temporal.Duration.subtract", "Temporal.Instant.add", "Temporal.Instant.subtract", "Temporal.PlainTime.add", "Temporal.PlainTime.subtract", "Temporal.PlainDate.add", "Temporal.PlainDate.subtract", "Temporal.PlainDateTime.add", "Temporal.PlainDateTime.subtract", "Temporal.ZonedDateTime.add", "Temporal.ZonedDateTime.subtract"].includes(String(node.operation))) {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Duration input frame.");
       const arithmetic=node.operation!=="Temporal.Duration.from" && node.operation!=="Temporal.Duration.with";
       const dateTimeArithmetic=node.operation==="Temporal.PlainDateTime.add" || node.operation==="Temporal.PlainDateTime.subtract";
-      const dateArithmetic=dateTimeArithmetic || node.operation==="Temporal.PlainDate.add" || node.operation==="Temporal.PlainDate.subtract";
+      const zonedArithmetic=node.operation==="Temporal.ZonedDateTime.add" || node.operation==="Temporal.ZonedDateTime.subtract";
+      const dateArithmetic=zonedArithmetic || dateTimeArithmetic || node.operation==="Temporal.PlainDate.add" || node.operation==="Temporal.PlainDate.subtract";
       const outer=record(reference(node.state,["object"]).entries);
       const progress=arithmetic?record(reference(outer.input,["object"]).entries):outer, phase=String(progress.phase);
       if(arithmetic) {
         fields(outer,["phase","input"],["result","lookup",...(dateArithmetic?["duration","field"]:[])]);
         if(outer.phase==="install") {
           if(phase!=="done" || node.call!==undefined)throw new TypeError("Incomplete Temporal duration input.");
-          reference(outer.result,[String(node.operation).startsWith("Temporal.Duration.") ? "guest-temporal-duration" : dateTimeArithmetic ? "guest-temporal-plain-date-time" : dateArithmetic ? "guest-temporal-plain-date" : String(node.operation).startsWith("Temporal.PlainTime.") ? "guest-temporal-plain-time" : "guest-temporal-instant"]);
+          reference(outer.result,[String(node.operation).startsWith("Temporal.Duration.") ? "guest-temporal-duration" : zonedArithmetic ? "guest-temporal-zoned-date-time" : dateTimeArithmetic ? "guest-temporal-plain-date-time" : dateArithmetic ? "guest-temporal-plain-date" : String(node.operation).startsWith("Temporal.PlainTime.") ? "guest-temporal-plain-time" : "guest-temporal-instant"]);
           if(outer.lookup!==undefined) {
             const lookup=record(reference(outer.lookup,["object"]).entries);fields(lookup,[],["value","depth"]);
             if(lookup.value!==undefined)reference(lookup.value,objectKinds);

@@ -12354,7 +12354,11 @@ export class Runtime {
             continue;
           }
           const binding = arrayStore(state)?.get(base);
-          const scalar = !binding && (state.variables[base] !== undefined || state.variableAttributes?.has(base));
+          // Unset locals retain their binding even after their value and attributes are gone.
+          const scalar = !binding && (state.variables[base] !== undefined || state.variableAttributes?.has(base)
+            || state.locals.some(frame => frame.has(base)));
+          // A bare nameref operand has different status rules from an explicit subscript.
+          const elementReference = !args[argument]!.includes("[");
           if (binding?.associative) {
             const original = getCommandArguments(context).values[argument]!;
             const index = typeof original === "string"
@@ -12364,6 +12368,7 @@ export class Runtime {
             continue;
           } else if (selector === "@" || selector === "*") {
             if (scalar) {
+              if (elementReference) continue;
               await this.diagnostic(context, `unset: ${base}: not an array variable`);
               status = 1;
               continue;
@@ -12378,12 +12383,16 @@ export class Runtime {
             catch (error) {
               this.signal.throwIfAborted();
               if (error instanceof ShellLimitError) throw error;
+              if (elementReference && error instanceof NegativeArrayIndexFailure) {
+                if (!scalar) await this.diagnostic(context, `unset: [${selector}]: bad array subscript`);
+                continue;
+              }
               await this.diagnostic(context, scalar && error instanceof NegativeArrayIndexFailure
                 ? `unset: ${base}: not an array variable`
                 : `unset: ${name}: bad array subscript`);
               status = 1; continue;
             }
-            if (scalar && index !== 0) {
+            if (scalar && index !== 0 && !elementReference) {
               await this.diagnostic(context, `unset: ${base}: not an array variable`);
               status = 1;
               continue;

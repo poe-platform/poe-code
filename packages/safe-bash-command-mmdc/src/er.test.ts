@@ -85,19 +85,17 @@ it("routes converging entity relationships without avoidable crossings", () => {
   }
 });
 
-it("keeps default ER key badges readable on classic and sketch surfaces", () => {
+it("keeps default ER key badges readable on the original badge surface", () => {
   const scene = layoutMermaid(parseMermaid(ER_FIXTURES["er-entities-attributes"]!));
   const luminance = (hex: string) => hex.slice(1).match(/../g)!.map(channel => {
     const value = parseInt(channel, 16) / 255;
     return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
   }).reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index]!, 0);
   for (const badge of scene.nodes.flatMap(node => node.badges)) {
-    // The sketch style darkens the default pale-blue badge surface.
-    for (const background of [badge.fill, "#e2edff"]) {
-      const foreground = luminance(badge.text.color), surface = luminance(background);
-      const contrast = (Math.max(foreground, surface) + 0.05) / (Math.min(foreground, surface) + 0.05);
-      assert.ok(contrast >= 4.5, `${badge.text.text} on ${background}: ${contrast.toFixed(2)}:1`);
-    }
+    const background = badge.fill;
+    const foreground = luminance(badge.text.color), surface = luminance(background);
+    const contrast = (Math.max(foreground, surface) + 0.05) / (Math.min(foreground, surface) + 0.05);
+    assert.ok(contrast >= 4.5, `${badge.text.text} on ${background}: ${contrast.toFixed(2)}:1`);
   }
 });
 

@@ -1,5 +1,6 @@
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { scopeFuseFileSystem } from "@poe-code/safe-fs/core";
+import { openFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { editInPlace,prepareInPlace } from "./inplace.js";
 import { FsError,getCommandArguments,writeBytes,writeText,type CommandContext,type CommandDefinition } from "safe-bash-contracts";
 import { openFileOutput, type FileOutput } from "safe-bash-contracts/filesystem-output";
@@ -771,19 +772,34 @@ async function execute(program: readonly Instruction[], context: CommandContext,
   async function* readScriptLines(file: string): AsyncGenerator<string> {
     let pending = "";
     try {
-      for await (const chunk of requiredFileInput(context, sedRequirements, "script-read", virtualPath(context, file), budget.maxBufferBytes)) {
-        budget.step();
-        await budget.checkpointSync();
-        const text = decodeBytes(chunk, "latin1");
-        let start = 0, end: number;
-        while ((end = text.indexOf(separator, start)) >= 0) {
-          yield budget.check(pending + text.slice(start, end + 1));
-          pending = "";
-          start = end + 1;
+      // R retains a live handle: w/W can extend it between records. Once a read
+      // returns EOF, this generator stays exhausted until separate-file reset.
+      const path = virtualPath(context, file);
+      const handle = await openFuseFile(context.fs, path, { flag: "r", signal: context.signal });
+      try {
+        let position = 0;
+        while (true) {
+          budget.step();
+          await budget.checkpointSync();
+          const size = Math.min(4096, budget.maxBufferBytes - position + 1);
+          const chunk = await context.fs.read(handle.ino, handle.fh, BigInt(position), size, { signal: context.signal });
+          context.signal.throwIfAborted();
+          if (!(chunk instanceof Uint8Array) || chunk.length > size) throw new FsError("EIO", { syscall: "read", path });
+          if (!chunk.length) break;
+          context.inputBudget?.check(position + chunk.length);
+          if (chunk.length > budget.maxBufferBytes - position) throw new FsError("EFBIG", { syscall: "read", path, message: "input file byte limit exceeded" });
+          position += chunk.length;
+          const text = decodeBytes(chunk, "latin1");
+          let start = 0, end: number;
+          while ((end = text.indexOf(separator, start)) >= 0) {
+            yield budget.check(pending + text.slice(start, end + 1));
+            pending = "";
+            start = end + 1;
+          }
+          pending = budget.check(pending + text.slice(start));
         }
-        pending = budget.check(pending + text.slice(start));
-      }
-      if (pending) yield pending;
+        if (pending) yield pending;
+      } finally { await handle.release(); }
     } catch (error) {
       context.signal.throwIfAborted();
       if (!(error instanceof FsError) || !["ENOENT", "EACCES", "EPERM", "EISDIR", "ENOTDIR"].includes(error.code)) throw error;

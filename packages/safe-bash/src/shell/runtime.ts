@@ -3211,6 +3211,33 @@ export class Runtime {
     }
     return created;
   }
+  createFileSystemFinalizer(umask: number, io: IO, original: FuseFileSystem): NonNullable<CommandContext["finalizeFileSystem"]> {
+    const scope = io[invocationScope], pending = new Set<Promise<unknown>>();
+    let closed = false;
+    scope.registerFinalizer(async () => {
+      closed = true;
+      await Promise.allSettled(pending);
+    });
+    return (requested, operation) => {
+      if (closed) return Promise.reject(new Error("Filesystem finalization is closed"));
+      if (requested !== original) return Promise.reject(new Error("Filesystem finalization cannot replace invocation authority"));
+      const controller = new AbortController();
+      const descriptors = descriptorFileSystem(this.sourceFs, io, this.budget.limits.maxInputBytes,
+        () => this.budget.fail("maxInputBytes"), scope.failures);
+      const fs = scopeFuseFileSystem(descriptors, this.budget.cleanupChargeFs, controller.signal,
+        { creationMask: umask, maxPathComponents: this.budget.limits.maxPathnameComponents });
+      const running = (async () => {
+        try { return await operation(fs, controller.signal); }
+        finally {
+          controller.abort(new FsError("EBADF"));
+          try { await fs.destroy(); } finally { await descriptors.destroy?.(); }
+        }
+      })();
+      pending.add(running);
+      void running.then(() => pending.delete(running), () => pending.delete(running));
+      return running;
+    };
+  }
   private async getRedirectFs(umask: number, scope: InvocationScope, directory?: { entry: ResolvedFusePath; fs: FuseFileSystem }): Promise<{ fs: FuseFileSystem; release(): Promise<void> }> {
     while (this._redirectFs && (this._redirectFsMask !== umask || this._redirectFsRoot !== directory?.entry)) {
       const previous = this._redirectFs;
@@ -8127,10 +8154,17 @@ export class Runtime {
     const runtimeFrame: RuntimeOutcomeFrame = {};
     let scopedSignal: AbortSignal | undefined = signalIsScoped ? this.signal : undefined;
     const getScopedSignal = (): AbortSignal => (scopedSignal ??= combineManagedSignals(this.signal, scope.signal));
-    let contextFs: FuseFileSystem | undefined;
+    let contextFs: FuseFileSystem | undefined, issuedContextFs: FuseFileSystem | undefined;
     const getContextFs = (): FuseFileSystem => {
-      if (!contextFs) contextFs = this.getContextFsFor(state.umask ?? 0o022, getScopedSignal(), io);
+      if (!contextFs) contextFs = issuedContextFs = this.getContextFsFor(state.umask ?? 0o022, getScopedSignal(), io);
       return contextFs;};
+    let finalizer: CommandContext["finalizeFileSystem"];
+    const getFileSystemFinalizer = (): NonNullable<CommandContext["finalizeFileSystem"]> => {
+      if (finalizer) return finalizer;
+      const fs = getContextFs();
+      if (fs !== issuedContextFs) throw new Error("Filesystem finalization cannot replace invocation authority");
+      return finalizer = this.createFileSystemFinalizer(state.umask ?? 0o022, io, fs);
+    };
     let cachedPredicates: NonNullable<CommandContext["shellPredicates"]> | undefined;
     let cachedInputBudget: NonNullable<CommandContext["inputBudget"]> | undefined;
     const getShellPredicates = (): NonNullable<CommandContext["shellPredicates"]> => {
@@ -8156,6 +8190,7 @@ export class Runtime {
       get cwd() { return contextCwd ??= state.cwd; }, set cwd(value: string) { contextCwd = value; },
       checkBudget: () => { this.commandSignal.throwIfAborted(); this.budget.yieldCheckpoint(); },
       ...(this.budget.limits.maxMemoryBytes === Infinity ? {} : { memoryBudget: this.budget.memoryBudget }),
+      get finalizeFileSystem() { return getFileSystemFinalizer(); },
       commandDiscovery: {
         defaultPath: state.variables.PATH ?? (state.pathUnset ? undefined : defaultCommandPath),
         isExecutable: path => this.virtualExecutable(path) !== undefined,

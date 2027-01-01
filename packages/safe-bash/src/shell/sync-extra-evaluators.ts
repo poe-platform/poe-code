@@ -2625,10 +2625,12 @@ export class FastShellCommandContext {
   declare private _scope: InvocationScope;
   declare private _scopedSignal: AbortSignal | undefined;
   declare private _contextFs: FuseFileSystem | undefined;
+  declare private _issuedContextFs: FuseFileSystem | undefined;
   declare private _cachedPredicates: NonNullable<CommandContext["shellPredicates"]> | undefined;
   declare private _cachedInputBudget: NonNullable<CommandContext["inputBudget"]> | undefined;
   declare private _argumentValues: CommandArguments | undefined;
   declare private _registerCleanup: NonNullable<CommandContext["registerCleanup"]> | undefined;
+  declare private _finalizeFileSystem: CommandContext["finalizeFileSystem"];
   declare private _invoke: ShellCommandContext["invoke"] | undefined;
   constructor( runtime: Runtime, state: State, io: IO, scope: InvocationScope, name: string, args: readonly string[], argumentValues: CommandArguments | undefined, env: Record<string, string> | undefined, signalIsScoped: boolean, definition: NonNullable<ReturnType<CommandRegistry["get"]>>, ) {
     const directContext = builtInDirectContextExecutors.has(definition.execute) && !customRegisteredCommands.has(definition.execute)
@@ -2644,9 +2646,11 @@ export class FastShellCommandContext {
     this._scope = scope;
     this._scopedSignal = signalIsScoped ? runtime.signal : undefined;
     this._contextFs = undefined;
+    this._issuedContextFs = undefined;
     this._cachedPredicates = undefined;
     this._cachedInputBudget = undefined;
     this._registerCleanup = undefined;
+    this._finalizeFileSystem = undefined;
     this._invoke = undefined;
     this.stdin = io.stdin;
     this.stdinIsDefault = io.stdinIsDefault;
@@ -2691,11 +2695,13 @@ export class FastShellCommandContext {
     this._scope = scope;
     this._scopedSignal = signal;
     this._contextFs = undefined;
+    this._issuedContextFs = undefined;
     this._cachedPredicates = undefined;
     this._cachedInputBudget = undefined;
     this._argumentValues = undefined;
     this._env = undefined;
     this._registerCleanup = undefined;
+    this._finalizeFileSystem = undefined;
     this._invoke = undefined;
     this.stdin = stdin;
     this.stdinIsDefault = stdinIsDefault;
@@ -2721,11 +2727,13 @@ export class FastShellCommandContext {
     this._scope = undefined!;
     this._scopedSignal = undefined;
     this._contextFs = undefined;
+    this._issuedContextFs = undefined;
     this._cachedPredicates = undefined;
     this._cachedInputBudget = undefined;
     this._argumentValues = undefined;
     this._env = undefined;
     this._registerCleanup = undefined;
+    this._finalizeFileSystem = undefined;
     this._invoke = undefined;
     this.stdin = undefined!;
     this.stdout = undefined!;
@@ -2744,7 +2752,7 @@ export class FastShellCommandContext {
   }
   static {
     Object.assign(FastShellCommandContext.prototype, {
-      _self: undefined, _env: undefined, _scopedSignal: undefined, _contextFs: undefined, _cachedPredicates: undefined, _cachedInputBudget: undefined, _argumentValues: undefined, _registerCleanup: undefined, _invoke: undefined, descriptors: undefined, onInternalError: undefined, argv0: undefined, processSignals: undefined, diagnosticLine: undefined, scriptName: undefined, });
+      _self: undefined, _env: undefined, _scopedSignal: undefined, _contextFs: undefined, _issuedContextFs: undefined, _cachedPredicates: undefined, _cachedInputBudget: undefined, _argumentValues: undefined, _registerCleanup: undefined, _finalizeFileSystem: undefined, _invoke: undefined, descriptors: undefined, onInternalError: undefined, argv0: undefined, processSignals: undefined, diagnosticLine: undefined, scriptName: undefined, });
   }
   registerScopeCleanup(cleanup: Parameters<NonNullable<CommandContext["registerCleanup"]>>[0]): () => void {
     return (this._self ?? this)._scope.register(cleanup);
@@ -2782,6 +2790,14 @@ export class FastShellCommandContext {
   set registerCleanup(replacement: NonNullable<CommandContext["registerCleanup"]>) {
     (this._self ?? this)._registerCleanup = replacement;
   }
+  get finalizeFileSystem(): NonNullable<CommandContext["finalizeFileSystem"]> {
+    const self = this._self ?? this;
+    if (self._finalizeFileSystem) return self._finalizeFileSystem;
+    const fs = self.fs;
+    if (fs !== self._issuedContextFs) throw new Error("Filesystem finalization cannot replace invocation authority");
+    return self._finalizeFileSystem = self._runtime.createFileSystemFinalizer(self._state.umask ?? 0o022,
+      { ...self._io, [invocationScope]: self._scope }, fs);
+  }
   get invoke(): ShellCommandContext["invoke"] {
     const self = this._self ?? this;
     return self._invoke ??= (cmdName, cmdArgs, options) =>
@@ -2817,7 +2833,7 @@ export class FastShellCommandContext {
   get fs(): FuseFileSystem {
     const self = this._self ?? this;
     void self.cwd;
-    return self._contextFs ??= self._runtime.getContextFsFor(self._state.umask ?? 0o022, self._getScopedSignal(), self._io);
+    return self._contextFs ??= self._issuedContextFs = self._runtime.getContextFsFor(self._state.umask ?? 0o022, self._getScopedSignal(), self._io);
   }
   set fs(replacement: FuseFileSystem) {
     (this._self ?? this)._contextFs = replacement;
@@ -2863,7 +2879,7 @@ export class FastShellCommandContext {
   }
 }
 Object.assign(FastShellCommandContext.prototype, {
-  _self: undefined, _stderr: undefined, stdinIsDefault: undefined, descriptors: undefined, onInternalError: undefined, argv0: undefined, capabilities: undefined, processSignals: undefined, diagnosticLine: undefined, scriptName: undefined, _scopedSignal: undefined, _contextFs: undefined, _cachedPredicates: undefined, _cachedInputBudget: undefined, _argumentValues: undefined, _registerCleanup: undefined, _invoke: undefined, });
+  _self: undefined, _stderr: undefined, stdinIsDefault: undefined, descriptors: undefined, onInternalError: undefined, argv0: undefined, capabilities: undefined, processSignals: undefined, diagnosticLine: undefined, scriptName: undefined, _scopedSignal: undefined, _contextFs: undefined, _issuedContextFs: undefined, _cachedPredicates: undefined, _cachedInputBudget: undefined, _argumentValues: undefined, _registerCleanup: undefined, _finalizeFileSystem: undefined, _invoke: undefined, });
 const FAST_DIRECT_CONTEXT_COMMANDS = new Set([
   "rm", "mkdir", "rg", "sed", "awk", "jq", "sort", "head", "tr", "grep", "cut", "wc", "uniq", ]);
 export function isFastDirectCommand(name: string, words: readonly Word[]): boolean {
@@ -2875,7 +2891,7 @@ export function isFastDirectCommand(name: string, words: readonly Word[]): boole
   }
   return true;
 }
-const fastShellCommandAccessors = ["xpgEcho", "signal", "env", "cwd", "fs", "commandDiscovery", "shellPredicates", "inputBudget", "executionScope", "registerCleanup", "invoke", "argumentValues", "stdinInput", "stdoutFile"].map( key => [key, Object.getOwnPropertyDescriptor(FastShellCommandContext.prototype, key)!] as const, );
+const fastShellCommandAccessors = ["xpgEcho", "signal", "env", "cwd", "fs", "commandDiscovery", "shellPredicates", "inputBudget", "executionScope", "registerCleanup", "finalizeFileSystem", "invoke", "argumentValues", "stdinInput", "stdoutFile"].map( key => [key, Object.getOwnPropertyDescriptor(FastShellCommandContext.prototype, key)!] as const, );
 
 const syncExtraRuntimeMethods = {
   setSyncPipeStatusCell(this: any, existing: any, status: string): void {

@@ -75,7 +75,7 @@ describe("invocation filesystem and byte streams", () => {
     await mkdirFusePath(fs, "/work");
     const creates = vi.spyOn(fs, "create");
     const writes = vi.spyOn(fs, "write");
-    const reads = vi.spyOn(fs, "read");
+    const reads = vi.spyOn(fs, fs.readAll ? "readAll" : "read");
     const renames = vi.spyOn(fs, "rename");
     const deletes = vi.spyOn(fs, "unlink");
     const shell = new Shell({ fs: fs, cwd: "/work", env: {} }).use(agentCommands()).use(toolcraftCommands(files));

@@ -197,7 +197,8 @@ function applyStyle(svg: string, style: DrawingStyleOptions): string {
           add('stroke', 'none');
         } else if (fill && inkColors.has(fill.toLowerCase()) && (name === 'path' || name === 'polygon')) changes.set('fill', style.ink);
       }
-      if (style.fill && name !== 'text' && name !== 'tspan') {
+      const keyBadge = name === 'rect' && values.get('fill') === '#eff6ff' && values.get('stroke') === '#60a5fa';
+      if (style.fill && !keyBadge && name !== 'text' && name !== 'tspan') {
         const fill = values.get('fill');
         if (fill && (fillColors.has(fill.toLowerCase()) || (circuit && ['#1e293b', '#172554'].includes(fill)))) changes.set('fill', style.fill);
       }

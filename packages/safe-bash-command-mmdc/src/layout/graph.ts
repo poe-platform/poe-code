@@ -290,7 +290,7 @@ function buildSceneNode(
               fontSize: 9.5,
               fontWeight: 600,
               fontFamily: "mono",
-              color: doc.shape === "erEntity" && theme.accent === "#2563eb" ? "#1d4ed8" : theme.accent,
+              color: theme.accent,
               align: "center"
             }
           });

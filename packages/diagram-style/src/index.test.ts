@@ -183,3 +183,10 @@ it('preserves quadrant label connector geometry and dark-theme paint', () => {
   const group = '<g class="mmdc-node" data-id="point_leader_7"><rect x="20" y="20" width="40" height="40" fill="transparent" stroke="transparent"/><line x1="20" y1="20" x2="60" y2="60" stroke="#64748b" stroke-width="1"/></g>';
   expect(sketchStyle.styleSvg(`<svg><rect width="100" height="100" fill="#0b1120"/>${group}</svg>`)).toContain(group);
 });
+
+it('retains the high contrast surface of Mermaid key badges', () => {
+  const badge = '<rect x="592" y="77" width="26" height="15" rx="4" fill="#eff6ff" stroke="#60a5fa" stroke-width="1"/>';
+  const result = sketchStyle.styleSvg('<svg>' + badge + '<text fill="#2563eb">PK</text></svg>');
+  expect(result).toContain('fill="#eff6ff"');
+  expect(result).toContain('fill="#2563eb"');
+});

@@ -4,6 +4,16 @@ import fixtures from "./postscript-alias-fixtures.json" with { type: "json" };
 
 const fonts = new Map(fixtures.fonts.map((font, index) => [`font-${index}.ttf`, Uint8Array.from(atob(font.base64), c => c.charCodeAt(0))]));
 
+test.each(["", "Missing Family"])("uses the supplied default face for %j", async name => {
+  const registration = [...fonts.keys()].map(name => `use <${name}>`).join("\n");
+  const [actual, explicit] = await Promise.all([name, "Liberation Sans"].map(font => evaluateScad(`${registration}
+    echo(textmetrics("A", font=${JSON.stringify(font)}));
+    text("A", font=${JSON.stringify(font)});`, { readFile: async path => fonts.get(path.split("/").at(-1)!)! })));
+  expect(actual!.diagnostics).toEqual([]);
+  expect(actual!.echoes.map(e => e.text)).toEqual(explicit!.echoes.map(e => e.text));
+  expect(await buildGeometry(actual!.scene, { fonts: actual!.fonts })).toEqual(await buildGeometry(explicit!.scene, { fonts: explicit!.fonts }));
+});
+
 test.each([
   ["Consolas", "Liberation Mono"],
   ["Mono", "Liberation Mono"],

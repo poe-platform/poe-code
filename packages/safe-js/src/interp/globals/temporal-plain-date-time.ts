@@ -125,9 +125,15 @@ export function createTemporalPlainDateTimeConstructor(realmBudget: Budget, plai
       const result = await readTemporalPlainDateTime(input, options, budget, context, fields);
       const frame = context?.reflectionFrame?.operation === "Temporal.PlainDateTime.with" ? context.reflectionFrame : undefined;
       const state = frame?.state as unknown as TemporalInputState | undefined;
-      setSandboxPrototype(result, prototype, budget, true, state === undefined ? undefined : state.lookup ??= {});
-      createDataCheckpoint(budget, context)(result, 0, true);
-      return result;
+      try {
+        setSandboxPrototype(result, prototype, budget, true, state === undefined ? undefined : state.lookup ??= {});
+        createDataCheckpoint(budget, context)(result, 0, true);
+        return result;
+      } catch (error) {
+        if (state?.result === result && isFatalSandboxError(error) && error.budget === "dataSize")
+          resumableBudgetErrors.add(error);
+        throw error;
+      }
     }
   });
   reflectionMethods.set(withFields, "Temporal.PlainDateTime.with");

@@ -37,7 +37,7 @@ export function selectTextFont(name: string, fonts: readonly OpenTypeFont[]): Op
   const available = new Set([...fonts.flatMap(font => font.families), ...fontData.map(font => font.family)]
     .map(family => family.toLowerCase().replaceAll(" ", "")));
   const family = familyName.replaceAll(" ", "").split(",")
-    .flatMap(candidate => [candidate, ...(fontAliases[candidate] ?? [])]).find(candidate => available.has(candidate)) ?? "";
+    .flatMap(candidate => [candidate, ...(fontAliases[candidate] ?? [])]).find(candidate => available.has(candidate)) ?? "liberationsans";
   let styles: string[] | undefined, weight: string | undefined, slant: string | undefined;
   for (const attribute of attributes) {
     const [key = "", value] = attribute.split("=").map(part => part.trim());

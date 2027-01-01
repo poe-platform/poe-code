@@ -237,17 +237,26 @@ export function createTemporalZonedDateTimeConstructor(realmBudget: Budget, inst
     call: (_args, context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const fields = temporalZonedDateTimeFields(context?.thisValue);
-      let result: SandboxValue;
-      const release = retainValues(budget, () => [fields, result]);
+      const frame = context?.reflectionFrame;
+      const state = (frame?.state ?? {}) as {result?: SandboxValue; lookup?: {value?: SandboxValue; depth?: number}};
+      if (frame !== undefined) frame.state = state;
+      const release = retainValues(budget, () => [fields, state]);
       try {
-        const value = new Backend.ZonedDateTime(fields.epochNanoseconds, fields.timeZone, fields.calendar).startOfDay();
-        result = createSandboxTemporalZonedDateTime({ ...fields, epochNanoseconds: value.epochNanoseconds });
-        setSandboxPrototype(result, prototype, budget);
-        createDataCheckpoint(budget, context)(result, 0, true);
-        return result;
+        if (state.result === undefined) {
+          const value = new Backend.ZonedDateTime(fields.epochNanoseconds, fields.timeZone, fields.calendar).startOfDay();
+          state.result = createSandboxTemporalZonedDateTime({ ...fields, epochNanoseconds: value.epochNanoseconds });
+        }
+        setSandboxPrototype(state.result as object, prototype, budget, true, state.lookup ??= {});
+        createDataCheckpoint(budget, context)(state.result, 0, true);
+        return state.result;
+      } catch (error) {
+        if (frame?.state === state && state.result !== undefined && isFatalSandboxError(error) && error.budget === "dataSize")
+          resumableBudgetErrors.add(error);
+        throw error;
       } finally { release(); }
     }
   });
+  reflectionMethods.set(startOfDay, "Temporal.ZonedDateTime.startOfDay");
   Object.defineProperty(prototype, "startOfDay", { value: startOfDay, writable: true, configurable: true });
   methods.push(startOfDay);
   const withPlainTime = createSandboxClosure({ guest: true, sandbox: true, name: "withPlainTime", length: 0,
@@ -498,22 +507,31 @@ export function createTemporalZonedDateTimeConstructor(realmBudget: Budget, inst
       call: (_args, context) => {
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const fields = temporalZonedDateTimeFields(context?.thisValue);
-        let result: SandboxValue;
-        const release = retainValues(budget, () => [fields, result]);
+        const frame = context?.reflectionFrame;
+        const state = (frame?.state ?? {}) as {result?: SandboxValue; lookup?: {value?: SandboxValue; depth?: number}};
+        if (frame !== undefined) frame.state = state;
+        const release = retainValues(budget, () => [fields, state]);
         try {
-          if (name === "toInstant") result = createSandboxTemporalInstant(fields.epochNanoseconds);
-          else {
-            const zoned = new Backend.ZonedDateTime(fields.epochNanoseconds, fields.timeZone, fields.calendar);
-            if (name === "toPlainDate") result = createSandboxTemporalPlainDate(hostTemporalPlainDateFields(zoned.toPlainDate())!);
-            else if (name === "toPlainTime") result = createSandboxTemporalPlainTime(hostTemporalPlainTimeFields(zoned.toPlainTime())!);
-            else result = createSandboxTemporalPlainDateTime(hostTemporalPlainDateTimeFields(zoned.toPlainDateTime())!);
+          if (state.result === undefined) {
+            if (name === "toInstant") state.result = createSandboxTemporalInstant(fields.epochNanoseconds);
+            else {
+              const zoned = new Backend.ZonedDateTime(fields.epochNanoseconds, fields.timeZone, fields.calendar);
+              if (name === "toPlainDate") state.result = createSandboxTemporalPlainDate(hostTemporalPlainDateFields(zoned.toPlainDate())!);
+              else if (name === "toPlainTime") state.result = createSandboxTemporalPlainTime(hostTemporalPlainTimeFields(zoned.toPlainTime())!);
+              else state.result = createSandboxTemporalPlainDateTime(hostTemporalPlainDateTimeFields(zoned.toPlainDateTime())!);
+            }
           }
-          setSandboxPrototype(result, targetPrototype, budget);
-          createDataCheckpoint(budget, context)(result, 0, true);
-          return result;
+          setSandboxPrototype(state.result as object, targetPrototype, budget, true, state.lookup ??= {});
+          createDataCheckpoint(budget, context)(state.result, 0, true);
+          return state.result;
+        } catch (error) {
+          if (frame?.state === state && state.result !== undefined && isFatalSandboxError(error) && error.budget === "dataSize")
+            resumableBudgetErrors.add(error);
+          throw error;
         } finally { release(); }
       }
     });
+    reflectionMethods.set(method, `Temporal.ZonedDateTime.${name}`);
     Object.defineProperty(prototype, name, { value: method, writable: true, configurable: true });
     methods.push(method);
   }

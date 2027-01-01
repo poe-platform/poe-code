@@ -1,4 +1,4 @@
-import { createOverlayFuseFileSystem, mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, createOverlayFuseFileSystem, mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createFs } from "../../../tests/helpers/fuse-filesystem.js";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { Shell, agentCommands, RegexExecutor, CommandRegistry, type BoundedRegexProvider } from "@poe-platform/safe-bash";
@@ -94,10 +94,12 @@ describe("invocation filesystem and byte streams", () => {
   });
 
   it("preserves mock writes/readback without touching the lower filesystem or exposing dry-run", async () => {
-    const lower = await createFs();
+    const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+    onTestFinished(() => lower.destroy());
+    onTestFinished(() => upper.destroy());
     await writeFuseFile(lower, "/sentinel", new TextEncoder().encode("unchanged"));
     const mutations = vi.spyOn(lower, "write");
-    const overlay = createOverlayFuseFileSystem({ lower, upper: await createFs() });
+    const overlay = createOverlayFuseFileSystem({ lower, upper });
     onTestFinished(() => overlay.destroy());
     const root = defineGroup({ name: "mock", children: [defineCommand({ name: "run", params: S.Object({}), async handler(ctx) {
       expect("dryRun" in ctx).toBe(false);

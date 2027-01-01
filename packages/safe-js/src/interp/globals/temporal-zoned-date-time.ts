@@ -25,7 +25,7 @@ import { readTemporalPlainTime } from "./temporal-plain-time-input.js";
 import { readTemporalDuration, type TemporalDurationInputState } from "./temporal-duration-input.js";
 import { createSandboxTemporalDuration, temporalDurationFieldNames } from "../temporal-duration.js";
 import { readTemporalRoundingOptions } from "./temporal-rounding-options.js";
-import { readTemporalDifferenceOptions } from "./temporal-difference-options.js";
+import { readTemporalDifferenceOptions, type TemporalDifferenceOptionsState } from "./temporal-difference-options.js";
 import { createSandboxTemporalInstant } from "../temporal-instant.js";
 import { createSandboxTemporalPlainDate, hostTemporalPlainDateFields } from "../temporal-plain-date.js";
 import { createSandboxTemporalPlainTime, hostTemporalPlainTimeFields } from "../temporal-plain-time.js";
@@ -295,31 +295,43 @@ export function createTemporalZonedDateTimeConstructor(realmBudget: Budget, inst
       call: async ([other, options], context) => {
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const fields = temporalZonedDateTimeFields(context?.thisValue);
-        let otherFields: TemporalZonedDateTimeFields | undefined;
-        let result: SandboxValue;
-        const release = retainValues(budget, () => [fields, other, options, otherFields, result]);
+        const frame = context?.reflectionFrame;
+        const state = (frame?.state ?? {phase: "input", input: {phase: "init", index: 0, cursor: 0, normalized: Object.create(null)}, index: 0, normalized: Object.create(null)}) as TemporalDifferenceOptionsState & {
+          phase: "input" | "options" | "install"; input: TemporalInputState<TemporalZonedDateTimeFields>;
+          result?: SandboxValue; lookup?: {value?: SandboxValue; depth?: number};
+        };
+        if (frame !== undefined) frame.state = state as unknown as SandboxValue;
+        const release = retainValues(budget, () => [fields, other, options, state]);
         try {
-          otherFields = temporalZonedDateTimeFields(await readTemporalZonedDateTime(other, undefined, budget, context));
-          if (fields.calendar !== otherFields.calendar) throw new RangeError("ZonedDateTime difference requires matching calendars.");
-          const normalized = await readTemporalDifferenceOptions(options, budget, context);
-          const value = new Backend.ZonedDateTime(fields.epochNanoseconds, fields.timeZone, fields.calendar);
-          const otherValue = new Backend.ZonedDateTime(otherFields.epochNanoseconds, otherFields.timeZone, otherFields.calendar);
-          const duration = value[name](otherValue, normalized);
-          // The backend's equal-epoch shortcut can bypass the required zone
-          // check. Perform it after backend option validation, before returning.
-          const calendarUnits = ["year", "month", "week", "day"];
-          const largestUnit = normalized.largestUnit === undefined || normalized.largestUnit === "auto"
-            ? normalized.smallestUnit : normalized.largestUnit;
-          if (calendarUnits.includes(String(largestUnit)) &&
-              !value.equals(new Backend.ZonedDateTime(fields.epochNanoseconds, otherFields.timeZone, fields.calendar)))
-            throw new RangeError("Calendar differences require matching time zones.");
-          result = createSandboxTemporalDuration(Object.fromEntries(temporalDurationFieldNames.map(field => [field, duration[field]])));
-          setSandboxPrototype(result, durationPrototype, budget);
-          createDataCheckpoint(budget, context)(result, 0, true);
-          return result;
+          if (state.phase === "input") {
+            const otherFields = temporalZonedDateTimeFields(await readTemporalZonedDateTime(other, undefined, budget, context, undefined, state.input));
+            if (fields.calendar !== otherFields.calendar) throw new RangeError("ZonedDateTime difference requires matching calendars.");
+            state.phase = "options";
+          }
+          if (state.phase === "options") {
+            const normalized = await readTemporalDifferenceOptions(options, budget, context, state);
+            const otherFields = temporalZonedDateTimeFields(state.input.result);
+            const value = new Backend.ZonedDateTime(fields.epochNanoseconds, fields.timeZone, fields.calendar);
+            const otherValue = new Backend.ZonedDateTime(otherFields.epochNanoseconds, otherFields.timeZone, otherFields.calendar);
+            const duration = value[name](otherValue, normalized);
+            // The backend's equal-epoch shortcut can bypass the required zone
+            // check. Perform it after backend option validation, before returning.
+            const calendarUnits = ["year", "month", "week", "day"];
+            const largestUnit = normalized.largestUnit === undefined || normalized.largestUnit === "auto"
+              ? normalized.smallestUnit : normalized.largestUnit;
+            if (calendarUnits.includes(String(largestUnit)) &&
+                !value.equals(new Backend.ZonedDateTime(fields.epochNanoseconds, otherFields.timeZone, fields.calendar)))
+              throw new RangeError("Calendar differences require matching time zones.");
+            state.result = createSandboxTemporalDuration(Object.fromEntries(temporalDurationFieldNames.map(field => [field, duration[field]])));
+            state.phase = "install";
+          }
+          setSandboxPrototype(state.result as object, durationPrototype, budget, true, state.lookup ??= {});
+          createDataCheckpoint(budget, context)(state.result!, 0, true);
+          return state.result!;
         } finally { release(); }
       }
     });
+    reflectionMethods.set(method, `Temporal.ZonedDateTime.${name}`);
     Object.defineProperty(prototype, name, { value: method, writable: true, configurable: true });
     methods.push(method);
   }

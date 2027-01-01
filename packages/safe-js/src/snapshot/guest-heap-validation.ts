@@ -2640,6 +2640,44 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (node.phase !== "key" || !absent(node.key) || !absent(node.state) || node.conversion !== undefined)
         throw new TypeError("Invalid prototype construction frame.");
     }
+    validateUint8Hex();
+    function validateUint8Hex(): void {
+      if (!["Uint8Array.fromHex", "Uint8Array.toHex", "Uint8Array.setFromHex"].includes(String(node.operation))) return;
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined || node.call !== undefined)
+        throw new TypeError("Invalid hexadecimal conversion frame.");
+      const progress = record(reference(node.state, ["object"]).entries);
+      const index = integer(progress.index), length = integer(progress.length);
+      if (index > length) throw new TypeError("Invalid hexadecimal conversion cursor.");
+      if (node.operation === "Uint8Array.toHex") {
+        fields(progress, ["phase", "index", "length", "result"], ["pending"]);
+        if (!["reserve", "read", "admit"].includes(String(progress.phase)) ||
+            progress.phase === "reserve" && index !== 0 ||
+            typeof progress.result !== "string" || progress.result.length !== index * 2 || !/^[0-9a-f]*$/.test(progress.result))
+          throw new TypeError("Invalid hexadecimal output progress.");
+        if (progress.phase === "admit") {
+          if (index === length || typeof progress.pending !== "string" || progress.pending.length !== (index + 1) * 2 ||
+              !progress.pending.startsWith(progress.result) || !/^[0-9a-f]*$/.test(progress.pending))
+            throw new TypeError("Invalid pending hexadecimal output.");
+        } else if (progress.pending !== undefined) throw new TypeError("Unexpected pending hexadecimal output.");
+      } else {
+        fields(progress, ["index", "length"], node.operation === "Uint8Array.fromHex" ? ["value", "lookup"] : []);
+        if (node.operation === "Uint8Array.fromHex") {
+          if (progress.value === undefined) {
+            if (index !== 0 || progress.lookup !== undefined) throw new TypeError("Missing hexadecimal result storage.");
+          } else {
+            const value = reference(progress.value, ["typedarray"]);
+            if (value.arrayType !== "Uint8Array" || value.length !== length) throw new TypeError("Invalid hexadecimal result storage.");
+          }
+          if (progress.lookup !== undefined) {
+            if (index !== length) throw new TypeError("Unexpected hexadecimal result prototype progress.");
+            const lookup = record(reference(progress.lookup, ["object"]).entries);
+            fields(lookup, [], ["value", "depth"]);
+            if (lookup.depth !== undefined) integer(lookup.depth);
+            if (lookup.value !== undefined && lookup.value !== null) reference(lookup.value, objectKinds);
+          }
+        }
+      }
+    }
     validateTextEncoder();
     function validateTextEncoder(): void {
       if (!["TextEncoder.create", "TextEncoder.encode", "TextEncoder.encodeInto"].includes(String(node.operation))) return;

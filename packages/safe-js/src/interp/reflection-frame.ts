@@ -6,6 +6,9 @@ import {objectToPrimitive,sandboxString,type PrimitiveConversionState} from "./s
 import type {SandboxCallContext,SandboxClosure,SandboxValue} from "./values.js";
 
 export const reflectionPaths = {
+  "Uint8Array.fromHex": ["fromHex"],
+  "Uint8Array.toHex": ["Uint8Array", "prototype", "toHex"],
+  "Uint8Array.setFromHex": ["Uint8Array", "prototype", "setFromHex"],
   "TextEncoder.create": ["TextEncoder"],
   "TextEncoder.encode": ["TextEncoder", "prototype", "encode"],
   "TextEncoder.encodeInto": ["TextEncoder", "prototype", "encodeInto"],
@@ -521,6 +524,7 @@ export const reflectionPaths = {
 export type ReflectionOperation=keyof typeof reflectionPaths | "Host.output" | "Host.await" | "Proxy.apply" | "Proxy.construct" | "Bound.construct" | "Class.construct" | "Function.construct" | "Import" | "Promise.fulfill" | "Promise.aggregate" | "Promise.finally" | "AsyncCleanup" | "Scope.dispose" | "Class.heritage" | "Class.key" | "AsyncGenerator.resume";
 // These operations retain their own progress when a step limit interrupts native work.
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
+  "Uint8Array.fromHex", "Uint8Array.toHex", "Uint8Array.setFromHex",
   "TextEncoder.create", "TextEncoder.encode", "TextEncoder.encodeInto",
   "structuredClone",
   "Host.output", "Host.await", "Promise.aggregate",

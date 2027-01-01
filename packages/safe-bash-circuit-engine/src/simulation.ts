@@ -538,7 +538,7 @@ export class CircuitSimulation {
         pins.forEach((pin, index) => connect(pin, index < e.params[0]! || index === 2 * e.params[0]! + 3 ? ground : pin));
         continue;
       }
-      if (e.kind === "binary-counter") {
+      if (e.kind === "binary-counter" || e.kind === "decade") {
         pins.forEach((pin, index) => connect(pin, index >= 2 && index < 2 + e.params[0]! ? ground : pin));
         continue;
       }
@@ -558,7 +558,7 @@ export class CircuitSimulation {
         continue;
       }
       for (const pin of pins) connect(pins[0]!, pin);
-      if (["rail", "sweep", "am-source", "fm-source", "logic-input", "opamp", "norton", "decade"].includes(e.kind))
+      if (["rail", "sweep", "am-source", "fm-source", "logic-input", "opamp", "norton"].includes(e.kind))
         connect(pins[0]!, ground);
     }
     const initialCurrents = circuit.elements.map(e => e.kind === "current" ? e.params[0]! : e.kind === "inductor" ? e.params[1]! : 0);

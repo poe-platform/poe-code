@@ -1134,11 +1134,12 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
                   if (hitsSegment(platePoint(4 + 4 * (height / 13) ** 2, height), platePoint(4 + 4 * ((height + 1) / 13) ** 2, height + 1), 1)) penalty += 1000;
               } else if (hitsSegment(platePoint(4, -13), platePoint(4, 13), 1)) penalty += 1000;
             }
-            if (other.kind === "diode" || other.kind === "led" || other.kind === "resistor" || other.kind === "crystal" || other.kind === "memristor") {
+            if (other.kind === "diode" || other.kind === "led" || other.kind === "resistor" || other.kind === "crystal" || other.kind === "memristor" || other.kind === "inductor") {
               const dx = other.end[0] - other.start[0], dy = other.end[1] - other.start[1], length = Math.hypot(dx, dy) || 1;
               const cx = (other.start[0] + other.end[0]) / 2, cy = (other.start[1] + other.end[1]) / 2;
               const half = Math.min(18, length / 2);
               const corners = other.kind === "resistor" || other.kind === "memristor" ? [[-half, other.kind === "memristor" ? -10 : -6], [half, other.kind === "memristor" ? 10 : 6]]
+                : other.kind === "inductor" ? [[-half, -8], [half, 0]]
                 : other.kind === "crystal" ? [[-12, -16], [12, 16]]
                 : [[-10, other.kind === "led" ? -25 : -12], [other.kind === "led" ? 20 : 10, 12]];
               const points = corners.flatMap(([x]) => corners.map(([, y]) => [cx + x! * dx / length - y! * dy / length, cy + x! * dy / length + y! * dx / length]));

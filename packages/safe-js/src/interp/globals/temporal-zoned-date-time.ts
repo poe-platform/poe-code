@@ -168,24 +168,39 @@ export function createTemporalZonedDateTimeConstructor(realmBudget: Budget, inst
   const withTimeZone = createSandboxClosure({ guest: true, sandbox: true, name: "withTimeZone", length: 1,
     call: ([input], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-      const fields = temporalZonedDateTimeFields(context?.thisValue);
-      let result: SandboxValue;
-      let timeZone: string | undefined;
-      const release = retainValues(budget, () => [fields, input, timeZone, result]);
+      const fields = temporalZonedDateTimeFields(context?.thisValue), frame = context?.reflectionFrame;
+      const state = (frame?.state ?? {phase: "input", index: 0}) as {
+        phase: "input" | "cost" | "zone" | "create" | "install"; index: number; source?: string; timeZone?: string;
+        result?: SandboxValue; lookup?: {value?: SandboxValue; depth?: number};
+      };
+      if (frame !== undefined) frame.state = state;
+      const release = retainValues(budget, () => [fields, input, state]);
       try {
-        if (isSandboxTemporalZonedDateTime(input)) timeZone = temporalZonedDateTimeFields(input).timeZone;
-        else {
-          if (typeof input !== "string") throw new TypeError("Time zone must be a string or ZonedDateTime.");
-          budget.visitNode(input.length);
-          timeZone = budget.allocateString(parseTemporalTimeZoneString(input));
+        if (state.phase === "input") {
+          if (isSandboxTemporalZonedDateTime(input)) {state.timeZone = temporalZonedDateTimeFields(input).timeZone; state.phase = "create";}
+          else {
+            if (typeof input !== "string") throw new TypeError("Time zone must be a string or ZonedDateTime.");
+            state.source = input; state.phase = "cost";
+          }
         }
-        result = createSandboxTemporalZonedDateTime({ epochNanoseconds: fields.epochNanoseconds, timeZone, calendar: fields.calendar });
-        setSandboxPrototype(result, prototype, budget);
-        createDataCheckpoint(budget, context)(result, 0, true);
-        return result;
+        if (state.phase === "cost") {
+          while (state.index < state.source!.length) {budget.visitNode(); state.index++;}
+          state.timeZone = parseTemporalTimeZoneString(state.source!); delete state.source; state.index = 0; state.phase = "zone";
+        }
+        if (state.phase === "zone") {budget.allocateString(state.timeZone!); state.phase = "create";}
+        if (state.phase === "create") {
+          state.result = createSandboxTemporalZonedDateTime({ ...fields, timeZone: state.timeZone! }); state.phase = "install";
+        }
+        setSandboxPrototype(state.result as object, prototype, budget, true, state.lookup ??= {});
+        createDataCheckpoint(budget, context)(state.result!, 0, true);
+        return state.result!;
+      } catch (error) {
+        if (frame?.state === state && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+        throw error;
       } finally { release(); }
     }
   });
+  reflectionMethods.set(withTimeZone, "Temporal.ZonedDateTime.withTimeZone");
   Object.defineProperty(prototype, "withTimeZone", { value: withTimeZone, writable: true, configurable: true });
   methods.push(withTimeZone);
   const withCalendar = createSandboxClosure({ guest: true, sandbox: true, name: "withCalendar", length: 1,

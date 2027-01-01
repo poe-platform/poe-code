@@ -1002,13 +1002,13 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     if (element.kind === "memristor") label = formatQuantity(measurement.resistance
       ?? element.params[0]! * (element.params[2]! / element.params[3]!) + element.params[1]! * (1 - element.params[2]! / element.params[3]!), "Ω");
     if (element.kind === "voltage" || element.kind === "rail") label = formatQuantity(element.params[2]! + element.params[3]!, "V");
-    if (element.kind === "probe") label = [element.label, element.flags & 1 ? formatQuantity(measurement.voltage, "V") : element.type === "O" ? "out" : ""].filter(Boolean).join(" ");
+    if (element.kind === "probe") label = [element.label, element.flags & 1 ? formatQuantity(Math.abs(measurement.voltage) < 1e-14 ? 0 : measurement.voltage, "V") : element.type === "O" ? "out" : ""].filter(Boolean).join(" ");
     if ((element.kind === "voltage" || element.kind === "rail") && element.params[0]! > 0) label = element.params[0] === 6 ? "Noise" : formatQuantity(element.params[1]!, "Hz");
     if (element.type === "A") label = "Ant";
     if (element.kind === "am-source" || element.kind === "fm-source") label = formatQuantity(element.params[0]!, "Hz");
     if (element.kind === "sweep") label = `${formatQuantity(element.params[0]!, "Hz")}–${formatQuantity(element.params[1]!, "Hz")}`;
     if (element.kind === "ammeter") label = `${element.label ? `${element.label} ` : ""}${formatQuantity(measurement.current, "A")}`;
-    if (element.kind === "current" && measurement.current !== 0) label = formatQuantity(measurement.current, "A");
+    if (element.kind === "current" && measurement.current !== 0) label = formatQuantity(Math.abs(measurement.current) < 1e-14 ? 0 : measurement.current, "A");
     if (element.kind === "diode") label = element.type === "175" ? "Tunnel diode" : element.type === "176" ? `${formatQuantity(element.params[2]!, "F")} Varactor` : element.type === "z" ? `${formatQuantity(element.params[1]!, "V")} Zener` : "Diode";
     if (element.kind === "led") label = "LED";
     if ((element.kind === "mosfet" || element.kind === "jfet") && element.flags & 2) label = formatQuantity(element.params[0]! * (element.flags & 1 ? -1 : 1), "V");

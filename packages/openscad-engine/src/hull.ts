@@ -150,6 +150,11 @@ export function* hull3(points: Vec3[], budget: GeometryBudget): Generator<void, 
   }
   const result: Mesh = { dimension: 3, convex: true, vertices: [], faces: [] }, indices = new Map<number, number>();
   let construction = 0;
+  // Admission may discard a point close to the hull. Merging retained facets
+  // needs a stricter test: their actual crease remains part of the boundary
+  // and can meet a much thinner solid in a subsequent Boolean operation.
+  const coplanarTolerance = Math.max(span * Number.EPSILON * 64,
+    ...points[first]!.map(n => Math.abs(n) * Number.EPSILON * 16));
   // A flat hull facet can contain many skinny triangles. Reuse one plane for
   // their entire convex boundary instead of clipping against independently
   // rounded triangle normals. Start from the largest triangle in each facet.
@@ -171,7 +176,7 @@ export function* hull3(points: Vec3[], budget: GeometryBudget): Generator<void, 
         if (!boundary.delete(`${b},${a}`)) boundary.set(`${a},${b}`, [a, b]);
         const neighbor = adjacency.get(`${b},${a}`);
         if (!neighbor || visited.has(neighbor) || dot(seed.normal, neighbor.normal) <= 0) continue;
-        if (neighbor.indices.every(i => Math.abs(dot(seed.normal, subtract(points[i]!, points[seed.indices[0]]!))) <= epsilon)) {
+        if (neighbor.indices.every(i => Math.abs(dot(seed.normal, subtract(points[i]!, points[seed.indices[0]]!))) <= coplanarTolerance)) {
           visited.add(neighbor); group.push(neighbor);
         }
       }

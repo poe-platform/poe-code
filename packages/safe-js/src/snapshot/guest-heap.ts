@@ -29,7 +29,7 @@ import { sandboxErrorTypes, type SandboxErrorName } from "../error/shape.js";
 import { getGeneratorProperties } from "../interp/generator-properties.js";
 import { getIntrinsicIdentity, getIntrinsicRealmIdentity } from "../interp/intrinsics.js";
 import { getSandboxPrototype, hasExplicitSandboxPrototype, hasGuestObjectState, hasManagedDescriptors, isGuestClosure, materializeFunctionProperties } from "../interp/object-model.js";
-import { isLiveCapability } from "../interp/host-capabilities.js";
+import {captureHostObject, hostObjectMethods, isGuestHostObject, isLiveCapability} from "../interp/host-capabilities.js";
 import { retainedAccessorClosures } from "../interp/accessors.js";
 import { templateOrigins, templateCookedArrays, templateRealmIdentities } from "../interp/template-objects.js";
 import { isSandboxBox, boxedValue } from "../interp/boxed.js";
@@ -107,6 +107,8 @@ export type PrivateElementData<T> = { name: T } & (
 type AsyncGeneratorRequestData<T> = {method:"next"|"return"|"throw";value:T;resultPrototype?:T;capability:{promise:T;resolve:T;reject:T}};
 
 export type GuestHeapNode<T> =
+  | {kind: "host-object"; identity: string; prototype?: T; expandos?: T; methods: Array<[string, T]>}
+  | {kind: "host-method"; object: T; method: string; name?: string; state: GuestObjectState<T>}
   | ({kind: "host-input"} & HostInputProgress<T, HostInputReference<T>>)
   | {kind: "sandbox-error"; code: "aborted" | "reentry"; stack?: string}
   | {kind: "sandbox-error"; code: "budgetExceeded"; budget: BudgetName; current: T; limit: T; stack?: string}
@@ -289,6 +291,13 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
     ? {kind: "sandbox-error", code: value.code, budget: value.budget!, current: encode(value.current), limit: encode(value.limit),
       ...(value.stack === undefined ? {} : {stack: value.stack})}
     : {kind: "sandbox-error", code: value.code, ...(value.stack === undefined ? {} : {stack: value.stack})};
+  if (isGuestHostObject(value)) {
+    const object = captureHostObject(value);
+    return {kind: "host-object", identity: object.identity,
+      ...(object.prototype === undefined ? {} : {prototype: encode(object.prototype)}),
+      ...(object.expandos === undefined ? {} : {expandos: encode(object.expandos)}),
+      methods: object.methods.map(([name, method]) => [name, encode(method)])};
+  }
   const registry = symbolRegistryMaps.get(value);
   if (hostInputStates.has(value)) return {kind: "host-input", ...captureHostInput(value as HostInputProgress, encode)};
   if (registry !== undefined) return {kind: "symbol-registry", entries: [...registry].map(([key, symbol]) => [key, encode(symbol)])};
@@ -735,6 +744,9 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
     return { kind: "intrinsic", id: intrinsic, ...(scope === undefined ? {} : {globalScope: encode(scope)}), ...(state === undefined ? {} : { state }),
       ...(registry === undefined ? {} : {symbolRegistry: encode(registry)}) };
   }
+  const hostMethod = isSandboxClosure(value) ? hostObjectMethods.get(value) : undefined;
+  if (hostMethod !== undefined) return {kind: "host-method", object: encode(hostMethod.object), method: hostMethod.name,
+    ...(isSandboxClosure(value) && value.name !== undefined ? {name: value.name} : {}), state: captureObjectState(value, encode)!};
   const bound = boundFunctionStates.get(value);
   const moduleFunction = isSandboxClosure(value) ? moduleFunctionOrigins.get(value) : undefined;
   if (moduleFunction !== undefined) return {

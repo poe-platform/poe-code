@@ -49,6 +49,7 @@ import type { DynamicSource } from "../parse/dynamic-source.js";
 import { functionStrictness } from "../parse/function-source.js";
 import { createModuleEnvironment, resolveModuleFunction, type ModuleEnvironment } from "../modules/registry.js";
 import { moduleFunctionOrigins } from "../interp/module-function-origin.js";
+import {importHostCapability, isGuestHostObject, hostObjectMethod, hostObjectMethods, restoreHostObject} from "../interp/host-capabilities.js";
 import { hostFunctionMetadata } from "../interp/host-function-metadata.js";
 import { assertResourceScopeState } from "../interp/resource-management.js";
 import { asyncFunctionResultOwners, asyncFunctionSuspensionNotifications, asyncFunctionHandlers, asyncFunctionDrivers, bindAsyncFunctionSignal, createAsyncFunctionHandler, type AsyncFunctionDriver } from "../interp/async-function-driver.js";
@@ -438,6 +439,16 @@ export function restore(
       }
     }
 
+    for (const [id, node] of Object.entries(state.heap)) {
+      if (node.kind !== "host-object") continue;
+      if (options.realm === undefined) throw new TypeError("Live host object restoration requires a realm.");
+      const native = resolveHostInputIdentity(node.identity, options.moduleOptions?.hostInputIdentity, inputObjects);
+      if (typeof native !== "object" || native === null) throw new TypeError("Invalid restored host object.");
+      const guest = importHostCapability(native, options.realm.owner);
+      if (!isGuestHostObject(guest)) throw new TypeError("Resolver did not return a live host object.");
+      state.heapValueById.set(Number(id), guest);
+    }
+
     const guestFrames = new Map<number, Extract<SerializedHeapValue, { kind: "scope-frame" }>>();
     for (const [id, node] of Object.entries(state.heap)) {
       if (node.kind === "scope-frame") guestFrames.set(Number(id), node);
@@ -466,7 +477,14 @@ export function restore(
     const callStack = snapshot.callStack.map((frame) => restoreCallFrame(frame, state));
     const hostBindings = options.hostBindings === undefined ? [] : deserializeValue(options.hostBindings, state);
     const sharedStorage = options.sharedStorage === undefined ? [] : deserializeValue(options.sharedStorage, state);
+    const hostObjects = Object.entries(state.heap).flatMap(([id, node]) => node.kind !== "host-object" ? [] : [{
+      guest: state.heapValueById.get(Number(id)) as SandboxObject,
+      prototype: node.prototype === undefined ? undefined : deserializeValue(node.prototype, state) as SandboxObject | null,
+      expandos: node.expandos === undefined ? undefined : deserializeValue(node.expandos, state) as SandboxObject,
+      methods: node.methods.map(([name, method]) => [name, deserializeValue(method, state) as SandboxClosure] as [string, SandboxClosure])
+    }]);
     for (const initialize of state.initializeIterators) initialize();
+    for (const object of hostObjects) restoreHostObject(object.guest, object.prototype, object.expandos, object.methods);
     for (const scope of state.guestScopes.values()) {
       if (scope.moduleEnvironment !== undefined) {
         for (let input = scope.moduleEnvironment.input; input !== undefined; input = input.previous as unknown as HostInputProgress | undefined) {
@@ -1860,7 +1878,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
     state.heapValueById.set(id, resolver);
     return resolver;
   }
-  if (serialized.kind === "guest-temporal-plain-year-month" || serialized.kind === "guest-temporal-plain-month-day" || serialized.kind === "guest-temporal-zoned-date-time" || serialized.kind === "guest-temporal-plain-date" || serialized.kind === "guest-temporal-plain-date-time" || serialized.kind === "guest-temporal-plain-time" || serialized.kind === "guest-temporal-duration" || serialized.kind === "guest-temporal-instant" || serialized.kind === "guest-finalization-registry" || serialized.kind === "guest-weakref" || serialized.kind === "guest-weakcollection" || serialized.kind === "guest-durationformat" || serialized.kind === "guest-segmenter" || serialized.kind === "guest-segments" || serialized.kind === "host-function" || serialized.kind === "module-function" || serialized.kind === "thenable-resolver" || serialized.kind === "capability-executor" || serialized.kind === "intrinsic" || serialized.kind === "bound-function" || serialized.kind === "promise-resolver" || serialized.kind === "pending-promise" || serialized.kind === "promise-reaction" || serialized.kind === "guest-function" || serialized.kind === "guest-class" || serialized.kind === "guest-object" || serialized.kind === "guest-array" || serialized.kind === "guest-boxed" || serialized.kind === "guest-pluralrules" || serialized.kind === "guest-displaynames" || serialized.kind === "guest-relativetimeformat" || serialized.kind === "guest-listformat" || serialized.kind === "guest-datetimeformat" || serialized.kind === "guest-numberformat" || serialized.kind === "guest-collator" || serialized.kind === "guest-locale" || serialized.kind === "guest-date" || serialized.kind === "guest-regex" || serialized.kind === "guest-promise" || serialized.kind === "array-iterator" || serialized.kind === "string-iterator" || serialized.kind === "async-disposable-stack" || serialized.kind === "disposable-stack" || serialized.kind === "iterator-wrapper" || serialized.kind === "iterator-helper") {
+  if (serialized.kind === "guest-temporal-plain-year-month" || serialized.kind === "guest-temporal-plain-month-day" || serialized.kind === "guest-temporal-zoned-date-time" || serialized.kind === "guest-temporal-plain-date" || serialized.kind === "guest-temporal-plain-date-time" || serialized.kind === "guest-temporal-plain-time" || serialized.kind === "guest-temporal-duration" || serialized.kind === "guest-temporal-instant" || serialized.kind === "guest-finalization-registry" || serialized.kind === "guest-weakref" || serialized.kind === "guest-weakcollection" || serialized.kind === "guest-durationformat" || serialized.kind === "guest-segmenter" || serialized.kind === "guest-segments" || serialized.kind === "host-function" || serialized.kind === "host-method" || serialized.kind === "module-function" || serialized.kind === "thenable-resolver" || serialized.kind === "capability-executor" || serialized.kind === "intrinsic" || serialized.kind === "bound-function" || serialized.kind === "promise-resolver" || serialized.kind === "pending-promise" || serialized.kind === "promise-reaction" || serialized.kind === "guest-function" || serialized.kind === "guest-class" || serialized.kind === "guest-object" || serialized.kind === "guest-array" || serialized.kind === "guest-boxed" || serialized.kind === "guest-pluralrules" || serialized.kind === "guest-displaynames" || serialized.kind === "guest-relativetimeformat" || serialized.kind === "guest-listformat" || serialized.kind === "guest-datetimeformat" || serialized.kind === "guest-numberformat" || serialized.kind === "guest-collator" || serialized.kind === "guest-locale" || serialized.kind === "guest-date" || serialized.kind === "guest-regex" || serialized.kind === "guest-promise" || serialized.kind === "array-iterator" || serialized.kind === "string-iterator" || serialized.kind === "async-disposable-stack" || serialized.kind === "disposable-stack" || serialized.kind === "iterator-wrapper" || serialized.kind === "iterator-helper") {
     let value: RuntimeSnapshotValue;
     let valueBudget = state.budget;
     if (serialized.kind === "thenable-resolver") {
@@ -2183,10 +2201,12 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
         boundState.thisValue = deserializeValue(serialized.thisValue, state) as SandboxValue;
         boundState.args = serialized.args.map(entry => deserializeValue(entry, state) as SandboxValue);
       });
-    } else if (serialized.kind === "module-function" || serialized.kind === "host-function") {
+    } else if (serialized.kind === "module-function" || serialized.kind === "host-function" || serialized.kind === "host-method") {
       let capability: SandboxClosure | undefined;
       try {
-        capability = serialized.kind === "module-function"
+        capability = serialized.kind === "host-method"
+          ? hostObjectMethod(deserializeValue(serialized.object, state) as SandboxObject, serialized.method)
+          : serialized.kind === "module-function"
           ? resolveModuleFunction(state.moduleFunctions, serialized)
           : state.hostCalls?.resolveCapability(serialized.capability);
       } catch (error) {
@@ -2215,6 +2235,8 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
       if (reflection !== undefined) reflectionMethods.set(value as SandboxClosure, reflection);
       if (serialized.kind === "module-function")
         moduleFunctionOrigins.set(value as SandboxClosure, { module: serialized.module, path: [...serialized.path] });
+      else if (serialized.kind === "host-method")
+        hostObjectMethods.set(value as SandboxClosure, {object: deserializeValue(serialized.object, state) as SandboxObject, name: serialized.method});
       else {
         state.hostCalls!.rebindHostCapability(capability, value as SandboxClosure);
       }
@@ -2415,7 +2437,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
         sandboxErrorTypes.set(value as object, serialized.errorType);
       if (serialized.kind === "guest-object" && serialized.textEncoder === true)
         textEncoderInstances.add(value as object);
-      if (serialized.kind !== "module-function" && serialized.kind !== "host-function")
+      if (serialized.kind !== "module-function" && serialized.kind !== "host-function" && serialized.kind !== "host-method")
         restorePropertyDescriptors(target, objectState.properties, entry => deserializeValue(entry as SerializedSnapshotValue, state));
       if (objectState.privateElements !== undefined)
         privateElements.set(value as object, restorePrivateElements(objectState.privateElements, entry => deserializeValue(entry, state) as SandboxValue));
@@ -2431,6 +2453,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
     return value;
   }
 
+  if (serialized.kind === "host-object") throw new TypeError("Live host object was not reconnected.");
   const object = Object.create(serialized.nullPrototype === false ? Object.prototype : null) as Record<string, RuntimeSnapshotValue>;
   state.heapValueById.set(id, object);
   if (Object.hasOwn(serialized, "sandboxNullPrototype")) {

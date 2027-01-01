@@ -52,6 +52,7 @@ import {
   hostObjectGuestRoot,
   createGuestReference,
   exportHostCapability,
+  importHostCapability,
   readGuestReference,
   readGuestCallback,
   registerGuestCallback,
@@ -720,6 +721,7 @@ class RealmState {
     this.checkCollection(this.hostObjects.size + 1, this.limits.hostObjects, "host object");
     const object = createLiveHostObject(definition, {
       owner: this,
+      identity: this.options.hostInputIdentity,
       assertActive: this.assertOpen,
       chargeWork: this.chargeWork,
       chargeGuestData: (units) => this.budget.chargeDataUsage(units),
@@ -1240,6 +1242,7 @@ class RealmState {
         ...(this.sourceType === undefined ? {} : {sourceType: this.sourceType}),
         rootScope: snapshot.rootScope as SerializedSnapshot["rootScope"],
         scopeChain: [{id: "root", bindings: {
+          ...(snapshot.hostObjects === undefined ? {} : {hostObjects: snapshot.hostObjects as import("./snapshot/serialize.js").SerializedSnapshotValue}),
           ...(snapshot.pendingHostCalls === undefined ? {} : {pendingHostCalls: snapshot.pendingHostCalls as import("./snapshot/serialize.js").SerializedSnapshotValue}),
           ...(snapshot.execution === undefined ? {} : {execution: snapshot.execution as import("./snapshot/serialize.js").SerializedSnapshotValue}),
           ...(snapshot.entryPointArgs === undefined ? {} : {entryPointArgs: snapshot.entryPointArgs as import("./snapshot/serialize.js").SerializedSnapshotValue}),
@@ -1485,7 +1488,7 @@ class RealmState {
     }) || [...this.guestReferences.keys()].some(reference => {
       const record = this.guestReferenceJournals.get(reference)?.record;
       return record === undefined || !this.hostCalls!.pendingPromises.has(record.id);
-    }) || this.hostObjects.size > 0)
+    }) || (this.hostObjects.size > 0 && this.options.hostInputIdentity === undefined))
       throw new TypeError("Realm snapshots require recovery for retained host objects, callbacks and guest references.");
     const queuedPromiseJobs = [...this.resources.queuedPromiseJobs ?? []].filter(promise => {
       if (isSandboxClosure(promise)) {
@@ -1506,6 +1509,7 @@ class RealmState {
     });
     return {...context,
       bindings: {}, rootScope: this.scope,
+      ...(this.hostObjects.size === 0 ? {} : {hostObjects: [...this.hostObjects].map(object => importHostCapability(object, this))}),
       replay: this.hostCalls!.snapshotReplay(),
       ...(hostBindings.length === 0 ? {} : {hostBindings}),
       ...(this.hostCalls!.exposedSharedStorage.size === 0 ? {} : {sharedStorage: [...this.hostCalls!.exposedSharedStorage.values()]}),

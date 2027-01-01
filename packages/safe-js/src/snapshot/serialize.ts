@@ -309,6 +309,7 @@ export function serialize(input: SerializeInput): SerializedSnapshot {
     moduleBindings: { ...input.moduleBindings }
   };
 
+  const hostObjects = new Set<string>();
   while (state.pendingHeap.length > 0) {
     const {value, path, id} = state.pendingHeap.pop()!;
     if (!state.guestValues.has(value)) {
@@ -317,6 +318,10 @@ export function serialize(input: SerializeInput): SerializedSnapshot {
     }
     const node = captureGuestHeapNode(value, entry => serializeValue(entry as RuntimeSnapshotValue, `${path}.<guest>`, state), state.weakEntries.get(value), state.weakTargets.get(value), state.finalizationTargets.get(value));
     if (node === undefined) throw new TypeError(`Missing guest heap state at ${path}.`);
+    if (node.kind === "host-object") {
+      if (hostObjects.has(node.identity)) throw new TypeError("Duplicate live host object identity.");
+      hostObjects.add(node.identity);
+    }
     captureGuestModuleSource(node, value, state.source, state.heapIds, state.moduleSources, state.heap);
     captureGuestHeapRealm(node, value, state.intrinsicRealms);
     state.heap[String(id)] = node;

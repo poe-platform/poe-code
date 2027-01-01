@@ -41,7 +41,7 @@ import { createSandboxTemporalZonedDateTime, hostTemporalZonedDateTimeFields } f
 import { createIntrinsicObject, getArrayValuesIntrinsic, getSandboxPrototype, hasExplicitSandboxPrototype, hasNullObjectPrototype, hasManagedDescriptors, markDescriptorObject, materializeFunctionProperties, setSandboxPrototype } from "./object-model.js";
 import { copySandboxArgumentPropertiesOperation, createSandboxArguments, isSandboxArguments, unrestrictedArgumentObjects } from "./arguments.js";
 import { createSandboxBox, nativeBoxedValue } from "./boxed.js";
-import { exportHostCapability, importHostCapability, isGuestHostObject, isLiveCapability } from "./host-capabilities.js";
+import { hostObjectMethods, hostObjectMethod, exportHostCapability, importHostCapability, isGuestHostObject, isLiveCapability } from "./host-capabilities.js";
 import { activeCancellation, awaitSandboxValue } from "./cancel.js";
 import { ordinaryHasInstance } from "./instanceof.js";
 import { attachErrorSpan, replaceErrorStack, type ErrorSourceSpan } from "../error/shape.js";
@@ -447,8 +447,10 @@ function wrapCallerInjectedFunction(
     ...(isAsyncFunction(callable) && !awaitResult ? { async: true as const } : {}),
     cancellationSignal: options.signal,
     call: (args, context) => {
-      const options = context?.execution === undefined ? definingOptions : {...definingOptions,
-        budget: context.execution.budget, compileOwner: context.compilation?.owner, signal: context.execution.signal};
+      const options = {...definingOptions,
+        ...(declaredPolicy === undefined || definingOptions.hostCalls !== undefined ? {} : {hostCalls: definingOptions.realm?.hostCalls}),
+        ...(context?.execution === undefined ? {} : {
+          budget: context.execution.budget, compileOwner: context.compilation?.owner, signal: context.execution.signal})};
       options.realm?.assertActive();
       const waiting = context?.reflectionFrame?.operation === "Host.await" ? context.reflectionFrame : undefined;
       if (waiting !== undefined && isSandboxPromise(waiting.state)) return waiting.state;
@@ -713,7 +715,9 @@ function wrapCallerInjectedFunction(
         if (context?.restoredHostCall !== undefined && isSandboxPromise(result)) observeSandboxPromise(result, true);
         const closure = state.seen.get(value);
         const identity = isSandboxClosure(closure) ? hostCapabilityIdentities.get(closure) : undefined;
-        const capability = identity === undefined ? undefined : hostCalls.resolveCapability(identity);
+        const method = isSandboxClosure(closure) ? hostObjectMethods.get(closure) : undefined;
+        const capability = method !== undefined ? hostObjectMethod(method.object, method.name)
+          : identity === undefined ? undefined : hostCalls.resolveCapability(identity);
         if (capability !== undefined) {
           invocation = {id: issued.record.id, capability, args: invocationArgs, ...(retainedFrom === undefined ? {} : {retainedFrom}), callbacks: callbacks.outcomes, ...(!isSandboxPromise(result) || output === undefined ? {} : {output}), ...(nested === undefined ? {} : {nested})};
           if (isSandboxPromise(result)) {
@@ -751,7 +755,7 @@ function wrapCallerInjectedFunction(
     name: bindingName,
     properties: (closure) => {
       state.seen.set(value, closure);
-      if (options.hostCalls !== undefined) reflectionMethods.set(closure, awaitResult ? "Host.await" : "Host.output");
+      if (options.hostCalls !== undefined || declaredPolicy !== undefined) reflectionMethods.set(closure, awaitResult ? "Host.await" : "Host.output");
       // Constructor callbacks are operations, not host function property sources.
       if (validateResult !== undefined) return {};
       if (options.registerCapabilities) {

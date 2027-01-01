@@ -188,6 +188,7 @@ function createDumpFile(snapshot: DumpableSnapshot): Record<string, DumpValue> {
 
   // Allocate references before capturing their nodes; target chains and cycles
   // extend this worklist instead of nesting encoder calls.
+  const hostObjects = new Set<string>();
   while (state.pendingHeap.length > 0) {
     const { value, path, id } = state.pendingHeap.pop()!;
     if (!state.guestValues.has(value)) {
@@ -201,6 +202,10 @@ function createDumpFile(snapshot: DumpableSnapshot): Record<string, DumpValue> {
       return serialized;
     }, state.weakEntries.get(value), state.weakTargets.get(value), state.finalizationTargets.get(value));
     if (node === undefined) throw new TypeError(`Missing guest heap node at ${path}.`);
+    if (node.kind === "host-object") {
+      if (hostObjects.has(node.identity)) throw new TypeError("Duplicate live host object identity.");
+      hostObjects.add(node.identity);
+    }
     captureGuestModuleSource(node, value, state.source, state.heapIds, state.moduleSources, state.heap);
     captureGuestHeapRealm(node, value, state.intrinsicRealms);
     state.heap[String(id)] = node;

@@ -43,9 +43,9 @@ import { createSandboxTemporalPlainYearMonth, temporalPlainYearMonthFields, type
 
 let intrinsicKinds: Map<string, { callable: boolean; constructible: boolean; restrictedArguments: boolean }> | undefined;
 
-const objectKinds = ["object", "array", "map", "set", "float32array", "typedarray", "arraybuffer", "sharedarraybuffer", "dataview",
+const objectKinds = ["host-object", "object", "array", "map", "set", "float32array", "typedarray", "arraybuffer", "sharedarraybuffer", "dataview",
   "arguments", "guest-arguments", "boxed", "date", "regex-object", "module-namespace", "raw-json", "guest-proxy", "guest-proxy-revoker",
-  "host-function", "module-function", "async-generator-handler", "async-function-handler", "async-cleanup-handler", "thenable-resolver",
+  "host-function", "host-method", "module-function", "async-generator-handler", "async-function-handler", "async-cleanup-handler", "thenable-resolver",
   "aggregate-handler", "finally-handler", "adoption-resolver", "capability-executor", "intrinsic", "bound-function", "promise-resolver",
   "pending-promise", "promise-reaction", "guest-function", "guest-class", "guest-generator", "mapped-arguments",
   "guest-temporal-plain-year-month", "guest-temporal-plain-month-day", "guest-temporal-zoned-date-time", "guest-temporal-plain-date", "guest-temporal-plain-date-time", "guest-object", "guest-array", "guest-boxed", "guest-date", "guest-temporal-instant", "guest-temporal-duration", "guest-temporal-plain-time", "guest-locale", "guest-listformat", "guest-pluralrules",
@@ -76,7 +76,7 @@ function targetFlags(node: Record<string, unknown>): { callable: boolean; constr
   if (node.kind === "bound-function") return undefined;
   if (node.kind === "guest-proxy") return { callable: node.callable === true, constructible: node.constructible === true };
   if (node.kind === "intrinsic") return intrinsicCatalogue().get(String(node.id));
-  if (node.kind === "guest-function" || node.kind === "host-function" || node.kind === "module-function") return { callable: true };
+  if (node.kind === "guest-function" || node.kind === "host-function" || node.kind === "host-method" || node.kind === "module-function") return { callable: true };
   if (node.kind === "guest-class") return { callable: true, constructible: true };
   return { callable: ["guest-proxy-revoker", "async-generator-handler", "async-function-handler",
     "async-cleanup-handler", "thenable-resolver", "aggregate-handler", "finally-handler", "adoption-resolver", "capability-executor",
@@ -324,7 +324,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     createRawJson(node.text);
     return true;
   }
-  if (node.kind !== "guest-temporal-plain-year-month" && node.kind !== "guest-temporal-plain-month-day" && node.kind !== "guest-temporal-zoned-date-time" && node.kind !== "guest-temporal-plain-date" && node.kind !== "guest-temporal-plain-date-time" && node.kind !== "guest-temporal-plain-time" && node.kind !== "guest-temporal-duration" && node.kind !== "guest-temporal-instant" && node.kind !== "guest-proxy" && node.kind !== "guest-proxy-revoker" && !["host-input", "dynamic-compilation", "source-module-graph", "guest-finalization-registry", "guest-weakref", "guest-weakcollection", "guest-durationformat", "guest-segmenter", "guest-segments", "host-function", "module-function", "async-generator-driver", "async-generator-handler", "async-function-driver", "async-function-handler", "thenable-state", "thenable-resolver", "construction-environment", "iterator-consumer", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame", "capability-executor", "promise-aggregate", "aggregate-entry", "aggregate-handler", "finally-handler", "intrinsic", "symbol-registry", "bound-function", "promise-resolver", "pending-promise", "promise-reaction", "promise-adoption", "adoption-resolver", "guest-function", "guest-class", "guest-generator", "scope-frame", "guest-object", "guest-array", "guest-boxed", "guest-date", "guest-locale", "guest-listformat", "guest-pluralrules", "guest-displaynames", "guest-relativetimeformat", "guest-datetimeformat", "guest-numberformat", "guest-collator", "guest-regex", "guest-promise", "array-iterator", "string-iterator", "async-disposable-stack", "async-cleanup", "async-cleanup-handler", "disposable-stack", "iterator-wrapper", "iterator-helper", "guest-collection-iterator", "guest-regexp-iterator", "map", "set"].includes(String(node.kind))) return false;
+  if (node.kind !== "guest-temporal-plain-year-month" && node.kind !== "guest-temporal-plain-month-day" && node.kind !== "guest-temporal-zoned-date-time" && node.kind !== "guest-temporal-plain-date" && node.kind !== "guest-temporal-plain-date-time" && node.kind !== "guest-temporal-plain-time" && node.kind !== "guest-temporal-duration" && node.kind !== "guest-temporal-instant" && node.kind !== "guest-proxy" && node.kind !== "guest-proxy-revoker" && !["host-object", "host-input", "dynamic-compilation", "source-module-graph", "guest-finalization-registry", "guest-weakref", "guest-weakcollection", "guest-durationformat", "guest-segmenter", "guest-segments", "host-function", "host-method", "module-function", "async-generator-driver", "async-generator-handler", "async-function-driver", "async-function-handler", "thenable-state", "thenable-resolver", "construction-environment", "iterator-consumer", "native-string-frame", "promise-then-frame", "iterator-helper-frame", "reflection-frame", "capability-executor", "promise-aggregate", "aggregate-entry", "aggregate-handler", "finally-handler", "intrinsic", "symbol-registry", "bound-function", "promise-resolver", "pending-promise", "promise-reaction", "promise-adoption", "adoption-resolver", "guest-function", "guest-class", "guest-generator", "scope-frame", "guest-object", "guest-array", "guest-boxed", "guest-date", "guest-locale", "guest-listformat", "guest-pluralrules", "guest-displaynames", "guest-relativetimeformat", "guest-datetimeformat", "guest-numberformat", "guest-collator", "guest-regex", "guest-promise", "array-iterator", "string-iterator", "async-disposable-stack", "async-cleanup", "async-cleanup-handler", "disposable-stack", "iterator-wrapper", "iterator-helper", "guest-collection-iterator", "guest-regexp-iterator", "map", "set"].includes(String(node.kind))) return false;
   const reference = (value: unknown, kinds?: string[]) => {
     const ref = record(value);
     fields(ref, ["kind", "id"]);
@@ -431,7 +431,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       }
       if (frame.copy !== undefined) reference(frame.copy, frame.kind === "array" ? ["array", "guest-array"]
         : frame.kind === "map" ? ["map"] : frame.kind === "set" ? ["set"]
-        : frame.kind === "host-promise" ? ["pending-promise", "guest-promise", "promise-reaction"] : frame.kind === "date" ? ["date", "guest-date"] : frame.kind === "function" ? ["host-function", "module-function"] : frame.kind === "regex" ? ["guest-regex", "regex-object"] : frame.kind === "boxed" ? ["boxed", "guest-boxed"] : frame.kind === "arraybuffer" ? ["arraybuffer", "sharedarraybuffer"] : frame.kind === "typed-array" ? ["float32array", "typedarray"] : frame.kind === "data-view" ? ["dataview"] : frame.kind === "temporal" ? ["guest-temporal-instant", "guest-temporal-duration", "guest-temporal-plain-time", "guest-temporal-plain-date", "guest-temporal-plain-date-time", "guest-temporal-plain-month-day", "guest-temporal-plain-year-month", "guest-temporal-zoned-date-time"] : ["object", "guest-object"]);
+        : frame.kind === "host-promise" ? ["pending-promise", "guest-promise", "promise-reaction"] : frame.kind === "date" ? ["date", "guest-date"] : frame.kind === "function" ? ["host-function", "host-method", "module-function"] : frame.kind === "regex" ? ["guest-regex", "regex-object"] : frame.kind === "boxed" ? ["boxed", "guest-boxed"] : frame.kind === "arraybuffer" ? ["arraybuffer", "sharedarraybuffer"] : frame.kind === "typed-array" ? ["float32array", "typedarray"] : frame.kind === "data-view" ? ["dataview"] : frame.kind === "temporal" ? ["guest-temporal-instant", "guest-temporal-duration", "guest-temporal-plain-time", "guest-temporal-plain-date", "guest-temporal-plain-date-time", "guest-temporal-plain-month-day", "guest-temporal-plain-year-month", "guest-temporal-zoned-date-time"] : ["object", "guest-object"]);
       for (const value of properties) {
         const property = record(value);
         fields(property, ["key", "enumerable"], ["value", "writable", "configurable"]);
@@ -878,7 +878,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
   }
   const callable = (value: unknown) => {
     if (absent(value)) return;
-    const target = reference(value, ["guest-proxy", "guest-proxy-revoker", "host-function", "module-function", "async-generator-handler", "async-function-handler", "async-cleanup-handler", "thenable-resolver", "aggregate-handler", "finally-handler", "capability-executor", "intrinsic", "bound-function", "promise-resolver", "guest-function", "guest-class"]);
+    const target = reference(value, ["guest-proxy", "guest-proxy-revoker", "host-function", "host-method", "module-function", "async-generator-handler", "async-function-handler", "async-cleanup-handler", "thenable-resolver", "aggregate-handler", "finally-handler", "capability-executor", "intrinsic", "bound-function", "promise-resolver", "guest-function", "guest-class"]);
     if (target.kind === "guest-proxy" && target.callable !== true)
       throw new TypeError("Guest accessor Proxy is not callable.");
     if (target.kind === "intrinsic" && intrinsicCatalogue().get(String(target.id))?.callable !== true)
@@ -1361,7 +1361,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               : callee.kind !== "promise-resolver" || reference(callee.promise) !== reference(progress.promise)))
               throw new TypeError("Invalid promise resolution callback owner.");
           } else if (frame.kind === "reflection-frame" && (frame.operation === "Host.await" || frame.operation === "Host.output")) {
-            if (!["host-function", "module-function"].includes(String(callee.kind)))
+            if (!["host-function", "host-method", "module-function"].includes(String(callee.kind)))
               throw new TypeError("Invalid joined host callback owner.");
           } else {
             const path = frame.kind === "reflection-frame" ? reflectionPaths[frame.operation as keyof typeof reflectionPaths]
@@ -2031,6 +2031,29 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     const cleanup = reference(node.cleanup, ["async-cleanup"]);
     if ((node.action !== "fulfilled" && node.action !== "rejected") || integer(node.generation) > integer(cleanup.generation))
       throw new TypeError("Invalid async cleanup handler.");
+    state(node.state);
+  } else if (node.kind === "host-object") {
+    fields(node, ["kind", "identity", "methods"], ["prototype", "expandos"]);
+    if (typeof node.identity !== "string" || node.identity.length === 0) throw new TypeError("Invalid host object identity.");
+    if (node.prototype !== undefined && node.prototype !== null) reference(node.prototype, objectKinds.filter(kind => kind !== "host-object"));
+    if (node.expandos !== undefined) {
+      const expandos = reference(node.expandos, ["object", "guest-object"]);
+      if (expandos.kind === "guest-object" && array(record(record(expandos.state).properties).properties)
+        .some(entry => record(array(entry)[1]).kind !== "data")) throw new TypeError("Host expandos require data properties.");
+    }
+    const names = new Set<string>();
+    for (const entry of array(node.methods)) {
+      const pair = array(entry);
+      if (pair.length !== 2 || typeof pair[0] !== "string" || names.has(pair[0])) throw new TypeError("Invalid host object methods.");
+      names.add(pair[0]);
+      reference(pair[1], ["host-method"]);
+    }
+  } else if (node.kind === "host-method") {
+    fields(node, ["kind", "object", "method", "state"], ["name"]);
+    const owner = reference(node.object, ["host-object"]);
+    if (typeof node.method !== "string" || (node.name !== undefined && typeof node.name !== "string") ||
+      !array(owner.methods).some(entry => {const pair = array(entry); return pair[0] === node.method && reference(pair[1]) === node;}))
+      throw new TypeError("Invalid host method identity.");
     state(node.state);
   } else if (node.kind === "host-function") {
     fields(node, ["kind", "capability", "state"], ["name"]);
@@ -8719,6 +8742,13 @@ export function validateGuestHeapGraphs(
   functionConstructibility: ReadonlyMap<string, boolean> = new Map()
 ): void {
   const entries = Object.entries(heap);
+  const hostIds = new Set<string>();
+  for (const [, raw] of entries) {
+    const node = record(raw);
+    if (node.kind !== "host-object") continue;
+    if (hostIds.has(node.identity as string)) throw new TypeError("Duplicate live host object identity.");
+    hostIds.add(node.identity as string);
+  }
   for (const [kind, edge, message] of [
     ["scope-frame", "parent", "Cyclic guest scope parent graph."],
     ["host-input", "previous", "Cyclic host input preparation."],

@@ -1,3 +1,4 @@
+import type {HostInputIdentity} from "./host-input-state.js";
 import { readDataRecord, type HostOperation } from "../extensions.js";
 import { types } from "#safe-js-platform";
 import { createIntrinsicObject } from "./object-model.js";
@@ -35,6 +36,7 @@ export type HostObjectNamedDefinition = {
 };
 export type HostObjectController = {
   owner: object;
+  identity?: HostInputIdentity;
   assertActive(): void;
   chargeWork(units?: number): void;
   chargeGuestData(units: number): void;
@@ -59,6 +61,7 @@ type HostObjectState = {
   expandos?: { values: SandboxObject; maxKeys: number; maxKeyCodeUnits: number; assertActive?: () => void };
 };
 type GuestCallbackState = { owner: object; closure?: SandboxClosure; assertActive(): void };
+export const hostObjectMethods = new WeakMap<SandboxClosure, {object: SandboxObject; name: string}>();
 const hostObjects = new WeakMap<object, HostObjectState>();
 const guestObjects = new WeakMap<object, HostObjectState>();
 const readHostObject = WeakMap.prototype.get.bind(hostObjects) as (
@@ -287,7 +290,51 @@ export function createLiveHostObject(
   };
   writeHostObject(host, state);
   writeGuestObject(guest, state);
+  for (const [name, method] of methods) hostObjectMethods.set(method, {object: guest, name});
   return host;
+}
+
+export function captureHostObject(value: SandboxObject) {
+  const state = readGuestObject(value)!;
+  state.controller.assertActive();
+  const identity = state.controller.identity?.id(state.host);
+  if (typeof identity !== "string" || identity.length === 0)
+    throw new TypeError("Live host objects require a nonempty hostInputIdentity.");
+  return {identity, prototype: state.prototype, expandos: state.expandos?.values, methods: [...state.methods]};
+}
+
+export function hostObjectMethod(value: SandboxObject, name: string): SandboxClosure {
+  const state = readGuestObject(value);
+  const method = state === undefined ? undefined : nativeMemberMap.get(state.methods, name);
+  if (method === undefined) throw new TypeError("Missing restored host object method.");
+  return method;
+}
+
+export function restoreHostObject(value: SandboxObject, prototype: SandboxObject | null | undefined,
+  expandos: SandboxObject | undefined, methods: Array<[string, SandboxClosure]>): void {
+  const state = readGuestObject(value)!;
+  if ((state.expandos === undefined) !== (expandos === undefined))
+    throw new TypeError("Changed restored host object expando support.");
+  if (methods.length !== nativeMemberMap.size(state.methods) || methods.some(([name]) => !nativeMemberMap.has(state.methods, name)))
+    throw new TypeError("Changed restored host object methods.");
+  if (expandos !== undefined) {
+    const keys = Reflect.ownKeys(expandos);
+    state.controller.chargeWork(keys.length + 1);
+    if (keys.length > state.expandos!.maxKeys) throw new RangeError("Guest expandos exceed maxKeys.");
+    let units = 0;
+    for (const key of keys) {
+      assertExpandoKey(state, key);
+      units += expandoKeyUnits(key);
+    }
+    if (units > state.expandos!.maxKeyCodeUnits)
+      throw new RangeError("Guest expandos exceed maximum UTF-16 code units.");
+    state.expandos!.values = expandos;
+  }
+  state.prototype = prototype;
+  for (const [name, method] of methods) {
+    nativeMemberMap.set(state.methods, name, method);
+    hostObjectMethods.set(method, {object: value, name});
+  }
 }
 
 export function isGuestHostObject(value: unknown): value is SandboxHostObject {
@@ -666,7 +713,7 @@ function assertExpandoActive(state: HostObjectState): void {
   if (result !== undefined) throw new TypeError("Guest expando assertActive must return undefined.");
 }
 
-function validateExpandoKey(state: HostObjectState, key: string | symbol, create = true): void {
+function assertExpandoKey(state: HostObjectState, key: string | symbol): void {
   if (
     typeof key === "string" &&
     (["constructor", "prototype", "__proto__"].includes(key) ||
@@ -675,6 +722,10 @@ function validateExpandoKey(state: HostObjectState, key: string | symbol, create
       (state.indexed && (key === "length" || canonicalIndex(key) !== undefined)))
   )
     throw new TypeError("Host member is protected from guest expando mutation.");
+}
+
+function validateExpandoKey(state: HostObjectState, key: string | symbol, create = true): void {
+  assertExpandoKey(state, key);
   const expandos = state.expandos!;
   const keys = Reflect.ownKeys(expandos.values);
   if (create && !Object.hasOwn(expandos.values, key)) keys.push(key);

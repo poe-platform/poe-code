@@ -640,10 +640,10 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         if (consumers.has(frameId)) throw new TypeError("Cyclic native conversion frame.");
         consumers.add(frameId);
         const hostOutput = child.kind === "reflection-frame" && child.operation === "Host.output";
-        if (hostOutput && !["host-function", "module-function"].includes(String(callee?.kind)))
+        if (hostOutput && !["host-function", "host-method", "module-function"].includes(String(callee?.kind)))
           throw new TypeError("Invalid host output continuation owner.");
         const hostAwait = child.kind === "reflection-frame" && child.operation === "Host.await";
-        if (hostAwait && (record.joinedAwait === undefined || !["host-function", "module-function"].includes(String(callee?.kind))))
+        if (hostAwait && (record.joinedAwait === undefined || !["host-function", "host-method", "module-function"].includes(String(callee?.kind))))
           throw new TypeError("Invalid joined host continuation owner.");
         const proxyOperation = child.kind === "reflection-frame" && (child.operation === "Proxy.apply" || child.operation === "Proxy.construct");
         const boundConstruction = child.kind === "reflection-frame" && child.operation === "Bound.construct";

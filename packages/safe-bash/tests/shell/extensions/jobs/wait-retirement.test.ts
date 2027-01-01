@@ -89,3 +89,37 @@ test("forgetting a notified job removes its pending retirement", async context =
     assert.deepEqual((await jobs.wait([{ handle }])).outcome, { kind: "status", status: 127 });
   }
 });
+
+test("pipeline process metadata cannot replace a cleanup failure", async () => {
+  const jobs = createJobState();
+  const reason = new Error("pipeline cleanup failed");
+  const handle = await jobs.start(owner => {
+    owner.registerCleanup(() => { throw reason; });
+    return { run: () => 7, processStatus: 0 };
+  });
+  assert.deepEqual((await jobs.wait([{ handle }])).outcome, { kind: "failure", reason });
+  jobs.retireNotified();
+  assert.equal(jobs.savedStatus(handle), undefined);
+  assert.deepEqual((await jobs.wait([{ handle }])).outcome, { kind: "failure", reason });
+  await assert.rejects(jobs.finish(), error => error === reason);
+});
+
+test("termination during cleanup overrides the completed pipeline process status", async context => {
+  const jobs = createJobState();
+  let cleanupStarted!: () => void;
+  const cleaning = new Promise<void>(resolve => { cleanupStarted = resolve; });
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  context.after(async () => { release(); await jobs.close(); });
+  const handle = await jobs.start(owner => {
+    owner.registerCleanup(() => { cleanupStarted(); return gate; });
+    return { run: () => 7, processStatus: 0 };
+  });
+  await cleaning;
+  assert.equal(jobs.signal(handle, 15), true);
+  release();
+  assert.deepEqual((await jobs.wait([{ handle }])).outcome, { kind: "status", status: 143 });
+  jobs.retireNotified();
+  assert.equal(jobs.savedStatus(handle), 143);
+  assert.deepEqual((await jobs.wait([{ handle }])).outcome, { kind: "status", status: 143 });
+});

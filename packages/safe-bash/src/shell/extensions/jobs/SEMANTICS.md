@@ -168,6 +168,12 @@ deletion, and remaining reference forms are unfinished. Recognizing `-f` in the
 termination-only model is not stopped-job qualification. The next-wait and
 destination work is therefore not full jobs/wait completion.
 
+An active background pipeline wait returns its aggregate status, including
+`pipefail`. Retirement saves the final pipeline process status for later PID
+waits. A wait that retires its own target still returns the active aggregate;
+subsequent waits use the saved status. Groups, functions and AND/OR lists keep
+their own child status rather than exposing an inner pipeline's final process.
+
 ## Descriptor and cleanup ownership
 
 Logical child completion and whole-execution resource retirement are separate.

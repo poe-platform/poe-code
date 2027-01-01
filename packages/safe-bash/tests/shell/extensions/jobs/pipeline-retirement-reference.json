@@ -1,0 +1,110 @@
+{
+  "bash": "GNU bash, version 5.3.15(1)-release (x86_64-pc-linux-gnu)",
+  "cases": [
+    {
+      "name": "pipeline retired by a later wait operand",
+      "source": "set -o pipefail\n{ exit 7; } | { exit 0; } & p=$!\n{ exit 9; } & q=$!\nwait \"$p\" \"$q\"\nprintf 'W%s\\n' \"$?\"\nwait \"$p\"\nprintf 'A%s\\n' \"$?\"\nwait \"$q\"\n:\n",
+      "stdout": "W9\nA0\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "name": "pipeline retired by a separate wait",
+      "source": "set -o pipefail\n{ exit 7; } | { exit 0; } & p=$!\n{ exit 9; } & q=$!\nwait \"$p\"; printf 'P%s\\n' \"$?\"; wait \"$q\"; printf 'W%s\\n' \"$?\"\nwait \"$p\"\nprintf 'A%s\\n' \"$?\"\nwait \"$q\"\n:\n",
+      "stdout": "P7\nW9\nA0\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "name": "successful later child also retires the pipeline",
+      "source": "set -o pipefail\n{ exit 7; } | { exit 0; } & p=$!\n{ exit 0; } & q=$!\nwait \"$p\" \"$q\"\nprintf 'W%s\\n' \"$?\"\nwait \"$p\"\nprintf 'A%s\\n' \"$?\"\nwait \"$q\"\n:\n",
+      "stdout": "W0\nA0\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "name": "status 255 is not retained as the final process status",
+      "source": "set -o pipefail\n{ exit 255; } | { exit 0; } & p=$!\n{ exit 9; } & q=$!\nwait \"$p\" \"$q\"\nprintf 'W%s\\n' \"$?\"\nwait \"$p\"\nprintf 'A%s\\n' \"$?\"\nwait \"$q\"\n:\n",
+      "stdout": "W9\nA0\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "name": "nonzero final process status survives retirement",
+      "source": "set -o pipefail\n{ exit 7; } | { exit 3; } & p=$!\n{ exit 9; } & q=$!\nwait \"$p\" \"$q\"\nprintf 'W%s\\n' \"$?\"\nwait \"$p\"\nprintf 'A%s\\n' \"$?\"\nwait \"$q\"\n:\n",
+      "stdout": "W9\nA3\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "name": "successful pipeline remains successful",
+      "source": "set -o pipefail\n{ exit 0; } | { exit 0; } & p=$!\n{ exit 9; } & q=$!\nwait \"$p\" \"$q\"\nprintf 'W%s\\n' \"$?\"\nwait \"$p\"\nprintf 'A%s\\n' \"$?\"\nwait \"$q\"\n:\n",
+      "stdout": "W9\nA0\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "name": "pipefail disabled retains final process status",
+      "source": "set +o pipefail\n{ exit 7; } | { exit 0; } & p=$!\n{ exit 9; } & q=$!\nwait \"$p\" \"$q\"\nprintf 'W%s\\n' \"$?\"\nwait \"$p\"\nprintf 'A%s\\n' \"$?\"\nwait \"$q\"\n:\n",
+      "stdout": "W9\nA0\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "name": "reverse wait order retains the active pipeline aggregate",
+      "source": "set -o pipefail; { exit 7; } | { exit 0; } & p=$!; { exit 9; } & q=$!; wait \"$q\" \"$p\"; printf 'W%s\\n' \"$?\"; wait \"$p\"; printf 'A%s\\n' \"$?\"; wait \"$q\"; :; ",
+      "stdout": "W7\nA7\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "name": "direct repeated wait retains the aggregate until retirement",
+      "source": "set -o pipefail; { exit 7; } | { exit 0; } & p=$!; wait \"$p\"; printf 'P%s\\n' \"$?\"; wait \"$p\"; printf 'A%s\\n' \"$?\"; wait \"$p\"; printf 'B%s\\n' \"$?\"; :; ",
+      "stdout": "P7\nA7\nB0\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "name": "function wrapped waits preserve job ownership",
+      "source": "set -o pipefail\n{ exit 7; } | { exit 0; } & p=$!\n{ exit 9; } & q=$!\njoin() { wait \"$@\"; }; join \"$p\" \"$q\"\nprintf 'W%s\\n' \"$?\"\nwait \"$p\"\nprintf 'A%s\\n' \"$?\"\nwait \"$q\"\n:\n",
+      "stdout": "W9\nA0\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "name": "group owns its aggregate process status",
+      "source": "set -o pipefail\n{ { exit 7; } | { exit 0; }; } & p=$!\n{ exit 9; } & q=$!\nwait \"$p\" \"$q\"\nprintf 'W%s\\n' \"$?\"\nwait \"$p\"\nprintf 'A%s\\n' \"$?\"\nwait \"$q\"\n:\n",
+      "stdout": "W9\nA7\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "name": "function owns its aggregate process status",
+      "source": "set -o pipefail\npipeline() { { exit 7; } | { exit 0; }; }; pipeline & p=$!\n{ exit 9; } & q=$!\nwait \"$p\" \"$q\"\nprintf 'W%s\\n' \"$?\"\nwait \"$p\"\nprintf 'A%s\\n' \"$?\"\nwait \"$q\"\n:\n",
+      "stdout": "W9\nA7\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "name": "and-or list owns its aggregate process status",
+      "source": "set -o pipefail\n: && { exit 7; } | { exit 0; } & p=$!\n{ exit 9; } & q=$!\nwait \"$p\" \"$q\"\nprintf 'W%s\\n' \"$?\"\nwait \"$p\"\nprintf 'A%s\\n' \"$?\"\nwait \"$q\"\n:\n",
+      "stdout": "W9\nA7\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "name": "negated pipeline retains its final process status",
+      "source": "set -o pipefail\n! { exit 7; } | { exit 0; } & p=$!\n{ exit 9; } & q=$!\nwait \"$p\" \"$q\"\nprintf 'W%s\\n' \"$?\"\nwait \"$p\"\nprintf 'A%s\\n' \"$?\"\nwait \"$q\"\n:\n",
+      "stdout": "W9\nA0\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "name": "saved next wait uses the final process status",
+      "source": "set -o pipefail\n{ exit 7; } | { exit 0; } & p=$!\n{ exit 9; } & q=$!\nwait \"$p\" \"$q\"\nprintf 'W%s\\n' \"$?\"\nwait -n \"$p\"\nprintf 'A%s\\n' \"$?\"\nwait \"$q\"\n:\n",
+      "stdout": "W9\nA0\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  ]
+}

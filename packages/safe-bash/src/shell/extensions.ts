@@ -123,6 +123,8 @@ export interface ShellExtensionBuiltin {
 
 export interface PreparedShellChild {
   readonly processId: number;
+  /** Final pipeline process status, available after run completes. */
+  readonly processStatus?: number | undefined;
   run(): Promise<number>;
 }
 

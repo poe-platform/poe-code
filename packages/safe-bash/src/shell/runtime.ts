@@ -1384,6 +1384,7 @@ export interface IO {
     deferErrexit?: boolean;
     published?: number;
     completed?: boolean;
+    processStatus?: number;
   } | undefined;
   descriptors?: ReadonlyMap<number, Descriptor> | undefined;
 }
@@ -5547,7 +5548,8 @@ export class Runtime {
       scope.register(() => allocation.close());
       const childIO = isolateIO({ ...io, [invocationScope]: scope, [valueScope]: allocation }, references);
       descriptors.acquire(childIO.descriptors!);
-      Object.assign(childIO, { terminal: list.pipelines.length === 1 ? { target: list.pipelines[0]!, frame: descriptors, deferErrexit: true } : undefined });
+      const terminal: IO["terminal"] = list.pipelines.length === 1 ? { target: list.pipelines[0]!, frame: descriptors, deferErrexit: true } : undefined;
+      Object.assign(childIO, { terminal });
       if (options.stdin === "async-default" && !io.compoundInputRedirected) {
         const input = new ShellInput((async function* () {})(), this.budget, signal);
         scope.register(async () => {
@@ -5558,7 +5560,7 @@ export class Runtime {
       runtime = new Runtime(this.sourceFs, this.commands, this.middleware, this.budget, signal, this.fileWrites, this.outputFiles, signal, this.cancellation, this.cancellationState, this.cancellationOwner, this.cancellationDepth, this.cancellationMaxDepth);
       const processId = this.childProcessId();
       const childScript: Script = { ...script, lists: [{ pipelines: list.pipelines, operators: list.operators }] };
-      return Object.freeze({ processId, run: (): Promise<number> => {
+      return Object.freeze({ processId, get processStatus() { return terminal?.processStatus; }, run: (): Promise<number> => {
         if (closed || execution) return Promise.reject(new TypeError("Prepared shell child run is single-use"));
         execution = Promise.resolve().then(async () => {
           signal.throwIfAborted();
@@ -5891,6 +5893,7 @@ export class Runtime {
         }
       }
       await this.publishStatus(state, statuses, io);
+      if (terminal) terminal.processStatus = statuses.at(-1)!;
       status = pipefail ? statuses.findLast((status) => status !== 0) ?? 0 : statuses.at(-1)!;
       if (loopControl) {
         throw new Flow(loopControl.kind, pipeline.negate ? Number(status === 0) : status, loopControl.levels, loopControl.previousStatus);

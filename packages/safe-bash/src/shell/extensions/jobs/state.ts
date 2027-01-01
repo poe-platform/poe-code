@@ -3,7 +3,9 @@ import { VirtualChild, type ChildOutcome, type ChildCleanup, type ChildTaskConte
 export type JobOutcome = ChildOutcome;
 export type JobCleanup = ChildCleanup;
 export type JobTaskContext = ChildTaskContext;
-export type PreparedJob = PreparedChild;
+export interface PreparedJob extends PreparedChild {
+  readonly processStatus?: number | undefined;
+}
 
 export interface JobHandle {
   readonly jobId: number;
@@ -66,6 +68,7 @@ interface JobRecord {
   nohup: boolean;
   state: JobSnapshot["state"];
   outcome?: JobOutcome;
+  processStatus?: number;
 }
 
 interface JobLimits {
@@ -125,11 +128,14 @@ class JobRegistry implements JobState {
       if (context.signal.aborted) return prepared;
       const runner = prepared?.run;
       if (typeof runner !== "function") throw new TypeError("job preparation must return a runner");
-      return { run: () => {
+      return { run: async () => {
         record.state = "running";
         if (!record.listed) this.#releaseId(record);
         this.#notify();
-        return Reflect.apply(runner, prepared, []);
+        const status = await Reflect.apply(runner, prepared, []);
+        const processStatus = prepared.processStatus;
+        if (processStatus !== undefined) record.processStatus = processStatus;
+        return status;
       } };
     }); }
     catch (reason) {
@@ -152,6 +158,7 @@ class JobRegistry implements JobState {
 
   async #settle(record: JobRecord): Promise<void> {
     record.outcome = await record.child.completion;
+    if (record.child.controller.signal.aborted) delete record.processStatus;
     record.state = "done";
     if (!record.listed) this.#releaseId(record);
     if (!record.saved && !record.notified) {
@@ -267,7 +274,7 @@ class JobRegistry implements JobState {
 
   savedStatus(handle: JobHandle): number | undefined {
     const record = this.#records.get(handle);
-    return record?.saved && record.outcome?.kind === "status" ? record.outcome.status : undefined;
+    return record?.saved && record.outcome?.kind === "status" ? record.processStatus ?? record.outcome.status : undefined;
   }
 
   disown(handle: JobHandle, nohupOnly = false): boolean {
@@ -369,6 +376,9 @@ class JobRegistry implements JobState {
         }
         while (record.state !== "done") { signal?.throwIfAborted(); await this.#changed(signal); }
         signal?.throwIfAborted();
+        // The current wait observes the job before this boundary retires it.
+        // Later PID waits use the final process status instead of pipefail.
+        const saved = this.savedStatus(record.handle);
         if (!record.saved) this.retireNotified();
         record.notified = true;
         if (this.#canRetire(record)) {
@@ -377,7 +387,7 @@ class JobRegistry implements JobState {
         }
         this.#removeReady(record);
         if ("handle" in target) this.#unlist(record);
-        outcome = record.outcome!;
+        outcome = saved === undefined ? record.outcome! : Object.freeze({ kind: "status", status: saved });
         if (outcome.kind === "failure") failure ??= outcome;
         this.#notify();
       }

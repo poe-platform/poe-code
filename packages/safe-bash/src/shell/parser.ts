@@ -440,6 +440,7 @@ class Lexer {
   conditionalPattern: "pattern" | "regex" | undefined;
   braceReplay?: ReadonlyMap<number, ShellValue>;
   completionWordList = false;
+  expandedSubscript = false;
   readonly hasBrace: boolean;
   readonly singleLine: boolean;
   readonly documents: HereDocument[] = [];
@@ -940,7 +941,12 @@ class Lexer {
         parts.push({ kind: "process-substitution", direction, script, line, sourceLine: script.line ?? line, quoted: true });
         continue;
       }
-      if (current === "$" && this.source[this.position + 1] === "'" && !enclosingQuoted) {
+      if (this.expandedSubscript && !enclosingQuoted && current === "$" && ["'", '"'].includes(this.source[this.position + 1] ?? "")) {
+        // Unset receives an expanded operand: remove its quotes without
+        // treating dollar-prefixed quotes as fresh ANSI-C or locale syntax.
+        text("$", false);
+        this.position++;
+      } else if (current === "$" && this.source[this.position + 1] === "'" && !enclosingQuoted) {
         plain = false;
         this.unprintedWords++;
         const start = this.position;
@@ -2207,8 +2213,9 @@ export function parseIndexedDeclaration(source: string, budget: ParseBudget, byt
   };
 }
 
-export function parseArraySubscript(source: string, budget: ParseBudget, byteLocale = false, depth = 0, byteSource = false, syntax: CapturedShellSyntax = defaultSyntax, extglob = false): Word {
+export function parseArraySubscript(source: string, budget: ParseBudget, byteLocale = false, depth = 0, byteSource = false, syntax: CapturedShellSyntax = defaultSyntax, extglob = false, expanded = false): Word {
   const lexer = new Lexer(budget, source, depth, [], 0, byteLocale, undefined, false, undefined, 0, false, undefined, byteSource, syntax, undefined, extglob);
+  lexer.expandedSubscript = expanded;
   return lexer.word("\0");
 }
 

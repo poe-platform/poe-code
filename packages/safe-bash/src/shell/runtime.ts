@@ -12445,9 +12445,22 @@ export class Runtime {
           const elementReference = !args[argument]!.includes("[");
           if (binding?.associative) {
             const original = getCommandArguments(context).values[argument]!;
-            const index = typeof original === "string"
-              ? await this.arrayIndex(binding, { decimal: selector, source: selector }, state, context, binding.owner)
-              : await binding.keyIndex(shellValueFromBytes(shellValueBytes(original, context[valueScope]).subarray(args[argument]!.indexOf("[") + 1, shellValueByteLength(original) - 1), context[valueScope]), binding.owner, this.signal);
+            const raw = typeof original !== "string";
+            const source = raw
+              ? latin1Text(shellValueBytes(original, context[valueScope]).subarray(args[argument]!.indexOf("[") + 1, shellValueByteLength(original) - 1))
+              : selector;
+            let word: Word;
+            try {
+              word = parseArraySubscript(source, this.budget.parsing, byteLocale(state.variables), state.depth, raw, state.extensions?.syntax, !!state.extglob, true);
+            } catch (error) {
+              if (!(error instanceof ShellSyntaxError) || (!error.unclosedQuote && error.reason !== "Trailing escape")) throw error;
+              if (variables) {
+                await this.diagnostic(context, concatShellValues(["unset: `", original, "': not a valid identifier"], context[valueScope]));
+                status = 1;
+              }
+              continue;
+            }
+            const index = await this.arrayIndex(binding, { decimal: selector, word }, state, context, binding.owner);
             if (index !== undefined) await this.unsetIndexed(state, base, index);
             continue;
           } else if (selector === "@" || selector === "*") {

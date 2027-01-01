@@ -98,7 +98,7 @@ it("keeps the OpenSSL Wasm loader conditional in the command package", async () 
   expect(Object.values(bundle.metafile!.outputs).flatMap(output => output.imports))
     .toEqual([{path: "#openssl-wasm", kind: "import-statement", external: true}]);
   const manifest = JSON.parse(readFileSync(new URL("../packages/safe-bash-command-openssl/package.json", import.meta.url), "utf8"));
-  expect(manifest.imports["#openssl-wasm"]).toEqual({workerd: "./dist/module.workerd.js", default: "./dist/module.js"});
+  expect(manifest.imports["#openssl-wasm"]).toEqual({workerd: "./dist/module.workerd.js", browser: "./dist/module.js", node: "./dist/module.node.js", default: "./dist/module.js"});
   for (const target of Object.values(manifest.imports["#openssl-wasm"]) as string[])
     expect(existsSync(new URL("../packages/safe-bash-command-openssl/" + target, import.meta.url))).toBe(true);
 });

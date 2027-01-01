@@ -66,7 +66,7 @@ it("keeps the OpenPGP Wasm loader conditional in the command package", async () 
       {path: "@poe-code/safe-fs/runtime-core", kind: "import-statement", external: true},
       {path: "@poe-code/safe-fs/contracts", kind: "import-statement", external: true}]));
   const manifest = JSON.parse(readFileSync(new URL("../packages/safe-bash-command-gpg/package.json", import.meta.url), "utf8"));
-  expect(manifest.imports["#gpg-wasm"]).toEqual({workerd: "./dist/module.workerd.js", default: "./dist/module.js"});
+  expect(manifest.imports["#gpg-wasm"]).toEqual({workerd: "./dist/module.workerd.js", browser: "./dist/module.js", node: "./dist/module.node.js", default: "./dist/module.js"});
   for (const target of Object.values(manifest.imports["#gpg-wasm"]) as string[])
     expect(existsSync(new URL("../packages/safe-bash-command-gpg/" + target, import.meta.url))).toBe(true);
 });

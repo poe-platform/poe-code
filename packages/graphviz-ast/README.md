@@ -19,7 +19,7 @@ flowchart LR
 | `serializeDot(graph)`              | Write an editable DOT AST back to DOT                                              |
 | `layoutGraph(graph, options?)`     | Resolve graph semantics and calculate nodes, clusters, edge paths and bounds       |
 | `labelSize(attributes)`          | Measure resolved plain or HTML labels for custom placement                         |
-| `renderSvg(layout, maxOutputBytes?)`                | Render graph geometry and labels as SVG                                            |
+| `renderSvg(layout, maxOutputBytes?, checkBudget?, options?)` | Render graph geometry and labels as SVG                                     |
 | `optimizeSvg(svg, { precision? })` | Apply SVGO 4 default optimizations to styles, IDs, colors, shapes and paths    |
 
 ## Get started
@@ -38,6 +38,8 @@ const svg = optimizeSvg(renderSvg(geometry), { precision: 2 });
 ```
 
 ## Usage notes
+
+Pass `{ drawingStyle }` as the fourth `renderSvg` argument to transform the complete SVG with a reusable `{ readonly styleSvg: (svg: string) => string }` object. Omitting it preserves the original output. Layout inputs remain unchanged, and styled output obeys the same UTF-8 byte limit and budget callback.
 
 Set node `peripheries=0` to hide the outline while keeping its fill and label, or `peripheries=2` / `3` for additional outlines. Explicit values override multi-outline shape defaults such as `doublecircle`; up to 256 outlines are supported.
 

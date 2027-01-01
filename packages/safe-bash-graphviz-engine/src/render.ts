@@ -2,7 +2,6 @@ import {
   parseDot,
   serializeDot,
   layoutGraph,
-  renderSvg,
   graphOutputSize,
   labelSize,
   type DotGraph,
@@ -13,7 +12,8 @@ import {
   type GraphLayout,
   type Point
 } from "@poe-code/graphviz-ast";
-import { UsageError, type GraphvizLimits } from "./common.js";
+import { UsageError, type GraphvizLimits, type GraphvizCommandsOptions } from "./common.js";
+import { renderSvg } from "./svg.js";
 import { positionedGraph } from "./positioned.js";
 import { circoPositions } from "./circo.js";
 import { sfdpPositions } from "./sfdp.js";
@@ -219,7 +219,7 @@ export async function renderGraph(
   source: string | DotGraph,
   format: string,
   layout: string,
-  options: LayoutOptions,
+  options: LayoutOptions & Pick<GraphvizCommandsOptions, "drawingStyle">,
   limits: GraphvizLimits,
   signal?: AbortSignal,
   invertY = false,
@@ -408,19 +408,25 @@ export async function renderGraph(
     return output(
       new TextEncoder().encode(imageMap(graph, format, limits.maxOutputBytes, checkBudget))
     );
+  const namespace = ' xmlns="http://www.w3.org/2000/svg"';
+  if (options.drawingStyle) {
+    // The styled string and its byte validation overlap the original SVG.
+    reserve?.(4 * (format === "svg_inline" ? limits.maxOutputBytes + namespace.length
+      : format === "svg" ? limits.maxOutputBytes : 16777216));
+    signal?.throwIfAborted();
+  }
   if (format === "svg_inline") {
     // The shared renderer already omits the XML prolog. Upstream inline SVG
     // also omits the root namespace; admit both the original and sliced text.
-    const namespace = ' xmlns="http://www.w3.org/2000/svg"';
     reserve?.(2 * limits.maxOutputBytes + 8 * namespace.length);
-    const svg = renderSvg(graph, limits.maxOutputBytes + namespace.length, checkBudget);
+    const svg = renderSvg(graph, limits.maxOutputBytes + namespace.length, checkBudget, options);
     return output(new TextEncoder().encode(svg.replace(namespace, "")));
   }
   // PDF page dimensions are physical points; dpi only affects SVG and bitmap devices.
   if (format === "pdf") graph.attributes.dpi = "96";
   // Converted devices enforce their byte limit on the encoded output.
   const svg = new TextEncoder().encode(
-    renderSvg(graph, format === "svg" ? limits.maxOutputBytes : undefined, checkBudget)
+    renderSvg(graph, format === "svg" ? limits.maxOutputBytes : undefined, checkBudget, options)
   );
   if (format === "svg") return output(svg);
   if (format === "pdf") {

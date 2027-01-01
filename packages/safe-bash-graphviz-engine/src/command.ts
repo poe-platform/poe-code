@@ -254,7 +254,7 @@ export function layoutCommand(name: string, options: GraphvizCommandsOptions): C
                         graph,
                         job.format,
                         layout,
-                        { checkBudget },
+                        { checkBudget, ...(options.drawingStyle ? { drawingStyle: options.drawingStyle } : {}) },
                         { ...limits, maxOutputBytes: limits.maxOutputBytes - size },
                         context.signal,
                         invertY,

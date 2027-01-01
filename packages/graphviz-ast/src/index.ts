@@ -10,6 +10,7 @@ export type {
   LayoutOptions
 } from "./layout.js";
 export { renderSvg } from "./svg.js";
+export type { SvgRenderOptions } from "./svg.js";
 export { optimizeSvg } from "./optimizer.js";
 export { graphOutputSize } from "./output-size.js";
 export { labelSize } from "./metrics.js";

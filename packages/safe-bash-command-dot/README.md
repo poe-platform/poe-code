@@ -30,6 +30,8 @@ const result = await shell.exec("dot -Tsvg /graph.dot -o /graph.svg");
 console.log(result.exitCode, result.stdout);
 ```
 
+Hosts can pass `dotCommands({ drawingStyle })`, where `drawingStyle` exposes a readonly `styleSvg(svg: string): string` function. It styles SVG output and SVG intermediates for PDF/raster conversion; omitting it preserves the original output. Styled bytes count toward the command's output limits before any files are written.
+
 ## Behavior and limits
 
 The default output is attributed DOT with layout geometry. Use `-Tformat` to select an output:

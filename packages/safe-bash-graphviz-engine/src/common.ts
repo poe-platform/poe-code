@@ -20,6 +20,7 @@ export interface GraphvizLimits {
 export interface GraphvizCommandsOptions {
   readonly replace?: boolean;
   readonly limits?: Partial<GraphvizLimits>;
+  readonly drawingStyle?: { readonly styleSvg: (svg: string) => string };
 }
 export class UsageError extends Error {}
 export function settings(options: GraphvizCommandsOptions): GraphvizLimits {

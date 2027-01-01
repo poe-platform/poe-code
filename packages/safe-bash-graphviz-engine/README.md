@@ -33,6 +33,8 @@ printf "digraph { input -> transform -> output }" | dot -Tsvg > flow.svg
 
 Applications normally use the [dot](../safe-bash-command-dot/README.md) and [neato](../safe-bash-command-neato/README.md) plugins. Internal consumers can use `renderGraph` and the command options exported by this workspace.
 
+Pass `drawingStyle: { styleSvg(svg) { return svg; } }` in `renderGraph` or command options to style SVG output and the SVG used for PDF/raster conversion. The public `renderSvg` accepts `{ drawingStyle }` as its fourth argument. Omission preserves the original output; styled output still obeys byte limits and owner budgets. Styles receive the complete SVG without changing layout inputs.
+
 Consumers that only need bounded input/output, diagnostics, settings, or plugin registration can import those helpers and their types from `safe-bash-graphviz-engine/common` without loading graph layout and rendering. The root entry re-exports the same helpers and `UsageError` class.
 
 ## Behavior and limits

@@ -211,8 +211,17 @@ function record(node: LayoutNode, horizontal: boolean): string {
     horizontal
   );
 }
+export interface SvgRenderOptions {
+  readonly drawingStyle?: { readonly styleSvg: (svg: string) => string };
+}
+
 /** Render geometry without platform fonts, DOM or native Graphviz. */
-export function renderSvg(layout: GraphLayout, maxOutputBytes = 16 * 1024 * 1024, checkBudget?: () => void): string {
+export function renderSvg(
+  layout: GraphLayout,
+  maxOutputBytes = 16 * 1024 * 1024,
+  checkBudget?: () => void,
+  options: SvgRenderOptions = {}
+): string {
   checkBudget?.();
   const output = graphOutputSize(layout);
   const content: string[] = [];
@@ -357,5 +366,12 @@ export function renderSvg(layout: GraphLayout, maxOutputBytes = 16 * 1024 * 1024
       )
     );
   append("</g></svg>");
-  return content.join("");
+  const svg = content.join("");
+  if (!options.drawingStyle) return svg;
+  checkBudget?.();
+  const styled = options.drawingStyle.styleSvg(svg);
+  checkBudget?.();
+  if (styled.length > maxOutputBytes || encoder.encode(styled).length > maxOutputBytes)
+    throw new RangeError("output byte limit exceeded");
+  return styled;
 }

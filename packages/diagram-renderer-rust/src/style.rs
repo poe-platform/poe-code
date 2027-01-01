@@ -96,6 +96,40 @@ mod tests {
             "{result}"
         );
     }
+
+    #[test]
+    fn rounds_real_renderer_nodes_and_preserves_graphviz_arrows() {
+        let svg = "<svg viewBox='0 0 100 60'><g class='graph'><rect x='0' y='0' width='100' height='60' fill='white'/><g class='edge'><polygon fill='#637f96' points='90,30 84,28 84,32'/></g><g class='node'><rect fill='#edf5ff' stroke='#7495b8' stroke-width='0.938' x='10' y='10' width='80' height='40' rx='6'/><text font-family='Helvetica' fill='#203c58'>Hello</text></g></g></svg>";
+        let result = DrawingStyle::sketch().apply(svg.into(), 10000).unwrap();
+        assert!(
+            result.contains("<rect x='0' y='0' width='100' height='60' fill=\"#fffdf7\"/>"),
+            "{result}"
+        );
+        assert!(
+            result.contains("<polygon fill=\"#20232b\" points='90,30 84,28 84,32'/>"),
+            "{result}"
+        );
+        assert!(
+            result.contains("M 16 10 Q 50 9.06 84 10 Q 90 10 90 16"),
+            "{result}"
+        );
+        assert!(result.contains("font-family=\"Chalkboard SE"));
+        assert!(result.contains("stroke-width=\"2\""));
+        assert!(!result.contains("stroke-width='0.938'"));
+        assert!(!result.contains("rx="));
+    }
+
+    #[test]
+    fn rounded_rect_radii_follow_svg_fallback_and_clamping() {
+        let style = DrawingStyle::sketch();
+        let result = style.apply("<svg><rect x='0' y='0' width='20' height='10' ry='30'/><rect x='30' width='20' height='10' rx='0' ry='4'/></svg>".into(), 10000).unwrap();
+        assert!(
+            result.contains("M 10 0 Q 10 0 10 0 Q 20 0 20 5"),
+            "{result}"
+        );
+        assert!(result.contains("M 30 0 Q "));
+        assert!(result.contains(" 50 0 Q "));
+    }
 }
 
 /// Presentation applied only to trusted SVG emitted by the diagram renderers.
@@ -150,7 +184,7 @@ impl DrawingStyle {
         let mut out = String::with_capacity(svg.len());
         let mut cursor = 0;
         let mut state = self.seed;
-        let mut stack: Vec<(&str, bool, bool, Option<&str>)> = Vec::new();
+        let mut stack: Vec<Frame<'_>> = Vec::new();
         while let Some(relative) = svg[cursor..].find('<') {
             let start = cursor + relative;
             append(&mut out, &svg[cursor..start], limit)?;
@@ -168,10 +202,10 @@ impl DrawingStyle {
                 .map_or(tag.len(), |n| name_start + n);
             let name = &tag[name_start..name_end];
             if closing {
-                let converted = stack.pop().is_some_and(|(_, _, converted, _)| converted);
+                let converted = stack.pop().is_some_and(|frame| frame.converted);
                 append(&mut out, if converted { "</path>" } else { tag }, limit)?;
             } else {
-                let protected = stack.last().is_some_and(|(_, p, _, _)| *p)
+                let protected = stack.last().is_some_and(|frame| frame.protected)
                     || matches!(
                         name,
                         "title"
@@ -195,8 +229,9 @@ impl DrawingStyle {
                             && a.value == "0")
                 });
                 let canvas = name == "rect"
-                    && stack.len() == 1
-                    && stack[0].0 == "svg"
+                    && stack
+                        .last()
+                        .is_some_and(|frame| frame.name == "svg" || frame.graph)
                     && attrs.iter().any(|a| {
                         a.name == "fill"
                             && matches!(
@@ -204,17 +239,28 @@ impl DrawingStyle {
                                 "white" | "#fff" | "#ffffff" | "#f8fafc"
                             )
                     })
-                    && !attrs.iter().any(|a| {
-                        matches!(
-                            a.name,
-                            "x" | "y" | "id" | "data-id" | "stroke" | "class" | "style"
-                        )
-                    });
+                    && !attrs
+                        .iter()
+                        .any(|a| matches!(a.name, "id" | "data-id" | "stroke" | "class" | "style"))
+                    && attrs
+                        .iter()
+                        .filter(|a| matches!(a.name, "x" | "y"))
+                        .all(|a| a.value.parse::<f64>() == Ok(0.));
                 let inherited_fill = attrs
                     .iter()
                     .find(|a| a.name == "fill")
                     .map(|a| a.value)
-                    .or_else(|| stack.last().and_then(|f| f.3));
+                    .or_else(|| stack.last().and_then(|f| f.fill));
+                let edge = stack.last().is_some_and(|frame| frame.edge)
+                    || attrs.iter().any(|a| {
+                        a.name == "class"
+                            && a.value
+                                .split_ascii_whitespace()
+                                .any(|c| matches!(c, "edge" | "mmdc-edge"))
+                    });
+                let graph = attrs.iter().any(|a| {
+                    a.name == "class" && a.value.split_ascii_whitespace().any(|c| c == "graph")
+                });
                 let (changed, converted) = if protected || hit {
                     (tag.to_string(), false)
                 } else {
@@ -226,11 +272,19 @@ impl DrawingStyle {
                         &mut state,
                         canvas,
                         inherited_fill,
+                        edge && name == "polygon",
                     )
                 };
                 append(&mut out, &changed, limit)?;
                 if !tag.trim_end_matches('>').trim_end().ends_with('/') {
-                    stack.push((name, protected, converted, inherited_fill));
+                    stack.push(Frame {
+                        name,
+                        protected,
+                        converted,
+                        fill: inherited_fill,
+                        edge,
+                        graph,
+                    });
                 }
             }
             cursor = end;
@@ -248,15 +302,15 @@ impl DrawingStyle {
         state: &mut u32,
         canvas: bool,
         inherited_fill: Option<&str>,
+        arrow: bool,
     ) -> (String, bool) {
         let get = |key: &str| attrs.iter().find(|a| a.name == key).map(|a| a.value);
-        // CSS and rounded rectangles can carry geometry that a path cannot reproduce.
+        // Keep authored CSS geometry and arrowhead attachment points intact.
         let path = if !canvas
+            && !arrow
             && self.roughness > 0.
             && get("style").is_none()
             && get("class").is_none()
-            && get("rx").is_none()
-            && get("ry").is_none()
         {
             shape_path(name, attrs, self.roughness, state)
         } else {
@@ -270,7 +324,7 @@ impl DrawingStyle {
             out.push_str(&tag[cursor..attr.start]);
             let geometry = converted
                 && match name {
-                    "rect" => matches!(attr.name, "x" | "y" | "width" | "height"),
+                    "rect" => matches!(attr.name, "x" | "y" | "width" | "height" | "rx" | "ry"),
                     "line" => matches!(attr.name, "x1" | "y1" | "x2" | "y2"),
                     "polygon" => attr.name == "points",
                     _ => false,
@@ -291,12 +345,22 @@ impl DrawingStyle {
                     "fill" if matches!(name, "text" | "tspan") && default_ink(&color) => {
                         self.ink.as_deref()
                     }
+                    "fill" if matches!(name, "path" | "polygon") && default_ink(&color) => {
+                        self.ink.as_deref()
+                    }
                     "fill" if default_fill(&color) => self.fill.as_deref(),
                     "font-family" if default_font(attr.value) => self.font_family.as_deref(),
                     _ => None,
                 };
                 if let Some(value) = replacement {
                     attribute(&mut out, attr.name, value);
+                } else if name == "rect"
+                    && !canvas
+                    && attr.name == "stroke-width"
+                    && matches!(attr.value, "0.938" | "1.25")
+                    && self.stroke_width.is_some()
+                {
+                    attribute(&mut out, attr.name, &number(self.stroke_width.unwrap()));
                 } else {
                     out.push_str(&tag[attr.start..attr.end]);
                 }
@@ -357,6 +421,15 @@ impl DrawingStyle {
         out.push_str(&tag[cursor..]);
         (out, converted)
     }
+}
+
+struct Frame<'a> {
+    name: &'a str,
+    protected: bool,
+    converted: bool,
+    fill: Option<&'a str>,
+    edge: bool,
+    graph: bool,
 }
 
 fn append(out: &mut String, value: &str, limit: usize) -> Result<(), String> {
@@ -488,6 +561,7 @@ fn default_fill(color: &str) -> bool {
 fn default_font(font: &str) -> bool {
     let font = font.to_ascii_lowercase();
     font == "arial"
+        || font == "helvetica"
         || font == "sans-serif"
         || font == "serif"
         || font.contains("arial,")
@@ -532,6 +606,45 @@ fn shape_path(
             if w <= 0. || h <= 0. {
                 return None;
             }
+            let has_rx = attrs.iter().any(|a| a.name == "rx");
+            let has_ry = attrs.iter().any(|a| a.name == "ry");
+            let rx = get(if has_rx { "rx" } else { "ry" }, Some(0.))?;
+            let ry = get(if has_ry { "ry" } else { "rx" }, Some(0.))?;
+            if rx < 0. || ry < 0. {
+                return None;
+            }
+            let (rx, ry) = (rx.min(w / 2.), ry.min(h / 2.));
+            if rx > 0. && ry > 0. {
+                let sides = [
+                    ((x + rx, y), (x + w - rx, y), (x + w, y), (x + w, y + ry)),
+                    (
+                        (x + w, y + ry),
+                        (x + w, y + h - ry),
+                        (x + w, y + h),
+                        (x + w - rx, y + h),
+                    ),
+                    (
+                        (x + w - rx, y + h),
+                        (x + rx, y + h),
+                        (x, y + h),
+                        (x, y + h - ry),
+                    ),
+                    ((x, y + h - ry), (x, y + ry), (x, y), (x + rx, y)),
+                ];
+                let mut d = format!("M {} {}", number(x + rx), number(y));
+                for (a, b, corner, end) in sides {
+                    bow(&mut d, a, b, roughness, state);
+                    d.push_str(&format!(
+                        " Q {} {} {} {}",
+                        number(corner.0),
+                        number(corner.1),
+                        number(end.0),
+                        number(end.1)
+                    ));
+                }
+                d.push_str(" Z");
+                return Some(d);
+            }
             (vec![(x, y), (x + w, y), (x + w, y + h), (x, y + h)], true)
         }
         "polygon" => {
@@ -563,29 +676,32 @@ fn shape_path(
     };
     for i in 0..count {
         let (a, b) = (points[i], points[(i + 1) % points.len()]);
-        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
-        let length = dx.hypot(dy);
-        *state = state.wrapping_mul(1664525).wrapping_add(1013904223);
-        let offset =
-            (*state as f64 / 4294967296. - 0.5) * 2. * (length * 0.04).min(roughness * 1.5);
-        let (cx, cy) = if length == 0. {
-            a
-        } else {
-            (
-                (a.0 + b.0) / 2. - dy / length * offset,
-                (a.1 + b.1) / 2. + dx / length * offset,
-            )
-        };
-        d.push_str(&format!(
-            " Q {} {} {} {}",
-            number(cx),
-            number(cy),
-            number(b.0),
-            number(b.1)
-        ));
+        bow(&mut d, a, b, roughness, state);
     }
     if closed {
         d.push_str(" Z");
     }
     Some(d)
+}
+
+fn bow(d: &mut String, a: (f64, f64), b: (f64, f64), roughness: f64, state: &mut u32) {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let length = dx.hypot(dy);
+    *state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+    let offset = (*state as f64 / 4294967296. - 0.5) * 2. * (length * 0.04).min(roughness * 1.5);
+    let (cx, cy) = if length == 0. {
+        a
+    } else {
+        (
+            (a.0 + b.0) / 2. - dy / length * offset,
+            (a.1 + b.1) / 2. + dx / length * offset,
+        )
+    };
+    d.push_str(&format!(
+        " Q {} {} {} {}",
+        number(cx),
+        number(cy),
+        number(b.0),
+        number(b.1)
+    ));
 }

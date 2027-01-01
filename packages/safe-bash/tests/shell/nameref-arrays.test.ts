@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setup } from "./helpers.js";
 import { basicCommands } from "../../src/commands/basic.js";
-import { predicateCommands } from "../../src/commands/predicates.js";
 
 const cases = [
   ['a=1; b=2; c=3; declare -n r; for r in a b c; do r=$((r+10)); done; args "$a" "$b" "$c" "${!r}"', ["11", "12", "13", "c"]],
@@ -52,7 +51,7 @@ const cases = [
   ['declare -A a; a[key]=10; declare -n r="a[key]"; ((r+=5)); args "$r"; unset r; [[ ! -v r ]]', ["15"]],
   ['f(){ local -n r="a[1]"; r=Z; }; a=(a b c); f; args "${a[*]}"', ["a Z c"]],
   ['a=(10 20 30); declare -n r="a[1]"; args "$((r+5))"; ((r=99)); args "${a[*]}"', '["25"]["10 99 30"]'],
-  ['a=(a b c); declare -n r="a[1]"; [[ -v r ]] || exit 9; unset r; args "${!a[@]}" "${a[*]}"; [[ ! -v r ]]', ["0", "2", "a c"]],
+  ['a=(a b c); declare -n r="a[1]"; [[ ! -v r ]] || exit 9; unset r; args "${!a[@]}" "${a[*]}"; [[ ! -v r ]]', ["0", "2", "a c"]],
   ['a=(a b c); i=1; declare -n r="a[i]"; unset r; args "${!a[@]}" "${a[*]}"; [[ ! -v r ]]', ["0", "2", "a c"]],
   ['a=(a b c); declare -n r="a[-1]"; unset r; args "${!a[@]}" "${a[*]}" "$r"', ["0", "1", "a b", "b"]],
   ['a=(a b c); declare -n r="a[1]"; args "$r" "${r^^}" "${r@Q}" "${r:-default}"; unset r; args "${r:-default}"', '["b","B","\'b\'","b"]["default"]'],
@@ -63,18 +62,6 @@ const cases = [
   ['declare -A a; a[foo]=bar; declare -n r=a; args "${r[foo]}" "${#r[@]}" "${#r[*]}" "${r[@]}" "${r[*]}"', ["bar", "1", "1", "bar", "bar"]],
   ['a=([2]=two [5]="five words"); declare -n r=a; declare -n s=r; args "${s[-1]}" "${!s[@]}"', ["five words", "2", "5"]],
 ] as const;
-
-for (const command of ["test -v r", "[ -v r ]", "[[ -v r ]]"]) {
-  test(`element nameref presence: ${command}`, async context => {
-    const { shell, commands } = setup();
-    for (const definition of predicateCommands()) commands.register(definition);
-    context.after(() => shell.dispose());
-    const result = await shell.exec(`a=(a ''); declare -n r='a[1]'; ${command} || exit 9; unset r; ${command}; args "$?"`);
-    assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal(result.stderr, "");
-    assert.deepEqual(JSON.parse(result.stdout), ["1"]);
-  });
-}
 
 for (const [source, expected] of cases) {
   test(`nameref array expansion: ${source}`, async context => {

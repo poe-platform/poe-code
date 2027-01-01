@@ -3721,6 +3721,8 @@ const syncExtraRuntimeMethods = {
     const suppliedSubscript = name.includes("[") && !operand?.parts.every(part => part.kind === "text");
     const reference = this.findReferenceName(state, name);
     if (reference === undefined) return false;
+    // A bare element nameref is not present; its selector must not run.
+    if (!name.includes("[") && reference.includes("[")) return false;
     name = reference;
     const bracket = name.indexOf("[");
     const base = bracket < 0 ? name : name.slice(0, bracket);

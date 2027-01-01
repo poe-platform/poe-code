@@ -121,7 +121,8 @@ for (const form of ["conditional", "test", "bracket"] as const) {
         : form === "test" ? `test -v ${operand}` : `[ -v ${operand} ]`;
       const result = await shell.exec(`declare -A map; key='a$b'; map["$key"]=value; declare -n ref='${target}'; ${predicate}`);
       assert.equal(result.stderr, "");
-      assert.equal(result.exitCode, 0);
+      // GNU Bash 5.2.21/5.3.15: a bare element nameref is not present.
+      assert.equal(result.exitCode, target === "map" ? 0 : 1);
     });
   }
 }

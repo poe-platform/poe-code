@@ -3834,6 +3834,8 @@ export class Runtime {
     const suppliedSubscript = name.includes("[") && !operand?.parts.every(part => part.kind === "text");
     const reference = this.findReferenceName(state, name);
     if (reference === undefined) return false;
+    // A bare element nameref is not present; its selector must not run.
+    if (!name.includes("[") && reference.includes("[")) return false;
     name = reference;
     const bracket = name.indexOf("[");
     const base = bracket < 0 ? name : name.slice(0, bracket);
@@ -3844,7 +3846,7 @@ export class Runtime {
     if (!binding?.associative && (selector === "@" || selector === "*")) return length !== undefined ? length > 0 : binding ? binding.values.size > 0 : this.variable(state, base) !== undefined;
     const store = requireArrays(state);
     try {
-      // A literal conditional operand or nameref still needs subscript expansion.
+      // A literal conditional operand still needs subscript expansion.
       // Preserve keys already produced by operand expansion as literal values.
       const index = binding?.associative && suppliedSubscript
         ? await binding.keyIndex(selector, store.owner, this.signal)

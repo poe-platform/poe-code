@@ -1,10 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createDrawingStyle, defaultStyle } from "../../src/diagram-style.js";
+import { createDrawingStyle, defaultStyle, sketchStyle } from "../../src/diagram-style.js";
 import * as falstad from "../../src/commands/falstad/index.js";
 import * as browser from "../../src/commands/falstad/browser.js";
 
 const source = "R 0 0 -32 0 0 0 40 5 0\nr 0 0 100 0 0 1000\ng 100 0 100 16 0";
+
+test("the published sketch preset embeds Gallery Ink in standalone diagrams", () => {
+  const svg = '<svg><text x="3" y="18">Gallery</text></svg>';
+  assert.equal(defaultStyle.styleSvg(svg), svg);
+  assert.match(sketchStyle.fontFamily ?? "", /^Gallery Ink,/);
+  assert.match(sketchStyle.styleSvg(svg), /@font-face/);
+});
 
 for (const [name, entry] of [["falstad", falstad], ["falstad/browser", browser]] as const) {
   test(`${name} accepts the aggregate drawing style API`, () => {

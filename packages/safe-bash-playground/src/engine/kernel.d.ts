@@ -1,5 +1,6 @@
 declare module "virtual:safe-bash-kernel" {
-  export { createFalstadCommands } from "safe-bash-command-falstad";
+  // The browser build resolves command contracts from its installed shell runtime.
+  export function createFalstadCommands(options?: import("safe-bash-command-falstad").FalstadCommandsOptions): ReturnType<typeof import("@poe-platform/safe-bash").createAgentCommands>;
   export { createFilesystemHost, createFilesystemClient, encodeWorkerFailure, decodeWorkerFailure } from "@poe-platform/safe-bash/worker-filesystem";
   export {
     createMemoryFuseFileSystem,

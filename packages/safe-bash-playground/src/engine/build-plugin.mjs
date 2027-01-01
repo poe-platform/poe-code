@@ -82,6 +82,14 @@ export async function buildBrowserEngine(options = {}) {
         contents: `export * from ${JSON.stringify(filesystem)};`,
         resolveDir: directory
       }));
+      builder.onResolve({ filter: /^(?:safe-bash-contracts(?:\/|$)|@(?:poe-code|poe-platform)\/safe-fs\/)/ }, (args) => {
+        if (args.pluginData?.canonicalRuntime) return;
+        return builder.resolve(args.path.replace(/^@poe-code\/safe-fs/, "@poe-platform/safe-fs"), {
+          kind: args.kind,
+          resolveDir: bash,
+          pluginData: { canonicalRuntime: true }
+        });
+      });
       builder.onResolve({ filter: /^node:/ }, (args) => ({
         path: resolveBrowserBuiltin(args.path, worker, polyfillsRoot, args.importer)
       }));

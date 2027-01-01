@@ -2483,6 +2483,7 @@ function initializeDataMeasurement(
           }
           const snapshot = value.channel.snapshot();
           usage += snapshot.sent.length;
+          if (snapshot.keptTargets !== undefined) visit(snapshot.keptTargets, depth + 1);
           for (const completion of snapshot.sent) visit(completion.value, depth + 1);
           break entry;
         }

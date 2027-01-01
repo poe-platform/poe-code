@@ -1,6 +1,7 @@
 import {fatalRejectionCleanup} from "./promise-tracker.js";
 import { enterRunningState } from "./running-state.js";
-import { createResumableJobContext } from "./jobs.js";
+import { createResumableJobContext, keepJobTarget } from "./jobs.js";
+import type { Budget } from "./budget.js";
 
 export const executionCheckpoint = Symbol("execution checkpoint");
 export const executionAwait = Symbol("joined host await");
@@ -22,6 +23,7 @@ export type GeneratorChannelResult = IteratorResult<unknown> & { yieldedResult?:
 export type GeneratorChannelSnapshot = {
   yieldNodeId?: number;
   sent: GeneratorCompletion[];
+  keptTargets?: Array<object | symbol>;
 };
 
 type Deferred<T> = {
@@ -46,6 +48,7 @@ export function createGeneratorChannel(
   const resumeJob = createResumableJobContext();
   const sent: GeneratorCompletion[] = [];
   let yieldNodeId: number | undefined;
+  let checkpoint = false;
   function startBody(): void {
     let bodyPromise: Promise<unknown>;
     try {bodyPromise = body(yieldValue);}
@@ -72,6 +75,7 @@ export function createGeneratorChannel(
   async function yieldValue(value?: unknown, nodeId?: number, yieldedResult?: unknown): Promise<GeneratorCompletion> {
     resume = deferred<GeneratorCompletion>();
     yieldNodeId = nodeId;
+    checkpoint = yieldedResult === executionCheckpoint;
     state = "suspended";
     signal.resolve({ type: "yield", value, yieldedResult, ...(fatalRejectionCleanup.getStore() === true ? {fatalCleanup: true} : {}) });
     return resume.promise;
@@ -134,14 +138,16 @@ export function createGeneratorChannel(
     throw: (error, record = true) => resumeJob.run(() => deliver({ type: "throw", value: error }, record)),
     snapshot: () => ({
       ...(yieldNodeId === undefined ? {} : { yieldNodeId }),
-      sent: sent.map((completion) => ({ ...completion }))
+      sent: sent.map((completion) => ({ ...completion })),
+      ...(state === "suspended" && checkpoint ? {keptTargets: resumeJob.snapshotKeptTargets()} : {})
     })
   };
 }
 
 export function restoreGeneratorChannel(
   body: Parameters<typeof createGeneratorChannel>[0],
-  snapshot: GeneratorChannelSnapshot
+  snapshot: GeneratorChannelSnapshot,
+  budget?: Budget
 ): GeneratorChannel {
   const channel = createGeneratorChannel(body);
   const sent = snapshot.sent.map((completion) => ({ ...completion }));
@@ -161,6 +167,12 @@ export function restoreGeneratorChannel(
     value?: unknown,
     record = true
   ): Promise<GeneratorChannelResult> => {
+    if (snapshot.keptTargets?.length) {
+      if (budget === undefined) throw new TypeError("Restoring job targets requires a budget.");
+      for (const target of snapshot.keptTargets) keepJobTarget(target, budget);
+      // Nested frames share this saved array. Adopt it once for the resumed job.
+      snapshot.keptTargets.length = 0;
+    }
     await ensureRestored();
     if (record) sent.push({
       type: method === "next" ? "normal" : method,
@@ -176,7 +188,8 @@ export function restoreGeneratorChannel(
     throw: (error, record) => deliver("throw", error, record),
     snapshot: () => ({
       yieldNodeId: restored ? channel.snapshot().yieldNodeId : snapshot.yieldNodeId,
-      sent: sent.map((completion) => ({ ...completion }))
+      sent: sent.map((completion) => ({ ...completion })),
+      keptTargets: restored ? channel.snapshot().keptTargets : snapshot.keptTargets
     })
   };
 

@@ -7557,7 +7557,12 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       reference(node.joinedAwait, ["pending-promise", "guest-promise"]);
       if (node.state !== "suspended" || node.checkpoint === true) throw new TypeError("Invalid joined host suspension.");
     }
-    fields(node, ["kind", "state", "astNodeId", "async", "scope", "closureScope", "sent"], ["suspendedScope", "yieldNodeId", "environment", "blockScopes", "finallyCompletions", "statementCompletions", "expressionStates", "objectState", "asyncFunction", "syncFrame", "executionRoot", "checkpoint", "joinedAwait", "driver", "awaitPhase", "dynamicSource", "resultPrototype", "realm", "sourceReference", "returnResolution", "completedNode"]);
+    fields(node, ["kind", "state", "astNodeId", "async", "scope", "closureScope", "sent"], ["suspendedScope", "yieldNodeId", "environment", "blockScopes", "finallyCompletions", "statementCompletions", "expressionStates", "objectState", "asyncFunction", "syncFrame", "executionRoot", "checkpoint", "keptTargets", "joinedAwait", "driver", "awaitPhase", "dynamicSource", "resultPrototype", "realm", "sourceReference", "returnResolution", "completedNode"]);
+    if (node.keptTargets !== undefined) {
+      if (node.state !== "suspended") throw new TypeError("Job targets require a suspended frame.");
+      for (const target of array(reference(node.keptTargets, ["array"]).items))
+        if (weakTarget(target) === undefined) throw new TypeError("Invalid kept job target.");
+    }
     sourceReference(node.sourceReference);
     if (node.completedNode !== undefined) {
       if (node.state !== "suspended" || node.syncFrame === undefined && node.checkpoint !== true && record(node.executionRoot ?? {}).checkpoint !== true ||

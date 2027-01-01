@@ -203,6 +203,7 @@ export type GuestHeapNode<T> =
       returnResolution?: {value:T;lookup?:T} | {resolve:T;frame:T};
       syncFrame?: {stack: string[]; callee?: T; parameters?: {args: T; index: number; rest?: T; initialize?: true}};
       checkpoint?: true;
+      keptTargets?: T;
       joinedAwait?: T;
       executionRoot?: {checkpoint?: true; strict?: boolean; script?: true; moduleInstantiated?: boolean; entryPointArgs?: number};
       resultPrototype?: T;
@@ -815,6 +816,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
         resolve: encode(origin.returnResolution.resolve), frame: encode(origin.returnResolution.frame)}}),
       ...(origin.syncFrame ? {syncFrame: {stack: [...origin.syncFrame.stack], ...(origin.syncFrame.callee === undefined ? {} : {callee: encode(origin.syncFrame.callee)}), ...(origin.syncFrame.parameters === undefined ? {} : {parameters: {index: origin.syncFrame.parameters.index, args: encode(origin.syncFrame.parameters.args), ...(origin.syncFrame.parameters.initialize ? {initialize: true as const} : {}), ...(origin.syncFrame.parameters.rest === undefined ? {} : {rest: encode(origin.syncFrame.parameters.rest)})}})}} : {}),
       ...(origin.checkpoint === undefined ? {} : {checkpoint: true as const}),
+      ...(channel.keptTargets?.length ? {keptTargets: encode(channel.keptTargets)} : {}),
       ...(origin.joinedAwait === undefined ? {} : {joinedAwait: encode(origin.joinedAwait)}),
       ...(origin.executionRoot === undefined ? {} : {executionRoot: {...origin.executionRoot}}),
       ...(generatorDriver === undefined ? {} : {driver: encode(generatorDriver)}),

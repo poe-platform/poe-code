@@ -2821,7 +2821,8 @@ function restoreGuestGenerator(
     context.restoredGeneratorExpressionStates = expressions;
     origin.expressionStates = expressions;
     if (serialized.state === "suspended")
-      Object.defineProperty(generator, "channel", { value: restoreGeneratorChannel(createBody, { sent, yieldNodeId: serialized.yieldNodeId }) });
+      Object.defineProperty(generator, "channel", { value: restoreGeneratorChannel(createBody, { sent, yieldNodeId: serialized.yieldNodeId,
+        ...(serialized.keptTargets === undefined ? {} : {keptTargets: deserializeValue(serialized.keptTargets, state) as Array<object | symbol>}) }, state.budget) });
     if (serialized.environment !== undefined) {
       context.functionEnvironment = {
         classInitializer: serialized.environment.classInitializer,

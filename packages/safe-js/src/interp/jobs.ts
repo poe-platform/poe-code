@@ -24,6 +24,7 @@ type ExecutionJob = {
   attribution?: ReadonlyMap<object, object | undefined>;
   prefixParent?: ExecutionJob;
   keptTargets?: Map<Budget, Set<object | symbol>>;
+  keptTargetsSnapshot?: Array<object | symbol>;
 };
 
 let activeJob: AsyncLocalStorage<ExecutionJob> | undefined;
@@ -209,6 +210,7 @@ export class SandboxJobQueue {
     if (!job.ownsExecution) return;
     for (const budget of job.keptTargets?.keys() ?? []) budget.setRetainedValues(job, undefined);
     job.keptTargets = undefined;
+    job.keptTargetsSnapshot = undefined;
     job.ownsExecution = false;
     this.running = false;
     this.advance();
@@ -333,15 +335,19 @@ export function keepJobTarget(target: object | symbol, budget: Budget): void {
     budget.setRetainedValues(job, () => retained);
   }
   targets.add(target);
+  job.keptTargetsSnapshot = undefined;
 }
 
 // A suspended frame keeps its AsyncLocalStorage record across native awaits.
 // Reconnect that record to the job which is currently resuming the frame.
-export function createResumableJobContext(): {run<T>(task: () => T): T; release(): void} {
+export function createResumableJobContext(): {run<T>(task: () => T): T; release(): void; snapshotKeptTargets(): Array<object | symbol> | undefined} {
   let frame: ExecutionJob | undefined;
+  let owner: ExecutionJob | undefined;
   return {run: task => {
     const parent = activeJob?.getStore();
     if (parent === undefined) return task();
+    owner = parent;
+    while (owner !== undefined && !owner.ownsExecution) owner = owner.prefixParent;
     frame ??= {queue: parent.queue, ownsExecution: false};
     // Reentry already belongs to this frame's execution ancestry. Reconnecting
     // it to its descendant would make prefix-owner lookup cycle forever.
@@ -354,6 +360,9 @@ export function createResumableJobContext(): {run<T>(task: () => T): T; release(
     return (activeJob ??= new AsyncLocalStorage<ExecutionJob>()).run(frame, task);
   }, release: () => {
     if (frame !== undefined) frame.queue.release(frame);
+  }, snapshotKeptTargets: () => {
+    if (owner?.keptTargets === undefined) return undefined;
+    return owner.keptTargetsSnapshot ??= [...new Set([...owner.keptTargets.values()].flatMap(targets => [...targets]))];
   }};
 }
 

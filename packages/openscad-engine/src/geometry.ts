@@ -124,6 +124,8 @@ function matchesDimension(geometry: Geometry, dimension: 2 | 3 | undefined, node
 
 function* combine(nodes: readonly SceneNode[], operation: "union" | "difference" | "intersection" | "points", context: BuildContext, depth: number, dimension?: 2 | 3): Generator<void, Geometry | undefined> {
   const { budget } = context;
+  const origins = new Map<Geometry, SceneNode>();
+  const invalidSolid = (mesh: Mesh): void => context.onDiagnostic?.({ severity: "error", message: "Input mesh is not closed; ignoring invalid solid", location: (origins.get(mesh) ?? nodes[0]!).location });
   if (operation === "union" || operation === "points") {
     const geometries: Geometry[] = [];
     for (const node of nodes) {
@@ -135,6 +137,7 @@ function* combine(nodes: readonly SceneNode[], operation: "union" | "difference"
       }
       if (!matchesDimension(geometry, geometries[0]?.dimension, node, context)) continue;
       geometries.push(geometry);
+      if (context.onDiagnostic) origins.set(geometry, node);
     }
     if (operation === "points") {
       if (!geometries.length) return undefined;
@@ -160,7 +163,7 @@ function* combine(nodes: readonly SceneNode[], operation: "union" | "difference"
       const next: Mesh[] = [];
       for (let i = 0; i < level.length; i += 2) {
         const left = level[i]!, right = level[i + 1];
-        next.push(right ? yield* booleanMesh("union", left, right, budget) : left);
+        next.push(right ? yield* booleanMesh("union", left, right, budget, invalidSolid) : left);
       }
       level = next;
     }
@@ -180,8 +183,9 @@ function* combine(nodes: readonly SceneNode[], operation: "union" | "difference"
       if (operation === "intersection") result = result?.dimension === 2 ? { dimension: 2, contours: [] } : { dimension: 3, vertices: [], faces: [] };
       continue;
     }
+    if (context.onDiagnostic) origins.set(geometry, node);
     if (!result) result = geometry;
-    else if (result.dimension === 3 && geometry.dimension === 3) result = yield* booleanMesh(operation, result, geometry, budget);
+    else if (result.dimension === 3 && geometry.dimension === 3) result = yield* booleanMesh(operation, result, geometry, budget, invalidSolid);
     else if (result.dimension === 2 && geometry.dimension === 2) result = yield* booleanRegion(operation, result, geometry, budget);
     else throw new TypeError("Cannot combine 2D and 3D geometry");
   }

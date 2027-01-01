@@ -1,6 +1,23 @@
 import { cross, dot, meshBounds, normalize, subtract, type Face, type Mesh, type Vec2, type Vec3 } from "./mesh.js";
 import type { GeometryBudget } from "./geometry-budget.js";
 
+/** An edge incident to only one face cannot bound a solid. */
+export function* hasOpenBoundary(mesh: Mesh, budget: GeometryBudget): Generator<void, boolean> {
+  const edges = new Map<string, number>();
+  for (const face of mesh.faces) for (let i = 0; i < face.vertices.length; i++) {
+    if (budget.step()) yield;
+    const a = face.vertices[i]!, b = face.vertices[(i + 1) % face.vertices.length]!;
+    if (a === b) continue;
+    const key = a < b ? `${a},${b}` : `${b},${a}`;
+    edges.set(key, (edges.get(key) ?? 0) + 1);
+  }
+  for (const count of edges.values()) {
+    if (budget.step()) yield;
+    if (count === 1) return true;
+  }
+  return false;
+}
+
 /** Repair inconsistent winding only when every edge bounds two faces. Raw
  * polyhedra keep their supplied winding until used as solid operands. */
 export function* repairWinding(mesh: Mesh, budget: GeometryBudget): Generator<void, Mesh> {

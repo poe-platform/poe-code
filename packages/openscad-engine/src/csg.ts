@@ -1,7 +1,7 @@
 import { cross, dot, meshBounds, normalize, subtract, transformMesh, type Color, type Matrix, type Mesh, type Vec3 } from "./mesh.js";
 import type { GeometryBudget } from "./geometry-budget.js";
 import { cube } from "./primitives.js";
-import { repairWinding } from "./topology.js";
+import { conformMesh, hasOpenBoundary, repairWinding } from "./topology.js";
 
 interface Plane { normal: Vec3; distance: number }
 interface Polygon { points: Vec3[]; plane: Plane; color?: Color; cut?: boolean }
@@ -346,10 +346,15 @@ function invert(tree: BspNode): void {
   }
 }
 
-function* orientSolid(mesh: Mesh, budget: GeometryBudget): Generator<void, Mesh> {
+function* orientSolid(mesh: Mesh, budget: GeometryBudget): Generator<void, Mesh | undefined> {
   // Constructed solids retain their proven orientation and classification.
   if (mesh.convex || classifiers.has(mesh) || separatedUnions.has(mesh)) return mesh;
   mesh = yield* repairWinding(mesh, budget);
+  if (yield* hasOpenBoundary(mesh, budget)) {
+    // Split T-junctions before deciding that the geometric surface is open.
+    mesh = yield* conformMesh(mesh, budget);
+    if (yield* hasOpenBoundary(mesh, budget)) return undefined;
+  }
   const origin = mesh.vertices[0];
   let volume = 0;
   for (const face of mesh.faces) {
@@ -550,12 +555,18 @@ export function* transformSolid(mesh: Mesh, matrix: Matrix, budget: GeometryBudg
   return result;
 }
 
-export function* booleanMesh(operation: "union" | "difference" | "intersection", left: Mesh, right: Mesh, budget: GeometryBudget): Generator<void, Mesh> {
+export function* booleanMesh(operation: "union" | "difference" | "intersection", left: Mesh, right: Mesh, budget: GeometryBudget, onInvalid?: (mesh: Mesh) => void): Generator<void, Mesh> {
   if (collapsedVertices.has(left.vertices)) left = { dimension: 3, vertices: [], faces: [] };
   if (collapsedVertices.has(right.vertices)) right = { dimension: 3, vertices: [], faces: [] };
   if (!left.faces.length) return operation === "union" ? right : left;
   if (!right.faces.length) return operation === "intersection" ? right : left;
-  left = yield* orientSolid(left, budget); right = yield* orientSolid(right, budget);
+  const aSolid = yield* orientSolid(left, budget), bSolid = yield* orientSolid(right, budget);
+  if (!aSolid) onInvalid?.(left);
+  if (!bSolid) onInvalid?.(right);
+  left = aSolid ?? { dimension: 3, vertices: [], faces: [] };
+  right = bSolid ?? { dimension: 3, vertices: [], faces: [] };
+  if (!left.faces.length) return operation === "union" ? right : left;
+  if (!right.faces.length) return operation === "intersection" ? right : left;
   const aBounds = meshBounds(left), bBounds = meshBounds(right);
   const min: Vec3 = [0, 0, 0], max: Vec3 = [0, 0, 0];
   let separatingAxis: 0 | 1 | 2 | undefined;
@@ -638,7 +649,9 @@ export function* booleanMesh(operation: "union" | "difference" | "intersection",
 export function* convexCells(mesh: Mesh, budget: GeometryBudget): Generator<void, Vec3[][]> {
   if (!mesh.faces.length) return [];
   if (mesh.convex) return [mesh.vertices];
-  mesh = yield* orientSolid(mesh, budget);
+  const solid = yield* orientSolid(mesh, budget);
+  if (!solid) return [];
+  mesh = solid;
   const bounds = meshBounds(mesh), span = subtract(bounds.max, bounds.min);
   const epsilon = Math.max(...span.map(n => n * 1e-9), ...bounds.min.map(n => Math.abs(n) * Number.EPSILON * 16), ...bounds.max.map(n => Math.abs(n) * Number.EPSILON * 16));
   const boundary = yield* polygons(mesh, budget);

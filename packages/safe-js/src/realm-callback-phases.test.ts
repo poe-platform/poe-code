@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Budget, createRealm, defineExtension, type ExtensionContext } from "./core.js";
 
 describe("realm callback phases", () => {
@@ -372,7 +372,10 @@ describe("realm callback phases", () => {
     }
   });
 
-  it.each(["abort", "fatal"])("cancels all tails after %s without changing completed prefixes", async (action) => {
+  it.each(["abort", "fatal"].flatMap(action => [false, true].map(hostYield => ({action, hostYield}))))(
+    "cancels all tails after $action without changing completed prefixes (host yield: $hostYield)", async ({action, hostYield}) => {
+    let now = 0;
+    const clock = hostYield ? vi.spyOn(Date, "now").mockImplementation(() => now += 20) : undefined;
     const callbacks: unknown[] = [];
     const controller = new AbortController();
     const budget = new Budget({ maxSteps: 300 });
@@ -397,7 +400,7 @@ describe("realm callback phases", () => {
       const replacement = createRealm({ budget });
       await replacement.close();
     } finally {
-      await realm.close();
+      try {await realm.close();} finally {clock?.mockRestore();}
     }
   });
 

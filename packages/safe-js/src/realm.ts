@@ -1868,7 +1868,7 @@ class RealmState {
     return Promise.allSettled([
       this.active,
       ...Array.from(this.pendingCallbacks, (pending) => pending.promise)
-    ]).then(() => this.dispose());
+    ]).then(() => this.queue.settle()).then(() => this.dispose());
   };
 
   dispose(): Promise<void> {

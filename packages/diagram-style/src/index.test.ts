@@ -35,7 +35,7 @@ describe('drawing styles', () => {
     expect(result.split('hello')).toHaveLength(2);
   });
   it('styles text and default fills without changing special paint', () => {
-    const result = sketchStyle.styleSvg('<svg><text fill="#000">label</text><rect width="10" height="10" fill="white"/><path fill="none" stroke="gold" d="M0 0L1 1"/></svg>');
+    const result = sketchStyle.styleSvg('<svg><text fill="#000">label</text><rect x="10" width="10" height="10" fill="white"/><path fill="none" stroke="gold" d="M0 0L1 1"/></svg>');
     expect(result).toContain('fill="#20232b"');
     expect(result).toContain('fill="#e2edff"');
     expect(result).toContain('stroke="gold"');
@@ -59,6 +59,36 @@ describe('drawing styles', () => {
     expect(result).not.toContain('font-family="Arial"');
     expect(result).toContain('font-family="Custom"');
   });
+  it('does not outline transparent targets through inherited root paint', () => {
+    const target = '<rect pointer-events="all" fill="transparent" width="20" height="10"/>';
+    const result = sketchStyle.styleSvg('<svg>' + target + '<g stroke="gold"><line x2="100"/></g><line x2="100"/></svg>');
+    expect(result.slice(0, result.indexOf('>'))).not.toContain('stroke=');
+    expect(result).toContain(target);
+    expect(result).toContain('<g stroke="gold"><path ');
+    const inheritedLine = result.slice(result.indexOf('<g'), result.indexOf('</g>'));
+    expect(inheritedLine).not.toContain('stroke="#20232b"');
+    expect(result).toContain('stroke="#20232b"');
+  });
+  it('preserves white canvas geometry without consuming random segments', () => {
+    const result = sketchStyle.styleSvg('<svg><rect width="100" height="100" fill="white"/><line x2="100"/></svg>');
+    expect(result).toContain('<rect width="100" height="100" fill="#fffdf7"/>');
+    expect(result).toContain('d="M 0 0 Q 50 -0.94 100 0"');
+  });
+  it('bows rounded renderer nodes, styles standard fonts and retains corner anchors', () => {
+    const result = sketchStyle.styleSvg('<svg><g class="graph"><rect x="0" y="0" width="100" height="100" fill="white"/><g class="node"><rect x="10" y="10" width="80" height="40" rx="6" stroke="#7495b8" stroke-width="0.938"/><text font-family="Helvetica">A</text></g></g></svg>');
+    expect(result).toContain('<rect x="0" y="0" width="100" height="100" fill="#fffdf7"/>');
+    expect(result).toContain('d="M 16 10 Q 50 9.06 84 10 Q 90 10 90 16');
+    expect(result).toContain('stroke-width="2"');
+    expect(result).not.toContain('Helvetica');
+  });
+  it('bows compact straight circuit paths without changing voltage colors or curved paths', () => {
+    const curve = '<path d="M0 0C1 2 3 4 5 6" stroke="gold"/>';
+    const result = sketchStyle.styleSvg('<svg font-family="system-ui, sans-serif"><path d="M0 0L100 0M10 10H20V30" fill="none" stroke="#ff0000"/>' + curve + '</svg>');
+    expect(result).toContain('d="M 0 0 Q 50 -0.94 100 0 M 10 10 Q');
+    expect(result).toContain('stroke="#ff0000"');
+    expect(result).toContain(curve);
+    expect(result).not.toContain('system-ui');
+  });
   it('escapes new attributes and rejects unsafe or unbounded options', () => {
     expect(createDrawingStyle({fontFamily: 'A "quoted" & B'}).styleSvg('<svg/>')).toContain('A &quot;quoted&quot; &amp; B');
     expect(() => createDrawingStyle({ roughness: Infinity })).toThrow();
@@ -69,7 +99,7 @@ describe('drawing styles', () => {
     const svg = '<svg><!-- <line/> --><rect rx="2" width="10" height="10"/><line x2="10"></line></svg>';
     const result = sketchStyle.styleSvg(svg);
     expect(result).toContain('<!-- <line/> -->');
-    expect(result).toContain('<rect rx="2"');
+    expect(result).toContain(' Q 10 0 10 2');
     expect(result).toContain('</path>');
     expect(sketchStyle.styleSvg('<svg><rect width="oops')).toBe('<svg><rect width="oops');
   });

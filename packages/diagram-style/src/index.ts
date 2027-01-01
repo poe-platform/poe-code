@@ -13,7 +13,7 @@ export interface DrawingStyle extends DrawingStyleOptions {
 }
 
 type Attribute = { name: string; value: string; start: number; end: number };
-type Frame = { name: string; outputName: string; protected: boolean; fill?: string };
+type Frame = { name: string; outputName: string; protected: boolean; fill?: string; stroke?: string; className?: string; edge: boolean };
 const whitespace = (c: string) => c === ' ' || c === '\n' || c === '\r' || c === '\t';
 const escape = (value: string) => value.split('&').join('&amp;').split('"').join('&quot;').split('<').join('&lt;').split('>').join('&gt;');
 const format = (value: number) => String(Number(value.toFixed(3)));
@@ -40,6 +40,60 @@ function attributes(tag: string, offset: number): Attribute[] | undefined {
     result.push({ name, value: tag.slice(valueStart, i), start, end: ++i });
   }
   return undefined;
+}
+
+// Read only absolute straight commands; unsupported or malformed paths stay intact.
+function straightPaths(source: string): { points: number[][]; close: boolean }[] | undefined {
+  const tokens: (string | number)[] = [];
+  for (let i = 0; i < source.length;) {
+    const c = source[i];
+    if (whitespace(c) || c === ',') { i++; continue; }
+    if ('MLHVZ'.includes(c)) { tokens.push(c); i++; continue; }
+    const start = i;
+    if (c === '+' || c === '-') i++;
+    let digits = false;
+    while (i < source.length && source[i] >= '0' && source[i] <= '9') { i++; digits = true; }
+    if (source[i] === '.') {
+      i++;
+      while (i < source.length && source[i] >= '0' && source[i] <= '9') { i++; digits = true; }
+    }
+    if (!digits) return undefined;
+    if (source[i] === 'e' || source[i] === 'E') {
+      i++;
+      if (source[i] === '+' || source[i] === '-') i++;
+      const exponent = i;
+      while (i < source.length && source[i] >= '0' && source[i] <= '9') i++;
+      if (i === exponent) return undefined;
+    }
+    const value = Number(source.slice(start, i));
+    if (!Number.isFinite(value) || Math.abs(value) > 1e9) return undefined;
+    tokens.push(value);
+  }
+  const result: { points: number[][]; close: boolean }[] = [];
+  let command = '';
+  let current: { points: number[][]; close: boolean } | undefined;
+  for (let i = 0; i < tokens.length;) {
+    if (typeof tokens[i] === 'string') command = tokens[i++] as string;
+    if (command === 'Z') {
+      if (!current || current.points.length < 2) return undefined;
+      current.close = true;
+      current = undefined;
+      command = '';
+      continue;
+    }
+    if (!command) return undefined;
+    const x = tokens[i++];
+    if (typeof x !== 'number') return undefined;
+    const y = command === 'M' || command === 'L' ? tokens[i++] : 0;
+    if (typeof y !== 'number') return undefined;
+    if (command === 'M') { current = { points: [[x, y]], close: false }; result.push(current); command = 'L'; }
+    else {
+      if (!current) return undefined;
+      const last = current.points[current.points.length - 1];
+      current.points.push(command === 'H' ? [x, last[1]] : command === 'V' ? [last[0], x] : [x, y]);
+    }
+  }
+  return result.length && result.every(path => path.points.length >= 2) ? result : undefined;
 }
 
 function applyStyle(svg: string, style: DrawingStyleOptions): string {
@@ -106,6 +160,12 @@ function applyStyle(svg: string, style: DrawingStyleOptions): string {
     const protectedTag = !!parent?.protected || values.has('pointer-events') || values.get('fill') === 'transparent' || values.get('stroke') === 'transparent' || ['title', 'desc', 'defs', 'style', 'script', 'metadata', 'clipPath', 'mask', 'symbol', 'foreignObject', 'marker', 'pattern'].includes(name);
     const selfClosing = tag[tag.length - 2] === '/';
     const inheritedFill = values.get('fill') ?? parent?.fill;
+    const inheritedStroke = values.get('stroke') ?? parent?.stroke;
+    const edge = !!parent?.edge || ['edge', 'mmdc-edge'].includes(values.get('class') ?? '');
+    const canvas = name === 'rect' && (parent?.name === 'svg' || parent?.className === 'graph')
+      && ['white', '#fff', '#ffffff', '#f8fafc'].includes((values.get('fill') ?? '').toLowerCase())
+      && !['id', 'data-id', 'stroke', 'class', 'style'].some(key => values.has(key))
+      && (!values.has('x') || Number(values.get('x')) === 0) && (!values.has('y') || Number(values.get('y')) === 0);
     let outputName = name;
     if (protectedTag) output.push(tag);
     else {
@@ -114,11 +174,12 @@ function applyStyle(svg: string, style: DrawingStyleOptions): string {
       const add = (key: string, value: string | undefined) => { if (value !== undefined && !values.has(key)) changes.set(key, value); };
       if (name === 'svg') {
         add('font-family', style.fontFamily);
-        add('stroke', style.ink);
         add('fill', style.fill);
         if (style.paper && !values.has('style')) add('style', 'background-color:' + style.paper);
       }
-      if (style.fontFamily && ['arial', 'sans-serif', 'serif', 'ui-sans-serif', 'trebuchet ms', 'times', 'times new roman'].includes((values.get('font-family') ?? '').toLowerCase())) changes.set('font-family', style.fontFamily);
+      if (!canvas && !inheritedStroke && !values.has('class') && !values.has('style') && ['rect', 'line', 'polygon', 'polyline', 'circle', 'ellipse', 'path'].includes(name)) add('stroke', style.ink);
+      const font = (values.get('font-family') ?? '').toLowerCase();
+      if (style.fontFamily && (font.startsWith('inter, -apple-system, blinkmacsystemfont,') || ['system-ui, sans-serif', 'times,serif', 'helvetica', 'arial', 'sans-serif', 'serif', 'ui-sans-serif', 'trebuchet ms', 'times', 'times new roman'].includes(font))) changes.set('font-family', style.fontFamily);
       if (style.ink) {
         const stroke = values.get('stroke');
         if (stroke && inkColors.has(stroke.toLowerCase())) changes.set('stroke', style.ink);
@@ -133,7 +194,9 @@ function applyStyle(svg: string, style: DrawingStyleOptions): string {
         if (fill && fillColors.has(fill.toLowerCase())) changes.set('fill', style.fill);
       }
       if (style.strokeWidth !== undefined && name === 'svg') add('stroke-width', String(style.strokeWidth));
-      if (roughness > 0) {
+      if (style.strokeWidth !== undefined && ['0.938', '1.25'].includes(values.get('stroke-width') ?? '') && inkColors.has((inheritedStroke ?? '').toLowerCase())) changes.set('stroke-width', String(style.strokeWidth));
+      if (canvas && style.paper) changes.set('fill', style.paper);
+      if (roughness > 0 && !canvas && !values.has('class') && !values.has('style')) {
         if (name === 'svg') {
           add('stroke-linejoin', 'round');
           add('stroke-linecap', 'round');
@@ -143,16 +206,19 @@ function applyStyle(svg: string, style: DrawingStyleOptions): string {
           return value === undefined ? fallback : value.trim() === '' ? NaN : Number(value);
         };
         let points: number[][] | undefined;
+        let rounded: number[] | undefined;
         let close = false;
         let geometry: string[] = [];
         if (name === 'line') {
           points = [[number('x1'), number('y1')], [number('x2'), number('y2')]];
           geometry = ['x1', 'y1', 'x2', 'y2'];
-        } else if (name === 'rect' && !values.has('rx') && !values.has('ry')) {
+        } else if (name === 'rect') {
           const x = number('x'), y = number('y'), w = number('width', NaN), h = number('height', NaN);
           if (w > 0 && h > 0) points = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+          const rx = Math.min(number('rx', number('ry')), w / 2), ry = Math.min(number('ry', number('rx')), h / 2);
+          if (rx > 0 && ry > 0 && points) rounded = [x, y, w, h, rx, ry];
           close = true;
-          geometry = ['x', 'y', 'width', 'height'];
+          geometry = ['x', 'y', 'width', 'height', 'rx', 'ry'];
         } else if (name === 'polygon' || name === 'polyline') {
           const source = values.get('points') ?? '';
           const nums: number[] = [];
@@ -168,12 +234,31 @@ function applyStyle(svg: string, style: DrawingStyleOptions): string {
           close = name === 'polygon';
           geometry = ['points'];
         }
-        if (!values.has('class') && !values.has('style') && points?.every(p => p.every(v => Number.isFinite(v) && Math.abs(v) <= 1e9))) {
+        if (!(edge && name === 'polygon') && points?.every(p => p.every(v => Number.isFinite(v) && Math.abs(v) <= 1e9))) {
           outputName = 'path';
           for (const key of geometry) removed.add(key);
-          changes.set('d', bowed(points, close));
+          if (rounded) {
+            const [x, y, w, h, rx, ry] = rounded;
+            const sides = [
+              [[x + rx, y], [x + w - rx, y]], [[x + w, y + ry], [x + w, y + h - ry]],
+              [[x + w - rx, y + h], [x + rx, y + h]], [[x, y + h - ry], [x, y + ry]],
+            ];
+            const corners = [[x + w, y], [x + w, y + h], [x, y + h], [x, y]];
+            let d = '';
+            for (let i = 0; i < 4; i++) {
+              const side = bowed(sides[i], false);
+              d += i === 0 ? side : side.slice(side.indexOf(' Q'));
+              const next = sides[(i + 1) % 4][0];
+              d += ' Q ' + corners[i].map(format).join(' ') + ' ' + next.map(format).join(' ');
+            }
+            changes.set('d', d + ' Z');
+          } else changes.set('d', bowed(points, close));
           if (name === 'line') changes.set('fill', 'none');
         }
+      }
+      if (roughness > 0 && name === 'path' && !values.has('class') && !values.has('style')) {
+        const subpaths = straightPaths(values.get('d') ?? '');
+        if (subpaths && !(edge && subpaths.some(path => path.close))) changes.set('d', subpaths.map(path => bowed(path.points, path.close)).join(' '));
       }
       let rendered = '<' + outputName;
       let previous = nameEnd;
@@ -186,7 +271,7 @@ function applyStyle(svg: string, style: DrawingStyleOptions): string {
       for (const [key, value] of changes) rendered += ' ' + key + '="' + escape(value) + '"';
       output.push(rendered + tag.slice(previous));
     }
-    if (!selfClosing) frames.push({ name, outputName, protected: protectedTag, fill: inheritedFill });
+    if (!selfClosing) frames.push({ name, outputName, protected: protectedTag, fill: inheritedFill, stroke: inheritedStroke, className: values.get('class'), edge });
   }
   return frames.length ? svg : output.join('');
 }

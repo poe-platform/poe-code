@@ -50,6 +50,7 @@ import {
   setHostObjectPrototype,
   hostObjectPrototypeRoot,
   hostObjectGuestRoot,
+  hostObjectMethodRoots,
   createGuestReference,
   exportHostCapability,
   importHostCapability,
@@ -399,6 +400,7 @@ class RealmState {
       if (root !== undefined) nativeRetainedArrayAppend(roots, root);
       const prototype = hostObjectPrototypeRoot(object);
       if (prototype !== undefined) nativeRetainedArrayAppend(roots, prototype);
+      for (const method of hostObjectMethodRoots(object)) nativeRetainedArrayAppend(roots, method);
     }
     if (this.execution !== undefined) nativeRetainedArrayAppend(roots, this.execution);
     if (this.entryPointArgs !== undefined) nativeRetainedArrayAppend(roots, this.entryPointArgs);

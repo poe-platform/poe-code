@@ -2,6 +2,7 @@ import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { createRealm, run } from "../core.js";
 import { Budget } from "./budget.js";
+import { measureSandboxData } from "./values.js";
 
 const cases = [
   ["assignment value during key coercion", "({})[{toString:allocate}]='b'.repeat(2000)"],
@@ -47,13 +48,14 @@ describe("intermediate operand lifetime", () => {
     "retains suspended realm $name state until resume=$resume or close", async ({ expression, resume }) => {
       const budget = new Budget({ dataSize: 14000 });
       const realm = createRealm({ budget });
+      const realmRoots = [...budget.retainedValues()];
       try {
         expect(await realm.evaluate(`function f(a,b){return a.length}function* g(){return ${expression}}const gen=g();return gen.next()`))
           .toMatchObject({ ok: true, returnValue: { value: "pause", done: false } });
-        expect([...budget.retainedValues()].length).toBeGreaterThan(0);
+        expect(measureSandboxData(budget.retainedValues()) - measureSandboxData(realmRoots)).toBeGreaterThanOrEqual(2000);
         if (resume) {
           expect(await realm.evaluate("return gen.next('ok')")).toMatchObject({ ok: true, returnValue: { done: true } });
-          expect([...budget.retainedValues()]).toEqual([]);
+          expect([...budget.retainedValues()]).toEqual(realmRoots);
         }
       } finally {
         await realm.close();

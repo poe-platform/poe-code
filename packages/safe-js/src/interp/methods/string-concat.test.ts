@@ -98,13 +98,14 @@ describe("String concat argument conversion", () => {
   it("coerces argument values across persistent realm evaluations", async () => {
     const budget = new Budget();
     const realm = createRealm({ budget });
+    const realmRoots = [...budget.retainedValues()];
     try {
       expect(await realm.evaluate("const value={text:'first',toString(){return this.text}};return ''.concat(value)"))
         .toMatchObject({ ok: true, returnValue: "first" });
-      expect([...budget.retainedValues()]).toEqual([]);
+      expect([...budget.retainedValues()]).toEqual(realmRoots);
       expect(await realm.evaluate("value.text='second';return ''.concat(value)"))
         .toMatchObject({ ok: true, returnValue: "second" });
-      expect([...budget.retainedValues()]).toEqual([]);
+      expect([...budget.retainedValues()]).toEqual(realmRoots);
     } finally {
       await realm.close();
     }

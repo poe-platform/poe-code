@@ -44,12 +44,14 @@ it("bounds an endless direct iterator by execution steps",async()=>{
 it("releases consumer roots after completion and callback failure",async()=>{
   const budget=new Budget();
   const realm=createRealm({budget});
+  const realmRoots=[...budget.retainedValues()];
   try {
     expect(await realm.evaluate("return [1,2].values().reduce((a,b)=>a+b,0)")).toMatchObject({ok:true,returnValue:3});
-    expect([...budget.retainedValues()]).toEqual([]);
+    expect([...budget.retainedValues()]).toEqual(realmRoots);
     expect(await realm.evaluate("try{[1,2].values().forEach(()=>{throw 7})}catch(error){return error}")).toMatchObject({ok:true,returnValue:7});
-    expect([...budget.retainedValues()]).toEqual([]);
+    expect([...budget.retainedValues()]).toEqual(realmRoots);
   } finally {await realm.close()}
+  expect([...budget.retainedValues()]).toEqual([]);
 });
 
 // ECMA-262 2025 requires IteratorClose before throwing for an invalid callback.

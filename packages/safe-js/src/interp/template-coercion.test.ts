@@ -94,13 +94,14 @@ describe("ordinary template substitution coercion", () => {
   it("coerces values and releases temporary roots across realm evaluations", async () => {
     const budget = new Budget();
     const realm = createRealm({ budget });
+    const realmRoots = [...budget.retainedValues()];
     try {
       expect(await realm.evaluate("const value={name:'first',toString(){return this.name}};return `${value}`"))
         .toMatchObject({ ok: true, returnValue: "first" });
-      expect([...budget.retainedValues()]).toEqual([]);
+      expect([...budget.retainedValues()]).toEqual(realmRoots);
       expect(await realm.evaluate("value.name='second';return `${value}`"))
         .toMatchObject({ ok: true, returnValue: "second" });
-      expect([...budget.retainedValues()]).toEqual([]);
+      expect([...budget.retainedValues()]).toEqual(realmRoots);
     } finally {
       await realm.close();
     }

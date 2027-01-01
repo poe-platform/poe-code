@@ -2,6 +2,7 @@ import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { createRealm, defineExtension, run } from "../core.js";
 import { Budget } from "./budget.js";
+import { measureSandboxData } from "./values.js";
 
 const payload = "'b'.repeat(2000)";
 const receiver = `({payload:${payload},value:1,method(){return this.payload.length}})`;
@@ -47,13 +48,14 @@ describe("member receiver lifetime", () => {
       return {};
     } });
     const realm = createRealm({ budget, limits: { cleanups: 1 }, extensions: [extension] });
+    const realmRoots = [...budget.retainedValues()];
     try {
       expect(await realm.evaluate(`function* g(){return ({payload:${payload},method(value){return value}}).method(yield 'pause')}const gen=g();return gen.next()`))
         .toMatchObject({ ok: true, returnValue: { value: "pause", done: false } });
-      expect([...budget.retainedValues()].length).toBeGreaterThan(0);
+      expect(measureSandboxData(budget.retainedValues()) - measureSandboxData(realmRoots)).toBeGreaterThanOrEqual(2000);
       if (resume) {
         expect(await realm.evaluate("return gen.next(7)")).toMatchObject({ ok: true, returnValue: { value: 7, done: true } });
-        expect([...budget.retainedValues()]).toEqual([]);
+        expect([...budget.retainedValues()]).toEqual(realmRoots);
       }
     } finally {
       await realm.close();

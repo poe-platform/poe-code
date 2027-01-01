@@ -1,6 +1,6 @@
 export interface AxisView {
   width: number; height: number; right: number[]; up: number[]; eye: number[]; target: number[];
-  color?: number[] | undefined; distance: number; span: number; near: number; far: number; perspective: boolean; fieldOfView: number;
+  color?: number[] | undefined; scales?: boolean | undefined; distance: number; span: number; near: number; far: number; perspective: boolean; fieldOfView: number;
 }
 export type AxisPixel = [x: number, y: number, depth: number, red: number, green: number, blue: number, alpha: number];
 
@@ -43,6 +43,52 @@ export function* axisPixels(view: AxisView): Generator<AxisPixel> {
     };
     if (lower < 0) yield* line(project(lower),project(Math.min(0,upper)),true);
     if (upper > 0) yield* line(project(Math.max(0,lower)),project(upper));
+    if (view.scales) {
+      const a = project(lower), b = project(upper), length = Math.hypot(b[0]!-a[0]!,b[1]!-a[1]!);
+      if (length < 16) continue;
+      const tx = (b[0]!-a[0]!)/length, ty = (b[1]!-a[1]!)/length;
+      const scale = perspective ? distance : span/Math.tan(fieldOfView*Math.PI/360);
+      let step = 10 ** (Math.floor(Math.log10(scale))-1);
+      // Bound traversal even when perspective clips an almost end-on axis over a huge range.
+      const maximum = Math.ceil(Math.hypot(width,height)/6);
+      if ((upper-lower)/step > maximum) step = 10 ** Math.ceil(Math.log10((upper-lower)/maximum));
+      if (!(step > 0) || !Number.isFinite(step)) continue;
+      const major = scale/step < 30 ? 2 : 10, first = Math.ceil(lower/step), last = Math.floor(upper/step);
+      if (!Number.isSafeInteger(first) || !Number.isSafeInteger(last)) continue;
+      const glyphs: Record<string, number[]> = {
+        "0":[14,17,19,21,25,17,14], "1":[4,12,4,4,4,4,14], "2":[14,17,1,2,4,8,31],
+        "3":[30,1,1,14,1,1,30], "4":[2,6,10,18,31,2,2], "5":[31,16,16,30,1,1,30],
+        "6":[14,16,16,30,17,17,14], "7":[31,1,2,4,8,8,8], "8":[14,17,17,14,17,17,14],
+        "9":[14,17,17,15,1,1,14], "-":[0,0,0,31,0,0,0], ".":[0,0,0,0,0,12,12],
+        "e":[0,0,14,17,31,16,14], "+":[0,4,4,31,4,4,0]
+      };
+      let previous = -Infinity, labelEnd = -Infinity;
+      for (let index = first; index <= last; index++) {
+        if (index === 0) continue;
+        const p = project(index*step), along = (p[0]!-a[0]!)*tx+(p[1]!-a[1]!)*ty;
+        if (along-previous < 4) continue;
+        previous = along;
+        const labeled = index%major === 0, tick = labeled && major === 10 ? 16 : 8;
+        yield* line(p,[p[0]!-ty*tick,p[1]!+tx*tick,p[2]!],index<0);
+        if (!labeled) continue;
+        const value = Number((index*step).toPrecision(String(Math.abs(index)).length));
+        if (!Number.isFinite(value)) continue;
+        const label = String(value);
+        if (along-label.length*3 < labelEnd+6) continue;
+        labelEnd = along+label.length*3;
+        const sign = tx < -1e-9 || Math.abs(tx)<1e-9 && ty>0 ? -1 : 1, ux=tx*sign, uy=ty*sign;
+        const color = view.color ?? [0,0,0,1];
+        for (let character=0;character<label.length;character++) {
+          const rows = glyphs[label[character]!]!;
+          for (let row=0;row<7;row++) for (let column=0;column<5;column++) {
+            if (!(rows[row]! & (1<<(4-column)))) continue;
+            const u=character*6+column-label.length*3, v=row-10;
+            const x=Math.floor(p[0]!+ux*u-uy*v), y=Math.floor(p[1]!+uy*u+ux*v);
+            if (x>=0&&x<width&&y>=0&&y<height) yield [x,y,p[2]!,color[0]!,color[1]!,color[2]!,color[3]!];
+          }
+        }
+      }
+    }
   }
   // A fixed-size orientation indicator remains legible while the model is zoomed.
   const origin = [30,height-20,0], strokes = [

@@ -272,7 +272,9 @@ shows facet boundaries; rendered solids also show their triangulation. Edges
 use a lighter version of each face's material. Triangle layouts reflect the
 independent engine's mesh and can differ from native OpenSCAD's triangulation.
 Set `axes: true` in PNG or HTML options to show world coordinate axes and a
-corner orientation indicator. Negative axes are dashed; model surfaces hide
+corner orientation indicator. Add `scales: true` to show coordinate ticks and
+numeric labels that adapt to zoom. Scale marks require axes to be enabled.
+Negative axes are dashed; model surfaces hide
 axes behind them. The guides follow camera movement and remain available for
 empty models. Set `axesColor` to an RGBA color for the axes and their labels;
 the corner indicator retains its red, green and blue directions.

@@ -47,3 +47,28 @@ test("supports translucent axis colors on dark backgrounds", async () => {
 test.each([renderImage,exportHtml])("rejects invalid axis colors", async render => {
   await expect(render(empty,{axes:true,axesColor:[NaN,0,0,1]})).rejects.toThrow("axesColor must be finite RGBA");
 });
+
+test("adds scale ticks to axes but leaves a view without axes unchanged", async () => {
+  const scaled = { ...options, width:320, height:240, camera:{...camera,height:40}, scales:true };
+  const plain = await renderImage(empty,scaled), axes = await renderImage(empty,{...scaled,axes:true,scales:false}), ticks = await renderImage(empty,{...scaled,axes:true});
+  expect(plain.pixels.every(value=>value===255)).toBe(true);
+  const pixel = (image: typeof ticks, x: number, y: number)=>[...image.pixels.slice((y*320+x)*4,(y*320+x)*4+3)];
+  expect(pixel(axes,220,125)).toEqual([255,255,255]);
+  expect(pixel(ticks,220,125)).toEqual([0,0,0]);
+  expect(ticks.pixels).not.toEqual(axes.pixels);
+});
+
+test.each([renderImage, exportHtml])("validates scale options", async render => {
+  await expect(render(empty,{scales:"yes" as unknown as boolean})).rejects.toThrow("scales must be a boolean");
+});
+
+test("embeds scale selection into the offline viewer", async () => {
+  const html = await exportHtml(empty,{axes:true,scales:true});
+  const marker='<script id="model" type="application/json">',start=html.indexOf(marker)+marker.length;
+  expect(JSON.parse(html.slice(start,html.indexOf("</script>",start))).scales).toBe(true);
+});
+
+test.each([1e-100, 1e100])("keeps scale rendering finite across extreme coordinate scales: %s", async size => {
+  const image = await renderImage(empty,{...options,axes:true,scales:true,camera:{...camera,eye:[0,0,size],height:size},maxOperations:20000});
+  expect(image.pixels.some(value=>value===0)).toBe(true);
+});

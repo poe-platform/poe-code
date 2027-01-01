@@ -5,7 +5,7 @@ export async function mountViewer(guides: typeof axisPixels): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>("canvas")!;
   const status = document.querySelector<HTMLElement>("#status")!;
   const data = JSON.parse(document.querySelector("#model")!.textContent!) as {
-    axes: boolean; axesColor: number[]; origin: number[]; vertices: string[]; lineVertices: number; edgeVertices: number; ranges: { start: number; count: number; kind: string }[]; radius: number; bounds: { min: number[]; max: number[] }; flat: boolean; lighting: boolean; background: [number, number, number, number]; backgroundBottom: [number, number, number, number];
+    axes: boolean; scales: boolean; axesColor: number[]; origin: number[]; vertices: string[]; lineVertices: number; edgeVertices: number; ranges: { start: number; count: number; kind: string }[]; radius: number; bounds: { min: number[]; max: number[] }; flat: boolean; lighting: boolean; background: [number, number, number, number]; backgroundBottom: [number, number, number, number];
     view: { target: number[]; right: number[]; up: number[]; eye: number[]; distance: number; height?: number; fieldOfView: number; perspective: boolean; custom: boolean };
   };
   const gl = canvas.getContext("webgl", { antialias: true, alpha: true, stencil: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
@@ -158,7 +158,7 @@ export async function mountViewer(guides: typeof axisPixels): Promise<void> {
     }
     if (guideProgram) {
       const points: number[] = [];
-      for (const [x,y,z,r,g,b,a] of guides({color:data.axesColor,width,height,right:viewRight,up:viewUp,eye:viewEye,target:data.origin,distance,span,near,far,perspective,fieldOfView:data.view.fieldOfView})) {
+      for (const [x,y,z,r,g,b,a] of guides({scales:data.scales,color:data.axesColor,width,height,right:viewRight,up:viewUp,eye:viewEye,target:data.origin,distance,span,near,far,perspective,fieldOfView:data.view.fieldOfView})) {
         const depth = z === 0 ? -1 : perspective ? ((far+near)-2*far*near/z)/(far-near) : (2*z-far-near)/(far-near);
         points.push((x+0.5)*2/width-1,1-(y+0.5)*2/height,depth,r,g,b,a);
       }

@@ -15,6 +15,7 @@ export interface RenderOptions extends GeometryOptions {
   lighting?: boolean;
   edges?: boolean;
   axes?: boolean;
+  scales?: boolean;
   axesColor?: Color;
   background?: Color;
   backgroundBottom?: Color;
@@ -38,6 +39,7 @@ function* rasterize(geometry: Geometry, options: RenderOptions, budget: Geometry
   if (options.lighting !== undefined && typeof options.lighting !== "boolean") throw new TypeError("lighting must be a boolean");
   if (options.edges !== undefined && typeof options.edges !== "boolean") throw new TypeError("edges must be a boolean");
   if (options.axes !== undefined && typeof options.axes !== "boolean") throw new TypeError("axes must be a boolean");
+  if (options.scales !== undefined && typeof options.scales !== "boolean") throw new TypeError("scales must be a boolean");
   const pixels = new Uint8Array(width * height * 4), depth = new Float64Array(width * height);
   depth.fill(Infinity);
   const background = options.background ?? [0.97, 0.975, 0.985, 1];
@@ -172,7 +174,7 @@ function* rasterize(geometry: Geometry, options: RenderOptions, budget: Geometry
       pixels[pixel * 4 + 3] = Math.round(outAlpha * 255);
     }
   }
-  if (options.axes) for (const [x,y,z,r,g,b,alpha] of axisPixels({color:options.axesColor,width,height,right,up,eye:forward.map(n=>-n),target:camera.target,distance,span:viewHeight/2,near,far:distance*100,perspective,fieldOfView})) {
+  if (options.axes) for (const [x,y,z,r,g,b,alpha] of axisPixels({scales:options.scales,color:options.axesColor,width,height,right,up,eye:forward.map(n=>-n),target:camera.target,distance,span:viewHeight/2,near,far:distance*100,perspective,fieldOfView})) {
     if (budget.step()) yield;
     const pixel = y*width+x;
     if (z !== 0 && z > depth[pixel]!) continue;

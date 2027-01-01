@@ -315,7 +315,19 @@ export function* triangulateFace(mesh: Mesh, face: Face, budget: GeometryBudget)
     let removed = false;
     for (let i = 0; i < remaining.length; i++) {
       const a = remaining[(i + remaining.length - 1) % remaining.length]!, b = remaining[i]!, c = remaining[(i + 1) % remaining.length]!;
-      if (turn(a, b, c) <= 0) continue;
+      const orientation = turn(a, b, c);
+      if (orientation === 0) {
+        const p = points.get(a)!, q = points.get(b)!, r = points.get(c)!;
+        // Shared-edge refinement may retrace a tiny part of a straight edge.
+        // Cancel only steps within its junction precision, retaining every
+        // directed edge; ordinary self-intersections remain invalid faces.
+        const retraced = Math.min(Math.hypot(p[0] - q[0], p[1] - q[1]), Math.hypot(r[0] - q[0], r[1] - q[1]));
+        if (retraced <= Math.max(tolerance, Math.max(maximum[0] - minimum[0], maximum[1] - minimum[1]) * 1e-9)
+          && (p[0] - q[0]) * (r[0] - q[0]) + (p[1] - q[1]) * (r[1] - q[1]) > 0) {
+          budget.allocate(0, 1); result.push({ ...face, vertices: [a, b, c] }); remaining.splice(i, 1); removed = true; break;
+        }
+      }
+      if (orientation <= 0) continue;
       let blocked = false;
       for (const p of convex ? [] : remaining) {
         if (budget.step()) yield;

@@ -61,6 +61,9 @@ function polygonPlane(points: Vec3[]): Plane | undefined {
 
 function partition(polygon: Polygon, plane: Plane, epsilon: number, budget: GeometryBudget): Partition {
   const result: Partition = { front: [], back: [], coplanarFront: [], coplanarBack: [] };
+  // A face defines its own oriented plane. Reclassifying very thin triangles
+  // numerically can send that face into the same child forever during build.
+  if (polygon.plane === plane) { result.coplanarFront.push(polygon); return result; }
   const distances = polygon.points.map(point => dot(plane.normal, point) - plane.distance);
   const sides = distances.map(value => value > epsilon ? 1 : value < -epsilon ? -1 : 0);
   const front = sides.includes(1), back = sides.includes(-1);

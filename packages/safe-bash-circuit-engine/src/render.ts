@@ -663,7 +663,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       `<g transform="rotate(${f(-angle)} ${f(px)} ${f(py)})">${text(px, py + size / 3, value, palette.text, size)}</g>`;
     const left = Math.max(0, center - 18), right = Math.min(length, center + 18);
     let currentLead = left;
-    const lead = (): void => emit(`<path d="M0 0H${f(left)}M${f(right)} 0H${f(length)}"/>`);
+    const lead = (): void => emit(`<path d="M0 0H${f(left)}"/><path d="M${f(right)} 0H${f(length)}" stroke="${voltageColor(measurement.voltages[1]!)}"/>`);
     if (element.kind === "wire" || element.kind === "label" || element.kind === "bus-input" || element.kind === "instruction-display") {
       if (element.kind === "label") {
         const label = element.label.startsWith("/") ? element.label.slice(1) : element.label;
@@ -794,13 +794,15 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       emit(`<circle data-lamp-bulb="true" cx="${f(center)}" cy="-24" r="20" fill="${bulb}" stroke="${palette.muted}"/>`);
       emit(`<path d="M0 0H${f(center - 8)}V-24H${f(center + 8)}V0H${f(length)}"/>`);
     } else if (element.kind === "capacitor") {
-      emit(`<path d="M0 0H${f(center - 4)}M${f(center - 4)} -13V13M${f(center + 4)} 0H${f(length)}"/>`);
+      emit(`<path d="M0 0H${f(center - 4)}M${f(center - 4)} -13V13"/>`);
+      emit(`<path d="M${f(center + 4)} 0H${f(length)}" stroke="${voltageColor(measurement.voltages[1]!)}"/>`);
       if (element.type === "pc") {
-        emit(`<path d="M${f(center + 8)} -13Q${f(center)} 0 ${f(center + 8)} 13"/>`);
+        emit(`<path d="M${f(center + 8)} -13Q${f(center)} 0 ${f(center + 8)} 13" stroke="${voltageColor(measurement.voltages[1]!)}"/>`);
         emit(uprightText(center - 14, -10, "+"));
-      } else emit(`<path d="M${f(center + 4)} -13V13"/>`);
+      } else emit(`<path d="M${f(center + 4)} -13V13" stroke="${voltageColor(measurement.voltages[1]!)}"/>`);
     } else if (element.kind === "crystal") {
-      emit(`<path d="M0 0H${f(center - 12)}M${f(center - 12)} -14V14M${f(center + 12)} -14V14M${f(center + 12)} 0H${f(length)}"/>`);
+      emit(`<path d="M0 0H${f(center - 12)}M${f(center - 12)} -14V14"/>`);
+      emit(`<path d="M${f(center + 12)} -14V14M${f(center + 12)} 0H${f(length)}" stroke="${voltageColor(measurement.voltages[1]!)}"/>`);
       emit(`<rect x="${f(center - 7)}" y="-16" width="14" height="32" rx="1" fill="${palette.surface}"/>`);
     } else if (element.kind === "inductor") {
       lead();

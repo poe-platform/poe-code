@@ -1,8 +1,8 @@
 import { expect, test } from "vitest";
-import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs";
-import { readFuseFile, writeFuseFile } from "@poe-platform/safe-fs/runtime-core";
-import { createCommandArguments, toByteSource } from "@poe-platform/safe-bash/contracts";
-import { registerYieldCheckpoint } from "@poe-platform/safe-bash/contracts/yield";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { registerYieldCheckpoint } from "safe-bash-contracts/yield";
 import { createFalstadCommand } from "./index.js";
 
 const source = "R 0 0 -32 0 0 0 40 5 0\nr 0 0 80 0 0 1000\nr 80 0 80 80 0 1000\ng 80 80 80 96 0";

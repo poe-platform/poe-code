@@ -1,9 +1,9 @@
 import { expect, test, vi } from "vitest";
 import { Shell } from "@poe-platform/safe-bash/shell";
-import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs";
-import { readFuseFile, writeFuseFile } from "@poe-platform/safe-fs/runtime-core";
-import { createCommandArguments, toByteSource } from "@poe-platform/safe-bash/contracts";
-import { registerYieldCheckpoint } from "@poe-platform/safe-bash/contracts/yield";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { registerYieldCheckpoint } from "safe-bash-contracts/yield";
 import { CircuitSimulation, parseCircuit, createFalstadCommand, falstadCommands, type FalstadCommandsOptions } from "./index.js";
 import motorRotation from "./dc-motor-rotation.native.json" with { type: "json" };
 import threePhase from "./three-phase-common-mode.native.json" with { type: "json" };

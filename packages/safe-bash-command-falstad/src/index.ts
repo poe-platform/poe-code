@@ -1,8 +1,8 @@
-import { readFuseFileStream, writeFuseFile } from "@poe-platform/safe-fs/runtime-core";
+import { readFuseFileStream, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { collectBytes, commandRuntimeIdentity, getCommandArguments, resolvePath, writeBytes, writeFileOutput,
-  type CommandDefinition, type VirtualShellPlugin } from "@poe-platform/safe-bash/contracts";
-import { InputByteBudget } from "@poe-platform/safe-bash/contracts/io";
-import { yieldTurn } from "@poe-platform/safe-bash/contracts/yield";
+  type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
+import { InputByteBudget } from "safe-bash-contracts/io";
+import { yieldTurn } from "safe-bash-contracts/yield";
 import { CircuitSimulation, circuitLimits, parseCircuit, renderCircuit, type CircuitLimits } from "safe-bash-circuit-engine";
 
 export { CircuitSimulation, parseCircuit, renderCircuit, formatQuantity } from "safe-bash-circuit-engine";

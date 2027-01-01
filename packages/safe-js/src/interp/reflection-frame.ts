@@ -6,6 +6,7 @@ import {objectToPrimitive,sandboxString,type PrimitiveConversionState} from "./s
 import type {SandboxCallContext,SandboxClosure,SandboxValue} from "./values.js";
 
 export const reflectionPaths = {
+  "Temporal.PlainMonthDay.toPlainDate": ["PlainMonthDay", "prototype", "toPlainDate"],
   "Temporal.PlainMonthDay.toString": ["PlainMonthDay", "prototype", "toString"],
   "Temporal.PlainMonthDay.toJSON": ["PlainMonthDay", "prototype", "toJSON"],
   "Temporal.PlainYearMonth.toPlainDate": ["PlainYearMonth", "prototype", "toPlainDate"],
@@ -548,6 +549,7 @@ export const reflectionPaths = {
 export type ReflectionOperation=keyof typeof reflectionPaths | "Host.output" | "Host.await" | "Proxy.apply" | "Proxy.construct" | "Bound.construct" | "Class.construct" | "Function.construct" | "Import" | "Promise.fulfill" | "Promise.aggregate" | "Promise.finally" | "AsyncCleanup" | "Scope.dispose" | "Class.heritage" | "Class.key" | "AsyncGenerator.resume";
 // These operations retain their own progress when a step limit interrupts native work.
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
+  "Temporal.PlainMonthDay.toPlainDate",
   "Temporal.PlainMonthDay.toString",
   "Temporal.PlainMonthDay.toJSON",
   "Temporal.PlainYearMonth.toPlainDate",

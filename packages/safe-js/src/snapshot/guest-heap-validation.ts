@@ -5563,6 +5563,54 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if(node.call!==undefined && (phase==="get" ? field.property===undefined : field.conversion===undefined))throw new TypeError("Missing Temporal rounding child operation.");
       }
     }
+    if(node.operation==="Temporal.PlainMonthDay.toPlainDate")validateMonthDayDateConversion();
+    function validateMonthDayDateConversion():void {
+      if(node.phase!=="key" || !absent(node.key) || node.conversion!==undefined)throw new TypeError("Invalid MonthDay date conversion frame.");
+      const resolve=(value:unknown)=>record(reference(value,["object"]).entries),progress=resolve(node.state);
+      fields(progress,["phase","index","normalized","hasEra"],["field","result","lookup"]);
+      if(typeof progress.hasEra!=="boolean")throw new TypeError("Invalid MonthDay era support.");
+      const keys=[...(progress.hasEra?["era","eraYear"]:[]),"year"],index=integer(progress.index),normalized=resolve(progress.normalized);
+      if(index>keys.length)throw new TypeError("Invalid MonthDay year position.");
+      fields(normalized,[],keys.slice(0,index));
+      for(const [key,value] of Object.entries(normalized)) {
+        if(key==="era" ? typeof value!=="string" : typeof value!=="number" || !Number.isFinite(value) || !Number.isInteger(value))
+          throw new TypeError("Invalid completed MonthDay year field.");
+      }
+      if(progress.phase==="install") {
+        if(index!==keys.length || progress.field!==undefined || node.call!==undefined)throw new TypeError("Incomplete MonthDay year input.");
+        reference(progress.result,["guest-temporal-plain-date"]);
+        if(progress.lookup!==undefined) {
+          const lookup=resolve(progress.lookup);fields(lookup,[],["value","depth"]);
+          if(lookup.value!==undefined)reference(lookup.value,objectKinds);
+          if(lookup.depth!==undefined)integer(lookup.depth);
+        }
+      } else {
+        if(progress.phase!=="input" || progress.result!==undefined || progress.lookup!==undefined)throw new TypeError("Invalid MonthDay date conversion phase.");
+        if(node.call!==undefined && progress.field===undefined)throw new TypeError("Missing MonthDay year input.");
+        if(progress.field!==undefined) {
+          const field=resolve(progress.field),phase=String(field.phase),era=keys[index]==="era";
+          fields(field,["phase","cursor"],["current","property","conversion"]);
+          if(index>=keys.length || !["get","convert","string","done"].includes(phase) || field.cursor!==0 || phase==="string" && !era ||
+            node.call!==undefined && (phase==="string" || phase==="done"))throw new TypeError("Invalid MonthDay year phase.");
+          if(phase!=="get" && !Object.hasOwn(field,"current"))throw new TypeError("Missing MonthDay year value.");
+          if(phase==="string" && field.current!==null && typeof field.current==="object" && !["undefined","bigint","number"].includes(String(record(field.current).kind)))throw new TypeError("Invalid MonthDay era primitive.");
+          if(phase==="done" && !absent(field.current) && (era ? typeof field.current!=="string" : typeof field.current!=="number" || !Number.isFinite(field.current) || !Number.isInteger(field.current)))throw new TypeError("Invalid MonthDay year value.");
+          if(field.property!==undefined) {
+            if(phase!=="get")throw new TypeError("Unexpected MonthDay year lookup.");
+            reference(field.property,["object"]);
+          }
+          if(field.conversion!==undefined) {
+            if(phase!=="convert")throw new TypeError("Unexpected MonthDay year conversion.");
+            const conversion=resolve(field.conversion);fields(conversion,["phase","index","hook"],["fallback","property","visited"]);
+            if(!["exotic-get","exotic-call","ordinary-get","ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index)>1 ||
+              conversion.fallback!==undefined && !absent(conversion.fallback) && conversion.fallback!=="string" && conversion.fallback!=="value" ||
+              conversion.visited!==undefined && conversion.visited!==true)throw new TypeError("Invalid MonthDay year conversion.");
+            if(conversion.property!==undefined)reference(conversion.property,["object"]);
+          }
+          if(node.call!==undefined && (phase==="get" ? field.property===undefined : field.conversion===undefined))throw new TypeError("Missing MonthDay year child operation.");
+        }
+      }
+    }
     if(node.operation==="Temporal.PlainYearMonth.toPlainDate") {
       if(node.phase!=="key" || !absent(node.key) || node.conversion!==undefined)throw new TypeError("Invalid YearMonth date conversion frame.");
       const resolve=(value:unknown)=>record(reference(value,["object"]).entries),progress=resolve(node.state);
@@ -5705,7 +5753,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if(dateArithmetic)validateDateArithmeticOptions(outer,phase);
       }
       validateDurationInput(progress, node.operation === "Temporal.Duration.with", !arithmetic, !(dateArithmetic && outer.phase === "options"));
-    } else if (node.operation !== "Temporal.Duration.compare" && node.operation !== "Temporal.Duration.round" && node.operation !== "Temporal.Duration.total" && String(node.operation).startsWith("Temporal.") && !String(node.operation).startsWith("Temporal.Now.") && !String(node.operation).startsWith("Temporal.Instant.from") && node.operation!=="Temporal.Instant.until" && node.operation!=="Temporal.Instant.since" && node.operation!=="Temporal.Instant.round" && node.operation!=="Temporal.PlainTime.round" && node.operation!=="Temporal.Instant.toString" && node.operation!=="Temporal.Instant.toJSON" && node.operation!=="Temporal.PlainTime.toString" && node.operation!=="Temporal.PlainTime.toJSON" && node.operation!=="Temporal.PlainDate.toString" && node.operation!=="Temporal.PlainDate.toJSON" && node.operation!=="Temporal.PlainYearMonth.toString" && node.operation!=="Temporal.PlainYearMonth.toJSON" && node.operation!=="Temporal.PlainMonthDay.toString" && node.operation!=="Temporal.PlainMonthDay.toJSON" && node.operation!=="Temporal.PlainYearMonth.toPlainDate" && node.operation!=="Temporal.Instant.toZonedDateTimeISO" && node.operation!=="Temporal.PlainDate.withCalendar" && node.operation!=="Temporal.PlainDateTime.withCalendar" && node.operation!=="Temporal.Instant.compare" && node.operation!=="Temporal.Instant.equals" && !dateLocale && !durationLocale && node.operation!=="Temporal.Duration.create" && node.operation!=="Temporal.PlainTime.create" && node.operation!=="Temporal.PlainDate.create" && node.operation!=="Temporal.PlainDateTime.create" && node.operation!=="Temporal.PlainYearMonth.create" && node.operation!=="Temporal.PlainMonthDay.create" && node.operation!=="Temporal.Instant.create" && node.operation!=="Temporal.ZonedDateTime.create") {
+    } else if (node.operation !== "Temporal.Duration.compare" && node.operation !== "Temporal.Duration.round" && node.operation !== "Temporal.Duration.total" && String(node.operation).startsWith("Temporal.") && !String(node.operation).startsWith("Temporal.Now.") && !String(node.operation).startsWith("Temporal.Instant.from") && node.operation!=="Temporal.Instant.until" && node.operation!=="Temporal.Instant.since" && node.operation!=="Temporal.Instant.round" && node.operation!=="Temporal.PlainTime.round" && node.operation!=="Temporal.Instant.toString" && node.operation!=="Temporal.Instant.toJSON" && node.operation!=="Temporal.PlainTime.toString" && node.operation!=="Temporal.PlainTime.toJSON" && node.operation!=="Temporal.PlainDate.toString" && node.operation!=="Temporal.PlainDate.toJSON" && node.operation!=="Temporal.PlainYearMonth.toString" && node.operation!=="Temporal.PlainYearMonth.toJSON" && node.operation!=="Temporal.PlainMonthDay.toString" && node.operation!=="Temporal.PlainMonthDay.toJSON" && node.operation!=="Temporal.PlainYearMonth.toPlainDate" && node.operation!=="Temporal.PlainMonthDay.toPlainDate" && node.operation!=="Temporal.Instant.toZonedDateTimeISO" && node.operation!=="Temporal.PlainDate.withCalendar" && node.operation!=="Temporal.PlainDateTime.withCalendar" && node.operation!=="Temporal.Instant.compare" && node.operation!=="Temporal.Instant.equals" && !dateLocale && !durationLocale && node.operation!=="Temporal.Duration.create" && node.operation!=="Temporal.PlainTime.create" && node.operation!=="Temporal.PlainDate.create" && node.operation!=="Temporal.PlainDateTime.create" && node.operation!=="Temporal.PlainYearMonth.create" && node.operation!=="Temporal.PlainMonthDay.create" && node.operation!=="Temporal.Instant.create" && node.operation!=="Temporal.ZonedDateTime.create") {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Temporal input frame.");
       const outer = record(reference(node.state, ["object"]).entries);
       const dateTimeConversion = node.operation === "Temporal.PlainDate.toPlainDateTime";

@@ -14,7 +14,7 @@ import type {PropertyOperationState} from "../property-operation-state.js";
 import { sandboxNumber, sandboxString, type PrimitiveConversionState } from "../string-coercion.js";
 import { createSandboxTemporalPlainDateTime, temporalPlainDateTimeFields, temporalPlainDateTimeNumericFields, type TemporalPlainDateTimeFields } from "../temporal-plain-date-time.js";
 import { createSandboxClosure, type SandboxClosure, type SandboxObject, type SandboxValue } from "../values.js";
-import { readTemporalStringOptions } from "./temporal-string-options.js";
+import { readTemporalStringOptions, type TemporalStringOptionsState } from "./temporal-string-options.js";
 import { readTemporalPlainTime } from "./temporal-plain-time-input.js";
 import { createSandboxTemporalPlainTime } from "../temporal-plain-time.js";
 import { readTemporalPlainDateTime } from "./temporal-plain-date-time-input.js";
@@ -369,16 +369,31 @@ export function createTemporalPlainDateTimeConstructor(realmBudget: Budget, plai
     const method = createSandboxClosure({ guest: true, sandbox: true, name, length: 0,
       call: async ([options], context) => {
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-        const fields = temporalPlainDateTimeFields(context?.thisValue);
-        const release = retainValues(budget, () => [fields, options]);
+        const fields = temporalPlainDateTimeFields(context?.thisValue), frame = context?.reflectionFrame;
+        const state = (frame?.state ?? {phase: "options", index: 0, normalized: Object.create(null)}) as TemporalStringOptionsState & {
+          phase: "options" | "format" | "result"; result?: string;
+        };
+        if (frame !== undefined) frame.state = state;
+        const release = retainValues(budget, () => [fields, options, state]);
         try {
-          const normalized = name === "toJSON" ? undefined : await readTemporalStringOptions(options, budget, context, true);
-          const value = new Backend.PlainDateTime(fields.isoYear, fields.isoMonth, fields.isoDay,
-            fields.hour, fields.minute, fields.second, fields.millisecond, fields.microsecond, fields.nanosecond, fields.calendar);
-          return budget.allocateString(value.toString(normalized));
+          if (state.phase === "options") {
+            await readTemporalStringOptions(name === "toJSON" ? undefined : options, budget, context, true, false, state);
+            state.phase = "format";
+          }
+          if (state.phase === "format") {
+            const value = new Backend.PlainDateTime(fields.isoYear, fields.isoMonth, fields.isoDay,
+              fields.hour, fields.minute, fields.second, fields.millisecond, fields.microsecond, fields.nanosecond, fields.calendar);
+            state.result = value.toString(state.normalized);
+            state.phase = "result";
+          }
+          return budget.allocateString(state.result!);
+        } catch (error) {
+          if (frame?.state === state && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+          throw error;
         } finally { release(); }
       }
     });
+    reflectionMethods.set(method, `Temporal.PlainDateTime.${name}`);
     Object.defineProperty(prototype, name, { value: method, writable: true, configurable: true });
     formatting.push(method);
   }

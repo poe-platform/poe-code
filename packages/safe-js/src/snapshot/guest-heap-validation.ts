@@ -2640,6 +2640,129 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (node.phase !== "key" || !absent(node.key) || !absent(node.state) || node.conversion !== undefined)
         throw new TypeError("Invalid prototype construction frame.");
     }
+    validateStructuredClone();
+    function validateStructuredClone(): void {
+      if (node.operation !== "structuredClone") return;
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined)
+        throw new TypeError("Invalid structured clone frame.");
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, ["phase", "index", "size", "items", "transfers", "graph"], ["value", "entry", "result", "stringValue", "iterator", "acquisition", "property", "conversion"]);
+      const phase = String(progress.phase), index = integer(progress.index);
+      integer(progress.size);
+      if (!["options", "acquire", "step", "next", "done", "value", "append", "validate", "prepare", "reserve", "clone", "bytes", "admit", "checkpoint", "charge"].includes(phase))
+        throw new TypeError("Invalid structured clone phase.");
+      if (["bytes", "admit", "checkpoint", "charge"].includes(phase) && !Object.hasOwn(progress, "result"))
+        throw new TypeError("Missing structured clone result.");
+      const items = array(reference(progress.items, ["array"]).items);
+      const transfers = array(reference(progress.transfers, ["array"]).items);
+      const seen = new Set<object>();
+      for (const item of transfers) {
+        const buffer = reference(item, ["arraybuffer"]);
+        if (seen.has(buffer)) throw new TypeError("Duplicate structured clone transfer.");
+        seen.add(buffer);
+      }
+      if (phase === "validate" && index > items.length || ["prepare", "reserve", "bytes", "admit", "checkpoint"].includes(phase) && index > transfers.length ||
+          phase === "charge" && index > (progress.size as number) + transfers.length)
+        throw new TypeError("Invalid structured clone position.");
+      if (progress.property !== undefined) reference(progress.property, ["object"]);
+      if (progress.conversion !== undefined) reference(progress.conversion, ["object"]);
+      if (Object.hasOwn(progress, "stringValue") && (phase !== "clone" || progress.conversion !== undefined ||
+          progress.stringValue !== null && typeof progress.stringValue === "object" && !["undefined", "number", "bigint"].includes(String(record(progress.stringValue).kind))))
+        throw new TypeError("Invalid structured clone message conversion.");
+      if (progress.acquisition !== undefined) {
+        if (phase !== "acquire") throw new TypeError("Unexpected structured clone acquisition.");
+        const acquisition = record(reference(progress.acquisition, ["object"]).entries);
+        fields(acquisition, [], ["method", "factory", "iteratorObject", "phase", "lookup"]);
+        if (acquisition.phase !== undefined && acquisition.phase !== "method" && acquisition.phase !== "next") throw new TypeError("Invalid structured clone acquisition.");
+        if (acquisition.factory !== undefined) callable(acquisition.factory);
+        if (acquisition.iteratorObject !== undefined) reference(acquisition.iteratorObject, objectKinds);
+        if (acquisition.lookup !== undefined) reference(acquisition.lookup, ["object"]);
+      }
+      if (progress.iterator !== undefined) {
+        if (!["step", "next", "done", "value", "append"].includes(phase)) throw new TypeError("Unexpected structured clone iterator.");
+        const iterator = record(reference(progress.iterator, ["object"]).entries);
+        if (iterator.kind === "guest") {
+          fields(iterator, ["kind", "value", "next", "async"]);
+          reference(iterator.value, objectKinds);
+          if (phase !== "step" && phase !== "next") callable(iterator.next);
+          if (iterator.async !== false) throw new TypeError("Invalid structured clone async iterator.");
+        } else if (iterator.kind === "builtin") {
+          fields(iterator, ["kind", "value", "index"]); integer(iterator.index);
+          if (typeof iterator.value !== "string") reference(iterator.value, ["array", "guest-array", "arguments", "guest-arguments", "mapped-arguments", "map", "set", "float32array", "typedarray", "guest-generator", "collection-iterator", "regexp-iterator"]);
+        } else throw new TypeError("Invalid structured clone iterator.");
+      } else if (["step", "next", "done", "value", "append"].includes(phase)) throw new TypeError("Missing structured clone iterator.");
+      if (["done", "value"].includes(phase)) reference(progress.entry, objectKinds);
+      const graph = record(reference(progress.graph, ["object"]).entries);
+      fields(graph, ["frames", "copies", "buffers"]);
+      const copies = array(reference(graph.copies, ["array"]).items);
+      const originals = new Set<object>();
+      for (const item of copies) {
+        const pair = array(reference(item, ["array"]).items);
+        if (pair.length !== 2) throw new TypeError("Invalid structured clone identity pair.");
+        const original = reference(pair[0], objectKinds);
+        reference(pair[1], objectKinds);
+        if (originals.has(original)) throw new TypeError("Duplicate structured clone identity.");
+        originals.add(original);
+      }
+      const buffers = array(reference(graph.buffers, ["array"]).items);
+      const storage = new Set<object>();
+      for (const item of buffers) {
+        const pair = array(reference(item, ["array"]).items);
+        if (pair.length !== 2) throw new TypeError("Invalid structured clone storage pair.");
+        const original = reference(pair[0], ["arraybuffer", "sharedarraybuffer"]);
+        reference(pair[1], [String(original.kind)]);
+        if (storage.has(original)) throw new TypeError("Duplicate structured clone storage.");
+        storage.add(original);
+      }
+      if (["clone", "bytes", "admit", "checkpoint", "charge"].includes(phase)) {
+        if (buffers.length < transfers.length) throw new TypeError("Missing structured clone transfer storage.");
+        for (let cursor = 0; cursor < transfers.length; cursor++)
+          if (reference(array(reference(buffers[cursor], ["array"]).items)[0]) !== reference(transfers[cursor]))
+            throw new TypeError("Invalid structured clone transfer order.");
+      }
+      const frames = array(reference(graph.frames, ["array"]).items);
+      if (phase !== "clone" && frames.length !== 0) throw new TypeError("Unexpected structured clone traversal.");
+      if ((Object.hasOwn(progress, "stringValue") || progress.conversion !== undefined) &&
+          (frames.length === 0 || record(reference(frames.at(-1), ["object"]).entries).phase !== "message-string"))
+        throw new TypeError("Unexpected structured clone message conversion.");
+      for (const value of frames) {
+        const frame = record(reference(value, ["object"]).entries);
+        fields(frame, ["value", "phase", "index"], ["copy", "keys", "entries", "current", "key", "getter", "parser", "lookup"]);
+        const position = integer(frame.index), phase = String(frame.phase);
+        if (!["start", "create", "leaf-prototype", "admit", "name", "name-read", "message", "message-string", "stack", "cause", "cause-copy", "map-entries", "map-key", "map-value", "set-entries", "set-value", "keys", "keys-admit", "property", "property-read", "property-copy", "done"].includes(phase))
+          throw new TypeError("Invalid structured clone traversal phase.");
+        if (!["start", "create"].includes(phase) && !Object.hasOwn(frame, "copy")) throw new TypeError("Missing structured clone result.");
+        if (frame.getter !== undefined && !absent(frame.getter)) {
+          if (phase !== "name-read" && phase !== "property-read") throw new TypeError("Unexpected structured clone getter.");
+          callable(frame.getter);
+        }
+        if (frame.keys !== undefined) {
+          const keys = array(reference(frame.keys, ["array"]).items);
+          if (keys.some(key => typeof key !== "string") || position > keys.length ||
+              ["property-read", "property-copy"].includes(phase) && position === keys.length) throw new TypeError("Invalid structured clone keys.");
+        } else if (["keys-admit", "property", "property-read", "property-copy"].includes(phase)) throw new TypeError("Missing structured clone keys.");
+        if (frame.entries !== undefined) {
+          const entries = array(reference(frame.entries, ["array"]).items);
+          if (position > entries.length || phase === "map-value" && position === entries.length ||
+              ["map-key", "map-value"].includes(phase) && (position % 2 !== 0 || entries.length % 2 !== 0))
+            throw new TypeError("Invalid structured clone collection position.");
+        } else if (["map-key", "map-value", "set-value"].includes(phase)) throw new TypeError("Missing structured clone entries.");
+        if (frame.parser !== undefined) {
+          if (phase !== "create") throw new TypeError("Unexpected structured clone parser.");
+          const regex = reference(frame.value, ["guest-regex", "regex-object"]);
+          validateRegexParser(frame.parser, String(regex.source), String(regex.flags), reference);
+        }
+        if (frame.lookup !== undefined) {
+          if (phase !== "name-read") throw new TypeError("Unexpected structured clone prototype progress.");
+          const lookup = record(reference(frame.lookup, ["object"]).entries);
+          fields(lookup, [], ["value", "depth"]);
+          if (lookup.depth !== undefined) integer(lookup.depth);
+          if (lookup.value !== undefined && lookup.value !== null) reference(lookup.value, objectKinds);
+        }
+      }
+      if (node.call !== undefined && !["options", "acquire", "next", "done", "value", "clone"].includes(phase))
+        throw new TypeError("Unexpected structured clone child call.");
+    }
     if (node.operation === "FinalizationRegistry.unregister") validateFinalizationUnregister();
     function validateFinalizationUnregister(): void {
       if (node.phase !== "key" || !absent(node.key) || node.call !== undefined || node.conversion !== undefined)

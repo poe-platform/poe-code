@@ -35,7 +35,7 @@ import { getRegexProperties, regexGuestProperties } from "./regexp-properties.js
 import { getCollectionProperties, collectionGuestProperties, copyCollectionPropertiesOperation } from "./collection-properties.js";
 export { getCollectionProperties } from "./collection-properties.js";
 export { getRegexProperties } from "./regexp-properties.js";
-import { retainedAccessorClosures, restrictedArgumentsAccessors } from "./accessors.js";
+import { accessorAdapter, accessorClosure, retainedAccessorClosures, restrictedArgumentsAccessors } from "./accessors.js";
 import { retainValues, runResources } from "./resources.js";
 import { errorPrototypes } from "./error-prototypes.js";
 import { isSandboxMap, isSandboxSet, sandboxMapBrand, sandboxSetBrand } from "./collection-brands.js";
@@ -97,7 +97,7 @@ import {
   readPromiseCancellation,
   registerPromiseCancellation
 } from "./cancel.js";
-import { parseRegex, type RegexParseState, type RegexPattern } from "./regex/parse.js";
+import { createRegexParseState, parseRegex, type RegexParseState, type RegexPattern } from "./regex/parse.js";
 import { assertSandboxDataDepth } from "../graph-depth.js";
 import { sandboxErrorNames, sandboxErrorTypes, type SandboxErrorName } from "../error/shape.js";
 import { readHostErrorDiagnostic } from "../error/host-diagnostics.js";
@@ -998,121 +998,235 @@ export function allocateIntrinsicData(value: SandboxValue, budget: Budget): Sand
 export type StructuredCloneRequest = { descriptor: PropertyDescriptor; receiver: SandboxValue } | { stringValue: SandboxValue };
 const structuredCloneErrorNames = ["Error", "EvalError", "RangeError", "ReferenceError", "SyntaxError", "TypeError", "URIError"] as const;
 
+type StructuredCloneFrame = {
+  value: SandboxValue; phase: string; index: number; copy?: SandboxValue;
+  keys?: string[]; entries?: SandboxValue[]; current?: SandboxValue; key?: SandboxValue;
+  getter?: SandboxClosure; parser?: RegexParseState;
+  lookup?: {value?: SandboxValue; depth?: number};
+};
+export type StructuredCloneProgress = {
+  frames: StructuredCloneFrame[];
+  copies: Array<[object, SandboxValue]>;
+  buffers: Array<[ArrayBufferLike, ArrayBufferLike]>;
+};
+
 /** Serialization pauses for guest reads/coercion; ordinary data stays synchronous. */
 export function* cloneStructuredGraph(
-  value: SandboxValue, state: CopyState<SandboxValue>, budget: Budget, depth = 0
+  value: SandboxValue, state: CopyState<SandboxValue>, budget: Budget, depth = 0,
+  progress: StructuredCloneProgress = {frames: [], copies: [], buffers: []}
 ): Generator<StructuredCloneRequest, SandboxValue, SandboxValue> {
   assertSandboxDataDepth(depth);
-  budget.visitNode();
-  if (isSandboxTemporalInstant(value) || isSandboxTemporalDuration(value) || isSandboxTemporalPlainTime(value) || isSandboxTemporalPlainDateTime(value) || isSandboxTemporalPlainDate(value) || isSandboxTemporalPlainMonthDay(value) || isSandboxTemporalPlainYearMonth(value) || isSandboxTemporalZonedDateTime(value))
-    throw new DOMException("Temporal values cannot be structured cloned.", "DataCloneError");
-  if (typeof value === "object" && value !== null && guestProxyStates.has(value))
-    throw new DOMException("Proxies cannot be structured cloned.", "DataCloneError");
-  if (typeof value === "object" && value !== null && weakReferenceStates.has(value))
-    throw new DOMException("Weak references cannot be structured cloned.", "DataCloneError");
-  if (typeof value === "object" && value !== null && finalizationRegistryStates.has(value))
-    throw new DOMException("Finalization registries cannot be structured cloned.", "DataCloneError");
-  if (typeof value === "symbol" || isSandboxModuleNamespace(value) || isSandboxClosure(value) || isSandboxPromise(value) ||
-      isSandboxGenerator(value) || isSandboxCollectionIterator(value) || isSandboxRegExpIterator(value) ||
-      isSandboxArrayIterator(value) || isSandboxStringIterator(value) || isSandboxArguments(value) ||
-      isSandboxSegmenter(value) || isSandboxSegments(value) || isSandboxLocale(value) ||
-      isSandboxCollator(value) || isSandboxDateTimeFormat(value) || isSandboxDisplayNames(value) ||
-      isSandboxDurationFormat(value) || isSandboxListFormat(value) || isSandboxNumberFormat(value) || isSandboxPluralRules(value) || isSandboxRelativeTimeFormat(value))
-    throw new DOMException("Value cannot be structured cloned.", "DataCloneError");
-  if (typeof value !== "object" || value === null) return allocateProducedSandboxValue(value, budget);
-  if (weakCollectionStates.has(value))
-    throw new DOMException("Weak collections cannot be structured cloned.", "DataCloneError");
-  if (iteratorHelperStates.has(value) || iteratorWrapperStates.has(value))
-    throw new DOMException("Iterator objects cannot be structured cloned.", "DataCloneError");
-  if (disposableStackStates.has(value) || asyncDisposableStackStates.has(value))
-    throw new DOMException("Disposable stacks cannot be structured cloned.", "DataCloneError");
-  if (textEncoderInstances.has(value))
-    throw new DOMException("TextEncoder instances cannot be structured cloned.", "DataCloneError");
-  if (isLiveCapability(value)) throw new DOMException("Capabilities cannot be structured cloned.", "DataCloneError");
-  const existing = state.seen.get(value);
-  if (existing !== undefined) return existing;
-  const map = isSandboxMap(value);
-  const set = isSandboxSet(value);
-  const array = isPlainArray(value);
-  const plain = isPlainObject(value) && !isSandboxRegex(value) && !isRawJson(value) && nativeBoxedValue(value) === undefined;
-  if (!map && !set && !array && !plain) {
-    const copy = copyToSandbox(value, state, "<root>", true, depth);
-    if (typeof copy === "object" && copy !== null) {
-      const prototype = getSandboxPrototype(copy, budget);
-      if (prototype !== null) setSandboxPrototype(copy, prototype, budget);
-      const buffer = isNumericTypedArray(copy) ? typedArrayStorage(copy).buffer
-        : isSandboxDataView(copy) ? dataViewBuffer(copy) : undefined;
-      if (buffer !== undefined) {
-        const prototype = getSandboxPrototype(buffer, budget);
-        if (prototype !== null) setSandboxPrototype(buffer, prototype, budget);
-      }
-    }
-    allocateProducedSandboxValue(copy, budget);
-    return copy;
-  }
-  if (array) budget.allocateArrayLength(value.length);
-  budget.provisionDataUsage(1)();
-  const copy = map ? createSandboxMap() : set ? createSandboxSet() : array ? new Array(value.length) as SandboxArray : createPlainObject(Object.getPrototypeOf(value) === null);
-  const prototype = getSandboxPrototype(copy, budget);
-  if (prototype !== null) setSandboxPrototype(copy, prototype, budget);
-  else if (plain) Object.setPrototypeOf(copy, Object.prototype);
-  state.seen.set(value, copy);
-  const errorType = sandboxErrorTypes.get(value);
-  let pending: unknown;
-  let current: SandboxValue;
-  const release = retainValues(budget, () => [value, copy, pending, current]);
+  const frame = progress.frames[depth] ??= {value, phase: "start", index: 0};
+  const release = retainValues(budget, () => [value, frame as unknown as SandboxValue]);
   try {
-    if (errorType !== undefined) {
-      const nameDescriptor = getSandboxPropertyDescriptor(value, "name", budget);
-      current = nameDescriptor === undefined ? undefined : "value" in nameDescriptor ? nameDescriptor.value : yield {descriptor:nameDescriptor,receiver:value};
-      const name = structuredCloneErrorNames.find(name => name === current) ?? "Error";
-      const prototype = errorPrototypes.get(budget.realm)?.get(name);
-      if (prototype !== undefined) setSandboxPrototype(copy, prototype, budget);
-      sandboxErrorTypes.set(copy, name);
-      const message = Object.getOwnPropertyDescriptor(value, "message");
-      if (message !== undefined && "value" in message) {
-        current = message.value;
-        current = yield {stringValue:current};
-        Object.defineProperty(copy, "message", {value:current,writable:true,configurable:true});
-      }
-      const stack = Object.getOwnPropertyDescriptor(value, "stack");
-      if (stack !== undefined && "value" in stack && typeof stack.value === "string")
-        Object.defineProperty(copy, "stack", {value:budget.allocateString(stack.value),writable:true,configurable:true});
-      const cause = Object.getOwnPropertyDescriptor(value, "cause");
-      if (cause !== undefined && "value" in cause) {
-        current = cause.value;
-        Object.defineProperty(copy, "cause", {value:yield* cloneStructuredGraph(current,state,budget,depth+1),writable:true,configurable:true});
-      }
-    } else if (map && isSandboxMap(copy)) {
-      budget.allocateArrayLength(value.entries.size);
-      budget.provisionDataUsage(value.entries.size * 3 + 1)();
-      const entries = [...value.entries];
-      pending = entries;
-      for (const [key, entry] of entries) {
-        current = yield* cloneStructuredGraph(key, state, budget, depth + 1);
-        copy.entries.set(current, yield* cloneStructuredGraph(entry, state, budget, depth + 1));
-      }
-    } else if (set && isSandboxSet(copy)) {
-      budget.allocateArrayLength(value.values.size);
-      budget.provisionDataUsage(value.values.size + 1)();
-      const entries = [...value.values];
-      pending = entries;
-      for (const entry of entries) copy.values.add(yield* cloneStructuredGraph(entry, state, budget, depth + 1));
-    } else {
-      const keys = Object.keys(value);
-      budget.allocateArrayLength(keys.length);
-      budget.provisionDataUsage(keys.length + 1)();
-      pending = keys;
-      for (const key of keys) {
-        const descriptor = Object.getOwnPropertyDescriptor(value, key);
-        if (descriptor === undefined) continue;
-        if (descriptor.get !== undefined && retainedAccessorClosures({get:descriptor.get}).length === 0)
-          throw new TypeError(`Unsupported sandbox value at ${joinPath("<root>", key)}: accessor property`);
-        current = "value" in descriptor ? descriptor.value : descriptor.get === undefined ? undefined : yield { descriptor, receiver: value };
-        defineOwnDataProperty(copy, key, yield* cloneStructuredGraph(current, state, budget, depth + 1));
+    if (frame.phase === "start") {
+      budget.visitNode();
+      frame.phase = "create";
+    }
+    if (frame.phase === "create") {
+      if (isSandboxTemporalInstant(value) || isSandboxTemporalDuration(value) || isSandboxTemporalPlainTime(value) || isSandboxTemporalPlainDateTime(value) || isSandboxTemporalPlainDate(value) || isSandboxTemporalPlainMonthDay(value) || isSandboxTemporalPlainYearMonth(value) || isSandboxTemporalZonedDateTime(value))
+        throw new DOMException("Temporal values cannot be structured cloned.", "DataCloneError");
+      if (typeof value === "object" && value !== null && guestProxyStates.has(value))
+        throw new DOMException("Proxies cannot be structured cloned.", "DataCloneError");
+      if (typeof value === "object" && value !== null && weakReferenceStates.has(value))
+        throw new DOMException("Weak references cannot be structured cloned.", "DataCloneError");
+      if (typeof value === "object" && value !== null && finalizationRegistryStates.has(value))
+        throw new DOMException("Finalization registries cannot be structured cloned.", "DataCloneError");
+      if (typeof value === "symbol" || isSandboxModuleNamespace(value) || isSandboxClosure(value) || isSandboxPromise(value) ||
+          isSandboxGenerator(value) || isSandboxCollectionIterator(value) || isSandboxRegExpIterator(value) ||
+          isSandboxArrayIterator(value) || isSandboxStringIterator(value) || isSandboxArguments(value) ||
+          isSandboxSegmenter(value) || isSandboxSegments(value) || isSandboxLocale(value) ||
+          isSandboxCollator(value) || isSandboxDateTimeFormat(value) || isSandboxDisplayNames(value) ||
+          isSandboxDurationFormat(value) || isSandboxListFormat(value) || isSandboxNumberFormat(value) || isSandboxPluralRules(value) || isSandboxRelativeTimeFormat(value))
+        throw new DOMException("Value cannot be structured cloned.", "DataCloneError");
+      if (isLiveCapability(value)) throw new DOMException("Capabilities cannot be structured cloned.", "DataCloneError");
+
+      if (typeof value !== "object" || value === null) {
+        frame.copy = value;
+        frame.phase = "admit";
+      } else {
+        if (weakCollectionStates.has(value))
+          throw new DOMException("Weak collections cannot be structured cloned.", "DataCloneError");
+        if (iteratorHelperStates.has(value) || iteratorWrapperStates.has(value))
+          throw new DOMException("Iterator objects cannot be structured cloned.", "DataCloneError");
+        if (disposableStackStates.has(value) || asyncDisposableStackStates.has(value))
+          throw new DOMException("Disposable stacks cannot be structured cloned.", "DataCloneError");
+        if (textEncoderInstances.has(value))
+          throw new DOMException("TextEncoder instances cannot be structured cloned.", "DataCloneError");
+        const existing = state.seen.get(value);
+        if (existing !== undefined) { progress.frames.length = depth; return existing; }
+        const map = isSandboxMap(value), set = isSandboxSet(value), array = isPlainArray(value);
+        const plain = isPlainObject(value) && !isSandboxRegex(value) && !isRawJson(value) && nativeBoxedValue(value) === undefined;
+        if (!map && !set && !array && !plain) {
+          const originalBuffer = isNumericTypedArray(value) ? typedArrayStorage(value).buffer
+            : isSandboxDataView(value) ? dataViewBuffer(value)
+            : isSandboxArrayBuffer(value) || isSandboxSharedArrayBuffer(value) ? value : undefined;
+          const cachedBuffer = originalBuffer === undefined ? undefined : state.float32Buffers?.get(originalBuffer);
+          frame.copy = state.structuredClone && isSandboxRegex(value)
+            ? createSandboxRegex(value.source, value.flags, 0, state.compilation, frame.parser ??= createRegexParseState())
+            : copyToSandbox(value, state, "<root>", true, depth);
+          delete frame.parser;
+          if (originalBuffer !== undefined && cachedBuffer === undefined) {
+            const copiedBuffer = state.float32Buffers?.get(originalBuffer);
+            if (copiedBuffer !== undefined) progress.buffers.push([originalBuffer, copiedBuffer]);
+          }
+          state.seen.set(value, frame.copy);
+          progress.copies.push([value, frame.copy]);
+          frame.phase = "leaf-prototype";
+        } else {
+          if (array) budget.allocateArrayLength(value.length);
+          budget.provisionDataUsage(1)();
+          frame.copy = map ? createSandboxMap() : set ? createSandboxSet() : array ? new Array(value.length) as SandboxArray
+            : createPlainObject(Object.getPrototypeOf(value) === null);
+          const prototype = getSandboxPrototype(frame.copy, budget);
+          if (prototype !== null) setSandboxPrototype(frame.copy as object, prototype, budget);
+          else if (plain) Object.setPrototypeOf(frame.copy as object, Object.prototype);
+          state.seen.set(value, frame.copy);
+          progress.copies.push([value, frame.copy]);
+          frame.phase = sandboxErrorTypes.has(value) ? "name" : map ? "map-entries" : set ? "set-entries" : "keys";
+        }
       }
     }
-    return copy;
+    for (;;) {
+      const copy = frame.copy;
+      switch (frame.phase) {
+        case "leaf-prototype": {
+          if (copy !== null && typeof copy === "object") {
+            const prototype = getSandboxPrototype(copy, budget);
+            if (prototype !== null) setSandboxPrototype(copy, prototype, budget);
+            const buffer = isNumericTypedArray(copy) ? typedArrayStorage(copy).buffer : isSandboxDataView(copy) ? dataViewBuffer(copy) : undefined;
+            if (buffer !== undefined) {
+              const prototype = getSandboxPrototype(buffer, budget);
+              if (prototype !== null) setSandboxPrototype(buffer, prototype, budget);
+            }
+          }
+          frame.phase = "admit";
+          break;
+        }
+        case "admit":
+          allocateProducedSandboxValue(copy, budget);
+          frame.phase = "done";
+          break;
+        case "name": {
+          const descriptor = getSandboxPropertyDescriptor(value, "name", budget);
+          frame.current = descriptor === undefined ? undefined : descriptor.value;
+          frame.getter = descriptor === undefined || "value" in descriptor ? undefined : accessorClosure(descriptor.get);
+          frame.phase = "name-read";
+          break;
+        }
+        case "name-read": {
+          if (frame.getter !== undefined) frame.current = yield {descriptor: {get: accessorAdapter(frame.getter, "get")}, receiver: value};
+          delete frame.getter;
+          const name = structuredCloneErrorNames.find(name => name === frame.current) ?? "Error";
+          const prototype = errorPrototypes.get(budget.realm)?.get(name);
+          if (prototype !== undefined) setSandboxPrototype(copy as object, prototype, budget, true, frame.lookup ??= {});
+          delete frame.lookup;
+          sandboxErrorTypes.set(copy as object, name);
+          frame.phase = "message";
+          break;
+        }
+        case "message": {
+          const descriptor = Object.getOwnPropertyDescriptor(value, "message");
+          if (descriptor !== undefined && "value" in descriptor) {
+            frame.current = descriptor.value;
+            frame.phase = "message-string";
+          } else frame.phase = "stack";
+          break;
+        }
+        case "message-string":
+          frame.current = yield {stringValue: frame.current};
+          Object.defineProperty(copy, "message", {value: frame.current, writable: true, configurable: true});
+          frame.phase = "stack";
+          break;
+        case "stack": {
+          const descriptor = Object.getOwnPropertyDescriptor(value, "stack");
+          if (descriptor !== undefined && "value" in descriptor && typeof descriptor.value === "string")
+            Object.defineProperty(copy, "stack", {value: budget.allocateString(descriptor.value), writable: true, configurable: true});
+          frame.phase = "cause";
+          break;
+        }
+        case "cause": {
+          const descriptor = Object.getOwnPropertyDescriptor(value, "cause");
+          if (descriptor !== undefined && "value" in descriptor) { frame.current = descriptor.value; frame.phase = "cause-copy"; }
+          else frame.phase = "done";
+          break;
+        }
+        case "cause-copy":
+          Object.defineProperty(copy, "cause", {value: yield* cloneStructuredGraph(frame.current, state, budget, depth + 1, progress), writable: true, configurable: true});
+          frame.phase = "done";
+          break;
+        case "map-entries":
+          if (!isSandboxMap(value)) throw new TypeError("Invalid structured clone Map.");
+          budget.allocateArrayLength(value.entries.size);
+          budget.provisionDataUsage(value.entries.size * 3 + 1)();
+          frame.entries = [...value.entries].flat();
+          frame.phase = "map-key";
+          break;
+        case "map-key":
+          if (frame.index === frame.entries!.length) { frame.phase = "done"; break; }
+          frame.key = yield* cloneStructuredGraph(frame.entries![frame.index], state, budget, depth + 1, progress);
+          frame.phase = "map-value";
+          break;
+        case "map-value": {
+          const entry = yield* cloneStructuredGraph(frame.entries![frame.index + 1], state, budget, depth + 1, progress);
+          if (!isSandboxMap(copy)) throw new TypeError("Invalid structured clone Map result.");
+          copy.entries.set(frame.key, entry);
+          frame.index += 2;
+          frame.phase = "map-key";
+          break;
+        }
+        case "set-entries":
+          if (!isSandboxSet(value)) throw new TypeError("Invalid structured clone Set.");
+          budget.allocateArrayLength(value.values.size);
+          budget.provisionDataUsage(value.values.size + 1)();
+          frame.entries = [...value.values];
+          frame.phase = "set-value";
+          break;
+        case "set-value": {
+          if (frame.index === frame.entries!.length) { frame.phase = "done"; break; }
+          const entry = yield* cloneStructuredGraph(frame.entries![frame.index], state, budget, depth + 1, progress);
+          if (!isSandboxSet(copy)) throw new TypeError("Invalid structured clone Set result.");
+          copy.values.add(entry);
+          frame.index++;
+          break;
+        }
+        case "keys":
+          frame.keys = Object.keys(value as object);
+          frame.phase = "keys-admit";
+          break;
+        case "keys-admit":
+          budget.allocateArrayLength(frame.keys!.length);
+          budget.provisionDataUsage(frame.keys!.length + 1)();
+          frame.phase = "property";
+          break;
+        case "property": {
+          if (frame.index === frame.keys!.length) { frame.phase = "done"; break; }
+          const key = frame.keys![frame.index];
+          const descriptor = Object.getOwnPropertyDescriptor(value, key);
+          if (descriptor === undefined) { frame.index++; break; }
+          if (descriptor.get !== undefined && retainedAccessorClosures({get:descriptor.get}).length === 0)
+            throw new TypeError(`Unsupported sandbox value at ${joinPath("<root>", key)}: accessor property`);
+          frame.current = "value" in descriptor ? descriptor.value : undefined;
+          frame.getter = "value" in descriptor ? undefined : accessorClosure(descriptor.get);
+          frame.phase = "property-read";
+          break;
+        }
+        case "property-read":
+          if (frame.getter !== undefined) frame.current = yield {descriptor: {get: accessorAdapter(frame.getter, "get")}, receiver: value};
+          delete frame.getter;
+          frame.phase = "property-copy";
+          break;
+        case "property-copy":
+          defineOwnDataProperty(copy as SandboxObject, frame.keys![frame.index], yield* cloneStructuredGraph(frame.current, state, budget, depth + 1, progress));
+          frame.index++;
+          frame.phase = "property";
+          break;
+        case "done":
+          progress.frames.length = depth;
+          return copy;
+        default: throw new TypeError("Invalid structured clone phase.");
+      }
+    }
   } finally { release(); }
 }
 

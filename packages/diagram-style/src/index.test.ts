@@ -1,7 +1,46 @@
 import { describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
 import { createDrawingStyle, defaultStyle, sketchStyle } from './index.js';
 
 describe('drawing styles', () => {
+  it('embeds the original Gallery Ink WOFF2 once and preserves SVG bounds and text placement', () => {
+    const svg = '<svg width="640" height="360" viewBox="-10 -20 640 360"><text x="24" y="42" text-anchor="middle" font-size="18">Gallery Ink</text><svg width="80" height="40"><text>Nested</text></svg></svg>';
+    const result = sketchStyle.styleSvg(svg);
+    expect(sketchStyle.fontFamily).toBe('Gallery Ink, Chalkboard SE, Bradley Hand, Segoe Print, Comic Sans MS, cursive');
+    expect(result.match(/@font-face/g)).toHaveLength(1);
+    expect(result).toContain('font-family:"Gallery Ink"');
+    expect(result).toContain('format("woff2")');
+    expect(result).toContain('width="640" height="360" viewBox="-10 -20 640 360"');
+    expect(result).toContain('x="24" y="42" text-anchor="middle" font-size="18"');
+    const encoded = result.match(/data:font\/woff2;base64,([A-Za-z0-9+/=]+)/)?.[1];
+    expect(encoded).toBeDefined();
+    expect(createHash('sha256').update(Buffer.from(encoded!, 'base64')).digest('hex')).toBe('81349996bc582cd5970d577dc118a61db58b653a02d977b1ed13dbffcca71fdd');
+  });
+  it('leaves classic output exact and honors explicit custom font overrides', () => {
+    const svg = '<svg font-family="Arial"><text font-family="Custom">hello</text></svg>';
+    expect(defaultStyle.styleSvg(svg)).toBe(svg);
+    expect(createDrawingStyle({}).styleSvg(svg)).toBe(svg);
+    const result = createDrawingStyle({ ...sketchStyle, fontFamily: 'Georgia' }).styleSvg(svg);
+    expect(result).toContain('font-family="Georgia"');
+    expect(result).toContain('font-family="Custom"');
+    expect(result).not.toContain('@font-face');
+    expect(result).not.toContain('Gallery Ink');
+  });
+  it('omits embedded fonts from drawings without text and malformed SVG', () => {
+    for (const svg of ['<svg/>', '<svg><rect width="20" height="10"/></svg>', '<svg><!-- <text>comment</text> --><![CDATA[<text>data</text>]]></svg>', '<svg><text>broken']) {
+      expect(sketchStyle.styleSvg(svg)).not.toContain('@font-face');
+    }
+  });
+  it('allows live renderers to load Gallery Ink once and suppress per-frame font data', () => {
+    const svg = '<svg><text>live</text></svg>';
+    const standalone = sketchStyle.styleSvg(svg);
+    const live = sketchStyle.styleSvg(svg, { embedFont: false });
+    expect(standalone).toContain('@font-face');
+    expect(live).not.toContain('@font-face');
+    expect(live).not.toContain('base64');
+    expect(live).toContain('font-family="Gallery Ink,');
+    expect(standalone.replace(/<style>@font-face[\s\S]*?<\/style>/, '')).toBe(live);
+  });
   it('is immutable, pure, and identity by default', () => {
     const svg = '<svg><rect width="10" height="20"/></svg>';
     expect(defaultStyle.styleSvg(svg)).toBe(svg);

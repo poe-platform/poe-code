@@ -18,5 +18,7 @@ const notes = createDrawingStyle({
 
 Supply only the properties you want to change. For example,
 `createDrawingStyle({ fontFamily: "Georgia" })` leaves geometry alone.
-Colors use `#RRGGBB`. Fonts must be available to the viewer. Apply a style once
+Colors use `#RRGGBB`. Sketch embeds Gallery Ink in SVGs with text; custom fonts
+must be available to the viewer. Live renderers that load Gallery Ink once can
+use `styleSvg(svg, { embedFont: false })` to omit its data on redraw. Apply a style once
 to generated SVG. The style hook accepts trusted code and does not sanitize SVG.

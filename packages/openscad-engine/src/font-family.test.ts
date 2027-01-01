@@ -29,7 +29,11 @@ test.each([
 test.each([
   ["LiberationSerif:style=Bold", "Liberation Serif:style=Bold"],
   ["TimesNewRoman:style=Italic", "Times New Roman:style=Italic"],
-  ["De ja Vu Sans:style=Bold", "DejaVu Sans:style=Bold"]
+  ["De ja Vu Sans:style=Bold", "DejaVu Sans:style=Bold"],
+  ["Missing Family,DejaVu Sans,Liberation Serif:style=Bold", "DejaVu Sans:style=Bold"],
+  ["DejaVu Sans Mono,Liberation Serif:style=Oblique", "DejaVu Sans Mono:style=Oblique"],
+  ["Missing Family,DejaVu Sans:style=Missing,Bold,Oblique", "DejaVu Sans:style=Bold"],
+  ["Liberation Sans,DejaVu Sans:style=Bold", "Liberation Sans:style=Bold"]
 ])("uses the selected family for metrics and outlines: %s", async (font, canonical) => {
   const evaluate = (name: string) => evaluateScad(`${registration}
     echo(textmetrics("AVéj",font=${JSON.stringify(name)}));

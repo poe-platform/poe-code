@@ -2182,5 +2182,395 @@
         1
       ]
     }
+  },
+  {
+    "font": "Liberation Serif,Liberation Sans",
+    "parameters": "\"AVéj\",size=12,spacing=1.1,halign=\"center\",font=\"Liberation Serif,Liberation Sans\"",
+    "family": "Liberation Serif",
+    "style": "Regular",
+    "metrics": [
+      [
+        -18.5122,
+        -3.54816
+      ],
+      [
+        35.2947,
+        15.1373
+      ],
+      [
+        -18.6735,
+        0
+      ],
+      [
+        37.347,
+        0
+      ],
+      11.5891,
+      -3.54816
+    ],
+    "volume": 105.65489755236003,
+    "bounds": {
+      "min": [
+        -18.5108,
+        -3.54792,
+        0
+      ],
+      "max": [
+        16.7779,
+        11.5878,
+        1
+      ]
+    }
+  },
+  {
+    "font": "Missing Family,Liberation Serif:style=Bold",
+    "parameters": "\"AVéj\",size=12,spacing=1.1,halign=\"center\",font=\"Missing Family,Liberation Serif:style=Bold\"",
+    "family": "Liberation Serif",
+    "style": "Bold",
+    "metrics": [
+      [
+        -19.018,
+        -3.54816
+      ],
+      [
+        36.5926,
+        15.1296
+      ],
+      [
+        -19.1793,
+        0
+      ],
+      [
+        38.3585,
+        0
+      ],
+      11.5814,
+      -3.54816
+    ],
+    "volume": 154.53373010133012,
+    "bounds": {
+      "min": [
+        -19.0165,
+        -3.54792,
+        0
+      ],
+      "max": [
+        17.5741,
+        11.5796,
+        1
+      ]
+    }
+  },
+  {
+    "font": "Liberation Mono,Liberation Serif:italic",
+    "parameters": "\"AVéj\",size=12,spacing=1.1,halign=\"center\",font=\"Liberation Mono,Liberation Serif:italic\"",
+    "family": "Liberation Mono",
+    "style": "Italic",
+    "metrics": [
+      [
+        -22.8638,
+        -3.46368
+      ],
+      [
+        42.16,
+        15.5443
+      ],
+      [
+        -22.0036,
+        0
+      ],
+      [
+        44.0072,
+        0
+      ],
+      12.0806,
+      -3.46368
+    ],
+    "volume": 133.78991961118996,
+    "bounds": {
+      "min": [
+        -22.858,
+        -3.4584,
+        0
+      ],
+      "max": [
+        19.2939,
+        12.0761,
+        1
+      ]
+    }
+  },
+  {
+    "font": "Liberation Serif, Liberation Sans",
+    "parameters": "\"AVéj\",size=12,spacing=1.1,halign=\"center\",font=\"Liberation Serif, Liberation Sans\"",
+    "family": "Liberation Serif",
+    "style": "Regular",
+    "metrics": [
+      [
+        -18.5122,
+        -3.54816
+      ],
+      [
+        35.2947,
+        15.1373
+      ],
+      [
+        -18.6735,
+        0
+      ],
+      [
+        37.347,
+        0
+      ],
+      11.5891,
+      -3.54816
+    ],
+    "volume": 105.65489755236003,
+    "bounds": {
+      "min": [
+        -18.5108,
+        -3.54792,
+        0
+      ],
+      "max": [
+        16.7779,
+        11.5878,
+        1
+      ]
+    }
+  },
+  {
+    "font": "Arial,Liberation Serif",
+    "parameters": "\"AVéj\",size=12,spacing=1.1,halign=\"center\",font=\"Arial,Liberation Serif\"",
+    "family": "Liberation Sans",
+    "style": "Regular",
+    "metrics": [
+      [
+        -18.6518,
+        -3.46368
+      ],
+      [
+        35.8416,
+        15.7363
+      ],
+      [
+        -18.6825,
+        0
+      ],
+      [
+        37.365,
+        0
+      ],
+      12.2726,
+      -3.46368
+    ],
+    "volume": 131.5441954084149,
+    "bounds": {
+      "min": [
+        -18.65,
+        -3.4584,
+        0
+      ],
+      "max": [
+        17.189,
+        12.2713,
+        1
+      ]
+    }
+  },
+  {
+    "font": "serif,Liberation Sans",
+    "parameters": "\"AVéj\",size=12,spacing=1.1,halign=\"center\",font=\"serif,Liberation Sans\"",
+    "family": "Liberation Serif",
+    "style": "Regular",
+    "metrics": [
+      [
+        -18.5122,
+        -3.54816
+      ],
+      [
+        35.2947,
+        15.1373
+      ],
+      [
+        -18.6735,
+        0
+      ],
+      [
+        37.347,
+        0
+      ],
+      11.5891,
+      -3.54816
+    ],
+    "volume": 105.65489755236003,
+    "bounds": {
+      "min": [
+        -18.5108,
+        -3.54792,
+        0
+      ],
+      "max": [
+        16.7779,
+        11.5878,
+        1
+      ]
+    }
+  },
+  {
+    "font": "Liberation Serif,Arial:style=Bold",
+    "parameters": "\"AVéj\",size=12,spacing=1.1,halign=\"center\",font=\"Liberation Serif,Arial:style=Bold\"",
+    "family": "Liberation Serif",
+    "style": "Bold",
+    "metrics": [
+      [
+        -19.018,
+        -3.54816
+      ],
+      [
+        36.5926,
+        15.1296
+      ],
+      [
+        -19.1793,
+        0
+      ],
+      [
+        38.3585,
+        0
+      ],
+      11.5814,
+      -3.54816
+    ],
+    "volume": 154.53373010133012,
+    "bounds": {
+      "min": [
+        -19.0165,
+        -3.54792,
+        0
+      ],
+      "max": [
+        17.5741,
+        11.5796,
+        1
+      ]
+    }
+  },
+  {
+    "font": "Liberation Serif:style=Missing,Bold",
+    "parameters": "\"AVéj\",size=12,spacing=1.1,halign=\"center\",font=\"Liberation Serif:style=Missing,Bold\"",
+    "family": "Liberation Serif",
+    "style": "Bold",
+    "metrics": [
+      [
+        -19.018,
+        -3.54816
+      ],
+      [
+        36.5926,
+        15.1296
+      ],
+      [
+        -19.1793,
+        0
+      ],
+      [
+        38.3585,
+        0
+      ],
+      11.5814,
+      -3.54816
+    ],
+    "volume": 154.53373010133012,
+    "bounds": {
+      "min": [
+        -19.0165,
+        -3.54792,
+        0
+      ],
+      "max": [
+        17.5741,
+        11.5796,
+        1
+      ]
+    }
+  },
+  {
+    "font": "Liberation Serif:style=Missing,Italic,Bold",
+    "parameters": "\"AVéj\",size=12,spacing=1.1,halign=\"center\",font=\"Liberation Serif:style=Missing,Italic,Bold\"",
+    "family": "Liberation Serif",
+    "style": "Italic",
+    "metrics": [
+      [
+        -18.2716,
+        -3.54816
+      ],
+      [
+        34.7596,
+        15.1296
+      ],
+      [
+        -17.3577,
+        0
+      ],
+      [
+        34.7153,
+        0
+      ],
+      11.5814,
+      -3.54816
+    ],
+    "volume": 102.99957916916497,
+    "bounds": {
+      "min": [
+        -18.2691,
+        -3.54792,
+        0
+      ],
+      "max": [
+        16.4875,
+        11.5796,
+        1
+      ]
+    }
+  },
+  {
+    "font": "Liberation Serif:style=Bold,Italic",
+    "parameters": "\"AVéj\",size=12,spacing=1.1,halign=\"center\",font=\"Liberation Serif:style=Bold,Italic\"",
+    "family": "Liberation Serif",
+    "style": "Bold",
+    "metrics": [
+      [
+        -19.018,
+        -3.54816
+      ],
+      [
+        36.5926,
+        15.1296
+      ],
+      [
+        -19.1793,
+        0
+      ],
+      [
+        38.3585,
+        0
+      ],
+      11.5814,
+      -3.54816
+    ],
+    "volume": 154.53373010133012,
+    "bounds": {
+      "min": [
+        -19.0165,
+        -3.54792,
+        0
+      ],
+      "max": [
+        17.5741,
+        11.5796,
+        1
+      ]
+    }
   }
 ]

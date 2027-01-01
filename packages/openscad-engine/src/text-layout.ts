@@ -29,11 +29,12 @@ export interface TextParameters {
 
 export function selectTextFont(name: string, fonts: readonly OpenTypeFont[]): OpenTypeFont {
   const [familyName = "", ...attributes] = name.toLowerCase().split(":").map(part => part.trim());
-  const family = familyName.replaceAll(" ", "");
-  let style: string | undefined, weight: string | undefined, slant: string | undefined;
+  const available = new Set([...fonts, ...fontData].map(font => font.family.toLowerCase().replaceAll(" ", "")));
+  const family = familyName.replaceAll(" ", "").split(",").find(candidate => available.has(candidate) || available.has(fontAliases[candidate] ?? candidate)) ?? "";
+  let styles: string[] | undefined, weight: string | undefined, slant: string | undefined;
   for (const attribute of attributes) {
     const [key = "", value] = attribute.split("=").map(part => part.trim());
-    if (key === "style") style ??= value?.split(",")[0]?.trim();
+    if (key === "style") styles ??= value?.split(",").map(style => style.trim());
     else if (key === "weight") weight ??= value;
     else if (key === "slant") slant ??= value;
     else if (["thin", "extralight", "ultralight", "light", "book", "regular", "normal", "medium", "demibold", "semibold", "bold", "extrabold", "ultrabold", "black", "heavy"].includes(key)) weight ??= key;
@@ -44,21 +45,16 @@ export function selectTextFont(name: string, fonts: readonly OpenTypeFont[]): Op
   const fallbackStyle = bold ? italic ? "bold italic" : "bold" : italic ? "italic" : "regular";
   // Book and Oblique are conventional names for regular and italic faces.
   const alternateStyle = fallbackStyle.replace("regular", "book").replace("italic", "oblique");
-  const matches = fonts.filter(font => font.family.toLowerCase().replaceAll(" ", "") === family);
-  const supplied = matches.find(font => font.style.toLowerCase() === style)
-    ?? matches.find(font => font.style.toLowerCase() === fallbackStyle)
-    ?? matches.find(font => font.style.toLowerCase() === alternateStyle) ?? matches[0];
-  if (supplied) return supplied;
-  const substitute = fontAliases[family] ?? family;
-  const substitutes = fonts.filter(font => font.family.toLowerCase().replaceAll(" ", "") === substitute);
-  const replacement = substitutes.find(font => font.style.toLowerCase() === style)
-    ?? substitutes.find(font => font.style.toLowerCase() === fallbackStyle)
-    ?? substitutes.find(font => font.style.toLowerCase() === alternateStyle) ?? substitutes[0];
-  if (replacement) return replacement;
+  const substitute = available.has(family) ? family : fontAliases[family] ?? family;
+  const supplied = fonts.filter(font => font.family.toLowerCase().replaceAll(" ", "") === substitute);
   let bundled = fontData.filter(font => font.family.toLowerCase().replaceAll(" ", "") === substitute);
   if (!bundled.length) bundled = fontData.filter(font => font.family === "Liberation Sans");
-  const selected = bundled.find(font => font.style.toLowerCase() === style)
-    ?? bundled.find(font => font.style.toLowerCase() === fallbackStyle) ?? bundled[0]!;
+  const candidates = supplied.length ? supplied : bundled;
+  const style = styles?.find(style => candidates.some(font => font.style.toLowerCase() === style));
+  const selected = candidates.find(font => font.style.toLowerCase() === style)
+    ?? candidates.find(font => font.style.toLowerCase() === fallbackStyle)
+    ?? candidates.find(font => font.style.toLowerCase() === alternateStyle) ?? candidates[0]!;
+  if (selected instanceof OpenTypeFont) return selected;
   let font = bundledFonts.get(selected);
   if (!font) {
     font = new OpenTypeFont(Uint8Array.from(atob(selected.base64), character => character.charCodeAt(0)));

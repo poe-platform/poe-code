@@ -134,6 +134,8 @@ Font patterns accept `:bold`, `:italic`, `:weight=...` and `:slant=...` as well
 as `:style=...`. Generic sans-serif, serif and monospace families select their
 bundled Liberation counterparts. Unavailable families retain the requested
 style when falling back to Liberation Sans.
+Comma-separated family and style lists select the first available entry, such as
+`font="Missing Family,Liberation Serif:style=Missing,Bold"`.
 `evaluateScad` returns a `fonts` map for font-file `use` declarations; pass it to
 `buildGeometry(scene, { fonts })`.
 You can also provide your own map of font filenames to bytes. Font loading

@@ -1219,6 +1219,19 @@ export class CircuitSimulation {
         voltage: batteryVoltage(this.state.elements[i]!.stateOfCharge!, e.params) });
     }
     const startupRails = new Map<number, number>();
+    // A tolerated linear output just outside a rail must leave that unstable
+    // root on the next interval. Distinguish it from the saturated segment's
+    // small output slope using the previous terminals and both device equations.
+    const recoverRails = new Set<number>();
+    if (this.steps > 1) for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "opamp") {
+      const [minus = 0, plus = 0, output = 0] = this.state.elements[i]!.voltages;
+      const midpoint = e.params[0]! / 2 + e.params[1]! / 2;
+      const rail = output < e.params[1]! ? e.params[1]! : output > e.params[0]! ? e.params[0]! : undefined;
+      if (rail === undefined) continue;
+      const linear = midpoint + e.params[2]! * (plus - minus);
+      const saturated = rail + 1e-4 * (plus - minus - (rail - midpoint) / e.params[2]!);
+      if (Math.abs(output - linear) < Math.abs(output - saturated)) recoverRails.add(i);
+    }
     const opampLinear: boolean[] = [];
     const opampReversed = new Set<number>();
     const digital = [...this.digital];
@@ -2062,10 +2075,11 @@ export class CircuitSimulation {
       }
     }
     // Positive-feedback startup can have an unstable linear root. Preserve the
-    // initial equations to distinguish it from a stable low-gain amplifier.
-    // Later switched-feedback controls deliberately retain their linear roots.
+    // equations to distinguish it from a stable low-gain amplifier, including
+    // recovery from a tolerated linear output outside its rails. Other later
+    // switched-feedback controls deliberately retain their linear roots.
     let startupMatrix: Float64Array[] | undefined;
-    if (this.steps === 1 && this.solverCircuit.elements.some((e, i) => e.kind === "opamp" && opampLinear[i])) {
+    if (this.solverCircuit.elements.some((e, i) => e.kind === "opamp" && (this.steps === 1 && opampLinear[i] || recoverRails.has(i)))) {
       this.work += this.size ** 2;
       if (this.work > this.limits.maxWork) throw new Error("circuit work limit exceeded");
       startupMatrix = matrix.map(row => row.slice());
@@ -2205,7 +2219,7 @@ export class CircuitSimulation {
           }
         }
         let unstable = false;
-        for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "opamp" && opampLinear[i]) {
+        for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "opamp" && (this.steps === 1 && opampLinear[i] || recoverRails.has(i))) {
           const output = this.amplifierNodes[i]![2]!;
           if (output < 0) continue;
           this.work += this.size ** 2;
@@ -2213,8 +2227,20 @@ export class CircuitSimulation {
           const unit = new Float64Array(this.size);
           unit[this.sourceIndices[i]!] = 1;
           const response = this.solve(startupMatrix.map(row => row.slice()), unit);
-          if (response[output]! < 0) {
-            startupRails.set(i, next[output]! > this.state.elements[i]!.voltages[2]! ? e.params[1]! : e.params[0]!);
+          const [minus = -1, plus = -1] = this.amplifierNodes[i]!;
+          const midpoint = e.params[0]! / 2 + e.params[1]! / 2;
+          const afterInput = (plus < 0 ? 0 : next[plus]!) - (minus < 0 ? 0 : next[minus]!);
+          const before = midpoint + e.params[2]! * opampInputs[i]!;
+          const after = midpoint + e.params[2]! * afterInput;
+          // With saturated gain g, the response is 1/(1-g*feedback). Only
+          // unstable positive feedback needs another solve after crossing back
+          // through a rail. Stable followers retain their measured tolerance.
+          if (!opampLinear[i] && e.params[2]! * (1 - 1 / response[output]!) > 1e-4
+            && (before < e.params[1]! ? after > e.params[1]! : after < e.params[0]!)) unstable = true;
+          const inside = next[output]! >= e.params[1]! && next[output]! <= e.params[0]!;
+          if (opampLinear[i] && response[output]! < 0 && (this.steps === 1 ? inside : !inside)) {
+            const previous = this.steps === 1 ? this.state.elements[i]!.voltages[2]! : solution[output]!;
+            startupRails.set(i, next[output]! > previous ? e.params[1]! : e.params[0]!);
             opampReversed.add(i);
             unstable = true;
           }

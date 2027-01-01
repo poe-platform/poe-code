@@ -57,6 +57,10 @@ export function createTemporalDurationConstructor(realmBudget: Budget): SandboxC
         setSandboxPrototype(state.result as object,state.prototype as object,budget,true,state.lookup ??= {});
         createDataCheckpoint(budget,context)(state.result!,0,true);
         return state.result!;
+      } catch (error) {
+        if (frame?.state === state && state.phase === "install" && isFatalSandboxError(error) && error.budget === "dataSize")
+          resumableBudgetErrors.add(error);
+        throw error;
       } finally {release();}
     }
   });

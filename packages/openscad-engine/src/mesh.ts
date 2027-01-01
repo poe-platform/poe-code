@@ -3,11 +3,16 @@ import type { GeometryBudget } from "./geometry-budget.js";
 export type Vec3 = [number, number, number];
 export type Vec2 = [number, number];
 export type Color = [number, number, number, number];
-export interface Face { vertices: number[]; color?: Color; cut?: boolean }
+export interface Face { vertices: number[]; color?: Color; cut?: boolean;
+  /** Maximum displacement introduced while refining this boundary. */
+  precision?: number;
+}
 export interface PreviewLayers { mesh?: Mesh; backgrounds: Geometry[]; highlights: Geometry[] }
 export interface Mesh { preview?: PreviewLayers; dimension: 3; vertices: Vec3[]; faces: Face[]; convex?: boolean;
   /** Proven closed by construction, even when indexed faces contain T-junctions. */
   closed?: boolean;
+  /** Maximum displacement introduced while constructing the vertex buffer. */
+  precision?: number;
 }
 export interface Region { preview?: PreviewLayers; dimension: 2; contours: Vec2[][]; color?: Color }
 export type Geometry = Mesh | Region;
@@ -16,9 +21,6 @@ export type Matrix = [Vec3, Vec3, Vec3, Vec3];
 // Some constructors approximate their input boundary. Later clipping must
 // respect that accuracy; color changes retain the same vertex buffer.
 export const constructionTolerance = new WeakMap<Vec3[], number>();
-// Seam refinement can move one boundary within a broader tolerance without
-// changing the precision of the mesh's unrelated faces or positive gaps.
-export const faceTolerance = new WeakMap<Face, number>();
 // A shallow plane crossing amplifies arithmetic error along its edge. Keep
 // that local uncertainty for seam repair without widening unrelated surfaces.
 export const vertexTolerance = new WeakMap<Vec3, number>();
@@ -96,11 +98,11 @@ export function* transformMesh(mesh: Mesh, matrix: Matrix, budget: GeometryBudge
   const faces: Face[] = [];
   for (const face of mesh.faces) {
     if (budget.step()) yield;
-    const precision = faceTolerance.get(face);
+    const precision = face.precision;
     if (!reflected && precision === undefined) { faces.push(face); continue; }
     budget.allocate(0, 1);
     const transformed = { ...face, vertices: reflected ? [...face.vertices].reverse() : face.vertices };
-    if (precision !== undefined) faceTolerance.set(transformed, precision * amplification);
+    if (precision !== undefined) transformed.precision = precision * amplification;
     faces.push(transformed);
   }
   return { ...mesh, vertices, faces };

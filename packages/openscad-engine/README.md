@@ -102,7 +102,9 @@ volume and bounds inspection continue to use the underlying model.
 PNG and HTML; explicit object colors override the background material.
 
 `buildGeometry(scene)` returns an indexed polygon mesh (`dimension: 3`) or a
-region with polygon contours (`dimension: 2`). It accepts `signal`,
+region with polygon contours (`dimension: 2`). The returned geometry retains its
+construction precision as serializable data, so it can be sent to a worker with
+`structuredClone()` or saved as JSON before rendering or exporting. It accepts `signal`,
 `maxVertices`, `maxFaces` and `maxOperations`; the default cumulative limits are
 two million vertices, one million faces and twenty million operations,
 including intermediate geometry and face copies needed by reflections or

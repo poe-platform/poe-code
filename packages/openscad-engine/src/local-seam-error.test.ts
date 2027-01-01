@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { GeometryBudget } from "./geometry-budget.js";
-import { faceTolerance, vertexTolerance, type Mesh } from "./mesh.js";
+import { vertexTolerance, type Mesh } from "./mesh.js";
 import { conformMesh } from "./topology.js";
 
 test.each([1, -1])("uses a constructed crossing's own error when closing a seam (side %i)", sign => {
@@ -20,8 +20,8 @@ test.each([1, -1])("uses a constructed crossing's own error when closing a seam 
     expect(result.value.faces[0]!.vertices).toEqual(repaired ? [0,2,1,4] : [0,2,1]);
     expect(result.value.faces.slice(1)).toEqual(mesh.faces.slice(1));
     if (repaired) {
-      expect(faceTolerance.get(result.value.faces[0]!)).toBeGreaterThanOrEqual(Math.abs(offset));
-      expect(faceTolerance.get(result.value.faces[0]!)).toBeLessThan(error);
+      expect(result.value.faces[0]!.precision).toBeGreaterThanOrEqual(Math.abs(offset));
+      expect(result.value.faces[0]!.precision).toBeLessThan(error);
     }
   }
 });

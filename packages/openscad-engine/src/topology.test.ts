@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { GeometryBudget } from "./geometry-budget.js";
 import { conformMesh, triangulateFace, weldMesh } from "./topology.js";
-import { faceTolerance, type Face, type Mesh, type Vec3 } from "./mesh.js";
+import type { Face, Mesh, Vec3 } from "./mesh.js";
 
 test.each([4e-10, -4e-10, 4e-7])("conforms an existing boundary path with roundoff %s", offset => {
   const mesh: Mesh = {
@@ -298,7 +298,7 @@ test.each([false, true])("retains a thin loop joined to a retraced boundary at o
   const mesh: Mesh = { dimension: 3, vertices: [[0,0,0], [1,1,0], [2,2,0], [2+1e-9,2,0], [.5,.5,0]], faces: [] };
   const face: Face = { vertices: [0,1,2,3,1,4] };
   if (reverse) face.vertices.reverse();
-  faceTolerance.set(face, 1.2e-10);
+  face.precision = 1.2e-10;
   const execution = triangulateFace(mesh, face, new GeometryBudget({}));
   let triangles: Face[];
   for (;;) { const step = execution.next(); if (step.done) { triangles = step.value; break; } }

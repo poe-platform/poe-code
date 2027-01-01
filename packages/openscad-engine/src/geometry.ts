@@ -18,7 +18,7 @@ import { namedColors } from "./named-colors.js";
 import { offsetRegion } from "./offset.js";
 import { projectMesh } from "./projection.js";
 import { minkowski } from "./minkowski.js";
-import { conformMesh, triangulateFace, weldMesh } from "./topology.js";
+import { finalizeMesh, triangulateFace, weldMesh } from "./topology.js";
 import { cube, cylinder, sphere } from "./primitives.js";
 import { meshBounds, normalize, type Color, type Geometry, type Matrix, type Mesh, type Region, type Vec2, type Vec3 } from "./mesh.js";
 import type { SceneNode } from "./scene.js";
@@ -542,19 +542,22 @@ export async function buildGeometry(scene: readonly SceneNode[], options: BuildG
   const execution = (function* (): Generator<void, Geometry | undefined> {
     const context = { budget, assets, fonts, onDiagnostic: options.onDiagnostic };
     let result = yield* combine(scene, "union", context, 0);
-    if (result?.dimension === 3) result = yield* conformMesh(result, budget);
+    if (result?.dimension === 3) result = yield* finalizeMesh(result, budget);
     const backgrounds: Geometry[] = [], highlights: Geometry[] = [];
     const displayContext = { ...context, display: true, onDiagnostic: undefined };
     let dimension = result?.dimension;
     let display: Geometry | undefined;
-    if (options.preview && result?.dimension === 2) display = yield* combine(scene, "union", displayContext, 0);
+    if (options.preview && result?.dimension === 2) {
+      display = yield* combine(scene, "union", displayContext, 0);
+      if (display?.dimension === 3) display = yield* finalizeMesh(display, budget);
+    }
     for (const layer of preview) {
       let geometry = yield* build(layer.node, layer.background ? context : { ...context, onDiagnostic: undefined }, 0);
       if (!geometry) continue;
       dimension ??= geometry.dimension;
       if (geometry.dimension === 2) geometry = yield* build(layer.node, displayContext, 0);
       if (!geometry) continue;
-      if (geometry.dimension === 3) geometry = yield* conformMesh(geometry, budget);
+      if (geometry.dimension === 3) geometry = yield* finalizeMesh(geometry, budget);
       if (layer.background) backgrounds.push(geometry);
       if (layer.highlight) highlights.push(geometry);
     }

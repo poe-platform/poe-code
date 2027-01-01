@@ -1,5 +1,5 @@
 import { admitMermaidLimits, MermaidBudget, type MermaidDocument, type MermaidLayoutOptions, type MermaidScene, type SceneNode, type SceneEdge } from '../contracts.js';
-import { resolveMermaidTheme } from '../theme.js';
+import { resolveMermaidTheme, uiFont } from '../theme.js';
 import { measureLineWidth } from '../text.js';
 
 export function* layoutChart(document: MermaidDocument, options?: MermaidLayoutOptions): Generator<void, MermaidScene, void> {
@@ -10,9 +10,19 @@ export function* layoutChart(document: MermaidDocument, options?: MermaidLayoutO
   let labelWidth = 0;
   for (const label of chart.xLabels) {
     yield; budget.chargeWork(label.length);
-    labelWidth = Math.max(labelWidth, measureLineWidth(label, 13, 'ui', 400));
+    labelWidth = Math.max(labelWidth, measureLineWidth(label, 13, uiFont(theme), 400));
   }
-  const left = padding + Math.max(80, chart.horizontal ? labelWidth + 12 : 0), top = padding + 40;
+  const ticks: string[] = [];
+  let gutter = chart.horizontal ? labelWidth + 12 : 0;
+  if (document.family === 'xy') {
+    const [min, max] = chart.yRange!;
+    for (let i = 0; i <= 5; i++) {
+      const tick = String(Number((min + (max - min) * i / 5).toPrecision(6)));
+      ticks.push(tick);
+      if (!chart.horizontal) gutter = Math.max(gutter, measureLineWidth(tick, 13, uiFont(theme), 400) + 12);
+    }
+  }
+  const left = padding + Math.max(80, gutter), top = padding + 40;
   const size = document.family === 'xy' && !chart.horizontal ? Math.max(480, chart.xLabels.length * (labelWidth + 12)) : 480;
   let width = left + size + padding + 80, height = top + size + padding + 80;
   const nodes: SceneNode[] = [], edges: SceneEdge[] = [];
@@ -23,13 +33,17 @@ export function* layoutChart(document: MermaidDocument, options?: MermaidLayoutO
   const text = (id: string, value: string, x: number, y: number, align: 'left' | 'center' | 'right' = 'center'): void => {
     if (!value) return;
     budget.chargeWork(value.length);
-    const textWidth = measureLineWidth(value, 13, 'ui', 400);
+    const textWidth = measureLineWidth(value, 13, uiFont(theme), 400);
     const node = rectangle(id, x - (align === 'center' ? textWidth / 2 : align === 'right' ? textWidth : 0), y - 16, textWidth, 24, 'transparent');
-    nodes[nodes.length - 1] = { ...node, lines: [{ text: value, width: textWidth, x, y, fontSize: 13, fontWeight: 400, fontFamily: 'ui', color: theme.text, align }] };
+    nodes[nodes.length - 1] = { ...node, lines: [{ text: value, width: textWidth, x, y, fontSize: 13, fontWeight: 400, fontFamily: uiFont(theme), color: theme.text, align }] };
   };
   const line = (id: string, x1: number, y1: number, x2: number, y2: number, color = theme.border): void => {
     const points = [{ x: x1, y: y1 }, { x: x2, y: y2 }];
     edges.push({ id, from: '', to: '', points, segments: [{ kind: 'M', ...points[0]! }, { kind: 'L', ...points[1]! }], d: `M ${x1} ${y1} L ${x2} ${y2}`, stroke: color, strokeWidth: 2, lineStyle: 'solid', startMarker: undefined, endMarker: undefined, sourcePort: points[0]!, targetPort: points[1]!, sourceNormal: { x: 0, y: 0 }, targetNormal: { x: 0, y: 0 } });
+  };
+  const foregroundLine = (id: string, x1: number, y1: number, x2: number, y2: number, stroke: string): void => {
+    const node = rectangle(id, Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1), 'transparent');
+    nodes[nodes.length - 1] = { ...node, dividers: [{ x1, y1, x2, y2, stroke }] };
   };
   if (document.family === 'quadrant') {
     for (let i = 0; i < 4; i++) {
@@ -63,7 +77,7 @@ export function* layoutChart(document: MermaidDocument, options?: MermaidLayoutO
     for (const [i, point] of chart.points.entries()) {
       yield; budget.chargeWork(point.label.length);
       const x = left + point.x * size, y = top + (1 - point.y) * size;
-      const textWidth = measureLineWidth(point.label, 13, 'ui', 400);
+      const textWidth = measureLineWidth(point.label, 13, uiFont(theme), 400);
       width = Math.max(width, textWidth + padding * 2);
       let labelX = Math.max(padding + textWidth / 2, Math.min(width - padding - textWidth / 2, x)), labelY = y - 16, placed = false;
       // Keep data coordinates fixed; reserve space for labels and their connectors.
@@ -79,6 +93,12 @@ export function* layoutChart(document: MermaidDocument, options?: MermaidLayoutO
               yield; budget.chargeWork();
               if (!node.lines.length && node.shape !== 'circle' && !node.dividers.length) continue;
               if (candidateX - textWidth / 2 < node.x + node.width + 3 && candidateX + textWidth / 2 > node.x - 3 && candidate - 16 < node.y + node.height + 3 && candidate + 8 > node.y - 3) { blocked = true; break; }
+              if (node.shape === 'circle' && (candidateX !== x || Math.abs(candidate - y) > 30)) {
+                const dx = candidateX - x, dy = endY - y;
+                const cx = node.x + 4 - x, cy = node.y + 4 - y;
+                const t = Math.min(1, (cx * dx + cy * dy) / (dx * dx + dy * dy));
+                if (t > 0 && Math.hypot(cx - t * dx, cy - t * dy) < 6) { blocked = true; break; }
+              }
               if (node.lines.length && Math.min(x, candidateX) < node.x + node.width + 3 && Math.max(x, candidateX) > node.x - 3 && Math.min(y, endY) < node.y + node.height + 3 && Math.max(y, endY) > node.y - 3) { blocked = true; break; }
             }
             if (!blocked) { labelX = candidateX; labelY = candidate; placed = true; break; }
@@ -91,8 +111,7 @@ export function* layoutChart(document: MermaidDocument, options?: MermaidLayoutO
       text(`point_label_${i}`, point.label, labelX, labelY);
       if (Math.abs(labelY - y) > 30 || labelX !== x) {
         const endY = labelY < y ? labelY + 4 : labelY - 16;
-        const leader = rectangle(`point_leader_${i}`, Math.min(x, labelX), Math.min(y, endY), Math.abs(x - labelX), Math.abs(y - endY), 'transparent');
-        nodes[nodes.length - 1] = { ...leader, dividers: [{ x1: x, y1: y, x2: labelX, y2: endY, stroke: theme.borderStrong }] };
+        foregroundLine(`point_leader_${i}`, x, y, labelX, endY, theme.borderStrong);
       }
     }
   } else {
@@ -103,22 +122,29 @@ export function* layoutChart(document: MermaidDocument, options?: MermaidLayoutO
     const position = (index: number, value: number): { x: number; y: number } => chart.horizontal
       ? { x: left + coordinate(value), y: top + (index + 0.5) * slot }
       : { x: left + (index + 0.5) * slot, y: top + size - coordinate(value) };
-    for (let i = 0; i <= 5; i++) {
+    for (const [i, tick] of ticks.entries()) {
       yield; budget.chargeWork();
-      const value = min + (max - min) * i / 5;
       if (chart.horizontal) {
         const x = left + size * i / 5;
         line(`grid_${i}`, x, top, x, top + size);
-        text(`tick_${i}`, String(Number(value.toPrecision(6))), x, top + size + 24);
+        text(`tick_${i}`, tick, x, top + size + 24);
       } else {
         const y = top + size - size * i / 5;
         line(`grid_${i}`, left, y, left + size, y);
-        text(`tick_${i}`, String(Number(value.toPrecision(6))), left - 12, y + 4, 'right');
+        text(`tick_${i}`, tick, left - 12, y + 4, 'right');
       }
     }
     const bars = chart.series.filter(series => series.kind === 'bar').length;
+    if (min < 0 && max > 0) {
+      const zero = coordinate(0);
+      if (chart.horizontal) foregroundLine('zero', left + zero, top, left + zero, top + size, theme.borderStrong);
+      else foregroundLine('zero', left, top + size - zero, left + size, top + size - zero, theme.borderStrong);
+    }
+    // All renderers paint edges first. Paint mixed series as nodes, bars first.
+    const seriesOrder = [...chart.series.entries()];
+    if (bars && bars < seriesOrder.length) seriesOrder.sort(([, a], [, b]) => Number(a.kind === 'line') - Number(b.kind === 'line'));
     let barIndex = 0;
-    for (const [seriesIndex, series] of chart.series.entries()) {
+    for (const [seriesIndex, series] of seriesOrder) {
       yield;
       const color = [theme.accent, theme.edge, theme.borderStrong][seriesIndex % 3]!;
       for (const [i, value] of series.values.entries()) {
@@ -131,7 +157,9 @@ export function* layoutChart(document: MermaidDocument, options?: MermaidLayoutO
           rectangle(`bar_${seriesIndex}_${i}`, chart.horizontal ? Math.min(point.x, base.x) : point.x + offset, chart.horizontal ? point.y + offset : Math.min(point.y, base.y), chart.horizontal ? Math.abs(point.x - base.x) : thickness, chart.horizontal ? thickness : Math.abs(point.y - base.y), color);
         } else if (i) {
           const previous = position(i - 1, series.values[i - 1]!);
-          line(`line_${seriesIndex}_${i}`, previous.x, previous.y, point.x, point.y, color);
+          const id = `line_${seriesIndex}_${i}`;
+          if (bars) foregroundLine(id, previous.x, previous.y, point.x, point.y, color === theme.edge ? theme.text : color);
+          else line(id, previous.x, previous.y, point.x, point.y, color);
         }
       }
       if (series.kind === 'bar') barIndex++;

@@ -446,6 +446,7 @@ export interface MermaidDocument {
     axisFormat?: string;
     tickInterval?: { count: number; unit: string };
     weekday?: number;
+    excludedDays?: number[];
   } | undefined;
   readonly block?: {
     readonly cells: readonly { id: string; span: number; groupId?: string | undefined }[];
@@ -491,7 +492,7 @@ export interface SceneTextLine {
   readonly y: number;
   readonly fontSize: number;
   readonly fontWeight: 400 | 500 | 600 | 700;
-  readonly fontFamily: "ui" | "mono";
+  readonly fontFamily: "ui" | "mono" | "gallery";
   readonly color: string;
   readonly align: "left" | "center" | "right";
 }
@@ -692,6 +693,7 @@ export interface MermaidGanttConfig {
 }
 
 export interface MermaidLayoutOptions extends MermaidParseOptions {
+  readonly drawingStyle?: MmdcSettings["drawingStyle"];
   readonly sequence?: MermaidSequenceConfig | undefined;
   readonly gantt?: MermaidGanttConfig | undefined;
   readonly theme?: MermaidThemeMode | Partial<MermaidThemeTokens> | undefined;
@@ -706,7 +708,6 @@ export interface MermaidLayoutOptions extends MermaidParseOptions {
 }
 
 export interface MermaidRenderOptions extends MermaidLayoutOptions {
-  readonly drawingStyle?: MmdcSettings["drawingStyle"];
   readonly mermaidConfig?: Readonly<Record<string, unknown>> | undefined;
   readonly svgId?: string | undefined;
   readonly title?: string | undefined;

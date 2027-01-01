@@ -1,7 +1,7 @@
 import { utcFormat } from 'd3-time-format';
 import { utcMillisecond, utcSecond, utcMinute, utcHour, utcDay, utcSunday, utcMonday, utcTuesday, utcWednesday, utcThursday, utcFriday, utcSaturday, utcMonth, type CountableTimeInterval } from 'd3-time';
-import { admitMermaidLimits, MermaidBudget, MermaidError, type MermaidDocument, type MermaidLayoutOptions, type MermaidScene, type SceneNode, type SceneLifeline } from '../contracts.js';
-import { resolveMermaidTheme } from '../theme.js';
+import { admitMermaidLimits, MermaidBudget, MermaidError, type MermaidDocument, type MermaidLayoutOptions, type MermaidScene, type SceneNode, type SceneActivation, type SceneLifeline } from '../contracts.js';
+import { resolveMermaidTheme, uiFont } from '../theme.js';
 import { measureLineWidth } from '../text.js';
 
 export function* layoutGantt(document: MermaidDocument, options?: MermaidLayoutOptions): Generator<void, MermaidScene, void> {
@@ -22,7 +22,7 @@ export function* layoutGantt(document: MermaidDocument, options?: MermaidLayoutO
     end = Math.max(end, task.end);
     const node = labels.get(task.id)!;
     budget.chargeWork(node.label.length);
-    labelWidth = Math.max(labelWidth, measureLineWidth(node.label, fontSize, 'ui', 400) + 16);
+    labelWidth = Math.max(labelWidth, measureLineWidth(node.label, fontSize, uiFont(theme), 400) + 16);
     if (task.status?.includes('vert')) hasMarkers = true;
   }
   const groups = new Map(document.groups.map(group => [group.id, group.label]));
@@ -32,7 +32,7 @@ export function* layoutGantt(document: MermaidDocument, options?: MermaidLayoutO
   const nodes: SceneNode[] = [];
   const addText = (id: string, text: string, x: number, y: number, available: number, align: 'left' | 'center' | 'right' = 'left'): void => {
     nodes.push({ id, shape: 'rect', x, y, width: available, height: 24, rx: 0, fill: 'transparent', stroke: 'transparent', strokeWidth: 0, shadow: false, dividers: [], badges: [],
-      lines: [{ text, width: measureLineWidth(text, fontSize, 'ui', 400), x: align === 'left' ? x : align === 'right' ? x + available : x + available / 2, y: y + Math.round(fontSize * 1.3), color: theme.text, fontSize, fontWeight: 400, fontFamily: 'ui', align }] });
+      lines: [{ text, width: measureLineWidth(text, fontSize, uiFont(theme), 400), x: align === 'left' ? x : align === 'right' ? x + available : x + available / 2, y: y + Math.round(fontSize * 1.3), color: theme.text, fontSize, fontWeight: 400, fontFamily: uiFont(theme), align }] });
   };
   const timeLabel = (time: number): string => new Date(time).toISOString().slice(0, end - start < 86400000 ? 19 : 10);
   const axisLabel = document.gantt?.axisFormat ? utcFormat(document.gantt.axisFormat) : (date: Date): string => timeLabel(date.getTime());
@@ -56,7 +56,7 @@ export function* layoutGantt(document: MermaidDocument, options?: MermaidLayoutO
       budget.checkLabelBytes(new TextEncoder().encode(text).byteLength);
       const x = plotX + (time - start) / Math.max(1, end - start) * plotWidth;
       const align = time === start ? 'left' : time === end ? 'right' : 'center';
-      const labelWidth = measureLineWidth(text, fontSize, 'ui', 400);
+      const labelWidth = measureLineWidth(text, fontSize, uiFont(theme), 400);
       const left = align === 'left' ? x : align === 'right' ? x - labelWidth : x - labelWidth / 2;
       if (left >= lastLabelRight + 8) {
         addText(`gantt_tick_${ticks.length - 1}`, text, left, padding, labelWidth, align);
@@ -100,9 +100,20 @@ export function* layoutGantt(document: MermaidDocument, options?: MermaidLayoutO
     const top = padding + 28;
     const fill = task.status.includes('crit') ? '#dc2626' : task.status.includes('done') ? '#64748b' : theme.accent;
     nodes.push({ id: task.id, classes: ['gantt-vert'], href: node.href, shape: 'rect', x, y: top, width: barHeight * 0.08, height: y - top, rx: 0, fill, stroke: theme.border, strokeWidth: 1, shadow: false, dividers: [], badges: [], lines: [] });
-    const textWidth = measureLineWidth(node.label, fontSize, 'ui', 400);
+    const textWidth = measureLineWidth(node.label, fontSize, uiFont(theme), 400);
     const labelX = Math.max(padding, Math.min(x - textWidth / 2, width - padding - textWidth));
     addText(`label_${task.id}`, node.label, labelX, y, textWidth, 'center');
+  }
+  const bands: SceneActivation[] = [];
+  for (const time of document.gantt?.excludedDays ?? []) {
+    yield;
+    budget.chargeWork(1);
+    budget.chargeMemoryBytes(256);
+    const from = Math.max(start, time), to = Math.min(end, time + 86_400_000);
+    if (to <= from) continue;
+    const x = plotX + (from - start) / (end - start) * plotWidth;
+    bands.push({ participantId: `gantt_excluded_${time}`, x, y: padding + 28, width: (to - from) / (end - start) * plotWidth, height: y - padding - 28,
+      fill: theme.border, stroke: 'transparent' });
   }
   const lifelines: SceneLifeline[] = [];
   for (const [index, time] of ticks.entries()) {
@@ -111,5 +122,5 @@ export function* layoutGantt(document: MermaidDocument, options?: MermaidLayoutO
     const x = plotX + (time - start) / Math.max(1, end - start) * plotWidth;
     lifelines.push({ participantId: `gantt_grid_${index}`, x, y1: padding + 28, y2: height - padding, stroke: theme.border });
   }
-  return { family: 'gantt', direction: 'LR', width, height, viewBox: { x: 0, y: 0, width, height }, naturalBounds: { width, height }, padding, theme, backgroundColor, title: document.title, description: document.description, nodes, groups: [], edges: [], notes: [], lifelines, activations: [] };
+  return { family: 'gantt', direction: 'LR', width, height, viewBox: { x: 0, y: 0, width, height }, naturalBounds: { width, height }, padding, theme, backgroundColor, title: document.title, description: document.description, nodes, groups: [], edges: [], notes: [], lifelines, activations: bands };
 }

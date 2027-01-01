@@ -4,6 +4,7 @@ import { routeGraphEdgesSteps } from "./routing.js";
 import {
   admitMermaidLimits,
   MermaidBudget,
+  type DocumentEdge,
   type DocumentGroup,
   type DocumentNode,
   type MermaidDocument,
@@ -23,7 +24,7 @@ import {
 } from "../contracts.js";
 import { rectsIntersect, snapTo8 } from "../geometry.js";
 import { measureLineWidth, measureTextBlock } from "../text.js";
-import { readableTextColor, resolveMermaidTheme } from "../theme.js";
+import { readableTextColor, resolveMermaidTheme, uiFont } from "../theme.js";
 
 
 interface SizedNode {
@@ -46,11 +47,11 @@ function measureNodeBox(node: DocumentNode, theme: MermaidThemeTokens): SizedNod
       maxWidth: theme.wrappingWidth,
       fontSize,
       lineHeight,
-      fontFamily: "ui",
+      fontFamily: uiFont(theme),
       fontWeight: 600
     });
     const stereoWidth = node.stereotype
-      ? measureLineWidth(`«${node.stereotype}»`, theme.secondaryFontSize, "ui", 500)
+      ? measureLineWidth(`«${node.stereotype}»`, theme.secondaryFontSize, uiFont(theme), 500)
       : 0;
     const headerHeight = node.stereotype
       ? Math.max(46, titleMeasure.height + 30)
@@ -62,7 +63,7 @@ function measureNodeBox(node: DocumentNode, theme: MermaidThemeTokens): SizedNod
 
     for (const member of [...attrs, ...methods]) {
       const leftText = `${member.visibility ?? ""}${member.name}${member.isMethod ? "()" : ""}`;
-      const leftW = measureLineWidth(leftText, theme.secondaryFontSize, "ui", 500);
+      const leftW = measureLineWidth(leftText, theme.secondaryFontSize, uiFont(theme), 500);
       const rightW = member.typeOrReturn
         ? measureLineWidth(member.typeOrReturn, theme.secondaryFontSize, "mono", 400) + 16
         : 0;
@@ -93,7 +94,7 @@ function measureNodeBox(node: DocumentNode, theme: MermaidThemeTokens): SizedNod
     maxWidth: theme.wrappingWidth,
     fontSize,
     lineHeight,
-    fontFamily: "ui",
+    fontFamily: uiFont(theme),
     fontWeight: node.style?.fontWeight === undefined ? 500 : node.style.fontWeight >= 600 ? 700 : 400
   });
 
@@ -212,12 +213,12 @@ function buildSceneNode(
       const stText = `«${doc.stereotype}»`;
       lines.push({
         text: stText,
-        width: measureLineWidth(stText, theme.secondaryFontSize, "ui", 500),
+        width: measureLineWidth(stText, theme.secondaryFontSize, uiFont(theme), 500),
         x: Math.round(x + width / 2),
         y: Math.round(y + 15),
         fontSize: theme.secondaryFontSize,
         fontWeight: 500,
-        fontFamily: "ui",
+        fontFamily: uiFont(theme),
         color: theme.mutedText,
         align: "center"
       });
@@ -225,7 +226,7 @@ function buildSceneNode(
 
     const title = measureTextBlock(doc.label, {
       maxWidth: theme.wrappingWidth, fontSize, lineHeight,
-      fontFamily: "ui", fontWeight: 600
+      fontFamily: uiFont(theme), fontWeight: 600
     });
     const stereoHeight = doc.stereotype ? 22 : 0;
     const titleTop = y + stereoHeight + (hHeight - stereoHeight - title.height) / 2;
@@ -233,7 +234,7 @@ function buildSceneNode(
       lines.push({
         text: line.text, width: line.width, x: Math.round(x + width / 2),
         y: Math.round(titleTop + fontSize + 1 + index * lineHeight),
-        fontSize, fontWeight: 600, fontFamily: "ui", color: theme.text, align: "center"
+        fontSize, fontWeight: 600, fontFamily: uiFont(theme), color: theme.text, align: "center"
       });
     }
 
@@ -258,12 +259,12 @@ function buildSceneNode(
         const leftLabel = `${attr.visibility ?? ""}${attr.name}`;
         lines.push({
           text: leftLabel,
-          width: measureLineWidth(leftLabel, theme.secondaryFontSize, "ui", 500),
+          width: measureLineWidth(leftLabel, theme.secondaryFontSize, uiFont(theme), 500),
           x: x + 14,
           y: rowY,
           fontSize: theme.secondaryFontSize,
           fontWeight: 500,
-          fontFamily: "ui",
+          fontFamily: uiFont(theme),
           color: theme.text,
           align: "left"
         });
@@ -329,12 +330,12 @@ function buildSceneNode(
         const leftLabel = `${method.visibility ?? ""}${method.name}${method.name.includes("(") ? "" : "()"}`;
         lines.push({
           text: leftLabel,
-          width: measureLineWidth(leftLabel, theme.secondaryFontSize, "ui", 500),
+          width: measureLineWidth(leftLabel, theme.secondaryFontSize, uiFont(theme), 500),
           x: x + 14,
           y: rowY,
           fontSize: theme.secondaryFontSize,
           fontWeight: 500,
-          fontFamily: "ui",
+          fontFamily: uiFont(theme),
           color: theme.text,
           align: "left"
         });
@@ -381,7 +382,7 @@ function buildSceneNode(
     maxWidth: theme.wrappingWidth,
     fontSize,
     lineHeight,
-    fontFamily: "ui",
+    fontFamily: uiFont(theme),
     fontWeight
   });
   const totalTextHeight = measured.lines.length * lineHeight;
@@ -401,7 +402,7 @@ function buildSceneNode(
     fontSize,
     fontWeight,
     cssFontWeight: doc.style?.fontWeight,
-    fontFamily: "ui",
+    fontFamily: uiFont(theme),
     color: isAccent ? theme.accentText : theme.text,
     align: "center"
   }));
@@ -891,7 +892,7 @@ export function* layoutGraphDocumentSteps(
               maxWidth: theme.wrappingWidth,
               fontSize: edge.style?.fontSize ?? theme.secondaryFontSize,
               lineHeight: edge.style?.fontSize === undefined ? 16 : edge.style.fontSize * 16 / 13,
-              fontFamily: "ui",
+              fontFamily: uiFont(theme),
               fontWeight: edge.style?.fontWeight === undefined ? 500 : edge.style.fontWeight >= 600 ? 700 : 400
             });
             const needed = (isHorizontal ? m.width + 36 : m.height + 28);
@@ -1087,7 +1088,43 @@ export function* layoutGraphDocumentSteps(
   groupsWithDepth.sort((a, b) => b.depth - a.depth);
 
   const builtGroupById = new Map<string, SceneGroup>();
+  // Separate siblings before measuring their parent, moving each subtree as a unit.
+  function* separateChildren(parentId: string | undefined) {
+    const groups = [...builtGroupById.values()].filter(group => group.parentId === parentId);
+    if (!groups.length) return;
+    const children = [...groups, ...rawSceneNodes.filter(node => node.groupId === parentId)]
+      .sort((a, b) => a.x - b.x);
+    for (const [i, child] of children.entries()) {
+      let x = child.x;
+      for (let j = 0; j < i; j++) {
+        if (++work % 256 === 0) yield;
+        const prior = children[j]!;
+        if (rectsIntersect(prior, { ...child, x }, 24)) x = prior.x + prior.width + 24;
+      }
+      const dx = x - child.x;
+      if (!dx) continue;
+      const isGroup = "parentId" in child;
+      for (const [index, node] of rawSceneNodes.entries()) {
+        if (++work % 256 === 0) yield;
+        if (isGroup ? !getGroupAncestors(node.groupId, groupById).includes(child.id) : node !== child) continue;
+        const moved = buildSceneNode(sizedById.get(node.id)!, node.x + dx, node.y, theme);
+        rawSceneNodes[index] = moved;
+        rawNodesById.set(node.id, moved);
+        if (!isGroup) children[i] = moved;
+      }
+      if (isGroup) {
+        for (const group of builtGroupById.values()) {
+          if (!getGroupAncestors(group.id, groupById).includes(child.id)) continue;
+          const moved = { ...group, x: group.x + dx, label: { ...group.label, x: group.label.x + dx } };
+          builtGroupById.set(group.id, moved);
+          if (group.id === child.id) children[i] = moved;
+        }
+      }
+    }
+  }
+
   for (const { doc: g } of groupsWithDepth) {
+    yield* separateChildren(g.id);
     if (++work % 256 === 0) yield;
 
     const directNodes = rawSceneNodes.filter((n) => n.groupId === g.id);
@@ -1129,7 +1166,7 @@ export function* layoutGraphDocumentSteps(
     const marginSide = 22;
     const marginTopInner = 22;
     const marginBottom = 22;
-    const labelWidth = measureLineWidth(g.label, 12, "ui", 600);
+    const labelWidth = measureLineWidth(g.label, 12, uiFont(theme), 600);
 
     const naturalSpanW = Math.round(maxX - minX + marginSide * 2);
     const minHeaderClearanceW = snapTo8(labelWidth * 2.3 + 56);
@@ -1176,12 +1213,14 @@ export function* layoutGraphDocumentSteps(
         y: gy + 21,
         fontSize: 12,
         fontWeight: 600,
-        fontFamily: "ui",
+        fontFamily: uiFont(theme),
         color: theme.text,
         align: "left"
       }
     });
   }
+
+  yield* separateChildren(undefined);
 
   // Order groups outer-to-inner so parent backgrounds paint before child subgraphs
   const orderedGroups = groupsWithDepth
@@ -1191,78 +1230,8 @@ export function* layoutGraphDocumentSteps(
     .filter(Boolean);
 
 
-  // Ensure disjoint groups (and their member nodes) have >= 24px separation
-  const isAncestorGroup = (ancId: string, descId: string): boolean => {
-    let curr = groupById.get(descId)?.parentId;
-    while (curr) {
-      if (curr === ancId) return true;
-      curr = groupById.get(curr)?.parentId;
-    }
-    return false;
-  };
-  const isNodeInGroupSubtree = (nodeGroupId: string | undefined, rootGroupId: string): boolean => {
-    if (!nodeGroupId) return false;
-    if (nodeGroupId === rootGroupId) return true;
-    return isAncestorGroup(rootGroupId, nodeGroupId);
-  };
-  for (let pass = 0; pass < 4; pass++) {
-    if (++work % 256 === 0) yield;
-
-    let shifted = false;
-    for (let i = 0; i < orderedGroups.length; i++) {
-      if (++work % 256 === 0) yield;
-
-      const g1 = orderedGroups[i]!;
-      for (let j = i + 1; j < orderedGroups.length; j++) {
-        if (++work % 256 === 0) yield;
-
-        const g2 = orderedGroups[j]!;
-        if (isAncestorGroup(g1.id, g2.id) || isAncestorGroup(g2.id, g1.id)) continue;
-        if (rectsIntersect(g1, g2, 24)) {
-          const shiftRight = g1.x <= g2.x ? g2 : g1;
-          const stayLeft = shiftRight === g2 ? g1 : g2;
-          const dx = stayLeft.x + stayLeft.width + 24 - shiftRight.x;
-          if (dx > 0) {
-            shifted = true;
-            for (let k = 0; k < rawSceneNodes.length; k++) {
-              if (++work % 256 === 0) yield;
-
-              const n = rawSceneNodes[k]!;
-              if (isNodeInGroupSubtree(n.groupId, shiftRight.id)) {
-                rawSceneNodes[k] = {
-                  ...n,
-                  x: n.x + dx,
-                  lines: n.lines.map((l) => ({ ...l, x: l.x + dx })),
-                  dividers: n.dividers.map((d) => ({ ...d, x1: d.x1 + dx, x2: d.x2 + dx })),
-                  badges: n.badges.map((b) => ({
-                    ...b,
-                    x: b.x + dx,
-                    text: { ...b.text, x: b.text.x + dx }
-                  }))
-                };
-              }
-            }
-            for (let k = 0; k < orderedGroups.length; k++) {
-              if (++work % 256 === 0) yield;
-
-              const gk = orderedGroups[k]!;
-              if (gk.id === shiftRight.id || isAncestorGroup(shiftRight.id, gk.id)) {
-                orderedGroups[k] = {
-                  ...gk,
-                  x: gk.x + dx,
-                  label: { ...gk.label, x: gk.label.x + dx }
-                };
-              }
-            }
-          }
-        }
-      }
-    }
-    if (!shifted) break;
-  }
-
   // Route edges
-  const rawEdges = [...(yield* routeGraphEdgesSteps(
+  const routeEdges = () => routeGraphEdgesSteps(
     document.edges,
     rawSceneNodes,
     orderedGroups,
@@ -1270,7 +1239,52 @@ export function* layoutGraphDocumentSteps(
     theme,
     nodeRanks,
     budget
-  ))];
+  );
+  const rawEdges = [...(yield* routeEdges())];
+
+  // Return lanes are chosen outside existing boxes. Enclose them after routing,
+  // propagating the new bounds from inner states to their parents.
+  let expanded = false;
+  for (let i = orderedGroups.length - 1; i >= 0; i--) {
+    const group = orderedGroups[i]!;
+    if (group.kind !== "compositeState") continue;
+    let left = group.x, top = group.y;
+    let right = left + group.width, bottom = top + group.height;
+    const include = (x: number, y: number, width = 0, height = 0) => {
+      left = Math.min(left, x - 16);
+      top = Math.min(top, y - group.headerHeight - 16);
+      right = Math.max(right, x + width + 16);
+      bottom = Math.max(bottom, y + height + 16);
+    };
+    for (const child of orderedGroups) {
+      if (child.parentId === group.id) include(child.x, child.y, child.width, child.height);
+    }
+    for (const edge of rawEdges) {
+      if (++work % 256 === 0) yield;
+      if (rawNodesById.get(edge.from)?.groupId !== group.id ||
+          rawNodesById.get(edge.to)?.groupId !== group.id) continue;
+      for (const point of edge.points) include(point.x, point.y);
+      const pill = edge.labelPill;
+      if (pill) include(pill.x, pill.y, pill.width, pill.height);
+    }
+    if (left === group.x && top === group.y && right === group.x + group.width && bottom === group.y + group.height) continue;
+    expanded = true;
+    orderedGroups[i] = {
+      ...group, x: left, y: top, width: right - left, height: bottom - top,
+      label: { ...group.label, x: left + 16, y: top + 21 }
+    };
+  }
+
+  // Reattach transitions to the resized perimeter without moving the return
+  // lanes outside the composite again.
+  if (expanded && rawEdges.some(edge => rawNodesById.get(edge.from)?.groupId !== rawNodesById.get(edge.to)?.groupId)) {
+    const routes = new Map((yield* routeEdges()).map(edge => [edge.id, edge]));
+    for (const [index, edge] of rawEdges.entries()) {
+      if (rawNodesById.get(edge.from)?.groupId !== rawNodesById.get(edge.to)?.groupId) {
+        rawEdges[index] = routes.get(edge.id)!;
+      }
+    }
+  }
 
   // Ensure no vertical edge segment crosses a group's header title text
   for (let gi = 0; gi < orderedGroups.length; gi++) {
@@ -1304,6 +1318,7 @@ export function* layoutGraphDocumentSteps(
 
   // Place notes next to target nodes without overlapping any node or group header
   const rawNotes: SceneNote[] = [];
+  const leaders: DocumentEdge[] = [];
   for (const note of document.notes) {
     if (++work % 256 === 0) yield;
 
@@ -1311,7 +1326,7 @@ export function* layoutGraphDocumentSteps(
       maxWidth: theme.wrappingWidth,
       fontSize: theme.secondaryFontSize,
       lineHeight: 16,
-      fontFamily: "ui",
+      fontFamily: uiFont(theme),
       fontWeight: 500
     });
     const nw = Math.max(96, snapTo8(measured.width + 28));
@@ -1355,6 +1370,12 @@ export function* layoutGraphDocumentSteps(
 
       nx += stepDir;
     }
+    if (document.family === "class" && targetNode) {
+      leaders.push({
+        id: note.id + "_leader", from: targetNode.id, to: note.id,
+        lineStyle: "dotted", startMarker: "none", endMarker: "none"
+      });
+    }
     rawNotes.push({
       id: note.id,
       x: nx,
@@ -1372,11 +1393,20 @@ export function* layoutGraphDocumentSteps(
         y: ny + nh / 2 - (measured.lines.length - 1) * 8 + theme.secondaryFontSize * 0.3 + idx * 16,
         fontSize: theme.secondaryFontSize,
         fontWeight: 500,
-        fontFamily: "ui",
+        fontFamily: uiFont(theme),
         color: theme.noteText,
         align: "center"
       }))
     });
+  }
+
+  if (leaders.length) {
+    const noteBoxes: SceneNode[] = rawNotes.map(note => ({
+      ...note, shape: "rect", strokeWidth: 1, dividers: [], badges: []
+    }));
+    rawEdges.push(...(yield* routeGraphEdgesSteps(
+      leaders, [...rawSceneNodes, ...noteBoxes], orderedGroups, "LR", theme, new Map(), budget
+    )));
   }
 
   // Expand each reserved box only after parent placement and routing are complete.

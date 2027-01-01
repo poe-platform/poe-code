@@ -18,7 +18,7 @@ import {
 } from "../contracts.js";
 import { buildRoundedOrthogonalPath } from "../geometry.js";
 import { measureLineWidth, measureTextBlock } from "../text.js";
-import { resolveMermaidTheme } from "../theme.js";
+import { darkThemeTokens, resolveMermaidTheme, uiFont } from "../theme.js";
 
 function snap4(v: number): number {
   return Math.ceil(v / 4) * 4;
@@ -54,7 +54,7 @@ export function* layoutSequenceDocumentSteps(
   const cardSizes = participants.map((p) => {
     const labelText = p.stereotype === "actor" ? `«actor»\n${p.label}` : p.label;
     const lineHeight = Math.round(actorFontSize * 1.35);
-    const measureOptions = { fontSize: actorFontSize, fontWeight: 600 as const, fontFamily: "ui" as const, lineHeight };
+    const measureOptions = { fontSize: actorFontSize, fontWeight: 600 as const, fontFamily: uiFont(theme), lineHeight };
     const base = measureTextBlock(labelText, measureOptions);
     const lines = base.lines.map(line => ({ ...line, href: p.links?.length ? p.href : undefined }));
     for (const link of p.links ?? []) {
@@ -74,7 +74,7 @@ export function* layoutSequenceDocumentSteps(
       : `${number}${edge.label ? `: ${edge.label}` : ""}`;
     if (!label) return null;
     const lineHeight = Math.round(messageFontSize * 1.3);
-    const m = { ...measureTextBlock(label, { fontSize: messageFontSize, fontWeight: 500, fontFamily: "ui", lineHeight }), lineHeight };
+    const m = { ...measureTextBlock(label, { fontSize: messageFontSize, fontWeight: 500, fontFamily: uiFont(theme), lineHeight }), lineHeight };
     return {
       width: snap4(m.width + 16),
       height: snap4(m.height + 8),
@@ -84,7 +84,7 @@ export function* layoutSequenceDocumentSteps(
 
   const noteMetrics = document.notes.map((note) => {
     const lineHeight = Math.round(noteFontSize * 1.35);
-    const m = { ...measureTextBlock(note.text, { fontSize: noteFontSize, fontWeight: 400, fontFamily: "ui", lineHeight }), lineHeight };
+    const m = { ...measureTextBlock(note.text, { fontSize: noteFontSize, fontWeight: 400, fontFamily: uiFont(theme), lineHeight }), lineHeight };
     return {
       width: Math.max(96, snap4(m.width + 24)),
       height: Math.max(36, snap4(m.height + 16)),
@@ -425,7 +425,7 @@ export function* layoutSequenceDocumentSteps(
           y: py + 4 + (lIdx + 0.78) * pillInfo.metrics.lineHeight,
           fontSize: messageFontSize,
           fontWeight: 500,
-          fontFamily: "ui",
+          fontFamily: uiFont(theme),
           color: theme.text,
           align: "center"
         }));
@@ -503,7 +503,7 @@ export function* layoutSequenceDocumentSteps(
           y: py + 4 + (lIdx + 0.78) * pillInfo.metrics.lineHeight,
           fontSize: messageFontSize,
           fontWeight: 500,
-          fontFamily: "ui",
+          fontFamily: uiFont(theme),
           color: theme.text,
           align: "center"
         }));
@@ -593,7 +593,7 @@ export function* layoutSequenceDocumentSteps(
       y: ny + 8 + (lIdx + 0.78) * nm.metrics.lineHeight,
       fontSize: noteFontSize,
       fontWeight: 400,
-      fontFamily: "ui",
+      fontFamily: uiFont(theme),
       color: theme.text,
       align: "center"
     }));
@@ -656,7 +656,7 @@ export function* layoutSequenceDocumentSteps(
     }
 
     const headerTitle = background ? "" : `${(g.blockKeyword ?? "loop").toUpperCase()}  [${g.label}]`;
-    const titleMetric = { width: measureLineWidth(headerTitle, 12, "ui", 600) };
+    const titleMetric = { width: measureLineWidth(headerTitle, 12, uiFont(theme), 600) };
     const gx = Math.floor(gxMin - 24);
     const firstLifelineX = xCenters.find((cx) => cx >= gx) ?? gx;
     const labelStartX =
@@ -670,7 +670,7 @@ export function* layoutSequenceDocumentSteps(
 
     const dividers = (groupDividerY.get(g.id) ?? []).map((div) => {
       const divTitle = `[${div.label}]`;
-      const dm = { width: measureLineWidth(divTitle, 11, "ui", 600) };
+      const dm = { width: measureLineWidth(divTitle, 11, uiFont(theme), 600) };
       return {
         y: div.y,
         label: {
@@ -680,7 +680,7 @@ export function* layoutSequenceDocumentSteps(
           y: div.y + 15,
           fontSize: 11,
           fontWeight: 600 as const,
-          fontFamily: "ui" as const,
+          fontFamily: uiFont(theme),
           color: theme.mutedText,
           align: "left" as const
         }
@@ -699,7 +699,7 @@ export function* layoutSequenceDocumentSteps(
       fill: g.fill ?? theme.groupSurface,
       headerFill: background ? "transparent" : theme.surfaceElevated,
       headerHeight: background ? 0 : 28,
-      stroke: background ? "transparent" : theme.groupBorder,
+      stroke: background ? "transparent" : theme.groupBorder === darkThemeTokens.groupBorder ? theme.edge : theme.groupBorder,
       strokeWidth: background ? 0 : 1.25,
       dashed: !background,
       label: {
@@ -709,7 +709,7 @@ export function* layoutSequenceDocumentSteps(
         y: gy + 18,
         fontSize: 12,
         fontWeight: 600,
-        fontFamily: "ui",
+        fontFamily: uiFont(theme),
         color: theme.text,
         align: "left"
       },
@@ -735,7 +735,7 @@ export function* layoutSequenceDocumentSteps(
         y: cardY + 10 + (lIdx + 0.78) * cs.metrics.lineHeight,
         fontSize: lIdx === 0 && p.stereotype === "actor" ? actorFontSize * 11 / 13 : actorFontSize,
         fontWeight: lIdx === 0 && p.stereotype === "actor" ? 500 : 600,
-        fontFamily: "ui",
+        fontFamily: uiFont(theme),
         color: lIdx === 0 && p.stereotype === "actor" ? theme.mutedText : theme.text,
         align: "center"
       }));
@@ -769,8 +769,8 @@ export function* layoutSequenceDocumentSteps(
         id: `${p.id}__destroy`, shape: "rect", x: cx - 10, y: destroyedY - 10,
         width: 20, height: 20, rx: 0, fill: "transparent", stroke: "transparent",
         strokeWidth: 0, shadow: false, dividers: [], badges: [],
-        lines: [{ text: "×", width: measureLineWidth("×", 24, "ui", 600), x: cx,
-          y: destroyedY + 8, fontSize: 24, fontWeight: 600, fontFamily: "ui", color: theme.edge, align: "center" }]
+        lines: [{ text: "×", width: measureLineWidth("×", 24, uiFont(theme), 600), x: cx,
+          y: destroyedY + 8, fontSize: 24, fontWeight: 600, fontFamily: uiFont(theme), color: theme.edge, align: "center" }]
       });
     }
     rawLifelines.push({
@@ -792,7 +792,7 @@ export function* layoutSequenceDocumentSteps(
     builtGroupById.set(box.id, { id: box.id, kind: box.kind, x, y, width: right - x, height: bottom - y,
       rx: 0, fill: box.fill ?? theme.groupSurface, headerFill: box.fill ?? theme.groupHeaderSurface,
       headerHeight: 32, stroke: theme.groupBorder, strokeWidth: 1,
-      label: { text: box.label, width: measureLineWidth(box.label, 13, "ui", 600), x: (x + right) / 2, y: y + 22, color: theme.text, fontSize: 13, fontWeight: 600, fontFamily: "ui", align: "center" }
+      label: { text: box.label, width: measureLineWidth(box.label, 13, uiFont(theme), 600), x: (x + right) / 2, y: y + 22, color: theme.text, fontSize: 13, fontWeight: 600, fontFamily: uiFont(theme), align: "center" }
     });
   }
 

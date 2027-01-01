@@ -130,3 +130,95 @@ describe("classDiagram parser, layout, and geometry invariants", () => {
     });
   }
 });
+
+describe("classDiagram notes", () => {
+  it("places a rotation reminder beside the shared Credentials dependency", () => {
+    const source = `classDiagram
+class Transport {
+ <<interface>>
+ +send() void
+}
+Transport <|.. HttpTransport
+Transport <|.. QueueTransport
+HttpTransport ..> Credentials : vérifie
+QueueTransport ..> Credentials : 認証
+note for Credentials "Rotate every thirty days"`;
+    const doc = parseMermaid(source);
+    assert.deepEqual(doc.notes[0]?.targetIds, ["Credentials"]);
+    assert.equal(doc.nodes.length, 4);
+    assert.equal(doc.edges.length, 4);
+    const scene = layoutMermaid(doc);
+    const target = scene.nodes.find(node => node.id === "Credentials")!;
+    assert.equal(scene.notes[0]!.y, target.y);
+    assert.ok(scene.notes[0]!.x > target.x + target.width);
+    assert.ok(verifySceneGeometry(scene).ok);
+    assert.match(renderMermaidSvg(source).svg, /Rotate every thirty days/);
+  });
+
+  it("draws a dashed, unmarked leader only for an attached class note", () => {
+    const source = `classDiagram
+class Foo
+note for Foo "Attached"
+note "Standalone"`;
+    const scene = layoutMermaid(parseMermaid(source));
+    assert.equal(scene.edges.length, 1);
+    const leader = scene.edges[0]!;
+    assert.equal(leader.from, "Foo");
+    assert.equal(leader.to, scene.notes[0]!.id);
+    assert.equal(leader.lineStyle, "dotted");
+    assert.equal(leader.startMarker, undefined);
+    assert.equal(leader.endMarker, undefined);
+    assert.equal(leader.sourcePort.x, scene.nodes[0]!.x + scene.nodes[0]!.width);
+    assert.equal(leader.targetPort.x, scene.notes[0]!.x);
+    assert.match(renderMermaidSvg(source).svg, /stroke-dasharray="5 4"/);
+  });
+
+  it("routes around an intervening class even when its name matches a generated note ID", () => {
+    const source = `classDiagram
+class A
+note for A "Attached"
+class class_note_1`;
+    const scene = layoutMermaid(parseMermaid(source));
+    assert.notEqual(scene.notes[0]!.id, "class_note_1");
+    assert.equal(scene.edges[0]!.to, scene.notes[0]!.id);
+    assert.ok(verifySceneGeometry(scene).ok);
+  });
+
+  it("renders standalone notes without creating classes or relationships", () => {
+    const source = String.raw`classDiagram
+note "Overview: A --> B"
+note "First\nSecond"`;
+    const doc = parseMermaid(source);
+    assert.deepEqual(doc.nodes, []);
+    assert.deepEqual(doc.edges, []);
+    assert.deepEqual(doc.notes.map(note => note.targetIds), [[], []]);
+    const scene = layoutMermaid(doc);
+    assert.deepEqual(scene.notes[1]?.lines.map(line => line.text), ["First", "Second"]);
+    assert.ok(verifySceneGeometry(scene).ok);
+    assert.ok(renderMermaidPng(source).png.length > 100);
+  });
+
+  it("resolves forward references and keeps Note usable as a class", () => {
+    const doc = parseMermaid(`classDiagram
+note for Key "Keep safe"
+class Key["API key"]
+Note --> Key
+Note : +title`);
+    assert.deepEqual(doc.notes[0]?.targetIds, ["Key"]);
+    assert.deepEqual(doc.nodes.map(node => node.label), ["API key", "Note"]);
+    assert.equal(doc.edges[0]?.from, "Note");
+    assert.equal(doc.nodes[1]?.attributes?.[0]?.name, "title");
+  });
+
+  it("charges notes against node and label limits", () => {
+    const source = 'classDiagram\nnote "first"\nnote "second"';
+    assert.throws(() => parseMermaid(source, { limits: { maxNodes: 1 } }), /limit/i);
+    assert.throws(() => parseMermaid(source, { limits: { maxLabelBytes: 3 } }), /label/i);
+  });
+
+  for (const invalid of ['note for "missing target"', 'note for A unquoted', 'note "text" trailing', 'note "<script>"']) {
+    it(`rejects ${invalid}`, () => {
+      assert.throws(() => parseMermaid(`classDiagram\n${invalid}`));
+    });
+  }
+});

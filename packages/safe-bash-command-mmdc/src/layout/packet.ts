@@ -1,5 +1,5 @@
 import { admitMermaidLimits, MermaidBudget, type MermaidDocument, type MermaidLayoutOptions, type MermaidScene, type SceneNode, type SceneTextLine } from '../contracts.js';
-import { resolveMermaidTheme } from '../theme.js';
+import { resolveMermaidTheme, uiFont } from '../theme.js';
 import { measureLineWidth } from '../text.js';
 
 export function* layoutPacket(document: MermaidDocument, options?: MermaidLayoutOptions): Generator<void, MermaidScene, void> {
@@ -19,10 +19,10 @@ export function* layoutPacket(document: MermaidDocument, options?: MermaidLayout
       const width = (end - start + 1) * 32;
       const lines: SceneTextLine[] = [];
       const line = (text: string, x: number, y: number, size: number, align: SceneTextLine['align']): void => {
-        lines.push({ text, x, y, width: measureLineWidth(text, size, 'ui', 400), fontSize: size, fontWeight: 400, fontFamily: 'ui', color: theme.text, align });
+        lines.push({ text, x, y, width: measureLineWidth(text, size, uiFont(theme), 400), fontSize: size, fontWeight: 400, fontFamily: uiFont(theme), color: theme.text, align });
       };
       // Keep the complete label inside its field, including narrow single-bit fields.
-      const labelWidth = measureLineWidth(label, 14, 'ui', 400);
+      const labelWidth = measureLineWidth(label, 14, uiFont(theme), 400);
       const size = Math.min(14, 14 * (width - 8) / Math.max(1, labelWidth));
       line(label, x + width / 2, y + 24 + size * 0.35, size, 'center');
       line(String(start), x + (start === end ? width / 2 : 4), y - 5, 10, start === end ? 'center' : 'left');

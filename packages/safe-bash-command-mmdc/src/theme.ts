@@ -262,6 +262,10 @@ export interface ResolvedMermaidTheme {
   readonly backgroundColor: string;
 }
 
+export function uiFont(theme: MermaidThemeTokens): "gallery" | "ui" {
+  return /^\s*(?:"Gallery Ink"|'Gallery Ink'|Gallery Ink)\s*(?:,|$)/i.test(theme.fontFamily) ? "gallery" : "ui";
+}
+
 export function resolveMermaidTheme(options?: MermaidLayoutOptions): ResolvedMermaidTheme {
   let mode: MermaidThemeMode = "light";
   const settingsMode = options?.settings?.theme?.mode;
@@ -315,6 +319,10 @@ export function resolveMermaidTheme(options?: MermaidLayoutOptions): ResolvedMer
     });
   }
 
+  const family = (options?.drawingStyle ?? options?.settings?.drawingStyle)?.fontFamily;
+  if (family && tokens.fontFamily === DEFAULT_UI_FONT_FAMILY && uiFont({ ...tokens, fontFamily: family }) === "gallery") {
+    tokens = { ...tokens, fontFamily: family };
+  }
   let backgroundColor = hostOverrides?.canvas ?? inlineOverrides?.canvas ?? (mode === "dark" ? tokens.canvas : "white");
   if (options?.backgroundColor !== undefined) {
     parseCssColor(options.backgroundColor);

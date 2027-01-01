@@ -2,7 +2,7 @@ import { MermaidError, type MermaidBudget, type Point, type SceneNode } from '..
 
 // Choose the shortest clear orthogonal corridor without crossing either endpoint.
 // Explicit port stubs stay fixed; all candidate interiors include endpoint obstacles.
-export function* architectureRoute(source: Point, target: Point, nodes: readonly SceneNode[], budget: MermaidBudget): Generator<void, Point[], void> {
+export function* architectureRoute(source: Point, target: Point, nodes: readonly SceneNode[], budget: MermaidBudget, routes: readonly { built: { points: readonly Point[] } }[]): Generator<void, Point[], void> {
   const xs = [(source.x + target.x) / 2];
   const ys = [(source.y + target.y) / 2];
   for (const node of nodes) {
@@ -31,6 +31,21 @@ export function* architectureRoute(source: Point, target: Point, nodes: readonly
         }
       }
       if (blocked) break;
+    }
+    // Break ties in favour of corridors that don't merge independent services' links.
+    if (!blocked && length < distance) for (const { built } of routes) {
+      for (let k = 1; k < points.length; k++) {
+        const a = points[k-1]!, b = points[k]!;
+        for (let j = 1; j < built.points.length; j++) {
+          budget.chargeWork();
+          const c = built.points[j-1]!, d = built.points[j]!;
+          const horizontal = a.y === b.y && a.y === c.y && a.y === d.y;
+          if (!horizontal && !(a.x === b.x && a.x === c.x && a.x === d.x)) continue;
+          const axis = horizontal ? 'x' : 'y';
+          length += Math.max(0, Math.min(Math.max(a[axis], b[axis]), Math.max(c[axis], d[axis]))
+            - Math.max(Math.min(a[axis], b[axis]), Math.min(c[axis], d[axis])));
+        }
+      }
     }
     if (!blocked && length < distance) { best = points; distance = length; }
   }

@@ -158,6 +158,22 @@ export function* parseGantt(statements: readonly ScannedStatement[], budget: Mer
     tasks.push(task);
     byId.set(nodeId, task);
   }
+  if (excludes.length) {
+    let first = Infinity, last = -Infinity;
+    for (const task of tasks) {
+      first = Math.min(first, task.start);
+      last = Math.max(last, task.end);
+    }
+    gantt.excludedDays = [];
+    for (let time = Math.floor(first / day) * day; time < last; time += day) {
+      yield;
+      budget.chargeWork(1);
+      if (isExcluded(time)) {
+        budget.chargeMemoryBytes(8);
+        gantt.excludedDays.push(time);
+      }
+    }
+  }
   for (const statement of links) {
     const target = readWord(statement.text, 6);
     const index = document.nodes.findIndex(node => node.id === target.word);

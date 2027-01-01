@@ -1,3 +1,4 @@
+import { uiFont } from "../theme.js";
 import { architectureRoute } from "./architecture.js";
 import { MermaidBudget } from "../contracts.js";
 import { drainWork } from "../work.js";
@@ -261,7 +262,7 @@ function buildLabelPill(
   const padY = isShortCard ? 3.5 : 3.5;
   const fSize = fontSize ?? (isShortCard ? 11 : theme.secondaryFontSize);
   const lineHeight = fontSize === undefined ? 16 : fontSize * 16 / 13;
-  const fFamily = "ui";
+  const fFamily = uiFont(theme);
   const fWeight = cssFontWeight === undefined ? (isShortCard ? 600 : 500) : cssFontWeight >= 600 ? 700 : 400;
   const measured = measureTextBlock(rawText, {
     maxWidth: theme.wrappingWidth,
@@ -332,7 +333,7 @@ function findSafePillCenter(
     return y.len - x.len;
   });
 
-  const fractions = [0.5, 0.38, 0.62, 0.28, 0.72, 0.2, 0.8];
+  const fractions = [0.5, 0.38, 0.62, 0.28, 0.72, 0.2, 0.8, 0.44, 0.56];
   const normalOffsets = [0];
 
   for (const seg of pool) {
@@ -583,7 +584,12 @@ export function* routeGraphEdgesSteps(
     ...nodes.map((n) => ({ x: n.x, y: n.y, width: n.width, height: n.height })),
     ...groups
       .filter((g) => g.kind !== "sequenceBlock")
-      .map((g) => ({ x: g.x, y: g.y, width: g.width, height: g.headerHeight }))
+      .flatMap((g) => [
+        { x: g.x, y: g.y, width: g.width, height: g.headerHeight },
+        { x: g.x, y: g.y + g.height, width: g.width, height: 0 },
+        { x: g.x, y: g.y, width: 0, height: g.height },
+        { x: g.x + g.width, y: g.y, width: 0, height: g.height }
+      ])
   ];
 
   const faceBuckets = new Map<string, PortRequest[]>();
@@ -654,6 +660,14 @@ export function* routeGraphEdgesSteps(
       bypassCounter,
       outDegree.get(edge.from) ?? 1
     );
+    // Leave a parent node towards its child group, then enter from the side.
+    // The gap below the child has room for the label, unlike the side margin.
+    const child = dst.groupId && groupById.get(dst.groupId);
+    if (isBackEdge && src.groupId && child && child.parentId === src.groupId &&
+        child.kind !== "compositeState" && child.y + child.height < src.y &&
+        dstFace === "right" && dst.x + dst.width + 18 < child.x + child.width) {
+      srcFace = "top";
+    }
     srcFace = edge.sourceSide ?? srcFace;
     dstFace = edge.targetSide ?? dstFace;
     if (edge.sourceSide) isBypass = false;
@@ -721,7 +735,11 @@ export function* routeGraphEdgesSteps(
     for (let i = 0; i < count; i++) {
       if (++work % 256 === 0) yield;
 
-      const offset = (i - (count - 1) / 2) * spacing;
+      // On a shallow diamond a horizontal arrow's wings would enter the sloping side.
+      const vertex = node.shape === "diamond" && node.width > 2 * node.height &&
+        (face === "left" || face === "right") && count === 2 &&
+        requests[0]!.endpoint !== requests[1]!.endpoint;
+      const offset = vertex && requests[i]!.endpoint === "target" ? 0 : (i - (count - 1) / 2) * spacing;
       assignedOffsets.set(`${requests[i]!.edgeId}:${requests[i]!.endpoint}`, offset);
       assignedLanes.set(`${requests[i]!.edgeId}:${requests[i]!.endpoint}`, { index: i, count });
     }
@@ -748,16 +766,31 @@ export function* routeGraphEdgesSteps(
     if (g.y + g.height > maxBottom) maxBottom = g.y + g.height;
   }
 
+  // Keep outer return rails beyond the full label on a self-loop.
+  const loopDepth = new Map<string, number>();
+  for (const edge of edges) {
+    if (++work % 256 === 0) yield;
+    if (edge.from !== edge.to || !edge.label) continue;
+    const node = nodeById.get(edge.from)!;
+    const meta = edgeMeta.get(edge.id)!;
+    const size = buildLabelPill(edge.label, { x: 0, y: 0 }, theme, edge.style?.fontSize, edge.style?.fontWeight);
+    const top = meta.srcFace === "top";
+    const depth = (top ? size.height : size.width) / 2 + 24 + meta.pairIndex * 20;
+    loopDepth.set(edge.id, depth);
+    if (top) minTop = Math.min(minTop, node.y - depth - size.height / 2);
+    else maxRight = Math.max(maxRight, node.x + node.width + depth + size.width / 2);
+  }
+
   // Reserve measured label slots between ranks before routing connectors.
-  const reserved = new Map<string, { pill: SceneLabelPill; low: number; high: number; fraction: number }>();
-  const labelRanks = new Map<string, { edge: DocumentEdge; src: SceneNode; dst: SceneNode; pill: SceneLabelPill; cross: number }[]>();
+  const reserved = new Map<string, { pill: SceneLabelPill | undefined; cross: number; before: number; after: number }>();
+  const labelRanks = new Map<string, { edge: DocumentEdge; src: SceneNode; dst: SceneNode; pill: SceneLabelPill | undefined; cross: number }[]>();
   const horizontal = direction === "LR" || direction === "RL";
   for (const edge of edges) {
     if (++work % 256 === 0) yield;
     const meta = edgeMeta.get(edge.id)!;
     const src = nodeById.get(edge.from)!, dst = nodeById.get(edge.to)!;
     const a = nodeRanks.get(edge.from)!, b = nodeRanks.get(edge.to)!;
-    if (!edge.label || Math.abs(a - b) !== 1 || meta.isBypass || meta.isBackEdge) continue;
+    if (Math.abs(a - b) !== 1 || meta.isBypass || meta.isBackEdge) continue;
     // Composite transitions attach to the container, not these node bounds.
     if (src.groupId !== dst.groupId && (groupById.get(src.groupId ?? "")?.kind === "compositeState"
       || groupById.get(dst.groupId ?? "")?.kind === "compositeState")) continue;
@@ -767,12 +800,13 @@ export function* routeGraphEdgesSteps(
       ? `${src.x + src.width / 2}:${dst.x + dst.width / 2}`
       : `${src.y + src.height / 2}:${dst.y + dst.height / 2}`;
     const entries = labelRanks.get(key) ?? [];
-    entries.push({ edge, src, dst, pill: buildLabelPill(edge.label, { x: 0, y: 0 }, theme, edge.style?.fontSize, edge.style?.fontWeight),
+    entries.push({ edge, src, dst, pill: edge.label ? buildLabelPill(edge.label, { x: 0, y: 0 }, theme, edge.style?.fontSize, edge.style?.fontWeight) : undefined,
       cross: horizontal ? (src.y + src.height / 2 + dst.y + dst.height / 2) / 2 : (src.x + src.width / 2 + dst.x + dst.width / 2) / 2 });
     labelRanks.set(key, entries);
   }
   for (const entries of labelRanks.values()) {
     yield;
+    if (!entries.some(e => e.pill)) continue;
     const reverse = direction === "RL" || direction === "BT";
     const low = Math.max(...entries.map(e => {
       const n = reverse ? e.dst : e.src; return horizontal ? n.x + n.width : n.y + n.height;
@@ -780,24 +814,50 @@ export function* routeGraphEdgesSteps(
     const high = Math.min(...entries.map(e => {
       const n = reverse ? e.src : e.dst; return horizontal ? n.x : n.y;
     }));
-    const breadth = Math.max(...entries.map(e => horizontal ? e.pill.width : e.pill.height));
+    const breadth = Math.max(...entries.map(e => e.pill ? horizontal ? e.pill.width : e.pill.height : 0));
     if (high - low < breadth + 32) continue;
     entries.sort((a, b) => a.cross - b.cross);
+    // Unlabelled links still need their own passage through the label bank.
+    const widths = entries.map(e => e.pill ? horizontal ? e.pill.height : e.pill.width : 0);
     const centers: number[] = [];
     for (const [i, entry] of entries.entries()) {
       const previous = entries[i - 1];
       centers.push(previous ? Math.max(entry.cross, centers[i - 1]! +
-        (horizontal ? previous.pill.height + entry.pill.height : previous.pill.width + entry.pill.width) / 2 + 12) : entry.cross);
+        (widths[i - 1]! + widths[i]!) / 2 + 12) : entry.cross);
     }
     const shift = entries.reduce((sum, e, i) => sum + e.cross - centers[i]!, 0) / entries.length;
     const primary = (low + high) / 2;
-    const pills = entries.map((e, i) => buildLabelPill(e.edge.label!, horizontal
-      ? { x: primary, y: centers[i]! + shift } : { x: centers[i]! + shift, y: primary }, theme, e.edge.style?.fontSize, e.edge.style?.fontWeight));
-    if (pills.some(p => obstacles.some(o => rectsIntersect(p, o, 4)))) continue;
+    const pills = entries.map((e, i) => e.edge.label ? buildLabelPill(e.edge.label, horizontal
+      ? { x: primary, y: centers[i]! + shift } : { x: centers[i]! + shift, y: primary }, theme, e.edge.style?.fontSize, e.edge.style?.fontWeight) : undefined);
+    if (pills.some(p => p && obstacles.some(o => rectsIntersect(p, o, 4)))) continue;
+    // Reuse a turn lane only when its horizontal (or vertical) spans are disjoint.
+    const turns = (source: boolean) => {
+      const fromLow = source !== reverse;
+      const start = fromLow ? low + 14 : high - 14;
+      const end = primary + (fromLow ? -1 : 1) * (breadth / 2 + 6);
+      const lanes: { left: number; right: number }[][] = [];
+      const spans = entries.map(({ edge, src, dst }, i) => {
+        const node = source ? src : dst;
+        const offset = assignedOffsets.get(edge.id + (source ? ":source" : ":target"))!;
+        const port = (horizontal ? node.y + node.height / 2 : node.x + node.width / 2) + offset;
+        const cross = centers[i]! + shift;
+        return { i, left: Math.min(port, cross), right: Math.max(port, cross), order: cross > port ? -cross : cross };
+      });
+      const indices: number[] = [];
+      // Turn the outer connector first on each side of a fan.
+      for (const span of spans.sort((a, b) => a.order - b.order)) {
+        const free = lanes.findIndex(lane => lane.every(other => other.right + 6 < span.left || span.right + 6 < other.left));
+        const lane = free < 0 ? lanes.length : free;
+        (lanes[lane] ??= []).push(span);
+        indices[span.i] = lane;
+      }
+      return indices.map(lane => start + (end - start) * (lanes.length === 1 ? 0.5 : lane / (lanes.length - 1)));
+    };
+    const before = turns(true), after = turns(false);
     for (const [i, entry] of entries.entries()) reserved.set(entry.edge.id,
-      { pill: pills[i]!, low: primary - breadth / 2 - 8, high: primary + breadth / 2 + 8, fraction: (i + 1) / (entries.length + 1) });
+      { pill: pills[i], cross: centers[i]! + shift, before: before[i]!, after: after[i]! });
   }
-  const placedPills: Rect[] = [...reserved.values()].map(r => r.pill);
+  const placedPills: Rect[] = [...reserved.values()].flatMap(r => r.pill ? [r.pill] : []);
   const sideLaneCounts = new Map<PortFace, number>();
   const routedDrafts: {
     readonly edge: DocumentEdge;
@@ -934,24 +994,14 @@ export function* routeGraphEdgesSteps(
 
     const slot = reserved.get(edge.id);
     if (edge.sourceSide && edge.targetSide) {
-      waypoints = [srcAttach.port, ...(yield* architectureRoute(srcAttach.stubPoint, dstAttach.stubPoint, nodes, budget)), dstAttach.port];
+      waypoints = [srcAttach.port, ...(yield* architectureRoute(srcAttach.stubPoint, dstAttach.stubPoint, nodes, budget, routedDrafts)), dstAttach.port];
     } else if (slot) {
-      const sign = direction === "RL" || direction === "BT" ? -1 : 1;
-      const s = horizontal ? srcAttach.stubPoint.x : srcAttach.stubPoint.y;
-      const t = horizontal ? dstAttach.stubPoint.x : dstAttach.stubPoint.y;
-      const cross = horizontal ? slot.pill.y + slot.pill.height / 2 : slot.pill.x + slot.pill.width / 2;
-      // The outer connector must turn beyond the inner one on each side of the label bank.
-      const sourceCross = horizontal ? srcAttach.port.y : srcAttach.port.x;
-      const targetCross = horizontal ? dstAttach.port.y : dstAttach.port.x;
-      const beforeFraction = cross > sourceCross ? 1 - slot.fraction : slot.fraction;
-      const afterFraction = cross > targetCross ? 1 - slot.fraction : slot.fraction;
-      const before = s + ((sign > 0 ? slot.low : slot.high) - s) * beforeFraction;
-      const after = t + ((sign > 0 ? slot.high : slot.low) - t) * afterFraction;
+      const { before, after, cross } = slot;
       waypoints = horizontal
         ? [srcAttach.port, { x: before, y: srcAttach.port.y }, { x: before, y: cross }, { x: after, y: cross }, { x: after, y: dstAttach.port.y }, dstAttach.port]
         : [srcAttach.port, { x: srcAttach.port.x, y: before }, { x: cross, y: before }, { x: cross, y: after }, { x: dstAttach.port.x, y: after }, dstAttach.port];
     } else if (meta.isSelfLoop) {
-      const loopOut = 38 + meta.pairIndex * 20;
+      const loopOut = loopDepth.get(edge.id) ?? 38 + meta.pairIndex * 20;
       if (meta.srcFace === "top" && meta.dstFace === "top") {
         const topY = src.y - loopOut;
         waypoints = [
@@ -969,6 +1019,10 @@ export function* routeGraphEdgesSteps(
           dstAttach.port
         ];
       }
+    } else if (meta.isBackEdge && meta.srcFace === "top" && meta.dstFace === "right" && dstStateGroup) {
+      const x = dstStateGroup.x + dstStateGroup.width - 10;
+      const y = src.y - Math.max(22, (labelSize?.height ?? 0) / 2 + 12);
+      waypoints = [srcAttach.port, { x: srcAttach.port.x, y }, { x, y }, { x, y: dstAttach.port.y }, dstAttach.port];
     } else if (meta.isBackEdge || meta.isBypass || meta.srcFace === meta.dstFace) {
       const prevLane = sideLaneCounts.get(meta.srcFace) ?? 0;
       const laneNum = prevLane + 1;
@@ -1025,7 +1079,7 @@ export function* routeGraphEdgesSteps(
             .filter((g) => g.y + g.height >= spanMinY && g.y <= spanMaxY)
             .map((g) => g.x + g.width)
         );
-        const corridorX = Math.max(localRight, meta.isBackEdge ? maxRight : localRight) + 28 + 48 * (laneNum - 1);
+        const corridorX = Math.max(localRight, meta.isBackEdge ? maxRight : localRight) + (groups.length ? Math.max(28, (labelSize?.width ?? 0) / 2 + 8) : 28) + 48 * (laneNum - 1);
         waypoints = [
           srcAttach.port,
           { x: corridorX, y: srcAttach.port.y },
@@ -1250,11 +1304,17 @@ export function* routeGraphEdgesSteps(
       }
     }
 
+    const segmentCount = otherEdgeSegments.length;
+    if (edge.label) for (const marker of [startMarker, endMarker]) {
+      if (marker) otherEdgeSegments.push({ x: marker.tip.x - 10, y: marker.tip.y - 10, width: 20, height: 20 });
+    }
+    const labelPath = edge.from === edge.to ? built.points.slice(1, -1) : built.points;
     const labelPill =
       edge.label !== undefined && edge.label.trim().length > 0
-        ? reserved.get(edge.id)?.pill ?? findSafePillCenter(built.points, edge.label, theme, obstacles, placedPills, otherEdgeSegments, edge.style?.fontSize, edge.style?.fontWeight)
+        ? reserved.get(edge.id)?.pill ?? findSafePillCenter(labelPath, edge.label, theme, obstacles, placedPills, otherEdgeSegments, edge.style?.fontSize, edge.style?.fontWeight)
         : undefined;
 
+    otherEdgeSegments.length = segmentCount;
     const sourceLabelPill =
       edge.sourceLabel !== undefined && edge.sourceLabel.trim().length > 0
         ? placeEndpointBadge(

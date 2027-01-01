@@ -1,3 +1,4 @@
+import { uiFont } from "./theme.js";
 import { layoutRadar } from "./layout/radar.js";
 import { layoutInfo } from "./layout/info.js";
 import { layoutPacket } from "./layout/packet.js";
@@ -46,7 +47,7 @@ export function* layoutMermaidSteps(
     ? (yield* layoutSequenceDocumentSteps(document, options))
     : (yield* layoutGraphDocumentSteps(document, options));
   if (document.title && document.family !== "pie" && document.family !== "info") {
-    const textWidth = measureLineWidth(document.title, 16, "ui", 600);
+    const textWidth = measureLineWidth(document.title, 16, uiFont(scene.theme), 600);
     const width = Math.max(scene.width, textWidth + scene.padding * 2);
     const height = scene.height + 24 + scene.padding;
     scene = { ...scene, width, height, viewBox: { ...scene.viewBox, width, height }, naturalBounds: { width, height },
@@ -54,7 +55,7 @@ export function* layoutMermaidSteps(
         width: width - scene.padding * 2, height: 24, rx: 0, fill: "transparent",
         stroke: "transparent", strokeWidth: 0, shadow: false, dividers: [], badges: [],
         lines: [{ text: document.title, width: textWidth, x: width / 2, y: scene.height + 18,
-          color: scene.theme.text, fontSize: 16, fontWeight: 600, fontFamily: "ui", align: "center" }] }] };
+          color: scene.theme.text, fontSize: 16, fontWeight: 600, fontFamily: uiFont(scene.theme), align: "center" }] }] };
   }
   const width = options?.width ?? (options?.height === undefined
     ? scene.width : Math.max(1, Math.round(options.height * scene.width / scene.height)));

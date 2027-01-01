@@ -96,7 +96,8 @@ export function* drawPdfSceneSteps(scene: MermaidScene, document: PdfDocument, b
       const cp = symbol.codePointAt(0)!;
       const glyph = getGlyphOutline(cp, textLine.fontFamily, textLine.fontWeight);
       if (!glyph) throw new MermaidError("E_UNSUPPORTED", `The embedded fonts lack glyph U+${cp.toString(16).toUpperCase().padStart(4, "0")}; use SVG output for labels requiring other fonts`);
-      let variant = textLine.fontFamily === "mono" ? "mono" as const : textLine.fontWeight >= 600 ? "ui-bold" as const : "ui-regular" as const;
+      const ui = textLine.fontWeight >= 600 ? "ui-bold" as const : "ui-regular" as const;
+      let variant = textLine.fontFamily === "ui" ? ui : textLine.fontFamily;
       let entry;
       for (;;) {
         entry = fonts.get(variant);
@@ -107,7 +108,7 @@ export function* drawPdfSceneSteps(scene: MermaidScene, document: PdfDocument, b
           fonts.set(variant, entry);
         }
         if (entry.font.getGlyphId(cp) || variant === "mono") break;
-        variant = "mono";
+        variant = variant === "gallery" ? ui : "mono";
       }
       const gid = entry.font.getGlyphId(cp);
       entry.glyphs.set(gid, symbol);

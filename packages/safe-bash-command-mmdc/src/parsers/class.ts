@@ -19,7 +19,7 @@ import {
   stripQuotes,
   trimWhitespace
 } from "../parser-utils.js";
-import { checkSafeLabelText, isAsciiWhitespace, type ScannedStatement } from "../scanner.js";
+import { checkSafeLabelText, isAsciiWhitespace, unquoteText, type ScannedStatement } from "../scanner.js";
 
 interface MutableClassState {
   readonly id: string;
@@ -227,7 +227,7 @@ export function* parseClassDiagramSteps(
   const classes = new Map<string, MutableClassState>();
   const groups = new Map<string, DocumentGroup>();
   const edges: DocumentEdge[] = [];
-  const notes: DocumentNote[] = [];
+  const notes: Omit<DocumentNote, "id">[] = [];
 
   let activeNamespaceId: string | undefined;
   let activeClassId: string | undefined;
@@ -381,6 +381,24 @@ export function* parseClassDiagramSteps(
       continue;
     }
 
+    if (lowerKw === "note") {
+      const rest = trimWhitespace(text.slice(afterKw));
+      if (rest.startsWith('"') || /^for(?:\s|$)/i.test(rest)) {
+        const match = /^(?:for\s+([^\s"]+)\s+)?("(?:[^"\\]|\\.)*")$/i.exec(rest);
+        if (!match) {
+          throw new MermaidError("E_SYNTAX", "Expected quoted class note text", { span });
+        }
+        budget.chargeNodes(1);
+        notes.push({
+          text: checkSafeLabelText(unquoteText(match[2]!), budget, span),
+          targetIds: match[1] ? [ensureClass(match[1], undefined, span).id] : [],
+          position: "right",
+          span
+        });
+        continue;
+      }
+    }
+
     // Check for relationship line
     const rel = findClassRelation(text);
     if (rel !== null) {
@@ -454,13 +472,20 @@ export function* parseClassDiagramSteps(
     span: c.span
   }));
 
+  let noteIndex = 0;
   return {
     family: "class",
     direction,
     nodes: docNodes,
     groups: Array.from(groups.values()),
     edges,
-    notes
+    notes: notes.map(note => {
+      let id: string;
+      do {
+        id = `class_note_${++noteIndex}`;
+      } while (classes.has(id));
+      return { ...note, id };
+    })
   };
 }
 

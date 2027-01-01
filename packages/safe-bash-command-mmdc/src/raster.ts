@@ -746,7 +746,7 @@ function* drawTextLine4x4Steps(
 
   if (!line.text) return;
   const color = parseCssColor(line.color);
-  const unitsPerEm = getEmbeddedFont().unitsPerEm;
+  const unitsPerEm = getEmbeddedFont(line.fontFamily).unitsPerEm;
   const pxPerUnit = (line.fontSize * scale) / unitsPerEm;
 
   let startX = line.x * scale;

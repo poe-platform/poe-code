@@ -15,7 +15,7 @@ export interface MeasureTextOptions {
   readonly maxWidth?: number | undefined;
   readonly fontSize: number;
   readonly lineHeight: number;
-  readonly fontFamily?: "ui" | "mono" | undefined;
+  readonly fontFamily?: "ui" | "mono" | "gallery" | undefined;
   readonly fontWeight?: 400 | 500 | 600 | 700 | undefined;
 }
 
@@ -67,11 +67,11 @@ export function normalizeLabelText(input: string): string {
 export function measureLineWidth(
   line: string,
   fontSize: number,
-  fontFamily: "ui" | "mono" = "ui",
+  fontFamily: "ui" | "mono" | "gallery" = "ui",
   fontWeight: 400 | 500 | 600 | 700 = 500
 ): number {
   if (line.length === 0) return 0;
-  const unitsPerEm = getEmbeddedFont().unitsPerEm;
+  const unitsPerEm = getEmbeddedFont(fontFamily).unitsPerEm;
   let totalUnits = 0;
   for (const symbol of line) {
     const cp = symbol.codePointAt(0)!;

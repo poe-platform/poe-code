@@ -83,3 +83,21 @@ test('Gantt tick generation cooperates with cancellation', async () => {
   setImmediate(() => controller.abort());
   await assert.rejects(rendering, error => error === controller.signal.reason);
 });
+
+test('Gantt shades excluded days behind tasks and respects calendar overrides', () => {
+  const source = `gantt
+dateFormat DD/MM/YYYY
+axisFormat %d %b
+tickInterval 1day
+excludes weekends
+Weekend exclusion :a, 02/01/2026, 3d`;
+  const scene = layoutMermaid(parseMermaid(source));
+  const task = scene.nodes.find(node => node.id === 'a')!;
+  const bands = scene.activations;
+  assert.deepEqual(bands.map(node => [node.x - task.x, node.width]), [[120, 120], [240, 120]]);
+  assert.ok(bands.every(node => node.y <= task.y && node.y + node.height > task.y + task.height));
+  const control = source.replace('3d', '07/01/2026');
+  assert.equal(layoutMermaid(parseMermaid(control.replace('excludes weekends', ''))).activations.length, 0);
+  const custom = layoutMermaid(parseMermaid(control.replace('excludes weekends', 'weekend friday\nexcludes weekends\nincludes 02/01/2026')));
+  assert.deepEqual(custom.activations.map(node => node.x - task.x), [120]);
+});

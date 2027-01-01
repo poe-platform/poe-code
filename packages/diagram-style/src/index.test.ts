@@ -110,12 +110,12 @@ describe('drawing styles', () => {
   });
   it('preserves white canvas geometry without consuming random segments', () => {
     const result = sketchStyle.styleSvg('<svg><rect width="100" height="100" fill="white"/><line x2="100"/></svg>');
-    expect(result).toContain('<rect width="100" height="100" fill="#fffdf7"/>');
+    expect(result).toContain('<rect width="100" height="100" fill="#ffffff"/>');
     expect(result).toContain('d="M 0 0 Q 50 -0.94 100 0"');
   });
   it('bows rounded renderer nodes, styles standard fonts and retains corner anchors', () => {
     const result = sketchStyle.styleSvg('<svg><g class="graph"><rect x="0" y="0" width="100" height="100" fill="white"/><g class="node"><rect x="10" y="10" width="80" height="40" rx="6" stroke="#7495b8" stroke-width="0.938"/><text font-family="Helvetica">A</text></g></g></svg>');
-    expect(result).toContain('<rect x="0" y="0" width="100" height="100" fill="#fffdf7"/>');
+    expect(result).toContain('<rect x="0" y="0" width="100" height="100" fill="#ffffff"/>');
     expect(result).toContain('d="M 16 10 Q 50 9.06 84 10 Q 90 10 90 16');
     expect(result).toContain('stroke-width="2"');
     expect(result).not.toContain('Helvetica');
@@ -151,10 +151,10 @@ it('preserves routed edges without shifting the shared node seed', () => {
   expect(result).toContain('d="M 0 0 Q 50 -0.94 100 0');
 });
 
-it('keeps injected circuit paper and ink across a dark theme redraw', () => {
+it('preserves the dark circuit canvas and light ink across a dark theme redraw', () => {
   const result = sketchStyle.styleSvg('<svg aria-label="Circuit simulation"><rect width="100%" height="100%" fill="#0b1120"/><text fill="#f8fafc">Circuit</text></svg>');
-  expect(result).toContain('<rect width="100%" height="100%" fill="#fffdf7"/>');
-  expect(result).toContain('fill="#20232b"');
+  expect(result).toContain('<rect width="100%" height="100%" fill="#0b1120"/>');
+  expect(result).toContain('fill="#f8fafc"');
 });
 
 it('maps dark circuit surfaces without changing signal colors', () => {
@@ -171,7 +171,7 @@ it('uses the native zero seed when only roughness is injected', () => {
 it('uses the circuit canvas for paper under strict style-src', () => {
   const svg = sketchStyle.styleSvg('<svg aria-label="Circuit simulation"><rect width="100%" height="100%" fill="#f8fafc"/></svg>');
   expect(svg).not.toContain('style="');
-  expect(svg).toContain('fill="#fffdf7"');
+  expect(svg).toContain('fill="#ffffff"');
 });
 
 it('respects routed edges with multiple classes and keeps their arrows attached', () => {
@@ -214,8 +214,8 @@ it('preserves dark scope backgrounds with their signal colors while sketching th
   const scope = '<g data-scope="0"><rect x="16" y="200" width="280" height="218" rx="8" fill="#1e293b" stroke="#334155"/><text fill="#f8fafc">Voltage</text><svg x="32" y="234" width="248" height="110"><path d="M0 0L248 0" stroke="#334155"/><path data-scope-trace="0" d="M0 50L248 10" fill="none" stroke="#60a5fa"/></svg><text fill="#fbbf24">I1 · 1 mA/div</text></g>';
   const result = sketchStyle.styleSvg('<svg aria-label="Circuit simulation"><rect width="100%" height="100%" fill="#0b1120"/><circle fill="#1e293b" stroke="#94a3b8"/>' + scope + '</svg>');
   expect(result).toContain(scope);
-  expect(result).toContain('fill="#fffdf7"');
-  expect(result).toContain('fill="#e2edff" stroke="#20232b"');
+  expect(result).toContain('fill="#0b1120"');
+  expect(result).toContain('fill="#1e293b" stroke="#94a3b8"');
 });
 
 it('preserves quadrant label connector geometry and dark-theme paint', () => {

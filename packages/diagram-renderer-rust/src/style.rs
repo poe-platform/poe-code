@@ -150,7 +150,7 @@ mod tests {
         let result = style.apply("<svg><rect width='100' height='100' fill='white'/><line x1='0' y1='0' x2='100' y2='0'/></svg>".into(), 10000).unwrap();
         assert!(result.contains("M 0 0 Q 50 -0.94 100 0"), "{result}");
         assert!(
-            result.contains("<rect width='100' height='100' fill=\"#fffdf7\"/>"),
+            result.contains("<rect width='100' height='100' fill=\"#ffffff\"/>"),
             "{result}"
         );
     }
@@ -175,7 +175,7 @@ mod tests {
         let svg = "<svg viewBox='0 0 100 60'><g class='graph'><rect x='0' y='0' width='100' height='60' fill='white'/><g class='edge'><polygon fill='#637f96' points='90,30 84,28 84,32'/></g><g class='node'><rect fill='#edf5ff' stroke='#7495b8' stroke-width='0.938' x='10' y='10' width='80' height='40' rx='6'/><text font-family='Helvetica' fill='#203c58'>Hello</text></g></g></svg>";
         let result = DrawingStyle::sketch().apply(svg.into(), 65536).unwrap();
         assert!(
-            result.contains("<rect x='0' y='0' width='100' height='60' fill=\"#fffdf7\"/>"),
+            result.contains("<rect x='0' y='0' width='100' height='60' fill=\"#ffffff\"/>"),
             "{result}"
         );
         assert!(
@@ -226,7 +226,7 @@ impl DrawingStyle {
             ),
             ink: Some("#20232b".into()),
             fill: Some("#e2edff".into()),
-            paper: Some("#fffdf7".into()),
+            paper: Some("#ffffff".into()),
             stroke_width: Some(2.),
             roughness: 1.2,
             seed: 7,

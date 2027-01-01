@@ -178,9 +178,12 @@ function applyStyle(svg: string, style: DrawingStyleOptions, embedFont: boolean)
     const inheritedStroke = values.get('stroke') ?? parent?.stroke;
     const edge = !!parent?.edge || (values.get('class') ?? '').split(/\s+/).some(token => token === 'edge' || token === 'mmdc-edge');
     const canvas = name === 'rect' && (parent?.name === 'svg' || parent?.className === 'graph')
-      && (['white', '#fff', '#ffffff', '#f8fafc'].includes((values.get('fill') ?? '').toLowerCase()) || (circuit && values.get('fill') === '#0b1120'))
+      && (['white', '#fff', '#ffffff', '#f8fafc'].includes((values.get('fill') ?? '').toLowerCase()) || values.get('fill') === '#0b1120')
       && !['id', 'data-id', 'stroke', 'class', 'style'].some(key => values.has(key))
       && (!values.has('x') || Number(values.get('x')) === 0) && (!values.has('y') || Number(values.get('y')) === 0);
+    if (canvas && values.get('fill') === '#0b1120' && style.paper === '#ffffff') {
+      style = { ...style, paper: undefined, ink: undefined, fill: undefined };
+    }
     let outputName = name;
     if (protectedTag) output.push(tag);
     else {
@@ -313,5 +316,5 @@ export function createDrawingStyle(overrides: DrawingStyleOptions = {}): Drawing
 export const defaultStyle = createDrawingStyle();
 export const sketchStyle = createDrawingStyle({
   fontFamily: 'Gallery Ink, Chalkboard SE, Bradley Hand, Segoe Print, Comic Sans MS, cursive',
-  ink: '#20232b', fill: '#e2edff', paper: '#fffdf7', strokeWidth: 2, roughness: 1.2, seed: 7,
+  ink: '#20232b', fill: '#e2edff', paper: '#ffffff', strokeWidth: 2, roughness: 1.2, seed: 7,
 });

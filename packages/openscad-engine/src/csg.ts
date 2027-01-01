@@ -95,7 +95,9 @@ function partition(polygon: Polygon, plane: Plane, epsilon: number, budget: Geom
         // plane. Estimate the dot-product roundoff before dividing by that
         // small distance change; a fixed spatial weld radius cannot cover it.
         const error = (p: Vec3): number => Number.EPSILON * 8 * (Math.abs(plane.distance) + p.reduce((sum, value, axis) => sum + Math.abs(value * plane.normal[axis]!), 0));
-        const precision = Math.hypot(...subtract(endpoint, point)) * (error(point) + error(endpoint)) / Math.abs(distances[i]! - distances[next]!);
+        // Later cuts also inherit the uncertainty of the edge's endpoints.
+        const precision = Math.hypot(...subtract(endpoint, point)) * (error(point) + error(endpoint)) / Math.abs(distances[i]! - distances[next]!)
+          + (1 - ratio) * (vertexTolerance.get(point) ?? 0) + ratio * (vertexTolerance.get(endpoint) ?? 0);
         if (precision > epsilon) vertexTolerance.set(intersection, precision);
         budget.allocate(1, 0); frontPoints.push(intersection); backPoints.push(intersection);
       }

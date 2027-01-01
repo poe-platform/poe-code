@@ -8,8 +8,8 @@ import { normalizeText } from "./text-normalization.js";
 
 const bundledFonts = new Map<(typeof fontData)[number], OpenTypeFont>();
 const fontAliases: Readonly<Record<string, string>> = {
-  arial: "liberation sans", "times new roman": "liberation serif", "courier new": "liberation mono",
-  "sans-serif": "liberation sans", sans: "liberation sans", serif: "liberation serif", monospace: "liberation mono"
+  arial: "liberationsans", timesnewroman: "liberationserif", couriernew: "liberationmono",
+  "sans-serif": "liberationsans", sans: "liberationsans", serif: "liberationserif", monospace: "liberationmono"
 };
 const spacingMarkCharacter = /^\p{Spacing_Mark}$/u;
 const markCharacter = /^\p{Mark}$/u;
@@ -28,7 +28,8 @@ export interface TextParameters {
 }
 
 export function selectTextFont(name: string, fonts: readonly OpenTypeFont[]): OpenTypeFont {
-  const [family = "", ...attributes] = name.toLowerCase().split(":").map(part => part.trim());
+  const [familyName = "", ...attributes] = name.toLowerCase().split(":").map(part => part.trim());
+  const family = familyName.replaceAll(" ", "");
   let style: string | undefined, weight: string | undefined, slant: string | undefined;
   for (const attribute of attributes) {
     const [key = "", value] = attribute.split("=").map(part => part.trim());
@@ -43,18 +44,18 @@ export function selectTextFont(name: string, fonts: readonly OpenTypeFont[]): Op
   const fallbackStyle = bold ? italic ? "bold italic" : "bold" : italic ? "italic" : "regular";
   // Book and Oblique are conventional names for regular and italic faces.
   const alternateStyle = fallbackStyle.replace("regular", "book").replace("italic", "oblique");
-  const matches = fonts.filter(font => font.family.toLowerCase() === family);
+  const matches = fonts.filter(font => font.family.toLowerCase().replaceAll(" ", "") === family);
   const supplied = matches.find(font => font.style.toLowerCase() === style)
     ?? matches.find(font => font.style.toLowerCase() === fallbackStyle)
     ?? matches.find(font => font.style.toLowerCase() === alternateStyle) ?? matches[0];
   if (supplied) return supplied;
   const substitute = fontAliases[family] ?? family;
-  const substitutes = fonts.filter(font => font.family.toLowerCase() === substitute);
+  const substitutes = fonts.filter(font => font.family.toLowerCase().replaceAll(" ", "") === substitute);
   const replacement = substitutes.find(font => font.style.toLowerCase() === style)
     ?? substitutes.find(font => font.style.toLowerCase() === fallbackStyle)
     ?? substitutes.find(font => font.style.toLowerCase() === alternateStyle) ?? substitutes[0];
   if (replacement) return replacement;
-  let bundled = fontData.filter(font => font.family.toLowerCase() === substitute);
+  let bundled = fontData.filter(font => font.family.toLowerCase().replaceAll(" ", "") === substitute);
   if (!bundled.length) bundled = fontData.filter(font => font.family === "Liberation Sans");
   const selected = bundled.find(font => font.style.toLowerCase() === style)
     ?? bundled.find(font => font.style.toLowerCase() === fallbackStyle) ?? bundled[0]!;

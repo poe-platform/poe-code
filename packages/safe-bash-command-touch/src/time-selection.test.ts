@@ -12,6 +12,20 @@ const contents = Uint8Array.of(112, 114, 101, 115, 101, 114, 118, 101, 100, 0, 2
 // Recorded GNU touch 9.4 selections. Repetition accumulates, including aliases;
 // invalid selections fail before touching any operand, regardless of position.
 for (const [selection, access, modify, invalid] of [
+  // GNU accepts every nonempty prefix, even when aliases share a prefix.
+  ...[
+    ["a", "ac", "acc", "acce", "acces", "access", "at", "ati", "atim", "atime", "u", "us", "use"],
+    ["m", "mo", "mod", "modi", "modif", "modify", "mt", "mti", "mtim", "mtime"],
+    ["", "invalid", "accessx", "atimex", "usex", "modifyx", "mtimex", "A", "M", "Access", "MTIME"],
+  ].flatMap((values, group) => values.flatMap(selection => [
+    [[`--time=${selection}`], group === 0, group === 1, group === 2] as const,
+    [["--time", selection], group === 0, group === 1, group === 2] as const,
+  ])),
+  [["--time=a", "--time=m"], true, true, false],
+  [["--time", "mt", "--time", "u"], true, true, false],
+  [["--time=invalid", "--time=a"], false, false, true],
+  [["--time", "", "--time", "m"], false, false, true],
+  [["--time=at", "--time=invalid"], false, false, true],
   [["--time=access", "--time=modify"], true, true, false],
   [["--time=modify", "--time=access"], true, true, false],
   [["--time", "atime", "--time", "mtime"], true, true, false],
@@ -51,7 +65,7 @@ for (const [selection, access, modify, invalid] of [
       });
       assert.equal(result.exitCode, invalid ? 1 : 0, stderr);
       assert.equal(stdout, "");
-      if (invalid) assert.match(stderr, /^touch: invalid argument 'invalid' for '--time'/);
+      if (invalid) assert.match(stderr, /^touch: invalid argument '[^']*' for '--time'/);
       else assert.equal(stderr, "");
       for (const path of ["/target", "/second"]) {
         const stat = await statFusePath(fs, path);

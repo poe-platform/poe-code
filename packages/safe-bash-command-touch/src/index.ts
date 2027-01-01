@@ -17,8 +17,8 @@ export function createTouchCommand(configuration: TouchCommandsOptions = {}): Co
   if (max !== Infinity) { let bytes = 0; for (const value of getCommandArguments(context).values) { bytes += shellValueByteLength(value); if (bytes > max) throw new FsError("EFBIG", { message: "argument byte limit exceeded" }); } }
       const parsed = options(context.args, "cafhmr:d:t:", TOUCH_LONG_OPTIONS);
       for (const selection of parsed.values.get("time") ?? []) {
-        if (["atime", "access", "use"].includes(selection)) parsed.flags.add("a");
-        else if (["mtime", "modify"].includes(selection)) parsed.flags.add("m");
+        if (selection && ["atime", "access", "use"].some(name => name.startsWith(selection))) parsed.flags.add("a");
+        else if (selection && ["mtime", "modify"].some(name => name.startsWith(selection))) parsed.flags.add("m");
         else throw new UsageError(`invalid argument '${selection}' for '--time'`);
       }
       requireOperands(parsed.operands);

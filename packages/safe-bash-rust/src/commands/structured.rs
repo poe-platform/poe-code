@@ -54502,12 +54502,12 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 ";pie; \"x\":1; \"y\":2",
                 "svg",
-                "7c435b2886dd0a32bc744e465349f78cf296afb3b8c774ece8ac538c1706def9",
+                "d30a7c55c8587c3ab1dbaf1a1673b721b1ecd4042125761b533f3bac6b6af64f",
             ),
             (
                 "pie\n\"A\r\nB\":2\n\"C\":1",
                 "svg",
-                "b4cfd113b83c412465c5f6b12bd45c3161d5f1aeb5798a09ed9fceca4ab3e4a3",
+                "33e1ddfac19a773abd3ad243b04befc265ca3c92767f8ffede66974364cf62d2",
             ),
             (
                 "pie\n  %% one\n    invalid",
@@ -54517,7 +54517,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "pie; %%{init:{theme: dark}}%% \"A\":2",
                 "svg",
-                "5454e9dbad9c8c42fc98130a1a33d3f5e5ca6b13db899f314faa158959226466",
+                "114975ef71cf1e746e02cae4fbca5a42b9bb5122466d3f54b3dd3f6d73799168",
             ),
             (
                 "pie; [x;z] : bad",
@@ -54753,7 +54753,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "%%{init: {\"theme\":{\"light\":{\"text\":\"navy\"}}}}%%\npie title Test; \"Yes\":2; \"No\":1",
                 "svg",
-                "9a35487204dd286edb0f2f8a5f67bda9641cdf4ef34529cdd40f653c5d4014d9",
+                "c686a99c2b18202cb71cb61286f840309a87d368df8ef5900a9c636972e47f30",
             ),
             (
                 "%%{init: {\"theme\":{\"light\":{\"text\":\"navy\"}}}}%%\npie title Test; \"Yes\":2; \"No\":1",
@@ -56556,7 +56556,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "---\ntitle: Ship\n---\npie\n\"A\":3\n\"B\":1",
                 0,
-                "021f7049823dd76d2402869a5c0117e122237c5cd90528b315c43fc97eac261e",
+                "ba9003d18ad5850845ccb9dfb7ed7c2c49a83b477b21b49131d73bcfc492fedb",
             ),
             (
                 "---\ntitle: Test ü\nconfig: {rankGap: 95, theme: forest}\n---\nflowchart TD; A[Build release] -->|review| B{Ship?}; B --> C & D",
@@ -56760,7 +56760,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 "pie title Shipping\n\"Yes\":3\n\"No\":1",
                 56.5,
                 "/d.svg",
-                "c29da00082234da90c611150cbe7634e73c5691a7bc62acd0740799496aab707",
+                "c4a9873585033d02257aa261c5aaef57ae8d506434ceb6649400b16a8a48cb01",
             ),
             (
                 "flowchart LR; subgraph First; A-->B; end; B-->|passed|C",

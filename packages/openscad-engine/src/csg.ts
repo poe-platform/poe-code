@@ -582,11 +582,19 @@ export function* booleanMesh(operation: "union" | "difference" | "intersection",
     const distance = lower.max[separatingAxis] + (upper.min[separatingAxis] - lower.max[separatingAxis]) / 2;
     return yield* separatedMesh(left, right, { normal, distance }, Math.min(distance - lower.max[separatingAxis], upper.min[separatingAxis] - distance), !leftFirst, budget);
   }
+  // An oversized cutter must not erase the smaller operand's features. Use
+  // the smaller solid's extent, retaining the coordinate precision floor.
+  const scale = Math.min(Math.max(...subtract(aBounds.max, aBounds.min)), Math.max(...subtract(bBounds.max, bBounds.min)));
+  const epsilon = Math.max(scale * 1e-9, ...min.map(value => Math.abs(value) * Number.EPSILON * 16), ...max.map(value => Math.abs(value) * Number.EPSILON * 16));
   const separated = separatedUnions.get(left);
   if (separated) {
     // Partition only along already proven gaps; no new boundary faces are
     // introduced. Each side can then be clipped at its own coordinate scale.
-    const parts = yield* partitionSeparated(right, separated.plane, budget);
+    // Difference and intersection cannot extend either component across its
+    // separating plane. Distribute cuts across gaps below the clipping tolerance
+    // so the nearby faces never enter the same boundary classifier.
+    const parts = (yield* partitionSeparated(right, separated.plane, budget))
+      ?? (operation === "union" || separated.clearance > epsilon ? undefined : { front: right, back: right, clearance: separated.clearance });
     if (parts) {
       const front = parts.front ? yield* booleanMesh(operation, separated.front, parts.front, budget, onInvalid)
         : operation === "intersection" ? undefined : separated.front;
@@ -597,10 +605,6 @@ export function* booleanMesh(operation: "union" | "difference" | "intersection",
       return yield* separatedMesh(front, back, separated.plane, Math.min(separated.clearance, parts.clearance), true, budget);
     }
   }
-  // An oversized cutter must not erase the smaller operand's features. Use
-  // the smaller solid's extent, retaining the coordinate precision floor.
-  const scale = Math.min(Math.max(...subtract(aBounds.max, aBounds.min)), Math.max(...subtract(bBounds.max, bBounds.min)));
-  const epsilon = Math.max(scale * 1e-9, ...min.map(value => Math.abs(value) * Number.EPSILON * 16), ...max.map(value => Math.abs(value) * Number.EPSILON * 16));
   const a = yield* meshTree(left, epsilon, budget), b = yield* meshTree(right, epsilon, budget);
   // Clipping changes stored boundary faces, but retains the classification
   // planes. These original bounds remain valid through clipping and inversion.

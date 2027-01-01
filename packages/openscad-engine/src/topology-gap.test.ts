@@ -120,14 +120,39 @@ test.each([Number.EPSILON, 1e-10].flatMap(gap => [
 });
 
 test.each([
-  { operation: "union", volume: 2.64 },
-  { operation: "difference", volume: 1.64 },
-  { operation: "intersection", volume: .36 },
-])("clips staggered separated groups with $operation", async ({ operation, volume }) => {
-  const source = `${operation}(){union(){cube(1);translate([1.0000000001,.5,0])cube(1);}union(){translate([-.5,.8,0])cube([1.5,.2,2]);translate([.8,1.3,0])cube([1,.2,2]);}}`;
+  { gap: 1e-10, operation: "union", volume: 2.64 },
+  ...[Number.EPSILON, 1e-14, 1e-10].flatMap(gap => [
+    { gap, operation: "difference", volume: 1.64 },
+    { gap, operation: "intersection", volume: .36 },
+  ]),
+])("clips staggered separated groups with $operation across a $gap gap", async ({ gap, operation, volume }) => {
+  const source = `${operation}(){union(){cube(1);translate([${1 + gap},.5,0])cube(1);}union(){translate([-.5,.8,0])cube([1.5,.2,2]);translate([.8,1.3,0])cube([1,.2,2]);}}`;
   const result = await buildGeometry((await evaluateScad(source)).scene);
   if (result?.dimension !== 3) throw new Error("Expected a solid");
   expect(meshVolume(result)).toBeCloseTo(volume, 8);
+  const balances = new Map<string, number>();
+  for (const face of result.faces) for (let i = 0; i < face.vertices.length; i++) {
+    const a = face.vertices[i]!, b = face.vertices[(i + 1) % face.vertices.length]!;
+    const key = `${Math.min(a, b)},${Math.max(a, b)}`;
+    balances.set(key, (balances.get(key) ?? 0) + (a < b ? 1 : -1));
+  }
+  expect([...balances.values()].filter(balance => balance !== 0)).toEqual([]);
+});
+
+test("keeps staggered slabs closed when the connecting wall nearly shares an end plane", async () => {
+  const source = `translate([-75.6,39,0]){
+    union(){
+      union(){
+        translate([131.6,-39.4,0])cube([19.6,.8,15.8]);
+        translate([131.6,-48.65,.8])translate([0,0,-.8])cube([19.6,9.25,15.8]);
+      }
+      translate([131.6,-57.900000000000006,.8])translate([0,0,-.8])cube([19.6,9.25,15.8]);
+    }
+    translate([150.4,-58.699999999999996,0])cube([.8,20.1,15.8]);
+  }`;
+  const result = await buildGeometry((await evaluateScad(source)).scene);
+  if (result?.dimension !== 3) throw new Error("Expected a solid");
+  expect(meshVolume(result)).toBeCloseTo(5986.936, 8);
   const balances = new Map<string, number>();
   for (const face of result.faces) for (let i = 0; i < face.vertices.length; i++) {
     const a = face.vertices[i]!, b = face.vertices[(i + 1) % face.vertices.length]!;

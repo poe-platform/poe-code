@@ -9,7 +9,7 @@ afterEach(async () => {
 });
 function fixture(
   options: {
-    buffer?: ArrayBuffer;
+    buffer?: ArrayBuffer | SharedArrayBuffer;
     budget?: Budget;
     granted?: boolean;
     declared?: boolean;
@@ -147,7 +147,7 @@ it("enforces array/data quotas and reference count before publishing buffers", a
     expect.objectContaining({ budget: "arrayLength" })
   );
 });
-it.each(["metadata", "symbol", "resizable", "detached", "proxy", "subclass", "shared"])(
+it.each(["metadata", "symbol", "resizable", "detached", "proxy", "subclass", "shared-metadata", "shared-subclass", "shared-proxy"])(
   "rejects unsafe buffer registration %s",
   async (kind) => {
     const test = fixture();
@@ -164,12 +164,25 @@ it.each(["metadata", "symbol", "resizable", "detached", "proxy", "subclass", "sh
         }
       });
     if (kind === "subclass") buffer = new (class extends ArrayBuffer {})(8);
-    if (kind === "shared") buffer = new SharedArrayBuffer(8);
+    if (kind === "shared-metadata") buffer = Object.assign(new SharedArrayBuffer(8), {secret: 1});
+    if (kind === "shared-subclass") buffer = new (class extends SharedArrayBuffer {})(8);
+    if (kind === "shared-proxy") buffer = new Proxy(new SharedArrayBuffer(8), {getPrototypeOf() {throw new Error("proxy hook");}});
     expect(() => test.context.createArrayBufferReference(buffer as ArrayBuffer)).toThrow(
       /Live buffer/
     );
   }
 );
+it.each([false, true])("admits shared references with live writes and growth (growable=%s)", async growable => {
+  const buffer = new SharedArrayBuffer(8, growable ? {maxByteLength: 16} : undefined);
+  const test = fixture({buffer});
+  expect(await test.realm.evaluate("port.expose(); var view = new Int32Array(port.buffer); Atomics.store(view, 0, 7); return view.length;"))
+    .toMatchObject({ok: true, returnValue: 2});
+  expect(Atomics.load(new Int32Array(buffer), 0)).toBe(7);
+  Atomics.store(new Int32Array(buffer), 0, 9);
+  if (growable) buffer.grow(16);
+  expect(await test.realm.evaluate("return [Atomics.load(view, 0), view.length];"))
+    .toMatchObject({ok: true, returnValue: [9, growable ? 4 : 2]});
+});
 it("shares actual WASM bytes and preserves donor memory on rejected transfer", async () => {
   const memory = new WebAssembly.Memory({ initial: 1, maximum: 2 });
   const test = fixture({ buffer: memory.buffer });

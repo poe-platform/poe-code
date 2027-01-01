@@ -208,7 +208,7 @@ function createDumpFile(snapshot: DumpableSnapshot): Record<string, DumpValue> {
 
   const hostIdentities = new Set<string>();
   for (const node of Object.values(state.heap)) {
-    if (node.kind !== "host-object" && node.kind !== "host-constructor" && !(node.kind === "arraybuffer" && "identity" in node)) continue;
+    if (node.kind !== "host-object" && node.kind !== "host-constructor" && !((node.kind === "arraybuffer" || node.kind === "sharedarraybuffer") && "identity" in node)) continue;
     if (hostIdentities.has(node.identity)) throw new TypeError("Duplicate live host capability identity.");
     hostIdentities.add(node.identity);
   }

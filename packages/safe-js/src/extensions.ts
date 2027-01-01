@@ -43,8 +43,8 @@ export type ExtensionContext = {
    * Returned objects keep their existing identity and prototype, including with newTarget.
    */
   createHostConstructor(name: string, construct: (...args: readonly unknown[]) => HostObject, options?: HostConstructorOptions): GuestReference;
-  /** Explicit realm-owned live fixed buffer; default host ingress still copies. */
-  createArrayBufferReference(buffer: ArrayBuffer): GuestReference;
+  /** Explicit realm-owned live buffer; ordinary ArrayBuffers must be fixed. */
+  createArrayBufferReference(buffer: ArrayBuffer | SharedArrayBuffer): GuestReference;
   startCallback(callback: unknown, options?: CallbackOptions): CallbackInvocation;
   invokeCallback(callback: unknown, options?: CallbackOptions): Promise<unknown>;
   releaseCallback(callback: unknown): void;

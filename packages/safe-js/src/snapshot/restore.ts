@@ -38,7 +38,7 @@ import { constructionStates, type ConstructionState } from "../interp/constructi
 import { mapIteratorSnapshot } from "../interp/iteration.js";
 import { atomicWaitStates, atomicWaitOrders } from "../interp/atomic-wait-state.js";
 import { waitForAtomicValue } from "../interp/atomic-wait.js";
-import { isSandboxSharedArrayBuffer } from "../interp/shared-array-buffer.js";
+import { cloneSharedArrayBufferStorage, isSandboxSharedArrayBuffer, sharedArrayBufferStorage } from "../interp/shared-array-buffer.js";
 import { runResources, withRunResources } from "../interp/resources.js";
 import { prepareAsyncFunctionReturn, createGeneratorInstance, createClosureScope, createInterpretedClosure, executeAsyncFunction, type AsyncEvaluationContext } from "../interp/async.js";
 import { createBuiltinBindings } from "../interp/globals.js";
@@ -263,7 +263,7 @@ export type RestoredSnapshot = {
 type RestoreState = {
   realm?: RealmBridge;
   hostInputIdentity?: import("../interp/host-input-state.js").HostInputIdentity;
-  hostBuffers: WeakSet<ArrayBuffer>;
+  hostBuffers: WeakSet<ArrayBufferLike>;
   builtinBindings?: ReturnType<typeof createBuiltinBindings>;
   assertActive?: () => void;
   globals?: RestoreOptions["globals"] & {hostCalls?: HostCallJournal};
@@ -1417,16 +1417,25 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
       finally { state.resolvingStorage.delete(id); }
     };
     let value;
-    if (serialized.kind === "arraybuffer" && "identity" in serialized) {
+    if ((serialized.kind === "arraybuffer" || serialized.kind === "sharedarraybuffer") &&
+        ("identity" in serialized || "blockIdentity" in serialized)) {
       if (state.realm === undefined) throw new TypeError("Live buffer restoration requires a realm.");
-      const reference = resolveHostInputIdentity(serialized.identity, state.hostInputIdentity, state.inputObjects);
+      const reference = resolveHostInputIdentity("identity" in serialized ? serialized.identity : serialized.blockIdentity, state.hostInputIdentity, state.inputObjects);
       value = readGuestReference(reference, state.realm.owner);
-      if (!isSandboxArrayBuffer(value) || arrayBufferOptions(value) !== undefined ||
+      if (serialized.kind === "sharedarraybuffer") {
+        if (!isSandboxSharedArrayBuffer(value)) throw new TypeError("Changed restored live shared buffer storage.");
+        const storage = sharedArrayBufferStorage(value);
+        if (storage.growable !== (serialized.maxByteLength !== undefined) ||
+            storage.maxByteLength !== (serialized.maxByteLength ?? serialized.byteLength) ||
+            storage.byteLength < serialized.byteLength)
+          throw new TypeError("Changed restored live shared buffer capacity.");
+        if ("blockIdentity" in serialized) value = cloneSharedArrayBufferStorage(value);
+      } else if (!isSandboxArrayBuffer(value) || arrayBufferOptions(value) !== undefined ||
           arrayBufferLength(value) !== serialized.byteLength || arrayBufferDetached(value))
         throw new TypeError("Changed restored live buffer storage.");
-      if (state.hostBuffers.has(value)) throw new TypeError("Distinct live buffer identities require distinct storage.");
-      state.hostBuffers.add(value);
-      if (serialized.detached === true) {
+      if (state.hostBuffers.has(value as ArrayBufferLike)) throw new TypeError("Distinct live buffer identities require distinct storage.");
+      state.hostBuffers.add(value as ArrayBufferLike);
+      if (serialized.kind === "arraybuffer" && serialized.detached === true) {
         const buffer = value;
         state.detachBuffers.push(() => {
           state.budget.visitNode();

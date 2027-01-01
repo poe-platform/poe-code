@@ -10,6 +10,7 @@ import {asyncFunctionResultOwners} from "./interp/async-function-driver.js";
 import {getGeneratorOrigin} from "./interp/closure-origin.js";
 import { denyGuestStringCompilation } from "./interp/string-compilation.js";
 import { arrayBufferDetached, arrayBufferLength, arrayBufferOptions, isSandboxArrayBuffer } from "./interp/array-buffer.js";
+import {isSandboxSharedArrayBuffer, receiveSharedArrayBufferStorage, sharedArrayBufferStorage} from "./interp/shared-array-buffer.js";
 import {hashParsedAst} from "./parse/hash.js";
 import { AsyncLocalStorage } from "#safe-js-platform";
 import { types } from "#safe-js-platform";
@@ -204,6 +205,7 @@ class RealmState {
   readonly hostObjects = new Set<HostObject>();
   readonly guestReferences = new Map<GuestReference, [SandboxValue]>();
   readonly liveReferences = new WeakMap<object, GuestReference>();
+  readonly sharedReferences = new WeakMap<object, {reference: WeakRef<GuestReference>; identity?: string}>();
   readonly guestReferenceJournals = new WeakMap<GuestReference, HostCallbacks>();
   readonly retainedOperations = new WeakMap<
     HostOperation,
@@ -319,11 +321,15 @@ class RealmState {
       signal: this.controller.signal,
       referenceReleases: this.referenceReleases,
       identifyHostReference: value => {
-        const reference = this.liveReferences.get(value);
-        if (reference === undefined) return undefined;
+        const shared = this.sharedReferences.get(value);
+        const reference = this.liveReferences.get(value) ?? shared?.reference.deref();
+        if (reference === undefined && shared === undefined) return undefined;
+        if (shared?.identity !== undefined) return shared.identity;
+        if (reference === undefined) throw new TypeError("Released shared storage requires a saved hostInputIdentity.");
         const identity = this.options.hostInputIdentity?.id(reference);
         if (typeof identity !== "string" || identity.length === 0)
           throw new TypeError("Live references require a nonempty hostInputIdentity.");
+        if (shared !== undefined) shared.identity = identity;
         return identity;
       },
       add: this.onCleanup,
@@ -477,21 +483,26 @@ class RealmState {
     }
   };
 
-  createArrayBufferReference = (buffer: ArrayBuffer): GuestReference => {
+  createArrayBufferReference = (buffer: ArrayBuffer | SharedArrayBuffer): GuestReference => {
     this.assertOpen();
+    const shared = types.isSharedArrayBuffer(buffer);
     if (
-      !isSandboxArrayBuffer(buffer) ||
-      arrayBufferDetached(buffer) ||
-      arrayBufferOptions(buffer) !== undefined ||
+      (shared ? Object.getPrototypeOf(buffer) !== SharedArrayBuffer.prototype
+        : !isSandboxArrayBuffer(buffer) || arrayBufferDetached(buffer) || arrayBufferOptions(buffer) !== undefined) ||
       Reflect.ownKeys(buffer).length !== 0
     )
       throw new TypeError(
-        "Live buffer references require a fixed, attached, plain ArrayBuffer without metadata.",
+        "Live buffer references require a plain SharedArrayBuffer or fixed, attached ArrayBuffer without metadata.",
       );
     try {
-      this.budget.allocateArrayLength(arrayBufferLength(buffer));
+      if (shared) receiveSharedArrayBufferStorage(buffer as SharedArrayBuffer, this.budget);
+      else this.budget.allocateArrayLength(arrayBufferLength(buffer));
       const reference = this.retainGuestValue(buffer);
       if (!this.liveReferences.has(buffer)) this.liveReferences.set(buffer, reference);
+      if (shared) {
+        const block = sharedArrayBufferStorage(buffer as SharedArrayBuffer).block;
+        if (!this.sharedReferences.has(block)) this.sharedReferences.set(block, {reference: new WeakRef(reference)});
+      }
       return reference;
     } catch (error) {
       if (error instanceof SandboxError) this.poison(error);
@@ -567,6 +578,9 @@ class RealmState {
 
   releaseGuestReference = (reference: unknown): void => {
     if (!this.guestReferences.has(reference as GuestReference)) readGuestReference(reference, this);
+    const value = this.guestReferences.get(reference as GuestReference)?.[0];
+    if (isSandboxSharedArrayBuffer(value) && this.liveReferences.has(value) && this.options.hostInputIdentity !== undefined)
+      this.resources.identifyHostReference?.(sharedArrayBufferStorage(value).block);
     revokeGuestReference(reference as GuestReference, this);
     this.guestReferences.delete(reference as GuestReference);
     if (!this.closed && this.active === undefined)
@@ -1462,7 +1476,7 @@ class RealmState {
           if (moduleDone || !this.evaluatingModule && (this.execution === undefined || asyncFunctionResultOwners.get(this.execution)?.phase === "done"))
             await this.restoration;
         }
-        return serializeSafeJSSnapshot(this.captureSnapshot());
+        return runResources.run(this.resources, () => serializeSafeJSSnapshot(this.captureSnapshot()));
       }))));
     if (!active) this.active = pending;
     try {return await pending;}
@@ -1506,7 +1520,7 @@ class RealmState {
         this.hostCalls!.reconnectableCalls.get(record.id)?.retainedRecovery !== true);
     }) || [...this.guestReferences.keys()].some(reference => {
       const value = this.guestReferences.get(reference)![0];
-      if ((isSandboxArrayBuffer(value) || isSandboxClosure(value)) && this.liveReferences.has(value)) return false;
+      if ((isSandboxArrayBuffer(value) || isSandboxSharedArrayBuffer(value) || isSandboxClosure(value)) && this.liveReferences.has(value)) return false;
       const record = this.guestReferenceJournals.get(reference)?.record;
       return record === undefined || (!this.hostCalls!.pendingPromises.has(record.id) &&
         this.hostCalls!.reconnectableCalls.get(record.id)?.retainedRecovery !== true);
@@ -1531,7 +1545,7 @@ class RealmState {
     });
     const hostObjects: SandboxValue[] = [...this.hostObjects].map(object => importHostCapability(object, this));
     for (const [value] of this.guestReferences.values())
-      if ((isSandboxArrayBuffer(value) || isSandboxClosure(value)) && this.liveReferences.has(value)) hostObjects.push(value);
+      if ((isSandboxArrayBuffer(value) || isSandboxSharedArrayBuffer(value) || isSandboxClosure(value)) && this.liveReferences.has(value)) hostObjects.push(value);
     return {...context,
       bindings: {}, rootScope: this.scope,
       ...(hostObjects.length === 0 ? {} : {hostObjects}),
@@ -1552,10 +1566,10 @@ class RealmState {
     if (this.failure !== undefined) this.captureFailureSnapshot();
     const scheduler = this.snapshotScheduler;
     if (this.closed || !scheduler?.checkpointDue) return;
-    scheduler.onYield(this.captureSnapshot);
+    runResources.run(this.resources, () => scheduler.onYield(this.captureSnapshot));
     if (!scheduler.checkpointDue || this.pendingCheckpoint !== undefined) return;
     this.pendingCheckpoint = this.queue.drain().then(() => {
-      if (!this.closed) scheduler.onYield(this.captureSnapshot);
+      if (!this.closed) runResources.run(this.resources, () => scheduler.onYield(this.captureSnapshot));
     }).catch(error => {
       if (!this.closed) scheduler.onYield(() => {throw error;});
     }).finally(() => {this.pendingCheckpoint = undefined;});

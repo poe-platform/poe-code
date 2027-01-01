@@ -35,7 +35,7 @@ import { accessorAdapter, readPropertyDescriptor, writePropertyDescriptor } from
 import { hostObjectPrototypeRoot, getHostObjectOwnMember, noHostObjectMember, getHostObjectSymbolKeys, deleteHostObjectMember, getHostObjectKeys, getHostObjectMember, hasHostObjectMember, isGuestHostObject, setHostObjectMember } from "./host-capabilities.js";
 import { propertyFunctionName, toPropertyKey } from "./property-key.js";
 import { assertPromiseExecutionAllowed } from "./promise-tracker.js";
-import { SandboxJobQueue, runAsyncPrefix, suspendJob } from "./jobs.js";
+import { SandboxJobQueue, captureJobContext, runAsyncPrefix, suspendJob } from "./jobs.js";
 import { awaitSandboxValue, withCancellationSignal } from "./cancel.js";
 import { evaluateResourceScope, registerScopeResource, resourceSuspension } from "./resource-management.js";
 import { getClosureOrigin, getGeneratorOrigin, registerGeneratorOrigin } from "./closure-origin.js";
@@ -657,6 +657,7 @@ export async function interpret(
       ? evaluateResourceScope(scope, budget, {...createCoercionContext(context), ...resourceSuspension(context, node), onSuspend: context.onSuspend, signal: context.signal}, () => evaluateNode(node, context))
       : evaluateNode(node, context);
     const execute = async () => {
+      const withJob = captureJobContext();
       if (options.generatorYield !== undefined) return evaluate(context);
       if (execution !== undefined && options.onSuspend !== undefined) {
         const driver = asyncFunctionResultOwners.get(execution);
@@ -697,7 +698,7 @@ export async function interpret(
       observeSandboxPromise(execution, true);
       await execution.synchronousPrefix;
       return await (asyncFunctionResultOwners.get(execution)?.phase === "waiting"
-        ? suspendJob(execution.promise) : execution.promise) as unknown as EvaluationResult;
+        ? withJob(() => suspendJob(execution!.promise)) : execution.promise) as unknown as EvaluationResult;
     };
     let evaluation = await withCancellationSignal(options.signal, () =>
       // A reported async prefix must suspend its own job, not release its caller.

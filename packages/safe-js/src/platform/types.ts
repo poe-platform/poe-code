@@ -16,6 +16,7 @@ const dateValue = Date.prototype.getTime;
 const asyncFunctionPrototype = Object.getPrototypeOf(async function () {});
 const generatorFunctionPrototype = Object.getPrototypeOf(function* () {});
 const arrayBufferLength = getter(ArrayBuffer.prototype, "byteLength");
+const sharedArrayBufferLength = Object.getOwnPropertyDescriptor(globalThis.SharedArrayBuffer?.prototype ?? {}, "byteLength")?.get;
 const dataViewBuffer = getter(DataView.prototype, "buffer");
 const mapSize = getter(Map.prototype, "size");
 const promiseThen = Promise.prototype.then;
@@ -37,6 +38,7 @@ export const types = {
   isDate: (value: unknown) => slot(dateValue, value),
   isRegExp: (value: unknown) => value !== regexpPrototype && slot(regexpSource, value),
   isArrayBuffer: (value: unknown) => slot(arrayBufferLength, value),
+  isSharedArrayBuffer: (value: unknown): value is SharedArrayBuffer => sharedArrayBufferLength !== undefined && slot(sharedArrayBufferLength, value),
   isDataView: (value: unknown) => slot(dataViewBuffer, value),
   isMap: (value: unknown) => slot(mapSize, value),
   isPromise(value: unknown): value is Promise<unknown> {

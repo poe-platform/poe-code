@@ -66,7 +66,7 @@ export function receiveSharedArrayBufferStorage(value: SharedArrayBuffer, budget
   const maxByteLength = readMaxByteLength === undefined ? byteLength : Reflect.apply(readMaxByteLength, value, []) as number;
   budget.allocateArrayLength(maxByteLength);
   budget.checkDataUsage(budget.currentDataSize + byteLength + 1);
-  sharedBlocks.set(value, {});
+  if (!sharedBlocks.has(value)) sharedBlocks.set(value, {});
   return value;
 }
 

@@ -8743,7 +8743,7 @@ export function validateGuestHeapGraphs(
   const hostIds = new Set<string>();
   for (const [, raw] of entries) {
     const node = record(raw);
-    if (node.kind !== "host-object" && node.kind !== "host-constructor" && !(node.kind === "arraybuffer" && node.identity !== undefined)) continue;
+    if (node.kind !== "host-object" && node.kind !== "host-constructor" && !((node.kind === "arraybuffer" || node.kind === "sharedarraybuffer") && node.identity !== undefined)) continue;
     if (hostIds.has(node.identity as string)) throw new TypeError("Duplicate live host object identity.");
     hostIds.add(node.identity as string);
   }

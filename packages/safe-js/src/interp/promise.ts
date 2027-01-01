@@ -22,7 +22,7 @@ import { createIntrinsicObject, getSandboxDataProperty, getSandboxPropertyDescri
 import { coerceThrownValue, createSubsetErrorValue, createThrowCompletion, isCapturedException, isSourceReferenceError } from "./exceptions.js";
 import { acquireSandboxIterator, closeIterator, getSandboxIterator, readIteratorResult, type IteratorAcquisition, type IteratorSnapshot, type SandboxIterator } from "./iteration.js";
 import { retainValues, runResources } from "./resources.js";
-import { captureJobAttribution, runPromiseJob, SandboxJobQueue } from "./jobs.js";
+import { captureJobAttribution, captureJobContext, runPromiseJob, SandboxJobQueue } from "./jobs.js";
 import { assertPromiseExecutionAllowed, observeSandboxPromise, trackSandboxPromise, unrepresentedPromiseContinuations, withFatalPromiseCleanup } from "./promise-tracker.js";
 import { promiseResolvingFunctions, promiseResolverActions } from "./promise-resolvers.js";
 import { promiseContinuations, promiseReactionResults, linkPromiseAggregateProducer } from "./promise-continuations.js";
@@ -159,6 +159,12 @@ export function attachPendingPromiseReaction(
   settlement?: Extract<PromiseContinuation, {kind: "reaction"}>["settlement"]
 ): void {
   const attribution = captureJobAttribution();
+  // Native settlement callbacks need the execution owner even when the host's
+  // context only lasts for a synchronous stack.
+  const resources = runResources.getStore() ?? context?.execution?.resources;
+  const withJob = resources === undefined
+    ? context?.execution?.jobs?.bind(captureJobContext) ?? captureJobContext()
+    : runResources.run(resources, () => context?.execution?.jobs?.bind(captureJobContext) ?? captureJobContext());
   const continuation: Extract<PromiseContinuation, {kind: "reaction"}> = {
     kind: "reaction", phase: "waiting", source, onFulfilled, onRejected, ...(settlement === undefined ? {} : {settlement}), ...(call === undefined ? {} : {call}),
     ...(iterator === undefined ? {} : {iterator}),
@@ -194,8 +200,8 @@ export function attachPendingPromiseReaction(
     }
   };
   source.promise.then(
-    value => importGroupContext.run(promiseImportGroups.get(capability.promise), () => attribution(() => react(onFulfilled, value, "fulfilled"))),
-    reason => importGroupContext.run(promiseImportGroups.get(capability.promise), () => attribution(() => react(onRejected, reason, "rejected")))
+    value => withJob(() => importGroupContext.run(promiseImportGroups.get(capability.promise), () => attribution(() => react(onFulfilled, value, "fulfilled")))),
+    reason => withJob(() => importGroupContext.run(promiseImportGroups.get(capability.promise), () => attribution(() => react(onRejected, reason, "rejected"))))
   );
   trackPromiseContinuation(capability.promise, continuation);
   if (reactionCapability !== undefined) void capability.promise.promise.catch(error => {
@@ -582,6 +588,10 @@ function getPromisePrototype(budget: Budget): SandboxObject {
         const budget=realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const frame=context?.promiseThenFrame ?? createPromiseThenFrame(context?.thisValue);
         const attribution = captureJobAttribution();
+        const resources = runResources.getStore() ?? context?.execution?.resources;
+        const withJob = resources === undefined
+          ? context?.execution?.jobs?.bind(captureJobContext) ?? captureJobContext()
+          : runResources.run(resources, () => context?.execution?.jobs?.bind(captureJobContext) ?? captureJobContext());
         const target = context?.thisValue;
         if (!isSandboxPromise(target))
           throw new TypeError("Promise.then requires a promise receiver.");
@@ -593,16 +603,16 @@ function getPromisePrototype(budget: Budget): SandboxObject {
                   capability: {...capability, promise: capability.promise}}
               : undefined;
             const completion = createSandboxPromise(target.promise.then(
-              value => attribution(() => {
+              value => withJob(() => attribution(() => {
                 if (continuation !== undefined) queuePromiseReaction(completion, continuation, budget);
                 consumeSettledHostCall(target);
                 return runCapabilityReaction(onFulfilled, value, "fulfilled", capability, budget, context, continuation);
-              }),
-              (reason: SandboxValue) => attribution(() => {
+              })),
+              (reason: SandboxValue) => withJob(() => attribution(() => {
                 if (continuation !== undefined) queuePromiseReaction(completion, continuation, budget);
                 consumeSettledHostCall(target);
                 return runCapabilityReaction(onRejected, reason, "rejected", capability, budget, context, continuation);
-              })
+              }))
             ));
             if (continuation !== undefined) trackPromiseContinuation(completion, continuation);
             if (isSandboxPromise(capability.promise)) {

@@ -21,6 +21,7 @@ import { neatoPositions } from "./neato.js";
 import { fdpPositions } from "./fdp.js";
 import { osageGraph } from "./osage.js";
 import { twopiPositions } from "./twopi.js";
+import { clusterPositions } from "./cluster-positions.js";
 import { postscript, imageMap, pic } from "./vector-output.js";
 import { tk } from "./tk.js";
 import { structuredOutput } from "./structured-output.js";
@@ -320,6 +321,8 @@ export async function renderGraph(
   }
   if (layout === "twopi")
     graph = layoutGraph(ast, { ...layoutOptions, positions: twopiPositions(graph, checkBudget) });
+  if ((layout === "fdp" || layout === "twopi") && graph.clusters.length)
+    graph = layoutGraph(ast, { ...layoutOptions, positions: clusterPositions(graph, checkBudget) });
   if (layout === "neato") {
     const positions = spring(graph, noLayout, inputScale, checkBudget);
     graph =

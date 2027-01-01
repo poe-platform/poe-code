@@ -678,9 +678,9 @@ export class CircuitSimulation {
     this.scopeHistory = new ScopeHistory(circuit, this.limits.maxScopeSamples);
     this.solution = new Float64Array(size);
     this.initialDigital = circuit.elements.map(e => e.kind === "flip-flop" ? (e.params[0]! > 2.5 ? 1 : 0) | (e.params[1]! > 2.5 ? 2 : 0)
-      : e.kind === "schmitt" ? 1 : e.kind === "decade" ? Math.max(0, e.params.slice(1).findIndex(v => v > 2.5))
+      : e.kind === "schmitt" ? 1
       : e.kind === "shift-register" ? e.params[1]!
-      : e.kind === "latch" ? e.params.slice(1, e.params[0]! + 1).reduce((word, v, bit) => word + (v > 2.5 ? 2 ** bit : 0), 0)
+      : e.kind === "latch" || e.kind === "decade" ? e.params.slice(1, e.params[0]! + 1).reduce((word, v, bit) => word + (v > 2.5 ? 2 ** bit : 0), 0)
       : e.kind === "binary-counter" || e.kind === "loadable-counter" ? e.params.slice(3, 3 + e.params[0]!).reduce((value, v) => 2 * value + (v > 2.5 ? 1 : 0), 0) : 0);
     for (const [i, e] of circuit.elements.entries()) if (e.kind === "rom" || e.kind === "sram") {
       const words = new Map<number, number>();
@@ -1145,7 +1145,7 @@ export class CircuitSimulation {
     // Gates and sampled switches do not request nonlinear iterations. A purely
     // linear circuit propagates one stage per step; analog devices can request
     // further solves that propagate those outputs within the same timestep.
-    const nonlinear = this.solverCircuit.elements.some(e => ["led-matrix", "photocurrent", "controlled-voltage", "controlled-current", "diode", "led", "transistor", "mosfet", "jfet", "triode", "scr", "triac", "diac", "opamp", "comparator", "norton", "decade"].includes(e.kind) || e.kind === "segment-display" && e.params[2] === 1);
+    const nonlinear = this.solverCircuit.elements.some(e => ["led-matrix", "photocurrent", "controlled-voltage", "controlled-current", "diode", "led", "transistor", "mosfet", "jfet", "triode", "scr", "triac", "diac", "opamp", "comparator", "norton"].includes(e.kind) || e.kind === "segment-display" && e.params[2] === 1);
     const junctionOnly = !this.solverCircuit.elements.some(e => e.kind === "opamp" || e.kind === "comparator" || e.kind === "norton");
     // Junctions limit their own Newton steps even beside digital elements.
     // A global voltage bound changes the measured diode and 555 startup.
@@ -2002,10 +2002,20 @@ export class CircuitSimulation {
       } else if (e.kind === "decade") {
         const pins = this.nodes[i]!;
         const count = e.params[0]!, enable = pins[count + 2];
-        const rising = at(pins[0]!) > 2.5 && !this.clockHigh[i];
-        const enabled = enable === undefined || at(enable) <= 2.5;
-        digital[i] = at(pins[1]!) <= 2.5 ? 0 : (this.digital[i]! + (rising && enabled ? 1 : 0)) % count;
-        for (let pin = 2; pin < count + 2; pin++) voltageSource(pins[pin]!, -1, this.sourceIndices[i]! + pin - 2, digital[i] === pin - 2 ? 5 : 0);
+        if (this.steps > 1 && iteration === 0) {
+          const high = at(pins[0]!) > 2.5;
+          if (high && !clockHigh[i] && (enable === undefined || at(enable) <= 2.5)) {
+            // Saved files can contain multiple high pins. Advance only the
+            // first high pin, preserving the others until reset or collision.
+            for (let bit = 0; bit < count; bit++) if (digital[i]! & (1 << bit)) {
+              digital[i] = (digital[i]! & ~(1 << bit)) | (1 << ((bit + 1) % count));
+              break;
+            }
+          }
+          if (at(pins[1]!) <= 2.5 || !digital[i]) digital[i] = 1;
+          clockHigh[i] = high;
+        }
+        for (let pin = 2; pin < count + 2; pin++) voltageSource(pins[pin]!, -1, this.sourceIndices[i]! + pin - 2, digital[i]! & (1 << (pin - 2)) ? 5 : 0);
       }
     }
     // Positive-feedback startup can have an unstable linear root. Preserve the
@@ -2038,7 +2048,6 @@ export class CircuitSimulation {
     // all branch equations are already satisfied. Check junction KCL residuals
     // instead of requiring an arbitrary common-mode voltage to stop moving.
     const devicesConverged = this.solverCircuit.elements.every((e, i) => {
-      if (e.kind === "decade") return false;
       if (e.kind === "opamp" || e.kind === "comparator" || e.kind === "norton") {
         if (e.kind === "norton") {
           const [plus = -1, minus = -1] = this.nodes[i]!;
@@ -2630,8 +2639,8 @@ export class CircuitSimulation {
     this.clockHigh = this.nodes.map((pins, i) => {
       const e = this.solverCircuit.elements[i]!;
       if (e.kind === "sequence-generator") return clockHigh[i]!;
-      if (e.kind !== "flip-flop" && e.kind !== "loadable-counter" && e.kind !== "binary-counter" && e.kind !== "latch" && e.kind !== "shift-register") return voltageAt(pins[0] ?? -1) > 2.5;
-      const clock = e.kind === "loadable-counter" ? 2 * e.params[0]! : e.kind === "shift-register" ? 1 : e.kind === "latch" ? 2 * e.params[0]! : e.kind === "binary-counter" ? 0 : e.type !== "156" ? 3 : 1;
+      if (e.kind !== "flip-flop" && e.kind !== "loadable-counter" && e.kind !== "binary-counter" && e.kind !== "decade" && e.kind !== "latch" && e.kind !== "shift-register") return voltageAt(pins[0] ?? -1) > 2.5;
+      const clock = e.kind === "loadable-counter" ? 2 * e.params[0]! : e.kind === "shift-register" ? 1 : e.kind === "latch" ? 2 * e.params[0]! : e.kind === "binary-counter" || e.kind === "decade" ? 0 : e.type !== "156" ? 3 : 1;
       return this.steps === 1 ? voltageAt(pins[clock]!) > 2.5 : clockHigh[i]!;
     });
     this.scopeHistory.record({ time, elements }, this.state.time, timeStep);

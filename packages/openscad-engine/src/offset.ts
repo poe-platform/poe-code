@@ -39,15 +39,15 @@ export function* offsetRegion(region: Region, distance: number, round: boolean, 
       if (arc.length >= 3) yield* append(arc);
     } else {
       const denominator = prior[0] * next[1] - prior[1] * next[0];
-      if (Math.abs(denominator) < 1e-12) continue;
-      for (const sign of [-1, 1]) {
-        const first: Vec2 = [a[0] + sign * prior[1] * radius, a[1] - sign * prior[0] * radius];
-        const second: Vec2 = [a[0] + sign * next[1] * radius, a[1] - sign * next[0] * radius];
-        const t = ((second[0] - first[0]) * next[1] - (second[1] - first[1]) * next[0]) / denominator;
-        const miter: Vec2 = [first[0] + t * prior[0], first[1] + t * prior[1]];
-        const extension = Math.sign(t) * radius * Math.tan(Math.acos(Math.max(-1, Math.min(1, prior[0] * next[0] + prior[1] * next[1]))) / 4);
-        yield* append(chamfer ? [a, first, [first[0] + extension * prior[0], first[1] + extension * prior[1]], [second[0] - extension * next[0], second[1] - extension * next[1]], second] : [a, first, miter, second]);
-      }
+      // Overlapping edge bands already cover the inside of a join. Extending
+      // its miter can cross another boundary, especially at a narrow corner.
+      if (Math.abs(denominator) < 1e-12 || denominator * distance <= 0) continue;
+      const first: Vec2 = [a[0] + prior[1] * distance, a[1] - prior[0] * distance];
+      const second: Vec2 = [a[0] + next[1] * distance, a[1] - next[0] * distance];
+      const t = ((second[0] - first[0]) * next[1] - (second[1] - first[1]) * next[0]) / denominator;
+      const miter: Vec2 = [first[0] + t * prior[0], first[1] + t * prior[1]];
+      const extension = Math.sign(t) * radius * Math.tan(Math.acos(Math.max(-1, Math.min(1, prior[0] * next[0] + prior[1] * next[1]))) / 4);
+      yield* append(chamfer ? [a, first, [first[0] + extension * prior[0], first[1] + extension * prior[1]], [second[0] - extension * next[0], second[1] - extension * next[1]], second] : [a, first, miter, second]);
     }
   }
   return yield* booleanRegion(distance > 0 ? "union" : "difference", region, band, budget);

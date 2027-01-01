@@ -832,6 +832,21 @@ test("uses native square joins for chamfered offsets", async () => {
   expect(meshVolume(result)).toBeCloseTo(30.6274169979695,8);
 });
 
+test.each([
+  ["polygon([[0,0],[10,0],[0,1]]);", 1, false, 48.20473916178662],
+  ["polygon([[0,0],[10,0],[0,1]]);", 1, true, 29.668469918996557],
+  ["polygon([[0,0],[10,0],[10,8],[5,8],[5,2],[4,8],[0,8]]);", 1, false, 120],
+  ["polygon([[0,0],[10,0],[10,8],[5,8],[5,2],[4,8],[0,8]]);", -1, false, 33.917237520217896],
+  ["polygon([[0,0],[10,0],[10,8],[5,8],[5,2],[4,8],[0,8]]);", -1, true, 33.9552704264899],
+  ["difference(){square(12);translate([1,1])polygon([[0,0],[10,0],[0,1]]);}", 1, false, 196],
+  ["difference(){square(12);translate([1,1])polygon([[0,0],[10,0],[0,1]]);}", -1, false, 84.95012521743774],
+] as const)("keeps offset joins on exposed boundaries: %s delta=%s chamfer=%s", async (shape, delta, chamfer, volume) => {
+  // Volumes recorded from OpenSCAD 2026.11-RC1 binary STL exports.
+  const result = await mesh(`linear_extrude(1) offset(delta=${delta},chamfer=${chamfer}) ${shape}`);
+  expect(meshVolume(result)).toBeCloseTo(volume, 5);
+  expectClosed(result);
+});
+
 test("repairs Boolean intersection edges into a closed indexed surface", async () => {
   expectClosed(await mesh("difference(){cube([4,4,2],center=true);cylinder(r=1,h=4,center=true,$fn=9);}"));
   expectClosed(await mesh("union(){cube(2);translate([1,0.5,0.5])cube(2);}"));

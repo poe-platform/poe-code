@@ -230,7 +230,7 @@ function directive(format: Uint8Array, start: number, bsd: boolean) {
   const codePoint = code.charCodeAt(0);
   if (bsd
     ? !"%@".includes(code) && !(codePoint >= 65 && codePoint <= 90) && !(codePoint >= 97 && codePoint <= 122)
-    : codePoint < 33 || codePoint > 126 || ".*-+#0123456789".includes(code)) {
+    : codePoint < 33 || codePoint > 126) {
     throw new UsageError("invalid stat format directive");
   }
   return { code, flags, length: index + 1 - start, precision, width, output, sub };

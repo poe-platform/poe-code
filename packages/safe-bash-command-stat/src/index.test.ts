@@ -24,13 +24,18 @@ async function run(args: string[], fs: FuseFileSystem = createMemoryFuseFileSyst
 }
 
 // GNU stat emits an unpadded placeholder for unknown conversions.
-for (const format of ["%Q", "%_", "%5Q", "%.0Q", "%#8.2_", "%!"]) test(`GNU stat unknown conversion ${format}`, async t => {
+for (const [format, expected] of [
+  ["%Q", "?"], ["%_", "?"], ["%5Q", "?"], ["%.0Q", "?"], ["%#8.2_", "?"], ["%!", "?"],
+  ["%*", "?"], ["%.*", "?"], ["%..", "?"], ["%1*", "?"], ["%.2*", "?"], ["%08.3*", "?"],
+  ["L%*R", "L?R"], ["%1.2.3s", "?3s"], ["%1.2+s", "?s"], ["%1.2-s", "?s"], ["%1.2#s", "?s"],
+] as const) test(`GNU stat unknown conversion ${format}`, async t => {
   const fs = createMemoryFuseFileSystem();
   t.after(() => fs.destroy());
   await writeFuseFile(fs, "/file", new TextEncoder().encode("abc"));
-  assert.deepEqual(await run([`--printf=${format}`, "/file"], fs), { exitCode: 0, stdout: "?", stderr: "" });
-  assert.deepEqual(await run(["-c", `${format}|%s|%%`, "/file"], fs), { exitCode: 0, stdout: "?|3|%\n", stderr: "" });
-  assert.deepEqual(await run(["--file-system", `--printf=${format}`, "/file"], fs), { exitCode: 0, stdout: "?", stderr: "" });
+  assert.deepEqual(await run([`--printf=${format}`, "/file"], fs), { exitCode: 0, stdout: expected, stderr: "" });
+  assert.deepEqual(await run(["-c", `${format}|%s|%%`, "/file"], fs), { exitCode: 0, stdout: `${expected}|3|%\n`, stderr: "" });
+  assert.deepEqual(await run(["--file-system", `--printf=${format}`, "/file"], fs), { exitCode: 0, stdout: expected, stderr: "" });
+  assert.deepEqual(await run(["--file-system", "-c", format, "/file"], fs), { exitCode: 0, stdout: `${expected}\n`, stderr: "" });
 });
 
 

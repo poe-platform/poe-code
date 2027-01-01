@@ -50,6 +50,8 @@
   "imports": {
     "#openssl-wasm": {
       "workerd": "./dist/module.workerd.js",
+      "browser": "./dist/module.js",
+      "node": "./dist/module.node.js",
       "default": "./dist/module.js"
     }
   }

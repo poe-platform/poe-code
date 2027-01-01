@@ -11,12 +11,12 @@ for (const [size, args, stdout] of [
   [Number.MAX_SAFE_INTEGER, ["-bcS", "tree"], "9007199254740993\ttree\n9007199254740993\ttotal\n"],
   [Number.MAX_SAFE_INTEGER, ["-bc", "tree/a", "tree/b"], "9007199254740991\ttree/a\n2\ttree/b\n9007199254740993\ttotal\n"],
   [Number.MAX_SAFE_INTEGER, ["-bc", "-B2", "tree"], "4503599627370497\ttree\n4503599627370497\ttotal\n"],
-  [6, ["-bc", "-t100", "tree"], ""],
+  [6, ["-bc", "-t100", "tree"], "8\ttotal\n"],
   [6, ["-bc", "-t8", "tree"], "8\ttree\n8\ttotal\n"],
-  [6, ["-bc", "-t-7", "tree"], ""],
+  [6, ["-bc", "-t-7", "tree"], "8\ttotal\n"],
   [6, ["-bc", "-t-8", "tree"], "8\ttree\n8\ttotal\n"],
   [6, ["-bc", "-t8", "tree/a", "tree/b"], "8\ttotal\n"],
-  [6, ["--inodes", "-c", "-t4", "tree"], ""],
+  [6, ["--inodes", "-c", "-t4", "tree"], "3\ttotal\n"],
   [6, ["--inodes", "-c", "-t3", "tree"], "3\ttree\n3\ttotal\n"],
 ] as const) {
   test(`du aggregation contract: size=${size} ${args.join(" ")}`, async () => {

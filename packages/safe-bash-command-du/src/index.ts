@@ -170,7 +170,6 @@ export function evalSyncDu(
   let failed = false;
 
   const report = (bytes: bigint, display: string): void => {
-    if (threshold !== undefined && (threshold >= 0n ? bytes < threshold : bytes > -threshold)) return;
     const formatted = inodes && !activeFmt.human ? String(bytes) : formatSize(bytes, activeFmt, numeric);
     outLines.push(`${formatted}\t${display}`);
   };
@@ -200,7 +199,8 @@ export function evalSyncDu(
       }
     }
     if (depth === 0 || (depth <= maxDepth && (node.type === "directory" || all))) {
-      report(separate ? ownBytes : sumBytes, display);
+      const bytes = separate ? ownBytes : sumBytes;
+      if (threshold === undefined || (threshold >= 0n ? bytes >= threshold : bytes <= -threshold)) report(bytes, display);
     }
     return { bytes: sumBytes, directory: node.type === "directory" };
   };

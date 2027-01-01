@@ -67,7 +67,6 @@ class Walker {
 
   private async report(amount: Amount, display: Uint8Array): Promise<void> {
     if (!amount.complete) return;
-    if (this.args.threshold >= 0 ? amount.bytes < this.args.threshold : amount.bytes > -this.args.threshold) return;
     this.budget.step(display.length + 1);
     using memory = this.budget.memory(512);
     using dateMemory = new DateFormatMemory(this.budget.context.memoryBudget ? { reserve: size => memory.reserve(size)! } : undefined);
@@ -228,7 +227,10 @@ class Walker {
         }
       } finally { this.ancestors.pop(); }
     }
-    if (depth === 0 || (depth <= this.args.depth && (stat.type === "directory" || this.args.all))) await this.report(this.args.separate ? own : amount, display);
+    if (depth === 0 || (depth <= this.args.depth && (stat.type === "directory" || this.args.all))) {
+      const reported = this.args.separate ? own : amount;
+      if (this.args.threshold >= 0 ? reported.bytes >= this.args.threshold : reported.bytes <= -this.args.threshold) await this.report(reported, display);
+    }
     return { ...amount, directory: stat.type === "directory" };
   }
 

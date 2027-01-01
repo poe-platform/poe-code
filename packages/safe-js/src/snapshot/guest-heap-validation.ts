@@ -2640,6 +2640,74 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (node.phase !== "key" || !absent(node.key) || !absent(node.state) || node.conversion !== undefined)
         throw new TypeError("Invalid prototype construction frame.");
     }
+    validateUint8Base64();
+    function validateUint8Base64(): void {
+      if (!["Uint8Array.fromBase64", "Uint8Array.toBase64", "Uint8Array.setFromBase64"].includes(String(node.operation))) return;
+      if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined)
+        throw new TypeError("Invalid base64 conversion frame.");
+      const progress = record(reference(node.state, ["object"]).entries);
+      const encode = node.operation === "Uint8Array.toBase64";
+      fields(progress, encode ? ["options", "phase", "index", "result"] : ["options"], encode ? ["length", "pending"] : node.operation === "Uint8Array.fromBase64" ? ["decode", "value", "lookup"] : ["decode"]);
+      const options = record(reference(progress.options, ["object"]).entries);
+      fields(options, ["phase"], ["alphabet", encode ? "omitPadding" : "mode", "property"]);
+      if (!["alphabet", "option", "done"].includes(String(options.phase))) throw new TypeError("Invalid base64 options phase.");
+      if (options.phase !== "alphabet" && !["ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"].includes(String(options.alphabet)))
+        throw new TypeError("Invalid base64 alphabet.");
+      if (options.phase === "done") {
+        if (options.property !== undefined || node.call !== undefined || (encode ? typeof options.omitPadding !== "boolean" : !["loose", "strict", "stop-before-partial"].includes(String(options.mode))))
+          throw new TypeError("Invalid completed base64 options.");
+      } else if (options.property !== undefined) reference(options.property, ["object"]);
+      if (encode) {
+        const index = integer(progress.index);
+        if (!["options", "reserve", "read", "admit"].includes(String(progress.phase))) throw new TypeError("Invalid base64 output phase.");
+        if (progress.phase === "options") {
+          if (index !== 0 || progress.result !== "" || progress.pending !== undefined || progress.length !== undefined)
+            throw new TypeError("Unexpected base64 output progress.");
+          return;
+        }
+        const length = integer(progress.length);
+        if (options.phase !== "done" || index > length || index !== length && index % 3 !== 0 || progress.phase === "reserve" && index !== 0)
+          throw new TypeError("Invalid base64 output cursor.");
+        const outputLength = (count: number) => options.omitPadding ? Math.ceil(count * 4 / 3) : Math.ceil(count / 3) * 4;
+        if (typeof progress.result !== "string" || progress.result.length !== outputLength(index)) throw new TypeError("Invalid base64 output length.");
+        if (progress.phase === "admit") {
+          if (index === length || typeof progress.pending !== "string" || progress.pending.length !== outputLength(Math.min(index + 3, length)) || !progress.pending.startsWith(progress.result))
+            throw new TypeError("Invalid pending base64 output.");
+        } else if (progress.pending !== undefined) throw new TypeError("Unexpected pending base64 output.");
+        for (const text of [progress.result, progress.pending]) if (typeof text === "string") {
+          for (const char of text) if (!(String(options.alphabet) + "=").includes(char)) throw new TypeError("Invalid base64 output character.");
+        }
+        return;
+      }
+      if (progress.decode === undefined) {
+        if (progress.value !== undefined || progress.lookup !== undefined) throw new TypeError("Missing base64 decoding progress.");
+        return;
+      }
+      if (options.phase !== "done") throw new TypeError("Unexpected base64 decoding progress.");
+      const decode = record(reference(progress.decode, ["object"]).entries);
+      fields(decode, ["phase", "bytes", "chunk", "read", "index", "maxLength"], ["final", "error"]);
+      const index = integer(decode.index), read = integer(decode.read), maxLength = integer(decode.maxLength);
+      const bytes = array(reference(decode.bytes, ["array"]).items), chunk = array(reference(decode.chunk, ["array"]).items);
+      if (read > index || bytes.length > maxLength || bytes.some(byte => integer(byte) > 255) || chunk.length > 4 || chunk.some(digit => integer(digit) > 63) ||
+          !["read", "padding", "trailing", "append", "done"].includes(String(decode.phase))) throw new TypeError("Invalid base64 decoding cursor.");
+      if (decode.phase === "append" ? typeof decode.final !== "boolean" || chunk.length < 2 || (decode.final ? chunk.length > 3 : chunk.length !== 4) : decode.final !== undefined)
+        throw new TypeError("Invalid base64 chunk admission.");
+      if ((decode.phase === "padding" || decode.phase === "trailing") && (chunk.length < 2 || chunk.length > 3) || decode.phase === "read" && chunk.length > 3 ||
+          decode.error !== undefined && (decode.phase !== "done" || typeof decode.error !== "string")) throw new TypeError("Invalid base64 decoding phase.");
+      if (node.operation === "Uint8Array.fromBase64" && maxLength !== Number.MAX_SAFE_INTEGER) throw new TypeError("Invalid base64 allocation limit.");
+      if (progress.value !== undefined) {
+        const value = reference(progress.value, ["typedarray"]);
+        if (decode.phase !== "done" || decode.error !== undefined || value.arrayType !== "Uint8Array" || value.length !== bytes.length)
+          throw new TypeError("Invalid base64 result storage.");
+      }
+      if (progress.lookup !== undefined) {
+        if (progress.value === undefined) throw new TypeError("Missing base64 result storage.");
+        const lookup = record(reference(progress.lookup, ["object"]).entries);
+        fields(lookup, [], ["value", "depth"]);
+        if (lookup.depth !== undefined) integer(lookup.depth);
+        if (lookup.value !== undefined && lookup.value !== null) reference(lookup.value, objectKinds);
+      }
+    }
     validateUint8Hex();
     function validateUint8Hex(): void {
       if (!["Uint8Array.fromHex", "Uint8Array.toHex", "Uint8Array.setFromHex"].includes(String(node.operation))) return;

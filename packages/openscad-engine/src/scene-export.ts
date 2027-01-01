@@ -63,8 +63,10 @@ function *encode(scene: readonly SceneNode[], options: CsgOptions, budget: Geome
     write("\t".repeat(depth) + item.modifiers.join("") + item.operation + "(");
     let index = 0;
     for (const name of [...geometryParameters[item.operation]!, "$fn", "$fa", "$fs"]) {
-      if (!Object.hasOwn(item.parameters, name)) continue;
+      if (name === "triangles") continue;
       let parameter = item.parameters[name];
+      if (item.operation === "polyhedron" && name === "faces") parameter ??= item.parameters.triangles;
+      if (parameter === undefined && !Object.hasOwn(item.parameters, name)) continue;
       if (name === "file" && (item.operation === "import" || item.operation === "surface") && parameter !== undefined && parameter !== "") {
         const filename = typeof parameter === "string" ? parameter : formatValue(parameter);
         if (!filename.startsWith("/")) {

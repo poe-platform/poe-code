@@ -31,6 +31,23 @@ test("retains exact coordinates and the volume of an evaluated model", async () 
   expect(roundtrip.scene[0]?.parameters.v).toEqual([1.23456789,0,0]);
 });
 
+test.each([
+  "triangles=f",
+  "faces=undef,triangles=f",
+  "faces=f,triangles=[]",
+  "faces=[],triangles=f"
+])("exports legacy polyhedron faces using the current CSG parameter: %s", async parameters => {
+  const original = await evaluateScad(`f=[[0,2,1],[0,1,3],[1,2,3],[2,0,3]];
+    polyhedron(points=[[0,0,0],[2,0,0],[0,2,0],[0,0,3]],${parameters});`);
+  const exported = await exportCsg(original.scene);
+  // OpenSCAD 2026.11 no longer accepts triangles=; faces= works in both
+  // current and older versions, with the same precedence as our evaluator.
+  expect(exported).not.toContain("triangles =");
+  expect(exported).toContain("faces =");
+  const roundtrip = await evaluateScad(exported);
+  expect(await buildGeometry(roundtrip.scene)).toEqual(await buildGeometry(original.scene));
+});
+
 test("exports an empty scene without invoking geometry", async () => {
   expect(await exportCsg([])).toBe("\n");
 });

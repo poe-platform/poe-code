@@ -3,17 +3,17 @@ import { scopeMeasurement } from "./scope-measurement.js";
 
 export class ScopeHistory {
   readonly workPerStep: number;
-  private histories: { completed: readonly (readonly ScopeSample[])[]; length: number; pending?: ScopeSample; count: number; elapsed: number; means: Map<number, number[]>; ranges: number[][]; error: number }[];
+  private histories: { completed: readonly (readonly ScopeSample[])[]; length: number; pending?: ScopeSample; count: number; completedTime: number; means: Map<number, number[]>; ranges: number[][]; error: number }[];
   private samples = 0;
   private intervals = 0;
 
   constructor(private readonly circuit: Circuit, private readonly limit: number) {
-    this.histories = (circuit.scopes ?? []).map(() => ({ completed: [], length: 0, count: 0, elapsed: 0, means: new Map(), ranges: [], error: 0 }));
+    this.histories = (circuit.scopes ?? []).map(() => ({ completed: [], length: 0, count: 0, completedTime: 0, means: new Map(), ranges: [], error: 0 }));
     this.workPerStep = (circuit.scopes ?? []).reduce((sum, scope) => sum + scope.plots.length * (scope.plots.some(plot => plot.flags & 1) ? 4 : 1) * (scope.flags & 1024 ? 2 : 1) + (scope.flags & 64 ? 32 : 0), 0);
   }
 
   reset(): void {
-    this.histories = (this.circuit.scopes ?? []).map(() => ({ completed: [], length: 0, count: 0, elapsed: 0, means: new Map(), ranges: [], error: 0 }));
+    this.histories = (this.circuit.scopes ?? []).map(() => ({ completed: [], length: 0, count: 0, completedTime: 0, means: new Map(), ranges: [], error: 0 }));
     this.samples = 0; this.intervals = 0;
   }
 
@@ -93,12 +93,11 @@ export class ScopeHistory {
         history.length--;
       }
       history.count++;
-      const adaptive = Boolean((this.circuit.flags ?? 0) & 64) && !(scope.flags & 64);
-      // Adaptive retries add solver steps, not horizontal scope pixels. Public
-      // scope maxima advance at the imported maximum timestep times its speed.
-      if (adaptive) history.elapsed += timeStep;
-      if (adaptive ? history.elapsed >= scope.speed * this.circuit.timeStep : history.count >= (scope.flags & 64 ? 1 : scope.speed)) {
-        if (adaptive) history.elapsed -= scope.speed * this.circuit.timeStep;
+      // The public scope clock compares elapsed simulation time with the last
+      // scheduled boundary, even without adaptive steps. Preserve its floating
+      // point ordering: some buckets finish one solve after a count boundary.
+      if (scope.flags & 64 || start + timeStep - history.completedTime >= scope.speed * this.circuit.timeStep) {
+        if (!(scope.flags & 64)) history.completedTime += scope.speed * this.circuit.timeStep;
         // Immutable chunks bound append cost while old snapshots keep their data.
         const last = history.completed.at(-1);
         history.completed = last && last.length < 128

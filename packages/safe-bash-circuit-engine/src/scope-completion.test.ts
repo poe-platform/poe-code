@@ -33,11 +33,9 @@ test("scope traces wait for completed buckets while snapshots retain partial mea
   expect(renderCircuit(circuit, partial)).not.toContain('data-scope-trace');
 });
 
-test.each([.0001, .0005])("bucket completion counts steps independently of interval %s", timeStep => {
+test.each([[.0001, 41], [.0005, 8]])("short intervals %s complete the nominal time bucket at step %s", (timeStep, steps) => {
   const circuit = parseCircuit(source), simulation = new CircuitSimulation(circuit);
-  simulation.step(timeStep);
-  const partial = simulation.step(timeStep);
-  expect(renderCircuit(circuit, partial)).not.toContain('data-scope-trace');
-  simulation.step(timeStep);
+  for (let i = 1; i < steps; i++) simulation.step(timeStep);
+  expect(renderCircuit(circuit, simulation.snapshot())).not.toContain('data-scope-trace');
   expect(renderCircuit(circuit, simulation.step(timeStep))).toContain('data-scope-trace');
 });

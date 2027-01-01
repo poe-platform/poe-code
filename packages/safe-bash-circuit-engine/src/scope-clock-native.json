@@ -1,0 +1,754 @@
+[
+  {
+    "source": "<cir f=\"1\" ts=\"0.000005\"><R x=\"320 240 240 240\" wf=\"1\" fr=\"5\" maxv=\"5\"/><r x=\"320 240 448 240\" r=\"1000\"/><g x=\"448 240 496 240\"/><o en=\"1\" sp=\"64\" f=\"x12\" p=\"0\"><p e=\"1\" v=\"0\" sc=\"5\"/></o></cir>",
+    "dt": 5e-06,
+    "speed": 64,
+    "flags": 1,
+    "frames": [
+      {
+        "step": 63,
+        "completed": 0,
+        "maximum": "0 V"
+      },
+      {
+        "step": 64,
+        "completed": 64,
+        "maximum": "49.479 mV"
+      },
+      {
+        "step": 65,
+        "completed": 64,
+        "maximum": "49.479 mV"
+      },
+      {
+        "step": 66,
+        "completed": 64,
+        "maximum": "49.479 mV"
+      },
+      {
+        "step": 127,
+        "completed": 64,
+        "maximum": "49.479 mV"
+      },
+      {
+        "step": 128,
+        "completed": 128,
+        "maximum": "99.739 mV"
+      },
+      {
+        "step": 129,
+        "completed": 128,
+        "maximum": "99.739 mV"
+      },
+      {
+        "step": 130,
+        "completed": 128,
+        "maximum": "99.739 mV"
+      },
+      {
+        "step": 191,
+        "completed": 128,
+        "maximum": "99.739 mV"
+      },
+      {
+        "step": 192,
+        "completed": 192,
+        "maximum": "149.989 mV"
+      },
+      {
+        "step": 193,
+        "completed": 192,
+        "maximum": "149.989 mV"
+      },
+      {
+        "step": 194,
+        "completed": 192,
+        "maximum": "149.989 mV"
+      },
+      {
+        "step": 255,
+        "completed": 192,
+        "maximum": "149.989 mV"
+      },
+      {
+        "step": 256,
+        "completed": 256,
+        "maximum": "200.223 mV"
+      },
+      {
+        "step": 257,
+        "completed": 256,
+        "maximum": "200.223 mV"
+      },
+      {
+        "step": 258,
+        "completed": 256,
+        "maximum": "200.223 mV"
+      },
+      {
+        "step": 319,
+        "completed": 256,
+        "maximum": "200.223 mV"
+      },
+      {
+        "step": 320,
+        "completed": 320,
+        "maximum": "250.437 mV"
+      },
+      {
+        "step": 321,
+        "completed": 320,
+        "maximum": "250.437 mV"
+      },
+      {
+        "step": 322,
+        "completed": 320,
+        "maximum": "250.437 mV"
+      },
+      {
+        "step": 383,
+        "completed": 320,
+        "maximum": "250.437 mV"
+      },
+      {
+        "step": 384,
+        "completed": 384,
+        "maximum": "300.626 mV"
+      },
+      {
+        "step": 385,
+        "completed": 384,
+        "maximum": "300.626 mV"
+      },
+      {
+        "step": 386,
+        "completed": 384,
+        "maximum": "300.626 mV"
+      },
+      {
+        "step": 447,
+        "completed": 384,
+        "maximum": "300.626 mV"
+      },
+      {
+        "step": 448,
+        "completed": 384,
+        "maximum": "300.626 mV"
+      },
+      {
+        "step": 449,
+        "completed": 449,
+        "maximum": "351.568 mV"
+      },
+      {
+        "step": 450,
+        "completed": 449,
+        "maximum": "351.568 mV"
+      },
+      {
+        "step": 511,
+        "completed": 449,
+        "maximum": "351.568 mV"
+      },
+      {
+        "step": 512,
+        "completed": 449,
+        "maximum": "351.568 mV"
+      },
+      {
+        "step": 513,
+        "completed": 513,
+        "maximum": "401.691 mV"
+      },
+      {
+        "step": 514,
+        "completed": 513,
+        "maximum": "401.691 mV"
+      },
+      {
+        "step": 575,
+        "completed": 513,
+        "maximum": "401.691 mV"
+      },
+      {
+        "step": 576,
+        "completed": 513,
+        "maximum": "401.691 mV"
+      },
+      {
+        "step": 577,
+        "completed": 577,
+        "maximum": "451.772 mV"
+      },
+      {
+        "step": 578,
+        "completed": 577,
+        "maximum": "451.772 mV"
+      }
+    ]
+  },
+  {
+    "source": "<cir f=\"65\" ts=\"0.000005\"><R x=\"320 240 240 240\" wf=\"1\" fr=\"5\" maxv=\"5\"/><r x=\"320 240 448 240\" r=\"1000\"/><g x=\"448 240 496 240\"/><o en=\"1\" sp=\"64\" f=\"x12\" p=\"0\"><p e=\"1\" v=\"0\" sc=\"5\"/></o></cir>",
+    "dt": 5e-06,
+    "speed": 64,
+    "flags": 65,
+    "frames": [
+      {
+        "step": 63,
+        "completed": 0,
+        "maximum": "0 V"
+      },
+      {
+        "step": 64,
+        "completed": 64,
+        "maximum": "49.479 mV"
+      },
+      {
+        "step": 65,
+        "completed": 64,
+        "maximum": "49.479 mV"
+      },
+      {
+        "step": 66,
+        "completed": 64,
+        "maximum": "49.479 mV"
+      },
+      {
+        "step": 127,
+        "completed": 64,
+        "maximum": "49.479 mV"
+      },
+      {
+        "step": 128,
+        "completed": 128,
+        "maximum": "99.739 mV"
+      },
+      {
+        "step": 129,
+        "completed": 128,
+        "maximum": "99.739 mV"
+      },
+      {
+        "step": 130,
+        "completed": 128,
+        "maximum": "99.739 mV"
+      },
+      {
+        "step": 191,
+        "completed": 128,
+        "maximum": "99.739 mV"
+      },
+      {
+        "step": 192,
+        "completed": 192,
+        "maximum": "149.989 mV"
+      },
+      {
+        "step": 193,
+        "completed": 192,
+        "maximum": "149.989 mV"
+      },
+      {
+        "step": 194,
+        "completed": 192,
+        "maximum": "149.989 mV"
+      },
+      {
+        "step": 255,
+        "completed": 192,
+        "maximum": "149.989 mV"
+      },
+      {
+        "step": 256,
+        "completed": 256,
+        "maximum": "200.223 mV"
+      },
+      {
+        "step": 257,
+        "completed": 256,
+        "maximum": "200.223 mV"
+      },
+      {
+        "step": 258,
+        "completed": 256,
+        "maximum": "200.223 mV"
+      },
+      {
+        "step": 319,
+        "completed": 256,
+        "maximum": "200.223 mV"
+      },
+      {
+        "step": 320,
+        "completed": 320,
+        "maximum": "250.437 mV"
+      },
+      {
+        "step": 321,
+        "completed": 320,
+        "maximum": "250.437 mV"
+      },
+      {
+        "step": 322,
+        "completed": 320,
+        "maximum": "250.437 mV"
+      },
+      {
+        "step": 383,
+        "completed": 320,
+        "maximum": "250.437 mV"
+      },
+      {
+        "step": 384,
+        "completed": 384,
+        "maximum": "300.626 mV"
+      },
+      {
+        "step": 385,
+        "completed": 384,
+        "maximum": "300.626 mV"
+      },
+      {
+        "step": 386,
+        "completed": 384,
+        "maximum": "300.626 mV"
+      },
+      {
+        "step": 447,
+        "completed": 384,
+        "maximum": "300.626 mV"
+      },
+      {
+        "step": 448,
+        "completed": 384,
+        "maximum": "300.626 mV"
+      },
+      {
+        "step": 449,
+        "completed": 449,
+        "maximum": "351.568 mV"
+      },
+      {
+        "step": 450,
+        "completed": 449,
+        "maximum": "351.568 mV"
+      },
+      {
+        "step": 511,
+        "completed": 449,
+        "maximum": "351.568 mV"
+      },
+      {
+        "step": 512,
+        "completed": 449,
+        "maximum": "351.568 mV"
+      },
+      {
+        "step": 513,
+        "completed": 513,
+        "maximum": "401.691 mV"
+      },
+      {
+        "step": 514,
+        "completed": 513,
+        "maximum": "401.691 mV"
+      },
+      {
+        "step": 575,
+        "completed": 513,
+        "maximum": "401.691 mV"
+      },
+      {
+        "step": 576,
+        "completed": 513,
+        "maximum": "401.691 mV"
+      },
+      {
+        "step": 577,
+        "completed": 577,
+        "maximum": "451.772 mV"
+      },
+      {
+        "step": 578,
+        "completed": 577,
+        "maximum": "451.772 mV"
+      }
+    ]
+  },
+  {
+    "source": "<cir f=\"1\" ts=\"0.001\"><R x=\"320 240 240 240\" wf=\"1\" fr=\"5\" maxv=\"5\"/><r x=\"320 240 448 240\" r=\"1000\"/><g x=\"448 240 496 240\"/><o en=\"1\" sp=\"4\" f=\"x12\" p=\"0\"><p e=\"1\" v=\"0\" sc=\"5\"/></o></cir>",
+    "dt": 0.001,
+    "speed": 4,
+    "flags": 1,
+    "frames": [
+      {
+        "step": 3,
+        "completed": 0,
+        "maximum": "0 V"
+      },
+      {
+        "step": 4,
+        "completed": 4,
+        "maximum": "470.542 mV"
+      },
+      {
+        "step": 5,
+        "completed": 4,
+        "maximum": "470.542 mV"
+      },
+      {
+        "step": 6,
+        "completed": 4,
+        "maximum": "470.542 mV"
+      },
+      {
+        "step": 7,
+        "completed": 4,
+        "maximum": "470.542 mV"
+      },
+      {
+        "step": 8,
+        "completed": 8,
+        "maximum": "1.091 V"
+      },
+      {
+        "step": 9,
+        "completed": 8,
+        "maximum": "1.091 V"
+      },
+      {
+        "step": 10,
+        "completed": 8,
+        "maximum": "1.091 V"
+      },
+      {
+        "step": 11,
+        "completed": 8,
+        "maximum": "1.091 V"
+      },
+      {
+        "step": 12,
+        "completed": 12,
+        "maximum": "1.694 V"
+      },
+      {
+        "step": 13,
+        "completed": 12,
+        "maximum": "1.694 V"
+      },
+      {
+        "step": 14,
+        "completed": 12,
+        "maximum": "1.694 V"
+      },
+      {
+        "step": 15,
+        "completed": 12,
+        "maximum": "1.694 V"
+      },
+      {
+        "step": 16,
+        "completed": 16,
+        "maximum": "2.27 V"
+      },
+      {
+        "step": 17,
+        "completed": 16,
+        "maximum": "2.27 V"
+      },
+      {
+        "step": 18,
+        "completed": 16,
+        "maximum": "2.27 V"
+      },
+      {
+        "step": 19,
+        "completed": 16,
+        "maximum": "2.27 V"
+      },
+      {
+        "step": 20,
+        "completed": 20,
+        "maximum": "2.81 V"
+      },
+      {
+        "step": 21,
+        "completed": 20,
+        "maximum": "2.81 V"
+      },
+      {
+        "step": 22,
+        "completed": 20,
+        "maximum": "2.81 V"
+      },
+      {
+        "step": 23,
+        "completed": 20,
+        "maximum": "2.81 V"
+      },
+      {
+        "step": 24,
+        "completed": 24,
+        "maximum": "3.307 V"
+      },
+      {
+        "step": 25,
+        "completed": 24,
+        "maximum": "3.307 V"
+      },
+      {
+        "step": 26,
+        "completed": 24,
+        "maximum": "3.307 V"
+      },
+      {
+        "step": 27,
+        "completed": 24,
+        "maximum": "3.307 V"
+      },
+      {
+        "step": 28,
+        "completed": 28,
+        "maximum": "3.751 V"
+      },
+      {
+        "step": 29,
+        "completed": 28,
+        "maximum": "3.751 V"
+      },
+      {
+        "step": 30,
+        "completed": 28,
+        "maximum": "3.751 V"
+      },
+      {
+        "step": 31,
+        "completed": 28,
+        "maximum": "3.751 V"
+      },
+      {
+        "step": 32,
+        "completed": 32,
+        "maximum": "4.135 V"
+      },
+      {
+        "step": 33,
+        "completed": 32,
+        "maximum": "4.135 V"
+      },
+      {
+        "step": 34,
+        "completed": 32,
+        "maximum": "4.135 V"
+      },
+      {
+        "step": 35,
+        "completed": 32,
+        "maximum": "4.135 V"
+      },
+      {
+        "step": 36,
+        "completed": 36,
+        "maximum": "4.455 V"
+      },
+      {
+        "step": 37,
+        "completed": 36,
+        "maximum": "4.455 V"
+      },
+      {
+        "step": 38,
+        "completed": 36,
+        "maximum": "4.455 V"
+      }
+    ]
+  },
+  {
+    "source": "<cir f=\"1\" ts=\"0.000005\"><R x=\"320 240 240 240\" wf=\"1\" fr=\"5\" maxv=\"5\"/><r x=\"320 240 448 240\" r=\"1000\"/><g x=\"448 240 496 240\"/><o en=\"1\" sp=\"4\" f=\"x12\" p=\"0\"><p e=\"1\" v=\"0\" sc=\"5\"/></o></cir>",
+    "dt": 5e-06,
+    "speed": 4,
+    "flags": 1,
+    "frames": [
+      {
+        "step": 3,
+        "completed": 0,
+        "maximum": "0 V"
+      },
+      {
+        "step": 4,
+        "completed": 4,
+        "maximum": "2.356 mV"
+      },
+      {
+        "step": 5,
+        "completed": 4,
+        "maximum": "2.356 mV"
+      },
+      {
+        "step": 6,
+        "completed": 4,
+        "maximum": "2.356 mV"
+      },
+      {
+        "step": 7,
+        "completed": 4,
+        "maximum": "2.356 mV"
+      },
+      {
+        "step": 8,
+        "completed": 8,
+        "maximum": "5.498 mV"
+      },
+      {
+        "step": 9,
+        "completed": 8,
+        "maximum": "5.498 mV"
+      },
+      {
+        "step": 10,
+        "completed": 8,
+        "maximum": "5.498 mV"
+      },
+      {
+        "step": 11,
+        "completed": 8,
+        "maximum": "5.498 mV"
+      },
+      {
+        "step": 12,
+        "completed": 8,
+        "maximum": "5.498 mV"
+      },
+      {
+        "step": 13,
+        "completed": 13,
+        "maximum": "9.425 mV"
+      },
+      {
+        "step": 14,
+        "completed": 13,
+        "maximum": "9.425 mV"
+      },
+      {
+        "step": 15,
+        "completed": 13,
+        "maximum": "9.425 mV"
+      },
+      {
+        "step": 16,
+        "completed": 13,
+        "maximum": "9.425 mV"
+      },
+      {
+        "step": 17,
+        "completed": 17,
+        "maximum": "12.566 mV"
+      },
+      {
+        "step": 18,
+        "completed": 17,
+        "maximum": "12.566 mV"
+      },
+      {
+        "step": 19,
+        "completed": 17,
+        "maximum": "12.566 mV"
+      },
+      {
+        "step": 20,
+        "completed": 17,
+        "maximum": "12.566 mV"
+      },
+      {
+        "step": 21,
+        "completed": 21,
+        "maximum": "15.708 mV"
+      },
+      {
+        "step": 22,
+        "completed": 21,
+        "maximum": "15.708 mV"
+      },
+      {
+        "step": 23,
+        "completed": 21,
+        "maximum": "15.708 mV"
+      },
+      {
+        "step": 24,
+        "completed": 21,
+        "maximum": "15.708 mV"
+      },
+      {
+        "step": 25,
+        "completed": 25,
+        "maximum": "18.85 mV"
+      },
+      {
+        "step": 26,
+        "completed": 25,
+        "maximum": "18.85 mV"
+      },
+      {
+        "step": 27,
+        "completed": 25,
+        "maximum": "18.85 mV"
+      },
+      {
+        "step": 28,
+        "completed": 28,
+        "maximum": "21.206 mV"
+      },
+      {
+        "step": 29,
+        "completed": 28,
+        "maximum": "21.206 mV"
+      },
+      {
+        "step": 30,
+        "completed": 28,
+        "maximum": "21.206 mV"
+      },
+      {
+        "step": 31,
+        "completed": 28,
+        "maximum": "21.206 mV"
+      },
+      {
+        "step": 32,
+        "completed": 32,
+        "maximum": "24.347 mV"
+      },
+      {
+        "step": 33,
+        "completed": 32,
+        "maximum": "24.347 mV"
+      },
+      {
+        "step": 34,
+        "completed": 32,
+        "maximum": "24.347 mV"
+      },
+      {
+        "step": 35,
+        "completed": 32,
+        "maximum": "24.347 mV"
+      },
+      {
+        "step": 36,
+        "completed": 36,
+        "maximum": "27.489 mV"
+      },
+      {
+        "step": 37,
+        "completed": 36,
+        "maximum": "27.489 mV"
+      },
+      {
+        "step": 38,
+        "completed": 36,
+        "maximum": "27.489 mV"
+      }
+    ]
+  }
+]

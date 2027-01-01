@@ -66,7 +66,10 @@ it("resolves root consumer facades without a root bundle or excluded SafeFS work
     compilerOptions: { target: ts.ScriptTarget.ES2022 }
   }).outputText;
   const fs = createFsFromVolume(Volume.fromJSON({
-    "/repo/package.json": JSON.stringify({ workspaces: ["packages/pkg"], dependencies: { "@poe-platform/safe-fs": "1.0.0" } }),
+    "/repo/package.json": JSON.stringify({ workspaces: ["packages/pkg"], dependencies: {
+      "@poe-platform/safe-fs": "1.0.0"
+    } }),
+    "/repo/node_modules/@poe-platform/safe-bash/package.json": JSON.stringify({ name: "@poe-platform/safe-bash" }),
     "/repo/packages/pkg/package.json": JSON.stringify({ name: "pkg" }),
     "/repo/packages/pkg/src/index.ts": "export {};",
     "/repo/src/config.ts": "export * from '@poe-code/poe-code-config-rust';"
@@ -75,4 +78,5 @@ it("resolves root consumer facades without a root bundle or excluded SafeFS work
   expect(result["poe-code/safe-fs"]).toBe("@poe-platform/safe-fs");
   expect(result["poe-code/config"]).toBe("/repo/src/config.ts");
   expect(result["@poe-code/safe-fs"]).toBe(result["poe-code/safe-fs"]);
+  expect(result["safe-bash-contracts"]).toBe("@poe-platform/safe-bash/contracts");
 });

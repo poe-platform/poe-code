@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { GeometryBudget } from "./geometry-budget.js";
 import { conformMesh, triangulateFace, weldMesh } from "./topology.js";
-import { faceTolerance, type Face, type Mesh } from "./mesh.js";
+import { faceTolerance, type Face, type Mesh, type Vec3 } from "./mesh.js";
 
 test.each([4e-10, -4e-10, 4e-7])("conforms an existing boundary path with roundoff %s", offset => {
   const mesh: Mesh = {
@@ -331,4 +331,35 @@ test.each([false, true])("keeps a hole joined by a repeated bridge vertex (rever
     area+=Math.abs(signed);
   }
   expect(area).toBe(12);
+});
+
+test.each([0, 1e-15, -1e-15].flatMap(offset => [false, true].flatMap(reverse => [0, 1, 2, 3].map(start => ({ offset, reverse, start })))))
+("avoids a degenerate diagonal through a quad's subdivided edge ($offset, reverse=$reverse, start=$start)", ({ offset, reverse, start }) => {
+  const indices = [0,1,2,3].map((_, i) => (start + i) % 4);
+  if (reverse) indices.reverse();
+  const face: Face = { vertices: indices, color: [1,0.5,0,1], cut: true };
+  const mesh: Mesh = { dimension: 3, vertices: [[0,0,0], [1,offset,0], [2,0,0], [0,1,0]], faces: [face] };
+  const execution = triangulateFace(mesh, face, new GeometryBudget({}));
+  let triangles: Face[];
+  for (;;) { const step = execution.next(); if (step.done) { triangles = step.value; break; } }
+  expect(triangles).toHaveLength(2);
+  const edges = new Map<string, number>();
+  let totalArea = 0;
+  for (const triangle of triangles) {
+    expect(triangle.color).toEqual(face.color); expect(triangle.cut).toBe(true);
+    const [a,b,c] = triangle.vertices.map(index => mesh.vertices[index]!) as [Vec3, Vec3, Vec3];
+    const area = ((b[0]-a[0])*(c[1]-a[1]) - (b[1]-a[1])*(c[0]-a[0])) / 2;
+    expect((reverse ? -1 : 1) * area).toBeGreaterThan(0.49); totalArea += area;
+    for (let i = 0; i < 3; i++) {
+      const a = triangle.vertices[i]!, b = triangle.vertices[(i + 1) % 3]!;
+      const key = `${Math.min(a,b)},${Math.max(a,b)}`;
+      edges.set(key, (edges.get(key) ?? 0) + (a < b ? 1 : -1));
+    }
+  }
+  for (let i = 0; i < 4; i++) {
+    const a = indices[i]!, b = indices[(i + 1) % 4]!, key = `${Math.min(a,b)},${Math.max(a,b)}`;
+    edges.set(key, (edges.get(key) ?? 0) - (a < b ? 1 : -1));
+  }
+  expect([...edges.values()].every(balance => balance === 0)).toBe(true);
+  expect(totalArea).toBeCloseTo(reverse ? -1 : 1, 12);
 });

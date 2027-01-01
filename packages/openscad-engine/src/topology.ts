@@ -296,6 +296,18 @@ export function* triangulateFace(mesh: Mesh, face: Face, budget: GeometryBudget)
     const edgeError = tolerance * (Math.abs(q[0]-p[0]) + Math.abs(q[1]-p[1]) + Math.abs(r[0]-p[0]) + Math.abs(r[1]-p[1]));
     return Math.abs(value) <= Math.max(error, edgeError) ? 0 : sign * value;
   };
+  if (face.vertices.length === 4 && !warpedQuad) {
+    const [a, b, c, d] = face.vertices as [number, number, number, number];
+    const first = Math.min(turn(a, b, c), turn(a, c, d)), second = Math.min(turn(a, b, d), turn(b, c, d));
+    // Keep a subdivision point on its boundary edge. A diagonal through
+    // three nearly collinear vertices creates a zero-area or folded triangle.
+    if (first <= 0 && second > 0 || second <= 0 && first > 0) {
+      budget.allocate(0, 2);
+      return first > 0
+        ? [{ ...face, vertices: [a, b, c] }, { ...face, vertices: [a, c, d] }]
+        : [{ ...face, vertices: [a, b, d] }, { ...face, vertices: [b, c, d] }];
+    }
+  }
   // Consistent turns through exactly one revolution prove convexity without
   // comparing every edge with every vertex. Requiring the unrounded cross
   // products to agree keeps nearly collinear, ambiguous faces on the existing

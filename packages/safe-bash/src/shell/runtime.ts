@@ -4481,12 +4481,14 @@ export class Runtime {
       // Stage only changed cells when observers leave the binding unshared.
       // Plain indexed suffixes have already expanded against the original array.
       // Associative appends reach here one entry at a time; stage its key too.
+      // Case conversion can run while staging; only integer conversion can
+      // evaluate shell expressions and must finish before choosing the binding.
       const canReviseInPlace = current?.references === 1 && !controlNames.has(name)
         && (assignment.kind === "compound"
-          ? assignment.append && !state.variableAttributes?.get(name)
-            && (current.associative ? expandedEntries.length === 1 && !!expandedEntries[0]!.entry.index
-              : expandedEntries.every(({ entry }) => !entry.index))
-          : current.associative ? selectedKey !== undefined && (!state.variableAttributes?.get(name) || attributedElement !== undefined)
+          ? assignment.append && (current.associative
+            ? !state.variableAttributes?.get(name)?.includes("i") && expandedEntries.length === 1 && !!expandedEntries[0]!.entry.index
+            : !state.variableAttributes?.get(name) && expandedEntries.every(({ entry }) => !entry.index))
+          : current.associative ? selectedKey !== undefined && (!state.variableAttributes?.get(name)?.includes("i") || attributedElement !== undefined)
             : selectedIndex !== undefined && attributedElement !== undefined);
       const pendingInPlace: Array<{ index: ArrayIndex; token: import("./arrays/bindings.js").OwnedText; slot: Admission }> = [];
       const pendingKeys: Array<{

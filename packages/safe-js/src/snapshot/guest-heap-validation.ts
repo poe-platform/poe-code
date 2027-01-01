@@ -5761,6 +5761,21 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     } else if (node.operation !== "Temporal.Duration.compare" && node.operation !== "Temporal.Duration.round" && node.operation !== "Temporal.Duration.total" && String(node.operation).startsWith("Temporal.") && !String(node.operation).startsWith("Temporal.Now.") && !String(node.operation).startsWith("Temporal.Instant.from") && node.operation!=="Temporal.Instant.until" && node.operation!=="Temporal.Instant.since" && node.operation!=="Temporal.Instant.round" && node.operation!=="Temporal.PlainTime.round" && node.operation!=="Temporal.PlainDateTime.round" && node.operation!=="Temporal.ZonedDateTime.round" && node.operation!=="Temporal.Instant.toString" && node.operation!=="Temporal.Instant.toJSON" && node.operation!=="Temporal.PlainTime.toString" && node.operation!=="Temporal.PlainTime.toJSON" && node.operation!=="Temporal.PlainDateTime.toString" && node.operation!=="Temporal.PlainDateTime.toJSON" && node.operation!=="Temporal.ZonedDateTime.toString" && node.operation!=="Temporal.ZonedDateTime.toJSON" && node.operation!=="Temporal.PlainDate.toString" && node.operation!=="Temporal.PlainDate.toJSON" && node.operation!=="Temporal.PlainYearMonth.toString" && node.operation!=="Temporal.PlainYearMonth.toJSON" && node.operation!=="Temporal.PlainMonthDay.toString" && node.operation!=="Temporal.PlainMonthDay.toJSON" && node.operation!=="Temporal.PlainYearMonth.toPlainDate" && node.operation!=="Temporal.PlainMonthDay.toPlainDate" && node.operation!=="Temporal.Instant.toZonedDateTimeISO" && node.operation!=="Temporal.PlainDate.withCalendar" && node.operation!=="Temporal.PlainDateTime.withCalendar" && node.operation!=="Temporal.Instant.compare" && node.operation!=="Temporal.Instant.equals" && !dateLocale && !durationLocale && node.operation!=="Temporal.Duration.create" && node.operation!=="Temporal.PlainTime.create" && node.operation!=="Temporal.PlainDate.create" && node.operation!=="Temporal.PlainDateTime.create" && node.operation!=="Temporal.PlainYearMonth.create" && node.operation!=="Temporal.PlainMonthDay.create" && node.operation!=="Temporal.Instant.create" && node.operation!=="Temporal.ZonedDateTime.create") {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Temporal input frame.");
       const outer = record(reference(node.state, ["object"]).entries);
+      const timeReplacement = node.operation === "Temporal.PlainDateTime.withPlainTime" || node.operation === "Temporal.ZonedDateTime.withPlainTime";
+      if (timeReplacement) validateTimeReplacement();
+      function validateTimeReplacement(): void {
+        fields(outer, ["phase", "input"], ["result", "lookup"]);
+        if (outer.phase === "install") {
+          if (node.call !== undefined) throw new TypeError("Unexpected time replacement child call.");
+          reference(outer.result, [node.operation === "Temporal.ZonedDateTime.withPlainTime" ? "guest-temporal-zoned-date-time" : "guest-temporal-plain-date-time"]);
+        } else if (outer.phase !== "input" || outer.result !== undefined || outer.lookup !== undefined) throw new TypeError("Invalid time replacement phase.");
+        if (outer.lookup !== undefined) {
+          const lookup = record(reference(outer.lookup, ["object"]).entries);
+          fields(lookup, [], ["value", "depth"]);
+          if (lookup.value !== undefined) reference(lookup.value, objectKinds);
+          if (lookup.depth !== undefined) integer(lookup.depth);
+        }
+      }
       const dateTimeConversion = node.operation === "Temporal.PlainDate.toPlainDateTime";
       const zonedConversion = node.operation === "Temporal.PlainDate.toZonedDateTime";
       if (zonedConversion) {
@@ -5799,7 +5814,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       const comparison = yearMonthComparison || dateComparison || dateTimeComparison || zonedComparison || node.operation === "Temporal.PlainTime.compare";
       const timeDifference = node.operation === "Temporal.PlainTime.until" || node.operation === "Temporal.PlainTime.since";
       const difference = timeDifference || node.operation === "Temporal.ZonedDateTime.until" || node.operation === "Temporal.ZonedDateTime.since" || node.operation === "Temporal.PlainDateTime.until" || node.operation === "Temporal.PlainDateTime.since" || node.operation === "Temporal.PlainDate.until" || node.operation === "Temporal.PlainDate.since" || node.operation === "Temporal.PlainYearMonth.until" || node.operation === "Temporal.PlainYearMonth.since";
-      const predicate = zonedConversion || node.operation === "Temporal.PlainTime.compare" || timeDifference || node.operation === "Temporal.PlainTime.equals";
+      const predicate = timeReplacement || zonedConversion || node.operation === "Temporal.PlainTime.compare" || timeDifference || node.operation === "Temporal.PlainTime.equals";
       if (comparison) {
         fields(outer, ["phase", "input"], ["first"]);
         if (outer.phase === "second") {
@@ -5822,16 +5837,18 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           }
         } else if (outer.phase !== "first" || outer.first !== undefined) throw new TypeError("Invalid Temporal comparison position.");
       }
-      const progress = comparison || difference || zonedConversion ? record(reference(outer.input, ["object"]).entries) : outer, phase = String(progress.phase);
+      const progress = timeReplacement || comparison || difference || zonedConversion ? record(reference(outer.input, ["object"]).entries) : outer, phase = String(progress.phase);
+      if (timeReplacement && outer.phase === "install" && phase !== "init" && phase !== "done") throw new TypeError("Incomplete time replacement input.");
+      if (timeReplacement && node.call !== undefined && progress.field === undefined) throw new TypeError("Missing time replacement field.");
       if (zonedConversion && (outer.phase !== "time" && outer.phase !== "install" || absent(outer.timeLike)) && phase !== "init") throw new TypeError("Unexpected PlainDate time reader.");
       if (zonedConversion && outer.phase === "install" && !absent(outer.timeLike) && phase !== "done") throw new TypeError("Incomplete PlainDate time reader.");
       if (difference && outer.phase !== "input" && phase !== "done") throw new TypeError("Incomplete Temporal difference input.");
       if (predicate && (progress.result !== undefined || progress.lookup !== undefined)) throw new TypeError("Unexpected PlainTime comparison result.");
       fields(progress, ["phase", "index", "cursor", "normalized"], ["fields", "source", "hasEra", "calendar", "field", "settings", "result", "lookup"]);
-      const zoned = String(node.operation).startsWith("Temporal.ZonedDateTime.");
+      const zoned = !timeReplacement && String(node.operation).startsWith("Temporal.ZonedDateTime.");
       const dateTime = String(node.operation).startsWith("Temporal.PlainDateTime.");
       const yearMonth = String(node.operation).startsWith("Temporal.PlainYearMonth.");
-      const time = dateTimeConversion || zonedConversion || String(node.operation).startsWith("Temporal.PlainTime.");
+      const time = timeReplacement || dateTimeConversion || zonedConversion || String(node.operation).startsWith("Temporal.PlainTime.");
       const partial = String(node.operation).endsWith(".with");
       const inputKeys = time ? ["hour", "microsecond", "millisecond", "minute", "nanosecond", "second"] : [...(yearMonth ? [] : ["day"]), ...(progress.hasEra === true ? ["era", "eraYear"] : []),
         ...(zoned || dateTime ? ["hour", "microsecond", "millisecond", "minute"] : []), "month", "monthCode",
@@ -5906,6 +5923,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (field.phase !== "get") throw new TypeError("Unexpected Temporal field lookup.");
           reference(field.property, ["object"]);
         }
+        if (timeReplacement && node.call !== undefined && (field.phase === "get" ? field.property === undefined : field.conversion === undefined))
+          throw new TypeError("Missing time replacement child operation.");
         if (field.conversion !== undefined) {
           if (field.phase !== "convert") throw new TypeError("Unexpected Temporal field conversion.");
           const conversion = record(reference(field.conversion, ["object"]).entries);

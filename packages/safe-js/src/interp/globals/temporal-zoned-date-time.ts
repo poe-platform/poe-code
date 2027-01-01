@@ -28,7 +28,7 @@ import { readTemporalRoundingOptions, type TemporalRoundingState } from "./tempo
 import { readTemporalDifferenceOptions, type TemporalDifferenceOptionsState } from "./temporal-difference-options.js";
 import { createSandboxTemporalInstant } from "../temporal-instant.js";
 import { createSandboxTemporalPlainDate, hostTemporalPlainDateFields } from "../temporal-plain-date.js";
-import { createSandboxTemporalPlainTime, hostTemporalPlainTimeFields } from "../temporal-plain-time.js";
+import { createSandboxTemporalPlainTime, hostTemporalPlainTimeFields, type TemporalPlainTimeFields } from "../temporal-plain-time.js";
 import { createSandboxTemporalPlainDateTime, hostTemporalPlainDateTimeFields } from "../temporal-plain-date-time.js";
 
 export function createTemporalZonedDateTimeConstructor(realmBudget: Budget, instantPrototype: object, datePrototype: object, timePrototype: object, dateTimePrototype: object, durationPrototype: object, prototype = createIntrinsicObject()): SandboxClosure {
@@ -225,24 +225,34 @@ export function createTemporalZonedDateTimeConstructor(realmBudget: Budget, inst
   const withPlainTime = createSandboxClosure({ guest: true, sandbox: true, name: "withPlainTime", length: 0,
     call: async ([input], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-      const fields = temporalZonedDateTimeFields(context?.thisValue);
-      let result: SandboxValue;
-      const release = retainValues(budget, () => [fields, input, result]);
+      const fields = temporalZonedDateTimeFields(context?.thisValue), frame = context?.reflectionFrame;
+      const state = (frame?.state ?? {phase: "input", input: {phase: "init", index: 0, cursor: 0, normalized: Object.create(null)}}) as {
+        phase: "input" | "install"; input: TemporalInputState<TemporalPlainTimeFields>;
+        result?: SandboxValue; lookup?: {value?: SandboxValue; depth?: number};
+      };
+      if (frame !== undefined) frame.state = state as unknown as SandboxValue;
+      const release = retainValues(budget, () => [fields, input, state]);
       try {
-        const value = new Backend.ZonedDateTime(fields.epochNanoseconds, fields.timeZone, fields.calendar);
-        const local = value.toPlainDateTime();
-        const time = input === undefined ? undefined : await readTemporalPlainTime(input, undefined, budget, context);
-        // Resolve the changed local time with compatible disambiguation, not
-        // the backend withPlainTime shortcut, which can preserve a later offset.
-        const changed = time === undefined ? value.startOfDay()
-          : local.withPlainTime(time).toZonedDateTime(fields.timeZone, { disambiguation: "compatible" });
-        result = createSandboxTemporalZonedDateTime({ ...fields, epochNanoseconds: changed.epochNanoseconds });
-        setSandboxPrototype(result, prototype, budget);
-        createDataCheckpoint(budget, context)(result, 0, true);
-        return result;
+        if (state.phase === "input") {
+          const time = input === undefined ? undefined : await readTemporalPlainTime(input, undefined, budget, context, undefined, state.input);
+          const value = new Backend.ZonedDateTime(fields.epochNanoseconds, fields.timeZone, fields.calendar);
+          // Resolve the changed local time with compatible disambiguation, not
+          // the backend withPlainTime shortcut, which can preserve a later offset.
+          const changed = time === undefined ? value.startOfDay()
+            : value.toPlainDateTime().withPlainTime(time).toZonedDateTime(fields.timeZone, { disambiguation: "compatible" });
+          state.result = createSandboxTemporalZonedDateTime({ ...fields, epochNanoseconds: changed.epochNanoseconds });
+          state.phase = "install";
+        }
+        setSandboxPrototype(state.result as object, prototype, budget, true, state.lookup ??= {});
+        createDataCheckpoint(budget, context)(state.result!, 0, true);
+        return state.result!;
+      } catch (error) {
+        if (frame?.state === state && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+        throw error;
       } finally { release(); }
     }
   });
+  reflectionMethods.set(withPlainTime, "Temporal.ZonedDateTime.withPlainTime");
   Object.defineProperty(prototype, "withPlainTime", { value: withPlainTime, writable: true, configurable: true });
   methods.push(withPlainTime);
   const getTimeZoneTransition = createSandboxClosure({ guest: true, sandbox: true, name: "getTimeZoneTransition", length: 1,

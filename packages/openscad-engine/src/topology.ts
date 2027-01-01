@@ -1,4 +1,4 @@
-import { constructionTolerance, cross, dot, meshBounds, normalize, subtract, type Face, type Mesh, type Vec2, type Vec3 } from "./mesh.js";
+import { constructionTolerance, faceTolerance, cross, dot, meshBounds, normalize, subtract, type Face, type Mesh, type Vec2, type Vec3 } from "./mesh.js";
 import type { GeometryBudget } from "./geometry-budget.js";
 
 /** Repair inconsistent winding only when every edge bounds two faces. Raw
@@ -110,7 +110,11 @@ export function* repairWinding(mesh: Mesh, budget: GeometryBudget): Generator<vo
   for (const [i, component] of components.entries()) for (const index of component.faces) {
     const face = mesh.faces[index]!;
     if (budget.step(face.vertices.length)) yield;
-    if ((signs[index]! < 0) !== reversals[i]) result.faces[index] = { ...face, vertices: [...face.vertices].reverse() };
+    if ((signs[index]! < 0) !== reversals[i]) {
+      result.faces[index] = { ...face, vertices: [...face.vertices].reverse() };
+      const precision = faceTolerance.get(face);
+      if (precision !== undefined) faceTolerance.set(result.faces[index]!, precision);
+    }
   }
   return result;
 }
@@ -150,7 +154,12 @@ export function* weldMesh(mesh: Mesh, budget: GeometryBudget): Generator<void, M
     const vertices: number[] = [];
     for (const index of face.vertices) if (vertices.at(-1) !== indices[index]) vertices.push(indices[index]!);
     if (vertices[0] === vertices.at(-1)) vertices.pop();
-    if (new Set(vertices).size >= 3) { budget.allocate(0, 1); result.faces.push({ ...face, vertices }); }
+    if (new Set(vertices).size >= 3) {
+      budget.allocate(0, 1);
+      const welded = { ...face, vertices }, precision = faceTolerance.get(face);
+      if (precision !== undefined) faceTolerance.set(welded, precision);
+      result.faces.push(welded);
+    }
   }
   return result;
 }
@@ -158,6 +167,7 @@ export function* weldMesh(mesh: Mesh, budget: GeometryBudget): Generator<void, M
 /** Ear clipping preserves the input boundary of a planar face, including
  * collinear boundary vertices shared with adjacent polyhedron faces. */
 export function* triangulateFace(mesh: Mesh, face: Face, budget: GeometryBudget): Generator<void, Face[]> {
+  const boundaryPrecision = faceTolerance.get(face) ?? 0;
   // Clipping and welding can collapse a narrow fragment into an out-and-back
   // edge. Cancel those opposite edges before testing ears; they enclose no area.
   const boundary: number[] = [];
@@ -231,7 +241,7 @@ export function* triangulateFace(mesh: Mesh, face: Face, budget: GeometryBudget)
   }
   // Use the same relative precision as vertex welding. Shared edge points
   // introduced by earlier intersections may differ from their line by a few ulps.
-  const tolerance = Math.max(constructionTolerance.get(mesh.vertices) ?? 0,
+  const tolerance = Math.max(boundaryPrecision, constructionTolerance.get(mesh.vertices) ?? 0,
     Math.max(maximum[0]-minimum[0], maximum[1]-minimum[1]) * 1e-12);
   const sign = Math.sign(normal[drop]);
   const turn = (a: number, b: number, c: number): number => {
@@ -470,7 +480,11 @@ export function* conformMesh(mesh: Mesh, budget: GeometryBudget): Generator<void
         change(previous, b, 1);
       }
     }
-    budget.allocate(0, 1); faces.push({ ...face, vertices });
+    budget.allocate(0, 1);
+    const refined = { ...face, vertices };
+    const precision = Math.max(faceTolerance.get(face) ?? 0, vertices.length === face.vertices.length ? 0 : tolerance);
+    if (precision) faceTolerance.set(refined, precision);
+    faces.push(refined);
   }
   // A constructed solid can contain a branching seam whose two paths differ
   // only by clipping roundoff. Weld within each connected boundary component;
@@ -519,14 +533,17 @@ export function* conformMesh(mesh: Mesh, budget: GeometryBudget): Generator<void
       let retained = 0;
       for (const face of faces) {
         const vertices: number[] = [];
+        let moved = false;
         for (const old of face.vertices) {
           if (budget.step()) yield;
           const index = remap.get(old) ?? old;
+          moved ||= index !== old;
           if (vertices.at(-1) !== index) vertices.push(index);
         }
         if (vertices[0] === vertices.at(-1)) vertices.pop();
         if (vertices.length < 3) continue;
         face.vertices = vertices;
+        if (moved) faceTolerance.set(face, Math.max(faceTolerance.get(face) ?? 0, junctionTolerance));
         faces[retained++] = face;
       }
       faces.length = retained;
@@ -622,6 +639,7 @@ export function* conformMesh(mesh: Mesh, budget: GeometryBudget): Generator<void
       budget.allocate(inserted.length, 0);
       // Avoid spreading a potentially large boundary into function arguments.
       face.vertices = face.vertices.slice(0, i + 1).concat(inserted, face.vertices.slice(i + 1));
+      faceTolerance.set(face, Math.max(faceTolerance.get(face) ?? 0, junctionTolerance));
     }
   }
   return { ...mesh, faces };

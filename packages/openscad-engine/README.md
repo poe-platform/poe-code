@@ -97,7 +97,8 @@ PNG and HTML; explicit object colors override the background material.
 region with polygon contours (`dimension: 2`). It accepts `signal`,
 `maxVertices`, `maxFaces` and `maxOperations`; the default cumulative limits are
 two million vertices, one million faces and twenty million operations,
-including intermediate geometry. Extrusions with different X and Y scales
+including intermediate geometry and face copies needed by reflections or
+changes to boundary precision. Extrusions with different X and Y scales
 automatically subdivide their nonplanar sides using `$fn` or `$fs`; an explicit
 `slices` value takes precedence. Fine tessellation of large models can require
 higher geometry limits supplied by the caller. Unsupported modeling operations

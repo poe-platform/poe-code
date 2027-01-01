@@ -16,6 +16,9 @@ export type Matrix = [Vec3, Vec3, Vec3, Vec3];
 // Some constructors approximate their input boundary. Later clipping must
 // respect that accuracy; color changes retain the same vertex buffer.
 export const constructionTolerance = new WeakMap<Vec3[], number>();
+// Seam refinement can move one boundary within a broader tolerance without
+// changing the precision of the mesh's unrelated faces or positive gaps.
+export const faceTolerance = new WeakMap<Face, number>();
 
 export function subtract(a: Vec3, b: Vec3): Vec3 { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
 export function dot(a: Vec3, b: Vec3): number { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
@@ -59,10 +62,24 @@ export function* transformMesh(mesh: Mesh, matrix: Matrix, budget: GeometryBudge
   }
   const reflected = dot(matrix[0], cross(matrix[1], matrix[2])) < 0;
   const tolerance = constructionTolerance.get(mesh.vertices);
+  const rows = Math.max(...[0, 1, 2].map(axis => Math.abs(matrix[0][axis]!) + Math.abs(matrix[1][axis]!) + Math.abs(matrix[2][axis]!)));
+  const columns = Math.max(...matrix.slice(0, 3).map(column => column.reduce((sum, value) => sum + Math.abs(value), 0)));
+  const amplification = Math.sqrt(rows * columns);
   if (tolerance !== undefined) {
-    const rows = Math.max(...[0, 1, 2].map(axis => Math.abs(matrix[0][axis]!) + Math.abs(matrix[1][axis]!) + Math.abs(matrix[2][axis]!)));
-    const columns = Math.max(...matrix.slice(0, 3).map(column => column.reduce((sum, value) => sum + Math.abs(value), 0)));
-    constructionTolerance.set(vertices, tolerance * Math.sqrt(rows * columns));
+    constructionTolerance.set(vertices, tolerance * amplification);
   }
-  return { ...mesh, vertices, faces: reflected ? mesh.faces.map(face => ({ ...face, vertices: [...face.vertices].reverse() })) : mesh.faces };
+  // Translation and orientation-preserving axis permutations retain both
+  // winding and precision. Their face buffer needs no traversal or copy.
+  if (!reflected && amplification === 1) return { ...mesh, vertices };
+  const faces: Face[] = [];
+  for (const face of mesh.faces) {
+    if (budget.step()) yield;
+    const precision = faceTolerance.get(face);
+    if (!reflected && precision === undefined) { faces.push(face); continue; }
+    budget.allocate(0, 1);
+    const transformed = { ...face, vertices: reflected ? [...face.vertices].reverse() : face.vertices };
+    if (precision !== undefined) faceTolerance.set(transformed, precision * amplification);
+    faces.push(transformed);
+  }
+  return { ...mesh, vertices, faces };
 }

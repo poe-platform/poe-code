@@ -1,0 +1,19 @@
+{
+  "native": "OpenSCAD 2026.11-RC1 Manifold",
+  "cases": [
+    {
+      "name": "separated cone tips",
+      "source": "union() {\n\ttranslate(v = [30.31088913245535, -11.921875676081228, 0], $fn = 100, $fa = 12, $fs = 2) {\n\t\ttranslate(v = [0, 0, 4], $fn = 100, $fa = 12, $fs = 2) {\n\t\t\tdifference($fn = 100, $fa = 12, $fs = 2) {\n\t\t\t\tunion($fn = 100, $fa = 12, $fs = 2) {\n\t\t\t\t\ttranslate(v = [-8.75, 15.155444566227676], $fn = 100, $fa = 12, $fs = 2) {\n\t\t\t\t\t\tmirror(v = [0, 0, 1], $fn = 100, $fa = 12, $fs = 2) {\n\t\t\t\t\t\t\ttranslate(v = [0, 0, 1.25], $fn = 100, $fa = 12, $fs = 2) {\n\t\t\t\t\t\t\t\tcylinder(h = 2.75, r = 1.5, $fn = 100, $fa = 12, $fs = 2);\n\t\t\t\t\t\t\t}\n\t\t\t\t\t\t}\n\t\t\t\t\t}\n\t\t\t\t\ttranslate(v = [-17.5, 0], $fn = 100, $fa = 12, $fs = 2) {\n\t\t\t\t\t\ttranslate(v = [0, 0, -0.8], $fn = 100, $fa = 12, $fs = 2) {\n\t\t\t\t\t\t\tcylinder(h = 1.6, r = 1.5, $fn = 100, $fa = 12, $fs = 2);\n\t\t\t\t\t\t}\n\t\t\t\t\t\ttranslate(v = [0, 0, 0.8], $fn = 100, $fa = 12, $fs = 2) {\n\t\t\t\t\t\t\tcylinder(h = 2.0999999999999996, r1 = 1.5, r2 = 0, $fn = 100, $fa = 12, $fs = 2);\n\t\t\t\t\t\t}\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n\ttranslate(v = [0, 0, 4], $fn = 100, $fa = 12, $fs = 2) {\n\t\tdifference($fn = 100, $fa = 12, $fs = 2) {\n\t\t\tunion($fn = 100, $fa = 12, $fs = 2) {\n\t\t\t\tdifference($fn = 100, $fa = 12, $fs = 2) {\n\t\t\t\t\tdifference($fn = 100, $fa = 12, $fs = 2) {\n\t\t\t\t\t\tlinear_extrude(height = 8, center = true, $fn = 100, $fa = 12, $fs = 2) {\n\t\t\t\t\t\t\tpolygon(points = [[17.5, 0], [11.539062161959386, -15.155444566227676], [8.75, -15.155444566227676], [8.75, -5.0518148554092255]], $fn = 100, $fa = 12, $fs = 2);\n\t\t\t\t\t\t}\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t\ttranslate(v = [8.75, -15.155444566227676], $fn = 100, $fa = 12, $fs = 2) {\n\t\t\t\t\tmirror(v = [0, 0, 1], $fn = 100, $fa = 12, $fs = 2) {\n\t\t\t\t\t\ttranslate(v = [0, 0, 1.25], $fn = 100, $fa = 12, $fs = 2) {\n\t\t\t\t\t\t\tcylinder(h = 2.75, r = 1.5, $fn = 100, $fa = 12, $fs = 2);\n\t\t\t\t\t\t}\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t\ttranslate(v = [17.5, 0], $fn = 100, $fa = 12, $fs = 2) {\n\t\t\t\t\tmirror(v = [0, 0, 1], $fn = 100, $fa = 12, $fs = 2) {\n\t\t\t\t\t\ttranslate(v = [0, 0, 0.8], $fn = 100, $fa = 12, $fs = 2) {\n\t\t\t\t\t\t\tcylinder(h = 2.0999999999999996, r1 = 1.5, r2 = 0, $fn = 100, $fa = 12, $fs = 2);\n\t\t\t\t\t\t}\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n}\n\n",
+      "volume": 569.2401050407483,
+      "area": 529.9687713326659,
+      "format": "OFF (six significant digits)"
+    },
+    {
+      "name": "cone cut at a profile corner",
+      "source": "$fn=100; translate([0,0,4]) difference(){linear_extrude(height=8,center=true)polygon([[11.539062161959386,-15.155444566227676],[9.194506728187061,-21.11638240426829],[-5.960937838040614,-15.155444566227676]]);translate([9.194506728187061,-21.11638240426829])mirror([0,0,1])translate([0,0,1.24])cylinder(h=2.0999999999999996,r1=1.5,r2=0);}",
+      "volume": 416.0295068680543,
+      "area": 427.5001751245862,
+      "format": "Binary STL (float32 coordinates)"
+    }
+  ]
+}

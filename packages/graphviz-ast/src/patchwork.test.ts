@@ -1,6 +1,23 @@
 import { expect, test } from "vitest";
 import { layoutGraph, parseDot, renderSvg } from "./index.js";
 import fixtures from "./fixtures/patchwork-16.1.3.json";
+import { labelSize } from "./metrics.js";
+
+test.each([
+  '"a long label that crosses neighbouring tiles"',
+  '<<TABLE BORDER="1"><TR><TD>Wide HTML label</TD></TR><TR><TD>second row</TD></TR></TABLE>>',
+  '"first\\nsecond\\nthird\\nfourth"'
+])("patchwork fits complete labels inside their area tiles: %s", label => {
+  const graph = layoutGraph(parseDot(`graph { a[label=${label}]; b }`), { graph: { layout: "patchwork" } });
+  const node = graph.nodes[0]!;
+  const svg = renderSvg(graph);
+  const scale = Number(svg.match(/<g transform="translate\([^)]*\) scale\(([^)]+)\)">/)?.[1] ?? 1);
+  const size = labelSize(node.attributes);
+  expect(size.width * scale).toBeLessThanOrEqual(node.width - 4);
+  expect(size.height * scale).toBeLessThanOrEqual(node.height - 4);
+  expect(node.width * node.height).toBeCloseTo(1000, 4);
+  expect(svg).toContain(label.startsWith("<<") ? "Wide HTML label" : label.includes("first") ? "fourth" : "a long label that crosses neighbouring tiles");
+});
 
 // Recorded upstream geometry, with tolerance for Graphviz's serialized precision.
 test.each(fixtures.cases)("patchwork matches Graphviz 16.1.3: $name", ({ name, source, bb, objects, edges }) => {

@@ -347,8 +347,18 @@ export function renderSvg(
     const gradient = radialGradient(n, id) ?? linearGradient(n, id);
     if (gradient) append(gradient);
     const painted = gradient ? { ...n, attributes: { ...n.attributes, fillcolor: `url(#${id})` } } : n;
+    let label = n.attributes.shape === "record" || n.attributes.shape === "Mrecord"
+      ? record(n, layout.attributes.rankdir !== "LR" && layout.attributes.rankdir !== "RL")
+      : text(n.attributes.label ?? n.id, n.x, n.y, n.attributes, n.id);
+    if (layout.attributes.layout === "patchwork") {
+      // Tile areas encode data; fit the complete label without changing those areas.
+      const size = labelSize({ ...n.attributes, label: n.attributes.label ?? n.id });
+      const scale = Math.min(1, n.width * 0.8 / Math.max(1, size.width), n.height * 0.8 / Math.max(1, size.height));
+      if (scale < 1)
+        label = `<g transform="translate(${f(n.x)} ${f(n.y)}) scale(${scale})">${text(n.attributes.label ?? n.id, 0, 0, n.attributes, n.id)}</g>`;
+    }
     append(
-      `<g class="node"><title>${escape(n.id)}</title>${hyperlink(shape(painted), n.attributes, nodeLinks)}${hyperlink(n.attributes.shape === "record" || n.attributes.shape === "Mrecord" ? record(n, layout.attributes.rankdir !== "LR" && layout.attributes.rankdir !== "RL") : text(n.attributes.label ?? n.id, n.x, n.y, n.attributes, n.id), n.attributes, nodeLinks)}${n.xlabel ? hyperlink(text(n.attributes.xlabel!, n.xlabel.x, n.xlabel.y, n.attributes, n.id, "xlabel"), n.attributes, nodeLinks) : ""}</g>`
+      `<g class="node"><title>${escape(n.id)}</title>${hyperlink(shape(painted), n.attributes, nodeLinks)}${hyperlink(label, n.attributes, nodeLinks)}${n.xlabel ? hyperlink(text(n.attributes.xlabel!, n.xlabel.x, n.xlabel.y, n.attributes, n.id, "xlabel"), n.attributes, nodeLinks) : ""}</g>`
     );
   }
   if (layout.attributes.label)

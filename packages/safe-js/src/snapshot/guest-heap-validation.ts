@@ -2640,6 +2640,67 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (node.phase !== "key" || !absent(node.key) || !absent(node.state) || node.conversion !== undefined)
         throw new TypeError("Invalid prototype construction frame.");
     }
+    validateTextEncoder();
+    function validateTextEncoder(): void {
+      if (!["TextEncoder.create", "TextEncoder.encode", "TextEncoder.encodeInto"].includes(String(node.operation))) return;
+      if (node.phase !== "key" || !absent(node.key)) throw new TypeError("Invalid TextEncoder frame.");
+      const progress = record(reference(node.state, ["object"]).entries);
+      const phase = String(progress.phase);
+      if (node.operation === "TextEncoder.create") {
+        fields(progress, ["phase"], ["selected", "result", "property", "lookup"]);
+        if (!["prototype", "link", "admit"].includes(phase) || node.conversion !== undefined)
+          throw new TypeError("Invalid TextEncoder construction phase.");
+        if (phase !== "prototype") {
+          reference(progress.selected, objectKinds);
+          const result = reference(progress.result, ["object", "guest-object"]);
+          if (phase === "admit" && result.textEncoder !== true) throw new TypeError("Missing TextEncoder result brand.");
+        }
+        if (progress.property !== undefined) {
+          if (phase !== "prototype") throw new TypeError("Unexpected TextEncoder prototype lookup.");
+          reference(progress.property, ["object"]);
+        }
+        if (progress.lookup !== undefined) {
+          if (phase !== "link") throw new TypeError("Unexpected TextEncoder prototype progress.");
+          const lookup = record(reference(progress.lookup, ["object"]).entries);
+          fields(lookup, [], ["value", "depth"]);
+          if (lookup.depth !== undefined) integer(lookup.depth);
+          if (lookup.value !== undefined && lookup.value !== null) reference(lookup.value, objectKinds);
+        }
+        if (node.call !== undefined && phase !== "prototype") throw new TypeError("Unexpected TextEncoder constructor call.");
+        return;
+      }
+      fields(progress, ["phase", "value", "index", "length"], ["text"]);
+      const index = integer(progress.index), length = integer(progress.length);
+      const into = node.operation === "TextEncoder.encodeInto";
+      if (!(into ? ["convert", "string", "destination", "charge"] : ["convert", "string", "count"]).includes(phase))
+        throw new TypeError("Invalid TextEncoder encoding phase.");
+      if (phase !== "convert" && (node.call !== undefined || node.conversion !== undefined))
+        throw new TypeError("Unexpected TextEncoder conversion call.");
+      if (phase !== "convert" && progress.value !== null && typeof progress.value === "object") {
+        const value = record(progress.value);
+        if (value.kind === "ref") reference(value, ["symbol"]);
+        else if (!["undefined", "number", "bigint"].includes(String(value.kind)))
+          throw new TypeError("Invalid TextEncoder converted value.");
+      }
+      if (phase === "convert" || phase === "string") {
+        if (index !== 0 || length !== 0 || progress.text !== undefined) throw new TypeError("Unexpected TextEncoder encoding progress.");
+        return;
+      }
+      if (typeof progress.text !== "string") throw new TypeError("Missing TextEncoder text.");
+      const text = progress.text;
+      if (into) {
+        if (index > length || length > text.length || phase === "destination" && (index !== 0 || length !== 0))
+          throw new TypeError("Invalid TextEncoder write charge.");
+      } else {
+        let position = 0, bytes = 0;
+        while (position < index && position < text.length) {
+          const code = text.codePointAt(position)!;
+          bytes += code <= 0x7f ? 1 : code <= 0x7ff ? 2 : code <= 0xffff ? 3 : 4;
+          position += code > 0xffff ? 2 : 1;
+        }
+        if (position !== index || bytes !== length) throw new TypeError("Invalid TextEncoder byte count.");
+      }
+    }
     validateStructuredClone();
     function validateStructuredClone(): void {
       if (node.operation !== "structuredClone") return;

@@ -6,6 +6,9 @@ import {objectToPrimitive,sandboxString,type PrimitiveConversionState} from "./s
 import type {SandboxCallContext,SandboxClosure,SandboxValue} from "./values.js";
 
 export const reflectionPaths = {
+  "TextEncoder.create": ["TextEncoder"],
+  "TextEncoder.encode": ["TextEncoder", "prototype", "encode"],
+  "TextEncoder.encodeInto": ["TextEncoder", "prototype", "encodeInto"],
   structuredClone: ["structuredClone"],
   "Temporal.PlainDate.toString": ["PlainDate", "prototype", "toString"],
   "Temporal.PlainDate.toJSON": ["PlainDate", "prototype", "toJSON"],
@@ -518,6 +521,7 @@ export const reflectionPaths = {
 export type ReflectionOperation=keyof typeof reflectionPaths | "Host.output" | "Host.await" | "Proxy.apply" | "Proxy.construct" | "Bound.construct" | "Class.construct" | "Function.construct" | "Import" | "Promise.fulfill" | "Promise.aggregate" | "Promise.finally" | "AsyncCleanup" | "Scope.dispose" | "Class.heritage" | "Class.key" | "AsyncGenerator.resume";
 // These operations retain their own progress when a step limit interrupts native work.
 export const budgetCheckpointOperations: ReadonlySet<string> = new Set([
+  "TextEncoder.create", "TextEncoder.encode", "TextEncoder.encodeInto",
   "structuredClone",
   "Host.output", "Host.await", "Promise.aggregate",
   "Temporal.Now.instant", "Temporal.Now.plainDateTimeISO",

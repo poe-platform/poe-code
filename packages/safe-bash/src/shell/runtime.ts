@@ -3550,7 +3550,7 @@ export class Runtime {
   private declareAttributes(state: State, name: string, enabled: Set<string>, disabled: Set<string>): void {
     let attributes = state.variableAttributes?.get(name) ?? "";
     for (const flag of disabled) attributes = attributes.split(flag).join("");
-    for (const flag of enabled) if ("ilun".includes(flag) && !attributes.includes(flag)) attributes += flag;
+    for (const flag of enabled) if ("ilunt".includes(flag) && !attributes.includes(flag)) attributes += flag;
     if (enabled.has("l")) attributes = attributes.split("u").join("");
     if (enabled.has("u")) attributes = attributes.split("l").join("");
     writableVariableAttributes(state).set(name, attributes);
@@ -11673,7 +11673,7 @@ export class Runtime {
           const option = declarationArgs.shift()!;
           if (option === "--") break;
           for (const flag of option.slice(1)) {
-            if (!(command === "local" ? "AailunxrIp" : "AailunxrgIfFtp").includes(flag)) { await this.diagnostic(context, `${context.command}: ${option}: invalid option`); return 2; }
+            if (!(command === "local" ? "AailunxrtIp" : "AailunxrgIfFtp").includes(flag)) { await this.diagnostic(context, `${context.command}: ${option}: invalid option`); return 2; }
             (option[0] === "-" ? enabled : disabled).add(flag);
           }
         }
@@ -11783,7 +11783,7 @@ export class Runtime {
             }
           } else if (command === "local") names = [...locals!.keys()];
           else names = [...new Set([...Object.keys(state.variables), ...state.variableAttributes?.keys() ?? [], ...state.exported, ...state.readonlyVariables ?? [], ...arrayStore(state)?.bindings.keys() ?? []])];
-          const filters = [...enabled].filter(flag => "inrxlu".includes(flag));
+          const filters = [...enabled].filter(flag => "inrtxlu".includes(flag));
           for (const name of declarationArgs.length ? names : names.sort()) {
             this.signal.throwIfAborted();
             const binding = arrayStore(state)?.get(name);
@@ -11794,7 +11794,7 @@ export class Runtime {
               continue;
             }
             const attributes = state.variableAttributes?.get(name) ?? "";
-            const flags = [..."aAinrxlu"].filter(flag => flag === "a" ? binding && !binding.associative : flag === "A" ? binding?.associative : flag === "r" ? state.readonlyVariables?.has(name) : flag === "x" ? state.exported.has(name) : attributes.includes(flag)).join("");
+            const flags = [..."aAinrtxlu"].filter(flag => flag === "a" ? binding && !binding.associative : flag === "A" ? binding?.associative : flag === "r" ? state.readonlyVariables?.has(name) : flag === "x" ? state.exported.has(name) : attributes.includes(flag)).join("");
             if (!declarationArgs.length && (indexedReadonly && (!binding || binding.associative !== associativeDeclaration)
               || !attributeListing && (enabled.has("a") && !flags.includes("a") || enabled.has("A") && !flags.includes("A")
                 || filters.length > 0 && !filters.some(flag => flags.includes(flag))))) continue;
@@ -13267,7 +13267,7 @@ export class Runtime {
     const name = part.indirect ? shellValueText(state.variables[baseName] ?? "") : baseName;
     const binding = arrayStore(state)?.get(name);
     const attributes = state.variableAttributes?.get(name) ?? "";
-    const flags = [..."aAinrxlu"].filter(flag =>
+    const flags = [..."aAinrtxlu"].filter(flag =>
       flag === "a" ? Boolean(binding && !binding.associative)
       : flag === "A" ? Boolean(binding?.associative)
       : flag === "r" ? Boolean(state.readonlyVariables?.has(name))

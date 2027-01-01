@@ -847,6 +847,15 @@ test.each([
   expectClosed(result);
 });
 
+test.each(["mirror([1,0])", "scale([-1,1])", "rotate([180,0,0])"])("preserves offset boundaries after a 2D reflection: %s", async transform => {
+  const expanded = await mesh(`linear_extrude(1) offset(delta=1) ${transform} polygon([[0,0],[10,0],[0,1]]);`);
+  expect(meshVolume(expanded)).toBeCloseTo(48.20473916178662, 5);
+  expectClosed(expanded);
+  const hole = await mesh(`linear_extrude(1) offset(delta=-1) ${transform} difference(){square(12);translate([1,1])polygon([[0,0],[10,0],[0,1]]);}`);
+  expect(meshVolume(hole)).toBeCloseTo(84.95012521743774, 5);
+  expectClosed(hole);
+});
+
 test("repairs Boolean intersection edges into a closed indexed surface", async () => {
   expectClosed(await mesh("difference(){cube([4,4,2],center=true);cylinder(r=1,h=4,center=true,$fn=9);}"));
   expectClosed(await mesh("union(){cube(2);translate([1,0.5,0.5])cube(2);}"));

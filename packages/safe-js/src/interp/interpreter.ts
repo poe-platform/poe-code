@@ -375,7 +375,11 @@ const dispatchTable: DispatchTable = {
       }
     } catch (error) { await suspendBudgetFailure(error, node, context); }
     const allocation = {};
-    context.budget.setRetainedDataUsage(allocation, node.value.length);
+    try { context.budget.setRetainedDataUsage(allocation, node.value.length); }
+    catch (error) {
+      if (isFatalSandboxError(error) && error.budget === "dataSize") resumableBudgetErrors.add(error);
+      await suspendBudgetFailure(error, node, context);
+    }
     try {
       return { kind: "normal", hasValue: true, value: BigInt(node.value) };
     } finally {

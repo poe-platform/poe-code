@@ -854,7 +854,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       (expected?.kind === "call" && expected.member === true && expression.kind === "array-call");
     if (expected === undefined || !compatibleKind ||
         ((expected.kind === "array" || expected.kind === "call" || expected.kind === "new" || expected.kind === "tagged" || expected.kind === "object") && expression.phase !== expected.phase) ||
-        (expected.kind === "bigint-literal" && (expression.index as number) >= expected.length) ||
+        (expected.kind === "bigint-literal" && (expression.index as number) > expected.length) ||
         (expected.kind === "await" && expected.phase !== (expression.phase ?? "await")) ||
         (expected.kind === "update" && (expected.member !== (expression.referenceKind === "member") ||
           expected.privateName !== expression.privateName || expected.superReceiver !== Object.hasOwn(expression, "superReceiver") ||

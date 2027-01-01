@@ -3950,7 +3950,9 @@ export class Runtime {
   async prepareArrayObservers(state: State, owner: ArrayOwner): Promise<void> {
     owner.reserve({ metadata: 128, work: 6 });
     if (localVariableBindings(state).size) for (const frame of state.locals) for (const [name, saved] of frame) {
-      if (!typedSavedVariables.has(saved)) await this.prepareVariable(state, name, saved, syncLocalArrayVariables.has(saved));
+      // Saved arrays are retained when declared. Unprepared snapshots are scalars,
+      // even when a nested local now exposes an array with the same name.
+      if (!typedSavedVariables.has(saved)) await this.prepareVariable(state, name, saved, true);
       await owner.ledger.checkpoint(this.signal);
     }
     for (const frame of stateMonitor(state)!.overlayFrames()) for (const [name, record] of frame) {

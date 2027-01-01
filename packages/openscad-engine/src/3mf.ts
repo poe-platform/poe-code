@@ -23,39 +23,81 @@ function color(value: string | undefined): Color {
   return [Number.parseInt(value.slice(1, 3), 16) / 255, Number.parseInt(value.slice(3, 5), 16) / 255, Number.parseInt(value.slice(5, 7), 16) / 255, value.length === 9 ? Number.parseInt(value.slice(7, 9), 16) / 255 : 1];
 }
 
+interface ModelPart {
+  path: string;
+  document: XmlElement;
+  resources: XmlElement;
+  objects: Map<number, XmlElement>;
+  materials: Map<number, { kind: "basematerials" | "colorgroup"; colors: Color[] }>;
+  related: Set<string>;
+}
+
+function partPath(target: string, source = ""): string {
+  const decoded = decodeURIComponent(target);
+  if (!decoded || [...decoded].some(c => "\\:?#\0".includes(c))) throw new TypeError("invalid 3MF model path");
+  const path = decoded.startsWith("/") ? [] : source.split("/").slice(0, -1);
+  for (const part of decoded.split("/")) {
+    if (!part || part === ".") continue;
+    if (part === "..") {
+      if (!path.length) throw new TypeError("invalid 3MF model path");
+      path.pop();
+    } else path.push(part);
+  }
+  if (!path.length) throw new TypeError("invalid 3MF model path");
+  return path.join("/");
+}
+
 export function* import3mf(asset: GeometryAsset, budget: GeometryBudget): Generator<void, Mesh> {
   const parts = asset.archive!;
+  const relationshipType = "http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel";
+  const models = new Map<string, ModelPart>();
+  function* model(path: string): Generator<void, ModelPart> {
+    const cached = models.get(path); if (cached) return cached;
+    const bytes = parts.get(path);
+    if (!bytes) throw new TypeError("3MF model part is missing");
+    const document = yield* parseXml(new TextDecoder().decode(bytes), budget);
+    if (localName(document) !== "model") throw new TypeError("invalid 3MF model");
+    const resources = document.children.find(item => localName(item) === "resources");
+    if (!resources) throw new TypeError("3MF model requires resources");
+    const result: ModelPart = { path, document, resources, objects: new Map(), materials: new Map(), related: new Set() };
+    const ids = new Set<number>();
+    for (const resource of resources.children) {
+      if (budget.step()) yield;
+      const id = index(resource.attributes.id);
+      if (!id || ids.has(id)) throw new TypeError("duplicate or invalid 3MF resource id");
+      ids.add(id);
+      const kind = localName(resource);
+      if (kind === "object") result.objects.set(id, resource);
+      else if (kind === "basematerials" || kind === "colorgroup") {
+        const colors: Color[] = [];
+        for (const entry of resource.children) { if (budget.step()) yield; colors.push(color(entry.attributes.displaycolor ?? entry.attributes.color)); }
+        budget.allocate(colors.length, 0); result.materials.set(id, { kind, colors });
+      }
+    }
+    const slash = path.lastIndexOf("/");
+    const relationships = parts.get(path.slice(0, slash + 1) + "_rels/" + path.slice(slash + 1) + ".rels");
+    if (relationships) {
+      const relations = yield* parseXml(new TextDecoder().decode(relationships), budget);
+      for (const item of relations.children) {
+        if (budget.step()) yield;
+        if (localName(item) !== "Relationship" || item.attributes.Type !== relationshipType || item.attributes.TargetMode === "External") continue;
+        result.related.add(partPath(item.attributes.Target ?? "", path));
+      }
+    }
+    models.set(path, result); return result;
+  }
   const relationships = parts.get("_rels/.rels");
   if (!relationships) throw new TypeError("3MF package has no root relationships");
   const relations = yield* parseXml(new TextDecoder().decode(relationships), budget);
-  const target = relations.children.find(item => localName(item) === "Relationship" && item.attributes.Type === "http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel");
+  const target = relations.children.find(item => localName(item) === "Relationship" && item.attributes.Type === relationshipType);
   if (!target || target.attributes.TargetMode === "External") throw new TypeError("3MF package has no internal model relationship");
-  const path = decodeURIComponent(target.attributes.Target ?? "").split("/").filter(part => part && part !== ".");
-  if (path.includes("..")) throw new TypeError("invalid 3MF model path");
-  const bytes = parts.get(path.join("/"));
-  if (!bytes) throw new TypeError("3MF model part is missing");
-  const document = yield* parseXml(new TextDecoder().decode(bytes), budget);
-  if (localName(document) !== "model") throw new TypeError("invalid 3MF model");
-  const resources = document.children.find(item => localName(item) === "resources"), build = document.children.find(item => localName(item) === "build");
-  if (!resources || !build) throw new TypeError("3MF model requires resources and build items");
-  const objects = new Map<number, XmlElement>(), materials = new Map<number, { kind: "basematerials" | "colorgroup"; colors: Color[] }>(), ids = new Set<number>();
-  for (const resource of resources.children) {
-    if (budget.step()) yield;
-    const id = index(resource.attributes.id);
-    if (!id || ids.has(id)) throw new TypeError("duplicate or invalid 3MF resource id");
-    ids.add(id);
-    const kind = localName(resource);
-    if (kind === "object") objects.set(id, resource);
-    else if (kind === "basematerials" || kind === "colorgroup") {
-      const colors: Color[] = [];
-      for (const entry of resource.children) { if (budget.step()) yield; colors.push(color(entry.attributes.displaycolor ?? entry.attributes.color)); }
-      budget.allocate(colors.length, 0); materials.set(id, { kind, colors });
-    }
-  }
-  const active = new Set<number>(), cache = new Map<number, Mesh>();
-  const paint = (pid: string | undefined, selected: string | undefined, p2: string | undefined, p3: string | undefined): Color | undefined => {
+  const root = yield* model(partPath(target.attributes.Target ?? ""));
+  const build = root.document.children.find(item => localName(item) === "build");
+  if (!build) throw new TypeError("3MF model requires resources and build items");
+  const active = new Set<XmlElement>(), cache = new Map<XmlElement, Mesh>();
+  const paint = (part: ModelPart, pid: string | undefined, selected: string | undefined, p2: string | undefined, p3: string | undefined): Color | undefined => {
     if (pid === undefined) return undefined;
-    const material = materials.get(index(pid));
+    const material = part.materials.get(index(pid));
     // Native import keeps meshes with texture, composite or multi-property
     // groups, but does not apply those properties as face colors.
     if (!material) return undefined;
@@ -73,12 +115,24 @@ export function* import3mf(asset: GeometryAsset, budget: GeometryBudget): Genera
     }
     return average;
   };
-  function* assemble(items: XmlElement[]): Generator<void, Mesh> {
+  function* assemble(items: XmlElement[], part: ModelPart, ancestors: XmlElement[]): Generator<void, Mesh> {
     const result: Mesh = { dimension: 3, vertices: [], faces: [] };
     for (const item of items) {
       if (budget.step()) yield;
       if (item.attributes.printable === "0" || item.attributes.printable === "false") continue;
-      let mesh = yield* object(index(item.attributes.objectid));
+      let owner = part;
+      for (const [name, value] of Object.entries(item.attributes)) {
+        if (budget.step()) yield;
+        const colon = name.indexOf(":");
+        if (colon < 0 || name.slice(colon + 1) !== "path") continue;
+        const namespace = "xmlns:" + name.slice(0, colon);
+        const declaration = [item, ...ancestors].find(element => Object.hasOwn(element.attributes, namespace));
+        if (declaration?.attributes[namespace] !== "http://schemas.microsoft.com/3dmanufacturing/production/2015/06") continue;
+        const path = partPath(value);
+        if (!value.startsWith("/") || path !== part.path && !part.related.has(path)) throw new TypeError("3MF model reference has no internal relationship");
+        owner = yield* model(path);
+      }
+      let mesh = yield* object(owner, index(item.attributes.objectid));
       if (item.attributes.transform !== undefined) {
         const values: number[] = [], source = item.attributes.transform; let token = "";
         for (let i = 0; i <= source.length; i++) {
@@ -96,17 +150,17 @@ export function* import3mf(asset: GeometryAsset, budget: GeometryBudget): Genera
     }
     return result;
   }
-  function* object(id: number): Generator<void, Mesh> {
-    const cached = cache.get(id); if (cached) return cached;
-    const resource = objects.get(id);
+  function* object(part: ModelPart, id: number): Generator<void, Mesh> {
+    const resource = part.objects.get(id);
     if (!resource) throw new TypeError("3MF object reference is missing");
-    if (active.has(id)) throw new TypeError("recursive 3MF component reference");
+    const cached = cache.get(resource); if (cached) return cached;
+    if (active.has(resource)) throw new TypeError("recursive 3MF component reference");
     if (active.size >= 128) throw new RangeError("3MF component depth limit exceeded");
-    active.add(id);
+    active.add(resource);
     const source = resource.children.find(item => localName(item) === "mesh"), components = resource.children.find(item => localName(item) === "components");
     if (Boolean(source) === Boolean(components)) throw new TypeError("3MF object requires one mesh or component list");
     let result: Mesh = { dimension: 3, vertices: [], faces: [] };
-    if (components) result = yield* assemble(components.children.filter(item => localName(item) === "component"));
+    if (components) result = yield* assemble(components.children.filter(item => localName(item) === "component"), part, [components, resource, part.resources, part.document]);
     else {
       const vertices = source!.children.find(item => localName(item) === "vertices"), triangles = source!.children.find(item => localName(item) === "triangles");
       if (!vertices || !triangles) throw new TypeError("incomplete 3MF mesh");
@@ -121,15 +175,15 @@ export function* import3mf(asset: GeometryAsset, budget: GeometryBudget): Genera
         const p = triangle.attributes, vertices = [index(p.v1), index(p.v2), index(p.v3)];
         if (vertices.some(i => i >= result.vertices.length)) throw new TypeError("3MF triangle index out of bounds");
         const selected = p.p1 ?? resource.attributes.pindex;
-        const tint = paint(p.pid ?? resource.attributes.pid, selected, p.p2, p.p3);
+        const tint = paint(part, p.pid ?? resource.attributes.pid, selected, p.p2, p.p3);
         budget.allocate(0, 1); result.faces.push({ vertices, ...(tint ? { color: tint } : {}) });
       }
     }
-    active.delete(id); cache.set(id, result); return result;
+    active.delete(resource); cache.set(resource, result); return result;
   }
   // Like OpenSCAD, import preserves coordinate values rather than applying
   // the package's descriptive unit to the surrounding SCAD model.
-  return yield* weldMesh(yield* assemble(build.children.filter(item => localName(item) === "item")), budget);
+  return yield* weldMesh(yield* assemble(build.children.filter(item => localName(item) === "item"), root, [build, root.document]), budget);
 }
 
 export function* export3mf(mesh: Mesh, maximum: number, budget: GeometryBudget): Generator<void, Uint8Array> {

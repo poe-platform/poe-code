@@ -213,8 +213,11 @@ invalid triangle indices are rejected. AMF was removed from OpenSCAD 2026.11-RC1
 3MF import supports core meshes, components and face colors. Color-group vertex
 colors are averaged into one face color, matching OpenSCAD; base materials use
 the first property index. Texture, composite and multi-property groups retain
-their geometry without applying those materials, matching OpenSCAD. External
-model parts are not supported.
+their geometry without applying those materials, matching OpenSCAD. Build items
+and components can reference other model parts in the same archive through the
+3MF production extension. Object and material IDs remain local to their part.
+References must stay inside the archive and have an internal package relationship;
+nested components share the geometry limits.
 Like OpenSCAD, it preserves numeric coordinates even when the package specifies
 a different unit. Decompressed package parts count toward the asset-byte limit.
 Relative asset paths resolve from the SCAD file that contains the import or

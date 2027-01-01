@@ -519,48 +519,52 @@ export class Scope {
   }
 
   declareVar(name: string, options?: {functionValue?: InterpreterValue; deletable?: true}): void {
-    const definesFunction = options !== undefined && "functionValue" in options;
-    if (this.options.globalEnvironment === true) {
-      const object = this.parent?.objectEnvironment;
-      if (object === undefined) throw new TypeError("Missing global object environment.");
-      const descriptor = Object.getOwnPropertyDescriptor(object, name);
-      if (definesFunction || descriptor === undefined) {
-        const attributes = definesFunction && descriptor?.configurable === false
-          ? {value: options.functionValue}
-          : {value: options?.functionValue, writable: true, enumerable: true, configurable: options?.deletable === true};
-        if (!Reflect.defineProperty(object, name, attributes)) throw new TypeError(`Cannot declare global '${name}'.`);
+    let scope: Scope = this;
+    for (;;) {
+      const definesFunction = options !== undefined && "functionValue" in options;
+      if (scope.options.globalEnvironment === true) {
+        const object = scope.parent?.objectEnvironment;
+        if (object === undefined) throw new TypeError("Missing global object environment.");
+        const descriptor = Object.getOwnPropertyDescriptor(object, name);
+        if (definesFunction || descriptor === undefined) {
+          const attributes = definesFunction && descriptor?.configurable === false
+            ? {value: options.functionValue}
+            : {value: options?.functionValue, writable: true, enumerable: true, configurable: options?.deletable === true};
+          if (!Reflect.defineProperty(object, name, attributes)) throw new TypeError(`Cannot declare global '${name}'.`);
+        }
+        return;
       }
-      return;
-    }
-    const boundary = this.options.functionBoundary === true ? this : this.parent;
-    if (boundary === undefined) {
-      throw new Error("Cannot declare var without a function boundary.");
-    }
-    if (boundary !== this) {
-      boundary.declareVar(name, options);
-      return;
-    }
-
-    const existing = this.#bindings.get(name);
-    if (existing?.kind === "var") {
-      if (definesFunction) {
-        this.writeBindingValue(existing, options.functionValue);
-        this.trackReplacement(name, existing);
+      const boundary = scope.options.functionBoundary === true ? scope : scope.parent;
+      if (boundary === undefined) {
+        throw new Error("Cannot declare var without a function boundary.");
       }
+      if (boundary !== scope) {
+        scope = boundary;
+        continue;
+      }
+
+      const existing = scope.#bindings.get(name);
+      if (existing?.kind === "var") {
+        if (definesFunction) {
+          scope.writeBindingValue(existing, options.functionValue);
+          scope.trackReplacement(name, existing);
+        }
+        return;
+      }
+      if (existing !== undefined) {
+        throw new Error(`Cannot redeclare binding '${name}' in the same scope.`);
+      }
+
+      scope.#bindings.set(name, {
+        __proto__: null,
+        kind: "var",
+        ...(options?.deletable ? {deletable: true} : {}),
+        value: options?.functionValue
+      });
+      if (options !== undefined && isChargedBindingValue(options.functionValue)) scope.#bindingDataRoot = undefined;
+      if (options !== undefined) scope.trackReplacement(name, scope.#bindings.get(name)!);
       return;
     }
-    if (existing !== undefined) {
-      throw new Error(`Cannot redeclare binding '${name}' in the same scope.`);
-    }
-
-    this.#bindings.set(name, {
-      __proto__: null,
-      kind: "var",
-      ...(options?.deletable ? {deletable: true} : {}),
-      value: options?.functionValue
-    });
-    if (options !== undefined && isChargedBindingValue(options.functionValue)) this.#bindingDataRoot = undefined;
-    if (options !== undefined) this.trackReplacement(name, this.#bindings.get(name)!);
   }
 
   canDeclareGlobalVar(name: string): boolean {
@@ -585,47 +589,51 @@ export class Scope {
   }
 
   validateEvalGlobalDeclarations(names: ReadonlySet<string>, functions: ReadonlySet<string>): void {
-    if (this.options.globalEnvironment === true) {
-      const object = this.parent?.objectEnvironment;
-      if (object === undefined) throw new TypeError("Missing global object environment.");
-      for (const name of names) {
-        const descriptor = Object.getOwnPropertyDescriptor(object, name);
-        if (descriptor === undefined ? !Object.isExtensible(object)
-          : functions.has(name) && descriptor.configurable !== true &&
-            (!("value" in descriptor) || descriptor.writable !== true || descriptor.enumerable !== true))
-          throw new TypeError(`Cannot declare global '${name}'.`);
+    for (let scope: Scope | undefined = this; scope !== undefined; scope = scope.parent) {
+      if (scope.options.globalEnvironment === true) {
+        const object = scope.parent?.objectEnvironment;
+        if (object === undefined) throw new TypeError("Missing global object environment.");
+        for (const name of names) {
+          const descriptor = Object.getOwnPropertyDescriptor(object, name);
+          if (descriptor === undefined ? !Object.isExtensible(object)
+            : functions.has(name) && descriptor.configurable !== true &&
+              (!("value" in descriptor) || descriptor.writable !== true || descriptor.enumerable !== true))
+            throw new TypeError(`Cannot declare global '${name}'.`);
+        }
+        return;
       }
-    } else if (!this.isFunctionBoundary()) {
-      this.parent?.validateEvalGlobalDeclarations(names, functions);
+      if (scope.isFunctionBoundary()) return;
     }
   }
 
   findEvalVarConflict(names: ReadonlySet<string>): string | undefined {
-    for (const name of names) {
-      const kind = this.getOwnBindingKind(name);
-      if (kind !== undefined && kind !== "var" && this.options.simpleCatchParameter !== name) {
-        return name;
+    for (let scope: Scope | undefined = this; scope !== undefined; scope = scope.parent) {
+      for (const name of names) {
+        const kind = scope.getOwnBindingKind(name);
+        if (kind !== undefined && kind !== "var" && scope.options.simpleCatchParameter !== name) {
+          return name;
+        }
       }
+      if (scope.isFunctionBoundary() || scope.options.globalEnvironment === true) return undefined;
     }
-    if (!this.isFunctionBoundary() && this.options.globalEnvironment !== true)
-      return this.parent?.findEvalVarConflict(names);
     return undefined;
   }
 
   assignVar(name: string, value: InterpreterValue,
     setProperty: (object: SandboxObject, key: string, value: InterpreterValue) => void | Promise<void>
   ): void | Promise<void> {
-    if (this.options.globalEnvironment === true) {
-      const object = this.parent?.objectEnvironment;
-      if (object === undefined) throw new TypeError("Missing global object environment.");
-      return setProperty(object, name, value);
+    for (let scope: Scope | undefined = this; scope !== undefined; scope = scope.parent) {
+      if (scope.options.globalEnvironment === true) {
+        const object = scope.parent?.objectEnvironment;
+        if (object === undefined) throw new TypeError("Missing global object environment.");
+        return setProperty(object, name, value);
+      }
+      if (scope.isFunctionBoundary()) {
+        scope.assignOwnBinding(name, value, false);
+        return;
+      }
     }
-    if (this.isFunctionBoundary()) {
-      this.assignOwnBinding(name, value, false);
-      return;
-    }
-    if (this.parent === undefined) throw new Error("Cannot assign var without a function boundary.");
-    return this.parent.assignVar(name, value, setProperty);
+    throw new Error("Cannot assign var without a function boundary.");
   }
 
   predeclare(name: string, kind: VariableDeclarationKind): void {

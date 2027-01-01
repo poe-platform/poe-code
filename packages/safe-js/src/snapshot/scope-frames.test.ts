@@ -55,6 +55,23 @@ it("accepts deep parents even when ancestors were allocated by earlier roots", (
   expect(() => allocateGuestScopes(frames, new Budget())).not.toThrow();
 });
 
+it("resolves var declarations and eval conflicts through deeply restored parents", () => {
+  const frames = new Map<number, Frame>();
+  for (let id = 1; id <= 16385; id++) frames.set(id, frame(id === 1 ? undefined : id - 1));
+  const root = frames.get(1)!;
+  root.bindings = [["locked", 0]];
+  root.cells = [{kind: "let", initialized: true, value: 1}];
+  const budget = new Budget();
+  const scopes = allocateGuestScopes(frames, budget);
+  hydrateGuestScopes(frames, scopes, value => typeof value === "number" ? value : undefined, budget);
+  const inner = scopes.get(16385)!;
+  inner.declareVar("fresh", {functionValue: 42});
+  inner.assignVar("fresh", 43, () => {throw new Error("Unexpected global setter");});
+  expect(scopes.get(1)!.lookup("fresh")).toMatchObject({kind: "var", value: 43});
+  expect(inner.findEvalVarConflict(new Set(["fresh", "locked"]))).toBe("locked");
+  expect(() => inner.validateEvalGlobalDeclarations(new Set(["fresh"]), new Set())).not.toThrow();
+});
+
 it("meters scope allocation work", () => {
   expect(() => allocateGuestScopes(new Map([[1, frame()], [2, frame(1)]]), new Budget({ maxSteps: 1 }))).toThrow("steps: 2 > 1");
 });

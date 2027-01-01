@@ -4,6 +4,7 @@ import { instructionText } from "./instruction-display.js";
 import { elementPins } from "./geometry.js";
 import { scopeSpectrum } from "./scope-spectrum.js";
 import { scopeMeasurement } from "./scope-measurement.js";
+import { scopeStatistics } from "./scope-statistics.js";
 
 const identityDrawingStyle = Object.freeze({ styleSvg: (svg: string) => svg });
 
@@ -1208,7 +1209,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     const plots = scope.plots.map((plot, plotIndex) => ({ plot, plotIndex,
       unit: scopeMeasurement(circuit.elements[plot.element]!, state.elements[plot.element]!, plot.value).unit }))
       .filter(({ unit }) => scope.flags & 64 || (unit === "A" ? scope.flags & 1 : unit === "V" ? scope.flags & 2 : true));
-    return { scope, index, plots, height: scope.flags & 64 ? 252 : 202 + Math.ceil(plots.length / legendColumns) * 16 + (scope.flags & 1024 ? 20 : 0) };
+    return { scope, index, plots, height: scope.flags & 64 ? 252 : 202 + Math.ceil(plots.length / legendColumns) * 16 + (scope.flags & 1024 ? 20 : 0) + (scope.flags & 0xc000 ? 16 : 0) };
   });
   const laidOut = [];
   for (let group = 0; group < positions.length; group++) {
@@ -1311,6 +1312,8 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     if (!embedded) emit(`<rect x="${f(x)}" y="${f(y)}" width="${f(panelWidth)}" height="${f(panelHeight)}" rx="8" fill="${palette.surface}" stroke="${palette.border}"/>`);
     if (!embedded) emit(text(x + 16, y + 22, scope.label || `${circuit.elements[scope.element]!.kind} · ${scope.element + 1}`, palette.text, 12, "start"));
     const primary = plots[0];
+    const statistics = primary && history && scope.flags & 0xc000 ? scopeStatistics(history, primary.plotIndex, slots) : undefined;
+    const reading = statistics && primary ? primary.unit === "W" ? `Mean ${formatQuantity(statistics.average, "W")}` : `RMS ${formatQuantity(statistics.rms, primary.unit)}` : "";
     const max = primary ? Math.max(samples.length < slots ? 0 : -Infinity, ...samples.map(sample => sample.maximum[primary.plotIndex]!)) : 0;
     const min = primary ? Math.min(samples.length < slots ? 0 : Infinity, ...samples.map(sample => sample.minimum[primary.plotIndex]!)) : 0;
     if (!embedded && primary) {
@@ -1373,6 +1376,10 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       emit(text(1, 8, `max ${formatQuantity(max, primary.unit)}`, palette.muted, 8, "start"));
     if (embedded && plotWidth >= 80 && plotHeight >= 16 && primary && scope.flags & 256)
       emit(text(1, plotHeight - 2, `min ${formatQuantity(min, primary.unit)}`, palette.muted, 8, "start"));
+    if (embedded && plotWidth >= 160 && plotHeight >= 48 && statistics) {
+      if (scope.flags & 0x4000) emit(text(1, 20, reading, palette.muted, 8, "start"));
+      if (scope.flags & 0x8000) emit(text(1, 32, `Duty cycle ${statistics.duty}%`, palette.muted, 8, "start"));
+    }
     emit("</svg>");
     if (embedded) { emit("</g>"); continue; }
     if (scope.flags & 1024) {
@@ -1381,10 +1388,15 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       emit(text(x + panelWidth - 16, y + 174, formatQuantity(nyquist, "Hz"), palette.muted, 10, "end"));
       emit(text(x + panelWidth / 2, y + 174, scope.flags & 65536 ? "Spectrum · −80 dB to 0 dB" : "Spectrum · normalized", dark ? "#fb923c" : "#c2410c", 10));
     }
+    if (statistics) {
+      const top = y + 178 + (scope.flags & 1024 ? 20 : 0);
+      if (scope.flags & 0x4000) emit(text(x + 16, top, reading, palette.muted, 10, "start"));
+      if (scope.flags & 0x8000) emit(text(x + panelWidth - 16, top, `Duty cycle ${statistics.duty}%`, palette.muted, 10, "end"));
+    }
     for (const [trace, { plot, unit }] of plots.entries()) {
       const color = plots.length === 1 && unit === "A" ? colors[1]! : colors[trace % colors.length]!;
       emit(text(x + 16 + trace % legendColumns * (panelWidth - 32) / legendColumns,
-        y + 178 + (scope.flags & 1024 ? 20 : 0) + Math.floor(trace / legendColumns) * 16,
+        y + 178 + (scope.flags & 1024 ? 20 : 0) + (scope.flags & 0xc000 ? 16 : 0) + Math.floor(trace / legendColumns) * 16,
         `${unit === "A" ? "I" : unit === "V" ? "V" : unit === "W" ? "P" : "R"}${plot.element + 1}${plot.flags & 1 ? " AC" : ""} · ${formatQuantity(ranges[trace]! / 4, `${unit}/div`)}`, color, 10, "start"));
     }
     if (plots.length) {

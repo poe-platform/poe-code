@@ -56,7 +56,9 @@ export function* import3mf(asset: GeometryAsset, budget: GeometryBudget): Genera
   const paint = (pid: string | undefined, selected: string | undefined, p2: string | undefined, p3: string | undefined): Color | undefined => {
     if (pid === undefined) return undefined;
     const material = materials.get(index(pid));
-    if (!material) throw new TypeError("unsupported 3MF material resource");
+    // Native import keeps meshes with texture, composite or multi-property
+    // groups, but does not apply those properties as face colors.
+    if (!material) return undefined;
     const result = material.colors[index(selected)];
     if (!result) throw new TypeError("3MF material index out of bounds");
     if (material.kind === "basematerials") return result;

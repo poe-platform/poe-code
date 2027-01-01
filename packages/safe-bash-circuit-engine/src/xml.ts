@@ -38,7 +38,7 @@ function readRecords(root: XmlElement, limits: CircuitLimits, models: Map<string
   const aliases: Readonly<Record<string, string>> = {
     VCVS: "212", VCCS: "213", OTA: "402",
     Scope: "403", Triac: "206", Diac: "203", SCR: "177", Triode: "173", tt: "169",
-    Lamp: "181", RingCounter: "163",
+    Lamp: "181", RingCounter: "163", Timer: "165",
     TunnelDiode: "175", Varactor: "176", Latch: "168", DAC: "166", ADC: "167", mux: "184", dmux: "185", ssd: "157", SparkGap: "187", Ammeter: "370", PhaseComp: "161", VCO: "158", And: "150", Nand: "151", Or: "152", Nor: "153", Xor: "154", DFlipFlop: "155", TFlipFlop: "193", JKFlipFlop: "156", LED: "162", VarRail: "172", sw: "170", as: "159", as2: "160", pt: "174", CC2: "179", tl: "171", dd: "419", ctr: "164", aout: "211", rl: "178", Schmitt: "182", InvertingSchmitt: "183"
   };
   const relayModels = new Map<string, { flags: number; params: string[] }>();
@@ -247,7 +247,7 @@ function readRecords(root: XmlElement, limits: CircuitLimits, models: Map<string
       params = [modelName];
     } else if (name === "VCVS" || name === "VCCS") params = [get("ic", "2"), get("ex", ".1*(a-b)")];
     else if (name === "cv" || name === "ci") params = [get("ex", name === "cv" ? "v(in)" : ".001*v(in)")];
-    else if (["w", "g", "O", "b", "Line", "VCO", "PhaseComp", "TunnelDiode"].includes(name)) {
+    else if (["w", "g", "O", "b", "Line", "VCO", "PhaseComp", "TunnelDiode", "Timer"].includes(name)) {
       params = [];
       if (name === "g") get("sy");
       if (name === "O") get("sc");

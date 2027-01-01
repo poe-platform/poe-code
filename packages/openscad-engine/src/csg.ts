@@ -575,18 +575,32 @@ export function* booleanMesh(operation: "union" | "difference" | "intersection",
   }
   if (separatingAxis !== undefined && operation !== "union") return operation === "difference" ? left : { dimension: 3, vertices: [], faces: [] };
   if (separatingAxis !== undefined) {
-    budget.allocate(left.vertices.length + right.vertices.length, left.faces.length + right.faces.length);
-    const result: Mesh = { dimension: 3, vertices: [...left.vertices, ...right.vertices], faces: [...left.faces], closed: true };
-    for (const face of right.faces) {
-      if (budget.step(face.vertices.length)) yield;
-      result.faces.push({ ...face, vertices: face.vertices.map(i => i + left.vertices.length) });
-    }
     const normal: Vec3 = [0, 0, 0]; normal[separatingAxis] = 1;
     const leftFirst = aBounds.max[separatingAxis] < bBounds.min[separatingAxis];
     const lower = leftFirst ? aBounds : bBounds, upper = leftFirst ? bBounds : aBounds;
     const distance = lower.max[separatingAxis] + (upper.min[separatingAxis] - lower.max[separatingAxis]) / 2;
-    separatedUnions.set(result, { plane: { normal, distance }, clearance: Math.min(distance - lower.max[separatingAxis], upper.min[separatingAxis] - distance), front: leftFirst ? right : left, back: leftFirst ? left : right });
-    return result;
+    return yield* separatedMesh(left, right, { normal, distance }, Math.min(distance - lower.max[separatingAxis], upper.min[separatingAxis] - distance), !leftFirst, budget);
+  }
+  const separated = separatedUnions.get(left);
+  if (separated) {
+    // A solid wholly on one side cannot change the other component. Routing
+    // it there preserves positive gaps narrower than the clipping tolerance.
+    let front = true, back = true, clearance = separated.clearance;
+    for (const point of right.vertices) {
+      if (budget.step()) yield;
+      const distance = dot(separated.plane.normal, point) - separated.plane.distance;
+      front &&= distance >= 0;
+      back &&= distance <= 0;
+      clearance = Math.min(clearance, Math.abs(distance));
+      if (!front && !back) break;
+    }
+    if (front || back) {
+      const changed = yield* booleanMesh(operation, front ? separated.front : separated.back, right, budget, onInvalid);
+      if (operation === "intersection") return changed;
+      const unchanged = front ? separated.back : separated.front;
+      if (!changed.faces.length) return unchanged;
+      return yield* separatedMesh(front ? changed : unchanged, front ? unchanged : changed, separated.plane, clearance, true, budget);
+    }
   }
   // An oversized cutter must not erase the smaller operand's features. Use
   // the smaller solid's extent, retaining the coordinate precision floor.
@@ -641,6 +655,17 @@ export function* booleanMesh(operation: "union" | "difference" | "intersection",
     classifier.bounds = meshBounds(result);
     classifiers.set(result, classifier);
   }
+  return result;
+}
+
+function* separatedMesh(first: Mesh, second: Mesh, plane: Plane, clearance: number, firstIsFront: boolean, budget: GeometryBudget): Generator<void, Mesh> {
+  budget.allocate(first.vertices.length + second.vertices.length, first.faces.length + second.faces.length);
+  const result: Mesh = { dimension: 3, vertices: [...first.vertices, ...second.vertices], faces: [...first.faces], closed: true };
+  for (const face of second.faces) {
+    if (budget.step(face.vertices.length)) yield;
+    result.faces.push({ ...face, vertices: face.vertices.map(i => i + first.vertices.length) });
+  }
+  separatedUnions.set(result, { plane, clearance, front: firstIsFront ? first : second, back: firstIsFront ? second : first });
   return result;
 }
 

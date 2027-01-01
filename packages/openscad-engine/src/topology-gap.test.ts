@@ -51,3 +51,52 @@ test.each(["difference", "intersection"])("repairs rounded intersections from a 
   }
   expect([...balances.values()].filter(balance => balance !== 0)).toEqual([]);
 });
+
+test.each([Number.EPSILON, 1e-14, 1e-10, 1e-8])("keeps a nested union closed across a %s gap", async gap => {
+  const source = `union(){union(){cube(1);translate([${1 + gap},0,0])cube(1);}translate([-.5,.8,0])cube([1.5,.2,2]);}`;
+  const result = await buildGeometry((await evaluateScad(source)).scene);
+  if (result?.dimension !== 3) throw new Error("Expected a solid");
+  expect(meshVolume(result)).toBeCloseTo(2.4, 10);
+  const balances = new Map<string, number>();
+  for (const face of result.faces) for (let i = 0; i < face.vertices.length; i++) {
+    const a = face.vertices[i]!, b = face.vertices[(i + 1) % face.vertices.length]!;
+    const key = `${Math.min(a, b)},${Math.max(a, b)}`;
+    balances.set(key, (balances.get(key) ?? 0) + (a < b ? 1 : -1));
+  }
+  expect([...balances.values()].filter(balance => balance !== 0)).toEqual([]);
+});
+
+test.each([
+  { transform: "translate([5,-7,3])", determinant: 1 },
+  { transform: "rotate([17,23,31])", determinant: 1 },
+  { transform: "scale([.5,2,3])", determinant: 3 },
+  { transform: "mirror([1,0,0])", determinant: 1 },
+  { transform: "multmatrix([[1,.25,0,0],[0,1,.5,0],[0,0,1,0],[0,0,0,1]])", determinant: 1 },
+].flatMap(row => [
+  { ...row, operation: "union", volume: 2.4 },
+  { ...row, operation: "difference", volume: 1.8 },
+  { ...row, operation: "intersection", volume: .2 },
+]))("retains a positive gap through $transform and $operation", async ({ transform, determinant, operation, volume }) => {
+  const source = `${operation}(){${transform}union(){cube(1);translate([1.0000000001,0,0])cube(1);}${transform}translate([-.5,.8,0])cube([1.5,.2,2]);}`;
+  const result = await buildGeometry((await evaluateScad(source)).scene);
+  if (result?.dimension !== 3) throw new Error("Expected a solid");
+  expect(meshVolume(result) / determinant).toBeCloseTo(volume, 9);
+  const balances = new Map<string, number>();
+  for (const face of result.faces) for (let i = 0; i < face.vertices.length; i++) {
+    const a = face.vertices[i]!, b = face.vertices[(i + 1) % face.vertices.length]!;
+    const key = `${Math.min(a, b)},${Math.max(a, b)}`;
+    balances.set(key, (balances.get(key) ?? 0) + (a < b ? 1 : -1));
+  }
+  expect([...balances.values()].filter(balance => balance !== 0)).toEqual([]);
+});
+
+test.each([
+  { operation: "union", volume: 2.4 },
+  { operation: "difference", volume: .4 },
+  { operation: "intersection", volume: .2 },
+])("routes a separated right operand through $operation", async ({ operation, volume }) => {
+  const source = `${operation}(){translate([-.5,.8,0])cube([1.5,.2,2]);union(){cube(1);translate([1.0000000001,0,0])cube(1);}}`;
+  const result = await buildGeometry((await evaluateScad(source)).scene);
+  if (result?.dimension !== 3) throw new Error("Expected a solid");
+  expect(meshVolume(result)).toBeCloseTo(volume, 9);
+});

@@ -2787,12 +2787,14 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         const value = record(reference(raw, ["object"]).entries), fieldPhase = String(value.phase);
         fields(value, ["phase", "cursor"], ["current", "property", "conversion"]);
         const cursor = integer(value.cursor);
-        if (!["get", "convert", "string", "text", "done"].includes(fieldPhase) || key === "relativeTo" && fieldPhase !== "get" && !(round && fieldPhase === "done"))
+        if (!["get", "convert", "string", "text", "zone", "done"].includes(fieldPhase) || key === "relativeTo" && fieldPhase !== "get" && !(round && fieldPhase === "done"))
           throw new TypeError("Invalid Duration total field phase.");
         if (fieldPhase === "text" && (!["monthCode", "offset", "timeZone"].includes(key) || typeof value.current !== "string" || cursor > value.current.length) ||
             fieldPhase === "string" && (!["unit", "era", "largestUnit", "roundingMode", "smallestUnit"].includes(key) || cursor !== 0 || !Object.hasOwn(value, "current") ||
               value.current !== null && typeof value.current === "object" && !["undefined", "bigint", "number"].includes(String(record(value.current).kind))))
           throw new TypeError("Invalid Duration total string progress.");
+        if (fieldPhase === "zone" && (key !== "timeZone" || cursor !== 0 || typeof value.current !== "string" || value.current.length === 0 || node.call !== undefined))
+          throw new TypeError("Invalid saved time zone admission.");
         if (fieldPhase === "done" && key !== "relativeTo" && !absent(value.current)) {
           if (["unit", "era", "monthCode", "offset", "timeZone", "largestUnit", "roundingMode", "smallestUnit"].includes(key) ? typeof value.current !== "string"
             : typeof value.current !== "number" || !Number.isInteger(value.current) || (key === "day" || key === "month") && value.current <= 0)
@@ -5949,17 +5951,19 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (!["partial", "fields", "options"].includes(phase)) throw new TypeError("Unexpected Temporal field read.");
         const field = record(reference(progress.field, ["object"]).entries);
         fields(field, ["phase", "cursor"], ["current", "property", "conversion"]);
-        if (!["get", "convert", "string", "text", "done"].includes(String(field.phase)) || phase === "partial" && field.phase !== "get")
+        if (!["get", "convert", "string", "text", "zone", "done"].includes(String(field.phase)) || phase === "partial" && field.phase !== "get")
           throw new TypeError("Invalid Temporal field phase.");
         integer(field.cursor);
         const key = (phase === "options" ? optionKeys : phase === "partial" ? ["calendar", "timeZone"] : inputKeys)[Number(progress.index)];
-        if (key === undefined || node.call !== undefined && (field.phase === "string" || field.phase === "text" || field.phase === "done"))
+        if (key === undefined || node.call !== undefined && (field.phase === "string" || field.phase === "text" || field.phase === "zone" || field.phase === "done"))
           throw new TypeError("Invalid active Temporal field.");
         if (field.phase === "string" && (phase !== "options" && key !== "era" || field.cursor !== 0 || !Object.hasOwn(field, "current") ||
             field.current !== null && typeof field.current === "object" && !["undefined", "bigint", "number"].includes(String(record(field.current).kind))))
           throw new TypeError("Invalid Temporal string primitive.");
         if (field.phase === "text" && (phase !== "fields" || !["monthCode", "offset", "timeZone"].includes(key)))
           throw new TypeError("Unexpected Temporal field text phase.");
+        if (field.phase === "zone" && (phase !== "fields" || key !== "timeZone" || field.cursor !== 0 || typeof field.current !== "string" || field.current.length === 0))
+          throw new TypeError("Invalid saved time zone admission.");
         if (field.phase === "done" && !absent(field.current)) {
           if (phase === "options" || ["era", "monthCode", "offset", "timeZone"].includes(key) ? typeof field.current !== "string"
             : typeof field.current !== "number" || !Number.isInteger(field.current) || (key === "day" || key === "month") && field.current <= 0)

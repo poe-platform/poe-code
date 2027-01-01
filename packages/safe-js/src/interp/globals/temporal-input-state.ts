@@ -10,7 +10,7 @@ import type { SandboxCallContext, SandboxValue } from "../values.js";
 import type { TemporalCalendarState } from "./temporal-calendar-identifier.js";
 
 export type TemporalFieldState = {
-  phase: "get" | "convert" | "string" | "text" | "done";
+  phase: "get" | "convert" | "string" | "text" | "zone" | "done";
   current?: SandboxValue;
   property?: PropertyOperationState;
   conversion?: PrimitiveConversionState;
@@ -89,13 +89,23 @@ export async function readTemporalInputField(input: SandboxValue, key: string, b
   if (state.phase === "text") {
     const text = state.current as string;
     while (state.cursor < text.length) { budget.visitNode(); state.cursor++; }
-    if (key === "timeZone") state.current = budget.allocateString(new Backend.ZonedDateTime(0n, parseTemporalTimeZoneString(text)).timeZoneId);
+    if (key === "timeZone") state.current = new Backend.ZonedDateTime(0n, parseTemporalTimeZoneString(text)).timeZoneId;
     else if (key === "offset") validateTemporalOffset(text);
     else {
       const digits = text.slice(1, 3);
       if ((text.length !== 3 && !(text.length === 4 && text[3] === "L")) || text[0] !== "M" ||
           [...digits].some(char => char < "0" || char > "9") || (digits === "00" && text.length === 3))
         throw new RangeError("Invalid month code.");
+    }
+    state.phase = key === "timeZone" ? "zone" : "done";
+    if (state.phase === "zone") state.cursor = 0;
+  }
+  if (state.phase === "zone") {
+    try {budget.allocateString(state.current as string);}
+    catch (error) {
+      const owner = context?.reflectionFrame?.state as unknown as (TemporalInputState & {input?: TemporalInputState}) | undefined;
+      if ((owner?.field === state || owner?.input?.field === state) && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+      throw error;
     }
     state.phase = "done";
   }

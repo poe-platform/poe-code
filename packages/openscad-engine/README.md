@@ -291,6 +291,9 @@ background to a second color; both renderers interpolate at pixel centers.
 The PNG renderer composites translucent surfaces in depth order at each pixel.
 Retained transparency samples count against `maxVertices`, and sorting counts
 against `maxOperations`.
+HTML export splits translucent surfaces into a spatial tree so their drawing
+order remains correct when you orbit or change projection. The extra geometry
+uses the same vertex, face and operation limits as other geometry work.
 `cutColor` selects a separate fallback for surfaces created by subtraction.
 Explicit model colors take precedence over both fallback colors. `maxPixels` defaults to 16,777,216;
 model and HTML exports accept `maxOutputBytes` (128 MiB by default), as does

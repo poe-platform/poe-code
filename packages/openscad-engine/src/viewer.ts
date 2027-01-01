@@ -1,11 +1,12 @@
 import type { axisPixels } from "./axes.js";
+import type { SurfaceOrderNode } from "./csg.js";
 
 /** Embedded verbatim in exported HTML. Keep this function self-contained. */
 export async function mountViewer(guides: typeof axisPixels): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>("canvas")!;
   const status = document.querySelector<HTMLElement>("#status")!;
   const data = JSON.parse(document.querySelector("#model")!.textContent!) as {
-    axes: boolean; scales: boolean; axesColor: number[]; origin: number[]; vertices: string[]; lineVertices: number; edgeVertices: number; ranges: { start: number; count: number; kind: string }[]; radius: number; bounds: { min: number[]; max: number[] }; flat: boolean; lighting: boolean; background: [number, number, number, number]; backgroundBottom: [number, number, number, number];
+    axes: boolean; scales: boolean; axesColor: number[]; origin: number[]; vertices: string[]; lineVertices: number; edgeVertices: number; ranges: { start: number; count: number; kind: string; tree?: SurfaceOrderNode[] }[]; radius: number; bounds: { min: number[]; max: number[] }; flat: boolean; lighting: boolean; background: [number, number, number, number]; backgroundBottom: [number, number, number, number];
     view: { target: number[]; right: number[]; up: number[]; eye: number[]; distance: number; height?: number; fieldOfView: number; perspective: boolean; custom: boolean };
   };
   const gl = canvas.getContext("webgl", { antialias: true, alpha: true, stencil: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
@@ -138,6 +139,18 @@ export async function mountViewer(guides: typeof axisPixels): Promise<void> {
     gl.uniform1f(uniform("lighting"), data.lighting ? 1 : 0); gl.uniform1f(uniform("contours"), 0);
     for (const range of data.ranges) {
       if (range.kind === "main") gl.drawArrays(gl.TRIANGLES, range.start, range.count);
+      else if (range.tree) {
+        const pending: { index: number; draw?: boolean }[] = range.tree.length ? [{ index: 0 }] : [];
+        while (pending.length) {
+          const { index, draw } = pending.pop()!, node = range.tree[index]!;
+          if (draw) { if (node.count) gl.drawArrays(gl.TRIANGLES, node.start, node.count); continue; }
+          const side = node.normal.reduce((sum, value, axis) => sum + value * (perspective ? data.view.target[axis]! + viewEye[axis]! * distance : viewEye[axis]!), 0) - (perspective ? node.distance : 0);
+          const near = side >= 0 ? node.front : node.back, far = side >= 0 ? node.back : node.front;
+          if (near !== undefined) pending.push({ index: near });
+          pending.push({ index, draw: true });
+          if (far !== undefined) pending.push({ index: far });
+        }
+      }
       else {
         gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT); gl.drawArrays(gl.TRIANGLES, range.start, range.count);
         gl.cullFace(gl.BACK); gl.drawArrays(gl.TRIANGLES, range.start, range.count); gl.disable(gl.CULL_FACE);

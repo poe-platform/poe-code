@@ -1,7 +1,7 @@
 import { constructionTolerance, vertexTolerance, cross, dot, meshBounds, normalize, subtract, transformMesh, type Color, type Matrix, type Mesh, type Vec3 } from "./mesh.js";
 import type { GeometryBudget } from "./geometry-budget.js";
 import { cube } from "./primitives.js";
-import { conformMesh, repairWinding } from "./topology.js";
+import { conformMesh, repairWinding, triangulateFace } from "./topology.js";
 
 interface Plane { normal: Vec3; distance: number }
 interface Polygon { points: Vec3[]; plane: Plane; color?: Color; cut?: boolean }
@@ -480,6 +480,42 @@ function* meshTree(mesh: Mesh, epsilon: number, budget: GeometryBudget): Generat
     if (i + 1 < faces.length) { node.back = { polygons: [] }; node = node.back; }
   }
   return root;
+}
+
+export interface SurfaceOrderNode { normal: Vec3; distance: number; start: number; count: number; front?: number; back?: number }
+
+/** Split intersecting surfaces once; viewers can traverse either side first. */
+export function* surfaceOrder(mesh: Mesh, budget: GeometryBudget): Generator<void, { mesh: Mesh; nodes: SurfaceOrderNode[] }> {
+  const triangles: Polygon[] = [];
+  for (const face of mesh.faces) for (const triangle of yield* triangulateFace(mesh, face, budget)) {
+    if (budget.step()) yield;
+    const points = triangle.vertices.map(i => mesh.vertices[i]!), plane = polygonPlane(points);
+    if (plane) triangles.push({ points, plane, ...(face.color ? { color: face.color } : {}), ...(face.cut ? { cut: true } : {}) });
+  }
+  const root: BspNode = { polygons: [] };
+  const bounds = meshBounds(mesh), scale = Math.max(...subtract(bounds.max, bounds.min));
+  const epsilon = Math.max(constructionTolerance.get(mesh.vertices) ?? 0, scale * 1e-12,
+    ...[...bounds.min, ...bounds.max].map(value => Math.abs(value) * Number.EPSILON * 16));
+  yield* build(root, triangles, epsilon, budget);
+  const result: Mesh = { dimension: 3, vertices: [], faces: [] }, ordered: BspNode[] = [], indices = new Map<BspNode, number>();
+  for (const node of nodes(root)) {
+    if (budget.step()) yield;
+    if (node.plane) { indices.set(node, ordered.length); ordered.push(node); }
+  }
+  const order: SurfaceOrderNode[] = [];
+  for (const node of ordered) {
+    const start = result.vertices.length;
+    for (const polygon of node.polygons) for (let i = 1; i + 1 < polygon.points.length; i++) {
+      if (budget.step()) yield;
+      budget.allocate(3, 1);
+      const index = result.vertices.length;
+      result.vertices.push(polygon.points[0]!, polygon.points[i]!, polygon.points[i + 1]!);
+      result.faces.push({ vertices: [index, index + 1, index + 2], ...(polygon.color ? { color: polygon.color } : {}), ...(polygon.cut ? { cut: true } : {}) });
+    }
+    order.push({ ...node.plane!, start, count: result.vertices.length - start,
+      ...(node.front ? { front: indices.get(node.front)! } : {}), ...(node.back ? { back: indices.get(node.back)! } : {}) });
+  }
+  return { mesh: result, nodes: order };
 }
 
 function* retainClassifier(tree: BspNode, budget: GeometryBudget): Generator<void, Classifier> {

@@ -19,6 +19,9 @@ export const constructionTolerance = new WeakMap<Vec3[], number>();
 // Seam refinement can move one boundary within a broader tolerance without
 // changing the precision of the mesh's unrelated faces or positive gaps.
 export const faceTolerance = new WeakMap<Face, number>();
+// A shallow plane crossing amplifies arithmetic error along its edge. Keep
+// that local uncertainty for seam repair without widening unrelated surfaces.
+export const vertexTolerance = new WeakMap<Vec3, number>();
 
 export function subtract(a: Vec3, b: Vec3): Vec3 { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
 export function dot(a: Vec3, b: Vec3): number { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
@@ -52,19 +55,21 @@ export function meshVolume(mesh: Mesh): number {
 /** Affine matrix stored as three columns followed by the translation vector. */
 export function* transformMesh(mesh: Mesh, matrix: Matrix, budget: GeometryBudget): Generator<void, Mesh> {
   budget.allocate(mesh.vertices.length, 0);
+  const rows = Math.max(...[0, 1, 2].map(axis => Math.abs(matrix[0][axis]!) + Math.abs(matrix[1][axis]!) + Math.abs(matrix[2][axis]!)));
+  const columns = Math.max(...matrix.slice(0, 3).map(column => column.reduce((sum, value) => sum + Math.abs(value), 0)));
+  const amplification = Math.sqrt(rows * columns);
   const vertices: Vec3[] = [];
   for (const point of mesh.vertices) {
     if (budget.step()) yield;
     const transformed: Vec3 = [0, 0, 0];
     for (const axis of [0, 1, 2] as const) transformed[axis] = matrix[0][axis] * point[0] + matrix[1][axis] * point[1] + matrix[2][axis] * point[2] + matrix[3][axis];
     if (!transformed.every(Number.isFinite)) throw new RangeError("non-finite transformed geometry");
+    const precision = vertexTolerance.get(point);
+    if (precision !== undefined) vertexTolerance.set(transformed, precision * amplification);
     vertices.push(transformed);
   }
   const reflected = dot(matrix[0], cross(matrix[1], matrix[2])) < 0;
   const tolerance = constructionTolerance.get(mesh.vertices);
-  const rows = Math.max(...[0, 1, 2].map(axis => Math.abs(matrix[0][axis]!) + Math.abs(matrix[1][axis]!) + Math.abs(matrix[2][axis]!)));
-  const columns = Math.max(...matrix.slice(0, 3).map(column => column.reduce((sum, value) => sum + Math.abs(value), 0)));
-  const amplification = Math.sqrt(rows * columns);
   if (tolerance !== undefined) {
     constructionTolerance.set(vertices, tolerance * amplification);
   }

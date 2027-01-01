@@ -1,4 +1,4 @@
-import { constructionTolerance, faceTolerance, cross, dot, meshBounds, normalize, subtract, type Face, type Mesh, type Vec2, type Vec3 } from "./mesh.js";
+import { constructionTolerance, faceTolerance, vertexTolerance, cross, dot, meshBounds, normalize, subtract, type Face, type Mesh, type Vec2, type Vec3 } from "./mesh.js";
 import type { GeometryBudget } from "./geometry-budget.js";
 
 /** Repair inconsistent winding only when every edge bounds two faces. Raw
@@ -508,17 +508,24 @@ export function* conformMesh(mesh: Mesh, budget: GeometryBudget): Generator<void
       if (budget.step(component.length * Math.ceil(Math.log2(component.length + 1)))) yield;
       component.sort((a, b) => a - b);
       const cells = new Map<string, number[]>();
+      // Index the widest local uncertainty, but admit each pair using only
+      // its own crossing error. These vertices already share a broken seam.
+      let componentTolerance = junctionTolerance;
+      for (const index of component) {
+        if (budget.step()) yield;
+        componentTolerance = Math.max(componentTolerance, vertexTolerance.get(mesh.vertices[index]!) ?? 0);
+      }
       for (const index of component) {
         if (budget.step(8)) yield;
         const point = mesh.vertices[index]!;
-        const coordinates = point.map((n, axis) => (n - bounds.min[axis]!) / (2 * junctionTolerance));
+        const coordinates = point.map((n, axis) => (n - bounds.min[axis]!) / (2 * componentTolerance));
         const cell = coordinates.map(Math.floor), neighbor = coordinates.map((n, axis) => n - cell[axis]! < 0.5 ? -1 : 1);
-        let selected: number | undefined, nearest = junctionTolerance;
+        let selected: number | undefined, nearest = componentTolerance;
         for (let x = 0; x <= 1; x++) for (let y = 0; y <= 1; y++) for (let z = 0; z <= 1; z++) {
           for (const candidate of cells.get(`${cell[0]! + x * neighbor[0]!},${cell[1]! + y * neighbor[1]!},${cell[2]! + z * neighbor[2]!}`) ?? []) {
             if (budget.step()) yield;
             const distance = Math.hypot(...subtract(point, mesh.vertices[candidate]!));
-            if (distance <= nearest) { nearest = distance; selected = candidate; }
+            if (distance <= nearest && distance <= Math.max(junctionTolerance, vertexTolerance.get(point) ?? 0, vertexTolerance.get(mesh.vertices[candidate]!) ?? 0)) { nearest = distance; selected = candidate; }
           }
         }
         if (selected !== undefined) remap.set(index, selected);
@@ -533,17 +540,18 @@ export function* conformMesh(mesh: Mesh, budget: GeometryBudget): Generator<void
       let retained = 0;
       for (const face of faces) {
         const vertices: number[] = [];
-        let moved = false;
+        let moved = false, precision = faceTolerance.get(face) ?? 0;
         for (const old of face.vertices) {
           if (budget.step()) yield;
           const index = remap.get(old) ?? old;
           moved ||= index !== old;
+          if (index !== old) precision = Math.max(precision, Math.hypot(...subtract(mesh.vertices[index]!, mesh.vertices[old]!)));
           if (vertices.at(-1) !== index) vertices.push(index);
         }
         if (vertices[0] === vertices.at(-1)) vertices.pop();
         if (vertices.length < 3) continue;
         face.vertices = vertices;
-        if (moved) faceTolerance.set(face, Math.max(faceTolerance.get(face) ?? 0, junctionTolerance));
+        if (moved) faceTolerance.set(face, Math.max(precision, junctionTolerance));
         faces[retained++] = face;
       }
       faces.length = retained;

@@ -1,4 +1,4 @@
-import { constructionTolerance, cross, dot, meshBounds, normalize, subtract, transformMesh, type Color, type Matrix, type Mesh, type Vec3 } from "./mesh.js";
+import { constructionTolerance, vertexTolerance, cross, dot, meshBounds, normalize, subtract, transformMesh, type Color, type Matrix, type Mesh, type Vec3 } from "./mesh.js";
 import type { GeometryBudget } from "./geometry-budget.js";
 import { cube } from "./primitives.js";
 import { conformMesh, repairWinding } from "./topology.js";
@@ -81,6 +81,12 @@ function partition(polygon: Polygon, plane: Plane, epsilon: number, budget: Geom
       if (sides[i]! * sides[next]! < 0) {
         const ratio = distances[i]! / (distances[i]! - distances[next]!);
         const intersection: Vec3 = [point[0] + ratio * (endpoint[0] - point[0]), point[1] + ratio * (endpoint[1] - point[1]), point[2] + ratio * (endpoint[2] - point[2])];
+        // The ratio becomes ill-conditioned when an edge barely crosses a
+        // plane. Estimate the dot-product roundoff before dividing by that
+        // small distance change; a fixed spatial weld radius cannot cover it.
+        const error = (p: Vec3): number => Number.EPSILON * 8 * (Math.abs(plane.distance) + p.reduce((sum, value, axis) => sum + Math.abs(value * plane.normal[axis]!), 0));
+        const precision = Math.hypot(...subtract(endpoint, point)) * (error(point) + error(endpoint)) / Math.abs(distances[i]! - distances[next]!);
+        if (precision > epsilon) vertexTolerance.set(intersection, precision);
         budget.allocate(1, 0); frontPoints.push(intersection); backPoints.push(intersection);
       }
     }

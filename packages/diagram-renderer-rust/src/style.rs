@@ -3,6 +3,72 @@ mod tests {
     use super::*;
 
     #[test]
+    fn gallery_ink_is_embedded_once_and_counts_toward_the_byte_limit() {
+        let style = DrawingStyle::sketch();
+        assert_eq!(
+            style.font_family.as_deref(),
+            Some("Gallery Ink, Chalkboard SE, Bradley Hand, Segoe Print, Comic Sans MS, cursive")
+        );
+        let svg = "<svg><text>Hello</text><text font-family='Arial'>World</text></svg>";
+        let result = style.apply(svg.into(), 65536).unwrap();
+        assert_eq!(result.matches("@font-face").count(), 1);
+        assert!(result.contains("font-family:'Gallery Ink'"));
+        assert!(result.contains("url(data:font/woff2;base64,d09GMg"));
+        assert!(result.find("<defs><style>").unwrap() < result.find("<text").unwrap());
+        assert_eq!(style.apply(svg.into(), result.len()).unwrap(), result);
+        assert_eq!(
+            style.apply(svg.into(), result.len() - 1).unwrap_err(),
+            "Diagram output byte limit exceeded"
+        );
+        assert_eq!(
+            DrawingStyle::default()
+                .apply(svg.into(), svg.len())
+                .unwrap(),
+            svg
+        );
+    }
+
+    #[test]
+    fn embeds_only_for_text_using_gallery_ink() {
+        for svg in [
+            "<svg/>",
+            "<svg><rect width='20' height='10'/></svg>",
+            "<svg><!-- <text>Hello</text> --><defs><text>Hidden</text></defs></svg>",
+            "<svg><text font-family='Custom Hand'>Hello</text></svg>",
+            "<svg><g font-family='Custom Hand'><text>Hello</text></g></svg>",
+        ] {
+            let result = DrawingStyle::sketch().apply(svg.into(), 10000).unwrap();
+            assert!(!result.contains("@font-face"), "{result}");
+        }
+        let mut style = DrawingStyle::sketch();
+        for family in ["Custom Hand, cursive", "Gallery Ink Extra", "A & \"B\" <C>"] {
+            style.font_family = Some(family.into());
+            let result = style
+                .apply("<svg><text>Hello</text></svg>".into(), 10000)
+                .unwrap();
+            assert!(!result.contains("@font-face"));
+            if family.starts_with("A &") {
+                assert!(result.contains("A &amp; &quot;B&quot; &lt;C&gt;"));
+            } else {
+                assert!(result.contains(family));
+            }
+        }
+        style.font_family = Some("'gallery ink', cursive".into());
+        assert!(
+            style
+                .apply("<svg><text>Hello</text></svg>".into(), 65536)
+                .unwrap()
+                .contains("@font-face")
+        );
+        style.font_family = Some("Gallery Ink, A & \"B\" <C>".into());
+        let result = style
+            .apply("<svg><text>Hello</text></svg>".into(), 65536)
+            .unwrap();
+        assert!(result.contains("Gallery Ink, A &amp; &quot;B&quot; &lt;C&gt;"));
+        assert_eq!(result.matches("@font-face").count(), 1);
+    }
+
+    #[test]
     fn default_is_identity_and_budgeted() {
         let svg = "<svg><rect width='20' height='10'/></svg>".to_string();
         assert_eq!(
@@ -48,7 +114,7 @@ mod tests {
     #[test]
     fn styles_defaults_without_replacing_authored_colors_or_hit_targets() {
         let svg = "<svg><text fill='#333' font-family='Arial'>Hello</text><rect width='10' height='20' fill='transparent' pointer-events='all'/><rect width='10' height='20' fill='#ECECFF' stroke='#9370DB'/><path d='M0 0' stroke='gold'/></svg>";
-        let result = DrawingStyle::sketch().apply(svg.into(), 10000).unwrap();
+        let result = DrawingStyle::sketch().apply(svg.into(), 65536).unwrap();
         assert!(result.contains("fill=\"#20232b\""));
         assert!(result.contains("fill=\"#e2edff\""));
         assert!(result.contains("stroke='gold'"));
@@ -91,7 +157,7 @@ mod tests {
 
     #[test]
     fn adds_inherited_defaults_and_retains_authored_stroke_width() {
-        let result = DrawingStyle::sketch().apply("<svg><line stroke-width='1' x2='10'/><text>Hi</text><g fill='gold'><text>Gold</text></g></svg>".into(), 10000).unwrap();
+        let result = DrawingStyle::sketch().apply("<svg><line stroke-width='1' x2='10'/><text>Hi</text><g fill='gold'><text>Gold</text></g></svg>".into(), 65536).unwrap();
         assert!(result.contains("stroke-width=\"2\""), "{result}");
         assert!(result.contains("stroke-width='1'"));
         assert!(
@@ -107,7 +173,7 @@ mod tests {
     #[test]
     fn rounds_real_renderer_nodes_and_preserves_graphviz_arrows() {
         let svg = "<svg viewBox='0 0 100 60'><g class='graph'><rect x='0' y='0' width='100' height='60' fill='white'/><g class='edge'><polygon fill='#637f96' points='90,30 84,28 84,32'/></g><g class='node'><rect fill='#edf5ff' stroke='#7495b8' stroke-width='0.938' x='10' y='10' width='80' height='40' rx='6'/><text font-family='Helvetica' fill='#203c58'>Hello</text></g></g></svg>";
-        let result = DrawingStyle::sketch().apply(svg.into(), 10000).unwrap();
+        let result = DrawingStyle::sketch().apply(svg.into(), 65536).unwrap();
         assert!(
             result.contains("<rect x='0' y='0' width='100' height='60' fill=\"#fffdf7\"/>"),
             "{result}"
@@ -120,7 +186,7 @@ mod tests {
             result.contains("M 16 10 Q 50 9.06 84 10 Q 90 10 90 16"),
             "{result}"
         );
-        assert!(result.contains("font-family=\"Chalkboard SE"));
+        assert!(result.contains("font-family=\"Gallery Ink, Chalkboard SE"));
         assert!(result.contains("stroke-width=\"2\""));
         assert!(!result.contains("stroke-width='0.938'"));
         assert!(!result.contains("rx="));
@@ -155,7 +221,8 @@ impl DrawingStyle {
     pub fn sketch() -> Self {
         Self {
             font_family: Some(
-                "Chalkboard SE, Bradley Hand, Segoe Print, Comic Sans MS, cursive".into(),
+                "Gallery Ink, Chalkboard SE, Bradley Hand, Segoe Print, Comic Sans MS, cursive"
+                    .into(),
             ),
             ink: Some("#20232b".into()),
             fill: Some("#e2edff".into()),
@@ -192,6 +259,8 @@ impl DrawingStyle {
         let mut cursor = 0;
         let mut state = self.seed;
         let mut stack: Vec<Frame<'_>> = Vec::new();
+        let mut root_end = None;
+        let mut embed_font = false;
         while let Some(relative) = svg[cursor..].find('<') {
             let start = cursor + relative;
             append(&mut out, &svg[cursor..start], limit)?;
@@ -282,8 +351,38 @@ impl DrawingStyle {
                         edge && name == "polygon",
                     )
                 };
+                let font = attrs
+                    .iter()
+                    .find(|a| a.name == "font-family")
+                    .map(|a| {
+                        if !protected && !hit && default_font(a.value) {
+                            self.font_family.as_deref().unwrap_or(a.value)
+                        } else {
+                            a.value
+                        }
+                    })
+                    .or_else(|| {
+                        (name == "svg" && !protected && !hit)
+                            .then_some(self.font_family.as_deref())
+                            .flatten()
+                    });
+                let gallery_ink = font.map_or_else(
+                    || stack.last().is_some_and(|f| f.gallery_ink),
+                    |font| {
+                        font.split(',').any(|family| {
+                            family
+                                .trim()
+                                .trim_matches(['\'', '"'])
+                                .eq_ignore_ascii_case("Gallery Ink")
+                        })
+                    },
+                );
+                embed_font |= !protected && !hit && gallery_ink && matches!(name, "text" | "tspan");
                 append(&mut out, &changed, limit)?;
                 if !tag.trim_end_matches('>').trim_end().ends_with('/') {
+                    if name == "svg" && stack.is_empty() && root_end.is_none() {
+                        root_end = Some(out.len());
+                    }
                     stack.push(Frame {
                         name,
                         protected,
@@ -291,12 +390,24 @@ impl DrawingStyle {
                         fill: inherited_fill,
                         edge,
                         graph,
+                        gallery_ink,
                     });
                 }
             }
             cursor = end;
         }
         append(&mut out, &svg[cursor..], limit)?;
+        if let Some(root_end) = root_end.filter(|_| embed_font) {
+            const FONT: &str = concat!(
+                "<defs><style>",
+                include_str!("../assets/GalleryInk-Regular.css"),
+                "</style></defs>"
+            );
+            if FONT.len() > limit.saturating_sub(out.len()) {
+                return Err("Diagram output byte limit exceeded".into());
+            }
+            out.insert_str(root_end, FONT);
+        }
         Ok(out)
     }
 
@@ -438,6 +549,7 @@ struct Frame<'a> {
     fill: Option<&'a str>,
     edge: bool,
     graph: bool,
+    gallery_ink: bool,
 }
 
 fn append(out: &mut String, value: &str, limit: usize) -> Result<(), String> {

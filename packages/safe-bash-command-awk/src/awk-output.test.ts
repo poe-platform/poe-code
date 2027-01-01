@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import { createMemoryFuseFileSystem, type FuseFileSystem, type FuseCreatedEntry } from "@poe-code/safe-fs";
 import { readFuseFile, writeFuseFile, renameFusePath } from "@poe-code/safe-fs/runtime-core";
 import { createCommandArguments, FsError, toByteSource, type CommandContext } from "safe-bash-contracts";
@@ -55,6 +56,22 @@ function fixture(source: string, options: TextProgramOptions = {}, outputLimit?:
     read: async (path: string) => new TextDecoder().decode(await readFuseFile(backing, path)),
   };
 }
+
+// Recorded with GNU Awk 5.2.1, LC_ALL=C, and out containing first\nsecond\n.
+const flushCases = JSON.parse(readFileSync(new URL("../tests/fflush.json", import.meta.url), "utf8")) as {
+  name: string; source: string; stdout: string; warnings: string[]; out: string; other: string | null;
+}[];
+for (const entry of flushCases) test(`fflush reference: ${entry.name}`, async () => {
+  const host = fixture(entry.source, {}, Infinity);
+  await writeFuseFile(host.backing, "/out", new TextEncoder().encode("first\nsecond\n"));
+  assert.equal(await host.instance.runSyncOrAsync(), 0);
+  assert.equal(host.stdout(), entry.stdout);
+  assert.deepEqual(host.stderr().split("\n").filter(Boolean).map(line => line.split("warning: ")[1]), entry.warnings);
+  assert.equal(await host.read("/out"), entry.out);
+  if (entry.other !== null) assert.equal(await host.read("/other"), entry.other);
+  assert.equal(host.live(), 0);
+  assert.equal(host.retention.retainedBytes, 0);
+});
 
 for (const redirect of [">", ">>"]) for (const closeFirst of [false, true]) {
   test(`${redirect} preserves descriptor identity across rename (close first: ${closeFirst})`, async () => {

@@ -1,0 +1,87 @@
+[
+  {
+    "name": "writer then reader, repeated writes",
+    "source": "BEGIN { print \"a\\nnext\" > \"out\"; fflush(\"out\"); print (getline x < \"out\"),x; print \"b\" > \"out\"; print fflush(\"out\"); print (getline x < \"out\"),x; print close(\"out\"),close(\"out\"),close(\"out\") }",
+    "stdout": "1 a\n-1\n1 next\n0 0 -1\n",
+    "warnings": [
+      "fflush: cannot flush: file `out' opened for reading, not writing"
+    ],
+    "out": "a\nnext\nb\n",
+    "other": null
+  },
+  {
+    "name": "reader then writer preserves cursor",
+    "source": "BEGIN { print (getline x < \"out\"),x; print \"tail\" >> \"out\"; print fflush(\"out\"); print (getline x < \"out\"),x; print close(\"out\"),close(\"out\"),close(\"out\") }",
+    "stdout": "1 first\n0\n1 second\n0 0 -1\n",
+    "warnings": [],
+    "out": "first\nsecond\ntail\n",
+    "other": null
+  },
+  {
+    "name": "remove and reopen selected reader",
+    "source": "BEGIN { print \"a\" > \"out\"; fflush(\"out\"); getline x < \"out\"; print fflush(\"out\"); print close(\"out\"),fflush(\"out\"); print \"b\" > \"out\"; fflush(); print (getline x < \"out\"),x; print fflush(\"out\"); print (getline x < \"out\"),x; print close(\"out\"),close(\"out\"),fflush(\"out\") }",
+    "stdout": "-1\n0 0\n1 a\n-1\n1 b\n0 0 -1\n",
+    "warnings": [
+      "fflush: cannot flush: file `out' opened for reading, not writing",
+      "fflush: cannot flush: file `out' opened for reading, not writing",
+      "fflush: `out' is not an open file, pipe or co-process"
+    ],
+    "out": "a\nb\n",
+    "other": null
+  },
+  {
+    "name": "remove and reopen selected writer",
+    "source": "BEGIN { getline x < \"out\"; print \"tail\" >> \"out\"; print fflush(\"out\"),close(\"out\"),fflush(\"out\"); print \"more\" >> \"out\"; print fflush(\"out\"); print (getline x < \"out\"),x; print close(\"out\"),close(\"out\"),fflush(\"out\") }",
+    "stdout": "0 0 -1\n0\n1 second\n0 0 -1\n",
+    "warnings": [
+      "fflush: cannot flush: file `out' opened for reading, not writing",
+      "fflush: `out' is not an open file, pipe or co-process"
+    ],
+    "out": "first\nsecond\ntail\nmore\n",
+    "other": null
+  },
+  {
+    "name": "input only",
+    "source": "BEGIN { print (getline x < \"out\"),x; print fflush(\"out\"); print (getline x < \"out\"),x; print close(\"out\"),close(\"out\") }",
+    "stdout": "1 first\n-1\n1 second\n0 -1\n",
+    "warnings": [
+      "fflush: cannot flush: file `out' opened for reading, not writing"
+    ],
+    "out": "first\nsecond\n",
+    "other": null
+  },
+  {
+    "name": "output only",
+    "source": "BEGIN { print \"a\" > \"out\"; print fflush(\"out\"); print \"b\" > \"out\"; print close(\"out\"),close(\"out\") }",
+    "stdout": "0\n0 -1\n",
+    "warnings": [],
+    "out": "a\nb\n",
+    "other": null
+  },
+  {
+    "name": "unopened",
+    "source": "BEGIN { print fflush(\"out\") }",
+    "stdout": "-1\n",
+    "warnings": [
+      "fflush: `out' is not an open file, pipe or co-process"
+    ],
+    "out": "first\nsecond\n",
+    "other": null
+  },
+  {
+    "name": "flush all with newer reader ()",
+    "source": "BEGIN { print \"a\" > \"out\"; print \"other\" > \"other\"; fflush(\"out\"); getline x < \"out\"; print \"b\" > \"out\"; print fflush(); print close(\"out\"),close(\"out\"),close(\"other\") }",
+    "stdout": "0\n0 0 0\n",
+    "warnings": [],
+    "out": "a\nb\n",
+    "other": "other\n"
+  },
+  {
+    "name": "flush all with newer reader (\"\")",
+    "source": "BEGIN { print \"a\" > \"out\"; print \"other\" > \"other\"; fflush(\"out\"); getline x < \"out\"; print \"b\" > \"out\"; print fflush(\"\"); print close(\"out\"),close(\"out\"),close(\"other\") }",
+    "stdout": "0\n0 0 0\n",
+    "warnings": [],
+    "out": "a\nb\n",
+    "other": "other\n"
+  }
+]

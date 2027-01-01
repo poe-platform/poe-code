@@ -1817,7 +1817,14 @@ export class AwkRuntime {
       if (pipeStatus !== undefined) return numeric(pipeStatus);
       const path = virtualPath(this.context, decoded);
       const output = this.outputs?.get(path);
-      if (!output) return numeric(-1);
+      const reader = this.inputs?.get(path);
+      if (!output || (reader && output.readerOpenedLater)) {
+        const message = reader
+          ? `fflush: cannot flush: file \`${filename}' opened for reading, not writing`
+          : `fflush: \`${filename}' is not an open file, pipe or co-process`;
+        await writeBytes(this.context.stderr, bytes(`awk: warning: ${message}\n`), this.context.signal);
+        return numeric(-1);
+      }
       try {
         if (this.pendingOutput?.target === output) await this.flushNamedOutput();
         else await output.file.flush();

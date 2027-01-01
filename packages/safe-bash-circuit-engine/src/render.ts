@@ -249,11 +249,12 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     if (element.type === "Optocoupler") {
       const point = (px: number, py: number): string => `${f(x + (element.flags & 1024 ? 96 - px : px))} ${f(y + (element.flags & 2048 ? 32 - py : py))}`;
       emit(`<rect x="${f(x + 16)}" y="${f(y - 16)}" width="64" height="64" rx="6" fill="${palette.surface}" stroke="${palette.border}"/>`);
-      emit(`<path d="M${point(0, 0)}L${point(28, 0)}L${point(28, 9)}M${point(0, 32)}L${point(28, 32)}L${point(28, 23)}M${point(20, 23)}L${point(36, 23)}"/>`);
+      emit(`<path d="M${point(0, 0)}L${point(28, 0)}L${point(28, 9)}"/>`);
+      emit(`<path d="M${point(0, 32)}L${point(28, 32)}L${point(28, 23)}M${point(20, 23)}L${point(36, 23)}" stroke="${voltageColor(measurement.voltages[1]!)}"/>`);
       emit(`<polygon points="${point(20, 9)} ${point(36, 9)} ${point(28, 23)}" fill="${color}"/>`);
       emit(`<path d="M${point(58, 6)}L${point(58, 26)}M${point(58, 12)}L${point(72, 0)}L${point(96, 0)}" stroke="${voltageColor(measurement.voltages[2]!)}"/>`);
       emit(`<path d="M${point(58, 20)}L${point(72, 32)}L${point(96, 32)}" stroke="${voltageColor(measurement.voltages[3]!)}"/>`);
-      emit(`<polygon points="${point(72, 32)} ${point(64, 29)} ${point(69, 24)}" fill="${voltageColor(measurement.voltages[3]!)}"/>`);
+      emit(`<polygon points="${point(72, 32)} ${point(64, 29)} ${point(69, 24)}" fill="${voltageColor(measurement.voltages[3]!)}" stroke="${voltageColor(measurement.voltages[3]!)}"/>`);
       for (const offset of [0, 12]) {
         emit(`<path d="M${point(39, 15 + offset)}L${point(51, 7 + offset)}" stroke="${palette.accent}"/>`);
         emit(`<polygon points="${point(51, 7 + offset)} ${point(45, 8 + offset)} ${point(48, 13 + offset)}" fill="${palette.accent}" stroke="none"/>`);

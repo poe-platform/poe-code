@@ -2,7 +2,7 @@ import { booleanMesh, convexCells } from "./csg.js";
 import type { GeometryBudget } from "./geometry-budget.js";
 import { hull2, hull3 } from "./hull.js";
 import type { Geometry, Mesh, Region, Vec2, Vec3 } from "./mesh.js";
-import { booleanRegion, regionArea } from "./regions.js";
+import { regionArea, unionRegions } from "./regions.js";
 import { triangulateRegion } from "./triangulate.js";
 
 function* convexRegions(region: Region, budget: GeometryBudget): Generator<void, Vec2[][]> {
@@ -23,14 +23,14 @@ function* convexRegions(region: Region, budget: GeometryBudget): Generator<void,
 export function* minkowski(left: Geometry, right: Geometry, budget: GeometryBudget): Generator<void, Geometry> {
   if (left.dimension === 2 && right.dimension === 2) {
     const a = yield* convexRegions(left, budget), b = yield* convexRegions(right, budget);
-    let result: Region = { dimension: 2, contours: [] };
+    const regions: Region[] = [];
     for (const first of a) for (const second of b) {
       budget.allocate(first.length * second.length, 0);
       const points: Vec2[] = [];
       for (const p of first) for (const q of second) { if (budget.step()) yield; points.push([p[0] + q[0], p[1] + q[1]]); }
-      result = yield* booleanRegion("union", result, yield* hull2(points, budget), budget);
+      regions.push(yield* hull2(points, budget));
     }
-    return result;
+    return yield* unionRegions(regions, budget);
   }
   if (left.dimension === 3 && right.dimension === 3) {
     // OpenSCAD skips empty solids, but empty 2D regions still erase the sum.

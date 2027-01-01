@@ -5348,5 +5348,6 @@
     "body-parser": "https://registry.npmjs.org/body-parser/-/body-parser-2.4.0.tgz",
     "fflate": "https://registry.npmjs.org/fflate/-/fflate-0.8.4.tgz",
     "zod": "https://registry.npmjs.org/zod/-/zod-4.6.7.tgz"
-  }
+  },
+  "bundleDependencies": true
 }

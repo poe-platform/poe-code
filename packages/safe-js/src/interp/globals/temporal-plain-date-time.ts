@@ -1,7 +1,7 @@
 import {createCalendarDateTimeFormat, needsCalendarFormat, outsideDateRange} from "../datetimeformat-calendar.js";
 import { formatTemporalLocale } from "./temporal-locale.js";
 import { reflectionMethods } from "../reflection-frame.js";
-import type { TemporalInputState } from "./temporal-input-state.js";
+import {readTemporalInputOption, type TemporalFieldState, type TemporalInputState} from "./temporal-input-state.js";
 import { Temporal as Backend } from "../../intl-data/dist/temporal-engine.js";
 import { isFatalSandboxError, resumableBudgetErrors, type Budget } from "../budget.js";
 import { accessorAdapter } from "../accessors.js";
@@ -11,7 +11,7 @@ import { sandboxGetProperty } from "../guest-proxy-get.js";
 import { getSandboxPrototype, materializeFunctionProperties, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype } from "../object-model.js";
 import { retainValues } from "../resources.js";
 import type {PropertyOperationState} from "../property-operation-state.js";
-import { sandboxNumber, sandboxString, type PrimitiveConversionState } from "../string-coercion.js";
+import { sandboxNumber, type PrimitiveConversionState } from "../string-coercion.js";
 import { createSandboxTemporalPlainDateTime, temporalPlainDateTimeFields, temporalPlainDateTimeNumericFields, type TemporalPlainDateTimeFields } from "../temporal-plain-date-time.js";
 import { createSandboxClosure, type SandboxClosure, type SandboxObject, type SandboxValue } from "../values.js";
 import { readTemporalStringOptions, type TemporalStringOptionsState } from "./temporal-string-options.js";
@@ -229,32 +229,49 @@ export function createTemporalPlainDateTimeConstructor(realmBudget: Budget, plai
     call: async ([input, options], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const fields = temporalPlainDateTimeFields(context?.thisValue);
-      let timeZone: string | undefined;
-      let current: SandboxValue;
-      let result: SandboxValue;
-      const release = retainValues(budget, () => [fields, input, options, timeZone, current, result]);
+      const frame = context?.reflectionFrame;
+      const state = (frame?.state ?? {phase: "input", index: 0}) as {
+        phase: "input" | "cost" | "zone" | "option" | "install"; index: number; source?: string; timeZone?: string;
+        field?: TemporalFieldState; result?: SandboxValue; lookup?: {value?: SandboxValue; depth?: number};
+      };
+      if (frame !== undefined) frame.state = state as unknown as SandboxValue;
+      const release = retainValues(budget, () => [fields, input, options, state]);
       try {
-        if (isSandboxTemporalZonedDateTime(input)) timeZone = temporalZonedDateTimeFields(input).timeZone;
-        else {
-          if (typeof input !== "string") throw new TypeError("Time zone must be a string or ZonedDateTime.");
-          budget.visitNode(input.length);
-          timeZone = budget.allocateString(new Backend.ZonedDateTime(0n, parseTemporalTimeZoneString(input)).timeZoneId);
+        if (state.phase === "input") {
+          if (isSandboxTemporalZonedDateTime(input)) {state.timeZone = temporalZonedDateTimeFields(input).timeZone; state.phase = "option";}
+          else {
+            if (typeof input !== "string") throw new TypeError("Time zone must be a string or ZonedDateTime.");
+            state.source = input; state.phase = "cost";
+          }
         }
-        if (options !== undefined && (options === null || typeof options !== "object")) throw new TypeError("Zoned conversion options must be an object.");
-        current = options === undefined ? undefined : await sandboxGetProperty(options, "disambiguation", options, budget, context);
-        const disambiguation = current === undefined ? "compatible" : await sandboxString(current, budget, context);
-        if (disambiguation !== "compatible" && disambiguation !== "earlier" && disambiguation !== "later" && disambiguation !== "reject")
-          throw new RangeError("Invalid Temporal disambiguation.");
-        const value = new Backend.PlainDateTime(fields.isoYear, fields.isoMonth, fields.isoDay,
-          fields.hour, fields.minute, fields.second, fields.millisecond, fields.microsecond, fields.nanosecond, fields.calendar);
-        const zoned = value.toZonedDateTime(timeZone, { disambiguation });
-        result = createSandboxTemporalZonedDateTime({ epochNanoseconds: zoned.epochNanoseconds, timeZone, calendar: fields.calendar });
-        setSandboxPrototype(result, zonedDateTimePrototype, budget);
-        createDataCheckpoint(budget, context)(result, 0, true);
-        return result;
+        if (state.phase === "cost") {
+          while (state.index < state.source!.length) {budget.visitNode(); state.index++;}
+          state.timeZone = new Backend.ZonedDateTime(0n, parseTemporalTimeZoneString(state.source!)).timeZoneId;
+          delete state.source; state.index = 0; state.phase = "zone";
+        }
+        if (state.phase === "zone") {budget.allocateString(state.timeZone!); state.phase = "option";}
+        if (state.phase === "option") {
+          if (options !== undefined && (options === null || typeof options !== "object")) throw new TypeError("Zoned conversion options must be an object.");
+          const disambiguation = await readTemporalInputOption(options, "disambiguation", budget, context, state.field ??= {phase: "get", cursor: 0}) ?? "compatible";
+          if (disambiguation !== "compatible" && disambiguation !== "earlier" && disambiguation !== "later" && disambiguation !== "reject")
+            throw new RangeError("Invalid Temporal disambiguation.");
+          const value = new Backend.PlainDateTime(fields.isoYear, fields.isoMonth, fields.isoDay,
+            fields.hour, fields.minute, fields.second, fields.millisecond, fields.microsecond, fields.nanosecond, fields.calendar);
+          const zoned = value.toZonedDateTime(state.timeZone!, { disambiguation });
+          state.result = createSandboxTemporalZonedDateTime({ epochNanoseconds: zoned.epochNanoseconds, timeZone: state.timeZone!, calendar: fields.calendar });
+          delete state.field; state.phase = "install";
+        }
+        setSandboxPrototype(state.result as object, zonedDateTimePrototype, budget, true, state.lookup ??= {});
+        createDataCheckpoint(budget, context)(state.result!, 0, true);
+        return state.result!;
+      } catch (error) {
+        if (frame?.state === state && (state.phase === "zone" || state.phase === "install") && isFatalSandboxError(error) && error.budget === "stringLength")
+          resumableBudgetErrors.add(error);
+        throw error;
       } finally { release(); }
     }
   });
+  reflectionMethods.set(toZonedDateTime, "Temporal.PlainDateTime.toZonedDateTime");
   Object.defineProperty(prototype, "toZonedDateTime", { value: toZonedDateTime, writable: true, configurable: true });
   const toPlainDate = createSandboxClosure({ guest: true, sandbox: true, name: "toPlainDate", length: 0,
     call: (_args, context) => {

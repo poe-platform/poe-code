@@ -5503,12 +5503,39 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       } else if (progress.phase !== "input" || progress.result !== undefined || progress.lookup !== undefined)
         throw new TypeError("Invalid Temporal calendar position.");
     }
-    if(node.operation==="Temporal.Instant.toZonedDateTimeISO" || node.operation==="Temporal.ZonedDateTime.withTimeZone")validateZonedConversion();
+    if(node.operation==="Temporal.Instant.toZonedDateTimeISO" || node.operation==="Temporal.ZonedDateTime.withTimeZone" || node.operation==="Temporal.PlainDateTime.toZonedDateTime")validateZonedConversion();
     function validateZonedConversion():void {
-      if(node.phase!=="key" || !absent(node.key) || node.conversion!==undefined || node.call!==undefined)throw new TypeError("Invalid zoned conversion frame.");
+      const dateTime = node.operation === "Temporal.PlainDateTime.toZonedDateTime";
+      if(node.phase!=="key" || !absent(node.key) || node.conversion!==undefined || !dateTime && node.call!==undefined)throw new TypeError("Invalid zoned conversion frame.");
       const progress=record(reference(node.state,["object"]).entries),phase=String(progress.phase),index=integer(progress.index);
-      fields(progress,["phase","index"],["source","timeZone","result","lookup"]);
-      if(!["input","cost","zone","create","install"].includes(phase))throw new TypeError("Invalid zoned conversion phase.");
+      fields(progress,["phase","index"],["source","timeZone","result","lookup","field"]);
+      if(!(dateTime ? ["input","cost","zone","option","install"] : ["input","cost","zone","create","install"]).includes(phase))throw new TypeError("Invalid zoned conversion phase.");
+      if (node.call !== undefined && (phase !== "option" || progress.field === undefined)) throw new TypeError("Missing zoned conversion option.");
+      if (progress.field !== undefined) {
+        if (!dateTime || phase !== "option") throw new TypeError("Unexpected zoned conversion option.");
+        const field = record(reference(progress.field, ["object"]).entries);
+        fields(field, ["phase", "cursor"], ["current", "property", "conversion"]);
+        if (!["get", "convert", "string", "done"].includes(String(field.phase)) || field.cursor !== 0 ||
+            node.call !== undefined && (field.phase === "string" || field.phase === "done")) throw new TypeError("Invalid zoned conversion option phase.");
+        if (field.phase !== "get" && !Object.hasOwn(field, "current")) throw new TypeError("Missing disambiguation value.");
+        if (field.phase === "string" && field.current !== null && typeof field.current === "object" && !["undefined", "bigint", "number"].includes(String(record(field.current).kind)))
+          throw new TypeError("Invalid disambiguation primitive.");
+        if (field.phase === "done" && !absent(field.current) && typeof field.current !== "string") throw new TypeError("Invalid completed disambiguation.");
+        if (field.property !== undefined) {
+          if (field.phase !== "get") throw new TypeError("Unexpected disambiguation lookup.");
+          reference(field.property, ["object"]);
+        }
+        if (field.conversion !== undefined) {
+          if (field.phase !== "convert") throw new TypeError("Unexpected disambiguation conversion.");
+          const conversion = record(reference(field.conversion, ["object"]).entries);
+          fields(conversion, ["phase", "index", "hook"], ["fallback", "property", "visited"]);
+          if (!["exotic-get", "exotic-call", "ordinary-get", "ordinary-call"].includes(String(conversion.phase)) || integer(conversion.index) > 1 ||
+              conversion.fallback !== undefined && !absent(conversion.fallback) && conversion.fallback !== "string" && conversion.fallback !== "value" ||
+              conversion.visited !== undefined && conversion.visited !== true) throw new TypeError("Invalid disambiguation conversion.");
+          if (conversion.property !== undefined) reference(conversion.property, ["object"]);
+        }
+        if (node.call !== undefined && (field.phase === "get" ? field.property === undefined : field.conversion === undefined)) throw new TypeError("Missing disambiguation child operation.");
+      }
       if(phase==="cost" ? typeof progress.source!=="string" || index>progress.source.length : progress.source!==undefined || index!==0)
         throw new TypeError("Invalid time-zone cursor.");
       if(phase==="input" || phase==="cost") {
@@ -5805,7 +5832,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if(dateArithmetic)validateDateArithmeticOptions(outer,phase);
       }
       validateDurationInput(progress, node.operation === "Temporal.Duration.with", !arithmetic, !(dateArithmetic && outer.phase === "options"));
-    } else if (node.operation !== "Temporal.Duration.compare" && node.operation !== "Temporal.Duration.round" && node.operation !== "Temporal.Duration.total" && String(node.operation).startsWith("Temporal.") && !String(node.operation).startsWith("Temporal.Now.") && !String(node.operation).startsWith("Temporal.Instant.from") && node.operation!=="Temporal.Instant.until" && node.operation!=="Temporal.Instant.since" && node.operation!=="Temporal.Instant.round" && node.operation!=="Temporal.PlainTime.round" && node.operation!=="Temporal.PlainDateTime.round" && node.operation!=="Temporal.ZonedDateTime.round" && node.operation!=="Temporal.ZonedDateTime.getTimeZoneTransition" && node.operation!=="Temporal.Instant.toString" && node.operation!=="Temporal.Instant.toJSON" && node.operation!=="Temporal.PlainTime.toString" && node.operation!=="Temporal.PlainTime.toJSON" && node.operation!=="Temporal.PlainDateTime.toString" && node.operation!=="Temporal.PlainDateTime.toJSON" && node.operation!=="Temporal.ZonedDateTime.toString" && node.operation!=="Temporal.ZonedDateTime.toJSON" && node.operation!=="Temporal.PlainDate.toString" && node.operation!=="Temporal.PlainDate.toJSON" && node.operation!=="Temporal.PlainYearMonth.toString" && node.operation!=="Temporal.PlainYearMonth.toJSON" && node.operation!=="Temporal.PlainMonthDay.toString" && node.operation!=="Temporal.PlainMonthDay.toJSON" && node.operation!=="Temporal.PlainYearMonth.toPlainDate" && node.operation!=="Temporal.PlainMonthDay.toPlainDate" && node.operation!=="Temporal.Instant.toZonedDateTimeISO" && node.operation!=="Temporal.ZonedDateTime.withTimeZone" && node.operation!=="Temporal.PlainDate.withCalendar" && node.operation!=="Temporal.PlainDateTime.withCalendar" && node.operation!=="Temporal.ZonedDateTime.withCalendar" && node.operation!=="Temporal.Instant.compare" && node.operation!=="Temporal.Instant.equals" && !dateLocale && !durationLocale && node.operation!=="Temporal.Duration.create" && node.operation!=="Temporal.PlainTime.create" && node.operation!=="Temporal.PlainDate.create" && node.operation!=="Temporal.PlainDateTime.create" && node.operation!=="Temporal.PlainYearMonth.create" && node.operation!=="Temporal.PlainMonthDay.create" && node.operation!=="Temporal.Instant.create" && node.operation!=="Temporal.ZonedDateTime.create") {
+    } else if (node.operation !== "Temporal.Duration.compare" && node.operation !== "Temporal.Duration.round" && node.operation !== "Temporal.Duration.total" && String(node.operation).startsWith("Temporal.") && !String(node.operation).startsWith("Temporal.Now.") && !String(node.operation).startsWith("Temporal.Instant.from") && node.operation!=="Temporal.Instant.until" && node.operation!=="Temporal.Instant.since" && node.operation!=="Temporal.Instant.round" && node.operation!=="Temporal.PlainTime.round" && node.operation!=="Temporal.PlainDateTime.round" && node.operation!=="Temporal.ZonedDateTime.round" && node.operation!=="Temporal.ZonedDateTime.getTimeZoneTransition" && node.operation!=="Temporal.Instant.toString" && node.operation!=="Temporal.Instant.toJSON" && node.operation!=="Temporal.PlainTime.toString" && node.operation!=="Temporal.PlainTime.toJSON" && node.operation!=="Temporal.PlainDateTime.toString" && node.operation!=="Temporal.PlainDateTime.toJSON" && node.operation!=="Temporal.ZonedDateTime.toString" && node.operation!=="Temporal.ZonedDateTime.toJSON" && node.operation!=="Temporal.PlainDate.toString" && node.operation!=="Temporal.PlainDate.toJSON" && node.operation!=="Temporal.PlainYearMonth.toString" && node.operation!=="Temporal.PlainYearMonth.toJSON" && node.operation!=="Temporal.PlainMonthDay.toString" && node.operation!=="Temporal.PlainMonthDay.toJSON" && node.operation!=="Temporal.PlainYearMonth.toPlainDate" && node.operation!=="Temporal.PlainMonthDay.toPlainDate" && node.operation!=="Temporal.Instant.toZonedDateTimeISO" && node.operation!=="Temporal.ZonedDateTime.withTimeZone" && node.operation!=="Temporal.PlainDateTime.toZonedDateTime" && node.operation!=="Temporal.PlainDate.withCalendar" && node.operation!=="Temporal.PlainDateTime.withCalendar" && node.operation!=="Temporal.ZonedDateTime.withCalendar" && node.operation!=="Temporal.Instant.compare" && node.operation!=="Temporal.Instant.equals" && !dateLocale && !durationLocale && node.operation!=="Temporal.Duration.create" && node.operation!=="Temporal.PlainTime.create" && node.operation!=="Temporal.PlainDate.create" && node.operation!=="Temporal.PlainDateTime.create" && node.operation!=="Temporal.PlainYearMonth.create" && node.operation!=="Temporal.PlainMonthDay.create" && node.operation!=="Temporal.Instant.create" && node.operation!=="Temporal.ZonedDateTime.create") {
       if (node.phase !== "key" || !absent(node.key) || node.conversion !== undefined) throw new TypeError("Invalid Temporal input frame.");
       const outer = record(reference(node.state, ["object"]).entries);
       const timeReplacement = node.operation === "Temporal.PlainDateTime.withPlainTime" || node.operation === "Temporal.ZonedDateTime.withPlainTime";

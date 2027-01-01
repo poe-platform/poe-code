@@ -4,7 +4,7 @@ import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { ShellLimitError } from "../../src/shell/types.js";
 import { setup } from "./helpers.js";
 
-for (const listing of ["declare -p rows", "set", "export -p"]) {
+for (const listing of ["declare -p rows", "declare", "typeset", "set", "export -p"]) {
   for (const size of [10, 1000]) {
     test(`${listing} batches ${size} entries into bounded file writes`, async t => {
       const { shell, fs } = setup();
@@ -29,7 +29,7 @@ for (const listing of ["declare -p rows", "set", "export -p"]) {
   }
 }
 
-for (const listing of ["declare -p rows", "set", "export -p", "readonly -p", "typeset -p rows"]) {
+for (const listing of ["declare -p rows", "declare", "typeset", "set", "export -p", "readonly -p", "typeset -p rows"]) {
   test(`${listing} preserves the accepted prefix at the output limit`, async t => {
     const { shell, fs } = setup();
     t.after(() => shell.dispose());

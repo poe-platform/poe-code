@@ -12470,7 +12470,7 @@ test("pdftk annotation reports retain URI action order and text encoding",async(
 
 
 test("pdftk appends attachments to existing name trees and selected page annotations", async () => {
-  const {PdfDocument, cosArray, cosDict, cosString, dictSet, dictGet, serializeCosDocument} = await import("@poe-code/pdf-ast");
+  const {PdfDocument, cosArray, cosDict, cosString, dictSet, dictGet, serializeCosDocument, parseCosDocument} = await import("@poe-code/pdf-ast");
   const {pdftkCommands} = await import("safe-bash-command-pdftk");
   const doc = PdfDocument.create();
   doc.addPage().drawText("keep the page", {x: 30, y: 40});
@@ -12482,20 +12482,44 @@ test("pdftk appends attachments to existing name trees and selected page annotat
   const inline = PdfDocument.create(), embedded = inline.addPage();
   dictSet(inline.cos.resolveDict(dictGet(inline.cos.resolveDict(inline.cos.rootRef),"Pages")), "Kids", cosArray([embedded.pageDict]));
   const files = {"/inline":serializeCosDocument({objects:[...inline.cos.objects.values()],rootRef:inline.cos.rootRef,infoRef:inline.cos.infoRef}), "/in": doc.save(), "/blank": blank.save(), "/secret": doc.save({encrypt:{userPassword:"reader",ownerPassword:"owner"}}), "/data": Uint8Array.of(0, 255, 42)};
-  const fs = createMemoryFuseFileSystem(), rust = new RustWasmBash({cwd: "/", files});
+  const fs = createMemoryFuseFileSystem(), rust = new RustWasmBash({cwd: "/", forceNative:true, files});
   const js = new RustWasmBash({forceNative:true,cwd: "/", fs}).use(pdftkCommands({replace:true}));
   for (const [p,b] of Object.entries(files)) await writeFuseFile(fs, p,b);
   try {
-    for (const cmd of ["pdftk inline attach_files data to_page 1 output out", "pdftk in attach_files data data to_page end output out", "pdftk blank attach_files data output out", "pdftk blank attach_files absent output out", "pdftk in attach_files - to_page 2 output out < data", "pdftk in attach_files data to_page 99 output out compress", "pdftk secret input_pw reader attach_files data to_page 0 output out uncompress"]) {
+    // Native page attachments use distinct bounded grid cells. The installed
+    // TypeScript command still uses one fixed rectangle for every attachment.
+    for (const [cmd,rectangles] of [
+      ["pdftk inline attach_files data to_page 1 output out", [[[18,747,45,774]]]],
+      ["pdftk in attach_files data data to_page end output out", [[],[[18,747,45,774],[45,747,72,774]]]],
+      ["pdftk blank attach_files data output out", [[]]],
+      ["pdftk blank attach_files absent output out", [[]]],
+      ["pdftk in attach_files - to_page 2 output out < data", [[],[[18,747,45,774]]]],
+      ["pdftk in attach_files data to_page 99 output out compress", [[],[[18,747,45,774]]]],
+      ["pdftk secret input_pw reader attach_files data to_page 0 output out uncompress", [[[18,747,45,774]],[]]],
+    ]) {
       for (const shell of [js,rust]) { const r = await shell.exec(cmd); assert.equal(r.exitCode, 0, r.stderr); }
       const expected = await readFuseFile(fs, "/out"), actual = await readFuseFile(rust.fs, "/out");
-      await assertPdftkDocumentEqual(actual,expected,cmd);
+      const actualGraph = await qpdfDocumentGraph(actual), expectedGraph = await qpdfDocumentGraph(expected);
+      assert.deepEqual(actualGraph.root.Pages.Kids.map(page => (page.Annots ?? [])
+        .filter(annotation => annotation.Subtype === "/FileAttachment").map(annotation => annotation.Rect)), rectangles, cmd + ": attachment rectangles by page");
+      for (const [index,page] of expectedGraph.root.Pages.Kids.entries()) {
+        const annotations = (page.Annots ?? []).filter(annotation => annotation.Subtype === "/FileAttachment");
+        assert.equal(annotations.length, rectangles[index].length, cmd + ": attachment count");
+        for (const [icon,annotation] of annotations.entries()) annotation.Rect = rectangles[index][icon];
+      }
+      assert.deepEqual(actualGraph,expectedGraph,cmd);
+      assert.deepEqual(parseCosDocument(actual).idArray?.items.map(id => id.bytes),
+        parseCosDocument(expected).idArray?.items.map(id => id.bytes),cmd + ": trailer IDs");
     }
     const payload = new Uint8Array(32768);
-    for (const f of [fs,rust.fs]) await writeFuseFile(f, "/data",payload);
+    await writeFuseFile(rust.fs, "/data",payload);
     const cmd="pdftk in attach_files data to_page end output out";
-    assert.equal((await js.exec(cmd)).exitCode,0);
-    const expected=await readFuseFile(fs, "/out");
+    const baseline=await rust.exec(cmd);
+    assert.equal(baseline.exitCode,0,baseline.stderr);
+    const expected=await readFuseFile(rust.fs, "/out");
+    const attachment=(await qpdfDocumentGraph(expected)).root.Pages.Kids[1].Annots
+      .find(annotation => annotation.Subtype === "/FileAttachment");
+    assert.equal(attachment.FS.EF.F.data,Buffer.from(payload).toString("base64"));
     const r=await rust.exec(cmd,{limits:{maxOutputBytes:expected.length}});
     assert.equal(r.exitCode,0,r.stderr);
     assert.deepEqual(Buffer.from(await readFuseFile(rust.fs, "/out")), Buffer.from(expected));

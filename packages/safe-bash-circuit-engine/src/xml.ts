@@ -38,7 +38,7 @@ function readRecords(root: XmlElement, limits: CircuitLimits, models: Map<string
   const aliases: Readonly<Record<string, string>> = {
     VCVS: "212", VCCS: "213", OTA: "402",
     Scope: "403", Triac: "206", Diac: "203", SCR: "177", Triode: "173", tt: "169",
-    Lamp: "181",
+    Lamp: "181", RingCounter: "163",
     TunnelDiode: "175", Varactor: "176", Latch: "168", DAC: "166", ADC: "167", mux: "184", dmux: "185", ssd: "157", SparkGap: "187", Ammeter: "370", PhaseComp: "161", VCO: "158", And: "150", Nand: "151", Or: "152", Nor: "153", Xor: "154", DFlipFlop: "155", TFlipFlop: "193", JKFlipFlop: "156", LED: "162", VarRail: "172", sw: "170", as: "159", as2: "160", pt: "174", CC2: "179", tl: "171", dd: "419", ctr: "164", aout: "211", rl: "178", Schmitt: "182", InvertingSchmitt: "183"
   };
   const relayModels = new Map<string, { flags: number; params: string[] }>();
@@ -339,6 +339,11 @@ function readRecords(root: XmlElement, limits: CircuitLimits, models: Map<string
       const bits = get("bi", "4"), count = Number(bits);
       if (!Number.isInteger(count) || count < 1 || count > 32) throw new Error("loadable counter bit count must be 1..32");
       params = [bits, get("mo", "0"), get("bo", "0"), ...Array.from({ length: count }, (_, bit) => get(`v${bit}`, "0"))];
+    }
+    else if (name === "RingCounter") {
+      const bits = get("bi", "10"), count = Number(bits);
+      if (!Number.isInteger(count) || count < 2 || count > 16) throw new Error("decade output count must be 2..16");
+      params = [bits, ...Array.from({ length: count }, (_, bit) => get(`v${bit + 2}`, "0"))];
     }
     else if (name === "ctr") {
       const bits = get("bi", "4"), count = Number(bits);

@@ -1,7 +1,7 @@
 import { htmlIds, isHtmlId, type Attributes } from "./dot.js";
 import { htmlLabel } from "./html-label.js";
 import type { LayoutEdge, Point } from "./layout.js";
-import { labelLines, numeric, textWidth } from "./metrics.js";
+import { labelLines, labelSize, numeric, textWidth } from "./metrics.js";
 import { finite } from "./numbers.js";
 
 export interface EndpointLabel extends Point {
@@ -58,13 +58,32 @@ export function endpointLabels(
     }
     const angle = Math.atan2(dy, dx) - ((numeric(a.labelangle, -25, -180) % 360) * Math.PI) / 180;
     const distance = finite(numeric(a.labeldistance, 1) * 10);
+    const loop = edge.tail.id === edge.head.id && a.labeldistance === undefined && a.labelangle === undefined;
     labels.push({
-      x: finite(origin.x + Math.cos(angle) * distance),
-      y: finite(origin.y + Math.sin(angle) * distance),
+      x: finite(loop && horizontal ? origin.x + (head ? 1 : -1) * (box.width / 2 + 6) : origin.x + Math.cos(angle) * distance),
+      y: finite(loop && !horizontal ? origin.y + (head ? 1 : -1) * (box.height / 2 + 6) : origin.y + Math.sin(angle) * distance),
       width: box.width,
       height: box.height,
       attributes
     });
+  }
+  if (edge.tail.id === edge.head.id && a.labeldistance === undefined && a.labelangle === undefined) {
+    const occupied = a.label ? [{ ...edge.label, ...labelSize(a) }] : [];
+    const axis = horizontal ? "y" : "x";
+    const dimension = horizontal ? "height" : "width";
+    const direction = horizontal ? -1 : 1;
+    for (const label of labels) {
+      // Move outward only when a default label overlaps another loop label.
+      for (let pass = 0; pass <= occupied.length; pass++) {
+        const other = occupied.find(box =>
+          Math.abs(box.x - label.x) < (box.width + label.width) / 2 + 6 &&
+          Math.abs(box.y - label.y) < (box.height + label.height) / 2 + 6
+        );
+        if (!other) break;
+        label[axis] = finite(other[axis] + direction * ((other[dimension] + label[dimension]) / 2 + 6));
+      }
+      occupied.push(label);
+    }
   }
   return labels;
 }

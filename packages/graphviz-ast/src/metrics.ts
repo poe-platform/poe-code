@@ -212,6 +212,11 @@ export function nodeSize(id: string, attributes: Attributes, horizontal: boolean
     width *= Math.SQRT2;
     height *= Math.SQRT2;
   }
+  if (shape === "triangle" || shape === "invtriangle") {
+    // A centered rectangle fits within the middle third of a triangle.
+    width *= 3;
+    height *= 3;
+  }
   if (shape !== "plain") {
     width = Math.max(
       width,
@@ -226,7 +231,7 @@ export function nodeSize(id: string, attributes: Attributes, horizontal: boolean
       height = numeric(attributes.height, 0.5) * 72;
     }
   }
-  if (shape === "circle" || shape === "doublecircle") width = height = Math.max(width, height);
+  if (shape === "circle" || shape === "doublecircle" || shape === "square") width = height = Math.max(width, height);
   const extra = Math.max(0, nodePeripheries(attributes) - 1) * 8;
   return [finite(Math.max(1, width) + extra), finite(Math.max(1, height) + extra)];
 }

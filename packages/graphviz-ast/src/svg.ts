@@ -271,7 +271,7 @@ export function renderSvg(
     checkBudget?.();
     const clusterLinks = links(c.attributes, { G: c.id, L: c.attributes.label ?? "" });
     append(
-      `<g class="cluster"><title>${escape(c.id)}</title>${hyperlink(`<rect ${style(c.attributes)} x="${f(c.x)}" y="${f(c.y)}" width="${f(c.width)}" height="${f(c.height)}"/>${c.attributes.label ? text(c.attributes.label, c.x + c.width / 2, c.y + labelSize(c.attributes).height / 2 + 6, c.attributes) : ""}`, c.attributes, clusterLinks)}</g>`
+      `<g class="cluster"><title>${escape(c.id)}</title>${hyperlink(`<rect ${style(c.attributes)} x="${f(c.x)}" y="${f(c.y)}" width="${f(c.width)}" height="${f(c.height)}"${c.attributes.style?.split(",").some(value => value.trim() === "rounded") ? ' rx="8"' : ""}/>${c.attributes.label ? text(c.attributes.label, c.x + c.width / 2, c.y + labelSize(c.attributes).height / 2 + 6, c.attributes) : ""}`, c.attributes, clusterLinks)}</g>`
     );
   }
   for (const e of layout.edges) {

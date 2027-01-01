@@ -1568,12 +1568,7 @@ function initializeDataMeasurement(
     }
   }
 
-  function* regexReferences(value: SandboxRegex): Generator<unknown, void> {
-    const {source, flags, lastIndex} = captureRegexData(value);
-    const compiled = regexCompiledData(getSandboxRegexPattern(value));
-    const staged = compiled.ticket === undefined ? 0 : compiled.ticket.owner.budget.compileTicketUsage(compiled.ticket);
-    usage += Math.max(6 + source.length + flags.length + compiled.units, staged - 1);
-    if (compiled.ticket !== undefined) options.compileTickets?.add(compiled.ticket);
+  function* regexReferences(value: SandboxRegex, lastIndex: SandboxValue): Generator<unknown, void> {
     yield lastIndex;
     for (const key of Reflect.ownKeys(getRegexProperties(value))) {
       if (key === "lastIndex") continue;
@@ -2373,7 +2368,13 @@ function initializeDataMeasurement(
           break entry;
         }
         if (isSandboxRegex(value)) {
-          appendContinuation(undefined, depth + 1, undefined, undefined, undefined, undefined, regexReferences(value));
+          const {source, flags, lastIndex} = captureRegexData(value);
+          const compiled = regexCompiledData(getSandboxRegexPattern(value));
+          const staged = compiled.ticket === undefined ? 0 : compiled.ticket.owner.budget.compileTicketUsage(compiled.ticket);
+          usage += Math.max(6 + source.length + flags.length + compiled.units, staged - 1);
+          if (compiled.ticket !== undefined) options.compileTickets?.add(compiled.ticket);
+          if (typeof lastIndex !== "number" || Reflect.ownKeys(getRegexProperties(value)).length > 1)
+            appendContinuation(undefined, depth + 1, undefined, undefined, undefined, undefined, regexReferences(value, lastIndex));
           break entry;
         }
 

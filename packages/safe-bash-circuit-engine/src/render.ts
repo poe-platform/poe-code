@@ -820,7 +820,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
         emit(`<path data-tunnel-cathode="true" d="M${f(center + 5)} -12H${f(center + 10)}V12H${f(center + 5)}"/>`);
       } else
       emit(`<path d="M${f(left)} 0H${f(center - 10)}M${f(center + 10)} 0H${f(right)}M${f(center - 10)} -11L${f(center + 10)} 0L${f(center - 10)} 11ZM${f(center + 10)} -12V12${element.type === "z" ? `h-5m5 -24h5` : ""}" fill="${glow ? ledColor : palette.surface}"/>`);
-      if (element.kind === "led") emit(`<path d="M${f(center + 2)} -17l8 -8m-5 0h5v5M${f(center + 12)} -14l8 -8m-5 0h5v5"/>`);
+      if (element.kind === "led") emit(`<path d="M${f(center + 2)} -14l8 -8m-5 0h5v5M${f(center + 12)} -14l8 -8m-5 0h5v5"/>`);
     } else if (element.kind === "triode") {
       const orientation = (element.flags & 1 ? -1 : 1) * (element.flags & 2 ? Math.sign(dy || dx) : 1);
       emit(`<circle cx="${f(length)}" cy="0" r="24" fill="${palette.surface}" stroke="${palette.muted}"/>`);

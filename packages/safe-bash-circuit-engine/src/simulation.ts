@@ -1182,6 +1182,7 @@ export class CircuitSimulation {
       }
     }
     let sampled = solution;
+    let amplifierDamped = false;
     const opampInputs = junctionOnly ? [] : this.amplifierNodes.map(([minus = -1, plus = -1]) =>
       (plus < 0 ? 0 : solution[plus]!) - (minus < 0 ? 0 : solution[minus]!));
     const batteries = new Map<number, { resistance: number; capacitorResistance: number; history: number; voltage: number }>();
@@ -2144,7 +2145,11 @@ export class CircuitSimulation {
       }
       if (e.kind !== "diode" && e.kind !== "led") return true;
       const [a = -1, b = -1] = this.junctionNodes[i]!;
-      return Math.abs((a < 0 ? 0 : next[a]!) - (b < 0 ? 0 : next[b]!) - diodeVoltages[i]!) < .01;
+      // Amplifier damping can hide a large change in the solved junction voltage.
+      // Require the actual terminal correction to settle too, before accepting
+      // the tangent computed from that damped guess.
+      return Math.abs((a < 0 ? 0 : next[a]!) - (b < 0 ? 0 : next[b]!) - diodeVoltages[i]!) < .01
+        && (!amplifierDamped || Math.abs((a < 0 ? 0 : next[a]! - sampled[a]!) - (b < 0 ? 0 : next[b]! - sampled[b]!)) < .01);
     });
     // SRAM captures writes from the solved terminals, including analog substeps.
     for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "sram") {
@@ -2234,6 +2239,7 @@ export class CircuitSimulation {
     sampled = next;
     // Damping bounds junction voltage changes while Newton finds the operating point.
     let damping = 1;
+    amplifierDamped = false;
     // PN junctions limit their own stamp voltages. A global nodal bound
     // changes their startup merely because a high-impedance observer is added.
     // Keep the normal startup path that resolves symmetric CMOS latches. If
@@ -2252,8 +2258,10 @@ export class CircuitSimulation {
       const outputChange = (output < 0 ? 0 : next[output]!) - at(output);
       // A feedback correction that crosses both knees must visit the linear
       // segment. Positive feedback is allowed to switch directly between rails.
-      if ((after - before) * outputChange < 0 && ((before < low && after > middle) || (before > high && after < middle)))
+      if ((after - before) * outputChange < 0 && ((before < low && after > middle) || (before > high && after < middle))) {
         damping = Math.min(damping, (middle - before) / (after - before));
+        amplifierDamped = true;
+      }
     }
     for (const [i, e] of this.solverCircuit.elements.entries()) {
       // The optocoupler input limits its own junction. Damping the isolated

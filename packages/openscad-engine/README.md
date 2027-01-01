@@ -138,6 +138,9 @@ then the bundled Liberation families and styles. Liberation Sans Regular is the
 fallback for unavailable families. Arial, Times New Roman and Courier New use
 the corresponding Liberation Sans, Serif and Mono faces when the requested
 family is unavailable, preserving the style.
+Times, Helvetica and Courier select supplied Nimbus Roman, Nimbus Sans and
+Nimbus Mono PS fonts, then the corresponding bundled Liberation family.
+An explicitly supplied font with the requested family name takes precedence.
 Font patterns accept `:bold`, `:italic`, `:weight=...` and `:slant=...` as well
 as `:style=...`. Generic sans-serif, serif and monospace families select their
 bundled Liberation counterparts. Unavailable families retain the requested

@@ -7,9 +7,10 @@ import { joinArabic } from "./text-joining.js";
 import { normalizeText } from "./text-normalization.js";
 
 const bundledFonts = new Map<(typeof fontData)[number], OpenTypeFont>();
-const fontAliases: Readonly<Record<string, string>> = {
-  arial: "liberationsans", timesnewroman: "liberationserif", couriernew: "liberationmono",
-  "sans-serif": "liberationsans", sans: "liberationsans", serif: "liberationserif", monospace: "liberationmono"
+const fontAliases: Readonly<Record<string, readonly string[]>> = {
+  arial: ["liberationsans"], timesnewroman: ["liberationserif"], couriernew: ["liberationmono"],
+  times: ["nimbusroman", "liberationserif"], helvetica: ["nimbussans", "liberationsans"], courier: ["nimbusmonops", "liberationmono"],
+  "sans-serif": ["liberationsans"], sans: ["liberationsans"], serif: ["liberationserif"], monospace: ["liberationmono"]
 };
 const spacingMarkCharacter = /^\p{Spacing_Mark}$/u;
 const markCharacter = /^\p{Mark}$/u;
@@ -30,7 +31,8 @@ export interface TextParameters {
 export function selectTextFont(name: string, fonts: readonly OpenTypeFont[]): OpenTypeFont {
   const [familyName = "", ...attributes] = name.toLowerCase().split(":").map(part => part.trim());
   const available = new Set([...fonts, ...fontData].map(font => font.family.toLowerCase().replaceAll(" ", "")));
-  const family = familyName.replaceAll(" ", "").split(",").find(candidate => available.has(candidate) || available.has(fontAliases[candidate] ?? candidate)) ?? "";
+  const family = familyName.replaceAll(" ", "").split(",")
+    .flatMap(candidate => [candidate, ...(fontAliases[candidate] ?? [])]).find(candidate => available.has(candidate)) ?? "";
   let styles: string[] | undefined, weight: string | undefined, slant: string | undefined;
   for (const attribute of attributes) {
     const [key = "", value] = attribute.split("=").map(part => part.trim());
@@ -45,9 +47,8 @@ export function selectTextFont(name: string, fonts: readonly OpenTypeFont[]): Op
   const fallbackStyle = bold ? italic ? "bold italic" : "bold" : italic ? "italic" : "regular";
   // Book and Oblique are conventional names for regular and italic faces.
   const alternateStyle = fallbackStyle.replace("regular", "book").replace("italic", "oblique");
-  const substitute = available.has(family) ? family : fontAliases[family] ?? family;
-  const supplied = fonts.filter(font => font.family.toLowerCase().replaceAll(" ", "") === substitute);
-  let bundled = fontData.filter(font => font.family.toLowerCase().replaceAll(" ", "") === substitute);
+  const supplied = fonts.filter(font => font.family.toLowerCase().replaceAll(" ", "") === family);
+  let bundled = fontData.filter(font => font.family.toLowerCase().replaceAll(" ", "") === family);
   if (!bundled.length) bundled = fontData.filter(font => font.family === "Liberation Sans");
   const candidates = supplied.length ? supplied : bundled;
   const style = styles?.find(style => candidates.some(font => font.style.toLowerCase() === style));

@@ -577,6 +577,7 @@ export function restore(
       throw new TypeError("Restoring shared storage requires its host journal.");
     for (const entry of hostBindings) {
       const invocation = entry as unknown as import("../interp/host-call-state.js").HostCallInvocation;
+      if (invocation.retainedRecovery !== undefined && invocation.retainedRecovery !== true) throw new TypeError("Invalid retained resource recovery declaration.");
       if (!isSandboxClosure(invocation.capability) || !Array.isArray(invocation.args) || !Array.isArray(invocation.callbacks))
         throw new TypeError("Invalid restored host binding.");
     }
@@ -1994,7 +1995,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
           const target = deserializeValue(saved.capability, state);
           if (!isSandboxClosure(target)) throw new TypeError("Invalid host invocation capability.");
           const args = saved.args.map(entry => deserializeValue(entry, state) as SandboxValue);
-          const invocation = {id: saved.id, ...(saved.retainedFrom === undefined ? {} : {retainedFrom: saved.retainedFrom}), ...(saved.output === undefined ? {} : {output: deserializeValue(saved.output, state) as unknown as HostInputProgress}), ...(saved.nested === undefined ? {} : {nested: saved.nested.map(frame => {
+          const invocation = {id: saved.id, ...(saved.retainedRecovery ? {retainedRecovery: true as const} : {}), ...(saved.retainedFrom === undefined ? {} : {retainedFrom: saved.retainedFrom}), ...(saved.output === undefined ? {} : {output: deserializeValue(saved.output, state) as unknown as HostInputProgress}), ...(saved.nested === undefined ? {} : {nested: saved.nested.map(frame => {
             if ("queued" in frame) return {source: frame.source, queued: frame.queued};
             if ("status" in frame) return {source: frame.source, status: frame.status, value: deserializeValue(frame.value, state) as SandboxValue};
             const execution = deserializeValue(frame.execution, state);

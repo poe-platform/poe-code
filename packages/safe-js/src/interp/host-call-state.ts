@@ -7,6 +7,7 @@ export type HostCallInvocation = {
   capability: SandboxClosure;
   args: readonly SandboxValue[];
   retainedFrom?: number;
+  retainedRecovery?: true;
   nested?: Array<{source: string} & ({execution?: SandboxPromise; queued?: true} | {status: "rejected"; value: SandboxValue})>;
   callbacks: Array<(({status: "fulfilled" | "rejected"; value: SandboxValue} | {pending: SandboxPromise}) & {callbackIds?: number[]}) | undefined>;
 };

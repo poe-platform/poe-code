@@ -195,7 +195,7 @@ class RealmState {
   readonly resources: RunResources;
   readonly callbacks = new Map<Callback, SandboxClosure>();
   readonly callbackJournals = new WeakMap<Callback, {callbacks: HostCallbacks; id: number}>();
-  readonly pendingCallbacks = new Set<{ closure: SandboxClosure; prefixComplete: boolean; continuation?: SandboxPromise; promise?: Promise<unknown> }>();
+  readonly pendingCallbacks = new Set<{ closure: SandboxClosure; prefixComplete: boolean; continuation?: SandboxPromise; promise?: Promise<unknown>; evaluation?: Promise<unknown> }>();
   readonly pendingWork = new Set<Promise<unknown>>();
   releaseReconciliation?: () => void;
   readonly callbackCache = new WeakMap<SandboxClosure, Callback>();
@@ -898,7 +898,7 @@ class RealmState {
     const closure = readGuestCallback(callback, this);
     this.checkCollection(this.pendingCallbacks.size + 1, this.limits.callbacks, "pending callback");
     const scheduled = this.options.callbackScheduling === "after-prefix" || this.queuedCallbacks.has(callback as Callback);
-    const record: { closure: SandboxClosure; prefixComplete: boolean; continuation?: SandboxPromise; promise?: Promise<unknown> } = {
+    const record: { closure: SandboxClosure; prefixComplete: boolean; continuation?: SandboxPromise; promise?: Promise<unknown>; evaluation?: Promise<unknown> } = {
       closure, prefixComplete: false
     };
     this.pendingCallbacks.add(record);
@@ -1007,6 +1007,7 @@ class RealmState {
       const pending = scheduled && this.sourceGraph !== undefined
         ? this.sourceGraph.withoutImportGroup(execute) : execute();
       record.promise = scheduled ? this.trackWork(pending) : active ? pending : this.perform(() => pending);
+      if (!scheduled && !active) record.evaluation = this.active;
       const result = await record.promise;
       if (scheduled) {
         await this.checkUnhandledRejection(rejectionOwner);
@@ -1439,8 +1440,9 @@ class RealmState {
     const active = this.active !== undefined || this.execution !== undefined || this.evaluatingModule;
     const executionPhase = this.execution === undefined ? undefined : asyncFunctionResultOwners.get(this.execution)?.phase;
     const pendingImport = this.execution === undefined && (this.sourceGraph?.sourceModuleStatus().pendingImports ?? 0) > 0;
+    const callbackEvaluation = this.active !== undefined && [...this.pendingCallbacks].some(record => record.evaluation === this.active);
     if (this.hasActiveCallbackWork() ||
-        active && !this.evaluatingModule && !pendingImport && executionPhase !== "waiting" && executionPhase !== "done")
+        active && !callbackEvaluation && !this.evaluatingModule && !pendingImport && executionPhase !== "waiting" && executionPhase !== "done")
       throw new SnapshotNotReadyError("Cannot snapshot a realm during an active evaluation or callback.");
     const pending = Promise.resolve().then(() => withSandboxPromiseRejectionTracker(this.tracker, () =>
       runResources.run(this.resources, () => withCancellationSignal(this.controller.signal, async () => {
@@ -1500,12 +1502,14 @@ class RealmState {
       throw new SnapshotNotReadyError("Cannot snapshot a realm during an active callback.");
     if ([...this.callbacks.keys()].some(callback => {
       const record = this.callbackJournals.get(callback)?.callbacks.record;
-      return record === undefined || !this.hostCalls!.pendingPromises.has(record.id);
+      return record === undefined || (!this.hostCalls!.pendingPromises.has(record.id) &&
+        this.hostCalls!.reconnectableCalls.get(record.id)?.retainedRecovery !== true);
     }) || [...this.guestReferences.keys()].some(reference => {
       const value = this.guestReferences.get(reference)![0];
       if ((isSandboxArrayBuffer(value) || isSandboxClosure(value)) && this.liveReferences.has(value)) return false;
       const record = this.guestReferenceJournals.get(reference)?.record;
-      return record === undefined || !this.hostCalls!.pendingPromises.has(record.id);
+      return record === undefined || (!this.hostCalls!.pendingPromises.has(record.id) &&
+        this.hostCalls!.reconnectableCalls.get(record.id)?.retainedRecovery !== true);
     }) || (this.hostObjects.size > 0 && this.options.hostInputIdentity === undefined))
       throw new TypeError("Realm snapshots require recovery for retained host objects, callbacks and guest references.");
     const queuedPromiseJobs = [...this.resources.queuedPromiseJobs ?? []].filter(promise => {

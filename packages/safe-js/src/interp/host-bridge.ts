@@ -477,6 +477,9 @@ function wrapCallerInjectedFunction(
         if (context?.restoredHostCall !== undefined && hostCalls === undefined)
           throw new HostCallResumabilityError({id: context.restoredHostCall.id, lifecycle: "running"}, "external-reconciliation",
             "Restored host operation requires its recovery declaration.");
+        if (context?.restoredHostCall?.retainedRecovery && !hostOperationReplayHandlers.has(value))
+          throw new HostCallResumabilityError({id: context.restoredHostCall.id, lifecycle: "consumed"}, "external-reconciliation",
+            "Restored retained resources require their onReplay recovery hook.");
         const stackFrames = context?.stack ?? [];
         const callbacks: HostCallbacks = {
           record: context?.restoredHostCall === undefined ? undefined
@@ -720,7 +723,8 @@ function wrapCallerInjectedFunction(
         const capability = method !== undefined ? hostObjectMethod(method.object, method.name)
           : identity === undefined ? undefined : hostCalls.resolveCapability(identity);
         if (capability !== undefined) {
-          invocation = {id: issued.record.id, capability, args: invocationArgs, ...(retainedFrom === undefined ? {} : {retainedFrom}), callbacks: callbacks.outcomes, ...(!isSandboxPromise(result) || output === undefined ? {} : {output}), ...(nested === undefined ? {} : {nested})};
+          invocation = {id: issued.record.id, capability, args: invocationArgs,
+            ...(hostOperationReplayHandlers.has(value) && (retainedFrom !== undefined || callbacks.sourceFunctions.size > 0) ? {retainedRecovery: true as const} : {}), ...(retainedFrom === undefined ? {} : {retainedFrom}), callbacks: callbacks.outcomes, ...(!isSandboxPromise(result) || output === undefined ? {} : {output}), ...(nested === undefined ? {} : {nested})};
           if (isSandboxPromise(result)) {
             hostCallInvocations.set(result, invocation);
             if (context?.restoredHostCall === undefined) hostCalls.pendingPromises.set(issued.record.id, result);
@@ -854,6 +858,7 @@ function executeHostCall(
     replayed = restored ? hostCalls.replayOutcome(record) : undefined;
   } catch (error) {
     if (!(error instanceof UnresolvedReplayCapabilityError) || !record.asynchronous) throw error;
+    if (onReplay !== undefined) transferArguments?.();
     const promise = (async () => {
       let missing = error;
       while (true) {
@@ -875,6 +880,7 @@ function executeHostCall(
   }
   if (replayed !== undefined) {
     restoreReplayedHostState(record, replayed, onReplay);
+    if (onReplay !== undefined) transferArguments?.();
     if (record.asynchronous) return createReplayedHostCallResult(replayed, record, hostCalls);
     if (replayed.status === "rejected") throw replayed.reason;
     return replayed.value;

@@ -1204,7 +1204,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     if (node.kind === "pending-promise" && Object.hasOwn(node, "hostCall")) {
       const invocation = record(node.hostCall);
-      fields(invocation, ["id", "capability", "args", "callbacks"], ["nested", "output", "retainedFrom"]);
+      fields(invocation, ["id", "capability", "args", "callbacks"], ["nested", "output", "retainedFrom", "retainedRecovery"]);
       if (invocation.output !== undefined) validateHostOutput(invocation.output, reference);
       if (invocation.nested !== undefined) for (const raw of array(invocation.nested)) {
         const frame = record(raw);
@@ -1232,6 +1232,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         throw new TypeError("Invalid host invocation.");
       callable(invocation.capability);
       const args = array(invocation.args);
+      if (invocation.retainedRecovery !== undefined && invocation.retainedRecovery !== true) throw new TypeError("Invalid retained resource recovery declaration.");
       if (invocation.retainedFrom !== undefined && integer(invocation.retainedFrom) >= args.length)
         throw new TypeError("Invalid retained host argument position.");
       for (const entry of array(invocation.callbacks)) {

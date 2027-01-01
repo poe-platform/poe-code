@@ -617,10 +617,32 @@ export class HostCallJournal {
       await this.awaitReconciliation(context.waitForCallbacks());
     if (this.disposed) throw new TypeError("Host call journal is disposed.");
     const budget = this.compileOwner?.budget ?? this.budget;
-    if (budget !== undefined)
-      allocateProducedSandboxValue(proof.outcome.status === "fulfilled" ? proof.outcome.value : proof.outcome.reason, budget);
-    this.settle(record, proof.outcome);
-    return proof.outcome;
+    const replacements = new WeakMap<SandboxPromise, SandboxPromise>();
+    // Proof values are guest data. Preserve their brands and descriptors while
+    // giving imported Promise settlements the resumed execution's input budget.
+    const admit = (supplied: SandboxValue): SandboxValue => {
+      if (budget === undefined) return supplied;
+      allocateProducedSandboxValue(supplied, budget);
+      const operation = budget.acquireCompileOwner(false, this.compileOwner);
+      const compilation = new CompileScope(operation.owner);
+      try {
+        const copied = cloneSandboxValue(supplied, {compilation,
+          admitPromiseSettlement: admit, promiseReplacements: replacements});
+        const size = measureSandboxData([copied]);
+        let compiled = 0;
+        for (const ticket of compilation.tickets) compiled += budget.compileTicketUsage(ticket);
+        budget.checkDataUsage(budget.currentDataSize - compiled + size);
+        const retained = budget.reconciliationDeferred ? compiled : 0;
+        compilation.dispose();
+        budget.chargeDataUsage(size - retained);
+        return copied;
+      } finally {compilation.dispose(); operation.release();}
+    };
+    const outcome: HostCallOutcome = proof.outcome.status === "fulfilled"
+      ? {status: "fulfilled", value: admit(proof.outcome.value)}
+      : {status: "rejected", reason: admit(proof.outcome.reason)};
+    this.settle(record, outcome);
+    return outcome;
   }
 
   private awaitReconciliation<T>(work: T | Promise<T>): Promise<T> {

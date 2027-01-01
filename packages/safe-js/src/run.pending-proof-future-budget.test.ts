@@ -7,8 +7,11 @@ it.each([
   { kind: "stringLength" as const, limit: 128, value: "x".repeat(128), accepted: true },
   { kind: "stringLength" as const, limit: 128, value: "x".repeat(129), accepted: false },
   { kind: "arrayLength" as const, limit: 64, value: Array.from({ length: 64 }, () => 1), accepted: true },
-  { kind: "arrayLength" as const, limit: 64, value: Array.from({ length: 65 }, () => 1), accepted: false }
-])("enforces future proof settlement limits %j", async ({ kind, limit, value, accepted }) => {
+  { kind: "arrayLength" as const, limit: 64, value: Array.from({ length: 65 }, () => 1), accepted: false },
+  { kind: "dataSize" as const, limit: 100000, value: "x".repeat(1000), accepted: true },
+  { kind: "dataSize" as const, limit: 100000, value: "x".repeat(200000), accepted: false }
+].flatMap(test => ["fulfilled", "rejected"].flatMap(status => ["await", "then"].map(consumer => ({...test,status,consumer})))))
+("enforces $kind on $status proof futures through $consumer (accepted=$accepted)", async ({ kind, limit, value, accepted, status, consumer }) => {
   let releaseOuter!: (value: { next: Promise<string> }) => void;
   const nested = new Promise<{ next: Promise<string> }>(resolve => { releaseOuter = resolve; });
   let outerReached!: () => void;
@@ -22,7 +25,7 @@ it.each([
   }, "re-issue");
   const after = vi.fn();
   const source = `const outer=await input;boundary('outer');const inner=await outer.nested;
-    boundary('inner');const result=await inner.next;after();return result.length;`;
+    boundary('inner');${consumer === 'await' ? 'let result;try {result=await inner.next;}catch(reason){result=reason;}' : 'const result=await inner.next.then(value=>value,reason=>reason);'}after();return result.length;`;
   const original = run(source, { bindings: { input: Promise.resolve({ nested }), boundary, after } });
   void original.then(() => outerReached(), () => outerReached());
   let saved: string;
@@ -31,7 +34,7 @@ it.each([
   after.mockClear();
   replaying = true;
   let releaseFuture!: (value: string | number[]) => void;
-  const next = new Promise<string | number[]>(resolve => { releaseFuture = resolve; });
+  const next = new Promise<string | number[]>((resolve, reject) => { releaseFuture = status === "fulfilled" ? resolve : reject; });
   const provider = vi.fn((request: HostCallResumeRequest) => ({ ...request,
     outcome: { status: "fulfilled" as const, value: deepCopyToSandbox({ next }) } }));
   const controller = new AbortController();

@@ -352,6 +352,8 @@ type CopyFromSandboxOptions = {
 };
 
 type CopyState<TValue> = {
+  admitPromiseSettlement?: (value: SandboxValue) => SandboxValue;
+  promiseReplacements?: WeakMap<SandboxPromise, SandboxPromise>;
   importedPropertyCopies?: Map<SandboxPromise, SandboxValue>;
   nativePromises?: WeakMap<object, SandboxPromise>;
   float32Buffers?: WeakMap<ArrayBufferLike, ArrayBufferLike>;
@@ -886,7 +888,7 @@ export function deepCopyToSandbox(value: unknown, options: { compilation?: Compi
   });
 }
 
-export function cloneSandboxValue(value: SandboxValue, options: { compilation?: CompileScope; resetRegexLastIndex?: boolean; structuredClone?: boolean; float32Buffers?: WeakMap<ArrayBufferLike, ArrayBufferLike>; sharedBufferSnapshots?: WeakMap<object, SharedArrayBuffer>; captureImportedProperties?: boolean } = {}): SandboxValue {
+export function cloneSandboxValue(value: SandboxValue, options: { admitPromiseSettlement?: (value: SandboxValue) => SandboxValue; promiseReplacements?: WeakMap<SandboxPromise, SandboxPromise>; compilation?: CompileScope; resetRegexLastIndex?: boolean; structuredClone?: boolean; float32Buffers?: WeakMap<ArrayBufferLike, ArrayBufferLike>; sharedBufferSnapshots?: WeakMap<object, SharedArrayBuffer>; captureImportedProperties?: boolean } = {}): SandboxValue {
   const initializeIterators: Array<() => void> = [];
   const importedPropertyCopies = options.captureImportedProperties ? new Map<SandboxPromise, SandboxValue>() : undefined;
   const copy = copyToSandbox(
@@ -2924,6 +2926,28 @@ function* copyToSandboxNode(
     isSandboxGenerator(value) ||
     isSandboxPromise(value)
   ) {
+    if (isSandboxPromise(value) && importedPromises.has(value) && state.admitPromiseSettlement !== undefined) {
+      const replacements = state.promiseReplacements ??= new WeakMap();
+      const existing = replacements.get(value);
+      if (existing !== undefined) return existing;
+      observeSandboxPromise(value);
+      const admit = state.admitPromiseSettlement;
+      const copy = createSandboxPromise(value.promise.then(admit, reason => {
+        throw reason instanceof SandboxError ? reason : admit(reason);
+      }), {importCompileOwner: state.compilation?.owner});
+      importedPromises.add(copy);
+      replacements.set(value, copy);
+      state.seen.set(value, copy);
+      const properties = getPromiseProperties(value);
+      for (const key of Reflect.ownKeys(properties)) {
+        const descriptor = Object.getOwnPropertyDescriptor(properties, key)!;
+        if (!("value" in descriptor)) throw new TypeError("Imported Promise properties cannot contain accessors.");
+        Object.defineProperty(getPromiseProperties(copy), key, {...descriptor,
+          value: (yield copyToSandboxNode(descriptor.value, state, joinPath(path, key), true, depth + 1))});
+      }
+      if (!Object.isExtensible(properties)) Object.preventExtensions(getPromiseProperties(copy));
+      return copy;
+    }
     if (isSandboxPromise(value) && importedPromises.has(value) && state.importedPropertyCopies !== undefined &&
         !importedPromisePropertySnapshots.has(value) && !state.importedPropertyCopies.has(value)) {
       const original = getPromiseProperties(value);
@@ -3327,6 +3351,24 @@ function* copyToSandboxNode(
         (yield copyToSandboxNode(entry, state, `${path}.<value>`, cloneSandboxCollections, depth + 1))
       );
     }
+    return copy;
+  }
+
+  if (state.admitPromiseSettlement !== undefined && (isPlainArray(value) || isPlainObject(value))) {
+    const existing = state.seen.get(value);
+    if (existing !== undefined) return existing;
+    const copy = isPlainArray(value) ? new Array(value.length) as SandboxArray
+      : createPlainObject(Object.getPrototypeOf(value) === null);
+    if (hasNullObjectPrototype(value)) setSandboxPrototype(copy, null);
+    state.seen.set(value, copy);
+    for (const key of Reflect.ownKeys(value)) {
+      if (typeof key === "symbol" && internalSymbols.has(key)) continue;
+      const descriptor = Object.getOwnPropertyDescriptor(value, key)!;
+      if (!("value" in descriptor)) throw new TypeError("Proof data cannot contain accessors.");
+      Object.defineProperty(copy, key, {...descriptor,
+        value: (yield copyToSandboxNode(descriptor.value, state, joinPath(path, key), true, depth + 1))});
+    }
+    if (!Object.isExtensible(value)) Object.preventExtensions(copy);
     return copy;
   }
 

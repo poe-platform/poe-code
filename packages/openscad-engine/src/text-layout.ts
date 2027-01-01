@@ -11,6 +11,9 @@ const fontAliases: Readonly<Record<string, readonly string[]>> = {
   arial: ["liberationsans"], timesnewroman: ["liberationserif"], couriernew: ["liberationmono"],
   times: ["nimbusroman", "liberationserif"], helvetica: ["nimbussans", "liberationsans"], courier: ["nimbusmonops", "liberationmono"],
   nimbusromanno9l: ["nimbusroman", "liberationserif"], nimbussansl: ["nimbussans", "liberationsans"], nimbusmonol: ["nimbusmonops", "liberationmono"],
+  consolas: ["liberationmono"], mono: ["liberationmono"], georgia: ["liberationserif"],
+  bitstreamverasans: ["dejavusans", "liberationsans"],
+  arialnarrow: ["liberationsansnarrow", "liberationsans"], century: ["c059", "liberationserif"],
   "sans-serif": ["liberationsans"], sans: ["liberationsans"], serif: ["liberationserif"], monospace: ["liberationmono"]
 };
 const spacingMarkCharacter = /^\p{Spacing_Mark}$/u;
@@ -47,7 +50,7 @@ export function selectTextFont(name: string, fonts: readonly OpenTypeFont[]): Op
   const bold = ["demibold", "semibold", "bold", "extrabold", "ultrabold", "black", "heavy"].includes(weight ?? "") || Number(weight) >= 140;
   const italic = slant === "italic" || slant === "oblique" || Number(slant) >= 50;
   const fallbackStyle = bold ? italic ? "bold italic" : "bold" : italic ? "italic" : "regular";
-  // Book and Oblique are conventional names for regular and italic faces.
+  // Book and Roman denote regular faces; Oblique denotes italic faces.
   const alternateStyle = fallbackStyle.replace("regular", "book").replace("italic", "oblique");
   const supplied = fonts.filter(font => font.families.some(name => name.toLowerCase().replaceAll(" ", "") === family));
   let bundled = fontData.filter(font => font.family.toLowerCase().replaceAll(" ", "") === family);
@@ -56,7 +59,8 @@ export function selectTextFont(name: string, fonts: readonly OpenTypeFont[]): Op
   const style = styles?.find(style => candidates.some(font => font.style.toLowerCase() === style));
   const selected = candidates.find(font => font.style.toLowerCase() === style)
     ?? candidates.find(font => font.style.toLowerCase() === fallbackStyle)
-    ?? candidates.find(font => font.style.toLowerCase() === alternateStyle) ?? candidates[0]!;
+    ?? candidates.find(font => font.style.toLowerCase() === alternateStyle)
+    ?? candidates.find(font => fallbackStyle === "regular" && font.style.toLowerCase() === "roman") ?? candidates[0]!;
   if (selected instanceof OpenTypeFont) return selected;
   let font = bundledFonts.get(selected);
   if (!font) {

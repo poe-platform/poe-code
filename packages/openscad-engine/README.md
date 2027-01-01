@@ -142,6 +142,10 @@ Times, Helvetica and Courier select supplied Nimbus Roman, Nimbus Sans and
 Nimbus Mono PS fonts, then the corresponding bundled Liberation family.
 The older Nimbus Roman No9 L, Nimbus Sans L and Nimbus Mono L names use the
 same substitutes.
+Consolas and Mono select Liberation Mono; Georgia selects Liberation Serif.
+Bitstream Vera Sans selects supplied DejaVu Sans. Arial Narrow selects supplied
+Liberation Sans Narrow, and Century selects C059. Without those fonts, these
+names use the corresponding bundled Liberation Mono, Serif or Sans family.
 An explicitly supplied font with the requested family name takes precedence.
 Supplied fonts can be selected by their typographic or legacy family name.
 Font patterns accept `:bold`, `:italic`, `:weight=...` and `:slant=...` as well

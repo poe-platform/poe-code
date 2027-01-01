@@ -103,6 +103,12 @@ function measureNodeBox(node: DocumentNode, theme: MermaidThemeTokens): SizedNod
     return { doc: node, width, height, rx: 4 };
   }
 
+  if (node.shape === "cross-circ" && node.label) {
+    // Fit the label above both diagonals, with its top corners inside the circle.
+    const halfWidth = measured.width / 2 + 8;
+    const diameter = Math.max(64, snapTo8(2 * (Math.hypot(halfWidth, halfWidth + measured.height) + 4)));
+    return { doc: node, width: diameter, height: diameter, rx: diameter / 2 };
+  }
   if (["circle", "dbl-circ", "cross-circ"].includes(node.shape)) {
     const diameter = Math.max(64, snapTo8(Math.hypot(measured.width + 28, measured.height + 24)));
     return { doc: node, width: diameter, height: diameter, rx: Math.round(diameter / 2) };
@@ -110,6 +116,9 @@ function measureNodeBox(node: DocumentNode, theme: MermaidThemeTokens): SizedNod
 
   if (node.shape === "fork") return { doc: node, width: 88, height: 12, rx: 0 };
   if (node.shape === "f-circ") return { doc: node, width: 20, height: 20, rx: 10 };
+  if (node.shape === "hourglass" && node.label) {
+    return { doc: node, width: Math.max(120, snapTo8(measured.width * 2 + 48)), height: Math.max(80, snapTo8((measured.height + 12) * 4)), rx: 0 };
+  }
   if (["tri", "flip-tri", "hourglass", "bolt"].includes(node.shape)) {
     return { doc: node, width: Math.max(120, snapTo8(measured.width * 2 + 48)), height: Math.max(80, snapTo8(measured.height * 2 + 48)), rx: 0 };
   }
@@ -369,7 +378,11 @@ function buildSceneNode(
   });
   const totalTextHeight = measured.lines.length * lineHeight;
   const cylinderOffset = doc.shape === "lin-cyl" ? height * 0.22 : doc.shape === "cylinder" ? 8 : 0;
-  const startY = y + (height - totalTextHeight) / 2 + fontSize + 1 + cylinderOffset;
+  const startY = doc.shape === "hourglass"
+    ? y + 12 + fontSize + 1
+    : doc.shape === "cross-circ"
+      ? y + height / 2 - measured.width / 2 - 8 - totalTextHeight + fontSize + 1
+      : y + (height - totalTextHeight) / 2 + fontSize + 1 + cylinderOffset;
 
   const lines: SceneTextLine[] = (["fork", "f-circ"].includes(doc.shape) ? [] : measured.lines).map((line, idx) => ({
     text: line.text,

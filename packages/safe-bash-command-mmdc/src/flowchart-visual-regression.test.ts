@@ -48,3 +48,34 @@ test('lined cylinder labels sit below the decorative rings', () => {
     assert.deepEqual(verifySceneGeometry(scene).violations, []);
   }
 });
+
+test('hourglass and crossed-circle labels clear the intact outlines and crossing lines', () => {
+  for (const shape of ['hourglass', 'cross-circ']) {
+    for (const label of ['Collate', 'First<br/>Second<br/>Third', 'Long label that needs wrapping across several lines']) {
+      for (const fontSize of [13, 15, 24]) {
+        for (const direction of ['LR', 'RL', 'TB', 'BT']) {
+          const source = `flowchart ${direction}\nBefore --> A@{ shape: ${shape}, label: "${label}" } --> After\nstyle A font-size:${fontSize}px`;
+          const scene = layoutMermaid(parseMermaid(source));
+          const node = scene.nodes.find(n => n.id === 'A')!;
+          assert.equal(node.shape, shape);
+          if (shape === 'cross-circ') assert.equal(node.width, node.height);
+          const cx = node.x + node.width / 2, cy = node.y + node.height / 2;
+          for (const line of node.lines) {
+            const top = line.y - line.fontSize, bottom = line.y + line.fontSize * 0.25;
+            for (const x of [line.x - line.width / 2 - 3, line.x + line.width / 2 + 3]) {
+              assert.ok(top >= node.y + 3, `${shape}: label crosses top outline`);
+              if (shape === 'hourglass') {
+                assert.ok(bottom < node.y + node.height / 2 - Math.abs(x - cx) * node.height / node.width - 3, 'label intersects hourglass diagonal');
+              } else {
+                assert.ok(bottom < cy - Math.abs(x - cx) - 3, 'label intersects circle diagonal');
+                assert.ok(Math.hypot(x - cx, top - cy) < node.width / 2 - 2, 'label crosses circle outline');
+              }
+            }
+          }
+          assert.deepEqual(verifySceneGeometry(scene).violations, []);
+          assert.ok(renderMermaidSvg(source).svg.includes('data-id="A"'));
+        }
+      }
+    }
+  }
+});

@@ -125,7 +125,8 @@ export function executionCommands(execute: CommandHandler, configuration: Execut
         });
       const requested = integer(value(parsed, "P") ?? "1");
       const parallelism = requested === 0 ? maxParallelProcesses : Math.min(requested, maxParallelProcesses);
-      const slotVariable = value(parsed, "process-slot-var");
+      const slotVariables = parsed.values.get("process-slot-var") ?? [];
+      const slotVariable = slotVariables.at(-1);
       if (slotVariable !== undefined && (!slotVariable || slotVariable.includes("=") || slotVariable.includes("\0"))) throw new UsageError("invalid environment variable name");
       const replacement = batching === "I" ? value(parsed, "I") : undefined;
       if (replacement === "") throw new UsageError("replacement string cannot be empty");
@@ -239,9 +240,10 @@ export function executionCommands(execute: CommandHandler, configuration: Execut
             for (const name of Object.keys(context.env)) setEnvironmentValue(env, name, getEnvironmentValue(context.env, name)!);
             setEnvironmentValue(env, slotVariable, String(slot));
           }
+          for (const name of slotVariables) if (name !== slotVariable) delete env[name];
           if (context.invoke) return context.invoke(command, args, {
             argumentValues: childArguments, externalInvocation: true, stdin: childInput, ...(childInputIsDefault === undefined ? {} : { stdinIsDefault: childInputIsDefault }),
-            cwd: context.cwd, env, stdout: context.stdout, stderr: context.stderr, signal: childSignal,
+            cwd: context.cwd, env, replaceEnv: slotVariable !== undefined, stdout: context.stdout, stderr: context.stderr, signal: childSignal,
           });
           return execute({ ...context, command, args, argumentValues: childArguments, stdin: childInput, ...(childInputIsDefault === undefined ? {} : { stdinIsDefault: childInputIsDefault }), env, signal: childSignal });
         }).then(async result => {

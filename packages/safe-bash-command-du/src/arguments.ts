@@ -171,7 +171,7 @@ export function parse(budget: Budget): Arguments | { readonly information: strin
   let timeFormat: Uint8Array = new TextEncoder().encode("%Y-%m-%d %H:%M");
   if (time) {
     if (timeStyle === undefined) {
-      const style = env.TIME_STYLE ?? "long-iso";
+      const style = env.TIME_STYLE === "locale" ? "long-iso" : env.TIME_STYLE ?? "long-iso";
       budget.check(style.length, budget.limits.maxArgumentBytes, "time style bytes");
       budget.check(utf8ByteLength(style), budget.limits.maxArgumentBytes, "time style bytes");
       memory.reserve(style.length * 4);

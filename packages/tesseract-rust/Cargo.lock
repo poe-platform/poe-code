@@ -1765,6 +1765,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "image-codecs-rust"
+version = "0.1.0"
+dependencies = [
+ "mcp-protocol-rust",
+ "safe-bash-byte-codec-engine",
+ "zlib-rs",
+]
+
+[[package]]
 name = "image-webp"
 version = "0.2.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4028,6 +4037,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
+name = "svg-renderer-rust"
+version = "0.1.0"
+dependencies = [
+ "image-codecs-rust",
+ "mcp-protocol-rust",
+ "safe-bash-byte-codec-engine",
+]
+
+[[package]]
 name = "symphonia-bundle-mp3"
 version = "0.5.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4138,6 +4156,8 @@ dependencies = [
 name = "terminal-png-rust"
 version = "0.1.0"
 dependencies = [
+ "image-codecs-rust",
+ "svg-renderer-rust",
  "mcp-protocol-rust",
  "safe-bash-byte-codec-engine",
  "safe-bash-checksum-engine",

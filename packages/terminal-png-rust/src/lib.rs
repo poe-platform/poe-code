@@ -1,27 +1,26 @@
 //! Portable terminal rendering, with independent ANSI display and raster policies.
 pub mod ansi;
 pub mod cli;
-pub mod font;
+pub use svg_renderer_rust::font;
 pub mod grapheme;
 pub mod png;
 pub mod publication;
 pub mod raster;
 pub mod svg;
-pub mod xml;
+pub use svg_renderer_rust::xml;
 
-pub mod bmp;
+pub use image_codecs_rust::bmp;
 pub mod fax;
-pub mod gif;
-pub mod image;
-pub mod image_header;
-pub mod inflate;
-pub mod jpeg;
+pub use image_codecs_rust::gif;
+pub use image_codecs_rust::image;
+pub use image_codecs_rust::image_header;
+pub use image_codecs_rust::inflate;
+pub use image_codecs_rust::jpeg;
 pub mod lzw;
-mod png_decode;
 pub mod tiff;
 
 pub mod office_image;
 
-pub mod color;
+pub use svg_renderer_rust::color;
 
 pub mod photo_metadata;

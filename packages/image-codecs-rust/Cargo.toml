@@ -1,0 +1,15 @@
+[package]
+name = "image-codecs-rust"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT"
+description = "Bounded first-party PNG, JPEG, GIF and BMP decoding"
+[features]
+default = []
+native-zlib = ["dep:zlib-rs"]
+[dependencies]
+mcp-protocol-rust = { path = "../mcp-protocol-rust" }
+safe-bash-byte-codec-engine = { path = "../safe-bash-byte-codec-engine", default-features = false }
+zlib-rs = { version = "=0.6.8", default-features = false, features = ["std"], optional = true }
+[workspace]

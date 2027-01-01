@@ -248,7 +248,7 @@ impl<'a> Bmp<'a> {
 /// Walk RLE8 packets without expanding their pixels. Office admission uses a
 /// no-op visitor; the pixel decoder writes the same admitted runs to its raster.
 /// A one-index slice is an encoded run; longer slices are absolute packets.
-pub(crate) async fn rle8_packets(
+pub async fn rle8_packets(
     mut data: &[u8],
     width: usize,
     height: usize,

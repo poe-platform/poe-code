@@ -9,6 +9,7 @@ pub mod case;
 pub mod ssh;
 pub mod pem;
 pub mod deflate;
+#[cfg(feature = "zlib")]
 pub mod zlib;
 pub mod z85;
 mod lzw;

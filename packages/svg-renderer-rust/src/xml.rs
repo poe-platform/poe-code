@@ -11,6 +11,58 @@ pub struct Element {
     pub children: Vec<Node>,
 }
 impl Element {
+    pub fn set_attribute(&mut self, key: &str, value: impl Into<String>) {
+        let value = value.into();
+        if let Some((_, previous)) = self.attributes.iter_mut().find(|(name, _)| name == key) {
+            *previous = value;
+        } else {
+            self.attributes.push((key.to_owned(), value));
+        }
+    }
+    pub fn serialize(&self) -> String {
+        fn escape(output: &mut String, value: &str, attribute: bool) {
+            for character in value.chars() {
+                match character {
+                    '&' => output.push_str("&amp;"),
+                    '<' => output.push_str("&lt;"),
+                    '>' => output.push_str("&gt;"),
+                    '"' if attribute => output.push_str("&quot;"),
+                    '\n' if attribute => output.push_str("&#10;"),
+                    '\t' if attribute => output.push_str("&#9;"),
+                    '\r' => output.push_str("&#13;"),
+                    _ => output.push(character),
+                }
+            }
+        }
+        fn write(element: &Element, output: &mut String) {
+            output.push('<');
+            output.push_str(&element.name);
+            for (name, value) in &element.attributes {
+                output.push(' ');
+                output.push_str(name);
+                output.push_str("=\"");
+                escape(output, value, true);
+                output.push('"');
+            }
+            if element.children.is_empty() {
+                output.push_str("/>");
+                return;
+            }
+            output.push('>');
+            for child in &element.children {
+                match child {
+                    Node::Element(element) => write(element, output),
+                    Node::Text(text) => escape(output, text, false),
+                }
+            }
+            output.push_str("</");
+            output.push_str(&element.name);
+            output.push('>');
+        }
+        let mut output = String::new();
+        write(self, &mut output);
+        output
+    }
     pub fn attribute(&self, key: &str) -> Option<&str> {
         self.attributes
             .iter()

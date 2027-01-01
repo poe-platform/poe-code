@@ -1,0 +1,12 @@
+[package]
+name = "svg-renderer-rust"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT"
+description = "Bounded first-party SVG rasterization, font outlines and image export"
+[dependencies]
+image-codecs-rust = { path = "../image-codecs-rust", default-features = false }
+safe-bash-byte-codec-engine = { path = "../safe-bash-byte-codec-engine", default-features = false }
+mcp-protocol-rust = { path = "../mcp-protocol-rust" }
+[workspace]

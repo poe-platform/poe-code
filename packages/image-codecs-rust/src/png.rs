@@ -1,5 +1,5 @@
 //! PNG pixel decoding, including palette/alpha, 16-bit samples and Adam7.
-use crate::{image::DecodedImage, inflate::deflate_member_async, png::adler32_async};
+use crate::{image::DecodedImage, inflate::deflate_member_async};
 use mcp_protocol_rust::cooperate::{block_on, yield_now};
 pub fn decode(bytes: &[u8], limit: usize) -> Result<DecodedImage, &'static str> {
     block_on(decode_async(bytes, limit))
@@ -82,7 +82,8 @@ async fn decode_pixels_async(
     let mut layout = Vec::new();
     let mut expected = 0usize;
     for pass in safe_bash_byte_codec_engine::png::passes(width as u32, height as u32, interlaced) {
-        let [x, y, dx, dy, cols, rows] = [pass.x, pass.y, pass.dx, pass.dy, pass.width, pass.height].map(|n| n as usize);
+        let [x, y, dx, dy, cols, rows] =
+            [pass.x, pass.y, pass.dx, pass.dy, pass.width, pass.height].map(|n| n as usize);
         let bytes = cols
             .checked_mul(bits)
             .ok_or("image exceeds memory budget")?
@@ -191,7 +192,8 @@ async fn decode_pixels_async(
                 if let Some(table) = &transfer {
                     let max = if color == 3 { 255 } else { (1u32 << depth) - 1 };
                     for channel in 0..3 {
-                        pixel[channel] = table[(u32::from(samples[channel]) * max / 65535) as usize];
+                        pixel[channel] =
+                            table[(u32::from(samples[channel]) * max / 65535) as usize];
                     }
                 }
                 pixels[(y0 + y * dy) * width + x0 + x * dx] = pixel;
@@ -249,9 +251,66 @@ async fn unfilter_row_async(
         if filter == 0 {
             return Ok(());
         }
-        safe_bash_byte_codec_engine::png::unfilter(&mut row[..end], previous, stride, filter, start)?;
+        safe_bash_byte_codec_engine::png::unfilter(
+            &mut row[..end],
+            previous,
+            stride,
+            filter,
+            start,
+        )?;
     }
     Ok(())
+}
+
+const CRC: [u32; 256] = {
+    let mut table = [0; 256];
+    let mut i = 0;
+    while i < 256 {
+        let mut n = i as u32;
+        let mut bit = 0;
+        while bit < 8 {
+            n = if n & 1 == 0 {
+                n >> 1
+            } else {
+                (n >> 1) ^ 0xedb88320
+            };
+            bit += 1;
+        }
+        table[i] = n;
+        i += 1;
+    }
+    table
+};
+
+pub fn crc32(bytes: impl IntoIterator<Item = u8>) -> u32 {
+    let mut crc = !0u32;
+    for b in bytes {
+        crc = CRC[((crc ^ u32::from(b)) & 255) as usize] ^ (crc >> 8);
+    }
+    !crc
+}
+pub(crate) async fn crc32_async(bytes: &[u8]) -> u32 {
+    let mut crc = !0u32;
+    for chunk in bytes.chunks(4096) {
+        for &b in chunk {
+            crc = CRC[((crc ^ u32::from(b)) & 255) as usize] ^ (crc >> 8);
+        }
+        yield_now().await;
+    }
+    !crc
+}
+pub(crate) async fn adler32_async(bytes: &[u8]) -> u32 {
+    let (mut a, mut b) = (1u32, 0u32);
+    for block in bytes.chunks(5552) {
+        for &byte in block {
+            a += u32::from(byte);
+            b += a;
+        }
+        a %= 65521;
+        b %= 65521;
+        yield_now().await;
+    }
+    (b << 16) | a
 }
 
 #[cfg(test)]

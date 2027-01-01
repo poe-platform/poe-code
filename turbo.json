@@ -321,7 +321,11 @@
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/packages/terminal-pilot/{src,test,tests}/**"
+        "$TURBO_ROOT$/packages/terminal-pilot/{src,test,tests}/**",
+        "$TURBO_ROOT$/packages/svg-renderer-rust/**",
+        "!$TURBO_ROOT$/packages/svg-renderer-rust/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/image-codecs-rust/**",
+        "!$TURBO_ROOT$/packages/image-codecs-rust/{dist,target,node_modules}/**"
       ]
     },
     "tiny-http-mcp-oauth-test-server-rust#test:unit": {
@@ -857,7 +861,11 @@
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/packages/terminal-png-mcp/{src,test,tests}/**"
+        "$TURBO_ROOT$/packages/terminal-png-mcp/{src,test,tests}/**",
+        "$TURBO_ROOT$/packages/svg-renderer-rust/**",
+        "!$TURBO_ROOT$/packages/svg-renderer-rust/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/image-codecs-rust/**",
+        "!$TURBO_ROOT$/packages/image-codecs-rust/{dist,target,node_modules}/**"
       ]
     },
     "mcp-oauth-rust#test:unit": {
@@ -1326,7 +1334,11 @@
         "$TURBO_ROOT$/packages/config-mutations-rust/**",
         "!$TURBO_ROOT$/packages/config-mutations-rust/{dist,target,node_modules}/**",
         "$TURBO_ROOT$/packages/safe-bash-checksum-engine/**",
-        "!$TURBO_ROOT$/packages/safe-bash-checksum-engine/{dist,target,node_modules}/**"
+        "!$TURBO_ROOT$/packages/safe-bash-checksum-engine/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/svg-renderer-rust/**",
+        "!$TURBO_ROOT$/packages/svg-renderer-rust/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/image-codecs-rust/**",
+        "!$TURBO_ROOT$/packages/image-codecs-rust/{dist,target,node_modules}/**"
       ],
       "outputs": [
         "dist/**"
@@ -1375,7 +1387,11 @@
         "$TURBO_ROOT$/scripts/package-document-converter-notices.test.ts",
         "$TURBO_ROOT$/vitest.package-scripts.config.ts",
         "$TURBO_ROOT$/vitest.config.ts",
-        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs"
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs",
+        "$TURBO_ROOT$/packages/svg-renderer-rust/**",
+        "!$TURBO_ROOT$/packages/svg-renderer-rust/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/image-codecs-rust/**",
+        "!$TURBO_ROOT$/packages/image-codecs-rust/{dist,target,node_modules}/**"
       ],
       "outputs": []
     },
@@ -1414,7 +1430,11 @@
         "!$TURBO_ROOT$/packages/lua-rust/{dist,target,node_modules}/**",
         "$TURBO_ROOT$/packages/safe-bash-command-wget/Cargo.toml",
         "$TURBO_ROOT$/packages/safe-bash-command-wget/src/*.rs",
-        "$TURBO_ROOT$/packages/safe-bash-command-mupdf-wasm/src/native.rs"
+        "$TURBO_ROOT$/packages/safe-bash-command-mupdf-wasm/src/native.rs",
+        "$TURBO_ROOT$/packages/svg-renderer-rust/**",
+        "!$TURBO_ROOT$/packages/svg-renderer-rust/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/image-codecs-rust/**",
+        "!$TURBO_ROOT$/packages/image-codecs-rust/{dist,target,node_modules}/**"
       ],
       "cache": false
     },
@@ -1464,7 +1484,11 @@
         "$TURBO_ROOT$/packages/safe-bash-command-wget/Cargo.toml",
         "$TURBO_ROOT$/packages/safe-bash-command-wget/src/*.rs",
         "$TURBO_ROOT$/packages/safe-bash-command-mupdf-wasm/src/native.rs",
-        "$TURBO_ROOT$/packages/safe-bash-command-mupdf-wasm/src/fixtures/**"
+        "$TURBO_ROOT$/packages/safe-bash-command-mupdf-wasm/src/fixtures/**",
+        "$TURBO_ROOT$/packages/svg-renderer-rust/**",
+        "!$TURBO_ROOT$/packages/svg-renderer-rust/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/image-codecs-rust/**",
+        "!$TURBO_ROOT$/packages/image-codecs-rust/{dist,target,node_modules}/**"
       ],
       "cache": false,
       "dependsOn": [
@@ -1542,7 +1566,11 @@
         "$TURBO_ROOT$/packages/safe-bash-command-printf/**",
         "!$TURBO_ROOT$/packages/safe-bash-command-printf/{dist,target,node_modules}/**",
         "$TURBO_ROOT$/packages/safe-bash-command-wget/Cargo.toml",
-        "$TURBO_ROOT$/packages/safe-bash-command-wget/src/*.rs"
+        "$TURBO_ROOT$/packages/safe-bash-command-wget/src/*.rs",
+        "$TURBO_ROOT$/packages/svg-renderer-rust/**",
+        "!$TURBO_ROOT$/packages/svg-renderer-rust/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/image-codecs-rust/**",
+        "!$TURBO_ROOT$/packages/image-codecs-rust/{dist,target,node_modules}/**"
       ],
       "passThroughEnv": [
         "RUSTC_WRAPPER",
@@ -1781,7 +1809,11 @@
         "$TURBO_ROOT$/packages/safe-bash-byte-codec-engine/**",
         "!$TURBO_ROOT$/packages/safe-bash-byte-codec-engine/{dist,target,node_modules}/**",
         "$TURBO_ROOT$/packages/terminal-png-rust/**",
-        "!$TURBO_ROOT$/packages/terminal-png-rust/{dist,target,node_modules}/**"
+        "!$TURBO_ROOT$/packages/terminal-png-rust/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/svg-renderer-rust/**",
+        "!$TURBO_ROOT$/packages/svg-renderer-rust/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/image-codecs-rust/**",
+        "!$TURBO_ROOT$/packages/image-codecs-rust/{dist,target,node_modules}/**"
       ],
       "passThroughEnv": [
         "RUSTC_WRAPPER",
@@ -1797,7 +1829,11 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/safe-bash-checksum-engine/**",
-        "!$TURBO_ROOT$/packages/safe-bash-checksum-engine/{dist,target,node_modules}/**"
+        "!$TURBO_ROOT$/packages/safe-bash-checksum-engine/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/svg-renderer-rust/**",
+        "!$TURBO_ROOT$/packages/svg-renderer-rust/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/image-codecs-rust/**",
+        "!$TURBO_ROOT$/packages/image-codecs-rust/{dist,target,node_modules}/**"
       ]
     },
     "terminal-png-rust#build": {
@@ -1807,7 +1843,11 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/safe-bash-checksum-engine/**",
-        "!$TURBO_ROOT$/packages/safe-bash-checksum-engine/{dist,target,node_modules}/**"
+        "!$TURBO_ROOT$/packages/safe-bash-checksum-engine/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/svg-renderer-rust/**",
+        "!$TURBO_ROOT$/packages/svg-renderer-rust/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/image-codecs-rust/**",
+        "!$TURBO_ROOT$/packages/image-codecs-rust/{dist,target,node_modules}/**"
       ]
     },
     "@poe-code/poe-code-config-rust#build": {
@@ -1884,7 +1924,14 @@
       ]
     },
     "@poe-code/git-rust#test:unit": {
-      "cache": false
+      "cache": false,
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/svg-renderer-rust/**",
+        "!$TURBO_ROOT$/packages/svg-renderer-rust/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/image-codecs-rust/**",
+        "!$TURBO_ROOT$/packages/image-codecs-rust/{dist,target,node_modules}/**"
+      ]
     },
     "safe-bash-command-stat#test:unit": {
       "dependsOn": [
@@ -2355,13 +2402,21 @@
     "terminal-pilot-mcp-rust#test:unit": {
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/packages/terminal-pilot-mcp/{src,test,tests}/**"
+        "$TURBO_ROOT$/packages/terminal-pilot-mcp/{src,test,tests}/**",
+        "$TURBO_ROOT$/packages/svg-renderer-rust/**",
+        "!$TURBO_ROOT$/packages/svg-renderer-rust/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/image-codecs-rust/**",
+        "!$TURBO_ROOT$/packages/image-codecs-rust/{dist,target,node_modules}/**"
       ]
     },
     "terminal-png-rust#test:unit": {
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/packages/terminal-png/{src,test,tests}/**"
+        "$TURBO_ROOT$/packages/terminal-png/{src,test,tests}/**",
+        "$TURBO_ROOT$/packages/svg-renderer-rust/**",
+        "!$TURBO_ROOT$/packages/svg-renderer-rust/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/image-codecs-rust/**",
+        "!$TURBO_ROOT$/packages/image-codecs-rust/{dist,target,node_modules}/**"
       ]
     },
     "toolcraft-design-rust#test:unit": {

@@ -53,6 +53,7 @@ pub struct Font<'a> {
     glyphs: u16,
     metrics: u16,
     long_loca: bool,
+    family: Option<String>,
 }
 impl<'a> Font<'a> {
     /// Decode glyph tables without requiring a Unicode cmap (PDF CID subsets).
@@ -112,6 +113,7 @@ impl<'a> Font<'a> {
             glyphs,
             metrics,
             long_loca: mode == 1,
+            family: family_name(data),
         })
     }
     pub fn new(data: &'a [u8]) -> Result<Self, Error> {
@@ -158,6 +160,15 @@ impl<'a> Font<'a> {
     }
     pub fn units_per_em(&self) -> u16 {
         u16(self.head, 18).unwrap()
+    }
+    pub fn family_name(&self) -> Option<&str> {
+        self.family.as_deref()
+    }
+    pub fn is_bold(&self) -> bool {
+        u16(self.head, 44).unwrap_or(0) & 1 != 0
+    }
+    pub fn is_italic(&self) -> bool {
+        u16(self.head, 44).unwrap_or(0) & 2 != 0
     }
     /// Font-unit vertical metrics from the admitted hhea table.
     pub fn ascent(&self) -> i16 {
@@ -488,4 +499,118 @@ impl<'a> Font<'a> {
         }
         Ok(out)
     }
+}
+
+fn family_name(data: &[u8]) -> Option<String> {
+    let names = table(data, b"name").ok()?;
+    let count = usize::from(u16(names, 2).ok()?);
+    let storage = usize::from(u16(names, 4).ok()?);
+    let mut selected: Option<(u8, String)> = None;
+    for i in 0..count {
+        let at = 6 + i * 12;
+        let platform = u16(names, at).ok()?;
+        let language = u16(names, at + 4).ok()?;
+        let id = u16(names, at + 6).ok()?;
+        if id != 1 && id != 16 {
+            continue;
+        }
+        let length = usize::from(u16(names, at + 8).ok()?);
+        let offset = usize::from(u16(names, at + 10).ok()?);
+        let value = bytes(names, storage.checked_add(offset)?, length).ok()?;
+        let decoded = match platform {
+            0 | 3 if length.is_multiple_of(2) => String::from_utf16(
+                &value
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|b| u16::from_be_bytes(*b))
+                    .collect::<Vec<_>>(),
+            )
+            .ok(),
+            1 if value.is_ascii() => String::from_utf8(value.to_vec()).ok(),
+            _ => None,
+        };
+        if let Some(decoded) = decoded.filter(|s| !s.is_empty()) {
+            let score = u8::from(id == 16) * 4
+                + u8::from(platform == 3) * 2
+                + u8::from(language == 0x409 || language == 0);
+            if selected.as_ref().is_none_or(|(old, _)| score > *old) {
+                selected = Some((score, decoded));
+            }
+        }
+    }
+    selected.map(|(_, name)| name)
+}
+
+/// Select a supplied family/style, then another supplied face covering the glyph.
+/// Unknown families preserve the caller's regular/bold/italic/bold-italic order.
+pub fn select_face(
+    fonts: &[Font<'_>],
+    family: &str,
+    bold: bool,
+    italic: bool,
+    codepoint: u32,
+) -> usize {
+    if fonts.is_empty() {
+        return 0;
+    }
+    let style = |font: &Font<'_>| {
+        usize::from(font.is_bold() != bold) + 2 * usize::from(font.is_italic() != italic)
+    };
+    let mut preferred = (usize::from(bold) + 2 * usize::from(italic)).min(fonts.len() - 1);
+    let mut found = false;
+    for wanted in family
+        .split(',')
+        .map(|s| s.trim().trim_matches(['\'', '"']))
+    {
+        let matches = |font: &Font<'_>| {
+            font.family_name().is_some_and(|actual| {
+                actual.eq_ignore_ascii_case(wanted)
+                    || ([
+                        "sans-serif",
+                        "Arial",
+                        "Helvetica",
+                        "Helvetica Neue",
+                        "Inter",
+                        "-apple-system",
+                        "BlinkMacSystemFont",
+                        "Segoe UI",
+                        "Roboto",
+                        "system-ui",
+                    ]
+                    .iter()
+                    .any(|name| name.eq_ignore_ascii_case(wanted))
+                        && actual.eq_ignore_ascii_case("Liberation Sans"))
+                    || (wanted.eq_ignore_ascii_case("monospace") && actual.contains("Mono"))
+                    || (wanted.eq_ignore_ascii_case("serif")
+                        && (actual.contains("Serif")
+                            || actual.eq_ignore_ascii_case("Liberation Serif")))
+                    || (wanted.eq_ignore_ascii_case("cursive")
+                        && actual.eq_ignore_ascii_case("Gallery Ink"))
+            })
+        };
+        if let Some((index, _)) = fonts
+            .iter()
+            .enumerate()
+            .filter(|(_, font)| matches(font))
+            .min_by_key(|(_, font)| style(font))
+        {
+            if !found {
+                preferred = index;
+                found = true;
+            }
+            if fonts[index].glyph_index(codepoint) != 0 {
+                return index;
+            }
+        }
+    }
+    if fonts[preferred].glyph_index(codepoint) != 0 {
+        return preferred;
+    }
+    fonts
+        .iter()
+        .enumerate()
+        .filter(|(_, font)| font.glyph_index(codepoint) != 0)
+        .min_by_key(|(_, font)| style(font))
+        .map_or(preferred, |(index, _)| index)
 }

@@ -190,4 +190,4 @@ pub fn finish_png(mut prefix: Vec<u8>, compressed: Vec<u8>) -> Vec<u8> {
     png
 }
 
-pub use crate::png_decode::{decode, decode_async, decode_srgb, unfilter_row};
+pub use image_codecs_rust::png::{decode, decode_async, decode_srgb, unfilter_row};

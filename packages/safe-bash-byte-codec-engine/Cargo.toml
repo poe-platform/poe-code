@@ -8,10 +8,12 @@ license = "MIT"
 path = "src/lib.rs"
 
 [features]
-wasm = []
+default = ["zlib"]
+zlib = ["dep:zlib-rs"]
+wasm = ["zlib"]
 
 [dependencies]
-zlib-rs = { version = "=0.6.8", default-features = false, features = ["std"] }
+zlib-rs = { optional = true, version = "=0.6.8", default-features = false, features = ["std"] }
 
 [profile.release]
 lto = true

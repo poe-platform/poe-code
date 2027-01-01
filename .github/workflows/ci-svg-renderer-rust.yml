@@ -1,0 +1,39 @@
+name: CI svg-renderer-rust
+on:
+  push:
+    branches: [main]
+    paths:
+      - packages/svg-renderer-rust/**
+      - packages/mcp-protocol-rust/**
+      - packages/safe-bash-byte-codec-engine/**
+      - packages/image-codecs-rust/**
+      - .github/workflows/ci-svg-renderer-rust.yml
+  pull_request:
+    paths:
+      - packages/svg-renderer-rust/**
+      - packages/mcp-protocol-rust/**
+      - packages/safe-bash-byte-codec-engine/**
+      - packages/image-codecs-rust/**
+      - .github/workflows/ci-svg-renderer-rust.yml
+  workflow_dispatch: {}
+permissions:
+  contents: read
+concurrency:
+  group: ci-svg-renderer-rust-${{ github.ref }}
+  queue: single
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: packages/svg-renderer-rust
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal --component clippy
+      - name: Test
+        run: cargo +stable test --locked
+      - name: Lint
+        run: cargo +stable clippy --locked --all-targets -- -D warnings

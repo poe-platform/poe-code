@@ -177,7 +177,7 @@ pub fn exif(data: &[u8]) -> Option<(Option<u32>, Option<u8>)> {
     let ifd = tiff.get(u32_at(&header[4..]) as usize..)?;
     let entries = u16_at(ifd.get(..2)?);
     let (mut resolution, mut unit, mut orientation) = (None, 2, None);
-    for entry in ifd[2..].chunks_exact(12).take(entries.into()) {
+    for entry in ifd[2..].as_chunks::<12>().0.iter().take(entries.into()) {
         let ty = u16_at(&entry[2..]);
         let offset = u32_at(&entry[8..]);
         match u16_at(entry) {

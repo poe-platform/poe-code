@@ -197,7 +197,7 @@ fn idct(block: &[i32; 64], quant: &[u16; 64], cos: &[[f64; 8]; 8]) -> [u8; 64] {
         freq[ZIGZAG[i]] = f64::from(block[i]) * f64::from(quant[i]);
     }
     let mut temp = [[0.; 8]; 8];
-    for (row, d) in temp.iter_mut().zip(freq.chunks_exact(8)) {
+    for (row, d) in temp.iter_mut().zip(freq.as_chunks::<8>().0.iter()) {
         for (x, v) in row.iter_mut().enumerate() {
             *v = 0.5 * (0..8).map(|u| d[u] * cos[u][x]).sum::<f64>();
         }
@@ -438,12 +438,16 @@ async fn samples_async(
                 strip = !progressive && w * h > 512 * 512;
                 let specs = take(&mut payload, usize::from(header[5]) * 3)?;
                 max_h = specs
-                    .chunks_exact(3)
+                    .as_chunks::<3>()
+                    .0
+                    .iter()
                     .map(|c| usize::from(c[1] >> 4))
                     .max()
                     .unwrap();
                 max_v = specs
-                    .chunks_exact(3)
+                    .as_chunks::<3>()
+                    .0
+                    .iter()
                     .map(|c| usize::from(c[1] & 15))
                     .max()
                     .unwrap();
@@ -453,7 +457,7 @@ async fn samples_async(
                 cols = w.div_ceil(max_h * 8);
                 rows = h.div_ceil(max_v * 8);
                 let mut work = 0usize;
-                for c in specs.chunks_exact(3) {
+                for c in specs.as_chunks::<3>().0.iter() {
                     let (h, v) = (usize::from(c[1] >> 4), usize::from(c[1] & 15));
                     if h == 0 || v == 0 {
                         return Err("Invalid JPEG sampling factors");
@@ -489,7 +493,7 @@ async fn samples_async(
                     return Err("Unknown JPEG scan component");
                 }
                 let mut components = Vec::with_capacity(n);
-                for pair in take(&mut payload, n * 2)?.chunks_exact(2) {
+                for pair in take(&mut payload, n * 2)?.as_chunks::<2>().0.iter() {
                     let i = planes
                         .iter()
                         .position(|p| p.id == pair[0])

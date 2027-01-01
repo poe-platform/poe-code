@@ -6,6 +6,8 @@ rust-version = "1.88"
 license = "MIT"
 description = "Portable terminal ANSI, SVG, TrueType and PNG rendering"
 [dependencies]
+image-codecs-rust = { path = "../image-codecs-rust", features = ["native-zlib"] }
+svg-renderer-rust = { path = "../svg-renderer-rust" }
 mcp-protocol-rust = { path = "../mcp-protocol-rust" }
 safe-bash-byte-codec-engine = { path = "../safe-bash-byte-codec-engine" }
 safe-bash-checksum-engine = { path = "../safe-bash-checksum-engine" }

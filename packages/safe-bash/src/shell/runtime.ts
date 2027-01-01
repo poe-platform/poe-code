@@ -12743,7 +12743,12 @@ export class Runtime {
           if (state.functionDepth === 0 && associative !== undefined && current && current.associative !== associative) {
             throw new FatalCommandFailure(`${name}: cannot convert ${current.associative ? "associative to indexed" : "indexed to associative"} array`, 1);
           }
-          if (assignment.kind === "compound") {
+          if (fields[argumentOffset - 1] === "local" && state.locals.length === 0) {
+            // Without a function frame, compound writes happen during expansion
+            // before local rejects the call; ordinary scalar operands stay unpublished.
+            if (variableTarget(name)!.subscript !== undefined) throw new ExpansionFailure(`\`${name}': not a valid identifier`);
+            await this.arrayAssignment({ ...assignment, name }, state, io, undefined, "declaration", associative);
+          } else if (assignment.kind === "compound") {
             // Expand in operand order, before scalar declarations publish values.
             // Retain fields as literal words so publication cannot split or replay them.
             const operation = this.arrayExpansionOwner(state, io);

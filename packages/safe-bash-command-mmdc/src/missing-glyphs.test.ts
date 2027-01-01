@@ -5,7 +5,7 @@ import { renderMermaidPdf } from "./pdf.js";
 
 // The embedded font subsets do not contain these characters. Unsupported
 // raster labels must fail explicitly, as other unsupported renderer features do.
-for (const label of ["中", "丱", "😀", "😄", "Ж"]) {
+for (const label of ["\uE000", "\u{F0031}", "\u{1346e}"]) {
   it(`preserves ${label} in SVG and rejects unavailable PNG/PDF glyphs`, () => {
     const source = `flowchart LR\n A["${label}"]`;
     for (const family of ["ui", "mono"] as const) {

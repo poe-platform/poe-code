@@ -360,10 +360,10 @@ describe("mmdc CLI grammar, VFS command execution, and SDK parity", () => {
     for (const format of ["png", "pdf"]) {
       const vfs = await createTestVfs({ "/vfs/existing": "keep this output" });
       for (const output of ["/vfs/existing", "/vfs/new", "-"]) {
-        const run = createMockContext(["-o", output, "-e", format], vfs, 'flowchart LR\n A["😀"]');
+        const run = createMockContext(["-o", output, "-e", format], vfs, 'flowchart LR\n A["\uE000"]');
         assert.equal((await runMmdc(run.context)).exitCode, 1);
         assert.ok(run.stderrText().includes("E_UNSUPPORTED"));
-        assert.ok(run.stderrText().includes("U+1F600"));
+        assert.ok(run.stderrText().includes("U+E000"));
         assert.equal(run.stdoutText(), output === "-" ? "" : "Generating single mermaid chart\n");
       }
       assert.equal(new TextDecoder().decode(await readFuseFile(vfs.fs, "/vfs/existing")), "keep this output");

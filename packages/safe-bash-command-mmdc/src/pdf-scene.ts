@@ -4,7 +4,7 @@ import {
   embedTrueTypeFontInCos, parseTrueTypeFont,
   type PdfContentNode, type PdfDocument, type PdfPathSegment, type PdfTextCommand
 } from "@poe-code/pdf-ast";
-import { getEmbeddedFontBytes, getGlyphOutline } from "./font.js";
+import { getEmbeddedFontBytes, getGlyphOutline, glyphVariant } from "./font.js";
 import { MermaidError, type MermaidBudget, type MermaidScene, type Point, type SceneMarker, type SceneTextLine } from "./contracts.js";
 import { parseCssColor } from "./theme.js";
 
@@ -96,19 +96,24 @@ export function* drawPdfSceneSteps(scene: MermaidScene, document: PdfDocument, b
       const cp = symbol.codePointAt(0)!;
       const glyph = getGlyphOutline(cp, textLine.fontFamily, textLine.fontWeight);
       if (!glyph) throw new MermaidError("E_UNSUPPORTED", `The embedded fonts lack glyph U+${cp.toString(16).toUpperCase().padStart(4, "0")}; use SVG output for labels requiring other fonts`);
-      const ui = textLine.fontWeight >= 600 ? "ui-bold" as const : "ui-regular" as const;
-      let variant = textLine.fontFamily === "ui" ? ui : textLine.fontFamily;
-      let entry;
-      for (;;) {
-        entry = fonts.get(variant);
-        if (!entry) {
-          const bytes = getEmbeddedFontBytes(variant);
-          budget.chargeMemoryBytes(bytes.byteLength * 3);
-          entry = { font: parseTrueTypeFont(bytes), glyphs: new Map<number, string>() };
-          fonts.set(variant, entry);
-        }
-        if (entry.font.getGlyphId(cp) || variant === "mono") break;
-        variant = variant === "gallery" ? ui : "mono";
+      const variant = glyphVariant(cp, textLine.fontFamily, textLine.fontWeight);
+      if (!variant) {
+        // The last-resort bitmap has no TrueType glyph ID. Paint its runs directly.
+        const scale = textLine.fontSize / 1000;
+        if (glyph.contours.length) path(glyph.contours.map(run => ({
+          kind: "rect", x: x + run[0]!.x * scale, y: textLine.y - run[0]!.y * scale,
+          width: (run[1]!.x - run[0]!.x) * scale, height: (run[0]!.y - run[2]!.y) * scale
+        })), textLine.color);
+        x += glyph.advanceWidth * scale;
+        yield;
+        continue;
+      }
+      let entry = fonts.get(variant);
+      if (!entry) {
+        const bytes = getEmbeddedFontBytes(variant);
+        budget.chargeMemoryBytes(bytes.byteLength * 3);
+        entry = { font: parseTrueTypeFont(bytes), glyphs: new Map<number, string>() };
+        fonts.set(variant, entry);
       }
       const gid = entry.font.getGlyphId(cp);
       entry.glyphs.set(gid, symbol);
@@ -118,7 +123,7 @@ export function* drawPdfSceneSteps(scene: MermaidScene, document: PdfDocument, b
       x += glyph.advanceWidth * textLine.fontSize / entry.font.unitsPerEm;
       if (commands.length % 192 === 0) yield;
     }
-    ops.push({ kind: "graphics-group", ops: [...colors(textLine.color, undefined), { kind: "text-object", commands }] });
+    if (commands.length) ops.push({ kind: "graphics-group", ops: [...colors(textLine.color, undefined), { kind: "text-object", commands }] });
   }
 
   function marker(mark: SceneMarker | undefined): void {

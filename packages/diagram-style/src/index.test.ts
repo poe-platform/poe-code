@@ -14,7 +14,7 @@ describe('drawing styles', () => {
     expect(result).toContain('x="24" y="42" text-anchor="middle" font-size="18"');
     const encoded = result.match(/data:font\/woff2;base64,([A-Za-z0-9+/=]+)/)?.[1];
     expect(encoded).toBeDefined();
-    expect(createHash('sha256').update(Buffer.from(encoded!, 'base64')).digest('hex')).toBe('81349996bc582cd5970d577dc118a61db58b653a02d977b1ed13dbffcca71fdd');
+    expect(createHash('sha256').update(Buffer.from(encoded!, 'base64')).digest('hex')).toBe('5bf898c8b37267a4e1fef788df069c291df2c6dfe16a5d3940307cdb151d3d5b');
   });
   it('leaves classic output exact and honors explicit custom font overrides', () => {
     const svg = '<svg font-family="Arial"><text font-family="Custom">hello</text></svg>';

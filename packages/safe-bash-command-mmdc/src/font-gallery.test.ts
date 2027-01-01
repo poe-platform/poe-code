@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { test } from "node:test";
 import {
   clearMmdcFontCaches,
@@ -8,22 +7,22 @@ import {
   getGlyphOutline
 } from "./font.js";
 
-test("Gallery Ink preserves the original TTF and every mapped advance", () => {
+test("Gallery Ink exposes the bundled TTF and every mapped advance", () => {
   const bytes = getEmbeddedFontBytes("gallery");
-  assert.equal(
-    createHash("sha256").update(bytes).digest("hex"),
-    "0a6ae4865ae34f8597632a294519c5bcf991910dba16e037e3fe7151e36ae7aa"
-  );
   const font = getEmbeddedFont("gallery");
   assert.equal(font.unitsPerEm, 1000);
-  assert.equal(font.numGlyphs, 185);
-  assert.equal(font.cmap.size, 184);
+  assert.equal(font.numGlyphs, 668);
+  assert.equal(font.cmap.size, 667);
   const view = new DataView(bytes.buffer, bytes.byteOffset);
+  const tables = new Map<string, number>();
+  for (let i = 12; i < 12 + view.getUint16(4) * 16; i += 16) {
+    tables.set(new TextDecoder().decode(bytes.subarray(i, i + 4)), view.getUint32(i + 8));
+  }
+  const metrics = view.getUint16(tables.get("hhea")! + 34);
   for (const [cp, gid] of font.cmap) {
     const glyph = getGlyphOutline(cp, "gallery")!;
-    // Gallery Ink has 184 long metrics. The final glyph shares its predecessor's advance.
-    assert.equal(glyph.advanceWidth, view.getUint16(73308 + 4 * Math.min(gid, 183)));
-    const offset = 808 + view.getUint32(74228 + gid * 4);
+    assert.equal(glyph.advanceWidth, view.getUint16(tables.get("hmtx")! + 4 * Math.min(gid, metrics - 1)));
+    const offset = tables.get("glyf")! + view.getUint32(tables.get("loca")! + gid * 4);
     if (cp === 32 || cp === 160) {
       assert.equal(glyph.contours.length, 0);
     } else {
@@ -53,7 +52,7 @@ test("Gallery falls back to weighted UI and mono in the same units", () => {
       assert.deepEqual(getGlyphOutline(cp, "gallery", weight), fallback);
     }
   }
-  assert.equal(getGlyphOutline(0x1f600, "gallery"), undefined);
+  assert.equal(getGlyphOutline(0xe000, "gallery"), undefined);
   assert.deepEqual(
     [
       getGlyphOutline(65)?.advanceWidth,

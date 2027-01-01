@@ -61,7 +61,7 @@ export function normalizeLabelText(input: string): string {
     out += ch;
     i++;
   }
-  return out;
+  return out.normalize("NFC");
 }
 
 export function measureLineWidth(
@@ -73,7 +73,7 @@ export function measureLineWidth(
   if (line.length === 0) return 0;
   const unitsPerEm = getEmbeddedFont(fontFamily).unitsPerEm;
   let totalUnits = 0;
-  for (const symbol of line) {
+  for (const symbol of line.normalize("NFC")) {
     const cp = symbol.codePointAt(0)!;
     const glyph = getGlyphOutline(cp, fontFamily, fontWeight);
     // SVG retains text for the viewer's fonts; reserve one em when its glyph

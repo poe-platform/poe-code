@@ -237,7 +237,6 @@ export class CircuitSimulation {
   private readonly sourceIndices: readonly number[];
   private readonly nodeCount: number;
   private readonly nonlinear: boolean;
-  private readonly dampingNodes: readonly number[];
   private readonly weakGroundNodes: readonly number[];
   private readonly capacitorResistance: readonly number[];
   private initialCurrents: readonly number[];
@@ -641,30 +640,9 @@ export class CircuitSimulation {
     this.nodeCount = nodeCount;
     this.weakGroundNodes = weakGrounds.map(point => ids.get(root(point))!);
     if (this.nodeCount > this.limits.maxNodes) throw new Error("circuit node limit exceeded");
-    const nonlinear = circuit.elements.map(e => ["led-matrix", "photocurrent", "controlled-voltage", "controlled-current", "diode", "led", "transistor", "mosfet", "jfet", "triode", "scr", "triac", "diac", "opamp", "comparator", "norton"].includes(e.kind) || e.kind === "segment-display" && e.params[2] === 1);
-    this.nonlinear = nonlinear.some(Boolean);
-    // Only sections containing nonlinear devices can constrain junction damping.
-    // Ground is a fixed reference, not a path between otherwise separate sections.
-    const connected: number[][] = Array.from({ length: nodeCount }, () => []);
-    const active = new Set<number>();
     this.work += nodeCount + circuit.elements.length;
-    for (const [i, pins] of this.nodes.entries()) {
-      this.work += pins.length * 4;
-      if (this.work > this.limits.maxWork) throw new Error("circuit work limit exceeded");
-      const first = pins.find(node => node >= 0);
-      for (const node of pins) if (node >= 0) {
-        if (nonlinear[i]) active.add(node);
-        if (node !== first) { connected[first!]!.push(node); connected[node]!.push(first!); }
-      }
-    }
-    // Comparator, junction and thyristor stamps also own internal voltage nodes.
-    for (let node = ids.size - 1; node < nodeCount; node++) active.add(node);
-    for (const node of active) {
-      this.work += connected[node]!.length + 1;
-      if (this.work > this.limits.maxWork) throw new Error("circuit work limit exceeded");
-      for (const neighbor of connected[node]!) active.add(neighbor);
-    }
-    this.dampingNodes = [...active];
+    if (this.work > this.limits.maxWork) throw new Error("circuit work limit exceeded");
+    this.nonlinear = circuit.elements.some(e => ["led-matrix", "photocurrent", "controlled-voltage", "controlled-current", "diode", "led", "transistor", "mosfet", "jfet", "triode", "scr", "triac", "diac", "opamp", "comparator", "norton"].includes(e.kind) || e.kind === "segment-display" && e.params[2] === 1);
     // Ideal voltage branches and capacitors cannot impose conflicting saved
     // voltages around a lossless loop. Match the imported simulator's 0.1 Ω
     // series resistance on the first capacitor in each such loop.
@@ -1188,10 +1166,6 @@ export class CircuitSimulation {
     // further solves that propagate those outputs within the same timestep.
     const nonlinear = this.nonlinear;
     const junctionOnly = !this.solverCircuit.elements.some(e => e.kind === "opamp" || e.kind === "comparator" || e.kind === "norton");
-    // Junctions limit their own Newton steps even beside digital elements.
-    // A global voltage bound changes the measured diode and 555 startup.
-    const hasJunction = this.solverCircuit.elements.some((e, i) => ["diode", "led"].includes(e.kind) && e.type !== "z"
-      && this.junctionNodes[i] === this.nodes[i]);
     const hasFet = this.byKind.has("mosfet") || this.byKind.has("jfet");
     const hasBipolar = this.byKind.has("transistor");
     let solution: Float64Array<ArrayBufferLike> = this.solution.slice(), converged = !nonlinear, iterations = 1;
@@ -2260,15 +2234,8 @@ export class CircuitSimulation {
     sampled = next;
     // Damping bounds junction voltage changes while Newton finds the operating point.
     let damping = 1;
-    // Bipolar feedback already limits each PN junction. Damping its shared
-    // nodes again changes the measured RMS/log-converter startup solution.
-    if (!hasBipolar && !hasFet && !junctionOnly && hasJunction) {
-      this.work += this.dampingNodes.length;
-      if (this.work > this.limits.maxWork) throw new Error("circuit work limit exceeded");
-      let dampingDelta = 0;
-      for (const node of this.dampingNodes) dampingDelta = Math.max(dampingDelta, Math.abs(next[node]! - solution[node]!));
-      damping = Math.min(1, 0.5 / dampingDelta);
-    }
+    // PN junctions limit their own stamp voltages. A global nodal bound
+    // changes their startup merely because a high-impedance observer is added.
     // Keep the normal startup path that resolves symmetric CMOS latches. If
     // it stalls, use the remaining iteration budget to damp all FET terminals
     // together: floating gate guesses can otherwise jump between remote bias

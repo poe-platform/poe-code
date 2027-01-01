@@ -4150,6 +4150,23 @@ function createMemberOperationContinuation(
     ? undefined : context.restoredGeneratorExpressionStates?.get(node.nodeId);
   const frame = (restored?.kind === "member" ? restored.frame : undefined) as unknown as ReflectionFrame | undefined
     ?? createReflectionFrame(operation);
+  // Own data reads cannot invoke guest code or suspend. Keep constrained key
+  // conversion and restored operations on the resumable path below.
+  if (typeof member.object === "object" && member.object !== null &&
+      (Array.isArray(member.object) || isTrackedIntrinsicObject(member.object)) &&
+      operation === "Reflect.get" && member.privateName === undefined &&
+      (context.generatorResume === undefined || context.generatorResume.completed) &&
+      (typeof member.property === "string" || typeof member.property === "symbol" ||
+        typeof member.property === "number" && !Number.isFinite(context.budget.limits.stringLength)) &&
+      !guestProxyStates.has(member.object) && !isGuestHostObject(member.object)) {
+    const key = typeof member.property === "number" ? String(member.property) : member.property;
+    const descriptor = Object.getOwnPropertyDescriptor(member.object, key);
+    if (descriptor !== undefined && "value" in descriptor) {
+      return {context, frame, callContext: undefined,
+        key: (_value: SandboxValue) => key,
+        get: (_property: PropertyKey, _receiver: SandboxValue) => descriptor.value as SandboxValue};
+    }
+  }
   const state: Extract<GeneratorExpressionState, {kind: "member"}> = {
     kind: "member", object: member.object, property: member.property, frame: frame as unknown as SandboxValue,
     ...(member.superReceiver === undefined ? {} : {superReceiver: member.superReceiver.value})

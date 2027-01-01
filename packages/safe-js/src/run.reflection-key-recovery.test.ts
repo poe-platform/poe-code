@@ -50,6 +50,21 @@ it.each(["1234567890123","undefined"])("retains direct primitive key %s admissio
   expect(prefix).toHaveBeenCalledOnce();
 });
 
+it("retains numeric key admission for an existing array data property",async()=>{
+  const source="const value=Object.assign([],{1234567890123:7});prefix();return value[1234567890123];";
+  const prefix=vi.fn();let snapshot:RunSnapshot|undefined;
+  for(let cycle=0;cycle<2;cycle++){
+    const execution=run(source,{snapshot,bindings:{prefix},budget:new Budget({stringLength:10})});
+    await expect(execution).rejects.toMatchObject({budget:"stringLength",current:13});
+    snapshot=JSON.parse(await dump(execution,{onFailure:"checkpoint"}));
+    expect(snapshot.execution).toBeDefined();
+    expect(prefix).toHaveBeenCalledOnce();
+  }
+  expect(await run(source,{snapshot,bindings:{prefix},budget:new Budget({stringLength:20})}))
+    .toMatchObject({ok:true,returnValue:7});
+  expect(prefix).toHaveBeenCalledOnce();
+});
+
 it("rejects invalid saved key admission states",async()=>{
   const {restore}=await import("./restore.js");
   const source="const key={toString(){return 1234567890123;}};return Reflect.has({},key);";

@@ -2,6 +2,8 @@ import {expect, it} from "vitest";
 import {declareHostOperation, dump, run, type RunSnapshot} from "./index.js";
 
 it.each([
+  {name: "array own method", source: `const value=[function(x){return [this===value,x]}];return value[0]((mark(1),7))`, expected: [true,7], steps: 1},
+  {name: "array own tag", source: `const value=[function(s,x){return [this===value,s[0],x]}];return value[0]\`a\${(mark(1),7)}\``, expected: [true,"a",7], steps: 1},
   {name: "method getter", source: `const o={value:7,get f(){delete this.f;mark(1);return function(){return this.value}}};return o.f()`, expected: 7, steps: 1},
   {name: "method key", source: `const key={get [Symbol.toPrimitive](){delete this[Symbol.toPrimitive];mark(1);return function(){mark(2);return "f"}}};return {f(){return 7}}[key]()`, expected: 7, steps: 2},
   {name: "Proxy method", source: `const value=new Proxy({value:7,f(){return this.value}},{get get(){delete this.get;mark(1);return function(t,k,r){mark(2);return Reflect.get(t,k,r)}}});return value.f()`, expected: 7, steps: 2},

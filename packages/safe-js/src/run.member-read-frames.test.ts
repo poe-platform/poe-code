@@ -2,6 +2,10 @@ import {expect,it} from "vitest";
 import {declareHostOperation,dump,run,type RunSnapshot} from "./index.js";
 
 it.each([
+  {name:"array numeric key",source:`const value=[7];function key(){mark(1);return 0}return value[key()]`,expected:7,steps:1},
+  {name:"array symbol key",source:`const name=Symbol("key"),value=[];value[name]=7;function key(){mark(1);return name}return value[key()]`,expected:7,steps:1},
+  {name:"array accessor replaced with data",source:`const value=[];Object.defineProperty(value,"0",{configurable:true,get(){Object.defineProperty(value,"0",{value:9});mark(1);return 7}});return [value[0],value[0]]`,expected:[7,9],steps:1},
+  {name:"array Proxy read",source:`const value=new Proxy([7],{get(target,key){mark(1);return target[key]+1}});return value[0]`,expected:8,steps:1},
   {name:"deleted getter",source:`const value={get a(){delete this.a;mark(1);return 7}};return value.a`,expected:7,steps:1},
   {name:"computed key",source:`const key={get [Symbol.toPrimitive](){delete this[Symbol.toPrimitive];mark(1);return function(){mark(2);return "a"}}};return {a:7}[key]`,expected:7,steps:2},
   {name:"Proxy trap",source:`const value=new Proxy({a:7},{get get(){delete this.get;mark(1);return function(t,k,r){mark(2);return Reflect.get(t,k,r)}}});return value.a`,expected:7,steps:2},

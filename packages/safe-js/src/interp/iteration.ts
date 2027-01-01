@@ -92,7 +92,7 @@ export type SandboxIterator = {
 
 export type IteratorSnapshot<T = SandboxValue> =
   | { kind: "guest"; value: T; next: T; async: boolean }
-  | { kind: "builtin"; value: T; index: number }
+  | { kind: "builtin"; value: T; index: number; exhausted?: boolean }
   | { kind: "async-from-sync"; inner: IteratorSnapshot<T>; operation?: {method: "return" | "throw"; close?: true; lookup?: T}; prepare?: {value: T; done: boolean; result?: true}; read?: {iteration: T; property: "done" | "value"; done?: boolean; getter?: T; lookup?: T; proxyTarget?: T}; cleanup?: {reason: T; callee?: T; getter?: true} }
   | { kind: "unsupported" };
 
@@ -123,6 +123,11 @@ export async function restoreSandboxIterator(snapshot: IteratorSnapshot, budget:
       : {method: "return", callee: snapshot.cleanup.callee, getter: snapshot.cleanup.getter}), budget, signal, context,
       snapshot.operation === undefined && snapshot.read === undefined && snapshot.prepare === undefined && snapshot.cleanup === undefined && savedOperation?.delegated
         ? {...snapshot, operation: {method: savedOperation.method}} : snapshot);
+  if (isGuestHostObject(snapshot.value)) {
+    const iterator = getHostObjectIterator(snapshot.value, snapshot.index, snapshot.exhausted);
+    if (iterator === undefined) throw new TypeError("Restored host object lacks indexed support.");
+    return iterator;
+  }
   if (Array.isArray(snapshot.value) || isSandboxArguments(snapshot.value)) return arrayIterator(snapshot.value, context, budget, snapshot.index);
   const iterator = isSandboxGenerator(snapshot.value)
     ? Object.assign(generatorObjectIterator(snapshot.value, budget, context),

@@ -594,13 +594,13 @@ export function measureHostObjectData(value: SandboxObject): number {
   return readGuestObject(value)!.memberDataUnits;
 }
 
-export function getHostObjectIterator(value: SandboxObject): SandboxIterator | undefined {
+export function getHostObjectIterator(value: SandboxObject, index = 0, exhausted = false): SandboxIterator | undefined {
   const state = readGuestObject(value)!;
   state.controller.assertActive();
   if (state.indexed === undefined) return undefined;
-  let index = 0;
-  let exhausted = false;
   return {
+    retainedValue: value,
+    snapshot: () => ({kind: "builtin", value, index, exhausted}),
     next: () => {
       state.controller.assertActive();
       state.controller.chargeWork();

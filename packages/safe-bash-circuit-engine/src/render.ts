@@ -811,19 +811,23 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       emit(`<path d="${path}"/>`);
     } else if (element.kind === "diode" || element.kind === "led") {
       lead();
+      const cathodeColor = voltageColor(measurement.voltages[1]!);
       const brightness = element.kind === "led" && measurement.current > 0 && (element.maxBrightnessCurrent ?? .01) >= 0
         ? Math.max(0, Math.min(1, 1 + .2 * Math.log(measurement.current / (element.maxBrightnessCurrent ?? .01)))) : 0;
       const glow = brightness > 0;
       const ledColor = `rgb(${element.params.slice(1, 4).map(c => Math.floor(c * brightness * 255)).join(",")})`;
       if (glow) emit(`<circle cx="${f(center)}" cy="0" r="21" fill="${ledColor}" opacity="0.15" stroke="none"/>`);
       if (element.type === "176") {
-        emit(`<path d="M${f(left)} 0H${f(center - 14)}M${f(center + 10)} 0H${f(right)}M${f(center - 14)} -11L${f(center + 2)} 0L${f(center - 14)} 11Z" fill="${palette.surface}"/>`);
-        emit(`<path data-varactor-plates="true" d="M${f(center + 2)} -12V12M${f(center + 10)} -12V12"/>`);
+        emit(`<path d="M${f(left)} 0H${f(center - 14)}M${f(center - 14)} -11L${f(center + 2)} 0L${f(center - 14)} 11Z" fill="${palette.surface}"/>`);
+        emit(`<path data-varactor-plates="true" d="M${f(center + 2)} -12V12"/>`);
+        emit(`<path d="M${f(center + 10)} -12V12M${f(center + 10)} 0H${f(right)}" stroke="${cathodeColor}"/>`);
       } else if (element.type === "175") {
-        emit(`<path d="M${f(left)} 0H${f(center - 10)}M${f(center + 10)} 0H${f(right)}M${f(center - 10)} -11L${f(center + 10)} 0L${f(center - 10)} 11Z" fill="${palette.surface}"/>`);
-        emit(`<path data-tunnel-cathode="true" d="M${f(center + 5)} -12H${f(center + 10)}V12H${f(center + 5)}"/>`);
-      } else
-      emit(`<path d="M${f(left)} 0H${f(center - 10)}M${f(center + 10)} 0H${f(right)}M${f(center - 10)} -11L${f(center + 10)} 0L${f(center - 10)} 11ZM${f(center + 10)} -12V12${element.type === "z" ? `h-5m5 -24h5` : ""}" fill="${glow ? ledColor : palette.surface}"/>`);
+        emit(`<path d="M${f(left)} 0H${f(center - 10)}M${f(center - 10)} -11L${f(center + 10)} 0L${f(center - 10)} 11Z" fill="${palette.surface}"/>`);
+        emit(`<path data-tunnel-cathode="true" d="M${f(center + 5)} -12H${f(center + 10)}V12H${f(center + 5)}M${f(center + 10)} 0H${f(right)}" stroke="${cathodeColor}"/>`);
+      } else {
+        emit(`<path d="M${f(left)} 0H${f(center - 10)}M${f(center - 10)} -11L${f(center + 10)} 0L${f(center - 10)} 11Z" fill="${glow ? ledColor : palette.surface}"/>`);
+        emit(`<path d="M${f(center + 10)} -12V12${element.type === "z" ? `h-5m5 -24h5` : ""}M${f(center + 10)} 0H${f(right)}" stroke="${cathodeColor}"/>`);
+      }
       if (element.kind === "led") emit(`<path d="M${f(center + 2)} -14l8 -8m-5 0h5v5M${f(center + 12)} -14l8 -8m-5 0h5v5"/>`);
     } else if (element.kind === "triode") {
       const orientation = (element.flags & 1 ? -1 : 1) * (element.flags & 2 ? Math.sign(dy || dx) : 1);

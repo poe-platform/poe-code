@@ -389,7 +389,8 @@ export function invokeRawClosure(closure: SandboxClosure, args: readonly Sandbox
           ?? (caller?.budget.forExecution(budget) === caller?.budget ? caller?.compilation : undefined)
           ?? (executionBudget === owner.budget ? owner.compilation : undefined);
         context = {stack: [], thisValue: undefined, ...context, compilation,
-          execution: {...inheritExecution(owner, caller), budget: executionBudget, compilation}};
+          execution: {...inheritExecution(owner, caller), budget: executionBudget, compilation,
+            withJob: captureJobContext()}};
       }
     }
   }
@@ -410,7 +411,8 @@ export function invokeRawClosure(closure: SandboxClosure, args: readonly Sandbox
         invokeClosure: context?.invokeClosure ?? services.invokeClosure};
     }
   }
-  return (rawClosureOperations.get(operation) ?? operation)(args, context);
+  const invoke = () => (rawClosureOperations.get(operation) ?? operation)(args, context);
+  return context?.execution?.withJob === undefined ? invoke() : context.execution.withJob(invoke);
 }
 
 export function createSandboxClosure(input: {
@@ -623,7 +625,8 @@ export function createSandboxPromise(
     hostCallJournal?: import("./host-call.js").HostCallJournal;
     replaySettlement?: (value:SandboxValue)=>SandboxValue;
     span?: SandboxCallContext["span"];
-  } = {}
+  } = {},
+  context?: SandboxCallContext
 ): SandboxPromise {
   const original =
     metadata.trackReplay === false
@@ -721,7 +724,7 @@ export function createSandboxPromise(
     value => { recordSettlement("fulfilled", value); },
     value => { recordSettlement("rejected", value); }
   );
-  trackSandboxPromise(sandboxPromise);
+  trackSandboxPromise(sandboxPromise, undefined, context);
   registerPromiseCancellation(sandboxPromise);
   if (metadata.synchronousPrefix !== undefined) SandboxJobQueue.trackSynchronousPrefix(metadata.synchronousPrefix);
 
@@ -3960,4 +3963,4 @@ function joinArrayPath(path: string, key: string | symbol): string {
   if (typeof key === "symbol") return `${path}[${String(key)}]`;
   return isArrayIndexKey(key) ? `${path}[${key}]` : joinPath(path, key);
 }
-import { SandboxJobQueue } from "./jobs.js";
+import { captureJobContext, SandboxJobQueue } from "./jobs.js";

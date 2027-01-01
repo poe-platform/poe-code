@@ -8,7 +8,7 @@ import { isFatalSandboxError } from "./budget.js";
 import { getJobAttribution, withJobAttribution } from "./jobs.js";
 import { promiseStates } from "./promise-state.js";
 import { runResources } from "./resources.js";
-import type { SandboxPromise, SandboxValue } from "./values.js";
+import type { SandboxCallContext, SandboxPromise, SandboxValue } from "./values.js";
 
 type TrackedPromise = {
   owner?: object;
@@ -200,9 +200,12 @@ export function observeSandboxPromise(promise: SandboxPromise, represented = fal
 
 export function trackSandboxPromise(
   promise: SandboxPromise,
-  outcome?: Promise<SandboxValue>
+  outcome?: Promise<SandboxValue>,
+  context?: SandboxCallContext
 ): void {
-  (activePromiseTracker.getStore() ?? runResources.getStore()?.promiseTracker)?.track(promise, outcome);
+  const tracker = context?.execution?.resources?.promiseTracker ?? activePromiseTracker.getStore() ?? runResources.getStore()?.promiseTracker;
+  if (context?.execution?.withJob === undefined) tracker?.track(promise, outcome);
+  else context.execution.withJob(() => tracker?.track(promise, outcome));
 }
 
 export function withSandboxPromiseRejectionTracker<TResult>(

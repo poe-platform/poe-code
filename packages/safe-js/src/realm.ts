@@ -961,7 +961,7 @@ class RealmState {
               };
               return guestProxyStates.has(target.callee)
                 ? prepareGuestProxyCall(target.callee, target.args, this.budget, bridge, target.thisValue)
-                : invokeRawClosure(target.callee, target.args, callerContext, false, executionBudget);
+                : withJob(() => invokeRawClosure(target.callee, target.args, callerContext, false, executionBudget));
             }, this.budget);
             if (journal !== undefined && index !== undefined && isSandboxPromise(value)) {
               journal.callbacks.outcomes[index] = {pending: value};
@@ -1658,10 +1658,11 @@ class RealmState {
     reportUnhandledThrows = false,
     nestedFrame?: {source: string; execution?: SandboxPromise}
   ): Promise<InterpreterResult> {
+    const withJob = captureJobContext();
     if (this.options.snapshot !== undefined && nestedFrame === undefined) {this.initialize(); await suspendJob(this.restoration!);}
     this.assertOpen();
     if (typeof source !== "string") throw new TypeError("Realm source must be a string.");
-    if (sourceType === "module") return await this.evaluateModule(source, filename);
+    if (sourceType === "module") return await withJob(() => this.evaluateModule(source, filename));
     const savedDriver = nestedFrame?.execution === undefined ? undefined : asyncFunctionResultOwners.get(nestedFrame.execution);
     const savedOrigin = savedDriver?.generator === undefined ? undefined : getGeneratorOrigin(savedDriver.generator);
     if (nestedFrame?.execution !== undefined && savedOrigin?.executionRoot === undefined)
@@ -1698,7 +1699,7 @@ class RealmState {
           else if (binding.value !== value) throw new TypeError(`Conflicting import '${name}'.`);
         }
       }
-      const result = await interpret(
+      const result = await withJob(() => interpret(
         savedOrigin?.node ?? sourceRecord!.nodes.get(0)!,
         {
           resources: this.resources,
@@ -1719,7 +1720,7 @@ class RealmState {
           nested,
           assertActive: this.assertOpen
         }
-      );
+      ));
       this.assertOpen();
       if (this.source === undefined && this.nestedDepth === 0) this.execution = undefined;
       return result;

@@ -606,6 +606,7 @@ export async function interpret(
     const reportYield = (point: InterpreterYieldPoint) => options.onYield?.({...point,
       snapshot: () => ({...point.snapshot(), ...(execution === undefined ? {} : {execution})})});
     const context: EvaluationContext = {
+      withJob: captureJobContext(),
       resources: options.resources ?? runResources.getStore(), jobs,
       shouldCheckpoint: options.shouldCheckpoint,
       sourceReference: options.sourceReference,
@@ -674,7 +675,7 @@ export async function interpret(
         }
       }
       execution ??= startAsyncFunction(async () => {
-        const channel = createGeneratorChannel(generatorYield => evaluate({...context,
+        const channel = createGeneratorChannel(generatorYield => evaluate({...context, withJob: context.withJob?.(captureJobContext) ?? captureJobContext(),
           checkpointRoot: node, asyncFunction: true, onSuspend: undefined, generatorYield, generatorBlockScopes: new Map(), generatorExpressionStates: new Map(),
           captureGeneratorScope: (current, blocks, completions, expressions, statements, completed) => {
             origin.completedNode = completed;
@@ -4652,7 +4653,7 @@ async function evaluateGuestEval(source: string, context: EvaluationContext, dir
     };
     if (executeSyncFrame === undefined) return await execute(evaluationContext);
     const channel = createGeneratorChannel(generatorYield => execute({
-      ...evaluationContext, checkpointRoot: root,
+      ...evaluationContext, withJob: evaluationContext.withJob?.(captureJobContext) ?? captureJobContext(), checkpointRoot: root,
       generatorResume: undefined, restoredGeneratorBlockScopes: undefined, restoredGeneratorExpressionStates: undefined,
       restoredFinallyCompletions: undefined, restoredStatementCompletions: undefined, restoredCompletedNode: undefined,
       generatorBlockScopes: new Map(), generatorExpressionStates: new Map(),
@@ -5994,7 +5995,7 @@ export async function invokeJobCall(
   const resumed=invocation.phase==="checkpoint";
   let entering=resumed;
   const context:EvaluationContext={budget,scope:defining?.scope ?? new Scope(),stats:{nodeVisits:0,currentDataSize:0,peakDataSize:0},
-    resources:owner?.resources ?? runResources.getStore(), jobs:owner?.jobs,
+    resources:owner?.resources ?? runResources.getStore(), jobs:owner?.jobs, withJob:owner?.withJob?.(captureJobContext) ?? captureJobContext(),
     activeLoopIterations:new Map(),restoredLoopIterations:new Map(),callStack:[...(caller?.stack??[])],
     signal,assertActive:caller?.execution?.assertActive ?? defining?.assertActive,
     shouldCheckpoint:caller?.shouldCheckpoint ?? caller?.execution?.shouldCheckpoint ?? defining?.shouldCheckpoint,
@@ -6323,7 +6324,8 @@ function createCallFrameExecutor(
           if (frameOrigin !== undefined) delete frameOrigin.joinedAwait;
           if (generatorDriver !== undefined) generatorDriver.phase = "running";
           if (generatorBody) delete frameOrigin!.checkpoint;
-          const result = await frame.channel[completion.type === "normal" ? "next" : completion.type](completion.value, false);
+          const advance = () => frame.channel[completion.type === "normal" ? "next" : completion.type](completion.value, false);
+          const result = await (context.withJob === undefined ? advance() : context.withJob(advance));
           if (!result.done && result.yieldedResult === executionAwait) {
             frame.state = "suspended";
             if (frameOrigin !== undefined) frameOrigin.joinedAwait = result.value as SandboxPromise;

@@ -10,10 +10,11 @@ export const realmScopeIntrinsics = new Set(["eval", "Function", "AsyncFunction"
 export function inheritExecution(context: AsyncEvaluationContext, caller: AsyncEvaluationContext | undefined): AsyncEvaluationContext {
   // Standalone calls can reuse lexical state after its creating run has ended.
   if (caller === undefined) return context.jobs?.executionState === "finished"
-    ? {...context, resources: undefined, jobs: undefined} : context;
+    ? {...context, resources: undefined, jobs: undefined, withJob: undefined} : context;
   const finished = caller.jobs?.executionState === "finished";
   return {...context,
     resources: finished ? undefined : caller.resources, jobs: finished ? undefined : caller.jobs,
+    withJob: finished ? undefined : caller.withJob,
     budget: context.budget.forExecution(caller.budget),
     compilation: caller.compilation, signal: caller.signal, assertActive: caller.assertActive,
     stats: caller.stats, onYield: caller.onYield, onSuspend: caller.onSuspend,

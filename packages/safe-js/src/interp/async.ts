@@ -29,7 +29,7 @@ import {promiseResolvingFunctions} from "./promise-resolvers.js";
 import {promiseReplayContext} from "./promise-replay.js";
 import {createReflectionFrame, type ReflectionFrame} from "./reflection-frame.js";
 import type {GeneratorExpressionState} from "./generator-expression-state.js";
-import { runAsyncPrefix, suspendJob } from "./jobs.js";
+import { captureJobContext, runAsyncPrefix, suspendJob } from "./jobs.js";
 import { CompileScope } from "./regex/compile-guard.js";
 import { hasPromiseCancellation, awaitSandboxValue, awaitWithSignal } from "./cancel.js";
 import { observeSandboxPromise } from "./promise-tracker.js";
@@ -87,6 +87,7 @@ export type AsyncInterpreterError = InterpreterError;
 export type AsyncEvaluationResult = EvaluationResult<AsyncInterpreterError>;
 
 export type AsyncEvaluationContext = {
+  withJob?: ReturnType<typeof import("./jobs.js").captureJobContext>;
   resources?: import("./resources.js").RunResources;
   jobs?: import("./jobs.js").SandboxJobQueue;
   tailCalls?: ReadonlySet<import("../parse.js").CallExpression | import("../parse.js").TaggedTemplateExpression>;
@@ -352,7 +353,7 @@ export function createInterpretedClosure(
         const channel = createGeneratorChannel(async generatorYield => {
           try {
           const frameContext: AsyncEvaluationContext = {
-            ...executionContext, asyncFunction: true, asyncGenerator: false, asyncGeneratorFrame: undefined,
+            ...executionContext, withJob: executionContext.withJob?.(captureJobContext) ?? captureJobContext(), asyncFunction: true, asyncGenerator: false, asyncGeneratorFrame: undefined,
             ...(callContext?.executeSyncFrame === undefined ? {} : {
               rootNode: node.body, checkpointRoot: node.body, shouldCheckpoint: callContext.shouldCheckpoint
             }),
@@ -556,7 +557,7 @@ export function createGeneratorInstance(
     finallyCompletions: undefined, statementCompletions: undefined};
   const channel = createGeneratorChannel(async generatorYield => {
     const result = await evaluateNode(node.body, {
-      ...context, scope, asyncFunction: false, functionBody: node.body,
+      ...context, withJob: context.withJob?.(captureJobContext) ?? captureJobContext(), scope, asyncFunction: false, functionBody: node.body,
       rootNode: node.body, checkpointRoot: node.body,
       asyncGenerator: node.async, asyncGeneratorFrame: node.async ? generator : undefined,
       onSuspend: undefined, generatorBlockScopes: new Map(), generatorExpressionStates: new Map(),

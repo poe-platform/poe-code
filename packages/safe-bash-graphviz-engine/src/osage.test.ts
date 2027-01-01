@@ -1,6 +1,33 @@
 import { expect, test } from "vitest";
 import { renderGraph, settings } from "./index.js";
 import reference from "./fixtures/osage.json" with { type: "json" };
+import { labelSize, layoutGraph, parseDot } from "@poe-code/graphviz-ast";
+import { osageGraph } from "./osage.js";
+
+test("osage edge labels avoid restored cluster titles", () => {
+  const ast = parseDot('digraph { compound=true; subgraph cluster_outer { label="Outer"; subgraph cluster_left { label="Left"; a->b } subgraph cluster_right { label="Right"; c->d } b->c[ltail=cluster_left lhead=cluster_right label="handoff"] } }');
+  const graph = osageGraph(ast, layoutGraph(ast), {});
+  const edge = graph.edges.find(edge => edge.attributes.label === "handoff")!;
+  const size = labelSize(edge.attributes);
+  for (const cluster of graph.clusters) {
+    const label = labelSize(cluster.attributes);
+    const overlaps = Math.abs(edge.label.x - (cluster.x + cluster.width / 2)) < (size.width + label.width) / 2
+      && Math.abs(edge.label.y - (cluster.y + label.height / 2 + 6)) < (size.height + label.height) / 2;
+    expect(overlaps).toBe(false);
+  }
+  expect(edge.label.x + size.width / 2).toBeLessThan(graph.width);
+});
+
+test("osage respects requested output padding", () => {
+  const ast = parseDot('digraph { pad=0.2; a->b }');
+  const graph = osageGraph(ast, layoutGraph(ast), {});
+  for (const node of graph.nodes) {
+    expect(node.x - node.width / 2).toBeGreaterThanOrEqual(14.39);
+    expect(node.y - node.height / 2).toBeGreaterThanOrEqual(14.39);
+    expect(graph.width - node.x - node.width / 2).toBeGreaterThanOrEqual(14.39);
+    expect(graph.height - node.y - node.height / 2).toBeGreaterThanOrEqual(14.39);
+  }
+});
 
 test.each(reference.cases)("osage matches upstream packing: $name", async (entry) => {
   const bytes = await renderGraph(entry.source, "json", "osage", {}, settings({}));

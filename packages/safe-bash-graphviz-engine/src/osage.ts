@@ -99,7 +99,7 @@ export function osageGraph(
   // bounds come from the packing tree, not the layered layout's cluster margins.
   const routed = layoutGraph({ ...ast, statements: [
     { kind: "attributes", target: "graph", attributes: {
-      ...graph.attributes, label: "", margin: "0", pad: "0", splines: graph.attributes.splines ?? "line"
+      ...graph.attributes, label: "", margin: "0", pad: graph.attributes.pad ?? "0", splines: graph.attributes.splines ?? "line"
     } },
     ...graph.nodes.map(node => ({ kind: "node" as const, node: { id: node.id }, attributes: node.attributes })),
     ...graph.edges.map(edge => ({ kind: "edge" as const, endpoints: [edge.tail, edge.head], attributes: edge.attributes }))
@@ -111,6 +111,22 @@ export function osageGraph(
   routed.attributes = { ...graph.attributes, splines: graph.attributes.splines ?? "line" };
   routed.width = Math.max(routed.width, root.width + dx);
   routed.height = Math.max(routed.height, root.height + dy);
+  // Routing ran without clusters. Keep its labels clear of the restored titles.
+  for (const edge of routed.edges) {
+    if (!edge.attributes.label || edge.attributes.style?.includes("invis")) continue;
+    const size = labelSize(edge.attributes);
+    for (const cluster of routed.clusters) {
+      tick();
+      if (!cluster.attributes.label) continue;
+      const title = labelSize(cluster.attributes);
+      if (Math.abs(edge.label.x - cluster.x - cluster.width / 2) < (size.width + title.width) / 2 + 6
+        && Math.abs(edge.label.y - cluster.y - title.height / 2 - 6) < (size.height + title.height) / 2 + 6) {
+        edge.label.x = routed.width + size.width / 2 + 8;
+        routed.width += size.width + 16;
+        break;
+      }
+    }
+  }
   return routed;
 }
 

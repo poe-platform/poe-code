@@ -308,7 +308,8 @@ export function createTemporalPlainDateTimeConstructor(realmBudget: Budget, plai
         createDataCheckpoint(budget, context)(state.result!, 0, true);
         return state.result!;
       } catch (error) {
-        if (frame?.state === state && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+        if (frame?.state === state && isFatalSandboxError(error) &&
+            (error.budget === "stringLength" || state.phase === "install" && error.budget === "dataSize")) resumableBudgetErrors.add(error);
         throw error;
       } finally { release(); }
     }
@@ -334,7 +335,8 @@ export function createTemporalPlainDateTimeConstructor(realmBudget: Budget, plai
         createDataCheckpoint(budget, context)(state.result!, 0, true);
         return state.result!;
       } catch (error) {
-        if (frame?.state === state && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+        if (frame?.state === state && isFatalSandboxError(error) &&
+            (error.budget === "stringLength" || state.phase === "install" && error.budget === "dataSize")) resumableBudgetErrors.add(error);
         throw error;
       } finally { release(); }
     }

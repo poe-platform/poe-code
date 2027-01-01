@@ -460,29 +460,43 @@ export function* conformMesh(mesh: Mesh, budget: GeometryBudget): Generator<void
   // Boolean roundoff can leave different subdivisions along the two sides
   // of a seam. A closed, nearly collinear boundary loop identifies its own
   // vertices without crossing to unrelated points or adding a new face.
-  const successors = new Map<number, number | undefined>();
+  const successors = new Map<number, number[] | undefined>();
   for (const edge of balances.values()) {
     if (budget.step()) yield;
     const a = edge.balance > 0 ? edge.a : edge.b, b = edge.balance > 0 ? edge.b : edge.a;
-    if (Math.abs(edge.balance) !== 1 || (successors.has(a) && successors.get(a) !== b)) successors.set(a, undefined);
-    else successors.set(a, b);
+    if (Math.abs(edge.balance) !== 1) successors.set(a, undefined);
+    else if (!successors.has(a)) { budget.allocate(1, 0); successors.set(a, [b]); }
+    else if (successors.get(a)) { budget.allocate(1, 0); successors.get(a)!.push(b); }
   }
-  const junctions = new Map<string, number[]>(), visited = new Set<number>();
-  for (const seed of successors.keys()) {
+  // Multiple seam loops can share a vertex. Consume directed edges and cut
+  // a loop whenever its path returns to a vertex, preserving each boundary.
+  const loops: number[][] = [];
+  for (const seed of successors.keys()) while (successors.get(seed)?.length) {
     if (budget.step()) yield;
-    if (visited.has(seed)) continue;
-    const loop: number[] = [];
-    let next: number | undefined = seed;
-    while (next !== undefined && !visited.has(next)) {
+    const path = [seed], positions = new Map([[seed, 0]]);
+    for (;;) {
       if (budget.step()) yield;
-      visited.add(next); loop.push(next); next = successors.get(next);
+      const next = successors.get(path[path.length - 1]!)?.pop();
+      if (next === undefined) break;
+      const first = positions.get(next);
+      if (first === undefined) { positions.set(next, path.length); path.push(next); }
+      else {
+        budget.allocate(path.length - first, 0);
+        loops.push(path.slice(first));
+        for (let i = first + 1; i < path.length; i++) { if (budget.step()) yield; positions.delete(path[i]!); }
+        path.length = first + 1;
+      }
     }
+  }
+  const junctions = new Map<string, number[]>();
+  for (const loop of loops) {
+    if (budget.step()) yield;
     // Raw open surfaces retain their boundaries. The existing three-edge
     // junction repair also serves imported meshes before solid validation.
-    if (next !== seed || loop.length < 3 || (loop.length > 3 && !mesh.closed)) continue;
+    if (loop.length < 3 || (loop.length > 3 && !mesh.closed)) continue;
     // Two farthest-point scans find the ends of a nearly straight seam.
     // Axis extrema can pick the shorter edge when end coordinates tie.
-    let first = seed, last = seed;
+    let first = loop[0]!, last = first;
     for (let pass = 0; pass < 2; pass++) {
       first = last;
       let farthest = -1;
@@ -505,9 +519,9 @@ export function* conformMesh(mesh: Mesh, budget: GeometryBudget): Generator<void
     if (budget.step(loop.length * Math.ceil(Math.log2(loop.length)))) yield;
     const ordered = [...loop].sort((a, b) => positions.get(a)! - positions.get(b)!);
     const ranks = new Map(ordered.map((index, rank) => [index, rank]));
-    for (const a of loop) {
+    for (let i = 0; i < loop.length; i++) {
       if (budget.step()) yield;
-      const b = successors.get(a)!, from = ranks.get(a)!, to = ranks.get(b)!, inserted: number[] = [];
+      const a = loop[i]!, b = loop[(i + 1) % loop.length]!, from = ranks.get(a)!, to = ranks.get(b)!, inserted: number[] = [];
       const step = from < to ? 1 : -1;
       for (let rank = from + step; rank !== to; rank += step) {
         if (budget.step()) yield;

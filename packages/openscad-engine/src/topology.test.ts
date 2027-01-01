@@ -265,3 +265,31 @@ test("does not mistake a multiply wound star for a convex face", () => {
   for (let i = 0; i < 5; i++) mesh.vertices.push([Math.cos(i * Math.PI * 4 / 5), Math.sin(i * Math.PI * 4 / 5), 0]);
   expect(() => { for (const step of triangulateFace(mesh, { vertices: [0, 1, 2, 3, 4] }, new GeometryBudget({}))) void step; }).toThrow("self-intersecting");
 });
+
+test.each([false, true])("triangulates a concave corner with consecutive near-coincident vertices (reverse %s)", reverse => {
+  const mesh: Mesh = { dimension: 3, vertices: [[0,0,0], [3,0,0], [3,1,0], [1,1,0], [1,1 + 1e-15,0], [1,3,0], [0,3,0]], faces: [] };
+  const boundary = mesh.vertices.map((_, index) => index);
+  if (reverse) boundary.reverse();
+  const execution = triangulateFace(mesh, { vertices: boundary }, new GeometryBudget({}));
+  let triangles: Face[];
+  for (;;) { const step = execution.next(); if (step.done) { triangles = step.value; break; } }
+  let area = 0;
+  const edges = new Map<string, number>();
+  for (const face of triangles) {
+    const [a, b, c] = face.vertices.map(index => mesh.vertices[index]!);
+    const signed = ((b![0] - a![0]) * (c![1] - a![1]) - (b![1] - a![1]) * (c![0] - a![0])) / 2;
+    expect(signed * (reverse ? -1 : 1)).toBeGreaterThanOrEqual(-1e-14);
+    area += signed;
+    for (let i = 0; i < 3; i++) {
+      const a = face.vertices[i]!, b = face.vertices[(i + 1) % 3]!, key = [Math.min(a,b), Math.max(a,b)].join(",");
+      edges.set(key, (edges.get(key) ?? 0) + (a < b ? 1 : -1));
+    }
+  }
+  expect(area).toBeCloseTo(reverse ? -5 : 5, 12);
+  for (let i = 0; i < boundary.length; i++) {
+    const a = boundary[i]!, b = boundary[(i + 1) % boundary.length]!, key = [Math.min(a,b), Math.max(a,b)].join(",");
+    expect(edges.get(key)).toBe(a < b ? 1 : -1);
+    edges.delete(key);
+  }
+  expect([...edges.values()].every(balance => balance === 0)).toBe(true);
+});

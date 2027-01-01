@@ -328,11 +328,12 @@ export function* triangulateFace(mesh: Mesh, face: Face, budget: GeometryBudget)
       const orientation = turn(a, b, c);
       if (orientation === 0) {
         const p = points.get(a)!, q = points.get(b)!, r = points.get(c)!;
-        // Shared-edge refinement may retrace a tiny part of a straight edge.
-        // Cancel only steps within its junction precision, retaining every
-        // directed edge; ordinary self-intersections remain invalid faces.
+        // Consecutive corners may coincide within mesh precision. Preserve
+        // their directed edges in a negligible triangle so they cannot block
+        // every ear of a concave face. Shared-edge refinement can also retrace
+        // a tiny part of a straight edge within its junction precision.
         const retraced = Math.min(Math.hypot(p[0] - q[0], p[1] - q[1]), Math.hypot(r[0] - q[0], r[1] - q[1]));
-        if (retraced <= Math.max(tolerance, Math.max(maximum[0] - minimum[0], maximum[1] - minimum[1]) * 1e-9)
+        if (retraced <= tolerance || retraced <= Math.max(tolerance, Math.max(maximum[0] - minimum[0], maximum[1] - minimum[1]) * 1e-9)
           && (p[0] - q[0]) * (r[0] - q[0]) + (p[1] - q[1]) * (r[1] - q[1]) > 0) {
           budget.allocate(0, 1); result.push({ ...face, vertices: [a, b, c] }); remaining.splice(i, 1); removed = true; break;
         }

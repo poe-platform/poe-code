@@ -2231,7 +2231,9 @@ export class CircuitSimulation {
     sampled = next;
     // Damping bounds junction voltage changes while Newton finds the operating point.
     let damping = 1;
-    if (!recoverBipolar && !hasFet && !junctionOnly && hasJunction) {
+    // Bipolar feedback already limits each PN junction. Damping its shared
+    // nodes again changes the measured RMS/log-converter startup solution.
+    if (!hasBipolar && !hasFet && !junctionOnly && hasJunction) {
       this.work += this.dampingNodes.length;
       if (this.work > this.limits.maxWork) throw new Error("circuit work limit exceeded");
       let dampingDelta = 0;
@@ -2272,7 +2274,10 @@ export class CircuitSimulation {
         // Reverse-biased junctions can move freely. Bound forward excursions
         // before their exponential current overwhelms the Newton linearization.
         const ceiling = Math.max(0.5, oldVoltage + 0.1);
-        if (newVoltage > ceiling) damping = Math.min(damping, (ceiling - oldVoltage) / (newVoltage - oldVoltage));
+        // In amplifier feedback, let the local PN limits converge first;
+        // retain the shared bound for recovery and junction-only circuits.
+        if ((junctionOnly || iteration >= Math.floor(Math.min(100, this.limits.maxIterations) / 2)) && newVoltage > ceiling)
+          damping = Math.min(damping, (ceiling - oldVoltage) / (newVoltage - oldVoltage));
       }
     }
     for (let i = 0; i < next.length; i++) solution[i] = solution[i]! + damping * (next[i]! - solution[i]!);

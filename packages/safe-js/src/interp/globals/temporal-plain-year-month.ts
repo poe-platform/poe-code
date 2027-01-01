@@ -1,7 +1,7 @@
 import {createCalendarDateTimeFormat, needsCalendarFormat, outsideDateRange} from "../datetimeformat-calendar.js";
 import { formatTemporalLocale } from "./temporal-locale.js";
 import { reflectionMethods } from "../reflection-frame.js";
-import type { TemporalInputState } from "./temporal-input-state.js";
+import { readTemporalInputOption, type TemporalFieldState, type TemporalInputState } from "./temporal-input-state.js";
 import { recoverMissingIsoMonth } from "../intl-iso-month.js";
 import { Temporal as Backend } from "../../intl-data/dist/temporal-engine.js";
 import {isFatalSandboxError,resumableBudgetErrors,type Budget} from "../budget.js";
@@ -17,7 +17,7 @@ import { createSandboxTemporalPlainYearMonth, hostTemporalPlainYearMonthFields, 
 import { createSandboxClosure, type SandboxClosure, type SandboxObject, type SandboxValue } from "../values.js";
 import { readTemporalPlainYearMonth } from "./temporal-plain-year-month-input.js";
 import { createSandboxTemporalPlainDate, hostTemporalPlainDateFields } from "../temporal-plain-date.js";
-import { readTemporalDuration } from "./temporal-duration-input.js";
+import { readTemporalDuration, type TemporalDurationInputState } from "./temporal-duration-input.js";
 import { createSandboxTemporalDuration, temporalDurationFieldNames } from "../temporal-duration.js";
 import { readTemporalDifferenceOptions } from "./temporal-difference-options.js";
 
@@ -150,26 +150,37 @@ export function createTemporalPlainYearMonthConstructor(realmBudget: Budget, pro
       call: async ([input, options], context) => {
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const fields = temporalPlainYearMonthFields(context?.thisValue);
-        let durationFields: Record<string, number> | undefined;
-        let current: SandboxValue;
-        let result: SandboxValue;
-        const release = retainValues(budget, () => [fields, input, options, durationFields, current, result]);
+        const frame = context?.reflectionFrame;
+        const state = (frame?.state ?? {phase: "duration", input: {phase: "input", index: 0, cursor: 0, fields: Object.create(null)}}) as {
+          phase: "duration" | "options" | "install"; input: TemporalDurationInputState;
+          duration?: Record<string, number>; field?: TemporalFieldState; result?: SandboxValue; lookup?: {value?: SandboxValue; depth?: number};
+        };
+        if (frame !== undefined) frame.state = state as unknown as SandboxValue;
+        const release = retainValues(budget, () => [fields, input, options, state]);
         try {
-          const duration = await readTemporalDuration(input, budget, context);
-          durationFields = Object.fromEntries(temporalDurationFieldNames.map(field => [field, duration[field]]));
-          if (options !== undefined && (options === null || typeof options !== "object"))
-            throw new TypeError("PlainYearMonth arithmetic options must be an object.");
-          current = options === undefined ? undefined : await sandboxGetProperty(options, "overflow", options, budget, context);
-          const overflow = current === undefined ? "constrain" : await sandboxString(current, budget, context);
-          if (overflow !== "constrain" && overflow !== "reject") throw new RangeError("Invalid Temporal overflow option.");
-          const value = new Backend.PlainYearMonth(fields.isoYear, fields.isoMonth, fields.calendar, fields.isoDay);
-          result = createSandboxTemporalPlainYearMonth(hostTemporalPlainYearMonthFields(value[name](durationFields, { overflow }))!);
-          setSandboxPrototype(result, prototype, budget);
-          createDataCheckpoint(budget, context)(result, 0, true);
-          return result;
+          if (state.phase === "duration") {
+            const duration = await readTemporalDuration(input, budget, context, state.input);
+            state.duration = Object.fromEntries(temporalDurationFieldNames.map(key => [key, duration[key]]));
+            state.phase = "options";
+          }
+          if (state.phase === "options") {
+            if (options !== undefined && (options === null || typeof options !== "object"))
+              throw new TypeError("PlainYearMonth arithmetic options must be an object.");
+            const overflow = await readTemporalInputOption(options, "overflow", budget, context, state.field ??= {phase: "get", cursor: 0}) ?? "constrain";
+            if (overflow !== "constrain" && overflow !== "reject") throw new RangeError("Invalid Temporal overflow option.");
+            const value = new Backend.PlainYearMonth(fields.isoYear, fields.isoMonth, fields.calendar, fields.isoDay);
+            const changed = value[name](state.duration!, { overflow });
+            state.result = createSandboxTemporalPlainYearMonth(hostTemporalPlainYearMonthFields(changed)!);
+            delete state.field;
+            state.phase = "install";
+          }
+          setSandboxPrototype(state.result as object, prototype, budget, true, state.lookup ??= {});
+          createDataCheckpoint(budget, context)(state.result!, 0, true);
+          return state.result!;
         } finally { release(); }
       }
     });
+    reflectionMethods.set(method, `Temporal.PlainYearMonth.${name}`);
     Object.defineProperty(prototype, name, { value: method, writable: true, configurable: true });
     methods.push(method);
   }

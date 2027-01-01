@@ -8,7 +8,8 @@ fn styles_are_local_to_a_render() {
     let source = "flowchart LR\nA[Client] --> B[Server]";
     let classic = render_mermaid_svg(source, 65536).unwrap();
     let sketch = render_mermaid_svg_with_style(source, 65536, &DrawingStyle::sketch()).unwrap();
-    assert!(sketch.contains("Chalkboard SE"));
+    assert!(sketch.contains("font-family=\"Gallery Ink, Chalkboard SE"));
+    assert_eq!(sketch.matches("@font-face").count(), 1);
     assert!(sketch.contains("data-id=\"A\""));
     assert_eq!(
         classic,
@@ -20,7 +21,8 @@ fn styles_are_local_to_a_render() {
     let dot = "digraph { a [fillcolor=gold,style=filled]; a -> b }";
     let render = |s: &DrawingStyle| render_dot_svg_with_style(dot, &[], &[], &[], s).unwrap();
     let styled = String::from_utf8(render(&DrawingStyle::sketch())).unwrap();
-    assert!(styled.contains("Chalkboard SE") && styled.contains("gold"));
+    assert!(styled.contains("font-family=\"Gallery Ink, Chalkboard SE") && styled.contains("gold"));
+    assert_eq!(styled.matches("@font-face").count(), 1);
     assert_eq!(
         render(&DrawingStyle::default()),
         render_dot_svg(dot, &[], &[], &[]).unwrap()

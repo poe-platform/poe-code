@@ -602,26 +602,51 @@ export function* booleanMesh(operation: "union" | "difference" | "intersection",
   // the smaller solid's extent, retaining the coordinate precision floor.
   const scale = Math.min(Math.max(...subtract(aBounds.max, aBounds.min)), Math.max(...subtract(bBounds.max, bBounds.min)));
   const epsilon = Math.max(scale * 1e-9, ...min.map(value => Math.abs(value) * Number.EPSILON * 16), ...max.map(value => Math.abs(value) * Number.EPSILON * 16));
-  const separated = separatedUnions.get(left);
+  let separated = separatedUnions.get(left);
   const other = separatedUnions.get(right);
   // Route an incoming connected solid through the existing partition. Rejoining
   // the children from rounded bounds can erase the original positive gap.
-  if (!separated && operation === "union" && other && other.clearance <= epsilon)
+  if (!separated && operation === "union" && other)
     return yield* booleanMesh("union", right, left, budget, onInvalid);
+  let parts = separated ? yield* partitionSeparated(right, separated.plane, budget) : undefined;
+  let narrowLeft = !!separated && separated.clearance <= epsilon;
+  let narrowRight = !!other && other.clearance <= epsilon;
+  if (!parts) {
+    // A distant component can put a wide gap above a narrow one in the
+    // partition tree. Repartition both operands along that inner gap when
+    // it separates whole components, without creating any boundary faces.
+    const pending = [{ mesh: left, left: true }];
+    if (operation === "union") pending.unshift({ mesh: right, left: false });
+    while (pending.length) {
+      if (budget.step()) yield;
+      const entry = pending.pop()!, candidate = separatedUnions.get(entry.mesh);
+      if (!candidate) continue;
+      pending.push({ mesh: candidate.front, left: entry.left }, { mesh: candidate.back, left: entry.left });
+      if (candidate.clearance > epsilon) continue;
+      if (entry.left) narrowLeft = true; else narrowRight = true;
+      if (candidate === separated) continue;
+      const rightParts = yield* partitionSeparated(right, candidate.plane, budget);
+      if (!rightParts) continue;
+      const leftParts = yield* partitionSeparated(left, candidate.plane, budget);
+      if (!leftParts?.front || !leftParts.back) continue;
+      separated = { plane: candidate.plane, clearance: leftParts.clearance, front: leftParts.front, back: leftParts.back };
+      parts = rightParts;
+      break;
+    }
+  }
   if (separated) {
     // Partition only along already proven gaps; no new boundary faces are
     // introduced. Each side can then be clipped at its own coordinate scale.
     // Difference and intersection cannot extend either component across its
     // separating plane. Distribute cuts across gaps below the clipping tolerance
     // so the nearby faces never enter the same boundary classifier.
-    const parts = (yield* partitionSeparated(right, separated.plane, budget))
-      ?? (operation === "union" || separated.clearance > epsilon ? undefined : { front: right, back: right, clearance: separated.clearance });
+    parts ??= operation === "union" || !narrowLeft ? undefined : { front: right, back: right, clearance: separated.clearance };
     if (!parts && operation === "union") {
       // Process the separated cutter components in turn. A narrow gap then
       // stays with the component it belongs to during each boundary clip.
-      if (other && separated.clearance <= epsilon) return yield* booleanMesh("union",
+      if (other && narrowLeft) return yield* booleanMesh("union",
         yield* booleanMesh("union", left, other.back, budget, onInvalid), other.front, budget, onInvalid);
-      if (other && other.clearance <= epsilon) return yield* booleanMesh("union", right, left, budget, onInvalid);
+      if (other && narrowRight) return yield* booleanMesh("union", right, left, budget, onInvalid);
     }
     if (parts) {
       const front = parts.front ? yield* booleanMesh(operation, separated.front, parts.front, budget, onInvalid)

@@ -223,3 +223,81 @@ test("preserves the caps across a narrow gap in stacked polygonal cylinders", as
   const sides = 50 * (13.025 + 12.5 + 12.025 + 11.6) * Math.sin(Math.PI / 25) * .4444444444444445;
   expect(area).toBeCloseTo(caps + sides, 8);
 });
+
+test.each([
+  { operation: "union", volume: 6.2, area: 53.8 },
+  { operation: "difference", volume: 2.6, area: 16.4 },
+  { operation: "intersection", volume: .4, area: 5.6 },
+])("retains a descendant gap while a distant component crosses the $operation cutter", async ({ operation, volume, area }) => {
+  const source = `${operation}(){
+    union(){translate([0,0,-10])cube(1);union(){cube(1);translate([1.0000000000000002,.5,0])cube(1);}}
+    translate([-.5,.8,-10])cube([1.5,.2,12]);
+  }`;
+  const result = await buildGeometry((await evaluateScad(source)).scene);
+  if (result?.dimension !== 3) throw new Error("Expected a solid");
+  // Analytic cube/wall results, also checked with OpenSCAD 2026.11-RC1.
+  expect(meshVolume(result)).toBeCloseTo(volume, 10);
+  let actualArea = 0;
+  const balances = new Map<string, number>();
+  for (const face of result.faces) {
+    const a = result.vertices[face.vertices[0]!]!;
+    for (let i = 1; i + 1 < face.vertices.length; i++) {
+      const b = result.vertices[face.vertices[i]!]!.map((n, j) => n - a[j]!);
+      const c = result.vertices[face.vertices[i + 1]!]!.map((n, j) => n - a[j]!);
+      actualArea += Math.hypot(b[1]! * c[2]! - b[2]! * c[1]!, b[2]! * c[0]! - b[0]! * c[2]!, b[0]! * c[1]! - b[1]! * c[0]!) / 2;
+    }
+    for (let i = 0; i < face.vertices.length; i++) {
+      const a = face.vertices[i]!, b = face.vertices[(i + 1) % face.vertices.length]!;
+      const key = `${Math.min(a, b)},${Math.max(a, b)}`;
+      balances.set(key, (balances.get(key) ?? 0) + (a < b ? 1 : -1));
+    }
+  }
+  expect(actualArea).toBeCloseTo(area, 10);
+  expect([...balances.values()].filter(balance => balance !== 0)).toEqual([]);
+});
+
+test("finds a descendant gap in the right union operand", async () => {
+  const result = await buildGeometry((await evaluateScad(`union(){
+    translate([-.5,.8,-10])cube([1.5,.2,12]);
+    union(){translate([0,0,-10])cube(1);union(){cube(1);translate([1.0000000000000002,.5,0])cube(1);}}
+  }`)).scene);
+  if (result?.dimension !== 3) throw new Error("Expected a solid");
+  expect(meshVolume(result)).toBeCloseTo(6.2, 10);
+});
+
+test.each([
+  { operation: "union", volume: 8.44 },
+  { operation: "difference", volume: 2.44 },
+  { operation: "intersection", volume: .56 },
+])("retains descendant gaps when separate cutters straddle them in $operation", async ({ operation, volume }) => {
+  const result = await buildGeometry((await evaluateScad(`${operation}(){
+    union(){translate([0,0,-10])cube(1);union(){cube(1);translate([1.0000000000000002,.5,0])cube(1);}}
+    union(){translate([-.5,.8,-10])cube([1.5,.2,12]);translate([.8,1.3,-10])cube([1,.2,12]);}
+  }`)).scene);
+  if (result?.dimension !== 3) throw new Error("Expected a solid");
+  expect(meshVolume(result)).toBeCloseTo(volume, 10);
+  const balances = new Map<string, number>();
+  for (const face of result.faces) for (let i = 0; i < face.vertices.length; i++) {
+    const a = face.vertices[i]!, b = face.vertices[(i + 1) % face.vertices.length]!;
+    const key = `${Math.min(a, b)},${Math.max(a, b)}`;
+    balances.set(key, (balances.get(key) ?? 0) + (a < b ? 1 : -1));
+  }
+  expect([...balances.values()].filter(balance => balance !== 0)).toEqual([]);
+});
+
+test("retains component partitions when a touching solid joins across a wide gap", async () => {
+  const result = await buildGeometry((await evaluateScad(`union(){
+    union(){cube(1);union(){translate([1,0,0])cube(1);translate([11.000000000000002,0,0])cube(1);}}
+    translate([0,0,10])union(){translate([10,0,0])cube(1);translate([11.000000000000002,.5,0])cube(1);}
+    translate([9.5,.8,0])cube([1.5,.2,12]);
+  }`)).scene);
+  if (result?.dimension !== 3) throw new Error("Expected a solid");
+  expect(meshVolume(result)).toBeCloseTo(8.4, 10);
+  const balances = new Map<string, number>();
+  for (const face of result.faces) for (let i = 0; i < face.vertices.length; i++) {
+    const a = face.vertices[i]!, b = face.vertices[(i + 1) % face.vertices.length]!;
+    const key = `${Math.min(a, b)},${Math.max(a, b)}`;
+    balances.set(key, (balances.get(key) ?? 0) + (a < b ? 1 : -1));
+  }
+  expect([...balances.values()].filter(balance => balance !== 0)).toEqual([]);
+});

@@ -1,3 +1,7 @@
+import { galleryInkWoff2 } from './gallery-ink.js';
+
+const galleryInkFontFace = '<style>@font-face{font-family:"Gallery Ink";src:url("data:font/woff2;base64,' + galleryInkWoff2 + '") format("woff2");font-weight:400;font-style:normal}</style>';
+
 /** Pure styling for trusted, generated SVG. This is not an SVG sanitizer. */
 export interface DrawingStyleOptions {
   readonly fontFamily?: string;
@@ -9,7 +13,7 @@ export interface DrawingStyleOptions {
   readonly seed?: number;
 }
 export interface DrawingStyle extends DrawingStyleOptions {
-  readonly styleSvg: (svg: string) => string;
+  readonly styleSvg: (svg: string, options?: { embedFont?: boolean }) => string;
 }
 
 type Attribute = { name: string; value: string; start: number; end: number };
@@ -96,13 +100,15 @@ function straightPaths(source: string): { points: number[][]; close: boolean }[]
   return result.length && result.every(path => path.points.length >= 2) ? result : undefined;
 }
 
-function applyStyle(svg: string, style: DrawingStyleOptions): string {
+function applyStyle(svg: string, style: DrawingStyleOptions, embedFont: boolean): string {
   let state = (style.seed ?? 0) >>> 0;
   const roughness = style.roughness ?? 0;
   const frames: Frame[] = [];
   const output: string[] = [];
   let circuit = false;
   let cursor = 0;
+  let fontIndex = -1;
+  let hasText = false;
   const bowed = (points: number[][], close: boolean): string => {
     let d = `M ${format(points[0][0])} ${format(points[0][1])}`;
     const count = points.length + (close ? 1 : 0);
@@ -156,6 +162,7 @@ function applyStyle(svg: string, style: DrawingStyleOptions): string {
     }
     const attrs = attributes(tag, nameEnd);
     if (!attrs) return svg;
+    if (name === 'text') hasText = true;
     const values = new Map(attrs.map(a => [a.name, a.value]));
     if (!frames.length) circuit = values.get("aria-label") === "Circuit simulation";
     const parent = frames[frames.length - 1];
@@ -280,9 +287,12 @@ function applyStyle(svg: string, style: DrawingStyleOptions): string {
       for (const [key, value] of changes) rendered += ' ' + key + '="' + escape(value) + '"';
       output.push(rendered + tag.slice(previous));
     }
+    if (name === 'svg' && !frames.length && !selfClosing) fontIndex = output.length;
     if (!selfClosing) frames.push({ name, outputName, protected: protectedTag, fill: inheritedFill, stroke: inheritedStroke, className: values.get('class'), edge });
   }
-  return frames.length ? svg : output.join('');
+  if (frames.length) return svg;
+  if (embedFont && hasText && fontIndex >= 0) output.splice(fontIndex, 0, galleryInkFontFace);
+  return output.join('');
 }
 
 export function createDrawingStyle(overrides: DrawingStyleOptions = {}): DrawingStyle {
@@ -297,10 +307,11 @@ export function createDrawingStyle(overrides: DrawingStyleOptions = {}): Drawing
   }
   if (options.fontFamily !== undefined && (typeof options.fontFamily !== 'string' || /[\u0000-\u001f\u007f]/.test(options.fontFamily))) throw new TypeError('Invalid fontFamily');
   const active = Object.values(options).some(value => value !== undefined);
-  return Object.freeze({ ...options, styleSvg: (svg: string) => active ? applyStyle(svg, options) : svg });
+  const embedFont = /^\s*(?:"Gallery Ink"|'Gallery Ink'|Gallery Ink)\s*(?:,|$)/i.test(options.fontFamily ?? '');
+  return Object.freeze({ ...options, styleSvg: (svg: string, render?: { embedFont?: boolean }) => active ? applyStyle(svg, options, embedFont && render?.embedFont !== false) : svg });
 }
 export const defaultStyle = createDrawingStyle();
 export const sketchStyle = createDrawingStyle({
-  fontFamily: 'Chalkboard SE, Bradley Hand, Segoe Print, Comic Sans MS, cursive',
+  fontFamily: 'Gallery Ink, Chalkboard SE, Bradley Hand, Segoe Print, Comic Sans MS, cursive',
   ink: '#20232b', fill: '#e2edff', paper: '#fffdf7', strokeWidth: 2, roughness: 1.2, seed: 7,
 });

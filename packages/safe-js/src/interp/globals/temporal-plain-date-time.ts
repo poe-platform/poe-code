@@ -16,7 +16,7 @@ import { createSandboxTemporalPlainDateTime, temporalPlainDateTimeFields, tempor
 import { createSandboxClosure, type SandboxClosure, type SandboxObject, type SandboxValue } from "../values.js";
 import { readTemporalStringOptions, type TemporalStringOptionsState } from "./temporal-string-options.js";
 import { readTemporalPlainTime } from "./temporal-plain-time-input.js";
-import { createSandboxTemporalPlainTime } from "../temporal-plain-time.js";
+import { createSandboxTemporalPlainTime, type TemporalPlainTimeFields } from "../temporal-plain-time.js";
 import { readTemporalPlainDateTime } from "./temporal-plain-date-time-input.js";
 import { readTemporalCalendarIdentifier } from "./temporal-calendar-identifier.js";
 import { readTemporalRoundingOptions, type TemporalRoundingState } from "./temporal-rounding-options.js";
@@ -268,19 +268,31 @@ export function createTemporalPlainDateTimeConstructor(realmBudget: Budget, plai
   const withPlainTime = createSandboxClosure({ guest: true, sandbox: true, name: "withPlainTime", length: 0,
     call: async ([input], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-      const fields = temporalPlainDateTimeFields(context?.thisValue);
-      const release = retainValues(budget, () => [fields, input]);
+      const fields = temporalPlainDateTimeFields(context?.thisValue), frame = context?.reflectionFrame;
+      const state = (frame?.state ?? {phase: "input", input: {phase: "init", index: 0, cursor: 0, normalized: Object.create(null)}}) as {
+        phase: "input" | "install"; input: TemporalInputState<TemporalPlainTimeFields>;
+        result?: SandboxValue; lookup?: {value?: SandboxValue; depth?: number};
+      };
+      if (frame !== undefined) frame.state = state as unknown as SandboxValue;
+      const release = retainValues(budget, () => [fields, input, state]);
       try {
-        const time = input === undefined
-          ? { hour: 0, minute: 0, second: 0, millisecond: 0, microsecond: 0, nanosecond: 0 }
-          : await readTemporalPlainTime(input, undefined, budget, context);
-        const result = createSandboxTemporalPlainDateTime({ ...fields, ...time });
-        setSandboxPrototype(result, prototype, budget);
-        createDataCheckpoint(budget, context)(result, 0, true);
-        return result;
+        if (state.phase === "input") {
+          const time = input === undefined
+            ? { hour: 0, minute: 0, second: 0, millisecond: 0, microsecond: 0, nanosecond: 0 }
+            : await readTemporalPlainTime(input, undefined, budget, context, undefined, state.input);
+          state.result = createSandboxTemporalPlainDateTime({ ...fields, ...time });
+          state.phase = "install";
+        }
+        setSandboxPrototype(state.result as object, prototype, budget, true, state.lookup ??= {});
+        createDataCheckpoint(budget, context)(state.result!, 0, true);
+        return state.result!;
+      } catch (error) {
+        if (frame?.state === state && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+        throw error;
       } finally { release(); }
     }
   });
+  reflectionMethods.set(withPlainTime, "Temporal.PlainDateTime.withPlainTime");
   const withCalendar = createSandboxClosure({ guest: true, sandbox: true, name: "withCalendar", length: 1,
     call: ([input], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);

@@ -2079,7 +2079,7 @@ export class CircuitSimulation {
     // recovery from a tolerated linear output outside its rails. Other later
     // switched-feedback controls deliberately retain their linear roots.
     let startupMatrix: Float64Array[] | undefined;
-    if (this.solverCircuit.elements.some((e, i) => e.kind === "opamp" && (this.steps === 1 && opampLinear[i] || recoverRails.has(i)))) {
+    if (this.solverCircuit.elements.some((e, i) => e.kind === "opamp" && (this.steps === 1 || recoverRails.has(i)))) {
       this.work += this.size ** 2;
       if (this.work > this.limits.maxWork) throw new Error("circuit work limit exceeded");
       startupMatrix = matrix.map(row => row.slice());
@@ -2219,7 +2219,7 @@ export class CircuitSimulation {
           }
         }
         let unstable = false;
-        for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "opamp" && (this.steps === 1 && opampLinear[i] || recoverRails.has(i))) {
+        for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "opamp" && (this.steps === 1 || recoverRails.has(i))) {
           const output = this.amplifierNodes[i]![2]!;
           if (output < 0) continue;
           this.work += this.size ** 2;
@@ -2236,7 +2236,10 @@ export class CircuitSimulation {
           // unstable positive feedback needs another solve after crossing back
           // through a rail. Stable followers retain their measured tolerance.
           if (!opampLinear[i] && e.params[2]! * (1 - 1 / response[output]!) > 1e-4
-            && (before < e.params[1]! ? after > e.params[1]! : after < e.params[0]!)) unstable = true;
+            && (before < e.params[1]! ? after > e.params[1]! : after < e.params[0]!)) {
+            if (this.steps === 1) startupRails.set(i, before < e.params[1]! ? e.params[0]! : e.params[1]!);
+            unstable = true;
+          }
           const inside = next[output]! >= e.params[1]! && next[output]! <= e.params[0]!;
           if (opampLinear[i] && response[output]! < 0 && (this.steps === 1 ? inside : !inside)) {
             const previous = this.steps === 1 ? this.state.elements[i]!.voltages[2]! : solution[output]!;

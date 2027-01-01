@@ -49,31 +49,51 @@ export function* layoutChart(document: MermaidDocument, options?: MermaidLayoutO
       const node = rectangle(`point_${i}`, x - 4, y - 4, 8, 8, theme.accent);
       nodes[nodes.length - 1] = { ...node, shape: 'circle' };
     }
+    for (let i = 0; i < nodes.length; i++) {
+      const heading = nodes[i]!;
+      if (!heading.id.startsWith('heading_')) continue;
+      let y = heading.y;
+      while (y < heading.y + size / 2 - 48) {
+        yield; budget.chargeWork(nodes.length);
+        if (!nodes.some(node => node.shape === 'circle' && heading.x < node.x + node.width + 3 && heading.x + heading.width > node.x - 3 && y < node.y + node.height + 3 && y + heading.height > node.y - 3)) break;
+        y += 26;
+      }
+      nodes[i] = { ...heading, y, lines: heading.lines.map(line => ({ ...line, y: line.y + y - heading.y })) };
+    }
     for (const [i, point] of chart.points.entries()) {
       yield; budget.chargeWork(point.label.length);
       const x = left + point.x * size, y = top + (1 - point.y) * size;
       const textWidth = measureLineWidth(point.label, 13, 'ui', 400);
       width = Math.max(width, textWidth + padding * 2);
-      const labelX = Math.max(padding + textWidth / 2, Math.min(width - padding - textWidth / 2, x));
-      let labelY = y - 10, placed = false;
-      // Keep data coordinates fixed; search nearby rows for a clear label.
-      for (let row = 0; row <= Math.ceil(size / 26); row++) {
-        for (const candidate of [y - 10 - row * 26, y + 28 + row * 26]) {
+      let labelX = Math.max(padding + textWidth / 2, Math.min(width - padding - textWidth / 2, x)), labelY = y - 16, placed = false;
+      // Keep data coordinates fixed; reserve space for labels and their connectors.
+      for (let row = 0; row <= Math.ceil(size / 4); row++) {
+        for (const candidate of [y - 16 - row * 4, y + 28 + row * 4]) {
           yield; budget.chargeWork();
           if (candidate - 16 < padding || candidate + 8 > height - padding) continue;
-          let blocked = false;
-          for (const node of nodes) {
-            yield; budget.chargeWork();
-            if (!node.lines.length && node.shape !== 'circle') continue;
-            if (labelX - textWidth / 2 < node.x + node.width + 3 && labelX + textWidth / 2 > node.x - 3 && candidate - 16 < node.y + node.height + 3 && candidate + 8 > node.y - 3) { blocked = true; break; }
+          for (const offset of [0, -textWidth / 4, textWidth / 4, -(textWidth + 16) / 2, (textWidth + 16) / 2, -textWidth - 16, textWidth + 16]) {
+            const candidateX = Math.max(padding + textWidth / 2, Math.min(width - padding - textWidth / 2, x + offset));
+            const endY = candidate < y ? candidate + 4 : candidate - 16;
+            let blocked = false;
+            for (const node of nodes) {
+              yield; budget.chargeWork();
+              if (!node.lines.length && node.shape !== 'circle' && !node.dividers.length) continue;
+              if (candidateX - textWidth / 2 < node.x + node.width + 3 && candidateX + textWidth / 2 > node.x - 3 && candidate - 16 < node.y + node.height + 3 && candidate + 8 > node.y - 3) { blocked = true; break; }
+              if (node.lines.length && Math.min(x, candidateX) < node.x + node.width + 3 && Math.max(x, candidateX) > node.x - 3 && Math.min(y, endY) < node.y + node.height + 3 && Math.max(y, endY) > node.y - 3) { blocked = true; break; }
+            }
+            if (!blocked) { labelX = candidateX; labelY = candidate; placed = true; break; }
           }
-          if (!blocked) { labelY = candidate; placed = true; break; }
+          if (placed) break;
         }
         if (placed) break;
       }
       if (!placed) { labelY = height - padding + 18; height += 26; }
       text(`point_label_${i}`, point.label, labelX, labelY);
-      if (Math.abs(labelY - y) > 30 || labelX !== x) line(`point_leader_${i}`, x, y, labelX, labelY < y ? labelY + 4 : labelY - 16);
+      if (Math.abs(labelY - y) > 30 || labelX !== x) {
+        const endY = labelY < y ? labelY + 4 : labelY - 16;
+        const leader = rectangle(`point_leader_${i}`, Math.min(x, labelX), Math.min(y, endY), Math.abs(x - labelX), Math.abs(y - endY), 'transparent');
+        nodes[nodes.length - 1] = { ...leader, dividers: [{ x1: x, y1: y, x2: labelX, y2: endY, stroke: theme.borderStrong }] };
+      }
     }
   } else {
     const [min, max] = chart.yRange!;
@@ -128,8 +148,21 @@ export function* layoutChart(document: MermaidDocument, options?: MermaidLayoutO
   // Grid/series paths are drawn before nodes by all renderers; keep quadrant
   // backgrounds behind their points without covering the center dividers.
   if (document.family === 'quadrant') {
-    rectangle('x_divider', left, top + size / 2, size, 1, theme.border);
-    rectangle('y_divider', left + size / 2, top, 1, size, theme.border);
+    for (const horizontal of [true, false]) {
+      const center = (horizontal ? top : left) + size / 2;
+      const start = horizontal ? left : top;
+      const gaps = nodes.filter(node => node.lines.length && (horizontal
+        ? node.y - 3 < center && node.y + node.height + 3 > center
+        : node.x - 3 < center && node.x + node.width + 3 > center))
+        .map(node => horizontal ? [node.x - 3, node.x + node.width + 3] : [node.y - 3, node.y + node.height + 3])
+        .sort((a, b) => a[0]! - b[0]!);
+      let cursor = start;
+      for (const [from, to] of [...gaps, [start + size, start + size]]) {
+        if (from! > cursor) rectangle(`${horizontal ? 'x' : 'y'}_divider_${cursor}`, horizontal ? cursor : center, horizontal ? center : cursor, horizontal ? Math.min(from!, start + size) - cursor : 1, horizontal ? 1 : Math.min(from!, start + size) - cursor, theme.border);
+        cursor = Math.max(cursor, to!);
+        if (cursor >= start + size) break;
+      }
+    }
   }
   return { family: document.family, direction: 'LR', width, height, viewBox: { x: 0, y: 0, width, height }, naturalBounds: { width, height }, padding, theme, backgroundColor, title: document.title, nodes, edges, groups: [], notes: [], lifelines: [], activations: [] };
 }

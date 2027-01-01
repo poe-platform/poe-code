@@ -3719,7 +3719,9 @@ const syncExtraRuntimeMethods = {
   },
   tryVariablePresentSync(this: any, state: State, name: string, operand?: Word): boolean | undefined {
     const suppliedSubscript = name.includes("[") && !operand?.parts.every(part => part.kind === "text");
-    name = this.referenceName(state, name);
+    const reference = this.findReferenceName(state, name);
+    if (reference === undefined) return false;
+    name = reference;
     const bracket = name.indexOf("[");
     const base = bracket < 0 ? name : name.slice(0, bracket);
     if (!isShellIdentifier(base) || bracket >= 0 && !name.endsWith("]")) return false;

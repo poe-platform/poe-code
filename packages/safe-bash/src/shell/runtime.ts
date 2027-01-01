@@ -3567,7 +3567,7 @@ export class Runtime {
     if (state.variables.OPTIND !== previous) this.syncGetopts(state);
   }
   private unsetVariable(state: State, name: string, internal = false, dereference = true): void {
-    if (dereference) name = this.referenceName(state, name);
+    if (dereference) name = this.findReferenceName(state, name) ?? name;
     if (state.readonlyVariables?.has(name)) throw new PublicDiagnostic(`${name}: readonly variable`);
     delete state.variables[name];
     if (name === "PATH") delete state.hashedCommands;
@@ -3619,7 +3619,9 @@ export class Runtime {
     const references: ArithmeticReferences = {
       isSync: false, resolve: (variable, subscript) => {
         this.signal.throwIfAborted();
-        const target = variableTarget(this.referenceName(state, variable))!;
+        const reference = this.findReferenceName(state, variable);
+        if (reference === undefined) return variable;
+        const target = variableTarget(reference)!;
         if (subscript !== undefined && target.subscript !== undefined) throw new PublicDiagnostic(`\`${target.name}[${target.subscript}]': not a valid identifier`);
         const name = target.name;
         subscript ??= target.subscript;
@@ -3675,7 +3677,8 @@ export class Runtime {
       }, write: async (reference, value) => {
         if (!reference.startsWith("[")) {
           resolvedVariables[reference] = value;
-          const name = this.referenceName(state, reference);
+          const name = this.findReferenceName(state, reference);
+          if (name === undefined) return;
           const saved = assignments?.get(name);
           // let writes through its temporary scalar, but retains the caller's
           // attributes and array elements. A shadowed nameref stays temporary.
@@ -3761,9 +3764,9 @@ export class Runtime {
     return new Proxy(state.variables, {
       get: (target, key) => {
         this.signal.throwIfAborted();
-        const name = typeof key === "string" ? this.referenceName(state, key) : key;
+        const name = typeof key === "string" ? this.findReferenceName(state, key) : key;
         if (arrayStore(state)?.get(String(name))) throw new ArrayFailure("indexed arithmetic is unsupported");
-        const value = (typeof name === "string" && dynamicVariableNames.has(name) ? this.variable(state, name) : Reflect.get(target, name))
+        const value = (name === undefined ? undefined : typeof name === "string" && dynamicVariableNames.has(name) ? this.variable(state, name) : Reflect.get(target, name))
           ?? (name === "LINENO" ? String(line ?? 1)
             : name === "_" ? state.lastArgument ?? ""
             : name === "FUNCNAME" ? this.variable(state, name)
@@ -3773,7 +3776,8 @@ export class Runtime {
         if (state.nounset && typeof key === "string" && value === undefined) throw new NounsetFailure(`${key}: unbound variable`, line);
         return value;
       }, set: (_target, key, value: string) => {
-        const name = this.referenceName(state, String(key));
+        const name = this.findReferenceName(state, String(key));
+        if (name === undefined) return true;
         if (arrayStore(state)?.get(name)) throw new ArrayFailure("indexed arithmetic is unsupported");
         if (state.readonlyVariables?.has(name)) throw new PublicDiagnostic(`${name}: readonly variable`);
         // Arithmetic writes signed decimal integers, which case attributes cannot change.
@@ -3785,13 +3789,21 @@ export class Runtime {
         return true;
       }, });
   }
+  // Assignments fail when no target can be reached; reads, declarations and unset
+  // use findReferenceName to apply their own behavior at the depth limit.
   referenceName(state: State, name: string): string {
+    const target = this.findReferenceName(state, name);
+    if (target === undefined) throw completedExit(1);
+    return target;
+  }
+  findReferenceName(state: State, name: string): string | undefined {
     if (!hasActiveVariableAttributes(state)) return name;
     const seen = new Set<string>();
     let target = variableTarget(name);
     while (target && state.variableAttributes?.get(target.name)?.includes("n") && state.variables[target.name]) {
       this.signal.throwIfAborted();
       if (seen.has(target.name)) throw new ExpansionFailure(`${target.name}: circular name reference`);
+      if (seen.size === 8) return undefined;
       seen.add(target.name);
       name = state.variables[target.name]! + (target.subscript === undefined ? "" : `[${target.subscript}]`);
       target = variableTarget(name);
@@ -3800,7 +3812,9 @@ export class Runtime {
     return name;
   }
   variable(state: State, name: string): string | undefined {
-    name = this.referenceName(state, name);
+    const resolved = this.findReferenceName(state, name);
+    if (resolved === undefined) return undefined;
+    name = resolved;
     if (name === "$" || name === "BASHPID") return "1";
     if (name === "!") return "";
     if (dynamicVariableNames.has(name)) return readDynamicVariable(stateMonitor(state)?.raw ?? state, name) ?? state.variables[name];
@@ -3818,7 +3832,9 @@ export class Runtime {
     const simple = this.tryVariablePresentSync(state, name, operand);
     if (simple !== undefined) return simple;
     const suppliedSubscript = name.includes("[") && !operand?.parts.every(part => part.kind === "text");
-    name = this.referenceName(state, name);
+    const reference = this.findReferenceName(state, name);
+    if (reference === undefined) return false;
+    name = reference;
     const bracket = name.indexOf("[");
     const base = bracket < 0 ? name : name.slice(0, bracket);
     const resolved = this.referenceName(state, base);
@@ -10940,7 +10956,9 @@ export class Runtime {
       const value = concatShellValues(chunks, allocation);
       this.signal.throwIfAborted();
       const suppliedName = name;
-      name = this.referenceName(state, name);
+      const reference = this.findReferenceName(state, name);
+      if (reference === undefined) return 1;
+      name = reference;
       // An element nameref cannot accept another subscript.
       if (index && name.includes("[")) {
         await this.diagnostic(context, `printf: \`${name}': not a valid identifier`);
@@ -11846,7 +11864,7 @@ export class Runtime {
         let name = declarationName;
         let removedReference: string | undefined;
         if (localDeclaration && disabled.has("n") && !namerefDeclaration && state.variableAttributes?.get(name)?.includes("n")) {
-          const reference = this.referenceName(state, name);
+          const reference = this.findReferenceName(state, name) ?? name;
           if (variableTarget(reference)?.subscript !== undefined && !state.variableAttributes?.has(reference)) {
             let lastReference = name;
             while (state.variableAttributes?.get(state.variables[lastReference] ?? "")?.includes("n")) {
@@ -11859,7 +11877,9 @@ export class Runtime {
         }
         if (command === "declare" && !localDeclaration && disabled.has("n") && !namerefDeclaration
           && state.variableAttributes?.get(name)?.includes("n") && state.variables[name]) {
-          const target = variableTarget(this.referenceName(state, name))!;
+          const reference = this.findReferenceName(state, name);
+          if (reference === undefined) continue;
+          const target = variableTarget(reference)!;
           if (state.readonlyVariables?.has(target.name) && assignedText !== undefined) {
             await this.diagnostic(context, `${context.command}: ${name}: readonly variable`); status = 1; continue;
           }
@@ -11902,7 +11922,8 @@ export class Runtime {
         }
         if (disabled.has("r") && !shadowReadonly) {
           const target = namerefDeclaration || disabled.has("n") && !removedReference || localDeclaration && !locals!.has(name)
-            ? name : this.referenceName(state, name);
+            ? name : this.findReferenceName(state, name);
+          if (target === undefined) continue;
           const targetName = variableTarget(target)!.name;
           if (state.readonlyVariables?.has(targetName)) {
             await this.diagnostic(context, `${context.command}: ${targetName}: readonly variable`); status = 1; continue;
@@ -11939,7 +11960,7 @@ export class Runtime {
             compound = { kind: "compound", name, append, entries };
           }
           const referenceName = (!namerefDeclaration || compound) && !disabled.has("n") && (!localDeclaration || locals!.has(name))
-            ? this.referenceName(state, name) : name;
+            ? this.findReferenceName(state, name) ?? name : name;
           const target = variableTarget(referenceName)!;
           if (target.subscript !== undefined && (syntax || indexed || !indexedLocal)) {
             await this.diagnostic(context, `\`${referenceName}': not a valid identifier`);
@@ -12191,7 +12212,8 @@ export class Runtime {
           status = 1;
           continue;
         }
-        const attributeTarget = namerefDeclaration || disabled.has("n") && !removedReference ? name : this.referenceName(state, name);
+        const attributeTarget = namerefDeclaration || disabled.has("n") && !removedReference ? name : this.findReferenceName(state, name);
+        if (attributeTarget === undefined) continue;
         const attributeName = localDeclaration && name !== declarationName ? name : variableTarget(attributeTarget)!.name;
         const integerReference = namerefDeclaration && enabled.has("i") && assignedText !== undefined;
         const declared = Object.hasOwn(state.variables, name) || state.variableAttributes?.has(name);
@@ -12331,7 +12353,7 @@ export class Runtime {
       for (let argument = offset; argument < args.length; argument++) {
         if ((argument - offset + 1) % 128 === 0) { this.budget.cpuCheckpoint(); await yieldTurn(this.signal); }
         let name = args[argument]!;
-        const resolvedName = dereference && !functions ? this.referenceName(state, name) : name;
+        const resolvedName = dereference && !functions ? this.findReferenceName(state, name) ?? name : name;
         const fallbackFunction = !variables && dereference && resolvedName !== "BASH_SOURCE" && hasShellFunction(state, name)
           && !Object.hasOwn(state.variables, resolvedName) && !arrayStore(state)?.get(resolvedName)
           && !state.exported.has(resolvedName) && !state.variableAttributes?.has(resolvedName)
@@ -12417,7 +12439,7 @@ export class Runtime {
           }
         }
         if (!/^[a-zA-Z_][a-zA-Z_0-9]*$/u.test(name)) { await writeDiagnostic(stderr, `unset: ${name}: not a valid identifier\n`); status = 1; continue; }
-        const resolved = dereference ? this.referenceName(state, name) : name;
+        const resolved = dereference ? this.findReferenceName(state, name) ?? name : name;
         if (resolved === "BASH_SOURCE") {
           await this.diagnostic(context, `unset: ${args[argument]}: cannot unset`);
           status = 1;
@@ -12579,7 +12601,9 @@ export class Runtime {
             await writeDiagnostic(stderr, `${diagnosticIO.scriptName ?? "shell"}: line ${diagnosticIO.diagnosticLine ?? 1}: read: \`${names[index]}': not a valid identifier\n`);
             return 1;
           }
-          const target = variableTarget(this.referenceName(state, names[index]!))!;
+          const reference = this.findReferenceName(state, names[index]!);
+          if (reference === undefined) return 1;
+          const target = variableTarget(reference)!;
           if (state.readonlyVariables?.has(target.name)) {
             const binding = arrayStore(state)?.get(target.name);
             if (target.subscript !== undefined && !binding?.associative) {
@@ -12702,7 +12726,7 @@ export class Runtime {
               if (option.includes("A")) associative = true;
               else if (option.includes("a") && associative === undefined) associative = false;
             }
-            const name = this.referenceName(state, assignment.name);
+            const name = this.findReferenceName(state, assignment.name) ?? assignment.name;
             const current = arrayStore(state)?.get(name);
             if (associative !== undefined && current && current.associative !== associative) {
               throw new FatalCommandFailure(`${name}: cannot convert ${current.associative ? "associative to indexed" : "indexed to associative"} array`, 1);
@@ -12838,9 +12862,11 @@ export class Runtime {
   private async resolveParameter<T extends WordPart>(part: T, state: State, io: IO): Promise<T> {
     const original = part;
     if (part.kind === "variable" && part.indirect && state.variableAttributes?.get(part.name)?.includes("n")) {
+      const reference = this.findReferenceName(state, part.name);
+      if (reference === undefined) throw new ExpansionFailure(`${part.name}: invalid indirect expansion`, io.diagnosticLine ?? part.line);
       // Bash transforms an element nameref's value, but keeps its name for bare/default expansions.
       if (!(part.substring || part.transform || memberPatternOperators.includes(part.operator ?? "")) ||
-          variableTarget(this.referenceName(state, part.name))?.subscript === undefined) return part;
+          variableTarget(reference)?.subscript === undefined) return part;
       const resolved = { ...part, indirect: false };
       copyArraySelector(part, resolved);
       part = resolved;
@@ -12867,7 +12893,8 @@ export class Runtime {
       }
     }
     if (part.kind === "variable" && !part.indirect && !part.prefixNames && !part.specialParameter && state.variableAttributes?.get(part.name)?.includes("n")) {
-      const reference = this.referenceName(state, part.name);
+      const reference = this.findReferenceName(state, part.name);
+      if (reference === undefined) return part;
       const target = state.variableAttributes?.has(reference) ? { name: reference } : variableTarget(reference)!;
       const selector = getArraySelector(part);
       // A further subscript looks up the element reference as an unset array name.
@@ -13147,7 +13174,8 @@ export class Runtime {
     }
     // A scalar element nameref does not inherit its containing array's attributes.
     if (part.transform === "a" && !part.zshType && elementNameref in part) return "";
-    const baseName = this.referenceName(state, part.name);
+    const baseName = this.findReferenceName(state, part.name);
+    if (baseName === undefined) return "";
     const name = part.indirect ? shellValueText(state.variables[baseName] ?? "") : baseName;
     const binding = arrayStore(state)?.get(name);
     const attributes = state.variableAttributes?.get(name) ?? "";
@@ -13651,7 +13679,7 @@ export class Runtime {
       }
     }
     const namerefName = part.indirect && state.variableAttributes?.get(part.name)?.includes("n");
-    let value = namerefName ? state.variables[part.name] === undefined ? undefined : this.referenceName(state, part.name)
+    let value = namerefName ? state.variables[part.name] === undefined ? undefined : this.findReferenceName(state, part.name)
       : part.specialParameter ? specialValue === undefined ? undefined : shellValueText(specialValue)
       : part.name === "?" ? String(state.status)
       : part.name === "-" ? shellOptionFlags(state)
@@ -14325,7 +14353,7 @@ export class Runtime {
         let value: ShellValue | undefined = part.name === "*" ? positionalCount ? "set" : undefined : /^\d+$/u.test(part.name)
           ? Number(part.name) === 0 ? state.arg0 ?? "virtual-bash" : state.positional[(state.positionalOffset ?? 0) + Number(part.name) - 1]
           : part.indirect && state.variableAttributes?.get(part.name)?.includes("n")
-          ? state.variables[part.name] === undefined ? undefined : this.referenceName(state, part.name)
+          ? state.variables[part.name] === undefined ? undefined : this.findReferenceName(state, part.name)
           : this.variable(state, part.name);
         if (defaultMembers) {
           value = defaultValue;
@@ -14370,7 +14398,7 @@ export class Runtime {
         }
       } else if (part.kind === "variable" && (part.transform === "a" || part.transform === "A" || (part.transform === "K" || part.transform === "k") && selector?.kind === "members")) {
         if (part.transform === "k" && selector?.kind === "members" && split && (part.quoted && selector.separator === "@" || !part.quoted)) {
-          const name = this.referenceName(state, part.name);
+          const name = this.findReferenceName(state, part.name) ?? "";
           const binding = arrayStore(state)?.get(name);
           const tokens: string[] = [];
           if (binding) {
@@ -14394,7 +14422,7 @@ export class Runtime {
             const value = Array.isArray(transformed) ? transformed.join("") : transformed;
             let attributeMemberCount: number | undefined;
             if (part.transform === "a" && part.quoted && split && selector?.kind === "members" && selector.separator === "@") {
-              const baseName = this.referenceName(state, part.name);
+              const baseName = this.findReferenceName(state, part.name) ?? "";
               const name = part.indirect ? shellValueText(state.variables[baseName] ?? "") : baseName;
               const binding = arrayStore(state)?.get(name);
               attributeMemberCount = binding ? binding.assigned ? binding.values.size : 1

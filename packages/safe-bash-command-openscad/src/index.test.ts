@@ -253,7 +253,8 @@ test.each([
 
 test.each([
   ["rotate_extrude()square(2,center=true);cube(2);", "Children of rotate_extrude() may not lie across the Y axis"],
-  ["import();cube(2);", "Unsupported file format while trying to import file"]
+  ["import();cube(2);", "Unsupported file format while trying to import file"],
+  ["polyhedron(points=[[0,0,0],[10,0,0],[0,10,0],[0,0,10]],faces=[[0,1,2],[0,3,1],[0,2,3]]);cube(2);", "Input mesh is not closed"]
 ])("reports an invalid modeling operation while exporting the remaining model: %s", async (source, message) => {
   const result = await run(["model.scad", "-o", "out.off"], source);
   expect(result.exitCode).toBe(0);

@@ -30,7 +30,8 @@ export interface TextParameters {
 
 export function selectTextFont(name: string, fonts: readonly OpenTypeFont[]): OpenTypeFont {
   const [familyName = "", ...attributes] = name.toLowerCase().split(":").map(part => part.trim());
-  const available = new Set([...fonts, ...fontData].map(font => font.family.toLowerCase().replaceAll(" ", "")));
+  const available = new Set([...fonts.flatMap(font => font.families), ...fontData.map(font => font.family)]
+    .map(family => family.toLowerCase().replaceAll(" ", "")));
   const family = familyName.replaceAll(" ", "").split(",")
     .flatMap(candidate => [candidate, ...(fontAliases[candidate] ?? [])]).find(candidate => available.has(candidate)) ?? "";
   let styles: string[] | undefined, weight: string | undefined, slant: string | undefined;
@@ -47,7 +48,7 @@ export function selectTextFont(name: string, fonts: readonly OpenTypeFont[]): Op
   const fallbackStyle = bold ? italic ? "bold italic" : "bold" : italic ? "italic" : "regular";
   // Book and Oblique are conventional names for regular and italic faces.
   const alternateStyle = fallbackStyle.replace("regular", "book").replace("italic", "oblique");
-  const supplied = fonts.filter(font => font.family.toLowerCase().replaceAll(" ", "") === family);
+  const supplied = fonts.filter(font => font.families.some(name => name.toLowerCase().replaceAll(" ", "") === family));
   let bundled = fontData.filter(font => font.family.toLowerCase().replaceAll(" ", "") === family);
   if (!bundled.length) bundled = fontData.filter(font => font.family === "Liberation Sans");
   const candidates = supplied.length ? supplied : bundled;

@@ -141,6 +141,7 @@ family is unavailable, preserving the style.
 Times, Helvetica and Courier select supplied Nimbus Roman, Nimbus Sans and
 Nimbus Mono PS fonts, then the corresponding bundled Liberation family.
 An explicitly supplied font with the requested family name takes precedence.
+Supplied fonts can be selected by their typographic or legacy family name.
 Font patterns accept `:bold`, `:italic`, `:weight=...` and `:slant=...` as well
 as `:style=...`. Generic sans-serif, serif and monospace families select their
 bundled Liberation counterparts. Unavailable families retain the requested

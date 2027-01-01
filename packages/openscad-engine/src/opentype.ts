@@ -14,6 +14,7 @@ export class OpenTypeFont {
   readonly unitsPerEm: number;
   readonly glyphCount: number;
   readonly family: string;
+  readonly families: readonly string[];
   readonly style: string;
   private readonly longLocations: boolean;
   private readonly metricsCount: number;
@@ -112,6 +113,7 @@ export class OpenTypeFont {
       }
     }
     this.family = names.get(16) ?? names.get(1) ?? "";
+    this.families = [...new Set([this.family, names.get(1) ?? this.family])];
     this.style = names.get(17) ?? names.get(2) ?? "Regular";
   }
 

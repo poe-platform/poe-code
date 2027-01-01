@@ -11936,12 +11936,16 @@ export class Runtime {
             const entries = parseCompoundArrayValue(source, byteLocale(state.variables), typeof assigned !== "string", state.extensions?.syntax, this.budget.parsing, !!state.extglob);
             compound = { kind: "compound", name, append, entries };
           }
-          const targetName = (!namerefDeclaration || compound) && !disabled.has("n") && (!localDeclaration || locals!.has(name))
+          const referenceName = (!namerefDeclaration || compound) && !disabled.has("n") && (!localDeclaration || locals!.has(name))
             ? this.referenceName(state, name) : name;
-          if (variableTarget(targetName)?.subscript !== undefined) {
-            await this.diagnostic(context, `\`${targetName}': not a valid identifier`);
+          const target = variableTarget(referenceName)!;
+          if (target.subscript !== undefined && (syntax || indexed || !indexedLocal)) {
+            await this.diagnostic(context, `\`${referenceName}': not a valid identifier`);
             throw completedExit(1);
           }
+          // Type declarations promote the base; scalar initializers still select
+          // the referenced element. Quoted compound values replace the base.
+          const targetName = target.name;
           if (controlNames.has(targetName) && targetName !== "IFS" && targetName !== "OPTIND") throw new ArrayFailure("control binding cannot be indexed");
           const existingLocal = locals?.get(targetName);
           const current = arrayStore(state)?.get(targetName);
@@ -12015,13 +12019,15 @@ export class Runtime {
               const associative = indexedLocal ? associativeDeclaration : (!saved || inheritLocal) && current?.associative === true;
               // Indexed global declarations promote the global, then write the visible local.
               const assignElement = assignedText !== undefined && !assignVisibleElement;
+              const elementIndex = indexed?.index ?? (assignElement && target.subscript !== undefined
+                ? stringIndex(target.subscript, this.budget.parsing, parseArraySubscript(target.subscript, this.budget.parsing, byteLocale(state.variables), state.depth, false, state.extensions?.syntax, !!state.extglob)) : undefined);
               // Reasserting the type or attributes does not change existing elements.
               // BASH_SOURCE remains owned by call frames; an empty declaration must not hide it.
               if (saved || !current && targetName !== "BASH_SOURCE" || assignElement) {
                 shadow = (!saved || inheritLocal) && current
                   ? assignElement && associative ? await current.copy(this.signal) : current.retain()
                   : IndexedBinding.create(store.owner, associative);
-                if ((indexed || append) && assignElement && (!saved || inheritLocal) && !current && Object.hasOwn(state.variables, targetName)) {
+                if ((elementIndex || append) && assignElement && (!saved || inheritLocal) && !current && Object.hasOwn(state.variables, targetName)) {
                   const initial = stateMonitor(state)?.values.get(targetName, state.variables[targetName]!) ?? state.variables[targetName]!;
                   const index = associative ? (await shadow.keyIndex("0", operation, this.signal, true))! : 0;
                   const token = await textToken(shadow.owner, initial, this.signal);
@@ -12029,7 +12035,7 @@ export class Runtime {
                 }
                 let assigned = assignElement ? assignedValue() : (!saved || inheritLocal) && !current && Object.hasOwn(state.variables, targetName) ? stateMonitor(state)?.values.get(targetName, state.variables[targetName]!) ?? state.variables[targetName] : undefined;
                 if (assigned !== undefined) {
-                  const index = indexed && assignElement ? (await this.arrayIndex(shadow, indexed.index, state, context, operation, true))!
+                  const index = elementIndex && assignElement ? (await this.arrayIndex(shadow, elementIndex, state, context, operation, true))!
                     : associative ? (await shadow.keyIndex("0", operation, this.signal, true))! : 0;
                   if (append && assignElement) {
                     const previous = shadow.getValue(index) ?? "";

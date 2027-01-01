@@ -37,14 +37,22 @@ export function* minkowski(left: Geometry, right: Geometry, budget: GeometryBudg
     if (!left.faces.length) return right;
     if (!right.faces.length) return left;
     const a = yield* convexCells(left, budget), b = yield* convexCells(right, budget);
-    let result: Mesh = { dimension: 3, vertices: [], faces: [] };
+    let level: Mesh[] = [];
     for (const first of a) for (const second of b) {
       budget.allocate(first.length * second.length, 0);
       const points: Vec3[] = [];
       for (const p of first) for (const q of second) { if (budget.step()) yield; points.push([p[0] + q[0], p[1] + q[1], p[2] + q[2]]); }
-      result = yield* booleanMesh("union", result, yield* hull3(points, budget), budget);
+      level.push(yield* hull3(points, budget));
     }
-    return result;
+    while (level.length > 1) {
+      const next: Mesh[] = [];
+      for (let i = 0; i < level.length; i += 2) {
+        const left = level[i]!, right = level[i + 1];
+        next.push(right ? yield* booleanMesh("union", left, right, budget) : left);
+      }
+      level = next;
+    }
+    return level[0] ?? { dimension: 3, vertices: [], faces: [] };
   }
   throw new TypeError("Cannot combine 2D and 3D geometry");
 }

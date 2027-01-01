@@ -893,7 +893,13 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     } else if (element.kind === "opamp" || element.kind === "comparator" || element.kind === "norton") {
       const offset = element.kind !== "comparator" && element.flags & 2 ? 8 : 16;
       const reversed = (!!(element.flags & (element.kind === "comparator" ? 4 : 1)) !== (Math.sign(dy || dx) < 0)) !== (element.kind === "norton");
-      emit(`<path d="M0 -${offset}H${f(left)}M0 ${offset}H${f(left)}M${f(left)} -${offset * 2}L${f(right)} 0L${f(left)} ${offset * 2}ZM${f(right)} 0H${f(length)}" fill="${palette.surface}"/>`);
+      for (let input = 0; input < 2; input++) {
+        const pin = elementPins(element, circuit.flags)[input]!;
+        const pinOffset = ((pin[1] - y) * dx - (pin[0] - x) * dy) / length;
+        emit(`<path d="M0 ${f(pinOffset)}H${f(left)}" stroke="${voltageColor(measurement.voltages[input]!)}"/>`);
+      }
+      emit(`<path d="M${f(left)} -${offset * 2}L${f(right)} 0L${f(left)} ${offset * 2}Z" fill="${palette.surface}"/>`);
+      emit(`<path d="M${f(right)} 0H${f(length)}" stroke="${voltageColor(measurement.voltages[2]!)}"/>`);
       emit(uprightText(left + 7, -offset, reversed ? "+" : "−"));
       emit(uprightText(left + 7, offset, reversed ? "−" : "+"));
       if (element.kind === "comparator") emit(uprightText(center + 3, 0, "≥", 12));

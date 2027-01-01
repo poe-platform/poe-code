@@ -156,11 +156,13 @@ export function createTemporalPlainDateTimeConstructor(realmBudget: Budget, plai
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const fields = temporalPlainDateTimeFields(context?.thisValue);
         const result = await addTemporalPlainDateTime(fields, input, options, name, budget, context);
-        setSandboxPrototype(result, prototype, budget);
+        const state = context?.reflectionFrame?.state as {lookup?: {value?: SandboxValue; depth?: number}} | undefined;
+        setSandboxPrototype(result, prototype, budget, true, state === undefined ? undefined : state.lookup ??= {});
         createDataCheckpoint(budget, context)(result, 0, true);
         return result;
       }
     });
+    reflectionMethods.set(method, `Temporal.PlainDateTime.${name}`);
     Object.defineProperty(prototype, name, { value: method, writable: true, configurable: true });
     arithmetic.push(method);
   }

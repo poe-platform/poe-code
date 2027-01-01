@@ -688,8 +688,8 @@ export function resolveSimpleArithOperand(tok: string, rawState: State, monitor:
     let elemVal: ShellValue | undefined;
     if (binding.associative) {
       if (sub.length === 0 || sub.length > 128) return undefined;
-      const existingKey = binding.keys.get(fastStringHexIdentity(sub));
-      elemVal = existingKey !== undefined ? binding.getValue(existingKey.index) : undefined;
+      const index = binding.findKey(fastStringHexIdentity(sub));
+      elemVal = index !== undefined ? binding.getValue(index) : undefined;
     } else {
       let subIdx: number | undefined;
       if (/^(?:0|[1-9][0-9]{0,8})$/.test(sub)) subIdx = Number(sub);
@@ -3505,8 +3505,8 @@ const syncExtraRuntimeMethods = {
           if (binding) {
             let val: ShellValue | undefined;
             if (binding.associative) {
-              const existingKey = binding.keys.get(fastStringHexIdentity(sub));
-              val = existingKey !== undefined ? binding.getValue(existingKey.index) : undefined;
+              const index = binding.findKey(fastStringHexIdentity(sub));
+              val = index !== undefined ? binding.getValue(index) : undefined;
             } else {
               if (!/^(?:0|[1-9][0-9]{0,8})$/.test(sub)) throw new ArrayFailure("complex indexed subscript in sync arithmetic");
               val = binding.getValue(Number(sub));
@@ -3757,8 +3757,8 @@ const syncExtraRuntimeMethods = {
     if (!binding?.associative && (selector === "@" || selector === "*")) return length !== undefined ? length > 0 : binding ? binding.values.size > 0 : this.variable(state, base) !== undefined;
     if (binding?.associative) {
       if (!suppliedSubscript || selector.length > 4096) return undefined;
-      const key = binding.keys.get(fastStringHexIdentity(selector));
-      return key !== undefined && binding.getValue(key.index) !== undefined;
+      const index = binding.findKey(fastStringHexIdentity(selector));
+      return index !== undefined && binding.getValue(index) !== undefined;
     }
     if (selector === "@" || selector === "*") return length !== undefined ? length > 0 : binding ? binding.values.size > 0 : this.variable(state, base) !== undefined;
     let index: number | undefined;
@@ -4301,8 +4301,8 @@ const syncExtraRuntimeMethods = {
                 const binding = activeArrayStore?.get(arrName);
                 if (binding?.associative) {
                   if (!sub.includes("$") && !sub.includes("\x60") && !sub.includes("\"") && !sub.includes("\x27") && !sub.includes("\\")) {
-                    const kEntry = binding.keys.get(fastStringHexIdentity(sub));
-                    targetVal = kEntry !== undefined ? (binding.values.get(kEntry.index)?.text?.shellValue ?? "") : "";
+                    const index = binding.findKey(fastStringHexIdentity(sub));
+                    targetVal = index !== undefined ? (binding.getValue(index) ?? "") : "";
                   }
                 } else if (binding) {
                   if (typeof binding.maximum === "bigint") return undefined;
@@ -4541,8 +4541,8 @@ const syncExtraRuntimeMethods = {
                   budget.executionCleanup.register(() => { lastAssociativeReadKeys.delete(budget); }, true);
                 }
               }
-              const existingKey = arrayBinding.keys.get(cached.identity);
-              elemVal = existingKey !== undefined ? arrayBinding.getValue(existingKey.index) : undefined;
+              const index = arrayBinding.findKey(cached.identity);
+              elemVal = index !== undefined ? arrayBinding.getValue(index) : undefined;
             } else {
               let subIdx: number | undefined;
               const directVarVal = (!monitor || (this._syncArithRawWriteOnly && this._syncArithTouched?.has(subVal))) ? rawVars[subVal] : undefined;

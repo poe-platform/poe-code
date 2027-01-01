@@ -295,10 +295,13 @@ export class IndexedBinding {
     } finally { admission.release(); }
   }
 
+  findKey(identity: string): ArrayIndex | undefined { return this.keys.get(identity)?.index; }
+
   async keyIndex(value: ShellValue, owner: ArrayOwner, signal: AbortSignal, create = false): Promise<ArrayIndex | undefined> {
     const identity = await this.keyIdentity(value, owner, signal);
+    if (!create) return this.findKey(identity);
     const existing = this.keys.get(identity);
-    if (existing || !create) return existing?.index;
+    if (existing) return existing.index;
     const index = arrayIndexValue(BigInt(this.maximum) + 1n);
     const admission = this.owner.reserve({ metadata: 128 + identity.length * 2, work: 8 });
     let text: OwnedText;

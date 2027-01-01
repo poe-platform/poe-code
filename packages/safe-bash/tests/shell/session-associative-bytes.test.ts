@@ -96,6 +96,7 @@ test("legacy text keys retain explicit order and are not decoded as hex", async 
   });
   try {
     for (let turn = 0; turn < 2; turn++) {
+      check(await session.exec('printf "%s" "${record[ff]}" "${record[�]}" "${record[missing]}"'), Buffer.from("hexutf8").toString("hex"));
       check(await session.exec('printf "%s\\n" "${!record[@]}" "${record[@]}"', { signal: AbortSignal.timeout(3000) }),
         Buffer.from("ff\n�\n2\nhex\nutf8\ntwo\n").toString("hex"));
     }

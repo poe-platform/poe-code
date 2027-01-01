@@ -175,7 +175,10 @@ export function parse(budget: Budget): Arguments | { readonly information: strin
       budget.check(style.length, budget.limits.maxArgumentBytes, "time style bytes");
       budget.check(utf8ByteLength(style), budget.limits.maxArgumentBytes, "time style bytes");
       memory.reserve(style.length * 4);
-      timeStyle = new TextEncoder().encode(style);
+      let start = 0;
+      while (style.startsWith("posix-", start)) start += 6;
+      budget.step(start);
+      timeStyle = new TextEncoder().encode(style.slice(start));
     }
     budget.step(timeStyle.length + 1);
     if (timeStyle[0] === 43) timeFormat = timeStyle.subarray(1);

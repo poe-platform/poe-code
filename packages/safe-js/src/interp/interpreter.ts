@@ -939,6 +939,10 @@ export async function evaluateNode(
 
     if (isFatalSandboxError(error)) {
       attachFatalSandboxErrorContext(error, node, context.callStack);
+      if (node.type === "StringLiteral" && error.budget === "stringLength") {
+        resumableBudgetErrors.add(error);
+        await suspendBudgetFailure(error, node, context);
+      }
       throw error;
     }
 

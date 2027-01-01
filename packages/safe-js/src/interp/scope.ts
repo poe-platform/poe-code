@@ -92,6 +92,7 @@ export type ScopeFrame = {
   restoredBindings?: Array<[string, InterpreterValue]>;
 };
 
+/* eslint-disable @typescript-eslint/no-this-alias -- Reassignable cursors traverse scope chains without recursion. */
 export class Scope {
   moduleId?: string;
   moduleEnvironment?: ModuleEnvironment;
@@ -144,15 +145,19 @@ export class Scope {
   }
 
   resolveBinding(name: string, operations: BindingOperations, globalEnvironment?: Scope, progress?: BindingLookupState): BindingReference | Promise<BindingReference> {
-    if (progress !== undefined) {
-      progress.scope = this;
-      progress.globalEnvironment = globalEnvironment;
+    let scope: Scope = this;
+    for (;;) {
+      if (progress !== undefined) {
+        progress.scope = scope;
+        progress.globalEnvironment = globalEnvironment;
+      }
+      if ((progress === undefined || progress.lookupPhase === "scope") && scope.#bindings.has(name)) return {kind: "binding", name, scope};
+      if (scope.objectEnvironment !== undefined) return scope.resolveObjectBinding(name, scope.objectEnvironment, operations, globalEnvironment, progress);
+      if (scope.parent === undefined) break;
+      globalEnvironment = scope.options.globalEnvironment === true ? scope : undefined;
+      scope = scope.parent;
     }
-    if ((progress === undefined || progress.lookupPhase === "scope") && this.#bindings.has(name)) return {kind: "binding", name, scope: this};
-    if (this.objectEnvironment !== undefined) return this.resolveObjectBinding(name, this.objectEnvironment, operations, globalEnvironment, progress);
-    if (this.parent !== undefined) return this.parent.resolveBinding(name, operations,
-      this.options.globalEnvironment === true ? this : undefined, progress);
-    if (name === "undefined") return {kind: "binding", name, scope: this};
+    if (name === "undefined") return {kind: "binding", name, scope};
     return {kind: "unresolvable", name};
   }
 
@@ -269,32 +274,34 @@ export class Scope {
   }
 
   lookupImportMeta(): InterpreterValue {
-    if (this.importMeta !== undefined) {
-      return this.importMeta;
-    }
-
-    if (this.parent !== undefined) {
-      return this.parent.lookupImportMeta();
-    }
-
+    for (let scope: Scope | undefined = this; scope !== undefined; scope = scope.parent)
+      if (scope.importMeta !== undefined) return scope.importMeta;
     return {};
   }
 
   lookupThis(): InterpreterValue {
-    const binding = this.#bindings.get("this");
-    if (binding !== undefined) {
-      if (binding.value === uninitialized) throw new ReferenceError("Cannot access 'this' before initialization.");
-      return this.readBindingValue(binding);
+    for (let scope: Scope | undefined = this; scope !== undefined; scope = scope.parent) {
+      const binding = scope.#bindings.get("this");
+      if (binding !== undefined) {
+        if (binding.value === uninitialized) throw new ReferenceError("Cannot access 'this' before initialization.");
+        return scope.readBindingValue(binding);
+      }
     }
-    return this.parent?.lookupThis();
   }
 
   lookupModuleId(): string {
-    return this.moduleId ?? this.parent?.lookupModuleId() ?? "<input>";
+    for (let scope: Scope | undefined = this; scope !== undefined; scope = scope.parent) {
+      const id = scope.moduleId;
+      if (id != null) return id;
+    }
+    return "<input>";
   }
 
   lookupModuleEnvironment(): ModuleEnvironment | undefined {
-    return this.moduleEnvironment ?? this.parent?.lookupModuleEnvironment();
+    for (let scope: Scope | undefined = this; scope !== undefined; scope = scope.parent) {
+      const environment = scope.moduleEnvironment;
+      if (environment != null) return environment;
+    }
   }
 
   retainedValues(): InterpreterValue[] {
@@ -686,35 +693,38 @@ export class Scope {
   }
 
   lookup(name: string): ScopeLookupResult {
-    const binding = this.#bindings.get(name);
-    if (binding !== undefined) {
-      if (binding.importTarget !== undefined) {
-        const imported = binding.importTarget.scope.lookup(binding.importTarget.name);
-        if (!imported.found) throw new ReferenceError(`Missing imported binding '${name}'.`);
-        return {found: true, kind: "const", value: imported.value};
+    let importedName: string | undefined;
+    for (let scope: Scope | undefined = this; scope !== undefined;) {
+      const binding = scope.#bindings.get(name);
+      if (binding !== undefined) {
+        if (binding.importTarget !== undefined) {
+          importedName = name;
+          name = binding.importTarget.name;
+          scope = binding.importTarget.scope;
+          continue;
+        }
+        if (binding.value === uninitialized) {
+          throw new ReferenceError(`Cannot access '${name}' before initialization.`);
+        }
+        return {
+          found: true,
+          kind: importedName === undefined ? binding.kind : "const",
+          ...(importedName === undefined && binding.silentImmutable ? {silentImmutable: true} : {}),
+          value: scope.readBindingValue(binding)
+        };
       }
-      if (binding.value === uninitialized) {
-        throw new ReferenceError(`Cannot access '${name}' before initialization.`);
+      if (scope.objectEnvironment !== undefined) {
+        const descriptor = getSandboxPropertyDescriptor(scope.objectEnvironment, name);
+        if (descriptor !== undefined) return importedName === undefined
+          ? {found: true, kind: "var", value: descriptor.value, object: scope.objectEnvironment}
+          : {found: true, kind: "const", value: descriptor.value};
       }
-
-      return {
-        found: true,
-        kind: binding.kind,
-        ...(binding.silentImmutable ? {silentImmutable: true} : {}),
-        value: this.readBindingValue(binding)
-      };
-    }
-
-    if (this.objectEnvironment !== undefined) {
-      const descriptor = getSandboxPropertyDescriptor(this.objectEnvironment, name);
-      if (descriptor !== undefined) return {found: true, kind: "var", value: descriptor.value, object: this.objectEnvironment};
-    }
-    if (this.parent !== undefined) {
-      return this.parent.lookup(name);
+      scope = scope.parent;
     }
 
     // A virtual default also serves legacy snapshots without adding frame cells.
     if (name === "undefined") return { found: true, kind: "const", value: undefined };
+    if (importedName !== undefined) throw new ReferenceError(`Missing imported binding '${importedName}'.`);
     return { found: false };
   }
 
@@ -907,12 +917,10 @@ export class Scope {
   }
 
   private resolveScope(name: string): Scope | undefined {
-    if (this.#bindings.has(name) || (this.objectEnvironment !== undefined &&
-        getSandboxPropertyDescriptor(this.objectEnvironment, name) !== undefined)) {
-      return this;
+    for (let scope: Scope | undefined = this; scope !== undefined; scope = scope.parent) {
+      if (scope.#bindings.has(name) || (scope.objectEnvironment !== undefined &&
+          getSandboxPropertyDescriptor(scope.objectEnvironment, name) !== undefined)) return scope;
     }
-
-    return this.parent?.resolveScope(name);
   }
 
   private trackReplacement(name: string, binding: ScopeBinding): void {
@@ -948,6 +956,7 @@ export class Scope {
   }
 }
 
+/* eslint-enable @typescript-eslint/no-this-alias */
 const ownScopeDataRoots = Scope.prototype.retainedDataRoots;
 const callScopeDataRoots = Function.prototype.call.bind(Function.prototype.call) as (
   read: Scope["retainedDataRoots"], scope: Scope, append?: (values: InterpreterValue[]) => void

@@ -1309,7 +1309,7 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       const max = samples.length ? Math.max(...samples.map(sample => sample.maximum[primary.plotIndex]!)) : 0;
       const min = samples.length ? Math.min(...samples.map(sample => sample.minimum[primary.plotIndex]!)) : 0;
       if (!(scope.flags & 4)) emit(text(x + 16, y + 40, `max ${formatQuantity(max, primary.unit)}`, palette.muted, 10, "start"));
-      if (scope.flags & 16) emit(text(x + panelWidth - 16, y + 40, `min ${formatQuantity(min, primary.unit)}`, palette.muted, 10, "end"));
+      if (scope.flags & 256) emit(text(x + panelWidth - 16, y + 40, `min ${formatQuantity(min, primary.unit)}`, palette.muted, 10, "end"));
     }
     emit(`<svg x="${f(x + (embedded ? 0 : 16))}" y="${f(y + (embedded ? 0 : 50))}" width="${f(plotWidth)}" height="${plotHeight}" viewBox="0 0 ${f(plotWidth)} ${plotHeight}" overflow="hidden">`);
     for (let tick = 0; tick <= 8; tick++) {
@@ -1362,6 +1362,8 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     }
     if (embedded && plotWidth >= 80 && plotHeight >= 16 && primary && !(scope.flags & 4))
       emit(text(1, 8, `max ${formatQuantity(samples.length ? Math.max(...samples.map(sample => sample.maximum[primary.plotIndex]!)) : 0, primary.unit)}`, palette.muted, 8, "start"));
+    if (embedded && plotWidth >= 80 && plotHeight >= 16 && primary && scope.flags & 256)
+      emit(text(1, plotHeight - 2, `min ${formatQuantity(samples.length ? Math.min(...samples.map(sample => sample.minimum[primary.plotIndex]!)) : 0, primary.unit)}`, palette.muted, 8, "start"));
     emit("</svg>");
     if (embedded) { emit("</g>"); continue; }
     if (scope.flags & 1024) {

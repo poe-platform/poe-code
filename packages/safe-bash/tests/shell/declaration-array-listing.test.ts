@@ -30,7 +30,7 @@ for (const kind of ["a", "A"]) {
   for (const [name, script, stdout] of [
     ["sorted names and empty arrays", `declare -${kind} z; declare -${kind} m=(); declare -${kind} a; declare -${kind}p`, `${pipelineStatus}declare -${kind} a\ndeclare -${kind} m=()\ndeclare -${kind} z\n`],
     ["visible local bindings", `declare -${kind} outer hidden; scalar=value; f() { local hidden=value; local -${kind} scalar inner; declare -${kind}p; }; f; declare -${kind}p`, `${pipelineStatus}declare -${kind} inner\ndeclare -${kind} outer\ndeclare -${kind} scalar\n${pipelineStatus}declare -${kind} hidden\ndeclare -${kind} outer\n`],
-    ["local-only listings", `declare -${kind} outer; f() { local -${kind} z a; local scalar=value; local -${kind}p; }; f`, `declare -${kind} a\ndeclare -${kind} z\n`],
+    ["local-only listings", `declare -${kind} outer; f() { local -${kind} z a; local scalar=value; local -${kind}p; }; f`, `declare -${kind} a\ndeclare -- scalar="value"\ndeclare -${kind} z\n`],
     ["combined attribute filters", `declare -${kind} ordinary; declare -${kind}r ro; declare -${kind}x ex; declare -${kind}rx both; declare -${kind}rxp`, `declare -${kind}rx both\ndeclare -${kind}x ex\ndeclare -${kind}r ro\n`],
     ["explicit operand order", `declare -${kind} a z; scalar=value; declare -${kind}rp z scalar a`, `declare -${kind} z\ndeclare -- scalar="value"\ndeclare -${kind} a\n`],
   ] as const) {

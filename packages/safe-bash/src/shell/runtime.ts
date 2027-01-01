@@ -11763,7 +11763,8 @@ export class Runtime {
       const localDeclaration = command === "local" || command === "declare" && locals !== undefined;
       if (command === "local" && !locals) { await writeDiagnostic(stderr, "local: not in a function\n"); return 1; }
       const attributeListing = !declarationArgs.length && (command === "readonly" || command === "export");
-      if ((command === "declare" || command === "local") && (enabled.has("p") || disabled.has("p") || indexedLocal && !declarationArgs.length) || attributeListing) {
+      const filters = [...enabled].filter(flag => "inrtxlu".includes(flag));
+      if ((command === "declare" || command === "local") && (enabled.has("p") || disabled.has("p") || !declarationArgs.length && (indexedLocal || filters.length > 0)) || attributeListing) {
         const allocation = this.budget.values.scope();
         const output = this.bufferedFileOutput(context);
         const stdout = output ?? context.stdout;
@@ -11774,16 +11775,14 @@ export class Runtime {
           let names: string[];
           if (attributeListing) names = [...selected ?? []];
           else if (declarationArgs.length) names = declarationArgs;
+          else if (command === "local") names = [...locals!.keys()];
           else if (indexedLocal) {
             names = [];
             for (const [name, { binding }] of arrayStore(state)?.bindings ?? []) {
               if (enabled.has("a") && binding.associative || enabled.has("A") && !binding.associative) continue;
-              if (command === "local" && !locals!.has(name)) continue;
               names.push(name);
             }
-          } else if (command === "local") names = [...locals!.keys()];
-          else names = [...new Set([...Object.keys(state.variables), ...state.variableAttributes?.keys() ?? [], ...state.exported, ...state.readonlyVariables ?? [], ...arrayStore(state)?.bindings.keys() ?? []])];
-          const filters = [...enabled].filter(flag => "inrtxlu".includes(flag));
+          } else names = [...new Set([...Object.keys(state.variables), ...state.variableAttributes?.keys() ?? [], ...state.exported, ...state.readonlyVariables ?? [], ...arrayStore(state)?.bindings.keys() ?? []])];
           for (const name of declarationArgs.length ? names : names.sort()) {
             this.signal.throwIfAborted();
             const binding = arrayStore(state)?.get(name);
@@ -11796,7 +11795,7 @@ export class Runtime {
             const attributes = state.variableAttributes?.get(name) ?? "";
             const flags = [..."aAinrtxlu"].filter(flag => flag === "a" ? binding && !binding.associative : flag === "A" ? binding?.associative : flag === "r" ? state.readonlyVariables?.has(name) : flag === "x" ? state.exported.has(name) : attributes.includes(flag)).join("");
             if (!declarationArgs.length && (indexedReadonly && (!binding || binding.associative !== associativeDeclaration)
-              || !attributeListing && (enabled.has("a") && !flags.includes("a") || enabled.has("A") && !flags.includes("A")
+              || !attributeListing && command !== "local" && (enabled.has("a") && !flags.includes("a") || enabled.has("A") && !flags.includes("A")
                 || filters.length > 0 && !filters.some(flag => flags.includes(flag))))) continue;
             const header = attributeListing && state.profile === "sh"
               ? `${command}${binding ? binding.associative ? " -A" : " -a" : ""}`

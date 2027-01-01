@@ -301,6 +301,7 @@ function* arrangeRegion(operation: "union" | "difference" | "intersection", left
 
 export function* transformRegion(region: Region, matrix: Matrix, budget: GeometryBudget): Generator<void, Region> {
   const contours: Vec2[][] = [];
+  const reflected = matrix[0][0] * matrix[1][1] - matrix[1][0] * matrix[0][1] < 0;
   for (const contour of region.contours) {
     budget.allocate(contour.length, 0);
     const points: Vec2[] = [];
@@ -310,6 +311,8 @@ export function* transformRegion(region: Region, matrix: Matrix, budget: Geometr
       if (!point.every(Number.isFinite)) throw new RangeError("non-finite transformed geometry");
       points.push(point);
     }
+    // Keep material on the left of both outer boundaries and holes.
+    if (reflected) points.reverse();
     if (regionArea(points) !== 0) contours.push(points);
   }
   return { ...region, contours };

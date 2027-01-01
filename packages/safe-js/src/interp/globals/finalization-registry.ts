@@ -61,10 +61,18 @@ export function createFinalizationRegistryGlobal(realmBudget: Budget): SandboxCl
       const entry = receiver !== null && typeof receiver === "object" ? finalizationRegistryStates.get(receiver) : undefined;
       if (entry === undefined) throw new TypeError("Incompatible FinalizationRegistry receiver.");
       if (!canHoldWeakTarget(token,budget)) throw new TypeError("Invalid unregister token.");
-      budget.visitNode(entry.state.cells.size);
+      const frame = context?.reflectionFrame;
+      const progress = (frame === undefined ? {index: 0, size: entry.state.cells.size}
+        : frame.state ??= {index: 0, size: entry.state.cells.size}) as {index: number; size: number};
+      while (progress.index < progress.size) {
+        const cost = Math.min(progress.size - progress.index, Math.max(1, (budget.limits.maxSteps ?? Infinity) - budget.stepsUsed));
+        budget.visitNode(cost);
+        progress.index += cost;
+      }
       return entry.state.unregister(token);
     }
   });
+  reflectionMethods.set(unregister, "FinalizationRegistry.unregister");
   Object.defineProperty(materializeFunctionProperties(constructor),"prototype",{value:prototype,writable:false});
   Object.defineProperties(prototype,{
     constructor:{value:constructor,writable:true,configurable:true},

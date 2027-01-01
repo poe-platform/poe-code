@@ -2640,6 +2640,14 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (node.phase !== "key" || !absent(node.key) || !absent(node.state) || node.conversion !== undefined)
         throw new TypeError("Invalid prototype construction frame.");
     }
+    if (node.operation === "FinalizationRegistry.unregister") validateFinalizationUnregister();
+    function validateFinalizationUnregister(): void {
+      if (node.phase !== "key" || !absent(node.key) || node.call !== undefined || node.conversion !== undefined)
+        throw new TypeError("Invalid finalization unregister frame.");
+      const progress = record(reference(node.state, ["object"]).entries);
+      fields(progress, ["index", "size"]);
+      if (integer(progress.index) > integer(progress.size)) throw new TypeError("Invalid finalization unregister position.");
+    }
     if (node.operation === "DisposableStack.use" || node.operation === "AsyncDisposableStack.use") {
       const async = node.operation === "AsyncDisposableStack.use";
       const progress = record(reference(node.state, ["object"]).entries);

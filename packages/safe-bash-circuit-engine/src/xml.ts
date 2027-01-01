@@ -374,7 +374,7 @@ function readRecords(root: XmlElement, limits: CircuitLimits, models: Map<string
     } else if (name === "l") {
       params = [get("l", "1"), get("i", "0"), get("ic", "0"), get("isat", "0")];
     } else if (name === "v" || name === "R" || name === "A" || name === "VarRail") {
-      params = [get("wf", name === "VarRail" ? "7" : name === "A" ? "1" : "0"), get("fr", name === "VarRail" ? "0" : "40"), get("maxv", "5"), get("bias", "0"), get("phaseShift", "0"), get("dutyCycle", "0.5"), get("ir", "0")];
+      params = [get("wf", name === "VarRail" ? "7" : name === "A" ? "1" : "0"), get("fr", name === "VarRail" ? "5" : "60"), get("maxv", "5"), get("bias", "0"), get("phaseShift", "0"), get("dutyCycle", "0.5"), get("ir", "0")];
       if (name === "VarRail") get("st");
     } else if (name === "sw") params = [get("mi", "20"), get("ma", "4000"), get("mv", "5"), get("sw", "0.1")];
     else if (name === "i") params = [get("cu", "0.01")];

@@ -1,0 +1,262 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; a=(); i=0; set -- \\\"${a[@]: i++:1}\\\"; say \\\"i=$i;n=${#a[@]};argc=$#\\\"\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0wO249MDthcmdjPTAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; a=(); i=0; set -- \\\"${a[@]: (a[7]=7,0):2}\\\"; say \\\"i=$i;n=${#a[@]};argc=$#\\\"\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0wO249MDthcmdjPTAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; a=(); i=0; set -- \\\"${a[@]: 1/0}\\\"; say \\\"i=$i;n=${#a[@]};argc=$#\\\"\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0wO249MDthcmdjPTAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; declare -a a; i=0; set -- \\\"${a[@]: i++:1}\\\"; say \\\"i=$i;n=${#a[@]};argc=$#\\\"\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0wO249MDthcmdjPTAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; declare -a a; i=0; set -- \\\"${a[@]: (a[7]=7,0):2}\\\"; say \\\"i=$i;n=${#a[@]};argc=$#\\\"\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0wO249MDthcmdjPTAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; declare -a a; i=0; set -- \\\"${a[@]: 1/0}\\\"; say \\\"i=$i;n=${#a[@]};argc=$#\\\"\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0wO249MDthcmdjPTAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; a=(old); a=(); i=0; set -- \\\"${a[@]: i++:1}\\\"; say \\\"i=$i;n=${#a[@]};argc=$#\\\"\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0wO249MDthcmdjPTAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; a=(old); a=(); i=0; set -- \\\"${a[@]: (a[7]=7,0):2}\\\"; say \\\"i=$i;n=${#a[@]};argc=$#\\\"\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0wO249MDthcmdjPTAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; a=(old); a=(); i=0; set -- \\\"${a[@]: 1/0}\\\"; say \\\"i=$i;n=${#a[@]};argc=$#\\\"\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0wO249MDthcmdjPTAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; a=(old); unset 'a[0]'; i=0; set -- \\\"${a[@]: i++:1}\\\"; say \\\"i=$i;n=${#a[@]};argc=$#\\\"\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0wO249MDthcmdjPTAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; a=(old); unset 'a[0]'; i=0; set -- \\\"${a[@]: (a[7]=7,0):2}\\\"; say \\\"i=$i;n=${#a[@]};argc=$#\\\"\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0wO249MDthcmdjPTAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; a=(old); unset 'a[0]'; i=0; set -- \\\"${a[@]: 1/0}\\\"; say \\\"i=$i;n=${#a[@]};argc=$#\\\"\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0wO249MDthcmdjPTAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; unset a; i=0; set -- \\\"${a[@]: i++:1}\\\"; say \\\"i=$i;n=${#a[@]};argc=$#\\\"; for value; do say \\\"<$value>\\\"; done\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0wO249MDthcmdjPTAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; a=''; i=0; set -- \\\"${a[@]: i++:1}\\\"; say \\\"i=$i;n=${#a[@]};argc=$#\\\"; for value; do say \\\"<$value>\\\"; done\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0xO249MTthcmdjPTEKPD4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; a=abc; i=0; set -- \\\"${a[@]: i++:1}\\\"; say \\\"i=$i;n=${#a[@]};argc=$#\\\"; for value; do say \\\"<$value>\\\"; done\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0xO249MTthcmdjPTEKPGE+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; a=(''); i=0; set -- \\\"${a[@]: i++:1}\\\"; say \\\"i=$i;n=${#a[@]};argc=$#\\\"; for value; do say \\\"<$value>\\\"; done\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0xO249MTthcmdjPTEKPD4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; a=(one two three); i=0; set -- \\\"${a[@]: i++:1}\\\"; say \\\"i=$i;n=${#a[@]};argc=$#\\\"; for value; do say \\\"<$value>\\\"; done\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0xO249MzthcmdjPTEKPG9uZT4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; a=([2]=two [7]=seven); i=0; set -- \\\"${a[@]: i++:1}\\\"; say \\\"i=$i;n=${#a[@]};argc=$#\\\"; for value; do say \\\"<$value>\\\"; done\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0xO249MjthcmdjPTEKPHR3bz4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; a=([2]=two [7]=seven); i=0; set -- \\\"${a[@]:8:i++}\\\"; say \\\"i=$i;argc=$#\\\"; for value; do say \\\"<$value>\\\"; done\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0wO2FyZ2M9MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; a=([2]=two [7]=seven); i=0; set -- \\\"${a[@]: -9:1/0}\\\"; say \\\"i=$i;argc=$#\\\"; for value; do say \\\"<$value>\\\"; done\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0wO2FyZ2M9MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; a=([2]=two [7]=seven); i=0; set -- \\\"${a[@]: -1:1}\\\"; say \\\"i=$i;argc=$#\\\"; for value; do say \\\"<$value>\\\"; done\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0wO2FyZ2M9MQo8c2V2ZW4+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; set --; i=1; set -- \\\"${@:i++:1}\\\"; say \\\"i=$i;argc=$#\\\"; for value; do say \\\"<$value>\\\"; done\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0yO2FyZ2M9MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; set -- one two three; i=1; set -- \\\"${@:i++:1}\\\"; say \\\"i=$i;argc=$#\\\"; for value; do say \\\"<$value>\\\"; done\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0yO2FyZ2M9MQo8b25lPgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; a=(outer); i=9; f() { local -a a=(); local i=0; set -- \\\"${a[@]: i++:1}\\\"; say \\\"i=$i;n=${#a[@]};argc=$#\\\"; }; (f); f; say \\\"outer=$i:${a[*]}\\\"\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0wO249MDthcmdjPTAKaT0wO249MDthcmdjPTAKb3V0ZXI9OTpvdXRlcgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; a=(outer); i=9; f() { local -a a=(); local i=0; set -- \\\"${a[@]: (a[7]=7,0):2}\\\"; say \\\"i=$i;n=${#a[@]};argc=$#\\\"; }; (f); f; say \\\"outer=$i:${a[*]}\\\"\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0wO249MDthcmdjPTAKaT0wO249MDthcmdjPTAKb3V0ZXI9OTpvdXRlcgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; a=(outer); i=9; f() { local -a a=(); local i=0; set -- \\\"${a[@]: 1/0:1/0}\\\"; say \\\"i=$i;n=${#a[@]};argc=$#\\\"; }; (f); f; say \\\"outer=$i:${a[*]}\\\"\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0wO249MDthcmdjPTAKaT0wO249MDthcmdjPTAKb3V0ZXI9OTpvdXRlcgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; a=(); i=0; set -- \\\"${a[*]: i++:1}\\\"; say \\\"i=$i;n=${#a[@]};argc=$#\\\"\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0wO249MDthcmdjPTEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; a=(); i=0; set -- \\\"${a[*]: (a[7]=7,0):2}\\\"; say \\\"i=$i;n=${#a[@]};argc=$#\\\"\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0wO249MDthcmdjPTEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; a=(); i=0; set -- \\\"${a[*]: 1/0}\\\"; say \\\"i=$i;n=${#a[@]};argc=$#\\\"\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0wO249MDthcmdjPTEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; declare -a a; i=0; set -- \\\"${a[*]: i++:1}\\\"; say \\\"i=$i;n=${#a[@]};argc=$#\\\"\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0wO249MDthcmdjPTEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; declare -a a; i=0; set -- \\\"${a[*]: (a[7]=7,0):2}\\\"; say \\\"i=$i;n=${#a[@]};argc=$#\\\"\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0wO249MDthcmdjPTEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; declare -a a; i=0; set -- \\\"${a[*]: 1/0}\\\"; say \\\"i=$i;n=${#a[@]};argc=$#\\\"\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0wO249MDthcmdjPTEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; a=(old); a=(); i=0; set -- \\\"${a[*]: i++:1}\\\"; say \\\"i=$i;n=${#a[@]};argc=$#\\\"\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0wO249MDthcmdjPTEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; a=(old); a=(); i=0; set -- \\\"${a[*]: (a[7]=7,0):2}\\\"; say \\\"i=$i;n=${#a[@]};argc=$#\\\"\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0wO249MDthcmdjPTEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; a=(old); a=(); i=0; set -- \\\"${a[*]: 1/0}\\\"; say \\\"i=$i;n=${#a[@]};argc=$#\\\"\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0wO249MDthcmdjPTEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; a=(old); unset 'a[0]'; i=0; set -- \\\"${a[*]: i++:1}\\\"; say \\\"i=$i;n=${#a[@]};argc=$#\\\"\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0wO249MDthcmdjPTEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; a=(old); unset 'a[0]'; i=0; set -- \\\"${a[*]: (a[7]=7,0):2}\\\"; say \\\"i=$i;n=${#a[@]};argc=$#\\\"\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0wO249MDthcmdjPTEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; a=(old); unset 'a[0]'; i=0; set -- \\\"${a[*]: 1/0}\\\"; say \\\"i=$i;n=${#a[@]};argc=$#\\\"\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0wO249MDthcmdjPTEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; unset a; i=0; set -- \\\"${a[*]: i++:1}\\\"; say \\\"i=$i;n=${#a[@]};argc=$#\\\"; for value; do say \\\"<$value>\\\"; done\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0wO249MDthcmdjPTEKPD4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; a=''; i=0; set -- \\\"${a[*]: i++:1}\\\"; say \\\"i=$i;n=${#a[@]};argc=$#\\\"; for value; do say \\\"<$value>\\\"; done\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0xO249MTthcmdjPTEKPD4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; a=abc; i=0; set -- \\\"${a[*]: i++:1}\\\"; say \\\"i=$i;n=${#a[@]};argc=$#\\\"; for value; do say \\\"<$value>\\\"; done\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0xO249MTthcmdjPTEKPGE+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; a=(''); i=0; set -- \\\"${a[*]: i++:1}\\\"; say \\\"i=$i;n=${#a[@]};argc=$#\\\"; for value; do say \\\"<$value>\\\"; done\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0xO249MTthcmdjPTEKPD4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; a=(one two three); i=0; set -- \\\"${a[*]: i++:1}\\\"; say \\\"i=$i;n=${#a[@]};argc=$#\\\"; for value; do say \\\"<$value>\\\"; done\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0xO249MzthcmdjPTEKPG9uZT4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; a=([2]=two [7]=seven); i=0; set -- \\\"${a[*]: i++:1}\\\"; say \\\"i=$i;n=${#a[@]};argc=$#\\\"; for value; do say \\\"<$value>\\\"; done\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0xO249MjthcmdjPTEKPHR3bz4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; a=([2]=two [7]=seven); i=0; set -- \\\"${a[*]:8:i++}\\\"; say \\\"i=$i;argc=$#\\\"; for value; do say \\\"<$value>\\\"; done\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0wO2FyZ2M9MQo8Pgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; a=([2]=two [7]=seven); i=0; set -- \\\"${a[*]: -9:1/0}\\\"; say \\\"i=$i;argc=$#\\\"; for value; do say \\\"<$value>\\\"; done\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0wO2FyZ2M9MQo8Pgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; a=([2]=two [7]=seven); i=0; set -- \\\"${a[*]: -1:1}\\\"; say \\\"i=$i;argc=$#\\\"; for value; do say \\\"<$value>\\\"; done\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0wO2FyZ2M9MQo8c2V2ZW4+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; set --; i=1; set -- \\\"${*:i++:1}\\\"; say \\\"i=$i;argc=$#\\\"; for value; do say \\\"<$value>\\\"; done\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0yO2FyZ2M9MQo8Pgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; set -- one two three; i=1; set -- \\\"${*:i++:1}\\\"; say \\\"i=$i;argc=$#\\\"; for value; do say \\\"<$value>\\\"; done\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0yO2FyZ2M9MQo8b25lPgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; a=(outer); i=9; f() { local -a a=(); local i=0; set -- \\\"${a[*]: i++:1}\\\"; say \\\"i=$i;n=${#a[@]};argc=$#\\\"; }; (f); f; say \\\"outer=$i:${a[*]}\\\"\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0wO249MDthcmdjPTEKaT0wO249MDthcmdjPTEKb3V0ZXI9OTpvdXRlcgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; a=(outer); i=9; f() { local -a a=(); local i=0; set -- \\\"${a[*]: (a[7]=7,0):2}\\\"; say \\\"i=$i;n=${#a[@]};argc=$#\\\"; }; (f); f; say \\\"outer=$i:${a[*]}\\\"\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0wO249MDthcmdjPTEKaT0wO249MDthcmdjPTEKb3V0ZXI9OTpvdXRlcgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; a=(outer); i=9; f() { local -a a=(); local i=0; set -- \\\"${a[*]: 1/0:1/0}\\\"; say \\\"i=$i;n=${#a[@]};argc=$#\\\"; }; (f); f; say \\\"outer=$i:${a[*]}\\\"\"],{\"LC_ALL\":\"C.UTF-8\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "aT0wO249MDthcmdjPTEKaT0wO249MDthcmdjPTEKb3V0ZXI9OTpvdXRlcgo=",
+    "stderr": "",
+    "status": 0
+  }
+}

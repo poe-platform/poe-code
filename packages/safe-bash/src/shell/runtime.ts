@@ -14685,6 +14685,8 @@ export class Runtime {
     let offset = 0n;
     let count: bigint | undefined;
     if (substring) {
+      // Bash skips both bounds for an empty indexed array, even if they would populate it.
+      if (binding && !binding.associative && binding.values.size === 0) return [];
       const evaluate = async (word: Word): Promise<bigint> => {
         const fields = await this.valueWord(word, state, this.parameterOperandIO(word, state, io), false);
         const source = shellValueText(concatShellValues(fields, io[valueScope]));

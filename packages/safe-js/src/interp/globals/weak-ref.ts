@@ -3,7 +3,7 @@ import { getFunctionRealmPrototype } from "../function-realm.js";
 import { sandboxGetProperty } from "../guest-proxy-get.js";
 import { registerBuiltinIdentities } from "../intrinsics.js";
 import { keepJobTarget } from "../jobs.js";
-import { createIntrinsicObject, getSandboxPrototype, materializeFunctionProperties, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype } from "../object-model.js";
+import { createIntrinsicObject, getSandboxPrototype, materializeFunctionProperties, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype, storePrototype } from "../object-model.js";
 import { reflectionMethods } from "../reflection-frame.js";
 import type { PropertyOperationState } from "../property-operation-state.js";
 import { retainValues } from "../resources.js";
@@ -27,7 +27,8 @@ export function createWeakRefGlobal(realmBudget: Budget): SandboxClosure {
         if (selected === null || typeof selected !== "object")
           selected = getFunctionRealmPrototype(newTarget, "WeakRef", prototype);
         const result = Object.create(null) as Record<string, SandboxValue>;
-        setSandboxPrototype(result, selected, budget);
+        // A fresh object cannot already occur in its prototype chain.
+        storePrototype(result, selected);
         const reference = createWeakReferenceState(target as Extract<SandboxValue, object | symbol>);
         weakReferenceStates.set(result, reference);
         keepJobTarget(target as object | symbol, budget);

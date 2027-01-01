@@ -17,7 +17,8 @@ export interface DrawingStyle extends DrawingStyleOptions {
 }
 
 type Attribute = { name: string; value: string; start: number; end: number };
-type Frame = { name: string; outputName: string; protected: boolean; fill?: string; stroke?: string; className?: string; edge: boolean };
+const galleryFont = /^\s*(?:"Gallery Ink"|'Gallery Ink'|Gallery Ink)\s*(?:,|$)/i;
+type Frame = { gallery: boolean; label: boolean; name: string; outputName: string; protected: boolean; fill?: string; stroke?: string; className?: string; edge: boolean };
 const whitespace = (c: string) => c === ' ' || c === '\n' || c === '\r' || c === '\t';
 const escape = (value: string) => value.split('&').join('&amp;').split('"').join('&quot;').split('<').join('&lt;').split('>').join('&gt;');
 const format = (value: number) => String(Number(value.toFixed(3)));
@@ -100,6 +101,13 @@ function straightPaths(source: string): { points: number[][]; close: boolean }[]
   return result.length && result.every(path => path.points.length >= 2) ? result : undefined;
 }
 
+function darkBackground(color: string): boolean {
+  if (color === 'black') return true;
+  if (!/^#([\da-f]{3}|[\da-f]{6})$/i.test(color)) return false;
+  const rgb = parseInt(color.length === 4 ? color.slice(1).replace(/./g, 'function applyStylefunction applyStyle') : color.slice(1), 16);
+  return 299 * (rgb >> 16) + 587 * ((rgb >> 8) & 255) + 114 * (rgb & 255) < 128000;
+}
+
 function applyStyle(svg: string, style: DrawingStyleOptions, embedFont: boolean): string {
   let state = (style.seed ?? 0) >>> 0;
   const roughness = style.roughness ?? 0;
@@ -108,7 +116,10 @@ function applyStyle(svg: string, style: DrawingStyleOptions, embedFont: boolean)
   let circuit = false;
   let cursor = 0;
   let fontIndex = -1;
+  const needsFont = embedFont && !svg.includes(galleryInkFontFace);
   let hasText = false;
+  let dark = false;
+  let root: Map<string, string> | undefined;
   const bowed = (points: number[][], close: boolean): string => {
     let d = `M ${format(points[0][0])} ${format(points[0][1])}`;
     const count = points.length + (close ? 1 : 0);
@@ -128,13 +139,17 @@ function applyStyle(svg: string, style: DrawingStyleOptions, embedFont: boolean)
   while (cursor < svg.length) {
     const start = svg.indexOf('<', cursor);
     if (start < 0) { output.push(svg.slice(cursor)); break; }
-    output.push(svg.slice(cursor, start));
+    const parent = frames[frames.length - 1];
+    const content = svg.slice(cursor, start);
+    if (needsFont && parent?.label && parent.gallery && /\S/.test(content)) hasText = true;
+    output.push(content);
     let end: number;
     if (svg.startsWith('<!--', start) || svg.startsWith('<![CDATA[', start)) {
       const marker = svg.startsWith('<!--', start) ? '-->' : ']]>';
       end = svg.indexOf(marker, start + 4);
       if (end < 0) return svg;
       cursor = end + marker.length;
+      if (marker === ']]>' && needsFont && parent?.label && parent.gallery && /\S/.test(svg.slice(start + 9, end))) hasText = true;
       output.push(svg.slice(start, cursor));
       continue;
     }
@@ -162,10 +177,11 @@ function applyStyle(svg: string, style: DrawingStyleOptions, embedFont: boolean)
     }
     const attrs = attributes(tag, nameEnd);
     if (!attrs) return svg;
-    if (name === 'text') hasText = true;
     const values = new Map(attrs.map(a => [a.name, a.value]));
-    if (!frames.length) circuit = values.get("aria-label") === "Circuit simulation";
-    const parent = frames[frames.length - 1];
+    if (!parent) {
+      root = values;
+      circuit = values.get('aria-label') === 'Circuit simulation';
+    }
     // Plot geometry and its paint encode data, including neutral-colored series and grids.
     const plot = attrs.some(attr => attr.name === 'data-scope' || attr.name.startsWith('data-scope-'))
       || ((values.get('class') ?? '').split(/\s+/).includes('mmdc-node')
@@ -177,38 +193,53 @@ function applyStyle(svg: string, style: DrawingStyleOptions, embedFont: boolean)
     const inheritedFill = values.get('fill') ?? parent?.fill;
     const inheritedStroke = values.get('stroke') ?? parent?.stroke;
     const edge = !!parent?.edge || (values.get('class') ?? '').split(/\s+/).some(token => token === 'edge' || token === 'mmdc-edge');
+    const css = values.get('style') ?? '';
+    const background = !parent ? /(?:^|;)\s*background(?:-color)?\s*:\s*([^;\s!]+)/i.exec(css)?.[1] : undefined;
+    const paint = (values.get('fill') ?? '').toLowerCase();
     const canvas = name === 'rect' && (parent?.name === 'svg' || parent?.className === 'graph')
-      && (['white', '#fff', '#ffffff', '#f8fafc'].includes((values.get('fill') ?? '').toLowerCase()) || values.get('fill') === '#0b1120')
+      && (['white', '#fff', '#ffffff', '#f8fafc'].includes(paint)
+        || (paint === '#0b1120' && !root?.has('width') && !root?.has('height'))
+        || (darkBackground(paint) && ['width', 'height'].every(key => values.get(key) === '100%' || (values.has(key) && values.get(key) === root?.get(key)))))
       && !['id', 'data-id', 'stroke', 'class', 'style'].some(key => values.has(key))
       && (!values.has('x') || Number(values.get('x')) === 0) && (!values.has('y') || Number(values.get('y')) === 0);
-    if (canvas && values.get('fill') === '#0b1120' && style.paper === '#ffffff') {
-      style = { ...style, paper: undefined, ink: undefined, fill: undefined };
+    if (!protectedTag && style.paper === '#ffffff' && (darkBackground(background ?? '') || (canvas && darkBackground(paint)))) {
+      dark = true;
+      style = { ...style, paper: undefined,
+        ink: style.ink === sketchStyle.ink ? undefined : style.ink,
+        fill: style.fill === sketchStyle.fill ? undefined : style.fill };
     }
     let outputName = name;
+    let gallery = parent?.gallery ?? false;
     if (protectedTag) output.push(tag);
     else {
       const changes = new Map<string, string>();
       const removed = new Set<string>();
       const add = (key: string, value: string | undefined) => { if (value !== undefined && !values.has(key)) changes.set(key, value); };
       if (name === 'svg') {
-        add('font-family', style.fontFamily);
+        if (!parent) add('font-family', style.fontFamily);
         add('fill', style.fill);
         if (!circuit && style.paper && !values.has('style')) add('style', 'background-color:' + style.paper);
       }
       if (!canvas && !inheritedStroke && (!inheritedFill || inheritedFill === 'none') && !values.has('class') && !values.has('style') && ['rect', 'line', 'polygon', 'polyline', 'circle', 'ellipse', 'path'].includes(name)) add('stroke', style.ink);
       const font = (values.get('font-family') ?? '').toLowerCase();
       if (style.fontFamily && (font.startsWith('inter, -apple-system, blinkmacsystemfont,') || ['system-ui, sans-serif', 'times,serif', 'helvetica', 'arial', 'sans-serif', 'serif', 'ui-sans-serif', 'trebuchet ms', 'times', 'times new roman'].includes(font))) changes.set('font-family', style.fontFamily);
+      if (needsFont) {
+        const declared = /(?:^|;)\s*font-family\s*:\s*([^;!]+)/i.exec(css)?.[1] ?? changes.get('font-family') ?? values.get('font-family');
+        if (declared && declared.trim() !== 'inherit') gallery = galleryFont.test(declared.replaceAll('&quot;', '"'));
+      }
+      if (dark && !style.ink && name === 'text' && !inheritedFill) add('fill', '#f8fafc');
       if (style.ink) {
         const stroke = values.get('stroke');
         if (stroke && (inkColors.has(stroke.toLowerCase()) || (circuit && ['#94a3b8', '#334155'].includes(stroke)))) changes.set('stroke', style.ink);
         const fill = values.get('fill');
         if (name === 'text' || name === 'tspan') {
-          if (!inheritedFill || inkColors.has(inheritedFill.toLowerCase()) || (circuit && ['#f8fafc', '#94a3b8'].includes(inheritedFill))) changes.set('fill', style.ink);
+          if (!inheritedFill || (inkColors.has(inheritedFill.toLowerCase()) && !/^#333(?:333)?$/.test(inheritedFill)) || (circuit && ['#f8fafc', '#94a3b8'].includes(inheritedFill))) changes.set('fill', style.ink);
           add('stroke', 'none');
         } else if (fill && inkColors.has(fill.toLowerCase()) && (name === 'path' || name === 'polygon')) changes.set('fill', style.ink);
       }
       const keyBadge = name === 'rect' && values.get('fill') === '#eff6ff' && values.get('stroke') === '#60a5fa';
-      if (style.fill && !keyBadge && name !== 'text' && name !== 'tspan') {
+      const swatch = name === 'rect' && values.has('id') && !inheritedStroke;
+      if (style.fill && !swatch && !keyBadge && name !== 'text' && name !== 'tspan') {
         const fill = values.get('fill');
         if (fill && (fillColors.has(fill.toLowerCase()) || (circuit && ['#1e293b', '#172554'].includes(fill)))) changes.set('fill', style.fill);
       }
@@ -291,10 +322,10 @@ function applyStyle(svg: string, style: DrawingStyleOptions, embedFont: boolean)
       output.push(rendered + tag.slice(previous));
     }
     if (name === 'svg' && !frames.length && !selfClosing) fontIndex = output.length;
-    if (!selfClosing) frames.push({ name, outputName, protected: protectedTag, fill: inheritedFill, stroke: inheritedStroke, className: values.get('class'), edge });
+    if (!selfClosing) frames.push({ gallery, label: !protectedTag && (name === 'text' || !!parent?.label), name, outputName, protected: protectedTag, fill: inheritedFill, stroke: inheritedStroke, className: values.get('class'), edge });
   }
   if (frames.length) return svg;
-  if (embedFont && hasText && fontIndex >= 0) output.splice(fontIndex, 0, galleryInkFontFace);
+  if (hasText && fontIndex >= 0) output.splice(fontIndex, 0, galleryInkFontFace);
   return output.join('');
 }
 
@@ -310,7 +341,7 @@ export function createDrawingStyle(overrides: DrawingStyleOptions = {}): Drawing
   }
   if (options.fontFamily !== undefined && (typeof options.fontFamily !== 'string' || /[\u0000-\u001f\u007f]/.test(options.fontFamily))) throw new TypeError('Invalid fontFamily');
   const active = Object.values(options).some(value => value !== undefined);
-  const embedFont = /^\s*(?:"Gallery Ink"|'Gallery Ink'|Gallery Ink)\s*(?:,|$)/i.test(options.fontFamily ?? '');
+  const embedFont = galleryFont.test(options.fontFamily ?? '');
   return Object.freeze({ ...options, styleSvg: (svg: string, render?: { embedFont?: boolean }) => active ? applyStyle(svg, options, embedFont && render?.embedFont !== false) : svg });
 }
 export const defaultStyle = createDrawingStyle();

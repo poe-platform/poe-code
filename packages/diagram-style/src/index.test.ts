@@ -229,3 +229,62 @@ it('retains the high contrast surface of Mermaid key badges', () => {
   expect(result).toContain('fill="#eff6ff"');
   expect(result).toContain('fill="#2563eb"');
 });
+
+it.each([
+  '<text font-family="Custom">A</text>',
+  '<g font-family="Georgia"><text>A</text></g>',
+  '<text style="font-family: Georgia">A</text>',
+  '<text> <tspan font-family="Custom">A</tspan></text>',
+  '<defs><text>A</text></defs>',
+  '<g data-scope="1"><text>A</text></g>',
+  '<text/><text> </text>',
+])('skips the font payload for %s', content => {
+  const result = sketchStyle.styleSvg('<svg>' + content + '</svg>');
+  expect(result.length).toBeLessThan(500);
+});
+
+it('embeds once across restyling and follows inherited fonts through spans', () => {
+  const svg = '<svg font-family="Custom"><text><tspan font-family="Arial">A</tspan></text></svg>';
+  const result = sketchStyle.styleSvg(svg);
+  expect(result.match(/@font-face/g)).toHaveLength(1);
+  expect(sketchStyle.styleSvg(result).match(/@font-face/g)).toHaveLength(1);
+  expect(sketchStyle.styleSvg('<svg><text><![CDATA[A]]></text></svg>')).toContain('@font-face');
+});
+
+it.each(['background: #0B1120', 'display:block; background-color: #111;', 'background:black'])('keeps light strokes and labels on %s', style => {
+  const svg = '<svg style="' + style + '"><line stroke="#cbd5e1" x2="50"/><text fill="#cbd5e1">Label</text><text fill="gold">Custom</text></svg>';
+  const result = sketchStyle.styleSvg(svg, { embedFont: false });
+  expect(result).toContain('stroke="#cbd5e1"');
+  expect(result).toContain('fill="#cbd5e1"');
+  expect(result).toContain('fill="gold"');
+  expect(defaultStyle.styleSvg(svg)).toBe(svg);
+});
+
+it('does not treat a small dark node as the canvas', () => {
+  const svg = '<svg width="500" height="300"><rect width="10" height="10" fill="#111"/><text>Label</text></svg>';
+  expect(sketchStyle.styleSvg(svg)).toContain('fill="#20232b"');
+});
+
+it('keeps custom ink on a dark root and inherited custom fonts in nested SVG', () => {
+  const style = createDrawingStyle({ ...sketchStyle, ink: 'orange' });
+  const result = style.styleSvg('<svg style="background:#111" font-family="Custom"><svg><text>Label</text></svg></svg>');
+  expect(result).toContain('fill="orange"');
+  expect(result).not.toContain('@font-face');
+});
+
+it('keeps custom gray text while sketching neutral strokes', () => {
+  const result = sketchStyle.styleSvg('<svg><text font-family="Menlo" fill="#333333">Start</text><line stroke="#333333" x2="50"/></svg>');
+  expect(result).toContain('font-family="Menlo" fill="#333333"');
+  expect(result).toContain('stroke="#20232b"');
+});
+
+it('keeps axis ink dark beside a partial navy plot', () => {
+  const result = sketchStyle.styleSvg('<svg width="160" height="60"><rect width="90" height="60" fill="#0b1120"/><text x="100" y="35">Axis</text></svg>', { embedFont: false });
+  expect(result).toContain('fill="#20232b"');
+});
+
+it('keeps distinct fills for identified swatches', () => {
+  const result = sketchStyle.styleSvg('<svg><rect id="neutral" width="35" height="40" fill="#eff6ff"/><rect id="low" x="45" width="35" height="40" fill="#ececff"/></svg>');
+  expect(result).toContain('fill="#eff6ff"');
+  expect(result).toContain('fill="#ececff"');
+});

@@ -78,6 +78,7 @@ type Atom =
   | { tag: "capability"; id: string; guest?: true }
   | { tag: "promise-capability"; id: string }
   | { tag: "input-symbol"; id: number }
+  | { tag: "retained-argument"; index: number }
   | { tag: "imported-promise-reference"; callId: string; node: number }
   | { tag: "ref"; id: number };
 type Properties = Record<
@@ -141,6 +142,7 @@ export function createReplayEncodingContext() {
 export function encodeReplayData(
   value: SandboxValue,
   options: {
+    retainedArguments?: readonly SandboxValue[];
     identifyInputSymbol?: (value: symbol) => number | undefined;
     identifyCapability?: (value: SandboxClosure, path: readonly ReplayPathSegment[]) => string | undefined;
     captureCapabilityProperties?: boolean;
@@ -158,8 +160,16 @@ export function encodeReplayData(
   if (context.failed) throw new TypeError("Cannot extend an incomplete graph.");
   const { nodes, seen, symbols, float32Buffers, sharedBlocks } = context;
   const initialNodeCount = nodes.length;
+  const retainedIndices = new Map<SandboxValue, number>();
+  options.retainedArguments?.forEach((value, index) => {
+    if (!retainedIndices.has(value))
+      retainedIndices.set(value, index);
+  });
   const encode = function* (entry: SandboxValue, depth: number, path: readonly ReplayPathSegment[], capabilityProperties = false): DataCopyOperation<Atom> {
     if (depth > MAX_DATA_DEPTH) throw new TypeError("Replay data exceeds the nesting limit.");
+    const retained = retainedIndices.get(entry);
+    if (retained !== undefined && Object.is(entry, options.retainedArguments![retained]))
+      return {tag: "retained-argument", index: retained};
     if (entry === null || typeof entry === "boolean" || typeof entry === "string") return entry;
     if (entry === undefined) return { tag: "undefined" };
     if (typeof entry === "bigint") return { tag: "bigint", value: String(entry) };
@@ -453,6 +463,8 @@ type ReplayDecodingWork = {
 export function decodeReplayData(
   input: unknown,
   options: {
+    retainedArguments?: readonly SandboxValue[];
+    validateRetainedArgument?: (index: number) => SandboxValue;
     resolveInputSymbol?: (id: number) => symbol | undefined;
     resolveCapability?: (id: string, guest?: boolean) => SandboxClosure | undefined;
     resolvePromise?: (id: string) => SandboxPromise | undefined;
@@ -509,6 +521,13 @@ export function decodeReplayData(
         if (existing !== undefined) return existing;
         return decodeReplayData({ root: { tag: "ref", id: nodeId }, nodes: targetNodes },
           { ...options, graphId: callId, memo: undefined }, compilation, work, depth);
+      }
+      if (own(atom, "tag") === "retained-argument") {
+        const index = own(atom, "index");
+        if (typeof index !== "number" || !Number.isSafeInteger(index) || index < 0 ||
+            options.validateRetainedArgument === undefined && (options.retainedArguments === undefined || index >= options.retainedArguments.length))
+          throw new TypeError("Invalid retained host argument reference.");
+        return options.validateRetainedArgument === undefined ? options.retainedArguments![index] : options.validateRetainedArgument(index);
       }
       if (own(atom, "tag") === "input-symbol") {
         const id = own(atom, "id");

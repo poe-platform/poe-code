@@ -157,7 +157,7 @@ export type RealmBridge = {
   awaitResult(operation: CallerInjectedFunction): boolean;
   captureArguments(operation: CallerInjectedFunction, args: readonly SandboxValue[], copy: (
     values: readonly SandboxValue[], wrapClosure?: RealmBridge["wrapCallback"]
-  ) => unknown[]): { args: unknown[]; rollback(): void };
+  ) => unknown[], journal?: HostCallbacks): { args: unknown[]; retainedFrom?: number; rollback(): void };
 };
 
 export type HostBridgeOptions = {
@@ -505,8 +505,12 @@ function wrapCallerInjectedFunction(
             );
           }
         }) as unknown[];
-        captured = options.realm?.captureArguments(callable, args, copyArguments);
+        captured = options.realm?.captureArguments(callable, args, copyArguments, hostCalls === undefined ? undefined : callbacks);
         const hostArgs = captured?.args ?? copyArguments(args);
+        const retainedFrom = captured?.retainedFrom;
+        if (context?.restoredHostCall !== undefined && context.restoredHostCall.retainedFrom !== retainedFrom)
+          throw new HostCallResumabilityError({id: context.restoredHostCall.id, lifecycle: "running"}, "external-reconciliation",
+            "Restored host operation changed its retained argument declaration.");
 
         const budgetedOperation = budgetedHostOperations.get(callable);
         const invokeOperation = () => {
@@ -553,6 +557,13 @@ function wrapCallerInjectedFunction(
         }, context?.restoredHostCall?.id);
         hostCalls.registerSharedArguments(issued.record, sharedArguments, exportedSharedArguments, issued.restored);
         callbacks.record = issued.record;
+        const retainedArguments = retainedFrom === undefined ? undefined : args.slice(retainedFrom);
+        if (issued.restored && issued.record.retainedCount !== retainedArguments?.length)
+          throw new HostCallResumabilityError(issued.record, "external-reconciliation", "Restored host operation changed its retained argument declaration.");
+        if (retainedArguments !== undefined) {
+          issued.record.retainedCount = retainedArguments.length;
+          hostCalls.retainedArguments.set(issued.record.id, retainedArguments);
+        }
         for (const [id, closure] of callbacks.sourceFunctions) {
           hostCalls.registerCallbackFunction(
             issued.record,
@@ -650,7 +661,7 @@ function wrapCallerInjectedFunction(
                     const callback = callbacks.entries.get(invocation.id);
                     if (callback === undefined)
                       throw new TypeError("Missing restored host callback.");
-                    const args = hostCalls.replayCallbackArguments(invocation, callbackCompilation);
+                    const args = hostCalls.replayCallbackArguments(invocation, callbackCompilation, retainedArguments);
                     void callback(invocation.hasReceiver ? args.slice(1) : args, token, invocation.hasReceiver ? args[0] : undefined)
                       .then(resolve, reject)
                       .finally(() => {
@@ -672,7 +683,8 @@ function wrapCallerInjectedFunction(
             issued.record,
             callbacks.restored.map((invocation) => invocation.result)
           );
-        const invocationArgs = cloneSandboxValue([...args], {compilation}) as SandboxValue[];
+        const invocationArgs = cloneSandboxValue(args.slice(0, retainedFrom), {compilation}) as SandboxValue[];
+        if (retainedArguments !== undefined) invocationArgs.push(...retainedArguments);
         let invocation: HostCallInvocation | undefined;
         let output = context?.restoredHostCall?.output;
         const result = executeHostCall(
@@ -692,7 +704,8 @@ function wrapCallerInjectedFunction(
             if (invocation !== undefined) invocation.output = progress;
             const frame = outputFrame ?? (issued.record.asynchronous === false ? waiting : undefined);
             if (frame !== undefined) {frame.operation = "Host.output"; frame.key = issued.record.id; frame.state = progress as unknown as SandboxValue;}
-          }
+          },
+          () => { captured = undefined; }
         );
         // The restored promise owns this internal reissue before the async bridge returns it.
         if (context?.restoredHostCall !== undefined && isSandboxPromise(result)) observeSandboxPromise(result, true);
@@ -700,7 +713,7 @@ function wrapCallerInjectedFunction(
         const identity = isSandboxClosure(closure) ? hostCapabilityIdentities.get(closure) : undefined;
         const capability = identity === undefined ? undefined : hostCalls.resolveCapability(identity);
         if (capability !== undefined) {
-          invocation = {id: issued.record.id, capability, args: invocationArgs, callbacks: callbacks.outcomes, ...(!isSandboxPromise(result) || output === undefined ? {} : {output}), ...(nested === undefined ? {} : {nested})};
+          invocation = {id: issued.record.id, capability, args: invocationArgs, ...(retainedFrom === undefined ? {} : {retainedFrom}), callbacks: callbacks.outcomes, ...(!isSandboxPromise(result) || output === undefined ? {} : {output}), ...(nested === undefined ? {} : {nested})};
           if (isSandboxPromise(result)) {
             hostCallInvocations.set(result, invocation);
             if (context?.restoredHostCall === undefined) hostCalls.pendingPromises.set(issued.record.id, result);
@@ -798,7 +811,8 @@ function executeHostCall(
   onReplay?: (outcome: HostCallOutcome) => void,
   awaitResult = false,
   output?: HostInputProgress,
-  saveOutput?: (progress: HostInputProgress) => void
+  saveOutput?: (progress: HostInputProgress) => void,
+  transferArguments?: () => void
 ): SandboxValue {
   const hostCalls = options.hostCalls as HostCallJournal;
   const admit = (value: unknown): SandboxValue => {
@@ -912,6 +926,7 @@ function executeHostCall(
               );
             }
           };
+    if (record.retainedCount !== undefined) transferArguments?.();
     const outcome = hostCalls.reconcile(record, context).finally(() => {
       active = false;
     });
@@ -1213,7 +1228,8 @@ export function invokeJournaledCallback(
       (restored.hasReceiver === true) !== hasReceiver ||
       JSON.stringify(
         encodeReplayData(invocationValues, {
-          identifyCapability: callbacks?.journal?.identifyCapability
+          identifyCapability: callbacks?.journal?.identifyCapability,
+          retainedArguments: callbacks?.record === undefined ? undefined : callbacks.journal?.retainedArguments.get(callbacks.record.id)
         })
       ) !== JSON.stringify(restored.arguments)
     ) {
@@ -1501,7 +1517,7 @@ function wrapHostPromiseWithSignal<TValue>(
 // when the caller measures the graph. Unrelated jobs retain their own charges.
 class HostCopyAllocation {
   readonly compilation: CompileScope;
-  readonly references = new WeakSet<object>();
+  readonly references = new Set<unknown>();
   readonly copiedPromises = new WeakSet<object>();
   // Completed roots and borrowed subgraphs share one identity walk. Slots of
   // the current unfinished copy stay separate until its root is complete.
@@ -1548,7 +1564,7 @@ class HostCopyAllocation {
     this.pendingBorrowed.push(value);
   }
 
-  reference(value: object, returned: unknown = value): void {
+  reference(value: unknown, returned: unknown = value): void {
     this.references.add(value);
     if (this.bindings) this.borrow(returned);
     else {
@@ -1719,7 +1735,7 @@ function* copyHostValueBody(
     if (options.realm === undefined || options.errorData) throw new TypeError("Live capabilities are not portable replay or error data.");
     state.mutableReferences = true;
     const reference = importHostCapability(value as object, options.realm.owner);
-    if (typeof reference === "object" && reference !== null) state.allocation!.reference(reference);
+    state.allocation!.reference(reference);
     return reference;
   }
 

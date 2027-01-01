@@ -64,6 +64,7 @@ export type HostCallRecord = {
   callbacks?: HostCallbackRecord[];
   functions?: number[];
   importedPromises?: number[];
+  retainedCount?: number;
 };
 
 export type HostCallReplay = {
@@ -183,6 +184,7 @@ export class HostCallJournal {
   readonly records: HostCallRecord[];
   private readonly restored: HostCallRecord[];
   private readonly outcomes = new Map<string, HostCallOutcome>();
+  readonly retainedArguments = new Map<string, readonly SandboxValue[]>();
   private readonly sharedArguments = new Map<string, readonly SharedArrayBuffer[]>();
   readonly exposedSharedStorage = new Map<object, SharedArrayBuffer>();
   private readonly sharedAppliedOrder = new Map<object, number>();
@@ -543,6 +545,7 @@ export class HostCallJournal {
     this.retainedSize -= this.outcomeSizes.get(record.id) ?? 0;
     this.outcomeSizes.delete(record.id);
     this.outcomes.delete(record.id);
+    this.retainedArguments.delete(record.id);
     this.encodedOutcomes.delete(record.id);
     this.sharedEffects.delete(record.id);
     this.sharedOutcomeArguments.delete(record.id);
@@ -618,17 +621,18 @@ export class HostCallJournal {
     if (this.disposed) throw new TypeError("Host call journal is disposed.");
     const budget = this.compileOwner?.budget ?? this.budget;
     const replacements = new WeakMap<SandboxPromise, SandboxPromise>();
+    const retainedArguments = record.retainedCount === undefined ? undefined : new Set(this.retainedArguments.get(record.id));
     // Proof values are guest data. Preserve their brands and descriptors while
     // giving imported Promise settlements the resumed execution's input budget.
     const admit = (supplied: SandboxValue): SandboxValue => {
       if (budget === undefined) return supplied;
-      allocateProducedSandboxValue(supplied, budget);
+      allocateProducedSandboxValue(supplied, budget, retainedArguments);
       const operation = budget.acquireCompileOwner(false, this.compileOwner);
       const compilation = new CompileScope(operation.owner);
       try {
-        const copied = cloneSandboxValue(supplied, {compilation,
+        const copied = cloneSandboxValue(supplied, {compilation, retainedValues: retainedArguments,
           admitPromiseSettlement: admit, promiseReplacements: replacements});
-        const size = measureSandboxData([copied]);
+        const size = measureSandboxData([copied], {...defaultDataMeasurementOptions, excludedValues: retainedArguments});
         let compiled = 0;
         for (const ticket of compilation.tickets) compiled += budget.compileTicketUsage(ticket);
         budget.checkDataUsage(budget.currentDataSize - compiled + size);
@@ -677,7 +681,7 @@ export class HostCallJournal {
       .map(({ outcome, ...record }) => ({
         ...structuredClone(record),
         ...(outcome === undefined || this.continuing && !this.pendingPromises.has(record.id) && !this.reconnectableCalls.has(record.id)
-          ? {} : { outcome: copyOutcome(outcome) })
+          ? {} : { outcome: copyOutcome(outcome, undefined, new Set(this.retainedArguments.get(record.id))) })
       }));
   }
 
@@ -700,6 +704,7 @@ export class HostCallJournal {
     this.importedPromiseMemo.clear();
     this.reconnectableCalls.clear();
     this.pendingPromises.clear();
+    this.retainedArguments.clear();
     this.sharedAppliedOrder.clear();
     this.sharedArguments.clear();
     this.deferredSharedOutcomes.clear();
@@ -814,15 +819,16 @@ export class HostCallJournal {
   recordCallback(record: HostCallRecord, id: number, args: SandboxValue[], step: number, hasReceiver = false): string {
     step += this.callbackStepOffset;
     const sharedValues = this.exposedSharedStorage.size === 0 ? undefined : [args, ...this.exposedSharedStorage.values()];
+    const excludedValues = new Set(this.retainedArguments.get(record.id));
     const retainedSize =
-      this.retainedSize + 1 + measureSandboxData([args], { ...defaultDataMeasurementOptions, ignoreClosures: true }) +
-      (sharedValues === undefined ? 0 : measureSandboxData([sharedValues], { ...defaultDataMeasurementOptions, ignoreClosures: true }));
+      this.retainedSize + 1 + measureSandboxData([args], { ...defaultDataMeasurementOptions, ignoreClosures: true, excludedValues }) +
+      (sharedValues === undefined ? 0 : measureSandboxData([sharedValues], { ...defaultDataMeasurementOptions, ignoreClosures: true, excludedValues }));
     this.budget?.setRetainedDataUsage(this, retainedSize);
     let data: ReplayData;
     let sharedState: ReplayData | undefined;
     try {
-      data = encodeReplayData(args, { identifyCapability: this.identifyCapability });
-      if (sharedValues !== undefined) sharedState = encodeReplayData(sharedValues, { identifyCapability: this.identifyCapability });
+      data = encodeReplayData(args, { identifyCapability: this.identifyCapability, retainedArguments: this.retainedArguments.get(record.id) });
+      if (sharedValues !== undefined) sharedState = encodeReplayData(sharedValues, { identifyCapability: this.identifyCapability, retainedArguments: this.retainedArguments.get(record.id) });
     } catch (error) {
       this.budget?.setRetainedDataUsage(this, this.retainedSize);
       throw error;
@@ -833,10 +839,10 @@ export class HostCallJournal {
     return `${record.id}/callback/${record.callbacks.length}`;
   }
 
-  replayCallbackArguments(callback: HostCallbackRecord, compilation: CompileScope): SandboxValue[] {
+  replayCallbackArguments(callback: HostCallbackRecord, compilation: CompileScope, retainedArguments?: readonly SandboxValue[]): SandboxValue[] {
     if (callback.sharedState === undefined)
-      return decodeReplayData(callback.arguments, { resolveCapability: this.resolveCapability }, compilation) as SandboxValue[];
-    const [args, ...buffers] = decodeSharedCallback(callback.sharedState, this.resolveCapability, compilation);
+      return decodeReplayData(callback.arguments, { resolveCapability: this.resolveCapability, retainedArguments }, compilation) as SandboxValue[];
+    const [args, ...buffers] = decodeSharedCallback(callback.sharedState, this.resolveCapability, compilation, retainedArguments);
     const targets = [...this.exposedSharedStorage.values()];
     if (buffers.length < targets.length) throw new TypeError("Missing shared callback storage.");
     const bindings = buffers.map((source, index) => ({ source, target: targets[index] ?? source }));
@@ -869,10 +875,11 @@ export class HostCallJournal {
     let effects:SharedArrayBuffer[];
     const snapshots=new WeakMap<object,SharedArrayBuffer>();
     try {
-      copied = copyOutcome(outcome,snapshots);
+      const retainedValues = new Set(this.retainedArguments.get(record.id));
+      copied = copyOutcome(outcome,snapshots, retainedValues);
       size = measureSandboxData(
         [outcome.status === "fulfilled" ? outcome.value : outcome.reason,...arguments_],
-        { ...defaultDataMeasurementOptions, ignoreClosures: true, compileTickets: included },
+        { ...defaultDataMeasurementOptions, ignoreClosures: true, compileTickets: included, excludedValues: retainedValues },
         undefined, undefined, promise => this.registerImportedPromise(record, promise)
       );
       retainedSize = this.retainedSize + size - (this.outcomeSizes.get(record.id) ?? 0);
@@ -919,7 +926,7 @@ export class HostCallJournal {
         const memo={nodes:encoded.data.nodes,values:new Map<number,SandboxValue>()};
         let value = decodeReplayData(
           encoded.data,
-          { resolveCapability: this.resolveCapability, resolvePromise: this.resolvePromise, resolveInputSymbol: this.resolveInputSymbol, memo,
+          { retainedArguments: this.retainedArguments.get(record.id), resolveCapability: this.resolveCapability, resolvePromise: this.resolvePromise, resolveInputSymbol: this.resolveInputSymbol, memo,
             graphId: record.id, importedPromiseMemo: this.importedPromiseMemo,
             resumePendingImportedPromise: (id, node) => this.reconcileImportedPromise(id, node),
             restoreScheduledPromise: this.promiseReplay === undefined ? undefined
@@ -1082,7 +1089,7 @@ export class HostCallJournal {
         const outcomeValue=outcome?.status==="fulfilled"?outcome.value:outcome?.reason;
         const data=outcome===undefined?undefined:encoded?.data??encodeReplayData(
           effects.length===0?outcomeValue:[outcomeValue,...effects],
-          {identifyCapability:this.identifyCapability,identifyPromise:this.identifyPromise,identifyInputSymbol:this.identifyInputSymbol,captureSettledImportedPromises:true,
+          {retainedArguments: this.retainedArguments.get(record.id), identifyCapability:this.identifyCapability,identifyPromise:this.identifyPromise,identifyInputSymbol:this.identifyInputSymbol,captureSettledImportedPromises:true,
             capturePendingImportedPromises:true,
             identifyScheduledPromise: value => this.promiseReplay?.identifyPromise(value),
             identifyImportedPromise: value => importedIdentities.get(value),onValueEncoded:(id,value)=>{
@@ -1151,10 +1158,10 @@ export class HostCallJournal {
   }
 }
 
-function copyOutcome(outcome: HostCallOutcome, sharedBufferSnapshots=new WeakMap<object,SharedArrayBuffer>()): HostCallOutcome {
+function copyOutcome(outcome: HostCallOutcome, sharedBufferSnapshots=new WeakMap<object,SharedArrayBuffer>(), retainedValues?: ReadonlySet<SandboxValue>): HostCallOutcome {
   return outcome.status === "fulfilled"
-    ? { status: "fulfilled", value: cloneSandboxValue(outcome.value, {sharedBufferSnapshots, captureImportedProperties: true}) }
-    : { status: "rejected", reason: cloneSandboxValue(outcome.reason, {sharedBufferSnapshots, captureImportedProperties: true}) };
+    ? { status: "fulfilled", value: cloneSandboxValue(outcome.value, {sharedBufferSnapshots, captureImportedProperties: true, retainedValues}) }
+    : { status: "rejected", reason: cloneSandboxValue(outcome.reason, {sharedBufferSnapshots, captureImportedProperties: true, retainedValues}) };
 }
 
 function decodeSharedPrefix(data:ReplayData, compilation?:CompileScope):SharedArrayBuffer[] {
@@ -1170,8 +1177,8 @@ function decodeSharedPrefix(data:ReplayData, compilation?:CompileScope):SharedAr
   });
 }
 
-function decodeSharedCallback(data: ReplayData, resolveCapability: (id: string) => SandboxClosure | undefined, compilation?: CompileScope): [SandboxValue[], ...SharedArrayBuffer[]] {
-  const values = decodeReplayData(data, { resolveCapability }, compilation);
+function decodeSharedCallback(data: ReplayData, resolveCapability: (id: string) => SandboxClosure | undefined, compilation?: CompileScope, retainedArguments?: readonly SandboxValue[], validateRetainedArgument?: (index: number) => SandboxValue): [SandboxValue[], ...SharedArrayBuffer[]] {
+  const values = decodeReplayData(data, { resolveCapability, retainedArguments, validateRetainedArgument }, compilation);
   if (!Array.isArray(values) || values.length < 2 || !Array.isArray(values[0]))
     throw new TypeError("Invalid shared callback state.");
   const blocks = new Set<object>();
@@ -1282,6 +1289,17 @@ function restoreReplayCalls(
         entry.importedPromises.some((node: unknown, index: number) => !Number.isSafeInteger(node) || Number(node) < 0 ||
           index > 0 && Number(node) <= entry.importedPromises[index - 1])))
       throw new TypeError("Invalid imported Promise declarations.");
+    if (entry.retainedCount !== undefined && (input.version !== 3 || !Number.isSafeInteger(entry.retainedCount) ||
+        entry.retainedCount < 1))
+      throw new TypeError("Invalid retained host argument declaration.");
+    // Validation uses inert values; live identities are attached when the saved call is reconnected.
+    const retainedValues = new Map<number, SandboxValue>();
+    const validateRetainedArgument = (index: number): SandboxValue => {
+      if (entry.retainedCount === undefined || index >= entry.retainedCount)
+        throw new TypeError("Invalid retained host argument reference.");
+      if (!retainedValues.has(index)) retainedValues.set(index, Object.create(null) as SandboxValue);
+      return retainedValues.get(index);
+    };
     if (entry.callbacks !== undefined) {
       if (!Array.isArray(entry.callbacks)) throw new TypeError("Invalid replay callbacks.");
       let previousStep = 0;
@@ -1299,10 +1317,10 @@ function restoreReplayCalls(
         previousStep = callback.step;
         const validation = new CompileScope(compilation?.owner);
         try {
-          const args = decodeReplayData(callback.arguments, { resolveCapability }, validation);
+          const args = decodeReplayData(callback.arguments, { resolveCapability, validateRetainedArgument }, validation);
           if (!Array.isArray(args) || (callback.hasReceiver && (args.length === 0 || args[0] === undefined)))
             throw new TypeError("Invalid replay callback.");
-          const shared = callback.sharedState === undefined ? undefined : decodeSharedCallback(callback.sharedState, resolveCapability, validation);
+          const shared = callback.sharedState === undefined ? undefined : decodeSharedCallback(callback.sharedState, resolveCapability, validation, undefined, validateRetainedArgument);
           if (shared !== undefined && (shared[0].length !== args.length || (callback.hasReceiver && shared[0][0] === undefined)))
             throw new TypeError("Contradictory shared callback arguments.");
           callbackSizes.set(`${entry.id}/callback/${index + 1}`, measureSandboxData([args]) + (shared === undefined ? 0 : measureSandboxData([shared])));
@@ -1321,7 +1339,7 @@ function restoreReplayCalls(
         throw new TypeError("Invalid replay call outcome.");
       const memo={nodes:entry.outcome.data.nodes,values:new Map<number,SandboxValue>()};
       let value = decodeReplayData(entry.outcome.data, {
-        resolveCapability, resolvePromise: id => inputPromises.get(id), resolveInputSymbol, memo,
+        validateRetainedArgument, resolveCapability, resolvePromise: id => inputPromises.get(id), resolveInputSymbol, memo,
         graphId: entry.id, importedPromiseMemo,
         resolvePromiseGraph: id => replayCalls.find(call => call?.id === id)?.outcome?.data,
         resumePendingImportedPromise: () => new Promise(() => undefined),

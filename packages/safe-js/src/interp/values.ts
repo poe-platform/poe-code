@@ -352,6 +352,7 @@ type CopyFromSandboxOptions = {
 };
 
 type CopyState<TValue> = {
+  retainedValues?: ReadonlySet<SandboxValue>;
   admitPromiseSettlement?: (value: SandboxValue) => SandboxValue;
   promiseReplacements?: WeakMap<SandboxPromise, SandboxPromise>;
   importedPropertyCopies?: Map<SandboxPromise, SandboxValue>;
@@ -888,7 +889,7 @@ export function deepCopyToSandbox(value: unknown, options: { compilation?: Compi
   });
 }
 
-export function cloneSandboxValue(value: SandboxValue, options: { admitPromiseSettlement?: (value: SandboxValue) => SandboxValue; promiseReplacements?: WeakMap<SandboxPromise, SandboxPromise>; compilation?: CompileScope; resetRegexLastIndex?: boolean; structuredClone?: boolean; float32Buffers?: WeakMap<ArrayBufferLike, ArrayBufferLike>; sharedBufferSnapshots?: WeakMap<object, SharedArrayBuffer>; captureImportedProperties?: boolean } = {}): SandboxValue {
+export function cloneSandboxValue(value: SandboxValue, options: { retainedValues?: ReadonlySet<SandboxValue>; admitPromiseSettlement?: (value: SandboxValue) => SandboxValue; promiseReplacements?: WeakMap<SandboxPromise, SandboxPromise>; compilation?: CompileScope; resetRegexLastIndex?: boolean; structuredClone?: boolean; float32Buffers?: WeakMap<ArrayBufferLike, ArrayBufferLike>; sharedBufferSnapshots?: WeakMap<object, SharedArrayBuffer>; captureImportedProperties?: boolean } = {}): SandboxValue {
   const initializeIterators: Array<() => void> = [];
   const importedPropertyCopies = options.captureImportedProperties ? new Map<SandboxPromise, SandboxValue>() : undefined;
   const copy = copyToSandbox(
@@ -907,12 +908,13 @@ export function cloneSandboxValue(value: SandboxValue, options: { admitPromiseSe
   return copy;
 }
 
-export function allocateProducedSandboxValue(value: SandboxValue, budget: Budget): SandboxValue {
+export function allocateProducedSandboxValue(value: SandboxValue, budget: Budget, retainedValues?: ReadonlySet<SandboxValue>): SandboxValue {
   if (budget.limits.stringLength === undefined && budget.limits.arrayLength === undefined) return value;
   const pending = [value];
   const seen = new WeakSet<object>();
   while (pending.length > 0) {
     const current = pending.pop();
+    if (retainedValues?.has(current)) continue;
     if (typeof current === "string") {
       budget.allocateString(current);
       continue;
@@ -1283,7 +1285,7 @@ export const defaultDataMeasurementOptions = freezeValueShape({
   ignoreClosureCaptures: false,
   ignoreHostObjectPrototypes: false,
   compileTickets: undefined as Set<CompileTicket> | undefined,
-  excludedValues: undefined as WeakSet<object> | undefined
+  excludedValues: undefined as {has(value: unknown): boolean} | undefined
 });
 
 export function measureSandboxData(
@@ -1297,7 +1299,7 @@ export function measureSandboxData(
     ignoreHostObjectPrototypes?: boolean;
     compileTickets?: Set<CompileTicket>;
     /** Host-copy allocation excludes references already owned by its realm or journal. */
-    excludedValues?: WeakSet<object>;
+    excludedValues?: {has(value: unknown): boolean};
   } = defaultDataMeasurementOptions,
   // Check copied input roots before requesting the next value. The caller
   // commits the final charge only after the entire admission succeeds.
@@ -1334,7 +1336,7 @@ function measureSandboxDataWithSeen(
     ignoreClosureCaptures?: boolean;
     ignoreHostObjectPrototypes?: boolean;
     compileTickets?: Set<CompileTicket>;
-    excludedValues?: WeakSet<object>;
+    excludedValues?: {has(value: unknown): boolean};
   },
   seen: MeasurementSeen,
   retainCode = false,
@@ -1359,7 +1361,7 @@ function initializeDataMeasurement(
     ignoreClosureCaptures?: boolean;
     ignoreHostObjectPrototypes?: boolean;
     compileTickets?: Set<CompileTicket>;
-    excludedValues?: WeakSet<object>;
+    excludedValues?: {has(value: unknown): boolean};
   },
   seen: MeasurementSeen,
   retainCode: boolean,
@@ -1789,6 +1791,7 @@ function initializeDataMeasurement(
             resumed = undefined;
             break prepare;
           }
+          if (options.excludedValues?.has(value)) break entry;
           if (typeof value === "bigint") {
             usage += value.toString(16).length;
             break entry;
@@ -1812,7 +1815,7 @@ function initializeDataMeasurement(
             break entry;
           }
           if (typeof value !== "object" || value === null) break entry;
-          if (seen.has(value) || options.excludedValues?.has(value)) break entry;
+          if (seen.has(value)) break entry;
           const hostInput = hostInputStates.get(value);
           if (hostInput !== undefined) {
             markSeen(value);
@@ -2845,6 +2848,7 @@ function* copyToSandboxNode(
   depth = 0
 ): DataCopyOperation<SandboxValue> {
   assertSandboxDataDepth(depth);
+  if (state.retainedValues?.has(value as SandboxValue)) return value as SandboxValue;
   assertNativeProxyCopyable(value);
   if (state.structuredClone && (isSandboxPromise(value) || nodeTypes.isPromise(value)))
     throw new DOMException("Promises cannot be structured cloned.", "DataCloneError");

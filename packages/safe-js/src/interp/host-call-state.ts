@@ -6,6 +6,7 @@ export type HostCallInvocation = {
   output?: import("./host-input-state.js").HostInputProgress;
   capability: SandboxClosure;
   args: readonly SandboxValue[];
+  retainedFrom?: number;
   nested?: Array<{source: string} & ({execution?: SandboxPromise; queued?: true} | {status: "rejected"; value: SandboxValue})>;
   callbacks: Array<(({status: "fulfilled" | "rejected"; value: SandboxValue} | {pending: SandboxPromise}) & {callbackIds?: number[]}) | undefined>;
 };

@@ -201,6 +201,7 @@ class RealmState {
   readonly queuedCallbacks = new WeakSet<Callback>();
   readonly hostObjects = new Set<HostObject>();
   readonly guestReferences = new Map<GuestReference, [SandboxValue]>();
+  readonly guestReferenceJournals = new WeakMap<GuestReference, HostCallbacks>();
   readonly retainedOperations = new WeakMap<
     HostOperation,
     { from: number; extension: SafeJSExtension }
@@ -408,7 +409,7 @@ class RealmState {
     return nativeRetainedArrayPrototype(roots, retainedArrayPrototype);
   };
 
-  captureArguments: RealmBridge["captureArguments"] = (operation, args, copy) => {
+  captureArguments: RealmBridge["captureArguments"] = (operation, args, copy, journal) => {
     const queued = schedulesHostCallbacks(operation);
     const from = this.retainedOperations.get(operation)?.from ?? args.length;
     const owned = this.callbackOperations.has(operation) ? new Map<SandboxClosure, Callback>() : undefined;
@@ -445,6 +446,7 @@ class RealmState {
         const root: [SandboxValue] = [value];
         const reference = createGuestReference(root, this, this.assertOpen);
         this.guestReferences.set(reference, root);
+        if (journal !== undefined) this.guestReferenceJournals.set(reference, journal);
         captured.push(reference);
         values.push(reference);
       }
@@ -452,7 +454,7 @@ class RealmState {
         this.budget.reconcileDataUsage(
           measureSandboxData([...(this.scope?.retainedDataRoots() ?? []), ...this.retainedRoots(), ...this.budget.retainedValues()])
         );
-      return { args: values, rollback };
+      return { args: values, ...(captured.length === 0 ? {} : {retainedFrom: from}), rollback };
     } catch (error) {
       rollback();
       if (error instanceof SandboxError) this.poison(error);
@@ -1477,7 +1479,10 @@ class RealmState {
     if ([...this.callbacks.keys()].some(callback => {
       const record = this.callbackJournals.get(callback)?.callbacks.record;
       return record === undefined || !this.hostCalls!.pendingPromises.has(record.id);
-    }) || this.guestReferences.size > 0 || this.hostObjects.size > 0)
+    }) || [...this.guestReferences.keys()].some(reference => {
+      const record = this.guestReferenceJournals.get(reference)?.record;
+      return record === undefined || !this.hostCalls!.pendingPromises.has(record.id);
+    }) || this.hostObjects.size > 0)
       throw new TypeError("Realm snapshots require recovery for retained host objects, callbacks and guest references.");
     const queuedPromiseJobs = [...this.resources.queuedPromiseJobs ?? []].filter(promise => {
       if (isSandboxClosure(promise)) {

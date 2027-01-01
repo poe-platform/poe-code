@@ -1,0 +1,103 @@
+{
+  "native": "OpenSCAD 2026.11-RC1 Manifold OFF (six significant digits)",
+  "cases": [
+    {
+      "name": "default",
+      "source": "linear_extrude(height=8,scale=[.75,.6]) rotate(30) square([10,4],center=true);",
+      "slices": 5,
+      "volume": 226.59733689200053,
+      "area": 249.09243391292682
+    },
+    {
+      "name": "fragment count",
+      "source": "linear_extrude(height=8,scale=[.75,.6],$fn=8) rotate(30) square([10,4],center=true);",
+      "slices": 8,
+      "volume": 226.37319671182462,
+      "area": 249.1013183651645
+    },
+    {
+      "name": "fractional fragment count",
+      "source": "linear_extrude(height=8,scale=[.75,.6],$fn=2.5) rotate(30) square([10,4],center=true);",
+      "slices": 2,
+      "volume": 221.64372991442667,
+      "area": 249.2238964534149
+    },
+    {
+      "name": "short extrusion",
+      "source": "linear_extrude(height=1,scale=[.75,.6]) square([10,4],center=true);",
+      "slices": 1,
+      "volume": 28.33333333333333,
+      "area": 90.65593361090752
+    },
+    {
+      "name": "translated X",
+      "source": "linear_extrude(height=10,scale=[.75,.6]) translate([100,0]) square([10,4],center=true);",
+      "slices": 15,
+      "volume": 283.3333206837796,
+      "area": 405.9100383623612
+    },
+    {
+      "name": "translated Y",
+      "source": "linear_extrude(height=10,scale=[.75,.6]) translate([0,100]) square([10,4],center=true);",
+      "slices": 22,
+      "volume": 283.33112340816103,
+      "area": 844.0491350500628
+    },
+    {
+      "name": "fragment size",
+      "source": "linear_extrude(height=8,scale=[.75,.6],$fa=90,$fs=.5) rotate(30) square([10,4],center=true);",
+      "slices": 17,
+      "volume": 226.07570756631466,
+      "area": 249.19134544935008
+    },
+    {
+      "name": "coarse fragments",
+      "source": "linear_extrude(height=8,scale=[.75,.6],$fa=1,$fs=10) rotate(30) square([10,4],center=true);",
+      "slices": 1,
+      "volume": 216.62085299536,
+      "area": 249.3242039417006
+    },
+    {
+      "name": "twisted fragments",
+      "source": "linear_extrude(height=8,scale=[.75,.6],twist=90,$fn=8) rotate(30) square([10,4],center=true);",
+      "slices": 8,
+      "volume": 234.22955978149216,
+      "area": 265.05123430996997
+    },
+    {
+      "name": "twisted default",
+      "source": "linear_extrude(height=8,scale=[.75,.6],twist=90) rotate(30) square([10,4],center=true);",
+      "slices": 6,
+      "volume": 230.86643507276807,
+      "area": 262.6467753357556
+    },
+    {
+      "name": "multiple turns",
+      "source": "linear_extrude(height=8,scale=[.75,.6],twist=720,$fn=8) rotate(30) square([10,4],center=true);",
+      "slices": 16,
+      "volume": 237.48095465701317,
+      "area": 544.3747379430757
+    },
+    {
+      "name": "explicit slice count",
+      "source": "linear_extrude(height=8,scale=[.75,.6],slices=1,$fn=8) rotate(30) square([10,4],center=true);",
+      "slices": 1,
+      "volume": 224.31884758356264,
+      "area": 249.22700551772172
+    },
+    {
+      "name": "uniform taper",
+      "source": "linear_extrude(height=8,scale=.6,$fn=8) rotate(30) square([10,4],center=true);",
+      "slices": 1,
+      "volume": 209.06674710352,
+      "area": 235.8142617068485
+    },
+    {
+      "name": "collapsed end",
+      "source": "linear_extrude(height=8,scale=[1,0]) rotate(30) square([10,4],center=true);",
+      "slices": 5,
+      "volume": 158.61444327431735,
+      "area": 236.94828603939752
+    }
+  ]
+}

@@ -97,8 +97,11 @@ PNG and HTML; explicit object colors override the background material.
 region with polygon contours (`dimension: 2`). It accepts `signal`,
 `maxVertices`, `maxFaces` and `maxOperations`; the default cumulative limits are
 two million vertices, one million faces and twenty million operations,
-including intermediate geometry. Unsupported modeling operations throw an
-explicit error. `meshBounds` and `meshVolume` inspect a generated solid.
+including intermediate geometry. Extrusions with different X and Y scales
+automatically subdivide their nonplanar sides using `$fn` or `$fs`; an explicit
+`slices` value takes precedence. Fine tessellation of large models can require
+higher geometry limits supplied by the caller. Unsupported modeling operations
+throw an explicit error. `meshBounds` and `meshVolume` inspect a generated solid.
 `onDiagnostic` receives source-located geometry warnings and errors. A revolution
 whose profile crosses the rotation axis reports an error and contributes empty
 geometry, preserving the remaining model. Solid Boolean operations repair

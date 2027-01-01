@@ -1326,7 +1326,9 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
       if (scope.flags & 0x200000 && plot.manualScale !== undefined) return plot.manualScale * 4;
       let range = plot.scale;
       while (range < maximum && Number.isFinite(range * 2)) range *= 2;
-      while (maximum > 0 && range / 2 >= maximum) range /= 2;
+      // Stop automatic magnification of negligible signals; retain explicitly
+      // saved smaller scales and the final halving that crosses this threshold.
+      while (maximum > 0 && range > 1e-4 && range / 2 >= maximum) range /= 2;
       return range;
     });
     for (let trace = 0; trace < plots.length; trace++) {

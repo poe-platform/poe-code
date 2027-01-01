@@ -120,3 +120,19 @@ test("does not draw rendered contours in default or explicit preview output", as
     expect(model(await readFuseFile(result.fs,"/model.html")).lineVertices ?? 0).toBe(0);
   }
 });
+
+// Native axis pixels from Cornfield, Starnight and BeforeDawn, with an empty scene.
+test.each([
+  { name: "Cornfield", color: [0,0,0,255] },
+  { name: "Starnight", color: [229,229,229,255] },
+  { name: "BeforeDawn", color: [193,193,193,255] }
+])("uses visible axis colors in $name", async ({name,color}) => {
+  const result = await run(["-o","model.png","-o","model.html","--view=axes","--colorscheme="+name,"--imgsize=80,60","--camera=0,0,100,0,0,0","--projection=o"],{},"cube(0);");
+  try {
+    expect(result.exitCode,result.stderr).toBe(0);
+    const raw = await pngPixels(await readFuseFile(result.fs,"/model.png"));
+    expect([...raw.slice(30*321+1+65*4,30*321+5+65*4)]).toEqual(color);
+    const data = model(await readFuseFile(result.fs,"/model.html"));
+    expect(data).toMatchObject({axesColor:color.map(value=>value/255)});
+  } finally { await result.fs.destroy(); }
+});

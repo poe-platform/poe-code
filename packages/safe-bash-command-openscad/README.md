@@ -50,7 +50,11 @@ scheme in both PNG and HTML. Preview images retain their shaded faces.
 Use `--view=edges`, or the SDK's `edges: true`, to show visible mesh edges.
 Preview mode shows facet boundaries; `--render` also shows the independent
 engine's triangulation, which can differ from native OpenSCAD's triangle layout.
-`--view=` disables an SDK edge setting. These settings apply to PNG and HTML.
+Use `--view=axes`, or the SDK's `axes: true`, to show world coordinate axes and
+a corner orientation indicator. Negative axes are dashed, and solid surfaces
+hide axes behind them. Combine both with `--view=axes,edges`.
+An explicit `--view` replaces SDK view settings; `--view=none` or `--view=`
+disables them. These settings apply to PNG and HTML, including empty images.
 
 The HTML viewer includes its model and works offline in a browser with WebGL.
 Drag to orbit, scroll to zoom, reset the view or save a PNG image.

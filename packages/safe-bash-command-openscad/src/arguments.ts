@@ -11,6 +11,7 @@ export interface Arguments {
   viewAll?: boolean;
   autoCenter?: boolean;
   edges?: boolean;
+  axes?: boolean;
   projection?: "orthographic" | "perspective";
   title?: string;
   colorScheme?: string;
@@ -43,7 +44,7 @@ export const help = `Usage: openscad [options] input.scad
   --projection o|p         Orthographic or perspective view (default p)
   --viewall                Fit the model while retaining camera direction
   --autocenter             Center the model when fitting the camera
-  --view edges             Show visible edges in PNG and HTML
+  --view axes,edges        Show coordinate axes and/or visible mesh edges
   --colorscheme NAME       PNG/HTML palette (default Cornfield), e.g. Metallic
   --title TEXT             Model or HTML title
   -d FILE                  Write Makefile dependencies
@@ -186,8 +187,9 @@ export function parseArguments(args: readonly string[]): Arguments {
       result.projection = projection === "o" || projection === "orthographic" ? "orthographic" : "perspective";
     } else if (!end && name === "--view") {
       const views = value().split(",").filter(Boolean);
-      for (const view of views) if (view !== "edges") throw new Error(`unsupported view '${view}'`);
+      for (const view of views) if (!["edges", "axes", "none"].includes(view)) throw new Error(`unsupported view '${view}'`);
       result.edges = views.includes("edges");
+      result.axes = views.includes("axes");
     } else if (!end && name === "--colorscheme") result.colorScheme = value();
     else if (!end && name === "--title") result.title = value();
     else if (!end && name === "-d") result.dependencies = value();

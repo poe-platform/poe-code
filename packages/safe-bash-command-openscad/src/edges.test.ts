@@ -36,3 +36,27 @@ test("rejects unknown views and invalid SDK edge selection", async () => {
   finally { await result.fs.destroy(); }
   expect(()=>createOpenScadCommand({edges:"true" as unknown as boolean})).toThrow("edges must be a boolean");
 });
+
+test.each([
+  { flags: ["--view=axes"], options: {}, axes: true, edges: false },
+  { flags: [], options: { axes: true }, axes: true, edges: false },
+  { flags: ["--view=axes,edges"], options: {}, axes: true, edges: true },
+  { flags: ["--view=edges"], options: { axes: true }, axes: false, edges: true },
+  { flags: ["--view=none"], options: { axes: true, edges: true }, axes: false, edges: false }
+])("shares world-axis selection between CLI, PNG and HTML: $flags $options", async ({flags,options,axes,edges}) => {
+  const result = await run(flags,options), plain = await run([]);
+  try {
+    expect(result.exitCode,result.stderr).toBe(0);
+    const html = new TextDecoder().decode(await readFuseFile(result.fs,"/model.html")), marker = '<script id="model" type="application/json">', start = html.indexOf(marker)+marker.length;
+    const data = JSON.parse(html.slice(start,html.indexOf("</script>",start)));
+    expect(data.axes).toBe(axes);
+    expect(data.edgeVertices > 0).toBe(edges);
+    const a = await readFuseFile(result.fs,"/model.png"), b = await readFuseFile(plain.fs,"/model.png");
+    expect(a.every((value,index)=>value===b[index])).toBe(!axes&&!edges);
+    expect(await readFuseFile(result.fs,"/model.off")).toEqual(await readFuseFile(plain.fs,"/model.off"));
+  } finally { await result.fs.destroy(); await plain.fs.destroy(); }
+});
+
+test("rejects invalid SDK axis selection", () => {
+  expect(()=>createOpenScadCommand({axes:"true" as unknown as boolean})).toThrow("axes must be a boolean");
+});

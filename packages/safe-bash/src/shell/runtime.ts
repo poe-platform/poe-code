@@ -4224,6 +4224,55 @@ export class Runtime {
       entries[(tail.head + index) % entries.length] = path;
     } finally { await work.flushWork(); }
   }
+  private async expandCompoundEntries(assignment: Extract<ArrayAssignment, { kind: "compound" }>, state: State, io: IO, operation: ArrayOwner, associativePairs: boolean): Promise<Array<{ entry: import("./arrays/syntax.js").ArrayEntry; fields: ShellValue[] }>> {
+    const expandedEntries: Array<{ entry: import("./arrays/syntax.js").ArrayEntry; fields: ShellValue[] }> = [];
+    if (associativePairs) {
+      // The first word selects key/value pairs. Expand each word as a scalar,
+      // including words that the parser recognized as [key]=value entries.
+      const expandPairWord = (word: Word): Promise<ShellValue[]> => {
+        operation.reserve({ metadata: 32 + word.parts.length * 64, slots: word.parts.length + 1, work: word.parts.length + 1 });
+        // Pair lists do not expand literal tildes, braces, or pathname globs.
+        const parts = word.parts.map(part => part.kind === "text" ? { ...part, quoted: true } : part);
+        return this.valueWord({ ...word, parts }, state, io, false);
+      };
+      for (let index = 0; index < assignment.entries.length; index += 2) {
+        const keyEntry = assignment.entries[index]!;
+        const valueEntry = assignment.entries[index + 1];
+        const keyWord = compoundEntryWords.get(keyEntry) ?? keyEntry.value;
+        const valueWord = valueEntry ? compoundEntryWords.get(valueEntry) ?? valueEntry.value : undefined;
+        const key = await this.arrayJoin(operation, await expandPairWord(keyWord), " ");
+        const fields = valueWord ? await expandPairWord(valueWord) : [""];
+        if (shellValueByteLength(key) === 0) {
+          await this.diagnostic(io, "associative array: bad array subscript");
+          continue;
+        }
+        operation.reserve({ metadata: 160, slots: 4, work: 4 });
+        const part: WordPart = { kind: "text", value: shellValueText(key), quoted: true };
+        if (typeof key !== "string") invokedValues.set(part, key);
+        expandedEntries.push({ entry: {
+          index: { decimal: part.value, source: part.value, word: { offset: keyWord.offset, parts: [part] } },
+          value: valueWord ?? keyWord,
+        }, fields });
+      }
+    } else for (const entry of assignment.entries) {
+      const original = compoundEntryWords.get(entry);
+      let expandedEntry = false;
+      if (entry.index && original && state.braceexpand !== false && original.parts.some(part => part.kind === "text" && !part.quoted && part.value.includes("{"))) {
+        for await (const expanded of expandBraces(original, this.budget, this.signal)) {
+          if (expanded === original) break;
+          expandedEntry = true;
+          const fields = await this.valueWord(expanded, state, io, true, false, false, false, undefined, false, false);
+          operation.reserve({ metadata: 32, slots: 1, work: 1 });
+          expandedEntries.push({ entry: { value: expanded }, fields });
+        }
+      }
+      if (expandedEntry) continue;
+      const fields = await this.valueWord(entry.value, state, io, entry.index === undefined, false, false, false, undefined, false, entry.index === undefined, entry.index === undefined ? undefined : 0);
+      operation.reserve({ metadata: 32, slots: 1, work: 1 });
+      expandedEntries.push({ entry, fields });
+    }
+    return expandedEntries;
+  }
   tryFastArrayAssignmentSync(..._args: any[]): boolean { return false; }
   async arrayAssignment(assignment: ArrayAssignment, state: State, io: IO, declaration?: "readonly", origin: "assignment" | "declaration" | "local" | "printf" | "read" | "dynamic" = "assignment", associative?: boolean, skipSyncFastPath = false): Promise<void> {
     const dynamic = origin === "dynamic";
@@ -4323,7 +4372,7 @@ export class Runtime {
       }
       // Word expansion can mutate this binding. Finish it before taking the
       // publication snapshot, and choose the append cursor from the new maximum.
-      const expandedEntries: Array<{ entry: import("./arrays/syntax.js").ArrayEntry; fields: ShellValue[] }> = [];
+      let expandedEntries: Array<{ entry: import("./arrays/syntax.js").ArrayEntry; fields: ShellValue[] }> = [];
       let elementFields: ShellValue[] | undefined;
       let attributedElement: ShellValue | undefined;
       if (assignment.kind === "element") {
@@ -4354,50 +4403,8 @@ export class Runtime {
             ?? (selectedKey === undefined && selectedIndex === 0 ? state.variables[name] : undefined) ?? "" : undefined;
           attributedElement = await this.attributeValue(state, name, concatShellValues(elementFields, io[valueScope]), io, "assignment", previous);
         }
-      } else if (associativePairs) {
-        // The first word selects key/value pairs. Expand each word as a scalar,
-        // including words that the parser recognized as [key]=value entries.
-        const expandPairWord = (word: Word): Promise<ShellValue[]> => {
-          operation.reserve({ metadata: 32 + word.parts.length * 64, slots: word.parts.length + 1, work: word.parts.length + 1 });
-          // Pair lists do not expand literal tildes, braces, or pathname globs.
-          const parts = word.parts.map(part => part.kind === "text" ? { ...part, quoted: true } : part);
-          return this.valueWord({ ...word, parts }, state, io, false);
-        };
-        for (let index = 0; index < assignment.entries.length; index += 2) {
-          const keyEntry = assignment.entries[index]!;
-          const valueEntry = assignment.entries[index + 1];
-          const keyWord = compoundEntryWords.get(keyEntry) ?? keyEntry.value;
-          const valueWord = valueEntry ? compoundEntryWords.get(valueEntry) ?? valueEntry.value : undefined;
-          const key = await this.arrayJoin(operation, await expandPairWord(keyWord), " ");
-          const fields = valueWord ? await expandPairWord(valueWord) : [""];
-          if (shellValueByteLength(key) === 0) {
-            await this.diagnostic(io, "associative array: bad array subscript");
-            continue;
-          }
-          operation.reserve({ metadata: 160, slots: 4, work: 4 });
-          const part: WordPart = { kind: "text", value: shellValueText(key), quoted: true };
-          if (typeof key !== "string") invokedValues.set(part, key);
-          expandedEntries.push({ entry: {
-            index: { decimal: part.value, word: { offset: keyWord.offset, parts: [part] } },
-            value: valueWord ?? keyWord,
-          }, fields });
-        }
-      } else for (const entry of assignment.entries) {
-        const original = compoundEntryWords.get(entry);
-        let expandedEntry = false;
-        if (entry.index && original && state.braceexpand !== false && original.parts.some(part => part.kind === "text" && !part.quoted && part.value.includes("{"))) {
-          for await (const expanded of expandBraces(original, this.budget, this.signal)) {
-            if (expanded === original) break;
-            expandedEntry = true;
-            const fields = await this.valueWord(expanded, state, io, true, false, false, false, undefined, false, false);
-            operation.reserve({ metadata: 32, slots: 1, work: 1 });
-            expandedEntries.push({ entry: { value: expanded }, fields });
-          }
-        }
-        if (expandedEntry) continue;
-        const fields = await this.valueWord(entry.value, state, io, entry.index === undefined, false, false, false, undefined, false, entry.index === undefined, entry.index === undefined ? undefined : 0);
-        operation.reserve({ metadata: 32, slots: 1, work: 1 });
-        expandedEntries.push({ entry, fields });
+      } else {
+        expandedEntries = await this.expandCompoundEntries(assignment, state, io, operation, !!associativePairs);
       }
       if (name === "DIRSTACK" && !state.dirstackDisabled && !local && !dynamic && assignment.kind === "compound") {
         // Compound writes expand against the original stack and replace only
@@ -12023,6 +12030,10 @@ export class Runtime {
               new Set([...disabled, "n"]));
             if (compound) {
               if (saved) {
+                // A prefix snapshot becomes a local snapshot here: restore its
+                // readonly flag as well as its value when the function returns.
+                const typed = typedSavedVariables.get(saved);
+                if (typed?.scalarLegacy) typedSavedVariables.set(saved, { ...typed, scalarLegacy: false });
                 locals!.set(targetName, saved);
                 if (shadowReadonly) state.readonlyVariables?.delete(targetName);
               }
@@ -12715,24 +12726,39 @@ export class Runtime {
       if (!literal) discardDirectories();
       if (assignment) {
         if (compounds) {
+          let associative: boolean | undefined;
+          for (let index = argumentOffset; index < fields.length; index++) {
+            const option = shellValueText(fields[index]!);
+            if ((!option.startsWith("-") && !option.startsWith("+")) || option === "--") break;
+            if (option.startsWith("+")) continue;
+            if (option.includes("A")) associative = true;
+            else if (option.includes("a") && associative === undefined) associative = false;
+          }
+          const name = this.findReferenceName(state, assignment.name) ?? assignment.name;
+          const current = arrayStore(state)?.get(name);
           // Direct compound initializers fail during expansion, before any
           // declaration operands run. Function declarations remain recoverable.
-          if (state.functionDepth === 0) {
-            let associative: boolean | undefined;
-            for (let index = argumentOffset; index < fields.length; index++) {
-              const option = shellValueText(fields[index]!);
-              if ((!option.startsWith("-") && !option.startsWith("+")) || option === "--") break;
-              if (option.startsWith("+")) continue;
-              if (option.includes("A")) associative = true;
-              else if (option.includes("a") && associative === undefined) associative = false;
-            }
-            const name = this.findReferenceName(state, assignment.name) ?? assignment.name;
-            const current = arrayStore(state)?.get(name);
-            if (associative !== undefined && current && current.associative !== associative) {
-              throw new FatalCommandFailure(`${name}: cannot convert ${current.associative ? "associative to indexed" : "indexed to associative"} array`, 1);
-            }
+          if (state.functionDepth === 0 && associative !== undefined && current && current.associative !== associative) {
+            throw new FatalCommandFailure(`${name}: cannot convert ${current.associative ? "associative to indexed" : "indexed to associative"} array`, 1);
           }
-          compounds.set(fields.length - argumentOffset, assignment);
+          if (assignment.kind === "compound") {
+            // Expand in operand order, before scalar declarations publish values.
+            // Retain fields as literal words so publication cannot split or replay them.
+            const operation = this.arrayExpansionOwner(state, io);
+            const pairs = (associative ?? current?.associative) && assignment.entries.length > 0 && !assignment.entries[0]!.index;
+            const expanded = await this.expandCompoundEntries(assignment, state, io, operation, !!pairs);
+            const entries: import("./arrays/syntax.js").ArrayEntry[] = [];
+            for (const { entry, fields } of expanded) {
+              for (const value of entry.index ? [concatShellValues(fields, io[valueScope])] : fields) {
+                operation.reserve({ metadata: 160, slots: 4, work: 4 });
+                entries.push({ ...entry, value: { offset: entry.value.offset, parts: [{
+                  kind: "text", value: shellValueText(value), quoted: true,
+                  ...(typeof value === "string" ? {} : { byteValue: value }),
+                }] } });
+              }
+            }
+            compounds.set(fields.length - argumentOffset, { ...assignment, entries });
+          } else compounds.set(fields.length - argumentOffset, assignment);
         } else {
           let associative: boolean | undefined;
           if (fields[argumentOffset - 1] === "readonly") {

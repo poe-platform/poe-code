@@ -13,7 +13,7 @@ import { getFunctionRealmPrototype, registerRealmPrototype } from "../function-r
 import { sandboxGetProperty } from "../guest-proxy-get.js";
 import { createIntrinsicObject, getSandboxPrototype, materializeFunctionProperties, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype } from "../object-model.js";
 import { retainValues } from "../resources.js";
-import { objectToPrimitive, sandboxString, type PrimitiveConversionState } from "../string-coercion.js";
+import { objectToPrimitive, type PrimitiveConversionState } from "../string-coercion.js";
 import { createSandboxTemporalZonedDateTime, isSandboxTemporalZonedDateTime, temporalZonedDateTimeFields, type TemporalZonedDateTimeFields } from "../temporal-zoned-date-time.js";
 import { parseTemporalTimeZoneString } from "../temporal-time-zone-string.js";
 import { createSandboxClosure, type SandboxClosure, type SandboxValue } from "../values.js";
@@ -258,28 +258,38 @@ export function createTemporalZonedDateTimeConstructor(realmBudget: Budget, inst
   const getTimeZoneTransition = createSandboxClosure({ guest: true, sandbox: true, name: "getTimeZoneTransition", length: 1,
     call: async ([input], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-      const fields = temporalZonedDateTimeFields(context?.thisValue);
-      let current: SandboxValue;
-      let result: SandboxValue;
-      const release = retainValues(budget, () => [fields, input, current, result]);
+      const fields = temporalZonedDateTimeFields(context?.thisValue), frame = context?.reflectionFrame;
+      const state = (frame?.state ?? {phase: "direction"}) as {
+        phase: "direction" | "install"; field?: TemporalFieldState;
+        result?: SandboxValue; lookup?: {value?: SandboxValue; depth?: number};
+      };
+      if (frame !== undefined) frame.state = state;
+      const release = retainValues(budget, () => [fields, input, state]);
       try {
-        if (typeof input === "string") current = input;
-        else {
-          if (input === null || typeof input !== "object") throw new TypeError("Transition direction requires a string or options object.");
-          current = await sandboxGetProperty(input, "direction", input, budget, context);
+        if (state.phase === "direction") {
+          if (typeof input !== "string" && (input === null || typeof input !== "object"))
+            throw new TypeError("Transition direction requires a string or options object.");
+          const field = state.field ??= {phase: "get", cursor: 0};
+          if (typeof input === "string" && field.phase === "get") {field.current = input; field.phase = "convert";}
+          const direction = await readTemporalInputOption(input, "direction", budget, context, field);
+          if (direction === undefined) throw new RangeError("Transition direction is required.");
+          if (direction !== "next" && direction !== "previous") throw new RangeError("Invalid transition direction.");
+          const transition = new Backend.ZonedDateTime(fields.epochNanoseconds, fields.timeZone, fields.calendar).getTimeZoneTransition(direction);
+          state.result = transition === null ? null : createSandboxTemporalZonedDateTime({ ...fields, epochNanoseconds: transition.epochNanoseconds });
+          delete state.field;
+          state.phase = "install";
         }
-        if (current === undefined) throw new RangeError("Transition direction is required.");
-        const direction = await sandboxString(current, budget, context);
-        if (direction !== "next" && direction !== "previous") throw new RangeError("Invalid transition direction.");
-        const transition = new Backend.ZonedDateTime(fields.epochNanoseconds, fields.timeZone, fields.calendar).getTimeZoneTransition(direction);
-        if (transition === null) return null;
-        result = createSandboxTemporalZonedDateTime({ ...fields, epochNanoseconds: transition.epochNanoseconds });
-        setSandboxPrototype(result, prototype, budget);
-        createDataCheckpoint(budget, context)(result, 0, true);
-        return result;
+        if (state.result === null) return null;
+        setSandboxPrototype(state.result as object, prototype, budget, true, state.lookup ??= {});
+        createDataCheckpoint(budget, context)(state.result!, 0, true);
+        return state.result!;
+      } catch (error) {
+        if (frame?.state === state && isFatalSandboxError(error) && error.budget === "stringLength") resumableBudgetErrors.add(error);
+        throw error;
       } finally { release(); }
     }
   });
+  reflectionMethods.set(getTimeZoneTransition, "Temporal.ZonedDateTime.getTimeZoneTransition");
   Object.defineProperty(prototype, "getTimeZoneTransition", { value: getTimeZoneTransition, writable: true, configurable: true });
   methods.push(getTimeZoneTransition);
   const round = createSandboxClosure({ guest: true, sandbox: true, name: "round", length: 1,

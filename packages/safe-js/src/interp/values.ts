@@ -1568,6 +1568,83 @@ function initializeDataMeasurement(
     }
   }
 
+  function* promiseReferences(value: SandboxPromise): Generator<unknown, void> {
+    const asyncOwner = asyncFunctionResultOwners.get(value);
+    if (asyncOwner !== undefined) yield asyncOwner;
+    const importGroup = promiseImportGroups.get(value);
+    if (importGroup !== undefined) yield importGroup;
+    const atomicWait = atomicWaitStates.get(value);
+    if (atomicWait !== undefined) {
+      usage += 4;
+      yield atomicWait.view;
+    }
+    const generatorOwner = asyncGeneratorRequestOwners.get(value);
+    if (generatorOwner !== undefined) yield generatorOwner;
+    const invocation = hostCallInvocations.get(value);
+    if (invocation !== undefined) {
+      yield invocation.capability;
+      yield invocation.output;
+      yield invocation.args;
+      for (const frame of invocation.nested ?? []) {
+        yield frame.source;
+        yield "status" in frame ? frame.value : frame.execution;
+      }
+      for (const callback of invocation.callbacks)
+        if (callback !== undefined) yield "pending" in callback ? callback.pending : callback.value;
+    }
+    const settlement = promiseStates.get(value);
+    if (settlement !== undefined && settlement.status !== "pending" && settlement.value !== undefined) yield settlement.value;
+    const importedSnapshot = importedPromiseSnapshots.get(value);
+    if (importedSnapshot?.ok) yield importedSnapshot.state.value;
+    const importedProperties = importedPromisePropertySnapshots.get(value);
+    if (importedProperties !== undefined) yield importedProperties;
+    const continuation = promiseContinuations.get(value);
+    if (continuation?.kind === "capability" && continuation.resolution !== undefined) {
+      yield continuation.resolution.value;
+      yield continuation.resolution.frame as unknown as SandboxValue;
+    }
+    else if (continuation?.kind === "reaction") {
+      yield continuation.settlement?.value;
+      if (continuation.call !== undefined) {
+        yield continuation.call.callee; yield continuation.call.thisValue;
+        yield continuation.call.args; yield continuation.call.frame;
+        yield continuation.call.consumer; yield continuation.call.property;
+        yield continuation.call.proxyTarget; yield continuation.call.newTarget;
+        yield continuation.call.constructThis; yield continuation.call.construction;
+        yield continuation.call.sourceReference;
+      }
+      yield continuation.source;
+      yield continuation.onFulfilled;
+      yield continuation.onRejected;
+      const close = continuation.iterator?.close;
+      yield continuation.iterator?.lookup;
+      if (close !== undefined) {
+        if (!("kind" in close)) yield close.retainedValue;
+        else {
+          let iterator = close;
+          while (iterator.kind === "async-from-sync") iterator = iterator.inner;
+          if (iterator.kind !== "unsupported") yield iterator.value;
+          if (iterator.kind === "guest") yield iterator.next;
+        }
+      }
+      if (continuation.capability !== undefined) {
+        yield continuation.capability.promise;
+        yield continuation.capability.resolve;
+        yield continuation.capability.reject;
+      }
+      if (continuation.aggregate !== undefined) yield continuation.aggregate;
+    }
+    for (const reaction of promiseReactionResults.get(value) ?? []) yield reaction;
+    for (const producer of promiseProducers.get(value) ?? []) yield producer;
+    for (const key of Reflect.ownKeys(getPromiseProperties(value))) {
+      const descriptor = Object.getOwnPropertyDescriptor(getPromiseProperties(value), key)!;
+      usage += typeof key === "string" ? key.length + 1 : 1;
+      if (typeof key === "symbol") yield key;
+      if ("value" in descriptor) yield descriptor.value;
+      else for (const closure of retainedAccessorClosures(descriptor)) yield closure;
+    }
+  }
+
   function* regexReferences(value: SandboxRegex, lastIndex: SandboxValue): Generator<unknown, void> {
     yield lastIndex;
     for (const key of Reflect.ownKeys(getRegexProperties(value))) {
@@ -2295,76 +2372,16 @@ function initializeDataMeasurement(
         }
         if (isSandboxPromise(value)) {
           onPromiseMeasured?.(value);
-          visit(asyncFunctionResultOwners.get(value), depth + 1);
-          visit(promiseImportGroups.get(value), depth + 1);
-          const atomicWait = atomicWaitStates.get(value);
-          if (atomicWait !== undefined) {
-            usage += 4;
-            visit(atomicWait.view, depth + 1);
-          }
-          visit(asyncGeneratorRequestOwners.get(value), depth + 1);
-          const invocation = hostCallInvocations.get(value);
-          if (invocation !== undefined) {
-            visit(invocation.capability, depth + 1);
-            visit(invocation.output, depth + 1);
-            visit(invocation.args, depth + 1);
-            for (const frame of invocation.nested ?? []) {
-              visit(frame.source, depth + 1);
-              visit("status" in frame ? frame.value : frame.execution, depth + 1);
-            }
-            for (const callback of invocation.callbacks)
-              if (callback !== undefined) visit("pending" in callback ? callback.pending : callback.value, depth + 1);
-          }
           const settlement = promiseStates.get(value);
-          if (settlement !== undefined && settlement.status !== "pending") visit(settlement.value, depth + 1);
-          const importedSnapshot = importedPromiseSnapshots.get(value);
-          if (importedSnapshot?.ok) visit(importedSnapshot.state.value, depth + 1);
-          visit(importedPromisePropertySnapshots.get(value), depth + 1);
-          const continuation = promiseContinuations.get(value);
-          if (continuation?.kind === "capability" && continuation.resolution !== undefined) {
-            visit(continuation.resolution.value, depth + 1);
-            visit(continuation.resolution.frame as unknown as SandboxValue, depth + 1);
-          }
-          else if (continuation?.kind === "reaction") {
-            visit(continuation.settlement?.value, depth + 1);
-            if (continuation.call !== undefined) {
-              visit(continuation.call.callee, depth + 1); visit(continuation.call.thisValue, depth + 1);
-              visit(continuation.call.args, depth + 1); visit(continuation.call.frame, depth + 1);
-              visit(continuation.call.consumer, depth + 1); visit(continuation.call.property, depth + 1);
-              visit(continuation.call.proxyTarget, depth + 1); visit(continuation.call.newTarget, depth + 1);
-              visit(continuation.call.constructThis, depth + 1); visit(continuation.call.construction, depth + 1);
-              visit(continuation.call.sourceReference, depth + 1);
-            }
-            visit(continuation.source, depth + 1);
-            visit(continuation.onFulfilled, depth + 1);
-            visit(continuation.onRejected, depth + 1);
-            const close = continuation.iterator?.close;
-            visit(continuation.iterator?.lookup, depth + 1);
-            if (close !== undefined) {
-              if (!("kind" in close)) visit(close.retainedValue, depth + 1);
-              else {
-                let iterator = close;
-                while (iterator.kind === "async-from-sync") iterator = iterator.inner;
-                if (iterator.kind !== "unsupported") visit(iterator.value, depth + 1);
-                if (iterator.kind === "guest") visit(iterator.next, depth + 1);
-              }
-            }
-            if (continuation.capability !== undefined) {
-              visit(continuation.capability.promise, depth + 1);
-              visit(continuation.capability.resolve, depth + 1);
-              visit(continuation.capability.reject, depth + 1);
-            }
-            if (continuation.aggregate !== undefined) visit(continuation.aggregate, depth + 1);
-          }
-          for (const reaction of promiseReactionResults.get(value) ?? []) visit(reaction, depth + 1);
-          for (const producer of promiseProducers.get(value) ?? []) visit(producer, depth + 1);
-          for (const key of Reflect.ownKeys(getPromiseProperties(value))) {
-            const descriptor = Object.getOwnPropertyDescriptor(getPromiseProperties(value), key)!;
-            usage += typeof key === "string" ? key.length + 1 : 1;
-            if (typeof key === "symbol") visit(key, depth + 1);
-            if ("value" in descriptor) visit(descriptor.value, depth + 1);
-            else for (const closure of retainedAccessorClosures(descriptor)) visit(closure, depth + 1);
-          }
+          const settledValue = settlement?.status === "pending" ? undefined : settlement?.value;
+          // A scalar promise without retained owners or properties needs no walk.
+          if ((settledValue == null || typeof settledValue === "number" || typeof settledValue === "boolean") &&
+              !asyncFunctionResultOwners.has(value) && !promiseImportGroups.has(value) && !atomicWaitStates.has(value) &&
+              !asyncGeneratorRequestOwners.has(value) && !hostCallInvocations.has(value) &&
+              !importedPromiseSnapshots.has(value) && !importedPromisePropertySnapshots.has(value) &&
+              !promiseContinuations.has(value) && !promiseReactionResults.has(value) && !promiseProducers.has(value) &&
+              Reflect.ownKeys(getPromiseProperties(value)).length === 0) break entry;
+          appendContinuation(undefined, depth + 1, undefined, undefined, undefined, undefined, promiseReferences(value));
           break entry;
         }
         if (isSandboxRegex(value)) {

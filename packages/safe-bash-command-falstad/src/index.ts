@@ -11,6 +11,7 @@ export type FalstadLimits = CircuitLimits;
 export interface FalstadCommandsOptions {
   readonly limits?: Partial<FalstadLimits>;
   readonly replace?: boolean;
+  readonly drawingStyle?: { readonly styleSvg: (svg: string) => string };
 }
 
 export function createFalstadCommand(options: FalstadCommandsOptions = {}): CommandDefinition {
@@ -58,7 +59,7 @@ export function createFalstadCommand(options: FalstadCommandsOptions = {}): Comm
             // Follow completed time after adaptive reductions, preserving full steps across subtraction roundoff.
             state = simulation.step(time === 0 || remaining >= circuit.timeStep - roundoff ? circuit.timeStep : remaining);
           }
-          const rendered = format === "svg" ? renderCircuit(circuit, state, { theme, limits }) : JSON.stringify(state) + "\n";
+          const rendered = format === "svg" ? renderCircuit(circuit, state, { theme, limits, ...(options.drawingStyle && { drawingStyle: options.drawingStyle }) }) : JSON.stringify(state) + "\n";
           const result = new TextEncoder().encode(rendered);
           if (result.length > limits.maxOutputBytes) throw new Error("circuit output byte limit exceeded");
           await yieldTurn(context.signal);

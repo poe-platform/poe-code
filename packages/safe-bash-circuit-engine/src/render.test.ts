@@ -243,3 +243,31 @@ test("stacked resistor values stay outside all resistor bodies", () => {
     for (const row of [240, 272, 304, 336]) expect(x + 18 <= 430 || x - 18 >= 466 || y + 3 <= row - 6 || y - 12 >= row + 6).toBe(true);
   }
 });
+
+test("drawing styles receive the complete escaped SVG without changing circuit state", () => {
+  const circuit = parseCircuit("r 0 0 100 0 0 1000\nx 0 -30 100 -30 4 16 <clock>&");
+  const state = new CircuitSimulation(circuit).snapshot();
+  const before = JSON.stringify({ circuit, state });
+  const original = renderCircuit(circuit, state);
+  const inputs: string[] = [];
+  const drawingStyle = Object.freeze({ styleSvg(svg: string) { inputs.push(svg); return svg + "<!-- styled -->"; } });
+  expect(renderCircuit(circuit, state, { drawingStyle })).toBe(original + "<!-- styled -->");
+  expect(inputs).toEqual([original]);
+  expect(inputs[0]).toContain("&lt;clock&gt;&amp;");
+  expect(inputs[0]).toContain('aria-label="Circuit simulation"');
+  expect(inputs[0]).toContain('data-element="0"');
+  expect(renderCircuit(circuit, state, { drawingStyle: Object.freeze({ styleSvg: (svg: string) => svg }) })).toBe(original);
+  expect(JSON.stringify({ circuit, state })).toBe(before);
+});
+
+test("drawing style output must fit the UTF-8 byte budget", () => {
+  const circuit = parseCircuit("r 0 0 100 0 0 1000");
+  const state = new CircuitSimulation(circuit).snapshot();
+  const original = renderCircuit(circuit, state);
+  const suffix = "<!-- 漢字 -->";
+  const drawingStyle = Object.freeze({ styleSvg: (svg: string) => svg + suffix });
+  const maxOutputBytes = new TextEncoder().encode(original + suffix).length;
+  expect(() => renderCircuit(circuit, state, { drawingStyle, limits: { maxOutputBytes: maxOutputBytes - 1 } })).toThrow("output byte limit");
+  expect(renderCircuit(circuit, state, { drawingStyle, limits: { maxOutputBytes } })).toBe(original + suffix);
+  expect(() => renderCircuit(circuit, state, { drawingStyle: { styleSvg: () => "" }, limits: { maxOutputBytes: 5 } })).toThrow("output byte limit");
+});

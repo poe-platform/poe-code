@@ -25,7 +25,7 @@ with an independently installed `@poe-platform/safe-bash` shell, as above.
 | `--help` | Show usage |
 
 `createFalstadCommand`, `createFalstadCommands`, and `falstadCommands` accept
-`{ limits?, replace? }`. Input, output, nodes, matrix size, steps and solver work
+`{ limits?, replace?, drawingStyle? }`. Input, output, nodes, matrix size, steps and solver work
 are bounded. Files and streams use Safe Bash's supplied filesystem, cancellation
 signal, and output budget. The command never launches a host process.
 
@@ -40,6 +40,11 @@ preview.play();
 preview.pause();
 preview.dispose();
 ```
+
+`mountCircuit` and the command factories accept an optional `drawingStyle` with a
+readonly `styleSvg(svg: string): string` callback. The renderer applies it to each
+complete SVG, including live frames, and checks the styled output byte limit.
+Omitting it preserves the original output; JSON measurements are unaffected.
 
 The host supplies controls. The preview renders SVG, pauses frame scheduling when
 the document is hidden, and removes its owned DOM/listeners on disposal. Call

@@ -5,6 +5,7 @@ export type { Circuit, CircuitState, CircuitLimits, CircuitRenderOptions } from 
 export interface CircuitPreviewOptions {
   readonly theme?: "light" | "dark";
   readonly paused?: boolean;
+  readonly drawingStyle?: { readonly styleSvg: (svg: string) => string };
 }
 export interface CircuitPreview {
   play(): void;
@@ -19,7 +20,7 @@ export function mountCircuit(container: HTMLElement, source: string, options: Ci
   simulation.step();
   const document = container.ownerDocument, window = document.defaultView;
   if (!window) throw new Error("circuit preview requires a browser window");
-  const renderOptions: CircuitRenderOptions = { theme: options.theme ?? "light" };
+  const renderOptions: CircuitRenderOptions = { theme: options.theme ?? "light", ...(options.drawingStyle && { drawingStyle: options.drawingStyle }) };
   const drawing = document.createElement("div");
   drawing.setAttribute("data-circuit-preview", "");
   drawing.style.cssText = "display:flex;align-items:center;justify-content:center;width:100%;height:100%;min-height:0;overflow:auto";

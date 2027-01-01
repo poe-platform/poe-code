@@ -194,3 +194,31 @@ test("runs a virtual shell script through the published shell plugin", async () 
     expect(state.elements[1].current).toBeCloseTo(0.0025, 9);
   } finally { await shell.dispose(); }
 });
+
+test("host drawing style reaches SVG stdout and files while leaving JSON unchanged", async () => {
+  const original = await run();
+  const styleSvg = vi.fn((svg: string) => svg + "<!-- styled -->");
+  const drawingStyle = Object.freeze({ styleSvg });
+  expect(await run(source, [], { drawingStyle })).toMatchObject({ exitCode: 0, stderr: "", stdout: original.stdout + "<!-- styled -->" });
+  const file = await run(source, ["-o", "drawing.svg"], { drawingStyle });
+  expect(file).toMatchObject({ exitCode: 0, stderr: "", stdout: "" });
+  expect(new TextDecoder().decode(await readFuseFile(file.fs, "/drawing.svg"))).toBe(original.stdout + "<!-- styled -->");
+  expect(styleSvg.mock.calls).toEqual([[original.stdout], [original.stdout]]);
+  const json = await run(source, ["--format", "json"], { drawingStyle });
+  expect(json).toMatchObject({ exitCode: 0, stderr: "", stdout: (await run(source, ["--format", "json"])).stdout });
+  expect(styleSvg).toHaveBeenCalledTimes(2);
+});
+
+test("oversized styled SVG writes neither stdout nor the output file", async () => {
+  const original = await run();
+  const suffix = "<!-- 漢字 -->";
+  const options = {
+    drawingStyle: Object.freeze({ styleSvg: (svg: string) => svg + suffix }),
+    limits: { maxOutputBytes: new TextEncoder().encode(original.stdout + suffix).length - 1 }
+  };
+  for (const args of [[], ["-o", "input.falstad"]]) {
+    const result = await run(source, args, options);
+    expect(result).toMatchObject({ exitCode: 1, stdout: "", stderr: expect.stringContaining("output byte limit") });
+    expect(new TextDecoder().decode(await readFuseFile(result.fs, "/input.falstad"))).toBe(source);
+  }
+});

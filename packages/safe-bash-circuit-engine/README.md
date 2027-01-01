@@ -25,7 +25,11 @@ const svg = renderCircuit(circuit, state, { theme: "dark" });
 | `new CircuitSimulation(circuit, limits?)` | Independent electrical simulation |
 | `step(timeStep?)` / `advance(seconds)` | A snapshot with time, terminal voltages/currents, branch voltage/current, integrated charge and bounded scope history |
 | `snapshot()` / `reset()` | Read a copy of state or restore initial conditions |
-| `renderCircuit(circuit, state, { theme?, limits? })` | Standalone, escaped SVG |
+| `renderCircuit(circuit, state, { theme?, limits?, drawingStyle? })` | Standalone, escaped SVG |
+
+`drawingStyle` accepts `{ readonly styleSvg: (svg: string) => string }`. It receives
+the complete escaped SVG once; omitting it preserves the original output. Styled
+output must also fit `maxOutputBytes`.
 
 Capacitors start at their saved voltage (`vd` in XML). `reset()` clears their
 integration history and restores the configured reset voltage (`iv` in XML,

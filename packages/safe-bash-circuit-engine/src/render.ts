@@ -7,6 +7,7 @@ import { scopeMeasurement } from "./scope-measurement.js";
 
 export interface CircuitRenderOptions {
   readonly theme?: "light" | "dark";
+  readonly drawingStyle?: { readonly styleSvg: (svg: string) => string };
   readonly limits?: Partial<CircuitLimits>;
 }
 
@@ -1298,5 +1299,9 @@ export function renderCircuit(circuit: Circuit, state: CircuitState, options: Ci
     emit("</g>");
   }
   emit("</svg>");
-  return parts.join("");
+  const svg = parts.join("");
+  if (!options.drawingStyle) return svg;
+  const styled = options.drawingStyle.styleSvg(svg);
+  if (styled !== svg && new TextEncoder().encode(styled).length > limits.maxOutputBytes) throw new Error("circuit output byte limit exceeded");
+  return styled;
 }

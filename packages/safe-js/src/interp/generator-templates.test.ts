@@ -33,14 +33,15 @@ describe("generator template substitutions", () => {
   it.each([false, true])("keeps template state across realm calls until resume=%s or disposal", async (resume) => {
     const budget = new Budget({ dataSize: 14000 });
     const realm = createRealm({ budget });
+    const realmRoots = [...budget.retainedValues()];
     try {
       expect(await realm.evaluate("function* g(){return `${'b'.repeat(2000)}${yield 'pause'}`}const gen=g();return gen.next()"))
         .toMatchObject({ ok: true, returnValue: { value: "pause", done: false } });
-      expect([...budget.retainedValues()].length).toBeGreaterThan(0);
+      expect([...budget.retainedValues()]).toContain("b".repeat(2000));
       if (resume) {
         expect(await realm.evaluate("return gen.next('ok').value.length"))
           .toMatchObject({ ok: true, returnValue: 2002 });
-        expect([...budget.retainedValues()]).toEqual([]);
+        expect([...budget.retainedValues()]).toEqual(realmRoots);
       }
     } finally {
       await realm.close();

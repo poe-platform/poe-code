@@ -114,6 +114,8 @@ export interface ShellSessionArraySnapshot {
   readonly kind: "indexed" | "associative";
   /** Null retains an array slot whose value was cleared by getopts. */
   readonly elements: Readonly<Record<string, ShellSessionValue | null>>;
+  /** Associative element keys and keyOrder encode raw bytes as hex; absent in older text-only snapshots. */
+  readonly keyEncoding?: "hex" | undefined;
   /** Associative traversal order; older snapshots use elements property order. */
   readonly keyOrder?: readonly string[] | undefined;
   readonly assigned?: boolean | undefined;

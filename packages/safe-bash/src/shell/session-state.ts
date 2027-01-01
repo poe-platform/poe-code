@@ -1,5 +1,5 @@
 import { directoryStackEntries } from "./directory-stack.js";
-import { bytesToHex } from "../byte-encoding.js";
+import { bytesToHex, encodeBytes } from "../byte-encoding.js";
 import { VariableAttributes } from "./variable-attributes.js";
 import { numericIndex, type ArrayIndex } from "./arrays/syntax.js";
 import { shellValueByteLength, shellValueBytes, shellValueFromBytes, shellValueRetainedBytes, shellValueText, type ShellValue } from "../contracts/value.js";
@@ -51,8 +51,9 @@ function deferArrayRestore(binding: IndexedBinding, snapshot: ShellSessionArrayS
       signal.throwIfAborted();
       const value = snapshot.elements[key];
       if (value === undefined) continue;
+      const keyValue = snapshot.keyEncoding === "hex" ? shellValueFromBytes(encodeBytes(key, "hex")) : key;
       const index = binding.associative
-        ? binding.resolveOrInsertKeySync(bytesToHex(shellValueBytes(key)), key, shellValueByteLength(key))
+        ? binding.resolveOrInsertKeySync(snapshot.keyEncoding === "hex" ? key : bytesToHex(shellValueBytes(keyValue)), keyValue, shellValueByteLength(keyValue))
         : numericIndex({ source: key, decimal: key });
       if (index === undefined || index < 0) continue;
       const token = value === null ? undefined : readValues.get(index) ?? restoreToken(value);
@@ -170,11 +171,11 @@ export function captureShellSessionState(state: State, exitCode: number): ShellS
       const elements: Record<string, ShellSessionValue | null> = {};
       const keyOrder: string[] = [];
       if (binding.associative) {
-        for (const entry of binding.keys.values()) {
+        for (const [key, entry] of binding.keys) {
           const val = binding.values.get(entry.index);
           if (val !== undefined) {
-            elements[entry.text.value] = val.text === undefined ? null : captureValue(val.text.shellValue);
-            keyOrder.push(entry.text.value);
+            elements[key] = val.text === undefined ? null : captureValue(val.text.shellValue);
+            keyOrder.push(key);
           }
         }
       } else {
@@ -186,7 +187,7 @@ export function captureShellSessionState(state: State, exitCode: number): ShellS
       const snapshot: ShellSessionArraySnapshot = Object.freeze({
         kind: binding.associative ? "associative" : "indexed",
         elements: Object.freeze(elements),
-        ...(binding.associative ? { keyOrder: Object.freeze(keyOrder) } : {}),
+        ...(binding.associative ? { keyEncoding: "hex" as const, keyOrder: Object.freeze(keyOrder) } : {}),
         assigned: binding.assigned,
       });
       capturedArraySnapshots.set(snapshot, binding.maximum);
@@ -749,7 +750,9 @@ export async function restoreShellSessionState(
           for (const key of arr.keyOrder ?? Object.keys(arr.elements)) {
             const val = arr.elements[key];
             if (val === undefined) continue;
-            const index = await binding.keyIndex(key, operation, budget.signal, true);
+            if (arr.keyEncoding === "hex" && key.length / 2 > budget.limits.maxExpansionBytes) budget.fail("maxExpansionBytes");
+            const keyValue = arr.keyEncoding === "hex" ? shellValueFromBytes(encodeBytes(key, "hex")) : key;
+            const index = await binding.keyIndex(keyValue, operation, budget.signal, true);
             if (index !== undefined) {
               const token = val === null ? undefined : await valueToken(binding.owner, restoreValue(val, budget), budget.signal);
               try {

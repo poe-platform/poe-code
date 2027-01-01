@@ -340,7 +340,7 @@ export class IndexedBinding {
     return { index, pendingKey: { identity, index, text, admission } };
   }
 
-  resolveOrInsertKeySync(identity: string, keyText: string, keyByteLen: number): ArrayIndex {
+  resolveOrInsertKeySync(identity: string, keyValue: ShellValue, keyByteLen: number): ArrayIndex {
     const existing = this.keys.get(identity);
     if (existing) return existing.index;
     const index = arrayIndexValue(BigInt(this.maximum) + 1n);
@@ -348,7 +348,8 @@ export class IndexedBinding {
     let text: OwnedText;
     try {
       this.owner.chargeWork(keyByteLen);
-      text = new OwnedText(keyText, keyByteLen, this.owner.reserve({ payload: keyByteLen, metadata: 32, work: 4 }));
+      const metadata = 32 + (typeof keyValue === "string" ? 0 : shellValueRetainedBytes(keyValue) - keyByteLen);
+      text = new OwnedText(keyValue, keyByteLen, this.owner.reserve({ payload: keyByteLen, metadata, work: 4 }));
     } catch (error) {
       admission.release();
       throw error;

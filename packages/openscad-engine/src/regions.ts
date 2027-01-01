@@ -3,7 +3,7 @@ import type { Matrix, Region, Vec2 } from "./mesh.js";
 import { exactIntersection } from "./segment-intersection.js";
 import { exactBooleanRegion } from "./exact-regions.js";
 
-interface Segment { a: Vec2; b: Vec2; cuts: number[] }
+interface Segment { a: Vec2; b: Vec2; cuts: { t: number; point: Vec2 }[] }
 interface WindingIndex { min: number; max: number; edges?: Segment[]; children?: [WindingIndex, WindingIndex] }
 const cross = (a: Vec2, b: Vec2): number => a[0] * b[1] - a[1] * b[0];
 const subtract = (a: Vec2, b: Vec2): Vec2 => [a[0] - b[0], a[1] - b[1]];
@@ -190,13 +190,13 @@ function* arrangeRegion(operation: "union" | "difference" | "intersection", left
     const a = contour[i]!, b = contour[(i + 1) % contour.length]!;
     if (a[0] !== b[0] || a[1] !== b[1]) {
       budget.allocate(2, 0);
-      const segment = { a, b, cuts: [0, 1] };
+      const segment = { a, b, cuts: [{ t: 0, point: a }, { t: 1, point: b }] };
       segments.push(segment); operands[side]!.push(segment);
     }
   }
-  const addCut = (segment: Segment, t: number): void => {
+  const addCut = (segment: Segment, t: number, point: Vec2): void => {
     const distance = epsilon / Math.hypot(segment.b[0] - segment.a[0], segment.b[1] - segment.a[1]);
-    if (t > distance && t < 1 - distance) { budget.allocate(1, 0); segment.cuts.push(t); }
+    if (t > distance && t < 1 - distance) { budget.allocate(1, 0); segment.cuts.push({ t, point }); }
   };
   budget.allocate(segments.length, 0);
   const ordered = segments.map((segment, index) => ({ segment, index, min: Math.min(segment.a[0], segment.b[0]), max: Math.max(segment.a[0], segment.b[0]), low: Math.min(segment.a[1], segment.b[1]), high: Math.max(segment.a[1], segment.b[1]) }));
@@ -221,12 +221,22 @@ function* arrangeRegion(operation: "union" | "difference" | "intersection", left
         parameters = exact;
       }
       const [t, s] = parameters;
-      if (t >= 0 && t <= 1 && s >= 0 && s <= 1) { addCut(a, t); addCut(b, s); }
+      if (t >= 0 && t <= 1 && s >= 0 && s <= 1) {
+        const point = t === 0 ? [...a.a] as Vec2 : t === 1 ? [...a.b] as Vec2
+          : s === 0 ? [...b.a] as Vec2 : s === 1 ? [...b.b] as Vec2 : pointAt(a, t);
+        // Both edges share one intersection. Constant coordinates are exact:
+        // interpolating the other edge can move a clipping boundary across zero.
+        for (const axis of [0, 1] as const) {
+          if (a.a[axis] === a.b[axis]) point[axis] = a.a[axis];
+          else if (b.a[axis] === b.b[axis]) point[axis] = b.a[axis];
+        }
+        addCut(a, t, point); addCut(b, s, point);
+      }
     } else if (Math.abs(cross(w, u)) <= epsilon * Math.hypot(...u)) {
       const axis = Math.abs(u[0]) > Math.abs(u[1]) ? 0 : 1;
-      if (u[axis]) for (const point of [b.a, b.b]) addCut(a, (point[axis] - a.a[axis]) / u[axis]);
+      if (u[axis]) for (const point of [b.a, b.b]) addCut(a, (point[axis] - a.a[axis]) / u[axis], point);
       const other = Math.abs(v[0]) > Math.abs(v[1]) ? 0 : 1;
-      if (v[other]) for (const point of [a.a, a.b]) addCut(b, (point[other] - b.a[other]) / v[other]);
+      if (v[other]) for (const point of [a.a, a.b]) addCut(b, (point[other] - b.a[other]) / v[other], point);
     }
   }
   const edges = new Map<string, [number, number]>();
@@ -236,10 +246,10 @@ function* arrangeRegion(operation: "union" | "difference" | "intersection", left
     return operation === "union" ? a || b : operation === "difference" ? a && !b : a && b;
   };
   for (const segment of segments) {
-    segment.cuts.sort((a, b) => a - b);
+    segment.cuts.sort((a, b) => a.t - b.t);
     for (let i = 0; i + 1 < segment.cuts.length; i++) {
       if (budget.step()) yield;
-      const a = pointAt(segment, segment.cuts[i]!), b = pointAt(segment, segment.cuts[i + 1]!);
+      const a = segment.cuts[i]!.point, b = segment.cuts[i + 1]!.point;
       const dx = b[0] - a[0], dy = b[1] - a[1], length = Math.hypot(dx, dy);
       if (length <= epsilon) continue;
       const midpoint: Vec2 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];

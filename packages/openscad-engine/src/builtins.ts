@@ -5,7 +5,7 @@ import { randomNumbers } from "./random.js";
 export interface Builtin {
   parameters: readonly string[];
   variadic?: boolean;
-  evaluate: (args: ScadValue[], allocate: (count: number) => void, warn: (message: string) => void, names?: readonly (string | undefined)[]) => ScadValue | Generator<void, ScadValue>;
+  evaluate: (args: ScadValue[], allocate: (count: number) => void, warn: (message: string) => void, names?: readonly (string | undefined)[]) => ScadValue | Generator<void | Promise<void>, ScadValue>;
 }
 
 const unaryMath: Readonly<Record<string, (value: number) => number>> = {

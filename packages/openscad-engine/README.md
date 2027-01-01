@@ -34,7 +34,8 @@ const geometry = await buildGeometry(scene, { fonts });
   SVG supports paths, curves, strokes, transforms, internal references and
   selection by ID or Inkscape layer, with OpenSCAD's closed-path fill rules.
 - ASCII DXF drawings with lines, arcs, circles, ellipses, polylines, layers and
-  transformed block instances, including origin, scale and centering controls.
+  transformed block instances, including origin, scale and centering controls;
+  `dxf_dim()` measurements and `dxf_cross()` reference points for driving model dimensions.
 - 3MF model packages with ZIP/ZIP64 containers, material colors, build items
   and nested component transforms; 3MF export retains model colors.
 - Text outlines with bundled Liberation Sans, Serif and Mono fonts in regular,
@@ -73,6 +74,13 @@ they are not tessellated meshes yet. Ordinary variables keep OpenSCAD's scope
 and assignment rules; `defines` supplies explicit top-level values. To load
 libraries, supply `filename`, `readFile: (path) => Promise<Uint8Array>` and,
 optionally, `libraryPaths`. File loading never falls back to the host filesystem.
+
+`dxf_dim()` reads named linear, aligned, angular, radius, diameter and ordinate
+dimensions. `dxf_cross()` returns the intersection of the first two lines on the
+selected layer. Both resolve drawing filenames beside the calling SCAD source,
+support `layer`, `origin` and `scale`, and use your `readFile` callback. Repeated
+measurements reuse the drawing; reads share the source-byte and file-count limits
+with includes and fonts. Unused conditional branches do not read drawings.
 
 Evaluation defaults to ten million steps, 128 nested non-tail calls, one million
 generated values, 100,000 scene nodes and 16 MiB of diagnostic/echo output.

@@ -4,6 +4,10 @@ import { cosDegrees, sinDegrees, fragments } from "./math.js";
 import type { Region, Vec2 } from "./mesh.js";
 import { booleanRegion } from "./regions.js";
 import type { ScadValue } from "./values.js";
+import type { Builtin } from "./builtins.js";
+import type { SourceLocation } from "./ast.js";
+import type { LoadedSources } from "./sources.js";
+import { resolvePath } from "./files.js";
 
 interface Entity { type: string; groups: [number, string][] }
 interface Path { points: Vec2[]; closed: boolean }
@@ -24,7 +28,7 @@ function validNumbers(entity: Entity): boolean {
     || value !== "" && Number.isFinite(Number(value)));
 }
 
-function* entities(source: string, budget: GeometryBudget): Generator<void, Entity[]> {
+function* entities(source: string, budget: Pick<GeometryBudget, "step" | "allocate">): Generator<void, Entity[]> {
   if (budget.step(source.length)) yield;
   if (source.startsWith("AutoCAD Binary DXF")) throw new TypeError("Binary DXF is not supported");
   const result: Entity[] = [];
@@ -45,6 +49,67 @@ function* entities(source: string, budget: GeometryBudget): Generator<void, Enti
     else if (current) { budget.allocate(1, 0); current.groups.push([code, value]); }
   }
   return result;
+}
+
+/** Measurements share the drawing parser and the source loader's read limits. */
+export function dxfBuiltins(readFile: LoadedSources["readFile"], location: () => SourceLocation, step: (cost?: number) => boolean): Readonly<Record<string, Builtin>> {
+  const cache = new Map<string, Entity[]>();
+  return Object.fromEntries(["dxf_dim", "dxf_cross"].map(operation => [operation, {
+    parameters: operation === "dxf_dim" ? ["file", "layer", "origin", "scale", "name"] : ["file", "layer", "origin", "scale"],
+    *evaluate([file, layer, origin, scale, name], allocate, warn): Generator<void | Promise<void>, ScadValue> {
+      if (typeof file !== "string" || !file) { warn(`${operation}() requires a filename`); return undefined; }
+      const site = location(), slash = site.file.lastIndexOf("/");
+      const path = resolvePath(slash < 0 ? "." : site.file.slice(0, slash) || "/", file);
+      const budget = { step, allocate: (vertices: number, faces: number): void => allocate(vertices + faces) };
+      let records = cache.get(path);
+      if (!records) {
+        let bytes: Uint8Array | undefined;
+        yield readFile(path, site).then(value => { bytes = value; });
+        if (!bytes) { warn(`Can't open DXF file '${file}'`); return undefined; }
+        records = yield* entities(new TextDecoder().decode(bytes), budget);
+        cache.set(path, records);
+      }
+      const offset: Vec2 = Array.isArray(origin) && origin.length === 2 && origin.every(n => typeof n === "number" && Number.isFinite(n)) ? origin as Vec2 : [0, 0];
+      const factor = typeof scale === "number" && Number.isFinite(scale) ? scale : 1;
+      const point = (entity: Entity, code: number): Vec2 => [(numeric(entity, code) - offset[0]) * factor, (numeric(entity, code + 10) - offset[1]) * factor];
+      const lines: [Vec2, Vec2][] = [];
+      let section = "";
+      for (const entity of records) {
+        if (step(entity.groups.length + 1)) yield;
+        if (entity.type === "SECTION") section = field(entity, 2) ?? "";
+        if (entity.type === "ENDSEC") section = "";
+        if (section !== "ENTITIES" || typeof layer === "string" && layer !== "" && field(entity, 8) !== layer) continue;
+        if (operation === "dxf_dim" && entity.type === "DIMENSION" && (typeof name !== "string" || name === "" || field(entity, 1) === name)) {
+          allocate(8);
+          const type = numeric(entity, 70), a = point(entity, 13), b = point(entity, 14);
+          switch (type & 7) {
+            case 0: { const angle = numeric(entity, 50); return Math.abs((b[0] - a[0]) * cosDegrees(angle) + (b[1] - a[1]) * sinDegrees(angle)); }
+            case 1: return Math.hypot(b[0] - a[0], b[1] - a[1]);
+            case 2: {
+              allocate(4);
+              const c = point(entity, 10), d = point(entity, 15);
+              return Math.abs(Math.atan2(a[1] - b[1], a[0] - b[0]) - Math.atan2(d[1] - c[1], d[0] - c[0])) * 180 / Math.PI;
+            }
+            case 3: case 4: { allocate(4); const c = point(entity, 10), d = point(entity, 15); return Math.hypot(c[0] - d[0], c[1] - d[1]); }
+            case 6: return a[type & 64 ? 0 : 1];
+          }
+        }
+        if (operation === "dxf_cross" && entity.type === "LINE") {
+          allocate(6); lines.push([point(entity, 10), point(entity, 11)]);
+          if (lines.length === 2) {
+            const [[a, b], [c, d]] = lines as [[Vec2, Vec2], [Vec2, Vec2]];
+            const u: Vec2 = [b[0] - a[0], b[1] - a[1]], v: Vec2 = [d[0] - c[0], d[1] - c[1]];
+            const determinant = u[0] * v[1] - u[1] * v[0];
+            if (!determinant) break;
+            const t = ((c[0] - a[0]) * v[1] - (c[1] - a[1]) * v[0]) / determinant;
+            allocate(2); return [a[0] + u[0] * t, a[1] + u[1] * t];
+          }
+        }
+      }
+      warn(operation === "dxf_dim" ? `Can't find dimension '${typeof name === "string" ? name : ""}' in DXF file '${file}'` : `Can't find cross in DXF file '${file}'`);
+      return undefined;
+    }
+  } satisfies Builtin]));
 }
 
 /** Separate only across empty bounding-box gaps. Nested and intersecting paths

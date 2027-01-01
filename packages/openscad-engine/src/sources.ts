@@ -1,4 +1,4 @@
-import { ScadSyntaxError, type Statement } from "./ast.js";
+import { ScadSyntaxError, type SourceLocation, type Statement } from "./ast.js";
 import { parseScad, type ParseOptions } from "./parser.js";
 import { resolvePath, readFileWithSignal } from "./files.js";
 
@@ -13,6 +13,7 @@ export interface LoadedSources {
   statements: Statement[];
   imports: Map<Statement, Statement[]>;
   fonts: Map<string, Uint8Array>;
+  readFile: (filename: string, location: SourceLocation) => Promise<Uint8Array | undefined>;
 }
 
 /** OpenSCAD also treats a standalone legacy Latin-1 NBSP byte as whitespace. */
@@ -32,6 +33,7 @@ export async function loadSources(source: string, options: SourceOptions): Promi
   const imports = new Map<Statement, Statement[]>();
   const fonts = new Map<string, Uint8Array>();
   const cache = new Map<string, Statement[]>();
+  const files = new Map<string, Uint8Array>();
   const filename = options.filename ?? "<input>";
   let totalBytes = new TextEncoder().encode(source).byteLength;
   const maxBytes = options.maxSourceBytes ?? 16 * 1024 * 1024;
@@ -41,6 +43,24 @@ export async function loadSources(source: string, options: SourceOptions): Promi
     if (!Number.isSafeInteger(value) || value < 0) throw new RangeError(`${name} must be a nonnegative safe integer`);
   const statements = parseScad(source, options);
   cache.set(filename, statements);
+
+  async function readFile(path: string, location: SourceLocation): Promise<Uint8Array | undefined> {
+    if (files.has(path)) return files.get(path);
+    if (!options.readFile) return undefined;
+    if (files.size + 1 >= maxFiles) throw new ScadSyntaxError("source file limit exceeded", location);
+    let bytes: Uint8Array;
+    try { bytes = await readFileWithSignal(options.readFile, path, options.signal); }
+    catch (error) {
+      options.signal?.throwIfAborted();
+      if (error && typeof error === "object" && "code" in error && error.code === "ENOENT") return undefined;
+      throw error;
+    }
+    options.signal?.throwIfAborted();
+    totalBytes += bytes.byteLength;
+    if (totalBytes > maxBytes) throw new ScadSyntaxError("source byte limit exceeded", location);
+    files.set(path, bytes);
+    return bytes;
+  }
 
   async function visit(statements: readonly Statement[], stack: readonly string[]): Promise<void> {
     for (const statement of statements) {
@@ -56,19 +76,8 @@ export async function loadSources(source: string, options: SourceOptions): Promi
           if (statement.kind === "use" && fonts.has(path)) { found = true; break; }
           let document = cache.get(path);
           if (!document && options.readFile) {
-            if (cache.size + fonts.size >= maxFiles) throw new ScadSyntaxError("source file limit exceeded", statement.location);
-            let bytes: Uint8Array;
-            try {
-              bytes = await readFileWithSignal(options.readFile, path, options.signal);
-            }
-            catch (error) {
-              options.signal?.throwIfAborted();
-              if (error && typeof error === "object" && "code" in error && error.code === "ENOENT") continue;
-              throw error;
-            }
-            options.signal?.throwIfAborted();
-            totalBytes += bytes.byteLength;
-            if (totalBytes > maxBytes) throw new ScadSyntaxError("source byte limit exceeded", statement.location);
+            const bytes = await readFile(path, statement.location);
+            if (!bytes) continue;
             if (statement.kind === "use" && [".ttf", ".otf"].some(extension => path.toLowerCase().endsWith(extension))) {
               fonts.set(path, bytes); found = true; break;
             }
@@ -86,5 +95,5 @@ export async function loadSources(source: string, options: SourceOptions): Promi
     }
   }
   await visit(statements, [filename]);
-  return { statements, imports, fonts };
+  return { statements, imports, fonts, readFile };
 }

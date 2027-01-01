@@ -1,10 +1,11 @@
 import { searchBuiltin } from "./search.js";
 import { type Argument, type Diagnostic, type Expression, type Parameter, type SourceLocation, type Statement } from "./ast.js";
 import { builtins, type Builtin } from "./builtins.js";
+import { dxfBuiltins } from "./dxf.js";
 import { fontBuiltins } from "./font-builtins.js";
 import { OpenTypeFont } from "./opentype.js";
 import { geometryParameters, type SceneNode } from "./scene.js";
-import { loadSources, type SourceOptions } from "./sources.js";
+import { loadSources, type LoadedSources, type SourceOptions } from "./sources.js";
 import { binary, formatValue, objectMember, rangeValues, truth, valueType, type ScadFunction, type ScadObject, type ScadValue, type Scope } from "./values.js";
 
 export interface EvaluateOptions extends SourceOptions {
@@ -87,7 +88,7 @@ class Evaluator {
   private readonly libraries = new Map<Statement[], Scope>();
   private textFonts?: OpenTypeFont[];
   private readonly moduleNames: string[] = [];
-  private readonly builtins: Readonly<Record<string, Builtin>> = {
+  private readonly builtins: Record<string, Builtin> = {
     ...builtins,
     search: searchBuiltin(() => this.tick(this.location), message => this.warn(message)),
     ...fontBuiltins(() => this.textFonts ??= [...this.result.fonts.values()].map(bytes => new OpenTypeFont(bytes)), () => this.tick(this.location)),
@@ -117,11 +118,12 @@ class Evaluator {
     this.maxOutputBytes = options.maxOutputBytes ?? 16 * 1024 * 1024;
   }
 
-  private tick(location: SourceLocation): boolean {
+  private tick(location: SourceLocation, cost = 1): boolean {
     this.location = location;
     this.options.signal?.throwIfAborted();
-    if (++this.steps > this.maxSteps) throw new ScadEvaluationError("evaluation step limit exceeded", location);
-    return this.steps % 4096 === 0;
+    this.steps += cost;
+    if (this.steps > this.maxSteps) throw new ScadEvaluationError("evaluation step limit exceeded", location);
+    return this.steps % 4096 < cost;
   }
 
   private allocate = (count: number): void => {
@@ -151,7 +153,11 @@ class Evaluator {
     return undefined;
   }
 
-  *run(statements: Statement[]): Generator<void, Evaluation> {
+  *run(sources: LoadedSources): Generator<void | Promise<void>, Evaluation> {
+    const { statements } = sources;
+    this.imports = sources.imports;
+    this.result.fonts = sources.fonts;
+    Object.assign(this.builtins, dxfBuiltins(sources.readFile, () => this.location, cost => this.tick(this.location, cost)));
     const globals = this.globals;
     for (const [name, value] of Object.entries({ PI: Math.PI, $fn: 0, $fa: 12, $fs: 2, $t: this.options.time ?? 0, $preview: this.options.preview ?? false,
       $vpt: [0, 0, 0], $vpr: [55, 0, 25], $vpd: 140, $vpf: 22.5 })) globals.values.set(name, value);
@@ -173,7 +179,7 @@ class Evaluator {
     }
   }
 
-  private *prepare(statements: readonly Statement[], scope: Scope, root = false, parameters?: ReadonlySet<string>): Generator<void, Statement[]> {
+  private *prepare(statements: readonly Statement[], scope: Scope, root = false, parameters?: ReadonlySet<string>): Generator<void | Promise<void>, Statement[]> {
     const flat: Statement[] = [];
     for (const statement of flattened(statements, this.imports, this.diagnostic)) {
       if (this.tick(statement.location)) yield;
@@ -219,7 +225,7 @@ class Evaluator {
     return flat;
   }
 
-  private *scope(statements: readonly Statement[], parent: Scope, dynamic: Scope, root = false, parameters?: ReadonlySet<string>): Generator<void, SceneNode[]> {
+  private *scope(statements: readonly Statement[], parent: Scope, dynamic: Scope, root = false, parameters?: ReadonlySet<string>): Generator<void | Promise<void>, SceneNode[]> {
     const scope = newScope(parent, dynamic);
     const flat = yield* this.prepare(statements, scope, root, parameters);
     const result: SceneNode[] = [];
@@ -227,13 +233,13 @@ class Evaluator {
     return result;
   }
 
-  private *arguments(args: readonly Argument[], scope: Scope): Generator<void, { name?: string; value: ScadValue }[]> {
+  private *arguments(args: readonly Argument[], scope: Scope): Generator<void | Promise<void>, { name?: string; value: ScadValue }[]> {
     const values: { name?: string; value: ScadValue }[] = [];
     for (const argument of args) values.push({ ...(argument.name === undefined ? {} : { name: argument.name }), value: yield* this.expression(argument.value, scope) });
     return values;
   }
 
-  private *parameters(parameters: readonly Parameter[], args: readonly Argument[], caller: Scope, definition: Scope, receiver?: ScadObject): Generator<void, Scope> {
+  private *parameters(parameters: readonly Parameter[], args: readonly Argument[], caller: Scope, definition: Scope, receiver?: ScadObject): Generator<void | Promise<void>, Scope> {
     const scope = newScope(definition, caller);
     const values = yield* this.arguments(args, caller);
     const supplied = new Map<string, ScadValue>();
@@ -257,7 +263,7 @@ class Evaluator {
     return scope;
   }
 
-  private *invoke(fn: ScadFunction, args: readonly Argument[], caller: Scope): Generator<void, ScadValue> {
+  private *invoke(fn: ScadFunction, args: readonly Argument[], caller: Scope): Generator<void | Promise<void>, ScadValue> {
     if (++this.callDepth > this.maxCallDepth) throw new ScadEvaluationError("call depth limit exceeded", this.location);
     try {
       let scope = yield* this.parameters(fn.parameters, args, caller, fn.scope, fn.receiver);
@@ -289,7 +295,7 @@ class Evaluator {
     } finally { this.callDepth--; }
   }
 
-  private *bindings(bindings: readonly Argument[], scope: Scope, previous?: Scope): Generator<void, Scope> {
+  private *bindings(bindings: readonly Argument[], scope: Scope, previous?: Scope): Generator<void | Promise<void>, Scope> {
     const local = newScope(scope);
     if (previous) local.values = new Map(previous.values);
     const assigned = new Set<string>();
@@ -302,7 +308,7 @@ class Evaluator {
     return local;
   }
 
-  private *callable(expression: Expression, scope: Scope): Generator<void, ScadValue> {
+  private *callable(expression: Expression, scope: Scope): Generator<void | Promise<void>, ScadValue> {
     if (expression.kind === "identifier") {
       for (let current: Scope | undefined = scope; current; current = current.parent) {
         const fn = current.functions.get(expression.name);
@@ -316,7 +322,7 @@ class Evaluator {
     return yield* this.expression(expression, scope);
   }
 
-  private *call(fn: ScadValue, arguments_: readonly Argument[], scope: Scope, callee: Expression): Generator<void, ScadValue> {
+  private *call(fn: ScadValue, arguments_: readonly Argument[], scope: Scope, callee: Expression): Generator<void | Promise<void>, ScadValue> {
     const location = callee.location;
     if (fn && typeof fn === "object" && !Array.isArray(fn)) {
       if (fn.kind === "function") return yield* this.invoke(fn, arguments_, scope);
@@ -339,6 +345,7 @@ class Evaluator {
           if (name.startsWith("$") && !(i in values)) values[i] = lookup(scope, name)?.value;
         }
         const warn = (message: string): void => this.warn(message, location);
+        this.location = location;
         const result = builtin.variadic ? builtin.evaluate(args.map(argument => argument.value), this.allocate, warn, args.map(argument => argument.name)) : builtin.evaluate(values, this.allocate, warn);
         return result && typeof result === "object" && "next" in result ? yield* result : result;
       }
@@ -373,11 +380,11 @@ class Evaluator {
     yield value;
   }
 
-  private *comprehension(expression: Expression, scope: Scope): Generator<void, ScadValue[]> {
+  private *comprehension(expression: Expression, scope: Scope): Generator<void | Promise<void>, ScadValue[]> {
     if (expression.kind === "for") {
       const result: ScadValue[] = [];
       for (const iteration of this.iterations(expression.bindings, scope)) {
-        if (iteration === undefined) { yield; continue; }
+        if (iteration === undefined || iteration instanceof Promise) { yield iteration; continue; }
         for (const item of yield* this.comprehension(expression.body, iteration)) result.push(item);
       }
       return result;
@@ -411,7 +418,7 @@ class Evaluator {
     return [yield* this.expression(expression, scope)];
   }
 
-  private *iterations(bindings: readonly Argument[], scope: Scope, index = 0): Generator<void | Scope> {
+  private *iterations(bindings: readonly Argument[], scope: Scope, index = 0): Generator<void | Promise<void> | Scope> {
     const binding = bindings[index];
     if (!binding) { yield scope; return; }
     for (const value of this.iterable(yield* this.expression(binding.value, scope))) {
@@ -423,7 +430,7 @@ class Evaluator {
     }
   }
 
-  private *expression(expression: Expression, scope: Scope): Generator<void, ScadValue> {
+  private *expression(expression: Expression, scope: Scope): Generator<void | Promise<void>, ScadValue> {
     if (this.tick(expression.location)) yield;
     if (++this.expressionDepth > 512) throw new ScadEvaluationError("expression depth limit exceeded", expression.location);
     try {
@@ -494,7 +501,7 @@ class Evaluator {
     } finally { this.expressionDepth--; }
   }
 
-  private *statement(statement: Statement, scope: Scope): Generator<void, SceneNode[]> {
+  private *statement(statement: Statement, scope: Scope): Generator<void | Promise<void>, SceneNode[]> {
     if (this.tick(statement.location)) yield;
     if (statement.kind === "if") {
       const selected = truth(yield* this.expression(statement.condition, scope)) ? statement.then : statement.otherwise;
@@ -512,11 +519,11 @@ class Evaluator {
     return children.length > 1 || children[0]?.modifiers.includes("%") ? [this.scene("union", {}, children, statement)] : children;
   }
 
-  private *moduleCall(statement: Extract<Statement, { kind: "call" }>, scope: Scope): Generator<void, SceneNode[]> {
+  private *moduleCall(statement: Extract<Statement, { kind: "call" }>, scope: Scope): Generator<void | Promise<void>, SceneNode[]> {
     if (statement.name === "for" || statement.name === "intersection_for") {
       const children: SceneNode[] = [];
       for (const iteration of this.iterations(statement.arguments, scope)) {
-        if (iteration === undefined) { yield; continue; }
+        if (iteration === undefined || iteration instanceof Promise) { yield iteration; continue; }
         for (const child of yield* this.scope(statement.children, iteration, iteration)) children.push(child);
       }
       return statement.name === "for" && children.length ? children : [this.scene(statement.name === "for" ? "union" : "intersection", {}, children, statement)];
@@ -604,15 +611,13 @@ export async function evaluateScad(source: string, options: EvaluateOptions = {}
     if (statement.kind === "assignment") evaluator.definitions.add(statement);
     else if (statement.kind !== "empty") throw new ScadEvaluationError("-D requires a variable assignment", statement.location);
   }
-  evaluator.imports = sources.imports;
-  evaluator.result.fonts = sources.fonts;
-  const execution = evaluator.run(sources.statements);
+  const execution = evaluator.run(sources);
   try {
     for (;;) {
       options.signal?.throwIfAborted();
       const step = execution.next();
       if (step.done) return step.value;
-      await new Promise<void>(resolve => setTimeout(resolve, 0));
+      await (step.value ?? new Promise<void>(resolve => setTimeout(resolve, 0)));
     }
   } finally { execution.return(evaluator.result); }
 }

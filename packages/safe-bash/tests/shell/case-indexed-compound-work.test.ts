@@ -6,7 +6,7 @@ import { ArrayFailure } from "../../src/shell/arrays/ledger.js";
 import { StateMonitor } from "../../src/shell/arrays/state.js";
 import { setup } from "./helpers.js";
 
-for (const attribute of ["", "i", "u", "l"]) {
+for (const attribute of ["", "i", "u", "l", "x", "t", "ux", "lt"]) {
   for (const stride of [1, 9]) {
     for (const mode of ["suffix", "existing", "new"]) {
       test(`compound -a${attribute} ${mode} stride ${stride} stages only changed cells`, async t => {
@@ -31,8 +31,8 @@ for (const attribute of ["", "i", "u", "l"]) {
           }).join("; ");
           const result = await session.exec(`${updates}; say "\${#a[@]} \${a[${mode === "existing" ? 0 : -1}]} \${a[${(size - 1) * stride}]}"`);
           // GNU Bash 5.2: suffix/new writes grow by four; index zero is replaced.
-          const changed = attribute === "i" ? "3" : attribute === "u" ? "MIX3" : attribute === "l" ? "mix3" : "MiX3";
-          const sibling = attribute === "i" ? `${size - 1}` : `${attribute === "u" ? "V" : "v"}${size - 1}`;
+          const changed = attribute === "i" ? "3" : attribute.includes("u") ? "MIX3" : attribute.includes("l") ? "mix3" : "MiX3";
+          const sibling = attribute === "i" ? `${size - 1}` : `${attribute.includes("u") ? "V" : "v"}${size - 1}`;
           assert.equal(result.exitCode, 0, result.stderr);
           assert.equal(result.stderr, "");
           assert.equal(result.stdout, `${size + (mode === "existing" ? 0 : 4)} ${changed} ${sibling}\n`);

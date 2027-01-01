@@ -88,6 +88,24 @@ function* encode(geometry: Geometry, options: ExportOptions, budget: GeometryBud
     for (const face of geometry.faces) for (const triangle of yield* triangulateFace(geometry, face, budget)) mesh.faces.push(triangle);
     if (options.format === "3mf") return yield* export3mf(mesh, maximum, budget);
     if (options.format === "stl") {
+      budget.allocate(mesh.vertices.length, 0);
+      const vertices: Vec3[] = [];
+      for (const point of mesh.vertices) {
+        if (budget.step()) yield;
+        const rounded = point.map(Math.fround) as Vec3;
+        if (!rounded.every(Number.isFinite)) throw new RangeError("non-finite binary STL coordinate");
+        vertices.push(rounded);
+      }
+      mesh.vertices = vertices;
+      let retained = 0;
+      for (const face of mesh.faces) {
+        if (budget.step()) yield;
+        const [a,b,c] = face.vertices.map(index => vertices[index]!) as [Vec3,Vec3,Vec3];
+        // Quantization can collapse a valid double-precision triangle. Its
+        // facet would have no surface in this format and no valid normal.
+        if (cross(subtract(b,a), subtract(c,a)).some(value => value !== 0)) mesh.faces[retained++] = face;
+      }
+      mesh.faces.length = retained;
       const size = 84 + mesh.faces.length * 50;
       if (size > maximum) throw new RangeError("output byte limit exceeded");
       const output = new Uint8Array(size), view = new DataView(output.buffer);

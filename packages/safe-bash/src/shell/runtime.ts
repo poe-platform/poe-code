@@ -4488,8 +4488,8 @@ export class Runtime {
           ? assignment.append && (current.associative
             ? !state.variableAttributes?.get(name)?.includes("i") && expandedEntries.length === 1 && !!expandedEntries[0]!.entry.index
             : !state.variableAttributes?.get(name) && expandedEntries.every(({ entry }) => !entry.index))
-          : current.associative ? selectedKey !== undefined && (!state.variableAttributes?.get(name)?.includes("i") || attributedElement !== undefined)
-            : selectedIndex !== undefined && attributedElement !== undefined);
+          : (current.associative ? selectedKey !== undefined : selectedIndex !== undefined)
+            && (!state.variableAttributes?.get(name)?.includes("i") || attributedElement !== undefined));
       const pendingInPlace: Array<{ index: ArrayIndex; token: import("./arrays/bindings.js").OwnedText; slot: Admission }> = [];
       const pendingKeys: Array<{
         identity: string;

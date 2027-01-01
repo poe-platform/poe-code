@@ -190,6 +190,7 @@ export function createTemporalPlainMonthDayConstructor(realmBudget: Budget, plai
       } finally { release(); }
     }
   });
+  reflectionMethods.set(equals, "Temporal.PlainMonthDay.equals");
   Object.defineProperty(prototype, "equals", { value: equals, writable: true, configurable: true });
   methods.push(from, equals);
   for (const name of ["toString", "toJSON"] as const) {

@@ -15,7 +15,7 @@ import { readTemporalInputField, readTemporalInputOption, type TemporalInputStat
 
 export async function readTemporalPlainMonthDay(input: SandboxValue, options: SandboxValue, budget: Budget, context?: SandboxCallContext, baseFields?: TemporalPlainMonthDayFields) {
   const frame = context?.reflectionFrame;
-  const saved = frame?.operation === "Temporal.PlainMonthDay.from" || frame?.operation === "Temporal.PlainMonthDay.with" ? frame : undefined;
+  const saved = frame?.operation === "Temporal.PlainMonthDay.from" || frame?.operation === "Temporal.PlainMonthDay.with" || frame?.operation === "Temporal.PlainMonthDay.equals" ? frame : undefined;
   const state = (saved?.state ?? {phase: "init", index: 0, cursor: 0, normalized: Object.create(null)}) as TemporalInputState<TemporalPlainMonthDayFields>;
   if (saved !== undefined) saved.state = state as unknown as SandboxValue;
   const normalized = state.normalized;

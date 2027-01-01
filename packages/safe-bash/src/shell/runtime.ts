@@ -12392,7 +12392,8 @@ export class Runtime {
                 : `unset: ${name}: bad array subscript`);
               status = 1; continue;
             }
-            if (scalar && index !== 0 && !elementReference) {
+            if (scalar && index !== 0) {
+              if (elementReference) continue;
               await this.diagnostic(context, `unset: ${base}: not an array variable`);
               status = 1;
               continue;

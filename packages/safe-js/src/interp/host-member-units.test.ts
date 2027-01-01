@@ -1,3 +1,4 @@
+import {materializeFunctionProperties} from "./object-model.js";
 import { expect, it, vi } from "vitest";
 import { Budget } from "./budget.js";
 import {
@@ -14,6 +15,7 @@ import {
 } from "./host-capabilities.js";
 import {
   createSandboxClosure,
+  isSandboxClosure,
   measureSandboxData,
   reconcileCompiledValues,
   type SandboxValue
@@ -171,7 +173,7 @@ it("preserves UTF-16 alias charges and fixed indexed/named headers after definit
   definition.indexed = undefined;
   definition.named = undefined;
   expect(measureHostObjectData(guest)).toBe(57);
-  expect(measureSandboxData([guest])).toBe(58);
+  expect(measureSandboxData([guest])).toBe(59);
   expect(read).not.toHaveBeenCalled();
 });
 
@@ -238,3 +240,55 @@ it.each([false, true])(
     }
   }
 );
+
+it("measures guest data retained through live host methods", () => {
+  const {guest} = fixture({methods: {read: () => undefined}});
+  const method = getHostObjectMember(guest, "read");
+  if (!isSandboxClosure(method)) throw new Error("Missing method");
+  const properties = materializeFunctionProperties(method);
+  const before = measureSandboxData([guest]);
+  properties.payload = "x".repeat(2048);
+  expect(measureSandboxData([guest])).toBeGreaterThanOrEqual(before + 2048);
+});
+
+it("counts method aliases once and stops retaining revoked method payloads", () => {
+  const {guest, host, controller} = fixture({methods: {read: () => undefined}});
+  const method = getHostObjectMember(guest, "read");
+  if (!isSandboxClosure(method)) throw new Error("Missing method");
+  const properties = materializeFunctionProperties(method);
+  properties.owner = guest;
+  properties.payload = "x".repeat(2048);
+  expect(measureSandboxData([guest])).toBe(measureSandboxData([guest, method]));
+  revokeHostObject(host, controller.owner);
+  expect(measureSandboxData([guest])).toBe(1);
+});
+
+it("measures deep method-owned host chains without native recursion", () => {
+  const tail = {value: "tail"};
+  let root: SandboxValue = tail;
+  for (let index = 0; index < 1024; index++) {
+    const {guest} = fixture({methods: {read: () => undefined}});
+    const method = getHostObjectMember(guest, "read");
+    if (!isSandboxClosure(method)) throw new Error("Missing method");
+    materializeFunctionProperties(method).next = root;
+    root = guest;
+  }
+  const before = measureSandboxData([root]);
+  tail.value = "longer tail";
+  expect(measureSandboxData([root])).toBe(before + 7);
+});
+
+it("keeps method roots private from later native map traversal hooks", () => {
+  const {guest} = fixture({methods: {read: () => undefined}});
+  const method = getHostObjectMember(guest, "read");
+  if (!isSandboxClosure(method)) throw new Error("Missing method");
+  materializeFunctionProperties(method).payload = "x".repeat(2048);
+  const before = measureSandboxData([guest]);
+  const prototype = Object.getPrototypeOf(new Map().keys());
+  const next = vi.spyOn(prototype, "next").mockReturnValue({done: true});
+  const keys = vi.spyOn(Map.prototype, "keys").mockImplementation(() => [][Symbol.iterator]());
+  let after: number;
+  try {after = measureSandboxData([guest]);}
+  finally {next.mockRestore(); keys.mockRestore();}
+  expect(after!).toBe(before);
+});

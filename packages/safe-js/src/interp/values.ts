@@ -69,7 +69,7 @@ import { isSandboxPluralRules, pluralRulesState } from "./intl-pluralrules.js";
 import { isSandboxDurationFormat, durationFormatState } from "./intl-durationformat.js";
 import { createRawJson, isRawJson } from "./raw-json.js";
 import { boxedDataProperties, boxedValue, createSandboxBox, isSandboxBox, nativeBoxedValue } from "./boxed.js";
-import { hostObjectPrototypeRoot, hostObjectGuestRoot, getHostObjectSymbolKeys, getHostObjectKeys, getHostObjectMember, hasHostObjectMember, measureHostObjectData, isGuestHostObject, isLiveCapability } from "./host-capabilities.js";
+import { hostObjectMethodRoots, hostObjectPrototypeRoot, hostObjectGuestRoot, getHostObjectSymbolKeys, getHostObjectKeys, getHostObjectMember, hasHostObjectMember, measureHostObjectData, isGuestHostObject, isLiveCapability } from "./host-capabilities.js";
 import {Budget, type CompileOwner, type CompileTicket} from "./budget.js";
 import { types as nodeTypes } from "#safe-js-platform";
 import { nativePromiseDataProperties } from "./native-promise-properties.js";
@@ -2228,6 +2228,7 @@ function initializeDataMeasurement(
           visitTemporalIntl(value, depth);
           if (isGuestHostObject(value)) {
             usage += measureHostObjectData(value);
+            appendContinuation(undefined, depth + 1, undefined, undefined, undefined, undefined, hostObjectMethodRoots(value));
             const root = hostObjectGuestRoot(value);
             if (root !== undefined) {
               // Read the link after every expando descendant: a collector can

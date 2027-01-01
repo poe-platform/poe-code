@@ -123,3 +123,21 @@ it("keeps roots ordered and live across native writes, aliasing, deletion and cl
   expect([...budget.retainedValues()]).toEqual([]);
   expect(budget.currentDataSize).toBe(0);
 });
+
+it.each(["measure", "limit"])("retains guest method properties after their host object leaves guest scope (%s)", async mode => {
+  const budget = new Budget({dataSize: mode === "limit" ? 50000 : 100000});
+  const realm = createRealm({budget, extensions: [defineExtension({manifest: {version: 1, name: "methods", globals: ["port"]}, setup(context) {
+    const object = context.createHostObject({methods: {read: () => 1}});
+    const port = context.createHostObject({properties: {child: {get: () => object}}});
+    return {globals: {port}};
+  }})]});
+  try {
+    expect(await realm.evaluate("return 1;")).toMatchObject({ok: true});
+    const before = budget.currentDataSize;
+    expect(await realm.evaluate('port.child.read.payload = "x".repeat(20000); return 1;')).toMatchObject({ok: true});
+    if (mode === "measure") expect(budget.currentDataSize).toBeGreaterThanOrEqual(before + 20000);
+    else await expect(realm.evaluate('port.child.read.other = "x".repeat(20000); return 1;'))
+      .rejects.toMatchObject({code: "budgetExceeded", budget: "dataSize"});
+  } finally {await realm.close();}
+  expect(budget.currentDataSize).toBe(0);
+});

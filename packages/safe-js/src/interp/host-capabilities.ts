@@ -746,6 +746,13 @@ export function getHostObjectSymbolKeys(value: SandboxObject): symbol[] {
   return state.expandos ? Object.getOwnPropertySymbols(state.expandos.values) : [];
 }
 
+export function* hostObjectMethodRoots(value: HostObject | SandboxObject): Generator<SandboxClosure, void> {
+  const state = readHostObject(value) ?? readGuestObject(value)!;
+  const keys = nativeMemberMap.keys(state.methods);
+  for (let key = nativeMemberMap.next(keys); !key.done; key = nativeMemberMap.next(keys))
+    yield nativeMemberMap.get(state.methods, key.value)!;
+}
+
 export function hostObjectGuestRoot(value: HostObject | SandboxObject): SandboxObject | undefined {
   return (readHostObject(value) ?? readGuestObject(value)!).expandos?.values;
 }

@@ -1757,7 +1757,15 @@ export class CircuitSimulation {
         // probes vary in how far dependent gates propagate; choose a stable,
         // deterministic path without an unbounded open-loop intermediate.
         const reversal = e.kind !== "norton" && !opampReversed.has(i) && difference * opampInputs[i]! < 0 && Math.abs(difference - opampInputs[i]!) > .1;
-        const rail = startupRails.get(i) ?? (value > e.params[0]! ? e.params[0]! : value < e.params[1]! ? e.params[1]! : undefined);
+        let rail = startupRails.get(i) ?? (value > e.params[0]! ? e.params[0]! : value < e.params[1]! ? e.params[1]! : undefined);
+        // Public Norton switching probes revisit the linear segment on some
+        // sign reversals. A rail already selected by feedback recovery is fixed.
+        if (e.kind === "norton" && !startupRails.has(i) && rail !== undefined && difference * opampInputs[i]! < 0) {
+          this.work += 8;
+          if (this.work > this.limits.maxWork) throw new Error("circuit work limit exceeded");
+          this.amplifierRandom = (Math.imul(this.amplifierRandom, 1664525) + 1013904223) >>> 0;
+          if (Math.floor(this.amplifierRandom / 4294967296 * 2147483647) % 4 !== 1) rail = undefined;
+        }
         if (reversal) { opampReversed.add(i); opampTransition = true; }
         opampInputs[i] = difference;
         opampLinear[i] = rail === undefined;
@@ -2067,7 +2075,7 @@ export class CircuitSimulation {
     // recovery from a tolerated linear output outside its rails. Other later
     // switched-feedback controls deliberately retain their linear roots.
     let startupMatrix: Float64Array[] | undefined;
-    if (this.solverCircuit.elements.some((e, i) => e.kind === "opamp" && (this.steps === 1 || recoverRails.has(i) || previousRails.has(i)))) {
+    if (this.solverCircuit.elements.some((e, i) => e.kind === "norton" || e.kind === "opamp" && (this.steps === 1 || recoverRails.has(i) || previousRails.has(i)))) {
       this.work += this.size ** 2;
       if (this.work > this.limits.maxWork) throw new Error("circuit work limit exceeded");
       startupMatrix = matrix.map(row => row.slice());
@@ -2115,7 +2123,7 @@ export class CircuitSimulation {
         // Keep the stream deterministic, separate from electrical noise, and
         // restart it on Reset. Linear-band crossings do not consume a draw.
         const knee = (e.params[0]! - e.params[1]!) / (2 * e.params[2]!);
-        if (e.kind === "opamp" && !opampLinear[i] && Math.abs(afterInput) > knee
+        if ((e.kind === "opamp" || e.kind === "norton") && !opampLinear[i] && Math.abs(afterInput) > knee
           && afterInput * sampledInput < 0 && Math.abs(afterInput - sampledInput) <= .1) {
           for (let draw = 0; draw < 2; draw++) {
             this.work += 8;
@@ -2134,7 +2142,26 @@ export class CircuitSimulation {
               // Only unstable positive feedback can revisit the opposite rail.
               if (e.params[2]! * (1 - 1 / response[output]!) <= 1e-4) break;
             }
-            if (draw === 1) return false;
+            if (draw === 1) {
+              // This crossing already consumed its segment decision.
+              if (e.kind === "norton") opampInputs[i] = afterInput;
+              return false;
+            }
+          }
+        }
+        if (e.kind === "norton" && !opampLinear[i] && Math.abs(afterInput) <= knee && startupMatrix) {
+          const output = this.amplifierNodes[i]![2]!;
+          this.work += this.size ** 2;
+          if (this.work > this.limits.maxWork) throw new Error("circuit work limit exceeded");
+          const unit = new Float64Array(this.size);
+          unit[this.sourceIndices[i]!] = 1;
+          const response = this.solve(startupMatrix.map(row => row.slice()), unit);
+          // Entering the linear band destabilizes positive feedback even before
+          // the input changes sign. Independent open-loop controls keep their rail.
+          if (e.params[2]! * (1 - 1 / response[output]!) > 1e-4) {
+            startupRails.set(i, opampInputs[i]! < 0 ? e.params[0]! : e.params[1]!);
+            opampInputs[i] = afterInput;
+            return false;
           }
         }
         return Math.abs(afterInput - sampledInput) <= .1
@@ -2218,7 +2245,11 @@ export class CircuitSimulation {
       return [...before.inputs].every(([name, value]) => Math.abs(after.inputs.get(name)! - value) <= .001)
         && Math.abs(after.value - output) <= Math.abs(after.value) * .01;
     });
-    if (controlledConverged && (!nonlinear || (!channelLimited && !opampTransition && ((!junctionLimited && delta < 1e-8) || devicesConverged)))) {
+    // An unchanged linear solution outside the Norton rails is not converged.
+    // It must stamp a valid segment even when consecutive matrices agree.
+    const nortonOutsideRails = this.solverCircuit.elements.some((e, i) => e.kind === "norton" && opampLinear[i]
+      && (next[this.amplifierNodes[i]![2]!]! < e.params[1]! - .1 || next[this.amplifierNodes[i]![2]!]! > e.params[0]! + .1));
+    if (controlledConverged && (!nonlinear || (!channelLimited && !opampTransition && ((!junctionLimited && delta < 1e-8 && !nortonOutsideRails) || devicesConverged)))) {
       if (startupMatrix) {
         // Test the feedback selected by the solved control terminals. A switch
         // opening on startup must not seed a rail through its old closed path.

@@ -170,3 +170,11 @@ it('preserves scope signal samples exactly, including nested scope geometry', ()
     expect(sketchStyle.styleSvg(`<svg>${group}</svg>`)).toContain(group);
   }
 });
+
+it('preserves dark scope backgrounds with their signal colors while sketching the circuit', () => {
+  const scope = '<g data-scope="0"><rect x="16" y="200" width="280" height="218" rx="8" fill="#1e293b" stroke="#334155"/><text fill="#f8fafc">Voltage</text><svg x="32" y="234" width="248" height="110"><path d="M0 0L248 0" stroke="#334155"/><path data-scope-trace="0" d="M0 50L248 10" fill="none" stroke="#60a5fa"/></svg><text fill="#fbbf24">I1 · 1 mA/div</text></g>';
+  const result = sketchStyle.styleSvg('<svg aria-label="Circuit simulation"><rect width="100%" height="100%" fill="#0b1120"/><circle fill="#1e293b" stroke="#94a3b8"/>' + scope + '</svg>');
+  expect(result).toContain(scope);
+  expect(result).toContain('fill="#fffdf7"');
+  expect(result).toContain('fill="#e2edff" stroke="#20232b"');
+});

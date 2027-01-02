@@ -7512,7 +7512,11 @@ impl Renderer<'_> {
                     ));
                 }
             } else {
-                let mut d = curve_path(&points, &interpolation, first.get("tension").map(number))?;
+                let tension = first
+                    .get("tension")
+                    .filter(|value| **value != Value::Null)
+                    .map(number);
+                let mut d = curve_path(&points, &interpolation, tension)?;
                 if kind == "area" {
                     let horizontal = string(first, "orient", "vertical") == "horizontal";
                     let baseline = segment
@@ -7531,7 +7535,7 @@ impl Renderer<'_> {
                         "step-after" => "step-before",
                         other => other,
                     };
-                    let lower = curve_path(&baseline, reverse, first.get("tension").map(number))?;
+                    let lower = curve_path(&baseline, reverse, tension)?;
                     if lower.is_empty() {
                         continue;
                     }
@@ -8005,6 +8009,7 @@ fn curve_path(
     }
     if interpolation.starts_with("cardinal") || interpolation.starts_with("catmull-rom") {
         let catmull = interpolation.starts_with("catmull-rom");
+        let alpha = tension.unwrap_or(0.5);
         let open = interpolation.ends_with("-open");
         let closed = interpolation.ends_with("-closed");
         if !matches!(
@@ -8045,8 +8050,7 @@ fn curve_path(
             };
             let mut c1 = b;
             let mut c2 = c;
-            if catmull {
-                let alpha = tension.unwrap_or(0.5);
+            if catmull && alpha != 0. && !alpha.is_nan() {
                 let dist = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).hypot(a[1] - b[1]).powf(alpha);
                 let u = dist(a, b);
                 let v = dist(b, c);
@@ -8064,7 +8068,11 @@ fn curve_path(
                     }
                 }
             } else {
-                let k = (1. - tension.unwrap_or(0.)) / 6.;
+                let k = if catmull {
+                    1. / 6.
+                } else {
+                    (1. - tension.unwrap_or(0.)) / 6.
+                };
                 for axis in 0..2 {
                     if i > 0 || closed {
                         c1[axis] = b[axis] + (c[axis] - a[axis]) * k;
@@ -8637,6 +8645,146 @@ mod tests {
                 "{interpolation}"
             );
         }
+    }
+
+    #[test]
+    fn curve_tension_alpha_controls_match_recorded_contour_coordinates() {
+        let fixture = spec(include_str!("../test/curve-tension-reference.json"));
+        let Value::Array(controls) = fixture.get("alphaControls").unwrap() else {
+            panic!()
+        };
+        let points = [
+            [10., 100.],
+            [35., 20.],
+            [105., 85.],
+            [140., 35.],
+            [215., 95.],
+        ];
+        let baseline = [
+            [215., 135.],
+            [140., 135.],
+            [105., 135.],
+            [35., 135.],
+            [10., 135.],
+        ];
+        let mut failures = Vec::new();
+        for control in controls {
+            let variant = text(control.get("variant").unwrap());
+            let input = text(control.get("input").unwrap());
+            let tension = match input.as_str() {
+                "zero" => Some(0.),
+                "negativeZero" => Some(-0.),
+                "nan" => Some(f64::NAN),
+                "false" => Some(number(&Value::Bool(false))),
+                "true" => Some(number(&Value::Bool(true))),
+                "stringZero" => Some(number(&literal("0"))),
+                "stringNan" => Some(number(&literal("bad"))),
+                "null" | "undefined" => None,
+                _ => panic!("unexpected recorded input: {input}"),
+            };
+            let Value::Array(paths) = control.get("reference").unwrap() else {
+                panic!()
+            };
+            let expected = text(paths[0].get("d").unwrap());
+            let kind = text(control.get("type").unwrap());
+            let upper = if kind == "area" {
+                // Closed-area contour joining is a separate known mismatch.
+                // Check each recorded contour here, without changing its assembly.
+                let split = expected[1..].find(['L', 'M']).unwrap() + 1;
+                let lower = format!("M{}", expected[split + 1..].trim_end_matches('Z'));
+                if curve_path(&baseline, &variant, tension).unwrap() != lower {
+                    failures.push(format!("{variant} {input}: lower contour"));
+                }
+                &expected[..split]
+            } else {
+                &expected
+            };
+            if curve_path(&points, &variant, tension).unwrap() != upper {
+                failures.push(format!("{variant} {kind} {input}: upper contour"));
+            }
+        }
+        assert_eq!(controls.len(), 24);
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn curve_tension_signal_updates_and_null_match_recorded_paths() {
+        let fixture = spec(include_str!("../test/curve-tension-reference.json"));
+        let Value::Array(cases) = fixture.get("cases").unwrap() else {
+            panic!()
+        };
+        let Value::Array(controls) = fixture.get("alphaControls").unwrap() else {
+            panic!()
+        };
+        let null_signal = spec(r#"{"t":null}"#);
+        let null_expected = controls
+            .iter()
+            .find(|control| control.get("input") == Some(&literal("null")))
+            .unwrap()
+            .get("reference")
+            .unwrap();
+        let mut failures = Vec::new();
+        let mut count = 0;
+        for case in cases {
+            let name = text(case.get("name").unwrap());
+            // Bundle-area error scheduling is outside the curve-coordinate fix.
+            if name == "bundle-area" {
+                continue;
+            }
+            let source = case.get("spec").unwrap();
+            let mut budget = Budget::new(1_000_000, 100_000);
+            let mut context =
+                crate::prepare::prepare(source, &Value::Null, &BTreeMap::new(), &mut budget)
+                    .unwrap();
+            let Value::Array(states) = case.get("states").unwrap() else {
+                panic!()
+            };
+            let mut steps = states
+                .iter()
+                .map(|state| {
+                    (
+                        state.get("signals").unwrap(),
+                        state.get("expected").unwrap().get("paths").unwrap(),
+                    )
+                })
+                .collect::<Vec<_>>();
+            if name == "catmull-rom-line" {
+                steps.push((&null_signal, null_expected));
+            }
+            for (index, (signals, expected)) in steps.into_iter().enumerate() {
+                let Value::Object(signals) = signals else {
+                    panic!()
+                };
+                for (key, value) in signals {
+                    let key = String::from_utf16_lossy(key);
+                    let value = runtime(value.clone());
+                    context.signals.insert(key.clone(), value.clone());
+                    context
+                        .state
+                        .as_ref()
+                        .unwrap()
+                        .borrow_mut()
+                        .signals
+                        .entry("$".into())
+                        .or_default()
+                        .insert(key, value);
+                }
+                crate::prepare::refresh(&mut context, source, &mut budget).unwrap();
+                let output = render(source, &mut context, &mut budget).unwrap();
+                let Value::Array(paths) = expected else {
+                    panic!()
+                };
+                for path in paths {
+                    let d = text(path.get("d").unwrap());
+                    if !output.contains(&format!("d=\"{d}\"")) {
+                        failures.push(format!("{name} step {index}: path differs"));
+                    }
+                }
+                count += 1;
+            }
+        }
+        assert_eq!(count, 11);
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
 
     #[test]

@@ -97,7 +97,11 @@ export function* hull3(points: Vec3[], budget: GeometryBudget): Generator<void, 
   const assign = function* (indices: Iterable<number>, candidates: Iterable<Triangle>): Generator<void> {
     for (const i of indices) for (const face of candidates) {
       if (budget.step()) yield;
-      if (dot(face.normal, subtract(points[i]!, points[face.indices[0]]!)) > epsilon) {
+      // Ownership must agree with expansion's precise visibility predicate.
+      // A skinny face's rounded normal can otherwise repeatedly select a
+      // coplanar point without removing any face from the hull.
+      if (dot(face.normal, subtract(points[i]!, points[face.indices[0]]!)) > epsilon
+        && orientation(points[face.indices[0]]!, points[face.indices[1]]!, points[face.indices[2]]!, points[i]!) > 0) {
         face.outside.push(i); pending.add(face); break;
       }
     }

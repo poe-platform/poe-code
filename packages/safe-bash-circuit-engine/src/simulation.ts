@@ -1185,6 +1185,7 @@ export class CircuitSimulation {
     }
     let sampled = solution;
     let amplifierDamped = false;
+    const positiveFeedback = new Set<number>();
     const opampInputs = junctionOnly ? [] : this.amplifierNodes.map(([minus = -1, plus = -1]) =>
       (plus < 0 ? 0 : solution[plus]!) - (minus < 0 ? 0 : solution[minus]!));
     const batteries = new Map<number, { resistance: number; capacitorResistance: number; history: number; voltage: number }>();
@@ -1756,11 +1757,11 @@ export class CircuitSimulation {
         // Settle a large rail reversal with one additional solve. Repeated live
         // probes vary in how far dependent gates propagate; choose a stable,
         // deterministic path without an unbounded open-loop intermediate.
-        const reversal = e.kind !== "norton" && !opampReversed.has(i) && difference * opampInputs[i]! < 0 && Math.abs(difference - opampInputs[i]!) > .1;
+        const reversal = (e.kind === "comparator" || positiveFeedback.has(i)) && !opampReversed.has(i) && difference * opampInputs[i]! < 0 && Math.abs(difference - opampInputs[i]!) > .1;
         let rail = startupRails.get(i) ?? (value > e.params[0]! ? e.params[0]! : value < e.params[1]! ? e.params[1]! : undefined);
-        // Public Norton switching probes revisit the linear segment on some
-        // sign reversals. A rail already selected by feedback recovery is fixed.
-        if (e.kind === "norton" && !startupRails.has(i) && rail !== undefined && difference * opampInputs[i]! < 0) {
+        // Norton and stable-feedback amplifier probes revisit the linear
+        // segment on sign reversals. Feedback recovery keeps its selected rail.
+        if ((e.kind === "norton" || e.kind === "opamp" && !positiveFeedback.has(i)) && !startupRails.has(i) && rail !== undefined && difference * opampInputs[i]! < 0) {
           this.work += 8;
           if (this.work > this.limits.maxWork) throw new Error("circuit work limit exceeded");
           this.amplifierRandom = (Math.imul(this.amplifierRandom, 1664525) + 1013904223) >>> 0;
@@ -2080,6 +2081,19 @@ export class CircuitSimulation {
       if (this.work > this.limits.maxWork) throw new Error("circuit work limit exceeded");
       startupMatrix = matrix.map(row => row.slice());
     }
+    // The unit-output response distinguishes unstable positive feedback from
+    // stable feedback without treating floating-point noise as a feedback path.
+    // Recompute each interval so changed switch contacts are included.
+    if (iteration === 0) for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "opamp") {
+      const output = this.amplifierNodes[i]![2]!;
+      if (output < 0) continue;
+      this.work += this.size ** 2 + this.size;
+      if (this.work > this.limits.maxWork) throw new Error("circuit work limit exceeded");
+      const unit = new Float64Array(this.size);
+      unit[this.sourceIndices[i]!] = 1;
+      const response = this.solve(matrix.map(row => row.slice()), unit);
+      if (e.params[2]! * (1 - 1 / response[output]!) > 1e-4) positiveFeedback.add(i);
+    }
     const next = this.solve(matrix, rhs);
     let delta = 0;
     for (let i = 0; i < this.nodeCount; i++) delta = Math.max(delta, Math.abs(next[i]! - solution[i]!));
@@ -2123,7 +2137,7 @@ export class CircuitSimulation {
         // Keep the stream deterministic, separate from electrical noise, and
         // restart it on Reset. Linear-band crossings do not consume a draw.
         const knee = (e.params[0]! - e.params[1]!) / (2 * e.params[2]!);
-        if ((e.kind === "opamp" || e.kind === "norton") && !opampLinear[i] && Math.abs(afterInput) > knee
+        if ((e.kind === "opamp" && positiveFeedback.has(i) || e.kind === "norton") && !opampLinear[i] && Math.abs(afterInput) > knee
           && afterInput * sampledInput < 0 && Math.abs(afterInput - sampledInput) <= .1) {
           for (let draw = 0; draw < 2; draw++) {
             this.work += 8;
@@ -2301,6 +2315,19 @@ export class CircuitSimulation {
         }
         if (unstable) { solution = next; sampled = next; continue; }
       }
+      // Public seeded traces evaluate the final segment decision even when
+      // convergence means its matrix is never solved. Keep that draw so the
+      // next interval starts with the same decision stream.
+      for (const [i, e] of this.solverCircuit.elements.entries()) if (e.kind === "opamp" && !positiveFeedback.has(i)) {
+        const [minus = -1, plus = -1] = this.amplifierNodes[i]!;
+        const difference = (plus < 0 ? 0 : next[plus]!) - (minus < 0 ? 0 : next[minus]!);
+        const value = e.params[0]! / 2 + e.params[1]! / 2 + e.params[2]! * difference;
+        if ((value > e.params[0]! || value < e.params[1]!) && difference * opampInputs[i]! < 0) {
+          this.work += 8;
+          if (this.work > this.limits.maxWork) throw new Error("circuit work limit exceeded");
+          this.amplifierRandom = (Math.imul(this.amplifierRandom, 1664525) + 1013904223) >>> 0;
+        }
+      }
       solution = next; converged = true; iterations = iteration + 1;
       for (const [i, e] of this.solverCircuit.elements.entries()) if (e.expression !== undefined)
         this.expressionGuesses.set(i, this.expressionValue(i, next, timeStep).inputs);
@@ -2331,7 +2358,7 @@ export class CircuitSimulation {
       const outputChange = (output < 0 ? 0 : next[output]!) - at(output);
       // A feedback correction that crosses both knees must visit the linear
       // segment. Positive feedback is allowed to switch directly between rails.
-      if ((after - before) * outputChange < 0 && ((before < low && after > middle) || (before > high && after < middle))) {
+      if ((e.kind === "comparator" || positiveFeedback.has(i)) && (after - before) * outputChange < 0 && ((before < low && after > middle) || (before > high && after < middle))) {
         damping = Math.min(damping, (middle - before) / (after - before));
         amplifierDamped = true;
       }

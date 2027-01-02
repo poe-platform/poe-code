@@ -3,6 +3,10 @@ import type { Matrix, Region, Vec2 } from "./mesh.js";
 import { exactIntersection } from "./segment-intersection.js";
 import { exactBooleanRegion } from "./exact-regions.js";
 
+// Regions built inside the engine are immutable. Reuse only normalization
+// results whose final rounding/cleanup left the arranged boundary unchanged.
+const quantizedRegions = new WeakSet<Region>();
+
 interface Segment { a: Vec2; b: Vec2; cuts: { t: number; point: Vec2 }[] }
 interface WindingIndex { min: number; max: number; right: number; edges?: Segment[]; children?: [WindingIndex, WindingIndex] }
 const cross = (a: Vec2, b: Vec2): number => a[0] * b[1] - a[1] * b[0];
@@ -17,6 +21,8 @@ export function roundPlanarCoordinate(value: number, rounding: "nearest" | "inte
 }
 
 export function* quantizeRegion(region: Region, budget: GeometryBudget, rounding: "nearest" | "intersection" = "nearest"): Generator<void, Region> {
+  if (budget.step()) yield;
+  if (quantizedRegions.has(region)) return region;
   const contours: Vec2[][] = [];
   for (const contour of region.contours) {
     budget.allocate(contour.length, 0);
@@ -32,12 +38,15 @@ export function* quantizeRegion(region: Region, budget: GeometryBudget, rounding
   // Native boundary probes put the cleanup distance at 1.1415 grid units.
   // Revisit only neighbours of removed vertices, keeping cleanup linear.
   const cleaned: Vec2[][] = [], tolerance = (1.1415 / 2 ** 27) ** 2;
+  let stable = true;
   for (const boundary of normalized.contours) {
     budget.allocate(boundary.length * 4, 0);
     const contour: Vec2[] = [];
     for (const point of boundary) {
       if (budget.step()) yield;
-      contour.push([roundPlanarCoordinate(point[0], "intersection"), roundPlanarCoordinate(point[1], "intersection")]);
+      const rounded: Vec2 = [roundPlanarCoordinate(point[0], "intersection"), roundPlanarCoordinate(point[1], "intersection")];
+      stable &&= rounded[0] === point[0] && rounded[1] === point[1];
+      contour.push(rounded);
     }
     const previous = contour.map((_, i) => (i + contour.length - 1) % contour.length);
     const next = contour.map((_, i) => (i + 1) % contour.length);
@@ -60,6 +69,7 @@ export function* quantizeRegion(region: Region, budget: GeometryBudget, rounding
         if (Math.abs(area) <= Math.sqrt(tolerance * length)) remove = i;
       }
       if (remove === undefined) continue;
+      stable = false;
       const before = previous[remove]!, after = next[remove]!;
       next[before] = after; previous[after] = before; previous[remove] = -1; remaining--;
       budget.allocate(2, 0); pending.push(before, after);
@@ -70,7 +80,9 @@ export function* quantizeRegion(region: Region, budget: GeometryBudget, rounding
     do { if (budget.step()) yield; points.push(contour[current]!); current = next[current]!; } while (current !== start);
     cleaned.push(points);
   }
-  return { ...normalized, contours: cleaned };
+  const result = { ...normalized, contours: cleaned };
+  if (stable) quantizedRegions.add(result);
+  return result;
 }
 
 export function regionArea(contour: readonly Vec2[]): number {
@@ -188,9 +200,7 @@ export function* booleanRegion(operation: "union" | "difference" | "intersection
   }
   if (!items.length) return { dimension: 2, contours: [] };
   const epsilon = Math.max((max[0] - min[0]) * 1e-10, (max[1] - min[1]) * 1e-10, ...min.map(n => Math.abs(n) * Number.EPSILON * 16), ...max.map(n => Math.abs(n) * Number.EPSILON * 16));
-  // A gap on either axis makes contours independent. Keep touching bounds and
-  // nested paths together, including holes and nonzero-winding font outlines.
-  // All groups retain the original tolerance and vertex-grid origin.
+  // First split at axis gaps; this keeps long rows/columns linear after sorting.
   let groups = [items];
   for (const axis of [0, 1] as const) {
     const next: typeof groups = [];
@@ -207,6 +217,44 @@ export function* booleanRegion(operation: "union" | "difference" | "intersection
     }
     groups = next;
   }
+  // Contours interact only when their boxes overlap on both axes. Axis-only
+  // partitions miss disjoint islands whose projections interleave (for
+  // example letters arranged in a spiral). Keep holes and touching boxes in
+  // the same connected component, with the original tolerance/grid origin.
+  budget.allocate(items.length * 2, 0);
+  const parents = items.map((_, i) => i), sizes = items.map(() => 1);
+  function* root(index: number): Generator<void, number> {
+    while (parents[index] !== index) {
+      if (budget.step()) yield;
+      parents[index] = parents[parents[index]!]!;
+      index = parents[index]!;
+    }
+    return index;
+  }
+  const separated: typeof groups = [];
+  for (const group of groups) {
+    if (group.length === 1) { separated.push(group); continue; }
+    if (budget.step(group.length * Math.ceil(Math.log2(group.length + 1)))) yield;
+    group.sort((a, b) => a.min[0] - b.min[0]);
+    for (let i = 0; i < group.length; i++) for (let j = i + 1; j < group.length; j++) {
+      if (budget.step()) yield;
+      const a = group[i]!, b = group[j]!;
+      if (b.min[0] - a.max[0] > epsilon) break;
+      if (b.min[1] - a.max[1] > epsilon || a.min[1] - b.max[1] > epsilon) continue;
+      let first = yield* root(a.index), second = yield* root(b.index);
+      if (first === second) continue;
+      if (sizes[first]! < sizes[second]!) [first, second] = [second, first];
+      parents[second] = first; sizes[first]! += sizes[second]!;
+    }
+    const components = new Map<number, typeof items>();
+    for (const item of group) {
+      if (budget.step()) yield;
+      const id = yield* root(item.index), group = components.get(id) ?? [];
+      group.push(item); components.set(id, group);
+    }
+    for (const component of components.values()) { if (budget.step()) yield; separated.push(component); }
+  }
+  groups = separated;
   const contours: Vec2[][] = [];
   for (const group of groups) {
     if (budget.step(group.length * Math.ceil(Math.log2(group.length + 1)))) yield;

@@ -1,0 +1,394 @@
+[
+  {
+    "expression": "pow()",
+    "output": "WARNING: pow() number of parameters does not match: expected 2, found 0 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "pow(1)",
+    "output": "WARNING: pow() number of parameters does not match: expected 2, found 1 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "pow(1,2,3)",
+    "output": "WARNING: pow() number of parameters does not match: expected 2, found 3 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "pow(\"bad\",2)",
+    "output": "WARNING: pow() parameter could not be converted: argument 0: expected number, found string (\"bad\") in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "pow(2,\"bad\")",
+    "output": "WARNING: pow() parameter could not be converted: argument 1: expected number, found string (\"bad\") in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "pow(true,2)",
+    "output": "WARNING: pow() parameter could not be converted: argument 0: expected number, found bool (true) in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "pow([1,2],2)",
+    "output": "WARNING: pow() parameter could not be converted: argument 0: expected number, found vector ([1, 2]) in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "atan2()",
+    "output": "WARNING: atan2() number of parameters does not match: expected 2, found 0 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "atan2(1)",
+    "output": "WARNING: atan2() number of parameters does not match: expected 2, found 1 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "atan2(1,2,3)",
+    "output": "WARNING: atan2() number of parameters does not match: expected 2, found 3 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "atan2(\"bad\",2)",
+    "output": "WARNING: atan2() parameter could not be converted: argument 0: expected number, found string (\"bad\") in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "atan2(2,\"bad\")",
+    "output": "WARNING: atan2() parameter could not be converted: argument 1: expected number, found string (\"bad\") in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "atan2(true,2)",
+    "output": "WARNING: atan2() parameter could not be converted: argument 0: expected number, found bool (true) in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "atan2([1,2],2)",
+    "output": "WARNING: atan2() parameter could not be converted: argument 0: expected number, found vector ([1, 2]) in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "log()",
+    "output": "WARNING: log() number of parameters does not match: expected 2, found 0 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "log(1)",
+    "output": "ECHO: 0\n"
+  },
+  {
+    "expression": "log(1,2,3)",
+    "output": "WARNING: log() number of parameters does not match: expected 2, found 3 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "log(\"bad\",2)",
+    "output": "WARNING: log() parameter could not be converted: argument 0: expected number, found string (\"bad\") in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "log(2,\"bad\")",
+    "output": "WARNING: log() parameter could not be converted: argument 1: expected number, found string (\"bad\") in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "log(true,2)",
+    "output": "WARNING: log() parameter could not be converted: argument 0: expected number, found bool (true) in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "log([1,2],2)",
+    "output": "WARNING: log() parameter could not be converted: argument 0: expected number, found vector ([1, 2]) in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "norm()",
+    "output": "WARNING: norm() number of parameters does not match: expected 1, found 0 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "norm(1)",
+    "output": "WARNING: norm() parameter could not be converted: argument 0: expected vector, found number (1) in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "norm(1,2,3)",
+    "output": "WARNING: norm() number of parameters does not match: expected 1, found 3 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "norm(\"bad\",2)",
+    "output": "WARNING: norm() number of parameters does not match: expected 1, found 2 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "norm(2,\"bad\")",
+    "output": "WARNING: norm() number of parameters does not match: expected 1, found 2 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "norm(true,2)",
+    "output": "WARNING: norm() number of parameters does not match: expected 1, found 2 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "norm([1,2],2)",
+    "output": "WARNING: norm() number of parameters does not match: expected 1, found 2 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "cross()",
+    "output": "WARNING: cross() number of parameters does not match: expected 2, found 0 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "cross(1)",
+    "output": "WARNING: cross() number of parameters does not match: expected 2, found 1 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "cross(1,2,3)",
+    "output": "WARNING: cross() number of parameters does not match: expected 2, found 3 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "cross(\"bad\",2)",
+    "output": "WARNING: cross() parameter could not be converted: argument 0: expected vector, found string (\"bad\") in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "cross(2,\"bad\")",
+    "output": "WARNING: cross() parameter could not be converted: argument 0: expected vector, found number (2) in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "cross(true,2)",
+    "output": "WARNING: cross() parameter could not be converted: argument 0: expected vector, found bool (true) in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "cross([1,2],2)",
+    "output": "WARNING: cross() parameter could not be converted: argument 1: expected vector, found number (2) in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "len()",
+    "output": "WARNING: len() number of parameters does not match: expected 1, found 0 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "len(1)",
+    "output": "WARNING: len() parameter could not be converted: argument 0: expected string, found number (1) in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "len(1,2,3)",
+    "output": "WARNING: len() number of parameters does not match: expected 1, found 3 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "len(\"bad\",2)",
+    "output": "WARNING: len() number of parameters does not match: expected 1, found 2 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "len(2,\"bad\")",
+    "output": "WARNING: len() number of parameters does not match: expected 1, found 2 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "len(true,2)",
+    "output": "WARNING: len() number of parameters does not match: expected 1, found 2 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "len([1,2],2)",
+    "output": "WARNING: len() number of parameters does not match: expected 1, found 2 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "ord()",
+    "output": "WARNING: ord() number of parameters does not match: expected 1, found 0 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "ord(1)",
+    "output": "WARNING: ord() parameter could not be converted: argument 0: expected string, found number (1) in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "ord(1,2,3)",
+    "output": "WARNING: ord() number of parameters does not match: expected 1, found 3 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "ord(\"bad\",2)",
+    "output": "WARNING: ord() number of parameters does not match: expected 1, found 2 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "ord(2,\"bad\")",
+    "output": "WARNING: ord() number of parameters does not match: expected 1, found 2 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "ord(true,2)",
+    "output": "WARNING: ord() number of parameters does not match: expected 1, found 2 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "ord([1,2],2)",
+    "output": "WARNING: ord() number of parameters does not match: expected 1, found 2 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "chr()",
+    "output": "ECHO: \"\"\n"
+  },
+  {
+    "expression": "chr(1)",
+    "output": "ECHO: \"\u0001\"\n"
+  },
+  {
+    "expression": "chr(1,2,3)",
+    "output": "ECHO: \"\u0001\u0002\u0003\"\n"
+  },
+  {
+    "expression": "chr(\"bad\",2)",
+    "output": "ECHO: \"\u0002\"\n"
+  },
+  {
+    "expression": "chr(2,\"bad\")",
+    "output": "ECHO: \"\u0002\"\n"
+  },
+  {
+    "expression": "chr(true,2)",
+    "output": "ECHO: \"\u0002\"\n"
+  },
+  {
+    "expression": "chr([1,2],2)",
+    "output": "ECHO: \"\u0001\u0002\u0002\"\n"
+  },
+  {
+    "expression": "lookup()",
+    "output": "WARNING: lookup() number of parameters does not match: expected 2, found 0 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "lookup(1)",
+    "output": "WARNING: lookup() number of parameters does not match: expected 2, found 1 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "lookup(1,2,3)",
+    "output": "WARNING: lookup() number of parameters does not match: expected 2, found 3 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "lookup(\"bad\",2)",
+    "output": "WARNING: lookup() parameter could not be converted: argument 0: expected number, found string (\"bad\") in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "lookup(2,\"bad\")",
+    "output": "WARNING: lookup() parameter could not be converted: argument 1: expected vector, found string (\"bad\") in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "lookup(true,2)",
+    "output": "WARNING: lookup() parameter could not be converted: argument 0: expected number, found bool (true) in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "lookup([1,2],2)",
+    "output": "WARNING: lookup() parameter could not be converted: argument 0: expected number, found vector ([1, 2]) in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "version_num()",
+    "output": "ECHO: 2.02611e+7\n"
+  },
+  {
+    "expression": "version_num(1)",
+    "output": "ECHO: undef\n"
+  },
+  {
+    "expression": "version_num(1,2,3)",
+    "output": "ECHO: undef\n"
+  },
+  {
+    "expression": "version_num(\"bad\",2)",
+    "output": "ECHO: undef\n"
+  },
+  {
+    "expression": "version_num(2,\"bad\")",
+    "output": "ECHO: undef\n"
+  },
+  {
+    "expression": "version_num(true,2)",
+    "output": "ECHO: undef\n"
+  },
+  {
+    "expression": "version_num([1,2],2)",
+    "output": "ECHO: 10200\n"
+  },
+  {
+    "expression": "pow(undef,2)",
+    "output": "WARNING: pow() parameter could not be converted: argument 0: expected number, found undefined (undef) in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "pow(2,undef)",
+    "output": "WARNING: pow() parameter could not be converted: argument 1: expected number, found undefined (undef) in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "pow(0/0,2)",
+    "output": "ECHO: nan\n"
+  },
+  {
+    "expression": "pow(2,1/0)",
+    "output": "ECHO: inf\n"
+  },
+  {
+    "expression": "atan2(1/0,1/0)",
+    "output": "ECHO: 45\n"
+  },
+  {
+    "expression": "log(\"bad\")",
+    "output": "WARNING: log() parameter could not be converted: argument 0: expected number, found string (\"bad\") in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "log(undef)",
+    "output": "WARNING: log() parameter could not be converted: argument 0: expected number, found undefined (undef) in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "norm([1,\"bad\"])",
+    "output": "WARNING: Incorrect arguments to norm() in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "norm([true])",
+    "output": "WARNING: Incorrect arguments to norm() in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "norm([undef])",
+    "output": "WARNING: Incorrect arguments to norm() in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "norm([[1,2],[3,4]])",
+    "output": "WARNING: Incorrect arguments to norm() in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "norm([])",
+    "output": "ECHO: 0\n"
+  },
+  {
+    "expression": "norm([1:3])",
+    "output": "WARNING: norm() parameter could not be converted: argument 0: expected vector, found range ([1 : 1 : 3]) in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "cross([1],[2])",
+    "output": "WARNING: Invalid vector size of parameter for cross() in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "cross([1,2],[3,4,5])",
+    "output": "WARNING: Invalid vector size of parameter for cross() in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "cross([1,2,3],[3,4])",
+    "output": "WARNING: Invalid vector size of parameter for cross() in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "cross([1,\"bad\"],[3,4])",
+    "output": "ECHO: 4\n"
+  },
+  {
+    "expression": "cross([1,undef],[3,4])",
+    "output": "ECHO: 4\n"
+  },
+  {
+    "expression": "cross([true,2,3],[3,4,5])",
+    "output": "WARNING: Invalid value in parameter vector for cross() in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "cross([1,2,3,4],[1,2,3,4])",
+    "output": "WARNING: Invalid vector size of parameter for cross() in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "cross([1,2,3],[3,4,\"bad\"])",
+    "output": "WARNING: Invalid value in parameter vector for cross() in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "len(undef)",
+    "output": "WARNING: len() parameter could not be converted: argument 0: expected string, found undefined (undef) in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "len([1:3])",
+    "output": "WARNING: len() parameter could not be converted: argument 0: expected string, found range ([1 : 1 : 3]) in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "ord(undef)",
+    "output": "WARNING: ord() parameter could not be converted: argument 0: expected string, found undefined (undef) in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "ord(\"\")",
+    "output": "ECHO: undef\n"
+  },
+  {
+    "expression": "len(\"abc\")",
+    "output": "ECHO: 3\n"
+  },
+  {
+    "expression": "ord(\"🙂\")",
+    "output": "ECHO: 128578\n"
+  },
+  {
+    "expression": "len([1,2])",
+    "output": "ECHO: 2\n"
+  }
+]

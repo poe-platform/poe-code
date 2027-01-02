@@ -8,7 +8,7 @@ export interface Builtin {
   evaluate: (args: ScadValue[], allocate: (count: number) => void, warn: (message: string) => void, names?: readonly (string | undefined)[]) => ScadValue | Generator<void | Promise<void>, ScadValue>;
 }
 
-const unaryMath: Readonly<Record<string, (value: number) => number>> = {
+const numericMath: Readonly<Record<string, (...values: number[]) => number>> = {
   abs: Math.abs, sign: value => value < 0 ? -1 : value > 0 ? 1 : 0, floor: Math.floor, ceil: Math.ceil,
   round: value => {
     const integral = Math.trunc(value);
@@ -16,7 +16,8 @@ const unaryMath: Readonly<Record<string, (value: number) => number>> = {
   },
   sqrt: Math.sqrt, exp: Math.exp, ln: Math.log,
   sin: sinDegrees, cos: cosDegrees, tan: tanDegrees,
-  asin: asinDegrees, acos: acosDegrees, atan: atanDegrees
+  asin: asinDegrees, acos: acosDegrees, atan: atanDegrees,
+  pow: power, atan2: (y, x) => inverseDegrees(Math.atan2(y, x))
 };
 
 export const builtins: Readonly<Record<string, Builtin>> = {
@@ -53,35 +54,37 @@ export const builtins: Readonly<Record<string, Builtin>> = {
     allocate(count);
     return randomNumbers(Math.min(min, max), Math.max(min, max), count, typeof seed === "number" ? seed : Math.floor(Math.random() * 2147483647));
   } },
-  ...Object.fromEntries(Object.entries(unaryMath).map(([name, operation]) => [name, {
+  ...Object.fromEntries(Object.entries(numericMath).map(([name, operation]) => [name, {
     parameters: [], variadic: true, evaluate: (args: ScadValue[], _allocate: (count: number) => void, warn: (message: string) => void) => {
-      if (args.length !== 1) { warn(`${name}() number of parameters does not match: expected 1, found ${args.length}`); return undefined; }
-      const value = args[0];
-      if (typeof value !== "number") { warn(`${name}() parameter could not be converted: argument 0: expected number, found ${valueType(value)} (${formatValue(value)})`); return undefined; }
-      return operation(value);
+      if (args.length !== operation.length) { warn(`${name}() number of parameters does not match: expected ${operation.length}, found ${args.length}`); return undefined; }
+      for (let index = 0; index < args.length; index++) {
+        const value = args[index];
+        if (typeof value !== "number") { warn(`${name}() parameter could not be converted: argument ${index}: expected number, found ${valueType(value)} (${formatValue(value)})`); return undefined; }
+      }
+      return operation(...args as number[]);
     }
   }])),
-  pow: { parameters: [], variadic: true, evaluate: args => {
-    const [x, y] = args;
-    return args.length === 2 && typeof x === "number" && typeof y === "number" ? power(x, y) : undefined;
-  } },
-  atan2: { parameters: [], variadic: true, evaluate: args => {
-    const [y, x] = args;
-    return args.length === 2 && typeof x === "number" && typeof y === "number" ? inverseDegrees(Math.atan2(y, x)) : undefined;
-  } },
-  log: { parameters: [], variadic: true, evaluate: args => {
-    const [x, y] = args;
-    return typeof x === "number" ? args.length === 1 ? Math.log(x) / Math.log(10)
-      : args.length === 2 && typeof y === "number" ? Math.log(y) / Math.log(x) : undefined : undefined;
+  log: { parameters: [], variadic: true, evaluate: (args, _allocate, warn) => {
+    if (args.length !== 1 && args.length !== 2) { warn(`log() number of parameters does not match: expected 2, found ${args.length}`); return undefined; }
+    for (let index = 0; index < args.length; index++) {
+      const value = args[index];
+      if (typeof value !== "number") { warn(`log() parameter could not be converted: argument ${index}: expected number, found ${valueType(value)} (${formatValue(value)})`); return undefined; }
+    }
+    const [x, y] = args as number[];
+    return args.length === 1 ? Math.log(x!) / Math.log(10) : Math.log(y!) / Math.log(x!);
   } },
   fragments: { parameters: ["r", "d", "$fn", "$fa", "$fs"], evaluate: ([r = 1, d, fn = 0, fa = 12, fs = 2]) => {
     const radius = typeof d === "number" ? d / 2 : r;
     return typeof radius === "number" && typeof fn === "number" && typeof fa === "number" && typeof fs === "number" ? fragments(radius, fn, fa, fs) : undefined;
   } },
-  len: { parameters: [], variadic: true, evaluate: args => {
-    if (args.length !== 1) return undefined;
+  len: { parameters: [], variadic: true, evaluate: (args, _allocate, warn) => {
+    if (args.length !== 1) { warn(`len() number of parameters does not match: expected 1, found ${args.length}`); return undefined; }
     const value = args[0];
-    return typeof value === "string" ? [...value].length : Array.isArray(value) ? value.length : value && typeof value === "object" && value.kind === "object" ? value.members.size : undefined;
+    if (typeof value === "string") return [...value].length;
+    if (Array.isArray(value)) return value.length;
+    if (value && typeof value === "object" && value.kind === "object") return value.members.size;
+    warn(`len() parameter could not be converted: argument 0: expected string, found ${valueType(value)} (${formatValue(value)})`);
+    return undefined;
   } },
   str: { parameters: [], variadic: true, evaluate: (args, allocate) => args.map(value => formatValue(value, false, text => allocate(text.length))).join("") },
   chr: { parameters: [], variadic: true, *evaluate(args, allocate) {
@@ -109,7 +112,12 @@ export const builtins: Readonly<Record<string, Builtin>> = {
     }
     return result.join("");
   } },
-  ord: { parameters: [], variadic: true, evaluate: args => args.length === 1 && typeof args[0] === "string" ? args[0].codePointAt(0) : undefined },
+  ord: { parameters: [], variadic: true, evaluate: (args, _allocate, warn) => {
+    if (args.length !== 1) { warn(`ord() number of parameters does not match: expected 1, found ${args.length}`); return undefined; }
+    const value = args[0];
+    if (typeof value !== "string") { warn(`ord() parameter could not be converted: argument 0: expected string, found ${valueType(value)} (${formatValue(value)})`); return undefined; }
+    return value.codePointAt(0);
+  } },
   concat: { parameters: [], variadic: true, evaluate: (args, allocate) => {
     const count = args.reduce<number>((sum, value) => sum + (Array.isArray(value) ? value.length : 1), 0); allocate(count);
     return args.flatMap(value => Array.isArray(value) ? value : [value]);
@@ -124,14 +132,19 @@ export const builtins: Readonly<Record<string, Builtin>> = {
     if (!values.every(value => typeof value === "number")) return undefined;
     return values.reduce<ScadValue>((best, item) => best === undefined || (compare(item, best) ?? 0) > 0 ? item : best, undefined);
   } },
-  norm: { parameters: [], variadic: true, evaluate: args => {
+  norm: { parameters: [], variadic: true, evaluate: (args, _allocate, warn) => {
+    if (args.length !== 1) { warn(`norm() number of parameters does not match: expected 1, found ${args.length}`); return undefined; }
     const value = args[0];
-    return args.length === 1 && Array.isArray(value) && value.every(item => typeof item === "number") ? Math.sqrt(value.reduce((sum, item) => sum + item * item, 0)) : undefined;
+    if (!Array.isArray(value)) { warn(`norm() parameter could not be converted: argument 0: expected vector, found ${valueType(value)} (${formatValue(value)})`); return undefined; }
+    if (!value.every(item => typeof item === "number")) { warn("Incorrect arguments to norm()"); return undefined; }
+    return Math.sqrt(value.reduce((sum, item) => sum + item * item, 0));
   } },
-  cross: { parameters: [], variadic: true, evaluate: (args, allocate) => {
-    if (args.length !== 2) return undefined;
+  cross: { parameters: [], variadic: true, evaluate: (args, allocate, warn) => {
+    if (args.length !== 2) { warn(`cross() number of parameters does not match: expected 2, found ${args.length}`); return undefined; }
     const [a, b] = args;
-    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return undefined;
+    if (!Array.isArray(a)) { warn(`cross() parameter could not be converted: argument 0: expected vector, found ${valueType(a)} (${formatValue(a)})`); return undefined; }
+    if (!Array.isArray(b)) { warn(`cross() parameter could not be converted: argument 1: expected vector, found ${valueType(b)} (${formatValue(b)})`); return undefined; }
+    if (a.length !== b.length || a.length !== 2 && a.length !== 3) { warn("Invalid vector size of parameter for cross()"); return undefined; }
     if (a.length === 2) {
       // Native planar cross products use zero for nonnumeric coordinates;
       // solid vectors instead require three finite numeric coordinates.
@@ -139,7 +152,7 @@ export const builtins: Readonly<Record<string, Builtin>> = {
       const bx = typeof b[0] === "number" ? b[0] : 0, by = typeof b[1] === "number" ? b[1] : 0;
       return ax * by - ay * bx;
     }
-    if (a.length !== 3 || !a.every((v): v is number => typeof v === "number" && Number.isFinite(v)) || !b.every((v): v is number => typeof v === "number" && Number.isFinite(v))) return undefined;
+    if (!a.every((v): v is number => typeof v === "number" && Number.isFinite(v)) || !b.every((v): v is number => typeof v === "number" && Number.isFinite(v))) { warn("Invalid value in parameter vector for cross()"); return undefined; }
     allocate(3); return [a[1]! * b[2]! - a[2]! * b[1]!, a[2]! * b[0]! - a[0]! * b[2]!, a[0]! * b[1]! - a[1]! * b[0]!];
   } },
   ...Object.fromEntries(["undef", "bool", "num", "string", "list", "function", "object"].map(type => [`is_${type}`, {

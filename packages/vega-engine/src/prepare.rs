@@ -2108,6 +2108,11 @@ fn initialize_pass(
             }
             let nodes = context.scale_nodes.borrow();
             budget.items(nodes.len() + usize::from(!nodes.contains_key(&key)))?;
+            scale.generation = nodes
+                .get(&key)
+                .map_or(0, |node| node.output.generation)
+                .checked_add(1)
+                .ok_or("Vega scale generation limit exceeded")?;
             drop(nodes);
             context.scale_nodes.borrow_mut().insert(
                 key,
@@ -3100,6 +3105,153 @@ mod tests {
             .contains("item limit")
         );
     }
+    #[test]
+    fn scale_pulses_refresh_equal_value_snapshots_in_signals_formulas_and_scopes() {
+        for kind in ["linear", "time", "utc"] {
+            let spec = parse(&format!(
+                r#"{{
+                "signals":[{{"name":"d","value":[-2,2]}},{{"name":"r","value":[0,1]}},
+                    {{"name":"domain","update":"domain('s')"}},
+                    {{"name":"inverse","update":"invert('s',[0.75,0.25])"}},
+                    {{"name":"chained","update":"domain('q')"}}],
+                "scales":[{{"name":"s","type":"{kind}","domain":{{"signal":"d"}},"range":{{"signal":"r"}},"zero":false}},
+                    {{"name":"q","domain":{{"signal":"domain('s')"}},"range":[0,1],"zero":false}}],
+                "data":[{{"name":"t","values":[{{"x":1}}],"transform":[{{"type":"formula","expr":"domain('s')","as":"seen"}}]}}]
+            }}"#
+            ));
+            for nested in [false, true] {
+                let mut budget = Budget::new(10_000_000, 10_000);
+                let parent = prepare(&spec, &Value::Null, &BTreeMap::new(), &mut budget).unwrap();
+                let mut context = if nested {
+                    parent
+                        .scoped(&spec, &R::Null, 100., 100., "$/child", &mut budget)
+                        .unwrap()
+                } else {
+                    parent
+                };
+                for mode in ["unchanged", "force", "equal-new"] {
+                    let before = [
+                        context.signals["domain"].clone(),
+                        context.signals["inverse"].clone(),
+                        context.signals["chained"].clone(),
+                        context.datasets["t"][0].field("seen"),
+                    ];
+                    let input = context.signals["d"].clone();
+                    if mode == "force" {
+                        context
+                            .state
+                            .as_ref()
+                            .unwrap()
+                            .borrow_mut()
+                            .force_signal(&context.scope, "d");
+                    }
+                    if mode == "equal-new" {
+                        context
+                            .state
+                            .as_ref()
+                            .unwrap()
+                            .borrow_mut()
+                            .signals
+                            .get_mut(&context.scope)
+                            .unwrap()
+                            .insert("d".into(), R::array(vec![R::Number(-2.), R::Number(2.)]));
+                    }
+                    refresh(&mut context, &spec, &mut budget).unwrap();
+                    let after = [
+                        context.signals["domain"].clone(),
+                        context.signals["inverse"].clone(),
+                        context.signals["chained"].clone(),
+                        context.datasets["t"][0].field("seen"),
+                    ];
+                    for (i, (before, after)) in before.iter().zip(&after).enumerate() {
+                        assert_eq!(
+                            before == after,
+                            mode == "unchanged",
+                            "{kind} nested={nested} {mode} consumer {i}"
+                        );
+                        assert_eq!(
+                            before.clone().into_value(&mut budget, 0).unwrap(),
+                            after.clone().into_value(&mut budget, 0).unwrap()
+                        );
+                    }
+                    assert_eq!(context.signals["d"] == input, mode != "equal-new");
+                }
+                let old = context.scales["s"].clone();
+                let range = context.signals["r"].clone();
+                context
+                    .state
+                    .as_ref()
+                    .unwrap()
+                    .borrow_mut()
+                    .signals
+                    .get_mut(&context.scope)
+                    .unwrap()
+                    .insert("r".into(), R::Bool(false));
+                assert!(refresh(&mut context, &spec, &mut budget).is_err());
+                assert_eq!(
+                    context.scale_nodes.borrow()[&format!("{}:s", context.scope)].output,
+                    old
+                );
+                context
+                    .state
+                    .as_ref()
+                    .unwrap()
+                    .borrow_mut()
+                    .signals
+                    .get_mut(&context.scope)
+                    .unwrap()
+                    .insert("r".into(), range);
+                context
+                    .state
+                    .as_ref()
+                    .unwrap()
+                    .borrow_mut()
+                    .force_signal(&context.scope, "r");
+                let before = context.signals["domain"].clone();
+                refresh(&mut context, &spec, &mut budget).unwrap();
+                assert_ne!(context.signals["domain"], before);
+            }
+        }
+    }
+
+    #[test]
+    fn scale_generation_refuses_overflow_before_publishing() {
+        let spec = parse(
+            r#"{"signals":[{"name":"d","value":[0,1]}],"scales":[{"name":"s","domain":{"signal":"d"},"range":[0,100]}]}"#,
+        );
+        let mut budget = Budget::new(1_000_000, 1000);
+        let mut context = prepare(&spec, &Value::Null, &BTreeMap::new(), &mut budget).unwrap();
+        context
+            .scale_nodes
+            .borrow_mut()
+            .get_mut("$:s")
+            .unwrap()
+            .output
+            .generation = u64::MAX;
+        refresh(&mut context, &spec, &mut budget).unwrap();
+        assert_eq!(context.scales["s"].generation, u64::MAX);
+        context
+            .state
+            .as_ref()
+            .unwrap()
+            .borrow_mut()
+            .force_signal("$", "d");
+        assert!(
+            refresh(&mut context, &spec, &mut budget)
+                .unwrap_err()
+                .contains("scale generation limit")
+        );
+        assert_eq!(
+            context.scale_nodes.borrow()["$:s"].output.generation,
+            u64::MAX
+        );
+        assert_eq!(context.scales["s"].generation, u64::MAX);
+        assert_eq!(
+            context.scales["s"].domain,
+            [Value::Number(0.), Value::Number(1.)]
+        );
+    }
+
     #[test]
     fn scale_dependent_signals_recompute_after_interpolation_parameters_change() {
         let spec = parse(

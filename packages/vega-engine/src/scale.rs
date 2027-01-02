@@ -6,6 +6,7 @@ use crate::{
 
 #[derive(Clone, Debug)]
 pub struct Scale {
+    pub(crate) generation: u64,
     pub domain: Vec<Value>,
     pub range: Vec<Value>,
     pub kind: String,
@@ -28,7 +29,8 @@ pub struct Scale {
 
 impl PartialEq for Scale {
     fn eq(&self, other: &Self) -> bool {
-        self.domain.len() == other.domain.len()
+        self.generation == other.generation
+            && self.domain.len() == other.domain.len()
             && self.range.len() == other.range.len()
             && self
                 .domain
@@ -249,6 +251,7 @@ impl Scale {
             None => None,
         };
         let mut scale = Self {
+            generation: 0,
             domain,
             range,
             bins,

@@ -280,14 +280,33 @@ impl RenderContext {
         let first = args.first().unwrap_or(&R::Undefined);
         let second = args.get(1).unwrap_or(&R::Undefined);
         match name {
-            "invert" if !matches!(second, R::Array(_)) => {
+            "invert" => {
                 first.coercion_work(budget)?;
                 let name = first.text();
                 if !self.projections.contains_key(&name)
                     && let Some(scale) = self.scales.get(&name)
                 {
-                    second.coercion_work(budget)?;
-                    return Ok(Some(R::Number(scale.invert(second.number(), budget)?)));
+                    if matches!(second, R::Array(_)) {
+                        if matches!(
+                            scale.kind.as_str(),
+                            "linear" | "log" | "pow" | "sqrt" | "symlog"
+                        ) {
+                            let mut lo = second.get("0").unwrap_or(R::Undefined);
+                            let mut hi = second.get("1").unwrap_or(R::Undefined);
+                            if expression::binary("<", hi.clone(), lo.clone(), budget)?.truthy() {
+                                std::mem::swap(&mut lo, &mut hi);
+                            }
+                            lo.coercion_work(budget)?;
+                            let lo = scale.invert(lo.number(), budget)?;
+                            hi.coercion_work(budget)?;
+                            let hi = scale.invert(hi.number(), budget)?;
+                            budget.items(2)?;
+                            return Ok(Some(R::array(vec![R::Number(lo), R::Number(hi)])));
+                        }
+                    } else {
+                        second.coercion_work(budget)?;
+                        return Ok(Some(R::Number(scale.invert(second.number(), budget)?)));
+                    }
                 }
             }
             "scale" => {
@@ -726,6 +745,241 @@ mod tests {
     fn parse(source: &str) -> Value {
         mcp_protocol_rust::json::parse(source.as_bytes(), Default::default()).unwrap()
     }
+    #[test]
+    fn inverse_range_matches_recorded_continuous_values() {
+        let fixture = parse(include_str!("../test/inverse-range-reference.json"));
+        let Value::Array(cases) = fixture.get("cases").unwrap() else {
+            panic!()
+        };
+        let mut failures = Vec::new();
+        for case in cases {
+            let mut context = RenderContext::default();
+            context
+                .scales
+                .insert("s".into(), Scale::new(case.get("scale").unwrap()).unwrap());
+            let source = format!("invert('s',{})", text(case.get("input").unwrap()));
+            let actual = context
+                .evaluate(&source, &R::Undefined, &mut Budget::new(100_000, 1000))
+                .unwrap();
+            let Value::Array(expected) = case.get("expected").unwrap() else {
+                panic!()
+            };
+            let values = actual.as_array().unwrap();
+            let matches = values.len() == expected.len()
+                && values.iter().zip(expected).all(|(value, expected)| {
+                    let expected = number(expected);
+                    let actual = value.number();
+                    matches!(value, R::Number(_))
+                        && (actual.is_nan() && expected.is_nan()
+                            || actual == expected
+                                && (actual != 0.
+                                    || actual.is_sign_negative() == expected.is_sign_negative())
+                            || actual.is_finite()
+                                && expected.is_finite()
+                                && actual != 0.
+                                && expected != 0.
+                                && (actual - expected).abs() <= 1e-10 * expected.abs().max(1.))
+                });
+            if !matches {
+                failures.push(format!(
+                    "{}: {values:?} != {expected:?}",
+                    text(case.get("id").unwrap())
+                ));
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn inverse_range_preserves_holes_cycles_aliases_and_resource_boundaries() {
+        let mut context = RenderContext::default();
+        context.scales.insert(
+            "s".into(),
+            Scale::new(&parse(r#"{"domain":[2,8],"range":[0,100],"zero":false}"#)).unwrap(),
+        );
+        let mut budget = Budget::new(100_000, 1000);
+        let mut cycle = R::object([]);
+        cycle.set_field("self", cycle.clone(), &mut budget).unwrap();
+        let mut array_cycle = R::array(vec![]);
+        array_cycle
+            .set_field("0", array_cycle.clone(), &mut budget)
+            .unwrap();
+        let mut hole = R::array(vec![]);
+        hole.set_field("1", R::Number(25.), &mut budget).unwrap();
+        let nested = R::array(vec![R::Number(25.)]);
+        let inputs = [
+            (hole.clone(), [f64::NAN, 3.5]),
+            (
+                R::array(vec![R::Number(75.), R::Number(25.), cycle.clone()]),
+                [3.5, 6.5],
+            ),
+            (
+                R::array(vec![cycle.clone(), R::Number(25.)]),
+                [f64::NAN, 3.5],
+            ),
+            (
+                R::array(vec![array_cycle.clone(), R::Number(25.)]),
+                [2., 3.5],
+            ),
+            (R::array(vec![nested.clone(), nested.clone()]), [3.5, 3.5]),
+            (R::array(vec![R::Number(25.), R::Number(75.)]), [3.5, 6.5]),
+        ];
+        for (input, expected) in inputs {
+            let before = [input.get("0"), input.get("1"), input.get("2")];
+            let args = [R::string("s"), input.clone()];
+            let output = context
+                .call_runtime("invert", &args, &mut budget)
+                .unwrap()
+                .unwrap();
+            let result = output.as_array().unwrap();
+            assert_eq!(result.len(), 2);
+            for (value, expected) in result.iter().zip(expected) {
+                assert!(matches!(value, R::Number(_)));
+                assert!(value.number() == expected || value.number().is_nan() && expected.is_nan());
+            }
+            assert_eq!(before, [input.get("0"), input.get("1"), input.get("2")]);
+            assert_ne!(output, input);
+        }
+        assert_eq!(hole.get("0"), None);
+        assert_eq!(cycle.get("self"), Some(cycle.clone()));
+        assert_eq!(array_cycle.get("0"), Some(array_cycle.clone()));
+        let args = [
+            R::string("s"),
+            R::array(vec![
+                R::string(format!("75{}", " ".repeat(128))),
+                R::string("25"),
+            ]),
+        ];
+        let mut measured = Budget::new(10_000, 2);
+        let output = context
+            .call_runtime("invert", &args, &mut measured)
+            .unwrap()
+            .unwrap();
+        let used = 10_000 - measured.remaining;
+        assert!(used > 128);
+        assert_eq!(
+            output.as_array().unwrap().as_ref(),
+            &[R::Number(3.5), R::Number(6.5)]
+        );
+        for (operations, items, error) in
+            [(used - 1, 2, "operation limit"), (used, 1, "item limit")]
+        {
+            assert!(
+                context
+                    .call_runtime("invert", &args, &mut Budget::new(operations, items))
+                    .unwrap_err()
+                    .contains(error)
+            );
+        }
+        let recovered = context
+            .call_runtime("invert", &args, &mut Budget::new(used, 2))
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            recovered.as_array().unwrap().as_ref(),
+            output.as_array().unwrap().as_ref()
+        );
+        assert_ne!(recovered, output);
+        assert_eq!(
+            args[1].get("0").unwrap().text(),
+            format!("75{}", " ".repeat(128))
+        );
+
+        // The direct hook ignores extras; expression calls still precharge the whole argument.
+        let extra = R::array(vec![
+            R::Number(75.),
+            R::Number(25.),
+            R::string("x".repeat(2048)),
+        ]);
+        assert!(
+            context
+                .call_runtime(
+                    "invert",
+                    &[R::string("s"), extra.clone()],
+                    &mut Budget::new(100, 2)
+                )
+                .is_ok()
+        );
+        context.signals.insert("input".into(), extra);
+        assert!(
+            context
+                .evaluate(
+                    "invert('s',input)",
+                    &R::Undefined,
+                    &mut Budget::new(100, 100)
+                )
+                .unwrap_err()
+                .contains("operation limit")
+        );
+        cycle.set_field("self", R::Null, &mut budget).unwrap();
+        array_cycle.set_field("0", R::Null, &mut budget).unwrap();
+    }
+
+    #[test]
+    fn inverse_range_leaves_other_scale_and_projection_routes_unchanged() {
+        let args = parse(r#"["s",[75,25,50]]"#);
+        let Value::Array(values) = args else { panic!() };
+        for kind in [
+            "time",
+            "utc",
+            "identity",
+            "ordinal",
+            "bin-ordinal",
+            "band",
+            "point",
+            "quantile",
+            "quantize",
+            "threshold",
+            "sequential",
+            "diverging",
+        ] {
+            let mut context = RenderContext::default();
+            let spec = parse(&format!(
+                r#"{{"type":"{kind}","domain":[2,8],"range":[0,100],"zero":false}}"#
+            ));
+            context
+                .scales
+                .insert("s".into(), Scale::new(&spec).unwrap());
+            let mut budget = Budget::new(100_000, 1000);
+            let expected = context.call("invert", &values, &mut budget).unwrap();
+            let typed = values
+                .iter()
+                .map(|v| R::from_value(v, &mut budget, 0).unwrap())
+                .collect::<Vec<_>>();
+            let actual = context
+                .call_runtime("invert", &typed, &mut budget)
+                .unwrap()
+                .unwrap()
+                .into_value(&mut budget, 0)
+                .unwrap();
+            assert_eq!(Some(actual), expected, "{kind} fallback changed");
+        }
+        let mut context = RenderContext::default();
+        context.scales.insert(
+            "s".into(),
+            Scale::new(&parse(r#"{"domain":[2,8],"range":[0,100]}"#)).unwrap(),
+        );
+        context.projections.insert(
+            "s".into(),
+            crate::data::geo::Projection::new(&parse(r#"{"type":"identity"}"#)).unwrap(),
+        );
+        let result = context
+            .call_runtime(
+                "invert",
+                &[
+                    R::string("s"),
+                    R::array(vec![R::Number(75.), R::Number(25.)]),
+                ],
+                &mut Budget::new(1000, 100),
+            )
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            result.as_array().unwrap().as_ref(),
+            &[R::Number(75.), R::Number(25.)]
+        );
+    }
+
     #[test]
     fn scalar_inverse_coercion_matches_recorded_runtime_values() {
         let fixture = parse(include_str!("../test/inverse-scalar-reference.json"));

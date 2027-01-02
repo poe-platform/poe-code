@@ -223,8 +223,8 @@ impl Scale {
             exponent: num("exponent", 1.),
             base: num("base", 10.),
             constant: num("constant", 1.),
-            padding_inner: num("paddingInner", padding).min(1.),
-            padding_outer: num("paddingOuter", padding),
+            padding_inner: num("paddingInner", padding).clamp(0., 1.),
+            padding_outer: num("paddingOuter", padding).clamp(0., 1.),
             align: num("align", 0.5).clamp(0., 1.),
             interpolating,
             scheme_extent,
@@ -1300,6 +1300,36 @@ mod tests {
     fn parse(source: &str) -> Value {
         mcp_protocol_rust::json::parse(source.as_bytes(), Default::default()).unwrap()
     }
+    #[test]
+    fn band_and_point_padding_match_recorded_geometry_after_range_resolution() {
+        let fixture = parse(include_str!("../test/band-padding-reference.json"));
+        let Value::Array(cases) = fixture.get("cases").unwrap() else {
+            panic!()
+        };
+        let mut failures = Vec::new();
+        let mut budget = Budget::new(1_000_000, 10_000);
+        for case in cases {
+            let scale = Scale::new(case.get("spec").unwrap()).unwrap();
+            let expected = case.get("expected").unwrap();
+            let Value::Array(positions) = expected.get("positions").unwrap() else {
+                panic!()
+            };
+            let mut matches = true;
+            for (key, expected) in ["a", "b", "c"].iter().zip(positions) {
+                let actual = scale.map(&string(key), &mut budget).unwrap();
+                matches &= (number(&actual) - number(expected)).abs() < 1e-8;
+            }
+            matches &= (scale.bandwidth() - number(expected.get("band").unwrap())).abs() < 1e-8;
+            matches &= (scale.step() - number(expected.get("stepSize").unwrap())).abs() < 1e-8;
+            matches &= Value::Array(scale.range.clone()) == *expected.get("resolvedRange").unwrap();
+            if !matches {
+                failures.push(text(case.get("name").unwrap()));
+            }
+        }
+        assert_eq!(cases.len(), 60);
+        assert!(failures.is_empty(), "padding mismatches: {failures:?}");
+    }
+
     #[test]
     fn interpolation_checks_budget_before_wide_objects_and_tokens() {
         let mut scale = Scale::new(&parse(r#"{"domain":[0,1],"range":[0,1]}"#)).unwrap();

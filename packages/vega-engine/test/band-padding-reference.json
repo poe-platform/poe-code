@@ -1,0 +1,1839 @@
+{
+  "reference": "Vega6.5.0; Scale input range is resolved by upstream before authored reverse. Authored padding is preserved.",
+  "cases": [
+    {
+      "name": "band-align/initial",
+      "spec": {
+        "type": "band",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          13,
+          214
+        ],
+        "align": 0,
+        "paddingInner": 0.25,
+        "paddingOuter": 0.5
+      },
+      "expected": {
+        "positions": [
+          13,
+          66.6,
+          120.2
+        ],
+        "band": 40.2,
+        "stepSize": 53.6,
+        "resolvedRange": [
+          13,
+          214
+        ]
+      }
+    },
+    {
+      "name": "band-align/unchanged",
+      "spec": {
+        "type": "band",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          13,
+          214
+        ],
+        "align": 0,
+        "paddingInner": 0.25,
+        "paddingOuter": 0.5
+      },
+      "expected": {
+        "positions": [
+          13,
+          66.6,
+          120.2
+        ],
+        "band": 40.2,
+        "stepSize": 53.6,
+        "resolvedRange": [
+          13,
+          214
+        ]
+      }
+    },
+    {
+      "name": "band-align/right",
+      "spec": {
+        "type": "band",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          13,
+          214
+        ],
+        "align": 1,
+        "paddingInner": 0.25,
+        "paddingOuter": 0.5
+      },
+      "expected": {
+        "positions": [
+          66.6,
+          120.19999999999999,
+          173.8
+        ],
+        "band": 40.2,
+        "stepSize": 53.6,
+        "resolvedRange": [
+          13,
+          214
+        ]
+      }
+    },
+    {
+      "name": "band-align/unchanged-after",
+      "spec": {
+        "type": "band",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          13,
+          214
+        ],
+        "align": 1,
+        "paddingInner": 0.25,
+        "paddingOuter": 0.5
+      },
+      "expected": {
+        "positions": [
+          66.6,
+          120.19999999999999,
+          173.8
+        ],
+        "band": 40.2,
+        "stepSize": 53.6,
+        "resolvedRange": [
+          13,
+          214
+        ]
+      }
+    },
+    {
+      "name": "band-padding/initial",
+      "spec": {
+        "type": "band",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          13,
+          214
+        ],
+        "padding": 0.25
+      },
+      "expected": {
+        "positions": [
+          28.461538461538467,
+          90.30769230769232,
+          152.15384615384616
+        ],
+        "band": 46.38461538461539,
+        "stepSize": 61.84615384615385,
+        "resolvedRange": [
+          13,
+          214
+        ]
+      }
+    },
+    {
+      "name": "band-padding/unchanged",
+      "spec": {
+        "type": "band",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          13,
+          214
+        ],
+        "padding": 0.25
+      },
+      "expected": {
+        "positions": [
+          28.461538461538467,
+          90.30769230769232,
+          152.15384615384616
+        ],
+        "band": 46.38461538461539,
+        "stepSize": 61.84615384615385,
+        "resolvedRange": [
+          13,
+          214
+        ]
+      }
+    },
+    {
+      "name": "band-padding/zero",
+      "spec": {
+        "type": "band",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          13,
+          214
+        ],
+        "padding": 0
+      },
+      "expected": {
+        "positions": [
+          13,
+          80,
+          147
+        ],
+        "band": 67,
+        "stepSize": 67,
+        "resolvedRange": [
+          13,
+          214
+        ]
+      }
+    },
+    {
+      "name": "band-padding/above-one",
+      "spec": {
+        "type": "band",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          13,
+          214
+        ],
+        "padding": 1.25
+      },
+      "expected": {
+        "positions": [
+          63.25,
+          113.5,
+          163.75
+        ],
+        "band": 0,
+        "stepSize": 50.25,
+        "resolvedRange": [
+          13,
+          214
+        ]
+      }
+    },
+    {
+      "name": "band-padding/negative",
+      "spec": {
+        "type": "band",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          13,
+          214
+        ],
+        "padding": -0.25
+      },
+      "expected": {
+        "positions": [
+          13,
+          80,
+          147
+        ],
+        "band": 67,
+        "stepSize": 67,
+        "resolvedRange": [
+          13,
+          214
+        ]
+      }
+    },
+    {
+      "name": "band-padding/unchanged-after",
+      "spec": {
+        "type": "band",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          13,
+          214
+        ],
+        "padding": -0.25
+      },
+      "expected": {
+        "positions": [
+          13,
+          80,
+          147
+        ],
+        "band": 67,
+        "stepSize": 67,
+        "resolvedRange": [
+          13,
+          214
+        ]
+      }
+    },
+    {
+      "name": "band-inner-outer/initial",
+      "spec": {
+        "type": "band",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          13,
+          214
+        ],
+        "paddingInner": 0.1,
+        "paddingOuter": 0.2
+      },
+      "expected": {
+        "positions": [
+          25.181818181818173,
+          86.0909090909091,
+          147
+        ],
+        "band": 54.81818181818182,
+        "stepSize": 60.909090909090914,
+        "resolvedRange": [
+          13,
+          214
+        ]
+      }
+    },
+    {
+      "name": "band-inner-outer/unchanged",
+      "spec": {
+        "type": "band",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          13,
+          214
+        ],
+        "paddingInner": 0.1,
+        "paddingOuter": 0.2
+      },
+      "expected": {
+        "positions": [
+          25.181818181818173,
+          86.0909090909091,
+          147
+        ],
+        "band": 54.81818181818182,
+        "stepSize": 60.909090909090914,
+        "resolvedRange": [
+          13,
+          214
+        ]
+      }
+    },
+    {
+      "name": "band-inner-outer/inner-change",
+      "spec": {
+        "type": "band",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          13,
+          214
+        ],
+        "paddingInner": 0.7,
+        "paddingOuter": 0.2
+      },
+      "expected": {
+        "positions": [
+          27.888888888888886,
+          102.33333333333334,
+          176.7777777777778
+        ],
+        "band": 22.33333333333334,
+        "stepSize": 74.44444444444446,
+        "resolvedRange": [
+          13,
+          214
+        ]
+      }
+    },
+    {
+      "name": "band-inner-outer/outer-change",
+      "spec": {
+        "type": "band",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          13,
+          214
+        ],
+        "paddingInner": 0.7,
+        "paddingOuter": 0.8
+      },
+      "expected": {
+        "positions": [
+          54.23076923076923,
+          105.76923076923077,
+          157.30769230769232
+        ],
+        "band": 15.461538461538463,
+        "stepSize": 51.53846153846154,
+        "resolvedRange": [
+          13,
+          214
+        ]
+      }
+    },
+    {
+      "name": "band-inner-outer/unchanged-after",
+      "spec": {
+        "type": "band",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          13,
+          214
+        ],
+        "paddingInner": 0.7,
+        "paddingOuter": 0.8
+      },
+      "expected": {
+        "positions": [
+          54.23076923076923,
+          105.76923076923077,
+          157.30769230769232
+        ],
+        "band": 15.461538461538463,
+        "stepSize": 51.53846153846154,
+        "resolvedRange": [
+          13,
+          214
+        ]
+      }
+    },
+    {
+      "name": "band-round-reverse/initial",
+      "spec": {
+        "type": "band",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          214,
+          13
+        ],
+        "paddingInner": 0.25,
+        "paddingOuter": 0.4,
+        "round": false,
+        "reverse": false
+      },
+      "expected": {
+        "positions": [
+          148.88732394366195,
+          92.26760563380282,
+          35.64788732394365
+        ],
+        "band": 42.46478873239437,
+        "stepSize": 56.61971830985916,
+        "resolvedRange": [
+          214,
+          13
+        ]
+      }
+    },
+    {
+      "name": "band-round-reverse/unchanged",
+      "spec": {
+        "type": "band",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          214,
+          13
+        ],
+        "paddingInner": 0.25,
+        "paddingOuter": 0.4,
+        "round": false,
+        "reverse": false
+      },
+      "expected": {
+        "positions": [
+          148.88732394366195,
+          92.26760563380282,
+          35.64788732394365
+        ],
+        "band": 42.46478873239437,
+        "stepSize": 56.61971830985916,
+        "resolvedRange": [
+          214,
+          13
+        ]
+      }
+    },
+    {
+      "name": "band-round-reverse/round",
+      "spec": {
+        "type": "band",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          214,
+          13
+        ],
+        "paddingInner": 0.25,
+        "paddingOuter": 0.4,
+        "round": true,
+        "reverse": false
+      },
+      "expected": {
+        "positions": [
+          149,
+          93,
+          37
+        ],
+        "band": 42,
+        "stepSize": 56,
+        "resolvedRange": [
+          214,
+          13
+        ]
+      }
+    },
+    {
+      "name": "band-round-reverse/reverse",
+      "spec": {
+        "type": "band",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          214,
+          13
+        ],
+        "paddingInner": 0.25,
+        "paddingOuter": 0.4,
+        "round": true,
+        "reverse": true
+      },
+      "expected": {
+        "positions": [
+          37,
+          93,
+          149
+        ],
+        "band": 42,
+        "stepSize": 56,
+        "resolvedRange": [
+          13,
+          214
+        ]
+      }
+    },
+    {
+      "name": "band-round-reverse/unchanged-after",
+      "spec": {
+        "type": "band",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          214,
+          13
+        ],
+        "paddingInner": 0.25,
+        "paddingOuter": 0.4,
+        "round": true,
+        "reverse": true
+      },
+      "expected": {
+        "positions": [
+          37,
+          93,
+          149
+        ],
+        "band": 42,
+        "stepSize": 56,
+        "resolvedRange": [
+          13,
+          214
+        ]
+      }
+    },
+    {
+      "name": "band-step/initial",
+      "spec": {
+        "type": "band",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          0,
+          118.125
+        ],
+        "paddingInner": 0.25,
+        "paddingOuter": 0.5,
+        "align": 1,
+        "round": false,
+        "reverse": true
+      },
+      "expected": {
+        "positions": [
+          94.5,
+          63,
+          31.5
+        ],
+        "band": 23.625,
+        "stepSize": 31.5,
+        "resolvedRange": [
+          118.125,
+          0
+        ]
+      }
+    },
+    {
+      "name": "band-step/unchanged",
+      "spec": {
+        "type": "band",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          0,
+          118.125
+        ],
+        "paddingInner": 0.25,
+        "paddingOuter": 0.5,
+        "align": 1,
+        "round": false,
+        "reverse": true
+      },
+      "expected": {
+        "positions": [
+          94.5,
+          63,
+          31.5
+        ],
+        "band": 23.625,
+        "stepSize": 31.5,
+        "resolvedRange": [
+          118.125,
+          0
+        ]
+      }
+    },
+    {
+      "name": "band-step/step-change",
+      "spec": {
+        "type": "band",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          0,
+          64.6875
+        ],
+        "paddingInner": 0.25,
+        "paddingOuter": 0.5,
+        "align": 1,
+        "round": false,
+        "reverse": true
+      },
+      "expected": {
+        "positions": [
+          51.75,
+          34.5,
+          17.25
+        ],
+        "band": 12.9375,
+        "stepSize": 17.25,
+        "resolvedRange": [
+          64.6875,
+          0
+        ]
+      }
+    },
+    {
+      "name": "band-step/round",
+      "spec": {
+        "type": "band",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          0,
+          64.6875
+        ],
+        "paddingInner": 0.25,
+        "paddingOuter": 0.5,
+        "align": 1,
+        "round": true,
+        "reverse": true
+      },
+      "expected": {
+        "positions": [
+          52,
+          35,
+          18
+        ],
+        "band": 13,
+        "stepSize": 17,
+        "resolvedRange": [
+          64.6875,
+          0
+        ]
+      }
+    },
+    {
+      "name": "band-step/unchanged-after",
+      "spec": {
+        "type": "band",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          0,
+          64.6875
+        ],
+        "paddingInner": 0.25,
+        "paddingOuter": 0.5,
+        "align": 1,
+        "round": true,
+        "reverse": true
+      },
+      "expected": {
+        "positions": [
+          52,
+          35,
+          18
+        ],
+        "band": 13,
+        "stepSize": 17,
+        "resolvedRange": [
+          64.6875,
+          0
+        ]
+      }
+    },
+    {
+      "name": "point-align/initial",
+      "spec": {
+        "type": "point",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          13,
+          214
+        ],
+        "align": 0,
+        "padding": 0.5
+      },
+      "expected": {
+        "positions": [
+          13,
+          80,
+          147
+        ],
+        "band": 0,
+        "stepSize": 67,
+        "resolvedRange": [
+          13,
+          214
+        ]
+      }
+    },
+    {
+      "name": "point-align/unchanged",
+      "spec": {
+        "type": "point",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          13,
+          214
+        ],
+        "align": 0,
+        "padding": 0.5
+      },
+      "expected": {
+        "positions": [
+          13,
+          80,
+          147
+        ],
+        "band": 0,
+        "stepSize": 67,
+        "resolvedRange": [
+          13,
+          214
+        ]
+      }
+    },
+    {
+      "name": "point-align/right",
+      "spec": {
+        "type": "point",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          13,
+          214
+        ],
+        "align": 1,
+        "padding": 0.5
+      },
+      "expected": {
+        "positions": [
+          80,
+          147,
+          214
+        ],
+        "band": 0,
+        "stepSize": 67,
+        "resolvedRange": [
+          13,
+          214
+        ]
+      }
+    },
+    {
+      "name": "point-align/unchanged-after",
+      "spec": {
+        "type": "point",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          13,
+          214
+        ],
+        "align": 1,
+        "padding": 0.5
+      },
+      "expected": {
+        "positions": [
+          80,
+          147,
+          214
+        ],
+        "band": 0,
+        "stepSize": 67,
+        "resolvedRange": [
+          13,
+          214
+        ]
+      }
+    },
+    {
+      "name": "point-padding-round-reverse/initial",
+      "spec": {
+        "type": "point",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          13,
+          214
+        ],
+        "padding": 0.25,
+        "round": false,
+        "reverse": false
+      },
+      "expected": {
+        "positions": [
+          33.099999999999994,
+          113.5,
+          193.9
+        ],
+        "band": 0,
+        "stepSize": 80.4,
+        "resolvedRange": [
+          13,
+          214
+        ]
+      }
+    },
+    {
+      "name": "point-padding-round-reverse/unchanged",
+      "spec": {
+        "type": "point",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          13,
+          214
+        ],
+        "padding": 0.25,
+        "round": false,
+        "reverse": false
+      },
+      "expected": {
+        "positions": [
+          33.099999999999994,
+          113.5,
+          193.9
+        ],
+        "band": 0,
+        "stepSize": 80.4,
+        "resolvedRange": [
+          13,
+          214
+        ]
+      }
+    },
+    {
+      "name": "point-padding-round-reverse/padding-change",
+      "spec": {
+        "type": "point",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          13,
+          214
+        ],
+        "padding": 0.75,
+        "round": false,
+        "reverse": false
+      },
+      "expected": {
+        "positions": [
+          56.07142857142857,
+          113.5,
+          170.92857142857144
+        ],
+        "band": 0,
+        "stepSize": 57.42857142857143,
+        "resolvedRange": [
+          13,
+          214
+        ]
+      }
+    },
+    {
+      "name": "point-padding-round-reverse/round",
+      "spec": {
+        "type": "point",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          13,
+          214
+        ],
+        "padding": 0.75,
+        "round": true,
+        "reverse": false
+      },
+      "expected": {
+        "positions": [
+          57,
+          114,
+          171
+        ],
+        "band": 0,
+        "stepSize": 57,
+        "resolvedRange": [
+          13,
+          214
+        ]
+      }
+    },
+    {
+      "name": "point-padding-round-reverse/reverse",
+      "spec": {
+        "type": "point",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          13,
+          214
+        ],
+        "padding": 0.75,
+        "round": true,
+        "reverse": true
+      },
+      "expected": {
+        "positions": [
+          171,
+          114,
+          57
+        ],
+        "band": 0,
+        "stepSize": 57,
+        "resolvedRange": [
+          214,
+          13
+        ]
+      }
+    },
+    {
+      "name": "point-padding-round-reverse/unchanged-after",
+      "spec": {
+        "type": "point",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          13,
+          214
+        ],
+        "padding": 0.75,
+        "round": true,
+        "reverse": true
+      },
+      "expected": {
+        "positions": [
+          171,
+          114,
+          57
+        ],
+        "band": 0,
+        "stepSize": 57,
+        "resolvedRange": [
+          214,
+          13
+        ]
+      }
+    },
+    {
+      "name": "point-step-outer/initial",
+      "spec": {
+        "type": "point",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          0,
+          110.25
+        ],
+        "padding": 0.25,
+        "paddingOuter": 0.75,
+        "reverse": true
+      },
+      "expected": {
+        "positions": [
+          86.625,
+          55.125,
+          23.625
+        ],
+        "band": 0,
+        "stepSize": 31.5,
+        "resolvedRange": [
+          110.25,
+          0
+        ]
+      }
+    },
+    {
+      "name": "point-step-outer/unchanged",
+      "spec": {
+        "type": "point",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          0,
+          110.25
+        ],
+        "padding": 0.25,
+        "paddingOuter": 0.75,
+        "reverse": true
+      },
+      "expected": {
+        "positions": [
+          86.625,
+          55.125,
+          23.625
+        ],
+        "band": 0,
+        "stepSize": 31.5,
+        "resolvedRange": [
+          110.25,
+          0
+        ]
+      }
+    },
+    {
+      "name": "point-step-outer/outer-change",
+      "spec": {
+        "type": "point",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          0,
+          69.30000000000001
+        ],
+        "padding": 0.25,
+        "paddingOuter": 0.1,
+        "reverse": true
+      },
+      "expected": {
+        "positions": [
+          66.15,
+          34.650000000000006,
+          3.150000000000002
+        ],
+        "band": 0,
+        "stepSize": 31.500000000000004,
+        "resolvedRange": [
+          69.30000000000001,
+          0
+        ]
+      }
+    },
+    {
+      "name": "point-step-outer/step-change",
+      "spec": {
+        "type": "point",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          0,
+          37.95
+        ],
+        "padding": 0.25,
+        "paddingOuter": 0.1,
+        "reverse": true
+      },
+      "expected": {
+        "positions": [
+          36.225,
+          18.975,
+          1.7250000000000014
+        ],
+        "band": 0,
+        "stepSize": 17.25,
+        "resolvedRange": [
+          37.95,
+          0
+        ]
+      }
+    },
+    {
+      "name": "point-step-outer/unchanged-after",
+      "spec": {
+        "type": "point",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          0,
+          37.95
+        ],
+        "padding": 0.25,
+        "paddingOuter": 0.1,
+        "reverse": true
+      },
+      "expected": {
+        "positions": [
+          36.225,
+          18.975,
+          1.7250000000000014
+        ],
+        "band": 0,
+        "stepSize": 17.25,
+        "resolvedRange": [
+          37.95,
+          0
+        ]
+      }
+    },
+    {
+      "name": "band-padding--0.25-array",
+      "spec": {
+        "name": "x",
+        "type": "band",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          13,
+          214
+        ],
+        "padding": -0.25
+      },
+      "expected": {
+        "positions": [
+          13,
+          80,
+          147
+        ],
+        "band": 67,
+        "stepSize": 67,
+        "resolvedRange": [
+          13,
+          214
+        ]
+      }
+    },
+    {
+      "name": "band-padding--0.25-step",
+      "spec": {
+        "name": "x",
+        "type": "band",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          0,
+          82.5
+        ],
+        "padding": -0.25
+      },
+      "expected": {
+        "positions": [
+          0,
+          27.5,
+          55
+        ],
+        "band": 27.5,
+        "stepSize": 27.5,
+        "resolvedRange": [
+          0,
+          82.5
+        ]
+      }
+    },
+    {
+      "name": "band-padding-1.25-array",
+      "spec": {
+        "name": "x",
+        "type": "band",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          13,
+          214
+        ],
+        "padding": 1.25
+      },
+      "expected": {
+        "positions": [
+          63.25,
+          113.5,
+          163.75
+        ],
+        "band": 0,
+        "stepSize": 50.25,
+        "resolvedRange": [
+          13,
+          214
+        ]
+      }
+    },
+    {
+      "name": "band-padding-1.25-step",
+      "spec": {
+        "name": "x",
+        "type": "band",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          0,
+          127.5
+        ],
+        "padding": 1.25
+      },
+      "expected": {
+        "positions": [
+          31.875,
+          63.75,
+          95.625
+        ],
+        "band": 0,
+        "stepSize": 31.875,
+        "resolvedRange": [
+          0,
+          127.5
+        ]
+      }
+    },
+    {
+      "name": "band-paddingInner--0.25-array",
+      "spec": {
+        "name": "x",
+        "type": "band",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          13,
+          214
+        ],
+        "paddingInner": -0.25
+      },
+      "expected": {
+        "positions": [
+          13,
+          80,
+          147
+        ],
+        "band": 67,
+        "stepSize": 67,
+        "resolvedRange": [
+          13,
+          214
+        ]
+      }
+    },
+    {
+      "name": "band-paddingInner--0.25-step",
+      "spec": {
+        "name": "x",
+        "type": "band",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          0,
+          97.5
+        ],
+        "paddingInner": -0.25
+      },
+      "expected": {
+        "positions": [
+          0,
+          32.5,
+          65
+        ],
+        "band": 32.5,
+        "stepSize": 32.5,
+        "resolvedRange": [
+          0,
+          97.5
+        ]
+      }
+    },
+    {
+      "name": "band-paddingInner-1.25-array",
+      "spec": {
+        "name": "x",
+        "type": "band",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          13,
+          214
+        ],
+        "paddingInner": 1.25
+      },
+      "expected": {
+        "positions": [
+          13,
+          113.5,
+          214
+        ],
+        "band": 0,
+        "stepSize": 100.5,
+        "resolvedRange": [
+          13,
+          214
+        ]
+      }
+    },
+    {
+      "name": "band-paddingInner-1.25-step",
+      "spec": {
+        "name": "x",
+        "type": "band",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          0,
+          52.5
+        ],
+        "paddingInner": 1.25
+      },
+      "expected": {
+        "positions": [
+          0,
+          26.25,
+          52.5
+        ],
+        "band": 0,
+        "stepSize": 26.25,
+        "resolvedRange": [
+          0,
+          52.5
+        ]
+      }
+    },
+    {
+      "name": "band-paddingOuter--0.25-array",
+      "spec": {
+        "name": "x",
+        "type": "band",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          13,
+          214
+        ],
+        "paddingOuter": -0.25
+      },
+      "expected": {
+        "positions": [
+          13,
+          80,
+          147
+        ],
+        "band": 67,
+        "stepSize": 67,
+        "resolvedRange": [
+          13,
+          214
+        ]
+      }
+    },
+    {
+      "name": "band-paddingOuter--0.25-step",
+      "spec": {
+        "name": "x",
+        "type": "band",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          0,
+          75
+        ],
+        "paddingOuter": -0.25
+      },
+      "expected": {
+        "positions": [
+          0,
+          25,
+          50
+        ],
+        "band": 25,
+        "stepSize": 25,
+        "resolvedRange": [
+          0,
+          75
+        ]
+      }
+    },
+    {
+      "name": "band-paddingOuter-1.25-array",
+      "spec": {
+        "name": "x",
+        "type": "band",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          13,
+          214
+        ],
+        "paddingOuter": 1.25
+      },
+      "expected": {
+        "positions": [
+          53.199999999999996,
+          93.4,
+          133.6
+        ],
+        "band": 40.2,
+        "stepSize": 40.2,
+        "resolvedRange": [
+          13,
+          214
+        ]
+      }
+    },
+    {
+      "name": "band-paddingOuter-1.25-step",
+      "spec": {
+        "name": "x",
+        "type": "band",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          0,
+          165
+        ],
+        "paddingOuter": 1.25
+      },
+      "expected": {
+        "positions": [
+          33,
+          66,
+          99
+        ],
+        "band": 33,
+        "stepSize": 33,
+        "resolvedRange": [
+          0,
+          165
+        ]
+      }
+    },
+    {
+      "name": "point-padding--0.25-array",
+      "spec": {
+        "name": "x",
+        "type": "point",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          13,
+          214
+        ],
+        "padding": -0.25
+      },
+      "expected": {
+        "positions": [
+          13,
+          113.5,
+          214
+        ],
+        "band": 0,
+        "stepSize": 100.5,
+        "resolvedRange": [
+          13,
+          214
+        ]
+      }
+    },
+    {
+      "name": "point-padding--0.25-step",
+      "spec": {
+        "name": "x",
+        "type": "point",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          0,
+          45
+        ],
+        "padding": -0.25
+      },
+      "expected": {
+        "positions": [
+          0,
+          22.5,
+          45
+        ],
+        "band": 0,
+        "stepSize": 22.5,
+        "resolvedRange": [
+          0,
+          45
+        ]
+      }
+    },
+    {
+      "name": "point-padding-1.25-array",
+      "spec": {
+        "name": "x",
+        "type": "point",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          13,
+          214
+        ],
+        "padding": 1.25
+      },
+      "expected": {
+        "positions": [
+          63.25,
+          113.5,
+          163.75
+        ],
+        "band": 0,
+        "stepSize": 50.25,
+        "resolvedRange": [
+          13,
+          214
+        ]
+      }
+    },
+    {
+      "name": "point-padding-1.25-step",
+      "spec": {
+        "name": "x",
+        "type": "point",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          0,
+          135
+        ],
+        "padding": 1.25
+      },
+      "expected": {
+        "positions": [
+          33.75,
+          67.5,
+          101.25
+        ],
+        "band": 0,
+        "stepSize": 33.75,
+        "resolvedRange": [
+          0,
+          135
+        ]
+      }
+    },
+    {
+      "name": "point-paddingOuter--0.25-array",
+      "spec": {
+        "name": "x",
+        "type": "point",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          13,
+          214
+        ],
+        "paddingOuter": -0.25
+      },
+      "expected": {
+        "positions": [
+          13,
+          113.5,
+          214
+        ],
+        "band": 0,
+        "stepSize": 100.5,
+        "resolvedRange": [
+          13,
+          214
+        ]
+      }
+    },
+    {
+      "name": "point-paddingOuter--0.25-step",
+      "spec": {
+        "name": "x",
+        "type": "point",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          0,
+          45
+        ],
+        "paddingOuter": -0.25
+      },
+      "expected": {
+        "positions": [
+          0,
+          22.5,
+          45
+        ],
+        "band": 0,
+        "stepSize": 22.5,
+        "resolvedRange": [
+          0,
+          45
+        ]
+      }
+    },
+    {
+      "name": "point-paddingOuter-1.25-array",
+      "spec": {
+        "name": "x",
+        "type": "point",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          13,
+          214
+        ],
+        "paddingOuter": 1.25
+      },
+      "expected": {
+        "positions": [
+          63.25,
+          113.5,
+          163.75
+        ],
+        "band": 0,
+        "stepSize": 50.25,
+        "resolvedRange": [
+          13,
+          214
+        ]
+      }
+    },
+    {
+      "name": "point-paddingOuter-1.25-step",
+      "spec": {
+        "name": "x",
+        "type": "point",
+        "domain": [
+          "a",
+          "b",
+          "c"
+        ],
+        "range": [
+          0,
+          135
+        ],
+        "paddingOuter": 1.25
+      },
+      "expected": {
+        "positions": [
+          33.75,
+          67.5,
+          101.25
+        ],
+        "band": 0,
+        "stepSize": 33.75,
+        "resolvedRange": [
+          0,
+          135
+        ]
+      }
+    }
+  ]
+}

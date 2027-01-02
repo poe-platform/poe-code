@@ -190,6 +190,11 @@ Nimbus Mono PS fonts, then the corresponding bundled Liberation family.
 The older Nimbus Roman No9 L, Nimbus Sans L and Nimbus Mono L names use the
 same substitutes.
 Consolas and Mono select Liberation Mono; Georgia selects Liberation Serif.
+Unavailable serif families such as Cambria, Garamond and NanumMyeongjo fall back
+to Liberation Serif; Andale Mono and DejaVu Sans Mono fall back to Liberation
+Mono. Generic fallbacks follow available names in a comma-separated family list:
+`Georgia,Liberation Mono` selects Liberation Mono. Explicit aliases such as
+`Arial,Liberation Mono` select Liberation Sans in their original list position.
 Bitstream Vera Sans selects supplied DejaVu Sans. Arial Narrow selects supplied
 Liberation Sans Narrow, and Century selects C059. Without those fonts, these
 names use the corresponding bundled Liberation Mono, Serif or Sans family.

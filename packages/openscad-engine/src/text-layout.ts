@@ -12,11 +12,21 @@ const fontAliases: Readonly<Record<string, readonly string[]>> = {
   arial: ["liberationsans"], timesnewroman: ["liberationserif"], couriernew: ["liberationmono"],
   times: ["nimbusroman", "liberationserif"], helvetica: ["nimbussans", "liberationsans"], courier: ["nimbusmonops", "liberationmono"],
   nimbusromanno9l: ["nimbusroman", "liberationserif"], nimbussansl: ["nimbussans", "liberationsans"], nimbusmonol: ["nimbusmonops", "liberationmono"],
-  consolas: ["liberationmono"], cousine: ["liberationmono"], mono: ["liberationmono"], georgia: ["liberationserif"],
+  cousine: ["liberationmono"], mono: ["liberationmono"],
   bitstreamverasans: ["dejavusans", "liberationsans"],
   arialnarrow: ["liberationsansnarrow", "liberationsans"], century: ["c059", "liberationserif"],
   "sans-serif": ["liberationsans"], sans: ["liberationsans"], serif: ["liberationserif"], monospace: ["liberationmono"]
 };
+// Generic classifications follow explicit families and their aliases. Their
+// priority is independent of the order of unavailable names in a font pattern.
+const genericFonts = [
+  { family: "liberationserif", names: ["nanummyeongjo", "kochimincho", "freeserif", "simsun", "unbatang", "baekmukbatang"] },
+  { family: "liberationsans", names: ["nanumgothic", "kochigothic", "freesans", "undotum", "baekmukdotum"] },
+  { family: "liberationmono", names: ["nanumgothiccoding", "freemono", "nsimsun"] },
+  { family: "liberationserif", names: ["bitstreamveraserif", "cambria", "constantia", "dejavuserif", "elephant", "garamond", "georgia", "luxiserif", "msserif", "palatinolinotype", "thorndaleamt", "thorndale"] },
+  { family: "liberationsans", names: ["albanyamt", "albany", "arialunicodems", "britannic", "calibri", "candara", "centurygothic", "corbel", "dejavusans", "haettenschweiler", "mssansserif", "luxisans", "tahoma", "trebuchetms", "twentiethcentury", "verdana"] },
+  { family: "liberationmono", names: ["andalemono", "bitstreamverasansmono", "consolas", "cumberlandamt", "cumberland", "dejavusansmono", "fixedsys", "inconsolata", "luximono", "terminal"] }
+];
 const spacingMarkCharacter = /^\p{Spacing_Mark}$/u;
 const markCharacter = /^\p{Mark}$/u;
 const graphemes = new Intl.Segmenter("und", { granularity: "grapheme" });
@@ -64,8 +74,9 @@ export function* selectTextFont(name: string, fonts: readonly OpenTypeFont[], st
   const attributes = name.slice(at).toLowerCase().split(":").map(part => part.trim());
   const available = new Set([...fonts.flatMap(font => font.families), ...fontData.map(font => font.family)]
     .map(family => family.toLowerCase().replaceAll(" ", "")));
-  const family = families.map(family => family.toLowerCase().replaceAll(" ", ""))
-    .flatMap(candidate => [candidate, ...(fontAliases[candidate] ?? [])]).find(candidate => available.has(candidate)) ?? "liberationsans";
+  const requested = families.map(family => family.toLowerCase().replaceAll(" ", ""));
+  const family = requested.flatMap(candidate => [candidate, ...(fontAliases[candidate] ?? [])]).find(candidate => available.has(candidate))
+    ?? genericFonts.find(group => requested.some(candidate => group.names.includes(candidate)))?.family ?? "liberationsans";
   let styles: string[] | undefined, weight: string | undefined, slant: string | undefined, width: string | undefined;
   for (const attribute of attributes) {
     const [key = "", value] = attribute.split("=").map(part => part.trim());

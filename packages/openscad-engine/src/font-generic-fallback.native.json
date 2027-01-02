@@ -1,0 +1,405 @@
+{
+  "reference": "OpenSCAD 2026.11-RC1, standard Fontconfig rules with only bundled Liberation font files available",
+  "cases": [
+    {
+      "font": "NanumMyeongjo",
+      "source": "echo(fontmetrics(font=\"NanumMyeongjo\").font);echo(textmetrics(\"Ag0\",font=\"NanumMyeongjo\").advance);",
+      "expected": "ECHO: { family : \"Liberation Serif\", style : \"Regular\" }\nECHO: [23.9191, 0]\n"
+    },
+    {
+      "font": "NanumMyeongjo:style=Bold",
+      "source": "echo(fontmetrics(font=\"NanumMyeongjo:style=Bold\").font);echo(textmetrics(\"Ag0\",font=\"NanumMyeongjo:style=Bold\").advance);",
+      "expected": "ECHO: { family : \"Liberation Serif\", style : \"Bold\" }\nECHO: [23.9191, 0]\n"
+    },
+    {
+      "font": "Kochi Mincho",
+      "source": "echo(fontmetrics(font=\"Kochi Mincho\").font);echo(textmetrics(\"Ag0\",font=\"Kochi Mincho\").advance);",
+      "expected": "ECHO: { family : \"Liberation Serif\", style : \"Regular\" }\nECHO: [23.9191, 0]\n"
+    },
+    {
+      "font": "FreeSerif",
+      "source": "echo(fontmetrics(font=\"FreeSerif\").font);echo(textmetrics(\"Ag0\",font=\"FreeSerif\").advance);",
+      "expected": "ECHO: { family : \"Liberation Serif\", style : \"Regular\" }\nECHO: [23.9191, 0]\n"
+    },
+    {
+      "font": "SimSun",
+      "source": "echo(fontmetrics(font=\"SimSun\").font);echo(textmetrics(\"Ag0\",font=\"SimSun\").advance);",
+      "expected": "ECHO: { family : \"Liberation Serif\", style : \"Regular\" }\nECHO: [23.9191, 0]\n"
+    },
+    {
+      "font": "NanumGothic",
+      "source": "echo(fontmetrics(font=\"NanumGothic\").font);echo(textmetrics(\"Ag0\",font=\"NanumGothic\").advance);",
+      "expected": "ECHO: { family : \"Liberation Sans\", style : \"Regular\" }\nECHO: [24.7124, 0]\n"
+    },
+    {
+      "font": "NanumGothicCoding",
+      "source": "echo(fontmetrics(font=\"NanumGothicCoding\").font);echo(textmetrics(\"Ag0\",font=\"NanumGothicCoding\").advance);",
+      "expected": "ECHO: { family : \"Liberation Mono\", style : \"Regular\" }\nECHO: [25.0041, 0]\n"
+    },
+    {
+      "font": "FreeMono",
+      "source": "echo(fontmetrics(font=\"FreeMono\").font);echo(textmetrics(\"Ag0\",font=\"FreeMono\").advance);",
+      "expected": "ECHO: { family : \"Liberation Mono\", style : \"Regular\" }\nECHO: [25.0041, 0]\n"
+    },
+    {
+      "font": "Cambria",
+      "source": "echo(fontmetrics(font=\"Cambria\").font);echo(textmetrics(\"Ag0\",font=\"Cambria\").advance);",
+      "expected": "ECHO: { family : \"Liberation Serif\", style : \"Regular\" }\nECHO: [23.9191, 0]\n"
+    },
+    {
+      "font": "Constantia",
+      "source": "echo(fontmetrics(font=\"Constantia\").font);echo(textmetrics(\"Ag0\",font=\"Constantia\").advance);",
+      "expected": "ECHO: { family : \"Liberation Serif\", style : \"Regular\" }\nECHO: [23.9191, 0]\n"
+    },
+    {
+      "font": "Garamond",
+      "source": "echo(fontmetrics(font=\"Garamond\").font);echo(textmetrics(\"Ag0\",font=\"Garamond\").advance);",
+      "expected": "ECHO: { family : \"Liberation Serif\", style : \"Regular\" }\nECHO: [23.9191, 0]\n"
+    },
+    {
+      "font": "Georgia",
+      "source": "echo(fontmetrics(font=\"Georgia\").font);echo(textmetrics(\"Ag0\",font=\"Georgia\").advance);",
+      "expected": "ECHO: { family : \"Liberation Serif\", style : \"Regular\" }\nECHO: [23.9191, 0]\n"
+    },
+    {
+      "font": "Palatino Linotype",
+      "source": "echo(fontmetrics(font=\"Palatino Linotype\").font);echo(textmetrics(\"Ag0\",font=\"Palatino Linotype\").advance);",
+      "expected": "ECHO: { family : \"Liberation Serif\", style : \"Regular\" }\nECHO: [23.9191, 0]\n"
+    },
+    {
+      "font": "MS Serif",
+      "source": "echo(fontmetrics(font=\"MS Serif\").font);echo(textmetrics(\"Ag0\",font=\"MS Serif\").advance);",
+      "expected": "ECHO: { family : \"Liberation Serif\", style : \"Regular\" }\nECHO: [23.9191, 0]\n"
+    },
+    {
+      "font": "DejaVu Serif",
+      "source": "echo(fontmetrics(font=\"DejaVu Serif\").font);echo(textmetrics(\"Ag0\",font=\"DejaVu Serif\").advance);",
+      "expected": "ECHO: { family : \"Liberation Serif\", style : \"Regular\" }\nECHO: [23.9191, 0]\n"
+    },
+    {
+      "font": "Verdana",
+      "source": "echo(fontmetrics(font=\"Verdana\").font);echo(textmetrics(\"Ag0\",font=\"Verdana\").advance);",
+      "expected": "ECHO: { family : \"Liberation Sans\", style : \"Regular\" }\nECHO: [24.7124, 0]\n"
+    },
+    {
+      "font": "Consolas",
+      "source": "echo(fontmetrics(font=\"Consolas\").font);echo(textmetrics(\"Ag0\",font=\"Consolas\").advance);",
+      "expected": "ECHO: { family : \"Liberation Mono\", style : \"Regular\" }\nECHO: [25.0041, 0]\n"
+    },
+    {
+      "font": "Andale Mono",
+      "source": "echo(fontmetrics(font=\"Andale Mono\").font);echo(textmetrics(\"Ag0\",font=\"Andale Mono\").advance);",
+      "expected": "ECHO: { family : \"Liberation Mono\", style : \"Regular\" }\nECHO: [25.0041, 0]\n"
+    },
+    {
+      "font": "DejaVu Sans Mono",
+      "source": "echo(fontmetrics(font=\"DejaVu Sans Mono\").font);echo(textmetrics(\"Ag0\",font=\"DejaVu Sans Mono\").advance);",
+      "expected": "ECHO: { family : \"Liberation Mono\", style : \"Regular\" }\nECHO: [25.0041, 0]\n"
+    },
+    {
+      "font": "Inconsolata",
+      "source": "echo(fontmetrics(font=\"Inconsolata\").font);echo(textmetrics(\"Ag0\",font=\"Inconsolata\").advance);",
+      "expected": "ECHO: { family : \"Liberation Mono\", style : \"Regular\" }\nECHO: [25.0041, 0]\n"
+    },
+    {
+      "font": "Fixedsys",
+      "source": "echo(fontmetrics(font=\"Fixedsys\").font);echo(textmetrics(\"Ag0\",font=\"Fixedsys\").advance);",
+      "expected": "ECHO: { family : \"Liberation Mono\", style : \"Regular\" }\nECHO: [25.0041, 0]\n"
+    },
+    {
+      "font": "Terminal",
+      "source": "echo(fontmetrics(font=\"Terminal\").font);echo(textmetrics(\"Ag0\",font=\"Terminal\").advance);",
+      "expected": "ECHO: { family : \"Liberation Mono\", style : \"Regular\" }\nECHO: [25.0041, 0]\n"
+    },
+    {
+      "font": "Cambria,Liberation Mono",
+      "source": "echo(fontmetrics(font=\"Cambria,Liberation Mono\").font);echo(textmetrics(\"Ag0\",font=\"Cambria,Liberation Mono\").advance);",
+      "expected": "ECHO: { family : \"Liberation Mono\", style : \"Regular\" }\nECHO: [25.0041, 0]\n"
+    },
+    {
+      "font": "Georgia,Liberation Mono",
+      "source": "echo(fontmetrics(font=\"Georgia,Liberation Mono\").font);echo(textmetrics(\"Ag0\",font=\"Georgia,Liberation Mono\").advance);",
+      "expected": "ECHO: { family : \"Liberation Mono\", style : \"Regular\" }\nECHO: [25.0041, 0]\n"
+    },
+    {
+      "font": "Consolas,Liberation Serif",
+      "source": "echo(fontmetrics(font=\"Consolas,Liberation Serif\").font);echo(textmetrics(\"Ag0\",font=\"Consolas,Liberation Serif\").advance);",
+      "expected": "ECHO: { family : \"Liberation Serif\", style : \"Regular\" }\nECHO: [23.9191, 0]\n"
+    },
+    {
+      "font": "NanumMyeongjo,Liberation Mono",
+      "source": "echo(fontmetrics(font=\"NanumMyeongjo,Liberation Mono\").font);echo(textmetrics(\"Ag0\",font=\"NanumMyeongjo,Liberation Mono\").advance);",
+      "expected": "ECHO: { family : \"Liberation Mono\", style : \"Regular\" }\nECHO: [25.0041, 0]\n"
+    },
+    {
+      "font": "Unknown,Cambria",
+      "source": "echo(fontmetrics(font=\"Unknown,Cambria\").font);echo(textmetrics(\"Ag0\",font=\"Unknown,Cambria\").advance);",
+      "expected": "ECHO: { family : \"Liberation Serif\", style : \"Regular\" }\nECHO: [23.9191, 0]\n"
+    },
+    {
+      "font": "Cambria,Andale Mono",
+      "source": "echo(fontmetrics(font=\"Cambria,Andale Mono\").font);echo(textmetrics(\"Ag0\",font=\"Cambria,Andale Mono\").advance);",
+      "expected": "ECHO: { family : \"Liberation Serif\", style : \"Regular\" }\nECHO: [23.9191, 0]\n"
+    },
+    {
+      "font": "Andale Mono,Cambria",
+      "source": "echo(fontmetrics(font=\"Andale Mono,Cambria\").font);echo(textmetrics(\"Ag0\",font=\"Andale Mono,Cambria\").advance);",
+      "expected": "ECHO: { family : \"Liberation Serif\", style : \"Regular\" }\nECHO: [23.9191, 0]\n"
+    },
+    {
+      "font": "Cambria,Verdana",
+      "source": "echo(fontmetrics(font=\"Cambria,Verdana\").font);echo(textmetrics(\"Ag0\",font=\"Cambria,Verdana\").advance);",
+      "expected": "ECHO: { family : \"Liberation Serif\", style : \"Regular\" }\nECHO: [23.9191, 0]\n"
+    },
+    {
+      "font": "Verdana,Cambria",
+      "source": "echo(fontmetrics(font=\"Verdana,Cambria\").font);echo(textmetrics(\"Ag0\",font=\"Verdana,Cambria\").advance);",
+      "expected": "ECHO: { family : \"Liberation Serif\", style : \"Regular\" }\nECHO: [23.9191, 0]\n"
+    },
+    {
+      "font": "Andale Mono,Verdana",
+      "source": "echo(fontmetrics(font=\"Andale Mono,Verdana\").font);echo(textmetrics(\"Ag0\",font=\"Andale Mono,Verdana\").advance);",
+      "expected": "ECHO: { family : \"Liberation Sans\", style : \"Regular\" }\nECHO: [24.7124, 0]\n"
+    },
+    {
+      "font": "Verdana,Andale Mono",
+      "source": "echo(fontmetrics(font=\"Verdana,Andale Mono\").font);echo(textmetrics(\"Ag0\",font=\"Verdana,Andale Mono\").advance);",
+      "expected": "ECHO: { family : \"Liberation Sans\", style : \"Regular\" }\nECHO: [24.7124, 0]\n"
+    },
+    {
+      "font": "NanumGothic,Cambria",
+      "source": "echo(fontmetrics(font=\"NanumGothic,Cambria\").font);echo(textmetrics(\"Ag0\",font=\"NanumGothic,Cambria\").advance);",
+      "expected": "ECHO: { family : \"Liberation Sans\", style : \"Regular\" }\nECHO: [24.7124, 0]\n"
+    },
+    {
+      "font": "Cambria,NanumGothic",
+      "source": "echo(fontmetrics(font=\"Cambria,NanumGothic\").font);echo(textmetrics(\"Ag0\",font=\"Cambria,NanumGothic\").advance);",
+      "expected": "ECHO: { family : \"Liberation Sans\", style : \"Regular\" }\nECHO: [24.7124, 0]\n"
+    },
+    {
+      "font": "NanumGothicCoding,Cambria",
+      "source": "echo(fontmetrics(font=\"NanumGothicCoding,Cambria\").font);echo(textmetrics(\"Ag0\",font=\"NanumGothicCoding,Cambria\").advance);",
+      "expected": "ECHO: { family : \"Liberation Mono\", style : \"Regular\" }\nECHO: [25.0041, 0]\n"
+    },
+    {
+      "font": "Cambria,NanumGothicCoding",
+      "source": "echo(fontmetrics(font=\"Cambria,NanumGothicCoding\").font);echo(textmetrics(\"Ag0\",font=\"Cambria,NanumGothicCoding\").advance);",
+      "expected": "ECHO: { family : \"Liberation Mono\", style : \"Regular\" }\nECHO: [25.0041, 0]\n"
+    },
+    {
+      "font": "NanumGothic,NanumMyeongjo",
+      "source": "echo(fontmetrics(font=\"NanumGothic,NanumMyeongjo\").font);echo(textmetrics(\"Ag0\",font=\"NanumGothic,NanumMyeongjo\").advance);",
+      "expected": "ECHO: { family : \"Liberation Serif\", style : \"Regular\" }\nECHO: [23.9191, 0]\n"
+    },
+    {
+      "font": "NanumMyeongjo,NanumGothic",
+      "source": "echo(fontmetrics(font=\"NanumMyeongjo,NanumGothic\").font);echo(textmetrics(\"Ag0\",font=\"NanumMyeongjo,NanumGothic\").advance);",
+      "expected": "ECHO: { family : \"Liberation Serif\", style : \"Regular\" }\nECHO: [23.9191, 0]\n"
+    },
+    {
+      "font": "Consolas,Arial",
+      "source": "echo(fontmetrics(font=\"Consolas,Arial\").font);echo(textmetrics(\"Ag0\",font=\"Consolas,Arial\").advance);",
+      "expected": "ECHO: { family : \"Liberation Sans\", style : \"Regular\" }\nECHO: [24.7124, 0]\n"
+    },
+    {
+      "font": "Georgia,Arial",
+      "source": "echo(fontmetrics(font=\"Georgia,Arial\").font);echo(textmetrics(\"Ag0\",font=\"Georgia,Arial\").advance);",
+      "expected": "ECHO: { family : \"Liberation Sans\", style : \"Regular\" }\nECHO: [24.7124, 0]\n"
+    },
+    {
+      "font": "Arial,Liberation Mono",
+      "source": "echo(fontmetrics(font=\"Arial,Liberation Mono\").font);echo(textmetrics(\"Ag0\",font=\"Arial,Liberation Mono\").advance);",
+      "expected": "ECHO: { family : \"Liberation Sans\", style : \"Regular\" }\nECHO: [24.7124, 0]\n"
+    },
+    {
+      "font": "Times New Roman,Liberation Mono",
+      "source": "echo(fontmetrics(font=\"Times New Roman,Liberation Mono\").font);echo(textmetrics(\"Ag0\",font=\"Times New Roman,Liberation Mono\").advance);",
+      "expected": "ECHO: { family : \"Liberation Serif\", style : \"Regular\" }\nECHO: [23.9191, 0]\n"
+    },
+    {
+      "font": "serif,Liberation Mono",
+      "source": "echo(fontmetrics(font=\"serif,Liberation Mono\").font);echo(textmetrics(\"Ag0\",font=\"serif,Liberation Mono\").advance);",
+      "expected": "ECHO: { family : \"Liberation Serif\", style : \"Regular\" }\nECHO: [23.9191, 0]\n"
+    },
+    {
+      "font": "Cambria,monospace",
+      "source": "echo(fontmetrics(font=\"Cambria,monospace\").font);echo(textmetrics(\"Ag0\",font=\"Cambria,monospace\").advance);",
+      "expected": "ECHO: { family : \"Liberation Mono\", style : \"Regular\" }\nECHO: [25.0041, 0]\n"
+    },
+    {
+      "font": "Monaco",
+      "source": "echo(fontmetrics(font=\"Monaco\").font);echo(textmetrics(\"Ag0\",font=\"Monaco\").advance);",
+      "expected": "ECHO: { family : \"Liberation Sans\", style : \"Regular\" }\nECHO: [24.7124, 0]\n"
+    },
+    {
+      "font": "Unknown",
+      "source": "echo(fontmetrics(font=\"Unknown\").font);echo(textmetrics(\"Ag0\",font=\"Unknown\").advance);",
+      "expected": "ECHO: { family : \"Liberation Sans\", style : \"Regular\" }\nECHO: [24.7124, 0]\n"
+    },
+    {
+      "font": "cA mb Ri a:style=Italic",
+      "source": "echo(fontmetrics(font=\"cA mb Ri a:style=Italic\").font);echo(textmetrics(\"Ag0\",font=\"cA mb Ri a:style=Italic\").advance);",
+      "expected": "ECHO: { family : \"Liberation Serif\", style : \"Italic\" }\nECHO: [22.3729, 0]\n"
+    },
+    {
+      "font": "Consolas,Liberation Serif:style=Bold Italic",
+      "source": "echo(fontmetrics(font=\"Consolas,Liberation Serif:style=Bold Italic\").font);echo(textmetrics(\"Ag0\",font=\"Consolas,Liberation Serif:style=Bold Italic\").advance);",
+      "expected": "ECHO: { family : \"Liberation Serif\", style : \"Bold Italic\" }\nECHO: [23.1528, 0]\n"
+    },
+    {
+      "font": "UnBatang",
+      "source": "echo(fontmetrics(font=\"UnBatang\").font);echo(textmetrics(\"Ag0\",font=\"UnBatang\").advance);",
+      "expected": "ECHO: { family : \"Liberation Serif\", style : \"Regular\" }\nECHO: [23.9191, 0]\n"
+    },
+    {
+      "font": "Baekmuk Batang",
+      "source": "echo(fontmetrics(font=\"Baekmuk Batang\").font);echo(textmetrics(\"Ag0\",font=\"Baekmuk Batang\").advance);",
+      "expected": "ECHO: { family : \"Liberation Serif\", style : \"Regular\" }\nECHO: [23.9191, 0]\n"
+    },
+    {
+      "font": "Kochi Gothic",
+      "source": "echo(fontmetrics(font=\"Kochi Gothic\").font);echo(textmetrics(\"Ag0\",font=\"Kochi Gothic\").advance);",
+      "expected": "ECHO: { family : \"Liberation Sans\", style : \"Regular\" }\nECHO: [24.7124, 0]\n"
+    },
+    {
+      "font": "FreeSans",
+      "source": "echo(fontmetrics(font=\"FreeSans\").font);echo(textmetrics(\"Ag0\",font=\"FreeSans\").advance);",
+      "expected": "ECHO: { family : \"Liberation Sans\", style : \"Regular\" }\nECHO: [24.7124, 0]\n"
+    },
+    {
+      "font": "UnDotum",
+      "source": "echo(fontmetrics(font=\"UnDotum\").font);echo(textmetrics(\"Ag0\",font=\"UnDotum\").advance);",
+      "expected": "ECHO: { family : \"Liberation Sans\", style : \"Regular\" }\nECHO: [24.7124, 0]\n"
+    },
+    {
+      "font": "Baekmuk Dotum",
+      "source": "echo(fontmetrics(font=\"Baekmuk Dotum\").font);echo(textmetrics(\"Ag0\",font=\"Baekmuk Dotum\").advance);",
+      "expected": "ECHO: { family : \"Liberation Sans\", style : \"Regular\" }\nECHO: [24.7124, 0]\n"
+    },
+    {
+      "font": "NSimSun",
+      "source": "echo(fontmetrics(font=\"NSimSun\").font);echo(textmetrics(\"Ag0\",font=\"NSimSun\").advance);",
+      "expected": "ECHO: { family : \"Liberation Mono\", style : \"Regular\" }\nECHO: [25.0041, 0]\n"
+    },
+    {
+      "font": "Bitstream Vera Serif",
+      "source": "echo(fontmetrics(font=\"Bitstream Vera Serif\").font);echo(textmetrics(\"Ag0\",font=\"Bitstream Vera Serif\").advance);",
+      "expected": "ECHO: { family : \"Liberation Serif\", style : \"Regular\" }\nECHO: [23.9191, 0]\n"
+    },
+    {
+      "font": "Elephant",
+      "source": "echo(fontmetrics(font=\"Elephant\").font);echo(textmetrics(\"Ag0\",font=\"Elephant\").advance);",
+      "expected": "ECHO: { family : \"Liberation Serif\", style : \"Regular\" }\nECHO: [23.9191, 0]\n"
+    },
+    {
+      "font": "Luxi Serif",
+      "source": "echo(fontmetrics(font=\"Luxi Serif\").font);echo(textmetrics(\"Ag0\",font=\"Luxi Serif\").advance);",
+      "expected": "ECHO: { family : \"Liberation Serif\", style : \"Regular\" }\nECHO: [23.9191, 0]\n"
+    },
+    {
+      "font": "Thorndale AMT",
+      "source": "echo(fontmetrics(font=\"Thorndale AMT\").font);echo(textmetrics(\"Ag0\",font=\"Thorndale AMT\").advance);",
+      "expected": "ECHO: { family : \"Liberation Serif\", style : \"Regular\" }\nECHO: [23.9191, 0]\n"
+    },
+    {
+      "font": "Thorndale",
+      "source": "echo(fontmetrics(font=\"Thorndale\").font);echo(textmetrics(\"Ag0\",font=\"Thorndale\").advance);",
+      "expected": "ECHO: { family : \"Liberation Serif\", style : \"Regular\" }\nECHO: [23.9191, 0]\n"
+    },
+    {
+      "font": "Albany AMT",
+      "source": "echo(fontmetrics(font=\"Albany AMT\").font);echo(textmetrics(\"Ag0\",font=\"Albany AMT\").advance);",
+      "expected": "ECHO: { family : \"Liberation Sans\", style : \"Regular\" }\nECHO: [24.7124, 0]\n"
+    },
+    {
+      "font": "Albany",
+      "source": "echo(fontmetrics(font=\"Albany\").font);echo(textmetrics(\"Ag0\",font=\"Albany\").advance);",
+      "expected": "ECHO: { family : \"Liberation Sans\", style : \"Regular\" }\nECHO: [24.7124, 0]\n"
+    },
+    {
+      "font": "Arial Unicode MS",
+      "source": "echo(fontmetrics(font=\"Arial Unicode MS\").font);echo(textmetrics(\"Ag0\",font=\"Arial Unicode MS\").advance);",
+      "expected": "ECHO: { family : \"Liberation Sans\", style : \"Regular\" }\nECHO: [24.7124, 0]\n"
+    },
+    {
+      "font": "Britannic",
+      "source": "echo(fontmetrics(font=\"Britannic\").font);echo(textmetrics(\"Ag0\",font=\"Britannic\").advance);",
+      "expected": "ECHO: { family : \"Liberation Sans\", style : \"Regular\" }\nECHO: [24.7124, 0]\n"
+    },
+    {
+      "font": "Calibri",
+      "source": "echo(fontmetrics(font=\"Calibri\").font);echo(textmetrics(\"Ag0\",font=\"Calibri\").advance);",
+      "expected": "ECHO: { family : \"Liberation Sans\", style : \"Regular\" }\nECHO: [24.7124, 0]\n"
+    },
+    {
+      "font": "Candara",
+      "source": "echo(fontmetrics(font=\"Candara\").font);echo(textmetrics(\"Ag0\",font=\"Candara\").advance);",
+      "expected": "ECHO: { family : \"Liberation Sans\", style : \"Regular\" }\nECHO: [24.7124, 0]\n"
+    },
+    {
+      "font": "Century Gothic",
+      "source": "echo(fontmetrics(font=\"Century Gothic\").font);echo(textmetrics(\"Ag0\",font=\"Century Gothic\").advance);",
+      "expected": "ECHO: { family : \"Liberation Sans\", style : \"Regular\" }\nECHO: [24.7124, 0]\n"
+    },
+    {
+      "font": "Corbel",
+      "source": "echo(fontmetrics(font=\"Corbel\").font);echo(textmetrics(\"Ag0\",font=\"Corbel\").advance);",
+      "expected": "ECHO: { family : \"Liberation Sans\", style : \"Regular\" }\nECHO: [24.7124, 0]\n"
+    },
+    {
+      "font": "DejaVu Sans",
+      "source": "echo(fontmetrics(font=\"DejaVu Sans\").font);echo(textmetrics(\"Ag0\",font=\"DejaVu Sans\").advance);",
+      "expected": "ECHO: { family : \"Liberation Sans\", style : \"Regular\" }\nECHO: [24.7124, 0]\n"
+    },
+    {
+      "font": "Haettenschweiler",
+      "source": "echo(fontmetrics(font=\"Haettenschweiler\").font);echo(textmetrics(\"Ag0\",font=\"Haettenschweiler\").advance);",
+      "expected": "ECHO: { family : \"Liberation Sans\", style : \"Regular\" }\nECHO: [24.7124, 0]\n"
+    },
+    {
+      "font": "MS Sans Serif",
+      "source": "echo(fontmetrics(font=\"MS Sans Serif\").font);echo(textmetrics(\"Ag0\",font=\"MS Sans Serif\").advance);",
+      "expected": "ECHO: { family : \"Liberation Sans\", style : \"Regular\" }\nECHO: [24.7124, 0]\n"
+    },
+    {
+      "font": "Luxi Sans",
+      "source": "echo(fontmetrics(font=\"Luxi Sans\").font);echo(textmetrics(\"Ag0\",font=\"Luxi Sans\").advance);",
+      "expected": "ECHO: { family : \"Liberation Sans\", style : \"Regular\" }\nECHO: [24.7124, 0]\n"
+    },
+    {
+      "font": "Tahoma",
+      "source": "echo(fontmetrics(font=\"Tahoma\").font);echo(textmetrics(\"Ag0\",font=\"Tahoma\").advance);",
+      "expected": "ECHO: { family : \"Liberation Sans\", style : \"Regular\" }\nECHO: [24.7124, 0]\n"
+    },
+    {
+      "font": "Trebuchet MS",
+      "source": "echo(fontmetrics(font=\"Trebuchet MS\").font);echo(textmetrics(\"Ag0\",font=\"Trebuchet MS\").advance);",
+      "expected": "ECHO: { family : \"Liberation Sans\", style : \"Regular\" }\nECHO: [24.7124, 0]\n"
+    },
+    {
+      "font": "Twentieth Century",
+      "source": "echo(fontmetrics(font=\"Twentieth Century\").font);echo(textmetrics(\"Ag0\",font=\"Twentieth Century\").advance);",
+      "expected": "ECHO: { family : \"Liberation Sans\", style : \"Regular\" }\nECHO: [24.7124, 0]\n"
+    },
+    {
+      "font": "Bitstream Vera Sans Mono",
+      "source": "echo(fontmetrics(font=\"Bitstream Vera Sans Mono\").font);echo(textmetrics(\"Ag0\",font=\"Bitstream Vera Sans Mono\").advance);",
+      "expected": "ECHO: { family : \"Liberation Mono\", style : \"Regular\" }\nECHO: [25.0041, 0]\n"
+    },
+    {
+      "font": "Cumberland AMT",
+      "source": "echo(fontmetrics(font=\"Cumberland AMT\").font);echo(textmetrics(\"Ag0\",font=\"Cumberland AMT\").advance);",
+      "expected": "ECHO: { family : \"Liberation Mono\", style : \"Regular\" }\nECHO: [25.0041, 0]\n"
+    },
+    {
+      "font": "Cumberland",
+      "source": "echo(fontmetrics(font=\"Cumberland\").font);echo(textmetrics(\"Ag0\",font=\"Cumberland\").advance);",
+      "expected": "ECHO: { family : \"Liberation Mono\", style : \"Regular\" }\nECHO: [25.0041, 0]\n"
+    },
+    {
+      "font": "Luxi Mono",
+      "source": "echo(fontmetrics(font=\"Luxi Mono\").font);echo(textmetrics(\"Ag0\",font=\"Luxi Mono\").advance);",
+      "expected": "ECHO: { family : \"Liberation Mono\", style : \"Regular\" }\nECHO: [25.0041, 0]\n"
+    }
+  ]
+}

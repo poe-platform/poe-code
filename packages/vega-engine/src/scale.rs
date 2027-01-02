@@ -858,30 +858,46 @@ impl Scale {
             return Err("Scale has no numeric inverse".into());
         }
         let n = self.domain.len().min(self.range.len());
-        let descending = numeric(&self.range[0], budget)? > numeric(&self.range[n - 1], budget)?;
-        let mut boundary = n - 1;
-        for (i, endpoint) in self.range.iter().enumerate().take(n).skip(1) {
-            let endpoint = numeric(endpoint, budget)?;
-            if if descending {
-                value >= endpoint
+        let descending = crate::expression::binary(
+            "<",
+            R::from_value(&self.range[n - 1], budget, 0)?,
+            R::from_value(&self.range[0], budget, 0)?,
+            budget,
+        )? == R::Bool(true);
+        let domain_len = if n > 2 { self.domain.len() } else { n };
+        let range_len = if n > 2 { self.range.len() } else { n };
+        let mut low = if value.is_nan() { n - 1 } else { 1 };
+        let mut high = n - 1;
+        while low < high {
+            let mid = (low + high) / 2;
+            let index = if descending { range_len - 1 - mid } else { mid };
+            let endpoint = numeric(&self.range[index], budget)?;
+            if !matches!(self.range[index], Value::Null) && endpoint <= value {
+                low = mid + 1;
             } else {
-                value < endpoint
-            } {
-                boundary = i;
-                break;
+                high = mid;
             }
         }
-        let index = boundary - 1;
-        let a = numeric(&self.range[index], budget)?;
-        let b = numeric(&self.range[index + 1], budget)?;
-        let t = if a == b { 0.5 } else { (value - a) / (b - a) };
+        let (left, right) = if descending {
+            (range_len - low, range_len - 1 - low)
+        } else {
+            (low - 1, low)
+        };
+        let a = numeric(&self.range[left], budget)?;
+        let span = numeric(&self.range[right], budget)? - a;
+        let t = if span == 0. { 0.5 } else { (value - a) / span };
         let start = if self.kind == "log" {
             numeric(&self.domain[0], budget)?
         } else {
             0.
         };
-        let da = self.transform(numeric(&self.domain[index], budget)?, start);
-        let db = self.transform(numeric(&self.domain[index + 1], budget)?, start);
+        let (left, right) = if descending {
+            (domain_len - low, domain_len - 1 - low)
+        } else {
+            (low - 1, low)
+        };
+        let da = self.transform(numeric(&self.domain[left], budget)?, start);
+        let db = self.transform(numeric(&self.domain[right], budget)?, start);
         let value = self.untransform(da * (1. - t) + db * t, start);
         if self.clamp {
             let a = numeric(&self.domain[0], budget)?;
@@ -889,7 +905,19 @@ impl Scale {
             if value.is_nan() || a.is_nan() || b.is_nan() {
                 return Ok(f64::NAN);
             }
-            return Ok(value.clamp(a.min(b), a.max(b)));
+            let (min, max) = if b < a { (b, a) } else { (a, b) };
+            let value = if value > max || (value == 0. && max == 0. && max.is_sign_negative()) {
+                max
+            } else {
+                value
+            };
+            return Ok(
+                if value < min || (value == 0. && min == 0. && !min.is_sign_negative()) {
+                    min
+                } else {
+                    value
+                },
+            );
         }
         Ok(value)
     }
@@ -1770,6 +1798,90 @@ mod tests {
                             "{interpolation} round={round} clamp={clamp} input={input}: {actual} != {expected}"
                         );
                     }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn inverse_ordering_matches_recorded_ranges() {
+        let Value::Array(cases) = parse(include_str!("../test/inverse-ordering-reference.json"))
+        else {
+            panic!()
+        };
+        let scalar = |value: &Value| value.get("number").map_or_else(|| number(value), number);
+        let mut failures = Vec::new();
+        for case in cases {
+            let mut scale = Scale::new(case.get("scale").unwrap()).unwrap();
+            for value in scale.domain.iter_mut().chain(&mut scale.range) {
+                if value.get("number").is_some() {
+                    *value = Value::Number(scalar(value));
+                }
+            }
+            let Value::Array(samples) = case.get("samples").unwrap() else {
+                panic!()
+            };
+            for sample in samples {
+                let Value::Array(pair) = sample else { panic!() };
+                let input = scalar(&pair[0]);
+                let expected = scalar(&pair[1]);
+                let actual = scale
+                    .invert(input, &mut Budget::new(100_000, 1000))
+                    .unwrap();
+                if actual.to_bits() != expected.to_bits() && !(actual.is_nan() && expected.is_nan())
+                {
+                    failures.push((text(case.get("id").unwrap()), input, expected, actual));
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{failures:?}");
+    }
+
+    #[test]
+    fn inverse_ordering_charges_endpoint_coercion_and_preserves_budget_boundaries() {
+        for nested in [false, true] {
+            for clamp in [false, true] {
+                let items = if nested { 3 } else { 0 };
+                let mut costs = Vec::new();
+                for padding in [0, 4096] {
+                    let mut scale = Scale::new(&parse(&format!(
+                        r#"{{"domain":[1,4,9],"range":[100,50,0],"zero":false,"clamp":{clamp}}}"#
+                    )))
+                    .unwrap();
+                    let endpoint = string(&format!("{}100", " ".repeat(padding)));
+                    scale.range[0] = if nested {
+                        Value::Array(vec![endpoint])
+                    } else {
+                        endpoint
+                    };
+                    for input in [20., f64::NAN, f64::INFINITY] {
+                        let mut budget = Budget::new(100_000, items);
+                        let expected = scale.invert(input, &mut budget).unwrap();
+                        let used = 100_000 - budget.remaining;
+                        let actual = scale.invert(input, &mut Budget::new(used, items)).unwrap();
+                        assert!(
+                            actual.to_bits() == expected.to_bits()
+                                || actual.is_nan() && expected.is_nan()
+                        );
+                        assert!(
+                            scale
+                                .invert(input, &mut Budget::new(used - 1, items))
+                                .unwrap_err()
+                                .contains("operation limit")
+                        );
+                        if nested {
+                            assert!(
+                                scale
+                                    .invert(input, &mut Budget::new(100_000, items - 1))
+                                    .unwrap_err()
+                                    .contains("item limit")
+                            );
+                        }
+                        costs.push(used);
+                    }
+                }
+                for (short, long) in costs[..3].iter().zip(&costs[3..]) {
+                    assert!(long - short >= 4096);
                 }
             }
         }

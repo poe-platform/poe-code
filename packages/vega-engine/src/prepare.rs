@@ -1743,7 +1743,20 @@ fn initialize_pass(
                                     .iter()
                                     .map(|value| {
                                         value.coercion_work(budget)?;
-                                        Ok(Value::Number(value.number()))
+                                        let number = value.number();
+                                        let number = if matches!(kind.as_str(), "time" | "utc")
+                                            && !matches!(value, R::Date(_))
+                                        {
+                                            crate::expression::functions::call(
+                                                "round",
+                                                &[R::Number(number)],
+                                                budget,
+                                            )?
+                                            .number()
+                                        } else {
+                                            number
+                                        };
+                                        Ok(Value::Number(number))
                                     })
                                     .collect::<Result<Vec<_>, String>>()?,
                             )
@@ -2230,7 +2243,21 @@ fn initialize_pass(
                     .into_iter()
                     .map(|value| {
                         value.coercion_work(budget)?;
-                        Ok(Value::Number(value.number()))
+                        let number = value.number();
+                        let number = if matches!(kind.as_str(), "time" | "utc")
+                            && !matches!(resolved.get("domainRaw"), Some(Value::Array(_)))
+                            && !matches!(value, R::Date(_))
+                        {
+                            crate::expression::functions::call(
+                                "round",
+                                &[R::Number(number)],
+                                budget,
+                            )?
+                            .number()
+                        } else {
+                            number
+                        };
+                        Ok(Value::Number(number))
                     })
                     .collect::<Result<Vec<_>, String>>()?;
                 set_field(&mut resolved, "domain", Value::Array(values))?;
@@ -5304,6 +5331,193 @@ mod domain_option_tests {
                 .unwrap();
                 assert!(recovered.scales["s"].domain.contains(&Value::Number(4.)));
                 eprintln!("{option} nested={nested} exact operations={used} items={minimum}");
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod temporal_domain_tests {
+    use super::*;
+
+    fn parse(source: &str) -> Value {
+        mcp_protocol_rust::json::parse(source.as_bytes(), Default::default()).unwrap()
+    }
+
+    fn input(value: &Value, budget: &mut Budget) -> R {
+        match value.get("type").map(text).as_deref() {
+            Some("date") => R::Date(std::rc::Rc::new(std::cell::Cell::new(
+                input(value.get("value").unwrap(), budget).number(),
+            ))),
+            Some("number") => R::Number(number(value.get("value").unwrap())),
+            _ => R::from_value(value, budget, 0).unwrap(),
+        }
+    }
+
+    fn exact(a: f64, b: f64) -> bool {
+        a.to_bits() == b.to_bits() || a.is_nan() && b.is_nan()
+    }
+
+    #[test]
+    fn temporal_domain_setter_rounds_after_options_without_time_clip() {
+        let fixture = parse(include_str!("../test/temporal-domain-reference.json"));
+        let Value::Array(cases) = fixture.get("cases").unwrap() else {
+            panic!()
+        };
+        let mut failures = Vec::new();
+        for case in cases {
+            let id = text(case.get("id").unwrap());
+            let mut budget = Budget::new(1_000_000, 10_000);
+            let held = input(case.get("input").unwrap(), &mut budget);
+            let mut context = RenderContext::default();
+            context.signals.insert("input".into(), held.clone());
+            initialize(
+                &mut context,
+                case.get("spec").unwrap(),
+                &BTreeMap::new(),
+                &mut budget,
+            )
+            .unwrap();
+            let Value::Array(want) = case.get("setterDomain").unwrap() else {
+                panic!()
+            };
+            let actual = &context.scales["s"].domain;
+            if actual.len() != want.len()
+                || !actual
+                    .iter()
+                    .zip(want)
+                    .all(|(a, b)| exact(number(a), input(b, &mut budget).number()))
+            {
+                failures.push(format!("{id}: stored domain {actual:?} != {want:?}"));
+            }
+            let mapped = context.scale("s", &R::Number(4.), &mut budget).unwrap();
+            let expected = input(case.get("mapped").unwrap(), &mut budget).number();
+            if !exact(mapped.number(), expected) {
+                failures.push(format!("{id}: map {:?} != {expected:?}", mapped.number()));
+            }
+            if !matches!(held,R::Number(n) if n.is_nan()) {
+                assert_eq!(context.signals["input"], held, "{id} retained identity");
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn temporal_date_payload_bypasses_rounding_at_both_setter_owners() {
+        for kind in ["time", "utc", "linear", "log", "pow", "sqrt", "symlog"] {
+            for raw in [false, true] {
+                let spec = parse(&format!(
+                    r#"{{"scales":[{{"name":"s","type":"{kind}","{}":{{"signal":"[input,8]"}},"range":[0,100],"zero":false}}]}}"#,
+                    if raw { "domainRaw" } else { "domain" }
+                ));
+                let mut context = RenderContext::default();
+                let held = R::Date(std::rc::Rc::new(std::cell::Cell::new(0.5)));
+                context.signals.insert("input".into(), held.clone());
+                initialize(
+                    &mut context,
+                    &spec,
+                    &BTreeMap::new(),
+                    &mut Budget::new(1_000_000, 1000),
+                )
+                .unwrap();
+                assert!(
+                    exact(number(&context.scales["s"].domain[0]), 0.5),
+                    "{kind} raw={raw}"
+                );
+                assert_eq!(context.signals["input"], held);
+                context.signals.insert("input".into(), R::Number(0.5));
+                initialize(
+                    &mut context,
+                    &spec,
+                    &BTreeMap::new(),
+                    &mut Budget::new(1_000_000, 1000),
+                )
+                .unwrap();
+                let expected = if matches!(kind, "time" | "utc") {
+                    1.
+                } else {
+                    0.5
+                };
+                assert!(
+                    exact(number(&context.scales["s"].domain[0]), expected),
+                    "{kind} raw={raw} Number"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn temporal_setter_rounding_precharges_coercion_and_recovers() {
+        for kind in ["time", "utc"] {
+            for route in ["domain", "domainRaw", "domainMid"] {
+                let spec = parse(&format!(
+                    r#"{{"scales":[{{"name":"s","type":"{kind}",{}"{route}":{{"signal":"{}"}},"range":[0,100],"zero":false}}]}}"#,
+                    if route == "domain" {
+                        ""
+                    } else {
+                        "\"domain\":[1,8],"
+                    },
+                    if route == "domainMid" {
+                        "input"
+                    } else {
+                        "[input,8]"
+                    }
+                ));
+                let held = R::array(vec![R::array(vec![R::string(format!(
+                    "{}0.5",
+                    " ".repeat(512)
+                ))])]);
+                let run = |budget: &mut Budget| {
+                    let mut context = RenderContext::default();
+                    context.signals.insert("input".into(), held.clone());
+                    initialize(&mut context, &spec, &BTreeMap::new(), budget)?;
+                    Ok::<_, String>(context)
+                };
+                let mut budget = Budget::new(1_000_000, 1000);
+                let context = run(&mut budget).unwrap();
+                let used = 1_000_000 - budget.remaining;
+                assert!(used > 512);
+                assert!(
+                    run(&mut Budget::new(used - 1, 1000))
+                        .unwrap_err()
+                        .contains("operation limit")
+                );
+                assert_eq!(
+                    run(&mut Budget::new(used, 1000)).unwrap().scales["s"],
+                    context.scales["s"]
+                );
+                let mut minimum = 1;
+                while run(&mut Budget::new(1_000_000, minimum)).is_err() {
+                    minimum += 1;
+                    assert!(minimum < 100);
+                }
+                assert!(
+                    run(&mut Budget::new(1_000_000, minimum - 1))
+                        .unwrap_err()
+                        .contains("item limit")
+                );
+                let mut recovered = context;
+                let scale = recovered.scales["s"].clone();
+                recovered.signals.insert("input".into(), R::Number(4.5));
+                assert!(
+                    initialize(
+                        &mut recovered,
+                        &spec,
+                        &BTreeMap::new(),
+                        &mut Budget::new(1, 1000)
+                    )
+                    .is_err()
+                );
+                assert_eq!(recovered.scales["s"], scale);
+                initialize(
+                    &mut recovered,
+                    &spec,
+                    &BTreeMap::new(),
+                    &mut Budget::new(1_000_000, 1000),
+                )
+                .unwrap();
+                assert!(recovered.scales["s"].domain.contains(&Value::Number(5.)));
+                eprintln!("{kind}/{route} exact operations={used} items={minimum}");
             }
         }
     }

@@ -390,5 +390,325 @@
   {
     "expression": "len([1,2])",
     "output": "ECHO: 2\n"
+  },
+  {
+    "expression": "is_num()",
+    "output": "WARNING: is_num() number of parameters does not match: expected 1, found 0 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "is_num(1)",
+    "output": "ECHO: true\n"
+  },
+  {
+    "expression": "is_num(1,2)",
+    "output": "WARNING: is_num() number of parameters does not match: expected 1, found 2 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "is_num(\"bad\")",
+    "output": "ECHO: false\n"
+  },
+  {
+    "expression": "is_num([1,\"bad\"])",
+    "output": "ECHO: false\n"
+  },
+  {
+    "expression": "is_num(undef)",
+    "output": "ECHO: false\n"
+  },
+  {
+    "expression": "is_bool()",
+    "output": "WARNING: is_bool() number of parameters does not match: expected 1, found 0 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "is_bool(1)",
+    "output": "ECHO: false\n"
+  },
+  {
+    "expression": "is_bool(1,2)",
+    "output": "WARNING: is_bool() number of parameters does not match: expected 1, found 2 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "is_bool(\"bad\")",
+    "output": "ECHO: false\n"
+  },
+  {
+    "expression": "is_bool([1,\"bad\"])",
+    "output": "ECHO: false\n"
+  },
+  {
+    "expression": "is_bool(undef)",
+    "output": "ECHO: false\n"
+  },
+  {
+    "expression": "is_string()",
+    "output": "WARNING: is_string() number of parameters does not match: expected 1, found 0 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "is_string(1)",
+    "output": "ECHO: false\n"
+  },
+  {
+    "expression": "is_string(1,2)",
+    "output": "WARNING: is_string() number of parameters does not match: expected 1, found 2 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "is_string(\"bad\")",
+    "output": "ECHO: true\n"
+  },
+  {
+    "expression": "is_string([1,\"bad\"])",
+    "output": "ECHO: false\n"
+  },
+  {
+    "expression": "is_string(undef)",
+    "output": "ECHO: false\n"
+  },
+  {
+    "expression": "is_list()",
+    "output": "WARNING: is_list() number of parameters does not match: expected 1, found 0 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "is_list(1)",
+    "output": "ECHO: false\n"
+  },
+  {
+    "expression": "is_list(1,2)",
+    "output": "WARNING: is_list() number of parameters does not match: expected 1, found 2 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "is_list(\"bad\")",
+    "output": "ECHO: false\n"
+  },
+  {
+    "expression": "is_list([1,\"bad\"])",
+    "output": "ECHO: true\n"
+  },
+  {
+    "expression": "is_list(undef)",
+    "output": "ECHO: false\n"
+  },
+  {
+    "expression": "is_function()",
+    "output": "WARNING: is_function() number of parameters does not match: expected 1, found 0 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "is_function(1)",
+    "output": "ECHO: false\n"
+  },
+  {
+    "expression": "is_function(1,2)",
+    "output": "WARNING: is_function() number of parameters does not match: expected 1, found 2 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "is_function(\"bad\")",
+    "output": "ECHO: false\n"
+  },
+  {
+    "expression": "is_function([1,\"bad\"])",
+    "output": "ECHO: false\n"
+  },
+  {
+    "expression": "is_function(undef)",
+    "output": "ECHO: false\n"
+  },
+  {
+    "expression": "is_undef()",
+    "output": "WARNING: is_undef() number of parameters does not match: expected 1, found 0 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "is_undef(1)",
+    "output": "ECHO: false\n"
+  },
+  {
+    "expression": "is_undef(1,2)",
+    "output": "WARNING: is_undef() number of parameters does not match: expected 1, found 2 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "is_undef(\"bad\")",
+    "output": "ECHO: false\n"
+  },
+  {
+    "expression": "is_undef([1,\"bad\"])",
+    "output": "ECHO: false\n"
+  },
+  {
+    "expression": "is_undef(undef)",
+    "output": "ECHO: true\n"
+  },
+  {
+    "expression": "min()",
+    "output": "WARNING: min() number of parameters does not match: expected at least 1, found 0 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "min(1)",
+    "output": "ECHO: 1\n"
+  },
+  {
+    "expression": "min(1,2)",
+    "output": "ECHO: 1\n"
+  },
+  {
+    "expression": "min(\"bad\")",
+    "output": "WARNING: min() parameter could not be converted: argument 0: expected number, found string (\"bad\") in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "min([1,\"bad\"])",
+    "output": "WARNING: min() parameter could not be converted: vector element 1: expected number, found string (\"bad\") in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "min(undef)",
+    "output": "WARNING: min() parameter could not be converted: argument 0: expected number, found undefined (undef) in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "max()",
+    "output": "WARNING: max() number of parameters does not match: expected at least 1, found 0 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "max(1)",
+    "output": "ECHO: 1\n"
+  },
+  {
+    "expression": "max(1,2)",
+    "output": "ECHO: 2\n"
+  },
+  {
+    "expression": "max(\"bad\")",
+    "output": "WARNING: max() parameter could not be converted: argument 0: expected number, found string (\"bad\") in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "max([1,\"bad\"])",
+    "output": "WARNING: max() parameter could not be converted: vector element 1: expected number, found string (\"bad\") in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "max(undef)",
+    "output": "WARNING: max() parameter could not be converted: argument 0: expected number, found undefined (undef) in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "rands()",
+    "output": "WARNING: rands() number of parameters does not match: expected 3 or 4, found 0 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "rands(1)",
+    "output": "WARNING: rands() number of parameters does not match: expected 3 or 4, found 1 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "rands(1,2)",
+    "output": "WARNING: rands() number of parameters does not match: expected 3 or 4, found 2 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "rands(\"bad\")",
+    "output": "WARNING: rands() number of parameters does not match: expected 3 or 4, found 1 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "rands([1,\"bad\"])",
+    "output": "WARNING: rands() number of parameters does not match: expected 3 or 4, found 1 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "rands(undef)",
+    "output": "WARNING: rands() number of parameters does not match: expected 3 or 4, found 1 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "min([])",
+    "output": "WARNING: min() number of parameters does not match: expected at least 1 vector element, found 0 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "max([])",
+    "output": "WARNING: max() number of parameters does not match: expected at least 1 vector element, found 0 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "min([1,2],3)",
+    "output": "WARNING: min() parameter could not be converted: argument 0: expected number, found vector ([1, 2]) in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "max(1,\"bad\")",
+    "output": "WARNING: max() parameter could not be converted: argument 1: expected number, found string (\"bad\") in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "min([[1]])",
+    "output": "WARNING: min() parameter could not be converted: vector element 0: expected number, found vector ([1]) in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "rands(0,1,\"bad\")",
+    "output": "WARNING: rands() parameter could not be converted: argument 2: expected number, found string (\"bad\") in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "rands(0,\"bad\",0)",
+    "output": "WARNING: rands() parameter could not be converted: argument 1: expected number, found string (\"bad\") in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "rands(\"bad\",1,0)",
+    "output": "WARNING: rands() parameter could not be converted: argument 0: expected number, found string (\"bad\") in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "rands(0,1,0,\"bad\")",
+    "output": "WARNING: rands() parameter could not be converted: argument 3: expected number, found string (\"bad\") in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "rands(0,1,0,undef)",
+    "output": "WARNING: rands() parameter could not be converted: argument 3: expected number, found undefined (undef) in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "rands(0,1,0,4,5)",
+    "output": "WARNING: rands() number of parameters does not match: expected 3 or 4, found 5 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "rands(0,1,0)",
+    "output": "ECHO: []\n"
+  },
+  {
+    "expression": "rands(0,1,3,42)",
+    "output": "ECHO: [0.796543, 0.183435, 0.779691]\n"
+  },
+  {
+    "expression": "rands(0,1,-3,42)",
+    "output": "ECHO: [0.796543, 0.183435, 0.779691]\n"
+  },
+  {
+    "expression": "is_undef(missing)",
+    "output": "ECHO: true\n"
+  },
+  {
+    "expression": "is_undef(missing,1)",
+    "output": "WARNING: is_undef() number of parameters does not match: expected 1, found 2 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "is_undef(a=missing)",
+    "output": "ECHO: true\n"
+  },
+  {
+    "expression": "is_undef(a=missing,b=1)",
+    "output": "WARNING: is_undef() number of parameters does not match: expected 1, found 2 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "pow(missing)",
+    "output": "WARNING: Ignoring unknown variable \"missing\" in file warnings.scad, line 1\nWARNING: pow() number of parameters does not match: expected 2, found 1 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "pow(missing,2)",
+    "output": "WARNING: Ignoring unknown variable \"missing\" in file warnings.scad, line 1\nWARNING: pow() parameter could not be converted: argument 0: expected number, found undefined (undef) in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "pow(echo(\"visited\")1)",
+    "output": "ECHO: \"visited\"\nWARNING: pow() number of parameters does not match: expected 2, found 1 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "is_num(missing,1)",
+    "output": "WARNING: Ignoring unknown variable \"missing\" in file warnings.scad, line 1\nWARNING: is_num() number of parameters does not match: expected 1, found 2 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "is_undef(echo(\"visited\")1,1)",
+    "output": "WARNING: is_undef() number of parameters does not match: expected 1, found 2 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "is_undef(missing+1,1)",
+    "output": "WARNING: is_undef() number of parameters does not match: expected 1, found 2 in file warnings.scad, line 1\nECHO: undef\n"
+  },
+  {
+    "expression": "is_undef(missing+1)",
+    "output": "WARNING: Ignoring unknown variable \"missing\" in file warnings.scad, line 1\nWARNING: undefined operation (undefined + number) in file warnings.scad, line 1\nECHO: true\n"
+  },
+  {
+    "expression": "is_undef(missing,second_missing)",
+    "output": "WARNING: is_undef() number of parameters does not match: expected 1, found 2 in file warnings.scad, line 1\nECHO: undef\n"
   }
 ]

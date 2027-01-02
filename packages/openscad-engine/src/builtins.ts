@@ -43,11 +43,14 @@ export const builtins: Readonly<Record<string, Builtin>> = {
     const [object, key] = args;
     return args.length === 2 && object && typeof object === "object" && !Array.isArray(object) && object.kind === "object" && typeof key === "string" ? object.members.has(key) : undefined;
   } },
-  rands: { parameters: [], variadic: true, evaluate: (args, allocate) => {
-    if (args.length < 3 || args.length > 4) return undefined;
-    let [min, max, count] = args;
+  rands: { parameters: [], variadic: true, evaluate: (args, allocate, warn) => {
+    if (args.length < 3 || args.length > 4) { warn(`rands() number of parameters does not match: expected 3 or 4, found ${args.length}`); return undefined; }
+    for (let index = 0; index < args.length; index++) {
+      const value = args[index];
+      if (typeof value !== "number") { warn(`rands() parameter could not be converted: argument ${index}: expected number, found ${valueType(value)} (${formatValue(value)})`); return undefined; }
+    }
+    let [min, max, count] = args as [number, number, number];
     const seed = args[3];
-    if (typeof min !== "number" || typeof max !== "number" || typeof count !== "number" || (3 in args && typeof seed !== "number")) return undefined;
     min = Number.isFinite(min) ? min : -Number.MAX_VALUE / 2;
     max = Number.isFinite(max) ? max : Number.MAX_VALUE / 2;
     count = Number.isFinite(count) ? Math.abs(Math.trunc(count)) : 1;
@@ -122,16 +125,17 @@ export const builtins: Readonly<Record<string, Builtin>> = {
     const count = args.reduce<number>((sum, value) => sum + (Array.isArray(value) ? value.length : 1), 0); allocate(count);
     return args.flatMap(value => Array.isArray(value) ? value : [value]);
   } },
-  min: { parameters: [], variadic: true, evaluate: args => {
-    const values = args.length === 1 && Array.isArray(args[0]) ? args[0] : args;
-    if (!values.every(value => typeof value === "number")) return undefined;
-    return values.reduce<ScadValue>((best, item) => best === undefined || (compare(item, best) ?? 0) < 0 ? item : best, undefined);
-  } },
-  max: { parameters: [], variadic: true, evaluate: args => {
-    const values = args.length === 1 && Array.isArray(args[0]) ? args[0] : args;
-    if (!values.every(value => typeof value === "number")) return undefined;
-    return values.reduce<ScadValue>((best, item) => best === undefined || (compare(item, best) ?? 0) > 0 ? item : best, undefined);
-  } },
+  ...Object.fromEntries(["min", "max"].map(name => [name, {
+    parameters: [], variadic: true, evaluate: (args: ScadValue[], _allocate: (count: number) => void, warn: (message: string) => void) => {
+      const vector = args.length === 1 && Array.isArray(args[0]), values = vector ? args[0] as ScadValue[] : args;
+      if (!values.length) { warn(`${name}() number of parameters does not match: expected at least 1${vector ? " vector element" : ""}, found 0`); return undefined; }
+      for (let index = 0; index < values.length; index++) {
+        const value = values[index];
+        if (typeof value !== "number") { warn(`${name}() parameter could not be converted: ${vector ? "vector element" : "argument"} ${index}: expected number, found ${valueType(value)} (${formatValue(value)})`); return undefined; }
+      }
+      return values.reduce<ScadValue>((best, item) => best === undefined || (name === "min" ? (compare(item, best) ?? 0) < 0 : (compare(item, best) ?? 0) > 0) ? item : best, undefined);
+    }
+  }])),
   norm: { parameters: [], variadic: true, evaluate: (args, _allocate, warn) => {
     if (args.length !== 1) { warn(`norm() number of parameters does not match: expected 1, found ${args.length}`); return undefined; }
     const value = args[0];
@@ -156,8 +160,8 @@ export const builtins: Readonly<Record<string, Builtin>> = {
     allocate(3); return [a[1]! * b[2]! - a[2]! * b[1]!, a[2]! * b[0]! - a[0]! * b[2]!, a[0]! * b[1]! - a[1]! * b[0]!];
   } },
   ...Object.fromEntries(["undef", "bool", "num", "string", "list", "function", "object"].map(type => [`is_${type}`, {
-    parameters: [], variadic: true, evaluate: (args: ScadValue[]) => {
-      if (args.length !== 1) return undefined;
+    parameters: [], variadic: true, evaluate: (args: ScadValue[], _allocate: (count: number) => void, warn: (message: string) => void) => {
+      if (args.length !== 1) { warn(`is_${type}() number of parameters does not match: expected 1, found ${args.length}`); return undefined; }
       const value = args[0];
       const actual = valueType(value);
       return type === "undef" ? value === undefined : type === "num" ? typeof value === "number" && !Number.isNaN(value)

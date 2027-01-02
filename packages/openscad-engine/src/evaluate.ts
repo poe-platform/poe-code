@@ -336,9 +336,9 @@ class Evaluator {
       if (fn.kind === "function") return yield* this.invoke(fn, arguments_, scope);
       if (fn.kind === "builtin") {
         const builtin = this.builtins[fn.name]!;
-        if (fn.name === "is_undef" && arguments_.length === 1 && arguments_[0]!.value.kind === "identifier") {
-          const name = arguments_[0]!.value.name;
-          return lookup(scope, name)?.value === undefined;
+        if (fn.name === "is_undef") {
+          if (arguments_.length !== 1) { this.warn(`is_undef() number of parameters does not match: expected 1, found ${arguments_.length}`, location); return undefined; }
+          if (arguments_[0]!.value.kind === "identifier") return lookup(scope, arguments_[0]!.value.name)?.value === undefined;
         }
         const args = yield* this.arguments(arguments_, scope);
         const values: ScadValue[] = []; let position = 0;

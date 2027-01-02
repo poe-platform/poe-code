@@ -106,8 +106,18 @@ function partition(polygon: Polygon, plane: Plane, epsilon: number, budget: Geom
         budget.allocate(1, 0); frontPoints.push(intersection); backPoints.push(intersection);
       }
     }
-    if (frontPoints.length >= 3) { budget.allocate(0, 1); result.front.push({ ...polygon, points: frontPoints }); }
-    if (backPoints.length >= 3) { budget.allocate(0, 1); result.back.push({ ...polygon, points: backPoints }); }
+    // A cut can leave three almost collinear points. Keeping their original
+    // plane would let a collapsed fragment classify an entire half-space.
+    const hasArea = (points: Vec3[]): boolean => {
+      for (let i = 1; i + 1 < points.length; i++) {
+        budget.step();
+        const a = subtract(points[i]!, points[0]!), b = subtract(points[i + 1]!, points[0]!);
+        if (Math.hypot(...cross(a, b)) > epsilon * (Math.hypot(...a) + Math.hypot(...b))) return true;
+      }
+      return false;
+    };
+    if (hasArea(frontPoints)) { budget.allocate(0, 1); result.front.push({ ...polygon, points: frontPoints }); }
+    if (hasArea(backPoints)) { budget.allocate(0, 1); result.back.push({ ...polygon, points: backPoints }); }
   }
   return result;
 }

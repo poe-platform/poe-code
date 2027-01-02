@@ -8,6 +8,7 @@ import { dirname } from "node:path";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem as createBrowserMemoryFuseFileSystem, Shell as BrowserShell } from "../../src/index.js";
 import { basicCommands } from "../../src/commands/basic.js";
+import { createPrintfCommand } from "../../src/commands/printf/index.js";
 import { standardCommands } from "../../src/commands/index.js";
 import { createCommandArguments } from "../../src/contracts/command.js";
 import { shellValueFromBytes } from "../../src/contracts/value.js";
@@ -630,9 +631,10 @@ test("printf -v invoked child state does not mutate its parent", async () => {
   } finally { await shell.dispose(); }
 });
 
-for (const format of ["%1000001s", "%.1001s", "%.101f"]) {
-  test(`printf -v retains existing formatter bound: ${format}`, async () => {
-    const { shell } = fixture();
+for (const format of ["%9s", "%.5s", "%.5f"]) {
+  test(`printf -v retains configured formatter bound: ${format}`, async () => {
+    const { shell, commands } = fixture();
+    commands.register(createPrintfCommand({ limits: { maxWidth: 8, maxPrecision: 4 } }), { replace: true });
     try {
       const result = await shell.exec(`printf -v value 'prefix${format}' x; printf '<%s:%s>' "$?" "$value"`);
       assert.equal(result.stdout, "<1:prefix>");

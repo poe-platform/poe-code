@@ -34,12 +34,12 @@ for (const factory of ["command", "commands", "plugin"] as const) {
 test("public ffprobe family factories preserve synchronous limit validation", async () => {
   const core = await import("../../src/core.js");
   for (const create of [core.createFfprobeCommands, core.ffprobeCommands]) {
-    for (const limit of [0, -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+    for (const limit of [0, -1, 1.5, NaN, Number.MAX_SAFE_INTEGER + 1]) {
       for (const name of ["maxInputBytes", "maxOutputBytes"] as const) {
         assert.throws(() => create({ limits: { [name]: limit } }), { name: "RangeError", message: `Invalid media limit: ${name}` });
       }
     }
-    for (const limit of [1, Number.MAX_SAFE_INTEGER]) {
+    for (const limit of [1, Number.MAX_SAFE_INTEGER, Infinity]) {
       assert.doesNotThrow(() => create({ limits: { maxInputBytes: limit, maxOutputBytes: limit } }));
     }
   }

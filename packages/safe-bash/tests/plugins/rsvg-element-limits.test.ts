@@ -7,7 +7,7 @@ import { rsvgConvertCommands } from "../../src/commands/rsvg-convert/index.js";
 
 test("bundled rsvg-convert bounds single elements and preserves output on rejection", async () => {
   const fs = createMemoryFuseFileSystem();
-  const shell = new Shell({ fs }).use(rsvgConvertCommands());
+  const shell = new Shell({ fs }).use(rsvgConvertCommands({ limits: { maxElementBytes: 65_536 } }));
   const encoder = new TextEncoder();
   const document = (body: string) => encoder.encode(`<svg width="8" height="8">${body}</svg>`);
   try {

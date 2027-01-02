@@ -797,6 +797,9 @@ export function getTypedArrayMember(
         return (async () => {
           const release = retainValues(budget, () => [receiver, ...args, state as unknown as SandboxValue]);
           const checkData = createDataCheckpoint(budget, bridge);
+          const input = nativeTypedArrayView(receiver);
+          let items = state.items === undefined ? undefined : nativeTypedArrayView(state.items);
+          let scratch = state.scratch === undefined ? undefined : nativeTypedArrayView(state.scratch);
           try {
             for (;;) {
               switch (state.phase) {
@@ -804,19 +807,21 @@ export function getTypedArrayMember(
                   if (key === "sort" && state.length < 2) return receiver;
                   checkTypedArrayAllocation(state.length, budget, storage.elementSize);
                   state.items = createOwnedTypedArray(storage.Native, [state.length], budget);
+                  items = nativeTypedArrayView(state.items);
                   if (key === "toSorted" && resultPrototype !== undefined) setSandboxPrototype(state.items, resultPrototype, budget);
                   state.phase = "copy";
                   checkData(state.items, 0, true);
                   break;
                 case "copy":
                   if (state.index === state.length) {state.phase = "scratch";break;}
-                  budget.visitNode(); state.items![state.index] = receiver[state.index]!;
+                  budget.visitNode(); items![state.index] = input[state.index]!;
                   state.index++;
                   break;
                 case "scratch":
                   if (state.length < 2) return state.items;
                   checkTypedArrayAllocation(state.length, budget, storage.elementSize);
                   state.scratch = createOwnedTypedArray(storage.Native, [state.length], budget);
+                  scratch = nativeTypedArrayView(state.scratch);
                   if (key === "toSorted" && resultPrototype !== undefined) setSandboxPrototype(state.scratch, resultPrototype, budget);
                   state.phase = "merge";
                   checkData(state.scratch, 0, true);
@@ -824,6 +829,7 @@ export function getTypedArrayMember(
                 case "merge":
                   if (state.start >= state.length) {
                     const previous = state.items; state.items = state.scratch; state.scratch = previous;
+                    items = nativeTypedArrayView(state.items!); scratch = nativeTypedArrayView(state.scratch!);
                     state.width *= 2; state.start = 0;
                   }
                   if (state.width >= state.length) {
@@ -840,7 +846,7 @@ export function getTypedArrayMember(
                   budget.visitNode();
                   if (state.left < state.middle && state.right < state.end) {
                     if (comparator !== undefined) {state.phase = "compare";break;}
-                    const a = state.items![state.left]!, b = state.items![state.right]!;
+                    const a = items![state.left]!, b = items![state.right]!;
                     let order: number;
                     if (Number.isNaN(a)) order = Number.isNaN(b) ? 0 : 1;
                     else if (Number.isNaN(b)) order = -1;
@@ -852,7 +858,7 @@ export function getTypedArrayMember(
                   break;
                 }
                 case "compare":
-                  state.comparison = await invokeBuiltinClosure(comparator!, [state.items![state.left], state.items![state.right]], budget, bridge, undefined);
+                  state.comparison = await invokeBuiltinClosure(comparator!, [items![state.left], items![state.right]], budget, bridge, undefined);
                   state.phase = "convert";
                   break;
                 case "convert": {
@@ -863,12 +869,12 @@ export function getTypedArrayMember(
                   break;
                 }
                 case "write":
-                  state.scratch![state.output] = state.takeLeft ? state.items![state.left++]! : state.items![state.right++]!;
+                  scratch![state.output] = state.takeLeft ? items![state.left++]! : items![state.right++]!;
                   delete state.takeLeft; state.output++; state.phase = "step";
                   break;
                 case "writeback":
                   if (state.index === state.length) return receiver;
-                  budget.visitNode(); receiver[state.index] = state.items![state.index]!;
+                  budget.visitNode(); input[state.index] = items![state.index]!;
                   state.index++;
                   break;
                 default: throw new TypeError("Invalid typed array sort phase.");

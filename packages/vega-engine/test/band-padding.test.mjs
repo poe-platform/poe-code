@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createVegaView} from '../dist/index.js';
 import fixture from './band-padding-reference.json' with {type:'json'};
+import steps from './band-step-reference.json' with {type:'json'};
 
 test('band and point padding clamps survive retained changes while step ranges use authored values',async()=>{
   for(const [type,property,rangeKind]of [['band','padding','array'],['point','paddingOuter','step']]){
@@ -15,6 +16,18 @@ test('band and point padding clamps survive retained changes while step ranges u
         assert.equal(actual.length,values.length);
         for(let i=0;i<values.length;i++)assert.ok(Math.abs(actual[i]-values[i])<1e-8,`${type}/${property}/${value}/${key}: ${actual[i]} != ${values[i]}`);
       }
+    }
+  }
+});
+
+test('authored band step ranges use padding before the scale geometry clamp',async()=>{
+  for(const entry of steps.cases){
+    const view=createVegaView(entry.spec);await view.render();
+    assert.deepEqual(view.signal('resolvedRange'),entry.expected.resolvedRange,entry.name);
+    for(const key of ['positions','band','stepSize']){
+      const actual=[view.signal(key)].flat(),expected=[entry.expected[key]].flat();
+      assert.equal(actual.length,expected.length);
+      for(let i=0;i<expected.length;i++)assert.ok(Math.abs(actual[i]-expected[i])<1e-8,`${entry.name}/${key}: ${actual[i]} != ${expected[i]}`);
     }
   }
 });

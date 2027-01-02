@@ -1,0 +1,535 @@
+{
+  "reference": "Vega6.5.0; authored rangeStep and padding inputs",
+  "cases": [
+    {
+      "name": "band-padding--0.25-step",
+      "spec": {
+        "width": 260,
+        "height": 100,
+        "signals": [
+          {
+            "name": "positions",
+            "update": "[scale('x','a'),scale('x','b'),scale('x','c')]"
+          },
+          {
+            "name": "band",
+            "update": "bandwidth('x')"
+          },
+          {
+            "name": "stepSize",
+            "update": "abs(scale('x','b')-scale('x','a'))"
+          },
+          {
+            "name": "resolvedRange",
+            "update": "range('x')"
+          }
+        ],
+        "scales": [
+          {
+            "name": "x",
+            "type": "band",
+            "domain": [
+              "a",
+              "b",
+              "c"
+            ],
+            "range": {
+              "step": 30
+            },
+            "padding": -0.25
+          }
+        ]
+      },
+      "expected": {
+        "positions": [
+          0,
+          27.5,
+          55
+        ],
+        "band": 27.5,
+        "stepSize": 27.5,
+        "resolvedRange": [
+          0,
+          82.5
+        ]
+      }
+    },
+    {
+      "name": "band-padding-1.25-step",
+      "spec": {
+        "width": 260,
+        "height": 100,
+        "signals": [
+          {
+            "name": "positions",
+            "update": "[scale('x','a'),scale('x','b'),scale('x','c')]"
+          },
+          {
+            "name": "band",
+            "update": "bandwidth('x')"
+          },
+          {
+            "name": "stepSize",
+            "update": "abs(scale('x','b')-scale('x','a'))"
+          },
+          {
+            "name": "resolvedRange",
+            "update": "range('x')"
+          }
+        ],
+        "scales": [
+          {
+            "name": "x",
+            "type": "band",
+            "domain": [
+              "a",
+              "b",
+              "c"
+            ],
+            "range": {
+              "step": 30
+            },
+            "padding": 1.25
+          }
+        ]
+      },
+      "expected": {
+        "positions": [
+          31.875,
+          63.75,
+          95.625
+        ],
+        "band": 0,
+        "stepSize": 31.875,
+        "resolvedRange": [
+          0,
+          127.5
+        ]
+      }
+    },
+    {
+      "name": "band-paddingInner--0.25-step",
+      "spec": {
+        "width": 260,
+        "height": 100,
+        "signals": [
+          {
+            "name": "positions",
+            "update": "[scale('x','a'),scale('x','b'),scale('x','c')]"
+          },
+          {
+            "name": "band",
+            "update": "bandwidth('x')"
+          },
+          {
+            "name": "stepSize",
+            "update": "abs(scale('x','b')-scale('x','a'))"
+          },
+          {
+            "name": "resolvedRange",
+            "update": "range('x')"
+          }
+        ],
+        "scales": [
+          {
+            "name": "x",
+            "type": "band",
+            "domain": [
+              "a",
+              "b",
+              "c"
+            ],
+            "range": {
+              "step": 30
+            },
+            "paddingInner": -0.25
+          }
+        ]
+      },
+      "expected": {
+        "positions": [
+          0,
+          32.5,
+          65
+        ],
+        "band": 32.5,
+        "stepSize": 32.5,
+        "resolvedRange": [
+          0,
+          97.5
+        ]
+      }
+    },
+    {
+      "name": "band-paddingInner-1.25-step",
+      "spec": {
+        "width": 260,
+        "height": 100,
+        "signals": [
+          {
+            "name": "positions",
+            "update": "[scale('x','a'),scale('x','b'),scale('x','c')]"
+          },
+          {
+            "name": "band",
+            "update": "bandwidth('x')"
+          },
+          {
+            "name": "stepSize",
+            "update": "abs(scale('x','b')-scale('x','a'))"
+          },
+          {
+            "name": "resolvedRange",
+            "update": "range('x')"
+          }
+        ],
+        "scales": [
+          {
+            "name": "x",
+            "type": "band",
+            "domain": [
+              "a",
+              "b",
+              "c"
+            ],
+            "range": {
+              "step": 30
+            },
+            "paddingInner": 1.25
+          }
+        ]
+      },
+      "expected": {
+        "positions": [
+          0,
+          26.25,
+          52.5
+        ],
+        "band": 0,
+        "stepSize": 26.25,
+        "resolvedRange": [
+          0,
+          52.5
+        ]
+      }
+    },
+    {
+      "name": "band-paddingOuter--0.25-step",
+      "spec": {
+        "width": 260,
+        "height": 100,
+        "signals": [
+          {
+            "name": "positions",
+            "update": "[scale('x','a'),scale('x','b'),scale('x','c')]"
+          },
+          {
+            "name": "band",
+            "update": "bandwidth('x')"
+          },
+          {
+            "name": "stepSize",
+            "update": "abs(scale('x','b')-scale('x','a'))"
+          },
+          {
+            "name": "resolvedRange",
+            "update": "range('x')"
+          }
+        ],
+        "scales": [
+          {
+            "name": "x",
+            "type": "band",
+            "domain": [
+              "a",
+              "b",
+              "c"
+            ],
+            "range": {
+              "step": 30
+            },
+            "paddingOuter": -0.25
+          }
+        ]
+      },
+      "expected": {
+        "positions": [
+          0,
+          25,
+          50
+        ],
+        "band": 25,
+        "stepSize": 25,
+        "resolvedRange": [
+          0,
+          75
+        ]
+      }
+    },
+    {
+      "name": "band-paddingOuter-1.25-step",
+      "spec": {
+        "width": 260,
+        "height": 100,
+        "signals": [
+          {
+            "name": "positions",
+            "update": "[scale('x','a'),scale('x','b'),scale('x','c')]"
+          },
+          {
+            "name": "band",
+            "update": "bandwidth('x')"
+          },
+          {
+            "name": "stepSize",
+            "update": "abs(scale('x','b')-scale('x','a'))"
+          },
+          {
+            "name": "resolvedRange",
+            "update": "range('x')"
+          }
+        ],
+        "scales": [
+          {
+            "name": "x",
+            "type": "band",
+            "domain": [
+              "a",
+              "b",
+              "c"
+            ],
+            "range": {
+              "step": 30
+            },
+            "paddingOuter": 1.25
+          }
+        ]
+      },
+      "expected": {
+        "positions": [
+          33,
+          66,
+          99
+        ],
+        "band": 33,
+        "stepSize": 33,
+        "resolvedRange": [
+          0,
+          165
+        ]
+      }
+    },
+    {
+      "name": "point-padding--0.25-step",
+      "spec": {
+        "width": 260,
+        "height": 100,
+        "signals": [
+          {
+            "name": "positions",
+            "update": "[scale('x','a'),scale('x','b'),scale('x','c')]"
+          },
+          {
+            "name": "band",
+            "update": "bandwidth('x')"
+          },
+          {
+            "name": "stepSize",
+            "update": "abs(scale('x','b')-scale('x','a'))"
+          },
+          {
+            "name": "resolvedRange",
+            "update": "range('x')"
+          }
+        ],
+        "scales": [
+          {
+            "name": "x",
+            "type": "point",
+            "domain": [
+              "a",
+              "b",
+              "c"
+            ],
+            "range": {
+              "step": 30
+            },
+            "padding": -0.25
+          }
+        ]
+      },
+      "expected": {
+        "positions": [
+          0,
+          22.5,
+          45
+        ],
+        "band": 0,
+        "stepSize": 22.5,
+        "resolvedRange": [
+          0,
+          45
+        ]
+      }
+    },
+    {
+      "name": "point-padding-1.25-step",
+      "spec": {
+        "width": 260,
+        "height": 100,
+        "signals": [
+          {
+            "name": "positions",
+            "update": "[scale('x','a'),scale('x','b'),scale('x','c')]"
+          },
+          {
+            "name": "band",
+            "update": "bandwidth('x')"
+          },
+          {
+            "name": "stepSize",
+            "update": "abs(scale('x','b')-scale('x','a'))"
+          },
+          {
+            "name": "resolvedRange",
+            "update": "range('x')"
+          }
+        ],
+        "scales": [
+          {
+            "name": "x",
+            "type": "point",
+            "domain": [
+              "a",
+              "b",
+              "c"
+            ],
+            "range": {
+              "step": 30
+            },
+            "padding": 1.25
+          }
+        ]
+      },
+      "expected": {
+        "positions": [
+          33.75,
+          67.5,
+          101.25
+        ],
+        "band": 0,
+        "stepSize": 33.75,
+        "resolvedRange": [
+          0,
+          135
+        ]
+      }
+    },
+    {
+      "name": "point-paddingOuter--0.25-step",
+      "spec": {
+        "width": 260,
+        "height": 100,
+        "signals": [
+          {
+            "name": "positions",
+            "update": "[scale('x','a'),scale('x','b'),scale('x','c')]"
+          },
+          {
+            "name": "band",
+            "update": "bandwidth('x')"
+          },
+          {
+            "name": "stepSize",
+            "update": "abs(scale('x','b')-scale('x','a'))"
+          },
+          {
+            "name": "resolvedRange",
+            "update": "range('x')"
+          }
+        ],
+        "scales": [
+          {
+            "name": "x",
+            "type": "point",
+            "domain": [
+              "a",
+              "b",
+              "c"
+            ],
+            "range": {
+              "step": 30
+            },
+            "paddingOuter": -0.25
+          }
+        ]
+      },
+      "expected": {
+        "positions": [
+          0,
+          22.5,
+          45
+        ],
+        "band": 0,
+        "stepSize": 22.5,
+        "resolvedRange": [
+          0,
+          45
+        ]
+      }
+    },
+    {
+      "name": "point-paddingOuter-1.25-step",
+      "spec": {
+        "width": 260,
+        "height": 100,
+        "signals": [
+          {
+            "name": "positions",
+            "update": "[scale('x','a'),scale('x','b'),scale('x','c')]"
+          },
+          {
+            "name": "band",
+            "update": "bandwidth('x')"
+          },
+          {
+            "name": "stepSize",
+            "update": "abs(scale('x','b')-scale('x','a'))"
+          },
+          {
+            "name": "resolvedRange",
+            "update": "range('x')"
+          }
+        ],
+        "scales": [
+          {
+            "name": "x",
+            "type": "point",
+            "domain": [
+              "a",
+              "b",
+              "c"
+            ],
+            "range": {
+              "step": 30
+            },
+            "paddingOuter": 1.25
+          }
+        ]
+      },
+      "expected": {
+        "positions": [
+          33.75,
+          67.5,
+          101.25
+        ],
+        "band": 0,
+        "stepSize": 33.75,
+        "resolvedRange": [
+          0,
+          135
+        ]
+      }
+    }
+  ]
+}

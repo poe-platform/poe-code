@@ -2003,7 +2003,6 @@ fn initialize_pass(
                             .get("paddingInner")
                             .map(number)
                             .unwrap_or(padding)
-                            .min(1.)
                     };
                     let outer = resolved.get("paddingOuter").map(number).unwrap_or(padding);
                     vec![
@@ -3515,6 +3514,46 @@ mod tests {
         .unwrap();
         assert_eq!(c.signals["twice"], R::Number(6.));
     }
+    #[test]
+    fn authored_band_step_ranges_precede_padding_clamps() {
+        let fixture = parse(include_str!("../test/band-step-reference.json"));
+        let Value::Array(cases) = fixture.get("cases").unwrap() else {
+            panic!()
+        };
+        let mut failures = Vec::new();
+        for case in cases {
+            let mut budget = Budget::new(100_000, 1_000);
+            let context = prepare(
+                case.get("spec").unwrap(),
+                &Value::Null,
+                &BTreeMap::new(),
+                &mut budget,
+            )
+            .unwrap();
+            let expected = case.get("expected").unwrap();
+            let scale = &context.scales["x"];
+            let mut matches =
+                Value::Array(scale.range.clone()) == *expected.get("resolvedRange").unwrap();
+            matches &= (scale.bandwidth() - number(expected.get("band").unwrap())).abs() < 1e-8;
+            matches &= (scale.step() - number(expected.get("stepSize").unwrap())).abs() < 1e-8;
+            let Value::Array(positions) = expected.get("positions").unwrap() else {
+                panic!()
+            };
+            for (key, expected) in ["a", "b", "c"].iter().zip(positions) {
+                let actual = scale.map(&string(key), &mut budget).unwrap();
+                matches &= (number(&actual) - number(expected)).abs() < 1e-8;
+            }
+            if !matches {
+                failures.push(text(case.get("name").unwrap()));
+            }
+        }
+        assert_eq!(cases.len(), 10);
+        assert!(
+            failures.is_empty(),
+            "authored step mismatches: {failures:?}"
+        );
+    }
+
     #[test]
     fn categorical_palette_sampling_and_fixed_band_steps_match_reference() {
         let spec = parse(

@@ -34,7 +34,7 @@ fn charge_values(args: &[E], budget: &mut Budget) -> Result<()> {
     }
     Ok(())
 }
-pub(super) fn call(name: &str, args: &[E], budget: &mut Budget) -> Result<E> {
+pub(crate) fn call(name: &str, args: &[E], budget: &mut Budget) -> Result<E> {
     charge_values(args, budget)?;
     let a = arg(args, 0);
     let b = arg(args, 1);

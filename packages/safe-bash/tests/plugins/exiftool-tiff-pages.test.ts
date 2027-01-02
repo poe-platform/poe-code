@@ -48,7 +48,8 @@ for (const little of [true, false]) {
       for (const flags of ["", "-a"]) {
         const result = await shell.exec(`exiftool ${flags} -s3 -Artist image.tif`);
         assert.deepEqual({ exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr }, {
-          exitCode: 0, stdout: flags && pages === 2 ? "page0\npage1\n" : "page0\n", stderr: "",
+          // ExifTool 13.59 selects the last page for descriptive Artist metadata.
+          exitCode: 0, stdout: flags && pages === 2 ? "page0\npage1\n" : `page${pages - 1}\n`, stderr: "",
         });
       }
       const grouped = await shell.exec("exiftool -a -j -G1 -Artist image.tif");

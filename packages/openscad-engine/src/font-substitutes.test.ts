@@ -20,7 +20,7 @@ test.each([
   ["Georgia", "Liberation Serif"],
   ["Bitstream Vera Sans", "Liberation Sans"],
   ["Arial Narrow", "Liberation Sans"],
-  ["Century", "Liberation Serif"]
+  ["Century", "Liberation Sans"]
 ])("uses the bundled substitute for %s", async (name, family) => {
   const evaluated = await evaluateScad(`echo(fontmetrics(font=${JSON.stringify(name)}).font.family);`);
   expect(evaluated.echoes[0]!.text).toBe(`ECHO: ${JSON.stringify(family)}`);

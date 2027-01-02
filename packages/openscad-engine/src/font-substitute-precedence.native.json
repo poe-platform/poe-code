@@ -1,0 +1,923 @@
+{
+  "reference": "OpenSCAD 2026.11-RC1 with standard Fontconfig rules and only the bundled Liberation faces, optionally with the existing postscript-alias font fixtures",
+  "cases": [
+    {
+      "font": "Times,Liberation Mono",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Times,Liberation Mono\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Mono",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Times,Liberation Serif",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Times,Liberation Serif\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Serif",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Times,Cambria",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Times,Cambria\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Serif",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Times,Consolas",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Times,Consolas\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Serif",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Helvetica,Liberation Mono",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Helvetica,Liberation Mono\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Mono",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Helvetica,Liberation Serif",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Helvetica,Liberation Serif\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Serif",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Helvetica,Cambria",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Helvetica,Cambria\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Serif",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Helvetica,Consolas",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Helvetica,Consolas\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Sans",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Courier,Liberation Mono",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Courier,Liberation Mono\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Mono",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Courier,Liberation Serif",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Courier,Liberation Serif\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Serif",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Courier,Cambria",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Courier,Cambria\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Serif",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Courier,Consolas",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Courier,Consolas\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Mono",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Nimbus Roman No9 L,Liberation Mono",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Nimbus Roman No9 L,Liberation Mono\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Mono",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Nimbus Roman No9 L,Liberation Serif",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Nimbus Roman No9 L,Liberation Serif\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Serif",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Nimbus Roman No9 L,Cambria",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Nimbus Roman No9 L,Cambria\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Serif",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Nimbus Roman No9 L,Consolas",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Nimbus Roman No9 L,Consolas\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Serif",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Nimbus Sans L,Liberation Mono",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Nimbus Sans L,Liberation Mono\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Mono",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Nimbus Sans L,Liberation Serif",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Nimbus Sans L,Liberation Serif\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Serif",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Nimbus Sans L,Cambria",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Nimbus Sans L,Cambria\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Serif",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Nimbus Sans L,Consolas",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Nimbus Sans L,Consolas\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Sans",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Nimbus Mono L,Liberation Mono",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Nimbus Mono L,Liberation Mono\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Mono",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Nimbus Mono L,Liberation Serif",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Nimbus Mono L,Liberation Serif\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Serif",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Nimbus Mono L,Cambria",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Nimbus Mono L,Cambria\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Serif",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Nimbus Mono L,Consolas",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Nimbus Mono L,Consolas\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Mono",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Cousine,Liberation Mono",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Cousine,Liberation Mono\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Mono",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Cousine,Liberation Serif",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Cousine,Liberation Serif\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Serif",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Cousine,Cambria",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Cousine,Cambria\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Serif",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Cousine,Consolas",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Cousine,Consolas\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Mono",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Bitstream Vera Sans,Liberation Mono",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Bitstream Vera Sans,Liberation Mono\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Mono",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Bitstream Vera Sans,Liberation Serif",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Bitstream Vera Sans,Liberation Serif\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Serif",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Bitstream Vera Sans,Cambria",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Bitstream Vera Sans,Cambria\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Serif",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Bitstream Vera Sans,Consolas",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Bitstream Vera Sans,Consolas\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Sans",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Arial Narrow,Liberation Mono",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Arial Narrow,Liberation Mono\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Mono",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Arial Narrow,Liberation Serif",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Arial Narrow,Liberation Serif\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Serif",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Arial Narrow,Cambria",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Arial Narrow,Cambria\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Serif",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Arial Narrow,Consolas",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Arial Narrow,Consolas\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Mono",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Century,Liberation Mono",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Century,Liberation Mono\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Mono",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Century,Liberation Serif",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Century,Liberation Serif\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Serif",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Century,Cambria",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Century,Cambria\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Serif",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Century,Consolas",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Century,Consolas\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Mono",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Cambria,Cousine",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Cambria,Cousine\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Serif",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Consolas,Helvetica",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Consolas,Helvetica\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Sans",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Cambria,Helvetica",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Cambria,Helvetica\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Serif",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Century",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Century\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Sans",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Century:style=Bold",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Century:style=Bold\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Sans",
+        "Bold"
+      ]
+    },
+    {
+      "font": "Cousine",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Cousine\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Mono",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Bitstream Vera Sans",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Bitstream Vera Sans\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Sans",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Arial Narrow",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Arial Narrow\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Sans",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Nimbus Roman",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Nimbus Roman\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Serif",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Nimbus Sans",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Nimbus Sans\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Sans",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Nimbus Mono PS",
+      "supplied": false,
+      "source": "f=fontmetrics(font=\"Nimbus Mono PS\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Mono",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Times,Liberation Mono",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Times,Liberation Mono\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Nimbus Roman",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Times,Liberation Serif",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Times,Liberation Serif\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Nimbus Roman",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Times,Cambria",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Times,Cambria\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Nimbus Roman",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Times,Consolas",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Times,Consolas\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Nimbus Roman",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Helvetica,Liberation Mono",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Helvetica,Liberation Mono\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Nimbus Sans",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Helvetica,Liberation Serif",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Helvetica,Liberation Serif\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Nimbus Sans",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Helvetica,Cambria",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Helvetica,Cambria\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Nimbus Sans",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Helvetica,Consolas",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Helvetica,Consolas\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Nimbus Sans",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Courier,Liberation Mono",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Courier,Liberation Mono\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Courier",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Courier,Liberation Serif",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Courier,Liberation Serif\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Courier",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Courier,Cambria",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Courier,Cambria\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Courier",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Courier,Consolas",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Courier,Consolas\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Courier",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Nimbus Roman No9 L,Liberation Mono",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Nimbus Roman No9 L,Liberation Mono\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Nimbus Roman",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Nimbus Roman No9 L,Liberation Serif",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Nimbus Roman No9 L,Liberation Serif\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Nimbus Roman",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Nimbus Roman No9 L,Cambria",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Nimbus Roman No9 L,Cambria\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Nimbus Roman",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Nimbus Roman No9 L,Consolas",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Nimbus Roman No9 L,Consolas\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Nimbus Roman",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Nimbus Sans L,Liberation Mono",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Nimbus Sans L,Liberation Mono\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Nimbus Sans",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Nimbus Sans L,Liberation Serif",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Nimbus Sans L,Liberation Serif\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Nimbus Sans",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Nimbus Sans L,Cambria",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Nimbus Sans L,Cambria\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Nimbus Sans",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Nimbus Sans L,Consolas",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Nimbus Sans L,Consolas\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Nimbus Sans",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Nimbus Mono L,Liberation Mono",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Nimbus Mono L,Liberation Mono\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Nimbus Mono PS",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Nimbus Mono L,Liberation Serif",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Nimbus Mono L,Liberation Serif\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Nimbus Mono PS",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Nimbus Mono L,Cambria",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Nimbus Mono L,Cambria\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Nimbus Mono PS",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Nimbus Mono L,Consolas",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Nimbus Mono L,Consolas\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Nimbus Mono PS",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Cousine,Liberation Mono",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Cousine,Liberation Mono\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Mono",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Cousine,Liberation Serif",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Cousine,Liberation Serif\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Serif",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Cousine,Cambria",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Cousine,Cambria\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Serif",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Cousine,Consolas",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Cousine,Consolas\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Mono",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Bitstream Vera Sans,Liberation Mono",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Bitstream Vera Sans,Liberation Mono\").font;echo([f.family,f.style]);",
+      "expected": [
+        "DejaVu Sans",
+        "Book"
+      ]
+    },
+    {
+      "font": "Bitstream Vera Sans,Liberation Serif",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Bitstream Vera Sans,Liberation Serif\").font;echo([f.family,f.style]);",
+      "expected": [
+        "DejaVu Sans",
+        "Book"
+      ]
+    },
+    {
+      "font": "Bitstream Vera Sans,Cambria",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Bitstream Vera Sans,Cambria\").font;echo([f.family,f.style]);",
+      "expected": [
+        "DejaVu Sans",
+        "Book"
+      ]
+    },
+    {
+      "font": "Bitstream Vera Sans,Consolas",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Bitstream Vera Sans,Consolas\").font;echo([f.family,f.style]);",
+      "expected": [
+        "DejaVu Sans",
+        "Book"
+      ]
+    },
+    {
+      "font": "Arial Narrow,Liberation Mono",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Arial Narrow,Liberation Mono\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Sans Narrow",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Arial Narrow,Liberation Serif",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Arial Narrow,Liberation Serif\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Sans Narrow",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Arial Narrow,Cambria",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Arial Narrow,Cambria\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Sans Narrow",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Arial Narrow,Consolas",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Arial Narrow,Consolas\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Sans Narrow",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Century,Liberation Mono",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Century,Liberation Mono\").font;echo([f.family,f.style]);",
+      "expected": [
+        "C059",
+        "Roman"
+      ]
+    },
+    {
+      "font": "Century,Liberation Serif",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Century,Liberation Serif\").font;echo([f.family,f.style]);",
+      "expected": [
+        "C059",
+        "Roman"
+      ]
+    },
+    {
+      "font": "Century,Cambria",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Century,Cambria\").font;echo([f.family,f.style]);",
+      "expected": [
+        "C059",
+        "Roman"
+      ]
+    },
+    {
+      "font": "Century,Consolas",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Century,Consolas\").font;echo([f.family,f.style]);",
+      "expected": [
+        "C059",
+        "Roman"
+      ]
+    },
+    {
+      "font": "Cambria,Cousine",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Cambria,Cousine\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Serif",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Consolas,Helvetica",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Consolas,Helvetica\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Nimbus Sans",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Cambria,Helvetica",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Cambria,Helvetica\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Nimbus Sans",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Century",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Century\").font;echo([f.family,f.style]);",
+      "expected": [
+        "C059",
+        "Roman"
+      ]
+    },
+    {
+      "font": "Century:style=Bold",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Century:style=Bold\").font;echo([f.family,f.style]);",
+      "expected": [
+        "C059",
+        "Bold"
+      ]
+    },
+    {
+      "font": "Cousine",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Cousine\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Mono",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Bitstream Vera Sans",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Bitstream Vera Sans\").font;echo([f.family,f.style]);",
+      "expected": [
+        "DejaVu Sans",
+        "Book"
+      ]
+    },
+    {
+      "font": "Arial Narrow",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Arial Narrow\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Liberation Sans Narrow",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Nimbus Roman",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Nimbus Roman\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Nimbus Roman",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Nimbus Sans",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Nimbus Sans\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Nimbus Sans",
+        "Regular"
+      ]
+    },
+    {
+      "font": "Nimbus Mono PS",
+      "supplied": true,
+      "source": "f=fontmetrics(font=\"Nimbus Mono PS\").font;echo([f.family,f.style]);",
+      "expected": [
+        "Nimbus Mono PS",
+        "Regular"
+      ]
+    }
+  ]
+}

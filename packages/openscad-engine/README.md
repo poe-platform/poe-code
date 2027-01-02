@@ -186,7 +186,8 @@ fallback for unavailable families. Arial, Times New Roman and Courier New use
 the corresponding Liberation Sans, Serif and Mono faces when the requested
 family is unavailable, preserving the style.
 Times, Helvetica and Courier select supplied Nimbus Roman, Nimbus Sans and
-Nimbus Mono PS fonts, then the corresponding bundled Liberation family.
+Nimbus Mono PS fonts. When those substitutes are unavailable, the corresponding
+bundled Liberation family follows other available names in the pattern.
 The older Nimbus Roman No9 L, Nimbus Sans L and Nimbus Mono L names use the
 same substitutes.
 Consolas and Mono select Liberation Mono; Georgia selects Liberation Serif.
@@ -196,8 +197,9 @@ Mono. Generic fallbacks follow available names in a comma-separated family list:
 `Georgia,Liberation Mono` selects Liberation Mono. Explicit aliases such as
 `Arial,Liberation Mono` select Liberation Sans in their original list position.
 Bitstream Vera Sans selects supplied DejaVu Sans. Arial Narrow selects supplied
-Liberation Sans Narrow, and Century selects C059. Without those fonts, these
-names use the corresponding bundled Liberation Mono, Serif or Sans family.
+Liberation Sans Narrow, and Century selects C059. Without those supplied
+substitutes, these three names fall back to Liberation Sans after other
+available names and known generic classifications in the pattern.
 An explicitly supplied font with the requested family name takes precedence.
 Supplying Liberation Sans also replaces the default face for omitted or
 unavailable font families, in both text metrics and rendered text.

@@ -50,7 +50,7 @@ pub(crate) fn civil(y: i64, m: i64, d: i64) -> i64 {
 }
 fn clip(ms: f64) -> f64 {
     if ms.is_finite() && ms.abs() <= 8.64e15 {
-        ms.trunc()
+        ms.trunc() + 0.
     } else {
         f64::NAN
     }
@@ -328,12 +328,15 @@ pub(crate) fn call(name: &str, args: &[E], locale: &Value, budget: &mut Budget) 
         return unit_specifier(a, b, budget).map(E::string);
     }
     if name == "utc" || name == "datetime" {
-        let ms = if name == "datetime" && matches!(a, E::String(_)) {
-            timestamp(a)
+        let ms = if name == "datetime" && args.len() == 1 {
+            match a {
+                E::Array(_) => timestamp(&E::string(a.text())),
+                _ => timestamp(a),
+            }
         } else if args.is_empty() {
             f64::NAN
         } else {
-            make(&args.iter().map(E::number).collect::<Vec<_>>())
+            make(&args.iter().take(7).map(E::number).collect::<Vec<_>>())
         };
         return Ok(if name == "datetime" {
             E::Date(Rc::new(std::cell::Cell::new(ms)))

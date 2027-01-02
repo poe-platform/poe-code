@@ -1568,6 +1568,29 @@ mod builtin_tests {
             crate::value::string("2020-02-29 13:04:05")
         );
     }
+
+    #[test]
+    fn date_constructor_arguments_match_recorded_reference() {
+        let fixture = mcp_protocol_rust::json::parse(
+            include_bytes!("../test/datetime-arguments-reference.json"),
+            Default::default(),
+        )
+        .unwrap();
+        let Value::Array(cases) = fixture.get("cases").unwrap() else {
+            panic!()
+        };
+        assert_eq!(cases.len(), 25);
+        let mut failures = Vec::new();
+        for case in cases {
+            let Value::Array(fields) = case else { panic!() };
+            let source = crate::value::text(&fields[0]);
+            let actual = eval(&source);
+            if actual != fields[1] {
+                failures.push(format!("{source}: {actual:?} != {:?}", fields[1]));
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
 }
 
 #[cfg(test)]

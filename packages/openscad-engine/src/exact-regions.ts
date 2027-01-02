@@ -3,7 +3,7 @@ import type { Region, Vec2 } from "./mesh.js";
 
 type Point = { x: bigint; y: bigint; d: bigint };
 type Segment = { a: Point; b: Point; cuts: { n: bigint; d: bigint; point: Point }[] };
-type WindingIndex = { min: bigint; max: bigint; edges?: Segment[]; children?: [WindingIndex, WindingIndex] };
+type WindingIndex = { min: bigint; max: bigint; right: bigint; edges?: Segment[]; children?: [WindingIndex, WindingIndex] };
 
 function gcd(a: bigint, b: bigint): bigint {
   a = a < 0n ? -a : a; b = b < 0n ? -b : b;
@@ -95,14 +95,15 @@ export function* exactBooleanRegion(operation: "union" | "difference" | "interse
     edges.sort((a, b) => { const delta = a.a.y + a.b.y - b.a.y - b.b.y; return delta < 0n ? -1 : delta > 0n ? 1 : 0; });
     function* build(start: number, end: number): Generator<void, WindingIndex> {
       budget.allocate(1, 0);
-      let min = edges[start]!.a.y, max = min;
+      let min = edges[start]!.a.y, max = min, right = edges[start]!.a.x;
       for (let i = start; i < end; i++) {
         if (budget.step(8)) yield;
         for (const y of [edges[i]!.a.y, edges[i]!.b.y]) { if (y < min) min = y; if (y > max) max = y; }
+        for (const x of [edges[i]!.a.x, edges[i]!.b.x]) if (x > right) right = x;
       }
-      if (end - start <= 8) return { min, max, edges: edges.slice(start, end) };
+      if (end - start <= 8) return { min, max, right, edges: edges.slice(start, end) };
       const middle = (start + end) >>> 1;
-      return { min, max, children: [yield* build(start, middle), yield* build(middle, end)] };
+      return { min, max, right, children: [yield* build(start, middle), yield* build(middle, end)] };
     }
     return yield* build(0, edges.length);
   }
@@ -114,7 +115,9 @@ export function* exactBooleanRegion(operation: "union" | "difference" | "interse
     while (pending.length) {
       if (budget.step(8)) yield;
       const group = pending.pop()!;
-      if (group.min * p.d > p.y || group.max * p.d < p.y) continue;
+      // A rightward winding ray cannot meet edges strictly to its left.
+      // Keep equality so the infinitesimal still resolves coincident edges.
+      if (group.min * p.d > p.y || group.max * p.d < p.y || group.right * p.d < p.x) continue;
       if (group.children) { pending.push(...group.children); continue; }
       for (const { a, b } of group.edges!) {
         if (budget.step(64)) yield;
@@ -128,8 +131,10 @@ export function* exactBooleanRegion(operation: "union" | "difference" | "interse
     return fillRule === "nonzero" ? winding !== 0 : winding % 2 !== 0;
   }
   const occupied = function* (p: Point, direction: [bigint, bigint]): Generator<void, boolean> {
-    const a = yield* inside(leftIndex, p, direction), b = yield* inside(rightIndex, p, direction);
-    return operation === "union" ? a || b : operation === "difference" ? a && !b : a && b;
+    const a = yield* inside(leftIndex, p, direction);
+    if (operation === "union" ? a : !a) return a;
+    const b = yield* inside(rightIndex, p, direction);
+    return operation === "difference" ? !b : b;
   };
   const vertices: Point[] = [], ids = new Map<string, number>(), edges = new Map<string, [number, number]>();
   const vertex = (p: Point): number => {
@@ -166,11 +171,10 @@ export function* exactBooleanRegion(operation: "union" | "difference" | "interse
   while (edges.size) {
     const [first, second] = edges.values().next().value!;
     let start = first, end = second;
-    const contour: Vec2[] = [];
+    const boundary: Point[] = [];
     for (;;) {
       if (budget.step(64)) yield;
-      const p = vertices[start]!;
-      budget.allocate(1, 0); contour.push([number(p.x, p.d), number(p.y, p.d)]);
+      budget.allocate(1, 0); boundary.push(vertices[start]!);
       edges.delete(`${start},${end}`);
       if (end === first) break;
       const candidates = (adjacent.get(end) ?? []).filter(next => edges.has(`${end},${next}`));
@@ -186,7 +190,24 @@ export function* exactBooleanRegion(operation: "union" | "difference" | "interse
       }
       start = end; end = next;
     }
-    if (contour.length >= 3) contours.push(contour);
+    const simplified: Point[] = [];
+    for (let i = 0; i < boundary.length; i++) {
+      if (budget.step(64)) yield;
+      const a = simplified.at(-1) ?? boundary.at(-1)!, b = boundary[i]!, c = boundary[i + 1] ?? simplified[0] ?? boundary[0]!;
+      const u = vector(a, b), v = vector(b, c);
+      // Remove subdivisions while their coordinates are still exact. Rounding
+      // redundant intersections first can turn a straight edge into a zigzag.
+      if (cross(u, v) === 0n && u[0] * v[0] + u[1] * v[1] >= 0n) continue;
+      simplified.push(b);
+    }
+    if (simplified.length >= 3) {
+      const contour: Vec2[] = [];
+      for (const p of simplified) {
+        if (budget.step(8)) yield;
+        budget.allocate(1, 0); contour.push([number(p.x, p.d), number(p.y, p.d)]);
+      }
+      contours.push(contour);
+    }
   }
   return { dimension: 2, contours, ...(left.color ? { color: left.color } : {}) };
 }

@@ -4,7 +4,7 @@ import { exactIntersection } from "./segment-intersection.js";
 import { exactBooleanRegion } from "./exact-regions.js";
 
 interface Segment { a: Vec2; b: Vec2; cuts: { t: number; point: Vec2 }[] }
-interface WindingIndex { min: number; max: number; edges?: Segment[]; children?: [WindingIndex, WindingIndex] }
+interface WindingIndex { min: number; max: number; right: number; edges?: Segment[]; children?: [WindingIndex, WindingIndex] }
 const cross = (a: Vec2, b: Vec2): number => a[0] * b[1] - a[1] * b[0];
 const subtract = (a: Vec2, b: Vec2): Vec2 => [a[0] - b[0], a[1] - b[1]];
 const pointAt = (segment: Segment, t: number): Vec2 => [segment.a[0] + (segment.b[0] - segment.a[0]) * t, segment.a[1] + (segment.b[1] - segment.a[1]) * t];
@@ -18,20 +18,21 @@ export function regionArea(contour: readonly Vec2[]): number {
 }
 
 function* windingIndex(edges: Segment[], budget: GeometryBudget): Generator<void, WindingIndex> {
-  if (edges.length <= 8) return { min: -Infinity, max: Infinity, edges };
+  if (edges.length <= 8) return { min: -Infinity, max: Infinity, right: Infinity, edges };
   if (budget.step(edges.length * Math.ceil(Math.log2(edges.length + 1)))) yield;
   edges.sort((a, b) => a.a[1] + a.b[1] - b.a[1] - b.b[1]);
   function* build(start: number, end: number): Generator<void, WindingIndex> {
     budget.allocate(1, 0);
-    let min = Infinity, max = -Infinity;
+    let min = Infinity, max = -Infinity, right = -Infinity;
     for (let i = start; i < end; i++) {
       if (budget.step()) yield;
       min = Math.min(min, edges[i]!.a[1], edges[i]!.b[1]);
       max = Math.max(max, edges[i]!.a[1], edges[i]!.b[1]);
+      right = Math.max(right, edges[i]!.a[0], edges[i]!.b[0]);
     }
-    if (end - start <= 8) return { min, max, edges: edges.slice(start, end) };
+    if (end - start <= 8) return { min, max, right, edges: edges.slice(start, end) };
     const middle = (start + end) >>> 1;
-    return { min, max, children: [yield* build(start, middle), yield* build(middle, end)] };
+    return { min, max, right, children: [yield* build(start, middle), yield* build(middle, end)] };
   }
   return yield* build(0, edges.length);
 }
@@ -45,6 +46,8 @@ function* contains(index: WindingIndex, point: Vec2, direction: Vec2, budget: Ge
     // Keep endpoint rounding inside the query interval. The leaf predicate
     // still decides which side of a coincident vertex the infinitesimal takes.
     if (group.min > group.max || point[1] < group.min - margin || point[1] > group.max + margin) continue;
+    const horizontalMargin = Number.EPSILON * 16 * (Math.abs(group.right) + Math.abs(point[0]));
+    if (point[0] > group.right + horizontalMargin) continue;
     if (group.children) { if (budget.step()) yield; pending.push(...group.children); continue; }
     for (const { a, b } of group.edges!) {
       if (budget.step()) yield;
@@ -242,8 +245,10 @@ function* arrangeRegion(operation: "union" | "difference" | "intersection", left
   const edges = new Map<string, [number, number]>();
   const leftIndex = yield* windingIndex(operands[0]!, budget), rightIndex = yield* windingIndex(operands[1]!, budget);
   const occupied = function* (point: Vec2, direction: Vec2): Generator<void, boolean> {
-    const a = yield* contains(leftIndex, point, direction, budget, fillRule), b = yield* contains(rightIndex, point, direction, budget, fillRule);
-    return operation === "union" ? a || b : operation === "difference" ? a && !b : a && b;
+    const a = yield* contains(leftIndex, point, direction, budget, fillRule);
+    if (operation === "union" ? a : !a) return a;
+    const b = yield* contains(rightIndex, point, direction, budget, fillRule);
+    return operation === "difference" ? !b : b;
   };
   for (const segment of segments) {
     segment.cuts.sort((a, b) => a.t - b.t);

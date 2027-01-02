@@ -38,11 +38,10 @@ test('official cancellation and budgets take precedence over callback rejection'
   }
 });
 
-test('missing capabilities, invalid schemes, inline parser failures and image rejections stay hard',async()=>{
+test('missing capabilities, invalid schemes and inline parser failures stay hard',async()=>{
   await assert.rejects(renderVega({data:[{name:'t',url:'rows.json'}]}),/capability/);
   await assert.rejects(renderVega({data:[{name:'t',url:'ftp://example.test/rows.json'}]},{readFile:()=>assert.fail('unsupported scheme')}),/network|external/i);
   await assert.rejects(renderVega({data:[{name:'t',values:'{bad'}]}),/JSON/);
-  const reason=Error('image unavailable');await assert.rejects(renderVega({marks:[{type:'image',encode:{update:{url:{value:'image.png'},width:{value:10},height:{value:10}}}}]},{readFile:async()=>{throw reason}}),error=>error===reason);
 });
 
 test('failed load receipt diagnostics acknowledge events before callbacks and do not replay',async()=>{

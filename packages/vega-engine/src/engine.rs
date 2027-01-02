@@ -34,6 +34,8 @@ fn sync_graph(
     let live_graph = graph.encode(&values, budget)?;
     drop(values);
     let live_ids = graph.live_ids(budget)?;
+    drop(graph);
+    let image_resources = render::image::metadata(context, budget)?;
     let dataflow = context.dataflow.borrow();
     budget.charge(dataflow.len())?;
     budget.items(dataflow.len())?;
@@ -46,6 +48,7 @@ fn sync_graph(
     }
     Ok(crate::value::object([
         ("dataResources".into(), Value::Array(resources)),
+        ("imageResources".into(), image_resources),
         ("liveGraph".into(), live_graph),
         (
             "liveIds".into(),
@@ -82,7 +85,10 @@ impl View {
             .pending
             .as_mut()
             .ok_or("Missing resource continuation")?;
-        let data_resource = if let Some(source) = url.strip_prefix("\0data:") {
+        let data_resource = if let Some(source) = url
+            .strip_prefix("\0data:")
+            .or_else(|| url.strip_prefix("\0image:"))
+        {
             budget.charge(source.len())?;
             Some(
                 mcp_protocol_rust::json::parse(source.as_bytes(), Default::default())
@@ -132,17 +138,40 @@ impl View {
                     .clone(),
             )?;
             set_field(&mut response, "key", crate::value::string(url))?;
-            set_field(
-                &mut response,
-                "dataset",
-                resource
-                    .get("dataset")
-                    .ok_or("Missing data resource dataset")?
-                    .clone(),
-            )?;
+            if url.starts_with("\0image:") {
+                let parsed = render::image::parse(url, budget)?;
+                let id = parsed.item.ok_or("Missing image resource item")?;
+                let item = context
+                    .graph
+                    .borrow()
+                    .live_value(id)
+                    .ok_or("Missing image scene item")?;
+                let path =
+                    render::image::path(&item, budget)?.ok_or("Detached image scene item")?;
+                set_field(&mut response, "item", Value::Number(id as f64))?;
+                set_field(
+                    &mut response,
+                    "path",
+                    Value::Array(path.into_iter().map(|n| Value::Number(n as f64)).collect()),
+                )?;
+            } else {
+                set_field(
+                    &mut response,
+                    "dataset",
+                    resource
+                        .get("dataset")
+                        .ok_or("Missing data resource dataset")?
+                        .clone(),
+                )?;
+            }
         } else {
             set_field(&mut response, "url", crate::value::string(url))?;
         }
+        set_field(
+            &mut response,
+            "remainingOperations",
+            Value::Number(budget.remaining as f64),
+        )?;
         let output = mcp_protocol_rust::json::stringify(&response).into_bytes();
         if output.len() > max_output {
             return Err("Vega output byte limit exceeded".into());
@@ -250,6 +279,15 @@ impl View {
                         set_field(&mut response, &String::from_utf16_lossy(&key), value)?;
                     }
                 }
+                if response.get("imageResources").is_none()
+                    && let Some(context) = &self.context
+                {
+                    set_field(
+                        &mut response,
+                        "imageResources",
+                        render::image::metadata(context, &mut budget)?,
+                    )?;
+                }
                 set_field(
                     &mut response,
                     "remainingOperations",
@@ -323,7 +361,9 @@ impl View {
                                 Resource::Text(String::from_utf16_lossy(source))
                             }
                             Value::Object(fields)
-                                if name.starts_with("\0data:") && fields.len() == 1 =>
+                                if (name.starts_with("\0data:")
+                                    || name.starts_with("\0image:"))
+                                    && fields.len() == 1 =>
                             {
                                 let Some(Value::String(error)) = value.get("error") else {
                                     return Err("Invalid Vega data resource receipt".to_owned());
@@ -338,10 +378,11 @@ impl View {
             }
             _ => BTreeMap::new(),
         };
+        render::image::validate(files.keys(), &mut budget)?;
         let pending = self.pending.take().filter(|_| resume);
-        let mut context = if let Some((mut context, _)) = pending {
+        let mut context = if let Some((context, _)) = pending {
             budget.graph = Some(context.graph.clone());
-            context.resources = std::rc::Rc::new(files);
+            render::image::update(&context, files, &mut budget)?;
             if let Some(graph) = options.get("resumeGraph") {
                 context.graph.borrow_mut().decode(graph, &mut budget)?;
                 self.input_ids = context.graph.borrow_mut().take_decoded_ids();
@@ -350,7 +391,7 @@ impl View {
             context
         } else if let Some(mut context) = self.context.clone() {
             budget.graph = Some(context.graph.clone());
-            context.resources = std::rc::Rc::new(files);
+            render::image::update(&context, files, &mut budget)?;
             let mut event =
                 R::from_value(options.get("event").unwrap_or(&Value::Null), &mut budget, 0)?;
             let item = event.field("item.id");
@@ -523,7 +564,10 @@ impl View {
         let mut svg = match rendered {
             Ok(svg) => svg,
             Err(error) => {
-                if error.starts_with("\0load:") || error.starts_with("\0data:") {
+                if error.starts_with("\0load:")
+                    || error.starts_with("\0data:")
+                    || error.starts_with("\0image:")
+                {
                     // Continue this pulse after the host supplies its resource.
                     // In particular, keep event-handler acknowledgements and input graph IDs.
                     self.pending = Some((context, budget));
@@ -651,6 +695,11 @@ impl View {
             for (key, value) in fields {
                 set_field(&mut view, &String::from_utf16_lossy(&key), value)?;
             }
+            set_field(
+                &mut view,
+                "remainingOperations",
+                Value::Number(budget.remaining as f64),
+            )?;
             output = mcp_protocol_rust::json::stringify(&view).into_bytes();
             if output.len() > max_output {
                 return Err("Vega output byte limit exceeded".into());
@@ -1630,6 +1679,269 @@ mod failed_load_receipt_tests {
                 View::default()
                     .render_request(mcp_protocol_rust::json::stringify(&request).as_bytes())
                     .is_err()
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod image_receipt_tests {
+    use super::*;
+    use crate::value::{object, string};
+    const PIXEL: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLttAAAAABJRU5ErkJggg==";
+    fn json(bytes: &[u8]) -> Value {
+        mcp_protocol_rust::json::parse(bytes, Default::default()).unwrap()
+    }
+    fn request(view: &mut View, value: Value) -> Result<Vec<u8>, String> {
+        view.render_request(mcp_protocol_rust::json::stringify(&value).as_bytes())
+    }
+    #[test]
+    fn image_callback_receipts_belong_to_independent_noninteractive_items() {
+        let mut view = View::default();
+        let first = view.render_request(br#"{"spec":{"marks":[{"type":"image","interactive":false,"encode":{"update":{"url":{"value":"a.png"},"width":{"value":20},"height":{"value":12}}}},{"type":"image","interactive":false,"encode":{"update":{"url":{"value":"a.png"},"width":{"value":20},"height":{"value":12}}}}]},"options":{"format":"view"}}"#).unwrap_err();
+        assert!(first.starts_with("\0image:"), "{first:?}");
+        let update = json(&view.resource_update(&first).unwrap());
+        assert_eq!(
+            update.get("path"),
+            Some(&Value::Array(vec![Value::Number(0.), Value::Number(0.)]))
+        );
+        let second = request(
+            &mut view,
+            object([
+                (
+                    "options".into(),
+                    object([
+                        ("format".into(), string("view")),
+                        ("resume".into(), Value::Bool(true)),
+                    ]),
+                ),
+                (
+                    "files".into(),
+                    object([(
+                        first.clone(),
+                        object([("error".into(), string("rejected"))]),
+                    )]),
+                ),
+            ]),
+        )
+        .unwrap_err();
+        assert!(second.starts_with("\0image:"), "{second:?}");
+        assert_ne!(first, second);
+        let result = request(
+            &mut view,
+            object([
+                (
+                    "options".into(),
+                    object([
+                        ("format".into(), string("view")),
+                        ("resume".into(), Value::Bool(true)),
+                    ]),
+                ),
+                (
+                    "files".into(),
+                    object([
+                        (first, object([("error".into(), string("rejected"))])),
+                        (second, string(PIXEL)),
+                    ]),
+                ),
+            ]),
+        )
+        .unwrap();
+        let output = json(&result);
+        let svg = text(output.get("svg").unwrap());
+        assert!(svg.contains("xlink:href=\"\""));
+        assert!(svg.contains(PIXEL));
+        assert!(matches!(output.get("imageResources"), Some(Value::Array(v)) if v.len() == 2));
+    }
+    #[test]
+    fn direct_image_receipt_survives_accepted_output_failure_for_recovery() {
+        let mut view = View::default();
+        let source = format!(
+            r#"{{"spec":{{"marks":[{{"type":"image","encode":{{"update":{{"url":{{"value":"{PIXEL}"}},"width":{{"value":20}},"height":{{"value":12}}}}}}}}]}},"options":{{"format":"view","limits":{{"maxOutputBytes":1}}}}}}"#
+        );
+        assert_eq!(
+            view.render_request(source.as_bytes()).unwrap_err(),
+            "Vega output byte limit exceeded"
+        );
+        let result = json(
+            &view
+                .render_request(
+                    br#"{"action":"recover","options":{"limits":{"maxOperations":1000000}}}"#,
+                )
+                .unwrap(),
+        );
+        assert!(
+            matches!(result.get("imageResources"), Some(Value::Array(v)) if v.len() == 1),
+            "{result:?}"
+        );
+    }
+    #[test]
+    fn native_svg_keeps_direct_receipt_when_next_request_omits_files() {
+        let mut view = View::default();
+        let source = format!(
+            r#"{{"spec":{{"signals":[{{"name":"url","value":"{PIXEL}"}}],"marks":[{{"type":"image","encode":{{"update":{{"url":{{"signal":"url"}},"width":{{"value":20}},"height":{{"value":12}}}}}}}}]}},"options":{{"format":"svg"}}}}"#
+        );
+        view.render_request(source.as_bytes()).unwrap();
+        let output = view
+            .render_request(br#"{"options":{"format":"svg","signals":{"url":""}}}"#)
+            .unwrap();
+        assert!(String::from_utf8(output).unwrap().contains(PIXEL));
+    }
+    #[test]
+    fn native_direct_sibling_receipt_survives_callback_only_resume_files() {
+        let mut view = View::default();
+        let source = format!(
+            r#"{{"spec":{{"signals":[{{"name":"url","value":"{PIXEL}"}}],"marks":[{{"type":"image","encode":{{"update":{{"url":{{"signal":"url"}},"width":{{"value":20}},"height":{{"value":12}}}}}}}},{{"type":"image","encode":{{"update":{{"url":{{"value":"external.png"}},"width":{{"value":20}},"height":{{"value":12}}}}}}}}]}},"options":{{"format":"svg"}}}}"#
+        );
+        let pending = view.render_request(source.as_bytes()).unwrap_err();
+        assert!(pending.starts_with("\0image:"));
+        let response = json(&view.resource_update(&pending).unwrap());
+        assert!(matches!(response.get("imageResources"), Some(Value::Array(v)) if v.len() == 1));
+        // A host submits only the callback receipt. The first item becomes falsy
+        // before continuation, so reconstructing it from authored URL cannot help.
+        view.pending
+            .as_mut()
+            .unwrap()
+            .0
+            .signals
+            .insert("url".into(), R::string(""));
+        view.pending
+            .as_mut()
+            .unwrap()
+            .0
+            .state
+            .as_ref()
+            .unwrap()
+            .borrow_mut()
+            .signals
+            .get_mut("$")
+            .unwrap()
+            .insert("url".into(), R::string(""));
+        let output = request(
+            &mut view,
+            object([
+                (
+                    "options".into(),
+                    object([
+                        ("format".into(), string("svg")),
+                        ("resume".into(), Value::Bool(true)),
+                    ]),
+                ),
+                (
+                    "files".into(),
+                    object([(pending, object([("error".into(), string("missing"))]))]),
+                ),
+            ]),
+        )
+        .unwrap();
+        assert!(String::from_utf8(output).unwrap().contains(PIXEL));
+    }
+
+    #[test]
+    fn image_seed_rekeys_falsy_url_and_nested_suspension_uses_structural_path() {
+        let mut view = View::default();
+        let spec = json(br#"{"marks":[{"type":"rect"},{"type":"group","marks":[{"type":"image","encode":{"update":{"url":{"value":""},"width":{"value":20},"height":{"value":12}}}}]},{"type":"image","encode":{"update":{"url":{"value":"later.png"},"width":{"value":20},"height":{"value":12}}}}]}"#);
+        let seed = "\0image:{\"path\":[1,0,0,0],\"url\":\"old.png\"}";
+        let error = request(
+            &mut view,
+            object([
+                ("spec".into(), spec),
+                (
+                    "options".into(),
+                    object([("format".into(), string("view"))]),
+                ),
+                ("files".into(), object([(seed.into(), string(PIXEL))])),
+            ]),
+        )
+        .unwrap_err();
+        let response = json(&view.resource_update(&error).unwrap());
+        assert_eq!(
+            response.get("path"),
+            Some(&Value::Array(vec![Value::Number(2.), Value::Number(0.)]))
+        );
+        let Value::Array(images) = response.get("imageResources").unwrap() else {
+            panic!()
+        };
+        assert_eq!(images.len(), 1);
+        assert_eq!(
+            images[0].get("path"),
+            Some(&Value::Array(vec![
+                Value::Number(1.),
+                Value::Number(0.),
+                Value::Number(0.),
+                Value::Number(0.)
+            ]))
+        );
+        assert!(
+            !view
+                .pending
+                .as_ref()
+                .unwrap()
+                .0
+                .resources
+                .borrow()
+                .contains_key(seed)
+        );
+        let output = request(
+            &mut view,
+            object([
+                (
+                    "options".into(),
+                    object([
+                        ("format".into(), string("view")),
+                        ("resume".into(), Value::Bool(true)),
+                    ]),
+                ),
+                (
+                    "files".into(),
+                    object([(error, object([("error".into(), string("unavailable"))]))]),
+                ),
+            ]),
+        )
+        .unwrap();
+        assert!(text(json(&output).get("svg").unwrap()).contains(PIXEL));
+        assert_eq!(view.context.as_ref().unwrap().resources.borrow().len(), 2);
+    }
+    #[test]
+    fn failed_image_geometry_keeps_authored_dimensions_without_intrinsic_size() {
+        for (dimensions, expected) in [
+            ("", [40., 50., 0., 0.]),
+            (",\"width\":{\"value\":20}", [30., 50., 20., 0.]),
+            (",\"height\":{\"value\":12}", [40., 38., 0., 12.]),
+            (
+                ",\"width\":{\"value\":20},\"height\":{\"value\":12}",
+                [30., 38., 20., 12.],
+            ),
+        ] {
+            let mut view = View::default();
+            let source = format!(
+                r#"{{"spec":{{"marks":[{{"type":"image","encode":{{"update":{{"url":{{"value":"a"}},"x":{{"value":40}},"y":{{"value":50}},"align":{{"value":"center"}},"baseline":{{"value":"bottom"}}{dimensions}}}}}}}]}},"options":{{"format":"svg"}}}}"#
+            );
+            let key = view.render_request(source.as_bytes()).unwrap_err();
+            let output = request(
+                &mut view,
+                object([
+                    (
+                        "options".into(),
+                        object([
+                            ("format".into(), string("svg")),
+                            ("resume".into(), Value::Bool(true)),
+                        ]),
+                    ),
+                    (
+                        "files".into(),
+                        object([(key, object([("error".into(), string("missing"))]))]),
+                    ),
+                ]),
+            )
+            .unwrap();
+            let svg = String::from_utf8(output).unwrap();
+            assert!(
+                svg.contains(&format!(
+                    "<image x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" xlink:href=\"\"",
+                    expected[0], expected[1], expected[2], expected[3]
+                )),
+                "{svg}"
             );
         }
     }

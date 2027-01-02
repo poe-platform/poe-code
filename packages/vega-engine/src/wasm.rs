@@ -34,10 +34,10 @@ pub unsafe extern "C" fn vega_render(pointer: *const u8, length: usize) -> *mut 
     let result = match VIEW.with(|view| view.borrow_mut().render_request(source)) {
         Ok(bytes) => Response { bytes, status: 0 },
         Err(error) => {
-            if let Some(url) = error
-                .strip_prefix("\0load:")
-                .or_else(|| error.starts_with("\0data:").then_some(error.as_str()))
-            {
+            if let Some(url) = error.strip_prefix("\0load:").or_else(|| {
+                (error.starts_with("\0data:") || error.starts_with("\0image:"))
+                    .then_some(error.as_str())
+            }) {
                 match VIEW.with(|view| view.borrow_mut().resource_update(url)) {
                     Ok(bytes) => Response { bytes, status: 2 },
                     Err(error) => Response {

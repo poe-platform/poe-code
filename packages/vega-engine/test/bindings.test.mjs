@@ -803,7 +803,9 @@ test("external resource URLs use only the explicitly supplied caller callback",a
       await assert.rejects(renderVega(spec,{baseURL}),/capability|external|network/);
       const view=createVegaView(spec,{baseURL,readFile:async path=>{paths.push(path);return pixel;}});
       const svg=new TextDecoder().decode(await view.render());await view.render();assert.deepEqual(paths,[expected]);assert.ok(svg.includes('xlink:href="data:image/png;base64,'));
-      const reason=new Error("caller rejected URL");await assert.rejects(renderVega(spec,{baseURL,readFile:async()=>{throw reason;}}),error=>error===reason);
+      const reason=new Error("caller rejected URL"),diagnostics=[];
+      const empty=new TextDecoder().decode(await renderVega(spec,{baseURL,onDiagnostic:message=>diagnostics.push(message),readFile:async()=>{throw reason;}}));
+      assert.ok(empty.includes('xlink:href=""'));assert.deepEqual(diagnostics,[]);
       await assert.rejects(renderVega(spec,{baseURL,readFile:async()=>pixel,limits:{maxInputBytes:JSON.stringify(spec).length+1}}),/input byte limit/);
     }
     const paths=[];await renderVega({data:[{name:"t",url:"https://data.example.test/rows.json?rev=2"}]},{readFile:async path=>{paths.push(path);return new TextEncoder().encode("[]");}});assert.deepEqual(paths,["https://data.example.test/rows.json?rev=2"]);assert.equal(fetches,0);

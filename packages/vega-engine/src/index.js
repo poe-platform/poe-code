@@ -227,8 +227,11 @@ export async function renderVega(spec,options={}) {
   const runtime=options.runtime??{instance,boundary};
   const files=options.runtime?.files??Object.create(null);
   const resourceBytes=value=>encoder.encode(typeof value==="string"?value:JSON.stringify(value)).length;
-  if(runtime.inputBytes===undefined&&runtime.embeddedFiles){
-    for(const [key,value] of Object.entries(runtime.embeddedFiles)){inputBytes+=encoder.encode(key).length+resourceBytes(value);if(inputBytes>limits.maxInputBytes)throw new RangeError("Vega input byte limit exceeded");}
+  if(runtime.inputBytes===undefined){
+    for(const resources of [files,runtime.embeddedFiles??{}])for(const [key,value] of Object.entries(resources)){
+      inputBytes+=encoder.encode(key).length+resourceBytes(value);
+      if(inputBytes>limits.maxInputBytes)throw new RangeError("Vega input byte limit exceeded");
+    }
   }
   if(options.runtime){options.runtime.files=files;inputBytes=options.runtime.inputBytes??inputBytes;options.runtime.inputBytes=inputBytes;}
   const interactive=options.format==="html"||options.interactive;
@@ -238,6 +241,42 @@ export async function renderVega(spec,options={}) {
   }
   const transport=options.runtime?.transport??{values:new Map(),ids:new WeakMap()};
   if(options.runtime)options.runtime.transport=transport;
+  const resourceWork=count=>{
+    check();
+    if(count>limits.maxOperations)throw new RangeError("Vega resource operation limit exceeded");
+    limits.maxOperations-=count;
+  };
+  const reconcileImages=(result,prune=false)=>{
+    const entries=result.imageResources??[],keys=Object.keys(files);
+    if(entries.length>limits.maxItems||keys.length>limits.maxItems)throw new RangeError("Vega resource item limit exceeded");
+    resourceWork(entries.length+keys.length);
+    const active=new Set(),owners=new Map();
+    for(const key of keys)if(key.startsWith("\0image:")){
+      resourceWork(key.length);const saved=JSON.parse(key.slice(7));
+      if(saved.item!==undefined)owners.set(saved.item,key);
+    }
+    for(const entry of entries){
+      resourceWork(entry.key.length+entry.path.length);
+      const saved=JSON.parse(entry.key.slice(7));
+      const portable="\0image:"+JSON.stringify({path:entry.path,url:saved.url});
+      let value=typeof files[saved.url]==="string"?files[saved.url]:files[entry.key];
+      if(value===undefined)value=files[portable];
+      if(value===undefined&&(saved.url.startsWith("data:image/")||saved.url.startsWith("#")))value=saved.url;
+      if(value===undefined)throw new Error("Missing native Vega image receipt source");
+      const previous=owners.get(saved.item),removed=new Set([previous,portable,entry.key].filter(key=>key!==undefined&&Object.hasOwn(files,key)));
+      resourceWork(entry.key.length+resourceBytes(value));
+      let nextBytes=inputBytes+encoder.encode(entry.key).length+resourceBytes(value);
+      for(const key of removed)nextBytes-=encoder.encode(key).length+resourceBytes(files[key]);
+      if(nextBytes>limits.maxInputBytes)throw new RangeError("Vega input byte limit exceeded");
+      for(const key of removed)delete files[key];
+      files[entry.key]=value;inputBytes=nextBytes;active.add(entry.key);
+      if(options.runtime)options.runtime.inputBytes=inputBytes;
+    }
+    if(prune)for(const key of Object.keys(files))if(key.startsWith("\0image:")&&!active.has(key)){
+      resourceWork(key.length);inputBytes-=encoder.encode(key).length+resourceBytes(files[key]);delete files[key];
+    }
+    if(options.runtime)options.runtime.inputBytes=inputBytes;
+  };
   if(runtime.needsRecovery){
     const previous=runtime.lastSubmitted,graph=runtime.lastInputGraph,edits=[];
     let work=0;
@@ -323,6 +362,7 @@ export async function renderVega(spec,options={}) {
       }
     }
     limits.maxOperations=recovered.remainingOperations;
+    reconcileImages(recovered);
     runtime.initialized=recovered.initialized;
     runtime.lastSubmitted=undefined;
     runtime.lastInputGraph=undefined;
@@ -359,6 +399,7 @@ export async function renderVega(spec,options={}) {
     decodeGraph(result.liveGraph,transport,limits);
   };
   const renderOptions={baseURL:options.baseURL,format:interactive?"view":options.format??"svg",interactive,state:options.runtime?.initialized?undefined:options.state?{...options.state,signals:undefined,signalsGraph:encodeGraph(options.state.signalsGraph?decodeGraph(options.state.signalsGraph):options.state.signals??{},limits,undefined,submitted)}:undefined,event:options.event,forceSignals:options.forceSignals,signalsGraph:options.runtime?.initialized?undefined:encodeGraph(options.changes??{},limits),inputGraph:options.runtime?.initialized?encodeGraph({changes:options.changes??{},live:liveValues()},limits,transport,submitted):undefined,style:options.style??"native",config:options.config,locale:options.locale,scale:options.scale,ppi:options.ppi,seed:options.seed,test:options.test,limits};
+  let imageResources=[];
   for(;;){
     check();
     runtime.lastSubmitted=submitted;
@@ -389,6 +430,9 @@ export async function renderVega(spec,options={}) {
         const result=JSON.parse(decoder.decode(bytes));
         renderOptions.state=result.state;
         synchronize(result);
+        if(result.remainingOperations!==undefined)limits.maxOperations=Math.min(limits.maxOperations,result.remainingOperations);
+        reconcileImages(result,true);
+        imageResources=result.imageResources??[];
         const activeResources=new Set(result.dataResources??[]);
         for(const key of Object.keys(files))if(key.startsWith("\0data:")&&!activeResources.has(key)){
           inputBytes-=encoder.encode(key).length+resourceBytes(files[key]);delete files[key];
@@ -413,7 +457,14 @@ export async function renderVega(spec,options={}) {
       runtime.needsRecovery=false;runtime.lastSubmitted=undefined;runtime.lastInputGraph=undefined;
       for(const message of diagnostics){check();options.onDiagnostic(message);}diagnostics.length=0;
       if(options.format!=="html")return bytes;
-      const html=exportHtml(decoder.decode(bytes),spec,renderOptions,files,Boolean(options.state));
+      const snapshot={...files};
+      for(const entry of imageResources){
+        resourceWork(entry.key.length+entry.path.length);
+        const saved=JSON.parse(entry.key.slice(7));
+        const key="\0image:"+JSON.stringify({path:entry.path,url:saved.url});
+        snapshot[key]=snapshot[entry.key];delete snapshot[entry.key];
+      }
+      const html=exportHtml(decoder.decode(bytes),spec,renderOptions,snapshot,Boolean(options.state));
       if(html.length>limits.maxOutputBytes-boundary.diagnosticBytes)throw new RangeError("Vega output byte limit exceeded");
       return html;
     }
@@ -421,6 +472,8 @@ export async function renderVega(spec,options={}) {
     if(status!==2){for(const diagnostic of diagnostics){check();options.onDiagnostic(diagnostic);}throw new Error(message);}
     const resource=JSON.parse(message);
     synchronize(resource);message=resource.url;
+    if(resource.remainingOperations!==undefined)limits.maxOperations=Math.min(limits.maxOperations,resource.remainingOperations);
+    reconcileImages(resource);
     if(options.state&&resource.signalsGraph)options.state.signals=decodeGraph(resource.signalsGraph,transport,limits);
     const resourceKey=resource.key??message;
     if(Object.hasOwn(files,resourceKey))throw new Error("Repeated unresolved Vega resource");
@@ -432,7 +485,7 @@ export async function renderVega(spec,options={}) {
     if(!external&&(url.protocol!=="file:"||(url.hostname&&url.hostname!=="localhost")))throw new Error("External network URLs are not supported; use SafeFS resources");
     if(!external&&(url.search||url.hash))throw new Error("File resource URLs must not contain queries or fragments");
     let embedded;
-    if(resource.key&&runtime.embeddedFiles){
+    if(resource.key?.startsWith("\0data:")&&runtime.embeddedFiles){
       for(const key of Object.keys(runtime.embeddedFiles))if(key.startsWith("\0data:")){
         const saved=JSON.parse(key.slice(6));if(saved.dataset===resource.dataset&&saved.url===message){embedded=runtime.embeddedFiles[key];break;}
       }
@@ -468,9 +521,12 @@ export async function renderVega(spec,options={}) {
     }
     const replaced=[];
     let nextBytes=inputBytes+encoder.encode(resourceKey).length+resourceBytes(contents);
-    if(resource.key)for(const key of Object.keys(files))if(key.startsWith("\0data:")&&JSON.parse(key.slice(6)).dataset===resource.dataset){
-      nextBytes-=encoder.encode(key).length+resourceBytes(files[key]);replaced.push(key);
+    if(resource.key)for(const key of Object.keys(files)){
+      const sameData=resource.key.startsWith("\0data:")&&key.startsWith("\0data:")&&JSON.parse(key.slice(6)).dataset===resource.dataset;
+      const sameImage=resource.key.startsWith("\0image:")&&key.startsWith("\0image:")&&JSON.parse(key.slice(7)).item===resource.item;
+      if(sameData||sameImage){nextBytes-=encoder.encode(key).length+resourceBytes(files[key]);replaced.push(key);}
     }
+    if(resource.key?.startsWith("\0image:"))resourceWork(resourceKey.length+resourceBytes(contents));
     if(nextBytes>limits.maxInputBytes)throw new RangeError("Vega input byte limit exceeded");
     for(const key of replaced)delete files[key];
     files[resourceKey]=contents;inputBytes=nextBytes;
@@ -551,11 +607,12 @@ function exportHtml(svg,spec,options,files,restoreState){
 
 async function interactive(spec,options,files,restoreState){
   const chart=document.getElementById("chart"),controls=document.getElementById("controls"),error=document.getElementById("error");
-  const controller=new AbortController();
-  const view=createVegaView(spec,{...options,state:restoreState?options.state:undefined,runtime:{embeddedFiles:files,container:chart},signal:controller.signal,readFile:async path=>{
+  const controller=new AbortController(),imageSeeds=Object.create(null);
+  for(const key of Object.keys(files))if(key.startsWith("\0image:")){imageSeeds[key]=files[key];delete files[key];}
+  const view=createVegaView(spec,{...options,state:restoreState?options.state:undefined,runtime:{files:imageSeeds,embeddedFiles:files,container:chart},signal:controller.signal,readFile:async path=>{
     const base=options.baseURL??"/";
     const name=Object.keys(files).find(name=>{
-      if(name.startsWith("\0data:"))return false;
+      if(name.startsWith("\0data:")||name.startsWith("\0image:"))return false;
       const url=new URL(name,base.startsWith("file:")?base:new URL(base.endsWith("/")?base:base+"/","file:///"));
       return (url.protocol==="file:"?decodeURIComponent(url.pathname):url.href)===path;
     });

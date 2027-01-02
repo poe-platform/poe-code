@@ -279,7 +279,7 @@ pub fn prepare(
         .collect();
     let mut context = create_context(spec, options, resources, budget)?;
     let resources = context.resources.clone();
-    initialize(&mut context, spec, &resources, budget)?;
+    initialize(&mut context, spec, &resources.borrow(), budget)?;
     Ok(context)
 }
 
@@ -315,7 +315,7 @@ pub(crate) fn create_context(
             .map(text)
             .unwrap_or_else(|| "native".into()),
         locale,
-        resources: std::rc::Rc::new(files),
+        resources: std::rc::Rc::new(std::cell::RefCell::new(files)),
         event: R::from_value(options.get("event").unwrap_or(&Value::Null), budget, 0)?,
         ..Default::default()
     };
@@ -387,7 +387,7 @@ pub(crate) fn refresh(
     budget: &mut Budget,
 ) -> Result<(), String> {
     let files = context.resources.clone();
-    initialize(context, spec, &files, budget)
+    initialize(context, spec, &files.borrow(), budget)
 }
 
 fn initialize(
@@ -2137,7 +2137,7 @@ impl RenderContext {
         context.scope = scope.into();
         context.signals.insert("parent".into(), parent.clone());
         let files = context.resources.clone();
-        initialize(&mut context, group, &files, budget)?;
+        initialize(&mut context, group, &files.borrow(), budget)?;
         Ok(context)
     }
 }

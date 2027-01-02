@@ -12,6 +12,9 @@ use std::{
 };
 use svg_renderer_rust::font::{Font, select_face};
 
+#[path = "render_image.rs"]
+pub(crate) mod image;
+
 type Properties = BTreeMap<String, Value>;
 type RuntimeProperties = BTreeMap<String, E>;
 
@@ -631,6 +634,7 @@ fn render_layout(
             .retain(|id, _| renderer.active_items.contains(id));
     }
     renderer.context.prune_scopes(renderer.budget)?;
+    image::prune(&renderer.context, renderer.budget)?;
     renderer.context.viewport = Some(Viewport {
         dimensions: [context.width, context.height],
         inner: [context.width, context.height],
@@ -1940,7 +1944,18 @@ impl Renderer<'_> {
             } else {
                 for (draw_index, (datum, runtime_p, index)) in items.into_iter().enumerate() {
                     self.set_interaction(mark, &datum, &runtime_p, &kind, [mark_index, index])?;
-                    let p = paint_properties(&runtime_p, self.budget)?;
+                    let mut p = paint_properties(&runtime_p, self.budget)?;
+                    if kind == "image" {
+                        let row = rows_by_index[&index];
+                        let source = runtime_p
+                            .get("image")
+                            .filter(|v| matches!(v, E::String(_)))
+                            .or_else(|| runtime_p.get("url"))
+                            .cloned()
+                            .unwrap_or(E::Undefined);
+                        let resolved = image::resolve(&self.context, row, &source, self.budget)?;
+                        p.insert("image".into(), literal(&resolved));
+                    }
                     let linked = p.get("href").filter(|value| **value != Value::Null);
                     if let Some(href) = linked {
                         let href = text(href);
@@ -2855,7 +2870,7 @@ impl Renderer<'_> {
                     .map(text)
                     .unwrap_or_else(|| string(p, "url", ""));
                 if !url.is_empty() && !url.starts_with("data:image/") && !url.starts_with('#') {
-                    url = match self.context.resources.get(&url) {
+                    url = match self.context.resources.borrow().get(&url) {
                         Some(crate::context::Resource::Text(source)) => source.clone(),
                         Some(crate::context::Resource::Failed(_)) => {
                             return Err("Invalid Vega image resource receipt".into());
@@ -14923,8 +14938,9 @@ mod tests {
         );
         let mut context = context("native");
         let error = render(&source, &mut context, &mut Budget::new(100_000, 1000)).unwrap_err();
-        assert_eq!(error, "\0load:images/photo.png");
-        std::rc::Rc::make_mut(&mut context.resources).insert(
+        assert!(error.starts_with("\0image:"));
+        assert!(error.contains("images/photo.png"));
+        context.resources.borrow_mut().insert(
             "images/photo.png".into(),
             crate::context::Resource::Text("data:image/png;base64,aGVsbG8=".into()),
         );

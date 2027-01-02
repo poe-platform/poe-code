@@ -9,18 +9,33 @@ import { triangulateRegion } from "./triangulate.js";
 function* cornerDirections(origin: Vec2, start: Vec2, end: Vec2, region: Region, height: number, quality: [number, number, number], budget: GeometryBudget): Generator<void, Vec2[]> {
   const edges: { a: Vec2; b: Vec2; length: number; direction: Vec2 }[] = [];
   const features: { normal: Vec3; offset: number; edge?: number }[] = [];
+  const tolerance = height * 1e-10;
+  const inSector = (x: number, y: number): boolean => start[0]*y-start[1]*x <= 1e-12 && x*end[1]-y*end[0] <= 1e-12;
   for (const contour of region.contours) for (let i = 0; i < contour.length; i++) {
-    if (budget.step()) yield;
+    if (budget.step(20)) yield;
     const a = contour[i]!, b = contour[(i + 1) % contour.length]!, previous = contour[(i + contour.length - 1) % contour.length]!;
     const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
     if (!length) continue;
     const direction: Vec2 = [(b[0]-a[0])/length, (b[1]-a[1])/length], normal: Vec3 = [-direction[1], direction[0], -1];
     budget.allocate(1, 0);
     edges.push({ a, b, length, direction });
-    features.push({ normal, offset: normal[0]*(a[0]-origin[0]) + normal[1]*(a[1]-origin[1]), edge: edges.length - 1 });
+    // The center is origin + radius * u, where u lies in this corner's
+    // sector. Discard features whose circle contact is impossible there.
+    const offset = normal[0]*(a[0]-origin[0]) + normal[1]*(a[1]-origin[1]);
+    const minimum = inSector(-normal[0], -normal[1]) ? -1
+      : Math.min(normal[0]*start[0]+normal[1]*start[1], normal[0]*end[0]+normal[1]*end[1]);
+    if (a !== origin && b !== origin && offset <= tolerance && -offset <= height*(1-minimum)+tolerance) {
+      features.push({ normal, offset, edge: edges.length - 1 });
+    }
     if ((a[0]-previous[0])*(b[1]-a[1]) - (a[1]-previous[1])*(b[0]-a[0]) < 0 && a !== origin) {
       const x = a[0]-origin[0], y = a[1]-origin[1], length = Math.hypot(x,y);
-      if (length) { budget.allocate(1, 0); features.push({ normal: [x/length,y/length,0], offset: length/2 }); }
+      if (length) {
+        const nx = x/length, ny = y/length;
+        const maximum = inSector(nx, ny) ? 1 : Math.max(nx*start[0]+ny*start[1], nx*end[0]+ny*end[1]);
+        if (maximum > 0 && length/2 <= height*maximum+tolerance) {
+          budget.allocate(1, 0); features.push({ normal: [nx,ny,0], offset: length/2 });
+        }
+      }
     }
   }
   budget.allocate(2, 0);
@@ -30,7 +45,7 @@ function* cornerDirections(origin: Vec2, start: Vec2, end: Vec2, region: Region,
     if (result > 1e-12) result -= Math.PI*2;
     return result;
   };
-  const sweep = angle(end), tolerance = height * 1e-10;
+  const sweep = angle(end);
   for (let i = 0; i < features.length; i++) for (let j = i + 1; j < features.length; j++) {
     if (budget.step(20)) yield;
     const first = features[i]!, second = features[j]!, a = first.normal, b = second.normal;

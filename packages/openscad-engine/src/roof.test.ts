@@ -71,3 +71,10 @@ test.each(["straight", "voronoi"])("bevels text with %s roofs within a shared ge
   if (mesh?.dimension !== 3) throw new Error("Expected a roof solid");
   expect(meshVolume(mesh)).toBeCloseTo(native.cases.find(c => c.name === `outlined-B-${method}`)!.volume, 6);
 });
+
+test("prunes unreachable boundaries when constructing a curved letter roof", async () => {
+  const { scene } = await evaluateScad('roof()text("B",size=2);');
+  const mesh = await buildGeometry(scene, { maxOperations: 600000 });
+  if (mesh?.dimension !== 3) throw new Error("Expected a roof solid");
+  expect(meshVolume(mesh)).toBeCloseTo(native.cases.find(c => c.name === "outlined-B-voronoi")!.volume, 6);
+});

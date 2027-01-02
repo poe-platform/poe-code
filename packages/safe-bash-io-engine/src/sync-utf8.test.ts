@@ -34,3 +34,16 @@ test("synchronous cat decodes concatenated files without replacing malformed byt
   assert.equal(evalSyncCat(undefined, ["first", "second"], path => files.get(path)), "雪");
   assert.equal(evalSyncCat(undefined, ["second", "invalid"], path => files.get(path)), undefined);
 });
+
+test("line ranges preserve empty lines, final delimiters and unterminated records", () => {
+  for (const text of ["", "\n", "\n\n", "雪\n\nb", "雪\n\nb\n"]) {
+    const input = new TextEncoder().encode(text);
+    const lines = text.match(/[^\n]*\n|[^\n]+$/g) ?? [];
+    for (const n of [0, 1, 2, 5]) {
+      assert.equal(evalSyncHeadTail("head", input, ["-n", String(n)]), lines.slice(0, n).join(""));
+      assert.equal(evalSyncHeadTail("head", input, ["-n", "-" + n]), lines.slice(0, Math.max(0, lines.length - n)).join(""));
+      assert.equal(evalSyncHeadTail("tail", input, ["-n", String(n)]), lines.slice(Math.max(0, lines.length - n)).join(""));
+      assert.equal(evalSyncHeadTail("tail", input, ["-n", "+" + n]), lines.slice(Math.max(0, n - 1)).join(""));
+    }
+  }
+});

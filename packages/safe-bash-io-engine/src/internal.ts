@@ -1502,24 +1502,24 @@ export function evalSyncHeadTail(
         return undefined;
       }
     } else {
-      // Split preserving record terminators
-      const termCode = zeroTerminated ? 0 : 10;
-      const lines: string[] = [];
-      let start = 0;
-      for (let k = 0; k < text.length; k++) {
-        if (text.charCodeAt(k) === termCode) {
-          lines.push(text.slice(start, k + 1));
-          start = k + 1;
+      const delimiter = zeroTerminated ? "\0" : "\n";
+      let boundary: number;
+      if (name === "head" ? !isMinus : isPlus) {
+        boundary = 0;
+        for (let left = isPlus ? count - 1 : count; left > 0; left--) {
+          const next = text.indexOf(delimiter, boundary);
+          if (next < 0) { boundary = text.length; break; }
+          boundary = next + 1;
+        }
+      } else {
+        boundary = text.length;
+        for (let left = count; left > 0 && boundary > 0; left--) {
+          // A final terminator belongs to the last record.
+          const end = text[boundary - 1] === delimiter ? boundary - 1 : boundary;
+          boundary = end === 0 ? 0 : text.lastIndexOf(delimiter, end - 1) + 1;
         }
       }
-      if (start < text.length) lines.push(text.slice(start));
-      let selected: string[];
-      if (name === "head") {
-        selected = isMinus ? (count === 0 ? lines : lines.slice(0, Math.max(0, lines.length - count))) : lines.slice(0, count);
-      } else {
-        selected = isPlus ? lines.slice(Math.max(0, count - 1)) : (count === 0 ? [] : lines.slice(-count));
-      }
-      out += selected.join("");
+      out += name === "head" ? text.slice(0, boundary) : text.slice(boundary);
     }
   }
   return out;

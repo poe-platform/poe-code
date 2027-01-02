@@ -92,7 +92,7 @@ export function* layoutText(parameters: TextParameters, font: OpenTypeFont, step
   const rightToLeft = !vertical && (script === 0x61726162 || script === 0x68656272);
   if ((parameters.direction === "rtl") !== rightToLeft || parameters.direction === "btt") {
     const clusters: string[] = [];
-    if (rightToLeft || script === 0x64657661) for (const character of characters) {
+    if (rightToLeft || script === 0x64657661 || script === 0x74686169) for (const character of characters) {
       if (step()) yield; allocate(1);
       if ((markCharacter.test(character) || character === "\u200d") && clusters.length) clusters[clusters.length - 1] += character;
       else clusters.push(character);
@@ -102,6 +102,27 @@ export function* layoutText(parameters: TextParameters, font: OpenTypeFont, step
     for (let i = clusters.length - 1; i >= 0; i--) for (const character of clusters[i]!) { if (step()) yield; characters.push(character); }
   }
   characters = yield* normalizeText(characters.join(""), font, step, allocate);
+  if (script === 0x74686169) {
+    // Split Sara Am before font substitutions, placing its Nikhahit before
+    // the preceding Thai marks so tone forms and anchors see their base.
+    const decomposed: string[] = [];
+    allocate(characters.length);
+    for (const character of characters) {
+      if (step()) yield;
+      if (character !== "\u0e33") { decomposed.push(character); continue; }
+      allocate(2);
+      let at = decomposed.length;
+      decomposed.push("\u0e4d");
+      while (at > 0 && decomposed[at - 1]! >= "\u0e31" && decomposed[at - 1]! <= "\u0e4e" && markCharacter.test(decomposed[at - 1]!)) {
+        if (step()) yield;
+        decomposed[at] = decomposed[at - 1]!;
+        at--;
+      }
+      decomposed[at] = "\u0e4d";
+      decomposed.push("\u0e32");
+    }
+    characters = decomposed;
+  }
   // The shaping scale rounds 100/72 to its integer grid before glyph scaling.
   const metricUnit = 1.38889 / font.unitsPerEm;
   const metric = (value: number): number => Math.round(value * metricUnit * 100000) / 100000;

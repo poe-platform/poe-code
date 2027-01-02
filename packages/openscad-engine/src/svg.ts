@@ -43,7 +43,7 @@ function length(source: string | undefined, dpi: number, fallback = 0): number {
   if(source===undefined || !source.trim()) return fallback;
   const input=new SvgNumbers(source), value=input.number(), unit=source.slice(input.position).trim();
   if(unit==="%")return value*fallback/100;
-  const scales: Record<string,number>={mm:1,cm:10,in:25.4,pt:25.4/72,pc:25.4/6,px:25.4/dpi,"":25.4/dpi};
+  const scales: Record<string,number>={mm:1,cm:10,in:25.4,pt:25.4/72,pc:25.4/6,px:25.4/96,"":25.4/dpi};
   if(!Object.hasOwn(scales,unit)) throw new TypeError(`Unsupported SVG length unit: ${unit}`);
   return value*scales[unit]!;
 }

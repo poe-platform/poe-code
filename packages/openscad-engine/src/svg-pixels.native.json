@@ -1,0 +1,365 @@
+{
+  "reference": "OpenSCAD 2026.11-RC1 Manifold, OFF exports recorded 2027-01-02",
+  "cases": [
+    {
+      "name": "unitless, dpi 72, viewBox false",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"144\" height=\"72\"><rect x=\"10\" y=\"5\" width=\"72\" height=\"36\"/></svg>",
+      "source": "linear_extrude(1)import(\"shape.svg\",dpi=72);",
+      "reference": {
+        "volume": 2592,
+        "bounds": {
+          "min": [
+            10,
+            -15.6,
+            0
+          ],
+          "max": [
+            82,
+            20.4,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "name": "unitless, dpi 72, viewBox true",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"144\" height=\"72\" viewBox=\"0 0 144 72\"><rect x=\"10\" y=\"5\" width=\"72\" height=\"36\"/></svg>",
+      "source": "linear_extrude(1)import(\"shape.svg\",dpi=72);",
+      "reference": {
+        "volume": 322.580254,
+        "bounds": {
+          "min": [
+            3.52778,
+            10.9361,
+            0
+          ],
+          "max": [
+            28.9278,
+            23.6361,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "name": "unitless, dpi 96, viewBox false",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"144\" height=\"72\"><rect x=\"10\" y=\"5\" width=\"72\" height=\"36\"/></svg>",
+      "source": "linear_extrude(1)import(\"shape.svg\",dpi=96);",
+      "reference": {
+        "volume": 2592,
+        "bounds": {
+          "min": [
+            10,
+            -21.95,
+            0
+          ],
+          "max": [
+            82,
+            14.05,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "name": "unitless, dpi 96, viewBox true",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"144\" height=\"72\" viewBox=\"0 0 144 72\"><rect x=\"10\" y=\"5\" width=\"72\" height=\"36\"/></svg>",
+      "source": "linear_extrude(1)import(\"shape.svg\",dpi=96);",
+      "reference": {
+        "volume": 181.45134524939994,
+        "bounds": {
+          "min": [
+            2.64583,
+            8.20208,
+            0
+          ],
+          "max": [
+            21.6958,
+            17.7271,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "name": "unitless, dpi 144, viewBox false",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"144\" height=\"72\"><rect x=\"10\" y=\"5\" width=\"72\" height=\"36\"/></svg>",
+      "source": "linear_extrude(1)import(\"shape.svg\",dpi=144);",
+      "reference": {
+        "volume": 2592,
+        "bounds": {
+          "min": [
+            10,
+            -28.3,
+            0
+          ],
+          "max": [
+            82,
+            7.7,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "name": "unitless, dpi 144, viewBox true",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"144\" height=\"72\" viewBox=\"0 0 144 72\"><rect x=\"10\" y=\"5\" width=\"72\" height=\"36\"/></svg>",
+      "source": "linear_extrude(1)import(\"shape.svg\",dpi=144);",
+      "reference": {
+        "volume": 80.6455715004,
+        "bounds": {
+          "min": [
+            1.76389,
+            5.46806,
+            0
+          ],
+          "max": [
+            14.4639,
+            11.8181,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "name": "px, dpi 72, viewBox false",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"144px\" height=\"72px\"><rect x=\"10\" y=\"5\" width=\"72\" height=\"36\"/></svg>",
+      "source": "linear_extrude(1)import(\"shape.svg\",dpi=72);",
+      "reference": {
+        "volume": 2592,
+        "bounds": {
+          "min": [
+            10,
+            -21.95,
+            0
+          ],
+          "max": [
+            82,
+            14.05,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "name": "px, dpi 72, viewBox true",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"144px\" height=\"72px\" viewBox=\"0 0 144 72\"><rect x=\"10\" y=\"5\" width=\"72\" height=\"36\"/></svg>",
+      "source": "linear_extrude(1)import(\"shape.svg\",dpi=72);",
+      "reference": {
+        "volume": 181.45134524939994,
+        "bounds": {
+          "min": [
+            2.64583,
+            8.20208,
+            0
+          ],
+          "max": [
+            21.6958,
+            17.7271,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "name": "px, dpi 96, viewBox false",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"144px\" height=\"72px\"><rect x=\"10\" y=\"5\" width=\"72\" height=\"36\"/></svg>",
+      "source": "linear_extrude(1)import(\"shape.svg\",dpi=96);",
+      "reference": {
+        "volume": 2592,
+        "bounds": {
+          "min": [
+            10,
+            -21.95,
+            0
+          ],
+          "max": [
+            82,
+            14.05,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "name": "px, dpi 96, viewBox true",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"144px\" height=\"72px\" viewBox=\"0 0 144 72\"><rect x=\"10\" y=\"5\" width=\"72\" height=\"36\"/></svg>",
+      "source": "linear_extrude(1)import(\"shape.svg\",dpi=96);",
+      "reference": {
+        "volume": 181.45134524939994,
+        "bounds": {
+          "min": [
+            2.64583,
+            8.20208,
+            0
+          ],
+          "max": [
+            21.6958,
+            17.7271,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "name": "px, dpi 144, viewBox false",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"144px\" height=\"72px\"><rect x=\"10\" y=\"5\" width=\"72\" height=\"36\"/></svg>",
+      "source": "linear_extrude(1)import(\"shape.svg\",dpi=144);",
+      "reference": {
+        "volume": 2592,
+        "bounds": {
+          "min": [
+            10,
+            -21.95,
+            0
+          ],
+          "max": [
+            82,
+            14.05,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "name": "px, dpi 144, viewBox true",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"144px\" height=\"72px\" viewBox=\"0 0 144 72\"><rect x=\"10\" y=\"5\" width=\"72\" height=\"36\"/></svg>",
+      "source": "linear_extrude(1)import(\"shape.svg\",dpi=144);",
+      "reference": {
+        "volume": 181.45134524939994,
+        "bounds": {
+          "min": [
+            2.64583,
+            8.20208,
+            0
+          ],
+          "max": [
+            21.6958,
+            17.7271,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "name": "mm, dpi 72, viewBox false",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"144mm\" height=\"72mm\"><rect x=\"10\" y=\"5\" width=\"72\" height=\"36\"/></svg>",
+      "source": "linear_extrude(1)import(\"shape.svg\",dpi=72);",
+      "reference": {
+        "volume": 2592,
+        "bounds": {
+          "min": [
+            10,
+            31,
+            0
+          ],
+          "max": [
+            82,
+            67,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "name": "mm, dpi 72, viewBox true",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"144mm\" height=\"72mm\" viewBox=\"0 0 144 72\"><rect x=\"10\" y=\"5\" width=\"72\" height=\"36\"/></svg>",
+      "source": "linear_extrude(1)import(\"shape.svg\",dpi=72);",
+      "reference": {
+        "volume": 2592,
+        "bounds": {
+          "min": [
+            10,
+            31,
+            0
+          ],
+          "max": [
+            82,
+            67,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "name": "mm, dpi 96, viewBox false",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"144mm\" height=\"72mm\"><rect x=\"10\" y=\"5\" width=\"72\" height=\"36\"/></svg>",
+      "source": "linear_extrude(1)import(\"shape.svg\",dpi=96);",
+      "reference": {
+        "volume": 2592,
+        "bounds": {
+          "min": [
+            10,
+            31,
+            0
+          ],
+          "max": [
+            82,
+            67,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "name": "mm, dpi 96, viewBox true",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"144mm\" height=\"72mm\" viewBox=\"0 0 144 72\"><rect x=\"10\" y=\"5\" width=\"72\" height=\"36\"/></svg>",
+      "source": "linear_extrude(1)import(\"shape.svg\",dpi=96);",
+      "reference": {
+        "volume": 2592,
+        "bounds": {
+          "min": [
+            10,
+            31,
+            0
+          ],
+          "max": [
+            82,
+            67,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "name": "mm, dpi 144, viewBox false",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"144mm\" height=\"72mm\"><rect x=\"10\" y=\"5\" width=\"72\" height=\"36\"/></svg>",
+      "source": "linear_extrude(1)import(\"shape.svg\",dpi=144);",
+      "reference": {
+        "volume": 2592,
+        "bounds": {
+          "min": [
+            10,
+            31,
+            0
+          ],
+          "max": [
+            82,
+            67,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "name": "mm, dpi 144, viewBox true",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"144mm\" height=\"72mm\" viewBox=\"0 0 144 72\"><rect x=\"10\" y=\"5\" width=\"72\" height=\"36\"/></svg>",
+      "source": "linear_extrude(1)import(\"shape.svg\",dpi=144);",
+      "reference": {
+        "volume": 2592,
+        "bounds": {
+          "min": [
+            10,
+            31,
+            0
+          ],
+          "max": [
+            82,
+            67,
+            1
+          ]
+        }
+      }
+    }
+  ]
+}

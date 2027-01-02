@@ -80,3 +80,24 @@ it("resolves root consumer facades without a root bundle or excluded SafeFS work
   expect(result["@poe-code/safe-fs"]).toBe(result["poe-code/safe-fs"]);
   expect(result["safe-bash-contracts"]).toBe("@poe-platform/safe-bash/contracts");
 });
+
+it("keeps selected Safe Bash facades importing their installed Contracts runtime", () => {
+  const aliases = syntax.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === "getPackageAliases");
+  if (!aliases) throw new Error("Missing workspace aliases");
+  const source = ts.transpileModule(runtime.getText(syntax) + "\n" + aliases.getText(syntax), {
+    compilerOptions: { target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  const manifest = JSON.stringify({ name: "@poe-platform/safe-bash", exports: {
+    "./contracts": { import: "./dist/contracts/index.js" }
+  } });
+  const fs = createFsFromVolume(Volume.fromJSON({
+    "/repo/package.json": JSON.stringify({ workspaces: ["packages/safe-bash"] }),
+    "/repo/node_modules/@poe-platform/safe-bash/package.json": manifest,
+    "/repo/packages/safe-bash/package.json": manifest,
+    "/repo/packages/safe-bash/src/index.ts": "export {};",
+    "/repo/packages/safe-bash/src/contracts/index.ts": "export * from 'safe-bash-contracts';"
+  }));
+  const result = runInNewContext(`${source}\ngetPackageAliases()`, { path, fs, __dirname: "/repo" });
+  expect(result["@poe-platform/safe-bash/contracts"]).toBe("/repo/packages/safe-bash/src/contracts/index.ts");
+  expect(result["safe-bash-contracts"]).toBeUndefined();
+});

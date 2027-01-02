@@ -197,7 +197,7 @@ function getPackageAliases(): Record<string, string> {
     aliases["@poe-code/safe-fs"] = "@poe-platform/safe-fs";
     aliases["poe-code/safe-fs"] = "@poe-platform/safe-fs";
   }
-  if (!workspaces.includes("packages/*") && !workspaces.includes("packages/safe-bash-contracts")
+  if (!workspaces.includes("packages/*") && !workspaces.includes("packages/safe-bash") && !workspaces.includes("packages/safe-bash-contracts")
       && fs.existsSync(path.resolve(__dirname, "node_modules/@poe-platform/safe-bash/package.json"))) {
     aliases["safe-bash-contracts"] = "@poe-platform/safe-bash/contracts";
   }

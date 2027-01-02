@@ -13,6 +13,30 @@ async function run(args: string[], source: string, options: OpenScadCommandsOpti
   return { ...result, fs, stdout: new Uint8Array(stdout.flatMap(x => [...x])), stderr: new TextDecoder().decode(new Uint8Array(stderr.flatMap(x => [...x]))) };
 }
 
+// OpenSCAD 2026.11-RC1 treats the presence of --render as the mode switch,
+// including string values such as false, 0 and unrecognized values.
+test.each(["true", "false", "1", "0", "foo"])("accepts native --render=%s values", async value => {
+  const result = await run(["model.scad", "-o", "out.echo", `--render=${value}`], "echo($preview);", { preview: true });
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(new TextDecoder().decode(await readFuseFile(result.fs, "/out.echo"))).toBe("ECHO: false\n");
+});
+
+test("retains preview precedence with an explicit render value", async () => {
+  for (const flags of [["--preview", "--render=true"], ["--render=false", "--preview"]]) {
+    const result = await run(["model.scad", "-o", "out.echo", ...flags], "echo($preview);");
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(new TextDecoder().decode(await readFuseFile(result.fs, "/out.echo"))).toBe("ECHO: true\n");
+  }
+});
+
+test("renders the same PNG with bare and explicitly valued render flags", async () => {
+  const args = ["model.scad", "-o", "out.png", "--imgsize=16,16"];
+  const bare = await run([...args, "--render"], "square(3);");
+  const valued = await run([...args, "--render=true"], "square(3);");
+  expect(valued.exitCode, valued.stderr).toBe(0);
+  expect(await readFuseFile(valued.fs, "/out.png")).toEqual(await readFuseFile(bare.fs, "/out.png"));
+});
+
 // Recorded with native OpenSCAD 2021.01 and 2026.11-RC1:
 // openscad model.scad -o out.echo [--preview] [--render]. Both versions agree.
 describe.each(["command", "plugin"])("%s echo preview evaluation", entry => {

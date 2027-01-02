@@ -143,7 +143,9 @@ camera replaces the SDK camera; a CLI projection alone retains its pose.
 PNG, HTML, echo, CSG and parameter exports default `$preview` to `true`. `--render` selects `false`, and `--preview` selects `true`; preview
 wins when both flags are supplied. The SDK exposes `preview`; CLI flags
 override it. Planar previews use shaded faces, while rendered planar images
-use unshaded colors. Source assignments and plugin `defines`
+use unshaded colors. Explicit `--render=VALUE` forms also select rendering,
+including `--render=false`, matching native OpenSCAD's presence-based switch.
+Source assignments and plugin `defines`
 override the mode default, and `-D` assignments take precedence over both.
 When echo and solid outputs are combined, each keeps its own evaluation mode.
 For example, `echo($preview); cube($preview ? 2 : 3);` exported to both `.echo`

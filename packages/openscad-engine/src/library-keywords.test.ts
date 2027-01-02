@@ -26,3 +26,20 @@ test("still rejects malformed library directives", () => {
     expect(() => parseScad(source)).toThrow();
   }
 });
+
+// Recorded with OpenSCAD 2026.11-RC1: use directives are only valid at file scope.
+test.each([
+  '{ use <part.scad> cube(); }',
+  'module m(){ use <part.scad> cube(); } m();',
+  'if(true) { use <part.scad> cube(); }',
+  'for(i=[0:1]) { use <part.scad> cube(); }',
+  'translate([1,0,0]) use <part.scad> cube();'
+])("rejects nested use directives: %s", source => {
+  expect(() => parseScad(source)).toThrow("use is only allowed at file scope");
+});
+
+test.each(['{ include <part.scad> }', 'module m(){ include <part.scad> } m();'])("keeps nested include directives valid: %s", async source => {
+  const result = await evaluateScad(source, { readFile: async () => new TextEncoder().encode("cube(2);") });
+  expect(result.scene).toHaveLength(1);
+  expect(result.diagnostics).toEqual([]);
+});

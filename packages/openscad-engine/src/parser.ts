@@ -101,6 +101,7 @@ class Parser {
         return this.node({ kind: "block", statements, location });
       }
       if ((this.is("include") || this.is("use")) && this.peek(1).kind === "path") {
+        if (this.is("use") && this.depth > 1) this.fail("use is only allowed at file scope");
         const kind = this.take().text as "include" | "use";
         return this.node({ kind, path: this.take().text, location });
       }

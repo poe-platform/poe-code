@@ -228,7 +228,8 @@ varied outlines, horizontal and vertical advances, line metrics and positioning.
 ligatures retain accents on their individual components. Unicode normalization
 uses the selected font’s available glyphs. Hebrew vowel points and kerning follow
 the script's reading order. Thai and Lao vowel and tone marks are positioned
-before font substitutions. Some complex-script shaping, arbitrary font axis settings,
+before font substitutions. Tamil text supports split vowels, consonant conjuncts and
+syllable ordering in horizontal and vertical text. Some complex-script shaping, arbitrary font axis settings,
 3MF textures and some newer
 OpenSCAD language features are not supported yet. It does not launch a native
 OpenSCAD process or load OpenSCAD's WebAssembly runtime.

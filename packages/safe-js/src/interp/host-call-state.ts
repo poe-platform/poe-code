@@ -1,4 +1,4 @@
-import type {SandboxClosure, SandboxPromise, SandboxValue} from "./values.js";
+import type {SandboxClosure, SandboxObject, SandboxPromise, SandboxValue} from "./values.js";
 
 export const hostCapabilityIdentities = new WeakMap<SandboxClosure, string>();
 export type HostCallInvocation = {
@@ -6,6 +6,7 @@ export type HostCallInvocation = {
   output?: import("./host-input-state.js").HostInputProgress;
   capability: SandboxClosure;
   args: readonly SandboxValue[];
+  promiseProperties?: Array<[SandboxPromise, SandboxObject]>;
   retainedFrom?: number;
   retainedRecovery?: true;
   nested?: Array<{source: string} & ({execution?: SandboxPromise; queued?: true} | {status: "rejected"; value: SandboxValue})>;

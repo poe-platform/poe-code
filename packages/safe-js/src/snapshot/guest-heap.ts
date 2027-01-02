@@ -150,7 +150,7 @@ export type GuestHeapNode<T> =
   | { kind: "guest-regex"; source: string; flags: string; pattern?: T; state: GuestObjectState<T> }
   | { kind: "guest-promise"; rejectionOwner?: T; importGroup?: T; cancellationOwned?: true; handled?: true; asyncOwner?: T; hostCallId?: string; status: "fulfilled" | "rejected"; value: T; reactions?: T[]; producers?: T[]; generatorOwner?: T; state: GuestObjectState<T> }
   | { kind: "promise-resolver"; promise: T; action?: "fulfilled" | "rejected"; state: GuestObjectState<T> }
-  | { kind: "pending-promise"; rejectionOwner?: T; importGroup?: T; handled?: true; asyncOwner?: T; cancellationOwned?: true; imported?: {callId: string; node: number}; hostCall?: {id: string; retainedFrom?: number; retainedRecovery?: true; output?: T; capability: T; args: T[]; nested?: Array<{source: string} & ({execution: T} | {queued: true} | {status: "rejected"; value: T})>; callbacks: Array<({status: "fulfilled" | "rejected"; value: T} | {pending: T}) & {callbackIds?: number[]}>}; atomicWait?: {view: T; index: number; remaining: number | null; order: number}; adoption?: T; thenable?: T; resolution?: T; reactions: T[]; producers?: T[]; generatorOwner?: T; state: GuestObjectState<T> }
+  | { kind: "pending-promise"; rejectionOwner?: T; importGroup?: T; handled?: true; asyncOwner?: T; cancellationOwned?: true; imported?: {callId: string; node: number}; hostCall?: {id: string; retainedFrom?: number; retainedRecovery?: true; output?: T; capability: T; args: T[]; promiseProperties?: Array<[T, T]>; nested?: Array<{source: string} & ({execution: T} | {queued: true} | {status: "rejected"; value: T})>; callbacks: Array<({status: "fulfilled" | "rejected"; value: T} | {pending: T}) & {callbackIds?: number[]}>}; atomicWait?: {view: T; index: number; remaining: number | null; order: number}; adoption?: T; thenable?: T; resolution?: T; reactions: T[]; producers?: T[]; generatorOwner?: T; state: GuestObjectState<T> }
   | { kind: "promise-adoption"; owner: T; source: T }
   | { kind: "adoption-resolver"; bridge: T; action: "fulfilled" | "rejected" }
   | { kind: "promise-reaction"; rejectionOwner?: T; importGroup?: T; handled?: true; queuedOrder?: number; cancellationOwned?: true; source: T; onFulfilled: T; onRejected: T; reactions: T[]; producers?: T[];
@@ -591,6 +591,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
         throw new SnapshotNotReadyError("Cannot snapshot nested execution before its frame is ready.");
       return {kind: "pending-promise", hostCall: {id: hostCall.id, ...(hostCall.retainedRecovery ? {retainedRecovery: true as const} : {}), ...(hostCall.retainedFrom === undefined ? {} : {retainedFrom: hostCall.retainedFrom}), ...(hostCall.output === undefined ? {} : {output: encode(hostCall.output)}), ...(hostCall.nested === undefined ? {} : {nested: hostCall.nested.map(frame => ({source: frame.source,
         ...("status" in frame ? {status: frame.status, value: encode(frame.value)} : frame.queued ? {queued: true as const} : {execution: encode(frame.execution!)})}))}), capability: encode(hostCall.capability), args: hostCall.args.map(encode),
+        ...(hostCall.promiseProperties === undefined ? {} : {promiseProperties: hostCall.promiseProperties.map(([promise, properties]) => [encode(promise), encode(properties)] as [T, T])}),
         callbacks: hostCall.callbacks.map(callback => ({...("pending" in callback! ? {pending: encode(callback.pending)}
           : {status: callback!.status, value: encode(callback!.value)}),
           ...(callback!.callbackIds === undefined ? {} : {callbackIds: [...callback!.callbackIds]})}))},
@@ -1084,7 +1085,8 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
     const prototype = Object.getPrototypeOf(value);
     // Null prototypes already have a lossless marker in the plain-data format.
     if ((prototype === null || prototype === Object.prototype) &&
-        ((hasExplicitSandboxPrototype(value) && getSandboxPrototype(value) !== null) || hasGuestObjectState(value) || textEncoderInstances.has(value))) {
+        ((hasExplicitSandboxPrototype(value) && getSandboxPrototype(value) !== null) || hasGuestObjectState(value) ||
+          hasManagedDescriptors(value) || textEncoderInstances.has(value))) {
       const errorType = sandboxErrorTypes.get(value);
       return { kind: "guest-object", state: captureObjectState(value, encode)!,
         ...(prototype === Object.prototype ? { nullPrototype: false as const } : {}),

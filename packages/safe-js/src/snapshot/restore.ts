@@ -583,6 +583,18 @@ export function restore(
       if (invocation.retainedRecovery !== undefined && invocation.retainedRecovery !== true) throw new TypeError("Invalid retained resource recovery declaration.");
       if (!isSandboxClosure(invocation.capability) || !Array.isArray(invocation.args) || !Array.isArray(invocation.callbacks))
         throw new TypeError("Invalid restored host binding.");
+      if (invocation.promiseProperties !== undefined) {
+        const promises = new Set<SandboxPromise>();
+        if (!Array.isArray(invocation.promiseProperties)) throw new TypeError("Invalid host Promise properties.");
+        for (const pair of invocation.promiseProperties) {
+          if (!Array.isArray(pair) || pair.length !== 2 || !isSandboxPromise(pair[0]) ||
+              pair[1] === null || typeof pair[1] !== "object" ||
+              ![null, Object.prototype].includes(Object.getPrototypeOf(pair[1])))
+            throw new TypeError("Invalid host Promise properties.");
+          if (promises.has(pair[0])) throw new TypeError("Duplicate host Promise properties.");
+          promises.add(pair[0]);
+        }
+      }
     }
     for (const buffer of sharedStorage) state.hostCalls!.registerSharedStorage(buffer);
     finalizationActivation.phase = "active";
@@ -2035,7 +2047,10 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
             const execution = deserializeValue(frame.execution, state);
             if (!isSandboxPromise(execution)) throw new TypeError("Invalid nested execution.");
             return {source: frame.source, execution};
-          })}), capability: target, args, callbacks: saved.callbacks.map(callback => {
+          })}), capability: target, args,
+            ...(saved.promiseProperties === undefined ? {} : {promiseProperties: saved.promiseProperties.map(([promise, properties]) =>
+              [deserializeValue(promise, state), deserializeValue(properties, state)] as [SandboxPromise, SandboxObject])}),
+            callbacks: saved.callbacks.map(callback => {
             if ("pending" in callback) {
               const pending = deserializeValue(callback.pending, state);
               if (!isSandboxPromise(pending)) throw new TypeError("Invalid pending host callback.");

@@ -346,6 +346,7 @@ export class HostCallJournal {
         yield* pendingPromises.values();
         for (const invocation of reconnectableCalls.values()) {
           yield invocation.capability; yield* invocation.args;
+          yield invocation.promiseProperties;
           for (const outcome of invocation.callbacks) if (outcome !== undefined) yield "pending" in outcome ? outcome.pending : outcome.value;
         }
         yield* inputPromises.values();

@@ -1207,8 +1207,19 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     if (node.kind === "pending-promise" && Object.hasOwn(node, "hostCall")) {
       const invocation = record(node.hostCall);
-      fields(invocation, ["id", "capability", "args", "callbacks"], ["nested", "output", "retainedFrom", "retainedRecovery"]);
+      fields(invocation, ["id", "capability", "args", "callbacks"], ["nested", "output", "retainedFrom", "retainedRecovery", "promiseProperties"]);
       if (invocation.output !== undefined) validateHostOutput(invocation.output, reference);
+      if (invocation.promiseProperties !== undefined) {
+        const promises = new Set<unknown>();
+        for (const entry of array(invocation.promiseProperties)) {
+          const pair = array(entry);
+          if (pair.length !== 2) throw new TypeError("Invalid host Promise properties.");
+          const promise = reference(pair[0], ["pending-promise", "guest-promise", "promise-reaction"]);
+          reference(pair[1], ["object", "guest-object"]);
+          if (promises.has(promise)) throw new TypeError("Duplicate host Promise properties.");
+          promises.add(promise);
+        }
+      }
       if (invocation.nested !== undefined) for (const raw of array(invocation.nested)) {
         const frame = record(raw);
         if (typeof frame.source !== "string") throw new TypeError("Invalid nested source.");

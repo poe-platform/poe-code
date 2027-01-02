@@ -344,6 +344,7 @@ export type SandboxGenerator = {
 };
 
 type CopyFromSandboxOptions = {
+  promiseProperties?: ReadonlyMap<SandboxPromise, SandboxObject>;
   representedPromises?: boolean;
   wrapClosure?: (value: SandboxClosure) => unknown;
   unwrapHostObject?: (value: SandboxObject) => unknown;
@@ -352,6 +353,7 @@ type CopyFromSandboxOptions = {
 };
 
 type CopyState<TValue> = {
+  promisePropertyCopies?: Map<SandboxPromise, SandboxObject>;
   retainedValues?: ReadonlySet<SandboxValue>;
   admitPromiseSettlement?: (value: SandboxValue) => SandboxValue;
   promiseReplacements?: WeakMap<SandboxPromise, SandboxPromise>;
@@ -893,7 +895,7 @@ export function deepCopyToSandbox(value: unknown, options: { compilation?: Compi
   });
 }
 
-export function cloneSandboxValue(value: SandboxValue, options: { retainedValues?: ReadonlySet<SandboxValue>; admitPromiseSettlement?: (value: SandboxValue) => SandboxValue; promiseReplacements?: WeakMap<SandboxPromise, SandboxPromise>; compilation?: CompileScope; resetRegexLastIndex?: boolean; structuredClone?: boolean; float32Buffers?: WeakMap<ArrayBufferLike, ArrayBufferLike>; sharedBufferSnapshots?: WeakMap<object, SharedArrayBuffer>; captureImportedProperties?: boolean } = {}): SandboxValue {
+export function cloneSandboxValue(value: SandboxValue, options: { promisePropertyCopies?: Map<SandboxPromise, SandboxObject>; retainedValues?: ReadonlySet<SandboxValue>; admitPromiseSettlement?: (value: SandboxValue) => SandboxValue; promiseReplacements?: WeakMap<SandboxPromise, SandboxPromise>; compilation?: CompileScope; resetRegexLastIndex?: boolean; structuredClone?: boolean; float32Buffers?: WeakMap<ArrayBufferLike, ArrayBufferLike>; sharedBufferSnapshots?: WeakMap<object, SharedArrayBuffer>; captureImportedProperties?: boolean } = {}): SandboxValue {
   const initializeIterators: Array<() => void> = [];
   const importedPropertyCopies = options.captureImportedProperties ? new Map<SandboxPromise, SandboxValue>() : undefined;
   const copy = copyToSandbox(
@@ -1707,6 +1709,7 @@ function initializeDataMeasurement(
       yield invocation.capability;
       yield invocation.output;
       yield invocation.args;
+      yield invocation.promiseProperties;
       for (const frame of invocation.nested ?? []) {
         yield frame.source;
         yield "status" in frame ? frame.value : frame.execution;
@@ -2936,6 +2939,21 @@ function* copyToSandboxNode(
     isSandboxGenerator(value) ||
     isSandboxPromise(value)
   ) {
+    if (isSandboxPromise(value) && state.promisePropertyCopies !== undefined && !state.promisePropertyCopies.has(value)) {
+      const original = getPromiseProperties(value);
+      // This property projection also records whether the exported Promise had a null prototype.
+      const properties: SandboxObject = Object.create(hasNullObjectPrototype(value) ? null : Object.prototype);
+      markDescriptorObject(properties);
+      state.promisePropertyCopies.set(value, properties);
+      state.seen.set(original, properties);
+      for (const key of Reflect.ownKeys(original)) {
+        const descriptor = Object.getOwnPropertyDescriptor(original, key)!;
+        if (!("value" in descriptor)) throw new TypeError("Promise accessor properties cannot be copied as data.");
+        Object.defineProperty(properties, key, {...descriptor,
+          value: (yield copyToSandboxNode(descriptor.value, state, joinPath(path, key), true, depth + 1))});
+      }
+      if (!Object.isExtensible(original)) Object.preventExtensions(properties);
+    }
     if (isSandboxPromise(value) && importedPromises.has(value) && state.admitPromiseSettlement !== undefined) {
       const replacements = state.promiseReplacements ??= new WeakMap();
       const existing = replacements.get(value);
@@ -3717,7 +3735,8 @@ function* copyFromSandboxNode(
       Promise.reject(reason instanceof SandboxError ? reason : copySettlement(reason))
     );
     promises.set(value, copy);
-    const properties = getPromiseProperties(value);
+    const projection = options.promiseProperties?.get(value);
+    const properties = projection ?? getPromiseProperties(value);
     for (const key of Reflect.ownKeys(properties)) {
       const descriptor = Object.getOwnPropertyDescriptor(properties, key)!;
       if (!("value" in descriptor)) throw new TypeError("Promise accessor properties cannot be copied as data.");
@@ -3726,7 +3745,7 @@ function* copyFromSandboxNode(
         value: (yield copyFromSandboxNode(descriptor.value, state, `${path}.<property>`, options, depth + 1))
       });
     }
-    if (hasNullObjectPrototype(value)) Object.setPrototypeOf(copy, null);
+    if (projection === undefined ? hasNullObjectPrototype(value) : Object.getPrototypeOf(projection) === null) Object.setPrototypeOf(copy, null);
     if (!Object.isExtensible(properties)) Object.preventExtensions(copy);
     return copy;
   }

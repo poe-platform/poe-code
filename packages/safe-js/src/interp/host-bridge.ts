@@ -500,6 +500,7 @@ function wrapCallerInjectedFunction(
         const copyArguments = (values: readonly SandboxValue[], wrapClosure?: RealmBridge["wrapCallback"]) => deepCopyFromSandbox([...values], {
           compilation,
           representedPromises: hostCalls !== undefined,
+          promiseProperties: context?.restoredHostCall?.promiseProperties === undefined ? undefined : new Map(context.restoredHostCall.promiseProperties),
           onSharedBuffer: value => { exportedSharedArguments.push(value); },
           unwrapHostObject: options.realm === undefined ? undefined : object => exportHostCapability(object, options.realm!.owner),
           wrapClosure: closure => {
@@ -691,8 +692,14 @@ function wrapCallerInjectedFunction(
             issued.record,
             callbacks.restored.map((invocation) => invocation.result)
           );
-        const invocationArgs = cloneSandboxValue(args.slice(0, retainedFrom), {compilation}) as SandboxValue[];
-        if (retainedArguments !== undefined) invocationArgs.push(...retainedArguments);
+        const promisePropertyCopies = new Map<SandboxPromise, SandboxObject>();
+        let invocationArgs = context?.restoredHostCall?.args;
+        if (invocationArgs === undefined) {
+          const copied = cloneSandboxValue(args.slice(0, retainedFrom), {compilation, promisePropertyCopies}) as SandboxValue[];
+          if (retainedArguments !== undefined) copied.push(...retainedArguments);
+          invocationArgs = copied;
+        }
+        const promiseProperties = context?.restoredHostCall?.promiseProperties ?? (promisePropertyCopies.size === 0 ? undefined : [...promisePropertyCopies]);
         let invocation: HostCallInvocation | undefined;
         let output = context?.restoredHostCall?.output;
         let result: SandboxValue = undefined;
@@ -727,6 +734,7 @@ function wrapCallerInjectedFunction(
             : identity === undefined ? undefined : hostCalls.resolveCapability(identity);
           if (capability !== undefined) {
             invocation = {id: issued.record.id, capability, args: invocationArgs,
+              ...(promiseProperties === undefined ? {} : {promiseProperties}),
               ...(hostOperationReplayHandlers.has(value) && (retainedFrom !== undefined || callbacks.sourceFunctions.size > 0) ? {retainedRecovery: true as const} : {}), ...(retainedFrom === undefined ? {} : {retainedFrom}), callbacks: callbacks.outcomes, ...(!isSandboxPromise(result) || output === undefined ? {} : {output}), ...(nested === undefined ? {} : {nested})};
             if (isSandboxPromise(result)) {
               hostCallInvocations.set(result, invocation);

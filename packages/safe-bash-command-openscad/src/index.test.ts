@@ -443,6 +443,26 @@ test("resolves includes, geometry assets and dependency output using only the su
   for (const name of ["/main.scad","/lib.scad","/heights.dat"]) expect(deps).toContain(name);
 });
 
+test("reads JSON model dimensions and tracks data dependencies", async () => {
+  const fs = createMemoryFuseFileSystem(), enc = new TextEncoder();
+  try {
+    await writeFuseFile(fs, "/model.scad", enc.encode('cube(import("dimensions.json").size);'));
+    await writeFuseFile(fs, "/dimensions.json", enc.encode('{"size":[2,3,4]}'));
+    let errors = "";
+    const result = await createOpenScadCommand().execute({ command: "openscad",
+      args: createCommandArguments(["model.scad", "-o", "out.off", "-o", "out.png", "-o", "out.html", "-d", "out.d", "--imgsize=32,24", "--hardwarnings"]).args,
+      cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: toByteSource(""),
+      stdout: { async write() {} }, stderr: { async write(bytes) { errors += new TextDecoder().decode(bytes); } } });
+    expect(result.exitCode, errors).toBe(0);
+    const mesh = await buildGeometry((await evaluateScad('import("/out.off");')).scene, { readFile: path => readFuseFile(fs, path) });
+    if (mesh?.dimension !== 3) throw new Error("Expected JSON dimensions to produce a solid");
+    expect(meshVolume(mesh)).toBe(24);
+    expect(new TextDecoder().decode(await readFuseFile(fs, "/out.d"))).toContain("/dimensions.json");
+    expect([...(await readFuseFile(fs, "/out.png")).subarray(0, 8)]).toEqual([137,80,78,71,13,10,26,10]);
+    expect(new TextDecoder().decode(await readFuseFile(fs, "/out.html"))).toContain('id="model"');
+  } finally { await fs.destroy(); }
+});
+
 test("rejects invalid options and resource limits without producing model output", async () => {
   for (const args of [["-o"],["--unknown"],["-o","out.bad"],["-o","out.png","--imgsize=0,10"]]) expect((await run(args)).exitCode).toBe(1);
   expect((await run(["-o","out.png"], undefined, {limits:{maxPixels:10}})).exitCode).toBe(1);

@@ -20,7 +20,7 @@ openscad profile.scad -o profile.svg
 openscad profile.scad -o profile.pdf -O export-pdf/paper-size=letter
 ```
 
-- SCAD modules, functions, includes and parameters.
+- SCAD modules, functions, includes, parameters and JSON data imports.
 - Solid and planar Boolean operations, transforms, extrusion, hulls and offsets.
 - Text with TrueType and CFF OpenType fonts, kerning, Latin ligatures, Arabic and Devanagari shaping, combining marks and
   script/language selection;
@@ -34,6 +34,12 @@ openscad profile.scad -o profile.pdf -O export-pdf/paper-size=letter
 - Multiple `-o` outputs share one model evaluation per preview/render mode.
 - Evaluated CSG source export without tessellating the model or opening its geometry assets.
 - Configurable input, output, geometry, evaluation and image limits; cancellation.
+
+Drive dimensions from a JSON file with SCAD expressions such as
+`settings = import("settings.json"); cube(settings.size);`. The data file lives
+in the shell's virtual filesystem and resolves beside the calling SCAD source.
+JSON arrays, objects and scalar values are supported; `null` becomes `undef`.
+Data files also appear in dependency output produced by `-d`.
 
 Use `--colorscheme NAME`, or the SDK's `colorScheme`, to select PNG and HTML
 colors. Available names are Cornfield, Metallic, Sunset, Starnight, BeforeDawn,

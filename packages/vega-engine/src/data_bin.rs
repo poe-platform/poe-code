@@ -23,15 +23,11 @@ pub(super) fn apply(
     )?;
     let mut slots = BTreeMap::new();
     let op = resolve_parameter(source, &mut Vec::new(), &mut slots, context, budget)?;
-    let previous = {
-        let states = context.bin_states.borrow();
-        if let Some(state) = states.get(&key) {
-            budget.charge(state.inputs.len() + state.slots.len())?;
-            Some(state.clone())
-        } else {
-            None
-        }
-    };
+    let states = context.bin_states.borrow();
+    let previous = states.get(&key);
+    if let Some(state) = previous {
+        budget.charge(state.inputs.len() + state.slots.len())?;
+    }
     let changed = previous.as_ref().is_none_or(|state| {
         state.definition != *source || state.slots != slots || !Rc::ptr_eq(&state.field, &field)
     });
@@ -86,7 +82,8 @@ pub(super) fn apply(
         output.truncate(1);
     }
     pulse.fields.extend(output);
-    budget.items(context.bin_states.borrow().len() + usize::from(previous.is_none()))?;
+    budget.items(states.len() + usize::from(previous.is_none()))?;
+    drop(states);
     context.bin_states.borrow_mut().insert(
         key,
         State {
@@ -876,6 +873,73 @@ mod incremental_tests {
             .is_err()
         );
         assert!(input.get("bin0").is_none());
+    }
+    #[test]
+    fn failed_bin_write_retains_authoritative_accessor_and_input_membership() {
+        let mut budget = Budget::new(100000, 10000);
+        let mut context = RenderContext::default();
+        let output = R::array(vec![R::string("lo"), R::string("hi")]);
+        context.signals.insert("output".into(), output.clone());
+        let op = json(
+            r#"{"type":"bin","field":"x","extent":[0,3],"step":1,"as":{"signal":"output"},"signal":"bins"}"#,
+        );
+        let first = R::object([("x".into(), R::Number(0.7))]);
+        crate::data::transform(
+            vec![first.clone()],
+            std::slice::from_ref(&op),
+            &mut context,
+            &mut budget,
+        )
+        .unwrap();
+        let accessor = context.signals["bins"].clone();
+        let first_id = context
+            .graph
+            .borrow_mut()
+            .stable_id(&first, &mut budget)
+            .unwrap();
+        let mut added = R::object([("x".into(), R::Number(1.7))]);
+        context
+            .signals
+            .insert("output".into(), R::array(vec![R::string("lo")]));
+        assert_eq!(
+            crate::data::transform(
+                vec![added.clone(), first.clone()],
+                std::slice::from_ref(&op),
+                &mut context,
+                &mut budget,
+            )
+            .unwrap_err(),
+            "Missing transform output name"
+        );
+        assert_eq!(added.field("lo"), R::Number(1.));
+        assert_eq!(added.field("hi"), R::Undefined);
+        assert_eq!(context.signals["bins"], accessor);
+        {
+            let states = context.bin_states.borrow();
+            assert_eq!(states.len(), 1);
+            let state = states.values().next().unwrap();
+            assert_eq!(state.accessor, accessor);
+            assert_eq!(state.inputs.len(), 1);
+            assert!(state.inputs.contains(&first_id));
+            assert!(state.slots.values().any(|value| *value == output));
+        }
+        added.set_field("lo", R::Number(999.), &mut budget).unwrap();
+        context.signals.insert("output".into(), output);
+        let rows = crate::data::transform(
+            vec![added.clone(), first.clone()],
+            &[op],
+            &mut context,
+            &mut budget,
+        )
+        .unwrap();
+        assert_eq!(rows, vec![added.clone(), first]);
+        assert_eq!(added.field("lo"), R::Number(1.));
+        assert_eq!(added.field("hi"), R::Number(2.));
+        assert_eq!(context.signals["bins"], accessor);
+        let states = context.bin_states.borrow();
+        let state = states.values().next().unwrap();
+        assert_eq!(state.accessor, accessor);
+        assert_eq!(state.inputs.len(), 2);
     }
     #[test]
     fn add_mod_remove_and_reflow_match_recorded_reference() {

@@ -778,16 +778,22 @@ impl Scale {
         let index = boundary - 1;
         let a = numeric(&self.range[index], budget)?;
         let b = numeric(&self.range[index + 1], budget)?;
-        let mut t = if a == b { 0.5 } else { (value - a) / (b - a) };
-        if self.clamp {
-            t = t.clamp(0., 1.);
-        }
+        let t = if a == b { 0.5 } else { (value - a) / (b - a) };
         let da = self.transform(numeric(&self.domain[index], budget)?);
         let db = self.transform(numeric(&self.domain[index + 1], budget)?);
         if self.kind == "log" {
             numeric(&self.domain[0], budget)?;
         }
-        Ok(self.untransform(da + (db - da) * t))
+        let value = self.untransform(da * (1. - t) + db * t);
+        if self.clamp {
+            let a = numeric(&self.domain[0], budget)?;
+            let b = numeric(&self.domain[n - 1], budget)?;
+            if value.is_nan() || a.is_nan() || b.is_nan() {
+                return Ok(f64::NAN);
+            }
+            return Ok(value.clamp(a.min(b), a.max(b)));
+        }
+        Ok(value)
     }
     pub fn ticks(&self, count: usize, budget: &mut Budget) -> Result<Vec<Value>, String> {
         budget.charge(1)?;
@@ -1538,6 +1544,69 @@ mod tests {
                         );
                     }
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn inverse_interpolation_and_clamp_match_recorded_continuous_scales() {
+        let fixture = parse(include_str!("../test/scale-inverse-reference.json"));
+        let Value::Array(cases) = fixture.get("cases").unwrap() else {
+            panic!()
+        };
+        let Value::Array(inputs) = fixture.get("inputs").unwrap() else {
+            panic!()
+        };
+        let mut failures = Vec::new();
+        for case in cases {
+            let scale = Scale::new(case.get("scale").unwrap()).unwrap();
+            let Value::Array(expected) = case.get("expected").unwrap() else {
+                panic!()
+            };
+            let mut budget = Budget::new(100_000, 1000);
+            for (input, expected) in inputs.iter().zip(expected) {
+                let actual = scale
+                    .invert(number(input.get("value").unwrap()), &mut budget)
+                    .unwrap();
+                let expected = number(expected);
+                if !(actual == expected
+                    || actual.is_nan() && expected.is_nan()
+                    || actual.is_finite()
+                        && expected.is_finite()
+                        && (actual - expected).abs() <= 1e-10 * expected.abs().max(1.))
+                {
+                    failures.push(format!(
+                        "{} / {}: {actual} != {expected}",
+                        text(case.get("name").unwrap()),
+                        text(input.get("expr").unwrap())
+                    ));
+                }
+            }
+            assert!(scale.invert(0.5, &mut Budget::new(0, 1000)).is_err());
+        }
+        assert_eq!(cases.len(), 66);
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn inverse_clamp_charges_endpoint_reads_before_finite_and_nan_returns() {
+        for kind in ["linear", "log"] {
+            let scale = Scale::new(&parse(&format!(
+                r#"{{"type":"{kind}","domain":[2,8],"range":[0,1],"zero":false,"clamp":true}}"#
+            )))
+            .unwrap();
+            for input in [0.5, f64::INFINITY, f64::NAN] {
+                let mut budget = Budget::new(100, 0);
+                let expected = scale.invert(input, &mut budget).unwrap();
+                let used = 100 - budget.remaining;
+                let actual = scale.invert(input, &mut Budget::new(used, 0)).unwrap();
+                assert!(actual == expected || actual.is_nan() && expected.is_nan());
+                assert!(
+                    scale
+                        .invert(input, &mut Budget::new(used - 1, 0))
+                        .unwrap_err()
+                        .contains("operation limit")
+                );
             }
         }
     }

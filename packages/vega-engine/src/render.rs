@@ -3987,7 +3987,8 @@ impl Renderer<'_> {
                 cfg.get("tickMinStep"),
                 10,
                 self.budget,
-            )?;
+            )?
+            .0;
             let step = if matches!(scale.kind.as_str(), "quantile" | "quantize") {
                 let values = if scale.kind == "quantile" {
                     scale.thresholds()
@@ -4886,6 +4887,7 @@ impl Renderer<'_> {
                     10,
                     self.budget,
                 )?
+                    .0
             };
             self.budget.items(values.len())?;
             let tick_band = cfg.get("tickBand").map(text);
@@ -5972,6 +5974,7 @@ impl Renderer<'_> {
                     5,
                     self.budget,
                 )?
+                    .0
             };
             if !cfg.contains_key("values")
                 && let Some(first) = symbol_values.first()
@@ -6990,6 +6993,7 @@ impl Renderer<'_> {
                         5,
                         self.budget,
                     )?
+                        .0
                 };
                 if !discrete && !cfg.contains_key("values") && values.len() < 3 && low != high {
                     values = vec![Value::Number(low), Value::Number(high)];
@@ -8133,16 +8137,22 @@ fn legend_fractions(
         .collect()
 }
 
+// The second result is the admitted count before integer tick generation. Booleans
+// bypass numeric admission, then become 0/1; interval counts have no numeric value.
 fn guide_ticks(
     scale: &crate::scale::Scale,
     count: Option<&Value>,
     min_step: Option<&Value>,
     default: usize,
     budget: &mut Budget,
-) -> Result<Vec<Value>, String> {
+) -> Result<(Vec<Value>, Option<f64>), String> {
+    let numeric_count = !matches!(count, Some(Value::Bool(_)));
     let mut count = match count {
         Some(Value::String(interval)) => {
-            return scale.ticks_interval(&String::from_utf16_lossy(interval), 1, budget);
+            return Ok((
+                scale.ticks_interval(&String::from_utf16_lossy(interval), 1, budget)?,
+                None,
+            ));
         }
         Some(value @ Value::Object(_)) => {
             let interval = value
@@ -8153,31 +8163,65 @@ fn guide_ticks(
             if !step.is_finite() || step < 1. || step.fract() != 0. {
                 return Err("Invalid Vega tick interval step".into());
             }
-            return scale.ticks_interval(&interval, step as usize, budget);
+            return Ok((
+                scale.ticks_interval(&interval, step as usize, budget)?,
+                None,
+            ));
         }
-        Some(Value::Number(count)) if count.is_finite() && *count > 0. => {
-            count.clamp(1., 1000.) as usize
-        }
-        Some(Value::Number(0.)) => 0,
-        Some(Value::Bool(count)) => usize::from(*count),
-        None | Some(Value::Null) => default,
+        Some(Value::Number(count)) if count.is_finite() && *count > 0. => count.min(1000.),
+        Some(Value::Number(0.)) => 0.,
+        Some(Value::Bool(count)) => f64::from(*count),
+        None | Some(Value::Null) => default as f64,
         _ => return Err("Invalid Vega tick count".into()),
     };
-    let min_step = min_step.map(number).unwrap_or(0.);
-    if !min_step.is_finite() || min_step < 0. {
+    let min_step = min_step
+        .filter(|value| !matches!(value, Value::Null))
+        .map(number);
+    if min_step.is_some_and(|step| !step.is_finite() || step < 0.) {
         return Err("Invalid Vega minimum tick step".into());
     }
-    loop {
-        budget.charge(count + 1)?;
-        let ticks = scale.ticks(count, budget)?;
-        if count <= 1
-            || ticks
-                .windows(2)
-                .all(|pair| (number(&pair[1]) - number(&pair[0])).abs() + 1e-12 >= min_step)
-        {
-            return Ok(ticks);
+    if numeric_count {
+        if let Some(bins) = &scale.bins {
+            count = count.max(bins.len() as f64);
         }
-        count -= 1;
+        if let Some(step) = min_step {
+            for endpoint in scale.domain.first().into_iter().chain(scale.domain.last()) {
+                budget.charge(1)?;
+                if matches!(endpoint, Value::String(_) | Value::Array(_)) {
+                    crate::value::work(endpoint, budget, 0)?;
+                }
+            }
+            let first = scale.domain.first().map(number).unwrap_or(0.);
+            let last = scale.domain.last().map(number).unwrap_or(first);
+            let span = (last - first).abs() / step;
+            let span = if span == 0. || span.is_nan() {
+                1.
+            } else {
+                span
+            };
+            count = count.min(span.floor() + 1.);
+        }
+    }
+    loop {
+        // Keep the existing tick generator's integer and sub-unit boundaries.
+        let generated_count = if count > 0. {
+            count.max(1.) as usize
+        } else {
+            0
+        };
+        budget.charge(generated_count + 1)?;
+        let ticks = scale.ticks(generated_count, budget)?;
+        if !numeric_count
+            || scale.bins.is_some()
+            || matches!(scale.kind.as_str(), "log" | "time" | "utc")
+            || generated_count <= 1
+            || ticks.windows(2).all(|pair| {
+                (number(&pair[1]) - number(&pair[0])).abs() + 1e-12 >= min_step.unwrap_or(0.)
+            })
+        {
+            return Ok((ticks, Some(count)));
+        }
+        count = (generated_count - 1) as f64;
     }
 }
 
@@ -9257,6 +9301,346 @@ mod tests {
             assert_eq!(item.field("initialRole").text(), expected);
             assert_eq!(item.field("mark").field("role").text(), expected);
         }
+    }
+
+    #[test]
+    fn guide_count_admission_matches_recorded_bins_and_minimum_steps() {
+        let fixture = spec(include_str!("../test/guide-count-reference.json"));
+        let Value::Array(cases) = fixture.get("cases").unwrap() else {
+            panic!()
+        };
+        let mut failures = Vec::new();
+        for case in cases {
+            let scale = crate::scale::Scale::new(case.get("scale").unwrap()).unwrap();
+            let Value::Array(states) = case.get("states").unwrap() else {
+                panic!()
+            };
+            for state in states {
+                let mut budget = Budget::new(100_000, 1000);
+                let (actual, admitted) = guide_ticks(
+                    &scale,
+                    state.get("count"),
+                    state.get("minStep"),
+                    10,
+                    &mut budget,
+                )
+                .unwrap();
+                assert_eq!(
+                    admitted,
+                    Some(number(state.get("admitted").unwrap())),
+                    "{}/{} admitted count",
+                    text(case.get("name").unwrap()),
+                    text(state.get("name").unwrap())
+                );
+                if Value::Array(actual) != *state.get("ticks").unwrap() {
+                    failures.push(format!(
+                        "{}/{}",
+                        text(case.get("name").unwrap()),
+                        text(state.get("name").unwrap())
+                    ));
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn guide_count_admission_preserves_retained_axis_values() {
+        let fixture = spec(include_str!("../test/guide-count-reference.json"));
+        let Value::Array(cases) = fixture.get("cases").unwrap() else {
+            panic!()
+        };
+        let mut failures = Vec::new();
+        for case in cases {
+            let Value::Array(states) = case.get("states").unwrap() else {
+                panic!()
+            };
+            let mut scale = case.get("scale").unwrap().clone();
+            crate::value::set_field(&mut scale, "name", literal("s")).unwrap();
+            let source = spec(&format!(
+                r#"{{"width":180,"height":40,"padding":20,"autosize":"none","signals":[{{"name":"count","value":{}}},{{"name":"step","value":{}}},{{"name":"noise","value":0}}],"scales":[{}],"axes":[{{"scale":"s","orient":"bottom","tickCount":{{"signal":"count"}},"tickMinStep":{{"signal":"step"}},"labelOverlap":false,"encode":{{"labels":{{"update":{{"text":{{"signal":"+datum.value"}}}}}}}}}}]}}"#,
+                mcp_protocol_rust::json::stringify(states[0].get("count").unwrap()),
+                mcp_protocol_rust::json::stringify(states[0].get("minStep").unwrap()),
+                mcp_protocol_rust::json::stringify(&scale)
+            ));
+            let mut view = crate::engine::View::default();
+            for (index, state) in states.iter().enumerate() {
+                let name = text(state.get("name").unwrap());
+                let mut request = crate::value::object([(
+                    "options".into(),
+                    crate::value::object([
+                        ("format".into(), literal("svg")),
+                        (
+                            "signals".into(),
+                            crate::value::object([
+                                ("count".into(), state.get("count").unwrap().clone()),
+                                ("step".into(), state.get("minStep").unwrap().clone()),
+                                (
+                                    "noise".into(),
+                                    Value::Number(if name == "unrelated" { 1. } else { 0. }),
+                                ),
+                            ]),
+                        ),
+                        (
+                            "forceSignals".into(),
+                            Value::Array(if name == "forced-equal" {
+                                vec![literal("count")]
+                            } else {
+                                vec![]
+                            }),
+                        ),
+                    ]),
+                )]);
+                if index == 0 {
+                    crate::value::set_field(&mut request, "spec", source.clone()).unwrap();
+                }
+                let output = view
+                    .render_request(mcp_protocol_rust::json::stringify(&request).as_bytes())
+                    .unwrap();
+                let output = String::from_utf8(output).unwrap();
+                let mut actual = output
+                    .split("</text>")
+                    .filter_map(|part| {
+                        part.rsplit_once('>')
+                            .and_then(|(_, value)| value.parse::<f64>().ok())
+                    })
+                    .collect::<Vec<_>>();
+                let Value::Array(expected) = state.get("ticks").unwrap() else {
+                    panic!()
+                };
+                let mut expected = expected.iter().map(number).collect::<Vec<_>>();
+                actual.sort_by(f64::total_cmp);
+                expected.sort_by(f64::total_cmp);
+                if actual != expected {
+                    failures.push(format!(
+                        "{}/{name}: {actual:?} != {expected:?}",
+                        text(case.get("name").unwrap())
+                    ));
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn guide_count_admission_precharges_endpoint_coercion_even_with_zero_ticks() {
+        let mut failures = Vec::new();
+        for array in [false, true] {
+            for second in [false, true] {
+                let endpoint = if array {
+                    Value::Array(vec![Value::Number(if second { 10. } else { 0. })])
+                } else {
+                    literal(&format!(
+                        "{}{}",
+                        " ".repeat(128),
+                        if second { "10" } else { "0" }
+                    ))
+                };
+                let domain = if second {
+                    vec![Value::Number(0.), endpoint]
+                } else {
+                    vec![endpoint, Value::Number(10.)]
+                };
+                let scale = crate::scale::Scale::new(&crate::value::object([
+                    ("domain".into(), Value::Array(domain)),
+                    ("range".into(), spec("[0,100]")),
+                    ("zero".into(), Value::Bool(false)),
+                ]))
+                .unwrap();
+                let count = Value::Number(0.);
+                let step = Value::Number(1.);
+                let mut refused = if array {
+                    Budget::new(10_000, 0)
+                } else {
+                    Budget::new(100, 1)
+                };
+                match guide_ticks(&scale, Some(&count), Some(&step), 10, &mut refused) {
+                    Err(error) => assert!(
+                        error.contains(if array {
+                            "item limit"
+                        } else {
+                            "operation limit"
+                        }),
+                        "{error}"
+                    ),
+                    Ok(_) => failures.push(format!(
+                        "array={array}, second={second}: endpoint coercion was not charged"
+                    )),
+                }
+                let mut budget = Budget::new(10_000, 1);
+                let expected =
+                    guide_ticks(&scale, Some(&count), Some(&step), 10, &mut budget).unwrap();
+                assert_eq!(expected, (vec![], Some(0.)));
+                let charged = 10_000 - budget.remaining;
+                assert_eq!(
+                    guide_ticks(
+                        &scale,
+                        Some(&count),
+                        Some(&step),
+                        10,
+                        &mut Budget::new(charged, 1)
+                    )
+                    .unwrap(),
+                    expected
+                );
+                assert!(
+                    guide_ticks(
+                        &scale,
+                        Some(&count),
+                        Some(&step),
+                        10,
+                        &mut Budget::new(charged - 1, 1)
+                    )
+                    .unwrap_err()
+                    .contains("operation limit")
+                );
+                // Neither branch numerically reads endpoints, so no coercion is charged.
+                assert_eq!(
+                    guide_ticks(
+                        &scale,
+                        Some(&Value::Bool(false)),
+                        Some(&step),
+                        10,
+                        &mut Budget::new(2, 0)
+                    )
+                    .unwrap(),
+                    expected
+                );
+                assert_eq!(
+                    guide_ticks(&scale, Some(&count), None, 10, &mut Budget::new(2, 0)).unwrap(),
+                    expected
+                );
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn guide_count_admission_preserves_count_errors_and_resource_refusal() {
+        let scale = crate::scale::Scale::new(&spec(
+            r#"{"domain":[0,10],"range":[0,180],"bins":[0,2,4,6,8,10]}"#,
+        ))
+        .unwrap();
+        let count = Value::Number(3.);
+        let mut budget = Budget::new(10_000, 6);
+        let expected = guide_ticks(&scale, Some(&count), None, 10, &mut budget).unwrap();
+        let charged = 10_000 - budget.remaining;
+        assert_eq!(expected.0.len(), 6);
+        assert_eq!(expected.1, Some(6.));
+        assert_eq!(
+            guide_ticks(&scale, Some(&count), None, 10, &mut Budget::new(charged, 6)).unwrap(),
+            expected
+        );
+        assert!(
+            guide_ticks(
+                &scale,
+                Some(&count),
+                None,
+                10,
+                &mut Budget::new(charged - 1, 6)
+            )
+            .unwrap_err()
+            .contains("operation limit")
+        );
+        assert!(
+            guide_ticks(&scale, Some(&count), None, 10, &mut Budget::new(10_000, 5))
+                .unwrap_err()
+                .contains("item limit")
+        );
+        assert_eq!(
+            guide_ticks(&scale, Some(&count), None, 10, &mut Budget::new(10_000, 6)).unwrap(),
+            expected
+        );
+        for count in [
+            Value::Number(-1.),
+            Value::Number(f64::NAN),
+            Value::Number(f64::INFINITY),
+            spec("[]"),
+        ] {
+            assert_eq!(
+                guide_ticks(
+                    &scale,
+                    Some(&count),
+                    None,
+                    10,
+                    &mut Budget::new(10_000, 100)
+                )
+                .unwrap_err(),
+                "Invalid Vega tick count"
+            );
+        }
+        for step in [
+            Value::Number(-1.),
+            Value::Number(f64::NAN),
+            Value::Number(f64::INFINITY),
+        ] {
+            assert_eq!(
+                guide_ticks(&scale, None, Some(&step), 10, &mut Budget::new(10_000, 100))
+                    .unwrap_err(),
+                "Invalid Vega minimum tick step"
+            );
+        }
+        let ordinary =
+            crate::scale::Scale::new(&spec(r#"{"domain":[0,10],"range":[0,180]}"#)).unwrap();
+        // Preserve the raw admitted fraction for formatting; integer tick generation
+        // remains a separately recorded discrepancy.
+        assert_eq!(
+            guide_ticks(
+                &ordinary,
+                Some(&Value::Number(3.5)),
+                None,
+                10,
+                &mut Budget::new(10_000, 100)
+            )
+            .unwrap()
+            .1,
+            Some(3.5)
+        );
+        let temporal = crate::scale::Scale::new(&spec(
+            r#"{"type":"utc","domain":[0,86400000],"range":[0,180]}"#,
+        ))
+        .unwrap();
+        for count in [literal("hour"), spec(r#"{"interval":"hour","step":3}"#)] {
+            let mut budget = Budget::new(10_000, 100);
+            let result = guide_ticks(&temporal, Some(&count), None, 10, &mut budget).unwrap();
+            assert_eq!(result.1, None);
+            assert_eq!(
+                result.0,
+                temporal
+                    .ticks_interval(
+                        "hour",
+                        if matches!(count, Value::String(_)) {
+                            1
+                        } else {
+                            3
+                        },
+                        &mut budget
+                    )
+                    .unwrap()
+            );
+        }
+        assert_eq!(
+            guide_ticks(
+                &temporal,
+                Some(&spec(r#"{"interval":"hour","step":0}"#)),
+                None,
+                10,
+                &mut Budget::new(10_000, 100)
+            )
+            .unwrap_err(),
+            "Invalid Vega tick interval step"
+        );
+        assert_eq!(
+            guide_ticks(
+                &temporal,
+                Some(&spec(r#"{"bad":true}"#)),
+                None,
+                10,
+                &mut Budget::new(10_000, 100)
+            )
+            .unwrap_err(),
+            "Vega interval tick count requires interval"
+        );
     }
 
     #[test]

@@ -1,0 +1,925 @@
+{
+  "reference": "Vega 6.5.0 tickCount/tickValues, checked against retained axis values; recorded offline",
+  "cases": [
+    {
+      "name": "linear-bins",
+      "scale": {
+        "range": [
+          0,
+          180
+        ],
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          0,
+          10
+        ],
+        "bins": [
+          0,
+          2,
+          4,
+          6,
+          8,
+          10
+        ]
+      },
+      "states": [
+        {
+          "name": "initial",
+          "count": 3,
+          "minStep": 0,
+          "admitted": 6,
+          "ticks": [
+            0,
+            2,
+            4,
+            6,
+            8,
+            10
+          ]
+        },
+        {
+          "name": "unchanged",
+          "count": 3,
+          "minStep": 0,
+          "admitted": 6,
+          "ticks": [
+            0,
+            2,
+            4,
+            6,
+            8,
+            10
+          ]
+        },
+        {
+          "name": "unrelated",
+          "count": 3,
+          "minStep": 0,
+          "admitted": 6,
+          "ticks": [
+            0,
+            2,
+            4,
+            6,
+            8,
+            10
+          ]
+        },
+        {
+          "name": "forced-equal",
+          "count": 3,
+          "minStep": 0,
+          "admitted": 6,
+          "ticks": [
+            0,
+            2,
+            4,
+            6,
+            8,
+            10
+          ]
+        },
+        {
+          "name": "zero-cap",
+          "count": 0,
+          "minStep": 3,
+          "admitted": 4,
+          "ticks": [
+            0,
+            4,
+            8
+          ]
+        },
+        {
+          "name": "false-bypass",
+          "count": false,
+          "minStep": 3,
+          "admitted": 0,
+          "ticks": [
+            0,
+            2,
+            4,
+            6,
+            8,
+            10
+          ]
+        },
+        {
+          "name": "true-bypass",
+          "count": true,
+          "minStep": 3,
+          "admitted": 1,
+          "ticks": [
+            0,
+            10
+          ]
+        },
+        {
+          "name": "null-default",
+          "count": null,
+          "minStep": 3,
+          "admitted": 4,
+          "ticks": [
+            0,
+            4,
+            8
+          ]
+        },
+        {
+          "name": "one-floor",
+          "count": 1,
+          "minStep": 0,
+          "admitted": 6,
+          "ticks": [
+            0,
+            2,
+            4,
+            6,
+            8,
+            10
+          ]
+        },
+        {
+          "name": "fractional-floor",
+          "count": 2.5,
+          "minStep": 0,
+          "admitted": 6,
+          "ticks": [
+            0,
+            2,
+            4,
+            6,
+            8,
+            10
+          ]
+        }
+      ]
+    },
+    {
+      "name": "log-bins",
+      "scale": {
+        "range": [
+          0,
+          180
+        ],
+        "zero": false,
+        "type": "log",
+        "domain": [
+          1,
+          100
+        ],
+        "bins": [
+          1,
+          2,
+          3,
+          5,
+          10,
+          20,
+          30,
+          50,
+          100
+        ]
+      },
+      "states": [
+        {
+          "name": "state-0",
+          "count": 3,
+          "minStep": 0,
+          "admitted": 9,
+          "ticks": [
+            1,
+            2,
+            3,
+            5,
+            10,
+            20,
+            30,
+            50,
+            100
+          ]
+        },
+        {
+          "name": "state-1",
+          "count": 3,
+          "minStep": 10,
+          "admitted": 9,
+          "ticks": [
+            1,
+            2,
+            3,
+            5,
+            10,
+            20,
+            30,
+            50,
+            100
+          ]
+        },
+        {
+          "name": "state-2",
+          "count": 10,
+          "minStep": 0,
+          "admitted": 10,
+          "ticks": [
+            1,
+            2,
+            3,
+            5,
+            10,
+            20,
+            30,
+            50,
+            100
+          ]
+        }
+      ]
+    },
+    {
+      "name": "log",
+      "scale": {
+        "range": [
+          0,
+          180
+        ],
+        "zero": false,
+        "type": "log",
+        "domain": [
+          1,
+          100
+        ]
+      },
+      "states": [
+        {
+          "name": "state-0",
+          "count": 10,
+          "minStep": 0,
+          "admitted": 10,
+          "ticks": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            20,
+            30,
+            40,
+            50,
+            60,
+            70,
+            80,
+            90,
+            100
+          ]
+        },
+        {
+          "name": "state-1",
+          "count": 10,
+          "minStep": 10,
+          "admitted": 10,
+          "ticks": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            20,
+            30,
+            40,
+            50,
+            60,
+            70,
+            80,
+            90,
+            100
+          ]
+        },
+        {
+          "name": "state-2",
+          "count": 10,
+          "minStep": 20,
+          "admitted": 5,
+          "ticks": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            20,
+            30,
+            40,
+            50,
+            60,
+            70,
+            80,
+            90,
+            100
+          ]
+        },
+        {
+          "name": "state-3",
+          "count": 10,
+          "minStep": 1000,
+          "admitted": 1,
+          "ticks": [
+            1,
+            100
+          ]
+        },
+        {
+          "name": "state-4",
+          "count": 10,
+          "minStep": 0,
+          "admitted": 10,
+          "ticks": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            20,
+            30,
+            40,
+            50,
+            60,
+            70,
+            80,
+            90,
+            100
+          ]
+        }
+      ]
+    },
+    {
+      "name": "log-reverse",
+      "scale": {
+        "range": [
+          0,
+          180
+        ],
+        "zero": false,
+        "type": "log",
+        "domain": [
+          100,
+          1
+        ]
+      },
+      "states": [
+        {
+          "name": "state-0",
+          "count": 10,
+          "minStep": 0,
+          "admitted": 10,
+          "ticks": [
+            100,
+            90,
+            80,
+            70,
+            60,
+            50,
+            40,
+            30,
+            20,
+            10,
+            9,
+            8,
+            7,
+            6,
+            5,
+            4,
+            3,
+            2,
+            1
+          ]
+        },
+        {
+          "name": "state-1",
+          "count": 10,
+          "minStep": 10,
+          "admitted": 10,
+          "ticks": [
+            100,
+            90,
+            80,
+            70,
+            60,
+            50,
+            40,
+            30,
+            20,
+            10,
+            9,
+            8,
+            7,
+            6,
+            5,
+            4,
+            3,
+            2,
+            1
+          ]
+        },
+        {
+          "name": "state-2",
+          "count": 10,
+          "minStep": 20,
+          "admitted": 5,
+          "ticks": [
+            100,
+            90,
+            80,
+            70,
+            60,
+            50,
+            40,
+            30,
+            20,
+            10,
+            9,
+            8,
+            7,
+            6,
+            5,
+            4,
+            3,
+            2,
+            1
+          ]
+        },
+        {
+          "name": "state-3",
+          "count": 10,
+          "minStep": 1000,
+          "admitted": 1,
+          "ticks": [
+            100,
+            1
+          ]
+        },
+        {
+          "name": "state-4",
+          "count": 10,
+          "minStep": 0,
+          "admitted": 10,
+          "ticks": [
+            100,
+            90,
+            80,
+            70,
+            60,
+            50,
+            40,
+            30,
+            20,
+            10,
+            9,
+            8,
+            7,
+            6,
+            5,
+            4,
+            3,
+            2,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "name": "bins-reverse-range",
+      "scale": {
+        "range": [
+          180,
+          0
+        ],
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          0,
+          10
+        ],
+        "bins": [
+          0,
+          2,
+          4,
+          6,
+          8,
+          10
+        ]
+      },
+      "states": [
+        {
+          "name": "state-0",
+          "count": 3,
+          "minStep": 0,
+          "admitted": 6,
+          "ticks": [
+            0,
+            2,
+            4,
+            6,
+            8,
+            10
+          ]
+        },
+        {
+          "name": "state-1",
+          "count": 3,
+          "minStep": 3,
+          "admitted": 4,
+          "ticks": [
+            0,
+            4,
+            8
+          ]
+        },
+        {
+          "name": "state-2",
+          "count": false,
+          "minStep": 3,
+          "admitted": 0,
+          "ticks": [
+            0,
+            2,
+            4,
+            6,
+            8,
+            10
+          ]
+        }
+      ]
+    },
+    {
+      "name": "utc",
+      "scale": {
+        "range": [
+          0,
+          180
+        ],
+        "zero": false,
+        "type": "utc",
+        "domain": [
+          1577836800000,
+          1577923200000
+        ]
+      },
+      "states": [
+        {
+          "name": "state-0",
+          "count": 10,
+          "minStep": 0,
+          "admitted": 10,
+          "ticks": [
+            1577836800000,
+            1577847600000,
+            1577858400000,
+            1577869200000,
+            1577880000000,
+            1577890800000,
+            1577901600000,
+            1577912400000,
+            1577923200000
+          ]
+        },
+        {
+          "name": "state-1",
+          "count": 10,
+          "minStep": 7200000,
+          "admitted": 10,
+          "ticks": [
+            1577836800000,
+            1577847600000,
+            1577858400000,
+            1577869200000,
+            1577880000000,
+            1577890800000,
+            1577901600000,
+            1577912400000,
+            1577923200000
+          ]
+        },
+        {
+          "name": "state-2",
+          "count": 10,
+          "minStep": 14400000,
+          "admitted": 7,
+          "ticks": [
+            1577836800000,
+            1577847600000,
+            1577858400000,
+            1577869200000,
+            1577880000000,
+            1577890800000,
+            1577901600000,
+            1577912400000,
+            1577923200000
+          ]
+        },
+        {
+          "name": "state-3",
+          "count": 10,
+          "minStep": 0,
+          "admitted": 10,
+          "ticks": [
+            1577836800000,
+            1577847600000,
+            1577858400000,
+            1577869200000,
+            1577880000000,
+            1577890800000,
+            1577901600000,
+            1577912400000,
+            1577923200000
+          ]
+        }
+      ]
+    },
+    {
+      "name": "time",
+      "scale": {
+        "range": [
+          0,
+          180
+        ],
+        "zero": false,
+        "type": "time",
+        "domain": [
+          1577836800000,
+          1577923200000
+        ]
+      },
+      "states": [
+        {
+          "name": "state-0",
+          "count": 10,
+          "minStep": 0,
+          "admitted": 10,
+          "ticks": [
+            1577836800000,
+            1577847600000,
+            1577858400000,
+            1577869200000,
+            1577880000000,
+            1577890800000,
+            1577901600000,
+            1577912400000,
+            1577923200000
+          ]
+        },
+        {
+          "name": "state-1",
+          "count": 10,
+          "minStep": 7200000,
+          "admitted": 10,
+          "ticks": [
+            1577836800000,
+            1577847600000,
+            1577858400000,
+            1577869200000,
+            1577880000000,
+            1577890800000,
+            1577901600000,
+            1577912400000,
+            1577923200000
+          ]
+        },
+        {
+          "name": "state-2",
+          "count": 10,
+          "minStep": 14400000,
+          "admitted": 7,
+          "ticks": [
+            1577836800000,
+            1577847600000,
+            1577858400000,
+            1577869200000,
+            1577880000000,
+            1577890800000,
+            1577901600000,
+            1577912400000,
+            1577923200000
+          ]
+        },
+        {
+          "name": "state-3",
+          "count": 10,
+          "minStep": 0,
+          "admitted": 10,
+          "ticks": [
+            1577836800000,
+            1577847600000,
+            1577858400000,
+            1577869200000,
+            1577880000000,
+            1577890800000,
+            1577901600000,
+            1577912400000,
+            1577923200000
+          ]
+        }
+      ]
+    },
+    {
+      "name": "linear",
+      "scale": {
+        "range": [
+          0,
+          180
+        ],
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          -9,
+          9
+        ]
+      },
+      "states": [
+        {
+          "name": "state-0",
+          "count": 10,
+          "minStep": 0,
+          "admitted": 10,
+          "ticks": [
+            -8,
+            -6,
+            -4,
+            -2,
+            0,
+            2,
+            4,
+            6,
+            8
+          ]
+        },
+        {
+          "name": "state-1",
+          "count": 10,
+          "minStep": 3,
+          "admitted": 5,
+          "ticks": [
+            -5,
+            0,
+            5
+          ]
+        },
+        {
+          "name": "state-2",
+          "count": 10,
+          "minStep": 4,
+          "admitted": 5,
+          "ticks": [
+            -5,
+            0,
+            5
+          ]
+        },
+        {
+          "name": "state-3",
+          "count": 10,
+          "minStep": 0,
+          "admitted": 10,
+          "ticks": [
+            -8,
+            -6,
+            -4,
+            -2,
+            0,
+            2,
+            4,
+            6,
+            8
+          ]
+        }
+      ]
+    },
+    {
+      "name": "symlog",
+      "scale": {
+        "range": [
+          0,
+          180
+        ],
+        "zero": false,
+        "type": "symlog",
+        "domain": [
+          -9,
+          9
+        ],
+        "constant": 2
+      },
+      "states": [
+        {
+          "name": "state-0",
+          "count": 10,
+          "minStep": 0,
+          "admitted": 10,
+          "ticks": [
+            -8,
+            -6,
+            -4,
+            -2,
+            0,
+            2,
+            4,
+            6,
+            8
+          ]
+        },
+        {
+          "name": "state-1",
+          "count": 10,
+          "minStep": 3,
+          "admitted": 5,
+          "ticks": [
+            -5,
+            0,
+            5
+          ]
+        },
+        {
+          "name": "state-2",
+          "count": 10,
+          "minStep": 4,
+          "admitted": 5,
+          "ticks": [
+            -5,
+            0,
+            5
+          ]
+        },
+        {
+          "name": "state-3",
+          "count": 10,
+          "minStep": 0,
+          "admitted": 10,
+          "ticks": [
+            -8,
+            -6,
+            -4,
+            -2,
+            0,
+            2,
+            4,
+            6,
+            8
+          ]
+        }
+      ]
+    },
+    {
+      "name": "linear-equal",
+      "scale": {
+        "range": [
+          0,
+          180
+        ],
+        "zero": false,
+        "type": "linear",
+        "domain": [
+          5,
+          5
+        ]
+      },
+      "states": [
+        {
+          "name": "state-0",
+          "count": 10,
+          "minStep": 0,
+          "admitted": 2,
+          "ticks": [
+            5
+          ]
+        },
+        {
+          "name": "state-1",
+          "count": 10,
+          "minStep": 3,
+          "admitted": 2,
+          "ticks": [
+            5
+          ]
+        }
+      ]
+    }
+  ]
+}

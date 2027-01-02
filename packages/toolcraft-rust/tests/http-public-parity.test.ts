@@ -6,6 +6,10 @@ import {prepareHostedOAuthRuntime} from "../dist/hosted-oauth-runtime.js";
 import {isHostedOAuthConfiguration} from "../dist/hosted-oauth-config.js";
 import {enableSourceMaps} from "../dist/stack-trim.js";
 import {loadHostedOAuthReference} from "./hosted-oauth-reference.mjs";
+import * as http from "../dist/http.js";
+import * as hosted from "../dist/http-hosted-oauth.js";
+import * as originalHttp from "toolcraft/http";
+import * as originalHosted from "toolcraft/http/hosted-oauth";
 const hooks=vi.hoisted(()=>({http:undefined,mcp:undefined,hosted:undefined,maps:undefined}));
 vi.mock("tiny-http-mcp-server-rust/server",async load=>({...await load(),createHttpServer:options=>hooks.http(options)}));
 vi.mock("../dist/mcp.js",()=>({createMCPServerForTransport:(...args)=>hooks.mcp(...args)}));
@@ -24,8 +28,7 @@ function fixture(options={}){
   return {trace,server,hosted,get transport(){return transport;},get forwarded(){return forwarded;}};
 }
 
-it("Native HTTP and hosted OAuth entry points preserve runtime export names",async()=>{
-  const [http,hosted,originalHttp,originalHosted]=await Promise.all([import("../dist/http.js"),import("../dist/http-hosted-oauth.js"),import("toolcraft/http"),import("toolcraft/http/hosted-oauth")]);
+it("Native HTTP and hosted OAuth entry points preserve runtime export names",()=>{
   assert.deepEqual(Object.keys(http).sort(),Object.keys(originalHttp).sort());assert.deepEqual(Object.keys(hosted).sort(),Object.keys(originalHosted).sort());
 });
 

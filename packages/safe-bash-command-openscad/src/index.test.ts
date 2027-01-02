@@ -3,6 +3,7 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, readFuseFile, writeFuseFile, toByteSource } from "safe-bash-contracts";
 import { createOpenScadCommand, createOpenScadCommands, openScadCommands, type OpenScadCommandsOptions } from "./index.js";
 import { buildGeometry, evaluateScad, meshVolume } from "openscad-engine";
+import parameterChecks from "./parameter-checks.native.json" with { type: "json" };
 import overrides from "./overrides.native.json" with { type: "json" };
 
 async function run(args: string[], source = "cube([2,3,4]);", options: OpenScadCommandsOptions = {}, signal = new AbortController().signal) {
@@ -549,4 +550,41 @@ test("uses string search to distinguish numeric dimensions from unit suffixes", 
   expect(result.exitCode, result.stderr).toBe(0);
   expect(result.stderr).toBe("");
   expect(offBounds(new TextDecoder().decode(await readFuseFile(result.fs, "/out.off")))).toEqual([[0,25],[0,10],[0,2]]);
+});
+
+// Recorded with OpenSCAD 2026.11-RC1, including its string-to-boolean parsing.
+test.each(parameterChecks)("matches native parameter checks: $args", async ({ args, exitCode, warns }) => {
+  const result = await run(["model.scad", "-o", "out.echo", ...args], "module m(a=1){echo(a,extra);}m(extra=2);");
+  expect(result.exitCode, result.stderr).toBe(exitCode);
+  if (exitCode === 0) {
+    expect(result.stderr.includes('variable "extra" not specified as parameter')).toBe(warns);
+    expect(new TextDecoder().decode(await readFuseFile(result.fs, "/out.echo"))).toContain("ECHO: 1, 2");
+  } else await expect(readFuseFile(result.fs, "/out.echo")).rejects.toThrow();
+});
+
+test("parameter checks support SDK defaults and CLI overrides", async () => {
+  const source = "module m(){cube();}m(extra=1);";
+  for (const [options, flags, exitCode] of [
+    [{}, [], 1],
+    [{ checkParameters: false }, [], 0],
+    [{ checkParameters: true }, ["--check-parameters=false"], 0],
+    [{ checkParameters: false }, ["--check-parameters=true"], 1]
+  ] as const) {
+    const result = await run(["model.scad", "-o", "out.off", "--hardwarnings", ...flags], source, options);
+    expect(result.exitCode, result.stderr).toBe(exitCode);
+    if (exitCode === 0) expect(new TextDecoder().decode(await readFuseFile(result.fs, "/out.off"))).toContain("OFF");
+    else await expect(readFuseFile(result.fs, "/out.off")).rejects.toThrow();
+  }
+  expect(() => createOpenScadCommand({ checkParameters: 0 as unknown as boolean })).toThrow("checkParameters must be a boolean");
+});
+
+test.each([
+  ["module m(){}m(1,2);cube();", 0, ""],
+  ["module m(a){}m(a=1,a=2);cube();", 1, 'argument "a" supplied more than once'],
+  ["echo(pow(2));cube();", 1, "pow() number of parameters does not match"]
+])("disabled parameter checks preserve other hardwarnings: %s", async (source, code, warning) => {
+  const result = await run(["model.scad", "-o", "out.off", "--hardwarnings", "--check-parameters=false"], source);
+  expect(result.exitCode, result.stderr).toBe(code);
+  if (warning) expect(result.stderr).toContain(warning);
+  else expect(result.stderr).toBe("");
 });

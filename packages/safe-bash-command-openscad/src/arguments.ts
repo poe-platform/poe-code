@@ -25,6 +25,7 @@ export interface Arguments {
   animationSharding?: readonly [number, number];
   quiet: boolean;
   hardwarnings: boolean;
+  checkParameters?: boolean;
   preview?: boolean | "throwntogether";
   help: boolean;
   version: boolean;
@@ -54,6 +55,7 @@ export const help = `Usage: openscad [options] input.scad
   --summary CATEGORY       Repeat for geometry, bounding-box, time, camera, cache, all
   --summary-file FILE      Write summary JSON; - writes stdout
   --render --preview[=throwntogether]  Select rendered or preview images
+  --check-parameters BOOL  Warn about undeclared or excess user arguments (default true)
   --hardwarnings           Stop when evaluation reports a warning
   -q, --quiet              Suppress echo messages and warnings
   --help --version
@@ -208,6 +210,12 @@ export function parseArguments(args: readonly string[]): Arguments {
     }
     else if (!end && (arg === "--quiet" || arg === "-q")) result.quiet = true;
     else if (!end && arg === "--hardwarnings") result.hardwarnings = true;
+    else if (!end && name === "--check-parameters") {
+      if (result.checkParameters !== undefined) throw new Error("--check-parameters cannot be specified more than once");
+      const setting = value();
+      if (!setting) throw new Error("--check-parameters requires a value");
+      result.checkParameters = !["false", "off", "0"].includes(setting.toLowerCase());
+    }
     else if (!end && name === "--render") result.preview ??= false;
     else if (!end && name === "--preview") {
       const mode = equal >= 0 ? value() : args[i + 1] && !args[i + 1]!.startsWith("-") ? value() : undefined;

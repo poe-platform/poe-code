@@ -229,3 +229,8 @@ Hebrew, Devanagari, Thai and Lao, selecting variable font axes,
 3MF textures and some newer
 OpenSCAD language features are not supported yet. It does not launch a native
 OpenSCAD process or load OpenSCAD's WebAssembly runtime.
+
+Use `--check-parameters=false` or the SDK option `checkParameters: false` to
+suppress undeclared and excess argument warnings for user functions and modules.
+Duplicate arguments and builtin validation still report warnings, including
+when `--hardwarnings` is enabled.

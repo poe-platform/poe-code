@@ -41,6 +41,7 @@ export interface OpenScadCommandsOptions {
   readonly svg?: SvgOptions;
   readonly camera?: Camera;
   readonly colorScheme?: string;
+  readonly checkParameters?: boolean;
   readonly preview?: boolean | "throwntogether";
   readonly viewAll?: boolean;
   readonly autoCenter?: boolean;
@@ -55,6 +56,7 @@ export interface OpenScadCommandsOptions {
 
 export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): CommandDefinition {
   imageColors(options.colorScheme, 3, false);
+  if (options.checkParameters !== undefined && typeof options.checkParameters !== "boolean") throw new TypeError("checkParameters must be a boolean");
   if (options.preview !== undefined && options.preview !== "throwntogether" && typeof options.preview !== "boolean") throw new TypeError('preview must be a boolean or "throwntogether"');
   if (options.edges !== undefined && typeof options.edges !== "boolean") throw new TypeError("edges must be a boolean");
   if (options.animationFrames !== undefined && (!Number.isSafeInteger(options.animationFrames) || options.animationFrames < 0)) throw new RangeError("animationFrames must be a nonnegative safe integer");
@@ -223,7 +225,7 @@ export function createOpenScadCommand(options: OpenScadCommandsOptions = {}): Co
                   }
                 }));
                 evaluation = await evaluateScad(source, { ...limits, maxSourceBytes: limits.maxInputBytes, filename, readFile, libraryPaths,
-                  defines: options.defines ?? {}, preview, time: frame / frameCount, definitions, signal: context.signal, onDiagnostic,
+                  defines: options.defines ?? {}, checkParameters: args.checkParameters ?? options.checkParameters ?? true, preview, time: frame / frameCount, definitions, signal: context.signal, onDiagnostic,
                   onEcho(echo) {
                     if (!args.quiet) {
                       echoes += `${echo.text}\n`;

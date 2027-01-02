@@ -1,0 +1,179 @@
+[
+  {
+    "args": [
+      "--check-parameters=true"
+    ],
+    "exitCode": 0,
+    "warns": true
+  },
+  {
+    "args": [
+      "--check-parameters=false"
+    ],
+    "exitCode": 0,
+    "warns": false
+  },
+  {
+    "args": [
+      "--check-parameters=1"
+    ],
+    "exitCode": 0,
+    "warns": true
+  },
+  {
+    "args": [
+      "--check-parameters=0"
+    ],
+    "exitCode": 0,
+    "warns": false
+  },
+  {
+    "args": [
+      "--check-parameters=yes"
+    ],
+    "exitCode": 0,
+    "warns": true
+  },
+  {
+    "args": [
+      "--check-parameters=no"
+    ],
+    "exitCode": 0,
+    "warns": true
+  },
+  {
+    "args": [
+      "--check-parameters=on"
+    ],
+    "exitCode": 0,
+    "warns": true
+  },
+  {
+    "args": [
+      "--check-parameters=off"
+    ],
+    "exitCode": 0,
+    "warns": false
+  },
+  {
+    "args": [
+      "--check-parameters=TRUE"
+    ],
+    "exitCode": 0,
+    "warns": true
+  },
+  {
+    "args": [
+      "--check-parameters=False"
+    ],
+    "exitCode": 0,
+    "warns": false
+  },
+  {
+    "args": [
+      "--check-parameters="
+    ],
+    "exitCode": 1,
+    "warns": false
+  },
+  {
+    "args": [
+      "--check-parameters=2"
+    ],
+    "exitCode": 0,
+    "warns": true
+  },
+  {
+    "args": [
+      "--check-parameters",
+      "false"
+    ],
+    "exitCode": 0,
+    "warns": false
+  },
+  {
+    "args": [
+      "--check-parameters"
+    ],
+    "exitCode": 1,
+    "warns": false
+  },
+  {
+    "args": [
+      "--check-parameters=false",
+      "--check-parameters=true"
+    ],
+    "exitCode": 1,
+    "warns": false
+  },
+  {
+    "args": [
+      "--check-parameters=OFF"
+    ],
+    "exitCode": 0,
+    "warns": false
+  },
+  {
+    "args": [
+      "--check-parameters=FALSE"
+    ],
+    "exitCode": 0,
+    "warns": false
+  },
+  {
+    "args": [
+      "--check-parameters= false "
+    ],
+    "exitCode": 0,
+    "warns": true
+  },
+  {
+    "args": [
+      "--check-parameters=00"
+    ],
+    "exitCode": 0,
+    "warns": true
+  },
+  {
+    "args": [
+      "--check-parameters=disabled"
+    ],
+    "exitCode": 0,
+    "warns": true
+  },
+  {
+    "args": [
+      "--check-parameters=-1"
+    ],
+    "exitCode": 0,
+    "warns": true
+  },
+  {
+    "args": [
+      "--check-parameters=n"
+    ],
+    "exitCode": 0,
+    "warns": true
+  },
+  {
+    "args": [
+      "--check-parameters=f"
+    ],
+    "exitCode": 0,
+    "warns": true
+  },
+  {
+    "args": [
+      "--check-parameters=off "
+    ],
+    "exitCode": 0,
+    "warns": true
+  },
+  {
+    "args": [
+      "--check-parameters=falsey"
+    ],
+    "exitCode": 0,
+    "warns": true
+  }
+]
